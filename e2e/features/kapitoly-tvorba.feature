@@ -43,3 +43,13 @@ Požadavek: Tvorba kapitoly
     Když v prvním okně změní název a uloží koncept
     A ve druhém okně změní název a uloží koncept
     Pak druhé okno ukáže dialog "Kapitola se mezitím změnila"
+
+  # PV-12 (zlesak/mish#52, R93, CH-040): import z Moodle do vlastní existující kapitoly z jejího editoru.
+  Scénář: Učitelka importuje knihu z Moodle na konec svého konceptu, obsah i modely podkapitol zůstanou
+    Pokud učitelka "alice" otevře svůj koncept kapitoly v editoru
+    Když v editoru importuje knihu z Moodle volbou "Přidat na konec"
+    Pak souhrn importu říká, že na konec kapitoly přibyly 2 podkapitoly
+    A dialog importu nemá vážné ani kritické chyby přístupnosti
+    Když v souhrnu zvolí "Zobrazit v editoru"
+    Pak editor ukazuje původní podkapitoly a za nimi podkapitoly knihy
+    A podkapitola 3 "Distální konec" má stále model "podkapitola"

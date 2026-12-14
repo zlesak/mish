@@ -6,7 +6,9 @@ import { Button } from '@mish/ui/button';
 import { hrefs } from '../routes';
 
 // The dialog (upload, SSE, summary, the overlay) loads on the first click, never with the listing (nfr.md budgets).
-const MoodleImportDialog = lazy(() => import('./MoodleImportDialog'));
+// PV-12: the chapter editor opens the same dialog with a target through this one `import()`, so both share ONE chunk
+// (a second import site would build a second copy of the dialog as another chunk and grow the remoteEntry).
+export const MoodleImportDialog = lazy(() => import('./MoodleImportDialog'));
 
 /** Whether the Moodle import is switched on (D4 flag `chapters.moodle-import`; off = the route is 404 too). */
 export const useMoodleImport = () => useFlag('chapters.moodle-import');

@@ -594,7 +594,9 @@
       "guide": "V Moodle zvolte u knihy Správa → Stáhnout knihu (IMS CP) a nahrajte stažený soubor ZIP.",
       "again": "Zkusit jiný soubor",
       "interruptedTitle": "Nahrávání se přerušilo",
-      "interrupted": "Spojení se během nahrávání souboru přerušilo, nic se neimportovalo. Zkuste soubor nahrát znovu."
+      "interrupted": "Spojení se během nahrávání souboru přerušilo, nic se neimportovalo. Zkuste soubor nahrát znovu.",
+      "busyTitle": "Server je teď vytížený",
+      "busy": "Soubor jsme teď nepřevzali, nic se neimportovalo. Zkuste to prosím za chvíli znovu."
     },
     "background": {
       "title": "Import pokračuje na pozadí",
@@ -620,6 +622,25 @@
       "SUBCHAPTER_LIMIT": "Kapitola knihy nad limit 500 podkapitol",
       "MORE_SKIPPED": "{count, plural, one {a ještě # další} few {a ještě # další} other {a ještě # dalších}}",
       "other": "Nepřevedená část"
+    },
+    "target": {
+      "title": "Import z Moodle do kapitoly",
+      "intro": "Obsah exportu knihy z Moodle (balíček IMS CP) se zapíše do kapitoly „{name}“. Kapitoly knihy se stanou podkapitolami.",
+      "modes": "Přidat na konec: obsah kapitoly zůstane a podkapitoly z Moodle přibudou za ním. Nahradit obsah: obsah kapitoly nahradí import; podkapitoly se stejným názvem si nechají svůj model. Předchozí obsah zůstane v historii verzí. Publikovaná kapitola se změní hned.",
+      "unsavedTitle": "Máte neuložené změny",
+      "unsaved": "Import vychází z uložené verze kapitoly. Neuložené změny v editoru se po importu zahodí; pokud je chcete zachovat, nejdřív kapitolu uložte.",
+      "append": "Přidat na konec",
+      "replace": "Nahradit obsah",
+      "progress": "Ukládáme obsah do kapitoly…",
+      "backgroundText": "Server soubor dál zpracovává. Po dokončení se změna objeví v kapitole a předchozí obsah v historii verzí.",
+      "failedTitle": "Import do kapitoly se nepodařil",
+      "conflict": "Kapitolu mezitím někdo uložil. Zavřete dialog, načtěte kapitolu znovu a import spusťte ještě jednou.",
+      "done": {
+        "append": "Na konec kapitoly {subchapters, plural, one {přibyla # podkapitola} few {přibyly # podkapitoly} other {přibylo # podkapitol}}, {images, plural, =0 {žádný obrázek} one {# obrázek} few {# obrázky} other {# obrázků}}. Předchozí verze je v historii.",
+        "replace": "Obsah kapitoly nahradil import: {subchapters, plural, one {# podkapitola} few {# podkapitoly} other {# podkapitol}}, {images, plural, =0 {žádný obrázek} one {# obrázek} few {# obrázky} other {# obrázků}}. Předchozí obsah je v historii verzí."
+      },
+      "modelsHint": "Podkapitoly se stejným názvem jako dřív si nechaly svůj model; ostatním vyberte model v editoru.",
+      "show": "Zobrazit v editoru"
     }
   },
   "contentSearch": {

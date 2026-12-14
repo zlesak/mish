@@ -15,6 +15,7 @@ import {
 import { useListModelsByIds } from '@mish/api-client/models';
 import { useListQuizzes, type QuickQuizPage } from '@mish/api-client/quizzes';
 import { buildOutline, type AreaRef, type ChapterContent } from '@mish/content';
+import { useFlag } from '@mish/flags/web';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
@@ -45,6 +46,9 @@ import {
   type EditorFinding,
 } from './findings';
 import { ModelPicker, type PickerTarget } from '../common/ModelPicker';
+// PV-12 (#52, R93): "Importovat z Moodle" into this chapter opens the listing's import dialog with the chapter as the
+// target, through the listing's own lazy import: the same chunk, no new one.
+import { MoodleImportDialog } from '../import/ImportAction';
 import { ModelsPanel } from './ModelsPanel';
 import { useMissingTargets } from './useLinkTargets';
 import {
@@ -73,7 +77,7 @@ const EMPTY: ChapterContent = { blocks: [] };
 const MODELS_ANCHOR = 'modely-podkapitol';
 
 type Intent = 'draft' | 'publish';
-type Open = null | 'publish' | 'conflict' | 'delete' | 'history';
+type Open = null | 'publish' | 'conflict' | 'delete' | 'history' | 'import';
 
 /** What the local draft keeps of the editor (R57): the fields the teacher edits, in the form the editor holds them. */
 export interface ChapterDraftBody {
@@ -133,6 +137,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
   const viewer = useViewer();
   const problemText = useProblemText();
   const queryClient = useQueryClient();
+  const moodleImport = useFlag('chapters.moodle-import');
   const baseId = useId();
   const editing = chapter !== undefined;
   const published = chapter?.state === 'published';
@@ -416,6 +421,17 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
     }));
   }, [open, chapter, modelName]);
 
+  /**
+   * PV-12: the import was written into this chapter (a new version), however its dialog ended (DEVCR-PV-12 MINOR-1).
+   * The editor reads the chapter again and starts from it (the page keys the form on the version); the local draft of
+   * the old version is dropped (the dialog said unsaved changes go), other remotes are told.
+   */
+  function onImported(id: string) {
+    localDraft.clear();
+    void invalidate(id);
+    events.emit('content:changed', { kind: 'chapter', id });
+  }
+
   /** "Kapitola se mezitím změnila", its differences folded. */
   function openConflict() {
     setShowDiff(false);
@@ -486,6 +502,11 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
             <Button variant="quiet" onPress={() => setOpen('history')}>
               {t('editor.actions.history')}
             </Button>
+            {moodleImport ? (
+              <Button variant="quiet" onPress={() => setOpen('import')}>
+                {t('import.open')}
+              </Button>
+            ) : null}
             <Button variant="quiet" onPress={() => (setSaveError(null), setOpen('delete'))}>
               {t('editor.actions.delete')}
             </Button>
@@ -823,6 +844,20 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
             />
           </Suspense>
         </LazyDialog>
+      ) : null}
+
+      {open === 'import' && chapter?.id ? (
+        <Suspense fallback={null}>
+          <MoodleImportDialog
+            target={{ chapterId: chapter.id, version: chapter.version ?? 1, name: chapter.name ?? '', dirty }}
+            onClose={() => setOpen(null)}
+            onImported={onImported}
+            onOpenEditor={(id) => {
+              setOpen(null);
+              onImported(id);
+            }}
+          />
+        </Suspense>
       ) : null}
 
       <LazyDialog

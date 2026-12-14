@@ -594,7 +594,9 @@
       "guide": "In Moodle, choose Administration → Download book (IMS CP) for the book and upload the downloaded ZIP file.",
       "again": "Try another file",
       "interruptedTitle": "The upload was interrupted",
-      "interrupted": "The connection dropped while the file was uploading, and nothing was imported. Please upload the file again."
+      "interrupted": "The connection dropped while the file was uploading, and nothing was imported. Please upload the file again.",
+      "busyTitle": "The server is busy right now",
+      "busy": "The file was not accepted and nothing was imported. Please try again in a moment."
     },
     "background": {
       "title": "The import continues in the background",
@@ -620,6 +622,25 @@
       "SUBCHAPTER_LIMIT": "A chapter of the book over the limit of 500 subchapters",
       "MORE_SKIPPED": "{count, plural, one {and # more} other {and # more}}",
       "other": "A part not converted"
+    },
+    "target": {
+      "title": "Import from Moodle into the chapter",
+      "intro": "The content of the Moodle book export (IMS CP package) is written into the chapter “{name}”. The chapters of the book become subchapters.",
+      "modes": "Add at the end: the chapter's content stays and the subchapters from Moodle follow it. Replace content: the import replaces the chapter's content; subchapters with the same name keep their model. The previous content stays in the version history. A published chapter changes at once.",
+      "unsavedTitle": "You have unsaved changes",
+      "unsaved": "The import starts from the saved version of the chapter. Unsaved changes in the editor are discarded after the import; save the chapter first if you want to keep them.",
+      "append": "Add at the end",
+      "replace": "Replace content",
+      "progress": "Saving the content into the chapter…",
+      "backgroundText": "The server keeps processing the file. When it is done, the change appears in the chapter and the previous content in the version history.",
+      "failedTitle": "The import into the chapter failed",
+      "conflict": "Someone saved the chapter in the meantime. Close the dialog, load the chapter again and start the import once more.",
+      "done": {
+        "append": "{subchapters, plural, one {# subchapter was} other {# subchapters were}} added at the end of the chapter, {images, plural, =0 {no image} one {# image} other {# images}}. The previous version is in the history.",
+        "replace": "The import replaced the chapter's content: {subchapters, plural, one {# subchapter} other {# subchapters}}, {images, plural, =0 {no image} one {# image} other {# images}}. The previous content is in the version history."
+      },
+      "modelsHint": "Subchapters with the same name as before kept their model; choose a model for the others in the editor.",
+      "show": "Show in the editor"
     }
   },
   "contentSearch": {

@@ -477,23 +477,26 @@ export const CreateChapterResponse = zod
 
 /**
  * Import balíčku z Moodlu (IMS content package, `imsmanifest.xml`, CH-024 až CH-028) do **nové**
- * kapitoly (F14). **Import do existující kapitoly** (`targetChapterId`, `targetVersion`, `mode`) popisuje
- * kontrakt dopředu: **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040, CH-041) – jen
- * do kapitoly, kterou volající smí upravit (akce `chapter.import-moodle-existing`, jako `chapter.edit-own` /
- * `chapter.edit-others`), v jakémkoli stavu; oprávnění se ověří při startu i při zápisu výsledku. Neexistující
- * cíl `404`, cizí `403`, zastaralá `targetVersion` `409 VERSION_CONFLICT` (při startu i při zápisu; při zápisu
- * operace `failed` s `error.code` `VERSION_CONFLICT`, ztráta oprávnění během importu `NOT_PERMITTED`),
- * nekonzistentní pole (`mode` bez `targetChapterId`, cíl bez `targetVersion`) `400 REQUEST_INVALID` s
- * `errors[].code` `IMPORT_TARGET_INCOMPLETE`. Předchozí obsah zůstane v historii verzí (R92). **Asynchronní:** `202` s operací
+ * kapitoly (F14), nebo **do existující kapitoly** (`targetChapterId`, `targetVersion`, `mode`; [ADR
+ * 0009](../adr/0009-po-v1.md) R93, CH-040, CH-041, PV-12) – jen do kapitoly, kterou volající smí upravit (akce
+ * `chapter.import-moodle-existing`, jako `chapter.edit-own` / `chapter.edit-others`), v jakémkoli stavu;
+ * oprávnění se ověří při startu i při zápisu výsledku. Neexistující cíl `404`, cizí `403`, zastaralá
+ * `targetVersion` `409 VERSION_CONFLICT` (při startu i při zápisu; při zápisu operace `failed` s `error.code`
+ * `VERSION_CONFLICT`, ztráta oprávnění během importu `NOT_PERMITTED`), nekonzistentní pole (`mode` bez
+ * `targetChapterId`, cíl bez `targetVersion` nebo `mode`, `targetVersion` bez cíle) `400 REQUEST_INVALID` s
+ * `errors[].code` `IMPORT_TARGET_INCOMPLETE`. Zápis do existující kapitoly je uložení jako `updateChapter`
+ * (stejná validace, u publikované kapitoly `MODEL_NOT_PUBLISHED`); název, popis, výchozí model, stav a
+ * zpřístupnění se nemění a předchozí obsah zůstane v historii verzí (R92). Do nové kapitoly smí jen učitel
+ * (`chapter.import-moodle`, správce `403`, D2). **Asynchronní:** `202` s operací
  * `chapter-import-moodle`: krok `VIRUS_SCAN` (D3), bezpečné rozbalení (#115: limit počtu souborů,
  * velikosti po rozbalení a poměru komprese, cesty mimo archiv, šifrované položky), převod HTML na
  * bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
  * (CH-027). Odmítnutý archiv = `failed` s `ARCHIVE_REJECTED` (`params.reason`), infikovaný
- * `MALWARE_DETECTED`. Po `succeeded` je nová kapitola (koncept) v `resource` a souhrn
- * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model kapitoly (`mainModelId`)
- * se posílá jako první část formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
+ * `MALWARE_DETECTED`. Po `succeeded` je kapitola (nová jako koncept, nebo cílová) v `resource` a souhrn
+ * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model nové kapitoly (`mainModelId`)
+ * i cíl se posílají jako první části formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
  * `chapters.moodle-import` = `404`.
- * @summary Import kapitoly z Moodlu do nové kapitoly
+ * @summary Import kapitoly z Moodlu do nové nebo existující kapitoly
  */
 export const importChapterFromMoodleHeaderIdempotencyKeyMin = 8;
 export const importChapterFromMoodleHeaderIdempotencyKeyMax = 128;
@@ -524,6 +527,7 @@ export const ImportChapterFromMoodleBody = zod.object({
     .min(1)
     .max(importChapterFromMoodleBodyMainModelIdMax)
     .regex(importChapterFromMoodleBodyMainModelIdRegExp)
+    .optional()
     .describe(
       'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
     ),
@@ -541,13 +545,13 @@ export const ImportChapterFromMoodleBody = zod.object({
     .min(1)
     .optional()
     .describe(
-      '**Po v1, implementuje PV-12.** Očekávaná verze cílové kapitoly (F18); povinná s `targetChapterId`.\nČást předchází `file`.\n',
+      'Po v1 (PV-12). Očekávaná verze cílové kapitoly (F18); povinná s `targetChapterId`. Část předchází\n`file`.\n',
     ),
   mode: zod
     .enum(['replace', 'append'])
     .optional()
     .describe(
-      '**Po v1, implementuje PV-12** (R93, CH-040, CH-041). `replace` = obsah kapitoly nahradí import, modely\npodkapitol se stejným názvem nadpisu zůstanou; `append` = podkapitoly importu se přidají na konec.\nPovinný s `targetChapterId`. Část předchází `file`.\n',
+      'Po v1 (PV-12, R93, CH-040, CH-041). `replace` = obsah kapitoly nahradí import, modely podkapitol se\nstejným názvem nadpisu zůstanou; `append` = podkapitoly importu se přidají na konec a obsah kapitoly\nzůstane. Povinný s `targetChapterId`. Část předchází `file`.\n',
     ),
   file: zod.instanceof(Blob),
 });
@@ -690,7 +694,7 @@ export const ImportChapterFromMoodleResponse = zod
               .enum(['new', 'replace', 'append'])
               .optional()
               .describe(
-                '**Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =\nnová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace\nchybí (vždy nová kapitola).\n',
+                'Po v1 ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040, PV-12). Jak se import zapsal: `new` = nová kapitola\n(koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`).\n',
               ),
             skipped: zod
               .array(

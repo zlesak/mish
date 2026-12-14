@@ -1484,6 +1484,8 @@ describe('chapters: every matrix cell over HTTP (generated)', () => {
         // chapter.read-reach is served by analytics.yaml (AN-5); its generated cells are in analytics/teacher.test.ts.
         ((a.startsWith('chapter.') &&
           a !== 'chapter.import-moodle' &&
+          // PV-12: its cells (owner, foreign 403, admin, student) are in import/import-target.test.ts.
+          a !== 'chapter.import-moodle-existing' &&
           a !== 'chapter.read-reach' &&
           !IMAGE_ACTIONS.has(a)) ||
           a === 'access-grant.manage') &&

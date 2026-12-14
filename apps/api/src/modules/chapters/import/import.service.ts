@@ -2,20 +2,33 @@ import type { Readable } from 'node:stream';
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import busboy from 'busboy';
 import type { Request } from 'express';
-import { MongoNetworkError, MongoServerSelectionError, ObjectId, type Collection, type MongoClient } from 'mongodb';
+import {
+  MongoNetworkError,
+  MongoServerSelectionError,
+  ObjectId,
+  type ClientSession,
+  type Collection,
+  type MongoClient,
+} from 'mongodb';
 import {
   AuditLog,
+  decide,
   err,
   IDEMPOTENCY_KEY,
   isDuplicateKey,
   KIT_AUDIT,
   KIT_LOGGER,
+  KIT_MATRIX,
   KIT_MONGO,
   ok,
+  ROLES,
   virusScanStep,
   type AppError,
   type Logger,
+  type PermissionMatrix,
+  type Principal,
   type Result,
+  type Role,
   type VirusScanner,
 } from '@mish/service-kit';
 import {
@@ -26,8 +39,9 @@ import {
   type OperationView,
 } from '../../operations';
 import { ModelsPublicApi } from '../../models';
-import { chapterLocation, idSchema } from '../chapter';
-import { ChaptersService } from '../chapters.service';
+import { chapterFacts } from '../access';
+import { chapterLocation, idSchema, type ChapterDocument } from '../chapter';
+import { ChaptersService, type WriteCheck } from '../chapters.service';
 import { prepareImage, storeImage } from '../images/image-store';
 import {
   ArchiveTooLargeError,
@@ -39,6 +53,14 @@ import {
   type ImportDocument,
 } from './import-store';
 import { importMoodleArchive, type ImportSummary } from './importer';
+import {
+  composeImport,
+  FORM_FIELDS,
+  parseTarget,
+  type FormFields,
+  type ImportMode,
+  type ImportTarget,
+} from './into-chapter';
 import { ArchiveRejectedError } from './limits';
 import { IMPORT_OPTIONS, IMPORT_VIRUS_SCANNER, type ImportOptions } from './options';
 
@@ -49,7 +71,13 @@ interface ImportPayload {
 /** common.yaml MoodleImportSummary. */
 export interface MoodleImportSummary extends ImportSummary {
   readonly chapterId: string;
+  /** PV-12 (R93): a new chapter, or how the import was written into an existing one. */
+  readonly mode: 'new' | ImportMode;
 }
+
+/** The matrix actions of an import (docs/security/permissions.yaml); the module decides exactly one of them. */
+const NEW_ACTIONS = ['chapter.import-moodle'] as const;
+const TARGET_ACTIONS = ['chapter.import-moodle-existing'] as const;
 
 export type ImportOutcome = { readonly operation: OperationView; readonly replay: boolean };
 
@@ -93,6 +121,19 @@ const safeName = (name: string | undefined): string =>
     .replace(CONTROL, '')
     .slice(0, 255) || 'moodle.zip';
 
+/** PV-12, OPS-006: a repeat goes to the same place (a new chapter, or the same target, version and mode). */
+const sameDestination = (first: ImportDocument, target: ImportTarget | null): boolean => {
+  const before = first.target ?? null;
+  if (before === null || target === null) return before === target;
+  return first.chapterId === target.chapterId && before.version === target.version && before.mode === target.mode;
+};
+
+/** The facts of a target chapter for chapter.import-moodle-existing (owner / not-owner over it). */
+const targetFacts = (doc: ChapterDocument, principal: Principal) => {
+  const facts = chapterFacts(doc, principal, [], new Date());
+  return { ...facts, conditions: { ...facts.conditions, 'import-target': true } };
+};
+
 /**
  * importChapterFromMoodle (chapter.yaml, #25, #115, CH-024…028). The request streams the archive into GridFS (never
  * whole in memory, 150 MiB) after the `mainModelId` field, checks the model (CH-005) and starts the operation
@@ -108,6 +149,7 @@ export class MoodleImportService implements OnModuleInit {
     @Inject(KIT_MONGO) private readonly mongo: MongoClient,
     @Inject(KIT_LOGGER) private readonly logger: Logger,
     @Inject(KIT_AUDIT) private readonly audit: AuditLog,
+    @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
     @Inject(IMPORT_OPTIONS) private readonly options: ImportOptions,
     @Inject(IMPORT_VIRUS_SCANNER) private readonly scanner: VirusScanner,
     private readonly operations: OperationsService,
@@ -134,7 +176,67 @@ export class MoodleImportService implements OnModuleInit {
     });
   }
 
-  async receive(request: Request, ownerId: string, key: string | undefined): Promise<Result<ImportOutcome, AppError>> {
+  /**
+   * PV-12: which of the two actions applies is decided here, on the real target (the guard could only gate the roles,
+   * ImportGateLoader), before anything is stored. Audited like a refusal of the guard (AUD-005). A target that does not
+   * exist is a plain 404 (nothing was refused), a foreign one 403 (a teacher sees every chapter, R35), an old version 409.
+   */
+  private async authorize(principal: Principal, target: ImportTarget | null): Promise<Result<void, AppError>> {
+    if (target === null) return this.decided(principal, NEW_ACTIONS, undefined, { type: 'chapter' });
+    const doc = await this.chapters.get(target.chapterId);
+    if (doc === null) return err({ code: 'NOT_FOUND' });
+    const allowed = this.decided(principal, TARGET_ACTIONS, doc, { type: 'chapter', id: doc._id, name: doc.name });
+    if (!allowed.ok) return allowed;
+    if (doc.version !== target.version)
+      return err({ code: 'VERSION_CONFLICT', params: { currentVersion: doc.version } });
+    return ok(undefined);
+  }
+
+  private decided(
+    principal: Principal,
+    actions: readonly string[],
+    doc: ChapterDocument | undefined,
+    entity: { type: string; id?: string; name?: string },
+  ): Result<void, AppError> {
+    const decision = decide(
+      this.matrix,
+      actions,
+      principal,
+      doc === undefined ? undefined : targetFacts(doc, principal),
+    );
+    // Without a target only an unconditional cell counts (a deferred allow is never a decision here).
+    if (decision.ok && !decision.value.deferred) return ok(undefined);
+    const code = decision.ok ? 'NOT_PERMITTED' : decision.error.code;
+    this.audit.record({
+      action: 'import',
+      outcome: 'denied',
+      userId: principal.sub,
+      reason: `${code}: ${decision.ok ? 'conditional cell without a target' : decision.error.reason}`,
+      permissions: actions,
+      entity,
+    });
+    return err({ code });
+  }
+
+  /**
+   * The write-time permission (S9) of whoever started the import, with the roles they had then: the owner of the
+   * chapter may have changed meanwhile. Same decision as at the start (chapter.import-moodle-existing).
+   * The roles are the start token's on purpose (DEVCR-PV-12 NIT 5): the app has no live role source. The users store is
+   * a mirror written from the caller's own tokens (UsersService.record, throttled), so during the import it holds the
+   * roles of the token that started it; re-reading it would cost a read and catch nothing. A role taken away in
+   * Keycloak counts from the user's next token, as for every other request (an access token lives 300 s).
+   */
+  private writeCheck(initiator: Principal): WriteCheck {
+    return (doc) =>
+      decide(this.matrix, TARGET_ACTIONS, initiator, targetFacts(doc, initiator)).ok ? null : { code: 'NOT_PERMITTED' };
+  }
+
+  async receive(
+    request: Request,
+    principal: Principal,
+    key: string | undefined,
+  ): Promise<Result<ImportOutcome, AppError>> {
+    const ownerId = principal.sub;
     if (key === undefined || !IDEMPOTENCY_KEY.test(key))
       return err({
         code: 'REQUEST_INVALID',
@@ -143,20 +245,27 @@ export class MoodleImportService implements OnModuleInit {
     if (!/^multipart\/form-data/i.test(request.headers['content-type'] ?? '')) return invalid('', 'MULTIPART_REQUIRED');
 
     const max = this.options.MOODLE_IMPORT_MAX_BYTES;
-    type Stored = { id: ObjectId; size: number; sha256: string; fileName: string; mainModelId: string };
-    const stored = await new Promise<Result<Stored, AppError>>((resolve) => {
+    type Stored = {
+      id: ObjectId;
+      size: number;
+      sha256: string;
+      fileName: string;
+      mainModelId: string | null;
+      target: ImportTarget | null;
+    };
+    const stored = await new Promise<Result<Stored, AppError>>((resolve, reject) => {
       let bb: busboy.Busboy;
       try {
         bb = busboy({
           headers: request.headers,
-          limits: { files: 1, fields: 1, parts: 2, fieldSize: 128, fieldNameSize: 32, fileSize: max + 1 },
+          limits: { files: 1, fields: 4, parts: 5, fieldSize: 128, fieldNameSize: 32, fileSize: max + 1 },
         });
       } catch {
         return resolve(invalid('', 'MULTIPART_INVALID'));
       }
       let handled = false;
       let fileSeen = false;
-      let mainModelId: string | undefined;
+      const fields: FormFields = {};
       let current: Readable | undefined;
       const settle = (r: Result<Stored, AppError>) => {
         clearTimeout(deadline);
@@ -177,43 +286,67 @@ export class MoodleImportService implements OnModuleInit {
       );
       deadline.unref();
       bb.on('field', (name, value, info) => {
-        if (name !== 'mainModelId' || info.valueTruncated || handled) return;
-        mainModelId = value;
+        if (!FORM_FIELDS.has(name) || info.valueTruncated || handled || fileSeen) return;
+        const field = name as keyof FormFields;
+        fields[field] ??= value;
       });
       bb.on('file', (field, stream, info) => {
         if (field !== 'file' || handled) {
           stream.resume();
           return settle(invalid('/file', 'REQUIRED'));
         }
-        // The model comes first (the archive is streamed, nothing is kept to wait for a later field).
-        if (mainModelId === undefined) {
-          stream.resume();
-          return settle(invalid('/mainModelId', 'MAIN_MODEL_BEFORE_FILE'));
-        }
-        if (!idSchema.safeParse(mainModelId).success) {
-          stream.resume();
-          return settle(invalid('/mainModelId', 'PATTERN'));
-        }
         fileSeen = true;
+        const refuse = (r: Result<never, AppError>) => {
+          stream.resume();
+          settle(r);
+        };
+        // The target and the model come first (the archive is streamed, nothing is kept to wait for a later field).
+        const target = parseTarget(fields);
+        if (!target.ok) return refuse(target);
+        const mainModelId = target.value === null ? fields.mainModelId : undefined;
+        if (target.value === null) {
+          if (mainModelId === undefined) return refuse(invalid('/mainModelId', 'MAIN_MODEL_BEFORE_FILE'));
+          if (!idSchema.safeParse(mainModelId).success) return refuse(invalid('/mainModelId', 'PATTERN'));
+        }
         current = stream;
         const fileName = safeName(info.filename);
-        const model = mainModelId;
-        storeArchive(this.mongo.db(), stream, { ownerId, fileName }, max).then(
-          (r) => settle(ok({ ...r, fileName, mainModelId: model })),
-          (e: unknown) =>
-            settle(
-              e instanceof ArchiveTooLargeError
-                ? err({ code: 'FILE_TOO_LARGE', params: { fileName, maxMegabytes: Math.floor(max / MB) } })
-                : invalid('/file', 'UPLOAD_INTERRUPTED'),
-            ),
-        );
+        // PV-12: decided before a byte is stored (the stream waits meanwhile).
+        this.authorize(principal, target.value)
+          .then(async (allowed) => {
+            if (!allowed.ok) return refuse(allowed);
+            if (handled) return;
+            try {
+              const r = await storeArchive(this.mongo.db(), stream, { ownerId, fileName }, max);
+              settle(ok({ ...r, fileName, mainModelId: mainModelId ?? null, target: target.value }));
+            } catch (e) {
+              settle(
+                e instanceof ArchiveTooLargeError
+                  ? err({ code: 'FILE_TOO_LARGE', params: { fileName, maxMegabytes: Math.floor(max / MB) } })
+                  : invalid('/file', 'UPLOAD_INTERRUPTED'),
+              );
+            }
+          })
+          .catch((e: unknown) => {
+            stream.resume();
+            if (!handled) {
+              handled = true;
+              clearTimeout(deadline);
+              reject(e);
+            }
+          });
       });
       bb.on('filesLimit', () => undefined);
       bb.on('fieldsLimit', () => undefined);
       bb.on('partsLimit', () => undefined);
       bb.on('error', () => abort('MULTIPART_INVALID'));
       bb.on('close', () => {
-        if (!fileSeen) settle(invalid(mainModelId === undefined ? '/mainModelId' : '/file', 'REQUIRED'));
+        if (!fileSeen) {
+          const target = parseTarget(fields);
+          if (!target.ok) return settle(target);
+          settle(
+            invalid(target.value === null && fields.mainModelId === undefined ? '/mainModelId' : '/file', 'REQUIRED'),
+          );
+        }
       });
       request.on('close', () => {
         if (!request.complete) abort('UPLOAD_INTERRUPTED');
@@ -230,8 +363,8 @@ export class MoodleImportService implements OnModuleInit {
       await deleteArchive(db, file.id);
       return err({ code: 'ARCHIVE_REJECTED', params: { reason: 'notMoodleExport', fileName: file.fileName } });
     }
-    // CH-005, first time: the model exists (again in the job, where the chapter is written).
-    if ((await this.models.getAreas(file.mainModelId)) === null) {
+    // CH-005, first time: the model of a new chapter exists (again in the job, where the chapter is written).
+    if (file.mainModelId !== null && (await this.models.getAreas(file.mainModelId)) === null) {
       await deleteArchive(db, file.id);
       return err({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/mainModelId', code: 'MODEL_NOT_FOUND' }] });
     }
@@ -239,7 +372,8 @@ export class MoodleImportService implements OnModuleInit {
     const session = this.mongo.startSession();
     try {
       const operation = await session.withTransaction(async () => {
-        const chapterId = new ObjectId().toHexString();
+        // A new chapter's id is fixed up front (a retried job cannot create a second one); a target keeps its own.
+        const chapterId = file.target?.chapterId ?? new ObjectId().toHexString();
         const view = await this.operations.start(session, {
           kind: KIND,
           initiatorId: ownerId,
@@ -255,6 +389,8 @@ export class MoodleImportService implements OnModuleInit {
             size: file.size,
             sha256: file.sha256,
             mainModelId: file.mainModelId,
+            target: file.target === null ? null : { version: file.target.version, mode: file.target.mode },
+            initiatorRoles: ROLES.filter((r) => principal.roles.has(r)),
             operationId: view.id,
             chapterId,
             state: 'stored',
@@ -274,7 +410,8 @@ export class MoodleImportService implements OnModuleInit {
         first.fileName !== file.fileName ||
         first.size !== file.size ||
         first.sha256 !== file.sha256 ||
-        first.mainModelId !== file.mainModelId
+        first.mainModelId !== file.mainModelId ||
+        !sameDestination(first, file.target)
       )
         return err({ code: 'IDEMPOTENCY_KEY_MISMATCH' });
       const op = await this.operations.get(first.operationId);
@@ -379,16 +516,39 @@ export class MoodleImportService implements OnModuleInit {
     }
 
     await ctx.progress(85, 'CHAPTER');
-    const created = await this.chapters.createImported(
-      { name: imported.name, description: null, content: imported.content, mainModelId: doc.mainModelId },
-      {
-        id: doc.chapterId,
-        ownerId: doc.ownerId,
-        worker: { client: ctx.client, db: ctx.db, fence: (s) => ctx.fence(s) },
-      },
-    );
-    if (!created.ok) throw new OperationFailedError(created.error);
-    const result: MoodleImportSummary = { chapterId: doc.chapterId, ...imported.summary };
+    const worker = { client: ctx.client, db: ctx.db, fence: (s: ClientSession) => ctx.fence(s) };
+    const target = doc.target ?? null;
+    let written;
+    if (target === null) {
+      if (doc.mainModelId === null) throw new OperationFailedError({ code: 'INTERNAL_ERROR' });
+      written = await this.chapters.createImported(
+        { name: imported.name, description: null, content: imported.content, mainModelId: doc.mainModelId },
+        { id: doc.chapterId, ownerId: doc.ownerId, worker },
+      );
+    } else {
+      // PV-12 (R93, CH-040, S9): an updateChapter save over the version the import started with, the permission of
+      // the one who started it decided again on the chapter as the write finds it.
+      const initiator: Principal = { sub: doc.ownerId, roles: new Set<Role>(doc.initiatorRoles ?? []) };
+      written = await this.chapters.updateImported(
+        { id: doc.chapterId, version: target.version, actorId: doc.ownerId, worker, check: this.writeCheck(initiator) },
+        (current) => composeImport(current, imported.content, target.mode, ctx.payload.importId.slice(-6)),
+      );
+      if (!written.ok && written.error.code === 'NOT_PERMITTED')
+        this.audit.record({
+          action: 'import',
+          outcome: 'denied',
+          userId: doc.ownerId,
+          reason: 'NOT_PERMITTED: the chapter changed hands during the import (S9)',
+          permissions: TARGET_ACTIONS,
+          entity: { type: 'chapter', id: doc.chapterId },
+        });
+    }
+    if (!written.ok) throw new OperationFailedError(written.error);
+    const result: MoodleImportSummary = {
+      chapterId: doc.chapterId,
+      mode: target === null ? 'new' : target.mode,
+      ...imported.summary,
+    };
     return {
       resource: { type: 'chapter' as const, id: doc.chapterId, location: chapterLocation(doc.chapterId) },
       result,

@@ -20,9 +20,14 @@ export interface ImportDocument {
   fileName: string;
   size: number;
   sha256: string;
-  mainModelId: string;
+  /** The main model of a new chapter; null for an import into an existing chapter (PV-12). */
+  mainModelId: string | null;
+  /** PV-12 (R93): the expected version and the mode of an import into the existing chapter `chapterId`; null = new. */
+  target?: { version: number; mode: 'replace' | 'append' } | null;
+  /** The roles of the one who started it, for the permission decided again when the result is written (S9). */
+  initiatorRoles?: ('student' | 'teacher' | 'admin')[];
   operationId: string;
-  /** The id the new chapter will get (fixed up front, so a retried job cannot create a second chapter). */
+  /** The id the new chapter will get (fixed up front, so a retried job cannot create a second chapter), or the target. */
   chapterId: string;
   state: 'stored' | 'done';
   created: Date;

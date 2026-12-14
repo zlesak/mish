@@ -63,6 +63,18 @@ export interface ImportWorker {
   fence(session: ClientSession): Promise<void>;
 }
 
+/** Where a write goes: the app's pool, or a job's own pool fenced by its lease (ImportWorker). */
+interface Store {
+  readonly client: MongoClient;
+  readonly db: Db;
+  readonly collection: Collection<ChapterDocument>;
+  readonly events: DomainEventPublisher;
+  readonly fence?: (session: ClientSession) => Promise<void>;
+}
+
+/** A save into an existing chapter decided again on the chapter read in the save's transaction (PV-12, S9). */
+export type WriteCheck = (doc: ChapterDocument) => AppError | null;
+
 /** Thrown inside a transaction to abort it with an expected failure. */
 class Abort extends Error {
   constructor(readonly appError: AppError) {
@@ -99,6 +111,19 @@ export class ChaptersService {
 
   get collection(): Collection<ChapterDocument> {
     return this.mongo.db().collection<ChapterDocument>(CHAPTERS_COLLECTION);
+  }
+
+  /** A job writes through the worker's own pool (bulkhead, AS-02), fenced by its lease; a request through the app's. */
+  private store(worker?: ImportWorker): Store {
+    if (worker === undefined)
+      return { client: this.mongo, db: this.mongo.db(), collection: this.collection, events: this.events };
+    return {
+      client: worker.client,
+      db: worker.db,
+      collection: worker.db.collection<ChapterDocument>(CHAPTERS_COLLECTION),
+      events: new DomainEventPublisher(worker.db),
+      fence: (session) => worker.fence(session),
+    };
   }
 
   /** NAV-008 (ChaptersPublishedCount): published chapters, whoever may read them. */
@@ -273,18 +298,66 @@ export class ChaptersService {
     principal: Principal,
     restore?: { readonly imageIds: ReadonlySet<string> },
   ): Promise<Result<ChapterView, AppError>> {
+    const result = await this.save(current, input, { sub: principal.sub, principal }, { restore });
+    if (!result.ok) return result;
+    this.audited(restore ? 'chapter.restore' : 'update', result.value);
+    return ok(toView(result.value));
+  }
+
+  /**
+   * The Moodle import into an existing chapter (PV-12, R93, CH-040): an updateChapter save of what `compose` makes of
+   * the chapter (the same rules: prepareChapter, CH-*, CONTENT_INVALID, MODEL_NOT_PUBLISHED for a published chapter;
+   * the history, events and audit of a save), over the version the import started with, written by the job through
+   * its own pool and fenced by its lease (W7). `check` is the permission of the one who started it, decided on the
+   * chapter as it is now and again on the chapter read in the save's transaction (S9): it comes before the version,
+   * so a chapter whose owner changed meanwhile fails NOT_PERMITTED, not VERSION_CONFLICT.
+   */
+  async updateImported(
+    target: { id: string; version: number; actorId: string; worker: ImportWorker; check: WriteCheck },
+    compose: (current: ChapterDocument) => ChapterInput,
+  ): Promise<Result<ChapterDocument, AppError>> {
+    const current = await this.store(target.worker).collection.findOne({ _id: target.id });
+    if (current === null) return err({ code: 'NOT_FOUND' });
+    const refused = target.check(current);
+    if (refused !== null) return err(refused);
+    if (current.version !== target.version) {
+      return err({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+    }
+    const result = await this.save(
+      current,
+      { ...compose(current), version: target.version },
+      { sub: target.actorId },
+      { worker: target.worker, check: target.check },
+    );
+    // AUD-001 like updateChapter; a job has no request context, so the user is named.
+    if (result.ok) this.audited('update', result.value, target.actorId);
+    return result;
+  }
+
+  /** The save of updateChapter, restoreChapterVersion and the import into an existing chapter. */
+  private async save(
+    current: ChapterDocument,
+    input: ChapterInput & { version: number },
+    actor: ImageActor,
+    options: {
+      readonly restore?: { readonly imageIds: ReadonlySet<string> } | undefined;
+      readonly worker?: ImportWorker;
+      readonly check?: WriteCheck;
+    } = {},
+  ): Promise<Result<ChapterDocument, AppError>> {
     const prepared = await prepareChapter(input, this.models);
     if (!prepared.ok) return prepared;
     // CH-033, R58: as on create; images already in this chapter stay usable (and, for a restore, those of its history,
     // CH-045).
     const images = await this.images.resolveContent(
       prepared.value.content,
-      { sub: principal.sub, principal },
+      actor,
       current._id,
-      restore?.imageIds,
+      options.restore?.imageIds,
     );
     if (!images.ok) return images;
     const content = images.value.content;
+    const store = this.store(options.worker);
     return this.write(
       current._id,
       input.version,
@@ -294,22 +367,24 @@ export class ChaptersService {
           const published = await this.requirePublished(prepared.value.modelIds);
           if (!published.ok) throw new Abort(published.error);
         }
-        const after = await this.conditionalSet(session, before, {
-          ...stored({ ...prepared.value, content }),
-          savedBy: principal.sub,
-          savedAt: new Date(),
-        });
-        await storeChapterIssues(this.mongo.db(), this.models, session, after); // CH-039 (PV-8)
-        const unlinked = await this.images.link(this.mongo.db(), session, after._id, images.value.imageIds);
+        const after = await this.conditionalSet(
+          session,
+          before,
+          { ...stored({ ...prepared.value, content }), savedBy: actor.sub, savedAt: new Date() },
+          [],
+          store.collection,
+        );
+        await storeChapterIssues(store.db, this.models, session, after); // CH-039 (PV-8)
+        const unlinked = await this.images.link(store.db, session, after._id, images.value.imageIds);
         if (unlinked !== null) throw new Abort(unlinked);
-        await this.emit(session, 'ChapterUpdated', after, updatedData(after));
+        await this.emit(session, 'ChapterUpdated', after, updatedData(after), store.events);
         if (before.name !== after.name || !sameIds(before.modelIds, after.modelIds)) {
-          await this.emit(session, 'ChapterModelsChanged', after, modelsData(after));
+          await this.emit(session, 'ChapterModelsChanged', after, modelsData(after), store.events);
         }
         return after;
       },
-      { history: true },
-    ).then((r) => (r.ok ? (this.audited(restore ? 'chapter.restore' : 'update', r.value), ok(toView(r.value))) : r));
+      { history: true, worker: options.worker, check: options.check },
+    );
   }
 
   /**
@@ -748,19 +823,24 @@ export class ChaptersService {
     id: string,
     expected: number,
     change: (session: ClientSession, before: ChapterDocument) => Promise<ChapterDocument>,
-    options: { history?: boolean } = {},
+    options: { history?: boolean; worker?: ImportWorker | undefined; check?: WriteCheck | undefined } = {},
   ): Promise<Result<ChapterDocument, AppError>> {
+    const store = this.store(options.worker);
     try {
       return ok(
         await this.transaction(async (session) => {
-          const before = await this.collection.findOne({ _id: id }, { session });
+          if (store.fence) await store.fence(session);
+          const before = await store.collection.findOne({ _id: id }, { session });
           if (before === null) throw new Abort({ code: 'NOT_FOUND' });
+          // PV-12 (S9): the permission first, on the chapter as this transaction reads it.
+          const refused = options.check?.(before) ?? null;
+          if (refused !== null) throw new Abort(refused);
           if (before.version !== expected) {
             throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: before.version } });
           }
-          if (options.history) await recordVersion(this.mongo.db(), session, before);
+          if (options.history) await recordVersion(store.db, session, before);
           return change(session, before);
-        }),
+        }, store.client),
       );
     } catch (e) {
       if (e instanceof Abort) return err(e.appError);
@@ -775,12 +855,13 @@ export class ChaptersService {
     before: ChapterDocument,
     set: Partial<ChapterDocument>,
     pushGrants: readonly AccessGrantDocument[] = [],
+    collection: Collection<ChapterDocument> = this.collection,
   ): Promise<ChapterDocument> {
     // DEVCR-M2-5 MINOR-2: the stored document must fit Mongo's BSON limit; check the document this write would leave.
     const projected = { ...before, ...set, accessGrants: [...before.accessGrants, ...pushGrants] };
     const budget = set.content === undefined ? OTHER_WRITE_BSON_BUDGET : CONTENT_WRITE_BSON_BUDGET;
     if (BSON.calculateObjectSize(projected) > budget) throw new Abort(DOCUMENT_TOO_LARGE);
-    const after = await this.collection.findOneAndUpdate(
+    const after = await collection.findOneAndUpdate(
       { _id: before._id, version: before.version },
       {
         $set: { ...set, updated: new Date() },
@@ -789,12 +870,16 @@ export class ChaptersService {
       },
       { session, returnDocument: 'after' },
     );
-    if (after === null) throw new Abort(await this.conflictOrMissing(before._id));
+    if (after === null) throw new Abort(await this.conflictOrMissing(before._id, undefined, collection));
     return after;
   }
 
-  private async conflictOrMissing(id: string, session?: ClientSession): Promise<AppError> {
-    const now = await this.collection.findOne({ _id: id }, session === undefined ? {} : { session });
+  private async conflictOrMissing(
+    id: string,
+    session?: ClientSession,
+    collection: Collection<ChapterDocument> = this.collection,
+  ): Promise<AppError> {
+    const now = await collection.findOne({ _id: id }, session === undefined ? {} : { session });
     return now === null ? { code: 'NOT_FOUND' } : { code: 'VERSION_CONFLICT', params: { currentVersion: now.version } };
   }
 
@@ -823,8 +908,13 @@ export class ChaptersService {
   }
 
   /** AUD-001: successful writes with entity type, id and name (never content, AUD-003). */
-  private audited(action: string, doc: ChapterDocument): void {
-    this.audit.record({ action, outcome: 'success', entity: { type: 'chapter', id: doc._id, name: doc.name } });
+  private audited(action: string, doc: ChapterDocument, userId?: string): void {
+    this.audit.record({
+      action,
+      outcome: 'success',
+      entity: { type: 'chapter', id: doc._id, name: doc.name },
+      ...(userId === undefined ? {} : { userId }),
+    });
   }
 }
 

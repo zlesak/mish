@@ -8,6 +8,7 @@ import { ModelsModule } from '../models';
 import { OperationsModule } from '../operations';
 import { ImportCleanup } from './import/cleanup';
 import { MoodleImportController } from './import/import.controller';
+import { ImportGateLoader } from './import/import-gate.loader';
 import { MoodleImportService } from './import/import.service';
 import { IMPORT_OPTIONS, IMPORT_VIRUS_SCANNER, importOptionsSchema, type ImportOptions } from './import/options';
 import { UsersModule, UsersPublicApi } from '../users';
@@ -59,6 +60,7 @@ import { ChapterVersionsController } from './versions/versions.controller';
         new ClamdScanner({ host: o.CLAMD_HOST, port: o.CLAMD_PORT, timeoutMs: o.CLAMD_TIMEOUT_MS }),
     },
     MoodleImportService,
+    ImportGateLoader,
     ImportCleanup,
     ChapterLoader,
     ...IMAGE_PROVIDERS,

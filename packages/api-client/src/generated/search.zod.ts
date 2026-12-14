@@ -177,7 +177,7 @@ export const ReindexSearchResponse = zod
               .enum(['new', 'replace', 'append'])
               .optional()
               .describe(
-                '**Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =\nnová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace\nchybí (vždy nová kapitola).\n',
+                'Po v1 ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040, PV-12). Jak se import zapsal: `new` = nová kapitola\n(koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`).\n',
               ),
             skipped: zod
               .array(

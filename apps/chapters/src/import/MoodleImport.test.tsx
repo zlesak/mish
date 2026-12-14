@@ -21,14 +21,14 @@ vi.mock('@mish/ui/toast', async (importOriginal) => {
 });
 
 const upload = vi.hoisted(() => ({
-  calls: [] as { mainModelId: string; fileName: string; key: string }[],
+  calls: [] as { into: unknown; fileName: string; key: string }[],
   answer: null as null | (() => Promise<unknown>),
 }));
 vi.mock('./startImport', () => ({
   IMPORT_URL: '/api/chapters/imports/moodle',
   startImport: vi.fn(
-    async (args: { file: File; mainModelId: string; idempotencyKey: string; onProgress?: (p: number) => void }) => {
-      upload.calls.push({ mainModelId: args.mainModelId, fileName: args.file.name, key: args.idempotencyKey });
+    async (args: { file: File; into: unknown; idempotencyKey: string; onProgress?: (p: number) => void }) => {
+      upload.calls.push({ into: args.into, fileName: args.file.name, key: args.idempotencyKey });
       args.onProgress?.(100);
       return upload.answer!();
     },
@@ -161,7 +161,9 @@ describe('the Moodle import from the chapter listing', () => {
     const user = await chooseModelAndFile(dialog);
     await user.click(within(dialog).getByRole('button', { name: tx('start') }));
     const done = await screen.findByRole('dialog', { name: tx('done.titleWarnings') });
-    expect(upload.calls).toEqual([{ mainModelId: 'm-1', fileName: 'kniha.zip', key: expect.stringMatching(/.{8,}/) }]);
+    expect(upload.calls).toEqual([
+      { into: { mainModelId: 'm-1' }, fileName: 'kniha.zip', key: expect.stringMatching(/.{8,}/) },
+    ]);
     await waitFor(() => expect(done.textContent).toContain('„Koncový mozek“'));
     expect(done.textContent).toContain(tx('done.created', { name: '„Koncový mozek“', subchapters: 7, images: 16 }));
     // SVG_SANITIZED is converted (cleaned), so 3 items are "not converted"; texts from the catalogue, no raw ICU.

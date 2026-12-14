@@ -363,10 +363,7 @@ objects:
           Import do nové kapitoly (F14, ADR 0005 R33); vzniká koncept, oprávnění jako create. Import do existující
           kapitoly (targetChapterId) rozhoduje import-moodle-existing (ADR 0009 R93).
       import-moodle-existing:
-        operations: []
-        contractGap: >-
-          PV-12 připojí importChapterFromMoodle s targetChapterId (dnes obsluhovaná operace s bránou teacher; nová
-          akce by jinak hned pustila správce, fail closed, ADR 0007).
+        operations: [importChapterFromMoodle]
         basis: ['#52', CH-040, 'ADR 0009 R93', 'ADR 0005 R36']
         cells:
           teacher: { effect: allow, when: [import-target, owner], note: 'jen vlastní kapitola v jakémkoli stavu (R93), jako chapter.edit-own' }
@@ -374,8 +371,10 @@ objects:
         note: >-
           Import do existující kapitoly je její úprava: podmínky se počítají nad cílovou kapitolou (targetChapterId),
           při startu operace i při zápisu výsledku (S9); zápis nad targetVersion (409). Jiný učitel 403 (kapitolu
-          vidí, R35), neexistující cíl 404.
-        change: Nové po v1 (#52).
+          vidí, R35), neexistující cíl 404. Cíl je část formuláře (archiv se čte proudem), takže brána operace pustí
+          teacher i admin a obě akce rozhoduje modul nad skutečným cílem (PV-12): s targetChapterId jen tato akce
+          (chapter.import-moodle učitele by jinak pustil do cizí kapitoly), bez něj jen chapter.import-moodle.
+        change: Nové po v1 (#52), implementováno v PV-12.
       reading-progress:
         operations: [getChapterReadingProgress, updateChapterReadingProgress, listChapterReadingProgress]
         basis: ['#88', CH-030, CH-031, CH-032, 'ADR 0007 R56']

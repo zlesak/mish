@@ -731,9 +731,8 @@ export interface FileCheckResult {
 }
 
 /**
- * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
- * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
- * chybí (vždy nová kapitola).
+ * Po v1 ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040, PV-12). Jak se import zapsal: `new` = nová kapitola
+ * (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`).
  */
 export type MoodleImportSummaryMode = (typeof MoodleImportSummaryMode)[keyof typeof MoodleImportSummaryMode];
 
@@ -773,9 +772,8 @@ export interface MoodleImportSummary {
    */
   images?: number;
   /**
-   * **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040). Jak se import zapsal: `new` =
-   * nová kapitola (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`). Do implementace
-   * chybí (vždy nová kapitola).
+   * Po v1 ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040, PV-12). Jak se import zapsal: `new` = nová kapitola
+   * (koncept), `replace` / `append` = do existující kapitoly (`targetChapterId`).
    */
   mode?: MoodleImportSummaryMode;
   /** Nepřevedené prvky; text skládá UI z katalogu podle `code` a `params`. */
@@ -1104,9 +1102,9 @@ export const ListChaptersSortDir = {
 } as const;
 
 /**
- * **Po v1, implementuje PV-12** (R93, CH-040, CH-041). `replace` = obsah kapitoly nahradí import, modely
- * podkapitol se stejným názvem nadpisu zůstanou; `append` = podkapitoly importu se přidají na konec.
- * Povinný s `targetChapterId`. Část předchází `file`.
+ * Po v1 (PV-12, R93, CH-040, CH-041). `replace` = obsah kapitoly nahradí import, modely podkapitol se
+ * stejným názvem nadpisu zůstanou; `append` = podkapitoly importu se přidají na konec a obsah kapitoly
+ * zůstane. Povinný s `targetChapterId`. Část předchází `file`.
  */
 export type ImportChapterFromMoodleBodyMode =
   (typeof ImportChapterFromMoodleBodyMode)[keyof typeof ImportChapterFromMoodleBodyMode];
@@ -1117,18 +1115,18 @@ export const ImportChapterFromMoodleBodyMode = {
 } as const;
 
 export type ImportChapterFromMoodleBody = {
-  mainModelId: Id;
+  mainModelId?: Id;
   targetChapterId?: Id;
   /**
-   * **Po v1, implementuje PV-12.** Očekávaná verze cílové kapitoly (F18); povinná s `targetChapterId`.
-   * Část předchází `file`.
+   * Po v1 (PV-12). Očekávaná verze cílové kapitoly (F18); povinná s `targetChapterId`. Část předchází
+   * `file`.
    * @minimum 1
    */
   targetVersion?: number;
   /**
-   * **Po v1, implementuje PV-12** (R93, CH-040, CH-041). `replace` = obsah kapitoly nahradí import, modely
-   * podkapitol se stejným názvem nadpisu zůstanou; `append` = podkapitoly importu se přidají na konec.
-   * Povinný s `targetChapterId`. Část předchází `file`.
+   * Po v1 (PV-12, R93, CH-040, CH-041). `replace` = obsah kapitoly nahradí import, modely podkapitol se
+   * stejným názvem nadpisu zůstanou; `append` = podkapitoly importu se přidají na konec a obsah kapitoly
+   * zůstane. Povinný s `targetChapterId`. Část předchází `file`.
    */
   mode?: ImportChapterFromMoodleBodyMode;
   /** Export z Moodlu (ZIP), nejvýš 150 MB; bezpečné zpracování archivu */
@@ -1503,30 +1501,35 @@ export const getImportChapterFromMoodleUrl = () => {
 
 /**
  * Import balíčku z Moodlu (IMS content package, `imsmanifest.xml`, CH-024 až CH-028) do **nové**
- * kapitoly (F14). **Import do existující kapitoly** (`targetChapterId`, `targetVersion`, `mode`) popisuje
- * kontrakt dopředu: **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040, CH-041) – jen
- * do kapitoly, kterou volající smí upravit (akce `chapter.import-moodle-existing`, jako `chapter.edit-own` /
- * `chapter.edit-others`), v jakémkoli stavu; oprávnění se ověří při startu i při zápisu výsledku. Neexistující
- * cíl `404`, cizí `403`, zastaralá `targetVersion` `409 VERSION_CONFLICT` (při startu i při zápisu; při zápisu
- * operace `failed` s `error.code` `VERSION_CONFLICT`, ztráta oprávnění během importu `NOT_PERMITTED`),
- * nekonzistentní pole (`mode` bez `targetChapterId`, cíl bez `targetVersion`) `400 REQUEST_INVALID` s
- * `errors[].code` `IMPORT_TARGET_INCOMPLETE`. Předchozí obsah zůstane v historii verzí (R92). **Asynchronní:** `202` s operací
+ * kapitoly (F14), nebo **do existující kapitoly** (`targetChapterId`, `targetVersion`, `mode`; [ADR
+ * 0009](../adr/0009-po-v1.md) R93, CH-040, CH-041, PV-12) – jen do kapitoly, kterou volající smí upravit (akce
+ * `chapter.import-moodle-existing`, jako `chapter.edit-own` / `chapter.edit-others`), v jakémkoli stavu;
+ * oprávnění se ověří při startu i při zápisu výsledku. Neexistující cíl `404`, cizí `403`, zastaralá
+ * `targetVersion` `409 VERSION_CONFLICT` (při startu i při zápisu; při zápisu operace `failed` s `error.code`
+ * `VERSION_CONFLICT`, ztráta oprávnění během importu `NOT_PERMITTED`), nekonzistentní pole (`mode` bez
+ * `targetChapterId`, cíl bez `targetVersion` nebo `mode`, `targetVersion` bez cíle) `400 REQUEST_INVALID` s
+ * `errors[].code` `IMPORT_TARGET_INCOMPLETE`. Zápis do existující kapitoly je uložení jako `updateChapter`
+ * (stejná validace, u publikované kapitoly `MODEL_NOT_PUBLISHED`); název, popis, výchozí model, stav a
+ * zpřístupnění se nemění a předchozí obsah zůstane v historii verzí (R92). Do nové kapitoly smí jen učitel
+ * (`chapter.import-moodle`, správce `403`, D2). **Asynchronní:** `202` s operací
  * `chapter-import-moodle`: krok `VIRUS_SCAN` (D3), bezpečné rozbalení (#115: limit počtu souborů,
  * velikosti po rozbalení a poměru komprese, cesty mimo archiv, šifrované položky), převod HTML na
  * bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
  * (CH-027). Odmítnutý archiv = `failed` s `ARCHIVE_REJECTED` (`params.reason`), infikovaný
- * `MALWARE_DETECTED`. Po `succeeded` je nová kapitola (koncept) v `resource` a souhrn
- * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model kapitoly (`mainModelId`)
- * se posílá jako první část formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
+ * `MALWARE_DETECTED`. Po `succeeded` je kapitola (nová jako koncept, nebo cílová) v `resource` a souhrn
+ * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model nové kapitoly (`mainModelId`)
+ * i cíl se posílají jako první části formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
  * `chapters.moodle-import` = `404`.
- * @summary Import kapitoly z Moodlu do nové kapitoly
+ * @summary Import kapitoly z Moodlu do nové nebo existující kapitoly
  */
 export const importChapterFromMoodle = async (
   importChapterFromMoodleBody: ImportChapterFromMoodleBody,
   options?: Parameters<typeof apiFetch>[1],
 ): Promise<Operation> => {
   const formData = new FormData();
-  formData.append(`mainModelId`, importChapterFromMoodleBody.mainModelId);
+  if (importChapterFromMoodleBody.mainModelId !== undefined) {
+    formData.append(`mainModelId`, importChapterFromMoodleBody.mainModelId);
+  }
   if (importChapterFromMoodleBody.targetChapterId !== undefined) {
     formData.append(`targetChapterId`, importChapterFromMoodleBody.targetChapterId);
   }
@@ -1587,23 +1590,26 @@ export type ImportChapterFromMoodleMutationVariables = { data: ImportChapterFrom
 
 /**
  * Import balíčku z Moodlu (IMS content package, `imsmanifest.xml`, CH-024 až CH-028) do **nové**
- * kapitoly (F14). **Import do existující kapitoly** (`targetChapterId`, `targetVersion`, `mode`) popisuje
- * kontrakt dopředu: **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040, CH-041) – jen
- * do kapitoly, kterou volající smí upravit (akce `chapter.import-moodle-existing`, jako `chapter.edit-own` /
- * `chapter.edit-others`), v jakémkoli stavu; oprávnění se ověří při startu i při zápisu výsledku. Neexistující
- * cíl `404`, cizí `403`, zastaralá `targetVersion` `409 VERSION_CONFLICT` (při startu i při zápisu; při zápisu
- * operace `failed` s `error.code` `VERSION_CONFLICT`, ztráta oprávnění během importu `NOT_PERMITTED`),
- * nekonzistentní pole (`mode` bez `targetChapterId`, cíl bez `targetVersion`) `400 REQUEST_INVALID` s
- * `errors[].code` `IMPORT_TARGET_INCOMPLETE`. Předchozí obsah zůstane v historii verzí (R92). **Asynchronní:** `202` s operací
+ * kapitoly (F14), nebo **do existující kapitoly** (`targetChapterId`, `targetVersion`, `mode`; [ADR
+ * 0009](../adr/0009-po-v1.md) R93, CH-040, CH-041, PV-12) – jen do kapitoly, kterou volající smí upravit (akce
+ * `chapter.import-moodle-existing`, jako `chapter.edit-own` / `chapter.edit-others`), v jakémkoli stavu;
+ * oprávnění se ověří při startu i při zápisu výsledku. Neexistující cíl `404`, cizí `403`, zastaralá
+ * `targetVersion` `409 VERSION_CONFLICT` (při startu i při zápisu; při zápisu operace `failed` s `error.code`
+ * `VERSION_CONFLICT`, ztráta oprávnění během importu `NOT_PERMITTED`), nekonzistentní pole (`mode` bez
+ * `targetChapterId`, cíl bez `targetVersion` nebo `mode`, `targetVersion` bez cíle) `400 REQUEST_INVALID` s
+ * `errors[].code` `IMPORT_TARGET_INCOMPLETE`. Zápis do existující kapitoly je uložení jako `updateChapter`
+ * (stejná validace, u publikované kapitoly `MODEL_NOT_PUBLISHED`); název, popis, výchozí model, stav a
+ * zpřístupnění se nemění a předchozí obsah zůstane v historii verzí (R92). Do nové kapitoly smí jen učitel
+ * (`chapter.import-moodle`, správce `403`, D2). **Asynchronní:** `202` s operací
  * `chapter-import-moodle`: krok `VIRUS_SCAN` (D3), bezpečné rozbalení (#115: limit počtu souborů,
  * velikosti po rozbalení a poměru komprese, cesty mimo archiv, šifrované položky), převod HTML na
  * bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
  * (CH-027). Odmítnutý archiv = `failed` s `ARCHIVE_REJECTED` (`params.reason`), infikovaný
- * `MALWARE_DETECTED`. Po `succeeded` je nová kapitola (koncept) v `resource` a souhrn
- * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model kapitoly (`mainModelId`)
- * se posílá jako první část formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
+ * `MALWARE_DETECTED`. Po `succeeded` je kapitola (nová jako koncept, nebo cílová) v `resource` a souhrn
+ * (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model nové kapitoly (`mainModelId`)
+ * i cíl se posílají jako první části formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
  * `chapters.moodle-import` = `404`.
- * @summary Import kapitoly z Moodlu do nové kapitoly
+ * @summary Import kapitoly z Moodlu do nové nebo existující kapitoly
  */
 export const useImportChapterFromMoodle = <TError = Problem, TContext = unknown>(
   options?: {

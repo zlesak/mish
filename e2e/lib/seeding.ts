@@ -11,6 +11,7 @@ import { groupSeeder, seedGroup, signInViaApi, studentId } from './groups';
 import { areaIdIn, type TextureWithAreas } from './areas';
 import { SEED_AREA, SEED_CHAPTER_MODELS, SEED_CHAPTER_NAME, seedChapterInput } from './seed-chapter';
 import { quizInput, SEED_QUIZ_NAME } from './seed-quiz';
+import { noteUploadZoneRequest, settleUploadZone } from './upload-zone';
 import type { TestUser } from './keycloak';
 import { readSeed, SEED_MODEL_NAME, seedKinds, writeSeed, type WarmUpSeedKind } from './seed';
 
@@ -107,6 +108,7 @@ async function createSeedChapter(api: APIRequestContext): Promise<string> {
   const second = await createModelViaApi(api, { name: SEED_CHAPTER_MODELS.second, publish: true });
   const draft = await createModelViaApi(api, { name: SEED_CHAPTER_MODELS.draft, publish: true });
   // The picture is uploaded first: a chapter save refuses a data URL (CH-033, #234 T4).
+  noteUploadZoneRequest();
   const { imageId } = await ok<{ imageId: string }>(
     await api.post('/api/chapters/images', {
       headers: { 'Idempotency-Key': randomUUID() },
@@ -210,5 +212,9 @@ export async function seedStack(): Promise<Record<string, { id: string; reused: 
       await api.dispose();
     }
   }
+  // The uploads above share the gateway's upload zone with the Moodle import, whose burst is the smallest: the first
+  // import of the suite would be answered 429 (lib/upload-zone.ts). Wait, once, until the zone accepts it again.
+  const waited = await settleUploadZone();
+  if (waited > 0) console.info(`[e2e][seed] waited ${(waited / 1000).toFixed(1)} s for the gateway upload zone`);
   return done;
 }

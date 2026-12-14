@@ -17,6 +17,7 @@ const raw = parse(fs.readFileSync(path.join(REPO_ROOT, 'docs/security/permission
 
 const alice = { sub: 'alice', roles: new Set(['student', 'teacher'] as const) };
 const bart = { sub: 'bart', roles: new Set(['student'] as const) };
+const admin = { sub: 'adam', roles: new Set(['admin'] as const) };
 const carol = { sub: 'carol', roles: new Set(['student', 'admin'] as const) };
 
 interface ContractOp {
@@ -211,13 +212,18 @@ describe('Po v1 matrix and contracts (ADR 0009)', () => {
 
   it('R93: import into an existing chapter is an edit of it (owner / admin), only with a target; new chapters stay D2', () => {
     const def = raw.objects['chapter']?.actions['import-moodle-existing'];
-    expect(def?.operations).toEqual([]);
-    expect(def?.contractGap).toMatch(/PV-12/);
+    // PV-12 attached the operation: the gate lets teacher and admin through, the module decides on the real target.
+    expect(def?.operations).toEqual(['importChapterFromMoodle']);
+    expect(def?.contractGap).toBeUndefined();
     const cells = matrix.actions.get('chapter.import-moodle-existing')?.cells;
     expect(cells?.teacher).toMatchObject({ effect: 'allow', when: ['import-target', 'owner'] });
     expect(cells?.admin).toMatchObject({ effect: 'allow', when: ['import-target', 'not-owner'] });
     expect(matrix.actions.get('chapter.import-moodle')?.cells.admin?.effect).toBe('deny');
-    expect(requiredRoles(matrix, 'importChapterFromMoodle')).toEqual(['teacher']);
+    expect(requiredRoles(matrix, 'importChapterFromMoodle')).toEqual(['teacher', 'admin']);
+    const target = (ownerId: string) => ({ ownerId, conditions: { 'import-target': true } });
+    expect(decide(matrix, ['chapter.import-moodle-existing'], alice, target('alice')).ok).toBe(true);
+    expect(decide(matrix, ['chapter.import-moodle-existing'], alice, target('dana')).ok).toBe(false);
+    expect(decide(matrix, ['chapter.import-moodle'], admin, undefined).ok).toBe(false);
   });
 
   it('#233 (PV-8): chapters with broken links are linked to listChapters, own chapters for a teacher, no student cell', () => {

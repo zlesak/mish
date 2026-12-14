@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { isApiError, UploadInterruptedError } from '@mish/api-client';
+import { followOperation, isApiError, UploadInterruptedError } from '@mish/api-client';
 import { getChapterSummary } from '@mish/api-client/chapters';
 import type { MoodleImportSummary, Operation, Problem } from '@mish/api-client/operations';
 import { problemMessage, useTranslation } from '@mish/i18n';
@@ -12,7 +12,7 @@ import { StatusBadge } from '@mish/ui/status-badge';
 import { showToast } from '@mish/ui/toast';
 import { ModelPicker } from '../common/ModelPicker';
 import { notConverted, skippedText } from './skippedText';
-import { startImport } from './startImport';
+import { startImport, type ImportTarget } from './startImport';
 import { useOperation } from './useOperation';
 import styles from './MoodleImportDialog.module.css';
 
@@ -31,9 +31,29 @@ type Phase =
 
 export interface MoodleImportDialogProps {
   onClose: () => void;
-  /** After a successful import: opens M2-10's editor with the new draft. */
+  /** After a successful import: opens M2-10's editor with the new draft (or the target chapter, read again). */
   onOpenEditor: (chapterId: string) => void;
+  /**
+   * PV-12 (R93, CH-040): import into this existing chapter (from its editor) instead of a new one: no model to choose,
+   * "Přidat na konec" or "Nahradit obsah" over the version the editor shows. `dirty`: the editor has unsaved changes.
+   */
+  target?: { chapterId: string; version: number; name: string; dirty: boolean };
+  /**
+   * PV-12 (DEVCR-PV-12 MINOR-1): the import was written into `target`, however the dialog ends – its summary closed
+   * (X, Escape) or the import sent to the background and finished later. The editor reads the chapter again.
+   * ("Zobrazit v editoru" is `onOpenEditor`.)
+   */
+  onImported?: (chapterId: string) => void;
 }
+
+/** Failures of a target import that are about the chapter, not the file (their own title, no Moodle guide). */
+const CHAPTER_PROBLEMS = new Set([
+  'VERSION_CONFLICT',
+  'NOT_PERMITTED',
+  'NOT_FOUND',
+  'MODEL_NOT_PUBLISHED',
+  'CONTENT_INVALID',
+]);
 
 /** Share of the bar the upload takes; the operation's own percent fills the rest. */
 const UPLOAD_SHARE = 30;
@@ -43,7 +63,7 @@ const UPLOAD_SHARE = 30;
  * only), then the ZIP; the upload with progress, the operation over SSE, then the summary with what was converted and
  * what was not, or "Tento soubor neumíme importovat" with the way to export a book from Moodle.
  */
-export default function MoodleImportDialog({ onClose, onOpenEditor }: MoodleImportDialogProps) {
+export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, target }: MoodleImportDialogProps) {
   const { t, i18n } = useTranslation('chapters');
   const [model, setModel] = useState<{ id: string; name: string } | null>(null);
   const [picking, setPicking] = useState(false);
@@ -58,6 +78,7 @@ export default function MoodleImportDialog({ onClose, onOpenEditor }: MoodleImpo
     if (finished.state === 'succeeded' && finished.result && typeof finished.result === 'object') {
       const summary = finished.result as MoodleImportSummary;
       setPhase({ kind: 'done', summary, name: null });
+      if (target) return; // the editor shows the chapter's name already
       getChapterSummary(summary.chapterId).then(
         (chapter) => setPhase({ kind: 'done', summary, name: chapter.name ?? null }),
         () => undefined,
@@ -78,14 +99,16 @@ export default function MoodleImportDialog({ onClose, onOpenEditor }: MoodleImpo
     setFile(chosen);
   };
 
-  const start = () => {
-    if (!model || !file) return;
+  const start = (mode?: ImportTarget['mode']) => {
+    if (!file || (target ? !mode : !model)) return;
+    const into =
+      target && mode ? { chapterId: target.chapterId, version: target.version, mode } : { mainModelId: model!.id };
     const controller = new AbortController();
     abortRef.current = controller;
     setPhase({ kind: 'uploading', percent: 0 });
     startImport({
       file,
-      mainModelId: model.id,
+      into,
       idempotencyKey: crypto.randomUUID(),
       onProgress: (percent) => setPhase({ kind: 'uploading', percent }),
       signal: controller.signal,
@@ -106,6 +129,16 @@ export default function MoodleImportDialog({ onClose, onOpenEditor }: MoodleImpo
           });
           return;
         }
+        if (isApiError(error) && error.status === 429) {
+          // The gateway's upload limit (shared with model uploads): nothing was sent on, trying later is the fix.
+          setPhase({
+            kind: 'failed',
+            problem: { code: 'RATE_LIMITED' },
+            title: t('import.failed.busyTitle'),
+            text: t('import.failed.busy'),
+          });
+          return;
+        }
         setPhase({ kind: 'failed', problem: isApiError(error) ? error : { code: 'INTERNAL_ERROR' } });
       },
     );
@@ -119,9 +152,24 @@ export default function MoodleImportDialog({ onClose, onOpenEditor }: MoodleImpo
 
   const close = () => {
     abortRef.current?.abort();
+    if (phase.kind === 'done' && target) onImported?.(phase.summary.chapterId);
     // Only the live view stops; the server keeps converting, and the draft appears in the teacher's list (M2-11 UI).
+    // Into a chapter: its editor still reloads when the import finishes (the follow outlives the dialog).
+    if (phase.kind === 'processing' && target && onImported) {
+      const chapterId = target.chapterId;
+      followOperation(phase.operation.id, { onOperation: () => undefined }).then(
+        (end) => {
+          if (end.reason === 'finished' && end.operation.state === 'succeeded') onImported(chapterId);
+        },
+        (error: unknown) => console.warn('[chapters] import stream failed', phase.operation.id, (error as Error).name),
+      );
+    }
     if (phase.kind === 'processing')
-      showToast({ tone: 'info', title: t('import.background.title'), description: t('import.background.text') });
+      showToast({
+        tone: 'info',
+        title: t('import.background.title'),
+        description: target ? t('import.target.backgroundText') : t('import.background.text'),
+      });
     onClose();
   };
 
@@ -133,7 +181,13 @@ export default function MoodleImportDialog({ onClose, onOpenEditor }: MoodleImpo
         : t('import.done.title')
       : busy
         ? t('import.progress.title')
-        : t('import.title');
+        : target
+          ? t('import.target.title')
+          : t('import.title');
+  const failedTitle =
+    phase.kind === 'failed' && target && CHAPTER_PROBLEMS.has(phase.problem.code)
+      ? t('import.target.failedTitle')
+      : t('import.failed.title');
 
   return (
     <>
@@ -143,13 +197,27 @@ export default function MoodleImportDialog({ onClose, onOpenEditor }: MoodleImpo
         title={title}
         closeLabel={t('import.close')}
         actions={() => {
+          if (phase.kind === 'form' && target)
+            return (
+              <>
+                <Button variant="quiet" onPress={close}>
+                  {t('import.cancel')}
+                </Button>
+                <Button variant="secondary" onPress={() => start('append')} isDisabled={!file}>
+                  {t('import.target.append')}
+                </Button>
+                <Button onPress={() => start('replace')} isDisabled={!file}>
+                  {t('import.target.replace')}
+                </Button>
+              </>
+            );
           if (phase.kind === 'form')
             return (
               <>
                 <Button variant="quiet" onPress={close}>
                   {t('import.cancel')}
                 </Button>
-                <Button onPress={start} isDisabled={!model || !file}>
+                <Button onPress={() => start()} isDisabled={!model || !file}>
                   {t('import.start')}
                 </Button>
               </>
@@ -167,7 +235,11 @@ export default function MoodleImportDialog({ onClose, onOpenEditor }: MoodleImpo
               </Button>
             );
           if (phase.kind === 'done')
-            return <Button onPress={() => onOpenEditor(phase.summary.chapterId)}>{t('import.done.openEditor')}</Button>;
+            return (
+              <Button onPress={() => onOpenEditor(phase.summary.chapterId)}>
+                {target ? t('import.target.show') : t('import.done.openEditor')}
+              </Button>
+            );
           if (phase.kind === 'failed')
             return (
               <>
@@ -181,7 +253,32 @@ export default function MoodleImportDialog({ onClose, onOpenEditor }: MoodleImpo
         }}
       >
         <div className={styles['body']} aria-busy={busy}>
-          {phase.kind === 'form' && (
+          {phase.kind === 'form' && target && (
+            <>
+              <p className={styles['text']}>{t('import.target.intro', { name: target.name })}</p>
+              <p className={styles['hint']}>{t('import.target.modes')}</p>
+              {target.dirty && (
+                <Notification tone="warning" title={t('import.target.unsavedTitle')}>
+                  <p className={styles['text']}>{t('import.target.unsaved')}</p>
+                </Notification>
+              )}
+              <DropZone
+                title={t('import.file.title')}
+                description={t('import.file.description')}
+                buttonLabel={t('import.file.button')}
+                accept=".zip,application/zip"
+                multiple={false}
+                onFiles={chooseFile}
+              />
+              {file && <p className={styles['text']}>{t('import.file.chosen', { name: file.name })}</p>}
+              {fileError && (
+                <p className={styles['error']} role="alert">
+                  {fileError}
+                </p>
+              )}
+            </>
+          )}
+          {phase.kind === 'form' && !target && (
             <>
               <p className={styles['text']}>{t('import.intro')}</p>
               <div className={styles['model']}>
@@ -215,6 +312,7 @@ export default function MoodleImportDialog({ onClose, onOpenEditor }: MoodleImpo
           )}
           {busy && (
             <ImportProgress
+              into={target !== undefined}
               fileName={file?.name ?? ''}
               percent={
                 phase.kind === 'uploading'
@@ -226,8 +324,11 @@ export default function MoodleImportDialog({ onClose, onOpenEditor }: MoodleImpo
           )}
           {phase.kind === 'done' && <Summary summary={phase.summary} name={phase.name} />}
           {phase.kind === 'failed' && (
-            <Notification tone="danger" title={phase.title ?? t('import.failed.title')}>
+            <Notification tone="danger" title={phase.title ?? failedTitle}>
               <p className={styles['text']}>{phase.text ?? problemMessage(i18n, phase.problem)}</p>
+              {target && phase.problem.code === 'VERSION_CONFLICT' && (
+                <p className={styles['text']}>{t('import.target.conflict')}</p>
+              )}
               {phase.problem.code === 'ARCHIVE_REJECTED' && (
                 <p className={styles['text']}>{t('import.failed.guide')}</p>
               )}
@@ -247,7 +348,17 @@ export default function MoodleImportDialog({ onClose, onOpenEditor }: MoodleImpo
   );
 }
 
-function ImportProgress({ fileName, percent, step }: { fileName: string; percent: number; step: string }) {
+function ImportProgress({
+  fileName,
+  percent,
+  step,
+  into,
+}: {
+  fileName: string;
+  percent: number;
+  step: string;
+  into: boolean;
+}) {
   const { t } = useTranslation('chapters');
   const stepText = (() => {
     switch (step) {
@@ -258,7 +369,7 @@ function ImportProgress({ fileName, percent, step }: { fileName: string; percent
       case 'ARCHIVE':
         return t('import.progress.ARCHIVE');
       case 'CHAPTER':
-        return t('import.progress.CHAPTER');
+        return into ? t('import.target.progress') : t('import.progress.CHAPTER');
       default:
         return t('import.progress.waiting');
     }
@@ -294,16 +405,20 @@ function keyed<T extends { code: string; source?: string }>(items: readonly T[])
 function Summary({ summary, name }: { summary: MoodleImportSummary; name: string | null }) {
   const { t } = useTranslation('chapters');
   const missing = notConverted(summary.skipped);
+  const counts = { subchapters: summary.subchapters, images: summary.images ?? 0 };
+  const into = summary.mode === 'replace' || summary.mode === 'append' ? summary.mode : null;
   return (
     <>
-      <p className={styles['text']}>
-        {t('import.done.created', {
-          name: name ? `„${name}“` : '',
-          subchapters: summary.subchapters,
-          images: summary.images ?? 0,
-        })}{' '}
-        <StatusBadge tone="neutral" label={t('import.done.draft')} />
-      </p>
+      {into ? (
+        <p className={styles['text']}>
+          {into === 'replace' ? t('import.target.done.replace', counts) : t('import.target.done.append', counts)}
+        </p>
+      ) : (
+        <p className={styles['text']}>
+          {t('import.done.created', { name: name ? `„${name}“` : '', ...counts })}{' '}
+          <StatusBadge tone="neutral" label={t('import.done.draft')} />
+        </p>
+      )}
       <Notification tone="success" title={t('import.done.converted')} live="polite">
         <p className={styles['text']}>{t('import.done.convertedText')}</p>
       </Notification>
@@ -321,7 +436,9 @@ function Summary({ summary, name }: { summary: MoodleImportSummary; name: string
           <p className={styles['text']}>{t('import.done.skippedHint')}</p>
         </Notification>
       )}
-      <p className={styles['hint']}>{t('import.done.modelsHint')}</p>
+      <p className={styles['hint']}>
+        {into === 'replace' ? t('import.target.modelsHint') : t('import.done.modelsHint')}
+      </p>
     </>
   );
 }

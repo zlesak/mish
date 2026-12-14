@@ -152,27 +152,30 @@ paths:
     post:
       tags: [chapters]
       operationId: importChapterFromMoodle
-      summary: Import kapitoly z Moodlu do nové kapitoly
+      summary: Import kapitoly z Moodlu do nové nebo existující kapitoly
       description: |
         Import balíčku z Moodlu (IMS content package, `imsmanifest.xml`, CH-024 až CH-028) do **nové**
-        kapitoly (F14). **Import do existující kapitoly** (`targetChapterId`, `targetVersion`, `mode`) popisuje
-        kontrakt dopředu: **Po v1, implementuje PV-12** ([ADR 0009](../adr/0009-po-v1.md) R93, CH-040, CH-041) – jen
-        do kapitoly, kterou volající smí upravit (akce `chapter.import-moodle-existing`, jako `chapter.edit-own` /
-        `chapter.edit-others`), v jakémkoli stavu; oprávnění se ověří při startu i při zápisu výsledku. Neexistující
-        cíl `404`, cizí `403`, zastaralá `targetVersion` `409 VERSION_CONFLICT` (při startu i při zápisu; při zápisu
-        operace `failed` s `error.code` `VERSION_CONFLICT`, ztráta oprávnění během importu `NOT_PERMITTED`),
-        nekonzistentní pole (`mode` bez `targetChapterId`, cíl bez `targetVersion`) `400 REQUEST_INVALID` s
-        `errors[].code` `IMPORT_TARGET_INCOMPLETE`. Předchozí obsah zůstane v historii verzí (R92). **Asynchronní:** `202` s operací
+        kapitoly (F14), nebo **do existující kapitoly** (`targetChapterId`, `targetVersion`, `mode`; [ADR
+        0009](../adr/0009-po-v1.md) R93, CH-040, CH-041, PV-12) – jen do kapitoly, kterou volající smí upravit (akce
+        `chapter.import-moodle-existing`, jako `chapter.edit-own` / `chapter.edit-others`), v jakémkoli stavu;
+        oprávnění se ověří při startu i při zápisu výsledku. Neexistující cíl `404`, cizí `403`, zastaralá
+        `targetVersion` `409 VERSION_CONFLICT` (při startu i při zápisu; při zápisu operace `failed` s `error.code`
+        `VERSION_CONFLICT`, ztráta oprávnění během importu `NOT_PERMITTED`), nekonzistentní pole (`mode` bez
+        `targetChapterId`, cíl bez `targetVersion` nebo `mode`, `targetVersion` bez cíle) `400 REQUEST_INVALID` s
+        `errors[].code` `IMPORT_TARGET_INCOMPLETE`. Zápis do existující kapitoly je uložení jako `updateChapter`
+        (stejná validace, u publikované kapitoly `MODEL_NOT_PUBLISHED`); název, popis, výchozí model, stav a
+        zpřístupnění se nemění a předchozí obsah zůstane v historii verzí (R92). Do nové kapitoly smí jen učitel
+        (`chapter.import-moodle`, správce `403`, D2). **Asynchronní:** `202` s operací
         `chapter-import-moodle`: krok `VIRUS_SCAN` (D3), bezpečné rozbalení (#115: limit počtu souborů,
         velikosti po rozbalení a poměru komprese, cesty mimo archiv, šifrované položky), převod HTML na
         bloky v1 (ADR 0005 R33) s čištěním whitelistem, SVG očištěné a zobrazované jen přes `<img>`
         (CH-027). Odmítnutý archiv = `failed` s `ARCHIVE_REJECTED` (`params.reason`), infikovaný
-        `MALWARE_DETECTED`. Po `succeeded` je nová kapitola (koncept) v `resource` a souhrn
-        (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model kapitoly (`mainModelId`)
-        se posílá jako první část formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
+        `MALWARE_DETECTED`. Po `succeeded` je kapitola (nová jako koncept, nebo cílová) v `resource` a souhrn
+        (`MoodleImportSummary`) v `result`. Povinný `Idempotency-Key`. Výchozí model nové kapitoly (`mainModelId`)
+        i cíl se posílají jako první části formuláře, před souborem (M2-11, rozhodnutí D1). Vypnutý příznak
         `chapters.moodle-import` = `404`.
-      x-mish-roles: [teacher]
-      x-mish-permission: [chapter.import-moodle]
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [chapter.import-moodle, chapter.import-moodle-existing]
       parameters:
         - $ref: './common.yaml#/components/parameters/IdempotencyKeyRequired'
       requestBody:
@@ -181,34 +184,31 @@ paths:
           multipart/form-data:
             schema:
               type: object
-              required: [mainModelId, file]
+              required: [file]
               properties:
                 mainModelId:
                   description: |
-                    Výchozí model nové kapitoly (CH-004), musí existovat (CH-005; ověří se po nahrání a znovu
-                    při zápisu kapitoly). Část **musí předcházet** části `file`: archiv se ukládá proudem, takže
-                    model uvedený až za souborem = `400` (`errors[].code` `MAIN_MODEL_BEFORE_FILE`).
+                    Výchozí model nové kapitoly (CH-004), povinný bez `targetChapterId`; musí existovat (CH-005;
+                    ověří se po nahrání a znovu při zápisu kapitoly). Část **musí předcházet** části `file`: archiv se
+                    ukládá proudem, takže model uvedený až za souborem = `400` (`errors[].code`
+                    `MAIN_MODEL_BEFORE_FILE`). S `targetChapterId` se nepoužije.
                   $ref: './common.yaml#/components/schemas/Id'
                 targetChapterId:
-                  x-mish-status: planned
                   description: |
-                    **Po v1, implementuje PV-12** (R93). Existující kapitola, do které se import zapíše místo nové;
-                    s ní se `mainModelId` nepoužije (PV-12 ho z `required` odebere, dnes ho aplikace vyžaduje).
-                    Část předchází `file` (jako `mainModelId`).
+                    Po v1 (PV-12, R93). Existující kapitola, do které se import zapíše místo nové; s ní se
+                    `mainModelId` nepoužije. Část předchází `file` (jako `mainModelId`).
                   $ref: './common.yaml#/components/schemas/Id'
                 targetVersion:
-                  x-mish-status: planned
                   description: |
-                    **Po v1, implementuje PV-12.** Očekávaná verze cílové kapitoly (F18); povinná s `targetChapterId`.
-                    Část předchází `file`.
+                    Po v1 (PV-12). Očekávaná verze cílové kapitoly (F18); povinná s `targetChapterId`. Část předchází
+                    `file`.
                   type: integer
                   minimum: 1
                 mode:
-                  x-mish-status: planned
                   description: |
-                    **Po v1, implementuje PV-12** (R93, CH-040, CH-041). `replace` = obsah kapitoly nahradí import, modely
-                    podkapitol se stejným názvem nadpisu zůstanou; `append` = podkapitoly importu se přidají na konec.
-                    Povinný s `targetChapterId`. Část předchází `file`.
+                    Po v1 (PV-12, R93, CH-040, CH-041). `replace` = obsah kapitoly nahradí import, modely podkapitol se
+                    stejným názvem nadpisu zůstanou; `append` = podkapitoly importu se přidají na konec a obsah kapitoly
+                    zůstane. Povinný s `targetChapterId`. Část předchází `file`.
                   type: string
                   enum: [replace, append]
                 file:
