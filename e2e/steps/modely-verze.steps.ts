@@ -8,6 +8,7 @@ import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { apiAs, createModelViaApi, deleteChapterViaApi, deleteQuizViaApi } from '../lib/api';
 import { areaIdIn, type TextureWithAreas } from '../lib/areas';
+import { switchColorScheme } from '../lib/color-scheme';
 import { expectFilesClean, fileInput, modelFiles, removeStoredFiles, type UploadFile } from '../lib/models';
 import { settle } from '../lib/routes';
 import { catalogText } from '../lib/texts';
@@ -255,18 +256,26 @@ Then('dialog dopadů už kvíz s rozbitou otázkou neukazuje', async ({ page, ve
   await expect(dialogOf(page)).not.toContainText(catalogText('models:form.impact.after'));
 });
 
-Then('dialog dopadů nemá vážné nálezy axe ve světlém ani tmavém režimu', async ({ page }) => {
-  // Reduced motion makes the theme's colour transitions instant, so axe never reads a dialog mid-transition (V11-11).
+// Playwright's Firefox build crashes the page ("Page crashed") while axe-core runs on this dialog (full-ci run
+// 49307963086, both scenarios, 14. 12. 2026), the same browser bug as FIX-firefox-crash (skupiny.steps.ts,
+// prehled.steps.ts). Chromium and WebKit keep the check; Firefox still runs the rest of the scenarios.
+Then('dialog dopadů nemá vážné nálezy axe ve světlém ani tmavém režimu', async ({ page, browserName }) => {
+  if (browserName === 'firefox') return;
   for (const scheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+    // Reduced motion makes the theme's transitions instant (V11-11); switchColorScheme also waits for WebKit's
+    // inherited colours to follow the switch, which axe otherwise reads stale (#350).
+    await switchColorScheme(page, scheme, { reducedMotion: 'reduce' });
     const axe = await new AxeBuilder({ page }).include('[role="alertdialog"]').withTags(AXE_TAGS).analyze();
     expect(
       axe.violations
         .filter((v) => v.impact === 'serious' || v.impact === 'critical')
-        .map((v) => `${scheme} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),
+        .map(
+          (v) =>
+            `${scheme} ${v.id}: ${v.nodes.map((n) => `${n.target.join(' ')} (${n.any.map((a) => a.message).join('; ')})`).join(', ')}`,
+        ),
     ).toEqual([]);
   }
-  await page.emulateMedia({ colorScheme: 'light' });
+  await switchColorScheme(page, 'light');
 });
 
 When('uloží změny modelu i tak', async ({ page, versions }) => {
