@@ -16,7 +16,7 @@ Požadavek: Přehled po přihlášení
   Scénář: Student s rozečtenou kapitolou a rozepsaným kvízem má obojí na přehledu a naváže tam, kde skončil
     Pokud student "carol" má rozečtenou kapitolu učitelky "alice" a rozepsaný pokus jejího kvízu
     Když uživatel "carol" otevře přehled
-    Pak vidí bloky přehledu studenta včetně Moje kurzy a žádný blok učitele
+    Pak vidí čtyři bloky přehledu studenta a žádný blok učitele
     A v bloku „Pokračovat ve čtení“ je jeho kapitola s postupem 2 z 3
     A v bloku „Pokračovat ve čtení“ není jeho dočtená kapitola
     A v bloku „Kvízy k vyplnění“ je jeho rozepsaný kvíz
@@ -33,6 +33,7 @@ Požadavek: Přehled po přihlášení
     Když se na přihlašovacím formuláři přihlásí jako "erik"
     Pak je na přehledu a vidí pozdrav
     A bloky „Pokračovat ve čtení“ a „Poslední výsledky“ ukazují prázdný stav
+    A má blok „Moje kurzy“
     A přehled nehlásí žádnou chybu bloku
 
   Scénář: Učitelka vidí rychlé akce, jen své koncepty, kvíz k opravě a kvíz, který odevzdal student

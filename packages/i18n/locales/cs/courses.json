@@ -67,6 +67,7 @@
   "editor": {
     "createTitle": "Nový kurz",
     "editTitle": "Úprava kurzu",
+    "editNamed": "Úprava kurzu: {name}",
     "notAllowed": "Tento kurz upravuje jeho vlastník nebo správce.",
     "nameRequired": "Vyplňte název kurzu.",
     "created": "Kurz je založený jako koncept",

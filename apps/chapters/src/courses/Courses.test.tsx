@@ -370,6 +370,20 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     focusManager.setFocused(undefined);
   });
 
+  it('each page has its own title (a unique document title per route): the editor is not the course page', async () => {
+    render(remote(i18n, '/chapters/kurzy/K/upravit'));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: t('editor.editNamed', { name: 'Mozek' }) }),
+    ).toBeTruthy();
+    cleanup();
+    render(remote(i18n, '/chapters/kurzy/K'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Mozek' })).toBeTruthy();
+    cleanup();
+    render(remote(i18n, '/chapters/kurzy/novy'));
+    expect(await screen.findByRole('heading', { level: 1, name: t('editor.createTitle') })).toBeTruthy();
+    expect(t('editor.editNamed', { name: 'Mozek' })).not.toBe('Mozek');
+  });
+
   it('deleting asks first, then goes back to the listing', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/chapters/kurzy/K/upravit'));

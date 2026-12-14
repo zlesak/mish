@@ -67,6 +67,7 @@
   "editor": {
     "createTitle": "New course",
     "editTitle": "Edit course",
+    "editNamed": "Edit course: {name}",
     "notAllowed": "This course is edited by its owner or an administrator.",
     "nameRequired": "Fill in the course's name.",
     "created": "The course is created as a draft",

@@ -249,7 +249,10 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
   };
 
   const full = chapters.length >= MAX_COURSE_CHAPTERS;
-  const title = editing ? course.name || t('editor.editTitle') : t('editor.createTitle');
+  // Its own title, not the course page's (a unique document title per route, WCAG 2.4.2): "Úprava kurzu: <název>".
+  const title = editing
+    ? t('editor.editNamed', { name: course.name?.trim() || t('common.unnamed') })
+    : t('editor.createTitle');
   return (
     <Page title={title}>
       <div className={styles.page}>
