@@ -18,6 +18,9 @@ import { readSeed, SEED_MODEL_NAME, seedKinds, writeSeed, type WarmUpSeedKind } 
 // `seed:analytics` (AN-10) is seeded on demand by the exit of the analytics phase, not by the warm-up: it needs the
 // synthetic students of perf/k6/create-users.sh (lib/seed-analytics.ts).
 export { ensureAnalyticsSeed } from './seed-analytics';
+// `seed:pv1` (PV-15) likewise, for the exit of "Po v1": the heatmap cell of ≥ 5 students and the chapter of 4 readers
+// (lib/seed-pv1.ts).
+export { ensurePv1Seed } from './seed-pv1';
 
 export interface Seeder {
   user: TestUser;

@@ -1,8 +1,9 @@
 /* global __ENV */
-// k6 measurement of the unpaged chapter search (M3-11, follow-up of M2-9: "Search result cap: not now; measure in k6, paging
-// rather than a silent cap"). `GET /api/search/chapters?q=` returns EVERY readable chapter that matches, not paged
-// (docs/api/search.yaml). The probe word is in all chapters, so the answer has as many elements as there are chapters:
-// the worst case. For each size in SIZES the script creates and publishes chapters up to that count (as the teacher),
+// k6 measurement of the chapter search (M3-11, follow-up of M2-9: "Search result cap: not now; measure in k6, paging
+// rather than a silent cap"). Since PV-11 (SRC-025) `GET /api/search/chapters?q=` returns at most `limit` hits (1–50,
+// default 50) with snippets, counted after the access filter (docs/api/search.yaml). The probe word is in all chapters,
+// so every chapter matches and the server filters all of them: the worst case; the answer has min(size, 50) elements.
+// For each size in SIZES the script creates and publishes chapters up to that count (as the teacher),
 // then reads the search 30 times as a student and records time and payload per size, next to the paged `listChapters`
 // with `name` for comparison. Informational: the output table decides whether the search is paged (report to main).
 //
@@ -23,6 +24,8 @@ const READS = Number(__ENV.READS || 30);
 const searchMs = Object.fromEntries(SIZES.map((n) => [n, new Trend(`search_ms_n${n}`, true)]));
 const listMs = Object.fromEntries(SIZES.map((n) => [n, new Trend(`list_paged_ms_n${n}`, true)]));
 const searchBytes = Object.fromEntries(SIZES.map((n) => [n, new Gauge(`search_bytes_n${n}`)]));
+/** The default (and maximum) `limit` of the search (SRC-025): the most hits one answer carries. */
+const SEARCH_LIMIT = 50;
 const searchElements = Object.fromEntries(SIZES.map((n) => [n, new Gauge(`search_elements_n${n}`)]));
 
 export const options = {
@@ -75,16 +78,32 @@ export default function (data) {
       });
       check(published, { 'chapter published': (r) => r.status === 200 || r.status === 202 });
     }
-    // The search index is fed by an outbox consumer (AS-05): wait until all `size` chapters are findable.
+    // The search index is fed by an outbox consumer (AS-05): wait until a full answer (min(size, limit)) is findable;
+    // the hits are capped by `limit`, so all `size` cannot be counted from the answer (see the newest-chapter wait).
     let found = 0;
-    for (let attempt = 0; attempt < 120 && found < size; attempt += 1) {
+    for (let attempt = 0; attempt < 120 && found < Math.min(size, SEARCH_LIMIT); attempt += 1) {
       found = call(data.student, 'GET', `/api/search/chapters?q=${SEARCH_WORD}%20${data.runId}`, {
         op: 'search-wait',
         expected: [200],
       }).json().length;
-      if (found < size) sleep(1);
+      if (found < Math.min(size, SEARCH_LIMIT)) sleep(1);
     }
-    check(found, { [`all ${size} chapters indexed`]: (n) => n === size });
+    check(found, {
+      [`the first ${Math.min(size, SEARCH_LIMIT)} of ${size} chapters indexed`]: (n) =>
+        n === Math.min(size, SEARCH_LIMIT),
+    });
+    // The first 50 by name were indexed rounds ago; wait for the newest chapter of this round too (its padded number is
+    // in its name only, and every word must match: exactly one hit), so the measurement filters all `size` matches.
+    const newest = `${SEARCH_WORD}%20${data.runId}%20${String(size).padStart(5, '0')}`;
+    let newestFound = 0;
+    for (let attempt = 0; attempt < 120 && newestFound !== 1; attempt += 1) {
+      newestFound = call(data.student, 'GET', `/api/search/chapters?q=${newest}`, {
+        op: 'search-wait',
+        expected: [200],
+      }).json().length;
+      if (newestFound !== 1) sleep(1);
+    }
+    check(newestFound, { [`newest chapter ${size} indexed`]: (n) => n === 1 });
     for (let read = 0; read < READS; read += 1) {
       const response = call(data.student, 'GET', `/api/search/chapters?q=${SEARCH_WORD}%20${data.runId}`, {
         op: 'search',

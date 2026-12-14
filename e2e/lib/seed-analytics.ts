@@ -39,7 +39,7 @@ export const ANALYTICS_SEED = {
 } as const;
 
 /** Synthetic students: k6-student-001..014 of the test realm (perf/k6/users.ts names, password of K6_PASSWORD). */
-const synthetic = (i: number) => `k6-student-${String(i + 1).padStart(3, '0')}`;
+export const synthetic = (i: number) => `k6-student-${String(i + 1).padStart(3, '0')}`;
 export const READERS = [0, 1, 2, 3, 4, 5].map(synthetic);
 export const OTHERS = [6, 7, 8, 9, 10, 11].map(synthetic);
 export const LATE = [12, 13].map(synthetic);
@@ -59,7 +59,7 @@ async function ok<T>(response: Awaited<ReturnType<APIRequestContext['get']>>, wh
 }
 
 /** A request context of a synthetic student (password grant of the test client, as perf/k6/lib/client.js). */
-async function apiAsSynthetic(username: string): Promise<APIRequestContext> {
+export async function apiAsSynthetic(username: string): Promise<APIRequestContext> {
   const baseURL = stackUrl();
   const anonymous = await playwrightRequest.newContext({ baseURL, ignoreHTTPSErrors: true });
   try {
@@ -271,25 +271,26 @@ const LOCK_STALE_MS = 15 * 60_000;
 
 /**
  * Scenarios run in parallel workers and each asks for the seed: one worker builds it while the others wait, then they
- * find it complete. A lock directory (mkdir is atomic) left by a killed run is taken over after LOCK_STALE_MS.
+ * find it complete. A lock directory (mkdir is atomic) left by a killed run is taken over after LOCK_STALE_MS. `seed:pv1`
+ * (lib/seed-pv1.ts) uses the same lock with its own directory.
  */
-async function withSeedLock<T>(work: () => Promise<T>): Promise<T> {
-  mkdirSync(path.dirname(LOCK_DIR), { recursive: true });
+export async function withSeedLock<T>(work: () => Promise<T>, lockDir = LOCK_DIR): Promise<T> {
+  mkdirSync(path.dirname(lockDir), { recursive: true });
   for (;;) {
     try {
-      mkdirSync(LOCK_DIR);
+      mkdirSync(lockDir);
       break;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-      if (Date.now() - (statSync(LOCK_DIR, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > LOCK_STALE_MS)
-        rmSync(LOCK_DIR, { recursive: true, force: true });
+      if (Date.now() - (statSync(lockDir, { throwIfNoEntry: false })?.mtimeMs ?? Date.now()) > LOCK_STALE_MS)
+        rmSync(lockDir, { recursive: true, force: true });
       else await new Promise((resolve) => setTimeout(resolve, 2_000));
     }
   }
   try {
     return await work();
   } finally {
-    rmSync(LOCK_DIR, { recursive: true, force: true });
+    rmSync(lockDir, { recursive: true, force: true });
   }
 }
 

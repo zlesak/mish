@@ -100,18 +100,35 @@ export default defineConfig({
       },
     ]),
     {
-      // M2, M3, v1.1 and analytics exit (docs/runbooks/m2-exit.md, m3-exit.md, v11-exit.md, an-exit.md):
-      // features/exit-m2.feature, exit-m3.feature, exit-v11.feature and exit-an.feature on the staging-like stack with
-      // the seed of scripts/seed (exit-an also needs the k6 students and reads the stack's Mongo), selected explicitly
-      // (`--project=exit`, add `--grep @exit-v11` for one of them), never part of the usual run.
+      // M2, M3, v1.1, analytics and "Po v1" exit (docs/runbooks/m2-exit.md, m3-exit.md, v11-exit.md, an-exit.md,
+      // pv1-exit.md): features/exit-m2.feature, exit-m3.feature, exit-v11.feature, exit-an.feature and exit-pv1.feature
+      // on the staging-like stack with the seed of scripts/seed (exit-an and exit-pv1 also need the k6 students and read
+      // the stack's Mongo), selected explicitly (`--project=exit`, add `--grep @exit-v11` for one of them), never part
+      // of the usual run. One worker (PV-15): exit-pv1's Moodle import shares the gateway's `upload` zone (burst 5)
+      // with the model uploads of its other scenarios, and in parallel it gets 429 (#356).
       name: 'exit',
       testDir: bddDir,
       testMatch: /\.spec\.js$/,
       use: chromium,
       grep: /@exit/,
       grepInvert: notOnLocalServer,
+      workers: 1,
       dependencies: stack ? ['warm-up-chromium'] : [],
     },
+    // The "Po v1" exit in the other two engines (PV-15, pv1-exit.md): `E2E_EXIT_ENGINES=1 … --project=exit-firefox
+    // --grep @exit-pv1` (and webkit). Only exit-pv1 was written for them (its one axe step, the 2D heatmap section,
+    // runs in all three); the older exits ran in Chromium only. One worker each, and only when asked for: otherwise an
+    // unfiltered run would start exit-pv1 in three projects at once against the same `upload` zone.
+    ...(process.env['E2E_EXIT_ENGINES'] ? (['firefox', 'webkit'] as const) : []).map((name) => ({
+      name: `exit-${name}`,
+      testDir: bddDir,
+      testMatch: /\.spec\.js$/,
+      use: browsers.find((b) => b.name === name)!.use,
+      grep: /@exit-pv1/,
+      grepInvert: notOnLocalServer,
+      workers: 1,
+      dependencies: stack ? [`warm-up-${name}`] : [],
+    })),
     // perf in two halves of about the same length (#336, lib/perf-split.ts; on CI one job and one stack each,
     // `E2E (perf 1/2)` and `2/2`): perf-a takes the tests whose titles match PERF_A, perf-b every other perf test, so
     // together they are exactly specs/perf.spec.ts and a new perf test lands in perf-b. Run together (`--project=perf`,

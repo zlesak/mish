@@ -15,10 +15,11 @@ const PREFIX = 'seed:';
 /** Order matters: a kind may use the ones before it (the chapter uses the seeded model, the quiz the chapter). */
 export const seedKinds = ['model', 'chapter', 'quiz', 'group', 'course'] as const;
 /**
- * Kinds seeded on demand, never by the warm-up: `analytics` (AN-10, lib/seed-analytics.ts) needs the synthetic students
- * of the test realm (perf/k6/create-users.sh), which only the exit and load-test stacks have.
+ * Kinds seeded on demand, never by the warm-up: `analytics` (AN-10, lib/seed-analytics.ts) and `pv1` (PV-15,
+ * lib/seed-pv1.ts) need the synthetic students of the test realm (perf/k6/create-users.sh), which only the exit and
+ * load-test stacks have.
  */
-export const onDemandSeedKinds = ['analytics'] as const;
+export const onDemandSeedKinds = ['analytics', 'pv1'] as const;
 export type WarmUpSeedKind = (typeof seedKinds)[number];
 export type SeedKind = WarmUpSeedKind | (typeof onDemandSeedKinds)[number];
 

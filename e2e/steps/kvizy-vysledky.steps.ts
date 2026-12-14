@@ -380,6 +380,18 @@ When('otevře přehled testovacího kvízu zúžený na skupinu se studentem', a
   await openNarrowed(page, `/quizzes/${results.quiz.id}/vysledky?skupina=${group(scopes, 'withBart').id}`);
 });
 
+When('otevře přehled testovacího kvízu zúžený na svůj kurz', async ({ page, results, scopes }) => {
+  const courseId = scopes.courses[0]!.id;
+  // The overview asks the API with the course (R87, CRS-032) and the API accepts it: the numbers that follow are the
+  // narrowed ones, not the whole quiz's (bart is the only student, so they could not tell the difference alone).
+  const narrowed = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/results/overview' && url.searchParams.get('courseId') === courseId;
+  });
+  await openNarrowed(page, `/quizzes/${results.quiz.id}/vysledky?kurz=${courseId}`);
+  expect((await narrowed).status()).toBe(200);
+});
+
 When('otevře přehled testovacího kvízu zúžený na prázdnou skupinu', async ({ page, results, scopes }) => {
   await openNarrowed(page, `/quizzes/${results.quiz.id}/vysledky?skupina=${group(scopes, 'empty').id}`);
 });

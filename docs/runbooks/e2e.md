@@ -135,6 +135,9 @@ workflow zapne). Gate se pouští jen s přiděleným slotem, nikdy naslepo znov
 - **Exit analytiky učení** (`exit-an.feature`, projekt `exit`, `--grep @exit-an`): mimo běžnou sadu, běží ručně podle
   [an-exit.md](an-exit.md) nad seedem, se syntetickými studenty k6 (`seed:analytics`) a s `DOCKER_HOST` na Docker
   stacku (čte Mongo stacku jen pro čtení, `e2e/lib/stack-db.ts`).
+- **Exit Po v1** (`exit-pv1.feature`, projekty `exit`, `exit-webkit`, `exit-firefox`, `--grep @exit-pv1`; projekty
+  jiných enginů jen s `E2E_EXIT_ENGINES=1`, všechny tři po jednom workeru z konfigurace): mimo běžnou sadu, běží ručně podle [pv1-exit.md](pv1-exit.md) nad seedem a `seed:pv1`
+  (`e2e/lib/seed-pv1.ts`, syntetičtí studenti 031–044) s `DOCKER_HOST` na Docker stacku.
 
 ## Flaky testy v M3 (opravené)
 
@@ -230,6 +233,8 @@ Výsledky měření (M3-11) jsou v tabulce níže; zapisuje je ten, kdo běh pro
 | 30. 11. 2026 | `zones.js` (třída 300 z jedné IP + zneuživatel) | **zelený** (3. běh): 0× `429` u třídy, smyčka jednoho tokenu a smyčka startů uříznuté, druhý token projde, adresa se po 30 s zotaví. Dřívější běhy: 1. špatné `__VU` ve skriptu a login vlna těsně po setupu → 136× `429` na `login` (viz local-stack.md, mez zóny); nic z toho není změna aplikace |
 | 30. 11. 2026 | `bulkhead.sh` (20 čtení/s, dvě souběžná nahrání 150 MB opakovaně po 150 s) | **splněno podle kritéria z 1. 12. 2026 (≤ 100 ms), těsně:** p(95) v klidu 9,8 ms, při zátěži 95,6 ms (9,8× klid; původní podmínka 2× byla zrušena jako nedosažitelná). Samo nahrání + `file-check` trvá 3,0–6,2 s (cíl nfr 60 s). Profil: během nahrání běží kontejner `app` na ~120 % CPU (jediný proces Node), ostatní kontejnery (nginx, mongo, clamd) jsou skoro v klidu. Rozhodnutí: kritérium absolutních 100 ms, spouštěč R29 v [nfr.md](../nfr.md) |
 | 30. 11. 2026 | `search-cap.js` (`GET /api/search/chapters`, všechny kapitoly zásah) | 100 kapitol: p(95) 4,5 ms, 47 kB; 250: 6,5 ms, 118 kB; 500 (nfr): 8,1 ms, 235 kB; 1000: 17,2 ms, 471 kB. Stránkovaný `listChapters` 2–5 ms. Čas není problém ani při 1000, roste lineárně i velikost odpovědi (≈ 0,47 kB na kapitolu); strop by měl smysl kvůli velikosti odpovědi, ne času |
+| 14. 12. 2026 | `exam.js` 300 VU (PV-15, `mish-app:2026.12.14-30e8d3e`, Colima 16 GiB / 10 CPU) | **zelený:** `/api/**` p(95) 11,9 ms (start 21,6, uložení 11,4, odevzdání 11,5; max 47,4 ms), `http_req_failed` 0 % z 16 774, 0× `429`, 0 pozdních odevzdání, 30 z 30 uzavřených úlohou s výsledkem |
+| 14. 12. 2026 | `search-cap.js` `SIZES=500` (PV-15, po stropu `limit` SRC-025) | 500 kapitol: p(95) 10,3 ms, 35,6 kB, 50 prvků; stránkovaný `listChapters` 3,8 ms. Kontrola indexace opravena na min(počet, 50), stará „všech 500 v odpovědi“ se stropem nemůže projít; navíc čeká na nejnovější kapitolu velikosti. S tím p(95) 12,7 ms, stránkovaný 4,6 ms (stack už s ~1000 kapitolami předchozích běhů) |
 
 ## Poznámky k prostředí
 
