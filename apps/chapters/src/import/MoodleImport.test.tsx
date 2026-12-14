@@ -35,11 +35,12 @@ vi.mock('./startImport', () => ({
   ),
 }));
 
-const stream = vi.hoisted(() => ({ final: null as unknown, hang: false }));
+const stream = vi.hoisted(() => ({ final: null as unknown, hang: false, gate: null as null | Promise<void> }));
 vi.mock('@mish/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mish/api-client')>()),
   followOperation: vi.fn(async (_id: string, options: { onOperation: (o: unknown) => void }) => {
     options.onOperation({ ...(stream.final as object), state: 'running', progress: { percent: 50, step: 'ARCHIVE' } });
+    if (stream.gate) await stream.gate; // processing until the test opens the gate
     if (stream.hang) return new Promise(() => undefined); // still processing: the dialog stays on the progress
     await Promise.resolve();
     options.onOperation(stream.final);
@@ -72,6 +73,7 @@ beforeEach(async () => {
   flags.on = true;
   upload.calls = [];
   stream.hang = false;
+  stream.gate = null;
   await fakeAuth(tokensFor('alice-sub', ['teacher'], 'alice')).restore();
 });
 afterEach(() => cleanup());
@@ -182,6 +184,37 @@ describe('the Moodle import from the chapter listing', () => {
     expect(items.join(' ')).not.toMatch(/[{}]/);
     await user.click(within(done).getByRole('button', { name: tx('done.openEditor') }));
     await waitFor(() => expect(currentLocation()).toBe('/chapters/ch-new/upravit'));
+  });
+
+  it('#355: each phase has its own action buttons; neither the form\'s "Zrušit" nor the processing button turns into the summary\'s primary button', async () => {
+    // Reusing the element changed its variant in place, and the Button's colour transition (150 ms) showed a quiet →
+    // primary blend under the summary: axe measured 4.31:1 on "Otevřít v editoru" (e2e chapter-import, --repeat-each).
+    // The e2e path is processing (quiet "Pokračovat na pozadí") → done (primary), so the processing phase is held open.
+    upload.answer = async () => queued();
+    let release!: () => void;
+    stream.gate = new Promise<void>((resolve) => (release = resolve));
+    stream.final = {
+      ...queued(),
+      state: 'succeeded',
+      resource: { type: 'chapter', id: 'ch-new', location: '/api/chapters/ch-new' },
+      result: { chapterId: 'ch-new', subchapters: 1, images: 0, skipped: [] },
+    };
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    const cancel = within(dialog).getByRole('button', { name: tx('cancel') });
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    const background = await within(dialog).findByRole('button', { name: tx('background.close') });
+    expect(background).not.toBe(cancel);
+    background.focus();
+    release();
+    const done = await screen.findByRole('dialog', { name: tx('done.title') });
+    const open = within(done).getByRole('button', { name: tx('done.openEditor') });
+    expect(open).not.toBe(background);
+    expect(background.isConnected).toBe(false);
+    expect(cancel.isConnected).toBe(false);
+    // The focused processing button is gone; focus stays in the dialog (React Aria FocusScope), not on a button whose
+    // meaning changed under it.
+    await waitFor(() => expect(done.contains(document.activeElement)).toBe(true));
   });
 
   it('a refused archive: Tento soubor neumíme importovat, the catalogue reason and the Moodle guide', async () => {

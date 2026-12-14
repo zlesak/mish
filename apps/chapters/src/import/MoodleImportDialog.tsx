@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { followOperation, isApiError, UploadInterruptedError } from '@mish/api-client';
 import { getChapterSummary } from '@mish/api-client/chapters';
 import type { MoodleImportSummary, Operation, Problem } from '@mish/api-client/operations';
@@ -196,10 +196,13 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
         onOpenChange={(open) => (open ? undefined : close())}
         title={title}
         closeLabel={t('import.close')}
+        // #355: every phase's buttons have the phase's key, so each phase mounts its own. Without it React kept the first
+        // button element and changed it in place (the form's quiet "Zrušit" became the summary's primary "Otevřít
+        // v editoru"), and the Button's colour transition showed a quiet → primary blend with too little contrast.
         actions={() => {
           if (phase.kind === 'form' && target)
             return (
-              <>
+              <Fragment key="form">
                 <Button variant="quiet" onPress={close}>
                   {t('import.cancel')}
                 </Button>
@@ -209,45 +212,45 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
                 <Button onPress={() => start('replace')} isDisabled={!file}>
                   {t('import.target.replace')}
                 </Button>
-              </>
+              </Fragment>
             );
           if (phase.kind === 'form')
             return (
-              <>
+              <Fragment key="form">
                 <Button variant="quiet" onPress={close}>
                   {t('import.cancel')}
                 </Button>
                 <Button onPress={() => start()} isDisabled={!model || !file}>
                   {t('import.start')}
                 </Button>
-              </>
+              </Fragment>
             );
           if (phase.kind === 'processing')
             return (
-              <Button variant="quiet" onPress={close}>
+              <Button key="processing" variant="quiet" onPress={close}>
                 {t('import.background.close')}
               </Button>
             );
           if (phase.kind === 'uploading')
             return (
-              <Button variant="quiet" onPress={close}>
+              <Button key="uploading" variant="quiet" onPress={close}>
                 {t('import.cancel')}
               </Button>
             );
           if (phase.kind === 'done')
             return (
-              <Button onPress={() => onOpenEditor(phase.summary.chapterId)}>
+              <Button key="done" onPress={() => onOpenEditor(phase.summary.chapterId)}>
                 {target ? t('import.target.show') : t('import.done.openEditor')}
               </Button>
             );
           if (phase.kind === 'failed')
             return (
-              <>
+              <Fragment key="failed">
                 <Button variant="quiet" onPress={close}>
                   {t('import.close')}
                 </Button>
                 <Button onPress={reset}>{t('import.failed.again')}</Button>
-              </>
+              </Fragment>
             );
           return null;
         }}
