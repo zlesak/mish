@@ -1,4 +1,4 @@
-import type { ChapterContent, ContentBlock } from '@mish/content';
+import { plainText, type ChapterContent, type ContentBlock } from '@mish/content';
 import { err, ok, type AppError, type Result } from '@mish/service-kit';
 import { idSchema, type ChapterDocument, type ChapterInput } from '../chapter';
 
@@ -43,19 +43,12 @@ export function parseTarget(fields: FormFields): Result<ImportTarget | null, App
   return ok({ chapterId: targetChapterId, version, mode: mode as ImportMode });
 }
 
-/** A heading's text as the reader sees it: no markup, entities decoded, spaces collapsed (NFC). */
+/**
+ * A heading's text as the reader sees it: the content package's own inline parser drops the markup and decodes the
+ * references (no regex stripping), then NFC with collapsed spaces.
+ */
 export function headingName(html: string): string {
-  return html
-    .replace(/<[^>]*>/g, '')
-    .replace(/&nbsp;/g, ' ')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&')
-    .normalize('NFC')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return plainText(html).normalize('NFC').replace(/\s+/g, ' ').trim();
 }
 
 const subchapterHeadings = (blocks: readonly ContentBlock[]) =>
