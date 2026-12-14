@@ -33,6 +33,7 @@ import { CHAPTER_NAMES_LIMIT, ChaptersModule, ChaptersPublicApi } from './index'
 import { ModelsPublicApi, type ModelAreas, type PublishedModelRef } from '../models';
 import { ChapterTextSearch, OwnerDirectory } from './ports';
 import { READING_COLLECTION, type ReadingDocument } from './reading/reading';
+import { CHAPTER_VERSIONS_COLLECTION, type ChapterVersionDocument } from './versions/version';
 import { areaIdOf, modelAreas } from '../../shared/areas.fixture';
 
 // The chapters module end to end on a Testcontainers Mongo replica set (M2-5 Done): CH and CRS rules, access by the
@@ -134,7 +135,13 @@ beforeEach(async () => {
   owners.allow = true;
   textHits.ids = [];
   textHits.queries = [];
-  for (const c of [CHAPTERS_COLLECTION, OUTBOX_COLLECTION, 'kit_idempotency', READING_COLLECTION])
+  for (const c of [
+    CHAPTERS_COLLECTION,
+    OUTBOX_COLLECTION,
+    'kit_idempotency',
+    READING_COLLECTION,
+    CHAPTER_VERSIONS_COLLECTION,
+  ])
     await t.db.collection(c).deleteMany({});
 });
 
@@ -1167,6 +1174,10 @@ const CHAPTER_OPS = [
   'listChapterReadingProgress',
   'getChapterReadingProgress',
   'updateChapterReadingProgress',
+  // PV-13 (CH-044): the version history and restore, the owner's and the admin's.
+  'listChapterVersions',
+  'getChapterVersion',
+  'restoreChapterVersion',
 ];
 /** Covered by images/images.test.ts (V11-5, R58). */
 const IMAGE_OPS = new Set(['uploadChapterImage', 'getChapterImage']);
@@ -1184,6 +1195,7 @@ const READING_OPS = new Set([
   'getChapterReadingProgress',
   'updateChapterReadingProgress',
 ]);
+const VERSION_OPS = new Set(['listChapterVersions', 'getChapterVersion', 'restoreChapterVersion']);
 
 /** Seeds chapter ch-1 with the case's facts (owner, state, grant "all signed-in users", chapter owner). */
 async function seedCase(c: CellCase, sub: string): Promise<void> {
@@ -1235,6 +1247,21 @@ async function seedCase(c: CellCase, sub: string): Promise<void> {
       },
     ],
   });
+  if (VERSION_OPS.has(c.operationId)) {
+    // PV-13: ch-1 at version 2 with version 1 in its history (restored over ?version=2).
+    await chapters().updateOne({ _id: 'ch-1' }, { $set: { version: 2 } });
+    await t.db.collection<ChapterVersionDocument>(CHAPTER_VERSIONS_COLLECTION).insertOne({
+      _id: 'ch-1:1',
+      chapterId: 'ch-1',
+      version: 1,
+      name: 'Lebka v1',
+      content: basic() as never,
+      imageIds: [],
+      savedBy: 'someone-else',
+      savedAt: now,
+      expireAt: new Date(now.getTime() + 3600_000),
+    });
+  }
 }
 
 /**
@@ -1333,6 +1360,12 @@ async function callCase(c: CellCase) {
         return http().get(`${base}/reading-progress`).set(headers);
       case 'updateChapterReadingProgress':
         return http().put(`${base}/reading-progress`).set(headers).send({ subchapterId: 'h1', read: true });
+      case 'listChapterVersions':
+        return http().get(`${base}/versions`).set(headers);
+      case 'getChapterVersion':
+        return http().get(`${base}/versions/1`).set(headers);
+      case 'restoreChapterVersion':
+        return http().post(`${base}/versions/1/restore?version=2`).set(headers).send();
       default:
         throw new Error(`no call for ${c.operationId}`);
     }
@@ -1469,6 +1502,9 @@ describe('chapters: every matrix cell over HTTP (generated)', () => {
       http().delete('/api/chapters/ch-1?version=1'),
       http().post('/api/chapters/ch-1/publish').send({ version: 1 }),
       http().get('/api/chapters/ch-1/access-grants'),
+      http().get('/api/chapters/ch-1/versions'),
+      http().get('/api/chapters/ch-1/versions/1'),
+      http().post('/api/chapters/ch-1/versions/1/restore?version=1'),
     ]) {
       expect((await r).status).toBe(401);
     }

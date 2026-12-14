@@ -5,6 +5,7 @@
 // chapter; leaving the page sends what is still waiting, so a quick reader loses nothing.
 import { useEffect, useMemo, useState, type RefObject } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { isApiError } from '@mish/api-client';
 import {
   getGetChapterReadingProgressQueryKey,
   updateChapterReadingProgress,
@@ -98,6 +99,8 @@ export class ProgressWriter {
   }
 }
 
+const isNotFound = (error: unknown) => isApiError(error) && error.status === 404;
+
 export interface ReadingProgress {
   /** Ids of the subchapters read (server's and this visit's), only ones the chapter still has. */
   read: ReadonlySet<string>;
@@ -112,11 +115,14 @@ export function useReadingProgress({
   steps,
   current,
   articleRef,
+  onGone,
 }: {
   chapterId: string;
   steps: readonly ReadingStep[];
   current: number;
   articleRef: RefObject<HTMLElement | null>;
+  /** PV-13: the progress answered 404 (the chapter deleted, or the access ended): the reader checks the chapter. */
+  onGone?: () => void;
 }): ReadingProgress {
   const queryClient = useQueryClient();
   const key = getGetChapterReadingProgressQueryKey(chapterId);
@@ -126,11 +132,20 @@ export function useReadingProgress({
     () =>
       new ProgressWriter((write) =>
         // keepalive: a write sent while the page is being left (closed tab, reload) still reaches the server.
-        updateChapterReadingProgress(chapterId, write, { keepalive: true }).then((progress) =>
-          queryClient.setQueryData(key, progress),
+        updateChapterReadingProgress(chapterId, write, { keepalive: true }).then(
+          (progress) => queryClient.setQueryData(key, progress),
+          (error: unknown) => {
+            // `onGone` is stable (the reader's useCallback): the writer is made once per chapter.
+            if (isNotFound(error)) onGone?.();
+            throw error;
+          },
         ),
       ),
   );
+  const storedGone = stored.isError && isNotFound(stored.error);
+  useEffect(() => {
+    if (storedGone) onGone?.();
+  }, [storedGone, onGone]);
 
   const read = useMemo(() => {
     const ids = new Set(stored.data?.readSubchapterIds ?? []);

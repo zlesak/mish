@@ -13,6 +13,7 @@ import {
   type PublishAccess as PublishAccessBody,
 } from '@mish/api-client/chapters';
 import { useListModelsByIds } from '@mish/api-client/models';
+import { useListQuizzes, type QuickQuizPage } from '@mish/api-client/quizzes';
 import { buildOutline, type AreaRef, type ChapterContent } from '@mish/content';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
@@ -60,12 +61,19 @@ import styles from './Editor.module.css';
 const StudentPreview = lazy(() => import('./StudentPreview').then((module) => ({ default: module.StudentPreview })));
 // "Komu kapitolu zpřístupnit" (#248): the pickers and date fields load with the publish dialog of a draft.
 const PublishAccess = lazy(() => import('../access/PublishAccess'));
+// PV-13 (#54): the version history and the conflict's differences load when the teacher asks for them, as ONE chunk
+// (History.tsx re-exports ConflictDiff): every chunk costs the chapters remoteEntry a hash entry, and it has ~160 B left.
+// Neither the editor's first load nor the entry grows.
+const History = lazy(() => import('./History').then((module) => ({ default: module.History })));
+const ConflictDiff = lazy(() => import('./History').then((module) => ({ default: module.ConflictDiff })));
+/** The delete dialog names at most this many linked quizzes, then "a N dalších". */
+const QUIZZES_NAMED = 10;
 
 const EMPTY: ChapterContent = { blocks: [] };
 const MODELS_ANCHOR = 'modely-podkapitol';
 
 type Intent = 'draft' | 'publish';
-type Open = null | 'publish' | 'conflict' | 'delete';
+type Open = null | 'publish' | 'conflict' | 'delete' | 'history';
 
 /** What the local draft keeps of the editor (R57): the fields the teacher edits, in the form the editor holds them. */
 export interface ChapterDraftBody {
@@ -172,6 +180,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
   const [refused, setRefused] = useState<EditorFinding[]>([]);
   const [saveError, setSaveError] = useState<unknown>(null);
   const [editorFailed, setEditorFailed] = useState(false);
+  const [showDiff, setShowDiff] = useState(false);
   const editorRef = useRef<ContentEditorHandle>(null);
   const blockedRef = useRef<HTMLDivElement>(null);
 
@@ -185,6 +194,11 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
     { query: { enabled: modelIds.length > 0, placeholderData: keepPreviousData } },
   );
   const loadedModels = useMemo(() => (modelIds.length > 0 ? (models.data ?? []) : []), [modelIds, models.data]);
+  // CH-009 (PV-13): the delete dialog names the quizzes that detach from the chapter (they stay), asked when it opens.
+  const linkedQuizzes = useListQuizzes(
+    { chapterId: chapter?.id ? [chapter.id] : [], page: 0, size: QUIZZES_NAMED, sortBy: 'name', sortDir: 'asc' },
+    { query: { enabled: open === 'delete' && Boolean(chapter?.id) } },
+  );
   const catalog = useMemo(() => areaCatalog(loadedModels), [loadedModels]);
   const areasReady = modelIds.length === 0 || (models.isSuccess && !models.isPlaceholderData);
   const modelName = useCallback(
@@ -373,7 +387,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
           publishProblem: publishRefusalText(error),
           publishChoice: access ? choice : null,
         });
-      } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') setOpen('conflict');
+      } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') openConflict();
       else if (isApiError(error) && error.status === 422 && error.errors?.length) {
         setRefused(serverFindings(error.errors, content));
         setSaveError(error);
@@ -388,6 +402,37 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
     isApiError(error) && error.errors?.some((e) => e.code === 'GROUP_NOT_FOUND')
       ? t('access:add.groupGone')
       : problemText(error);
+
+  /** PV-13, CH-043: the saved chapter's subchapter models by heading title and model name, for the restore warning. */
+  const savedSubchapterModels = useMemo(() => {
+    if (open !== 'history' || !chapter) return [];
+    const titles = new Map(
+      buildOutline((chapter.content ?? { blocks: [] }) as ChapterContent).subchapters.map((s) => [s.id, s.title]),
+    );
+    return (chapter.subchapterModels ?? []).map((s) => ({
+      headingBlockId: s.headingBlockId,
+      title: titles.get(s.headingBlockId) ?? '',
+      model: modelName(s.modelId) ?? '',
+    }));
+  }, [open, chapter, modelName]);
+
+  /** "Kapitola se mezitím změnila", its differences folded. */
+  function openConflict() {
+    setShowDiff(false);
+    setOpen('conflict');
+  }
+
+  /** PV-13: a version was restored; the editor starts again from the returned chapter (a new version). */
+  function onVersionRestored(next: Chapter, restoredVersion: number) {
+    setOpen(null);
+    localDraft.clear();
+    if (next.id) {
+      queryClient.setQueryData(getGetChapterQueryKey(next.id), next);
+      void queryClient.invalidateQueries({ queryKey: getListChaptersQueryKey() });
+      events.emit('content:changed', { kind: 'chapter', id: next.id });
+    }
+    showToast({ tone: 'success', title: t('editor.history.restored', { version: restoredVersion }) });
+  }
 
   const invalidate = (id: string) =>
     Promise.all([
@@ -420,7 +465,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
       guard.release(hrefs.list(basePath));
     } catch (error) {
       setSaving(null);
-      if (isApiError(error) && error.code === 'VERSION_CONFLICT') setOpen('conflict');
+      if (isApiError(error) && error.code === 'VERSION_CONFLICT') openConflict();
       else {
         setOpen(null);
         setSaveError(error);
@@ -437,9 +482,14 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
       title={title}
       actions={
         editing ? (
-          <Button variant="quiet" onPress={() => (setSaveError(null), setOpen('delete'))}>
-            {t('editor.actions.delete')}
-          </Button>
+          <>
+            <Button variant="quiet" onPress={() => setOpen('history')}>
+              {t('editor.actions.history')}
+            </Button>
+            <Button variant="quiet" onPress={() => (setSaveError(null), setOpen('delete'))}>
+              {t('editor.actions.delete')}
+            </Button>
+          </>
         ) : undefined
       }
     >
@@ -741,7 +791,39 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
       >
         <p>{t('editor.conflict.text')}</p>
         <p>{t('editor.conflict.reloadNote')}</p>
+        {chapter?.id ? (
+          <div>
+            <Button variant="secondary" aria-expanded={showDiff} onPress={() => setShowDiff((shown) => !shown)}>
+              {showDiff ? t('editor.conflict.hideDiff') : t('editor.conflict.showDiff')}
+            </Button>
+          </div>
+        ) : null}
+        {showDiff && chapter?.id ? (
+          <Suspense fallback={<Skeleton label={t('editor.conflict.diff.loading')} rows={3} variant="text" />}>
+            <ConflictDiff chapterId={chapter.id} mine={raw} />
+          </Suspense>
+        ) : null}
       </LazyDialog>
+
+      {chapter?.id ? (
+        <LazyDialog
+          isOpen={open === 'history'}
+          onOpenChange={(isOpen) => !isOpen && setOpen(null)}
+          title={t('editor.history.title')}
+          closeLabel={t('editor.history.close')}
+        >
+          <Suspense fallback={<Skeleton label={t('editor.history.loading')} rows={4} />}>
+            <History
+              chapterId={chapter.id}
+              version={chapter.version ?? 1}
+              dirty={dirty}
+              onRestored={onVersionRestored}
+              onConflict={openConflict}
+              subchapterModels={savedSubchapterModels}
+            />
+          </Suspense>
+        </LazyDialog>
+      ) : null}
 
       <LazyDialog
         isOpen={open === 'delete'}
@@ -766,6 +848,8 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
       >
         <p>{t('editor.deleteDialog.text', { name: chapter?.name ?? '' })}</p>
         <p>{t('editor.deleteDialog.models')}</p>
+        <LinkedQuizzes page={linkedQuizzes.data} failed={linkedQuizzes.isError} />
+        <p>{t('editor.deleteDialog.history')}</p>
       </LazyDialog>
 
       <LeaveGuardDialog
@@ -785,5 +869,30 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
         onSave={() => void guard.saveThenLeave(() => requestSave('draft'))}
       />
     </Page>
+  );
+}
+
+/**
+ * CH-009 in the delete dialog (PV-13): the quizzes linked to the chapter by name ("odpojí se, zůstanou"); nothing while
+ * they load or when there are none; a failed list still says what happens to them.
+ */
+function LinkedQuizzes({ page, failed }: { page: QuickQuizPage | undefined; failed: boolean }) {
+  const { t } = useTranslation('chapters');
+  if (failed) return <p>{t('editor.deleteDialog.quizzesUnknown')}</p>;
+  const elements = page?.elements ?? [];
+  const total = page?.total ?? 0;
+  if (elements.length === 0) return null;
+  return (
+    <>
+      <p>{t('editor.deleteDialog.quizzes', { count: total })}</p>
+      <ul className={styles.dialogList}>
+        {elements.map((quiz) => (
+          <li key={quiz.id}>{quiz.name}</li>
+        ))}
+        {total > elements.length ? (
+          <li>{t('editor.deleteDialog.quizzesMore', { count: total - elements.length })}</li>
+        ) : null}
+      </ul>
+    </>
   );
 }

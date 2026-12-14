@@ -268,6 +268,8 @@ export class ImagesService {
     content: ChapterContent,
     actor: ImageActor,
     chapterId?: string,
+    /** PV-13 (CH-045): images the chapter's own history holds; a restore of that version may use them again. */
+    alsoImages: ReadonlySet<string> = new Set(),
   ): Promise<Result<ResolvedImages, AppError>> {
     const imageBlocks = content.blocks
       .map((block, index) => ({ block, index }))
@@ -299,7 +301,8 @@ export class ImagesService {
     const readable = new Map<string, ChapterImageDocument>();
     for (const id of ids) {
       const doc = found.get(id);
-      if (doc !== undefined && (await this.canRead(doc, actor, chapterId))) readable.set(id, doc);
+      if (doc !== undefined && (alsoImages.has(id) || (await this.canRead(doc, actor, chapterId))))
+        readable.set(id, doc);
     }
     const missing = imageBlocks
       .filter(({ block }) => 'imageId' in block.data.file && !readable.has(block.data.file.imageId))

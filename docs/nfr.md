@@ -182,6 +182,7 @@ Pro modely nad referenční velikost platí místo cíle 5 s požadavek na vidit
 | Počet modelů | 200, růst 30 % ročně | k potvrzení |
 | Velikost modelu | průměr 30 MB, maximum **150 MB** na soubor | maximum převzaté ze starého systému (`spring.servlet.multipart.max-file-size=150MB`), průměr k potvrzení |
 | Kapitoly | 500 | k potvrzení |
+| Historie verzí kapitol (`chapters_versions`, PV-13) | nejvýš 20 verzí na kapitolu, nejdéle 180 dní (CH-042); verze drží název a obsah, obsah má strop 2 MiB (`CONTENT_LIMITS.documentBytes`), tedy nejhůř ≈ 40 MiB na kapitolu (500 kapitol ≈ 20 GB jen teoreticky); běžně 20 × desítky kB ≈ jednotky MB na kapitolu, řádově GB celkem | odhad ([ADR 0009](adr/0009-po-v1.md) R92), k potvrzení měřením |
 | Kvízy | 300 | k potvrzení |
 | Výsledky kvízů | 20 000 ročně (1 000 studentů × 20 pokusů) | k potvrzení |
 | Učební záznamy (`analytics_*`, fáze 3) | ~1–2 M záznamů ročně (1 000 studentů × ~20 pokusů × 2 + ~600 čtecích událostí + T2 ~1 000), **≤ 1 GB ročně** včetně indexů; surové záznamy 13 měsíců (TTL) | k potvrzení (odhad, [ADR 0008](adr/0008-analytika-uceni.md) R70, R73, R82) |

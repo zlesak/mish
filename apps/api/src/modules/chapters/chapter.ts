@@ -71,6 +71,12 @@ export interface ChapterDocument {
   version: number;
   accessGrants: AccessGrantDocument[];
   /**
+   * PV-13 (CH-042): who saved the current name and content and when (create, update, restore). The history records
+   * them with the state a later save replaces. Not part of any view (the history shows them).
+   */
+  savedBy?: string;
+  savedAt?: Date;
+  /**
    * PV-3 (course-grants.ts): a counter every writer of inherited course grants bumps on each chapter it decides about,
    * so two such transactions always conflict on the chapter (no write skew between a course event and an owner change).
    * Not part of any view.

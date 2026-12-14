@@ -2614,11 +2614,14 @@ export const GetChapterVersionResponse = zod
   .describe('Verze kapitoly s obsahem pro náhled (Po v1, R92, PV-13).');
 
 /**
- * **Po v1, implementuje PV-13** (R92, CH-043). Obnova = nové uložení názvu a obsahu verze `versionNumber` přes stejnou
- * validaci jako `updateChapter` (`CONTENT_INVALID`, `MODEL_NOT_PUBLISHED` u publikované kapitoly, CH-*); stav,
- * modely kapitoly a zpřístupnění se nemění. Dotaz `version` je aktuální verze kapitoly, kterou uživatel viděl
- * (jako `?version=` u `deleteChapter`, ADR 0005 R36); při neshodě `409 VERSION_CONFLICT` a nic se nezmění. Obnova sama vytvoří novou verzi (předchozí stav
- * zůstane v historii), vydá `ChapterUpdated` a zapíše audit `chapter.restore` (AUD-011). Kdo smí:
+ * **Po v1, implementuje PV-13** (R92, CH-043). Obnova = nové uložení názvu a obsahu verze `versionNumber`
+ * přes stejnou validaci jako `updateChapter` (`CONTENT_INVALID`, `MODEL_NOT_PUBLISHED` u publikované kapitoly,
+ * CH-*); stav, popis, výchozí model a zpřístupnění se nemění; model podkapitoly zůstane u každého nadpisu,
+ * který obnovený obsah má, ostatní zaniknou s nadpisem (CH-015) a historie je nevrátí (verze drží jen název
+ * a obsah). Obrázky, které drží jen historie, jdou obnovit (CH-045). Dotaz `version` je aktuální verze
+ * kapitoly, kterou uživatel viděl (jako `?version=` u `deleteChapter`, ADR 0005 R36); při neshodě
+ * `409 VERSION_CONFLICT` a nic se nezmění. Obnova sama vytvoří novou verzi (předchozí název a obsah zůstanou
+ * v historii), vydá `ChapterUpdated` a zapíše audit `chapter.restore` (AUD-011). Kdo smí:
  * `chapter.restore-version` (vlastník a správce, jako `chapter.edit-*`).
  * @summary Obnovit verzi kapitoly (Po v1, implementuje PV-13)
  */

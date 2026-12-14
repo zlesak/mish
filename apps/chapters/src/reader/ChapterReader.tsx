@@ -27,6 +27,9 @@ import { STEP_CONTENT_ATTR, useChapterSearch } from './useChapterSearch';
 import { STEP_END_ATTR, useReadingProgress } from './useReadingProgress';
 import { useFloatingNav } from './useFloatingNav';
 import { useLearning } from './useLearning';
+// PV-13: "Kapitola už není dostupná" is part of this (lazy) reader chunk, not a chunk of its own: it is a few hundred
+// bytes, and every chunk costs the chapters remoteEntry a hash entry (~16 B gzip of the ~160 B left, PV-13.md).
+import Unavailable from './Unavailable';
 import styles from './Reader.module.css';
 import slot from '../SceneSlot.module.css';
 
@@ -57,6 +60,8 @@ const withStep = (params: URLSearchParams, stepId: string) => {
   return next.toString();
 };
 const isMissing = (error: unknown) => isApiError(error) && [400, 403, 404, 410].includes(error.status);
+/** A later call for a chapter that was open says it is gone (deleted, or the access ended: D7 answers 404). */
+export const isGone = (error: unknown) => isApiError(error) && [403, 404, 410].includes(error.status);
 
 /** `/chapters/:chapterId`: reading a chapter (#25, #48, #50, boards KDetail, KStavy, KDetailMobil). */
 export function ChapterReaderPage(props: RemoteAppProps) {
@@ -87,6 +92,10 @@ function Loader(props: RemoteAppProps) {
       retry: (count, error) => !isMissing(error) && count < 2,
     },
   });
+  // PV-13: a call made while reading (the progress) says 404: the chapter is read again, and its own answer decides
+  // (one source of truth; a stray 404 of another call never closes a chapter that is still there).
+  const { refetch } = query;
+  const onGone = useCallback(() => void refetch(), [refetch]);
 
   if (query.isPending)
     return (
@@ -94,6 +103,9 @@ function Loader(props: RemoteAppProps) {
         <Skeleton label={t('reader.loading')} rows={6} variant="text" />
       </Page>
     );
+  // The chapter was open and reading it again says it is gone (after a refetch, or a 404 of the progress): its own page.
+  if (query.data !== undefined && query.isError && isGone(query.error))
+    return <Unavailable Page={Page} basePath={basePath} />;
   if (query.isError) {
     // No technical details (mishappfrontend#78): one page for "not there", the problem's catalogue text otherwise.
     const missing = isMissing(query.error);
@@ -123,6 +135,7 @@ function Loader(props: RemoteAppProps) {
       chapter={query.data}
       visitStart={visitStart}
       onChanged={() => void query.refetch()}
+      onGone={onGone}
     />
   );
 }
@@ -152,7 +165,7 @@ function useSteps(chapter: Chapter): ReadingStep[] {
 function Resume({
   visitStart,
   ...props
-}: RemoteAppProps & { chapter: Chapter; visitStart: number; onChanged: () => void }) {
+}: RemoteAppProps & { chapter: Chapter; visitStart: number; onChanged: () => void; onGone: () => void }) {
   const { Page, chapter } = props;
   const { t } = useTranslation('chapters');
   const [params] = useSearchParams();
@@ -190,7 +203,13 @@ function Resume({
   return <Reading {...props} />;
 }
 
-function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chapter: Chapter; onChanged: () => void }) {
+function Reading({
+  Page,
+  basePath,
+  chapter,
+  onChanged,
+  onGone,
+}: RemoteAppProps & { chapter: Chapter; onChanged: () => void; onGone: () => void }) {
   const { t } = useTranslation('chapters');
   const tocId = useId();
   const problemText = useProblemText();
@@ -209,7 +228,7 @@ function Reading({ Page, basePath, chapter, onChanged }: RemoteAppProps & { chap
   const floating = useFloatingNav(progressRef, modelRef, `${step.id ?? 'intro'}:${step.modelId ?? ''}`);
   const [tocOpen, setTocOpen] = useState(false);
   // CH-030: read = the end of the subchapter was scrolled to; the last subchapter and the reads are saved (R56).
-  const reading = useReadingProgress({ chapterId: chapter.id ?? '', steps, current, articleRef });
+  const reading = useReadingProgress({ chapterId: chapter.id ?? '', steps, current, articleRef, onGone });
   useLearning(chapter.id ?? '', step.id); // T2 reading time of the subchapter on screen (AN-7, analytics.client)
 
   const navigate = useNavigate();

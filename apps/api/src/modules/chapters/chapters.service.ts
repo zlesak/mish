@@ -54,6 +54,7 @@ import { deleteReadingOfChapter } from './reading/reading';
 import { forgetGroupInCourses, reconcileChapter } from './course-grants';
 import { storeChapterIssues } from './chapter-issues';
 import { findingErrors, loadAreas, prepareChapter, toContentFindings, type PreparedChapter } from './validate';
+import { deleteVersionsOfChapter, findVersion, recordVersion } from './versions/versions';
 
 /** Where a job (the Moodle import) writes: the worker's own pool and its lease fence (W7). */
 export interface ImportWorker {
@@ -232,6 +233,8 @@ export class ChaptersService {
       updated: now,
       version: 1,
       accessGrants: [],
+      savedBy: ownerId,
+      savedAt: now,
     };
     if (BSON.calculateObjectSize(doc) > CONTENT_WRITE_BSON_BUDGET) return err(DOCUMENT_TOO_LARGE);
     // A job writes through the worker's own pool (bulkhead, AS-02), fenced by its lease; a request through the app's.
@@ -268,33 +271,84 @@ export class ChaptersService {
     current: ChapterDocument,
     input: ChapterInput & { version: number },
     principal: Principal,
+    restore?: { readonly imageIds: ReadonlySet<string> },
   ): Promise<Result<ChapterView, AppError>> {
     const prepared = await prepareChapter(input, this.models);
     if (!prepared.ok) return prepared;
-    // CH-033, R58: as on create; images already in this chapter stay usable.
+    // CH-033, R58: as on create; images already in this chapter stay usable (and, for a restore, those of its history,
+    // CH-045).
     const images = await this.images.resolveContent(
       prepared.value.content,
       { sub: principal.sub, principal },
       current._id,
+      restore?.imageIds,
     );
     if (!images.ok) return images;
     const content = images.value.content;
-    return this.write(current._id, input.version, async (session, before) => {
-      // Decided on the state read in the transaction: a chapter published meanwhile is checked too.
-      if (before.state === 'published') {
-        const published = await this.requirePublished(prepared.value.modelIds);
-        if (!published.ok) throw new Abort(published.error);
-      }
-      const after = await this.conditionalSet(session, before, stored({ ...prepared.value, content }));
-      await storeChapterIssues(this.mongo.db(), this.models, session, after); // CH-039 (PV-8)
-      const unlinked = await this.images.link(this.mongo.db(), session, after._id, images.value.imageIds);
-      if (unlinked !== null) throw new Abort(unlinked);
-      await this.emit(session, 'ChapterUpdated', after, updatedData(after));
-      if (before.name !== after.name || !sameIds(before.modelIds, after.modelIds)) {
-        await this.emit(session, 'ChapterModelsChanged', after, modelsData(after));
-      }
-      return after;
-    }).then((r) => (r.ok ? (this.audited('update', r.value), ok(toView(r.value))) : r));
+    return this.write(
+      current._id,
+      input.version,
+      async (session, before) => {
+        // Decided on the state read in the transaction: a chapter published meanwhile is checked too.
+        if (before.state === 'published') {
+          const published = await this.requirePublished(prepared.value.modelIds);
+          if (!published.ok) throw new Abort(published.error);
+        }
+        const after = await this.conditionalSet(session, before, {
+          ...stored({ ...prepared.value, content }),
+          savedBy: principal.sub,
+          savedAt: new Date(),
+        });
+        await storeChapterIssues(this.mongo.db(), this.models, session, after); // CH-039 (PV-8)
+        const unlinked = await this.images.link(this.mongo.db(), session, after._id, images.value.imageIds);
+        if (unlinked !== null) throw new Abort(unlinked);
+        await this.emit(session, 'ChapterUpdated', after, updatedData(after));
+        if (before.name !== after.name || !sameIds(before.modelIds, after.modelIds)) {
+          await this.emit(session, 'ChapterModelsChanged', after, modelsData(after));
+        }
+        return after;
+      },
+      { history: true },
+    ).then((r) => (r.ok ? (this.audited(restore ? 'chapter.restore' : 'update', r.value), ok(toView(r.value))) : r));
+  }
+
+  /**
+   * restoreChapterVersion (PV-13, CH-043, R92): a save of the version's name and content through updateChapter's own
+   * rules (prepareChapter: CH-*, CONTENT_INVALID; MODEL_NOT_PUBLISHED for a published chapter), over the version the
+   * user saw (`expected`, 409 otherwise). State, description, main model and grants stay; a subchapter model stays
+   * for each heading the restored content still has (CH-015 refuses the others). The replaced state goes to the
+   * history like any save; audited as `chapter.restore` (AUD-011). A version not in the history (never, trimmed,
+   * expired, the current one) is 404.
+   */
+  async restore(
+    current: ChapterDocument,
+    versionNumber: number,
+    expected: number,
+    principal: Principal,
+  ): Promise<Result<ChapterView, AppError>> {
+    // DEVCR NIT-1: description, models and grants below come from `current` (read before the transaction); a restore over
+    // any other version is refused here already, so they are never older than the version the transaction checks.
+    if (current.version !== expected) {
+      return err({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
+    }
+    const old = await findVersion(this.mongo.db(), current._id, versionNumber);
+    if (old === null) return err({ code: 'NOT_FOUND' });
+    const headings = new Set(
+      old.content.blocks.filter((b) => b.type === 'header' && b.data.level === 1).map((b) => b.id),
+    );
+    return this.update(
+      current,
+      {
+        name: old.name,
+        description: current.description,
+        content: old.content,
+        mainModelId: current.mainModelId,
+        subchapterModels: current.subchapterModels.filter((s) => headings.has(s.headingBlockId)),
+        version: expected,
+      },
+      principal,
+      { imageIds: new Set(old.imageIds) },
+    );
   }
 
   /**
@@ -479,6 +533,8 @@ export class ChaptersService {
         await this.images.unlinkAll(session, doc._id);
         // R56, CH-032: the readers' progress dies with the chapter, in the same transaction (docs/events.md: no event).
         await deleteReadingOfChapter(this.mongo.db(), doc._id, session);
+        // CH-042 (PV-13): so does its version history.
+        await deleteVersionsOfChapter(this.mongo.db(), doc._id, session);
         await this.events.publish(session, {
           type: 'ChapterDeleted',
           version: EVENT_VERSION,
@@ -685,12 +741,14 @@ export class ChaptersService {
   /**
    * One versioned write: inside a transaction, re-read the chapter, let `change` write it conditionally on the
    * expected version and publish its events; a version mismatch aborts with 409 VERSION_CONFLICT (currentVersion), a
-   * vanished chapter with 404.
+   * vanished chapter with 404. `history`: a save of the content (update, restore), whose previous state goes to the
+   * version history in this same transaction (CH-042); state, owner and grant changes are not saves of the content.
    */
   private async write(
     id: string,
     expected: number,
     change: (session: ClientSession, before: ChapterDocument) => Promise<ChapterDocument>,
+    options: { history?: boolean } = {},
   ): Promise<Result<ChapterDocument, AppError>> {
     try {
       return ok(
@@ -700,6 +758,7 @@ export class ChaptersService {
           if (before.version !== expected) {
             throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: before.version } });
           }
+          if (options.history) await recordVersion(this.mongo.db(), session, before);
           return change(session, before);
         }),
       );

@@ -255,7 +255,8 @@ model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`,
 `downloadLearningExport`; [ADR 0008](../adr/0008-analytika-uceni.md)). Po v1 ([ADR 0009](../adr/0009-po-v1.md), PV-1)
 přidává 5 plánovaných operací: users 1 (`searchTeachers`), chapter 3 (`listChapterVersions`, `getChapterVersion`,
 `restoreChapterVersion`), analytics 1 (`getModelSelectionHeatmap`); operace kurzů (8) zůstávají `planned` s položkou
-PV-3 a zápisy (4) s odkazem na R85.
+PV-3 a zápisy (4) s odkazem na R85. PV-3 obsluhuje kurzy a `searchTeachers`, PV-13 historii verzí kapitoly (3 operace
+bez `planned`).
 
 ### Schémata
 

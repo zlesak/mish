@@ -3,6 +3,7 @@ import { ObjectId, type GridFSFile } from 'mongodb';
 import { CleanupRegistry, type CleanupTask } from '@mish/service-kit';
 import { CHAPTER_IMAGES_BUCKET, UNUSED_IMAGE_TTL_MS } from './image';
 import { deleteImageFile, imagesCollection } from './image-store';
+import { imagesHeldByHistory } from '../versions/versions';
 
 export const IMAGE_CLEANUP = 'chapters.unused-images';
 /** A GridFS file without a record younger than this may still be between its upload and its record (one request). */
@@ -16,6 +17,12 @@ const BATCH = 500;
  * that still requires `chapterIds` empty: a chapter save that links the image in its transaction meanwhile either
  * wins (the delete matches nothing) or loses with a write conflict and then finds the image gone (422 IMAGE_NOT_FOUND),
  * so an image a chapter uses is never deleted. Its bytes follow; a failure there leaves an orphan for the next run.
+ *
+ * CH-045 (PV-13): an image a live version of a chapter's history uses counts as used, so restoring that version finds
+ * it. Such an image always got there while a chapter used it (the save that made the version unlinked it and set
+ * `releasedAt` in the same transaction), so it cannot become history-held between the check and the delete without
+ * a fresh `releasedAt`, which the conditional delete then refuses. Candidates are read in pages, so history-held
+ * images never fill the batch and starve the others.
  */
 export function imageCleanupTask(now: () => Date = () => new Date()): CleanupTask {
   return {
@@ -28,13 +35,31 @@ export function imageCleanupTask(now: () => Date = () => new Date()): CleanupTas
         chapterIds: { $size: 0 },
         $or: [{ releasedAt: { $lt: cutoff } }, { releasedAt: { $exists: false }, created: { $lt: cutoff } }],
       };
-      const candidates = await images.find(unused, { projection: { _id: 1 }, limit: BATCH }).toArray();
-      for (const { _id } of candidates) {
-        if (signal.aborted) return removed;
-        const deleted = await images.deleteOne({ _id, ...unused });
-        if (deleted.deletedCount === 0) continue; // linked meanwhile
-        await deleteImageFile(db, _id);
-        removed++;
+      let after: string | null = null;
+      while (removed < BATCH) {
+        const page = await images
+          .find(after === null ? unused : { ...unused, _id: { $gt: after } }, {
+            projection: { _id: 1 },
+            sort: { _id: 1 },
+            limit: BATCH,
+          })
+          .toArray();
+        if (page.length === 0) break;
+        after = page[page.length - 1]!._id;
+        const held = await imagesHeldByHistory(
+          db,
+          page.map((c) => c._id),
+          now(),
+        );
+        for (const { _id } of page) {
+          if (signal.aborted) return removed;
+          if (held.has(_id)) continue;
+          const deleted = await images.deleteOne({ _id, ...unused });
+          if (deleted.deletedCount === 0) continue; // linked meanwhile
+          await deleteImageFile(db, _id);
+          removed++;
+        }
+        if (page.length < BATCH) break;
       }
       // Orphans: GridFS files without a record, then chunks without a file (a store cut short), in pages.
       const files = db.collection<GridFSFile>(`${CHAPTER_IMAGES_BUCKET}.files`);

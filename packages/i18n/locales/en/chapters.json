@@ -157,7 +157,11 @@
       "noResult": "You have not taken this quiz yet.",
       "error": "The quizzes of this chapter could not be loaded. {reason}"
     },
-    "imageFailed": "The image could not be loaded."
+    "imageFailed": "The image could not be loaded.",
+    "gone": {
+      "title": "The chapter is no longer available",
+      "text": "Someone deleted the chapter meanwhile, or your access to it ended. The other chapters are in the list."
+    }
   },
   "editor": {
     "title": {
@@ -186,7 +190,8 @@
       "publish": "Publish",
       "savePublished": "Save and publish",
       "saving": "Saving…",
-      "delete": "Delete chapter"
+      "delete": "Delete chapter",
+      "history": "Version history"
     },
     "basics": {
       "title": "Basic details",
@@ -323,7 +328,19 @@
       "reload": "Load the current version",
       "reloadNote": "Loading the current version discards your unsaved changes.",
       "back": "Back to editing",
-      "close": "Close"
+      "close": "Close",
+      "showDiff": "Show differences",
+      "hideDiff": "Hide differences",
+      "diff": {
+        "loading": "Loading the current version",
+        "error": "The current version could not be loaded. {reason}",
+        "none": "The text is the same (only other things changed, such as models).",
+        "intro": "Introduction",
+        "label": "Differences between your text and the saved version",
+        "added": "Only in the saved version",
+        "removed": "Only in your text",
+        "legend": "− only in your text, + only in the saved version"
+      }
     },
     "leave": {
       "title": "Leave without saving?",
@@ -341,7 +358,11 @@
       "models": "The models stay in the model library.",
       "cancel": "Cancel",
       "confirm": "Delete chapter",
-      "close": "Close"
+      "close": "Close",
+      "quizzes": "{count, plural, one {# quiz is linked to the chapter. It is detached but stays in the quiz library:} other {# quizzes are linked to the chapter. They are detached but stay in the quiz library:}}",
+      "quizzesMore": "{count, plural, one {and # more} other {and # more}}",
+      "quizzesUnknown": "The linked quizzes could not be loaded. Deleting the chapter detaches its quizzes, but they stay.",
+      "history": "The chapter's version history is deleted too."
     },
     "toast": {
       "created": "The chapter is saved as a draft",
@@ -470,6 +491,32 @@
     "imageFailed": {
       "title": "{count, plural, one {A pasted image could not be uploaded} other {# pasted images could not be uploaded}}",
       "dismiss": "Got it"
+    },
+    "history": {
+      "title": "Version history",
+      "close": "Close",
+      "loading": "Loading the history",
+      "error": "The history could not be loaded. {reason}",
+      "empty": "The chapter has no earlier version yet. A version is made by every save.",
+      "note": "The last 20 saves are kept, for at most 180 days.",
+      "list": "Earlier versions",
+      "item": "Version {version} · {when} · {who}",
+      "unknownAuthor": "unknown author",
+      "show": "Show",
+      "previewTitle": "Version {version}: {name}",
+      "previewLoading": "Loading the version",
+      "previewError": "The version could not be loaded. {reason}",
+      "back": "Back to the versions",
+      "restore": "Restore this version",
+      "confirmTitle": "Restore version {version}?",
+      "confirmText": "The chapter's name and content are replaced by version {version}; the description, main model and access stay. The current name and content are kept in the history.",
+      "confirmModels": "{count, plural, one {Version {version} does not have a heading that has a subchapter model. The model is removed, and restoring a newer version will not bring it back:} other {Version {version} does not have # headings that have a subchapter model. The models are removed, and restoring a newer version will not bring them back:}}",
+      "confirmModel": "“{title}”: {model}",
+      "confirmUnsaved": "Unsaved changes in the editor are lost.",
+      "confirm": "Restore",
+      "cancel": "Cancel",
+      "restored": "Version {version} is restored",
+      "failed": "The version could not be restored. {reason}"
     }
   },
   "owner": {

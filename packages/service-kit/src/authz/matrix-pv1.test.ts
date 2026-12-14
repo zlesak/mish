@@ -57,11 +57,11 @@ const PV3_SERVED = [
   'searchTeachers',
 ] as const;
 
+/** Operations of Po v1 that PV-13 implements (the chapter's version history): served, still naming the item. */
+const PV13_SERVED = ['listChapterVersions', 'getChapterVersion', 'restoreChapterVersion'] as const;
+
 /** New operations of Po v1 and the item that implements each (planned until it lands). */
 const PV_OPERATIONS = {
-  listChapterVersions: 'PV-13',
-  getChapterVersion: 'PV-13',
-  restoreChapterVersion: 'PV-13',
   getModelSelectionHeatmap: 'PV-9',
 } as const;
 
@@ -240,12 +240,18 @@ describe('Po v1 matrix and contracts (ADR 0009)', () => {
       expect(`${op?.summary ?? ''} ${op?.description ?? ''}`, id).toContain(`implementuje ${item}`);
       expect(matrix.operations.get(id)?.length, id).toBeGreaterThan(0);
     }
-    // PV-3 implemented the courses and searchTeachers: served, the summary still names the item.
-    for (const id of PV3_SERVED) {
-      const op = opById(id);
-      expect(op?.['x-mish-status'], id).toBeUndefined();
-      expect(`${op?.summary ?? ''} ${op?.description ?? ''}`, id).toContain('implementuje PV-3');
-      expect(matrix.operations.get(id)?.length, id).toBeGreaterThan(0);
+    // PV-3 implemented the courses and searchTeachers, PV-13 the version history: served, the summary still names
+    // the item.
+    for (const [ids, item] of [
+      [PV3_SERVED, 'PV-3'],
+      [PV13_SERVED, 'PV-13'],
+    ] as const) {
+      for (const id of ids) {
+        const op = opById(id);
+        expect(op?.['x-mish-status'], id).toBeUndefined();
+        expect(`${op?.summary ?? ''} ${op?.description ?? ''}`, id).toContain(`implementuje ${item}`);
+        expect(matrix.operations.get(id)?.length, id).toBeGreaterThan(0);
+      }
     }
     // Enrollments stay planned after Po v1 (R85).
     for (const id of ['listEnrollments', 'createEnrollment', 'deleteEnrollment', 'listMyEnrollments']) {

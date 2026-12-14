@@ -24,6 +24,7 @@ import { ReadingController } from './reading/reading.controller';
 import { ReadingLoader } from './reading/reading.loader';
 import { ReadingService } from './reading/reading.service';
 import { ReadingSummarySource, ReadingSummarySourceImpl } from './reading/summary';
+import { ChapterVersionsController } from './versions/versions.controller';
 
 // The `chapters` module (#25, ADR 0003, ADR 0005): chapters, their state, versions, access grants and events.
 // Other modules use it only through index.ts (AR-03): ChaptersPublicApi.
@@ -39,7 +40,14 @@ import { ReadingSummarySource, ReadingSummarySourceImpl } from './reading/summar
   imports: [ModelsModule, UsersModule, OperationsModule, CoursesModule, CourseChaptersModule],
   // ImagesController and ReadingController first: their static paths (/chapters/images, R58, V11-5;
   // /chapters/reading-progress, R56, V11-4) must not be taken for /chapters/:chapterId.
-  controllers: [ImagesController, ReadingController, ChaptersController, MoodleImportController],
+  // ChapterVersionsController (PV-13): the version history under /chapters/:chapterId/versions.
+  controllers: [
+    ImagesController,
+    ReadingController,
+    ChaptersController,
+    ChapterVersionsController,
+    MoodleImportController,
+  ],
   providers: [
     ChaptersService,
     // Moodle import (M2-11, #115): its own settings and clamd client (no reach into `models`, AR-03).

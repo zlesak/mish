@@ -157,7 +157,11 @@
       "noResult": "Zatím jste kvíz nevyplnili.",
       "error": "Kvízy ke kapitole se nepodařilo načíst. {reason}"
     },
-    "imageFailed": "Obrázek se nepodařilo načíst."
+    "imageFailed": "Obrázek se nepodařilo načíst.",
+    "gone": {
+      "title": "Kapitola už není dostupná",
+      "text": "Kapitolu mezitím někdo smazal nebo vám k ní skončil přístup. Ostatní kapitoly najdete ve výpisu."
+    }
   },
   "editor": {
     "title": {
@@ -186,7 +190,8 @@
       "publish": "Publikovat",
       "savePublished": "Uložit a publikovat",
       "saving": "Ukládám…",
-      "delete": "Smazat kapitolu"
+      "delete": "Smazat kapitolu",
+      "history": "Historie verzí"
     },
     "basics": {
       "title": "Základní údaje",
@@ -323,7 +328,19 @@
       "reload": "Načíst aktuální verzi",
       "reloadNote": "Načtením aktuální verze se vaše neuložené změny ztratí.",
       "back": "Zpět k úpravám",
-      "close": "Zavřít"
+      "close": "Zavřít",
+      "showDiff": "Zobrazit rozdíly",
+      "hideDiff": "Skrýt rozdíly",
+      "diff": {
+        "loading": "Načítám aktuální verzi",
+        "error": "Aktuální verzi se nepodařilo načíst. {reason}",
+        "none": "Text se neliší (změnily se jen jiné údaje, například modely).",
+        "intro": "Úvod",
+        "label": "Rozdíly mezi vaším textem a uloženou verzí",
+        "added": "Jen v uložené verzi",
+        "removed": "Jen ve vašem textu",
+        "legend": "− jen ve vašem textu, + jen v uložené verzi"
+      }
     },
     "leave": {
       "title": "Odejít bez uložení?",
@@ -341,7 +358,11 @@
       "models": "Modely zůstávají v knihovně modelů.",
       "cancel": "Zrušit",
       "confirm": "Smazat kapitolu",
-      "close": "Zavřít"
+      "close": "Zavřít",
+      "quizzes": "{count, plural, one {Ke kapitole je navázaný # kvíz. Odpojí se, ale zůstane v knihovně kvízů:} few {Ke kapitole jsou navázané # kvízy. Odpojí se, ale zůstanou v knihovně kvízů:} other {Ke kapitole je navázaných # kvízů. Odpojí se, ale zůstanou v knihovně kvízů:}}",
+      "quizzesMore": "{count, plural, one {a # další} few {a # další} other {a # dalších}}",
+      "quizzesUnknown": "Navázané kvízy se nepodařilo načíst. Kvízy se smazáním kapitoly odpojí, ale zůstanou.",
+      "history": "Smaže se i historie verzí kapitoly."
     },
     "toast": {
       "created": "Kapitola je uložená jako koncept",
@@ -470,6 +491,32 @@
     "imageFailed": {
       "title": "{count, plural, one {Vložený obrázek se nepodařilo nahrát} few {# vložené obrázky se nepodařilo nahrát} other {# vložených obrázků se nepodařilo nahrát}}",
       "dismiss": "Rozumím"
+    },
+    "history": {
+      "title": "Historie verzí",
+      "close": "Zavřít",
+      "loading": "Načítám historii",
+      "error": "Historii se nepodařilo načíst. {reason}",
+      "empty": "Kapitola zatím nemá žádnou dřívější verzi. Verze vznikne při každém uložení.",
+      "note": "Drží se posledních 20 uložení, nejdéle 180 dní.",
+      "list": "Dřívější verze",
+      "item": "Verze {version} · {when} · {who}",
+      "unknownAuthor": "neznámý autor",
+      "show": "Zobrazit",
+      "previewTitle": "Verze {version}: {name}",
+      "previewLoading": "Načítám verzi",
+      "previewError": "Verzi se nepodařilo načíst. {reason}",
+      "back": "Zpět na seznam verzí",
+      "restore": "Obnovit tuto verzi",
+      "confirmTitle": "Obnovit verzi {version}?",
+      "confirmText": "Název a obsah kapitoly se nahradí verzí {version}; popis, výchozí model a zpřístupnění zůstanou. Současný název a obsah se uloží do historie.",
+      "confirmModels": "{count, plural, one {Verze {version} nemá nadpis, u kterého je model podkapitoly. Model se odebere a obnovení novější verze ho nevrátí:} few {Verze {version} nemá # nadpisy, u kterých je model podkapitoly. Modely se odeberou a obnovení novější verze je nevrátí:} other {Verze {version} nemá # nadpisů, u kterých je model podkapitoly. Modely se odeberou a obnovení novější verze je nevrátí:}}",
+      "confirmModel": "„{title}“: {model}",
+      "confirmUnsaved": "Neuložené změny v editoru se ztratí.",
+      "confirm": "Obnovit",
+      "cancel": "Zrušit",
+      "restored": "Verze {version} je obnovená",
+      "failed": "Verzi se nepodařilo obnovit. {reason}"
     }
   },
   "owner": {

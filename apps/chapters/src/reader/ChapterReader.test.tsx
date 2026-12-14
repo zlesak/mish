@@ -5,6 +5,7 @@ import { useEffect, useImperativeHandle } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../test/auth';
+import { getGetChapterQueryKey, getGetChapterReadingProgressQueryKey } from '@mish/api-client/chapters';
 import { currentLocation, loadI18n, remote, testQueryClient } from '../test/render';
 import type { SceneViewProps } from './SceneView';
 
@@ -576,6 +577,61 @@ describe('a chapter that cannot be read', () => {
       await screen.findByRole('heading', { level: 1, name: t('reader.error.title') }, { timeout: 8000 }),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: t('common.retry') })).toBeTruthy();
+  });
+});
+
+describe('PV-13: a chapter that disappears while it is open', () => {
+  it('reading it again answers 404 → "Kapitola už není dostupná" and the way to the list, not the generic error', async () => {
+    const queryClient = testQueryClient();
+    open('/chapters/c1?podkapitola=s2', queryClient);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' })).toBeTruthy();
+    chapterStatus = 404;
+    await act(() => queryClient.invalidateQueries({ queryKey: getGetChapterQueryKey('c1') }));
+    expect(await screen.findByRole('heading', { level: 1, name: t('reader.gone.title') })).toBeTruthy();
+    expect(screen.getByText(t('reader.gone.text'))).toBeTruthy();
+    expect(screen.queryByText(t('reader.error.missing'))).toBeNull();
+    expect(screen.queryByRole('button', { name: t('common.retry') })).toBeNull();
+    await userEvent.click(screen.getByRole('link', { name: t('reader.backToList') }));
+    expect(currentLocation()).toBe('/chapters');
+  });
+
+  it('round 2 (NIT-4): reading it again answers 403 (the access ended) → the same page', async () => {
+    const queryClient = testQueryClient();
+    open('/chapters/c1?podkapitola=s2', queryClient);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' })).toBeTruthy();
+    chapterStatus = 403;
+    await act(() => queryClient.invalidateQueries({ queryKey: getGetChapterQueryKey('c1') }));
+    expect(await screen.findByRole('heading', { level: 1, name: t('reader.gone.title') })).toBeTruthy();
+    expect(screen.queryByText(t('reader.error.missing'))).toBeNull();
+  });
+
+  it('the reading progress answers 404 → the chapter is read again, and its 404 shows the same page', async () => {
+    const queryClient = testQueryClient();
+    open('/chapters/c1?podkapitola=s2', queryClient);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' })).toBeTruthy();
+    const reads = () =>
+      fetchSpy.mock.calls.filter(([u]) => new URL(String(u), 'https://app').pathname === '/api/chapters/c1').length;
+    const before = reads();
+    progressStatus = 404;
+    chapterStatus = 404;
+    await act(() => queryClient.invalidateQueries({ queryKey: getGetChapterReadingProgressQueryKey('c1') }));
+    expect(await screen.findByRole('heading', { level: 1, name: t('reader.gone.title') })).toBeTruthy();
+    expect(reads()).toBe(before + 1);
+  });
+
+  it('a stray 404 of the progress while the chapter is still there changes nothing', async () => {
+    const queryClient = testQueryClient();
+    open('/chapters/c1?podkapitola=s2', queryClient);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' })).toBeTruthy();
+    progressStatus = 404;
+    await act(() => queryClient.invalidateQueries({ queryKey: getGetChapterReadingProgressQueryKey('c1') }));
+    await waitFor(() =>
+      expect(
+        fetchSpy.mock.calls.filter(([u]) => new URL(String(u), 'https://app').pathname === '/api/chapters/c1').length,
+      ).toBeGreaterThan(1),
+    );
+    expect(screen.getByRole('heading', { level: 1, name: 'Stehenní kost' })).toBeTruthy();
+    expect(screen.queryByText(t('reader.gone.title'))).toBeNull();
   });
 });
 

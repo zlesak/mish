@@ -25,6 +25,7 @@ import { runMigrations } from '../../../migrations/run-migrations';
 import { FlagsModule } from '../../flags';
 import { ModelsPublicApi, type PublishedModelRef } from '../../models';
 import { CHAPTERS_COLLECTION, type ChapterDocument } from '../chapter';
+import { CHAPTER_VERSIONS_COLLECTION } from '../versions/version';
 import { ChaptersModule } from '../index';
 import { ChapterTextSearch, GroupDirectory, OwnerDirectory } from '../ports';
 import { imageCleanupTask } from './cleanup';
@@ -715,6 +716,11 @@ describe('cleanup of unused images (FILE-027)', () => {
     await images().updateOne({ _id: id }, { $set: { created: new Date(Date.now() - 48 * 3600_000) } });
     const created = await createChapter([imageBlock('i1', { imageId: id })]);
     await updateChapter(created.body.id as string, 1, []);
+    // CH-045 (PV-13): version 1 of the history still holds the image (versions.test.ts); here it has expired, so the
+    // image is unused and only the 24 h since its removal count.
+    await t.db
+      .collection(CHAPTER_VERSIONS_COLLECTION)
+      .updateMany({ chapterId: created.body.id }, { $set: { expireAt: new Date(Date.now() - 1000) } });
     expect(await run(1)).toBe(0);
     expect(await run(25)).toBe(1);
   });
