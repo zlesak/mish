@@ -71,11 +71,14 @@ describe('Moje výsledky of a student', () => {
     expect(requests('/api/results')[0]!.searchParams.get('sortDir')).toBe('desc');
   });
 
-  it('a student asks for no teacher criteria: ?student and sorting by student in a shared link are ignored', async () => {
-    render(remote(i18n, '/quizzes/vysledky?student=alice-sub&razeni=userName'));
+  it('a student asks for no teacher criteria: ?student, ?skupina, ?kurz and sorting by student in a shared link are ignored', async () => {
+    render(remote(i18n, '/quizzes/vysledky?student=alice-sub&razeni=userName&skupina=g1&kurz=k1'));
     await screen.findByRole('link', { name: 'Kosti stehna' });
     const asked = requests('/api/results')[0]!.searchParams;
     expect(asked.has('userId')).toBe(false);
+    // PV-5: a student has no group / course filter (the API would answer 403).
+    expect([asked.has('groupId'), asked.has('courseId')]).toEqual([false, false]);
+    expect(screen.queryByText(t('results.filters.chip.group', { name: 'g1' }))).toBeNull();
     expect(asked.get('sortBy')).toBe('created');
     expect(screen.queryByText(t('results.filters.chip.student', { name: 'alice-sub' }))).toBeNull();
   });

@@ -65,6 +65,16 @@ class FakeSources extends TeacherAnalyticsSources {
   async areaNames(modelId: string, textureId: string) {
     return this.names.get(`${modelId}/${textureId}`) ?? null;
   }
+  /**
+   * A trap, not part of the port (PV-5, R87 amendment): study impact has no group / course filter. Should code ever ask
+   * for a filter's students again, it gets the DEVCR P1 groups (all 12 / all but key(1)) and the regression test below
+   * sees the counts differ.
+   */
+  async studentKeys(filter: { groupId?: string; courseId?: string }) {
+    const all = [1, 2, 3, 4, 5, 6, 21, 22, 23, 24, 25, 26].map(key);
+    if (filter.groupId === undefined && filter.courseId === undefined) return undefined;
+    return filter.groupId === 'G-without-x' ? all.filter((k) => k !== key(1)) : all;
+  }
 }
 
 let t: TestDatabase;
@@ -562,6 +572,43 @@ describe('getQuizStudyImpact (AN-029)', () => {
     expect(text).not.toContain(key(1));
     expect(text).not.toContain('0.8123');
     expect(text).not.toContain('81.23');
+  });
+
+  describe('PV-5 (#229, ADR 0009 R87 amendment, ADR 0008 R77): study impact has no group or course filter', () => {
+    /** 6 readers and 6 others: compared without a filter. */
+    async function twelve() {
+      for (let i = 0; i < 6; i++) await student(key(i + 1), 0.9, 5);
+      for (let i = 0; i < 6; i++) await student(key(21 + i), 0.5, 0);
+    }
+    const asked = async (q: string) =>
+      http()
+        .get(`/api/analytics/quizzes/qz1/study-impact?${q}`)
+        .set(await alice());
+
+    it('DEVCR P1 as a regression: two groups that differ by one student give the same whole-quiz answer', async () => {
+      await twelve();
+      const whole = (await impact()).body;
+      expect([whole.readers, whole.others]).toEqual([
+        { count: 6, average: 90 },
+        { count: 6, average: 50 },
+      ]);
+      // A filter the teacher controls (her group with / without one student) would difference that student's reading
+      // out (P1). The parameters are not in the contract: ignored like any unknown query parameter, never narrowing.
+      for (const q of ['groupId=G-with-x', 'groupId=G-without-x', 'courseId=K-a', 'groupId=G-a&courseId=K-a']) {
+        const res = await asked(q);
+        expect(res.status, q).toBe(200);
+        expect(res.body, q).toEqual(whole);
+      }
+    });
+
+    it('a malformed or foreign id changes nothing either (no 400 / 403 / 404: nothing is looked up)', async () => {
+      await twelve();
+      const whole = (await impact()).body;
+      for (const q of ['groupId=a%20b', 'groupId=G-foreign', 'courseId=K-foreign']) {
+        const res = await asked(q);
+        expect([res.status, res.body], q).toEqual([200, whole]);
+      }
+    });
   });
 
   it("AN-029: the quiz's owner and an admin may; another teacher 403; a student 403 ROLE_REQUIRED; unknown 404", async () => {

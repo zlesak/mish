@@ -4,12 +4,37 @@ import { expect, type Page } from '@playwright/test';
 import { createBdd, test as base } from 'playwright-bdd';
 import { apiAs } from '../lib/api';
 import type { TestUser } from '../lib/keycloak';
+import { seedGroup, studentId } from '../lib/groups';
 import { createResultsFixture, RESULT_OF_BART, type ResultsFixture } from '../lib/quiz-results';
 import { settle } from '../lib/routes';
 import { useSession } from '../lib/session';
 import { catalogText } from '../lib/texts';
 
-const test = base.extend<object, { results: ResultsFixture }>({
+/** PV-5: the groups and the course one scenario makes (by persona), deleted after it. */
+interface Scopes {
+  groups: { owner: TestUser; id: string; name: string; role: 'withBart' | 'empty' | 'foreign' }[];
+  courses: { owner: TestUser; id: string }[];
+}
+
+const test = base.extend<{ scopes: Scopes }, { results: ResultsFixture }>({
+  // eslint-disable-next-line no-empty-pattern -- Playwright fixtures take their dependencies by destructuring
+  scopes: async ({}, use) => {
+    const scopes: Scopes = { groups: [], courses: [] };
+    try {
+      await use(scopes);
+    } finally {
+      for (const { owner, id } of scopes.courses) {
+        const api = await apiAs(owner);
+        await api.delete(`/api/courses/${id}`).catch(() => undefined);
+        await api.dispose();
+      }
+      for (const { owner, id } of scopes.groups) {
+        const api = await apiAs(owner);
+        await api.delete(`/api/groups/${id}`).catch(() => undefined);
+        await api.dispose();
+      }
+    }
+  },
   results: [
     // eslint-disable-next-line no-empty-pattern -- Playwright fixtures take their dependencies by destructuring
     async ({}, use) => {
@@ -249,3 +274,173 @@ Then('kapitola nemá sekci {string}', async ({ page }, title: string) => {
   await page.waitForLoadState('networkidle');
   await expect(page.getByRole('heading', { level: 2, name: title })).toHaveCount(0);
 });
+
+// ------------------------------------------------------------------------------------------- PV-5 Skupina / Kurz
+
+const runToken = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+const group = (scopes: Scopes, role: Scopes['groups'][number]['role']) => {
+  const found = scopes.groups.find((g) => g.role === role);
+  if (!found) throw new Error(`no ${role} group in this scenario`);
+  return found;
+};
+
+async function seedScopeGroup(
+  scopes: Scopes,
+  owner: TestUser,
+  role: Scopes['groups'][number]['role'],
+  members: string[],
+) {
+  const api = await apiAs(owner);
+  try {
+    const name = `${role === 'empty' ? 'Prázdná' : 'Výsledková'} skupina ${runToken()} (e2e)`;
+    const made = await seedGroup(api, name, members);
+    scopes.groups.push({ owner, id: made.id, name, role });
+  } finally {
+    await api.dispose();
+  }
+}
+
+Given(
+  'učitelka {string} má skupinu se studentem {string}, prázdnou skupinu a kurz zpřístupněný skupině se studentem',
+  async ({ scopes }, teacher: TestUser, student: TestUser) => {
+    const api = await apiAs(teacher);
+    try {
+      const bart = await studentId(api, student);
+      await seedScopeGroup(scopes, teacher, 'withBart', [bart]);
+      await seedScopeGroup(scopes, teacher, 'empty', []);
+      const course = await api.post('/api/courses', {
+        data: { name: `Kurz výsledků ${runToken()} (e2e)`, chapterIds: [] },
+      });
+      expect(course.status()).toBe(201);
+      const { id } = (await course.json()) as { id: string };
+      scopes.courses.push({ owner: teacher, id });
+      const grant = await api.post(`/api/courses/${id}/access-grants`, {
+        data: { target: { type: 'group', groupId: group(scopes, 'withBart').id } },
+      });
+      expect(grant.status()).toBe(201);
+    } finally {
+      await api.dispose();
+    }
+  },
+);
+
+Given(
+  'učitelka {string} má skupinu se studentem {string}',
+  async ({ scopes }, teacher: TestUser, student: TestUser) => {
+    const api = await apiAs(teacher);
+    try {
+      await seedScopeGroup(scopes, teacher, 'foreign', [await studentId(api, student)]);
+    } finally {
+      await api.dispose();
+    }
+  },
+);
+
+When(
+  'uživatel {string} otevře výsledky testovacího kvízu a ve Filtrech zvolí skupinu se studentem',
+  async ({ page, context, results, scopes }, user: TestUser) => {
+    await useSession(context, user);
+    await open(page, `/quizzes/vysledky?kviz=${results.quiz.id}`, t('quiz-results:results.titleTeacher'));
+    await page.getByRole('button', { name: new RegExp(`^${t('quiz-results:results.filters.panel')}`) }).click();
+    // Skupina is a single select (react-aria): its button opens the list of the teacher's own groups.
+    await page.getByRole('button', { name: new RegExp(t('quiz-results:results.filters.group')) }).click();
+    const name = group(scopes, 'withBart').name;
+    await page.getByRole('option', { name, exact: true }).click();
+    await expect(page.getByText(t('quiz-results:results.filters.chip.group').replace('{name}', name))).toBeVisible();
+  },
+);
+
+Then('adresa nese filtr skupiny se studentem', async ({ page, scopes }) => {
+  await expect.poll(() => new URL(page.url()).searchParams.get('skupina')).toBe(group(scopes, 'withBart').id);
+});
+
+async function openNarrowed(page: Page, path: string) {
+  await page.goto(path);
+  await settle(page);
+}
+
+When('otevře výsledky testovacího kvízu zúžené na prázdnou skupinu', async ({ page, results, scopes }) => {
+  await openNarrowed(page, `/quizzes/vysledky?kviz=${results.quiz.id}&skupina=${group(scopes, 'empty').id}`);
+});
+
+When('otevře výsledky testovacího kvízu zúžené na svůj kurz', async ({ page, results, scopes }) => {
+  await openNarrowed(page, `/quizzes/vysledky?kviz=${results.quiz.id}&kurz=${scopes.courses[0]!.id}`);
+  await expect(rows(page).first()).toBeVisible();
+});
+
+When(
+  'uživatel {string} otevře výsledky testovacího kvízu zúžené na skupinu učitelky {string}',
+  async ({ page, context, results, scopes }, user: TestUser, _owner: string) => {
+    await useSession(context, user);
+    await openNarrowed(page, `/quizzes/vysledky?kviz=${results.quiz.id}&skupina=${group(scopes, 'foreign').id}`);
+  },
+);
+
+When('otevře přehled testovacího kvízu zúžený na skupinu se studentem', async ({ page, results, scopes }) => {
+  await openNarrowed(page, `/quizzes/${results.quiz.id}/vysledky?skupina=${group(scopes, 'withBart').id}`);
+});
+
+When('otevře přehled testovacího kvízu zúžený na prázdnou skupinu', async ({ page, results, scopes }) => {
+  await openNarrowed(page, `/quizzes/${results.quiz.id}/vysledky?skupina=${group(scopes, 'empty').id}`);
+});
+
+Then('výsledky říkají, že studenti skupiny nebo kurzu zatím nic neodevzdali', async ({ page }) => {
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.getByText(t('quiz-results:results.noScopeMatch.title'))).toBeVisible();
+});
+
+Then('výsledky říkají, že skupinu nebo kurz z filtru nelze použít', async ({ page }) => {
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.getByText(t('quiz-results:results.scopeGone.title'))).toBeVisible();
+});
+
+Then('přehled říká, že studenti skupiny nebo kurzu kvíz zatím nevyplnili', async ({ page }) => {
+  await expect(page.getByText(t('quiz-results:overview.scopeEmpty.title'))).toBeVisible();
+  await expect(page.getByRole('table')).toHaveCount(0);
+});
+
+Then(
+  'učitelka {string} s filtrem skupiny učitelky {string} dostane přes API 404 u výsledků i přehledu a dopad studia je za celý kvíz',
+  async ({ results, scopes }, teacher: TestUser, _owner: string) => {
+    const api = await apiAs(teacher);
+    const foreign = group(scopes, 'foreign');
+    try {
+      const member = await studentId(api, 'bart');
+      for (const url of [
+        `/api/results?groupId=${foreign.id}`,
+        `/api/results/overview?quizId=${results.quiz.id}&groupId=${foreign.id}`,
+      ]) {
+        const res = await api.get(url);
+        expect(res.status(), url).toBe(404);
+        // Q14 B: neither the group's name nor its member (bart's id) shows in the refusal.
+        const text = await res.text();
+        expect(text, url).not.toContain(member);
+        expect(text, url).not.toContain(foreign.name);
+      }
+      // ADR 0009 R87 amendment: study impact has no filter – the parameter is ignored, the answer is the whole quiz.
+      const impact = `/api/analytics/quizzes/${results.quiz.id}/study-impact`;
+      const whole = await api.get(impact);
+      const asked = await api.get(`${impact}?groupId=${foreign.id}`);
+      expect([asked.status(), await asked.json()]).toEqual([whole.status(), await whole.json()]);
+    } finally {
+      await api.dispose();
+    }
+  },
+);
+
+Then(
+  'učitelka {string} s filtrem své skupiny nevidí výsledek kvízu učitelky {string} a přehled dostane 403',
+  async ({ results, scopes }, teacher: TestUser, _quizOwner: string) => {
+    const api = await apiAs(teacher);
+    const own = group(scopes, 'foreign').id;
+    try {
+      // ASM-067: bart is in dana's group, but the results are alice's quiz's – the filter narrows, never widens.
+      const list = await api.get(`/api/results?quizId=${results.quiz.id}&groupId=${own}`);
+      expect(list.status()).toBe(200);
+      expect(((await list.json()) as { total: number }).total).toBe(0);
+      expect((await api.get(`/api/results/overview?quizId=${results.quiz.id}&groupId=${own}`)).status()).toBe(403);
+    } finally {
+      await api.dispose();
+    }
+  },
+);

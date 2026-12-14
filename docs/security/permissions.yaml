@@ -809,10 +809,10 @@ objects:
         note: Přehled po kvízu (počty, průměr, rozložení, úspěšnost otázek) počítaný z výsledků.
         change: Nové.
       filter-group:
+        # Záměrně bez operací (PV-5): brána sčítá akce operace (stačí jedna povolená), takže filter-group u
+        # listQuizResults by vlastníkovi skupiny výsledky cizího kvízu přidal. Modul (assessment ResultScope) ji
+        # rozhoduje zvlášť až po oprávnění k výsledkům a jen zužuje (ASM-067).
         operations: []
-        contractGap: >-
-          PV-5 připojí listQuizResults, getQuizResultsOverview a getQuizStudyImpact s groupId (dnes obsluhované
-          operace, fail closed, ADR 0007).
         basis: ['#229', ASM-067, AN-064, 'ADR 0009 R87', 'ADR 0007 R61']
         cells:
           teacher: { effect: allow, when: [group-owner] }
@@ -823,14 +823,13 @@ objects:
         change: Nové po v1 (#229).
       filter-group-others:
         operations: []
-        contractGap: PV-5 spolu s result.filter-group.
         basis: ['#229', ASM-067, 'ADR 0009 R87', 'ADR 0007 R61', S4]
         cells:
           teacher: { effect: deny, when: [not-group-owner], denyAs: 404, note: 'Q14 B: cizí skupina neprozradí, že existuje, ani své členy' }
         note: Cizí skupina ve filtru je pro učitele 404 jako getGroup (group.read-others), aby filtr neodhalil členství.
       filter-course:
+        # Záměrně bez operací jako filter-group (PV-5): rozhoduje modul po bráně, nikdy nerozšiřuje.
         operations: []
-        contractGap: PV-5 připojí listQuizResults, getQuizResultsOverview a getQuizStudyImpact s courseId (po PV-3).
         basis: ['#229', ASM-067, AN-064, CRS-032, 'ADR 0009 R87', 'ADR 0009 R86']
         cells:
           teacher: { effect: allow, when: [course-owner], note: 'jen vlastní kurz; cizí 403 výchozím zamítnutím (kurz vidí, Q10 A, ale jeho zpřístupnění ne)' }
@@ -840,6 +839,8 @@ objects:
           zpřístupnění kurzu, CRS-032). Cizí kurz by prozradil, komu kurz zpřístupňuje a kdo je v cizích skupinách
           (S3, obchází Q14 B), proto jen vlastník kurzu (rozhodnutí uživatele 13. 12. 2026 po review); cizí kurz 403
           (kurz sám je viditelný, Q10 A, takže 403 nic neprozradí), neexistující 404. Q12 a CRS-010 (course-teacher) zůstávají odložené.
+          Spoluvlastník kurzu vidí mezi řešiteli svého kvízu členy cizí skupiny, které kurz zpřístupnil jiný
+          spoluvlastník – přijato (zvolená důvěra, ADR 0009 R87 dodatek). Jen výsledky a přehled kvízu, ne dopad studia.
         change: Nové po v1 (#229).
       edit-or-delete:
         operations: []

@@ -20,6 +20,15 @@
       "title": "Žádný výsledek neodpovídá filtrům",
       "text": "Zkuste jiné hledání nebo zrušte některé filtry."
     },
+    "noScopeMatch": {
+      "title": "Studenti vybrané skupiny nebo kurzu zatím nic neodevzdali",
+      "text": "Výsledky se ukazují jen u kvízů, které vlastníte. Zkuste jinou skupinu nebo kurz, nebo filtr zrušte."
+    },
+    "scopeGone": {
+      "title": "Skupinu nebo kurz z filtru nelze použít",
+      "text": "Skupina nebo kurz už neexistuje, nebo není váš. Filtrovat můžete jen podle svých skupin a kurzů.",
+      "clear": "Zrušit filtr skupiny a kurzu"
+    },
     "empty": {
       "title": "Zatím tu nejsou žádné výsledky",
       "student": "Až vyplníte první kvíz, najdete tu jeho výsledek.",
@@ -43,6 +52,10 @@
       "quiz": "Kvíz",
       "chapter": "Kapitola",
       "student": "Student",
+      "group": "Skupina",
+      "course": "Kurz",
+      "anyGroup": "Všechny skupiny",
+      "anyCourse": "Všechny kurzy",
       "submittedFrom": "Odesláno od",
       "submittedTo": "Odesláno do",
       "chip": {
@@ -50,6 +63,8 @@
         "quiz": "Kvíz: {name}",
         "chapter": "Kapitola: {name}",
         "student": "Student: {name}",
+        "group": "Skupina: {name}",
+        "course": "Kurz: {name}",
         "from": "Odesláno od {date}",
         "to": "Odesláno do {date}"
       },
@@ -96,6 +111,15 @@
       "title": "Kvíz zatím nikdo nevyplnil",
       "text": "Přehled se objeví po prvním odevzdaném pokusu.",
       "link": "Zpět na kvíz"
+    },
+    "scope": {
+      "label": "Zúžit přehled",
+      "note": "Počty i analýza otázek se počítají jen ze studentů vybrané skupiny nebo kurzu; u malé skupiny proto uvidíte „Zatím málo dat“.",
+      "clear": "Všichni studenti"
+    },
+    "scopeEmpty": {
+      "title": "Studenti vybrané skupiny nebo kurzu kvíz zatím nevyplnili",
+      "text": "Zkuste jinou skupinu nebo kurz, nebo zobrazte všechny studenty."
     },
     "summary": {
       "attempts": "Odevzdaných pokusů",
@@ -174,6 +198,7 @@
     "study": {
       "title": "Studium a výsledek",
       "intro": "Průměr prvního pokusu studentů, kteří před ním dočetli aspoň 80 % podkapitol kapitoly kvízu, a všech ostatních. Ukazuje trend skupiny, ne hodnocení studenta. Průměr je zaokrouhlený na pásmo po 5 bodech.",
+      "wholeQuiz": "Platí vždy pro celý kvíz, bez ohledu na vybranou skupinu nebo kurz: u vlastní skupiny by šlo poznat, zda jednotlivý student kapitolu dočetl.",
       "loading": "Načítám porovnání",
       "error": "Porovnání se nepodařilo načíst",
       "caption": "Průměrný výsledek prvního pokusu podle toho, zda student dočetl kapitolu",

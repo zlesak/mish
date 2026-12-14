@@ -1,7 +1,8 @@
 # 0008 – Analytika učení
 
 - **Stav:** přijato
-- **Datum:** 2026-12-02, dodatek 2026-12-13 (Po v1, R90 a R91, [ADR 0009](0009-po-v1.md))
+- **Datum:** 2026-12-02, dodatek 2026-12-13 (Po v1, R90 a R91, [ADR 0009](0009-po-v1.md)), dodatek 2026-12-14 (R77,
+  #229)
 - **Issue:** milník „Analytika učení“ (fáze 3): #29 (epic), #4, #30, #31, #32, #33, #105; #16 jen spouštěče (R82).
   Rozhodnutí uživatele 2. 12. 2026 v plánu fáze 3 (R69–R84, „Schválit vše“, všude varianta a)
 - **Navazuje na:** ADR [0001](0001-stack-v1.md) (modulární monolit, outbox, bod 4 výměna adaptéru za Kafku; řádek
@@ -241,6 +242,11 @@ Kromě R69–R84 tu jsou tři zápisy tvaru, které z rozhodnutí plynou a nejso
   (např. přesné `learnerCount` pod 5, rozdíl dvou dotazů v čase) je v `docs/analytics.md`. Učitel ve výsledcích svého kvízu vidí
   jednotlivce už dnes (R49) – to se nemění a analytika k tomu nepřidává aktivitu.
 - **Otevřít znovu, když:** #229 (výsledky podle skupiny) → filtr skupiny v agregacích.
+- **Dodatek 14. 12. 2026 (#229, PV-5, [ADR 0009](0009-po-v1.md) R87 dodatek):** znovu otevřeno a uzavřeno **bez
+  filtru**. Filtr skupiny u „studia a výsledku“ by učiteli dovolil diferencování: dvě vlastní skupiny lišící se jedním
+  studentem, obě nad prahem, a rozdíl `readers.count` prozradí čtení toho studenta (sonda DEVCR P1). Dopad studia je
+  proto vždy za celý kvíz; filtr mají jen výsledky a přehled kvízu (vlastník je vidí jednotlivě, R49). Dosah kapitoly
+  a problémové oblasti filtr nemají ani nedostaly.
 
 ### R78 – Rozpočet klienta pro sběr (T2)
 

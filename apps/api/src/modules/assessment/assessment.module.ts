@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { CoursesModule } from '../courses';
 import { ModelsModule } from '../models';
 import { QuizzesModule, QuizzesPublicApi } from '../quizzes';
 import { UsersModule } from '../users';
@@ -8,6 +9,7 @@ import { AttemptLoader, QuizResultsLoader, QuizTakeLoader, ResultDetailLoader, R
 import { QuizOwnersConsumer } from './owners.consumer';
 import { QuizzesForAssessment } from './ports';
 import { AssessmentPublicApi, AssessmentPublicApiImpl } from './public-api';
+import { ResultScope } from './result-scope';
 import { ResultsService } from './results.service';
 import { AttemptSnapshotFilesModule } from './snapshot-files';
 import { ASSESSMENT_CLOCK, type Clock } from './time';
@@ -20,11 +22,13 @@ import { ASSESSMENT_CLOCK, type Clock } from './time';
   // ModelsModule: the module graph keeps `assessment` → `models` (ports.ts); the confusion matrix names areas from the
   // results' own snapshots since PV-6 (AN-065, MOD-033), not through `ModelAreaNames`.
   // AttemptSnapshotFilesModule (global): the `models` port attempt-snapshot (FILE-028, V11-9), read-only.
-  imports: [UsersModule, QuizzesModule, ModelsModule, AttemptSnapshotFilesModule],
+  // CoursesPublicApi (PV-5, R87): owners and current members of the group / course a result filter names.
+  imports: [UsersModule, QuizzesModule, ModelsModule, AttemptSnapshotFilesModule, CoursesModule],
   controllers: [AttemptsController, ResultsController],
   providers: [
     AttemptsService,
     ResultsService,
+    ResultScope,
     QuizOwnersConsumer,
     QuizTakeLoader,
     AttemptLoader,

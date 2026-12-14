@@ -36,6 +36,16 @@ export abstract class CoursesPublicApi {
    * null = no such course. No authorization: the caller checked `result.filter-course` (course owner / admin, R87).
    */
   abstract studentScopeOfCourse(courseId: string): Promise<CourseStudentScope | null>;
+  /**
+   * The owner of a group: the fact `group-owner` / `not-group-owner` of `result.filter-group(-others)` (PV-5, R87), so
+   * the matrix decides the filter, not this module. null = no such group. No authorization (the caller decides).
+   */
+  abstract groupOwnerOf(groupId: string): Promise<string | null>;
+  /**
+   * The owners of a course: the fact `course-owner` of `result.filter-course` (PV-5, R87 narrowed 13. 12.). null = no
+   * such course. No authorization (the caller decides).
+   */
+  abstract courseOwnersOf(courseId: string): Promise<readonly string[] | null>;
 }
 
 @Injectable()
@@ -54,6 +64,15 @@ export class CoursesPublicApiImpl extends CoursesPublicApi {
 
   studentScopeOfCourse(courseId: string): Promise<CourseStudentScope | null> {
     return this.courses.studentScope(courseId);
+  }
+
+  async groupOwnerOf(groupId: string): Promise<string | null> {
+    return (await this.groups.get(groupId))?.ownerId ?? null;
+  }
+
+  async courseOwnersOf(courseId: string): Promise<readonly string[] | null> {
+    const doc = await this.courses.collection.findOne({ _id: courseId }, { projection: { ownerIds: 1 } });
+    return doc === null ? null : [...doc.ownerIds];
   }
 
   groupIdsOf(sub: string): Promise<readonly string[]> {

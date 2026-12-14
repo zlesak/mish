@@ -1,5 +1,5 @@
 import { lazy, Suspense, useId, type ComponentType } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { isApiError } from '@mish/api-client';
 import {
   useGetQuizResultsOverview,
@@ -13,6 +13,7 @@ import { EmptyState } from '@mish/ui/empty-state';
 import { Notification } from '@mish/ui/notification';
 import { ScrollRegion } from '@mish/ui/scroll-region';
 import { Skeleton } from '@mish/ui/skeleton';
+import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { useProblemText } from '../common/problem';
 import links from '../results/links.module.css';
@@ -21,6 +22,15 @@ import styles from './Overview.module.css';
 // "Kvalita otázek" and "Studium a výsledek" (AN-5) are their own chunks: the overview's first load does not grow.
 const QuestionQuality = lazy(() => import('./QuestionQuality'));
 const StudyImpact = lazy(() => import('./StudyImpact'));
+// PV-5: Skupina / Kurz (select and the two lists) in a chunk of their own as well.
+const OverviewScope = lazy(() => import('./OverviewScope'));
+
+/** The group / course of the overview from the URL (`?skupina=`, `?kurz=`, PV-5): the API's groupId / courseId. */
+function scopeParams(params: URLSearchParams): { groupId?: string; courseId?: string } {
+  const groupId = params.get('skupina') ?? '';
+  const courseId = params.get('kurz') ?? '';
+  return { ...(groupId ? { groupId } : {}), ...(courseId ? { courseId } : {}) };
+}
 
 /** The quizzes remote's base path (apps/shell/src/remotes.ts) when App.tsx does not pass it. */
 const BASE_PATH = '/quizzes';
@@ -44,29 +54,83 @@ export function QuizOverviewPage({
   const { t } = useTranslation('quiz-results');
   const problemText = useProblemText('quiz-results');
   const { quizId = '' } = useParams();
+  const viewer = useViewer();
+  const [params, setParams] = useSearchParams();
+  const scope = scopeParams(params);
+  const scoped = scope.groupId !== undefined || scope.courseId !== undefined;
+  const setScope = ({ skupina, kurz }: { skupina: string; kurz: string }) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        for (const [key, value] of [
+          ['skupina', skupina],
+          ['kurz', kurz],
+        ] as const)
+          if (value) next.set(key, value);
+          else next.delete(key);
+        return next;
+      },
+      { replace: true },
+    );
   const query = useGetQuizResultsOverview(
-    { quizId },
+    { quizId, ...scope },
     { query: { retry: (count, error) => retryable(error) && count < 2 } },
+  );
+  // MINOR-4: a 403 / 404 with a filter is the filter's only if the quiz itself answers without it; otherwise (another
+  // teacher's quiz, a deleted one) it is the quiz's own error. One request more, only on that refusal.
+  const refusedWithScope =
+    scoped && query.isError && isApiError(query.error) && [403, 404].includes(query.error.status);
+  const unscoped = useGetQuizResultsOverview(
+    { quizId },
+    { query: { enabled: refusedWithScope, retry: (count, error) => retryable(error) && count < 2 } },
   );
   const overview = query.data;
   const name = overview?.quizName?.trim() || undefined;
+  const scopeBar = (
+    <Suspense fallback={null}>
+      <OverviewScope
+        value={{ skupina: scope.groupId ?? '', kurz: scope.courseId ?? '' }}
+        admin={viewer.isAdmin}
+        onChange={setScope}
+      />
+    </Suspense>
+  );
 
   if (!overview) {
+    // R87: another teacher's group (404) or course (403), or one that is gone, while the quiz itself answers: the
+    // filter stays on screen to be changed or cleared. The quiz refused or gone too: its own error, as without a filter.
+    const scopeRefused = refusedWithScope && unscoped.isSuccess;
+    const checking = refusedWithScope && unscoped.isPending;
+    const error = refusedWithScope && unscoped.isError ? unscoped.error : query.error;
     return (
       <Page title={t('overview.title')}>
-        {query.isError ? (
+        {scopeRefused ? (
+          <>
+            {scopeBar}
+            <EmptyState
+              kind="no-match"
+              title={t('results.scopeGone.title')}
+              description={t('results.scopeGone.text')}
+              action={
+                <Button variant="secondary" onPress={() => setScope({ skupina: '', kurz: '' })}>
+                  {t('results.scopeGone.clear')}
+                </Button>
+              }
+            />
+          </>
+        ) : query.isError && !checking ? (
           <Notification
             tone="danger"
             title={t('overview.error')}
             action={
-              retryable(query.error) ? (
+              retryable(error) ? (
                 <Button variant="secondary" onPress={() => void query.refetch()}>
                   {t('common.retry')}
                 </Button>
               ) : undefined
             }
           >
-            {problemText(query.error)}
+            {problemText(error)}
           </Notification>
         ) : (
           <Skeleton label={t('overview.loading')} rows={4} />
@@ -82,7 +146,19 @@ export function QuizOverviewPage({
         <span aria-hidden="true">/</span>
         <Link to={hrefs.detail(basePath, quizId)}>{name ?? t('overview.crumbQuiz')}</Link>
       </nav>
-      {overview.attemptCount === 0 ? (
+      {scopeBar}
+      {overview.attemptCount === 0 && scoped ? (
+        <EmptyState
+          kind="no-match"
+          title={t('overview.scopeEmpty.title')}
+          description={t('overview.scopeEmpty.text')}
+          action={
+            <Button variant="secondary" onPress={() => setScope({ skupina: '', kurz: '' })}>
+              {t('overview.scope.clear')}
+            </Button>
+          }
+        />
+      ) : overview.attemptCount === 0 ? (
         <EmptyState
           kind="no-content"
           title={t('overview.empty.title')}
@@ -90,13 +166,23 @@ export function QuizOverviewPage({
           action={<Link to={hrefs.detail(basePath, quizId)}>{t('overview.empty.link')}</Link>}
         />
       ) : (
-        <Overview overview={overview} basePath={basePath} quizId={quizId} />
+        <Overview overview={overview} basePath={basePath} quizId={quizId} scope={scope} />
       )}
     </Page>
   );
 }
 
-function Overview({ overview, basePath, quizId }: { overview: QuizResultsOverview; basePath: string; quizId: string }) {
+function Overview({
+  overview,
+  basePath,
+  quizId,
+  scope,
+}: {
+  overview: QuizResultsOverview;
+  basePath: string;
+  quizId: string;
+  scope: { groupId?: string; courseId?: string };
+}) {
   const { t } = useTranslation('quiz-results');
   const distributionId = useId();
   const questionsId = useId();
@@ -120,7 +206,7 @@ function Overview({ overview, basePath, quizId }: { overview: QuizResultsOvervie
         </div>
       </dl>
       <p>
-        <Link className={links.quietLink} to={`${hrefs.results(basePath)}?kviz=${encodeURIComponent(quizId)}`}>
+        <Link className={links.quietLink} to={`${hrefs.results(basePath)}?${resultsQuery(quizId, scope)}`}>
           {t('overview.studentsLink')}
         </Link>
       </p>
@@ -210,10 +296,18 @@ function Overview({ overview, basePath, quizId }: { overview: QuizResultsOvervie
 
       <Suspense fallback={null}>
         <QuestionQuality overview={overview} quizId={quizId} />
-        <StudyImpact quizId={quizId} />
+        <StudyImpact quizId={quizId} scoped={scope.groupId !== undefined || scope.courseId !== undefined} />
       </Suspense>
     </div>
   );
+}
+
+/** The results listing of this quiz, narrowed like the overview (PV-5: the same group / course). */
+function resultsQuery(quizId: string, scope: { groupId?: string; courseId?: string }): string {
+  const query = new URLSearchParams({ kviz: quizId });
+  if (scope.groupId) query.set('skupina', scope.groupId);
+  if (scope.courseId) query.set('kurz', scope.courseId);
+  return query.toString();
 }
 
 function typeLabel(type: QuizResultsOverviewQuestionsItem['type'], t: (key: string) => string): string {

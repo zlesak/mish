@@ -104,7 +104,12 @@ export const attemptSubmitSchema = z.object({
 export type AttemptSubmit = z.infer<typeof attemptSubmitSchema>;
 
 export const stateQuerySchema = z.object({ quizId: idSchema });
-export const overviewQuerySchema = z.object({ quizId: idSchema });
+/** getQuizResultsOverview; `groupId` / `courseId` narrow it (PV-5, R87, resolved by ResultScope). */
+export const overviewQuerySchema = z.object({
+  quizId: idSchema,
+  groupId: idSchema.optional(),
+  courseId: idSchema.optional(),
+});
 /** listMyAttempts (ASM-065): the state is required and only `in-progress` exists in v1.1; at most 20 attempts. */
 export const myAttemptsQuerySchema = z.object({
   state: z.literal('in-progress'),

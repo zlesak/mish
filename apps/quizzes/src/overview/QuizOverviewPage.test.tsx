@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../test/auth';
-import { loadI18n, remote, warmUp } from '../test/render';
+import { currentLocation, loadI18n, remote, warmUp } from '../test/render';
 import { fakeApi, json, problem, type Handler } from '../results/fakeResultsApi';
 
 // The teacher's overview of one quiz (#56, R49, ASM-060): numbers from the API's overview, as tables.
@@ -36,7 +36,24 @@ const overview = {
   ],
 };
 let answer: Handler;
-const { spy, requests } = fakeApi({ '/api/results/overview': (url) => answer(url) });
+const groups = {
+  elements: [
+    { id: 'g1', name: '1. A' },
+    { id: 'g2', name: '2. B' },
+  ],
+  total: 2,
+  page: 0,
+  size: 100,
+};
+const courses = { elements: [{ id: 'k1', name: 'Anatomie I' }], total: 1, page: 0, size: 100 };
+let groupsAnswer: Handler = () => json(groups);
+const { spy, requests } = fakeApi({
+  '/api/results/overview': (url) => answer(url),
+  '/api/groups': (url) => groupsAnswer(url),
+  '/api/courses': () => json(courses),
+  '/api/analytics/quizzes/q1/study-impact': () =>
+    json({ quizId: 'q1', chapterId: 'c1', threshold: 0.8, readers: null, others: null }),
+});
 
 let i18n: I18n;
 const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`quiz-results:${key}`, values);
@@ -52,6 +69,7 @@ afterEach(() => {
   cleanup();
   spy.mockClear();
   answer = () => json(overview);
+  groupsAnswer = () => json(groups);
 });
 
 describe('overview of a quiz', () => {
@@ -120,5 +138,119 @@ describe('overview of a quiz', () => {
     answer = () => json(overview);
     await user.click(retry);
     expect(await screen.findByRole('table', { name: t('overview.distribution.caption') })).toBeTruthy();
+  });
+
+  describe('PV-5: narrowed to a group or a course (R87, AN-064)', () => {
+    it('?skupina= and ?kurz= go to the overview as groupId / courseId, never to "Studium a výsledek" (whole quiz, R87 amendment); the link to the results keeps them', async () => {
+      render(remote(i18n, '/quizzes/q1/vysledky?skupina=g1&kurz=k1'));
+      await screen.findByRole('table', { name: t('overview.distribution.caption') });
+      const asked = requests('/api/results/overview')[0]!.searchParams;
+      expect([asked.get('quizId'), asked.get('groupId'), asked.get('courseId')]).toEqual(['q1', 'g1', 'k1']);
+      await vi.waitFor(() => expect(requests('/api/analytics/quizzes/q1/study-impact').length).toBeGreaterThan(0));
+      const impact = requests('/api/analytics/quizzes/q1/study-impact')[0]!.searchParams;
+      // ADR 0009 R87 amendment / ADR 0008 R77: a group the teacher composes would difference one student's reading out.
+      expect([impact.has('groupId'), impact.has('courseId')]).toEqual([false, false]);
+      expect(await screen.findByText(t('overview.study.wholeQuiz'))).toBeTruthy();
+      expect(screen.getByRole('link', { name: t('overview.studentsLink') }).getAttribute('href')).toBe(
+        '/quizzes/vysledky?kviz=q1&skupina=g1&kurz=k1',
+      );
+      expect(await screen.findByText(t('overview.scope.note'))).toBeTruthy();
+    });
+
+    it('without a filter neither request carries groupId or courseId; the course list is the teacher’s own (mine)', async () => {
+      render(remote(i18n, '/quizzes/q1/vysledky'));
+      await screen.findByRole('table', { name: t('overview.distribution.caption') });
+      const asked = requests('/api/results/overview')[0]!.searchParams;
+      expect([asked.has('groupId'), asked.has('courseId')]).toEqual([false, false]);
+      // Without a filter the whole quiz is plain: no note about it.
+      await vi.waitFor(() => expect(requests('/api/analytics/quizzes/q1/study-impact').length).toBeGreaterThan(0));
+      expect(screen.queryByText(t('overview.study.wholeQuiz'))).toBeNull();
+      await vi.waitFor(() => expect(requests('/api/courses').length).toBeGreaterThan(0));
+      expect(requests('/api/courses')[0]!.searchParams.get('mine')).toBe('true');
+    });
+
+    it('choosing a group writes ?skupina= and asks again with groupId; "Všichni studenti" clears it', async () => {
+      const user = userEvent.setup();
+      render(remote(i18n, '/quizzes/q1/vysledky'));
+      await screen.findByRole('table', { name: t('overview.distribution.caption') });
+      await user.click(await screen.findByRole('button', { name: new RegExp(t('results.filters.group')) }));
+      await user.click(await screen.findByRole('option', { name: '2. B' }));
+      expect(currentLocation()).toContain('skupina=g2');
+      await vi.waitFor(() =>
+        expect(requests('/api/results/overview').some((u) => u.searchParams.get('groupId') === 'g2')).toBe(true),
+      );
+      await user.click(await screen.findByRole('button', { name: t('overview.scope.clear') }));
+      expect(currentLocation()).not.toContain('skupina=');
+    });
+
+    it('MINOR-5: a teacher with 150 groups can pick the 150th – the second page is asked only when there is one', async () => {
+      const user = userEvent.setup();
+      const named = (i: number) => ({ id: `g${i}`, name: `Skupina ${String(i).padStart(3, '0')}` });
+      groupsAnswer = (url) => {
+        const page = Number(url.searchParams.get('page') ?? '0');
+        const all = Array.from({ length: 150 }, (_, i) => named(i + 1));
+        return json({ elements: all.slice(page * 100, page * 100 + 100), total: 150, page, size: 100 });
+      };
+      render(remote(i18n, '/quizzes/q1/vysledky'));
+      await screen.findByRole('table', { name: t('overview.distribution.caption') });
+      await vi.waitFor(() =>
+        expect(requests('/api/groups').map((u) => u.searchParams.get('page'))).toEqual(
+          expect.arrayContaining(['0', '1']),
+        ),
+      );
+      await user.click(await screen.findByRole('button', { name: new RegExp(t('results.filters.group')) }));
+      await user.click(await screen.findByRole('option', { name: 'Skupina 150' }));
+      expect(currentLocation()).toContain('skupina=g150');
+    });
+
+    it('MINOR-5: with at most 100 groups only one page is asked', async () => {
+      render(remote(i18n, '/quizzes/q1/vysledky'));
+      await screen.findByRole('table', { name: t('overview.distribution.caption') });
+      await vi.waitFor(() => expect(requests('/api/groups').length).toBeGreaterThan(0));
+      expect(requests('/api/groups').map((u) => u.searchParams.get('page'))).not.toContain('1');
+    });
+
+    it('a group whose students took nothing: its own empty state, the filter stays to be changed', async () => {
+      answer = () =>
+        json({
+          ...overview,
+          attemptCount: 0,
+          studentCount: 0,
+          averagePercentage: null,
+          distribution: [],
+          questions: [],
+        });
+      render(remote(i18n, '/quizzes/q1/vysledky?skupina=g1'));
+      expect(await screen.findByText(t('overview.scopeEmpty.title'))).toBeTruthy();
+      expect(screen.queryByText(t('overview.empty.title'))).toBeNull();
+      expect(await screen.findByRole('button', { name: new RegExp(t('results.filters.group')) })).toBeTruthy();
+    });
+
+    it('another teacher’s group (404) or course (403): "cannot be used", one press clears the filter', async () => {
+      const user = userEvent.setup();
+      answer = (url) => (url.searchParams.has('groupId') ? problem(404, 'NOT_FOUND') : json(overview));
+      render(remote(i18n, '/quizzes/q1/vysledky?skupina=cizi'));
+      expect(await screen.findByText(t('results.scopeGone.title'))).toBeTruthy();
+      expect(screen.queryByText(t('overview.error'))).toBeNull();
+      await user.click(screen.getByRole('button', { name: t('results.scopeGone.clear') }));
+      expect(await screen.findByRole('table', { name: t('overview.distribution.caption') })).toBeTruthy();
+      expect(currentLocation()).not.toContain('skupina=');
+    });
+
+    it('the quiz itself refused (403) or gone (404) with a filter: the normal error, not "cannot be used" (MINOR-4)', async () => {
+      for (const [status, code] of [
+        [403, 'NOT_PERMITTED'],
+        [404, 'NOT_FOUND'],
+      ] as const) {
+        answer = () => problem(status, code);
+        render(remote(i18n, '/quizzes/q1/vysledky?skupina=g1'));
+        expect(await screen.findByText(t('overview.error')), String(status)).toBeTruthy();
+        expect(screen.queryByText(t('results.scopeGone.title')), String(status)).toBeNull();
+        // It asked once more without the filter to tell the two apart.
+        expect(requests('/api/results/overview').some((u) => !u.searchParams.has('groupId'))).toBe(true);
+        cleanup();
+        spy.mockClear();
+      }
+    });
   });
 });

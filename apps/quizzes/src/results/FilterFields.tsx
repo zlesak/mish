@@ -5,11 +5,15 @@ import { useTranslation } from '@mish/i18n';
 import { DateField } from '@mish/ui/date-field';
 import { useDebouncedDraft, type FilterOption } from '@mish/ui/filter-bar';
 import { FilterComboBox, useDebouncedValue, useFilterComboTexts } from '@mish/ui/filter-combo-box';
+import { Select } from '@mish/ui/select';
 import type { ResultFilters } from './filters';
+import { useScopeLists } from './scopeLists';
 
 export interface FilterFieldsProps {
   values: ResultFilters;
   teacher: boolean;
+  /** An admin may narrow by any course; a teacher only by those she owns (R87, `result.filter-course`). */
+  admin?: boolean;
   /** Students seen in the pages shown so far (id and name): the users directory is not the results' to ask. */
   students: readonly FilterOption[];
   onChange: (patch: Partial<ResultFilters>) => void;
@@ -30,17 +34,59 @@ function DayField(props: {
   return <DateField label={props.label} value={day} min={props.min} max={props.max} onChange={setDay} />;
 }
 
+/**
+ * Skupina / Kurz (PV-5, R87): one value each, "all" clears it. The lists are what the teacher may filter by: her own
+ * groups (the API lists nothing else, Q14 B) and the courses she owns (`mine`; the admin any course).
+ */
+function ScopeFields({
+  values,
+  admin,
+  onChange,
+}: {
+  values: ResultFilters;
+  admin: boolean;
+  onChange: (patch: Partial<ResultFilters>) => void;
+}) {
+  const { t } = useTranslation('quiz-results');
+  // All of a teacher's groups and courses (up to 200 each: two pages, MINOR-5), the same cache as the chips.
+  const lists = useScopeLists({ admin });
+  const scopeOptions = (all: string, items: readonly { id: string; name: string }[], current: string) => {
+    const list = [{ id: '', label: all }, ...options(items)];
+    // A value from a shared link that is not among the lists still shows (by id) until it is cleared.
+    return current && !list.some((o) => o.id === current) ? [...list, { id: current, label: current }] : list;
+  };
+  return (
+    <>
+      <Select
+        label={t('results.filters.group')}
+        placeholder={t('results.filters.anyGroup')}
+        options={scopeOptions(t('results.filters.anyGroup'), lists.groups, values.skupina)}
+        selectedKey={values.skupina}
+        onSelectionChange={(key) => onChange({ skupina: key === null ? '' : String(key) })}
+      />
+      <Select
+        label={t('results.filters.course')}
+        placeholder={t('results.filters.anyCourse')}
+        options={scopeOptions(t('results.filters.anyCourse'), lists.courses, values.kurz)}
+        selectedKey={values.kurz}
+        onSelectionChange={(key) => onChange({ kurz: key === null ? '' : String(key) })}
+      />
+    </>
+  );
+}
+
 function options(items: readonly { id?: string; name?: string | null }[]): FilterOption[] {
   return items.flatMap((item) => (item.id ? [{ id: item.id, label: item.name ?? item.id }] : []));
 }
 
 /**
- * Fields of the "Filtry" panel (board Filtry, #91, #253): Kvíz, Kapitola, Student (teachers only), Odesláno od–do;
+ * Fields of the "Filtry" panel (board Filtry, #91, #253): Kvíz, Kapitola, Student, Skupina and Kurz (teachers only,
+ * PV-5), Odesláno od–do;
  * every tick applies at once, several values per criterion. A student keeps the dates: they are the dates of their own
  * attempts. Its own chunk (React.lazy in MyResultsPage): `date-field` and the two queries load on the first open of
  * the panel, never with the listing (nfr.md listing budget).
  */
-export default function FilterFields({ values, teacher, students, onChange }: FilterFieldsProps) {
+export default function FilterFields({ values, teacher, admin = false, students, onChange }: FilterFieldsProps) {
   const { t } = useTranslation('quiz-results');
   // #283: quizzes and chapters are searched on the server as the user types (one request per pause), not loaded whole.
   const [quizText, setQuizText] = useState('');
@@ -78,6 +124,7 @@ export default function FilterFields({ values, teacher, students, onChange }: Fi
           options={students}
         />
       ) : null}
+      {teacher ? <ScopeFields values={values} admin={admin} onChange={onChange} /> : null}
       <DayField
         label={t('results.filters.submittedFrom')}
         value={values.od}

@@ -20,6 +20,15 @@
       "title": "No result matches the filters",
       "text": "Try another search or remove some filters."
     },
+    "noScopeMatch": {
+      "title": "The students of this group or course have not submitted anything yet",
+      "text": "Results show only for quizzes you own. Try another group or course, or clear the filter."
+    },
+    "scopeGone": {
+      "title": "The group or course in the filter cannot be used",
+      "text": "The group or course no longer exists or is not yours. You can filter only by your own groups and courses.",
+      "clear": "Clear the group and course filter"
+    },
     "empty": {
       "title": "There are no results yet",
       "student": "Once you complete your first quiz, its result appears here.",
@@ -43,6 +52,10 @@
       "quiz": "Quiz",
       "chapter": "Chapter",
       "student": "Student",
+      "group": "Group",
+      "course": "Course",
+      "anyGroup": "All groups",
+      "anyCourse": "All courses",
       "submittedFrom": "Submitted from",
       "submittedTo": "Submitted to",
       "chip": {
@@ -50,6 +63,8 @@
         "quiz": "Quiz: {name}",
         "chapter": "Chapter: {name}",
         "student": "Student: {name}",
+        "group": "Group: {name}",
+        "course": "Course: {name}",
         "from": "Submitted from {date}",
         "to": "Submitted to {date}"
       },
@@ -96,6 +111,15 @@
       "title": "Nobody has taken this quiz yet",
       "text": "The overview appears after the first submitted attempt.",
       "link": "Back to the quiz"
+    },
+    "scope": {
+      "label": "Narrow the overview",
+      "note": "Counts and the question analysis use only the students of the chosen group or course, so a small group shows “Not enough data yet”.",
+      "clear": "All students"
+    },
+    "scopeEmpty": {
+      "title": "The students of this group or course have not taken the quiz yet",
+      "text": "Try another group or course, or show all students."
     },
     "summary": {
       "attempts": "Submitted attempts",
@@ -174,6 +198,7 @@
     "study": {
       "title": "Study and result",
       "intro": "The average of the first attempt of students who had read at least 80 % of the subchapters of the quiz's chapter before it, and of all the others. It shows a trend of the group, not an assessment of a student. The average is rounded to a band of 5 points.",
+      "wholeQuiz": "Always for the whole quiz, whatever group or course is chosen: for a group of your own it could show whether one student had read the chapter.",
       "loading": "Loading the comparison",
       "error": "The comparison could not be loaded",
       "caption": "Average result of the first attempt by whether the student had finished reading the chapter",

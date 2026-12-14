@@ -536,6 +536,17 @@ describe('CoursesPublicApi for the result filters (PV-5, CRS-032, R87)', () => {
     expect(await api.memberIdsOf(foreign, principal('carol', ['admin']))).toEqual([]);
     expect(await api.memberIdsOf('000000000000000000000000', principal('carol', ['admin']))).toBeNull();
   });
+
+  it('groupOwnerOf / courseOwnersOf: the facts group-owner and course-owner of the result filters; null = none', async () => {
+    await c.signIn(alice, bart);
+    const g = await c.group(dana, []);
+    const id = await c.course(alice, 'K', []);
+    const api = h.app.get(CoursesPublicApi);
+    expect(await api.groupOwnerOf(g)).toBe('dana');
+    expect(await api.groupOwnerOf('000000000000000000000000')).toBeNull();
+    expect(await api.courseOwnersOf(id)).toEqual(['alice']);
+    expect(await api.courseOwnersOf('000000000000000000000000')).toBeNull();
+  });
 });
 
 // ---------------------------------------------------------------------------------------------- matrix (generated)

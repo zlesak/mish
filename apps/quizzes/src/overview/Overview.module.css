@@ -166,3 +166,20 @@
   gap: var(--mish-space-4);
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
 }
+
+/* PV-5: Skupina / Kurz above the overview; the fields wrap on a narrow screen. */
+.scope {
+  display: grid;
+  gap: var(--mish-space-2);
+}
+
+.scopeFields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  align-items: end;
+}
+
+.scopeFields > * {
+  min-inline-size: min(100%, 16rem);
+}

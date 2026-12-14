@@ -43,6 +43,9 @@ export const resultListQuerySchema = z.object({
   quizId: queryValues(idSchema),
   chapterId: queryValues(idSchema),
   userId: queryValues(z.string().min(1).max(64)),
+  // PV-5 (R87, ASM-067): resolved by ResultScope before the query; only narrows what `access` already allows.
+  groupId: idSchema.optional(),
+  courseId: idSchema.optional(),
   latestPerQuiz: z
     .enum(['true', 'false'])
     .default('false')
@@ -145,8 +148,17 @@ export class ResultsService {
 
   // ------------------------------------------------------------------------------------------------------------ list
 
-  /** listQuizResults (AUTH-015, ASM-055, ASM-059, R46): a filter, never 403. */
-  async list(query: ResultListQuery, filter: PendingFilter, principal: Principal) {
+  /**
+   * listQuizResults (AUTH-015, ASM-055, ASM-059, R46): a filter, never 403 for what the caller may read. `students` =
+   * the group / course filter already decided by ResultScope (PV-5, ASM-067): it is ANDed with `access`, never in place
+   * of it, so it only narrows.
+   */
+  async list(
+    query: ResultListQuery,
+    filter: PendingFilter,
+    principal: Principal,
+    students: readonly string[] | undefined = undefined,
+  ) {
     const empty = { total: 0, page: query.page, elements: [] };
     // Quizzes the caller owns as a teacher: the `quiz-owner` filter, and the audit exception of an admin who is also
     // that quiz's teacher-owner (an admin's filter is unrestricted, so it must not decide whether to look them up).
@@ -162,6 +174,7 @@ export class ResultsService {
     if (query.quizId !== undefined) and.push({ quizId: { $in: query.quizId } });
     if (query.chapterId !== undefined) and.push({ chapterId: { $in: query.chapterId } });
     if (query.userId !== undefined) and.push({ userId: { $in: query.userId } });
+    if (students !== undefined) and.push({ userId: { $in: [...students] } });
     const name = query.name?.trim();
     if (name) and.push({ name: { $regex: literalRegex(name), $options: 'i' } });
     if (query.createdFrom !== undefined || query.createdTo !== undefined) {
@@ -236,33 +249,32 @@ export class ResultsService {
    * getQuizResultsOverview (#56, ASM-060, AN-020…AN-025): streamed over the quiz's results, one pass for the overview and
    * for the question analysis. The projection reads the key (`correctAnswer`) and the answers server side only to grade
    * "wrong"; item-analysis keeps compact, normalised records and nothing but aggregates leaves the method (R77, S7).
+   * `students` (PV-5): the group / course filter; the query reads only their results, so every count and every
+   * threshold of the analysis (≥ 5, ≥ 10, 2 for a text) is over the filtered set (AN-064).
    */
-  async overview(quizId: string) {
+  async overview(quizId: string, students: readonly string[] | undefined = undefined) {
     const acc = new OverviewAccumulator(quizId);
     const first = new FirstAttemptCollector();
-    const cursor = this.results.find(
-      { quizId },
-      {
-        projection: {
-          userId: 1,
-          name: 1,
-          percentage: 1,
-          created: 1,
-          attemptNumber: 1,
-          completion: 1,
-          'items.questionId': 1,
-          'items.outcome': 1,
-          'items.question.questionText': 1,
-          'items.question.type': 1,
-          'items.textureAreas.chosen': 1,
-          'items.question.model.modelId': 1,
-          'items.question.model.textureId': 1,
-          'items.answer': 1,
-          'items.correctAnswer.itemId': 1,
-          'items.correctAnswer.itemIds': 1,
-        },
+    const cursor = this.results.find(students === undefined ? { quizId } : { quizId, userId: { $in: [...students] } }, {
+      projection: {
+        userId: 1,
+        name: 1,
+        percentage: 1,
+        created: 1,
+        attemptNumber: 1,
+        completion: 1,
+        'items.questionId': 1,
+        'items.outcome': 1,
+        'items.question.questionText': 1,
+        'items.question.type': 1,
+        'items.textureAreas.chosen': 1,
+        'items.question.model.modelId': 1,
+        'items.question.model.textureId': 1,
+        'items.answer': 1,
+        'items.correctAnswer.itemId': 1,
+        'items.correctAnswer.itemIds': 1,
       },
-    );
+    });
     for await (const r of cursor) {
       acc.add(r as unknown as OverviewInput);
       first.add(r as unknown as AnalysisInput);

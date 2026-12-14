@@ -33,6 +33,7 @@ import {
 import { AttemptsService } from './attempts.service';
 import { AttemptLoader, QuizResultsLoader, QuizTakeLoader, ResultDetailLoader, ResultLoader } from './loaders';
 import type { QuizForAttempt } from './ports';
+import { ResultScope } from './result-scope';
 import { resultListQuerySchema, ResultsService } from './results.service';
 
 /** Query parameters: 400 REQUEST_INVALID naming the parameter (after authorization, like the body). */
@@ -155,22 +156,30 @@ export class AttemptsController {
 /** docs/api/assessment.yaml, tag results (result.*). Static paths before `{resultId}`. */
 @Controller('results')
 export class ResultsController {
-  constructor(private readonly results: ResultsService) {}
+  constructor(
+    private readonly results: ResultsService,
+    private readonly scope: ResultScope,
+  ) {}
 
+  /** The guard has applied the results permission (step 1); the group / course filter is decided here (PV-5, R87). */
   @Get()
   @Operation('listQuizResults', { filter: true })
-  list(
+  async list(
     @Query() raw: Record<string, unknown>,
     @ListFilter() filter: PendingFilter,
     @CurrentPrincipal() principal: Principal,
   ) {
-    return this.results.list(parseQuery(resultListQuerySchema, raw), filter, principal);
+    const query = parseQuery(resultListQuerySchema, raw);
+    const students = await this.scope.studentsOf(query, principal, 'listQuizResults');
+    return this.results.list(query, filter, principal, students);
   }
 
   @Get('overview')
   @Operation('getQuizResultsOverview', { load: QuizResultsLoader })
-  overview(@Query() raw: Record<string, unknown>) {
-    return this.results.overview(parseQuery(overviewQuerySchema, raw).quizId);
+  async overview(@Query() raw: Record<string, unknown>, @CurrentPrincipal() principal: Principal) {
+    const query = parseQuery(overviewQuerySchema, raw);
+    const students = await this.scope.studentsOf(query, principal, 'getQuizResultsOverview');
+    return this.results.overview(query.quizId, students);
   }
 
   @Get(':resultId')

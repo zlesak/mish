@@ -28,8 +28,9 @@
  * `updateMyLearningPreferences` (AN-8) a export (AN-9).
  *
  * **Po v1 ([ADR 0009](../adr/0009-po-v1.md)).** Heatmapa výběrů oblastí `getModelSelectionHeatmap` (R90,
- * implementuje PV-9, `x-mish-status: planned`); filtr `groupId`/`courseId` u `getQuizStudyImpact` (R87, PV-5) a
- * jsou plánované parametry obsluhovaných operací; oblasti jsou klíčované trvalým `areaId` (R88, PV-6, AN-065).
+ * implementuje PV-9, `x-mish-status: planned`); `getQuizStudyImpact` filtr skupiny ani kurzu nemá (R87
+ * dodatek PV-5: diferencování čtení jednoho studenta, ADR 0008 R77); oblasti jsou klíčované trvalým `areaId`
+ * (R88, PV-6, AN-065).
  *
  * OpenAPI spec version: 0.1.0
  */
@@ -708,8 +709,10 @@ export const GetModelProblemAreasResponse = zod.object({
  * Kvíz bez kapitoly: `chapterId: null` a obě `null`.
  * Studenti s námitkou se nezapočtou. Trend skupiny, ne hodnocení studenta.
  *
- * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží srovnání na
- * studenty skupiny nebo kurzu; práh 5 studentů v každé skupině se počítá nad filtrovanou množinou (AN-064).
+ * **Po v1 (PV-5, [ADR 0009](../adr/0009-po-v1.md) R87 dodatek, ADR 0008 R77):** srovnání je vždy za celý
+ * kvíz, **bez filtru skupiny nebo kurzu**. Skupinu si učitel skládá sám, takže dvě skupiny lišící se jedním
+ * studentem by prozradily, zda ten student kapitolu dočetl (diferencování). Parametry `groupId` / `courseId`
+ * operace nemá; poslané se ignorují jako každý neznámý parametr.
  * @summary Studium a výsledek – skóre těch, kdo před pokusem dočetli kapitolu, proti ostatním
  */
 export const getQuizStudyImpactPathQuizIdMax = 64;
@@ -723,34 +726,6 @@ export const GetQuizStudyImpactParams = zod.object({
     .max(getQuizStudyImpactPathQuizIdMax)
     .regex(getQuizStudyImpactPathQuizIdRegExp)
     .describe('ID kvízu.'),
-});
-
-export const getQuizStudyImpactQueryGroupIdMax = 64;
-
-export const getQuizStudyImpactQueryGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-export const getQuizStudyImpactQueryCourseIdMax = 64;
-
-export const getQuizStudyImpactQueryCourseIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
-
-export const GetQuizStudyImpactQueryParams = zod.object({
-  groupId: zod
-    .string()
-    .min(1)
-    .max(getQuizStudyImpactQueryGroupIdMax)
-    .regex(getQuizStudyImpactQueryGroupIdRegExp)
-    .optional()
-    .describe(
-      '**Po v1, implementuje PV-5** (R87, ASM-067, akce `result.filter-group`). Jen aktuální členové skupiny; učitel\njen vlastní skupinu, cizí nebo neexistující `404` (Q14 B), správce libovolnou. Do implementace aplikace\nparametr ignoruje.\n',
-    ),
-  courseId: zod
-    .string()
-    .min(1)
-    .max(getQuizStudyImpactQueryCourseIdMax)
-    .regex(getQuizStudyImpactQueryCourseIdRegExp)
-    .optional()
-    .describe(
-      '**Po v1, implementuje PV-5** (R87, CRS-032, akce `result.filter-course`; po PV-3). Jen studenti, kterým\nkurz zpřístupňuje; učitel jen vlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Do\nimplementace aplikace parametr ignoruje.\n',
-    ),
 });
 
 export const getQuizStudyImpactResponseQuizIdMax = 64;

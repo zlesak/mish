@@ -2508,6 +2508,12 @@ export const SubmitQuizAttemptResponse = zod
  * cizí výsledky se nevrátí, `403` nevzniká. `userName` je jen u výsledků jiných uživatelů pro učitele a
  * správce (`users.displayNames`, ADR 0005 R32). `latestPerQuiz=true` vrátí jen **vlastní** poslední
  * výsledek každého kvízu (sekce „Ověřte si znalosti“ a detail kvízu bez N+1, R46).
+ *
+ * **Po v1 (PV-5, [ADR 0009](../adr/0009-po-v1.md) R87, ASM-067):** `groupId` a `courseId` výpis jen zúží.
+ * Rozhoduje o nich modul až po oprávnění k výsledkům (akce `result.filter-group`, `result.filter-group-others`,
+ * `result.filter-course`; nejsou v `x-mish-permission`, protože brána by je s akcemi čtení sčítala, nikdy
+ * nerozšiřují). Jen u nich vzniká chyba: cizí nebo neexistující skupina `404`, cizí kurz `403`, neexistující
+ * kurz `404`, student s filtrem `403`.
  * @summary Stránkovaný výpis výsledků
  */
 export const listQuizResultsQueryPageDefault = 0;
@@ -2650,7 +2656,7 @@ export const ListQuizResultsQueryParams = zod.object({
     .regex(listQuizResultsQueryGroupIdRegExp)
     .optional()
     .describe(
-      '**Po v1, implementuje PV-5** ([ADR 0009](../adr/0009-po-v1.md) R87, ASM-067, akce `result.filter-group`). Jen\nvýsledky aktuálních členů skupiny (CRS-016). Filtr **jen zužuje** to, co volající už smí vidět\n(`quiz-owner`, R49); učitel smí jen vlastní skupinu, cizí nebo neexistující skupina je `404` (Q14 B), správce\nlibovolnou. Do implementace aplikace parametr ignoruje.\n',
+      '**Po v1, PV-5** ([ADR 0009](../adr/0009-po-v1.md) R87, ASM-067, akce `result.filter-group`). Jen\nvýsledky aktuálních členů skupiny (CRS-016). Filtr **jen zužuje** to, co volající už smí vidět\n(`quiz-owner`, R49); učitel smí jen vlastní skupinu, cizí nebo neexistující skupina je `404` (Q14 B), správce\nlibovolnou.\n',
     ),
   courseId: zod
     .string()
@@ -2659,7 +2665,7 @@ export const ListQuizResultsQueryParams = zod.object({
     .regex(listQuizResultsQueryCourseIdRegExp)
     .optional()
     .describe(
-      '**Po v1, implementuje PV-5** (R87, ASM-067, CRS-032, akce `result.filter-course`; po PV-3). Jen výsledky\nstudentů, kterým kurz zpřístupňuje (skupiny a jednotlivci ze zpřístupnění kurzu). Jen zužuje; učitel jen\nvlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Do implementace aplikace parametr\nignoruje.\n',
+      '**Po v1, PV-5** (R87, ASM-067, CRS-032, akce `result.filter-course`; po PV-3). Jen výsledky\nstudentů, kterým kurz zpřístupňuje (skupiny a jednotlivci ze zpřístupnění kurzu). Jen zužuje; učitel jen\nvlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Zpřístupnění „všem přihlášeným“\nnezužuje (CRS-032); se `groupId` platí obojí.\n',
     ),
 });
 
@@ -2792,7 +2798,7 @@ export const ListQuizResultsResponse = zod
  * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
  * Nic nového se nesbírá.
  *
- * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
+ * **Po v1 (PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
  * studenty skupiny nebo kurzu; prahy analýzy (≥ 5 prvních pokusů, ≥ 10 pro rozlišovací schopnost, 2 studenti u
  * textu) se počítají nad filtrovanou množinou (AN-064), takže malá skupina ukáže „Zatím málo dat“.
  * @summary Přehled výsledků jednoho kvízu (#56)
@@ -2821,7 +2827,7 @@ export const GetQuizResultsOverviewQueryParams = zod.object({
     .regex(getQuizResultsOverviewQueryGroupIdRegExp)
     .optional()
     .describe(
-      '**Po v1, implementuje PV-5** ([ADR 0009](../adr/0009-po-v1.md) R87, ASM-067, akce `result.filter-group`). Jen\nvýsledky aktuálních členů skupiny (CRS-016). Filtr **jen zužuje** to, co volající už smí vidět\n(`quiz-owner`, R49); učitel smí jen vlastní skupinu, cizí nebo neexistující skupina je `404` (Q14 B), správce\nlibovolnou. Do implementace aplikace parametr ignoruje.\n',
+      '**Po v1, PV-5** ([ADR 0009](../adr/0009-po-v1.md) R87, ASM-067, akce `result.filter-group`). Jen\nvýsledky aktuálních členů skupiny (CRS-016). Filtr **jen zužuje** to, co volající už smí vidět\n(`quiz-owner`, R49); učitel smí jen vlastní skupinu, cizí nebo neexistující skupina je `404` (Q14 B), správce\nlibovolnou.\n',
     ),
   courseId: zod
     .string()
@@ -2830,7 +2836,7 @@ export const GetQuizResultsOverviewQueryParams = zod.object({
     .regex(getQuizResultsOverviewQueryCourseIdRegExp)
     .optional()
     .describe(
-      '**Po v1, implementuje PV-5** (R87, ASM-067, CRS-032, akce `result.filter-course`; po PV-3). Jen výsledky\nstudentů, kterým kurz zpřístupňuje (skupiny a jednotlivci ze zpřístupnění kurzu). Jen zužuje; učitel jen\nvlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Do implementace aplikace parametr\nignoruje.\n',
+      '**Po v1, PV-5** (R87, ASM-067, CRS-032, akce `result.filter-course`; po PV-3). Jen výsledky\nstudentů, kterým kurz zpřístupňuje (skupiny a jednotlivci ze zpřístupnění kurzu). Jen zužuje; učitel jen\nvlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Zpřístupnění „všem přihlášeným“\nnezužuje (CRS-032); se `groupId` platí obojí.\n',
     ),
 });
 

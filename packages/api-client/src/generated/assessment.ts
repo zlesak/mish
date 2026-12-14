@@ -1779,17 +1779,17 @@ export type ListQuizResultsParams = {
   /** Jen vlastní poslední výsledek každého kvízu (R46); s ním se cizí výsledky nevracejí nikomu. */
   latestPerQuiz?: boolean;
   /**
-   * **Po v1, implementuje PV-5** ([ADR 0009](../adr/0009-po-v1.md) R87, ASM-067, akce `result.filter-group`). Jen
+   * **Po v1, PV-5** ([ADR 0009](../adr/0009-po-v1.md) R87, ASM-067, akce `result.filter-group`). Jen
    * výsledky aktuálních členů skupiny (CRS-016). Filtr **jen zužuje** to, co volající už smí vidět
    * (`quiz-owner`, R49); učitel smí jen vlastní skupinu, cizí nebo neexistující skupina je `404` (Q14 B), správce
-   * libovolnou. Do implementace aplikace parametr ignoruje.
+   * libovolnou.
    */
   groupId?: Id;
   /**
-   * **Po v1, implementuje PV-5** (R87, ASM-067, CRS-032, akce `result.filter-course`; po PV-3). Jen výsledky
+   * **Po v1, PV-5** (R87, ASM-067, CRS-032, akce `result.filter-course`; po PV-3). Jen výsledky
    * studentů, kterým kurz zpřístupňuje (skupiny a jednotlivci ze zpřístupnění kurzu). Jen zužuje; učitel jen
-   * vlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Do implementace aplikace parametr
-   * ignoruje.
+   * vlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Zpřístupnění „všem přihlášeným“
+   * nezužuje (CRS-032); se `groupId` platí obojí.
    */
   courseId?: Id;
 };
@@ -1815,17 +1815,17 @@ export type GetQuizResultsOverviewParams = {
   /** Kvíz. */
   quizId: Id;
   /**
-   * **Po v1, implementuje PV-5** ([ADR 0009](../adr/0009-po-v1.md) R87, ASM-067, akce `result.filter-group`). Jen
+   * **Po v1, PV-5** ([ADR 0009](../adr/0009-po-v1.md) R87, ASM-067, akce `result.filter-group`). Jen
    * výsledky aktuálních členů skupiny (CRS-016). Filtr **jen zužuje** to, co volající už smí vidět
    * (`quiz-owner`, R49); učitel smí jen vlastní skupinu, cizí nebo neexistující skupina je `404` (Q14 B), správce
-   * libovolnou. Do implementace aplikace parametr ignoruje.
+   * libovolnou.
    */
   groupId?: Id;
   /**
-   * **Po v1, implementuje PV-5** (R87, ASM-067, CRS-032, akce `result.filter-course`; po PV-3). Jen výsledky
+   * **Po v1, PV-5** (R87, ASM-067, CRS-032, akce `result.filter-course`; po PV-3). Jen výsledky
    * studentů, kterým kurz zpřístupňuje (skupiny a jednotlivci ze zpřístupnění kurzu). Jen zužuje; učitel jen
-   * vlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Do implementace aplikace parametr
-   * ignoruje.
+   * vlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Zpřístupnění „všem přihlášeným“
+   * nezužuje (CRS-032); se `groupId` platí obojí.
    */
   courseId?: Id;
 };
@@ -2678,6 +2678,12 @@ export const getListQuizResultsUrl = (params?: ListQuizResultsParams) => {
  * cizí výsledky se nevrátí, `403` nevzniká. `userName` je jen u výsledků jiných uživatelů pro učitele a
  * správce (`users.displayNames`, ADR 0005 R32). `latestPerQuiz=true` vrátí jen **vlastní** poslední
  * výsledek každého kvízu (sekce „Ověřte si znalosti“ a detail kvízu bez N+1, R46).
+ *
+ * **Po v1 (PV-5, [ADR 0009](../adr/0009-po-v1.md) R87, ASM-067):** `groupId` a `courseId` výpis jen zúží.
+ * Rozhoduje o nich modul až po oprávnění k výsledkům (akce `result.filter-group`, `result.filter-group-others`,
+ * `result.filter-course`; nejsou v `x-mish-permission`, protože brána by je s akcemi čtení sčítala, nikdy
+ * nerozšiřují). Jen u nich vzniká chyba: cizí nebo neexistující skupina `404`, cizí kurz `403`, neexistující
+ * kurz `404`, student s filtrem `403`.
  * @summary Stránkovaný výpis výsledků
  */
 export const listQuizResults = async (
@@ -2724,6 +2730,12 @@ export type ListQuizResultsQueryError = Problem;
  * cizí výsledky se nevrátí, `403` nevzniká. `userName` je jen u výsledků jiných uživatelů pro učitele a
  * správce (`users.displayNames`, ADR 0005 R32). `latestPerQuiz=true` vrátí jen **vlastní** poslední
  * výsledek každého kvízu (sekce „Ověřte si znalosti“ a detail kvízu bez N+1, R46).
+ *
+ * **Po v1 (PV-5, [ADR 0009](../adr/0009-po-v1.md) R87, ASM-067):** `groupId` a `courseId` výpis jen zúží.
+ * Rozhoduje o nich modul až po oprávnění k výsledkům (akce `result.filter-group`, `result.filter-group-others`,
+ * `result.filter-course`; nejsou v `x-mish-permission`, protože brána by je s akcemi čtení sčítala, nikdy
+ * nerozšiřují). Jen u nich vzniká chyba: cizí nebo neexistující skupina `404`, cizí kurz `403`, neexistující
+ * kurz `404`, student s filtrem `403`.
  * @summary Stránkovaný výpis výsledků
  */
 export function useListQuizResults<TData = Awaited<ReturnType<typeof listQuizResults>>, TError = Problem>(
@@ -2748,6 +2760,12 @@ export function useListQuizResults<TData = Awaited<ReturnType<typeof listQuizRes
  * cizí výsledky se nevrátí, `403` nevzniká. `userName` je jen u výsledků jiných uživatelů pro učitele a
  * správce (`users.displayNames`, ADR 0005 R32). `latestPerQuiz=true` vrátí jen **vlastní** poslední
  * výsledek každého kvízu (sekce „Ověřte si znalosti“ a detail kvízu bez N+1, R46).
+ *
+ * **Po v1 (PV-5, [ADR 0009](../adr/0009-po-v1.md) R87, ASM-067):** `groupId` a `courseId` výpis jen zúží.
+ * Rozhoduje o nich modul až po oprávnění k výsledkům (akce `result.filter-group`, `result.filter-group-others`,
+ * `result.filter-course`; nejsou v `x-mish-permission`, protože brána by je s akcemi čtení sčítala, nikdy
+ * nerozšiřují). Jen u nich vzniká chyba: cizí nebo neexistující skupina `404`, cizí kurz `403`, neexistující
+ * kurz `404`, student s filtrem `403`.
  * @summary Stránkovaný výpis výsledků
  */
 export function useListQuizResults<TData = Awaited<ReturnType<typeof listQuizResults>>, TError = Problem>(
@@ -2772,6 +2790,12 @@ export function useListQuizResults<TData = Awaited<ReturnType<typeof listQuizRes
  * cizí výsledky se nevrátí, `403` nevzniká. `userName` je jen u výsledků jiných uživatelů pro učitele a
  * správce (`users.displayNames`, ADR 0005 R32). `latestPerQuiz=true` vrátí jen **vlastní** poslední
  * výsledek každého kvízu (sekce „Ověřte si znalosti“ a detail kvízu bez N+1, R46).
+ *
+ * **Po v1 (PV-5, [ADR 0009](../adr/0009-po-v1.md) R87, ASM-067):** `groupId` a `courseId` výpis jen zúží.
+ * Rozhoduje o nich modul až po oprávnění k výsledkům (akce `result.filter-group`, `result.filter-group-others`,
+ * `result.filter-course`; nejsou v `x-mish-permission`, protože brána by je s akcemi čtení sčítala, nikdy
+ * nerozšiřují). Jen u nich vzniká chyba: cizí nebo neexistující skupina `404`, cizí kurz `403`, neexistující
+ * kurz `404`, student s filtrem `403`.
  * @summary Stránkovaný výpis výsledků
  */
 export function useListQuizResults<TData = Awaited<ReturnType<typeof listQuizResults>>, TError = Problem>(
@@ -2788,6 +2812,12 @@ export function useListQuizResults<TData = Awaited<ReturnType<typeof listQuizRes
  * cizí výsledky se nevrátí, `403` nevzniká. `userName` je jen u výsledků jiných uživatelů pro učitele a
  * správce (`users.displayNames`, ADR 0005 R32). `latestPerQuiz=true` vrátí jen **vlastní** poslední
  * výsledek každého kvízu (sekce „Ověřte si znalosti“ a detail kvízu bez N+1, R46).
+ *
+ * **Po v1 (PV-5, [ADR 0009](../adr/0009-po-v1.md) R87, ASM-067):** `groupId` a `courseId` výpis jen zúží.
+ * Rozhoduje o nich modul až po oprávnění k výsledkům (akce `result.filter-group`, `result.filter-group-others`,
+ * `result.filter-course`; nejsou v `x-mish-permission`, protože brána by je s akcemi čtení sčítala, nikdy
+ * nerozšiřují). Jen u nich vzniká chyba: cizí nebo neexistující skupina `404`, cizí kurz `403`, neexistující
+ * kurz `404`, student s filtrem `403`.
  * @summary Stránkovaný výpis výsledků
  */
 export function useListQuizResults<TData = Awaited<ReturnType<typeof listQuizResults>>, TError = Problem>(
@@ -2832,7 +2862,7 @@ export const getGetQuizResultsOverviewUrl = (params: GetQuizResultsOverviewParam
  * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
  * Nic nového se nesbírá.
  *
- * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
+ * **Po v1 (PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
  * studenty skupiny nebo kurzu; prahy analýzy (≥ 5 prvních pokusů, ≥ 10 pro rozlišovací schopnost, 2 studenti u
  * textu) se počítají nad filtrovanou množinou (AN-064), takže malá skupina ukáže „Zatím málo dat“.
  * @summary Přehled výsledků jednoho kvízu (#56)
@@ -2889,7 +2919,7 @@ export type GetQuizResultsOverviewQueryError = Problem;
  * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
  * Nic nového se nesbírá.
  *
- * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
+ * **Po v1 (PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
  * studenty skupiny nebo kurzu; prahy analýzy (≥ 5 prvních pokusů, ≥ 10 pro rozlišovací schopnost, 2 studenti u
  * textu) se počítají nad filtrovanou množinou (AN-064), takže malá skupina ukáže „Zatím málo dat“.
  * @summary Přehled výsledků jednoho kvízu (#56)
@@ -2921,7 +2951,7 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
  * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
  * Nic nového se nesbírá.
  *
- * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
+ * **Po v1 (PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
  * studenty skupiny nebo kurzu; prahy analýzy (≥ 5 prvních pokusů, ≥ 10 pro rozlišovací schopnost, 2 studenti u
  * textu) se počítají nad filtrovanou množinou (AN-064), takže malá skupina ukáže „Zatím málo dat“.
  * @summary Přehled výsledků jednoho kvízu (#56)
@@ -2953,7 +2983,7 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
  * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
  * Nic nového se nesbírá.
  *
- * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
+ * **Po v1 (PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
  * studenty skupiny nebo kurzu; prahy analýzy (≥ 5 prvních pokusů, ≥ 10 pro rozlišovací schopnost, 2 studenti u
  * textu) se počítají nad filtrovanou množinou (AN-064), takže malá skupina ukáže „Zatím málo dat“.
  * @summary Přehled výsledků jednoho kvízu (#56)
@@ -2977,7 +3007,7 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
  * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
  * Nic nového se nesbírá.
  *
- * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
+ * **Po v1 (PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží přehled na
  * studenty skupiny nebo kurzu; prahy analýzy (≥ 5 prvních pokusů, ≥ 10 pro rozlišovací schopnost, 2 studenti u
  * textu) se počítají nad filtrovanou množinou (AN-064), takže malá skupina ukáže „Zatím málo dat“.
  * @summary Přehled výsledků jednoho kvízu (#56)

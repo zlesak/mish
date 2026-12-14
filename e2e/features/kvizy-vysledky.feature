@@ -53,3 +53,29 @@ Požadavek: Výsledky kvízů
     Pokud student "bart" odevzdal kvíz učitelky "alice" s jednou správnou odpovědí ze dvou
     Pak učitelka "alice" čte přehled kvízu přes API s analýzou z prvního pokusu bez detailů a bez osobních údajů
     A jiná učitelka "dana" čte přehled téhož kvízu přes API a dostane 403
+
+  # PV-5 (#229, ADR 0009 R87, ASM-067, AN-064): Skupina a Kurz jen zužují výsledky a přehled, které učitel už vidí
+  # (vlastník kvízu); vlastní skupina = její aktuální členové, cizí skupina je 404 jako neexistující (Q14 B), cizí kurz
+  # 403. Skupiny a kurz si scénář založí přes API a na konci smaže.
+  Scénář: Učitelka zúží výsledky a přehled kvízu na svou skupinu a svůj kurz
+    Pokud student "bart" odevzdal kvíz učitelky "alice" s jednou správnou odpovědí ze dvou
+    A učitelka "alice" má skupinu se studentem "bart", prázdnou skupinu a kurz zpřístupněný skupině se studentem
+    Když uživatel "alice" otevře výsledky testovacího kvízu a ve Filtrech zvolí skupinu se studentem
+    Pak ve výsledcích vidí výsledek studenta "bart" s 50 %
+    A adresa nese filtr skupiny se studentem
+    Když otevře výsledky testovacího kvízu zúžené na prázdnou skupinu
+    Pak výsledky říkají, že studenti skupiny nebo kurzu zatím nic neodevzdali
+    Když otevře výsledky testovacího kvízu zúžené na svůj kurz
+    Pak ve výsledcích vidí výsledek studenta "bart" s 50 %
+    Když otevře přehled testovacího kvízu zúžený na skupinu se studentem
+    Pak přehled ukazuje 1 pokus, 1 studenta a průměr 50 %
+    Když otevře přehled testovacího kvízu zúžený na prázdnou skupinu
+    Pak přehled říká, že studenti skupiny nebo kurzu kvíz zatím nevyplnili
+
+  Scénář: Skupina jiné učitelky ve filtru je jako neexistující a filtr nic nerozšíří
+    Pokud student "bart" odevzdal kvíz učitelky "alice" s jednou správnou odpovědí ze dvou
+    A učitelka "dana" má skupinu se studentem "bart"
+    Pak učitelka "alice" s filtrem skupiny učitelky "dana" dostane přes API 404 u výsledků i přehledu a dopad studia je za celý kvíz
+    A učitelka "dana" s filtrem své skupiny nevidí výsledek kvízu učitelky "alice" a přehled dostane 403
+    Když uživatel "alice" otevře výsledky testovacího kvízu zúžené na skupinu učitelky "dana"
+    Pak výsledky říkají, že skupinu nebo kurz z filtru nelze použít

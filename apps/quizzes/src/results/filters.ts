@@ -21,6 +21,10 @@ export const filterSchema = {
   kapitola: { kind: 'values' },
   /** Students (`userId`, the `sub`), several at once: teachers only (#253). */
   student: { kind: 'values' },
+  /** A group of the teacher (`groupId`, PV-5, R87): only its current members' results; teachers only. */
+  skupina: { kind: 'value' },
+  /** A course the teacher owns (`courseId`, PV-5, R87): only the students it is granted to; teachers only. */
+  kurz: { kind: 'value' },
   od: { kind: 'day' },
   do: { kind: 'day' },
   razeni: { kind: 'enum', values: sorts, defaultValue: 'created' },
@@ -31,7 +35,7 @@ export const filterSchema = {
 export type ResultFilters = FilterValues<typeof filterSchema>;
 
 /** Criteria inside the "Filtry" panel (the count on its button); a student has no Student criterion. */
-export const panelKeys = ['kviz', 'kapitola', 'student', 'od', 'do'] as const;
+export const panelKeys = ['kviz', 'kapitola', 'student', 'skupina', 'kurz', 'od', 'do'] as const;
 export const studentPanelKeys = ['kviz', 'kapitola', 'od', 'do'] as const;
 
 /** 1-based page number from the URL; anything else is page 1. */
@@ -42,7 +46,7 @@ export function pageOf(values: Pick<ResultFilters, 'strana'>): number {
 
 /**
  * The `listQuizResults` query for the URL state. Newest and best first, quiz and student names A to Z. A student's
- * request never carries `userId` or the sort by student (the API would answer an empty list or ignore it, and the
+ * request never carries `userId`, `groupId`, `courseId` or the sort by student (the API would answer an empty list or ignore it, and the
  * criterion does not exist for them).
  */
 export function listParams(
@@ -59,6 +63,9 @@ export function listParams(
   if (values.kviz.length > 0) params.quizId = [...values.kviz];
   if (values.kapitola.length > 0) params.chapterId = [...values.kapitola];
   if (viewer.isTeacher && values.student.length > 0) params.userId = [...values.student];
+  // PV-5 (R87): the API narrows to the group / course and refuses another teacher's (404 / 403).
+  if (viewer.isTeacher && values.skupina) params.groupId = values.skupina;
+  if (viewer.isTeacher && values.kurz) params.courseId = values.kurz;
   const range = toUtcDayRange(values.od, values.do, timeZone);
   if (range.from) params.createdFrom = range.from;
   if (range.to) params.createdTo = range.to;

@@ -28,8 +28,9 @@
  * `updateMyLearningPreferences` (AN-8) a export (AN-9).
  *
  * **Po v1 ([ADR 0009](../adr/0009-po-v1.md)).** Heatmapa výběrů oblastí `getModelSelectionHeatmap` (R90,
- * implementuje PV-9, `x-mish-status: planned`); filtr `groupId`/`courseId` u `getQuizStudyImpact` (R87, PV-5) a
- * jsou plánované parametry obsluhovaných operací; oblasti jsou klíčované trvalým `areaId` (R88, PV-6, AN-065).
+ * implementuje PV-9, `x-mish-status: planned`); `getQuizStudyImpact` filtr skupiny ani kurzu nemá (R87
+ * dodatek PV-5: diferencování čtení jednoho studenta, ADR 0008 R77); oblasti jsou klíčované trvalým `areaId`
+ * (R88, PV-6, AN-065).
  *
  * OpenAPI spec version: 0.1.0
  */
@@ -1104,21 +1105,6 @@ export interface PageInfo {
   page: number;
 }
 
-export type GetQuizStudyImpactParams = {
-  /**
-   * **Po v1, implementuje PV-5** (R87, ASM-067, akce `result.filter-group`). Jen aktuální členové skupiny; učitel
-   * jen vlastní skupinu, cizí nebo neexistující `404` (Q14 B), správce libovolnou. Do implementace aplikace
-   * parametr ignoruje.
-   */
-  groupId?: Id;
-  /**
-   * **Po v1, implementuje PV-5** (R87, CRS-032, akce `result.filter-course`; po PV-3). Jen studenti, kterým
-   * kurz zpřístupňuje; učitel jen vlastní kurz, cizí kurz `403`, neexistující `404`; správce libovolný. Do
-   * implementace aplikace parametr ignoruje.
-   */
-  courseId?: Id;
-};
-
 export type GetModelSelectionHeatmapParams = {
   /** Trvalé id textury modelu (`Texture.id`, PV-6). */
   textureId: Id;
@@ -1982,20 +1968,8 @@ export function useGetModelProblemAreas<TData = Awaited<ReturnType<typeof getMod
   return withQueryKey(query, queryOptions.queryKey);
 }
 
-export const getGetQuizStudyImpactUrl = (quizId: string, params?: GetQuizStudyImpactParams) => {
-  const normalizedParams = new URLSearchParams();
-
-  Object.entries(params || {}).forEach(([key, value]) => {
-    if (value !== undefined) {
-      normalizedParams.append(key, value === null ? 'null' : String(value));
-    }
-  });
-
-  const stringifiedParams = normalizedParams.toString();
-
-  return stringifiedParams.length > 0
-    ? `/api/analytics/quizzes/${quizId}/study-impact?${stringifiedParams}`
-    : `/api/analytics/quizzes/${quizId}/study-impact`;
+export const getGetQuizStudyImpactUrl = (quizId: string) => {
+  return `/api/analytics/quizzes/${quizId}/study-impact`;
 };
 
 /**
@@ -2010,23 +1984,24 @@ export const getGetQuizStudyImpactUrl = (quizId: string, params?: GetQuizStudyIm
  * Kvíz bez kapitoly: `chapterId: null` a obě `null`.
  * Studenti s námitkou se nezapočtou. Trend skupiny, ne hodnocení studenta.
  *
- * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží srovnání na
- * studenty skupiny nebo kurzu; práh 5 studentů v každé skupině se počítá nad filtrovanou množinou (AN-064).
+ * **Po v1 (PV-5, [ADR 0009](../adr/0009-po-v1.md) R87 dodatek, ADR 0008 R77):** srovnání je vždy za celý
+ * kvíz, **bez filtru skupiny nebo kurzu**. Skupinu si učitel skládá sám, takže dvě skupiny lišící se jedním
+ * studentem by prozradily, zda ten student kapitolu dočetl (diferencování). Parametry `groupId` / `courseId`
+ * operace nemá; poslané se ignorují jako každý neznámý parametr.
  * @summary Studium a výsledek – skóre těch, kdo před pokusem dočetli kapitolu, proti ostatním
  */
 export const getQuizStudyImpact = async (
   quizId: string,
-  params?: GetQuizStudyImpactParams,
   options?: Parameters<typeof apiFetch>[1],
 ): Promise<QuizStudyImpact> => {
-  return apiFetch<QuizStudyImpact>(getGetQuizStudyImpactUrl(quizId, params), {
+  return apiFetch<QuizStudyImpact>(getGetQuizStudyImpactUrl(quizId), {
     ...options,
     method: 'GET',
   });
 };
 
-export const getGetQuizStudyImpactQueryKey = (quizId: string, params?: GetQuizStudyImpactParams) => {
-  return [`/api/analytics/quizzes/${quizId}/study-impact`, ...(params ? [params] : [])] as const;
+export const getGetQuizStudyImpactQueryKey = (quizId: string) => {
+  return [`/api/analytics/quizzes/${quizId}/study-impact`] as const;
 };
 
 export const getGetQuizStudyImpactQueryOptions = <
@@ -2034,7 +2009,6 @@ export const getGetQuizStudyImpactQueryOptions = <
   TError = Problem,
 >(
   quizId: string,
-  params?: GetQuizStudyImpactParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuizStudyImpact>>, TError, TData>>;
     request?: SecondParameter<typeof apiFetch>;
@@ -2042,10 +2016,10 @@ export const getGetQuizStudyImpactQueryOptions = <
 ) => {
   const { query: queryOptions, request: requestOptions } = options ?? {};
 
-  const queryKey = queryOptions?.queryKey ?? getGetQuizStudyImpactQueryKey(quizId, params);
+  const queryKey = queryOptions?.queryKey ?? getGetQuizStudyImpactQueryKey(quizId);
 
   const queryFn: QueryFunction<Awaited<ReturnType<typeof getQuizStudyImpact>>> = ({ signal }) =>
-    getQuizStudyImpact(quizId, params, { signal, ...requestOptions });
+    getQuizStudyImpact(quizId, { signal, ...requestOptions });
 
   return { queryKey, queryFn, enabled: quizId !== null && quizId !== undefined, ...queryOptions } as UseQueryOptions<
     Awaited<ReturnType<typeof getQuizStudyImpact>>,
@@ -2069,13 +2043,14 @@ export type GetQuizStudyImpactQueryError = Problem;
  * Kvíz bez kapitoly: `chapterId: null` a obě `null`.
  * Studenti s námitkou se nezapočtou. Trend skupiny, ne hodnocení studenta.
  *
- * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží srovnání na
- * studenty skupiny nebo kurzu; práh 5 studentů v každé skupině se počítá nad filtrovanou množinou (AN-064).
+ * **Po v1 (PV-5, [ADR 0009](../adr/0009-po-v1.md) R87 dodatek, ADR 0008 R77):** srovnání je vždy za celý
+ * kvíz, **bez filtru skupiny nebo kurzu**. Skupinu si učitel skládá sám, takže dvě skupiny lišící se jedním
+ * studentem by prozradily, zda ten student kapitolu dočetl (diferencování). Parametry `groupId` / `courseId`
+ * operace nemá; poslané se ignorují jako každý neznámý parametr.
  * @summary Studium a výsledek – skóre těch, kdo před pokusem dočetli kapitolu, proti ostatním
  */
 export function useGetQuizStudyImpact<TData = Awaited<ReturnType<typeof getQuizStudyImpact>>, TError = Problem>(
   quizId: string,
-  params: undefined | GetQuizStudyImpactParams,
   options: {
     query: Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuizStudyImpact>>, TError, TData>> &
       Pick<
@@ -2102,13 +2077,14 @@ export function useGetQuizStudyImpact<TData = Awaited<ReturnType<typeof getQuizS
  * Kvíz bez kapitoly: `chapterId: null` a obě `null`.
  * Studenti s námitkou se nezapočtou. Trend skupiny, ne hodnocení studenta.
  *
- * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží srovnání na
- * studenty skupiny nebo kurzu; práh 5 studentů v každé skupině se počítá nad filtrovanou množinou (AN-064).
+ * **Po v1 (PV-5, [ADR 0009](../adr/0009-po-v1.md) R87 dodatek, ADR 0008 R77):** srovnání je vždy za celý
+ * kvíz, **bez filtru skupiny nebo kurzu**. Skupinu si učitel skládá sám, takže dvě skupiny lišící se jedním
+ * studentem by prozradily, zda ten student kapitolu dočetl (diferencování). Parametry `groupId` / `courseId`
+ * operace nemá; poslané se ignorují jako každý neznámý parametr.
  * @summary Studium a výsledek – skóre těch, kdo před pokusem dočetli kapitolu, proti ostatním
  */
 export function useGetQuizStudyImpact<TData = Awaited<ReturnType<typeof getQuizStudyImpact>>, TError = Problem>(
   quizId: string,
-  params?: GetQuizStudyImpactParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuizStudyImpact>>, TError, TData>> &
       Pick<
@@ -2135,13 +2111,14 @@ export function useGetQuizStudyImpact<TData = Awaited<ReturnType<typeof getQuizS
  * Kvíz bez kapitoly: `chapterId: null` a obě `null`.
  * Studenti s námitkou se nezapočtou. Trend skupiny, ne hodnocení studenta.
  *
- * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží srovnání na
- * studenty skupiny nebo kurzu; práh 5 studentů v každé skupině se počítá nad filtrovanou množinou (AN-064).
+ * **Po v1 (PV-5, [ADR 0009](../adr/0009-po-v1.md) R87 dodatek, ADR 0008 R77):** srovnání je vždy za celý
+ * kvíz, **bez filtru skupiny nebo kurzu**. Skupinu si učitel skládá sám, takže dvě skupiny lišící se jedním
+ * studentem by prozradily, zda ten student kapitolu dočetl (diferencování). Parametry `groupId` / `courseId`
+ * operace nemá; poslané se ignorují jako každý neznámý parametr.
  * @summary Studium a výsledek – skóre těch, kdo před pokusem dočetli kapitolu, proti ostatním
  */
 export function useGetQuizStudyImpact<TData = Awaited<ReturnType<typeof getQuizStudyImpact>>, TError = Problem>(
   quizId: string,
-  params?: GetQuizStudyImpactParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuizStudyImpact>>, TError, TData>>;
     request?: SecondParameter<typeof apiFetch>;
@@ -2160,20 +2137,21 @@ export function useGetQuizStudyImpact<TData = Awaited<ReturnType<typeof getQuizS
  * Kvíz bez kapitoly: `chapterId: null` a obě `null`.
  * Studenti s námitkou se nezapočtou. Trend skupiny, ne hodnocení studenta.
  *
- * **Po v1 (implementuje PV-5, [ADR 0009](../adr/0009-po-v1.md) R87):** `groupId` a `courseId` zúží srovnání na
- * studenty skupiny nebo kurzu; práh 5 studentů v každé skupině se počítá nad filtrovanou množinou (AN-064).
+ * **Po v1 (PV-5, [ADR 0009](../adr/0009-po-v1.md) R87 dodatek, ADR 0008 R77):** srovnání je vždy za celý
+ * kvíz, **bez filtru skupiny nebo kurzu**. Skupinu si učitel skládá sám, takže dvě skupiny lišící se jedním
+ * studentem by prozradily, zda ten student kapitolu dočetl (diferencování). Parametry `groupId` / `courseId`
+ * operace nemá; poslané se ignorují jako každý neznámý parametr.
  * @summary Studium a výsledek – skóre těch, kdo před pokusem dočetli kapitolu, proti ostatním
  */
 export function useGetQuizStudyImpact<TData = Awaited<ReturnType<typeof getQuizStudyImpact>>, TError = Problem>(
   quizId: string,
-  params?: GetQuizStudyImpactParams,
   options?: {
     query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof getQuizStudyImpact>>, TError, TData>>;
     request?: SecondParameter<typeof apiFetch>;
   },
   queryClient?: QueryClient,
 ): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-  const queryOptions = getGetQuizStudyImpactQueryOptions(quizId, params, options);
+  const queryOptions = getGetQuizStudyImpactQueryOptions(quizId, options);
 
   const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
     queryKey: DataTag<QueryKey, TData, TError>;

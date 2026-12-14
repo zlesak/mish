@@ -1,6 +1,7 @@
 import { lazy, useState, type ComponentType, type ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
+import { isApiError } from '@mish/api-client';
 import { useListQuizResults, type QuickQuizResult } from '@mish/api-client/assessment';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
@@ -24,6 +25,7 @@ import {
   type ResultFilters,
   type Sort,
 } from './filters';
+import { useScopeLists, type ScopeItem } from './scopeLists';
 import { useProblemText } from '../common/problem';
 import links from './links.module.css';
 import styles from './Results.module.css';
@@ -94,6 +96,17 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
   const update = (patch: Partial<ResultFilters>, typing = false) =>
     filters.update({ ...patch, strana: '' }, { typing });
 
+  // PV-5 (R87): Skupina / Kurz. Their names for the chips come from the same lists the panel offers (one request
+  // each, only while the criterion is set; shared with the panel through the query cache).
+  const scoped = teacher && (values.skupina !== '' || values.kurz !== '');
+  const scopeNames = useScopeLists({
+    admin: viewer.isAdmin,
+    groups: teacher && values.skupina !== '',
+    courses: teacher && values.kurz !== '',
+  });
+  const nameIn = (list: readonly ScopeItem[], id: string) => list.find((item) => item.id === id)?.name ?? id;
+  const clearScope = () => update({ skupina: '', kurz: '' });
+
   const sortLabels: Record<Sort, string> = {
     created: t('results.filters.sort.created'),
     percentage: t('results.filters.sort.percentage'),
@@ -113,6 +126,10 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
   valueChips('kviz', (id) => t('results.filters.chip.quiz', { name: seen.quizzes.get(id) ?? id }));
   valueChips('kapitola', (id) => t('results.filters.chip.chapter', { name: seen.chapters.get(id) ?? id }));
   if (teacher) valueChips('student', (id) => t('results.filters.chip.student', { name: seen.students.get(id) ?? id }));
+  if (teacher && values.skupina)
+    chip('skupina', t('results.filters.chip.group', { name: nameIn(scopeNames.groups, values.skupina) }));
+  if (teacher && values.kurz)
+    chip('kurz', t('results.filters.chip.course', { name: nameIn(scopeNames.courses, values.kurz) }));
   if (values.od) chip('od', t('results.filters.chip.from', { date: format.date(`${values.od}T12:00:00Z`) }));
   if (values.do) chip('do', t('results.filters.chip.to', { date: format.date(`${values.do}T12:00:00Z`) }));
 
@@ -126,7 +143,21 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
   };
 
   let body: ReactNode;
-  if (query.isError && !query.data) {
+  if (query.isError && scoped && isApiError(query.error) && [403, 404].includes(query.error.status)) {
+    // R87: another teacher's group (404), course (403) or one that is gone – from an old or shared link.
+    body = (
+      <EmptyState
+        kind="no-match"
+        title={t('results.scopeGone.title')}
+        description={t('results.scopeGone.text')}
+        action={
+          <Button variant="secondary" onPress={clearScope}>
+            {t('results.scopeGone.clear')}
+          </Button>
+        }
+      />
+    );
+  } else if (query.isError && !query.data) {
     body = (
       <Notification
         tone="danger"
@@ -150,6 +181,20 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
         title={t('results.pastEnd.title')}
         description={t('results.pastEnd.text')}
         action={<Link to={pageHref(pageCount)}>{t('results.pastEnd.link', { page: pageCount })}</Link>}
+      />
+    );
+  } else if (elements.length === 0 && scoped) {
+    // PV-5: nobody of the group / course has a result of the teacher's quizzes (yet).
+    body = (
+      <EmptyState
+        kind="no-match"
+        title={t('results.noScopeMatch.title')}
+        description={t('results.noScopeMatch.text')}
+        action={
+          <Button variant="secondary" onPress={clearScope}>
+            {t('results.scopeGone.clear')}
+          </Button>
+        }
       />
     );
   } else if (elements.length === 0) {
@@ -220,6 +265,7 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
             <FilterFields
               values={values}
               teacher={teacher}
+              admin={viewer.isAdmin}
               students={[...seen.students].map(([id, label]) => ({ id, label }))}
               onChange={(patch) => update(patch)}
             />

@@ -14,13 +14,22 @@ import styles from './Overview.module.css';
  * sends both groups or neither (each needs 5 students); here "neither" is the "Zatím málo dat" text. A table with the
  * bars as an `aria-hidden` addition; a trend of the group, not an assessment of a student.
  */
-export default function StudyImpact({ quizId }: { quizId: string }) {
+export default function StudyImpact({
+  quizId,
+  scoped = false,
+}: {
+  quizId: string;
+  /**
+   * The overview above is narrowed to a group / course (PV-5). Study impact never is (ADR 0009 R87 amendment, ADR 0008
+   * R77: a group the teacher composes would difference one student's reading out), so it says it is the whole quiz.
+   */
+  scoped?: boolean;
+}) {
   const { t } = useTranslation('quiz-results');
   const format = useFormat();
   const problemText = useProblemText('quiz-results');
   const captionId = useId();
-  // No group/course filter yet (PV-5 adds it, ADR 0009 R87): params stay undefined.
-  const query = useGetQuizStudyImpact(quizId, undefined, {
+  const query = useGetQuizStudyImpact(quizId, {
     query: { retry: (count, error) => !isApiError(error) && count < 2 },
   });
   const data = query.data;
@@ -40,6 +49,7 @@ export default function StudyImpact({ quizId }: { quizId: string }) {
         {t('overview.study.title')}
       </h2>
       <p className={styles.note}>{t('overview.study.intro')}</p>
+      {scoped && <p className={styles.note}>{t('overview.study.wholeQuiz')}</p>}
       {data ? (
         data.chapterId === null ? (
           <p className={styles.note}>{t('overview.study.noChapter')}</p>

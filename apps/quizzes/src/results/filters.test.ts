@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { listParams, pageOf, type ResultFilters } from './filters';
+import { listParams, pageOf, panelKeys, studentPanelKeys, type ResultFilters } from './filters';
 
 const none: ResultFilters = {
   hledat: '',
   kviz: [],
   kapitola: [],
   student: [],
+  skupina: '',
+  kurz: '',
   od: '',
   do: '',
   razeni: 'created',
@@ -63,5 +65,22 @@ describe('the results listing query', () => {
   it('a page that is not a positive integer is page 1', () => {
     expect(pageOf({ strana: '3' })).toBe(3);
     for (const bad of ['', '0', '-1', '2.5', 'x']) expect(pageOf({ strana: bad })).toBe(1);
+  });
+
+  it('PV-5 (R87): Skupina and Kurz are the teacher’s groupId and courseId; a student’s link carrying them is ignored', () => {
+    expect(listParams({ ...none, skupina: 'g1', kurz: 'k1' }, { isTeacher: true })).toMatchObject({
+      groupId: 'g1',
+      courseId: 'k1',
+    });
+    const student = listParams({ ...none, skupina: 'g1', kurz: 'k1' }, { isTeacher: false });
+    expect(student).not.toHaveProperty('groupId');
+    expect(student).not.toHaveProperty('courseId');
+    expect(listParams(none, { isTeacher: true })).not.toHaveProperty('groupId');
+  });
+
+  it('PV-5: Skupina and Kurz count in the teacher’s "Filtry" panel, not in the student’s', () => {
+    expect(panelKeys).toEqual(expect.arrayContaining(['skupina', 'kurz']));
+    expect(studentPanelKeys).not.toContain('skupina');
+    expect(studentPanelKeys).not.toContain('kurz');
   });
 });

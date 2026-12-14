@@ -5,7 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../test/auth';
 import { currentLocation, loadI18n, remote, warmUp } from '../test/render';
-import { fakeApi, json, page, result } from './fakeResultsApi';
+import { fakeApi, json, page, problem, result, type Handler } from './fakeResultsApi';
 
 // The teacher's view of the same listing (#56, R49): results of the quizzes alice owns, with the Student column and
 // filter. Who may see which result is the API's decision (it returns only what alice may read); the page shows it.
@@ -13,7 +13,12 @@ const bart = result({ userName: 'Bart Student' });
 const own = result({ id: 'r9', userId: 'alice-sub', userName: null, name: 'Pánev', quizId: 'q2' });
 // Another student whose name is gone (erased user, a gap in users): never "vy" (DEVCR-M3-10 NIT-1).
 const erased = result({ id: 'r8', userId: 'gone-sub', userName: null, name: 'Lebka', quizId: 'q3' });
-const { spy, requests } = fakeApi({ '/api/results': () => json(page([bart, own, erased])) });
+let answer: Handler = () => json(page([bart, own, erased]));
+const { spy, requests } = fakeApi({
+  '/api/results': (url) => answer(url),
+  '/api/groups': () => json({ ...page([{ id: 'g1', name: '1. A' }]), size: 100 }),
+  '/api/courses': () => json({ ...page([{ id: 'k1', name: 'Anatomie I' }]), size: 100 }),
+});
 
 let i18n: I18n;
 const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`quiz-results:${key}`, values);
@@ -28,6 +33,7 @@ beforeAll(async () => {
 afterEach(() => {
   cleanup();
   spy.mockClear();
+  answer = () => json(page([bart, own, erased]));
 });
 
 describe('results listing for a teacher', () => {
@@ -80,5 +86,57 @@ describe('results listing for a teacher', () => {
     await user.type(student, 'bart');
     await user.click(await screen.findByRole('option', { name: 'Bart Student' }));
     expect(currentLocation()).toContain('student=bart-sub');
+  });
+
+  describe('PV-5: Skupina and Kurz (R87, ASM-067)', () => {
+    it('?skupina= and ?kurz= are groupId / courseId of the query, with the names in the chips', async () => {
+      render(remote(i18n, '/quizzes/vysledky?skupina=g1&kurz=k1'));
+      await screen.findByRole('link', { name: 'Kosti stehna' });
+      const asked = requests('/api/results')[0]!.searchParams;
+      expect([asked.get('groupId'), asked.get('courseId')]).toEqual(['g1', 'k1']);
+      for (const label of [
+        t('results.filters.chip.group', { name: '1. A' }),
+        t('results.filters.chip.course', { name: 'Anatomie I' }),
+      ])
+        expect(await screen.findByRole('button', { name: t('results.filters.remove', { label }) })).toBeTruthy();
+      expect(requests('/api/courses')[0]!.searchParams.get('mine')).toBe('true');
+    });
+
+    it('without them the query has neither, and no group or course list is asked for', async () => {
+      render(remote(i18n, '/quizzes/vysledky'));
+      await screen.findByRole('link', { name: 'Kosti stehna' });
+      const asked = requests('/api/results')[0]!.searchParams;
+      expect([asked.has('groupId'), asked.has('courseId')]).toEqual([false, false]);
+      expect([requests('/api/groups').length, requests('/api/courses').length]).toEqual([0, 0]);
+    });
+
+    it('the "Filtry" panel offers the teacher’s groups; choosing one writes ?skupina= and asks with groupId', async () => {
+      const user = userEvent.setup();
+      render(remote(i18n, '/quizzes/vysledky'));
+      await screen.findByRole('link', { name: 'Kosti stehna' });
+      await user.click(screen.getByRole('button', { name: new RegExp(t('results.filters.panel')) }));
+      await user.click(
+        await screen.findByRole('button', { name: new RegExp(t('results.filters.group')) }, { timeout: 10_000 }),
+      );
+      await user.click(await screen.findByRole('option', { name: '1. A' }));
+      expect(currentLocation()).toContain('skupina=g1');
+      await vi.waitFor(() =>
+        expect(requests('/api/results').some((u) => u.searchParams.get('groupId') === 'g1')).toBe(true),
+      );
+    });
+
+    it('a group with no results: its own empty state; another teacher’s group (404): "cannot be used", cleared in one press', async () => {
+      const user = userEvent.setup();
+      answer = () => json(page([]));
+      render(remote(i18n, '/quizzes/vysledky?skupina=g1'));
+      expect(await screen.findByText(t('results.noScopeMatch.title'))).toBeTruthy();
+      cleanup();
+      answer = (url) => (url.searchParams.has('groupId') ? problem(404, 'NOT_FOUND') : json(page([bart])));
+      render(remote(i18n, '/quizzes/vysledky?skupina=cizi'));
+      expect(await screen.findByText(t('results.scopeGone.title'))).toBeTruthy();
+      await user.click(screen.getByRole('button', { name: t('results.scopeGone.clear') }));
+      expect(await screen.findByRole('link', { name: 'Kosti stehna' })).toBeTruthy();
+      expect(currentLocation()).not.toContain('skupina=');
+    });
   });
 });

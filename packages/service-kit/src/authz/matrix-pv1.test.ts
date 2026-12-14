@@ -153,15 +153,37 @@ describe('Po v1 matrix and contracts (ADR 0009)', () => {
     expect(decide(matrix, actions, carol, { conditions: { 'course-owner': false } }).ok).toBe(true);
   });
 
-  it('R87 fail closed: the filters attach to served operations only with PV-5, so today’s gates do not change', () => {
+  it('R87 (PV-5): the filters stay off the operations – the guard ORs an operation’s actions, a filter must only narrow', () => {
     for (const a of ['filter-group', 'filter-group-others', 'filter-course']) {
       const def = raw.objects['result']?.actions[a];
+      // Decided by the module (assessment ResultScope) after the results permission, not by the guard: on the
+      // operation a group owner's allow would be ORed with result.read-others and widen it (ASM-067).
       expect(def?.operations, a).toEqual([]);
-      expect(def?.contractGap, a).toMatch(/PV-5/);
+      expect(def?.contractGap, a).toBeUndefined();
     }
     expect(matrix.operations.get('listQuizResults')).toEqual(['result.read-own', 'result.read-others']);
     expect(matrix.operations.get('getQuizResultsOverview')).toEqual(['result.read-overview']);
     expect(matrix.operations.get('getQuizStudyImpact')).toEqual(['quiz.read-study-impact']);
+    // The parameters are served now (no `planned`) on the results and the overview, and name the filter actions.
+    for (const id of ['listQuizResults', 'getQuizResultsOverview']) {
+      const params = (
+        opById(id) as { parameters?: { name?: string; description?: string; 'x-mish-status'?: string }[] }
+      ).parameters;
+      for (const [name, action] of [
+        ['groupId', 'result.filter-group'],
+        ['courseId', 'result.filter-course'],
+      ] as const) {
+        const p = params?.find((x) => x.name === name);
+        expect(p, `${id} ${name}`).toBeDefined();
+        expect(p?.['x-mish-status'], `${id} ${name}`).toBeUndefined();
+        expect(p?.description, `${id} ${name}`).toContain(action);
+      }
+    }
+    // R87 amendment (PV-5, ADR 0008 R77): study impact has no group / course filter – a group the teacher composes
+    // would difference one student's reading out of the comparison.
+    const impact = (opById('getQuizStudyImpact') as { parameters?: { name?: string }[] }).parameters ?? [];
+    expect(impact.map((p) => p.name)).not.toContain('groupId');
+    expect(impact.map((p) => p.name)).not.toContain('courseId');
   });
 
   it('R92: chapter history only for the owner and the admin – another teacher 403 (not Q10 A), a student never', () => {

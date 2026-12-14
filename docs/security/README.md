@@ -228,9 +228,9 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `result.read-others` | `listQuizResults`, `getQuizResult`, `getQuizResultSummary` | ne | **ano** – vlastník kvízu | **ano** | Dnes vidí učitel výsledky všech kvízů (AUTH-014); nově jen kvízů, které vlastní (R49); výsledky podle kurzu v1.1 (Q12). |
 | `result.read-correct-answers` | `getQuizResult` | **ano** – vlastní, kvíz ukazuje odpovědi | **ano** – vlastník kvízu | **ano** | Dnes výsledek správné odpovědi neukazuje nikomu. |
 | `result.read-overview` | `getQuizResultsOverview` | ne | **ano** – vlastník kvízu | **ano** | Nové. |
-| `result.filter-group` | – (PV-5 připojí `listQuizResults`, `getQuizResultsOverview`, `getQuizStudyImpact` s `groupId`) | ne | **ano** – vlastník skupiny | **ano** | Nové po v1 (#229). |
-| `result.filter-group-others` | – (PV-5) | ne | ne (404) – cizí skupina | ne |  |
-| `result.filter-course` | – (PV-5, s `courseId`) | ne | **ano** – vlastník kurzu (cizí kurz `403`) | **ano** | Nové po v1 (#229); zúženo po review 13. 12. 2026 (S3, Q14 B). |
+| `result.filter-group` | – (rozhoduje modul po bráně: `listQuizResults`, `getQuizResultsOverview` s `groupId`, PV-5; `getQuizStudyImpact` filtr nemá – diferencování, ADR 0009 R87 dodatek) | ne | **ano** – vlastník skupiny | **ano** | Nové po v1 (#229). |
+| `result.filter-group-others` | – (s `result.filter-group`, PV-5) | ne | ne (404) – cizí skupina | ne |  |
+| `result.filter-course` | – (rozhoduje modul po bráně, s `courseId`, PV-5) | ne | **ano** – vlastník kurzu (cizí kurz `403`) | **ano** | Nové po v1 (#229); zúženo po review 13. 12. 2026 (S3, Q14 B). |
 | `result.edit-or-delete` | – (mimo API) | nikdo | nikdo | nikdo |  |
 | `course.read-visible` | `listCourses`, `getCourse` (planned, PV-3) | **ano** – publikované, vidí kapitolu kurzu | **ano** – publikované, vidí kapitolu kurzu | **ano** – publikované, vidí kapitolu kurzu | Nové ve v1 (#119); obrazovky ve v1.1 (#120). |
 | `course.read-own` | `listCourses`, `getCourse` | ne | **ano** – vlastník kurzu | ne |  |
