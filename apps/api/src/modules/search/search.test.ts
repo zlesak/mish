@@ -796,11 +796,14 @@ describe('PV-11 round 2: a valid 2 MiB chapter is indexed within budget; reindex
     ['q + 3 combining marks', 'q́̂̃', true],
     ['ligature ﬁ', 'ﬁ', true],
     ['Hangul (NFD triples it): over budget, so no parts', '한글 ', false],
-  ] as const)('%s: written, under ENTRY_BUDGET, searchable', async (_label, unit, withParts) => {
+  ] as const)('%s: written, under ENTRY_BUDGET, searchable', { timeout: 120_000 }, async (label, unit, withParts) => {
+    // ~2 MiB per case: slow on shared CI runners, so a generous timeout and an id of its own per case (a case that
+    // times out keeps running and must not collide with the next one).
+    const id = `c-big-${label.length}-${unit.codePointAt(0)}`;
     const content = bigContent(unit, 'mozecekvelky');
-    await t.db.collection('chapters').insertOne(chapterDoc('c-big', 'Velká', content));
-    await consume('c-big');
-    const stored = await index().findOne({ _id: 'c-big' });
+    await t.db.collection('chapters').insertOne(chapterDoc(id, 'Velká', content));
+    await consume(id);
+    const stored = await index().findOne({ _id: id });
     expect(stored).not.toBeNull();
     expect(BSON.calculateObjectSize(stored!)).toBeLessThanOrEqual(ENTRY_BUDGET);
     const [hit] = await (async () => {
@@ -811,7 +814,7 @@ describe('PV-11 round 2: a valid 2 MiB chapter is indexed within budget; reindex
       expect(res.status).toBe(200);
       return res.body as { id: string; snippets: { text: string }[] }[];
     })();
-    expect(hit?.id).toBe('c-big');
+    expect(hit?.id).toBe(id);
     if (withParts) {
       expect(hit!.snippets).toHaveLength(1);
       expect(hit!.snippets[0]!.text).toMatch(/^Velká začátek mozecekvelky konec/u);
