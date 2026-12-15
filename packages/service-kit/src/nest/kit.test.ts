@@ -1,7 +1,19 @@
 import 'reflect-metadata';
 import fs from 'node:fs';
 import path from 'node:path';
-import { Body, Controller, Delete, Get, Injectable, Module, Post, Put, type INestApplication } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Header,
+  Injectable,
+  Module,
+  Post,
+  Put,
+  Res,
+  type INestApplication,
+} from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -126,6 +138,19 @@ class SampleController {
 class ProbeController {
   @Get()
   open() {
+    return { status: 'UP' };
+  }
+
+  // Operations with a cache policy of their own (#367): one by decorator, one on the response object.
+  @Get('live')
+  @Header('Cache-Control', 'public, max-age=60')
+  cachedByDecorator() {
+    return { status: 'UP' };
+  }
+
+  @Get('ready')
+  cachedByResponse(@Res({ passthrough: true }) res: Response) {
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
     return { status: 'UP' };
   }
 }
@@ -391,6 +416,49 @@ describe('logs and audit', () => {
     const res = await http().get('/nothing-here');
     expect(res.status).toBe(404);
     expect(res.body.code).toBe('NOT_FOUND');
+  });
+});
+
+// #367: an API answer is personal or changes with every write, so no cache may keep it unless the operation says so.
+describe('default response headers (#367)', () => {
+  it('a JSON answer carries Cache-Control: no-store and no X-Powered-By', async () => {
+    const res = await http().get('/samples/s-pub').set(as('bart'));
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/^application\/json/);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+
+  it.each([
+    ['401 without a token', () => http().get('/samples/s-pub'), 401],
+    ['403 for a non-owner', () => http().put('/samples/s-alice').set(as('dave')).send({ name: 'x' }), 403],
+    ['404 for an unknown route', () => http().get('/nothing-here'), 404],
+    ['500 for an unexpected error', () => http().post('/samples/explode/now').set(as('alice')).send({}), 500],
+    [
+      '413 for a body over the limit (refused before Nest)',
+      () =>
+        http()
+          .post('/samples/s-alice/raw')
+          .set('Content-Type', 'application/json')
+          .send(JSON.stringify({ big: 'x'.repeat(200_000) })),
+      413,
+    ],
+  ] as const)('a problem+json answer (%s) carries no-store and no X-Powered-By', async (_, send, status) => {
+    const res = await send();
+    expect(res.status).toBe(status);
+    expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+
+  it('an operation that sets its own Cache-Control keeps it (by decorator and on the response)', async () => {
+    const decorated = await http().get('/health/live');
+    expect(decorated.status).toBe(200);
+    expect(decorated.headers['cache-control']).toBe('public, max-age=60');
+    const set = await http().get('/health/ready');
+    expect(set.status).toBe(200);
+    expect(set.headers['cache-control']).toBe('private, max-age=31536000, immutable');
+    expect(set.headers['x-powered-by']).toBeUndefined();
   });
 });
 

@@ -205,6 +205,42 @@ describe('api app', () => {
     const res = await request(app.getHttpServer()).get('/api/health').set('X-Request-Id', 'abc-123');
     expect(res.headers['x-request-id']).toBe('abc-123');
   });
+
+  // #367: API answers are not kept by any cache unless the operation names its own policy; no X-Powered-By.
+  it('a JSON answer carries Cache-Control: no-store and no X-Powered-By', async () => {
+    const res = await request(app.getHttpServer()).get('/api/health');
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/^application\/json/);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+
+  it.each([
+    ['401 without a token', (http: ReturnType<typeof request>) => http.get('/api/chapters'), 401],
+    ['404 for an unknown route', (http: ReturnType<typeof request>) => http.get('/api/nothing-here'), 404],
+    [
+      '413 over the RUM body limit',
+      (http: ReturnType<typeof request>) =>
+        http
+          .post('/api/rum')
+          .set('Content-Type', 'application/json')
+          .send(`{"x":"${'a'.repeat(9000)}"}`),
+      413,
+    ],
+  ] as const)('a problem+json answer (%s) carries no-store and no X-Powered-By', async (_, send, status) => {
+    const res = await send(request(app.getHttpServer()));
+    expect(res.status).toBe(status);
+    expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
+
+  it('an operation with its own cache policy keeps it: GET /api/flags stays public, max-age=60', async () => {
+    const res = await request(app.getHttpServer()).get('/api/flags');
+    expect(res.status).toBe(200);
+    expect(res.headers['cache-control']).toBe('public, max-age=60');
+    expect(res.headers['x-powered-by']).toBeUndefined();
+  });
 });
 
 describe('readiness GET /api/health/ready', () => {

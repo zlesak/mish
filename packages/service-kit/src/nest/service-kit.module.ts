@@ -32,6 +32,7 @@ import { createLogger, type Logger } from '../logging/logger';
 import type { AppError } from '../result/problem';
 import { AuthGuard } from './auth.guard';
 import { deferredJsonParser, gatedJsonParser, MalformedBodyInterceptor } from './body';
+import { defaultHeadersMiddleware, disablePoweredBy } from './headers';
 import { NestLogger } from './nest-logger';
 import { ProblemFilter } from './problem.filter';
 import { RouteCheck } from './route-check';
@@ -191,6 +192,9 @@ export interface GatedBodyLimit {
 export function applyServiceKit<T extends INestApplication>(app: T, options: ApplyServiceKitOptions = {}): T {
   const logger = app.get<Logger>(KIT_LOGGER);
   app.useLogger(new NestLogger(logger));
+  // Before any middleware that may answer itself (a body over the limit): every answer gets the defaults (#367).
+  disablePoweredBy(app);
+  app.use(defaultHeadersMiddleware());
   app.use(requestContextMiddleware(logger));
   // A path's own parser runs first; once it has read the body, the default parser below skips it.
   for (const [path, limit] of Object.entries(options.bodyLimits ?? {})) {

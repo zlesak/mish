@@ -121,6 +121,10 @@ parsuje až po ověření tokenu s jednou z rolí. Komukoli jinému zůstane vý
 čtení do paměti a bez parsování (`UNREAD_BODY`), takže guard odpoví `401`/`403` podle `checkOrder` (DEVCR-M2-5 MAJOR-1).
 Holý řetězec větší než 100 kB by velké tělo četl od kohokoli ještě před autentizací, proto se tak nepoužívá.
 
+`applyServiceKit` také nastaví výchozí hlavičky odpovědí (#367, ASVS 8.2.1, 14.3.3): `Cache-Control: no-store`
+(také problem+json z guardu a odpovědi před Nest, např. `413`) a vypne `X-Powered-By`. Operace s vlastní cache politikou ji
+nastaví sama (`@Header('Cache-Control', …)` nebo `res.setHeader`) a výchozí hodnotu tím přepíše.
+
 ## Podmínky kontrolované až při zápisu
 
 `checkOrder` matice končí krokem `write` (409). Některé podmínky buněk závisí na stavu, který se mění

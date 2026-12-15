@@ -211,12 +211,18 @@ async function readSse(
   url: string,
   headers: Record<string, string>,
   onEvent: (e: SseEvent, all: SseEvent[]) => void = () => undefined,
-): Promise<{ status: number; contentType: string | null; events: SseEvent[]; comments: number }> {
+): Promise<{
+  status: number;
+  contentType: string | null;
+  headers: Headers;
+  events: SseEvent[];
+  comments: number;
+}> {
   const res = await fetch(url, { headers });
   const events: SseEvent[] = [];
   let comments = 0;
   if (res.body === null || res.status !== 200)
-    return { status: res.status, contentType: res.headers.get('content-type'), events, comments };
+    return { status: res.status, contentType: res.headers.get('content-type'), headers: res.headers, events, comments };
   const decoder = new TextDecoder();
   let buffer = '';
   for await (const chunk of res.body) {
@@ -239,7 +245,7 @@ async function readSse(
       onEvent(e, events);
     }
   }
-  return { status: res.status, contentType: res.headers.get('content-type'), events, comments };
+  return { status: res.status, contentType: res.headers.get('content-type'), headers: res.headers, events, comments };
 }
 const states = (events: SseEvent[]) => events.map((e) => (JSON.parse(e.data ?? '{}') as { state: string }).state);
 
@@ -329,6 +335,19 @@ describe('sample operation: 202 + Location, SSE, polling (OPS-001, OPS-005)', ()
     });
     expect(resumed.status).toBe(200);
     expect(resumed.events).toEqual([]);
+  });
+
+  // #367: the stream keeps its own policy over the kit's default no-store. fetch joins repeated headers with ", ", so
+  // the exact value also proves there is only one Cache-Control.
+  it('SSE keeps exactly one Cache-Control: no-cache, no-transform (not the default no-store), no X-Powered-By', async () => {
+    const started = await startSample();
+    const id = started.body.id as string;
+    await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('succeeded');
+    const stream = await readSse(`${baseUrl}/api/operations/${id}/events`, await auth('alice'));
+    expect(stream.status).toBe(200);
+    expect(stream.contentType).toMatch(/^text\/event-stream/);
+    expect(stream.headers.get('cache-control')).toBe('no-cache, no-transform');
+    expect(stream.headers.get('x-powered-by')).toBeNull();
   });
 
   it('polling: a running operation has Retry-After, a finished one does not', async () => {
