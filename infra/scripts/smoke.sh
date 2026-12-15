@@ -11,7 +11,7 @@
 #   3. nginx: security headers (HSTS, CSP without 'unsafe-inline', X-Frame-Options, nosniff,
 #      Referrer-Policy, Permissions-Policy) on pages, release assets and /api; release caching
 #      (no-cache for fixed names, immutable for hashed assets, 404 for missing assets); robots.txt;
-#      /api via the app upstream; Keycloak admin and master realm hidden; foreign Host refused;
+#      /api via the app upstream; Keycloak admin and master realm hidden (nginx's own 404 in every spelling, #369); foreign Host refused;
 #      HTTP redirected to the public URL.
 #   4. clamd, reached over the network with the INSTREAM protocol like the application will,
 #      detects EICAR, accepts a 150 MB stream and refuses one over its StreamMaxLength.
@@ -269,6 +269,15 @@ check "robots.txt disallows /api/" bash -c 'grep -qx "Disallow: /api/" <<<"$1"' 
 
 for path in /auth/admin/ /auth/realms/master /auth/realms/master/ /auth/realms/master/.well-known/openid-configuration; do
   check "Keycloak $path is not exposed (404)" test "$(status "$BASE$path")" = 404
+done
+# #369: every spelling of the admin path and the master realm gets nginx's own 404 page, never a Keycloak answer
+# (Keycloak redirects /auth/admin to its console and answers JSON). --path-as-is sends // and ./.. unchanged.
+for path in /auth/admin "/auth/admin?x=1" /auth/admin/master/console/ /auth//admin /auth/%61dmin /auth/./admin \
+  /auth/x/../admin "/auth/admin;x=1" /auth/admin%3Bx/master/console/ /auth/Admin /auth/ADMIN/realms/mish \
+  "/auth/realms/master;x/" /auth/realms/MASTER/; do
+  R="$("${CURL[@]}" --path-as-is -w '\n%{http_code}' "$BASE$path" || true)"
+  check "Keycloak $path is answered 404 by nginx itself" \
+    bash -c '[ "$(tail -1 <<<"$1")" = 404 ] && grep -q "<center>nginx</center>" <<<"$1"' _ "$R"
 done
 KC_H="$(headers "$BASE/auth/realms/mish/.well-known/openid-configuration")"
 security_headers "Keycloak discovery" "$KC_H"

@@ -479,10 +479,17 @@ server {
     # --- Keycloak ---------------------------------------------------------------------------------
     # The admin console and the master realm are not reachable through the public gateway;
     # administration goes through kcadm.sh inside the container (runbook).
-    location ^~ /auth/admin/ {
+    # nginx answers 404 itself for every spelling (#369): the match runs on the normalised $uri (query dropped, %XX
+    # decoded, ./.. resolved, slashes merged), so /auth/admin, /auth/admin?x, /auth//admin and /auth/%61dmin all land
+    # here; `;` ends the segment too (path parameters). Keycloak routes case-sensitively and refuses `;` and
+    # non-normalised paths itself, but the block does not rely on that: ~* covers every letter case, and no path the
+    # SPA or the realm uses starts with these. Regexes, ahead of the login location below (the first matching regex
+    # wins). Quoted: an unquoted `;` would end the directive. tools/ci/src/gateway-auth-admin.test.ts and smoke.sh
+    # check the spellings.
+    location ~* "^/auth/admin(?:[/;]|$)" {
         return 404;
     }
-    location ~ ^/auth/realms/master(/|$) {
+    location ~* "^/auth/realms/master(?:[/;]|$)" {
         return 404;
     }
 
