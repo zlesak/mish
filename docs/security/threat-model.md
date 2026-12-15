@@ -453,8 +453,8 @@ Testy ke každé hrozbě na nasazeném image shrnuje [acceptance-pv1.md](../acce
   filtru; zbytek T-PV1-R5.
 - **PV-2, PV-6, PV-7 (#232, #231):** T-B4-13, T-B4-14 — párování jen jednoznačné, dialog dopadů, audit `model.relink`,
   úklid s opětovnou kontrolou v transakci; zbytky T-V11-R6, T-V11-R8.
-- **PV-13 (#54):** T-B7-12 — 20 verzí, 180 dní, smazání s kapitolou, jen vlastník a správce; zbytky T-PV1-R2 (#347),
-  T-PV1-R3. **PV-12 (#52):** T-B7-14 — rozhodnutí o cíli ve službě a znovu při zápisu; zbytek T-PV1-R6
+- **PV-13 (#54):** T-B7-12 — 20 verzí, 180 dní, smazání s kapitolou, jen vlastník a správce; zbytek T-PV1-R3
+  (T-PV1-R2 uzavřeno #347). **PV-12 (#52):** T-B7-14 — rozhodnutí o cíli ve službě a znovu při zápisu; zbytek T-PV1-R6
   (T-PV1-R4 uzavřeno #356). **PV-11 (#53):** T-B7-13 — úryvky až po filtru přístupu a `limit`.
 - **PV-9, PV-10 (#326, R91):** T-B11-12, T-B11-13 — k ≥ 5, pásma, denní uzávěrka, kontext kvízu odložený, `null` pod 5;
   zbytek T-PV1-R1 (otázka pro pověřence).
