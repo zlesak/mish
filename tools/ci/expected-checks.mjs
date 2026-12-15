@@ -46,6 +46,15 @@ export const CONDITIONS = {
 };
 
 /**
+ * Jobs of a PR workflow that never run on a PR: their `if:` holds only on workflow_dispatch (tested against the
+ * workflow). Named one by one, so a new job cannot slip out of the expected checks by a condition.
+ */
+export const DISPATCHED_ONLY = [
+  // The authorization sweep (#365): `needs.images.outputs.authz`, set by the plan only under workflow_dispatch.
+  'e2e.yml/authz',
+];
+
+/**
  * Jobs with an `if:` that is always true on a PR (`event_name == 'pull_request'`, chromium is always planned: its three
  * shards, the two perf halves and the check `E2E (chromium)` that sums them up, #336).
  */
@@ -89,6 +98,7 @@ export function prChecks(file, files) {
   const ignore = pr?.['paths-ignore'];
   if (ignore && files.every((changed) => any(ignore, [changed]))) return [];
   return Object.entries(workflow.jobs).flatMap(([key, job]) => {
+    if (DISPATCHED_ONLY.includes(`${file}/${key}`)) return [];
     const condition = CONDITIONS[`${file}/${key}`];
     if (condition && !condition(files)) return [];
     return jobNames(job, key, ['chromium']);

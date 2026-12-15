@@ -118,7 +118,8 @@ jobs:
     # Also when the dispatch failed, so the PR check is red, not skipped; skipped with the plan (no label, fork PR).
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.plan != '[]' }}
     runs-on: ubuntu-latest
-    # The longest dispatched run is e2e (images, then the engines in parallel: ~15 min, 20 min timeout per job).
+    # The longest dispatched run is e2e: images (20 min timeout), then the engines and the authorization sweep in
+    # parallel on their own stacks (firefox/webkit ~4 min, `E2E (authz)` ~10 min; 30 min timeout per job).
     timeout-minutes: 75
     permissions:
       actions: read

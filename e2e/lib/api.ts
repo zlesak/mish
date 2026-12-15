@@ -113,6 +113,11 @@ async function tokenFor(user: TestUser, baseURL: string): Promise<string> {
   }
 }
 
+/** The kept or a fresh access token of `user` (for a client that sends Authorization itself, lib/authz-sweep). */
+export function bearerTokenOf(user: TestUser): Promise<string> {
+  return tokenFor(user, stackUrl());
+}
+
 /** A request context signed in as `user` through the API. Dispose it when done. */
 export async function apiAs(user: TestUser): Promise<APIRequestContext> {
   const baseURL = stackUrl();

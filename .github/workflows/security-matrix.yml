@@ -1,7 +1,10 @@
 name: Security matrix
 
 # docs/security/permissions.yaml is the single source of truth for permissions (#111); the contracts repeat part of it
-# (x-mish-roles, x-mish-permission). This keeps them equal (#17) and proves the check can fail (canary).
+# (x-mish-roles, x-mish-permission). This keeps them equal (#17) and proves the check can fail (canary). It also runs
+# the pure tests of the e2e authorization sweep (#365, e2e/lib/authz-sweep): every contract operation has a sweep row,
+# the sweep's reading of both files agrees, and its oracle knows every condition, so a contract-only PR that adds an
+# operation without a row fails here (the sweep itself runs on dispatched e2e runs only).
 on:
   pull_request:
     paths:
@@ -9,6 +12,7 @@ on:
       - 'docs/api/**'
       - 'packages/service-kit/**'
       - 'scripts/security/**'
+      - 'e2e/lib/authz-sweep/**'
       - '.github/workflows/security-matrix.yml'
   push:
     branches: [main]
@@ -17,6 +21,7 @@ on:
       - 'docs/api/**'
       - 'packages/service-kit/**'
       - 'scripts/security/**'
+      - 'e2e/lib/authz-sweep/**'
       - '.github/workflows/security-matrix.yml'
 
 permissions:
@@ -47,3 +52,7 @@ jobs:
         run: scripts/security/check-matrix-canary.sh
       - name: Matrix vs. contracts
         run: scripts/security/check-matrix.sh
+      - name: Authorization sweep rows, sources and oracle (e2e/lib/authz-sweep)
+        run: >-
+          pnpm --filter @mish/e2e exec vitest run lib/authz-sweep/contracts.test.ts lib/authz-sweep/matrix.test.ts
+          lib/authz-sweep/oracle.test.ts lib/authz-sweep/cells.test.ts

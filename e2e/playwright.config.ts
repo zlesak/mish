@@ -86,7 +86,8 @@ export default defineConfig({
         use,
         grep,
         grepInvert: notOnLocalServer,
-        testIgnore: /specs\/perf\.spec\.ts$/,
+        // perf and the authorization sweep run only in their own projects (below).
+        testIgnore: [/specs\/perf\.spec\.ts$/, /specs\/authz-sweep\.spec\.ts$/],
         dependencies: stack ? [`warm-up-${name}`] : [],
       },
       {
@@ -129,6 +130,21 @@ export default defineConfig({
       workers: 1,
       dependencies: stack ? [`warm-up-${name}`] : [],
     })),
+    {
+      // The authorization sweep (#365, specs/authz-sweep.spec.ts, lib/authz-sweep): every operation × identity × object
+      // class against the matrix, ≤ 10 requests a second, ~3000 cells in about 7.5 minutes with fixture and warm-up
+      // (measured 15. 12. 2026). Meant to be selected (`--project=authz`); CI's suite jobs name their projects
+      // (`--project=chromium …`), but any run without `--project` against a stack (BASE_URL), `pnpm e2e` included,
+      // runs it, as it runs `exit`. It needs the synthetic students of perf/k6/create-users.sh and the stack's Docker
+      // (seed:pv1). CI runs it in its own job `E2E (authz)` on dispatched runs (full-ci, nightly, by hand;
+      // .github/workflows/e2e.yml). One worker: the sweep keeps its own rate.
+      name: 'authz',
+      testMatch: /specs\/authz-sweep\.spec\.ts$/,
+      use: chromium,
+      grepInvert: notOnLocalServer,
+      workers: 1,
+      dependencies: stack ? ['warm-up-chromium'] : [],
+    },
     // perf in two halves of about the same length (#336, lib/perf-split.ts; on CI one job and one stack each,
     // `E2E (perf 1/2)` and `2/2`): perf-a takes the tests whose titles match PERF_A, perf-b every other perf test, so
     // together they are exactly specs/perf.spec.ts and a new perf test lands in perf-b. Run together (`--project=perf`,

@@ -18,6 +18,7 @@ soubor, flaky testy a zátěž k6: [`docs/runbooks/e2e.md`](../docs/runbooks/e2e
 | `firefox`, `webkit` (a `-bdd`) | jen testy se značkou `@cross-browser` |
 | `perf` | LCP a CLS na každé routě, běží sám po ostatních |
 | `exit` | exit scénáře (`@exit`), jen výslovně, na staging-like stacku se seed daty |
+| `authz` | sweep matice oprávnění (`specs/authz-sweep.spec.ts`, #365): každá operace × identita × třída objektu proti `permissions.yaml` a kontraktům, ≤ 10 požadavků/s, ~7,5 min; vybírá se výslovně (`--project=authz`), běh bez `--project` proti stacku ho ale zahrne jako `exit`; potřebuje syntetické studenty k6 a `DOCKER_HOST` stacku ([docs/runbooks/e2e.md](../docs/runbooks/e2e.md)) |
 | `warm-up-<prohlížeč>` | příprava na stacku, závislost ostatních projektů |
 
 Testy se značkou `@stack` potřebují compose stack; bez něj se přeskočí.

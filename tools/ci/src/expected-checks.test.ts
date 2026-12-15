@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ALWAYS_ON_PR,
   CONDITIONS,
+  DISPATCHED_ONLY,
   expectedChecks,
   filesFromJson,
   fullCiChecks,
@@ -200,7 +201,34 @@ describe('agreement with the workflows', () => {
         .filter(([, job]) => job.if)
         .map(([key]) => `${file}/${key}`);
     });
-    expect(conditional.sort()).toEqual([...Object.keys(CONDITIONS), ...ALWAYS_ON_PR].sort());
+    expect(conditional.sort()).toEqual([...Object.keys(CONDITIONS), ...ALWAYS_ON_PR, ...DISPATCHED_ONLY].sort());
+  });
+
+  it('e2e.yml/authz runs only when the plan sets authz, and the plan sets it only on workflow_dispatch', () => {
+    const e2e = readWorkflow('e2e.yml');
+    expect(e2e.jobs.authz?.if).toBe("needs.images.outputs.authz == 'true'");
+    const images = e2e.jobs.images as unknown as {
+      outputs: Record<string, string>;
+      steps: { id?: string; run?: string }[];
+    };
+    expect(images.outputs.authz).toBe('${{ steps.plan.outputs.authz }}');
+    const plan = images.steps.find((s) => s.id === 'plan');
+    const line = plan?.run?.split('\n').find((l) => l.trim().startsWith('authz='));
+    expect(plan?.run).toContain('echo "authz=$authz"');
+    expect(line).toBeDefined();
+    const authz = (event: string, browsers: string) =>
+      execFileSync(
+        'bash',
+        ['-c', `set -euo pipefail; EVENT="$1"; browsers="$2"; ${line!.trim()}; echo "$authz"`, '_', event, browsers],
+        {
+          encoding: 'utf8',
+        },
+      ).trim();
+    expect(authz('workflow_dispatch', '["firefox","webkit"]')).toBe('true');
+    expect(authz('workflow_dispatch', '["chromium"]')).toBe('true');
+    expect(authz('workflow_dispatch', '[]')).toBe('false');
+    expect(authz('pull_request', '["chromium"]')).toBe('false');
+    expect(authz('schedule', '[]')).toBe('false');
   });
 
   it('every job a PR can run is expected for some PR (all files changed, with full-ci)', () => {
@@ -219,7 +247,9 @@ describe('agreement with the workflows', () => {
     const jobs = workflowFiles().flatMap((file) => {
       const workflow = readWorkflow(file);
       if (!('pull_request' in workflow.on) || file === 'full-ci.yml') return [];
-      return Object.entries(workflow.jobs).flatMap(([key, job]) => jobNames(job, key, ['chromium']));
+      return Object.entries(workflow.jobs)
+        .filter(([key]) => !DISPATCHED_ONLY.includes(`${file}/${key}`))
+        .flatMap(([key, job]) => jobNames(job, key, ['chromium']));
     });
     for (const job of jobs) {
       expect(all, job).toContain(job);

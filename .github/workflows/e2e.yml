@@ -15,6 +15,8 @@ run-name: ${{ inputs.full_ci_id && format('{0} [full-ci {1}]', github.workflow, 
 #             (the Czech features and the @cross-browser specs, where the engines differ) run when dispatched: nightly
 #             on main together with chromium (PR runs test heads, the night tests the merged main), for the PR label
 #             `full-ci` (full-ci.yml) or by hand. A red run on main opens an issue (ci-alert.yml).
+# - authz:    the authorization sweep (#365, project `authz`) on its own stack, `E2E (authz)`, whenever e2e is
+#             dispatched (full-ci, nightly, by hand) — with the other engines, not on every PR.
 # - scan:     trivy gate and SBOM of the same images (W15, #94; formerly a second build in security-scan.yml). On a PR
 #             only when the images' inputs change (tools/ci/full-ci-plan.mjs scan), weekly for new CVEs, when dispatched.
 # Reports (HTML, JUnit, JSON, route budgets, vitals) are uploaded per engine (chromium: one merged report). Target: a PR
@@ -71,6 +73,7 @@ jobs:
       browsers: ${{ steps.plan.outputs.browsers }}
       chromium: ${{ steps.plan.outputs.chromium }}
       engines: ${{ steps.plan.outputs.engines }}
+      authz: ${{ steps.plan.outputs.authz }}
       scan: ${{ steps.plan.outputs.scan }}
     steps:
       - uses: actions/checkout@v7
@@ -104,14 +107,18 @@ jobs:
               jq -e 'all(IN("chromium", "firefox", "webkit"))' <<<"$browsers" >/dev/null || { echo "unknown engine in: $BROWSERS"; exit 1; }
               scan="$SCAN" ;;
           esac
-          # chromium: the three shards, perf and the check `E2E (chromium)`; engines: one job per other engine.
+          # chromium: the three shards, perf and the check `E2E (chromium)`; engines: one job per other engine;
+          # authz: the authorization sweep (#365) in Chromium whenever e2e is dispatched with an engine (full-ci, nightly,
+          # by hand), never on a PR run.
           chromium="$(jq -r 'any(. == "chromium")' <<<"$browsers")"
           engines="$(jq -c 'map(select(. != "chromium"))' <<<"$browsers")"
-          echo "browsers=$browsers chromium=$chromium engines=$engines scan=$scan"
+          authz="$([ "$EVENT" = workflow_dispatch ] && jq -r 'length > 0' <<<"$browsers" || echo false)"
+          echo "browsers=$browsers chromium=$chromium engines=$engines authz=$authz scan=$scan"
           {
             echo "browsers=$browsers"
             echo "chromium=$chromium"
             echo "engines=$engines"
+            echo "authz=$authz"
             echo "scan=$scan"
           } >> "$GITHUB_OUTPUT"
       - uses: docker/setup-buildx-action@v4
@@ -428,6 +435,67 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: e2e-${{ matrix.browser }}
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 14
+      - name: Stack down
+        if: always()
+        run: e2e/scripts/stack.sh down
+
+  # The authorization sweep (#365, e2e/specs/authz-sweep.spec.ts): every operation × identity × object class against
+  # docs/security/permissions.yaml and the contracts, ≤ 10 requests a second, on its own stack (its fixture writes
+  # chapters, groups, results). Needs the synthetic students of the test realm (perf/k6/create-users.sh) and the
+  # stack's Docker (seed:pv1 backdates in Mongo). With the other engines (full-ci, nightly, by hand), not on every PR:
+  # docs/runbooks/e2e.md (measured time).
+  authz:
+    name: E2E (authz)
+    needs: images
+    if: needs.images.outputs.authz == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      VERSION: ${{ needs.images.outputs.version }}
+      BASE_URL: https://localhost:9543
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.COMMIT }}
+      - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-images
+          path: ${{ runner.temp }}/images
+      - name: Load the release images
+        run: for tar in "$RUNNER_TEMP"/images/*.tar; do docker load -q -i "$tar"; done
+      - name: Stack up (compose config -q, deploy.sh + verify.sh, release files for the suite)
+        run: e2e/scripts/stack.sh up "$VERSION"
+      - name: Synthetic students of the test realm (k6-student-001 … 100)
+        run: |
+          KEYCLOAK_ADMIN_PASSWORD="$(sed -n 's/^KEYCLOAK_ADMIN_PASSWORD=//p' e2e/.stack/stack.env)" \
+            perf/k6/create-users.sh mishv1-e2e-keycloak-1 100
+      - name: Playwright browser
+        run: pnpm --filter @mish/e2e exec playwright install --with-deps chromium
+      - name: Authorization sweep (warm-up, then authz)
+        run: |
+          pnpm --filter @mish/e2e exec bddgen
+          pnpm --filter @mish/e2e exec playwright test --project=authz
+        env:
+          RELEASE_DIR: release/${{ env.VERSION }}
+      - name: Stack logs on failure
+        if: failure()
+        run: e2e/scripts/stack.sh logs > e2e/test-results/stack.log 2>&1 || true
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-authz
           path: |
             e2e/playwright-report/
             e2e/test-results/

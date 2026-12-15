@@ -29,10 +29,11 @@ filtry ve workflow sedí s modulem, že se na `main` nic těžkého neopakuje a 
 | **E2E** `Release images` (build + kontroly image, dřív `images.yml`) | ano, kromě PR jen s dokumentací | | ano | ano | ano | |
 | **E2E** `E2E (chromium 1/3)` … `E2E (chromium 3/3)` (sada chromium + chromium-bdd ve třech shardech), `E2E (perf 1/2)`, `E2E (perf 2/2)` (perf ve dvou polovinách, každá sama na vlastním stacku; k6 smoke jen po 1/2), `E2E (chromium)` (souhrn: spojený report, zelený jen se zelenými shardy a oběma polovinami perf; povinný check) | ano, kromě PR jen s dokumentací | | ano (po změně kódu; sloučený `main`) | | ručně (výchozí vstup) | |
 | **E2E** `E2E (firefox)`, `E2E (webkit)` | | | ano (po změně kódu) | | ano | |
+| **E2E** `E2E (authz)` (sweep matice oprávnění #365, projekt `authz` na vlastním stacku se syntetickými studenty) | | | ano (po změně kódu) | | ano | |
 | **E2E** `Release images (mish-app, mish-web) and SBOM` (trivy + SBOM našich image) | | `infra/**`, `.dockerignore`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.trivyignore.yaml`, `e2e.yml` | | ano | ano | |
 | **MF checks** `Release build and MF-01` | | shell, models, chapters, `packages/**`, mf-config, turbo, závislosti | | | | |
 | **API lint** `Spectral (OpenAPI)` | | `docs/api/**`, `.spectral.yaml`, `scripts/api/**` | | | | ano (stejné cesty) |
-| **Security matrix** `Matrix vs. contracts` | | `docs/security/**`, `docs/api/**`, service-kit | | | | ano (stejné cesty) |
+| **Security matrix** `Matrix vs. contracts` (navíc krok s čistými testy sweepu autorizace `e2e/lib/authz-sweep`: řádek pro každou operaci kontraktů, shoda zdrojů, podmínky orákula, #365) | | `docs/security/**`, `docs/api/**`, service-kit, `e2e/lib/authz-sweep/**` | | | | ano (stejné cesty) |
 | **Storybook** `Storybook axe and visual regression` | | `packages/ui/**`, `packages/tokens/**`, `stylelint.config.js` | závislosti, `.nvmrc`, mf-config, flags, content, i18n | | ano | |
 | **3D viewer Storybook** `3D viewer axe and WebGL render` (Chromium; příběhy `cube-paint` i ve WebKitu, #319) | | `packages/3d-viewer/**` + design systém | závislosti, `.nvmrc`, i18n | | ano | |
 | **Content Storybook** `Content reader axe and reflow` | | `packages/content/**` + design systém | závislosti, `.nvmrc` | | ano | |
@@ -127,6 +128,7 @@ Doby jobů z posledních úspěšných běhů na GitHubu (29. 11. 2026, `gh api 
 | E2E `E2E (perf 1/2)` / `2/2` (#336, odhad; perf-a: M2 přihlášeně, přehled, první model; perf-b: každá routa, M3) | ~2,5 min režie + warm-up ~0,3 min + ~2,8 / ~2,9 min perf (+ ~0,5 min k6 v 1/2) ≈ ~6,2 / ~5,8 min |
 | E2E `E2E (chromium)` souhrn (#336) | ~1 min (instalace, `merge-reports`) |
 | E2E `E2E (firefox)` / `E2E (webkit)` | ~250 s |
+| E2E `E2E (authz)` (#365, odhad z lokálního běhu: ~2 957 buněk při ≤ 10 požadavcích/s ≈ 7 min, fixture ~15 s, warm-up ~20 s) | ~2,5 min režie + ~7,5 min |
 | E2E `… and SBOM` (trivy + syft, bez buildu) | ~150 s |
 | Storybook / viewer / content | 340–420 / ~105 (+ ~20 s WebKit od #319, odhad z lokálního běhu) / ~100 s |
 | Security scan (deps + third-party) | 40 + 95 s |

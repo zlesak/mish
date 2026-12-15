@@ -26,6 +26,18 @@
     // tools/ci tests read the release stack (infra/ compose files, Dockerfiles, nginx template, deploy tool; W11),
     // the workflows and the trivy ignore file (W15), and the M2 contract promises (docs/api, the event catalogue and
     // the rules catalogue, M2-1): a change there must not be served from the cache.
+    // The e2e unit tests read the permission matrix, the contracts and the guides (lib/authz-sweep, #365): a new
+    // contract operation without a sweep row must fail, not be served from the cache.
+    "@mish/e2e#test": {
+      "dependsOn": ["^build"],
+      "env": ["CI"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/api/**",
+        "$TURBO_ROOT$/docs/security/permissions.yaml",
+        "$TURBO_ROOT$/apps/api/guides/**"
+      ]
+    },
     "@mish/ci#test": {
       "dependsOn": ["^build"],
       "inputs": [
