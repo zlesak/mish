@@ -80,13 +80,19 @@ describe('NAV-008: GET /api/summary counts published content for everyone', () =
     }
   });
 
+  // A write is not routed: 405 with Allow GET, HEAD for a signed-in caller, 401 before that for anyone else (#368).
   it('NAV-008: only GET exists (a write is not routed)', async () => {
+    const token = await issuer.token({ sub: 'alice-sub', roles: ['student', 'teacher', 'admin'] });
     for (const send of [
       () => http().post('/api/summary').send({}),
       () => http().put('/api/summary').send({}),
       () => http().delete('/api/summary'),
-    ])
-      expect((await send()).status).toBe(404);
+    ]) {
+      expect((await send()).status).toBe(401);
+      const res = await send().set('Authorization', `Bearer ${token}`);
+      expect(res.status).toBe(405);
+      expect(res.headers['allow']).toBe('GET, HEAD');
+    }
   });
 
   it('NAV-008: the answer holds three integers and no other property (no id, name or text)', async () => {

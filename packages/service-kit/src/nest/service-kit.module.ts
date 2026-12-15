@@ -31,8 +31,9 @@ import { requestContextMiddleware } from '../logging/http';
 import { createLogger, type Logger } from '../logging/logger';
 import type { AppError } from '../result/problem';
 import { AuthGuard } from './auth.guard';
-import { deferredJsonParser, gatedJsonParser, MalformedBodyInterceptor } from './body';
+import { deferredJsonParser, gatedJsonParser, MalformedBodyInterceptor, named } from './body';
 import { defaultHeadersMiddleware, disablePoweredBy } from './headers';
+import { methodGate } from './method-gate';
 import { NestLogger } from './nest-logger';
 import { ProblemFilter } from './problem.filter';
 import { RouteCheck } from './route-check';
@@ -196,13 +197,15 @@ export function applyServiceKit<T extends INestApplication>(app: T, options: App
   disablePoweredBy(app);
   app.use(defaultHeadersMiddleware());
   app.use(requestContextMiddleware(logger));
+  const verifier = app.get<TokenVerifier>(KIT_TOKEN_VERIFIER);
+  // checkOrder `method` (#368): 401, then 405 with Allow for a known path without the method; before any body is read.
+  app.use(methodGate(app.getHttpAdapter().getInstance(), verifier, logger));
   // A path's own parser runs first; once it has read the body, the default parser below skips it.
   for (const [path, limit] of Object.entries(options.bodyLimits ?? {})) {
     if (typeof limit === 'string') {
       app.use(path, deferredJsonParser(limit));
       continue;
     }
-    const verifier = app.get<TokenVerifier>(KIT_TOKEN_VERIFIER);
     app.use(
       path,
       gatedJsonParser(
@@ -215,7 +218,10 @@ export function applyServiceKit<T extends INestApplication>(app: T, options: App
       ),
     );
   }
-  // Before Nest's body parser: malformed JSON must not be answered before authentication (AUTH-021).
-  app.use(deferredJsonParser());
+  // In place of Nest's body parsers (Nest skips a parser whose name is already there): malformed JSON must not be
+  // answered before authentication (AUTH-021), and a form body is never parsed at all (#368: no contract operation
+  // takes application/x-www-form-urlencoded; a JSON operation answers 415 to it in the guard).
+  app.use(named('jsonParser', deferredJsonParser()));
+  app.use(named('urlencodedParser', (_req: unknown, _res: unknown, next: () => void) => next()));
   return app;
 }

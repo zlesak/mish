@@ -1,6 +1,7 @@
 // The status oracle of the authorization sweep: the expected answer of one operation for one identity and one test
 // object, derived from the permission matrix (contracts.ts) the way the matrix itself says it is enforced
-// (permissions.yaml `checkOrder`: authenticate → role → load → condition → validate → write). Conditions are computed
+// (permissions.yaml `checkOrder`: authenticate → method → media-type → role → load → condition → validate → write; the
+// sweep sends the contract method and body type, so method and media-type never decide a cell). Conditions are computed
 // from what the fixture knows about the object (owner, state, grants, members …), never from the server's answer.
 // What the matrix leaves to the module (the README's "the module decides") is written next to the binding of the
 // operation in matrix.ts, with its source. Pure, unit-tested in oracle.test.ts.

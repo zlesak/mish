@@ -1,4 +1,10 @@
-import { Inject, Injectable, type CanActivate, type ExecutionContext } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  UnsupportedMediaTypeException,
+  type CanActivate,
+  type ExecutionContext,
+} from '@nestjs/common';
 import { ModuleRef, Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import type { AuditLog } from '../audit/audit';
@@ -9,12 +15,14 @@ import type { PermissionMatrix } from '../authz/matrix';
 import { currentContext } from '../logging/context';
 import type { Logger } from '../logging/logger';
 import { ProblemException } from '../result/problem';
+import { refusedMediaType, takesJsonBody } from './body';
 import { kitState, OPERATION_KEY, PUBLIC_KEY, type OperationMetadata } from './decorators';
 import { KIT_AUDIT, KIT_LOGGER, KIT_MATRIX, KIT_TOKEN_VERIFIER } from './tokens';
 
 /**
- * The checkOrder of docs/security/permissions.yaml (AUTH-021, R10), one order for every module:
- *   authenticate (401) → role gate (403 ROLE_REQUIRED) → load (404) → matrix cell (403 NOT_PERMITTED / 404 denyAs)
+ * The checkOrder of docs/security/permissions.yaml (AUTH-021, R10, #368), one order for every module:
+ *   authenticate (401) → method (405, methodGate before the router) → media type (415) → role gate (403
+ *   ROLE_REQUIRED) → load (404) → matrix cell (403 NOT_PERMITTED / 404 denyAs)
  * and only then validation (body pipes run after guards in Nest) and the conditional write in the module.
  * Fail closed: a route that is neither @Public nor bound to a matrix operation is refused.
  */
@@ -31,8 +39,12 @@ export class AuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const targets = [context.getHandler(), context.getClass()];
-    if (this.reflector.getAllAndOverride<boolean>(PUBLIC_KEY, targets) === true) return true;
     const request = context.switchToHttp().getRequest<Request>();
+    if (this.reflector.getAllAndOverride<boolean>(PUBLIC_KEY, targets) === true) {
+      // A public operation has no token to check: the media type is its first step.
+      this.checkMediaType(context, request);
+      return true;
+    }
     const operation = this.reflector.getAllAndOverride<OperationMetadata | undefined>(OPERATION_KEY, targets);
     const state = kitState(request);
 
@@ -53,6 +65,9 @@ export class AuthGuard implements CanActivate {
     const ctx = currentContext();
     if (ctx !== undefined) ctx.userId = principal.sub;
 
+    // 2. media type (the method was checked before the router, methodGate)
+    this.checkMediaType(context, request);
+
     if (operation === undefined) {
       // Startup verification normally prevents this; refuse rather than allow an unclassified route.
       this.logger.error({ 'url.path': request.path }, 'route has no @Operation or @Public; refused');
@@ -61,11 +76,11 @@ export class AuthGuard implements CanActivate {
     state.operation = operation;
     const actions = operation.actions ?? this.matrix.operations.get(operation.operationId) ?? [];
 
-    // 2. role gate (x-mish-roles)
+    // 3. role gate (x-mish-roles)
     const role = checkRole(this.matrix, operation.operationId, principal);
     if (!role.ok) this.deny(operation, actions, role.error, principal, undefined);
 
-    // 3. load
+    // 4. load
     let resource: ResourceFacts | undefined;
     if (operation.load !== undefined) {
       const loader = this.moduleRef.get(operation.load, { strict: false });
@@ -74,7 +89,7 @@ export class AuthGuard implements CanActivate {
       state.resource = resource;
     }
 
-    // 4. matrix cell
+    // 5. matrix cell
     const decision = decide(this.matrix, actions, principal, resource);
     if (!decision.ok) this.deny(operation, actions, decision.error, principal, resource);
     if (decision.value.deferred) {
@@ -94,6 +109,13 @@ export class AuthGuard implements CanActivate {
       state.filter = pendingFilter(this.matrix, actions, principal);
     }
     return true;
+  }
+
+  /** checkOrder `media-type` (#368): a JSON operation takes only application/json; uploads read the stream themselves. */
+  private checkMediaType(context: ExecutionContext, request: Request): void {
+    if (takesJsonBody(context.getClass(), context.getHandler()) && refusedMediaType(request)) {
+      throw new UnsupportedMediaTypeException();
+    }
   }
 
   /** AUD-005: every refused attempt by a signed-in user is audited as denied, with the reason (AUD-003). */

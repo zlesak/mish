@@ -3,7 +3,14 @@ import type { Request, Response } from 'express';
 import type { AuditLog } from '../audit/audit';
 import { currentContext } from '../logging/context';
 import type { Logger } from '../logging/logger';
-import { ProblemException, toProblem, type AppError, type ProblemCode } from '../result/problem';
+import {
+  isStatusProblem,
+  ProblemException,
+  statusProblem,
+  toProblem,
+  type AppError,
+  type ProblemCode,
+} from '../result/problem';
 import { kitState } from './decorators';
 import { KIT_AUDIT, KIT_LOGGER } from './tokens';
 
@@ -23,6 +30,16 @@ export class ProblemFilter implements ExceptionFilter {
     const http = host.switchToHttp();
     const request = http.getRequest<Request>();
     const response = http.getResponse<Response>();
+    // A problem is never cached, whatever Cache-Control the operation's @Header set before the handler threw.
+    response.setHeader('Cache-Control', 'no-store');
+    // 405/413/415 from the framework or the guard (media type, #368): REQUEST_INVALID with the status, generic title.
+    if (exception instanceof HttpException && !(exception instanceof ProblemException)) {
+      const status = exception.getStatus();
+      if (isStatusProblem(status)) {
+        response.status(status).type('application/problem+json').json(statusProblem(status, currentContext()?.traceId));
+        return;
+      }
+    }
     const error = this.toAppError(exception);
     const problem = toProblem(error, currentContext()?.traceId);
     if (problem.status >= 500 && problem.status !== 503) {

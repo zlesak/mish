@@ -172,6 +172,31 @@ export function toProblem(error: AppError, instance?: string): Problem {
 }
 
 /**
+ * HTTP-level refusals that are about the request's form, not about the domain: the router's 405 (a known path without
+ * the method), the 413 of a body over the limit and the 415 of a body the operation does not take. They have no code of
+ * their own in common.yaml: `REQUEST_INVALID` with the status and a generic RFC 9457 type and title.
+ */
+export const STATUS_TITLES = {
+  405: 'Method not allowed',
+  413: 'Payload too large',
+  415: 'Unsupported media type',
+} as const;
+export type StatusProblemStatus = keyof typeof STATUS_TITLES;
+
+export function isStatusProblem(status: number): status is StatusProblemStatus {
+  return Object.hasOwn(STATUS_TITLES, status);
+}
+
+export function statusProblem(status: StatusProblemStatus, instance?: string): Problem {
+  return {
+    ...toProblem({ code: 'REQUEST_INVALID' }, instance),
+    type: 'about:blank',
+    title: STATUS_TITLES[status],
+    status,
+  };
+}
+
+/**
  * Carries an `AppError` through Nest's exception path (guards cannot return a Result). The problem filter renders it;
  * module code should prefer returning a Result and calling `unwrap` at the controller.
  */

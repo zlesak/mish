@@ -193,6 +193,10 @@ conditions:
 checkOrder:
   - step: authenticate
     onFail: 401 UNAUTHENTICATED
+  - step: method          # známá cesta, metoda mimo kontrakt (hlavička Allow podle registrovaných tras); neznámá cesta 404 (#368)
+    onFail: 405 REQUEST_INVALID
+  - step: media-type      # JSON operace přijímá jen application/json; multipart nahrávání a import beze změny (#368)
+    onFail: 415 REQUEST_INVALID
   - step: role            # x-mish-roles operace (hrubá brána, bez načtení objektu)
     onFail: 403 ROLE_REQUIRED
   - step: load            # objekt z cesty

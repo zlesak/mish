@@ -12,9 +12,13 @@ describe('the sources of the authorization sweep', () => {
     expect(crossCheck(matrix, operations)).toEqual([]);
   });
 
+  // method (405) and media-type (415) come right after authenticate (#368). The sweep sends every operation with its
+  // contract method and body type, so neither step decides a cell; the oracle walks the steps after them.
   it('keeps the checkOrder the oracle evaluates', () => {
     expect(matrix.checkOrder.map((s) => s.step)).toEqual([
       'authenticate',
+      'method',
+      'media-type',
       'role',
       'load',
       'condition',

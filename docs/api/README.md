@@ -139,6 +139,8 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 |---|---|---|---|---|
 | tělo/parametr neodpovídá schématu, neplatné ID v cestě (`Validation` u ID) | 400 | `/problems/validation` | `REQUEST_INVALID` | – |
 | chybí nebo neplatný token (dnes `Forbidden` „nutné být přihlášen“) | 401 | `/problems/unauthorized` | `UNAUTHENTICATED` | – |
+| (nové, #368) metoda, kterou kontrakt na známé cestě nemá; hlavička `Allow` vyjmenuje metody cesty (u `GET` i `HEAD`). Nepřihlášený dostane dřív `401`, neznámá cesta je `404` | 405 | `about:blank` | `REQUEST_INVALID` | – |
+| (nové, #368) operace s JSON tělem dostala tělo jiného typu než `application/json` (formulář, `multipart/form-data`, `text/plain`, bez `Content-Type`) nebo nepodporovanou znakovou sadu či kódování; až po `401`, před `403`. Nahrávání a import (`multipart/form-data`) beze změny | 415 | `about:blank` | `REQUEST_INVALID` | – |
 | `@PreAuthorize` bez role | 403 | `/problems/forbidden` | `ROLE_REQUIRED` | `roles` (např. `[teacher]`; UI vysvětlí, jak roli získat) |
 | `BackendException.Forbidden` (cizí entita, cizí výsledek) | 403 | `/problems/forbidden` | `NOT_PERMITTED` | `permission` (akce matice) |
 | `BackendException.NotFound` pro entitu z cesty; koncept nebo nezpřístupněný obsah pro studenta (rozhodnutí D7) | 404 | `/problems/not-found` | `NOT_FOUND` | `resource` |

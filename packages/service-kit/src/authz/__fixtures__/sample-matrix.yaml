@@ -12,6 +12,8 @@ conditions:
   draft: { description: draft }
 checkOrder:
   - { step: authenticate, onFail: 401 }
+  - { step: method, onFail: 405 }
+  - { step: media-type, onFail: 415 }
   - { step: role, onFail: 403 }
   - { step: load, onFail: 404 }
   - { step: condition, onFail: 403 }

@@ -125,6 +125,22 @@ Holý řetězec větší než 100 kB by velké tělo četl od kohokoli ještě p
 (také problem+json z guardu a odpovědi před Nest, např. `413`) a vypne `X-Powered-By`. Operace s vlastní cache politikou ji
 nastaví sama (`@Header('Cache-Control', …)` nebo `res.setHeader`) a výchozí hodnotu tím přepíše.
 
+### Metoda a typ těla (`checkOrder` `method`, `media-type`, #368)
+
+- **405.** `applyServiceKit` vloží před parsery těla `methodGate`: cesta, kterou router zná, ale ne s touto
+  metodou, dostane po ověření tokenu `405` problem+json s hlavičkou `Allow`. Seznam metod se čte z routeru
+  Express (registrované trasy, tedy i globální prefix a citlivost na velikost písmen), ne z ručního seznamu;
+  `HEAD` se uvádí u každé cesty s `GET` (Express ho obslouží z `GET` trasy, RFC 9110). `OPTIONS` je metoda jako
+  každá jiná. Bez platného tokenu `401` i na otevřených cestách (sondy, veřejné operace), při výpadku klíčů
+  `503`. Neznámá cesta jde dál k `404` routeru.
+- **415.** Guard hned po autentizaci (u veřejné operace jako první krok) odmítne tělo jiného typu než
+  `application/json`, pokud route bere JSON tělo (`@Body()`). Route, která čte proud sama (`@Req()`:
+  nahrávání `multipart/form-data`, import z Moodlu), ani route bez těla typ nekontroluje. Nepodporovaná
+  znaková sada nebo `Content-Encoding` JSON těla se taky odloží do guardu (`UNSUPPORTED_BODY`), tělo se nečte.
+- Parsery Nestu nahrazuje kit: JSON čte `deferredJsonParser` a formulářový (urlencoded) parser není vůbec,
+  takže tělo formuláře se nikdy neparsuje. `405` a `415` nemají vlastní kód: `REQUEST_INVALID` se stavem a
+  obecným typem `about:blank` (jako `413`).
+
 ## Podmínky kontrolované až při zápisu
 
 `checkOrder` matice končí krokem `write` (409). Některé podmínky buněk závisí na stavu, který se mění

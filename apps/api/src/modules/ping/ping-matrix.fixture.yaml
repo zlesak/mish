@@ -14,6 +14,8 @@ conditions:
   draft: { description: state draft }
 checkOrder:
   - { step: authenticate, onFail: 401 UNAUTHENTICATED }
+  - { step: method, onFail: 405 REQUEST_INVALID }
+  - { step: media-type, onFail: 415 REQUEST_INVALID }
   - { step: role, onFail: 403 ROLE_REQUIRED }
   - { step: load, onFail: 404 NOT_FOUND }
   - { step: condition, onFail: 403 NOT_PERMITTED }

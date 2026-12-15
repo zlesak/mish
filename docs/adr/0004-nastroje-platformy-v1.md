@@ -187,6 +187,12 @@ autentizace → role → existence → podmínka matice → validace → podmín
 zapisuje, že ho `@mish/service-kit` (#17) implementuje jako jedno pořadí pro všechny moduly; #80 se
 zavírá jako rozhodnuté. Spouštěč: žádný samostatný, platí spouštěče matice oprávnění.
 
+Doplněno v #368 (sladění s kontraktem): hned za autentizaci patří metoda a typ těla, tedy
+autentizace (401) → metoda (405 s hlavičkou `Allow`) → typ těla (415) → role → … Metodu kit odmítá
+před routerem podle registrovaných tras (neznámá cesta dál 404), typ těla guard podle toho, zda route
+bere JSON tělo (`@Body`); formulářový parser se nepoužívá. Nahrávání a import čtou `multipart/form-data`
+samy a beze změny.
+
 ### R11 – Locale a časová zóna
 
 Odpověď na #76 (katalog, otevřené otázky 10 a 11).

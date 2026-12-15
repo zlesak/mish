@@ -104,8 +104,20 @@ export class MatrixError extends Error {
   }
 }
 
-/** The order the kit implements (guard → loader → condition → validation pipe → write). The matrix must agree. */
-export const ENFORCED_CHECK_ORDER = ['authenticate', 'role', 'load', 'condition', 'validate', 'write'] as const;
+/**
+ * The order the kit implements (token → method gate → media type → guard → loader → condition → validation pipe →
+ * write). The matrix must agree.
+ */
+export const ENFORCED_CHECK_ORDER = [
+  'authenticate',
+  'method',
+  'media-type',
+  'role',
+  'load',
+  'condition',
+  'validate',
+  'write',
+] as const;
 
 /** Parses and cross-checks the matrix; any inconsistency stops the app (fail fast, like the config). */
 export function parseMatrix(text: string): PermissionMatrix {

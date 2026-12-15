@@ -721,6 +721,7 @@ describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
 // ------------------------------------------------------------------------------------------- no edit or delete (S10)
 
 describe('results and attempts cannot be changed (ASM-061, S10)', () => {
+  // The paths exist (reading), so a write method is 405 with Allow listing no write method (#368), never routed.
   it('ASM-061: no route edits or deletes a result or an attempt', async () => {
     const id = await takeQuiz();
     const attemptId = (await results().findOne({ _id: id }))!.attemptId;
@@ -733,7 +734,10 @@ describe('results and attempts cannot be changed (ASM-061, S10)', () => {
       ['put', `/api/attempts/${attemptId}`],
     ] as const) {
       const call = h.http()[method](url);
-      expect((await call.set(await carol())).status, `${method} ${url}`).toBe(404);
+      const res = await call.set(await carol());
+      expect(res.status, `${method} ${url}`).toBe(405);
+      expect(res.headers['allow'], `${method} ${url}`).not.toMatch(new RegExp(method, 'i'));
+      expect(res.headers['allow'], `${method} ${url}`).not.toMatch(/PATCH|DELETE/);
     }
     expect(await results().countDocuments({ _id: id })).toBe(1);
   });

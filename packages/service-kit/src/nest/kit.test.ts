@@ -12,6 +12,7 @@ import {
   Post,
   Put,
   Res,
+  Req,
   type INestApplication,
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -40,6 +41,7 @@ import { RouteCheck } from './route-check';
 import { deferredJsonParser, UNREAD_BODY } from './body';
 import { applyServiceKit, ServiceKitModule } from './service-kit.module';
 import { ZodBody } from './zod-body.pipe';
+import { ProblemException } from '../result/problem';
 
 const matrix = parseMatrix(fs.readFileSync(path.join(__dirname, '../authz/__fixtures__/sample-matrix.yaml'), 'utf8'));
 
@@ -112,6 +114,17 @@ class SampleController {
     return { got: body };
   }
 
+  // Takes the stream itself (an upload, multipart): no @Body, so the JSON media type does not apply.
+  @Post(':id/upload')
+  @Operation('updateSample', { load: SampleLoader })
+  upload(@Req() req: Request) {
+    return new Promise((resolve) => {
+      let bytes = 0;
+      req.on('data', (chunk: Buffer) => (bytes += chunk.length));
+      req.on('end', () => resolve({ contentType: req.headers['content-type'], bytes }));
+    });
+  }
+
   @Post(':id/review')
   @Operation('reviewSample', { load: SampleLoader })
   review() {
@@ -155,7 +168,18 @@ class ProbeController {
   }
 }
 
-@Module({ controllers: [SampleController, ProbeController], providers: [Samples, SampleLoader] })
+// An operation with its own cacheable policy (as flags or summary): set before the handler, so it is on an error too.
+@Controller('cached')
+class CachedController {
+  @Post('now')
+  @Header('Cache-Control', 'public, max-age=60')
+  @Operation('createSample')
+  fail(): never {
+    throw new ProblemException({ code: 'NOT_FOUND' });
+  }
+}
+
+@Module({ controllers: [SampleController, ProbeController, CachedController], providers: [Samples, SampleLoader] })
 class SampleModule {}
 
 let app: INestApplication;
@@ -284,12 +308,15 @@ describe('checkOrder (AUTH-021) through the guard', () => {
       type: 'about:blank',
       code: 'REQUEST_INVALID',
     });
-    const enc = await http()
-      .post('/samples/s-alice/raw')
-      .set('Content-Type', 'application/json; charset=koi8-r')
-      .send('{}');
-    expect(enc.status).toBe(415);
-    expect(enc.body).toMatchObject({ status: 415, title: 'Unsupported media type', type: 'about:blank' });
+    // An unsupported charset is a header, not a cost: it waits for authentication like any other media type (#368).
+    const enc = (who?: string) => {
+      const r = http().post('/samples/s-alice/raw').set('Content-Type', 'application/json; charset=koi8-r');
+      return (who === undefined ? r : r.set(as(who))).send('{}');
+    };
+    expect((await enc()).status).toBe(401);
+    const owner = await enc('alice');
+    expect(owner.status).toBe(415);
+    expect(owner.body).toMatchObject({ status: 415, title: 'Unsupported media type', type: 'about:blank' });
   });
 
   it('the Bearer scheme is case-insensitive (RFC 9110)', async () => {
@@ -312,6 +339,177 @@ describe('checkOrder (AUTH-021) through the guard', () => {
     const res = await http().post('/samples/ingest').send({ a: 1 });
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ got: { a: 1 } });
+  });
+});
+
+describe('checkOrder method (405) and media type (415), #368', () => {
+  const problem = (status: number, title: string) => ({
+    type: 'about:blank',
+    title,
+    status,
+    code: 'REQUEST_INVALID',
+  });
+
+  it('a known path with a method it does not have: 401 without a token, 405 with Allow for a signed-in caller', async () => {
+    const anonymous = await http().delete('/samples/s-pub');
+    expect(anonymous.status).toBe(401);
+    expect(anonymous.body.code).toBe('UNAUTHENTICATED');
+    expect(anonymous.headers['allow']).toBeUndefined();
+    const forged = await http()
+      .delete('/samples/s-pub')
+      .set('Authorization', `Bearer ${await issuer.forgedToken({ roles: ['teacher'] })}`);
+    expect(forged.status).toBe(401);
+
+    const res = await http().delete('/samples/s-pub').set(as('bart'));
+    expect(res.status).toBe(405);
+    expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+    expect(res.headers['allow']).toBe('GET, HEAD, PUT');
+    expect(res.body).toMatchObject(problem(405, 'Method not allowed'));
+    // The collection has its own methods; a public operation's path counts like any other.
+    const list = await http().patch('/samples').set(as('alice'));
+    expect(list.status).toBe(405);
+    expect(list.headers['allow']).toBe('GET, HEAD, POST');
+    expect((await http().get('/samples/ingest/x').set(as('alice'))).status).toBe(404);
+  });
+
+  it('405 for a probe path too, and only after authentication', async () => {
+    expect((await http().post('/health')).status).toBe(401);
+    const res = await http().post('/health').set(as('bart'));
+    expect(res.status).toBe(405);
+    expect(res.headers['allow']).toBe('GET, HEAD');
+  });
+
+  it('405 comes before the media type and the body: a wrong method with any body is 405, never 415 or 413', async () => {
+    const typed = await http().delete('/samples/s-alice').set(as('alice')).set('Content-Type', 'text/plain').send('x');
+    expect(typed.status).toBe(405);
+    const big = await http()
+      .patch('/samples/s-alice')
+      .set(as('alice'))
+      .set('Content-Type', 'application/json')
+      .send(JSON.stringify({ big: 'x'.repeat(200_000) }));
+    expect(big.status).toBe(405);
+    expect((await http().delete('/samples/s-alice').set('Content-Type', 'text/plain').send('x')).status).toBe(401);
+  });
+
+  it('an unknown path stays 404 for anyone and any method', async () => {
+    for (const r of [
+      http().delete('/nothing-here'),
+      http().delete('/nothing-here').set(as('alice')),
+      http().post('/samples/s-pub/nothing').set(as('alice')).send({ name: 'x' }),
+      http().options('/nothing-here'),
+    ]) {
+      const res = await r;
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe('NOT_FOUND');
+      expect(res.headers['allow']).toBeUndefined();
+    }
+  });
+
+  it('a path parameter that does not decode is left to the router (400), never a 500 from the gate', async () => {
+    for (const r of [http().delete('/samples/%E0%A4%A').set(as('bart')), http().delete('/samples/%E0%A4%A')]) {
+      const res = await r;
+      expect(res.status).toBe(400);
+      expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+    }
+  });
+
+  it('HEAD is served wherever GET is (RFC 9110), through the guard; OPTIONS is a method like any other', async () => {
+    expect((await http().head('/samples/s-pub').set(as('bart'))).status).toBe(200);
+    expect((await http().head('/samples/s-pub')).status).toBe(401);
+    expect((await http().head('/samples/s-alice').set(as('bart'))).status).toBe(404); // a draft (D7), as for GET
+    expect((await http().options('/samples/s-pub')).status).toBe(401);
+    const options = await http().options('/samples/s-pub').set(as('bart'));
+    expect(options.status).toBe(405);
+    expect(options.headers['allow']).toBe('GET, HEAD, PUT');
+  });
+
+  it('a JSON operation with another Content-Type: 401 first, then 415 before the role gate, the load and the cell', async () => {
+    const plain = (path: string, who?: string, method: 'post' | 'put' = 'post') => {
+      const r = http()[method](path).set('Content-Type', 'text/plain');
+      return (who === undefined ? r : r.set(as(who))).send('{"name":"X"}');
+    };
+    expect((await plain('/samples')).status).toBe(401);
+    const res = await plain('/samples', 'alice');
+    expect(res.status).toBe(415);
+    expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+    expect(res.body).toMatchObject(problem(415, 'Unsupported media type'));
+    // Before the role gate (bart is no teacher), the load (unknown id) and the cell (dave does not own s-alice).
+    expect((await plain('/samples', 'bart')).status).toBe(415);
+    expect((await plain('/samples/s-unknown', 'alice', 'put')).status).toBe(415);
+    expect((await plain('/samples/s-alice', 'dave', 'put')).status).toBe(415);
+    // The same requests as JSON go on to the rest of checkOrder.
+    expect((await http().post('/samples').set(as('bart')).send({ name: 'X' })).status).toBe(403);
+    expect((await http().put('/samples/s-alice').set(as('dave')).send({ name: 'X' })).status).toBe(403);
+    expect((await http().put('/samples/s-unknown').set(as('alice')).send({ name: 'X' })).status).toBe(404);
+    expect((await http().post('/samples').set(as('alice')).send({ name: 'X' })).status).toBe(201);
+    // A charset parameter on application/json is fine; a JSON body without any Content-Type is not.
+    const utf8 = await http()
+      .post('/samples')
+      .set(as('alice'))
+      .set('Content-Type', 'application/json; charset=utf-8')
+      .send('{"name":"Y"}');
+    expect(utf8.status).toBe(201);
+    // supertest types every string body, so this one goes out by hand.
+    const server = app.getHttpServer();
+    if (!server.listening) await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    const untyped = await new Promise<number>((resolve, reject) => {
+      const req = httpRequest(
+        {
+          host: '127.0.0.1',
+          port,
+          method: 'POST',
+          path: '/samples',
+          headers: { ...as('alice'), 'Content-Length': '12' },
+        },
+        (r) => {
+          r.resume();
+          resolve(r.statusCode ?? 0);
+        },
+      );
+      req.on('error', reject);
+      req.end('{"name":"Z"}');
+    });
+    expect(untyped).toBe(415);
+  });
+
+  it('form-urlencoded is never parsed for a JSON operation: 415, and nothing reaches the handler', async () => {
+    const before = samples.items.size;
+    const form = await http().post('/samples').set(as('alice')).type('form').send('name=Form');
+    expect(form.status).toBe(415);
+    expect(samples.items.size).toBe(before);
+    const raw = await http().post('/samples/s-alice/raw').set(as('alice')).type('form').send('a=1');
+    expect(raw.status).toBe(415);
+    expect((await http().post('/samples/s-alice/raw').type('form').send('a=1')).status).toBe(401);
+  });
+
+  it('a public JSON operation answers 415 to another media type (no token to check first)', async () => {
+    expect((await http().post('/samples/ingest').set('Content-Type', 'text/plain').send('{"a":1}')).status).toBe(415);
+    expect((await http().post('/samples/ingest').type('form').send('a=1')).status).toBe(415);
+    expect((await http().post('/samples/ingest').send({ a: 1 })).status).toBe(201);
+  });
+
+  it('a route that takes the stream itself (multipart upload) keeps accepting multipart; a route without a body ignores the type', async () => {
+    const upload = await http()
+      .post('/samples/s-alice/upload')
+      .set(as('alice'))
+      .attach('file', Buffer.from('hello'), 'a.txt');
+    expect(upload.status).toBe(201);
+    expect(upload.body.contentType).toMatch(/^multipart\/form-data; boundary=/);
+    expect(upload.body.bytes).toBeGreaterThan(5);
+    // The rest of checkOrder is unchanged for it: no token 401, not the owner 403.
+    expect((await http().post('/samples/s-alice/upload').attach('file', Buffer.from('x'), 'a.txt')).status).toBe(401);
+    expect(
+      (await http().post('/samples/s-alice/upload').set(as('dave')).attach('file', Buffer.from('x'), 'a.txt')).status,
+    ).toBe(403);
+    // Multipart sent to a JSON operation is 415.
+    expect((await http().post('/samples').set(as('alice')).attach('file', Buffer.from('x'), 'a.txt')).status).toBe(415);
+    const review = await http()
+      .post('/samples/s-alice/review')
+      .set(as('carol'))
+      .set('Content-Type', 'text/plain')
+      .send('x');
+    expect(review.status).not.toBe(415);
   });
 });
 
@@ -410,6 +608,15 @@ describe('logs and audit', () => {
         'user.id': 'alice-sub',
       }),
     );
+  });
+
+  it('a problem is never cached: Cache-Control no-store even where the operation sets a public policy', async () => {
+    const res = await http().post('/cached/now').set(as('alice'));
+    expect(res.status).toBe(404);
+    expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
+    expect(res.headers['cache-control']).toBe('no-store');
+    const unexpected = await http().post('/samples/explode/now').set(as('alice'));
+    expect(unexpected.headers['cache-control']).toBe('no-store');
   });
 
   it('an unknown route is a 404 problem', async () => {
@@ -886,6 +1093,10 @@ describe('JWKS outage (W4-7)', () => {
     expect(res.body).toMatchObject({ status: 503, code: 'SERVICE_UNAVAILABLE', title: 'Service unavailable' });
     // No token at all is still 401: the outage only matters when there is something to check.
     expect((await request(down.getHttpServer()).get('/samples/s-pub')).status).toBe(401);
+    // The same before a 405: a wrong method with a token that cannot be checked is the outage, not 405 or 401.
+    const method = await request(down.getHttpServer()).delete('/samples/s-pub').set(as('bart'));
+    expect(method.status).toBe(503);
+    expect(method.body.code).toBe('SERVICE_UNAVAILABLE');
     await down.close();
   });
 });

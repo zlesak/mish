@@ -49,8 +49,10 @@ zapsaná v issues; přehled s odkazy je v [`docs/adr/README.md`](../adr/README.m
   `not-chapter-readable`, `image-chapter-access`, `not-image-chapter-access`, `attempt-snapshot`; po v1
   `not-group-owner`, `import-target`). Dřívější
   `join-code-valid` zanikla: kód pro zápis ověřuje modul až po oprávnění (ADR 0007 R62).
-- **`checkOrder`** – pořadí kontrol v modulu a odpověď při neúspěchu: 401 → 403 role → 404 →
-  403 buňka → 400/422 validace → 409 při zápisu. Kontrola `version` je až u zápisu, protože je
+- **`checkOrder`** – pořadí kontrol v modulu a odpověď při neúspěchu: 401 → 405 metoda → 415 typ těla →
+  403 role → 404 → 403 buňka → 400/422 validace → 409 při zápisu. Metodu (405 s hlavičkou `Allow`, seznam
+  z registrovaných tras) a typ těla (JSON operace přijímá jen `application/json`) kit kontroluje až po
+  autentizaci, takže nepřihlášený nezjistí víc než 401; neznámá cesta zůstává 404 (#368). Kontrola `version` je až u zápisu, protože je
   atomická se zápisem (podmíněný `findAndReplace`, jak to od zlesak/mishappfrontend#100 dělá i
   starý systém).
 - **`questions`** – otevřené otázky (Q3, Q5, Q12; Q1, Q2, Q4, Q6–Q11 a Q13–Q16 jsou rozhodnuté nebo zrušené; Q10, Q13 a Q15 pro kurzy rozhodlo [ADR 0009](../adr/0009-po-v1.md) R86; Q12 zůstává odložená, R87) s možnostmi a případným předpokladem.
@@ -108,8 +110,8 @@ ani odpověď `401` jen u operace s `x-mish-public: true` (výjimka po operacíc
 1. **Moduly backendu (#17).** `@mish/service-kit` načte matici při startu jako data (chybná matice =
    aplikace nenaběhne). Trasa nese `@Operation('<operationId>', { load })`; brána rolí (= `x-mish-roles`)
    a akce operace (= `x-mish-permission`) se počítají z matice, shodu s kontrakty hlídá CI. Guard
-   kontroluje v pořadí `checkOrder` (401 → 403 `ROLE_REQUIRED` → načtení 404 → buňka 403 / `denyAs`
-   404), validace těla až po něm, a zamítnutí zapisuje do auditu (`denied`, AUD-005). Podmínky
+   kontroluje v pořadí `checkOrder` (401 → 405 metoda → 415 typ těla → 403 `ROLE_REQUIRED` → načtení 404 →
+   buňka 403 / `denyAs` 404), validace těla až po něm, a zamítnutí zapisuje do auditu (`denied`, AUD-005). Podmínky
    `owner`/`not-owner` počítá kit z `ownerId`, ostatní dodá loader modulu; nedodaná podmínka neplatí.
    Výpisy nevracejí 403: trasa `GET` s `{ filter: true }` dostane čekající podmínky (`@ListFilter()`)
    a převede je na filtr dotazu (student dostane jen publikované a jen své výsledky). Trasa, jejíž
