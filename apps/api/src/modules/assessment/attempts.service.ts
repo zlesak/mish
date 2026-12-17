@@ -449,6 +449,8 @@ export class AttemptsService implements OnModuleInit {
         showCorrectAnswers: doc.showCorrectAnswers,
         items: [...graded.items],
         created: now,
+        // #383: the start's AN-012 decision, the same one that sends (or not) its learning records.
+        learner: doc.learner === true,
       };
       const moved = await this.attempts(client).updateOne(
         { _id: doc._id, state: 'in-progress' },

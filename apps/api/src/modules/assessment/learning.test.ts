@@ -64,6 +64,7 @@ function close(a: AttemptDocument, answers: Record<string, SavedAnswerDoc>, ende
     showCorrectAnswers: false,
     items: [...g.items],
     created: endedAt,
+    learner: true,
   };
 }
 

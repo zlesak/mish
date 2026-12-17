@@ -72,6 +72,13 @@ export interface ResultDocument {
   /** Graded items; `correctAnswer` inside is the key – serialized only through resultView with revealKey. */
   items: GradedItem[];
   created: Date;
+  /**
+   * #383 (ASM-060, AN-020…AN-024): the attempt's AN-012 mark (`LearnerMark`, decided at its start by `isLearner`), copied
+   * here when the result is written: only results with `learner: true` count in the quiz overview and the question
+   * analysis, so a teacher's or an admin's trial does not skew them and a later role change does not rewrite them.
+   * Required on every write; a result without it (none exist, D8) counts as staff. Never part of a response.
+   */
+  learner: boolean;
 }
 
 export interface QuizOwnerDocument {

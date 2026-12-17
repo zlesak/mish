@@ -108,8 +108,8 @@
     "crumbQuizzes": "Quizzes",
     "crumbQuiz": "Quiz",
     "empty": {
-      "title": "Nobody has taken this quiz yet",
-      "text": "The overview appears after the first submitted attempt.",
+      "title": "No student has taken this quiz yet",
+      "text": "The overview appears after a student's first submitted attempt.",
       "link": "Back to the quiz"
     },
     "scope": {

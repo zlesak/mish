@@ -737,7 +737,8 @@ export type QuizResultsOverviewQuestionsItem = {
   /**
    * **Fáze 3, AN-4** (AN-020). Rozlišovací schopnost: podíl `correct` v horních 27 % studentů
    * podle `percentage` minus podíl v dolních 27 % (základ `analysisBasis`); `null` při méně než 10
-   * studentech (prvních pokusech) kvízu („Zatím málo dat“).
+   * studentech (prvních pokusech) kvízu („Zatím málo dat“). Zkušební pokusy učitelů a správců se do
+   * práhu nepočítají (#383).
    * @minimum -1
    * @maximum 1
    * @nullable
@@ -752,8 +753,8 @@ export type QuizResultsOverviewQuestionsItem = {
    */
   timedOutShare?: number;
   /**
-   * **Fáze 3, AN-4** (AN-022). Při méně než 5 prvních pokusech kvízu (studentech) vždy `[]`
-   * (žádný detail, rozhodnutí main 2. 12.). Jinak nejčastější špatné odpovědi, nejvýš 5, od nejčastější. Výběr:
+   * **Fáze 3, AN-4** (AN-022). Při méně než 5 prvních pokusech kvízu (studentech, bez zkušebních pokusů
+   * učitelů a správců, #383) vždy `[]` (žádný detail, rozhodnutí main 2. 12.). Jinak nejčastější špatné odpovědi, nejvýš 5, od nejčastější. Výběr:
    * `itemId` vybrané nesprávné možnosti (`kind: item`). Otevřená odpověď: text normalizovaný jako při
    * hledání (`normalizeSearchText`), **jen když ho dali aspoň 2 různí studenti**, oříznutý na 100 znaků
    * (`kind: text`, S7); nikdy do logu ani outboxu. Přiřazení, řazení a textura tu nic nemají (textura viz
@@ -776,8 +777,8 @@ export type QuizResultsOverviewQuestionsItem = {
 /**
  * **Fáze 3, AN-4** (AN-024). Z čeho se počítají `discrimination`, `timedOutShare`, `wrongAnswers`
  * a `areaConfusion`: z **prvního výsledku každého studenta** (opakované pokusy by analýzu otázek
- * zkreslily). Počty, průměr, rozložení, `correctShare` a `unansweredShare` zůstávají ze všech výsledků jako
- * dnes (ASM-060 beze změny).
+ * zkreslily). Počty, průměr, rozložení, `correctShare` a `unansweredShare` zůstávají ze všech výsledků
+ * studentů (ASM-060). Zkušební pokus učitele nebo správce prvním výsledkem studenta není (#383).
  */
 export type QuizResultsOverviewAnalysisBasis =
   (typeof QuizResultsOverviewAnalysisBasis)[keyof typeof QuizResultsOverviewAnalysisBasis];
@@ -797,7 +798,7 @@ export interface QuizResultsOverview {
    */
   quizName?: string | null;
   /**
-   * Počet výsledků (uzavřených pokusů).
+   * Počet výsledků (uzavřených pokusů) studentů; zkušební pokusy učitelů a správců ne (#383).
    * @minimum 0
    */
   attemptCount: number;
@@ -820,8 +821,8 @@ export interface QuizResultsOverview {
   /**
    * **Fáze 3, AN-4** (AN-024). Z čeho se počítají `discrimination`, `timedOutShare`, `wrongAnswers`
    * a `areaConfusion`: z **prvního výsledku každého studenta** (opakované pokusy by analýzu otázek
-   * zkreslily). Počty, průměr, rozložení, `correctShare` a `unansweredShare` zůstávají ze všech výsledků jako
-   * dnes (ASM-060 beze změny).
+   * zkreslily). Počty, průměr, rozložení, `correctShare` a `unansweredShare` zůstávají ze všech výsledků
+   * studentů (ASM-060). Zkušební pokus učitele nebo správce prvním výsledkem studenta není (#383).
    */
   analysisBasis?: QuizResultsOverviewAnalysisBasis;
 }
@@ -2855,6 +2856,11 @@ export const getGetQuizResultsOverviewUrl = (params: GetQuizResultsOverviewParam
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
+ * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
+ * pokusů, které začal student bez role `teacher` a `admin` (táž značka jako u učebních záznamů, AN-012,
+ * rozhodnutá při startu pokusu, ne podle dnešních rolí). Zkušební pokus vlastníka, jiného učitele nebo správce
+ * se nepočítá do žádného čísla ani prahu, s filtrem i bez něj; v `listQuizResults` a u výsledku samého zůstává.
+ *
  * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, AN-4):** u otázek je navíc analýza
  * kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
  * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
@@ -2912,6 +2918,11 @@ export type GetQuizResultsOverviewQueryError = Problem;
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
+ * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
+ * pokusů, které začal student bez role `teacher` a `admin` (táž značka jako u učebních záznamů, AN-012,
+ * rozhodnutá při startu pokusu, ne podle dnešních rolí). Zkušební pokus vlastníka, jiného učitele nebo správce
+ * se nepočítá do žádného čísla ani prahu, s filtrem i bez něj; v `listQuizResults` a u výsledku samého zůstává.
+ *
  * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, AN-4):** u otázek je navíc analýza
  * kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
  * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
@@ -2943,6 +2954,11 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
+ *
+ * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
+ * pokusů, které začal student bez role `teacher` a `admin` (táž značka jako u učebních záznamů, AN-012,
+ * rozhodnutá při startu pokusu, ne podle dnešních rolí). Zkušební pokus vlastníka, jiného učitele nebo správce
+ * se nepočítá do žádného čísla ani prahu, s filtrem i bez něj; v `listQuizResults` a u výsledku samého zůstává.
  *
  * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, AN-4):** u otázek je navíc analýza
  * kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
@@ -2976,6 +2992,11 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
+ * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
+ * pokusů, které začal student bez role `teacher` a `admin` (táž značka jako u učebních záznamů, AN-012,
+ * rozhodnutá při startu pokusu, ne podle dnešních rolí). Zkušební pokus vlastníka, jiného učitele nebo správce
+ * se nepočítá do žádného čísla ani prahu, s filtrem i bez něj; v `listQuizResults` a u výsledku samého zůstává.
+ *
  * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, AN-4):** u otázek je navíc analýza
  * kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
  * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
@@ -2999,6 +3020,11 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
  * Počet pokusů a studentů, průměr, rozložení po 10 % a úspěšnost po otázkách, počítané z výsledků
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
+ *
+ * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
+ * pokusů, které začal student bez role `teacher` a `admin` (táž značka jako u učebních záznamů, AN-012,
+ * rozhodnutá při startu pokusu, ne podle dnešních rolí). Zkušební pokus vlastníka, jiného učitele nebo správce
+ * se nepočítá do žádného čísla ani prahu, s filtrem i bez něj; v `listQuizResults` a u výsledku samého zůstává.
  *
  * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, AN-4):** u otázek je navíc analýza
  * kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn

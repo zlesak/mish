@@ -251,12 +251,19 @@ export class ResultsService {
    * "wrong"; item-analysis keeps compact, normalised records and nothing but aggregates leaves the method (R77, S7).
    * `students` (PV-5): the group / course filter; the query reads only their results, so every count and every
    * threshold of the analysis (≥ 5, ≥ 10, 2 for a text) is over the filtered set (AN-064).
+   * #383: students' attempts only (`learner: true`, the AN-012 mark of the attempt): a trial of the owner or of any other
+   * teacher or admin counts in neither the overview nor the analysis, with or without the filter. The result list, the
+   * result itself and "Moje výsledky" still show them.
    */
   async overview(quizId: string, students: readonly string[] | undefined = undefined) {
     const acc = new OverviewAccumulator(quizId);
     const first = new FirstAttemptCollector();
     // $eq pins the client-supplied id to a plain value match (CodeQL js/sql-injection).
-    const filter = { quizId: { $eq: quizId }, ...(students === undefined ? {} : { userId: { $in: [...students] } }) };
+    const filter = {
+      quizId: { $eq: quizId },
+      learner: true,
+      ...(students === undefined ? {} : { userId: { $in: [...students] } }),
+    };
     const cursor = this.results.find(filter, {
       projection: {
         userId: 1,

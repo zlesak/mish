@@ -1,5 +1,6 @@
-// The per-quiz overview (#56, ASM-060, ADR 0006 R49): counted from the stored results, not analytics. Pure and
-// incremental (one result at a time), so the service can stream a cursor through it without holding every result.
+// The per-quiz overview (#56, ASM-060, ADR 0006 R49): counted from the stored results of students (#383: the service
+// reads only `learner: true`, a staff trial never gets here), not analytics. Pure and incremental (one result at a
+// time), so the service can stream a cursor through it without holding every result.
 // The question analysis (AN-020…AN-025, first attempt per student) is item-analysis.ts, merged in by `withAnalysis`.
 import type { QuestionAnalysis, WrongAnswer } from './item-analysis';
 
@@ -41,8 +42,9 @@ export interface QuizResultsOverview {
 
 /**
  * Adds the question analysis to the overview (AN-024): counts, average and the shares of the overview stay from all
- * results; the analysis fields come from the first attempt of every student. The confusion matrix is keyed by the
- * stable area id and names each area as the attempts' own model version did (AN-065, MOD-033), not the current model.
+ * students' results; the analysis fields come from the first attempt of every student. The confusion matrix is keyed
+ * by the stable area id and names each area as the attempts' own model version did (AN-065, MOD-033), not the current
+ * model.
  */
 export function withAnalysis(
   overview: QuizResultsOverview,

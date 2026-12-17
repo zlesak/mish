@@ -730,7 +730,8 @@ objects:
         note: >-
           Spuštění pokusu. Koncept nejde spustit nikým (#58); kvíz kapitoly, ke které čtenář nemá přístup, také ne
           (#119); kvíz bez kapitoly každý přihlášený (Q11 A). Učitel a správce mají výchozí roli student, kvíz si
-          tedy mohou vyzkoušet. Další kroky pokusu řídí akce attempt.*.
+          tedy mohou vyzkoušet; takový pokus se do přehledu kvízu ani analýzy otázek nepočítá (#383, ASM-060). Další
+          kroky pokusu řídí akce attempt.*.
         change: Dnes jde spustit každý kvíz; nově jen publikovaný a ze zpřístupněné kapitoly.
       list-issues:
         operations: [listQuizzes]
@@ -823,7 +824,9 @@ objects:
         cells:
           teacher: { effect: allow, when: [quiz-owner] }
           admin:   { effect: allow, note: 'Q4 (R49)' }
-        note: Přehled po kvízu (počty, průměr, rozložení, úspěšnost otázek) počítaný z výsledků.
+        note: >-
+          Přehled po kvízu (počty, průměr, rozložení, úspěšnost otázek) počítaný z výsledků, jen z pokusů studentů
+          (#383: zkušební pokusy učitelů a správců se nepočítají, stejně jako u učebních záznamů AN-012).
         change: Nové.
       filter-group:
         # Záměrně bez operací (PV-5): brána sčítá akce operace (stačí jedna povolená), takže filter-group u

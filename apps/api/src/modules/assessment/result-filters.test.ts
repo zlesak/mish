@@ -93,7 +93,14 @@ const choice = (correct: boolean, pick: string) => ({
   correctAnswer: { type: 'SINGLE_CHOICE', itemId: 'ok' },
 });
 let n = 0;
-async function result(userId: string, percentage: number, quizId = 'quiz-1', correct = percentage >= 50) {
+/** `learner` = the attempt's AN-012 mark (#383): false for a teacher's or an admin's trial. */
+async function result(
+  userId: string,
+  percentage: number,
+  quizId = 'quiz-1',
+  correct = percentage >= 50,
+  learner = true,
+) {
   n += 1;
   await results().insertOne({
     _id: `res-${n}`,
@@ -112,6 +119,7 @@ async function result(userId: string, percentage: number, quizId = 'quiz-1', cor
     showCorrectAnswers: false,
     items: [choice(correct, correct ? 'ok' : `w${n % 2}`)],
     created: new Date(Date.UTC(2026, 0, 15, 10, 0, n)),
+    learner,
   } as unknown as ResultDocument);
 }
 async function owner(quizId: string, ownerId: string) {
@@ -166,6 +174,15 @@ describe('result filter by group (R87, ASM-067, Q14 B)', () => {
     await h.t.db.collection(GROUPS).updateOne({ _id: 'G-a' as never }, { $set: { memberIds: ['bart', 'erik'] } });
     expect(users((await get('/api/results?groupId=G-a', alice)).body)).toEqual(['bart', 'erik']);
     expect((await get('/api/results/overview?quizId=quiz-1&groupId=G-a', alice)).body.averagePercentage).toBe(80);
+  });
+
+  it('#383: a staff member in the group (a trial of the quiz) is in the list but not in the overview or the analysis', async () => {
+    await group('G-s', 'alice', ['bart', 'bert', 'tomas']);
+    await result('tomas', 0, 'quiz-1', false, false);
+    expect(users((await get('/api/results?groupId=G-s', alice)).body)).toEqual(['bart', 'bert', 'tomas']);
+    const overview = (await get('/api/results/overview?quizId=quiz-1&groupId=G-s', alice)).body;
+    expect(overview).toMatchObject({ attemptCount: 2, studentCount: 2, averagePercentage: 65 });
+    expect(overview.questions[0]).toMatchObject({ questionId: 'qc', resultCount: 2, correctShare: 0.5 });
   });
 
   it('a group with no results of the quiz: an empty page and an overview with nothing in it (not an error)', async () => {
@@ -280,6 +297,8 @@ describe('result filter by course (R87 narrowed 13. 12., CRS-032)', () => {
       ],
     );
     expect(users((await get('/api/results?courseId=K-a', alice)).body)).toEqual(['erik', 'eva']);
+    // #383: eva's trial from a time she was a teacher (another result of hers) is left out of the overview.
+    await result('eva', 0, 'quiz-1', false, false);
     const overview = await get('/api/results/overview?quizId=quiz-1&courseId=K-a', alice);
     expect(overview.body).toMatchObject({ attemptCount: 2, studentCount: 2, averagePercentage: 65 });
     // CRS-016 / CRS-032: current members – erik leaves G-a2.
@@ -344,6 +363,15 @@ describe('AN-064: the analysis thresholds count the filtered students only', () 
     expect(six.studentCount).toBe(6);
     expect(qc(six).discrimination).toBeNull();
     expect((qc(six).wrongAnswers as unknown[]).length).toBeGreaterThan(0);
+  });
+
+  it('#383: staff in a group do not lift it over the 5-student threshold', async () => {
+    await twelve();
+    for (const u of ['t1', 't2']) await result(u, 10, 'quiz-1', false, false);
+    await group('G-4s', 'alice', ['s6', 's7', 's8', 's9', 't1', 't2']);
+    const body = (await get('/api/results/overview?quizId=quiz-1&groupId=G-4s', alice)).body;
+    expect(body).toMatchObject({ attemptCount: 4, studentCount: 4 });
+    expect(qc(body).wrongAnswers).toEqual([]);
   });
 
   it('a group of 4 (< 5): no wrong answers either – the same quiz without the filter has them', async () => {

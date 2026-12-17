@@ -2792,6 +2792,11 @@ export const ListQuizResultsResponse = zod
  * (ne analytika, ASM-060). Jen aktuální (po smazání kvízu poslední) vlastník kvízu a správce
  * (`result.read-overview`, R49); jiný učitel `403`, student `403 ROLE_REQUIRED`.
  *
+ * **Jen pokusy studentů (#383, ASM-060, AN-020…AN-024):** přehled i analýza otázek počítají jen výsledky
+ * pokusů, které začal student bez role `teacher` a `admin` (táž značka jako u učebních záznamů, AN-012,
+ * rozhodnutá při startu pokusu, ne podle dnešních rolí). Zkušební pokus vlastníka, jiného učitele nebo správce
+ * se nepočítá do žádného čísla ani prahu, s filtrem i bez něj; v `listQuizResults` a u výsledku samého zůstává.
+ *
  * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, AN-4):** u otázek je navíc analýza
  * kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
  * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
@@ -2904,7 +2909,7 @@ export const GetQuizResultsOverviewResponse = zod
     attemptCount: zod
       .int()
       .min(getQuizResultsOverviewResponseAttemptCountMin)
-      .describe('Počet výsledků (uzavřených pokusů).'),
+      .describe('Počet výsledků (uzavřených pokusů) studentů; zkušební pokusy učitelů a správců ne (#383).'),
     studentCount: zod.int().min(getQuizResultsOverviewResponseStudentCountMin),
     averagePercentage: zod
       .number()
@@ -2963,7 +2968,7 @@ export const GetQuizResultsOverviewResponse = zod
             .max(getQuizResultsOverviewResponseQuestionsItemDiscriminationMax)
             .nullish()
             .describe(
-              '**Fáze 3, AN-4** (AN-020). Rozlišovací schopnost: podíl `correct` v horních 27 % studentů\npodle `percentage` minus podíl v dolních 27 % (základ `analysisBasis`); `null` při méně než 10\nstudentech (prvních pokusech) kvízu („Zatím málo dat“).\n',
+              '**Fáze 3, AN-4** (AN-020). Rozlišovací schopnost: podíl `correct` v horních 27 % studentů\npodle `percentage` minus podíl v dolních 27 % (základ `analysisBasis`); `null` při méně než 10\nstudentech (prvních pokusech) kvízu („Zatím málo dat“). Zkušební pokusy učitelů a správců se do\npráhu nepočítají (#383).\n',
             ),
           timedOutShare: zod
             .number()
@@ -3000,7 +3005,7 @@ export const GetQuizResultsOverviewResponse = zod
             .max(getQuizResultsOverviewResponseQuestionsItemWrongAnswersMax)
             .optional()
             .describe(
-              '**Fáze 3, AN-4** (AN-022). Při méně než 5 prvních pokusech kvízu (studentech) vždy `[]`\n(žádný detail, rozhodnutí main 2. 12.). Jinak nejčastější špatné odpovědi, nejvýš 5, od nejčastější. Výběr:\n`itemId` vybrané nesprávné možnosti (`kind: item`). Otevřená odpověď: text normalizovaný jako při\nhledání (`normalizeSearchText`), **jen když ho dali aspoň 2 různí studenti**, oříznutý na 100 znaků\n(`kind: text`, S7); nikdy do logu ani outboxu. Přiřazení, řazení a textura tu nic nemají (textura viz\n`areaConfusion`).\n',
+              '**Fáze 3, AN-4** (AN-022). Při méně než 5 prvních pokusech kvízu (studentech, bez zkušebních pokusů\nučitelů a správců, #383) vždy `[]` (žádný detail, rozhodnutí main 2. 12.). Jinak nejčastější špatné odpovědi, nejvýš 5, od nejčastější. Výběr:\n`itemId` vybrané nesprávné možnosti (`kind: item`). Otevřená odpověď: text normalizovaný jako při\nhledání (`normalizeSearchText`), **jen když ho dali aspoň 2 různí studenti**, oříznutý na 100 znaků\n(`kind: text`, S7); nikdy do logu ani outboxu. Přiřazení, řazení a textura tu nic nemají (textura viz\n`areaConfusion`).\n',
             ),
           areaConfusion: zod
             .array(
@@ -3038,7 +3043,7 @@ export const GetQuizResultsOverviewResponse = zod
       .enum(['first-attempt'])
       .optional()
       .describe(
-        '**Fáze 3, AN-4** (AN-024). Z čeho se počítají `discrimination`, `timedOutShare`, `wrongAnswers`\na `areaConfusion`: z **prvního výsledku každého studenta** (opakované pokusy by analýzu otázek\nzkreslily). Počty, průměr, rozložení, `correctShare` a `unansweredShare` zůstávají ze všech výsledků jako\ndnes (ASM-060 beze změny).\n',
+        '**Fáze 3, AN-4** (AN-024). Z čeho se počítají `discrimination`, `timedOutShare`, `wrongAnswers`\na `areaConfusion`: z **prvního výsledku každého studenta** (opakované pokusy by analýzu otázek\nzkreslily). Počty, průměr, rozložení, `correctShare` a `unansweredShare` zůstávají ze všech výsledků\nstudentů (ASM-060). Zkušební pokus učitele nebo správce prvním výsledkem studenta není (#383).\n',
       ),
   })
   .describe('Přehled výsledků kvízu (#56, ASM-060).');

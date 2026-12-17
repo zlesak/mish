@@ -108,8 +108,8 @@
     "crumbQuizzes": "Kvízy",
     "crumbQuiz": "Kvíz",
     "empty": {
-      "title": "Kvíz zatím nikdo nevyplnil",
-      "text": "Přehled se objeví po prvním odevzdaném pokusu.",
+      "title": "Kvíz zatím nevyplnil žádný student",
+      "text": "Přehled se objeví po prvním odevzdaném pokusu studenta.",
       "link": "Zpět na kvíz"
     },
     "scope": {

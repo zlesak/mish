@@ -279,6 +279,9 @@ describe('who and when (AN-007, AN-012)', () => {
     await h.worker().idle();
     expect(await attempts().findOne({ _id: late })).toMatchObject({ state: 'closed' });
     expect(await learning()).toHaveLength(0);
+    // #383: the same mark goes to the result, so the overview leaves all four out – the close job's result too.
+    const marks = await h.t.db.collection<ResultDocument>(RESULTS_COLLECTION).find({}).toArray();
+    expect(marks.map((r) => r.learner)).toEqual([false, false, false, false]);
   });
 
   it('AN-012: the mark is taken at the start – a close job (no principal) of a student attempt emits, of a missing mark not', async () => {
@@ -292,5 +295,9 @@ describe('who and when (AN-007, AN-012)', () => {
     expect(completed).toHaveLength(1);
     expect(completed[0]!.data.k).toBe(BART_KEY);
     expect(await attempts().findOne({ _id: student })).toMatchObject({ state: 'closed' });
+    // #383: the results carry the attempt's mark; a missing mark is written as false (not a student's result).
+    const results = h.t.db.collection<ResultDocument>(RESULTS_COLLECTION);
+    expect(await results.findOne({ attemptId: student })).toMatchObject({ learner: true });
+    expect(await results.findOne({ attemptId: legacy })).toMatchObject({ learner: false });
   });
 });

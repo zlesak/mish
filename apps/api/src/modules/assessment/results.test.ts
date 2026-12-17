@@ -65,8 +65,11 @@ const carol = () => h.auth('carol', ['admin']);
 const results = () => h.t.db.collection<ResultDocument>(RESULTS_COLLECTION);
 const owners = () => h.t.db.collection<QuizOwnerDocument>(QUIZ_OWNERS_COLLECTION);
 
-/** bart (or `who`) takes the quiz and submits the given number of correct answers; returns the result id. */
-async function takeQuiz(quizId = 'quiz-1', who = bart, correct = 6): Promise<string> {
+/**
+ * bart (or `who`) takes the quiz and submits the given number of correct answers; returns the result id. `submitter`:
+ * the same user's token at the submission, when the roles changed in between (#383).
+ */
+async function takeQuiz(quizId = 'quiz-1', who = bart, correct = 6, submitter = who): Promise<string> {
   const started = await h
     .http()
     .post('/api/attempts')
@@ -76,7 +79,7 @@ async function takeQuiz(quizId = 'quiz-1', who = bart, correct = 6): Promise<str
   const res = await h
     .http()
     .post(`/api/attempts/${started.body.attemptId}/submit`)
-    .set({ ...(await who()), 'Idempotency-Key': `key-${started.body.attemptId}` })
+    .set({ ...(await submitter()), 'Idempotency-Key': `key-${started.body.attemptId}` })
     .send({ answers: correctAnswers(started.body).slice(0, correct) });
   expect(res.status).toBe(201);
   return res.body.id as string;
@@ -436,6 +439,56 @@ describe('overview (ASM-060, #56)', () => {
     expect((await get('/api/results/overview?quizId=nobody-knows', carol)).status).toBe(404);
     expect((await get('/api/results/overview', carol)).status).toBe(400);
   });
+
+  it("ASM-060 (#383): only students count – the owner's, an admin's and a student-teacher's trial attempts are left out", async () => {
+    await ownerEvent('quiz-1', 'alice', 1);
+    await takeQuiz('quiz-1', bart, 6);
+    const own = await takeQuiz('quiz-1', alice, 0);
+    await takeQuiz('quiz-1', carol, 1);
+    // AN-012's predicate: a student who is also a teacher is staff.
+    await takeQuiz('quiz-1', () => h.auth('tina', ['student', 'teacher']), 2);
+    const o = (await get('/api/results/overview?quizId=quiz-1', alice)).body;
+    expect(o).toMatchObject({ attemptCount: 1, studentCount: 1, averagePercentage: 100 });
+    expect(o.distribution.map((d: { count: number }) => d.count)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+    expect(o.questions[0]).toMatchObject({ questionId: 'q1', resultCount: 1, correctShare: 1 });
+    expectShape('QuizResultsOverview', o);
+    // The stored fact, never part of a response.
+    expect(await results().countDocuments({ learner: true })).toBe(1);
+    expect(await results().countDocuments({ learner: false })).toBe(3);
+    // Unchanged: the staff member still has the result (result page, "Moje výsledky"), the owner's list still lists all.
+    const mine = await get(`/api/results/${own}`, alice);
+    expect(mine.status).toBe(200);
+    expect(mine.body).not.toHaveProperty('learner');
+    expect(ids((await get('/api/results?latestPerQuiz=true', alice)).body)).toEqual([own]);
+    const list = (await get('/api/results?quizId=quiz-1', alice)).body;
+    expect(list.total).toBe(4);
+    expect(JSON.stringify(list)).not.toContain('learner');
+  });
+
+  it('ASM-060 (#383): the role at the start of the attempt decides, not the current one', async () => {
+    await ownerEvent('quiz-1', 'alice', 1);
+    // tom starts as a student and is also a teacher by the time he submits; ted starts as a teacher and submits as
+    // a student only. The token at the submission changes nothing: the mark of the start goes to the result.
+    await takeQuiz(
+      'quiz-1',
+      () => h.auth('tom', ['student']),
+      6,
+      () => h.auth('tom', ['student', 'teacher']),
+    );
+    await takeQuiz(
+      'quiz-1',
+      () => h.auth('ted', ['teacher']),
+      0,
+      () => h.auth('ted', ['student']),
+    );
+    expect((await results().find({}).toArray()).map((r) => [r.userId, r.learner]).sort()).toEqual([
+      ['ted', false],
+      ['tom', true],
+    ]);
+    const o = (await get('/api/results/overview?quizId=quiz-1', alice)).body;
+    // tom's attempt counts, ted's teacher trial stays out.
+    expect(o).toMatchObject({ attemptCount: 1, studentCount: 1, averagePercentage: 100 });
+  });
 });
 
 // -------------------------------------------------------------------------------- question analysis (AN-020…AN-025)
@@ -514,7 +567,13 @@ describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
     userId: string,
     percentage: number,
     items: unknown[],
-    o: { completion?: 'submitted' | 'expired'; attemptNumber?: number; at?: string; quizId?: string } = {},
+    o: {
+      completion?: 'submitted' | 'expired';
+      attemptNumber?: number;
+      at?: string;
+      quizId?: string;
+      learner?: boolean | null;
+    } = {},
   ) {
     n += 1;
     await results().insertOne({
@@ -534,6 +593,8 @@ describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
       showCorrectAnswers: false,
       items,
       created: new Date(o.at ?? `2026-01-15T10:${String(n % 60).padStart(2, '0')}:00.000Z`),
+      // null = a result without the field (none is written since #383, D8: none exists): it counts as staff.
+      ...(o.learner === null ? {} : { learner: o.learner ?? true }),
     } as unknown as ResultDocument);
   }
   const overview = async (who = alice) => (await get('/api/results/overview?quizId=quiz-1', who)).body;
@@ -646,6 +707,43 @@ describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
     expect(q(o, 'qt').areaConfusion).toEqual([{ chosenAreaId: 'area-krk', areaName: 'Krk', count: 5 }]);
   });
 
+  it('AN-022/AN-023 (#383): staff first attempts never reach the 5-student threshold; a result without the mark is out', async () => {
+    for (let i = 0; i < 4; i++) await seed(`s${i}`, 90 - i, [typed('Lebka'), click('B'), choice('incorrect', 'w1')]);
+    await seed('alice', 10, [typed('Lebka'), click('B'), choice('incorrect', 'w1')], { learner: false });
+    await seed('carol', 20, [typed('Lebka'), click('B'), choice('incorrect', 'w1')], { learner: false });
+    await seed('old', 30, [typed('Lebka'), click('B'), choice('incorrect', 'w1')], { learner: null });
+    let o = await overview();
+    expect(o).toMatchObject({ attemptCount: 4, studentCount: 4 });
+    expect(q(o, 'qc')).toMatchObject({ resultCount: 4, timedOutShare: 0, discrimination: null, wrongAnswers: [] });
+    expect(q(o, 'qo').wrongAnswers).toEqual([]);
+    expect(q(o, 'qt').areaConfusion).toEqual([]);
+    await seed('s4', 85, [typed('Lebka'), click('B'), choice('incorrect', 'w1')]);
+    o = await overview();
+    expect(q(o, 'qc').wrongAnswers).toEqual([{ kind: 'item', itemId: 'w1', count: 5 }]);
+    expect(q(o, 'qt').areaConfusion).toEqual([{ chosenAreaId: 'area-krk', areaName: 'Krk', count: 5 }]);
+  });
+
+  it("AN-020 (#383): 9 students and a teacher's and an admin's trial are not 10 – discrimination stays null", async () => {
+    for (let i = 0; i < 9; i++) await seed(`s${i}`, 100 - i * 10, [choice(i < 3 ? 'correct' : 'incorrect', 'w1')]);
+    await seed('alice', 0, [choice('incorrect', 'w1')], { learner: false });
+    await seed('carol', 5, [choice('incorrect', 'w1')], { learner: false });
+    const o = await overview();
+    expect(o).toMatchObject({ attemptCount: 9, studentCount: 9 });
+    expect(q(o, 'qc').discrimination).toBeNull();
+    await seed('s9', 5, [choice('incorrect', 'w1')]);
+    expect(q(await overview(), 'qc').discrimination).toBe(1);
+  });
+
+  it("AN-021/AN-024 (#383): a staff first attempt is no student's first attempt: not in the timed-out share, its question not listed", async () => {
+    // A question only a staff attempt contains is not listed at all; the timed-out share is over students only.
+    await seed('a1', 50, [choice('unanswered', null)], { completion: 'expired' });
+    await seed('a2', 60, [choice('correct', 'ok')]);
+    await seed('alice', 0, [choice('unanswered', null), typed('x')], { completion: 'expired', learner: false });
+    const o = await overview();
+    expect(o.questions.map((x: { questionId: string }) => x.questionId)).toEqual(['qc']);
+    expect(q(o, 'qc')).toMatchObject({ resultCount: 2, timedOutShare: 0.5 });
+  });
+
   it('AN-024: a question only later attempts have is listed without analysis fields (no first attempt contains it)', async () => {
     await seed('s0', 50, [choice('correct', 'ok')]);
     await seed('s0', 60, [choice('correct', 'ok'), typed('x')], { attemptNumber: 2, at: '2026-01-16T10:00:00.000Z' });
@@ -705,6 +803,7 @@ describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
         showCorrectAnswers: false,
         items: items.map((i) => ({ ...i, question: { ...i.question, questionId: i.questionId } })),
         created: new Date(1_800_000_000_000 + s * 1000),
+        learner: true,
       };
     });
     await results().insertMany(docs as unknown as ResultDocument[]);
@@ -813,6 +912,7 @@ async function seedCase(c: CellCase, sub: string): Promise<void> {
     showCorrectAnswers: false,
     items: [],
     created: now,
+    learner: true,
   });
   await owners().insertOne({
     _id: 'quiz-1',
