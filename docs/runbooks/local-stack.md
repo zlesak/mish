@@ -100,7 +100,8 @@ nginx dostupné: brána odpoví 404 sama, bez předání Keycloaku, a to v každ
 normalizuje na tuto cestu (bez koncového lomítka, s dotazem, se zdvojeným lomítkem, s `./..`, s `%XX`,
 s `;` i v jiné velikosti písmen; #369). Jiné zápisy, např. `/auth/admin.`, dojdou do Keycloaku a ten je
 za správu nepovažuje (400/404). Brána tak nenabízí přihlášení správce. Varianty hlídá
-`tools/ci/src/gateway-auth-admin.test.ts` a `infra/scripts/smoke.sh`. Správa jde přes `kcadm.sh`
+`tools/ci/src/gateway-auth-admin.test.ts`, `infra/scripts/smoke.sh` a přes živou bránu
+`e2e/specs/gateway-auth-admin.spec.ts` (#375). Správa jde přes `kcadm.sh`
 v kontejneru (viz výše; heslo je `KEYCLOAK_ADMIN_PASSWORD` z `infra/.env`). Kdo lokálně potřebuje
 konzoli, může si dočasně vystavit port Keycloaku jen na `127.0.0.1` v neverzovaném override souboru.
 
