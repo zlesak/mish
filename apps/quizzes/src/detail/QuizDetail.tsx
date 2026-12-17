@@ -154,7 +154,7 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
                   )}
                 </dd>
               </div>
-              <Attempts quiz={quiz} staff={staff} />
+              <Attempts quiz={quiz} />
               <div>
                 <dt>{t('detail.params.showCorrect')}</dt>
                 <dd>{quiz.showCorrectAnswers ? t('detail.params.yes') : t('detail.params.no')}</dd>
@@ -178,7 +178,10 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
                 </div>
               ) : null}
             </dl>
-            {staff ? null : <StudentStart quiz={quiz} basePath={basePath} />}
+            {/* quiz.take: a teacher and an admin may try a published quiz too, like a student (#382). */}
+            {quiz.state === 'published' ? (
+              <Start quiz={quiz} basePath={basePath} needsRepair={issues.length > 0} />
+            ) : null}
           </section>
           {staff ? null : <LastResult quizId={id} basePath={basePath} />}
         </div>
@@ -244,12 +247,12 @@ function Repair({ quiz, issues }: { quiz: QuickQuiz; issues: readonly ProblemFie
 }
 
 /**
- * "Počet pokusů" and, for a student, how many were used (#40, R44). The student's state is one request; a failure
- * leaves the limit without the count (the player and the API enforce it anyway).
+ * "Počet pokusů" and, on a published quiz, how many the reader used (#40, R44; every role may take it, quiz.take). The
+ * state is one request; a failure leaves the limit without the count (the player and the API enforce it anyway).
  */
-function Attempts({ quiz, staff }: { quiz: QuickQuiz; staff: boolean }) {
+function Attempts({ quiz }: { quiz: QuickQuiz }) {
   const { t } = useTranslation('quizzes');
-  const state = useAttemptState(quiz, staff);
+  const state = useAttemptState(quiz);
   const max = quiz.maxAttempts ?? null;
   return (
     <div>
@@ -266,15 +269,25 @@ function Attempts({ quiz, staff }: { quiz: QuickQuiz; staff: boolean }) {
   );
 }
 
-/** The student's attempts at this quiz (R48); shared by the parameters and the start button (one request, one cache). */
-function useAttemptState(quiz: QuickQuiz, staff: boolean) {
-  return useGetQuizAttemptState({ quizId: quiz.id ?? '' }, { query: { enabled: !staff && !!quiz.id } });
+/**
+ * The reader's own attempts at this quiz (R48, attempt.take: self for every role); shared by the parameters and the
+ * start button (one request, one cache). Not asked for a draft: nobody may take it (quiz.take, #58).
+ */
+function useAttemptState(quiz: QuickQuiz) {
+  return useGetQuizAttemptState(
+    { quizId: quiz.id ?? '' },
+    { query: { enabled: quiz.state === 'published' && !!quiz.id } },
+  );
 }
 
-/** "Spustit kvíz" or "Pokračovat" (R48): the player starts or restores the attempt, this only leads there. */
-function StudentStart({ quiz, basePath }: { quiz: QuickQuiz; basePath: string }) {
+/**
+ * "Spustit kvíz" or "Pokračovat" (R48): the player starts or restores the attempt, this only leads there. A quiz that
+ * needs repair (R43; only staff see its findings) offers no new start, which the server would refuse with
+ * QUIZ_NEEDS_REPAIR; a running attempt is still resumed, as the server does before it looks at the findings.
+ */
+function Start({ quiz, basePath, needsRepair }: { quiz: QuickQuiz; basePath: string; needsRepair: boolean }) {
   const { t } = useTranslation('quizzes');
-  const state = useAttemptState(quiz, false);
+  const state = useAttemptState(quiz);
   const id = quiz.id ?? '';
   if (state.isPending) return <Skeleton label={t('common.loading')} rows={1} variant="text" />;
   if (state.isError) return <Notification tone="warning" title={t('detail.attemptsState.error')} />;
@@ -293,6 +306,7 @@ function StudentStart({ quiz, basePath }: { quiz: QuickQuiz; basePath: string })
   const max = quiz.maxAttempts ?? null;
   if (max !== null && state.data.attemptsUsed >= max)
     return <p className={styles.hint}>{t('detail.start.limitReached')}</p>;
+  if (needsRepair) return null;
   return (
     <div className={styles.start}>
       <Link className={links.accentLink} to={hrefs.attempt(basePath, id)}>
