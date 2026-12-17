@@ -234,7 +234,7 @@ proces; převod má vlastní limit `MOODLE_IMPORT_CONVERT_MS` (60 000, pak `tooC
 `MISSING_HTML`, `HTML_TOO_LARGE` (stránka > 1 MiB), `HTML_TOO_COMPLEX` (> 20 000 uzlů nebo hloubka > 256),
 `UNSUPPORTED_ELEMENT` (video, audio, iframe, H5P, vložené SVG, vzorec, formulář → blok „nepřevedeno“), `MISSING_IMAGE`,
 `EXTERNAL_IMAGE` (obrázek z webu se nestahuje), `IMAGE_UNSUPPORTED_TYPE` (BMP a jiné), `IMAGE_TOO_LARGE` (> 2 MiB,
-SVG > 512 KiB), `IMAGE_INVALID`, `SVG_SANITIZED` (SVG se uložilo očištěné; `<use>` a `<symbol>` se vždy zahodí), `SVG_REJECTED`, `ARCHIVE_LINK` (odkazy uvnitř archivu na jiné než obrázky nepřevedeny, jen text; `params.count`), `IMAGE_IN_INLINE` (obrázek v položce seznamu, buňce, citaci nebo nadpisu), `TEXT_TRUNCATED`, `CONTENT_LIMIT` (bloky, položky seznamu,
+SVG > 512 KiB), `IMAGE_INVALID`, `SVG_SANITIZED` (SVG se uložilo očištěné; `<use>` a `<symbol>` se vždy zahodí), `SVG_REJECTED`, `ARCHIVE_LINK` (odkazy uvnitř archivu na jiné než obrázky nepřevedeny, jen text; `params.count`; odkaz bez schématu na jiný server, např. `//host`, zůstane jen textem bez hlášení, jako nepovolené schéma), `IMAGE_IN_INLINE` (obrázek v položce seznamu, buňce, citaci nebo nadpisu), `TEXT_TRUNCATED`, `CONTENT_LIMIT` (bloky, položky seznamu,
 tabulka nebo 12 MiB obrázků v dokumentu), `SUBCHAPTER_LIMIT` (> 500 podkapitol), `MORE_SKIPPED`. Převod: podkapitola
 = nadpis úrovně 1, nadpisy stránky pod ním podle pořadí úrovní na stránce (nejvyšší použitá → 2, další → 3, ostatní → 4; skutečné knihy začínají h3/h4), `<hr>` se zahodí, obrázek má `alt`
 z atributu a popisek z textu odstavce. Odkaz na obrázek JPG/PNG/GIF uvnitř archivu (relativní cesta, stejná

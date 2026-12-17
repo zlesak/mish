@@ -166,7 +166,7 @@ describe('images by id (R58) and internal links (R59)', () => {
     expect(onNavigate).toHaveBeenCalledExactlyOnceWith('/chapters/ch-1');
   });
 
-  it('CH-035: other origins, protocol-relative addresses, mailto and modified clicks are not routed: the browser keeps them', () => {
+  it('CH-035: other origins, mailto and modified clicks are not routed: the browser keeps them', () => {
     const onNavigate = vi.fn();
     // Registered on the document, i.e. after React's own listener at the root: the click it sees is the one the
     // renderer left alone, so `defaultPrevented` tells whether the link was taken over (a handler on the anchor itself
@@ -183,15 +183,15 @@ describe('images by id (R58) and internal links (R59)', () => {
         fireEvent.click(screen.getByRole('link', { name: 'Kapitola' }), init);
         cleanup();
       };
-      for (const href of ['https://example.org/x', '//example.org/x', '/\\example.org/x', 'mailto:a@example.org'])
-        click(href);
+      // `//host` and `/\host` never reach the renderer as links (safeHref drops them, #373).
+      for (const href of ['https://example.org/x', 'http:example.org/x', 'mailto:a@example.org']) click(href);
       expect(onNavigate).not.toHaveBeenCalled();
-      expect(seen).toEqual([false, false, false, false]);
+      expect(seen).toEqual([false, false, false]);
       // An in-app link with a modifier or another button is the browser's too (new tab, download, context action).
       for (const init of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 }])
         click('/models/m-1', init);
       expect(onNavigate).not.toHaveBeenCalled();
-      expect(seen.slice(4)).toEqual([false, false, false, false, false]);
+      expect(seen.slice(3)).toEqual([false, false, false, false, false]);
       // The plain click on the same link is routed, and the renderer prevented the page load.
       click('/models/m-1');
       expect(onNavigate).toHaveBeenCalledExactlyOnceWith('/models/m-1');
@@ -285,9 +285,16 @@ describe('review round 2', () => {
     expect(nameless.map((el) => el.outerHTML)).toEqual([]);
   });
 
+  it.each(['\\\\evil.example/x', '/\\evil.example', '//evil.example'])(
+    '#373: %s is shown as text, not a link',
+    (href) => {
+      const { container } = render(<ContentView content={doc(p('p', `<a href="${href}">x</a>`))} />);
+      expect(container.querySelector('a')).toBeNull();
+      expect(container.textContent).toContain('x');
+    },
+  );
+
   it.each([
-    ['\\\\evil.example/x', 'noopener noreferrer'],
-    ['/\\evil.example', 'noopener noreferrer'],
     ['http:evil.example', 'noopener noreferrer'],
     ['https://example.org', 'noopener noreferrer'],
     ['/chapters/x', null],

@@ -237,3 +237,25 @@ describe('#234: isPictureOnlyHtml ("Copy image" from a web page)', () => {
     expect(isPictureOnlyHtml(`<img src="a.png">${' '.repeat(20_000)}`)).toBe(false);
   });
 });
+
+describe('#373: a link without a scheme to another server', () => {
+  const links =
+    '<a href="//evil.example">a</a> <a href="/\\evil.example">b</a> <a href=" \\\\EVIL.example ">c</a> ' +
+    '<a href="/chapters/ch-1">e</a>';
+  // The stored text itself (parseInline would drop such a link again and hide what the editor kept).
+  const hrefs = (block: ContentBlock | undefined) => [...text(block).matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+
+  it('a pasted page loses the link and keeps the text; a relative link stays', () => {
+    const tracked = '<a href="https://www.google.com/url?q=//evil.example">d</a>';
+    const { blocks } = paste(`<p>${links} ${tracked}</p>`);
+    expect(hrefs(blocks[0])).toEqual(['/chapters/ch-1']);
+    expect(text(blocks[0])).toContain('a b c');
+    expect(text(blocks[0])).toMatch(/ d$/);
+  });
+
+  it('a copy from our own editor (kept as it is) goes through the link check of the editor too', () => {
+    const { blocks } = paste(`<p data-pm-slice="1 1 []">${links}</p>`);
+    expect(hrefs(blocks[0])).toEqual(['/chapters/ch-1']);
+    expect(text(blocks[0])).toContain('a b c');
+  });
+});

@@ -137,6 +137,21 @@ describe('htmlToEditorJs (ported, 6 tests)', () => {
     expect(skipped).toEqual([{ code: 'MISSING_IMAGE', source: 'nested/anatomy-text.png' }]);
   });
 
+  it('a link without a scheme that leaves the archive for another server keeps only its text (#373)', async () => {
+    const seen: string[] = [];
+    const { blocks, skipped } = await htmlToBlocks(
+      '<p><a href="//evil.example/a">A</a> <a href="/\\evil.example/b.jpg">B</a> <a href="\\\\evil.example">C</a> ' +
+        '<a href=" //CDN.example/f.png ">D</a> <a href="\\/evil.example">E</a> <a href="https://ok.example/">F</a></p>',
+      { resolveImage: async (src) => (seen.push(src), resolveAll()) },
+    );
+    expect(blocks).toEqual([
+      expect.objectContaining({ type: 'paragraph', data: { text: 'A B C D E <a href="https://ok.example/">F</a>' } }),
+    ]);
+    // Not a figure of the archive (nothing fetched) and not a link into it (no ARCHIVE_LINK).
+    expect(seen).toEqual([]);
+    expect(skipped).toEqual([]);
+  });
+
   it('drops empty paragraphs and uses text content for pre blocks without nested code', async () => {
     const { blocks } = await htmlToBlocks(`
       <p>   </p>

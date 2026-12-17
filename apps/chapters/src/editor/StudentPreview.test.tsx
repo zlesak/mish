@@ -171,7 +171,7 @@ describe('Náhled pro studenty', () => {
           id: 'p1',
           type: 'paragraph',
           data: {
-            text: '<a href="/chapters/c2">vnitřní</a> <a href="https://example.org">cizí</a> <a href="//evil.example/x">dvojité</a>',
+            text: '<a href="/chapters/c2">vnitřní</a> <a href="https://example.org">cizí</a> <a href="http:evil.example/x">bez lomítek</a>',
           },
         },
       ],
@@ -197,14 +197,14 @@ describe('Náhled pro studenty', () => {
     const nativeClicks: boolean[] = [];
     document.addEventListener('click', (event) => (nativeClicks.push(!event.defaultPrevented), event.preventDefault()));
     await user.click(screen.getByRole('link', { name: 'cizí' }));
-    await user.click(screen.getByRole('link', { name: 'dvojité' }));
+    await user.click(screen.getByRole('link', { name: 'bez lomítek' }));
     expect(screen.getByTestId('where').textContent).toBe('/chapters/c1/upravit');
     const inner = screen.getByRole('link', { name: 'vnitřní' });
     await user.keyboard('{Control>}');
     await user.click(inner);
     await user.keyboard('{/Control}');
     expect(screen.getByTestId('where').textContent).toBe('/chapters/c1/upravit');
-    expect(nativeClicks).toEqual([true, true, true]); // other origin, //host and the Ctrl-click: left to the browser
+    expect(nativeClicks).toEqual([true, true, true]); // other origin, http:host and the Ctrl-click: left to the browser
     await user.click(inner);
     expect(screen.getByTestId('where').textContent).toBe('/chapters/c2');
   });

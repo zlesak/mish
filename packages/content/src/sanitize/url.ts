@@ -33,16 +33,22 @@ export function isExternalHref(href: string): boolean {
 
 /**
  * The link target to keep, or `null` to drop the link (its text stays): only `http:`, `https:`, `mailto:` and
- * relative URLs (no scheme). Expects the attribute value already decoded (character references resolved).
+ * relative URLs that stay on the page's origin. Expects the attribute value already decoded (character references
+ * resolved).
  */
 export function safeHref(decoded: string): string | null {
   const value = decoded.trim();
   if (value === '' || value.length > MAX_HREF_LENGTH || CONTROL.test(value)) return null;
   // A value a URL parser cannot read (`//`, `//<x`) navigates nowhere: dropped rather than kept (DEVCR NIT-2).
-  if (!parseUrl(value)) return null;
+  const url = parseUrl(value);
+  if (!url) return null;
   const scheme = SCHEME.exec(value);
   if (scheme) return ALLOWED_SCHEMES.has(scheme[1]!.toLowerCase()) ? value : null;
   // No scheme before the first `/`, `?` or `#`: a relative URL. A colon later in the path cannot start a scheme.
+  // Two slashes or backslashes in any mix (`//host`, `/\host`, `\\host`, `\/host`) start a host, not a path: such a
+  // link has no scheme but leaves the origin, so it goes like a disallowed scheme (#373). The origin check covers the
+  // same rule as a browser applies it; the prefix check also catches a host equal to the stand-in base.
+  if (/^[/\\]{2}/.test(value) || url.origin !== BASE_ORIGIN) return null;
   return value;
 }
 

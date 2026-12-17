@@ -177,7 +177,7 @@ describe('Tiptap adapter', () => {
     expect(saved.blocks[1]).toMatchObject({ id: 'p1', type: 'header', data: { level: 1 } });
   });
 
-  it('a link takes only http(s), mailto and relative URLs (R33: no javascript:)', async () => {
+  it('a link takes only http(s), mailto and relative URLs (R33: no javascript:, no //host)', async () => {
     const { ref } = mount();
     await ready();
     select('laterálně');
@@ -186,6 +186,11 @@ describe('Tiptap adapter', () => {
     const dialog = await screen.findByRole('dialog', { name: t('editor.link.title') });
     const url = within(dialog).getByRole('textbox', { name: new RegExp(t('editor.link.url')) });
     await u.type(url, 'javascript:alert(1)');
+    await u.click(within(dialog).getByRole('button', { name: t('editor.link.confirm') }));
+    expect(within(dialog).getByText(t('editor.link.invalid'))).toBeTruthy();
+    // No scheme, but another server (#373).
+    await u.clear(url);
+    await u.type(url, '//evil.example');
     await u.click(within(dialog).getByRole('button', { name: t('editor.link.confirm') }));
     expect(within(dialog).getByText(t('editor.link.invalid'))).toBeTruthy();
     await u.clear(url);

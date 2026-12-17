@@ -435,6 +435,14 @@ describe('content is sanitized on every write (T-B7-01, R34)', () => {
     expect(stored).not.toMatch(/onerror|<img/i);
     expect(JSON.stringify(res.body.content)).not.toMatch(/onerror/i);
   });
+
+  it('a link without a scheme to another server keeps only its text; a relative link stays (#373)', async () => {
+    const links =
+      '<a href="//evil.example">a</a> <a href="/\\evil.example">b</a> <a href=" \\\\EVIL.example ">c</a> <a href="/chapters/x">d</a>';
+    const id = await createId({ content: content(para('p1', links)) });
+    const stored = (await chapters().findOne({ _id: id }))!.content as { blocks: { data: { text: string } }[] };
+    expect(stored.blocks[0]!.data.text).toBe('a b c <a href="/chapters/x">d</a>');
+  });
 });
 
 // ----------------------------------------------------------------------------------------------- update and versions

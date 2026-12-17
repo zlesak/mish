@@ -1,5 +1,12 @@
 import { defaultTreeAdapter, parseFragment, type DefaultTreeAdapterMap, type TreeAdapter } from 'parse5';
-import { checkImageDataUrl, sanitizeInline, type ContentBlock, type ImageBlock, type ListItem } from '@mish/content';
+import {
+  checkImageDataUrl,
+  isExternalHref,
+  sanitizeInline,
+  type ContentBlock,
+  type ImageBlock,
+  type ListItem,
+} from '@mish/content';
 import { CONTENT_LIMITS } from '@mish/content/schema';
 import { IMPORT_LIMITS, type ImportLimits } from './limits';
 
@@ -19,7 +26,8 @@ import { IMPORT_LIMITS, type ImportLimits } from './limits';
 //   (the import passes 1: h1 → 2, h2 → 3, h3–h6 → 4); without it h5/h6 become 4;
 // - <hr> (old `delimiter`) is dropped: there is no such block in v1;
 // - relative links (old `data-target-id` "interlinks" to images of the archive) keep only their text and are counted
-//   in the summary (`ARCHIVE_LINK`); absolute http(s)/mailto links stay;
+//   in the summary (`ARCHIVE_LINK`); absolute http(s)/mailto links stay; a link without a scheme to another server
+//   (`//host`, `/\host`, `\\host`) keeps only its text, as on a save (`safeHref`, #373);
 // - an image keeps `alt` as the alt text (required in v1, #49) and the paragraph text as its caption; the old `interlink`
 //   field does not exist in v1; the image source comes from the archive through `resolveImage` as a data URL;
 // - nested lists stay nested (the old one flattened every <li>).
@@ -270,8 +278,12 @@ export async function htmlToBlocks(html: string, options: ConvertOptions = {}): 
       if (format) out += `<${format}>${children}</${format}>`;
       else if (node.tagName === 'a') {
         const href = (attr(node, 'href') ?? '').trim();
-        if (ABSOLUTE.test(href) || (href.startsWith('//') && isAbsoluteUrl(href))) {
+        if (ABSOLUTE.test(href)) {
           out += `<a href="${escapeAttr(href)}">${children}</a>`;
+        } else if (isExternalHref(href)) {
+          // No scheme, but another server (`//host`, `/\host`, `\\host`): neither a file of the archive nor a link
+          // a save keeps (`safeHref`), so only the text stays, like a disallowed scheme (#373).
+          out += children;
         } else {
           // A relative link to a JPG, PNG or GIF (the archive's figures): the text stays and the image follows the
           // block as an image block, alt = the link text (user decision, M2-11 round 4). Any other link into the

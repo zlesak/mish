@@ -122,6 +122,36 @@ describe('safeHref', () => {
   ])('%j → %j', (input, expected) => {
     expect(safeHref(input)).toBe(expected);
   });
+
+  // No scheme, but a browser resolves these to another server (#373): dropped like a disallowed scheme.
+  it.each([
+    '//evil.example',
+    '//evil.example/path?q#f',
+    '/\\evil.example',
+    '\\\\evil.example',
+    '\\/evil.example',
+    '  //evil.example  ',
+    '//EVIL.Example/X',
+    '/\\EVIL.example',
+    '//app.invalid/chapters/x',
+  ])('%j (leaves the origin without a scheme) → null', (input) => {
+    expect(safeHref(input)).toBeNull();
+  });
+  it.each(['/\t/evil.example', '\t//evil.example', '/\n/evil.example'])('%j (tab or newline) → null', (input) => {
+    expect(safeHref(input)).toBeNull();
+  });
+  it.each(['kapitola', 'page', '/cesta', '/chapters/ch-1', '?q', '#kotva', './a//b', 'a/\\b', 'http:x', 'HTTPS://a'])(
+    '%j (stays on the origin or has an allowed scheme) is kept',
+    (input) => {
+      expect(safeHref(input)).toBe(input);
+    },
+  );
+  it('the sanitizer drops such a link and keeps its text', () => {
+    expect(sanitizeInline('a <a href="//evil.example">b</a> <a href="/\\evil.example">c</a> <a href="/x">d</a>')).toBe(
+      'a b c <a href="/x">d</a>',
+    );
+    expect(sanitizeInline('<a href="&#x2F;&#x2F;evil.example">e</a><a href=" \\\\evil.example ">f</a>')).toBe('ef');
+  });
 });
 
 describe('decodeEntities', () => {
