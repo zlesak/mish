@@ -16,7 +16,7 @@ export interface CourseChapterFacts {
  */
 export abstract class CourseChapterDirectory {
   /**
-   * The ids among `ids` that `principal` may read now, by the one access definition of `listChapters` (matrix
+   * The ids among `ids` that `principal` may read now, as getChapter (`readableChapterFilter`: matrix
    * `chapter.read-*`, D7, CRS-002, CRS-016). `groupIdsOf` gives the caller's groups now; it is called at most once and
    * only when the answer can depend on them.
    */

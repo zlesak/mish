@@ -39,6 +39,7 @@ import {
   type QuickChapterView,
   type PublishInput,
 } from './chapter';
+import { readableChapterFilter } from './access';
 import { ChapterLoader } from './chapter.loader';
 import { ChaptersService, type ChapterPublication } from './chapters.service';
 
@@ -66,13 +67,20 @@ export class ChaptersController {
   @Operation('listChapters', { filter: true })
   list(
     @Query() raw: Record<string, unknown>,
-    @ListFilter() filter: PendingFilter,
+    // The kit binds a filter route to its @ListFilter. The guard's filter covers every action of listChapters, so it
+    // includes chapter.list-issues; neither list below uses it as is (see `access`).
+    @ListFilter() _filter: PendingFilter,
     @CurrentPrincipal() principal: Principal,
   ): Promise<{ total: number; page: number; elements: QuickChapterView[] }> {
     const query = parseQuery(listQuerySchema, raw);
     // CH-039 (PV-8): `hasIssues=true` is the list of chapters to repair, decided by chapter.list-issues alone – what a
     // teacher may read through chapter.read-others (Q10 A) never widens it; a student has no cell (an empty page).
-    const access = query.hasIssues === true ? actionFilter(this.matrix, 'chapter.list-issues', principal) : filter;
+    // The plain list is what getChapter would answer (readableChapterFilter): the guard's filter of the operation would
+    // also carry chapter.list-issues, whose unconditional admin cell is not a read of chapters (#374).
+    const access =
+      query.hasIssues === true
+        ? actionFilter(this.matrix, 'chapter.list-issues', principal)
+        : readableChapterFilter(this.matrix, principal);
     return this.chapters.list(query, access, principal);
   }
 

@@ -30,9 +30,13 @@ import { accessGrantFilter, grantApplies } from './access';
 import { CHAPTERS_COLLECTION, type AccessGrantDocument, type ChapterDocument } from './chapter';
 import { isTooLarge } from './chapters.service';
 import { CHAPTER_NAMES_LIMIT, ChaptersModule, ChaptersPublicApi } from './index';
+import { CourseChapterDirectory } from '../courses';
+import { ImagesService } from './images';
+import type { ChapterImageDocument } from './images/image';
 import { ModelsPublicApi, type ModelAreas, type PublishedModelRef } from '../models';
 import { ChapterTextSearch, OwnerDirectory } from './ports';
 import { READING_COLLECTION, type ReadingDocument } from './reading/reading';
+import { ReadingService } from './reading/reading.service';
 import { CHAPTER_VERSIONS_COLLECTION, type ChapterVersionDocument } from './versions/version';
 import { areaIdOf, modelAreas } from '../../shared/areas.fixture';
 
@@ -1428,9 +1432,24 @@ describe('chapters: every matrix cell over HTTP (generated)', () => {
     expect(await chapters().findOne({ _id: 'ch-1' })).toEqual(before);
   });
 
+  // chapter.list-issues decides only the hasIssues=true list (CH-039): it never shadows a read cell in the plain list,
+  // which answers as getChapter (#374). Those cases stay out of the plain list.
+  const listIssuesShadow = (c: CellCase) => c.operationId === 'listChapters' && c.shadowedBy === 'chapter.list-issues';
+
   it.each(
     cases
-      .filter((c) => c.shadowedBy !== undefined && c.action !== 'chapter.list-issues')
+      .filter((c) => c.shadowedBy !== undefined && listIssuesShadow(c))
+      .map((c) => [`${c.name} (plain list)`, c] as const),
+  )('%s', async (_, c) => {
+    const { res } = await callCase(c);
+    expect(res.status).toBe(200);
+    expect((res.body.elements as { id: string }[]).map((e) => e.id)).not.toContain('ch-1');
+    expect(res.body.total).toBe(0);
+  });
+
+  it.each(
+    cases
+      .filter((c) => c.shadowedBy !== undefined && c.action !== 'chapter.list-issues' && !listIssuesShadow(c))
       .map((c) => [`${c.name} → allowed by ${c.shadowedBy}`, c] as const),
   )('%s', async (_, c) => {
     const { res } = await callCase(c);
@@ -2070,5 +2089,149 @@ describe('getChapterNames (QZ-004 for quizzes, main 30. 11.; DEVCR-M3-4 NIT-5)',
     const ids = (n: number) => Array.from({ length: n }, (_, i) => `c${i}`);
     expect((await api.getChapterNames([...ids(CHAPTER_NAMES_LIMIT), ...ids(10)])).size).toBe(0);
     await expect(api.getChapterNames(ids(CHAPTER_NAMES_LIMIT + 1))).rejects.toThrow(/at most/);
+  });
+});
+
+// ------------------------------------------------------------------------------- readable chapters = getChapter (#374)
+
+describe('every readable-chapter filter answers as getChapter (#374)', () => {
+  // Every role combination × owner / foreign × published / draft × granted / not: what getChapter answers 200 for is
+  // exactly what the plain list, filterReadable (quiz chapter-access, R49), the course chapters (CRS-006), the reading
+  // progress (R56) and the image access (FILE-026) return. chapter.list-issues (an unconditional admin cell) belongs to
+  // the hasIssues=true list only and never widens them: an admin without the teacher role who owns a draft or ungranted
+  // chapter (AUTH-006: a teacher who lost the role) cannot read it anywhere.
+  const ROLE_SETS = [
+    ['student'],
+    ['teacher'],
+    ['admin'],
+    ['admin', 'student'],
+    ['teacher', 'admin'],
+    ['student', 'teacher'],
+  ];
+  const variants = ['me', 'other'].flatMap((owner) =>
+    (['published', 'draft'] as const).flatMap((state) =>
+      [true, false].map((granted) => ({ id: `rc-${owner}-${state}-${granted ? 'g' : 'n'}`, owner, state, granted })),
+    ),
+  );
+
+  async function seedVariants(sub: string): Promise<void> {
+    const now = new Date();
+    await chapters().insertMany(
+      variants.map((v) => ({
+        _id: v.id,
+        name: v.id,
+        nameKey: v.id,
+        description: null,
+        content: basic() as never,
+        mainModelId: 'm-pub',
+        subchapterModels: [],
+        modelIds: ['m-pub'],
+        state: v.state,
+        ownerId: v.owner === 'me' ? sub : 'someone-else',
+        creatorId: v.owner === 'me' ? sub : 'someone-else',
+        creatorName: null,
+        created: now,
+        updated: now,
+        version: 1,
+        accessGrants: v.granted
+          ? [
+              {
+                id: 'g-all',
+                target: { type: 'all-authenticated' as const },
+                validFrom: null,
+                validTo: null,
+                origin: { type: 'direct' as const },
+                creatorId: 'x',
+                created: now,
+              },
+            ]
+          : [],
+      })),
+    );
+    await t.db.collection<ReadingDocument>(READING_COLLECTION).insertMany(
+      variants.map((v) => ({
+        _id: `${sub}:${v.id}`,
+        userId: sub,
+        chapterId: v.id,
+        lastSubchapterId: 'h1',
+        readSubchapterIds: [],
+        lastVisited: now,
+      })),
+    );
+  }
+
+  for (const roles of ROLE_SETS) {
+    it(`${roles.join('+')}: list, filterReadable, course chapters, reading progress and images = getChapter`, async () => {
+      const sub = `rc-${roles.join('-')}`;
+      await seedVariants(sub);
+      const headers = await auth(sub, roles);
+      const principal: Principal = { sub, roles: new Set(roles) as Principal['roles'] };
+      const ids = variants.map((v) => v.id);
+
+      const expected: string[] = [];
+      for (const id of ids) {
+        const status = (await http().get(`/api/chapters/${id}`).set(headers)).status;
+        // Not readable = 404 (D7), or 403 for an owner whose roles have no owner cell (admin, student).
+        expect([200, 403, 404], `${id} ${status}`).toContain(status);
+        if (status === 200) expected.push(id);
+      }
+      expected.sort();
+
+      const list = await http().get('/api/chapters?size=100').set(headers);
+      expect(list.status).toBe(200);
+      const listed = (list.body.elements as { id: string }[]).map((e) => e.id).sort();
+      expect.soft(listed, 'listChapters').toEqual(expected);
+      expect.soft(list.body.total, 'listChapters total').toBe(expected.length);
+
+      expect
+        .soft((await app.get(ChaptersPublicApi).filterReadable(principal, ids)).sort(), 'filterReadable')
+        .toEqual(expected);
+      const course = await app.get(CourseChapterDirectory).readableChapterIds(principal, ids, async () => []);
+      expect.soft([...course].sort(), 'course chapters').toEqual(expected);
+
+      const reading = await http().get('/api/chapters/reading-progress?size=20').set(headers);
+      expect(reading.status).toBe(200);
+      const readingIds = (reading.body.elements as { chapter: { id: string } }[]).map((e) => e.chapter.id).sort();
+      expect.soft(readingIds, 'reading progress').toEqual(expected);
+      // The counts of the reading summary: every seeded chapter has its one subchapter opened, none read (in progress).
+      expect.soft(await app.get(ReadingService).counts(principal), 'reading counts').toEqual({
+        inProgress: expected.length,
+        completed: 0,
+      });
+
+      const images = app.get(ImagesService);
+      const readableImages: string[] = [];
+      for (const id of ids) {
+        const image = {
+          _id: `img-${id}`,
+          uploaderId: 'someone-else',
+          chapterIds: [id],
+        } as unknown as ChapterImageDocument;
+        if (await images.canRead(image, { sub, principal })) readableImages.push(id);
+      }
+      expect.soft(readableImages.sort(), 'image access').toEqual(expected);
+    });
+  }
+
+  it('searchChapters is decided by the same actions as getChapter (its guard filter is the read filter)', () => {
+    expect(matrix.operations.get('searchChapters')).toEqual(matrix.operations.get('getChapter'));
+  });
+
+  it('an admin without the teacher role does not read the draft or ungranted chapter they own', async () => {
+    const sub = 'rc-admin-owner';
+    await seedVariants(sub);
+    const headers = await auth(sub, ['admin']);
+    const principal: Principal = { sub, roles: new Set(['admin']) };
+    const hidden = ['rc-me-published-n', 'rc-me-draft-g', 'rc-me-draft-n'];
+    for (const id of hidden) {
+      expect((await http().get(`/api/chapters/${id}`).set(headers)).status, id).not.toBe(200);
+    }
+    const listed = (await http().get('/api/chapters?size=100').set(headers)).body.elements as { id: string }[];
+    for (const id of hidden)
+      expect(
+        listed.map((e) => e.id),
+        id,
+      ).not.toContain(id);
+    expect(await app.get(ChaptersPublicApi).filterReadable(principal, hidden)).toEqual([]);
   });
 });

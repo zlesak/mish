@@ -7,7 +7,7 @@ import type { QuizDocument } from './quiz';
  * Read access to quizzes (ADR 0006 R49, permissions.yaml `quiz.*`). One definition of the matrix condition
  * `chapter-access` in two forms that must agree: `hasChapterAccess` for one loaded quiz (detail, summary, the port)
  * and `readFilter` as a query for lists (README "výpisy nevracejí 403"). Both ask `chapters` which chapters the caller
- * may read (`ChaptersPublicApi.filterReadable`, the same filter as listChapters), so a student never sees a quiz of a
+ * may read (`ChaptersPublicApi.filterReadable`, as getChapter: `readableChapterFilter`), so a student never sees a quiz of a
  * draft or ungranted chapter (#58, #119). Q11 A: a quiz without a chapter satisfies the condition.
  */
 export async function hasChapterAccess(

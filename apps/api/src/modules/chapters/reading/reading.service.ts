@@ -13,7 +13,7 @@ import {
   type Principal,
   type Result,
 } from '@mish/service-kit';
-import { filterNeedsGroups, pendingFilterFor, readFilter } from '../access';
+import { filterNeedsGroups, readableChapterFilter, readFilter } from '../access';
 import { toQuickView, type ChapterDocument, type QuickChapterView } from '../chapter';
 import { ChaptersService } from '../chapters.service';
 import { GroupDirectory } from '../ports';
@@ -167,8 +167,8 @@ export class ReadingService {
   }
 
   /**
-   * listChapterReadingProgress: the caller's chapters in progress, newest first. Access is the matrix's `listChapters`
-   * filter (one definition, `readFilter`) applied to the chapter in the same aggregation, so a chapter the caller may no
+   * listChapterReadingProgress: the caller's chapters in progress, newest first. Access is the chapters' read filter
+   * (`readableChapterFilter`, as getChapter, #374) applied to the chapter in the same aggregation, so a chapter the caller may no
    * longer read (draft again, grant expired, deleted) is left out of the elements *and* of `total` (S12, CH-032).
    */
   async list(
@@ -176,7 +176,7 @@ export class ReadingService {
     principal: Principal,
   ): Promise<{ total: number; page: number; elements: ReadingChapterView[] }> {
     const empty = { total: 0, page: query.page, elements: [] };
-    const filter = pendingFilterFor(this.matrix, 'listChapters', principal);
+    const filter = readableChapterFilter(this.matrix, principal);
     // The caller's groups now (CRS-016), as listChapters reads them.
     const groupIds = filterNeedsGroups(filter) ? await this.groups.groupIdsOf(principal.sub) : [];
     const access = readFilter(filter, principal, groupIds, new Date());
@@ -240,7 +240,7 @@ export class ReadingService {
    */
   async counts(principal: Principal): Promise<{ inProgress: number; completed: number }> {
     const none = { inProgress: 0, completed: 0 };
-    const filter = pendingFilterFor(this.matrix, 'listChapters', principal);
+    const filter = readableChapterFilter(this.matrix, principal);
     const groupIds = filterNeedsGroups(filter) ? await this.groups.groupIdsOf(principal.sub) : [];
     const access = readFilter(filter, principal, groupIds, new Date());
     if (access === null) return none;

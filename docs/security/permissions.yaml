@@ -118,12 +118,20 @@ conditions:
       Výsledný přístup je sjednocení přímých i zděděných (z kurzu) zpřístupnění.
   chapter-access:
     description: >-
-      Kvíz patří ke kapitole, kterou přihlášený smí číst podle chapter.read-granted (viditelnost
-      se dědí, #119), nebo kvíz ke kapitole nepatří (Q11 A, ADR 0006 R49: kvíz bez kapitoly vidí každý přihlášený).
+      Kvíz patří ke kapitole, kterou přihlášený smí číst stejně jako u getChapter (jako chapter-readable:
+      chapter.read-granted, chapter.read-own nebo chapter.read-others; viditelnost se dědí, #119), nebo kvíz ke
+      kapitole nepatří (Q11 A, ADR 0006 R49: kvíz bez kapitoly vidí každý přihlášený). Student kapitolu čte jen
+      přes chapter.read-granted; učitel čte i vlastní a cizí kapitolu bez zpřístupnění (read-own, read-others podle
+      ADR 0005 R35, Q10 A), správce cizí kapitolu (read-others, #113, D1), takže kvíz takové kapitoly také vidí a
+      spustí. Moduly ji počítají přes ChaptersPublicApi.filterReadable, který bere jen akce getChapter (#374):
+      chapter.list-issues patří jen výpisu hasIssues=true, takže správce bez role teacher kvíz své kapitoly
+      v konceptu nebo bez zpřístupnění nespustí, stejně jako kapitolu nepřečte.
   course-owner:
     description: Přihlášený je mezi vlastníky kurzu (kurz má seznam vlastníků, #119).
   course-visible:
-    description: Přihlášený smí číst aspoň jednu kapitolu kurzu (chapter.read-granted); nepřístupné kapitoly kurzu se mu nevrátí (#119).
+    description: >-
+      Přihlášený smí číst aspoň jednu kapitolu kurzu stejně jako u getChapter (jako chapter-readable:
+      chapter.read-granted, chapter.read-own nebo chapter.read-others); nepřístupné kapitoly kurzu se mu nevrátí (#119).
   course-teacher:
     description: >-
       Student, jehož je výsledek, je zapsaný (přímo nebo přes skupinu) v kurzu, který přihlášený

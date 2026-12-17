@@ -148,7 +148,7 @@ export function readFilter(
 
 /**
  * The pending filter of an operation for a caller computed from the matrix, as the guard does for a list route; for
- * the public API (`filterReadable`), which has no route and no guard.
+ * reads without a route of their own (`readableChapterFilter`, the history of `getChapterVersion`).
  */
 export function pendingFilterFor(matrix: PermissionMatrix, operationId: string, principal: Principal): PendingFilter {
   const actions = matrix.operations.get(operationId);
@@ -164,4 +164,15 @@ export function pendingFilterFor(matrix: PermissionMatrix, operationId: string, 
     }
   }
   return { unrestricted: false, anyOf };
+}
+
+/**
+ * Which chapters a caller may read, as a list filter: the actions of `getChapter` (chapter.read-granted, read-own,
+ * read-others) and nothing else, so every user-facing chapter read answers as the detail does (D7, R35, #374). The
+ * operation `listChapters` also carries chapter.list-issues, whose admin cell has no condition; that action is the
+ * `hasIssues=true` list alone (CH-039) and must not widen what anyone reads: an admin without the teacher role who owns
+ * a draft or ungranted chapter does not read it.
+ */
+export function readableChapterFilter(matrix: PermissionMatrix, principal: Principal): PendingFilter {
+  return pendingFilterFor(matrix, 'getChapter', principal);
 }

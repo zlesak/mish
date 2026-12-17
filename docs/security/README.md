@@ -147,9 +147,9 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 - *role návodu* (`entry-role`) – návod je veřejný nebo uvádí roli uživatele
 - *návod jiné role* (`not-entry-role`) – návod uvádí role a uživatel žádnou z nich nemá
 - *zpřístupněno* (`access-grant`) – platné zpřístupnění kapitoly pro uživatele, jeho skupinu nebo všechny
-- *kapitola zpřístupněna* (`chapter-access`) – kvíz patří ke kapitole, kterou uživatel smí číst, nebo ke kapitole nepatří (Q11 A)
+- *kapitola zpřístupněna* (`chapter-access`) – kvíz patří ke kapitole, kterou uživatel smí číst (jako `chapter-readable`), nebo ke kapitole nepatří (Q11 A)
 - *vlastník kurzu* (`course-owner`) – přihlášený je mezi vlastníky kurzu
-- *vidí kapitolu kurzu* (`course-visible`) – uživatel smí číst aspoň jednu kapitolu kurzu
+- *vidí kapitolu kurzu* (`course-visible`) – uživatel smí číst aspoň jednu kapitolu kurzu (jako `chapter-readable`)
 - *student mého kurzu* (`course-teacher`) – student výsledku je zapsaný v kurzu, který uživatel vlastní (ve v1 nepoužito)
 - *vlastník kvízu* (`quiz-owner`) – uživatel je aktuálním (po smazání posledním) vlastníkem kvízu výsledku
 - *vlastník kapitoly* (`chapter-owner`) – přihlášený vlastní kapitolu zpřístupnění

@@ -5,7 +5,15 @@ import { Test } from '@nestjs/testing';
 import { ObjectId, type MongoClient } from 'mongodb';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
-import { DomainEventPublisher, KIT_MONGO, loadMatrix, OUTBOX_COLLECTION, ServiceKitModule } from '@mish/service-kit';
+import {
+  decide,
+  DomainEventPublisher,
+  KIT_MONGO,
+  loadMatrix,
+  OUTBOX_COLLECTION,
+  ServiceKitModule,
+  type Principal,
+} from '@mish/service-kit';
 import { captureLogger, ciMs, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { defaultFlagValues } from '@mish/flags';
@@ -13,7 +21,7 @@ import { configureApp, createExpress } from '../../configure-app';
 import { CHAPTER_NAMES_LIMIT, ChaptersModule, ChaptersPublicApi, ChapterTextSearch } from '../chapters';
 import { FlagsModule } from '../flags';
 import { ModelsModule, ModelsPublicApi } from '../models';
-import { QuizzesModule } from './index';
+import { QuizzesModule, QuizzesPublicApi } from './index';
 import { QUIZZES_COLLECTION } from './quiz';
 
 // Stage 3: quizzes with the REAL models and chapters modules and the outbox relay running. QuizModelsChanged and
@@ -30,6 +38,7 @@ const MODELS = 'models_models';
 })
 class NoTextSearchModule {}
 
+const matrix = loadMatrix();
 let t: TestDatabase;
 let app: INestApplication;
 let issuer: TestIssuer;
@@ -41,7 +50,7 @@ beforeAll(async () => {
     imports: [
       ServiceKitModule.forRoot({
         config: testConfig({ MONGO_URL: t.url, OUTBOX_POLL_MS: '20', QUEUE_POLL_MS: '20' }),
-        matrix: loadMatrix(),
+        matrix,
         logger: captureLogger().logger,
         keys: issuer.keys,
       }),
@@ -494,5 +503,53 @@ describe('stored problems of quizzes and chapters after a model change (QZ-049, 
       expect((await t.db.collection('chapters').findOne({ _id: chapter.body.id }))?.['issueCount']).toBe(1);
       expect((await t.db.collection(QUIZZES_COLLECTION).findOne({ _id: quizId as never }))?.['issueCount']).toBe(1);
     });
+  });
+});
+
+describe('chapter-access answers as getChapter (#374)', () => {
+  it('an admin without the teacher role who owns a draft chapter neither reads it nor may start its quiz', async () => {
+    const model = await seedModel('Lebka', 'published');
+    const chapter = await http()
+      .post('/api/chapters')
+      .set(await alice())
+      .send({
+        name: 'Mozek',
+        content: { blocks: [{ id: 'p1', type: 'paragraph', data: { text: 'Text.' } }] },
+        mainModelId: model,
+        subchapterModels: [],
+      });
+    expect(chapter.status, JSON.stringify(chapter.body)).toBe(201);
+    const chapterId = chapter.body.id as string;
+    const quizId = await createQuiz(model, { chapterId });
+    const published = await http()
+      .post(`/api/quizzes/${quizId}/publish`)
+      .set(await alice())
+      .send({ version: 1 });
+    expect(published.status, JSON.stringify(published.body)).toBe(200);
+    // The draft chapter passes to carol (AUTH-006: an owner who is an admin but lost the teacher role).
+    await t.db.collection('chapters').updateOne({ _id: chapterId as never }, { $set: { ownerId: 'carol' } });
+
+    const take = (roles: string[]) => async () => {
+      const principal: Principal = { sub: 'carol', roles: new Set(roles) as Principal['roles'] };
+      const quiz = await app.get(QuizzesPublicApi).getQuizForAttempt(quizId, principal);
+      expect(quiz, roles.join('+')).not.toBeNull();
+      const facts = {
+        ownerId: quiz!.ownerId,
+        conditions: { published: quiz!.state === 'published', draft: false, 'chapter-access': quiz!.chapterAccess },
+      };
+      const chapterRead = await http()
+        .get(`/api/chapters/${chapterId}`)
+        .set(await auth('carol', roles));
+      return {
+        chapterAccess: quiz!.chapterAccess,
+        take: decide(matrix, ['quiz.take'], principal, facts).ok,
+        getChapter: chapterRead.status === 200,
+      };
+    };
+    // getChapter refuses the admin-only owner, so the quiz of that chapter is closed to them as well.
+    expect(await take(['admin', 'student'])()).toEqual({ chapterAccess: false, take: false, getChapter: false });
+    expect(await take(['admin'])()).toEqual({ chapterAccess: false, take: false, getChapter: false });
+    // With the teacher role (read-own) they read the chapter and may start its quiz.
+    expect(await take(['teacher', 'admin'])()).toEqual({ chapterAccess: true, take: true, getChapter: true });
   });
 });

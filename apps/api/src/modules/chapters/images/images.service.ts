@@ -25,7 +25,7 @@ import {
   type Result,
   type VirusScanner,
 } from '@mish/service-kit';
-import { filterNeedsGroups, pendingFilterFor, readFilter } from '../access';
+import { filterNeedsGroups, pendingFilterFor, readableChapterFilter, readFilter } from '../access';
 import { GroupDirectory } from '../ports';
 import { CHAPTERS_COLLECTION, type ChapterDocument } from '../chapter';
 import { chaptersHoldingInHistory, HISTORY_HOLDERS_BATCH } from '../versions/versions';
@@ -143,7 +143,7 @@ export class ImagesService {
     if (alsoChapter !== undefined && image.chapterIds.includes(alsoChapter)) return true;
     if (principal.principal === undefined) return false;
     // Groups (V11-7, CRS-016): membership read for this request only when the filter depends on it (S6).
-    const pending = pendingFilterFor(this.matrix, 'listChapters', principal.principal);
+    const pending = readableChapterFilter(this.matrix, principal.principal);
     const groupIds = filterNeedsGroups(pending) ? await this.groups.groupIdsOf(principal.sub) : [];
     const access = readFilter(pending, principal.principal, groupIds, new Date());
     if (access === null) return false;

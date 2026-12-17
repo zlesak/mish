@@ -2,13 +2,13 @@ import { Global, Inject, Injectable, Module } from '@nestjs/common';
 import type { Filter, MongoClient } from 'mongodb';
 import { KIT_MATRIX, KIT_MONGO, type PermissionMatrix, type Principal } from '@mish/service-kit';
 import { CourseChapterDirectory, type CourseChapterFacts } from '../courses';
-import { filterNeedsGroups, pendingFilterFor, readFilter } from './access';
+import { filterNeedsGroups, readableChapterFilter, readFilter } from './access';
 import { CHAPTERS_COLLECTION, type ChapterDocument } from './chapter';
 
 /**
  * The `courses` port CourseChapterDirectory (ADR 0009 R85, R86, PV-3): which chapters of a course a caller may read
  * (CRS-006, CRS-025, CRS-030) by the same access definition as listChapters and ChaptersPublicApi.filterReadable
- * (`pendingFilterFor` + `readFilter` of access.ts, D7, CRS-002, CRS-016), and the name, state and owner of a course's
+ * (`readableChapterFilter` + `readFilter` of access.ts, D7, CRS-002, CRS-016), and the name, state and owner of a course's
  * chapters (`Course.chapters`, Q13 no). The caller's groups come from `courses` itself (`groupIdsOf`), read at most once
  * per call and only when the filter depends on them (S6).
  */
@@ -32,7 +32,7 @@ export class CourseChapterDirectoryImpl extends CourseChapterDirectory {
   ): Promise<ReadonlySet<string>> {
     const unique = [...new Set(ids)];
     if (unique.length === 0) return new Set();
-    const filter = pendingFilterFor(this.matrix, 'listChapters', principal);
+    const filter = readableChapterFilter(this.matrix, principal);
     const groupIds = filterNeedsGroups(filter) ? await groupIdsOf() : [];
     const access = readFilter(filter, principal, groupIds, new Date());
     if (access === null) return new Set();

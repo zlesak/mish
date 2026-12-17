@@ -34,7 +34,7 @@ export type ChapterSearchHit = QuickChapterView & { readonly snippets: SearchSni
 
 /**
  * docs/api/search.yaml. The index only proposes ids; what a caller sees is decided by `chapters`
- * (`readableQuickChapters`, the same access filter as listChapters), so the index never decides access.
+ * (`readableQuickChapters` with the route's filter, as getChapter: the same actions as `readableChapterFilter`), so the index never decides access.
  */
 @Controller('search')
 export class SearchController {

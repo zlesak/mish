@@ -137,7 +137,11 @@ function grantApplies(identity: Identity, grant: Grant): boolean {
   return grant.userId === identity.sub;
 }
 
-/** `chapter.read-granted` alone (the condition `chapter-access` of quizzes and `course-visible` of courses). */
+/**
+ * `chapter.read-granted` alone. Used for `course-visible`, which permissions.yaml defines as getChapter (like
+ * chapter-readable). The decisions agree: only students depend on course-visible (teacher and admin have an
+ * unconditional course.read-others), and a student reads a chapter through read-granted alone.
+ */
 export const readGranted = (identity: Identity, chapter: ChapterObject) =>
   chapter.state === 'published' && chapter.grants.some((g) => grantApplies(identity, g));
 
@@ -178,9 +182,9 @@ export const CONDITIONS: Readonly<Record<string, Condition>> = {
   draft: (_i, o) => 'state' in o && o.state === 'draft',
   self: (i, o) => 'user' in o && o.user === i.sub,
   'access-grant': (i, o) => as(o, 'chapter', 'access-grant').grants.some((g) => grantApplies(i, g)),
-  // The description names chapter.read-granted; the modules evaluate it as "the chapters the caller may read"
-  // (apps/api quizzes/access.ts: filterReadable, the listChapters filter, so with read-own and read-others of
-  // teachers). Students read no other way, so the two differ only for teachers and admins (quiz.take).
+  // "The chapter is readable as getChapter decides" (permissions.yaml, like chapter-readable): read-granted, read-own
+  // for teachers, read-others for teachers and admins. The modules evaluate it through filterReadable (apps/api
+  // quizzes/access.ts), which takes the actions of getChapter only (#374).
   'chapter-access': (i, o, ctx) => {
     const quiz = as(o, 'quiz', 'chapter-access');
     return quiz.chapter === null || allows(ctx, 'getChapter', i, quiz.chapter);

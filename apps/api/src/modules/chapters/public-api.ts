@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Filter, FindOptions } from 'mongodb';
 import type { ChapterContent } from '@mish/content';
 import { KIT_MATRIX, type PendingFilter, type PermissionMatrix, type Principal } from '@mish/service-kit';
-import { filterNeedsGroups, pendingFilterFor, readFilter } from './access';
+import { filterNeedsGroups, readableChapterFilter, readFilter } from './access';
 import {
   LIST_PROJECTION,
   toQuickView,
@@ -25,11 +25,11 @@ export interface ChapterForIndex {
 
 /**
  * Public API of `chapters` for other modules (AR-03, ADR 0005 R26): `search` rebuilds its index from primary data and
- * filters its hits by the caller's read access with the same filter as `listChapters` (matrix `chapter.read-*`).
+ * filters its hits by the caller's read access as getChapter (`readableChapterFilter`, matrix `chapter.read-*`).
  *
  * `iterateChaptersForIndex` and `getChapterForIndex` read without authorization: they feed the search index (the
  * consumer and the reindex job), never an HTTP response. Anything a user sees goes through `filterReadable` or
- * `readableQuickChapters`, which share one access definition with `listChapters` (`readFilter` of access.ts).
+ * `readableQuickChapters`, which read as getChapter (`readableChapterFilter` + `readFilter` of access.ts).
  */
 export abstract class ChaptersPublicApi {
   /** Every chapter (any state), one at a time, for `reindexSearch`. */
@@ -40,7 +40,7 @@ export abstract class ChaptersPublicApi {
   abstract filterReadable(principal: Principal, ids: readonly string[]): Promise<string[]>;
   /**
    * `searchChapters`: the chapters among `ids` the caller may read, as QuickChapter, sorted by name. `filter` is the
-   * guard's pending filter of the route (`@ListFilter()`, the actions `chapter.read-*` that listChapters has too).
+   * guard's pending filter of the route (`@ListFilter()`, the actions `chapter.read-*`, the same as getChapter and `readableChapterFilter`).
    */
   /**
    * id → name of existing chapters among `ids` (any state), without authorization, like ModelsPublicApi.getModelNames:
@@ -105,7 +105,7 @@ export class ChaptersPublicApiImpl extends ChaptersPublicApi {
 
   async filterReadable(principal: Principal, ids: readonly string[]): Promise<string[]> {
     const unique = [...new Set(ids)];
-    const filter = pendingFilterFor(this.matrix, 'listChapters', principal);
+    const filter = readableChapterFilter(this.matrix, principal);
     const readable = await this.readable(filter, principal, unique, { projection: { _id: 1 } });
     const set = new Set(readable.map((d) => d._id));
     return unique.filter((id) => set.has(id));

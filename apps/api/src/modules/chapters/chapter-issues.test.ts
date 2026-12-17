@@ -217,6 +217,27 @@ describe('listChapters?hasIssues=true (CH-039, PV-8, #233)', () => {
     expect(await issues(bart)).toEqual({ total: 0, page: 0, elements: [] });
   });
 
+  it('CH-039, #374: hasIssues stays chapter.list-issues alone; the plain list of an admin owner stays as getChapter', async () => {
+    // An admin without the teacher role who owns a draft (AUTH-006: a teacher who lost the role). chapter.list-issues
+    // gives the admin every broken chapter, this one included; reading it (getChapter, the plain list) it does not give.
+    const id = await createChapter(['#00ff00']);
+    await chapters().updateOne({ _id: id }, { $set: { ownerId: 'carol' } });
+    await removeArea('#00ff00', 2);
+    expect((await issues(carol)).elements.map((e) => e.id)).toEqual([id]);
+    expect(
+      (
+        await http()
+          .get(`/api/chapters/${id}`)
+          .set(await carol())
+      ).status,
+    ).not.toBe(200);
+    const plain = await http()
+      .get('/api/chapters')
+      .set(await carol());
+    expect(plain.status).toBe(200);
+    expect(plain.body.elements.map((e: { id: string }) => e.id)).not.toContain(id);
+  });
+
   it('CH-039: the count is stored – a removed area shows only after ModelChanged, a fixed model clears it', async () => {
     const id = await createChapter(['#00ff00', '#00ff00', '#ff0000']);
     expect(await stored(id)).toBe(0);
