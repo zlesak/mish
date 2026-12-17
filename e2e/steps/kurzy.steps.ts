@@ -176,7 +176,7 @@ Then(
 // Playwright's Firefox build crashes the page while axe-core runs (skupiny.steps.ts, prehled.steps.ts); this suite runs
 // on chromium, and Firefox would still run the rest.
 Then(
-  'na výpisu kurzů, stránce kurzu a v editoru kurzu není vážný problém přístupnosti',
+  'na výpisu kurzů, stránce kurzu a v editoru kurzu, i s oznámením po uložení, není vážný problém přístupnosti',
   async ({ page, context, courses, browserName }) => {
     if (browserName === 'firefox') return;
     const { course } = data(courses);
@@ -188,6 +188,32 @@ Then(
     await expect(page.getByRole('list', { name: t('courses:page.chapters') })).toBeVisible();
     await axeClean(page);
     await open(page, `/chapters/courses/${course.id}/edit`);
+    await expect(page.getByRole('list', { name: t('courses:editor.chapters.list') })).toBeVisible();
+    // #386: axe while the save's toast is on screen. The save makes the button pending (React Aria announces that
+    // by reference to the button, its first announcement 100 ms late) and the reload remounts the form with the new
+    // version. Once the save is over, no announcement may name a missing element: on the bug one does for 7 s, with
+    // the fix it is dropped within 150 ms. The toast (6 s) is still shown when axe runs.
+    const save = page.getByRole('button', { name: t('courses:editor.save') });
+    await save.click();
+    const toasts = page.getByRole('region', { name: t('shell:toast.region') });
+    await expect(toasts.getByRole('alertdialog', { name: t('courses:editor.saved') })).toBeVisible();
+    await expect(save).not.toHaveAttribute('data-pending');
+    // Shorter than the announcer's 7 s, after which the bug's node would be gone by itself.
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() =>
+            [...document.querySelectorAll('[data-live-announcer] [aria-labelledby]')].flatMap((node) =>
+              (node.getAttribute('aria-labelledby') ?? '')
+                .split(/\s+/)
+                .filter((id) => id && !document.getElementById(id)),
+            ),
+          ),
+        { timeout: 3_000 },
+      )
+      .toEqual([]);
+    await expect(toasts.getByRole('alertdialog', { name: t('courses:editor.saved') })).toBeVisible();
+    await axeClean(page);
     await expect(page.getByRole('list', { name: t('courses:editor.chapters.list') })).toBeVisible();
     await page.getByRole('button', { name: t('courses:access.add') }).click();
     await expect(page.getByRole('button', { name: t('access:add.submit') })).toBeVisible();

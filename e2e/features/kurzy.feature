@@ -21,4 +21,4 @@ Požadavek: Kurzy, Moje kurzy a Další kapitola
 
   Scénář: Stránky kurzů nemají vážné nedostatky přístupnosti
     Pokud učitelka "alice" má publikovaný kurz, jehož prostřední kapitolu žádný student číst nesmí
-    Pak na výpisu kurzů, stránce kurzu a v editoru kurzu není vážný problém přístupnosti
+    Pak na výpisu kurzů, stránce kurzu a v editoru kurzu, i s oznámením po uložení, není vážný problém přístupnosti
