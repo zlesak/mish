@@ -75,7 +75,10 @@ describe('paths the SPA does not serve load as documents', () => {
       path.resolve(import.meta.dirname, '../../../../infra/nginx/templates/default.conf.template'),
       'utf8',
     );
-    const locations = [...template.matchAll(/^\s*location\s+(?:=|\^~|~\*?)?\s*(\S+)\s*\{/gm)].map(([, at]) => at!);
+    // A regex location may be quoted ("^/auth/admin(?:[/;]|$)" has `;` and `|`, #369): the quotes are not part of it.
+    const locations = [...template.matchAll(/^\s*location\s+(?:=|\^~|~\*?)?\s*(\S+)\s*\{/gm)].map(([, at]) =>
+      at!.replace(/^"(.*)"$/, '$1'),
+    );
     expect(locations.length).toBeGreaterThan(5);
     // A regex location: a sample path it matches.
     const sample = (at: string) =>

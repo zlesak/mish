@@ -28,6 +28,13 @@
     // the rules catalogue, M2-1): a change there must not be served from the cache.
     // The e2e unit tests read the permission matrix, the contracts and the guides (lib/authz-sweep, #365): a new
     // contract operation without a sweep row must fail, not be served from the cache.
+    // The shell's link-navigation test checks every nginx location against the SPA's server paths (#369 quoted a
+    // regex location and the cached run hid it): a gateway change must rerun it.
+    "@mish/shell#test": {
+      "dependsOn": ["^build"],
+      "env": ["CI"],
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/infra/nginx/templates/default.conf.template"]
+    },
     "@mish/e2e#test": {
       "dependsOn": ["^build"],
       "env": ["CI"],
