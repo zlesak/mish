@@ -22,6 +22,9 @@
       "text": "Máte rozpracovaný pokus: zodpovězeno {answered} z {total} otázek.",
       "time": "Čas běží dál: zbývá {minutes, plural, one {# minuta} few {# minuty} other {# minut}}.",
       "timeUnderMinute": "Čas běží dál: zbývá méně než minuta.",
+      "timeUp": "Čas na pokus vypršel. Pokus se uzavře s odpověďmi uloženými na serveru.",
+      "waiting": "{count, plural, one {V tomto prohlížeči čeká # odpověď, která ještě není na serveru. Odešleme ji, jakmile to spojení dovolí.} few {V tomto prohlížeči čekají # odpovědi, které ještě nejsou na serveru. Odešleme je, jakmile to spojení dovolí.} other {V tomto prohlížeči čeká # odpovědí, které ještě nejsou na serveru. Odešleme je, jakmile to spojení dovolí.}}",
+      "sent": "{count, plural, one {Odpověď, která čekala v tomto prohlížeči, je uložená na serveru.} few {# odpovědi, které čekaly v tomto prohlížeči, jsou uložené na serveru.} other {# odpovědí, které čekaly v tomto prohlížeči, je uložených na serveru.}}",
       "continue": "Pokračovat v kvízu"
     },
     "progress": "Zodpovězeno {answered} z {total}",

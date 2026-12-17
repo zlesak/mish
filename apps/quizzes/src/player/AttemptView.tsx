@@ -144,6 +144,8 @@ export function AttemptView({ Page, attempt: initial, onResult, queue = null, qu
     (resultId: string | undefined, closed?: Pick<Attempt, 'state' | 'savedAnswers'>) => {
       saver.stop();
       const local = saver.unsaved();
+      // #384: the attempt is over – a failure of an earlier try and its "Odeslat znovu" do not stay under the dialog.
+      setSubmitError(null);
       setEnding({ kind: 'closed', resultId });
       if (local.length === 0) return void queue?.clear();
       const finish = (closed: Pick<Attempt, 'state' | 'savedAnswers'>) => {
@@ -262,6 +264,7 @@ export function AttemptView({ Page, attempt: initial, onResult, queue = null, qu
           void queue?.clear();
           doneRef.current = true;
           setSending(false);
+          setSubmitError(null); // #384: a failed try before this one (offline) is not shown under the end dialog
           if (auto || result.completion === 'expired') {
             // Past deadline + 15 s the server closed the attempt from its saved answers and dropped these (ASM-063):
             // the ones its result does not hold were not counted.

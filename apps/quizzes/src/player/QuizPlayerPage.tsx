@@ -4,11 +4,12 @@
 // (ASM-058) – and otherwise starts one (POST /attempts, idempotent on the server, ASM-004). Then the player.
 // R65: answers of this quiz still in the local queue (localQueue.ts) go back to the player of a running attempt; for an
 // attempt that closed meanwhile the page says which of them were not counted (ASM-063) instead of starting a new one.
-import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
+// #384: the resume question (ResumeView) already sends them and counts the time down; an attempt that ended while it
+// was shown ends with the same dialog as in the player, not with a silent jump to the result.
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useAuth } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
-import { Button } from '@mish/ui/button';
 import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import type { RemotePageProps } from '@mish/mf-config/contract';
@@ -20,8 +21,8 @@ import {
   type AttemptSummary,
 } from '@mish/api-client/assessment';
 import { AttemptView, reasonOf } from './AttemptView';
-import type { LostReason } from './EndingDialog';
-import { remainingText } from './countdown';
+import type { Ending, LostReason } from './EndingDialog';
+import { ResumeView } from './ResumeView';
 import { useProblemText } from './problem';
 import {
   AttemptQueue,
@@ -42,7 +43,11 @@ type Phase =
   | { kind: 'resume'; running: AttemptSummary }
   | { kind: 'playing'; attempt: Attempt; queue: AttemptQueue | null; queued: QueuedAnswers | undefined }
   | { kind: 'lost'; numbers: number[]; resultId: string | undefined; reason: LostReason }
+  | { kind: 'ended'; ending: Ending }
   | { kind: 'error'; error: unknown };
+
+// The end dialog has its own chunk (as in AttemptView): the attempt route's first load does not carry the dialog stack.
+const EndingDialog = lazy(() => import('./EndingDialog'));
 
 /** Question numbers of the given question ids, in the attempt's order. */
 export const questionNumbers = (attempt: Pick<Attempt, 'questions'>, questionIds: readonly string[]) =>
@@ -84,7 +89,8 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
   const recordsRef = useRef<QueueRecord[]>([]);
 
   const play = useCallback(
-    async (attempt: Attempt) => {
+    /** `resumed`: the student chose to continue (or the resume question found it closed) – a closed end is shown. */
+    async (attempt: Attempt, resumed = false) => {
       // Read again now, not the list of the page load: another tab may have written since (#234; "Pokračovat" can come
       // minutes after the load, and adopting a stale list would delete answers that tab wrote meanwhile).
       const latest =
@@ -94,6 +100,10 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
         // Closed while the answers waited in this browser: say which were not counted (ASM-063) before the result.
         const lost = store && own.length > 0 ? await lostOf(store, own, attempt).catch(() => null) : null;
         if (lost) return setPhase(lost);
+        // #384: the student expected to continue, but the server closed it past the deadline: say so, as the player
+        // does (ASM-047), and lead to the result from the dialog.
+        if (resumed && attempt.state === 'closed')
+          return setPhase({ kind: 'ended', ending: { kind: 'closed', resultId: attempt.resultId ?? undefined } });
         // A closed attempt (submitted, or closed by the server on this read) has its result (ASM-048).
         if (attempt.resultId) void navigate(resultPath(attempt.resultId), { relative: 'path', replace: true });
         return;
@@ -162,7 +172,7 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
   const resume = async (attemptId: string) => {
     setBusy(true);
     try {
-      await play(await getQuizAttempt(attemptId));
+      await play(await getQuizAttempt(attemptId), true);
     } catch (error) {
       setPhase({ kind: 'error', error });
     } finally {
@@ -195,37 +205,38 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
           </div>
         </Page>
       );
-    case 'resume': {
-      const { running } = phase;
-      const left = running.remainingSeconds === null ? null : remainingText(running.remainingSeconds);
+    case 'resume':
+      return (
+        <ResumeView
+          key={phase.running.attemptId}
+          Page={Page}
+          title={title}
+          running={phase.running}
+          store={store}
+          userId={userId}
+          busy={busy}
+          onContinue={() => void resume(phase.running.attemptId)}
+          onAttempt={(attempt) =>
+            void play(attempt, true).catch((error: unknown) => setPhase({ kind: 'error', error }))
+          }
+        />
+      );
+    case 'ended':
       return (
         <Page title={title}>
-          <section className={styles.card} aria-labelledby="resume-title">
-            <h2 id="resume-title" className={styles.h2}>
-              {t('player.resume.title')}
-            </h2>
-            <p className={styles.text}>
-              {t('player.resume.text', { answered: running.answeredCount, total: running.questionCount })}
-            </p>
-            {left ? (
-              <p className={styles.text}>
-                {left.kind === 'minutes'
-                  ? t('player.resume.time', { minutes: left.minutes })
-                  : t('player.resume.timeUnderMinute')}
-              </p>
-            ) : null}
-            <div className={styles.actionsRow}>
-              <Button variant="accent" isDisabled={busy} onPress={() => void resume(running.attemptId)}>
-                {t('player.resume.continue')}
-              </Button>
-              <Link className={styles.linkButtonSecondary} to=".." relative="path">
-                {t('common.backToQuiz')}
-              </Link>
-            </div>
-          </section>
+          <div className={styles.actionsRow}>
+            <Link className={styles.linkButtonSecondary} to=".." relative="path">
+              {t('common.backToQuiz')}
+            </Link>
+          </div>
+          <Suspense fallback={null}>
+            <EndingDialog
+              ending={phase.ending}
+              onResult={(resultId) => void navigate(resultPath(resultId), { relative: 'path', replace: true })}
+            />
+          </Suspense>
         </Page>
       );
-    }
     case 'lost':
       return (
         <Page title={title}>

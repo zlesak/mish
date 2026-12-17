@@ -18,7 +18,8 @@ Požadavek: Výpadek spojení během kvízu
     Když bez spojení zavře okno
     A spojení se obnoví
     A kvíz otevře znovu
-    Pak vidí nabídku pokračovat se zodpovězenými 1 z 6 otázek
+    Pak nabídka pokračovat řekne, že 2 odpovědi z prohlížeče jsou uložené na serveru
+    A vidí nabídku pokračovat se zodpovězenými 3 z 6 otázek
     Když pokračuje v kvízu
     Pak server má uložené odpovědi na otázky 1, 2 a 4
     A v prohlížeči nečeká žádná odpověď
@@ -61,7 +62,30 @@ Požadavek: Výpadek spojení během kvízu
     A server pokus mezitím uzavře po termínu a toleranci
     A spojení se obnoví
     Pak vidí dialog konce pokusu s nezapočtenou odpovědí na otázku 2
+    A pod dialogem nezůstala chyba odeslání kvízu
     A v prohlížeči nečeká žádná odpověď
     Když otevře výsledek z dialogu konce času
     Pak otázka 2 výsledku je "quiz-player:result.outcome.unanswered"
     A otázka 1 výsledku má odpověď "Stehenní kost"
+
+  # #384: odpověď čekající v prohlížeči odejde, jakmile se pokus otevře se spojením – už na nabídce „Pokračovat
+  # v kvízu?“, bez kliknutí; nabídka počítá čas a po termínu řekne, že vypršel. Skutečný minutový limit (~90 s).
+  Scénář: Odpověď z prohlížeče odejde už na nabídce pokračovat a započítá se, i když student nepokračuje včas
+    Pokud učitelka "alice" publikovala minutový kvíz bez otázky na model
+    A student "bart" otevře vyplňování toho kvízu
+    A zodpoví otázku 1 a počká na uložení
+    Když spojení vypadne
+    A bez spojení zodpoví otázku 2
+    A bez spojení zavře okno
+    A spojení se obnoví
+    A kvíz otevře znovu
+    Pak nabídka pokračovat řekne, že 1 odpověď z prohlížeče je uložená na serveru
+    A server má před termínem uložené odpovědi na otázky 1 a 2, aniž by student pokračoval
+    A vidí nabídku pokračovat se zodpovězenými 2 z 5 otázek
+    Když server pokus mezitím uzavře po termínu a toleranci
+    Pak nabídka pokračovat říká, že čas vypršel
+    Když pokračuje v kvízu
+    Pak vidí dialog uzavřeného pokusu bez nezapočtených odpovědí
+    A pod dialogem nezůstala chyba odeslání kvízu
+    Když otevře výsledek z dialogu konce času
+    Pak otázka 2 výsledku není nezodpovězená

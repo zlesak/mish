@@ -4,7 +4,13 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
-import type { AnswerSave, AttemptSubmit, SingleChoiceAttemptQuestion } from '@mish/api-client/assessment';
+import type {
+  AnswerSave,
+  AttemptSubmit,
+  SavedAnswer,
+  SingleChoiceAttemptQuestion,
+  StudentAnswer,
+} from '@mish/api-client/assessment';
 import { fakeAuth, tokensFor } from '../test/auth';
 import { currentLocation, loadI18n, remote, warmUp } from '../test/render';
 import { playerClock } from './countdown';
@@ -1136,6 +1142,26 @@ describe('offline queue (R65, #137)', () => {
   const goOnline = () => act(() => void window.dispatchEvent(new Event('online')));
   const continueAttempt = async (user: ReturnType<typeof userEvent.setup>) =>
     user.click(await screen.findByRole('button', { name: t('player.resume.continue') }));
+  /**
+   * A server that holds what was saved (ASM-054: only a higher clientSeq replaces): the attempt read returns it, so a
+   * replay after "Pokračovat" sends only what the resume screen did not deliver (#384).
+   */
+  const server = (savedAnswers: SavedAnswer[] = [], remaining = 900) => {
+    const saved = new Map(savedAnswers.map((s) => [s.questionId, s]));
+    return {
+      saved,
+      read: () => json(attempt({ ...timing(remaining), savedAnswers: [...saved.values()] })),
+      save: (call: FakeCall) => {
+        const questionId = call.path.split('/').pop()!;
+        const body = call.body as AnswerSave;
+        if (body.clientSeq > (saved.get(questionId)?.savedSeq ?? 0))
+          saved.set(questionId, { questionId, savedSeq: body.clientSeq, answer: body.answer });
+        return json({ ...timing(remaining), questionId, savedSeq: saved.get(questionId)!.savedSeq });
+      },
+    };
+  };
+  const puts = (fake: ReturnType<typeof fakeApi>, questionId: string) =>
+    fake.callsTo('PUT', `/api/attempts/a1/answers/${questionId}`);
 
   it('ASM-062: an answer saved while offline waits in the queue under user + attempt and goes at once on `online`', async () => {
     const store = memoryStore();
@@ -1172,22 +1198,50 @@ describe('offline queue (R65, #137)', () => {
   it('ASM-062: reopened (reload, closed tab) the queued answer is back and sent again with its own clientSeq', async () => {
     const store = memoryStore([stored({ q1: { answer: femur, seq: 4 } })]);
     vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    const srv = server([{ questionId: 'q1', savedSeq: 3, answer: tibia }]);
     const fake = api({
       'GET /api/attempts': () => json(running(600)),
-      'GET /api/attempts/a1': () => json(attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 3, answer: tibia }] })),
-      'PUT /api/attempts/a1/answers/q1': saving(),
+      'GET /api/attempts/a1': srv.read,
+      'PUT /api/attempts/a1/answers/q1': srv.save,
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
     render(remote(i18n, PATH));
+    // #384: the resume screen sends it already; "Pokračovat" then has nothing left to send.
+    await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1));
+    expect(puts(fake, 'q1')[0]!.body).toEqual({ clientSeq: 4, answer: femur });
     await continueAttempt(user);
     const q1 = await question('Která kost je nejdelší?');
-    // The queue is restored in an effect right after the first render: wait for it, not for the first paint.
     await waitFor(() =>
       expect((within(q1).getByRole('radio', { name: 'Femur' }) as HTMLInputElement).checked).toBe(true),
     );
-    await waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')).toHaveLength(1));
-    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')[0]!.body).toEqual({ clientSeq: 4, answer: femur });
+    await waitFor(() => expect(store.records.has(KEY)).toBe(false));
+    expect(puts(fake, 'q1')).toHaveLength(1);
+  });
+
+  it('ASM-062 (#384): an answer the resume screen could not deliver is restored and sent again at "Pokračovat"', async () => {
+    const store = memoryStore([stored({ q1: { answer: femur, seq: 4 } })]);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    let online = false;
+    const srv = server([{ questionId: 'q1', savedSeq: 3, answer: tibia }]);
+    const fake = api({
+      'GET /api/attempts': () => json(running(600)),
+      'GET /api/attempts/a1': srv.read,
+      'PUT /api/attempts/a1/answers/q1': (call) => (online ? srv.save(call) : Promise.reject(new TypeError('x'))),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, PATH));
+    await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1)); // tried on the resume screen, no connection
+    online = true;
+    await continueAttempt(user);
+    const q1 = await question('Která kost je nejdelší?');
+    // The player restores it and sends it again with its own clientSeq (the replay of the page load is unchanged).
+    await waitFor(() =>
+      expect((within(q1).getByRole('radio', { name: 'Femur' }) as HTMLInputElement).checked).toBe(true),
+    );
+    await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(2));
+    expect(puts(fake, 'q1')[1]!.body).toEqual({ clientSeq: 4, answer: femur });
     await waitFor(() => expect(store.records.has(KEY)).toBe(false));
   });
 
@@ -1201,36 +1255,43 @@ describe('offline queue (R65, #137)', () => {
       ),
     ]);
     vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    const srv = server([{ questionId: 'q1', savedSeq: 1, answer: tibia }]);
     const fake = api({
       'GET /api/attempts': () => json(running(600)),
-      'GET /api/attempts/a1': () => json(attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 1, answer: tibia }] })),
-      'PUT /api/attempts/a1/answers/q1': saving(),
-      'PUT /api/attempts/a1/answers/q2': saving(),
+      'GET /api/attempts/a1': srv.read,
+      'PUT /api/attempts/a1/answers/q1': srv.save,
+      'PUT /api/attempts/a1/answers/q2': srv.save,
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
     render(remote(i18n, PATH));
+    // #384: sent from the resume screen already, merged the same way.
+    await waitFor(() => expect(puts(fake, 'q2')).toHaveLength(1));
+    await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1));
+    expect(puts(fake, 'q1')[0]!.body).toEqual({ clientSeq: 4, answer: tibiaNew });
     await continueAttempt(user);
     await question('Která kost je nejdelší?');
-    await waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q2')).toHaveLength(1));
-    await waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')).toHaveLength(1));
-    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')[0]!.body).toEqual({ clientSeq: 4, answer: tibiaNew });
+    // Taken over by this tab at "Pokračovat" (nothing left to send: the record of this tab is deleted too).
     await waitFor(() => expect(store.records.size).toBe(0));
+    expect(puts(fake, 'q1')).toHaveLength(1);
+    expect(puts(fake, 'q2')).toHaveLength(1);
   });
 
   it('#234: answers another tab wrote after this page loaded (before "Pokračovat") are merged, not deleted', async () => {
     const store = memoryStore([stored({ q1: { answer: femur, seq: 2 } }, 'tab-1')]);
     vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    const srv = server();
     const fake = api({
       'GET /api/attempts': () => json(running(600)),
-      'GET /api/attempts/a1': () => json(attempt({ savedAnswers: [] })),
-      'PUT /api/attempts/a1/answers/q1': saving(),
-      'PUT /api/attempts/a1/answers/q2': saving(),
+      'GET /api/attempts/a1': srv.read,
+      'PUT /api/attempts/a1/answers/q1': srv.save,
+      'PUT /api/attempts/a1/answers/q2': srv.save,
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
     render(remote(i18n, PATH));
     const button = await screen.findByRole('button', { name: t('player.resume.continue') });
+    await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1)); // #384: sent from the resume screen
     // The other tab (still open) records one more offline answer while this page shows the resume question.
     await store.put(
       stored(
@@ -1240,9 +1301,204 @@ describe('offline queue (R65, #137)', () => {
     );
     await user.click(button);
     await question('Která kost je nejdelší?');
-    await waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q2')).toHaveLength(1));
-    await waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')).toHaveLength(1));
+    await waitFor(() => expect(puts(fake, 'q2')).toHaveLength(1));
+    await waitFor(() => expect(store.records.size).toBe(0)); // merged into this tab's record, then nothing to send
+    expect(puts(fake, 'q1')).toHaveLength(1);
   });
+
+  it('#384, ASM-062: the resume screen sends the queued answers at once – no "Pokračovat" – and says how many wait', async () => {
+    const choice: StudentAnswer = { type: 'MULTIPLE_CHOICE', itemIds: ['b1'] };
+    const store = memoryStore([stored({ q1: { answer: femur, seq: 4 }, q2: { answer: choice, seq: 1 } })]);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    const srv = server([{ questionId: 'q1', savedSeq: 3, answer: tibia }]);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fake = api({
+      'GET /api/attempts': () => {
+        const state = running(600);
+        return json({ ...state, running: { ...state.running, answeredCount: srv.saved.size } });
+      },
+      'GET /api/attempts/a1': srv.read,
+      'PUT /api/attempts/a1/answers/q1': async (call) => {
+        await gate;
+        return srv.save(call);
+      },
+      'PUT /api/attempts/a1/answers/q2': srv.save,
+    });
+    vi.stubGlobal('fetch', fake.api);
+    render(remote(i18n, PATH));
+    expect(await screen.findByRole('heading', { level: 2, name: t('player.resume.title') })).toBeTruthy();
+    expect(await screen.findByText(t('player.resume.waiting', { count: 2 }))).toBeTruthy();
+    expect(screen.getByText(t('player.resume.text', { answered: 1, total: 6 }))).toBeTruthy();
+    await act(async () => release());
+    expect(await screen.findByText(t('player.resume.sent', { count: 2 }))).toBeTruthy();
+    expect(screen.queryByText(t('player.resume.waiting', { count: 1 }))).toBeNull();
+    expect(puts(fake, 'q1')[0]!.body).toEqual({ clientSeq: 4, answer: femur });
+    expect(puts(fake, 'q2')[0]!.body).toEqual({ clientSeq: 1, answer: choice });
+    // The count of answered questions is the server's again, after the delivery.
+    expect(await screen.findByText(t('player.resume.text', { answered: 2, total: 6 }))).toBeTruthy();
+    // Still the resume question: nothing was started or opened for the student.
+    expect(screen.getByRole('button', { name: t('player.resume.continue') })).toBeTruthy();
+    expect(fake.callsTo('POST', '/api/attempts')).toHaveLength(0);
+  });
+
+  it('#384: without connection on the resume screen the answer waits (and says so) and goes on `online`, still without "Pokračovat"', async () => {
+    const store = memoryStore([stored({ q1: { answer: femur, seq: 4 } })]);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    let online = false;
+    const offline = () => Promise.reject(new TypeError('Failed to fetch'));
+    const srv = server();
+    const fake = api({
+      'GET /api/attempts': () => json(running(600)),
+      'GET /api/attempts/a1': () => (online ? srv.read() : offline()),
+      'PUT /api/attempts/a1/answers/q1': (call) => (online ? srv.save(call) : offline()),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    render(remote(i18n, PATH));
+    expect(await screen.findByText(t('player.resume.waiting', { count: 1 }))).toBeTruthy();
+    expect(puts(fake, 'q1')).toHaveLength(0);
+    online = true;
+    await goOnline();
+    expect(await screen.findByText(t('player.resume.sent', { count: 1 }))).toBeTruthy();
+    expect(puts(fake, 'q1')).toHaveLength(1);
+    expect(srv.saved.get('q1')).toEqual({ questionId: 'q1', savedSeq: 4, answer: femur });
+    expect(screen.getByRole('button', { name: t('player.resume.continue') })).toBeTruthy();
+  });
+
+  it('#384 (DEVCR MAJOR-1): a later `online` with the server unreachable does not claim a delivered answer waits again', async () => {
+    const store = memoryStore([stored({ q1: { answer: femur, seq: 4 } })]);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    let up = true;
+    const srv = server();
+    const fake = api({
+      'GET /api/attempts': () => json(running(600)),
+      'GET /api/attempts/a1': () => (up ? srv.read() : Promise.reject(new TypeError('Failed to fetch'))),
+      'PUT /api/attempts/a1/answers/q1': srv.save,
+    });
+    vi.stubGlobal('fetch', fake.api);
+    render(remote(i18n, PATH));
+    expect(await screen.findByText(t('player.resume.sent', { count: 1 }))).toBeTruthy();
+    expect(srv.saved.get('q1')?.savedSeq).toBe(4);
+    up = false;
+    const reads = fake.callsTo('GET', '/api/attempts/a1').length;
+    await goOnline();
+    await waitFor(() => expect(fake.callsTo('GET', '/api/attempts/a1').length).toBe(reads + 1));
+    await act(async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    });
+    // The answer is on the server: the status keeps saying so.
+    expect(screen.queryByText(t('player.resume.waiting', { count: 1 }))).toBeNull();
+    expect(screen.getByText(t('player.resume.sent', { count: 1 }))).toBeTruthy();
+  });
+
+  it('#384 (DEVCR MINOR-2): `online` twice during a delivery – passes never overlap, one PUT, counted once', async () => {
+    const store = memoryStore([stored({ q1: { answer: femur, seq: 4 } })]);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    const srv = server();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fake = api({
+      'GET /api/attempts': () => json(running(600)),
+      'GET /api/attempts/a1': srv.read,
+      'PUT /api/attempts/a1/answers/q1': async (call) => {
+        await gate;
+        return srv.save(call);
+      },
+    });
+    vi.stubGlobal('fetch', fake.api);
+    render(remote(i18n, PATH));
+    await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1));
+    await goOnline();
+    await goOnline();
+    await act(async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    });
+    expect(puts(fake, 'q1')).toHaveLength(1); // the first pass is still waiting for its PUT
+    await act(async () => release());
+    expect(await screen.findByText(t('player.resume.sent', { count: 1 }))).toBeTruthy();
+    // One more pass ran after the first (it found nothing to send).
+    await waitFor(() => expect(fake.callsTo('GET', '/api/attempts/a1').length).toBeGreaterThanOrEqual(2));
+    await act(async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    });
+    expect(puts(fake, 'q1')).toHaveLength(1);
+    expect(screen.getByText(t('player.resume.sent', { count: 1 }))).toBeTruthy();
+  });
+
+  it('#384 (DEVCR MINOR-1): a replay the server ignores (it holds a newer answer) is not reported as sent, nor as waiting', async () => {
+    const store = memoryStore([stored({ q1: { answer: femur, seq: 4 } })]);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    const fake = api({
+      'GET /api/attempts': () => json(running(600)),
+      'GET /api/attempts/a1': () => json(attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 3, answer: tibia }] })),
+      // another tab saved seq 6 meanwhile: this replay changes nothing
+      'PUT /api/attempts/a1/answers/q1': () => json({ ...timing(600), questionId: 'q1', savedSeq: 6 }),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    render(remote(i18n, PATH));
+    await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1));
+    // The delivery pass ends with the server's state read again.
+    await waitFor(() => expect(fake.callsTo('GET', '/api/attempts').length).toBe(2));
+    await act(async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    });
+    expect(screen.queryByText(t('player.resume.waiting', { count: 1 }))).toBeNull();
+    expect(screen.queryByText(t('player.resume.sent', { count: 1 }))).toBeNull();
+  });
+
+  it('#384, ASM-063: a queued answer refused as closed on the resume screen – the page names it as not counted', async () => {
+    const store = memoryStore([stored({ q1: { answer: femur, seq: 1 } })]);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    let closed = false;
+    const fake = api({
+      'GET /api/attempts': () => json(running(10)),
+      'GET /api/attempts/a1': () =>
+        json(
+          closed ? attempt({ ...timing(0), state: 'closed', resultId: 'r5', savedAnswers: [] }) : attempt(timing(10)),
+        ),
+      'PUT /api/attempts/a1/answers/q1': () => {
+        closed = true;
+        return problem(409, 'ATTEMPT_CLOSED', { params: { resultId: 'r5' } });
+      },
+    });
+    vi.stubGlobal('fetch', fake.api);
+    render(remote(i18n, PATH));
+    expect(await screen.findByRole('heading', { level: 2, name: t('player.lost.title') })).toBeTruthy();
+    expect(screen.getByText(t('player.lost.list', { count: 1, numbers: '1' }))).toBeTruthy();
+    expect(screen.getByRole('link', { name: t('player.lost.show') }).getAttribute('href')).toBe('/quizzes/results/r5');
+    await waitFor(() => expect(store.records.size).toBe(0));
+    expect(fake.callsTo('POST', '/api/attempts')).toHaveLength(0);
+  });
+
+  it('#384, ASM-010: the resume screen counts down; past the deadline it says the time is up and "Pokračovat" shows the end dialog', async () => {
+    let now = 1_000_000;
+    vi.spyOn(playerClock, 'now').mockImplementation(() => now);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(memoryStore());
+    const fake = api({
+      'GET /api/attempts': () => json(running(130)),
+      // past deadline + 15 s the server closes the attempt on this read (from the saved answers)
+      'GET /api/attempts/a1': () => json(attempt({ ...timing(0), state: 'closed', resultId: 'r7' })),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, PATH));
+    expect(await screen.findByText(t('player.resume.time', { minutes: 3 }))).toBeTruthy();
+    now += 70_000;
+    expect(await screen.findByText(t('player.resume.timeUnderMinute'), {}, { timeout: 3000 })).toBeTruthy();
+    now += 60_000;
+    expect(await screen.findByText(t('player.resume.timeUp'), {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.queryByText(t('player.resume.timeUnderMinute'))).toBeNull();
+    await continueAttempt(user);
+    const dialog = await screen.findByRole('alertdialog', { name: t('player.closed.title') });
+    expect(within(dialog).getByText(t('player.closed.text'))).toBeTruthy();
+    expect(currentLocation()).toBe(PATH);
+    await user.click(within(dialog).getByRole('button', { name: t('player.closed.show') }));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r7'));
+  }, 15_000); // real 1 s ticks of the resume screen (state-gated, no fixed sleep)
 
   it('ASM-062: a queued answer the server already has (or a newer one from another tab) is not sent again', async () => {
     const store = memoryStore([stored({ q1: { answer: femur, seq: 3 } })]);
@@ -1329,7 +1585,41 @@ describe('offline queue (R65, #137)', () => {
     const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByText(t('player.lost.list', { count: 1, numbers: '1' }))).toBeTruthy();
     expect(within(dialog).queryByText(t('player.expired.text'))).toBeNull();
+    // #384: the failure of the offline tries does not stay under the dialog, nor does "Odeslat znovu".
+    expect(screen.queryByText(t('player.submit.failedTitle'))).toBeNull();
+    expect(screen.queryByRole('button', { name: t('player.submit.again') })).toBeNull();
     await waitFor(() => expect(store.records.has(KEY)).toBe(false));
+  });
+
+  it('#384: the time ran out offline and the attempt closed meanwhile (409) – the closing dialog, no send error under it', async () => {
+    const store = memoryStore([stored({ q1: { answer: femur, seq: 1 } })]);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    let online = false;
+    const offline = () => Promise.reject(new TypeError('Failed to fetch'));
+    const fake = api({
+      'GET /api/attempts': () => json(running(0)),
+      'GET /api/attempts/a1': () =>
+        online
+          ? json(attempt({ ...timing(0), state: 'closed', resultId: 'r7', savedAnswers: [] }))
+          : json(attempt(timing(0))),
+      'PUT /api/attempts/a1/answers/q1': offline,
+      'POST /api/attempts/a1/submit': () =>
+        online ? problem(409, 'ATTEMPT_CLOSED', { params: { resultId: 'r7' } }) : offline(),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, PATH));
+    await continueAttempt(user);
+    expect(await screen.findByText(t('player.submit.failedTitle'))).toBeTruthy();
+    online = true;
+    await goOnline();
+    const dialog = await screen.findByRole('alertdialog', { name: t('player.closed.title') });
+    expect(await within(dialog).findByTestId('uncounted')).toHaveProperty(
+      'textContent',
+      t('player.lost.list', { count: 1, numbers: '1' }),
+    );
+    expect(screen.queryByText(t('player.submit.failedTitle'))).toBeNull();
+    expect(screen.queryByRole('button', { name: t('player.submit.again') })).toBeNull();
   });
 
   it('ASM-063: an automatic submission in time counts everything – no "not counted" notice', async () => {

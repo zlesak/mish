@@ -232,3 +232,58 @@ Then('otázka {int} výsledku má odpověď {string}', async ({ page }, n: numbe
   await page.getByRole('button', { name: new RegExp(`^${fill(r.stepCorrect, { n }).split(',')[0]},`) }).click();
   await expect(page.getByRole('article')).toContainText(text);
 });
+
+/** One branch of an ICU plural of the catalogue (`one {…}`), with `#` as the count. */
+const plural = (template: string, form: 'one' | 'few' | 'other', count: number) =>
+  new RegExp(`${form} \\{([^{}]*)\\}`).exec(template)![1]!.replace('#', String(count));
+/** The resume question's polite region (#384): the delivery and the end of the time. */
+const resumeStatus = (page: Page) => page.getByRole('region', { name: p.resume.title }).getByRole('status');
+
+/** #384: the resume question already sent the answers waiting in this browser (its status says how many). */
+async function resumeSent(page: Page, count: number) {
+  await expect(page.getByRole('heading', { level: 2, name: p.resume.title })).toBeVisible();
+  const form = count === 1 ? 'one' : count < 5 ? 'few' : 'other';
+  await expect(resumeStatus(page)).toContainText(plural(p.resume.sent, form, count));
+}
+
+Then('nabídka pokračovat řekne, že {int} odpověď z prohlížeče je uložená na serveru', async ({ page }, n: number) =>
+  resumeSent(page, n),
+);
+Then('nabídka pokračovat řekne, že {int} odpovědi z prohlížeče jsou uložené na serveru', async ({ page }, n: number) =>
+  resumeSent(page, n),
+);
+
+Then('server má před termínem uložené odpovědi na otázky 1 a 2, aniž by student pokračoval', async ({ page, quiz }) => {
+  const attemptId = attempts.get(quiz)!;
+  const attempt = await serverAttempt(quiz.user, quiz.current!, attemptId);
+  expect(attempt.state).toBe('in-progress');
+  const numbers = new Map(attempt.questions.map((q) => [q.questionId, q.number]));
+  expect(attempt.savedAnswers.map((s) => numbers.get(s.questionId)).sort()).toEqual([1, 2]);
+  // Still the question, nothing pressed: the player has not been opened.
+  await expect(page.getByRole('button', { name: p.resume.continue })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: p.nav.label })).toHaveCount(0);
+});
+
+Then('nabídka pokračovat říká, že čas vypršel', async ({ page }) => {
+  await expect(resumeStatus(page)).toContainText(p.resume.timeUp);
+  await expect(page.getByText(p.resume.timeUnderMinute, { exact: true })).toHaveCount(0);
+});
+
+Then('vidí dialog uzavřeného pokusu bez nezapočtených odpovědí', async ({ page }) => {
+  const dialog = page.getByRole('alertdialog', { name: p.closed.title });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText(p.closed.text);
+  await expect(dialog.getByTestId('uncounted')).toHaveCount(0);
+});
+
+Then('pod dialogem nezůstala chyba odeslání kvízu', async ({ page }) => {
+  await expect(page.getByText(p.submit.failedTitle, { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: p.submit.again })).toHaveCount(0);
+});
+
+Then('otázka {int} výsledku není nezodpovězená', async ({ page }, n: number) => {
+  await expect(
+    page.getByRole('button', { name: new RegExp(`^${fill(r.stepCorrect, { n }).split(',')[0]},`) }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: fill(r.stepUnanswered, { n }) })).toHaveCount(0);
+});
