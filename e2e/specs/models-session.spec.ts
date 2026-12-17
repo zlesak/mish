@@ -14,7 +14,7 @@ test(
   async ({ page, context }) => {
     test.setTimeout(120_000);
     await useSession(context, 'alice');
-    await page.goto('/models/novy');
+    await page.goto('/models/new');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.create.title);
     const name = 'Koule po vypršení přihlášení';
     await page.getByRole('textbox', { name: texts.models.form.name }).fill(name);

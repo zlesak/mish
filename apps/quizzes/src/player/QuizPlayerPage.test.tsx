@@ -64,7 +64,7 @@ await import('./EndingDialog');
 
 let i18n: I18n;
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`quiz-player:${key}`, options);
-const PATH = '/quizzes/quiz1/pokus';
+const PATH = '/quizzes/quiz1/attempt';
 
 /** The save endpoint of a server that honours clientSeq (ASM-054) and answers with the time left. */
 function saving(remaining: number | null = 900) {
@@ -179,7 +179,7 @@ describe('starting and resuming (R44, R48)', () => {
   it('a closed attempt (closed by the server on this read) goes straight to its result', async () => {
     vi.stubGlobal('fetch', api({ 'POST /api/attempts': () => json(attempt({ state: 'closed', resultId: 'r9' })) }).api);
     render(remote(i18n, PATH));
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/vysledky/r9'));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r9'));
   });
 
   it('a refused start (attempts used up) says why, with the way back', async () => {
@@ -264,7 +264,7 @@ describe('time (R44)', () => {
     expect(submitCalls(fake)[0]!.headers.get('Idempotency-Key')).toBeTruthy();
     expect(screen.queryByText(t('player.summary.missingTitle', { count: 5 }))).toBeNull();
     await user.click(screen.getByRole('button', { name: t('player.expired.show') }));
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/vysledky/r1'));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r1'));
   }, 20_000); // waits for real 1 s ticks of the countdown (state-gated, no fixed sleep)
 });
 
@@ -361,7 +361,7 @@ describe('ordering and a submission on its way (#250, DEVCR-quiz-empty NIT-1, NI
     await question('Označte oblast.');
     expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(0);
     release(json(result(), 201));
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/vysledky/r1'));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r1'));
     expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(0);
   });
 });
@@ -387,7 +387,7 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
     });
     expect(submitCalls(fake)).toHaveLength(1);
     release(json(result(), 201));
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/vysledky/r1'));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r1'));
     expect(submitCalls(fake)).toHaveLength(1);
   }, 20_000);
 
@@ -458,7 +458,7 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
     expect(fake.callsTo('GET', '/api/attempts/a1')).toHaveLength(0);
     expect(screen.queryByRole('alertdialog')).toBeNull();
     release(json(result(), 201));
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/vysledky/r1'));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r1'));
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
@@ -965,7 +965,7 @@ describe('answering and saving (R48)', () => {
     await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
     expect(await screen.findByRole('alertdialog')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: t('player.closed.show') }));
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/vysledky/r7'));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r7'));
   });
 
   it('S12: texts of the quiz are plain text, never HTML', async () => {
@@ -1027,7 +1027,7 @@ describe('summary and submission (ASM-024, ASM-025, ASM-022)', () => {
     expect(q2).toBeTruthy();
     await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
     await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/vysledky/r1'));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r1'));
     expect(submitCalls(fake)).toHaveLength(1);
   });
 
@@ -1080,7 +1080,7 @@ describe('summary and submission (ASM-024, ASM-025, ASM-022)', () => {
     fail = false;
     const again = screen.getAllByRole('button', { name: t('player.submit.again') });
     await user.click(again[0]!);
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/vysledky/r1'));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r1'));
     expect(submitCalls(fake)).toHaveLength(2);
   });
 });
@@ -1283,7 +1283,7 @@ describe('offline queue (R65, #137)', () => {
     render(remote(i18n, PATH));
     expect(await screen.findByRole('heading', { level: 2, name: t('player.lost.title') })).toBeTruthy();
     expect(screen.getByText(t('player.lost.list', { count: 1, numbers: '1' }))).toBeTruthy();
-    expect(screen.getByRole('link', { name: t('player.lost.show') }).getAttribute('href')).toBe('/quizzes/vysledky/r5');
+    expect(screen.getByRole('link', { name: t('player.lost.show') }).getAttribute('href')).toBe('/quizzes/results/r5');
     expect(fake.callsTo('POST', '/api/attempts')).toHaveLength(0);
     await waitFor(() => expect(store.records.size).toBe(0));
   });
@@ -1369,7 +1369,7 @@ describe('offline queue (R65, #137)', () => {
     online = true;
     await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
     await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
-    await waitFor(() => expect(currentLocation()).toBe('/quizzes/vysledky/r1'));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r1'));
     await waitFor(() => expect(store.records.has(KEY)).toBe(false));
   });
 

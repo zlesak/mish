@@ -46,9 +46,9 @@ Role se sčítají (učitel je zároveň student, správce-učitel má obojí). 
 
 - **Kdo:** uchazeč, rodič, kolega z jiné fakulty; přijde z odkazu nebo vyhledávače.
 - **Cíl:** pochopit, co aplikace je, a přihlásit se.
-- **Kam smí:** `/` (úvod se 3D ukázkou), `/informace`, `/prihlaseni`, `/dokumentace` (jen veřejné návody).
+- **Kam smí:** `/` (úvod se 3D ukázkou), `/info`, `/sign-in`, `/help` (jen veřejné návody).
 - **Co zkoušet:**
-  - přímý vstup na chráněnou adresu (`/prehled`, `/chapters/<id>`, `/quizzes/vysledky`) → přihlášení a po něm návrat
+  - přímý vstup na chráněnou adresu (`/dashboard`, `/chapters/<id>`, `/quizzes/results`) → přihlášení a po něm návrat
     na původní adresu;
   - staré adresy (`/administration/*`) a neexistující cesty → stránka „Tuto stránku jsme nenašli“, ne prázdno;
   - cookies lišta, odkaz „Přeskočit na obsah“, úvodní scéna bez WebGL 2 (srozumitelná hláška);
@@ -61,8 +61,8 @@ Role se sčítají (učitel je zároveň student, správce-učitel má obojí). 
 - **Cíl:** projít kapitolu, prohlédnout si model, vyplnit kvíz a vědět, kde má mezery.
 - **Data ze seedu:** je ve skupině „1. ročník (ukázka)“, takže čte i kapitolu zpřístupněnou jen skupině; má k
   dispozici 2 kvízy první kapitoly (všechny typy otázek, jeden na čas).
-- **Typické cesty:** `/prehled` → kapitola → odkaz na oblast modelu → model (otáčení, přiblížení, kostka pohledu,
-  celá obrazovka) → kvíz `/quizzes/:id/pokus` → výsledek `/quizzes/vysledky/:id` → `/profil` (Moje studium, Data o
+- **Typické cesty:** `/dashboard` → kapitola → odkaz na oblast modelu → model (otáčení, přiblížení, kostka pohledu,
+  celá obrazovka) → kvíz `/quizzes/:id/attempt` → výsledek `/quizzes/results/:id` → `/profile` (Moje studium, Data o
   mém učení).
 - **Smí:** číst publikované zpřístupněné kapitoly a modely, vyplnit kvíz, vidět své výsledky (správné odpovědi jen
   když je kvíz ukazuje), podat námitku proti analytice, zapsat se kódem do další skupiny.
@@ -80,7 +80,7 @@ Role se sčítají (učitel je zároveň student, správce-učitel má obojí). 
 - **Kdo:** student, který se zapsal pozdě nebo přestoupil; zatím v žádné skupině.
 - **Cíl:** dostat se k obsahu, který mu vyučující nasdílel kódem.
 - **Data ze seedu:** není ve skupině → kapitola jen pro skupinu je pro něj **jako neexistující**.
-- **Typické cesty:** `/prehled` (prázdný nebo skoro prázdný stav), `/chapters/zapis` (zadání kódu), pak znovu přehled.
+- **Typické cesty:** `/dashboard` (prázdný nebo skoro prázdný stav), `/chapters/join` (zadání kódu), pak znovu přehled.
 - **Co zkoušet:**
   - přímá adresa kapitoly jen pro skupinu → `404`, ne `403`, a nikde název kapitoly (hledání, přehled, odkazy z
     kvízu, obrázky kapitoly);
@@ -95,9 +95,9 @@ Role se sčítají (učitel je zároveň student, správce-učitel má obojí). 
 - **Cíl:** nahrát modely, napsat kapitoly s odkazy na oblasti, sestavit kvízy, zpřístupnit je skupině a po termínu
   vyhodnotit výsledky.
 - **Data ze seedu:** vlastní 3 modely (koule, válec, anuloid), 3 kapitoly, 2 kvízy a skupinu „1. ročník (ukázka)“.
-- **Typické cesty:** `/models/novy` (nahrání, kontrola souborů, zpracování s průběhem) → `/chapters/novy` (editor,
-  obrázky, odkazy na oblasti, import z Moodlu) → publikace a zpřístupnění → `/chapters/skupiny` (skupina, kód) →
-  `/quizzes/novy` → `/quizzes/:id/vysledky` (přehled, analýza otázek, matice záměn) → dosah v detailu kapitoly,
+- **Typické cesty:** `/models/new` (nahrání, kontrola souborů, zpracování s průběhem) → `/chapters/new` (editor,
+  obrázky, odkazy na oblasti, import z Moodlu) → publikace a zpřístupnění → `/chapters/groups` (skupina, kód) →
+  `/quizzes/new` → `/quizzes/:id/results` (přehled, analýza otázek, matice záměn) → dosah v detailu kapitoly,
   problémové oblasti v detailu modelu.
 - **Co zkoušet:**
   - souběh: stejná kapitola nebo model ve dvou oknech → druhé uložení dostane konflikt (`409`) a dialog, nic se tiše
@@ -116,7 +116,7 @@ Role se sčítají (učitel je zároveň student, správce-učitel má obojí). 
 - **Klíčová hranice:** cizí obsah **číst** smí (i koncepty kolegů), ale **neupraví, nepublikuje, nesmaže** ho
   (to smí jen vlastník a správce, D1); výsledky a analytika cizích kvízů a kapitol `403`.
 - **Co zkoušet:**
-  - Alicina kapitola, model a kvíz: tlačítka úprav se nezobrazí a přímé adresy `/upravit` i API vrátí odmítnutí;
+  - Alicina kapitola, model a kvíz: tlačítka úprav se nezobrazí a přímé adresy `/edit` i API vrátí odmítnutí;
   - Alicin přehled kvízu, dosah kapitoly, problémové oblasti, Bartův výsledek → odmítnuto bez úniku dat;
   - Alicina skupina → pro Danu neexistuje (`404`); Dana založí vlastní skupinu a kód;
   - prázdné stavy „zatím nemáte žádný obsah“ a první kroky;
@@ -130,7 +130,7 @@ Role se sčítají (učitel je zároveň student, správce-učitel má obojí). 
 - **Klíčová hranice (D2):** samotná role `admin` **nedává tvorbu** – Carol nezaloží kapitolu, model ani kvíz.
   Cizí obsah upraví, publikuje, smaže a změní mu vlastníka. Skupiny vidí všechny.
 - **Co zkoušet:**
-  - tlačítka „Nová kapitola / model / kvíz“ chybí, přímé adresy `/novy` vrátí srozumitelné `403` s vysvětlením role;
+  - tlačítka „Nová kapitola / model / kvíz“ chybí, přímé adresy `/new` vrátí srozumitelné `403` s vysvětlením role;
   - změna vlastníka kapitoly, modelu a kvízu (a co se stane s výsledky a analytikou);
   - reindex hledání jako dlouhá operace (průběh, zrušení, operace jiných uživatelů);
   - export pro výzkum: NDJSON xAPI, časy na hodiny, bez klíče odpovědí, studenti s námitkou vynechaní; stáhnout ho

@@ -4,7 +4,7 @@ Runbook uzavření v1.1 (V11-11). Ruční kontrolní seznam v oddílu 3 automati
 (oddíl 4). Stejné postupy jako [m3-exit.md](m3-exit.md) a [m2-exit.md](m2-exit.md); obě předchozí exit feature musí na
 stejném stacku zůstat zelené (regrese).
 
-**Cíl exitu (plán v1.1, [ADR 0007](../adr/0007-rozsireni-v11.md), #22):** `bart` po přihlášení vidí na `/prehled`
+**Cíl exitu (plán v1.1, [ADR 0007](../adr/0007-rozsireni-v11.md), #22):** `bart` po přihlášení vidí na `/dashboard`
 „Pokračovat ve čtení“ s podkapitolou, kde skončil (i na jiném zařízení), rozepsaný kvíz a poslední výsledky; `alice`
 vidí své koncepty, nově odevzdané kvízy s průměrem a nejhorší otázkou a kvíz, který potřebuje opravu. `alice` zavře
 editor kapitoly bez uložení, po návratu jí aplikace nabídne obnovení rozepsané verze; dialog odchodu má „Uložit jako
@@ -54,12 +54,12 @@ Jako **bart** na dvou zařízeních (dva prohlížeče nebo anonymní okno):
    serverem se přerušilo* se 2 odpověďmi „uloženými i v tomto prohlížeči“. Bez sítě okno zavřít, síť zapnout, kvíz
    otevřít: *Pokračovat v kvízu*, na serveru jsou odpovědi 1, 2 a 4. *Shrnutí* → *Opravdu odeslat* → výsledek.
 4. Na prvním: přečíst dvě ze tří podkapitol kapitoly a spustit kvíz s limitem (odpovědět na otázku 1).
-5. Na druhém: */prehled* ukáže kapitolu s „Přečteno 2 z 3“, rozepsaný kvíz s *Dokončit* a výsledek z kroku 3;
+5. Na druhém: */dashboard* ukáže kapitolu s „Přečteno 2 z 3“, rozepsaný kvíz s *Dokončit* a výsledek z kroku 3;
    *Pokračovat* otevře druhou podkapitolu.
 
 Jako **alice**:
 
-6. */prehled*: koncept kvízu v *Moje koncepty*, kvíz, který bart odevzdal, v *Nově odevzdaných* s průměrem a nejhorší
+6. */dashboard*: koncept kvízu v *Moje koncepty*, kvíz, který bart odevzdal, v *Nově odevzdaných* s průměrem a nejhorší
    otázkou, kvíz s modelem staženým z publikování v *Vyžaduje pozornost* s *Opravit*.
 7. Editor konceptu kapitoly: změnit název, počkat 5 s, zavřít okno. Znovu otevřít: *Obnovit rozepsanou verzi* vrátí
    název. *Zrušit* → dialog *Odejít bez uložení?* se třemi volbami → *Uložit jako koncept*.
@@ -95,7 +95,7 @@ je až 5 minut v cache `e2e/lib/api.ts` a warm-up by dostal `401`.
 
 Očekávané: exit-v11 **dvakrát po sobě** 0 selhání, 0 flaky (opakovatelnost: seed se nemění, data scénářů se uklízejí);
 exit-m3 a exit-m2 beze změny zelené. Běžná sada (`--project=chromium --project=chromium-bdd --project=perf`) nad stejným
-stackem před exitem (přehled `/prehled` má vlastní perf test).
+stackem před exitem (přehled `/dashboard` má vlastní perf test).
 
 **Naměřeno (V11-11, 2. 12. 2026, Colima 16 GiB, slot A):** stack 35 s, seed 21 s (druhý běh 0 s), běžná sada 179 passed / 2 skipped (7,3 min), perf 5/5 (5,1 min);
 **exit-v11 dva běhy po sobě 12/12, 48 s a 47 s** (včetně warm-upu); exit-m3 zelený 1 min 43 s, exit-m2 36 s. Perf a rozpočty v
@@ -114,7 +114,7 @@ ukáže, nic neuloží; `quiz-view` přidá výpadek sítě před shrnutím (kro
 
 ## 5. Uzavření
 
-- Zapsat do reportu exitu: verzi, dobu `deploy.sh` a seedu, výsledky e2e (čísla), perf `/prehled`, otevřená zbytková
+- Zapsat do reportu exitu: verzi, dobu `deploy.sh` a seedu, výsledky e2e (čísla), perf `/dashboard`, otevřená zbytková
   rizika v1.1 (T-V11-R1…R7) a follow-upy.
 - Stack uklidit: `e2e/scripts/stack.sh down` (nebo `infra/deploy/compose.sh --profile tools down -v`); slot vrátit.
 - Issue #22 navrhnout k uzavření (V11-2, V11-8, V11-10 sloučené), až je `exit-v11.feature` 2× zelená na staging-like

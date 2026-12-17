@@ -13,7 +13,7 @@ import links from '../common/links.module.css';
 import styles from './groups.module.css';
 
 /**
- * `/chapters/zapis`: "Zapsat se kódem" (R62, student and teacher alike). The code the teacher gave is sent as typed (the
+ * `/chapters/join`: "Zapsat se kódem" (R62, student and teacher alike). The code the teacher gave is sent as typed (the
  * server ignores case, spaces and hyphens). Wrong, off, expired: one text that tells nothing about the group
  * (JOIN_CODE_INVALID); after 10 failures an hour the server answers 429, shown with its own wait (TOO_MANY_ATTEMPTS).
  * Joining gives membership only: what the group may read is the teacher's grant.

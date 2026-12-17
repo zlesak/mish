@@ -26,7 +26,7 @@ describe('chapters remote', () => {
   });
 
   it('renders the shell 404 page for an unknown nested path under its base path', () => {
-    expect(render('/chapters/neexistuje/dal')).toContain('<h1>not found</h1>');
+    expect(render('/chapters/does-not-exist/more')).toContain('<h1>not found</h1>');
   });
 
   // M2 (W14): routes.ts is the remote's route list the e2e sweep visits; every listed route is a real page here,

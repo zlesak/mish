@@ -83,11 +83,11 @@ Given('učitel {string} má vlastní publikovanou kapitolu', async ({ context },
 });
 
 When('založí skupinu na stránce Skupiny', async ({ page, scenario }) => {
-  await open(page, '/chapters/skupiny');
+  await open(page, '/chapters/groups');
   await page.getByRole('button', { name: t('groups:list.create.open') }).click();
   await page.getByLabel(new RegExp(t('groups:list.create.name'))).fill(scenario.groupName);
   await page.getByRole('button', { name: t('groups:list.create.submit') }).click();
-  await expect(page).toHaveURL(/\/chapters\/skupiny\/[A-Za-z0-9_-]+$/);
+  await expect(page).toHaveURL(/\/chapters\/groups\/[A-Za-z0-9_-]+$/);
   scenario.groupId = new URL(page.url()).pathname.split('/').pop()!;
   await expect(page.getByRole('heading', { level: 1, name: scenario.groupName })).toBeVisible();
 });
@@ -149,7 +149,7 @@ Then('student {string} kapitolu nevidí', async ({ page, context, scenario }, us
 
 When('učitel {string} vygeneruje skupině kód pro zápis', async ({ page, context, scenario }, user: TestUser) => {
   await switchTo(context, user);
-  await open(page, `/chapters/skupiny/${scenario.groupId}`);
+  await open(page, `/chapters/groups/${scenario.groupId}`);
   await page.getByRole('button', { name: t('groups:detail.code.generate') }).click();
   const shown = page.getByLabel(t('groups:detail.code.issuedLabel'));
   await expect(shown).toBeVisible();
@@ -159,7 +159,7 @@ When('učitel {string} vygeneruje skupině kód pro zápis', async ({ page, cont
 
 When('student {string} se zapíše tím kódem', async ({ page, context, scenario }, user: TestUser) => {
   await switchTo(context, user);
-  await open(page, '/chapters/zapis');
+  await open(page, '/chapters/join');
   // As a student types it: lower case, with the hyphen.
   await page.getByLabel(new RegExp(t('groups:join.label'))).fill(scenario.code!.toLowerCase());
   await page.getByRole('button', { name: t('groups:join.submit') }).click();
@@ -173,13 +173,13 @@ Then(
   'na stránkách Skupiny, detailu skupiny a Zapsat se kódem není vážný problém přístupnosti',
   async ({ page, scenario, browserName }) => {
     if (browserName === 'firefox') return;
-    await open(page, '/chapters/skupiny');
+    await open(page, '/chapters/groups');
     await expect(page.getByRole('list', { name: t('groups:list.listLabel') })).toBeVisible();
     await axeClean(page);
-    await open(page, `/chapters/skupiny/${scenario.groupId}`);
+    await open(page, `/chapters/groups/${scenario.groupId}`);
     await expect(page.getByRole('heading', { level: 1, name: scenario.groupName })).toBeVisible();
     await axeClean(page);
-    await open(page, '/chapters/zapis');
+    await open(page, '/chapters/join');
     await expect(page.getByRole('button', { name: t('groups:join.submit') })).toBeVisible();
     await axeClean(page);
   },

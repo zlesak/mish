@@ -78,7 +78,7 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
               {result?.id ? (
                 <p className={styles.result}>
                   {t('reader.quizzes.latest')}{' '}
-                  <a href={`${QUIZZES}/vysledky/${encodeURIComponent(result.id)}`}>
+                  <a href={`${QUIZZES}/results/${encodeURIComponent(result.id)}`}>
                     {t('reader.quizzes.score', {
                       percentage: format.percentage(result.percentage, { wholeDown: true }),
                       score: result.totalScore,

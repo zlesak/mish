@@ -34,7 +34,7 @@ import styles from './Reader.module.css';
 import slot from '../SceneSlot.module.css';
 
 /** Id of the subchapter text: the focus target after moving to the introduction (URL fragment). */
-const TEXT_ID = 'text-kapitoly';
+const TEXT_ID = 'chapter-text';
 
 /**
  * #249: where the keyboard and screen reader land after moving to a step: its heading (ContentView's `content-` ids),
@@ -53,7 +53,7 @@ const ReachPanel = lazy(() => import('./ReachPanel')); // AN-5, same audience
 const NO_AREAS = { modelId: '', areas: [] as readonly ViewerArea[] };
 
 /** A chapter that is not there for this reader: unknown, a draft for a student (D7), or a malformed id. */
-/** The query with `?podkapitola=` set to `stepId`; the other params (`?kurz=` of a course, PV-4) stay. */
+/** The query with `?subchapter=` set to `stepId`; the other params (`?course=` of a course, PV-4) stay. */
 const withStep = (params: URLSearchParams, stepId: string) => {
   const next = new URLSearchParams(params);
   next.set(SUBCHAPTER_PARAM, stepId);
@@ -157,7 +157,7 @@ function useSteps(chapter: Chapter): ReadingStep[] {
 }
 
 /**
- * CH-031 (#88): a chapter opened without `?podkapitola=` opens on the last subchapter of the reader's progress, if the
+ * CH-031 (#88): a chapter opened without `?subchapter=` opens on the last subchapter of the reader's progress, if the
  * content still has it. Decided once per visit, *before* the first block is drawn (replace, no flash, no layout
  * shift): the reader shows the loading skeleton until the progress is known (this visit's answer, #234). Later moves to the introduction (no
  * parameter again) are the reader's own and are never undone. A failed progress request just opens the start.
@@ -235,7 +235,7 @@ function Reading({
   /** CH-035: a link to a chapter, model or quiz of this application opens through the router, without a page load. */
   const openInternalLink = useCallback((href: string) => void navigate(href), [navigate]);
   /**
-   * Shows step `index`: the subchapter goes into the URL (`?podkapitola=`, reload keeps it). With a `target` (the
+   * Shows step `index`: the subchapter goes into the URL (`?subchapter=`, reload keeps it). With a `target` (the
    * step's heading, `stepTarget`) the URL also names the element to move to, and the shell's focus after navigation
    * takes the keyboard and screen reader there, as for any link to a fragment; the shell scrolls only when it is off
    * screen (#249).

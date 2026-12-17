@@ -190,7 +190,7 @@ Then(
       .reverse()
       .find((b) => b.type === 'header' && b.data.level === 1);
     const page = await deviceOf(browser, exit, user);
-    await open(page, `/chapters/${id}?podkapitola=${heading!.id}`);
+    await open(page, `/chapters/${id}?subchapter=${heading!.id}`);
     const picture = page.getByRole('img', { name: image.data.alt! });
     await picture.scrollIntoViewIfNeeded();
     await expect(picture).toHaveAttribute('src', /^blob:/);
@@ -202,7 +202,7 @@ Then(
   async ({ browser, exit }, name: string, teacher: TestUser, member: string) => {
     const id = await idByName(teacher, 'groups', name);
     const page = await deviceOf(browser, exit, teacher);
-    await open(page, `/chapters/skupiny/${id}`);
+    await open(page, `/chapters/groups/${id}`);
     await expect(h1(page)).toHaveText(name);
     await expect(page.getByRole('list', { name: t('groups:detail.members.list') })).toContainText(`login ${member}`);
   },
@@ -371,7 +371,7 @@ When('kvíz odešle', async ({ exit }) => {
 
 Then('vidí výsledek kvízu bez limitu', async ({ exit }) => {
   const page = exit.deviceA!;
-  await expect(page).toHaveURL(/\/quizzes\/vysledky\/[^/]+$/);
+  await expect(page).toHaveURL(/\/quizzes\/results\/[^/]+$/);
   await expect(h1(page)).toHaveText(fill(texts['quiz-player'].result.heading, { name: exit.noLimit!.name }));
 });
 
@@ -413,7 +413,7 @@ When('spustí kvíz s časovým limitem a zodpoví v něm otázku 1', async ({ e
 const block = (page: Page, key: string) => page.getByRole('region', { name: t(`dashboard:${key}.title`) });
 
 async function openOverview(page: Page) {
-  await open(page, '/prehled');
+  await open(page, '/dashboard');
   await expect(h1(page)).toContainText(texts.dashboard.greeting.split('{name}')[0]!);
   await expect(page.getByText(/^Načítám blok/)).toHaveCount(0);
   await expect(page.getByRole('alert')).toHaveCount(0);
@@ -444,7 +444,7 @@ When('na druhém zařízení klikne u exit kapitoly na Pokračovat', async ({ ex
 Then('otevře se exit kapitola na podkapitole 2', async ({ exit }) => {
   const page = exit.deviceB!;
   await expect.poll(() => new URL(page.url()).pathname).toBe(`/chapters/${exit.reading!.id}`);
-  await expect.poll(() => new URL(page.url()).searchParams.get('podkapitola')).toBe(exit.reading!.subchapterIds[1]);
+  await expect.poll(() => new URL(page.url()).searchParams.get('subchapter')).toBe(exit.reading!.subchapterIds[1]);
   await expect(h1(page)).toHaveText(exit.reading!.name);
 });
 
@@ -479,7 +479,7 @@ Then('„Moje koncepty“ ukazují její exit koncept', async ({ exit }) => {
   const row = block(exit.deviceA!, 'drafts').getByRole('listitem').filter({ hasText: exit.ownDraft!.name });
   await expect(row.getByRole('link', { name: new RegExp(`^${t('dashboard:drafts.edit')}`) })).toHaveAttribute(
     'href',
-    `/quizzes/${exit.ownDraft!.id}/upravit`,
+    `/quizzes/${exit.ownDraft!.id}/edit`,
   );
 });
 
@@ -494,7 +494,7 @@ Then('„Vyžaduje pozornost“ ukazuje exit kvíz s nálezem s odkazem na oprav
   const row = block(exit.deviceA!, 'attention').getByRole('listitem').filter({ hasText: exit.broken!.name });
   await expect(row.getByRole('link', { name: new RegExp(`^${t('dashboard:attention.fix')}`) })).toHaveAttribute(
     'href',
-    `/quizzes/${exit.broken!.id}/upravit`,
+    `/quizzes/${exit.broken!.id}/edit`,
   );
 });
 
@@ -512,7 +512,7 @@ When('v editoru kapitoly změní název a zavře okno bez uložení', async ({ e
   const page = exit.deviceA!;
   acceptLeaveQuestion(page);
   exit.draftName = `${exit.draft!.name} rozepsáno`;
-  await openEditor(page, `/chapters/${exit.draft!.id}/upravit`);
+  await openEditor(page, `/chapters/${exit.draft!.id}/edit`);
   await nameField(page).fill(exit.draftName);
   // R57: written after five seconds of changes, under the user's id (NAV-007).
   await expect.poll(() => draftKeys(page), { timeout: 20_000 }).toEqual([expect.stringMatching(/^[^:]+:chapter:/)]);
@@ -520,7 +520,7 @@ When('v editoru kapitoly změní název a zavře okno bez uložení', async ({ e
 });
 
 When('editor kapitoly znovu otevře', async ({ exit }) => {
-  await openEditor(exit.deviceA!, `/chapters/${exit.draft!.id}/upravit`);
+  await openEditor(exit.deviceA!, `/chapters/${exit.draft!.id}/edit`);
 });
 
 Then('editor nabídne obnovení rozepsané verze a obnoví změněný název', async ({ exit }) => {
@@ -560,7 +560,7 @@ Then('server má kapitolu se změněným názvem a v prohlížeči nezůstala ro
 
 When('do kapitoly nahraje obrázek 3200 × 1800 px s polohou GPS v metadatech a uloží', async ({ exit }) => {
   const page = exit.deviceA!;
-  await openEditor(page, `/chapters/${exit.draft!.id}/upravit`);
+  await openEditor(page, `/chapters/${exit.draft!.id}/edit`);
   await editorBox(page).click();
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
   await page
@@ -644,11 +644,11 @@ Given('učitelka {string} má publikovanou kapitolu pro exit skupin', async ({ b
 
 When('na stránce Skupiny založí skupinu a přidá do ní studenta {string}', async ({ exit }, login: string) => {
   const page = exit.deviceA!;
-  await open(page, '/chapters/skupiny');
+  await open(page, '/chapters/groups');
   await page.getByRole('button', { name: t('groups:list.create.open') }).click();
   await page.getByLabel(new RegExp(t('groups:list.create.name'))).fill(exit.groupName!);
   await page.getByRole('button', { name: t('groups:list.create.submit') }).click();
-  await expect(page).toHaveURL(/\/chapters\/skupiny\/[A-Za-z0-9_-]+$/);
+  await expect(page).toHaveURL(/\/chapters\/groups\/[A-Za-z0-9_-]+$/);
   exit.groupId = new URL(page.url()).pathname.split('/').pop()!;
   await expect(page.getByRole('heading', { level: 1, name: exit.groupName })).toBeVisible();
   await page.getByLabel(t('groups:detail.add.label')).fill(login);
@@ -723,14 +723,14 @@ When(
   'učitelka {string} vygeneruje kód pro zápis a student {string} se jím zapíše',
   async ({ browser, exit }, _teacher: string, student: TestUser) => {
     const page = exit.deviceA!;
-    await open(page, `/chapters/skupiny/${exit.groupId}`);
+    await open(page, `/chapters/groups/${exit.groupId}`);
     await page.getByRole('button', { name: t('groups:detail.code.generate') }).click();
     const shown = page.getByLabel(t('groups:detail.code.issuedLabel'));
     await expect(shown).toBeVisible();
     exit.code = ((await shown.textContent()) ?? '').trim();
     expect(exit.code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
     const join = await deviceOf(browser, exit, student);
-    await open(join, '/chapters/zapis');
+    await open(join, '/chapters/join');
     await join.getByLabel(new RegExp(t('groups:join.label'))).fill(exit.code.toLowerCase());
     await join.getByRole('button', { name: t('groups:join.submit') }).click();
     await expect(join.getByText(t('groups:join.done').replace('{name}', exit.groupName!))).toBeVisible();
@@ -739,7 +739,7 @@ When(
 
 When('učitelka {string} odebere ze skupiny studenta {string}', async ({ exit }, _teacher: string, login: string) => {
   const page = exit.deviceA!;
-  await open(page, `/chapters/skupiny/${exit.groupId}`);
+  await open(page, `/chapters/groups/${exit.groupId}`);
   await page
     .getByRole('list', { name: t('groups:detail.members.list') })
     .getByRole('listitem')
@@ -842,7 +842,7 @@ Given(
 
 When('učitelka {string} ve formuláři modelu nahradí soubory a uloží', async ({ exit }, _teacher: string) => {
   const page = exit.deviceA!;
-  await page.goto(`/models/${exit.modelId}/upravit`);
+  await page.goto(`/models/${exit.modelId}/edit`);
   await expect(h1(page)).toContainText(exit.modelName!);
   // #244: stored files stay unless removed; this flow replaces the whole set.
   await removeStoredFiles(page);
@@ -861,7 +861,7 @@ Then('před uložením vidí dialog dopadů s exit kvízem', async ({ exit }) =>
   await expect(dialog).toBeVisible({ timeout: 30_000 });
   await expect(dialog.getByRole('link', { name: new RegExp(escape(exit.quiz!.name)) })).toHaveAttribute(
     'href',
-    `/quizzes/${exit.quiz!.id}/upravit`,
+    `/quizzes/${exit.quiz!.id}/edit`,
   );
   await expect(dialog.getByRole('button', { name: texts.models.form.impact.back })).toBeVisible();
 });
@@ -912,7 +912,7 @@ Then(
     });
     const page = await deviceOf(browser, exit, user);
     await sceneOfOldVersion(page, exit, async () => {
-      await page.goto(`/quizzes/vysledky/${exit.resultId}`);
+      await page.goto(`/quizzes/results/${exit.resultId}`);
       await page.getByRole('button', { name: /^Otázka 1, / }).click();
     });
     await sceneOfOldVersion(page, exit, async () => {

@@ -8,8 +8,8 @@ describe('route template (FE-07: only the template, never the real path)', () =>
     '/chapters',
     '/chapters/:chapterId',
     '/models/:modelId/edit',
-    '/informace',
-    '/prihlaseni',
+    '/info',
+    '/sign-in',
     // Round 2b: Czech URLs with hyphens stay templates (main's decision); digits stay forbidden.
     '/moje-studium',
     '/quiz-results/:resultId',

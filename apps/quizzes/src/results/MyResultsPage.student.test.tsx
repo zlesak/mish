@@ -21,7 +21,7 @@ beforeAll(async () => {
   // The panel's lazy fields, loaded once so the tests' waits measure the page.
   await import('./FilterFields');
   listing = () => json(page([result()]));
-  await warmUp(i18n, '/quizzes/vysledky');
+  await warmUp(i18n, '/quizzes/results');
 });
 afterEach(() => {
   cleanup();
@@ -49,7 +49,7 @@ describe('Moje výsledky of a student', () => {
           result({ id: 'r3', percentage: 41, totalScore: 6, completion: 'expired' }),
         ]),
       );
-    render(remote(i18n, '/quizzes/vysledky'));
+    render(remote(i18n, '/quizzes/results'));
     expect(await screen.findByRole('heading', { level: 1, name: t('results.title') })).toBeTruthy();
     await screen.findByRole('link', { name: 'Pánev' });
     const [first, second, third] = rows();
@@ -66,13 +66,13 @@ describe('Moje výsledky of a student', () => {
       within(first!)
         .getAllByRole('link', { name: /Kosti stehna|Otevřít/ })[0]!
         .getAttribute('href'),
-    ).toBe('/quizzes/vysledky/r1');
+    ).toBe('/quizzes/results/r1');
     expect(requests('/api/results')[0]!.searchParams.get('sortBy')).toBe('created');
     expect(requests('/api/results')[0]!.searchParams.get('sortDir')).toBe('desc');
   });
 
-  it('a student asks for no teacher criteria: ?student, ?skupina, ?kurz and sorting by student in a shared link are ignored', async () => {
-    render(remote(i18n, '/quizzes/vysledky?student=alice-sub&razeni=userName&skupina=g1&kurz=k1'));
+  it('a student asks for no teacher criteria: ?student, ?group, ?course and sorting by student in a shared link are ignored', async () => {
+    render(remote(i18n, '/quizzes/results?student=alice-sub&sort=userName&group=g1&course=k1'));
     await screen.findByRole('link', { name: 'Kosti stehna' });
     const asked = requests('/api/results')[0]!.searchParams;
     expect(asked.has('userId')).toBe(false);
@@ -85,35 +85,35 @@ describe('Moje výsledky of a student', () => {
 
   it('#91: filter by quiz from the URL is a quizId query and a removable chip; sorting by score is a query too', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/quizzes/vysledky?kviz=q1'));
+    render(remote(i18n, '/quizzes/results?quiz=q1'));
     await screen.findByRole('link', { name: 'Kosti stehna' });
     expect(requests('/api/results')[0]!.searchParams.get('quizId')).toBe('q1');
     const chip = screen.getByRole('button', {
       name: t('results.filters.remove', { label: t('results.filters.chip.quiz', { name: 'Kosti stehna' }) }),
     });
     await user.selectOptions(screen.getByLabelText(t('results.filters.sort.label')), 'percentage');
-    expect(currentLocation()).toContain('razeni=percentage');
+    expect(currentLocation()).toContain('sort=percentage');
     await waitFor(() =>
       expect(requests('/api/results').some((u) => u.searchParams.get('sortBy') === 'percentage')).toBe(true),
     );
     await user.click(chip);
-    expect(currentLocation()).not.toContain('kviz=');
+    expect(currentLocation()).not.toContain('quiz=');
   });
 
   it('no results at all: the empty state sends to the quizzes; with a filter it says nothing matches', async () => {
     listing = () => json(page([]));
-    render(remote(i18n, '/quizzes/vysledky'));
+    render(remote(i18n, '/quizzes/results'));
     expect(await screen.findByText(t('results.empty.title'))).toBeTruthy();
     expect(screen.getByText(t('results.empty.student'))).toBeTruthy();
     cleanup();
-    render(remote(i18n, '/quizzes/vysledky?hledat=xyz'));
+    render(remote(i18n, '/quizzes/results?q=xyz'));
     expect(await screen.findByText(t('results.noMatch.title'))).toBeTruthy();
   });
 
   it('a failed load shows the problem text and Zkusit znovu, which asks again', async () => {
     const user = userEvent.setup();
     listing = () => problem(503, 'SERVICE_UNAVAILABLE');
-    render(remote(i18n, '/quizzes/vysledky'));
+    render(remote(i18n, '/quizzes/results'));
     const retry = await screen.findByRole('button', { name: t('common.retry') });
     expect(screen.getByText(t('results.error'))).toBeTruthy();
     listing = () => json(page([result()]));
@@ -123,11 +123,11 @@ describe('Moje výsledky of a student', () => {
 
   it('more than a page: pagination links keep the filters and the count says the total', async () => {
     listing = () => json(page([result()], 45));
-    render(remote(i18n, '/quizzes/vysledky?kviz=q1'));
+    render(remote(i18n, '/quizzes/results?quiz=q1'));
     await screen.findByRole('link', { name: 'Kosti stehna' });
     expect(screen.getByText(t('results.range', { from: 1, to: 20, total: 45 }))).toBeTruthy();
     const next = screen.getByRole('link', { name: t('results.pagination.next') });
-    expect(next.getAttribute('href')).toContain('kviz=q1');
-    expect(next.getAttribute('href')).toContain('strana=2');
+    expect(next.getAttribute('href')).toContain('quiz=q1');
+    expect(next.getAttribute('href')).toContain('page=2');
   });
 });

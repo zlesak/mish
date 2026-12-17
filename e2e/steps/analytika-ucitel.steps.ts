@@ -111,7 +111,7 @@ Then(
 
 When('uživatel {string} otevře přehled svého testovacího kvízu', async ({ page, context, results }, user: TestUser) => {
   await useSession(context, user);
-  await open(page, `/quizzes/${results.quiz.id}/vysledky`);
+  await open(page, `/quizzes/${results.quiz.id}/results`);
   await expect(page.getByRole('table', { name: t('quiz-results:overview.distribution.caption') })).toBeVisible();
 });
 

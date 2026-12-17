@@ -1,6 +1,6 @@
 // PV-11 (#53): "Hledat v obsahu" in the chapters listing. A lazy chunk of its own (the listing mounts it with one line),
 // so neither the listing nor the remote entry carries it. On, it shows searchChapters' hits with their snippets per
-// subchapter; each snippet links into the reader at its subchapter with the query (`?podkapitola=…&hledat=…`), where
+// subchapter; each snippet links into the reader at its subchapter with the query (`?subchapter=…&q=…`), where
 // the reader's in-chapter search highlights it. Highlights are offsets drawn as <mark> elements by React: the snippet
 // is never parsed as markup (SRC-023, S8).
 import { Fragment, useId, useState } from 'react';
@@ -56,7 +56,7 @@ function snippetHref(basePath: string, chapterId: string, snippet: SearchSnippet
 
 export interface SearchResultsProps {
   basePath: string;
-  /** The listing's search text (`?hledat=`, already debounced by the filter bar). */
+  /** The listing's search text (`?q=`, already debounced by the filter bar). */
   query: string;
 }
 

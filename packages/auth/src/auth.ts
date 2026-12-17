@@ -7,7 +7,7 @@ import { safeReturnTo } from './return-to';
 import { createAuthClient, type AuthClient, type OidcPort } from './session';
 
 /** Full-page sign-in comes back here (the shell's sign-in route). */
-export const CALLBACK_PATH = '/prihlaseni';
+export const CALLBACK_PATH = '/sign-in';
 /** Hidden-frame restore and the re-login popup come back to this static page of the shell (apps/shell/public). */
 export const FRAME_PATH = '/auth-callback.html';
 

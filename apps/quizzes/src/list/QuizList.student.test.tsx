@@ -45,7 +45,7 @@ afterEach(() => {
 
 describe('quizzes listing for a student', () => {
   it('has no scope switch, no create button, no state badge, and shows the last result', async () => {
-    render(remote(i18n, '/quizzes?rozsah=mine&stav=draft'));
+    render(remote(i18n, '/quizzes?scope=mine&state=draft'));
     const link = await screen.findByRole('link', { name: 'Kosti stehna' });
     const row = link.closest('li')!;
     expect(await within(row).findByText(/Naposledy 86\s?%/)).toBeTruthy();

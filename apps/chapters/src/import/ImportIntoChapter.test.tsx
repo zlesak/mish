@@ -143,7 +143,7 @@ async function importWithDraft(mode: 'append' | 'replace' = 'append', final: Ope
     body: { name: 'Stehenní kost', description: '', mainModelId: 'femur', subModels: {}, content: stored['content'] },
   });
   const user = userEvent.setup();
-  render(remote(i18n, '/chapters/c1/upravit'));
+  render(remote(i18n, '/chapters/c1/edit'));
   await screen.findByRole('heading', { level: 1, name: t('editor.title.edit') });
   await waitFor(() => expect(editor.props).toBeDefined());
   expect(c1Draft()).toHaveLength(1);
@@ -166,7 +166,7 @@ async function expectReloaded(emit: ReturnType<typeof vi.spyOn>) {
 
 async function openImport() {
   const user = userEvent.setup();
-  render(remote(i18n, '/chapters/c1/upravit'));
+  render(remote(i18n, '/chapters/c1/edit'));
   await screen.findByRole('heading', { level: 1, name: t('editor.title.edit') });
   await waitFor(() => expect(editor.props).toBeDefined());
   await user.click(screen.getByRole('button', { name: t('import.open') }));
@@ -219,7 +219,7 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
 
   it('unsaved changes in the editor: the dialog warns that they will be dropped', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/c1/upravit'));
+    render(remote(i18n, '/chapters/c1/edit'));
     await screen.findByRole('heading', { level: 1, name: t('editor.title.edit') });
     await waitFor(() => expect(editor.props).toBeDefined());
     const changed = { blocks: [h1('s1', 'Hlavice'), para('p1', 'Text upravený.')] };
@@ -338,7 +338,7 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
 
   it('flag off: no import action in the editor', async () => {
     flags.on = false;
-    render(remote(i18n, '/chapters/c1/upravit'));
+    render(remote(i18n, '/chapters/c1/edit'));
     await screen.findByRole('heading', { level: 1, name: t('editor.title.edit') });
     expect(screen.queryByRole('button', { name: t('import.open') })).toBeNull();
   });

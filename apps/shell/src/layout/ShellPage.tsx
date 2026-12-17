@@ -69,13 +69,13 @@ function Footer() {
     <AppFooter
       navigationLabel={t('footer.label')}
       operator={t('footer.operator')}
-      contact={{ label: t('info.contact'), href: infoHref('kontakt') }}
+      contact={{ label: t('info.contact'), href: infoHref('contact') }}
       toTop={{ label: t('scrollTop'), onClick: scrollToTop }}
       links={{
-        accessibility: { label: t('info.accessibility'), href: infoHref('pristupnost') },
-        privacy: { label: t('info.privacy'), href: infoHref('osobni-udaje') },
+        accessibility: { label: t('info.accessibility'), href: infoHref('accessibility') },
+        privacy: { label: t('info.privacy'), href: infoHref('privacy') },
         cookies: { label: t('info.cookies'), href: infoHref('cookies') },
-        licences: { label: t('info.licences'), href: infoHref('licence') },
+        licences: { label: t('info.licences'), href: infoHref('licences') },
       }}
     />
   );

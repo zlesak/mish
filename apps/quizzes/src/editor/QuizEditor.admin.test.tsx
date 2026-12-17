@@ -57,7 +57,7 @@ afterEach(() => cleanup());
 
 describe('admin', () => {
   it("D1: edits another teacher's published quiz; the key is shown and saving sends the version", async () => {
-    render(remote(i18n, '/quizzes/q1/upravit'));
+    render(remote(i18n, '/quizzes/q1/edit'));
     const u = userEvent.setup();
     await screen.findByRole('heading', { level: 1, name: t('edit.title') });
     await u.click(await screen.findByRole('button', { name: i18n.t('quiz-editor:card.expandOf', { n: 1 }) }));

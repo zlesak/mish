@@ -39,12 +39,12 @@ export function AccountMenu() {
   const restoring = state.status === 'restoring';
   const { pathname, search, hash } = useLocation();
   const label = user ? t('account.signedInAs', { name: user.name }) : t('account.menu');
-  const signInHref = `/prihlaseni?${new URLSearchParams({ [RETURN_PARAM]: `${pathname}${search}${hash}` })}`;
+  const signInHref = `${paths.signIn}?${new URLSearchParams({ [RETURN_PARAM]: `${pathname}${search}${hash}` })}`;
   const items = user
     ? [
         { id: 'profile', label: t('account.profile'), href: paths.profile },
         // #61: the student's (and the teacher's own) attempts; the route belongs to the quizzes remote.
-        { id: 'my-results', label: t('account.myResults'), href: `${remotes.quizzes.basePath}/vysledky` },
+        { id: 'my-results', label: t('account.myResults'), href: `${remotes.quizzes.basePath}/results` },
         { id: 'sign-out', label: t('account.signOut') },
       ]
     : [];

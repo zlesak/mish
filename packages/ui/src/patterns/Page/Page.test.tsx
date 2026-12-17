@@ -9,10 +9,10 @@ const footer: AppFooterProps = {
   operator: 'Provozovatel',
   contact: { label: 'Kontakt', href: 'mailto:x@example.invalid' },
   links: {
-    accessibility: { label: 'Prohlášení o přístupnosti', href: '/prohlaseni' },
-    privacy: { label: 'Ochrana osobních údajů', href: '/osobni-udaje' },
+    accessibility: { label: 'Prohlášení o přístupnosti', href: '/accessibility' },
+    privacy: { label: 'Ochrana osobních údajů', href: '/privacy' },
     cookies: { label: 'Cookies', href: '/cookies' },
-    licences: { label: 'Licence a autorství', href: '/licence' },
+    licences: { label: 'Licence a autorství', href: '/licences' },
   },
 };
 
@@ -79,7 +79,7 @@ describe('AppFooter (#39 mandatory links)', () => {
     render(<AppFooter {...footer} />);
     const nav = screen.getByRole('navigation', { name: 'Povinné informace' });
     const hrefs = [...nav.querySelectorAll('a')].map((a) => a.getAttribute('href'));
-    expect(hrefs).toEqual(['/prohlaseni', '/osobni-udaje', '/cookies', '/licence']);
+    expect(hrefs).toEqual(['/accessibility', '/privacy', '/cookies', '/licences']);
     expect(screen.getByRole('link', { name: 'Kontakt' }).getAttribute('href')).toBe('mailto:x@example.invalid');
   });
 });

@@ -32,7 +32,7 @@ const progress = (page: Page) => page.getByRole('navigation', { name: /^Podkapit
 
 async function read(page: Page, subchapter?: number) {
   // Without an anchor the reader resumes on the user's last subchapter (CH-031), which other specs move: name the first.
-  const query = `?podkapitola=${reading.subchapterIds[(subchapter ?? 1) - 1]}`;
+  const query = `?subchapter=${reading.subchapterIds[(subchapter ?? 1) - 1]}`;
   await page.goto(`/chapters/${reading.published.id}${query}`);
   await settle(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(reading.published.name);
@@ -70,7 +70,7 @@ test(
     await next.click();
     await expect(page.getByRole('status').filter({ hasText: 'Výskyt' })).toHaveText('Výskyt 2 z 2, podkapitola 3');
     // The reader moved to subchapter 3, where the second occurrence is ("Chocholík", other case).
-    await expect.poll(() => new URL(page.url()).searchParams.get('podkapitola')).toBe('s3');
+    await expect.poll(() => new URL(page.url()).searchParams.get('subchapter')).toBe('s3');
     await expect(shownText(page)).toContainText('malý Chocholík');
     // Where the browser has the CSS Custom Highlight API, the active occurrence is painted (no markup inserted).
     const current = await page.evaluate(() => {
@@ -133,7 +133,7 @@ test(
     const third = progress(page).getByRole('button', { name: `3. ${reading.subchapters[2]}` });
     await tabTo(page, third);
     await page.keyboard.press('Enter');
-    await expect.poll(() => new URL(page.url()).searchParams.get('podkapitola')).toBe('s3');
+    await expect.poll(() => new URL(page.url()).searchParams.get('subchapter')).toBe('s3');
     await expect(third).toHaveAttribute('aria-current', 'step');
     // #249: the new subchapter's heading takes the focus.
     await expect(shownText(page).getByRole('heading', { name: reading.subchapters[2] })).toBeFocused();
@@ -151,7 +151,7 @@ test(
       .getByRole('button', { name: new RegExp(`^2\\s*${reading.subchapters[1]}`) });
     await tabTo(page, second);
     await page.keyboard.press('Enter');
-    await expect.poll(() => new URL(page.url()).searchParams.get('podkapitola')).toBe('s2');
+    await expect.poll(() => new URL(page.url()).searchParams.get('subchapter')).toBe('s2');
     await expect(shownText(page).getByRole('heading', { level: 2 }).first()).toHaveText(reading.subchapters[1]!);
   },
 );
@@ -209,7 +209,7 @@ test(
       );
       await expect(section.getByRole('link', { name: /50\s?%/ })).toHaveAttribute(
         'href',
-        `/quizzes/vysledky/${quizzes.resultId}`,
+        `/quizzes/results/${quizzes.resultId}`,
       );
       const { violations } = await new AxeBuilder({ page })
         .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
@@ -291,7 +291,7 @@ test(
         });
         await page.addInitScript(observeVitals);
         // First subchapter named in the address: without it the reader resumes on bart's last one, which other specs move.
-        await page.goto(`/chapters/${reading.published.id}?podkapitola=${reading.subchapterIds[0]}`);
+        await page.goto(`/chapters/${reading.published.id}?subchapter=${reading.subchapterIds[0]}`);
         await settle(page);
         await expect(page.locator('[data-viewer-state]')).toHaveAttribute('data-viewer-state', /idle|fallback/, {
           timeout: 60_000,

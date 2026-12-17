@@ -80,7 +80,7 @@ async function renderProfile(roles: string[] = ['student']) {
   render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={['/profil']}>
+        <MemoryRouter initialEntries={['/profile']}>
           <ProfilePage />
         </MemoryRouter>
       </QueryClientProvider>
@@ -102,7 +102,7 @@ describe('Data o mém učení in the profile (AN-8)', () => {
       within(panel)
         .getByRole('link', { name: t('infoLink') })
         .getAttribute('href'),
-    ).toBe('/informace#analytika-uceni');
+    ).toBe('/info#learning-analytics');
     expect(await within(panel).findByText(t('collection', { state: 'all' }))).toBeTruthy();
     const table = within(panel).getByRole('table', { name: t('records.caption') });
     // the table scrolls at 320 px in a region named by its caption that the keyboard reaches (#320)

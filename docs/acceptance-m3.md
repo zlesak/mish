@@ -74,13 +74,13 @@ limit LCP < 2,5 s, CLS ≤ 0,1 ([nfr.md](nfr.md)).
 | Routa (persona) | LCP p75 | CLS |
 |---|---|---|
 | `/quizzes` (alice / bart) | 588 / 584 ms | 0,011 / 0,013 |
-| `/quizzes/novy` (alice) | 872 ms | 0,001 |
+| `/quizzes/new` (alice) | 872 ms | 0,001 |
 | `/quizzes/:quizId` (alice / bart) | 872 / 872 ms | 0,001 / 0,006 |
-| `/quizzes/:quizId/upravit` (alice) | 880 ms | 0,001 |
-| `/quizzes/:quizId/vysledky` – přehled (alice) | 872 ms | 0,005 |
-| `/quizzes/vysledky` (alice / bart) | 876 / 872 ms | 0,019 / 0,021 |
-| `/quizzes/:quizId/pokus` – start pokusu (bart) | 872 ms | 0,005 |
-| `/quizzes/vysledky/:resultId` – výsledek (bart) | 576 ms | 0,002 |
+| `/quizzes/:quizId/edit` (alice) | 880 ms | 0,001 |
+| `/quizzes/:quizId/results` – přehled (alice) | 872 ms | 0,005 |
+| `/quizzes/results` (alice / bart) | 876 / 872 ms | 0,019 / 0,021 |
+| `/quizzes/:quizId/attempt` – start pokusu (bart) | 872 ms | 0,005 |
+| `/quizzes/results/:resultId` – výsledek (bart) | 576 ms | 0,002 |
 | první zobrazení seed modelu (bart, 50 Mbit/s) | 1012 ms (< 5 s) | – |
 
 Nový test hned našel skutečný problém: výsledek měl **CLS 0,091** (blízko limitu; stav načítání byly 4 řádky skeletonu,

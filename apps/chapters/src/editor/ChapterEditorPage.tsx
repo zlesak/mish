@@ -13,12 +13,12 @@ import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { ChapterEditor } from './ChapterEditor';
 
-/** `/chapters/novy` (teacher, guarded in App): a new chapter, saved as a draft or published (#25). */
+/** `/chapters/new` (teacher, guarded in App): a new chapter, saved as a draft or published (#25). */
 export function ChapterCreatePage(props: RemoteAppProps) {
   return <ChapterEditor {...props} />;
 }
 
-/** `/chapters/:chapterId/upravit` (teacher, guarded in App; only the owner or an admin may save, D1). */
+/** `/chapters/:chapterId/edit` (teacher, guarded in App; only the owner or an admin may save, D1). */
 export function ChapterEditPage(props: RemoteAppProps) {
   const { t } = useTranslation('chapters');
   const { Page, NotFound, basePath } = props;

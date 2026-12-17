@@ -74,7 +74,7 @@ const objWithoutUv = () => new File(['v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n'], 'k
 
 async function fillForm(file: File) {
   const user = userEvent.setup();
-  render(remote(i18n, '/models/novy'));
+  render(remote(i18n, '/models/new'));
   await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Koule');
   await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, file);
   await screen.findByText(t('file.status.clean'));
@@ -169,7 +169,7 @@ describe('the colour check of areas (#43): warnings in Kontrola and before publi
 
   it('a CSV colour the texture does not have is a warning; publishing asks about it, saving does not block', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/models/novy'));
+    render(remote(i18n, '/models/new'));
     await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Femur');
     await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, [
       objWithUv(),
@@ -201,7 +201,7 @@ describe('a failed publish after a successful create (MAJOR 4)', () => {
     publishAnswers = [json({ type: 'x', title: 'x', status: 503, code: 'SERVICE_UNAVAILABLE' }, 503)];
     const user = await fillForm(objWithUv());
     await user.click(screen.getByRole('button', { name: t('form.publish') }));
-    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9/upravit'));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9/edit'));
     expect(await screen.findByText(t('form.publishFailed.title'))).toBeTruthy();
     expect(calls('POST', '/api/models')).toBe(1);
 
@@ -216,23 +216,23 @@ describe('a failed publish after a successful create (MAJOR 4)', () => {
 describe('"Odejít ze stránky?" (board MStavy2)', () => {
   it('a link out of a form with changes asks; Zůstat stays, Odejít leaves', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/models/novy'));
+    render(remote(i18n, '/models/new'));
     await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Rozepsaný');
     await user.click(screen.getByRole('link', { name: 'Informace' }));
     await screen.findByRole('alertdialog', { name: t('form.leave.title') });
     await user.click(screen.getByRole('button', { name: t('form.leave.stay') }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-    expect(screen.getByTestId('where').textContent).toBe('/models/novy');
+    expect(screen.getByTestId('where').textContent).toBe('/models/new');
     expect(screen.getByRole('textbox', { name: t('form.name') })).toHaveProperty('value', 'Rozepsaný');
 
     await user.click(screen.getByRole('link', { name: 'Informace' }));
     await user.click(await screen.findByRole('button', { name: t('form.leave.leave') }));
-    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/informace'));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/info'));
   });
 
   it('an untouched form lets the link go without asking', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/models/novy'));
+    render(remote(i18n, '/models/new'));
     await screen.findByRole('textbox', { name: t('form.name') });
     await user.click(screen.getByRole('link', { name: 'Informace' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();

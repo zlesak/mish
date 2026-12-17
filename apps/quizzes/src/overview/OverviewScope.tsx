@@ -4,10 +4,10 @@ import { Select } from '@mish/ui/select';
 import { useScopeLists } from '../results/scopeLists';
 import styles from './Overview.module.css';
 
-/** The overview's group / course filter (PV-5, R87); both live in the URL (`?skupina=`, `?kurz=`). */
+/** The overview's group / course filter (PV-5, R87); both live in the URL (`?group=`, `?course=`). */
 export interface OverviewScopeValue {
-  readonly skupina: string;
-  readonly kurz: string;
+  readonly group: string;
+  readonly course: string;
 }
 
 /**
@@ -40,24 +40,24 @@ export default function OverviewScope({
         <Select
           label={t('results.filters.group')}
           placeholder={t('results.filters.anyGroup')}
-          options={options(t('results.filters.anyGroup'), lists.groups, value.skupina)}
-          selectedKey={value.skupina}
-          onSelectionChange={(key) => onChange({ ...value, skupina: key === null ? '' : String(key) })}
+          options={options(t('results.filters.anyGroup'), lists.groups, value.group)}
+          selectedKey={value.group}
+          onSelectionChange={(key) => onChange({ ...value, group: key === null ? '' : String(key) })}
         />
         <Select
           label={t('results.filters.course')}
           placeholder={t('results.filters.anyCourse')}
-          options={options(t('results.filters.anyCourse'), lists.courses, value.kurz)}
-          selectedKey={value.kurz}
-          onSelectionChange={(key) => onChange({ ...value, kurz: key === null ? '' : String(key) })}
+          options={options(t('results.filters.anyCourse'), lists.courses, value.course)}
+          selectedKey={value.course}
+          onSelectionChange={(key) => onChange({ ...value, course: key === null ? '' : String(key) })}
         />
-        {value.skupina || value.kurz ? (
-          <Button variant="secondary" onPress={() => onChange({ skupina: '', kurz: '' })}>
+        {value.group || value.course ? (
+          <Button variant="secondary" onPress={() => onChange({ group: '', course: '' })}>
             {t('overview.scope.clear')}
           </Button>
         ) : null}
       </div>
-      {value.skupina || value.kurz ? <p className={styles.note}>{t('overview.scope.note')}</p> : null}
+      {value.group || value.course ? <p className={styles.note}>{t('overview.scope.note')}</p> : null}
     </section>
   );
 }

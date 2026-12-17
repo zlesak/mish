@@ -19,12 +19,12 @@ import { useCourseManager } from './manage';
 import styles from './courses.module.css';
 
 const PAGE_SIZE = 20;
-/** `?rozsah=vse`: a teacher's listing of every course (Q10 A); without it the teacher's own ("Moje kurzy"). */
-const SCOPE_PARAM = 'rozsah';
-const SCOPE_ALL = 'vse';
+/** `?scope=all`: a teacher's listing of every course (Q10 A); without it the teacher's own ("Moje kurzy"). */
+const SCOPE_PARAM = 'scope';
+const SCOPE_ALL = 'all';
 
 /**
- * `/chapters/kurzy` (PV-4, #228). A student: "Moje kurzy" – published courses with a chapter they may read
+ * `/chapters/courses` (PV-4, #228). A student: "Moje kurzy" – published courses with a chapter they may read
  * (`visible=true`, CRS-030). A teacher: their own courses (`mine=true`) or all of them (Q10 A), with "Nový kurz". An
  * admin: all courses (no creating, D2).
  */

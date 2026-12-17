@@ -37,8 +37,8 @@ export default function FilterFields({ values, teacher, authors, onChange }: Fil
       {teacher ? (
         <FilterComboBox
           {...stateTexts}
-          values={values.stav}
-          onChange={(stav) => onChange({ stav })}
+          values={values.state}
+          onChange={(state) => onChange({ state })}
           options={[
             { id: 'published', label: t('state.published') },
             { id: 'draft', label: t('state.draft') },
@@ -47,16 +47,16 @@ export default function FilterFields({ values, teacher, authors, onChange }: Fil
       ) : null}
       <FilterComboBox
         {...authorTexts}
-        values={values.autor}
-        onChange={(autor) => onChange({ autor })}
+        values={values.author}
+        onChange={(author) => onChange({ author })}
         options={authors}
       />
       {teacher ? (
         <>
           <FilterSelect
             label={t('filters.usage.label')}
-            value={values.pouziti}
-            onChange={(id) => onChange({ pouziti: id as ModelFilters['pouziti'] })}
+            value={values.usage}
+            onChange={(id) => onChange({ usage: id as ModelFilters['usage'] })}
             options={[
               { id: '', label: t('filters.usage.any') },
               { id: 'used', label: t('filters.usage.used') },
@@ -65,15 +65,15 @@ export default function FilterFields({ values, teacher, authors, onChange }: Fil
           />
           <DayField
             label={t('filters.updatedFrom')}
-            value={values.od}
-            max={values.do || undefined}
-            onChange={(od) => onChange({ od })}
+            value={values.from}
+            max={values.to || undefined}
+            onChange={(from) => onChange({ from })}
           />
           <DayField
             label={t('filters.updatedTo')}
-            value={values.do}
-            min={values.od || undefined}
-            onChange={(value) => onChange({ do: value })}
+            value={values.to}
+            min={values.from || undefined}
+            onChange={(value) => onChange({ to: value })}
           />
         </>
       ) : null}

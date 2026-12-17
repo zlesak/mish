@@ -29,7 +29,7 @@ import styles from './groups.module.css';
 /** A group that is not there for this teacher: unknown, deleted, or another teacher's (404, CRS-019), or malformed. */
 const isMissing = (error: unknown) => isApiError(error) && [400, 403, 404].includes(error.status);
 
-/** `/chapters/skupiny/:groupId`: name, members and the join code of one group (V11-8, #120). */
+/** `/chapters/groups/:groupId`: name, members and the join code of one group (V11-8, #120). */
 export function GroupDetailPage(props: RemoteAppProps) {
   const { t } = useTranslation('groups');
   return (

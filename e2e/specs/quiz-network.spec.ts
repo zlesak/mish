@@ -98,7 +98,7 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     await page.getByRole('button', { name: p.resume.continue }).click();
     await page.getByRole('button', { name: p.nav.summary, exact: true }).click();
     await page.getByRole('button', { name: p.submit.confirm }).click();
-    await expect(page).toHaveURL(/\/quizzes\/vysledky\/[^/]+$/);
+    await expect(page).toHaveURL(/\/quizzes\/results\/[^/]+$/);
     await expect(page.getByText(r.hiddenTitle, { exact: true })).toBeVisible();
     await page
       .getByRole('button', { name: fill(r.stepIncorrect, { n: 6 }) })
@@ -140,7 +140,7 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     await openAttempt(page, quiz);
     await page.getByRole('button', { name: p.nav.summary, exact: true }).click();
     await page.getByRole('button', { name: p.submit.confirm }).click();
-    await expect(page).toHaveURL(/\/quizzes\/vysledky\/[^/]+$/);
+    await expect(page).toHaveURL(/\/quizzes\/results\/[^/]+$/);
     await expect(page.getByText(r.hiddenTitle, { exact: true })).toBeVisible();
     await page.waitForLoadState('networkidle');
     await settled(recorded);
@@ -175,7 +175,7 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     await page.waitForLoadState('networkidle');
     const files = measure(requested);
     expect(files.filter((f) => f.kind === 'scene').map((f) => f.path)).toEqual([]);
-    const result = checkRouteBudget('/quizzes/:quizId/pokus (bez modelu)', files);
+    const result = checkRouteBudget('/quizzes/:quizId/attempt (bez modelu)', files);
     console.log(`attempt without model: ${(result.totals.total / 1000).toFixed(1)} kB`, result.totals);
     expect(result.violations).toEqual([]);
     console.log(`attempt start: LCP ${vitals.lcp} ms, CLS ${vitals.cls}`);
@@ -201,7 +201,7 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     const firstModel = Date.now() - started;
     await page.waitForLoadState('networkidle');
     const files = measure(requested);
-    const result = checkRouteBudget('/quizzes/:quizId/pokus (s modelem)', files);
+    const result = checkRouteBudget('/quizzes/:quizId/attempt (s modelem)', files);
     console.log(
       `attempt with model: ${(result.totals.total / 1000).toFixed(1)} kB, first model ${firstModel} ms`,
       result.totals,
@@ -252,7 +252,7 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     await page.waitForLoadState('networkidle');
     expect(submits).toHaveLength(1);
     await dialog.getByRole('button', { name: p.expired.show }).click();
-    await expect(page).toHaveURL(/\/quizzes\/vysledky\/[^/]+$/);
+    await expect(page).toHaveURL(/\/quizzes\/results\/[^/]+$/);
     await page.getByRole('button', { name: new RegExp(`^Otázka 3, `) }).click();
     await expect(page.getByRole('article')).toContainText('rozepsáno');
     await expect(page.getByRole('article')).not.toContainText(r.noAnswer);
@@ -351,7 +351,7 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     await expect(closed).toHaveCount(0);
     expect(submits).toHaveLength(1);
     await expired.getByRole('button', { name: p.expired.show }).click();
-    await expect(page).toHaveURL(/\/quizzes\/vysledky\/[^/]+$/);
+    await expect(page).toHaveURL(/\/quizzes\/results\/[^/]+$/);
     await page.getByRole('button', { name: new RegExp(`^Otázka 3, `) }).click();
     await expect(page.getByRole('article')).toContainText('rozepsáno');
   });
@@ -385,7 +385,7 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
         elements: { id: string; completion: string }[];
       };
       expect(results.elements.map((e) => e.completion)).toEqual(['expired']);
-      await page.goto(`/quizzes/vysledky/${results.elements[0]!.id}`);
+      await page.goto(`/quizzes/results/${results.elements[0]!.id}`);
     } finally {
       await api.dispose();
     }

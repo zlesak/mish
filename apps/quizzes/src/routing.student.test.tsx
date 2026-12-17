@@ -22,9 +22,9 @@ describe('student', () => {
   it.each([
     ['/quizzes', 'quizzes', 'page.title'],
     ['/quizzes/abc', 'quizzes', 'detail.title'],
-    ['/quizzes/abc/pokus', 'quizzes', 'attempt.title'],
-    ['/quizzes/vysledky', 'quiz-results', 'results.title'],
-    ['/quizzes/vysledky/r1', 'quiz-player', 'result.title'],
+    ['/quizzes/abc/attempt', 'quizzes', 'attempt.title'],
+    ['/quizzes/results', 'quiz-results', 'results.title'],
+    ['/quizzes/results/r1', 'quiz-player', 'result.title'],
   ])('%s shows its own page, without a role guard', async (path, ns, key) => {
     render(remote(i18n, path));
     expect(await heading(ns, key)).toBeTruthy();

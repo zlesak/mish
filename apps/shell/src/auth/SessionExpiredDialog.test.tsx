@@ -58,7 +58,7 @@ async function setup(reloginAs = 'alice', { protectedPage = false } = {}) {
   }
   render(
     <I18nextProvider i18n={i18n}>
-      <MemoryRouter initialEntries={['/chapters/c1/upravit']}>
+      <MemoryRouter initialEntries={['/chapters/c1/edit']}>
         {protectedPage ? (
           <RequireRole role="teacher">
             <DraftForm />

@@ -39,7 +39,7 @@ Then(
 
 const listed = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
 async function searchListing(page: Page, name: string) {
-  await page.goto(`/models?hledat=${encodeURIComponent(name)}`);
+  await page.goto(`/models?q=${encodeURIComponent(name)}`);
   await expect(h1(page)).toHaveText(texts.models.page.title);
   await expect(page.getByRole('status').filter({ hasText: /Nalez/ })).toBeVisible();
 }
@@ -96,7 +96,7 @@ Then('detail nenabízí úpravy, publikování ani smazání', async ({ page, mo
 });
 
 Then('stránka úprav modelu jí řekne, že model upraví jen vlastník nebo správce', async ({ page, model }) => {
-  await page.goto(`/models/${model.id}/upravit`);
+  await page.goto(`/models/${model.id}/edit`);
   await expect(page.getByText(texts.models.edit.notOwner.text)).toBeVisible();
   await expect(page.getByRole('button', { name: texts.models.form.publish })).toHaveCount(0);
 });
@@ -147,7 +147,7 @@ async function storedOrientation(id: string): Promise<unknown> {
 When(
   'v úpravách modelu nastaví orientaci dopředu {string} a nahoru {string} a uloží',
   async ({ page, model }, front: string, up: string) => {
-    await page.goto(`/models/${model.id}/upravit`);
+    await page.goto(`/models/${model.id}/edit`);
     await expect(page.getByText(texts.models.form.orientation.none)).toBeVisible();
     await page.getByRole('button', { name: texts.models.form.orientation.set }).click();
     await page.getByRole('combobox', { name: texts.models.form.orientation.up }).selectOption(up);
@@ -161,7 +161,7 @@ Then('model má orientaci dopředu {string} a nahoru {string}', async ({ model }
 });
 
 When('v úpravách modelu orientaci smaže a uloží', async ({ page, model }) => {
-  await page.goto(`/models/${model.id}/upravit`);
+  await page.goto(`/models/${model.id}/edit`);
   await page.getByRole('button', { name: texts.models.form.orientation.clear }).click();
   await expect(page.getByText(texts.models.form.orientation.none)).toBeVisible();
   await saveEdit(page, model.name);

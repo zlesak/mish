@@ -6,7 +6,7 @@ import { TeacherActions, TeacherDashboard } from './TeacherDashboard';
 import styles from './Dashboard.module.css';
 
 /**
- * Přehled po přihlášení (/prehled, #63, R54): a lazy chunk of the shell, composed by the UI from existing listings
+ * Přehled po přihlášení (/dashboard, #63, R54): a lazy chunk of the shell, composed by the UI from existing listings
  * (R55). A teacher gets the teacher's blocks, everybody else (every signed-in user is a student, D1) the student's.
  * Every block has its own query, skeleton, empty state and error, so one failing request never breaks the page.
  */

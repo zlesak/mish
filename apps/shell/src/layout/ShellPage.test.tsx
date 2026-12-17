@@ -32,11 +32,11 @@ const nav = () => screen.getByRole('navigation', { name: i18n.t('nav.label', { n
 const label = (key: string, options: { ns: string }) => i18n.t(key, options);
 
 describe('header navigation (R54)', () => {
-  it('a signed-in user has "Přehled" first, marked as the current page on /prehled; the word mark leads to the home page (#246)', async () => {
-    await renderPage(tokensFor('bart-sub', ['student'], 'Bart'), '/prehled');
+  it('a signed-in user has "Přehled" first, marked as the current page on /dashboard; the word mark leads to the home page (#246)', async () => {
+    await renderPage(tokensFor('bart-sub', ['student'], 'Bart'), '/dashboard');
     const links = within(nav()).getAllByRole('link');
     expect(links[0]!.textContent).toBe(label('nav.dashboard', { ns: 'shell' }));
-    expect(links[0]!.getAttribute('href')).toBe('/prehled');
+    expect(links[0]!.getAttribute('href')).toBe('/dashboard');
     expect(links[0]!.getAttribute('aria-current')).toBe('page');
     expect(links.slice(1).map((l) => l.getAttribute('href'))).toEqual(['/chapters', '/models', '/quizzes']);
     for (const l of links.slice(1)) expect(l.getAttribute('aria-current')).toBeNull();
@@ -50,15 +50,15 @@ describe('header navigation (R54)', () => {
   });
 
   it('a visitor has no main navigation (chapters, models and quizzes are for signed-in users, #246), the word mark leads home and "Přihlásit" is offered', async () => {
-    await renderPage(null, '/informace');
+    await renderPage(null, '/info');
     expect(screen.queryByRole('navigation', { name: i18n.t('nav.label', { ns: 'shell' }) })).toBeNull();
-    for (const href of ['/prehled', '/chapters', '/models', '/quizzes'])
+    for (const href of ['/dashboard', '/chapters', '/models', '/quizzes'])
       expect(document.querySelector(`header a[href="${href}"]`)).toBeNull();
     expect(screen.getAllByRole('link', { name: 'MISH' }).map((l) => l.getAttribute('href'))).toEqual(['/']);
     const signIn = within(screen.getByRole('banner')).getByRole('link', {
       name: i18n.t('account.signIn', { ns: 'shell' }),
     });
-    expect(signIn.getAttribute('href')).toBe('/prihlaseni?navrat=%2Finformace');
+    expect(signIn.getAttribute('href')).toBe('/sign-in?return=%2Finfo');
     expect(
       within(screen.getByRole('banner')).queryByRole('button', { name: i18n.t('account.menu', { ns: 'shell' }) }),
     ).toBeNull();

@@ -75,10 +75,10 @@ afterEach(() => {
 
 describe('Moje kurzy of a student (CRS-030)', () => {
   it('asks only for the visible courses, shows them without management', async () => {
-    render(remote(i18n, '/chapters/kurzy'));
+    render(remote(i18n, '/chapters/courses'));
     expect(await screen.findByRole('heading', { level: 1, name: t('list.mine') })).toBeTruthy();
     const list = await screen.findByRole('list', { name: t('list.mine') });
-    expect(within(list).getByRole('link', { name: 'Mozek' }).getAttribute('href')).toBe('/chapters/kurzy/K');
+    expect(within(list).getByRole('link', { name: 'Mozek' }).getAttribute('href')).toBe('/chapters/courses/K');
     const asked = requests('/api/courses')[0]!;
     expect(asked.searchParams.get('visible')).toBe('true');
     expect(asked.searchParams.has('mine')).toBe(false);
@@ -91,7 +91,7 @@ describe('Moje kurzy of a student (CRS-030)', () => {
 
 describe('the course page for a student (CRS-004, CRS-006)', () => {
   it('his chapters in order, what he has read, "Pokračovat" at the first not read through; no marks, no editing', async () => {
-    render(remote(i18n, '/chapters/kurzy/K'));
+    render(remote(i18n, '/chapters/courses/K'));
     expect(await screen.findByRole('heading', { level: 1, name: 'Mozek' })).toBeTruthy();
     const list = await screen.findByRole('list', { name: t('page.chapters') });
     const rows = within(list).getAllByRole('listitem');
@@ -105,7 +105,7 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
     expect(within(rows[2]!).getByText(t('page.notStarted'))).toBeTruthy();
     expect(screen.getByText(t('page.progress', { read: 1, total: 3 }))).toBeTruthy();
     const resume = screen.getByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) });
-    expect(resume.getAttribute('href')).toBe('/chapters/c3?kurz=K');
+    expect(resume.getAttribute('href')).toBe('/chapters/c3?course=K');
     expect(within(list).queryByText(t('foreign.badge'))).toBeNull();
     expect(screen.queryByRole('link', { name: t('page.edit') })).toBeNull();
     // One page of progress held every chapter of the course: no more pages read.
@@ -114,7 +114,7 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
 
   it('a course he may not see is the missing page (404, D7)', async () => {
     courseStatus = 404;
-    render(remote(i18n, '/chapters/kurzy/K'));
+    render(remote(i18n, '/chapters/courses/K'));
     expect(await screen.findByText(t('page.missing'))).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: t('page.errorTitle') })).toBeTruthy();
   });

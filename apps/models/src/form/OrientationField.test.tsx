@@ -110,7 +110,7 @@ const up = () => screen.getByRole('combobox', { name: t('form.orientation.up') }
 
 async function openEdit(id: string) {
   const user = userEvent.setup();
-  render(remote(i18n, `/models/${id}/upravit`));
+  render(remote(i18n, `/models/${id}/edit`));
   await screen.findByRole('textbox', { name: t('form.name') });
   return user;
 }
@@ -182,7 +182,7 @@ describe('PV-14 the orientation in the model form (#296)', () => {
     await user.selectOptions(up(), '-y');
     await user.click(screen.getByRole('link', { name: 'Informace' }));
     expect(await screen.findByRole('alertdialog', { name: t('form.leave.title') })).toBeTruthy();
-    expect(screen.getByTestId('where').textContent).toBe('/models/m2/upravit');
+    expect(screen.getByTestId('where').textContent).toBe('/models/m2/edit');
   });
 
   it('the form preview hands the chosen orientation to the viewer (its view cube names the views)', async () => {
@@ -212,7 +212,7 @@ describe('PV-14 the model detail hands the stored orientation to the viewer', ()
 describe('DEVCR-PV-14 MINOR-2 (d5): a new model sends its orientation', () => {
   it('"Nastavit orientaci" in the create form: createModel sends it with the files', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/models/novy'));
+    render(remote(i18n, '/models/new'));
     await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Koule');
     await user.upload(
       document.querySelector<HTMLInputElement>('input[type="file"]')!,

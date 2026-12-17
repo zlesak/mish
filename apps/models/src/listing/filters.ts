@@ -12,30 +12,30 @@ export type Scope = (typeof scopes)[number];
 
 export const sorts = ['name', 'updated', 'created'] as const;
 
-/** Query parameters of the listing (Czech, they are part of a shared link). */
+/** Query parameters of the listing (English like every URL key, DS-04; they are part of a shared link). */
 export const filterSchema = {
-  hledat: { kind: 'text' },
+  q: { kind: 'text' },
   /** Vše / Moje / Moje koncepty: teachers only (#57). */
-  rozsah: { kind: 'enum', values: scopes, defaultValue: 'all' },
+  scope: { kind: 'enum', values: scopes, defaultValue: 'all' },
   /** Stav: teachers only (a student sees published models only, D7); both ticked = no filter (#253). */
-  stav: { kind: 'values' },
+  state: { kind: 'values' },
   /** Autor: the authors' `sub` (creatorId), several at once (#253, SRC-021). */
-  autor: { kind: 'values' },
+  author: { kind: 'values' },
   /** Použití: teachers only (model.read-usage). */
-  pouziti: { kind: 'enum', values: ['', 'used', 'unused'], defaultValue: '' },
-  od: { kind: 'day' },
-  do: { kind: 'day' },
-  razeni: { kind: 'enum', values: sorts, defaultValue: 'name' },
+  usage: { kind: 'enum', values: ['', 'used', 'unused'], defaultValue: '' },
+  from: { kind: 'day' },
+  to: { kind: 'day' },
+  sort: { kind: 'enum', values: sorts, defaultValue: 'name' },
   /** 1-based page; the API counts from 0. */
-  strana: { kind: 'value' },
+  page: { kind: 'value' },
 } as const satisfies FilterSchema;
 
 export type ModelFilters = FilterValues<typeof filterSchema>;
 
 /** Criteria inside the "Filtry" panel (the count on its button). */
-export const panelKeys = ['stav', 'autor', 'pouziti', 'od', 'do'] as const;
+export const panelKeys = ['state', 'author', 'usage', 'from', 'to'] as const;
 /** A student's panel (#253, compact): Autor only; Stav, Použití and Upraveno od–do are the teachers' concern. */
-export const studentPanelKeys = ['autor'] as const;
+export const studentPanelKeys = ['author'] as const;
 
 export const states = ['published', 'draft'] as const;
 
@@ -46,8 +46,8 @@ export function stateOf(values: readonly string[]): (typeof states)[number] | un
 }
 
 /** 1-based page number from the URL; anything else is page 1. */
-export function pageOf(values: Pick<ModelFilters, 'strana'>): number {
-  const page = Number(values.strana);
+export function pageOf(values: Pick<ModelFilters, 'page'>): number {
+  const page = Number(values.page);
   return Number.isInteger(page) && page >= 1 ? page : 1;
 }
 
@@ -62,19 +62,19 @@ export function listParams(
   timeZone?: string,
 ): ListModelsParams {
   const params: ListModelsParams = { page: pageOf(values) - 1, size: PAGE_SIZE };
-  if (values.razeni === 'name') Object.assign(params, { sortBy: 'name', sortDir: 'asc' });
-  else Object.assign(params, { sortBy: values.razeni, sortDir: 'desc' });
-  const search = values.hledat.trim();
+  if (values.sort === 'name') Object.assign(params, { sortBy: 'name', sortDir: 'asc' });
+  else Object.assign(params, { sortBy: values.sort, sortDir: 'desc' });
+  const search = values.q.trim();
   if (search) params.searchText = search;
-  if (values.autor.length > 0) params.creatorId = [...values.autor];
+  if (values.author.length > 0) params.creatorId = [...values.author];
   if (viewer.isTeacher) {
-    const range = toUtcDayRange(values.od, values.do, timeZone);
+    const range = toUtcDayRange(values.from, values.to, timeZone);
     if (range.from) params.updatedFrom = range.from;
     if (range.to) params.updatedTo = range.to;
-    if (values.rozsah !== 'all' && viewer.userId) params.ownerId = viewer.userId;
-    const state = values.rozsah === 'mine-drafts' ? 'draft' : stateOf(values.stav);
+    if (values.scope !== 'all' && viewer.userId) params.ownerId = viewer.userId;
+    const state = values.scope === 'mine-drafts' ? 'draft' : stateOf(values.state);
     if (state) params.state = state;
-    if (values.pouziti) params.inUse = values.pouziti === 'used';
+    if (values.usage) params.inUse = values.usage === 'used';
   }
   return params;
 }

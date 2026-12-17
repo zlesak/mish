@@ -240,7 +240,7 @@ When('kvíz opravdu odešle', async ({ page }) => {
 });
 
 Then('vidí výsledek kvízu a hlášku {string}', async ({ page, quiz }, ref: string) => {
-  await expect(page).toHaveURL(/\/quizzes\/vysledky\/[^/]+$/);
+  await expect(page).toHaveURL(/\/quizzes\/results\/[^/]+$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(
     fill(texts['quiz-player'].result.heading, { name: quiz.current!.name }),
   );

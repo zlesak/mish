@@ -30,7 +30,7 @@ describe('account menu of a signed-in user', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: i18n.t('account.signedInAs', { ns: 'shell', name: 'Bart' }) }));
     const results = await screen.findByRole('menuitem', { name: i18n.t('account.myResults', { ns: 'shell' }) });
-    expect(results.getAttribute('href')).toBe('/quizzes/vysledky');
+    expect(results.getAttribute('href')).toBe('/quizzes/results');
     expect(screen.getByRole('menuitem', { name: i18n.t('account.profile', { ns: 'shell' }) })).toBeTruthy();
   });
 });

@@ -48,8 +48,8 @@ function wordMatches(pieces: readonly string[], words: readonly string[]): TextM
 
 /**
  * How a query is matched: `phrase` (the reader's own search box) as one piece; `words` (a search result opened with
- * `?hledat=`) each word on its own (DEVCR-PV-11 MINOR-1), as the API's search and its snippets match them (SRC-001),
- * so a snippet link with `?hledat=mozecek ridi` highlights both words wherever they are.
+ * `?q=`) each word on its own (DEVCR-PV-11 MINOR-1), as the API's search and its snippets match them (SRC-001),
+ * so a snippet link with `?q=mozecek ridi` highlights both words wherever they are.
  */
 export type SearchMode = 'phrase' | 'words';
 
@@ -107,7 +107,7 @@ export interface ChapterSearch {
  * the text nodes a stored Range pointed at (DEVCR-M2-8 MINOR 1). The order of occurrences does not change with that,
  * because the text does not.
  *
- * PV-11 (#53): a search snippet of the chapters listing opens the reader with `?hledat=`; that query is searched once
+ * PV-11 (#53): a search snippet of the chapters listing opens the reader with `?q=`; that query is searched once
  * when the chapter is on screen, and its first occurrence in the current step (the snippet's subchapter) becomes the
  * active one. What the reader types afterwards wins; the parameter stays in the URL (a reload searches it again).
  */
@@ -120,7 +120,7 @@ export function useChapterSearch(
   const [query, setQuery] = useState('');
   const [occurrences, setOccurrences] = useState<readonly { step: number }[]>([]);
   const [active, setActive] = useState<number | null>(null);
-  // DEVCR-PV-11 NIT-B: word by word only for the query of `?hledat=`; what the reader types is one phrase.
+  // DEVCR-PV-11 NIT-B: word by word only for the query of `?q=`; what the reader types is one phrase.
   const [mode, setMode] = useState<SearchMode>('phrase');
 
   const search = useCallback(

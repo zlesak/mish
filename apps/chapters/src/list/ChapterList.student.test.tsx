@@ -65,7 +65,7 @@ describe('chapters listing for a student', () => {
   });
 
   it('no state badges, and a shared teacher link brings no scope or state into the request (D7)', async () => {
-    render(remote(i18n, '/chapters?rozsah=mine&stav=draft'));
+    render(remote(i18n, '/chapters?scope=mine&state=draft'));
     await screen.findByRole('link', { name: 'Stehenní kost' });
     expect(screen.queryByText(i18n.t('chapters:list.state.draft'))).toBeNull();
     expect(requested().searchParams.has('ownerId')).toBe(false);
@@ -77,11 +77,11 @@ describe('chapters listing for a student', () => {
   });
 
   // V11-8 (#120, R62): a student finds the join page here, and no management link (it would lead to the 403 page).
-  it('Zapsat se kódem → /chapters/zapis, and no Skupiny link', async () => {
+  it('Zapsat se kódem → /chapters/join, and no Skupiny link', async () => {
     render(remote(i18n, '/chapters'));
     await screen.findByRole('link', { name: 'Stehenní kost' });
     expect(screen.getByRole('link', { name: i18n.t('chapters:list.joinByCode') }).getAttribute('href')).toBe(
-      '/chapters/zapis',
+      '/chapters/join',
     );
     expect(screen.queryByRole('link', { name: i18n.t('chapters:list.groups') })).toBeNull();
   });

@@ -56,7 +56,7 @@ const actionsGroup = (page: Page): Locator => page.getByRole('group', { name: t(
 const GREETING = texts.dashboard.greeting.split('{name}')[0]!;
 
 async function openOverview(page: Page) {
-  await page.goto('/prehled');
+  await page.goto('/dashboard');
   await settle(page);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(GREETING);
   // Every block has left its skeleton: it shows its data, its empty state or its error.
@@ -69,7 +69,7 @@ When('uživatel {string} otevře přehled', async ({ page, context }, user: Test
 });
 
 Then('je na přehledu a vidí pozdrav', async ({ page }) => {
-  await expect.poll(() => new URL(page.url()).pathname).toBe('/prehled');
+  await expect.poll(() => new URL(page.url()).pathname).toBe('/dashboard');
   await expect(page.getByRole('heading', { level: 1 })).toContainText(GREETING);
 });
 
@@ -147,7 +147,7 @@ When('klikne u své kapitoly na Pokračovat', async ({ page, student }) => {
 
 Then('otevře se jeho kapitola na poslední přečtené podkapitole', async ({ page, student }) => {
   await expect.poll(() => new URL(page.url()).pathname).toBe(`/chapters/${student.chapter.id}`);
-  await expect.poll(() => new URL(page.url()).searchParams.get('podkapitola')).toBe(student.lastSubchapterId);
+  await expect.poll(() => new URL(page.url()).searchParams.get('subchapter')).toBe(student.lastSubchapterId);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(student.chapter.name);
 });
 
@@ -160,7 +160,7 @@ When('klikne u svého rozepsaného kvízu na Dokončit', async ({ page, student 
 });
 
 Then('otevře se jeho běžící pokus bez zahájení nového', async ({ page, student }) => {
-  await expect.poll(() => new URL(page.url()).pathname).toBe(`/quizzes/${student.quiz.id}/pokus`);
+  await expect.poll(() => new URL(page.url()).pathname).toBe(`/quizzes/${student.quiz.id}/attempt`);
   // The player offers to continue the running attempt (its page shows no quiz name until then).
   await expect(
     page.getByRole('heading', { level: 2, name: catalogText('quiz-player:player.resume.title') }),
@@ -211,9 +211,9 @@ Then('vidí rychlé akce a čtyři bloky přehledu učitele včetně Moje kurzy 
 
 Then('rychlé akce vedou na tvorbu kapitoly, nahrání modelu a tvorbu kvízu', async ({ page }) => {
   const actions = actionsGroup(page);
-  await expect(actions.getByRole('link', { name: t('actions.chapter') })).toHaveAttribute('href', '/chapters/novy');
-  await expect(actions.getByRole('link', { name: t('actions.model') })).toHaveAttribute('href', '/models/novy');
-  await expect(actions.getByRole('link', { name: t('actions.quiz') })).toHaveAttribute('href', '/quizzes/novy');
+  await expect(actions.getByRole('link', { name: t('actions.chapter') })).toHaveAttribute('href', '/chapters/new');
+  await expect(actions.getByRole('link', { name: t('actions.model') })).toHaveAttribute('href', '/models/new');
+  await expect(actions.getByRole('link', { name: t('actions.quiz') })).toHaveAttribute('href', '/quizzes/new');
 });
 
 Then('„Moje koncepty“ ukazují její koncept kvízu a ne koncept {string}', async ({ page, teacher }, _other: string) => {
@@ -223,7 +223,7 @@ Then('„Moje koncepty“ ukazují její koncept kvízu a ne koncept {string}', 
   await expect(row).toContainText(t('drafts.badge'));
   await expect(row.getByRole('link', { name: new RegExp(`^${t('drafts.edit')}`) })).toHaveAttribute(
     'href',
-    `/quizzes/${teacher.ownDraft.id}/upravit`,
+    `/quizzes/${teacher.ownDraft.id}/edit`,
   );
   // The other teacher's draft is a quiz she may read (Q10 A), but it is not hers: nowhere on the page.
   await expect(page.getByText(teacher.foreignDraft.name)).toHaveCount(0);
@@ -235,7 +235,7 @@ Then('„Vyžaduje pozornost“ ukazuje její kvíz s nálezem a odkaz na jeho o
   await expect(row).toContainText(fill(t('attention.item'), { name: teacher.broken.name, count: 1 }).split('{')[0]!);
   await expect(row.getByRole('link', { name: new RegExp(`^${t('attention.fix')}`) })).toHaveAttribute(
     'href',
-    `/quizzes/${teacher.broken.id}/upravit`,
+    `/quizzes/${teacher.broken.id}/edit`,
   );
 });
 
@@ -249,7 +249,7 @@ const allQuizzesLink = (page: Page) =>
 Then('„Vyžaduje pozornost“ ukazuje celkový počet a odkaz na všechny kvízy s problémy', async ({ page }) => {
   const attention = block(page, 'attention');
   await expect(attention).toContainText(new RegExp(`${t('attention.total').split('{')[0]!}[1-9]\\d*`));
-  await expect(allQuizzesLink(page)).toHaveAttribute('href', '/quizzes?problemy=1');
+  await expect(allQuizzesLink(page)).toHaveAttribute('href', '/quizzes?issues=1');
 });
 
 When('klikne v bloku „Vyžaduje pozornost“ na odkaz na všechny kvízy s problémy', async ({ page }) => {
@@ -258,7 +258,7 @@ When('klikne v bloku „Vyžaduje pozornost“ na odkaz na všechny kvízy s pro
 });
 
 Then('výpis kvízů je filtrovaný na kvízy s problémy a obsahuje její kvíz s nálezem', async ({ page, teacher }) => {
-  await expect(page).toHaveURL(/\/quizzes\?problemy=1$/);
+  await expect(page).toHaveURL(/\/quizzes\?issues=1$/);
   await expect(
     page.getByRole('button', {
       name: fill(catalogText('quizzes:list.filters.remove'), {
@@ -284,7 +284,7 @@ Then(
     await expect(row).toContainText(/nejhorší otázka 2 \(0\s?%\)/);
     await expect(row.getByRole('link', { name: new RegExp(`^${t('submitted.results')}`) })).toHaveAttribute(
       'href',
-      `/quizzes/${teacher.submitted.quiz.id}/vysledky`,
+      `/quizzes/${teacher.submitted.quiz.id}/results`,
     );
   },
 );

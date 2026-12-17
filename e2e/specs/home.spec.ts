@@ -36,10 +36,10 @@ test('hero: eyebrow above the h1, lead, two calls to action for a visitor, the c
   const [eyebrowBox, h1Box] = [await eyebrow.boundingBox(), await h1(page).boundingBox()];
   expect(eyebrowBox!.y).toBeLessThan(h1Box!.y);
   await expect(page.getByText(shell.landing.lead)).toBeVisible();
-  await expect(page.getByRole('link', { name: shell.landing.start })).toHaveAttribute('href', '/prihlaseni');
+  await expect(page.getByRole('link', { name: shell.landing.start })).toHaveAttribute('href', '/sign-in');
   await expect(page.getByRole('link', { name: shell.landing.models })).toHaveAttribute(
     'href',
-    '/prihlaseni?navrat=%2Fmodels',
+    '/sign-in?return=%2Fmodels',
   );
   // The stage of the model (#295): aria-hidden as a whole, a poster picture (a file of the release, alt text empty) with
   // the three area names on it; the live model comes later (stage tests below).
@@ -96,7 +96,7 @@ test('cooperation block: both faculty logos with the full name as alternative, t
   expect(terms).toEqual([shell.landing.countModels, shell.landing.countChapters, shell.landing.countQuizzes]);
   const values = (await coop(page).getByRole('definition').allTextContents()).map((v) => v.replace(/\s/g, ' '));
   expect(values).toEqual(['12', '1 234', '3']);
-  await expect(coop(page).getByRole('link', { name: shell.landing.info })).toHaveAttribute('href', '/informace');
+  await expect(coop(page).getByRole('link', { name: shell.landing.info })).toHaveAttribute('href', '/info');
 });
 
 for (const answer of ['error', 'html'] as const) {
@@ -244,7 +244,7 @@ test('the pre-rendered page (no JavaScript) has the hero, the steps, the faculty
   const page = await context.newPage();
   await page.goto('/');
   await expect(h1(page)).toHaveText(shell.home.title);
-  await expect(page.getByRole('link', { name: shell.landing.start })).toHaveAttribute('href', '/prihlaseni');
+  await expect(page.getByRole('link', { name: shell.landing.start })).toHaveAttribute('href', '/sign-in');
   await expect(coop(page).getByRole('img', { name: shell.landing.facultyLfhkAlt })).toBeVisible();
   // The stage (#295) is its poster: the picture and the three area names on it, no canvas.
   await expect(page.locator('main [data-stage="poster"] img')).toBeVisible();

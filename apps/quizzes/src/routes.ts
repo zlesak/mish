@@ -7,18 +7,18 @@ import type { RemoteRoute } from '@mish/mf-config/contract';
  * route sweep must not do to the seeded quiz (M3-9 decides). Creating and the attempt overview are for
  * teachers (the shell's role guard); the edit route also admits an admin (App.tsx EditGuard; `role` here is what the
  * sweep and an anonymous visitor meet), and whether the user may edit this quiz the page and the API decide (D1).
- * `vysledky` (no quiz id) is "Moje výsledky" of a student and of a teacher alike (#61); `vysledky/:resultId` is one
+ * `results` (no quiz id) is "Moje výsledky" of a student and of a teacher alike (#61); `results/:resultId` is one
  * finished attempt.
  */
 export const routes = {
   list: { path: '' },
-  create: { path: 'novy', role: 'teacher' },
+  create: { path: 'new', role: 'teacher' },
   detail: { path: ':quizId', example: 'seed:quiz' },
-  edit: { path: ':quizId/upravit', example: 'seed:quiz', role: 'teacher' },
-  attempt: { path: ':quizId/pokus', example: 'ukazkovy-kviz' },
-  overview: { path: ':quizId/vysledky', example: 'seed:quiz', role: 'teacher' },
-  results: { path: 'vysledky' },
-  result: { path: 'vysledky/:resultId', example: 'ukazkovy-vysledek' },
+  edit: { path: ':quizId/edit', example: 'seed:quiz', role: 'teacher' },
+  attempt: { path: ':quizId/attempt', example: 'sample-quiz' },
+  overview: { path: ':quizId/results', example: 'seed:quiz', role: 'teacher' },
+  results: { path: 'results' },
+  result: { path: 'results/:resultId', example: 'sample-result' },
 } as const satisfies Record<string, RemoteRoute>;
 
 const fill = (template: string, params: Record<string, string>) =>

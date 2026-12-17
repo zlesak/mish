@@ -28,7 +28,7 @@ beforeAll(async () => {
   await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
   vi.stubGlobal('fetch', spy);
   await import('./FilterFields');
-  await warmUp(i18n, '/quizzes/vysledky');
+  await warmUp(i18n, '/quizzes/results');
 });
 afterEach(() => {
   cleanup();
@@ -38,7 +38,7 @@ afterEach(() => {
 
 describe('results listing for a teacher', () => {
   it('#56: the page is "Výsledky kvízů" with a Student column; the teacher\'s own result says "vy"; each row links to the quiz overview', async () => {
-    render(remote(i18n, '/quizzes/vysledky'));
+    render(remote(i18n, '/quizzes/results'));
     expect(await screen.findByRole('heading', { level: 1, name: t('results.titleTeacher') })).toBeTruthy();
     const row = (await screen.findByRole('link', { name: 'Kosti stehna' })).closest('li')!;
     expect(within(row).getByText('Bart Student')).toBeTruthy();
@@ -48,11 +48,11 @@ describe('results listing for a teacher', () => {
       within(row)
         .getByRole('link', { name: t('results.overviewLink') })
         .getAttribute('href'),
-    ).toBe('/quizzes/q1/vysledky');
+    ).toBe('/quizzes/q1/results');
   });
 
   it('M3-12: "vy" is decided by the user id, a nameless other student is "neznámý student"; no overview link on own results', async () => {
-    render(remote(i18n, '/quizzes/vysledky'));
+    render(remote(i18n, '/quizzes/results'));
     const gone = (await screen.findByRole('link', { name: 'Lebka' })).closest('li')!;
     expect(within(gone).getByText(t('results.meta.unknownStudent'))).toBeTruthy();
     expect(within(gone).queryByText(t('results.meta.you'))).toBeNull();
@@ -64,7 +64,7 @@ describe('results listing for a teacher', () => {
 
   it("#56: filter by student is a userId query with the student's name in the chip; sorting by student is offered", async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/quizzes/vysledky?student=bart-sub'));
+    render(remote(i18n, '/quizzes/results?student=bart-sub'));
     await screen.findByRole('link', { name: 'Kosti stehna' });
     expect(requests('/api/results')[0]!.searchParams.get('userId')).toBe('bart-sub');
     expect(
@@ -73,12 +73,12 @@ describe('results listing for a teacher', () => {
       }),
     ).toBeTruthy();
     await user.selectOptions(screen.getByLabelText(t('results.filters.sort.label')), 'userName');
-    expect(currentLocation()).toContain('razeni=userName');
+    expect(currentLocation()).toContain('sort=userName');
   });
 
   it('the Student criterion lives in the "Filtry" panel, which offers the students seen on the page', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/quizzes/vysledky'));
+    render(remote(i18n, '/quizzes/results'));
     await screen.findByRole('link', { name: 'Kosti stehna' });
     await user.click(screen.getByRole('button', { name: new RegExp(t('results.filters.panel')) }));
     // #283: Student is a combobox with search (diacritics and case ignored).
@@ -89,8 +89,8 @@ describe('results listing for a teacher', () => {
   });
 
   describe('PV-5: Skupina and Kurz (R87, ASM-067)', () => {
-    it('?skupina= and ?kurz= are groupId / courseId of the query, with the names in the chips', async () => {
-      render(remote(i18n, '/quizzes/vysledky?skupina=g1&kurz=k1'));
+    it('?group= and ?course= are groupId / courseId of the query, with the names in the chips', async () => {
+      render(remote(i18n, '/quizzes/results?group=g1&course=k1'));
       await screen.findByRole('link', { name: 'Kosti stehna' });
       const asked = requests('/api/results')[0]!.searchParams;
       expect([asked.get('groupId'), asked.get('courseId')]).toEqual(['g1', 'k1']);
@@ -103,23 +103,23 @@ describe('results listing for a teacher', () => {
     });
 
     it('without them the query has neither, and no group or course list is asked for', async () => {
-      render(remote(i18n, '/quizzes/vysledky'));
+      render(remote(i18n, '/quizzes/results'));
       await screen.findByRole('link', { name: 'Kosti stehna' });
       const asked = requests('/api/results')[0]!.searchParams;
       expect([asked.has('groupId'), asked.has('courseId')]).toEqual([false, false]);
       expect([requests('/api/groups').length, requests('/api/courses').length]).toEqual([0, 0]);
     });
 
-    it('the "Filtry" panel offers the teacher’s groups; choosing one writes ?skupina= and asks with groupId', async () => {
+    it('the "Filtry" panel offers the teacher’s groups; choosing one writes ?group= and asks with groupId', async () => {
       const user = userEvent.setup();
-      render(remote(i18n, '/quizzes/vysledky'));
+      render(remote(i18n, '/quizzes/results'));
       await screen.findByRole('link', { name: 'Kosti stehna' });
       await user.click(screen.getByRole('button', { name: new RegExp(t('results.filters.panel')) }));
       await user.click(
         await screen.findByRole('button', { name: new RegExp(t('results.filters.group')) }, { timeout: 10_000 }),
       );
       await user.click(await screen.findByRole('option', { name: '1. A' }));
-      expect(currentLocation()).toContain('skupina=g1');
+      expect(currentLocation()).toContain('group=g1');
       await vi.waitFor(() =>
         expect(requests('/api/results').some((u) => u.searchParams.get('groupId') === 'g1')).toBe(true),
       );
@@ -128,15 +128,15 @@ describe('results listing for a teacher', () => {
     it('a group with no results: its own empty state; another teacher’s group (404): "cannot be used", cleared in one press', async () => {
       const user = userEvent.setup();
       answer = () => json(page([]));
-      render(remote(i18n, '/quizzes/vysledky?skupina=g1'));
+      render(remote(i18n, '/quizzes/results?group=g1'));
       expect(await screen.findByText(t('results.noScopeMatch.title'))).toBeTruthy();
       cleanup();
       answer = (url) => (url.searchParams.has('groupId') ? problem(404, 'NOT_FOUND') : json(page([bart])));
-      render(remote(i18n, '/quizzes/vysledky?skupina=cizi'));
+      render(remote(i18n, '/quizzes/results?group=cizi'));
       expect(await screen.findByText(t('results.scopeGone.title'))).toBeTruthy();
       await user.click(screen.getByRole('button', { name: t('results.scopeGone.clear') }));
       expect(await screen.findByRole('link', { name: 'Kosti stehna' })).toBeTruthy();
-      expect(currentLocation()).not.toContain('skupina=');
+      expect(currentLocation()).not.toContain('group=');
     });
   });
 });

@@ -52,7 +52,7 @@ describe('page-init.js', () => {
   it('hides the pre-rendered landing on every path but the landing (index.html is the SPA fallback)', () => {
     run();
     expect(root.hasAttribute('data-prerender')).toBe(false);
-    for (const at of ['/informace', '/models', '/models/ukazka', '/neexistuje', '/informace?x=1#cookies']) {
+    for (const at of ['/info', '/models', '/models/sample', '/does-not-exist', '/info?x=1#cookies']) {
       root.removeAttribute('data-prerender');
       window.history.replaceState(null, '', at);
       run();
@@ -65,7 +65,7 @@ describe('page-init.js', () => {
     document.title = 'MISH – Anatomie ve třech rozměrech';
     run();
     expect(document.title).toBe('MISH – Anatomie ve třech rozměrech');
-    window.history.replaceState(null, '', '/informace');
+    window.history.replaceState(null, '', '/info');
     run();
     expect(document.title).toBe('MISH');
   });

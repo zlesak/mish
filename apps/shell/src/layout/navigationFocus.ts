@@ -10,13 +10,13 @@ let samePage = false;
 /**
  * After a client-side navigation to another page (a link, react-router's Link or navigate(), Back/Forward), focus
  * moves to the new page as after a page load: to the element of the URL fragment (a footer link to
- * /informace#kontakt), otherwise to the main content (the skip link target). Rendered once next to the routes: its
+ * /info#contact), otherwise to the main content (the skip link target). Rendered once next to the routes: its
  * layout effect runs before the new page's effects, so the request is in place when the page mounts. The first render
  * (page load) is left to the browser.
  *
  * #253: a navigation is a new path, or any navigation that carries a fragment (a footer link, the chapter reader's
- * `?podkapitola=…#text-kapitoly`, whose path and fragment stay the same from step to step). A listing keeps its
- * search, filters, sorting and page in the query without a fragment (`?hledat=…`), and every key typed into its search
+ * `?subchapter=…#chapter-text`, whose path and fragment stay the same from step to step). A listing keeps its
+ * search, filters, sorting and page in the query without a fragment (`?q=…`), and every key typed into its search
  * box writes the URL: such a query-only change (also Back/Forward between two filters) never takes the focus away.
  */
 export function NavigationFocusRequest(): null {
@@ -63,7 +63,7 @@ export function useFocusAfterNavigation(enabled: boolean): void {
     target.focus({ preventScroll: true });
     // #249: on the same page, a target already on screen (the reader's next subchapter heading under its progress bar)
     // is not scrolled to: the page stays where the user clicked. A new page, or a target out of view, is brought to the
-    // top as before (a footer link to /informace#kontakt).
+    // top as before (a footer link to /info#contact).
     if (!(samePage && onScreen(target))) target.scrollIntoView({ block: 'start' });
   }, [enabled, key]);
 }

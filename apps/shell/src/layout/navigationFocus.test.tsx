@@ -10,7 +10,7 @@ function Page() {
   useFocusAfterNavigation(true);
   return (
     <main id="main" tabIndex={-1}>
-      <h2 id="cil">Cíl</h2>
+      <h2 id="target">Cíl</h2>
     </main>
   );
 }
@@ -43,36 +43,36 @@ afterEach(() => {
 
 describe('focus after navigation to a fragment', () => {
   it('#249: a target already on screen gets the focus without scrolling', async () => {
-    const go = renderAt('/kapitola');
-    const target = document.getElementById('cil')!;
+    const go = renderAt('/chapter');
+    const target = document.getElementById('target')!;
     target.scrollIntoView = vi.fn();
     vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(rect(120, 160));
-    await act(() => go('/kapitola?podkapitola=s2#cil'));
+    await act(() => go('/chapter?subchapter=s2#target'));
     expect(document.activeElement).toBe(target);
     expect(target.scrollIntoView).not.toHaveBeenCalled();
   });
 
   it('#249: a target below the viewport (or above it) is scrolled to the top, as before', async () => {
-    const go = renderAt('/kapitola');
-    const target = document.getElementById('cil')!;
+    const go = renderAt('/chapter');
+    const target = document.getElementById('target')!;
     target.scrollIntoView = vi.fn();
     const box = vi
       .spyOn(target, 'getBoundingClientRect')
       .mockReturnValue(rect(window.innerHeight + 10, window.innerHeight + 50));
-    await act(() => go('/kapitola?podkapitola=s2#cil'));
+    await act(() => go('/chapter?subchapter=s2#target'));
     expect(document.activeElement).toBe(target);
     expect(target.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
     box.mockReturnValue(rect(-40, -10));
-    await act(() => go('/kapitola?podkapitola=s3#cil'));
+    await act(() => go('/chapter?subchapter=s3#target'));
     expect(target.scrollIntoView).toHaveBeenCalledTimes(2);
   });
 
   it('#249: on another page the target is brought to the top even when it is on screen (footer link to a section)', async () => {
     const go = renderAt('/');
-    const target = document.getElementById('cil')!;
+    const target = document.getElementById('target')!;
     target.scrollIntoView = vi.fn();
     vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(rect(120, 160));
-    await act(() => go('/informace#cil'));
+    await act(() => go('/info#target'));
     expect(document.activeElement).toBe(target);
     expect(target.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
   });

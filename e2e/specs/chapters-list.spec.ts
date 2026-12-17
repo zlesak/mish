@@ -35,17 +35,17 @@ test(
   async ({ page, context }) => {
     await useSession(context, 'bart');
     // The draft exists (alice's), but a student's listing never has it (D7).
-    await listing(page, `?hledat=${encodeURIComponent(reading.draft.name)}`);
+    await listing(page, `?q=${encodeURIComponent(reading.draft.name)}`);
     await expect(
       page.getByRole('heading', { level: 2, name: catalogText('chapters:list.noMatch.title') }),
     ).toBeVisible();
-    await listing(page, `?hledat=${encodeURIComponent(reading.published.name)}`);
+    await listing(page, `?q=${encodeURIComponent(reading.published.name)}`);
     await expect(rows(page)).toHaveCount(1);
     await expect(page.getByText(catalogText('chapters:list.state.published'))).toHaveCount(0);
     await rows(page).getByRole('link', { name: reading.published.name, exact: true }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(reading.published.name);
-    // The reader may add `?podkapitola=` (it resumes on the last subchapter this user read, CH-031).
-    await expect(page).toHaveURL(new RegExp(`/chapters/${reading.published.id}(\\?podkapitola=[^/]*)?$`));
+    // The reader may add `?subchapter=` (it resumes on the last subchapter this user read, CH-031).
+    await expect(page).toHaveURL(new RegExp(`/chapters/${reading.published.id}(\\?subchapter=[^/]*)?$`));
   },
 );
 
@@ -54,21 +54,21 @@ test(
   { tag: ['@chapters', '@stack'] },
   async ({ page, context }) => {
     await useSession(context, 'alice');
-    await listing(page, `?hledat=${encodeURIComponent(reading.draft.name)}`);
+    await listing(page, `?q=${encodeURIComponent(reading.draft.name)}`);
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page)).toContainText(catalogText('chapters:list.state.draft'));
-    await listing(page, `?hledat=${encodeURIComponent(reading.published.name)}`);
+    await listing(page, `?q=${encodeURIComponent(reading.published.name)}`);
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page)).toContainText(catalogText('chapters:list.state.published'));
     // Moje koncepty: alice's drafts only, so the published seeded chapter goes away.
     await page
       .getByRole('button', { name: catalogText('chapters:list.filters.scope.mineDrafts'), exact: true })
       .click();
-    await expect(page).toHaveURL(/rozsah=mine-drafts/);
+    await expect(page).toHaveURL(/scope=mine-drafts/);
     await expect(rows(page)).toHaveCount(0);
     // Back returns the previous filter (within the page: the listing stays mounted).
     await page.goBack();
-    await expect(page).not.toHaveURL(/rozsah=mine-drafts/);
+    await expect(page).not.toHaveURL(/scope=mine-drafts/);
     await expect(rows(page)).toHaveCount(1);
   },
 );
@@ -78,7 +78,7 @@ test(
   { tag: ['@chapters', '@stack'] },
   async ({ page, context }) => {
     await useSession(context, 'alice');
-    await listing(page, `?hledat=${encodeURIComponent(reading.draft.name)}&rozsah=mine-drafts`);
+    await listing(page, `?q=${encodeURIComponent(reading.draft.name)}&scope=mine-drafts`);
     await expect(rows(page)).toHaveCount(1);
     await expect(rows(page).getByRole('link', { name: reading.draft.name })).toBeVisible();
     await expect(
@@ -116,13 +116,13 @@ test(
       await useSession(context, 'alice');
       const names = async () =>
         (await rows(page).getByRole('heading', { level: 2 }).allTextContents()).map((n) => n.trim());
-      await listing(page, `?hledat=${encodeURIComponent(`   ${token}  `)}`);
+      await listing(page, `?q=${encodeURIComponent(`   ${token}  `)}`);
       await expect(rows(page)).toHaveCount(2);
       expect(await names()).toEqual([`A ${token}`, `B ${token}`]);
-      for (const razeni of ['created', 'updated']) {
-        await listing(page, `?hledat=${encodeURIComponent(token)}&razeni=${razeni}`);
+      for (const order of ['created', 'updated']) {
+        await listing(page, `?q=${encodeURIComponent(token)}&sort=${order}`);
         await expect(rows(page)).toHaveCount(2);
-        expect(await names(), razeni).toEqual([`B ${token}`, `A ${token}`]);
+        expect(await names(), order).toEqual([`B ${token}`, `A ${token}`]);
       }
     } finally {
       await api.dispose();

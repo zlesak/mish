@@ -247,7 +247,7 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
   );
 }
 
-/** The short form for the overview (`/prehled`): the two counts, the first tips and a link to the whole of it. */
+/** The short form for the overview (`/dashboard`): the two counts, the first tips and a link to the whole of it. */
 export function StudyCompact({ summary }: { summary: LearningSummary }) {
   const { t } = useTranslation('shell');
   const tips = summary.recommendations.slice(0, COMPACT_TIPS);

@@ -351,7 +351,7 @@ async function goToQuestion(page: Page, n: number, text: string) {
 
 When('kvíz bez zobrazení správných odpovědí vyplní v přehrávači špatně a odešle', async ({ page, an }) => {
   const quiz = an.own!.hidden;
-  await open(page, `/quizzes/${quiz.id}/pokus`);
+  await open(page, `/quizzes/${quiz.id}/attempt`);
   await expect(h1(page)).toHaveText(quiz.name);
   await goToQuestion(page, 1, 'Která kost je nejdelší? (exit analytiky)');
   await questionCard(page, 'Která kost je nejdelší? (exit analytiky)')
@@ -364,7 +364,7 @@ When('kvíz bez zobrazení správných odpovědí vyplní v přehrávači špatn
   // The texture question stays unanswered: an unanswered area is a missed area (AN-032).
   await page.getByRole('button', { name: p.nav.summary, exact: true }).click();
   await page.getByRole('button', { name: p.submit.confirm }).click();
-  await expect(page).toHaveURL(/\/quizzes\/vysledky\/[^/]+$/);
+  await expect(page).toHaveURL(/\/quizzes\/results\/[^/]+$/);
 });
 
 When('kvíz se zobrazením správných odpovědí odešle bez odpovědí', async ({ an }) => {
@@ -430,7 +430,7 @@ const studyRegion = (page: Page) => page.getByRole('region', { name: t('shell:pr
 const recordsTable = (page: Page) => page.getByRole('table', { name: t('shell:profile.data.records.caption') });
 
 Then('„Data o mém učení“ v profilu mu ukazují záznamy každého z těchto druhů', async ({ page }) => {
-  await open(page, '/profil');
+  await open(page, '/profile');
   await expect(dataRegion(page)).toBeVisible();
   const table = recordsTable(page);
   await expect(table).toBeVisible();
@@ -465,7 +465,7 @@ Then(
 
 When('uživatel {string} otevře přehled kvízu analytiky', async ({ page, context, an }, user: TestUser) => {
   await useSession(context, user);
-  await open(page, `/quizzes/${an.seed!.quizId}/vysledky`);
+  await open(page, `/quizzes/${an.seed!.quizId}/results`);
 });
 
 const quality = (page: Page) => page.getByRole('table', { name: t('quiz-results:overview.quality.caption') });
@@ -598,7 +598,7 @@ When('student {string} otevře svůj profil s daty o učení', async ({ page, co
   page.on('request', (request) => {
     if (new URL(request.url()).pathname === '/api/learning-events') an.ingest.push(request);
   });
-  await open(page, '/profil');
+  await open(page, '/profile');
   await expect(dataRegion(page)).toBeVisible();
 });
 
@@ -684,7 +684,7 @@ Then('dávka poslaná přímo na příjem dostane 202, ale nic se pod jeho pseud
 });
 
 When('v profilu námitku vezme zpět', async ({ page }) => {
-  await open(page, '/profil');
+  await open(page, '/profile');
   await expect(objectionBox(page)).toBeChecked();
   await toggleObjection(page);
   await expect(page.getByText(t('shell:profile.data.objection.withdrawn'))).toBeVisible();

@@ -16,7 +16,7 @@ test(
     page.on('request', (r) => {
       if (r.url().endsWith('/api/models/uploads')) uploads.push(r.postDataBuffer()?.toString('latin1') ?? '');
     });
-    await page.goto('/models/novy');
+    await page.goto('/models/new');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.create.title);
     const obj = modelFiles.obj();
     await fileInput(page).setInputFiles([obj]);

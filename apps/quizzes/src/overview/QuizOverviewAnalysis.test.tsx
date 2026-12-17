@@ -93,7 +93,7 @@ beforeAll(async () => {
   i18n = await loadI18n();
   await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
   vi.stubGlobal('fetch', spy);
-  await warmUp(i18n, '/quizzes/q1/vysledky');
+  await warmUp(i18n, '/quizzes/q1/results');
 });
 afterEach(() => {
   cleanup();
@@ -108,7 +108,7 @@ function setup(over: Record<string, unknown> = {}, qs: unknown[] = questions) {
 describe('"Kvalita otázek"', () => {
   it('a row per question: success, discrimination with a word, unanswered and time ran out', async () => {
     setup();
-    render(remote(i18n, '/quizzes/q1/vysledky'));
+    render(remote(i18n, '/quizzes/q1/results'));
     const table = await screen.findByRole('table', { name: t('overview.quality.caption') });
     const first = within(table)
       .getByText(/Která kost/)
@@ -135,7 +135,7 @@ describe('"Kvalita otázek"', () => {
       { studentCount: 7 },
       questions.map((q) => ({ ...q, discrimination: null })),
     );
-    render(remote(i18n, '/quizzes/q1/vysledky'));
+    render(remote(i18n, '/quizzes/q1/results'));
     const table = await screen.findByRole('table', { name: t('overview.quality.caption') });
     expect(within(table).getAllByText(t('overview.quality.needsStudents', { count: 10 })).length).toBe(3);
   });
@@ -143,7 +143,7 @@ describe('"Kvalita otázek"', () => {
   it('the details of a choice question name the wrong option by its text, an unknown one neutrally; the question list is a disclosure', async () => {
     setup();
     const user = userEvent.setup();
-    render(remote(i18n, '/quizzes/q1/vysledky'));
+    render(remote(i18n, '/quizzes/q1/results'));
     const open = await screen.findByRole('button', { name: t('overview.quality.expand', { number: 1 }) });
     expect(open.getAttribute('aria-expanded')).toBe('false');
     // no dangling reference while the detail row does not exist
@@ -161,7 +161,7 @@ describe('"Kvalita otázek"', () => {
 
   it('the quiz text is asked for only when a detail is opened', async () => {
     setup();
-    render(remote(i18n, '/quizzes/q1/vysledky'));
+    render(remote(i18n, '/quizzes/q1/results'));
     await screen.findByRole('table', { name: t('overview.quality.caption') });
     expect(requests('/api/quizzes/q1')).toHaveLength(0);
   });
@@ -169,7 +169,7 @@ describe('"Kvalita otázek"', () => {
   it('an open question shows the text only the API released (>= 2 students)', async () => {
     setup();
     const user = userEvent.setup();
-    render(remote(i18n, '/quizzes/q1/vysledky'));
+    render(remote(i18n, '/quizzes/q1/results'));
     await user.click(await screen.findByRole('button', { name: t('overview.quality.expand', { number: 3 }) }));
     const wrong = await screen.findByRole('table', { name: t('overview.quality.wrong.caption', { number: 3 }) });
     expect(within(wrong).getByText(t('overview.quality.wrong.text', { text: 'svalovina' }))).toBeTruthy();
@@ -178,7 +178,7 @@ describe('"Kvalita otázek"', () => {
   it('the texture matrix is a table of area (by stable id, AN-065) and count; a gone area is said so; the bar repeats the count', async () => {
     setup();
     const user = userEvent.setup();
-    render(remote(i18n, '/quizzes/q1/vysledky'));
+    render(remote(i18n, '/quizzes/q1/results'));
     await user.click(await screen.findByRole('button', { name: t('overview.quality.expand', { number: 2 }) }));
     const matrix = await screen.findByRole('table', { name: t('overview.quality.confusion.caption', { number: 2 }) });
     const rows = within(matrix).getAllByRole('row').slice(1);
@@ -205,7 +205,7 @@ describe('"Kvalita otázek"', () => {
       })),
     );
     const user = userEvent.setup();
-    render(remote(i18n, '/quizzes/q1/vysledky'));
+    render(remote(i18n, '/quizzes/q1/results'));
     await user.click(await screen.findByRole('button', { name: t('overview.quality.expand', { number: 1 }) }));
     expect(await screen.findByText(t('overview.quality.wrong.tooFew', { count: 5 }))).toBeTruthy();
     await user.click(screen.getByRole('button', { name: t('overview.quality.expand', { number: 2 }) }));
@@ -224,7 +224,7 @@ describe('"Studium a výsledek"', () => {
         readers: { count: 6, average: 70 },
         others: { count: 5, average: 55 },
       });
-    render(remote(i18n, '/quizzes/q1/vysledky'));
+    render(remote(i18n, '/quizzes/q1/results'));
     const table = await screen.findByRole('table', { name: t('overview.study.caption') });
     const readers = within(table)
       .getByRole('rowheader', { name: t('overview.study.readers') })
@@ -248,7 +248,7 @@ describe('"Studium a výsledek"', () => {
 
   it('a group below 5 (the API sends null) is "Zatím málo dat", no table, no zero', async () => {
     setup();
-    render(remote(i18n, '/quizzes/q1/vysledky'));
+    render(remote(i18n, '/quizzes/q1/results'));
     expect(await screen.findByText(t('overview.study.notEnough'))).toBeTruthy();
     expect(screen.queryByRole('table', { name: t('overview.study.caption') })).toBeNull();
   });
@@ -256,14 +256,14 @@ describe('"Studium a výsledek"', () => {
   it('a quiz without a chapter says there is nothing to compare', async () => {
     setup();
     study = () => json({ quizId: 'q1', chapterId: null, threshold: 0.8, readers: null, others: null });
-    render(remote(i18n, '/quizzes/q1/vysledky'));
+    render(remote(i18n, '/quizzes/q1/results'));
     expect(await screen.findByText(t('overview.study.noChapter'))).toBeTruthy();
   });
 
   it('a failure shows the error, not a table', async () => {
     setup();
     study = () => problem(403, 'NOT_PERMITTED');
-    render(remote(i18n, '/quizzes/q1/vysledky'));
+    render(remote(i18n, '/quizzes/q1/results'));
     expect(await screen.findByText(t('overview.study.error'))).toBeTruthy();
     expect(screen.queryByRole('table', { name: t('overview.study.caption') })).toBeNull();
   });

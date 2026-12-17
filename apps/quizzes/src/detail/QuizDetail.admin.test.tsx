@@ -103,7 +103,7 @@ describe('quiz detail for an admin without the teacher role (D2)', () => {
     attempts = { quizId: 'q1', attemptsUsed: 1, maxAttempts: 2, running: null };
     render(remote(i18n, '/quizzes/q1'));
     const start = await screen.findByRole('link', { name: t('detail.start.button') });
-    expect(start.getAttribute('href')).toBe('/quizzes/q1/pokus');
+    expect(start.getAttribute('href')).toBe('/quizzes/q1/attempt');
     expect(screen.getByText(new RegExp(t('detail.params.attemptsUsed', { used: 1, max: 2 })))).toBeTruthy();
     expect(screen.getByRole('button', { name: t('detail.owner.button') })).toBeTruthy();
   });

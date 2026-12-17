@@ -21,7 +21,7 @@ export type FilterFieldSpec =
   | { kind: 'day' }
   /**
    * Several ids picked from a list (authors, models, chapters, students; #253, SRC-021): a repeated parameter
-   * (`autor=a&autor=b`), one chip per value, an OR within the filter. Blank and repeated values are dropped.
+   * (`author=a&author=b`), one chip per value, an OR within the filter. Blank and repeated values are dropped.
    */
   | { kind: 'values' };
 

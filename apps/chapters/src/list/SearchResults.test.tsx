@@ -92,17 +92,17 @@ describe('Hledat v obsahu (PV-11)', () => {
       ]),
       hit('c2', 'Mozeček v názvu', []),
     ];
-    render(remote(i18n, '/chapters?hledat=mozecek&obsah=1'));
+    render(remote(i18n, '/chapters?q=mozecek&content=1'));
     const results = await screen.findByRole('region', { name: i18n.t('chapters:contentSearch.title') });
     expect((await toggle()) as HTMLInputElement).toHaveProperty('checked', true);
     await within(results).findByRole('link', { name: 'Mozek' });
     expect(searches().at(-1)!.searchParams.get('q')).toBe('mozecek');
     expect(searches().at(-1)!.searchParams.get('limit')).toBe('50');
     const snippet = within(results).getByRole('link', { name: 'Kůra Mozeček a kůra.' });
-    expect(snippet.getAttribute('href')).toBe('/chapters/c1?podkapitola=h2&hledat=mozecek');
+    expect(snippet.getAttribute('href')).toBe('/chapters/c1?subchapter=h2&q=mozecek');
     expect([...snippet.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['Mozeček']);
     expect(within(results).getByRole('link', { name: '… úvod mozeček …' }).getAttribute('href')).toBe(
-      '/chapters/c1?hledat=mozecek',
+      '/chapters/c1?q=mozecek',
     );
     expect(within(results).getByRole('link', { name: 'Mozek' }).getAttribute('href')).toBe('/chapters/c1');
     // a name-only hit says so instead of a snippet
@@ -118,28 +118,28 @@ describe('Hledat v obsahu (PV-11)', () => {
         { subchapterId: 'h1', text: '<img src=x onerror=alert(1)> mozecek', highlights: [{ start: 29, length: 7 }] },
       ]),
     ];
-    const { container } = render(remote(i18n, '/chapters?hledat=mozecek&obsah=1'));
+    const { container } = render(remote(i18n, '/chapters?q=mozecek&content=1'));
     await screen.findByText('<img src=x onerror=alert(1)>', { exact: false });
     expect(container.querySelector('img')).toBeNull();
     expect([...container.querySelectorAll('mark')].map((m) => m.textContent)).toEqual(['mozecek']);
   });
 
-  it('off by default: the listing as before and no search request; checking it puts obsah=1 into the URL', async () => {
-    render(remote(i18n, '/chapters?hledat=mozecek'));
+  it('off by default: the listing as before and no search request; checking it puts content=1 into the URL', async () => {
+    render(remote(i18n, '/chapters?q=mozecek'));
     await screen.findByRole('link', { name: 'Řádek výpisu' });
     expect((await toggle()) as HTMLInputElement).toHaveProperty('checked', false);
     expect(searches()).toEqual([]);
     hits = [hit('c1', 'Mozek', [])];
     await userEvent.click(await toggle());
-    expect(location()).toBe('/chapters?hledat=mozecek&obsah=1');
+    expect(location()).toBe('/chapters?q=mozecek&content=1');
     await screen.findByRole('region', { name: i18n.t('chapters:contentSearch.title') });
     await userEvent.click(await toggle());
-    expect(location()).toBe('/chapters?hledat=mozecek');
+    expect(location()).toBe('/chapters?q=mozecek');
     await screen.findByRole('link', { name: 'Řádek výpisu' });
   });
 
   it('PR #348: the switch shows the click at once, not when the router has rendered the new URL (a transition)', async () => {
-    render(remote(i18n, '/chapters?hledat=mozecek'));
+    render(remote(i18n, '/chapters?q=mozecek'));
     const box = (await toggle()) as HTMLInputElement;
     // Outside act(), as in a browser: react-router renders the new URL in a transition, later than the click event.
     const actEnv = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -147,7 +147,7 @@ describe('Hledat v obsahu (PV-11)', () => {
     try {
       box.click();
       expect(box.checked).toBe(true);
-      await waitFor(() => expect(location()).toMatch(/obsah=1/u));
+      await waitFor(() => expect(location()).toMatch(/content=1/u));
       expect(box.checked).toBe(true);
     } finally {
       actEnv.IS_REACT_ACT_ENVIRONMENT = true;
@@ -159,46 +159,46 @@ describe('Hledat v obsahu (PV-11)', () => {
     const box = await screen.findByRole('searchbox', { name: i18n.t('chapters:list.filters.search') });
     const user = userEvent.setup();
     await user.type(box, 'mozecek');
-    // the search box writes ?hledat= only after its debounce; the switch is checked before that
-    expect(location()).not.toContain('hledat=');
+    // the search box writes ?q= only after its debounce; the switch is checked before that
+    expect(location()).not.toContain('q=');
     await user.click(await toggle());
     expect(await toggle()).toHaveProperty('checked', true);
-    await waitFor(() => expect(location()).toMatch(/hledat=mozecek/u));
+    await waitFor(() => expect(location()).toMatch(/q=mozecek/u));
     await new Promise((r) => setTimeout(r, 400));
-    expect(new URLSearchParams(location().split('?')[1]).get('obsah')).toBe('1');
+    expect(new URLSearchParams(location().split('?')[1]).get('content')).toBe('1');
     expect(await toggle()).toHaveProperty('checked', true);
   });
 
   it('PR #348: typing more right after checking it keeps it checked (each write builds on the other)', async () => {
-    render(remote(i18n, '/chapters?hledat=moz'));
+    render(remote(i18n, '/chapters?q=moz'));
     const box = await screen.findByRole('searchbox', { name: i18n.t('chapters:list.filters.search') });
     const user = userEvent.setup();
     await user.type(box, 'e');
     await new Promise((r) => setTimeout(r, 400));
     await user.click(await toggle());
     await user.type(box, 'cek');
-    await waitFor(() => expect(location()).toMatch(/hledat=mozecek/u));
+    await waitFor(() => expect(location()).toMatch(/q=mozecek/u));
     await new Promise((r) => setTimeout(r, 400));
-    expect(new URLSearchParams(location().split('?')[1]).get('obsah')).toBe('1');
+    expect(new URLSearchParams(location().split('?')[1]).get('content')).toBe('1');
     expect(await toggle()).toHaveProperty('checked', true);
   });
 
   it('on without a query: a hint and no request', async () => {
-    render(remote(i18n, '/chapters?obsah=1'));
+    render(remote(i18n, '/chapters?content=1'));
     expect(await screen.findByText(i18n.t('chapters:contentSearch.emptyQuery'))).toBeTruthy();
     expect(searches()).toEqual([]);
   });
 
   it('nothing found; 50 hits say the list is cut; an error offers a retry', async () => {
-    render(remote(i18n, '/chapters?hledat=xyz&obsah=1'));
+    render(remote(i18n, '/chapters?q=xyz&content=1'));
     expect(await screen.findByText(i18n.t('chapters:contentSearch.none.title'))).toBeTruthy();
     cleanup();
     hits = Array.from({ length: 50 }, (_, i) => hit(`c${i}`, `Kapitola ${i}`, []));
-    render(remote(i18n, '/chapters?hledat=kost&obsah=1'));
+    render(remote(i18n, '/chapters?q=kost&content=1'));
     expect(await screen.findByText(i18n.t('chapters:contentSearch.limited', { limit: 50 }))).toBeTruthy();
     cleanup();
     failSearch = true;
-    render(remote(i18n, '/chapters?hledat=kost&obsah=1'));
+    render(remote(i18n, '/chapters?q=kost&content=1'));
     expect(await screen.findByText(i18n.t('chapters:contentSearch.error'))).toBeTruthy();
     expect(screen.getByRole('button', { name: i18n.t('chapters:common.retry') })).toBeTruthy();
   });

@@ -10,7 +10,7 @@ import { listedRoutes, type ListedRemoteRoute } from './routes';
 import { resolveExample } from './seed';
 
 /** The written guide the sweep opens (apps/shell/public/docs). */
-export const DOCS_GUIDE_EXAMPLE = '/dokumentace/chapter-find';
+export const DOCS_GUIDE_EXAMPLE = '/help/chapter-find';
 
 const remoteRoutes: Record<string, Record<string, ListedRemoteRoute>> = { models, chapters, quizzes };
 const missing = remoteList.filter((name) => !remoteRoutes[name]);
@@ -32,7 +32,7 @@ export const routeList = listedRoutes(
     remoteList.map((name) => [name, { basePath: remotes[name].basePath, routes: withSeeds(remoteRoutes[name]!) }]),
   ),
 ).map((route) => {
-  // Shell pages behind sign-in (W13: /profil) carry their role like remote routes do.
+  // Shell pages behind sign-in (W13: /profile) carry their role like remote routes do.
   const role = (pathRoles as Record<string, ListedRemoteRoute['role']>)[route.template];
   // A shell page with a parameter (M2-13: a documentation guide) is visited through the example written guide.
   const visited = route.template === paths.docsGuide ? { ...route, path: DOCS_GUIDE_EXAMPLE } : route;

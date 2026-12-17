@@ -35,7 +35,7 @@ import styles from './courses.module.css';
 // The search dialog (React Aria overlay) loads when the teacher first opens it, never with the page.
 const SelectDialog = lazy(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
 
-/** `/chapters/kurzy/novy`: a new course (always a draft, published later in its editor; createCourse, PV-3). */
+/** `/chapters/courses/new`: a new course (always a draft, published later in its editor; createCourse, PV-3). */
 export function CourseCreatePage(props: RemoteAppProps) {
   const { t } = useTranslation('courses');
   return (
@@ -45,7 +45,7 @@ export function CourseCreatePage(props: RemoteAppProps) {
   );
 }
 
-/** `/chapters/kurzy/:courseId/upravit`: name, description, state, ordered chapters, co-owners, access, deleting. */
+/** `/chapters/courses/:courseId/edit`: name, description, state, ordered chapters, co-owners, access, deleting. */
 export function CourseEditPage(props: RemoteAppProps) {
   const { t } = useTranslation('courses');
   return (

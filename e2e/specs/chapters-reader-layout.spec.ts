@@ -58,12 +58,12 @@ test.beforeEach(async ({ context }) => {
 });
 
 const nav = (page: Page) => page.getByRole('navigation', { name: catalogText('chapters:reader.nav.label') });
-const text = (page: Page) => page.locator('#text-kapitoly');
+const text = (page: Page) => page.locator('#chapter-text');
 const model = (page: Page) => page.getByRole('region', { name: /^Model/ });
 const box = async (locator: Locator) => (await locator.boundingBox())!;
 
 async function open(page: Page, step = 1) {
-  await page.goto(`/chapters/${chapter.id}?podkapitola=${IDS[step - 1]}`);
+  await page.goto(`/chapters/${chapter.id}?subchapter=${IDS[step - 1]}`);
   await settle(page);
   await expect(page.getByRole('heading', { level: 2, name: TITLES[step - 1] })).toBeVisible();
 }
@@ -103,7 +103,7 @@ test.describe('wide (1280 px)', () => {
         .getByRole('navigation', { name: /^Podkapitoly: / })
         .getByRole('button', { name: `2. ${TITLES[1]}` })
         .click();
-      await expect.poll(() => new URL(page.url()).searchParams.get('podkapitola')).toBe('d2');
+      await expect.poll(() => new URL(page.url()).searchParams.get('subchapter')).toBe('d2');
       await expect(page.getByRole('heading', { level: 2, name: TITLES[1] })).toBeFocused();
       expect(await page.evaluate(() => window.scrollY)).toBe(before);
     },

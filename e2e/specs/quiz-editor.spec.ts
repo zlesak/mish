@@ -56,17 +56,17 @@ test(
   { tag: ['@platform', '@stack'] },
   async ({ page }) => {
     const requested = recordJs(page);
-    await page.goto('/quizzes/novy');
+    await page.goto('/quizzes/new');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(t.create.title);
     await expect(page.getByRole('textbox', { name: startsWith(t.basics.name) })).toBeVisible({ timeout: 30_000 });
     await page.waitForLoadState('networkidle');
     const idle = requested.length;
     await page.waitForTimeout(SETTLE_MS);
     const files = measure(withoutWorkers(requested));
-    const result = checkRouteBudget('/quizzes/novy', files);
-    save('quizzes_novy', result, files);
+    const result = checkRouteBudget('/quizzes/new', files);
+    save('quizzes_new', result, files);
     console.log(
-      `quizzes_novy: total ${(result.totals.total / 1000).toFixed(1)} kB = shell ${(result.totals.shell / 1000).toFixed(1)} + shared ${(result.totals.shared / 1000).toFixed(1)} + remoteEntry ${(result.totals.remoteEntry / 1000).toFixed(1)} + remote ${(result.totals.remote / 1000).toFixed(1)} + scene ${(result.totals.scene / 1000).toFixed(1)}`,
+      `quizzes_new: total ${(result.totals.total / 1000).toFixed(1)} kB = shell ${(result.totals.shell / 1000).toFixed(1)} + shared ${(result.totals.shared / 1000).toFixed(1)} + remoteEntry ${(result.totals.remoteEntry / 1000).toFixed(1)} + remote ${(result.totals.remote / 1000).toFixed(1)} + scene ${(result.totals.scene / 1000).toFixed(1)}`,
     );
     expect.soft(requested.slice(idle), 'scripts requested after the network went idle').toEqual([]);
     expect.soft(result.totals.scene, 'the viewer is downloaded only when the model is asked for').toBe(0);
@@ -79,7 +79,7 @@ test(
   { tag: ['@platform', '@stack'] },
   async ({ page }) => {
     const requested = recordJs(page);
-    await openQuizEditor(page, `/quizzes/${own.id}/upravit`, t.edit.title);
+    await openQuizEditor(page, `/quizzes/${own.id}/edit`, t.edit.title);
     await page.getByRole('button', { name: fill(t.card.expandOf, { n: 2 }) }).click();
     await page.getByRole('button', { name: t.texture.showScene }).click();
     await page.waitForFunction((mark) => performance.getEntriesByName(mark).length > 0, MODEL_RENDERED, {
@@ -89,10 +89,10 @@ test(
     const idle = requested.length;
     await page.waitForTimeout(SETTLE_MS);
     const files = measure(withoutWorkers(requested));
-    const result = checkRouteBudget(`/quizzes/${own.id}/upravit`, files);
-    save('quizzes_upravit', result, files);
+    const result = checkRouteBudget(`/quizzes/${own.id}/edit`, files);
+    save('quizzes_edit', result, files);
     console.log(
-      `quizzes_upravit: total ${(result.totals.total / 1000).toFixed(1)} kB = shell ${(result.totals.shell / 1000).toFixed(1)} + shared ${(result.totals.shared / 1000).toFixed(1)} + remoteEntry ${(result.totals.remoteEntry / 1000).toFixed(1)} + remote ${(result.totals.remote / 1000).toFixed(1)} + scene ${(result.totals.scene / 1000).toFixed(1)}`,
+      `quizzes_edit: total ${(result.totals.total / 1000).toFixed(1)} kB = shell ${(result.totals.shell / 1000).toFixed(1)} + shared ${(result.totals.shared / 1000).toFixed(1)} + remoteEntry ${(result.totals.remoteEntry / 1000).toFixed(1)} + remote ${(result.totals.remote / 1000).toFixed(1)} + scene ${(result.totals.scene / 1000).toFixed(1)}`,
     );
     expect.soft(requested.slice(idle), 'scripts requested after the network went idle').toEqual([]);
     expect.soft(result.totals.scene, 'the viewer is part of this route').toBeGreaterThan(0);
@@ -103,7 +103,7 @@ test(
 for (const scheme of ['light', 'dark'] as const) {
   test(`axe finds no violation in the editor with every card open (${scheme})`, { tag: '@stack' }, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
-    await openQuizEditor(page, `/quizzes/${own.id}/upravit`, t.edit.title);
+    await openQuizEditor(page, `/quizzes/${own.id}/edit`, t.edit.title);
     for (const n of [1, 2]) await page.getByRole('button', { name: fill(t.card.expandOf, { n }) }).click();
     await settle(page);
     const results = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
@@ -116,7 +116,7 @@ test(
   { tag: '@stack' },
   async ({ page }) => {
     acceptLeaveQuestion(page);
-    await openQuizEditor(page, `/quizzes/${own.id}/upravit`, t.edit.title);
+    await openQuizEditor(page, `/quizzes/${own.id}/edit`, t.edit.title);
     const changed = `${await nameField(page).inputValue()} rozepsáno`;
     await nameField(page).fill(changed);
     await expect.poll(() => draftKeys(page), { timeout: 20_000 }).toEqual([expect.stringMatching(/^[^:]+:quiz:/)]);
@@ -136,7 +136,7 @@ test(
   'leaving with changes offers Uložit jako koncept, which saves and goes on (NAV-006)',
   { tag: '@stack' },
   async ({ page }) => {
-    await openQuizEditor(page, `/quizzes/${own.id}/upravit`, t.edit.title);
+    await openQuizEditor(page, `/quizzes/${own.id}/edit`, t.edit.title);
     const changed = `${await nameField(page).inputValue()} koncept`;
     await nameField(page).fill(changed);
     await page.getByRole('button', { name: t.bar.cancel, exact: true }).click();

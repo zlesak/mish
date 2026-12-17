@@ -22,7 +22,7 @@ When('uživatel {string} otevře svůj profil', async ({ page, context }, user: 
   page.on('request', (request) => {
     if (new URL(request.url()).pathname === SUMMARY) urls.push(request.url());
   });
-  await page.goto('/profil');
+  await page.goto('/profile');
   await settle(page);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });

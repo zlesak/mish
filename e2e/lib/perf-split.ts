@@ -6,7 +6,7 @@
 /** The perf-a titles (the start of each): the M2 routes signed in, the overview, the first model display. */
 export const PERF_A_TITLES = [
   'M2 routes signed in',
-  'the overview /prehled signed in',
+  'the overview /dashboard signed in',
   'first display of the seeded model',
 ] as const;
 

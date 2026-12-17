@@ -51,13 +51,13 @@ describe('NAV-008: hero (#254)', () => {
 
   it('a visitor: "Začít studovat" goes to sign-in, "Prohlédnout modely" to sign-in that returns to /models', async () => {
     await renderLanding(null);
-    expect(href(t('landing.start'))).toBe('/prihlaseni');
-    expect(href(t('landing.models'))).toBe('/prihlaseni?navrat=%2Fmodels');
+    expect(href(t('landing.start'))).toBe('/sign-in');
+    expect(href(t('landing.models'))).toBe('/sign-in?return=%2Fmodels');
   });
 
   it('a signed-in user: "Začít studovat" goes to the overview, "Prohlédnout modely" to the models', async () => {
     await renderLanding(tokensFor('bart-sub', ['student'], 'Bart'));
-    await waitFor(() => expect(href(t('landing.start'))).toBe('/prehled'));
+    await waitFor(() => expect(href(t('landing.start'))).toBe('/dashboard'));
     expect(href(t('landing.models'))).toBe('/models');
   });
 
@@ -165,7 +165,7 @@ describe('NAV-008: logo and counts of the cooperation block (#254)', () => {
     await waitFor(() => expect(section.querySelector('[class*="counts"]')).toBeNull());
     expect(within(section).queryAllByRole('definition')).toHaveLength(0);
     expect(within(section).getByText(t('landing.coopText'))).toBeTruthy();
-    expect(screen.getByRole('link', { name: t('landing.info') }).getAttribute('href')).toBe('/informace');
+    expect(screen.getByRole('link', { name: t('landing.info') }).getAttribute('href')).toBe('/info');
   });
 
   it.each([

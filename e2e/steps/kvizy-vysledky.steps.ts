@@ -78,7 +78,7 @@ When(
     const student = user === 'bart';
     await open(
       page,
-      `/quizzes/vysledky?kviz=${results.quiz.id}`,
+      `/quizzes/results?quiz=${results.quiz.id}`,
       t(student ? 'quiz-results:results.title' : 'quiz-results:results.titleTeacher'),
     );
     // The listing answered: a row, or the empty state (a filter, not an error).
@@ -106,7 +106,7 @@ Then(
     // The row opens the result on its own address.
     await expect(row.getByRole('link', { name: t('quiz-results:results.open') })).toHaveAttribute(
       'href',
-      `/quizzes/vysledky/${results.resultId}`,
+      `/quizzes/results/${results.resultId}`,
     );
   },
 );
@@ -137,7 +137,7 @@ When('otevře přehled kvízu z výsledku', async ({ page, results }) => {
 });
 
 When('otevře přehled testovacího kvízu přes adresu', async ({ page, results }) => {
-  await page.goto(`/quizzes/${results.quiz.id}/vysledky`);
+  await page.goto(`/quizzes/${results.quiz.id}/results`);
   await settle(page);
 });
 
@@ -227,7 +227,7 @@ When(
   'uživatel {string} otevře své výsledky filtrované podle kapitoly kvízu',
   async ({ page, context, results }, user: TestUser) => {
     await useSession(context, user);
-    await open(page, '/quizzes/vysledky', t('quiz-results:results.title'));
+    await open(page, '/quizzes/results', t('quiz-results:results.title'));
     await page.getByRole('button', { name: new RegExp(`^${t('quiz-results:results.filters.panel')}`) }).click();
     // #283: Kapitola is a combobox with search (several chapters at once).
     await page
@@ -241,7 +241,7 @@ When(
 );
 
 Then('adresa nese filtr kapitoly', async ({ page, results }) => {
-  await expect.poll(() => new URL(page.url()).searchParams.get('kapitola')).toBe(results.chapter.id);
+  await expect.poll(() => new URL(page.url()).searchParams.get('chapter')).toBe(results.chapter.id);
 });
 
 When('uživatel {string} otevře testovací kapitolu s kvízem', async ({ page, context, results }, user: TestUser) => {
@@ -265,7 +265,7 @@ Then(
       `/quizzes/${results.quiz.id}`,
     );
     const latest = section.getByRole('link', { name: new RegExp(`${percent}\\s?%`) });
-    await expect(latest).toHaveAttribute('href', `/quizzes/vysledky/${results.resultId}`);
+    await expect(latest).toHaveAttribute('href', `/quizzes/results/${results.resultId}`);
   },
 );
 
@@ -340,7 +340,7 @@ When(
   'uživatel {string} otevře výsledky testovacího kvízu a ve Filtrech zvolí skupinu se studentem',
   async ({ page, context, results, scopes }, user: TestUser) => {
     await useSession(context, user);
-    await open(page, `/quizzes/vysledky?kviz=${results.quiz.id}`, t('quiz-results:results.titleTeacher'));
+    await open(page, `/quizzes/results?quiz=${results.quiz.id}`, t('quiz-results:results.titleTeacher'));
     await page.getByRole('button', { name: new RegExp(`^${t('quiz-results:results.filters.panel')}`) }).click();
     // Skupina is a single select (react-aria): its button opens the list of the teacher's own groups.
     await page.getByRole('button', { name: new RegExp(t('quiz-results:results.filters.group')) }).click();
@@ -351,7 +351,7 @@ When(
 );
 
 Then('adresa nese filtr skupiny se studentem', async ({ page, scopes }) => {
-  await expect.poll(() => new URL(page.url()).searchParams.get('skupina')).toBe(group(scopes, 'withBart').id);
+  await expect.poll(() => new URL(page.url()).searchParams.get('group')).toBe(group(scopes, 'withBart').id);
 });
 
 async function openNarrowed(page: Page, path: string) {
@@ -360,11 +360,11 @@ async function openNarrowed(page: Page, path: string) {
 }
 
 When('otevře výsledky testovacího kvízu zúžené na prázdnou skupinu', async ({ page, results, scopes }) => {
-  await openNarrowed(page, `/quizzes/vysledky?kviz=${results.quiz.id}&skupina=${group(scopes, 'empty').id}`);
+  await openNarrowed(page, `/quizzes/results?quiz=${results.quiz.id}&group=${group(scopes, 'empty').id}`);
 });
 
 When('otevře výsledky testovacího kvízu zúžené na svůj kurz', async ({ page, results, scopes }) => {
-  await openNarrowed(page, `/quizzes/vysledky?kviz=${results.quiz.id}&kurz=${scopes.courses[0]!.id}`);
+  await openNarrowed(page, `/quizzes/results?quiz=${results.quiz.id}&course=${scopes.courses[0]!.id}`);
   await expect(rows(page).first()).toBeVisible();
 });
 
@@ -372,12 +372,12 @@ When(
   'uživatel {string} otevře výsledky testovacího kvízu zúžené na skupinu učitelky {string}',
   async ({ page, context, results, scopes }, user: TestUser, _owner: string) => {
     await useSession(context, user);
-    await openNarrowed(page, `/quizzes/vysledky?kviz=${results.quiz.id}&skupina=${group(scopes, 'foreign').id}`);
+    await openNarrowed(page, `/quizzes/results?quiz=${results.quiz.id}&group=${group(scopes, 'foreign').id}`);
   },
 );
 
 When('otevře přehled testovacího kvízu zúžený na skupinu se studentem', async ({ page, results, scopes }) => {
-  await openNarrowed(page, `/quizzes/${results.quiz.id}/vysledky?skupina=${group(scopes, 'withBart').id}`);
+  await openNarrowed(page, `/quizzes/${results.quiz.id}/results?group=${group(scopes, 'withBart').id}`);
 });
 
 When('otevře přehled testovacího kvízu zúžený na svůj kurz', async ({ page, results, scopes }) => {
@@ -388,12 +388,12 @@ When('otevře přehled testovacího kvízu zúžený na svůj kurz', async ({ pa
     const url = new URL(response.url());
     return url.pathname === '/api/results/overview' && url.searchParams.get('courseId') === courseId;
   });
-  await openNarrowed(page, `/quizzes/${results.quiz.id}/vysledky?kurz=${courseId}`);
+  await openNarrowed(page, `/quizzes/${results.quiz.id}/results?course=${courseId}`);
   expect((await narrowed).status()).toBe(200);
 });
 
 When('otevře přehled testovacího kvízu zúžený na prázdnou skupinu', async ({ page, results, scopes }) => {
-  await openNarrowed(page, `/quizzes/${results.quiz.id}/vysledky?skupina=${group(scopes, 'empty').id}`);
+  await openNarrowed(page, `/quizzes/${results.quiz.id}/results?group=${group(scopes, 'empty').id}`);
 });
 
 Then('výsledky říkají, že studenti skupiny nebo kurzu zatím nic neodevzdali', async ({ page }) => {

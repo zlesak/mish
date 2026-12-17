@@ -61,7 +61,7 @@ describe('reading steps from the outline (CH-015, CH-018–CH-020)', () => {
   });
 });
 
-describe('?podkapitola= in the URL', () => {
+describe('?subchapter= in the URL', () => {
   const steps = readingSteps(input);
   it('names the step by its heading id', () => expect(stepIndexOf(steps, 's3')).toBe(3));
   it('an unknown, a non-subchapter or no id is the start, not an error', () => {
@@ -71,7 +71,7 @@ describe('?podkapitola= in the URL', () => {
   });
 });
 
-describe('CH-031: where a chapter opens without ?podkapitola=', () => {
+describe('CH-031: where a chapter opens without ?subchapter=', () => {
   const steps = readingSteps(input);
   it('CH-031: on the last subchapter of the progress when the content still has it', () => {
     expect(resumeStepId(steps, 's3')).toBe('s3');

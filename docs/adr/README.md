@@ -88,3 +88,6 @@ Co je potřeba udělat, aby rozhodnutí platilo i v kódu.
 
 Issues, nálezy validace, externí zdroje.
 ```
+
+Adresy obrazovek v ADR (`/prehled`, `/chapters/novy`, `?podkapitola=` …) jsou historický záznam: od #380 jsou cesty,
+klíče query i kotvy anglicky a texty UI česky ([DS-04](../development-guidelines.md#data-a-stav-frontend)).

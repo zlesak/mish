@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// DEVCR-V4 MAJOR-1 probe: a signed-in user on /prihlaseni?navrat=/a/..//evil.example/x must stay in the app (it got the
+// DEVCR-V4 MAJOR-1 probe: a signed-in user on /sign-in?return=/a/..//evil.example/x must stay in the app (it got the
 // shell's error page, because the router refused the protocol-relative target).
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
@@ -25,14 +25,14 @@ function Where() {
   return <p data-testid="where">{pathname + search}</p>;
 }
 
-async function renderSignIn(navrat: string) {
+async function renderSignIn(returnTo: string) {
   const setup = await freshAuth(tokensFor('alice', ['teacher']));
   const { SignInPage } = await import('./SignInPage');
   render(
     <I18nextProvider i18n={i18n}>
-      <MemoryRouter initialEntries={[`/prihlaseni?navrat=${encodeURIComponent(navrat)}`]}>
+      <MemoryRouter initialEntries={[`/sign-in?return=${encodeURIComponent(returnTo)}`]}>
         <Routes>
-          <Route path="/prihlaseni" element={<SignInPage />} />
+          <Route path="/sign-in" element={<SignInPage />} />
           <Route path="*" element={<Where />} />
         </Routes>
       </MemoryRouter>
@@ -42,31 +42,31 @@ async function renderSignIn(navrat: string) {
   return setup;
 }
 
-describe('SignInPage (/prihlaseni?navrat=)', () => {
+describe('SignInPage (/sign-in?return=)', () => {
   it('a signed-in user goes to the return path of this origin', async () => {
-    await renderSignIn('/models/novy?x=1');
-    expect((await screen.findByTestId('where')).textContent).toBe('/models/novy?x=1');
+    await renderSignIn('/models/new?x=1');
+    expect((await screen.findByTestId('where')).textContent).toBe('/models/new?x=1');
   });
 
   // R54: "home" of a signed-in user is the overview; a foreign target never reaches the router (and no error page).
   it.each(['/a/..//evil.example/x', '//evil.example/x', 'https://evil.example/x', '/%2F%2Fevil.example'])(
     'a foreign or protocol-relative return path (%s) goes to the overview, no error page',
-    async (navrat) => {
-      const { environment } = await renderSignIn(navrat);
-      expect((await screen.findByTestId('where')).textContent).toBe('/prehled');
+    async (returnTo) => {
+      const { environment } = await renderSignIn(returnTo);
+      expect((await screen.findByTestId('where')).textContent).toBe('/dashboard');
       expect(environment.navigate).not.toHaveBeenCalled();
     },
   );
 
   it('R54: signing in from the landing page (`/`) or without a target lands on the overview, any other page stays', async () => {
     await renderSignIn('/');
-    expect((await screen.findByTestId('where')).textContent).toBe('/prehled');
+    expect((await screen.findByTestId('where')).textContent).toBe('/dashboard');
     cleanup();
     await renderSignIn('');
-    expect((await screen.findByTestId('where')).textContent).toBe('/prehled');
+    expect((await screen.findByTestId('where')).textContent).toBe('/dashboard');
     cleanup();
-    await renderSignIn('/chapters/c1?podkapitola=x');
-    expect((await screen.findByTestId('where')).textContent).toBe('/chapters/c1?podkapitola=x');
+    await renderSignIn('/chapters/c1?subchapter=x');
+    expect((await screen.findByTestId('where')).textContent).toBe('/chapters/c1?subchapter=x');
   });
 
   it('R54: an anonymous visitor who came from the landing page is sent to Keycloak with the overview as the way back', async () => {
@@ -75,15 +75,15 @@ describe('SignInPage (/prihlaseni?navrat=)', () => {
     const { SignInPage } = await import('./SignInPage');
     render(
       <I18nextProvider i18n={i18n}>
-        <MemoryRouter initialEntries={['/prihlaseni?navrat=%2F']}>
+        <MemoryRouter initialEntries={['/sign-in?return=%2F']}>
           <Routes>
-            <Route path="/prihlaseni" element={<SignInPage />} />
+            <Route path="/sign-in" element={<SignInPage />} />
           </Routes>
         </MemoryRouter>
       </I18nextProvider>,
     );
     await act(() => setup.client.restore());
     await vi.waitFor(() => expect(setup.environment.navigate).toHaveBeenCalled());
-    expect(setup.port.signinUrl).toHaveBeenLastCalledWith({ returnTo: '/prehled', mode: 'redirect' });
+    expect(setup.port.signinUrl).toHaveBeenLastCalledWith({ returnTo: '/dashboard', mode: 'redirect' });
   });
 });

@@ -142,8 +142,8 @@ async function page(path: string, as: string[] | null = ['student']) {
     <I18nextProvider i18n={i18n}>
       <MemoryRouter initialEntries={[path]}>
         <Routes>
-          <Route path="/dokumentace" element={<DocsRoutes />} />
-          <Route path="/dokumentace/:guideId" element={<DocsRoutes />} />
+          <Route path="/help" element={<DocsRoutes />} />
+          <Route path="/help/:guideId" element={<DocsRoutes />} />
         </Routes>
       </MemoryRouter>
     </I18nextProvider>,
@@ -154,14 +154,14 @@ const cards = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.te
 
 describe('overview', () => {
   it('a student sees the guides for everyone, not the teacher-only one and not a planned topic', async () => {
-    await page('/dokumentace');
+    await page('/help');
     await screen.findByText(t('count', { count: 2 }));
     expect(cards()).toEqual(['Jak najít kapitolu', 'Zobrazit model']);
     expect(screen.getAllByText(t('audience.all'))).toHaveLength(2);
   });
 
   it('a teacher also sees the teacher guides from the API, marked for teachers; a planned topic stays hidden', async () => {
-    await page('/dokumentace', ['student', 'teacher']);
+    await page('/help', ['student', 'teacher']);
     await screen.findByText(t('count', { count: 4 }));
     expect(cards()).toContain('Vytvořit kapitolu');
     const card = screen.getByRole('heading', { level: 2, name: 'Vytvořit kapitolu' }).closest('li')!;
@@ -175,7 +175,7 @@ describe('overview', () => {
   });
 
   it('search narrows the cards (diacritics and case ignored) and says when nothing matches', async () => {
-    await page('/dokumentace');
+    await page('/help');
     const search = await screen.findByRole('searchbox', { name: t('search.label') });
     fireEvent.change(search, { target: { value: 'NAJIT' } });
     await waitFor(() => expect(cards()).toEqual(['Jak najít kapitolu']));
@@ -185,7 +185,7 @@ describe('overview', () => {
   });
 
   it('the area filter is a group of toggle buttons: pressing "Modely" leaves the model guide', async () => {
-    await page('/dokumentace');
+    await page('/help');
     const group = await screen.findByRole('group', { name: t('area.label') });
     const models = within(group).getByRole('button', { name: t('area.model') });
     expect(
@@ -201,25 +201,25 @@ describe('overview', () => {
 
 describe('guide', () => {
   it('renders numbered steps from the given number, a figure with alt and caption and the next guide', async () => {
-    const { container } = await page('/dokumentace/chapter-find');
+    const { container } = await page('/help/chapter-find');
     await screen.findByRole('heading', { level: 1, name: 'Jak najít kapitolu' });
     expect(container.querySelector('ol')?.getAttribute('start')).toBe('2');
     expect(screen.getByRole('img', { name: 'Seznam kapitol' }).getAttribute('src')).toBe('/docs/img/x.webp');
     expect(screen.getByText('Výpis').tagName).toBe('FIGCAPTION');
-    expect(screen.getByRole('link', { name: /Zobrazit model/ }).getAttribute('href')).toBe('/dokumentace/model-view');
+    expect(screen.getByRole('link', { name: /Zobrazit model/ }).getAttribute('href')).toBe('/help/model-view');
     expect(screen.getByText(t('nav.next'))).toBeTruthy();
   });
 
   it('a student asking for a teacher-only guide gets the 404 page (DOC-007), as for an unknown or unwritten one', async () => {
     for (const id of ['chapter-create', 'nope', 'model-edit', '..%2Fx']) {
-      await page(`/dokumentace/${id}`);
+      await page(`/help/${id}`);
       await screen.findByRole('heading', { level: 1, name: '404' });
       cleanup();
     }
   });
 
   it('the teacher gets the teacher-only guide', async () => {
-    await page('/dokumentace/chapter-create', ['student', 'teacher']);
+    await page('/help/chapter-create', ['student', 'teacher']);
     await screen.findByRole('heading', { level: 1, name: 'Vytvořit kapitolu' });
     expect(screen.getByText('Postup tvorby')).toBeTruthy();
   });
@@ -227,25 +227,25 @@ describe('guide', () => {
 
 describe('role guides through the API (M2-14a)', () => {
   it('an anonymous visitor sees the public guides and never calls the API', async () => {
-    await page('/dokumentace', null);
+    await page('/help', null);
     await screen.findByText(t('count', { count: 2 }));
     expect(cards()).toEqual(['Jak najít kapitolu', 'Zobrazit model']);
     expect(apiCalls()).toEqual([]);
   });
 
   it('an anonymous visitor asking for a teacher guide gets the 404 page, like a student (the API says 401/404)', async () => {
-    await page('/dokumentace/chapter-create', null);
+    await page('/help/chapter-create', null);
     await screen.findByRole('heading', { level: 1, name: '404' });
     expect(apiCalls()).toEqual([]);
     cleanup();
-    await page('/dokumentace/chapter-create', ['student']);
+    await page('/help/chapter-create', ['student']);
     await screen.findByRole('heading', { level: 1, name: '404' });
     expect(apiCalls()).toContain('/api/docs/guides/chapter-create');
     expect(screen.queryByText('Postup tvorby')).toBeNull();
   });
 
   it('the images of a role guide come with the token and show as blob: URLs, nothing from the public folder', async () => {
-    await page('/dokumentace/chapter-edit', ['teacher']);
+    await page('/help/chapter-edit', ['teacher']);
     const image = await screen.findByRole('img', { name: 'Editor kapitoly' });
     expect(image.getAttribute('src')).toMatch(/^blob:docs\//);
     expect(apiCalls()).toContain('/api/docs/images/chapter-edit-form.webp');
@@ -254,14 +254,14 @@ describe('role guides through the API (M2-14a)', () => {
 
   it('even a server that sent a teacher guide to a student would not get it shown (the page checks the roles too)', async () => {
     leak = true;
-    await page('/dokumentace/chapter-create', ['student']);
+    await page('/help/chapter-create', ['student']);
     await screen.findByRole('heading', { level: 1, name: '404' });
     expect(screen.queryByText('Postup tvorby')).toBeNull();
   });
 
   it('when the role guides do not load, the public ones still show with a notice', async () => {
     listFails = true;
-    await page('/dokumentace', ['teacher']);
+    await page('/help', ['teacher']);
     await screen.findByText(t('roleFailed'));
     expect(cards()).toEqual(['Jak najít kapitolu', 'Zobrazit model']);
   });

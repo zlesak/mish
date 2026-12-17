@@ -11,36 +11,36 @@ export const PAGE_SIZE = 20;
 export const sorts = ['created', 'percentage', 'name', 'userName'] as const;
 export type Sort = (typeof sorts)[number];
 
-/** Query parameters of the listing (Czech, they are part of a shared link). */
+/** Query parameters of the listing (English like every URL key, DS-04; they are part of a shared link). */
 export const filterSchema = {
   /** Part of the quiz name (`name`, case-insensitive). */
-  hledat: { kind: 'text' },
+  q: { kind: 'text' },
   /** Quizzes: their ids (`quizId`), several at once (#253, SRC-021). */
-  kviz: { kind: 'values' },
+  quiz: { kind: 'values' },
   /** Chapters of the quiz at the time of the attempt: their ids (`chapterId`, R46), several at once (#253). */
-  kapitola: { kind: 'values' },
+  chapter: { kind: 'values' },
   /** Students (`userId`, the `sub`), several at once: teachers only (#253). */
   student: { kind: 'values' },
   /** A group of the teacher (`groupId`, PV-5, R87): only its current members' results; teachers only. */
-  skupina: { kind: 'value' },
+  group: { kind: 'value' },
   /** A course the teacher owns (`courseId`, PV-5, R87): only the students it is granted to; teachers only. */
-  kurz: { kind: 'value' },
-  od: { kind: 'day' },
-  do: { kind: 'day' },
-  razeni: { kind: 'enum', values: sorts, defaultValue: 'created' },
+  course: { kind: 'value' },
+  from: { kind: 'day' },
+  to: { kind: 'day' },
+  sort: { kind: 'enum', values: sorts, defaultValue: 'created' },
   /** 1-based page; the API counts from 0. */
-  strana: { kind: 'value' },
+  page: { kind: 'value' },
 } as const satisfies FilterSchema;
 
 export type ResultFilters = FilterValues<typeof filterSchema>;
 
 /** Criteria inside the "Filtry" panel (the count on its button); a student has no Student criterion. */
-export const panelKeys = ['kviz', 'kapitola', 'student', 'skupina', 'kurz', 'od', 'do'] as const;
-export const studentPanelKeys = ['kviz', 'kapitola', 'od', 'do'] as const;
+export const panelKeys = ['quiz', 'chapter', 'student', 'group', 'course', 'from', 'to'] as const;
+export const studentPanelKeys = ['quiz', 'chapter', 'from', 'to'] as const;
 
 /** 1-based page number from the URL; anything else is page 1. */
-export function pageOf(values: Pick<ResultFilters, 'strana'>): number {
-  const page = Number(values.strana);
+export function pageOf(values: Pick<ResultFilters, 'page'>): number {
+  const page = Number(values.page);
   return Number.isInteger(page) && page >= 1 ? page : 1;
 }
 
@@ -55,18 +55,18 @@ export function listParams(
   timeZone?: string,
 ): ListQuizResultsParams {
   const params: ListQuizResultsParams = { page: pageOf(values) - 1, size: PAGE_SIZE };
-  const sort: Sort = values.razeni === 'userName' && !viewer.isTeacher ? 'created' : values.razeni;
+  const sort: Sort = values.sort === 'userName' && !viewer.isTeacher ? 'created' : values.sort;
   params.sortBy = sort;
   params.sortDir = sort === 'name' || sort === 'userName' ? 'asc' : 'desc';
-  const search = values.hledat.trim();
+  const search = values.q.trim();
   if (search) params.name = search;
-  if (values.kviz.length > 0) params.quizId = [...values.kviz];
-  if (values.kapitola.length > 0) params.chapterId = [...values.kapitola];
+  if (values.quiz.length > 0) params.quizId = [...values.quiz];
+  if (values.chapter.length > 0) params.chapterId = [...values.chapter];
   if (viewer.isTeacher && values.student.length > 0) params.userId = [...values.student];
   // PV-5 (R87): the API narrows to the group / course and refuses another teacher's (404 / 403).
-  if (viewer.isTeacher && values.skupina) params.groupId = values.skupina;
-  if (viewer.isTeacher && values.kurz) params.courseId = values.kurz;
-  const range = toUtcDayRange(values.od, values.do, timeZone);
+  if (viewer.isTeacher && values.group) params.groupId = values.group;
+  if (viewer.isTeacher && values.course) params.courseId = values.course;
+  const range = toUtcDayRange(values.from, values.to, timeZone);
   if (range.from) params.createdFrom = range.from;
   if (range.to) params.createdTo = range.to;
   return params;

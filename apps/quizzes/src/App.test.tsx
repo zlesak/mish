@@ -28,7 +28,7 @@ describe('quizzes remote', () => {
   });
 
   it('renders the shell 404 page for an unknown nested path under its base path', () => {
-    expect(render('/quizzes/neexistuje/dal')).toContain('<h1>not found</h1>');
+    expect(render('/quizzes/does-not-exist/more')).toContain('<h1>not found</h1>');
   });
 
   // M2 (W14): routes.ts is the remote's route list the e2e sweep visits; every listed route is a real page here,
@@ -50,13 +50,13 @@ describe('quizzes remote (anonymous)', () => {
   });
 
   it('asks an anonymous visitor to sign in on the attempt route', async () => {
-    mount(remote(i18n, '/quizzes/abc/pokus'));
+    mount(remote(i18n, '/quizzes/abc/attempt'));
     expect(await screen.findByRole('button', { name: i18n.t('signIn.button', { ns: 'quizzes' }) })).toBeTruthy();
   });
 
   it('gives each student route its own title for the anonymous notice (unique titles, sweep)', async () => {
     const titles = new Set<string>();
-    for (const path of ['/quizzes', '/quizzes/a', '/quizzes/a/pokus', '/quizzes/vysledky', '/quizzes/vysledky/r']) {
+    for (const path of ['/quizzes', '/quizzes/a', '/quizzes/a/attempt', '/quizzes/results', '/quizzes/results/r']) {
       const { unmount } = mount(remote(i18n, path));
       titles.add((await screen.findByRole('heading', { level: 1 })).textContent ?? '');
       unmount();

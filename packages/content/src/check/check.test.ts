@@ -222,7 +222,7 @@ describe('checkChapter (#49)', () => {
       ),
       p(
         'p2',
-        '<a href="https://example.org/chapters/x">cizí</a> <a href="/chapters/ch-1/upravit">editor</a> <a href="/admin">jiné</a>',
+        '<a href="https://example.org/chapters/x">cizí</a> <a href="/chapters/ch-1/edit">editor</a> <a href="/admin">jiné</a>',
       ),
     );
 

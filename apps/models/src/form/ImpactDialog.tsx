@@ -122,7 +122,7 @@ function ImpactBody({ pending, model, recheck, onBack, onSave }: ImpactDialogPro
           {quizzes.map((quiz) => (
             <li key={`q-${quiz.quizId}`}>
               <span className={styles.kind}>{t('form.impact.quiz')}</span>{' '}
-              <a href={`/quizzes/${encodeURIComponent(quiz.quizId)}/upravit`} target="_blank" rel="noopener noreferrer">
+              <a href={`/quizzes/${encodeURIComponent(quiz.quizId)}/edit`} target="_blank" rel="noopener noreferrer">
                 {quiz.name}
                 <span className={styles.visuallyHidden}> {t('form.impact.newWindow')}</span>
               </a>
@@ -137,7 +137,7 @@ function ImpactBody({ pending, model, recheck, onBack, onSave }: ImpactDialogPro
             <li key={`c-${chapter.chapterId}`}>
               <span className={styles.kind}>{t('form.impact.chapter')}</span>{' '}
               <a
-                href={`/chapters/${encodeURIComponent(chapter.chapterId)}/upravit`}
+                href={`/chapters/${encodeURIComponent(chapter.chapterId)}/edit`}
                 target="_blank"
                 rel="noopener noreferrer"
               >

@@ -209,7 +209,7 @@ beforeAll(async () => {
     calls = [];
     stored = null;
     editor.props = undefined;
-    render(remote(i18n, '/chapters/novy'));
+    render(remote(i18n, '/chapters/new'));
     await screen.findByRole('heading', { level: 1, name: t('editor.title.create') });
     await waitFor(() => expect(editor.props).toBeDefined());
     await userEvent
@@ -224,7 +224,7 @@ beforeAll(async () => {
 }, 60_000);
 
 async function openNew() {
-  render(remote(i18n, '/chapters/novy'));
+  render(remote(i18n, '/chapters/new'));
   await screen.findByRole('heading', { level: 1, name: t('editor.title.create') });
   await waitFor(() => expect(editor.props).toBeDefined());
 }
@@ -244,7 +244,7 @@ async function openStored(chapter: Record<string, unknown> = {}) {
     ...chapter,
   };
   editor.current = stored['content'] as ChapterContent;
-  render(remote(i18n, '/chapters/c1/upravit'));
+  render(remote(i18n, '/chapters/c1/edit'));
   await screen.findByRole('heading', { level: 1, name: t('editor.title.edit') });
   await waitFor(() => expect(editor.props).toBeDefined());
 }
@@ -323,14 +323,14 @@ describe('creating a chapter (#25, #50)', () => {
     await type({
       blocks: [
         h1('s1', 'Hlavice'),
-        p('p1', 'Viz <a href="/chapters/neexistuje">kapitola</a> a <a href="/models/m-1">model</a>.'),
+        p('p1', 'Viz <a href="/chapters/does-not-exist">kapitola</a> a <a href="/models/m-1">model</a>.'),
       ],
     });
     const missing = t('editor.findings.INTERNAL_LINK_MISSING', { text: 'kapitola', kind: 'chapter' });
     expect((await screen.findAllByText(missing)).length).toBeGreaterThan(0);
     expect(screen.queryByText(t('editor.findings.INTERNAL_LINK_MISSING', { text: 'model', kind: 'model' }))).toBeNull();
     // It is a warning: publishing asks first, saving is not blocked by it.
-    expect(sent('GET', '/api/chapters/neexistuje/summary').length).toBe(1);
+    expect(sent('GET', '/api/chapters/does-not-exist/summary').length).toBe(1);
   });
 
   it('without a main model the chapter cannot be saved (CH-004)', async () => {
@@ -448,7 +448,7 @@ describe('editing a chapter', () => {
     await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' II');
     await user().click(screen.getByRole('button', { name: t('editor.actions.cancel') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
-    expect(currentLocation()).toBe('/chapters/c1/upravit');
+    expect(currentLocation()).toBe('/chapters/c1/edit');
     await user().click(within(dialog).getByRole('button', { name: t('editor.leave.leave') }));
     await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
   });
@@ -457,7 +457,7 @@ describe('editing a chapter', () => {
     stored = null;
     await act(async () => {
       stored = { id: 'c1', name: 'Cizí', version: 1, ownerId: 'dana-sub', content: { blocks: [] } };
-      render(remote(i18n, '/chapters/c1/upravit'));
+      render(remote(i18n, '/chapters/c1/edit'));
     });
     expect(await screen.findByText(t('editor.notOwner.title'))).toBeTruthy();
     expect(screen.queryByRole('textbox', { name: t('editor.content.label') })).toBeNull();
@@ -518,7 +518,7 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     await user().click(within(dialog).getByRole('button', { name: t('editor.leave.saveDraft') }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(sent('PUT', '/api/chapters/c1')).toHaveLength(0);
-    expect(currentLocation()).toBe('/chapters/c1/upravit');
+    expect(currentLocation()).toBe('/chapters/c1/edit');
   });
 
   it('NAV-007: a newer local version is offered and Obnovit puts it into the form', async () => {
@@ -727,7 +727,7 @@ describe('publishing a draft: who reads it (#248)', () => {
     await chooseSelected(dialog);
     await pickGroup(dialog);
     await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/upravit'));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
     await screen.findByText(i18n.t('errors:ACCESS_ALL_EXISTS'));
     await waitFor(() => expect(editor.props).toBeDefined());
     await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));

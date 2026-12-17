@@ -114,8 +114,8 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     if (appliedRef.current || !teacher) return;
     appliedRef.current = true;
     const scope = rememberedScope(storage());
-    if (scope && scope !== 'all' && !params.has('rozsah'))
-      setParams(writeFilters(filterSchema, { rozsah: scope }, params), { replace: true });
+    if (scope && scope !== 'all' && !params.has('scope'))
+      setParams(writeFilters(filterSchema, { scope: scope }, params), { replace: true });
   }, [teacher, params, setParams]);
 
   const query = useListChapters(
@@ -147,8 +147,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     setAuthors({ from: query.data, map });
   }
 
-  const update = (patch: Partial<ChapterFilters>, typing = false) =>
-    filters.update({ ...patch, strana: '' }, { typing });
+  const update = (patch: Partial<ChapterFilters>, typing = false) => filters.update({ ...patch, page: '' }, { typing });
 
   function scopeLabel(scope: Scope) {
     return scope === 'mine'
@@ -159,46 +158,47 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   }
   function setScope(scope: string) {
     rememberScope(storage(), scope as Scope);
-    update({ rozsah: scope as Scope });
+    update({ scope: scope as Scope });
   }
 
   const chips: FilterChip[] = [];
   const chip = (id: string, label: string, onRemove: () => void) =>
     chips.push({ id, label, removeLabel: t('list.filters.remove', { label }), onRemove });
   // #253: one chip per value of a multi-value criterion; removing it keeps the other values.
-  const valueChips = (key: 'stav' | 'autor' | 'model', label: (id: string) => string) => {
+  const valueChips = (key: 'state' | 'author' | 'model', label: (id: string) => string) => {
     for (const id of values[key])
       chip(`${key}:${id}`, label(id), () => update({ [key]: values[key].filter((v) => v !== id) }));
   };
-  if (values.hledat)
-    chip('hledat', t('list.filters.chip.search', { text: values.hledat }), () => update({ hledat: '' }));
-  if (teacher && values.rozsah !== 'all') chip('rozsah', scopeLabel(values.rozsah), () => setScope('all'));
+  if (values.q) chip('q', t('list.filters.chip.search', { text: values.q }), () => update({ q: '' }));
+  if (teacher && values.scope !== 'all') chip('scope', scopeLabel(values.scope), () => setScope('all'));
   if (teacher)
-    valueChips('stav', (id) => (id === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published')));
-  valueChips('autor', (id) => t('list.filters.chip.author', { name: authors.map.get(id) ?? id }));
+    valueChips('state', (id) => (id === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published')));
+  valueChips('author', (id) => t('list.filters.chip.author', { name: authors.map.get(id) ?? id }));
   valueChips('model', (id) =>
     t('list.filters.chip.model', { name: chosenModels.data?.find((m) => m.id === id)?.name ?? id }),
   );
-  if (teacher && values.od)
-    chip('od', t('list.filters.chip.from', { date: format.date(`${values.od}T12:00:00Z`) }), () => update({ od: '' }));
-  if (teacher && values.do)
-    chip('do', t('list.filters.chip.to', { date: format.date(`${values.do}T12:00:00Z`) }), () => update({ do: '' }));
-  // NAV-010 (PV-8): "Zobrazit všechny (N)" of the overview opens the list with ?problemy=1.
-  if (staff && values.problemy === '1') chip('problemy', t('list.filters.chip.issues'), () => update({ problemy: '' }));
+  if (teacher && values.from)
+    chip('from', t('list.filters.chip.from', { date: format.date(`${values.from}T12:00:00Z`) }), () =>
+      update({ from: '' }),
+    );
+  if (teacher && values.to)
+    chip('to', t('list.filters.chip.to', { date: format.date(`${values.to}T12:00:00Z`) }), () => update({ to: '' }));
+  // NAV-010 (PV-8): "Zobrazit všechny (N)" of the overview opens the list with ?issues=1.
+  if (staff && values.issues === '1') chip('issues', t('list.filters.chip.issues'), () => update({ issues: '' }));
 
   const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const to = Math.min(total, page * PAGE_SIZE);
-  // A student's hidden teacher filters (?stav, ?rozsah, ?od from a shared link) do not count: they are never applied.
+  // A student's hidden teacher filters (?state, ?scope, ?from from a shared link) do not count: they are never applied.
   const filtered =
     filters.activeCount(
       teacher
-        ? ['hledat', ...panelKeys, 'rozsah', 'problemy']
+        ? ['q', ...panelKeys, 'scope', 'issues']
         : staff
-          ? ['hledat', ...studentPanelKeys, 'problemy']
-          : ['hledat', ...studentPanelKeys],
+          ? ['q', ...studentPanelKeys, 'issues']
+          : ['q', ...studentPanelKeys],
     ) > 0;
   const pageHref = (n: number) => {
-    const next = writeFilters(filterSchema, { strana: n > 1 ? String(n) : '' }, params).toString();
+    const next = writeFilters(filterSchema, { page: n > 1 ? String(n) : '' }, params).toString();
     return next ? `?${next}` : basePath;
   };
 
@@ -288,17 +288,17 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         search={{
           label: t('list.filters.search'),
           placeholder: t('list.filters.searchPlaceholder'),
-          value: values.hledat,
+          value: values.q,
           // #253: one request per pause in typing, not per letter (the box itself shows every key at once).
           debounceMs: 300,
-          onChange: (value) => update({ hledat: value }, true),
+          onChange: (value) => update({ q: value }, true),
         }}
         {...(teacher
           ? {
               scope: {
                 label: t('list.filters.scope.label'),
                 options: scopes.map((id) => ({ id, label: scopeLabel(id) })),
-                value: values.rozsah,
+                value: values.scope,
                 onChange: setScope,
               },
             }
@@ -323,15 +323,15 @@ function Listing({ Page, basePath }: RemoteAppProps) {
             { id: 'updated', label: t('list.filters.sort.updated') },
             { id: 'created', label: t('list.filters.sort.created') },
           ],
-          value: values.razeni,
-          onChange: (id) => update({ razeni: id as ChapterFilters['razeni'] }),
+          value: values.sort,
+          onChange: (id) => update({ sort: id as ChapterFilters['sort'] }),
         }}
         resultCount={query.data ? t('list.count', { count: total }) : t('list.counting')}
         chips={chips}
         clearAll={{ label: t('list.filters.clearAll'), onClear: () => filters.clear() }}
       />
       <Suspense fallback={null}>
-        <SearchResults basePath={basePath} query={values.hledat} />
+        <SearchResults basePath={basePath} query={values.q} />
       </Suspense>
       {params.get(CONTENT_SEARCH_PARAM) === '1' ? null : body}
     </Page>

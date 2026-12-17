@@ -13,7 +13,7 @@ export const SEED_CHAPTER_MODELS = {
   draft: 'Ukázková koule – koncept (e2e)',
 } as const;
 export const SEED_SUBCHAPTERS = ['Hlavice a krček', 'Trochantery', 'Tělo kosti', 'Kolenní konec'] as const;
-/** Heading block ids of the subchapters (the `?podkapitola=` values). */
+/** Heading block ids of the subchapters (the `?subchapter=` values). */
 export const SEED_SUBCHAPTER_IDS = ['s1', 's2', 's3', 's4'] as const;
 /** Text of subchapter 4 (readable although its model is not available). */
 export const SEED_SUBCHAPTER_4_TEXT = 'Distální konec nese dva kondyly.';

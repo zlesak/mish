@@ -78,7 +78,7 @@ describe('chapters listing for a teacher (#91)', () => {
   });
 
   it('a link with a filter opens the same listing: Moje koncepty, search and model go to the request', async () => {
-    render(remote(i18n, '/chapters?rozsah=mine-drafts&hledat=femur&model=m1'));
+    render(remote(i18n, '/chapters?scope=mine-drafts&q=femur&model=m1'));
     await screen.findByRole('link', { name: 'Stehenní kost' });
     const calls = fetchSpy.mock.calls.map(([url]) => new URL(String(url), 'https://app'));
     const list = calls.find((u) => u.pathname === '/api/chapters')!.searchParams;
@@ -92,7 +92,7 @@ describe('chapters listing for a teacher (#91)', () => {
 
   it('SRC-021 (#253): two authors and two models from a link are repeated parameters, one chip each', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters?autor=alice-sub&autor=dana-sub&model=m1&model=m2'));
+    render(remote(i18n, '/chapters?author=alice-sub&author=dana-sub&model=m1&model=m2'));
     await screen.findByRole('link', { name: 'Stehenní kost' });
     const list = requested().searchParams;
     expect(list.getAll('creatorId')).toEqual(['alice-sub', 'dana-sub']);
@@ -141,14 +141,14 @@ describe('chapters listing for a teacher (#91)', () => {
     await vi.waitFor(() => expect(requested().searchParams.get('ownerId')).toBe('alice-sub'));
   });
 
-  it('NAV-010 (PV-8): ?problemy=1 from the overview asks hasIssues=true, shows a chip "S problémy", the chip clears it', async () => {
+  it('NAV-010 (PV-8): ?issues=1 from the overview asks hasIssues=true, shows a chip "S problémy", the chip clears it', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters?problemy=1'));
+    render(remote(i18n, '/chapters?issues=1'));
     await screen.findByRole('link', { name: 'Stehenní kost' });
     expect(requested().searchParams.get('hasIssues')).toBe('true');
     const label = i18n.t('chapters:list.filters.chip.issues');
     await user.click(screen.getByRole('button', { name: i18n.t('chapters:list.filters.remove', { label }) }));
-    expect(currentLocation()).not.toContain('problemy');
+    expect(currentLocation()).not.toContain('issues');
     await vi.waitFor(() => expect(requested().searchParams.get('hasIssues')).toBeNull());
   });
 

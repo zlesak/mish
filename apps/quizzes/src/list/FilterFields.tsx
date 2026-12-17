@@ -46,15 +46,15 @@ export default function FilterFields({ values, staff, authors, chapterName, onCh
   const chapterOptions: FilterOption[] = (chapters.data?.elements ?? []).flatMap((c) =>
     c.id ? [{ id: c.id, label: c.name ?? c.id }] : [],
   );
-  for (const id of values.kapitola)
+  for (const id of values.chapter)
     if (!chapterOptions.some((c) => c.id === id)) chapterOptions.push({ id, label: chapterName(id) ?? id });
   return (
     <>
       {staff ? (
         <FilterComboBox
           {...stateTexts}
-          values={values.stav}
-          onChange={(stav) => onChange({ stav })}
+          values={values.state}
+          onChange={(state) => onChange({ state })}
           options={[
             { id: 'published', label: t('list.state.published') },
             { id: 'draft', label: t('list.state.draft') },
@@ -63,14 +63,14 @@ export default function FilterFields({ values, staff, authors, chapterName, onCh
       ) : null}
       <FilterComboBox
         {...authorTexts}
-        values={values.autor}
-        onChange={(autor) => onChange({ autor })}
+        values={values.author}
+        onChange={(author) => onChange({ author })}
         options={authors}
       />
       <FilterComboBox
         {...chapterTexts}
-        values={values.kapitola}
-        onChange={(kapitola) => onChange({ kapitola })}
+        values={values.chapter}
+        onChange={(chapter) => onChange({ chapter })}
         options={chapterOptions}
         onSearch={setChapterText}
         isLoading={chapters.isFetching}
@@ -79,15 +79,15 @@ export default function FilterFields({ values, staff, authors, chapterName, onCh
         <>
           <DayField
             label={t('list.filters.updatedFrom')}
-            value={values.od}
-            max={values.do || undefined}
-            onChange={(od) => onChange({ od })}
+            value={values.from}
+            max={values.to || undefined}
+            onChange={(from) => onChange({ from })}
           />
           <DayField
             label={t('list.filters.updatedTo')}
-            value={values.do}
-            min={values.od || undefined}
-            onChange={(value) => onChange({ do: value })}
+            value={values.to}
+            min={values.from || undefined}
+            onChange={(value) => onChange({ to: value })}
           />
         </>
       ) : null}

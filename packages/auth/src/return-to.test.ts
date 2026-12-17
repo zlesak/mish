@@ -6,7 +6,7 @@ const origin = 'https://mish.example';
 describe('safeReturnTo (open-redirect guard)', () => {
   it.each([
     ['/models', '/models'],
-    ['/models/novy?x=1#top', '/models/novy?x=1#top'],
+    ['/models/new?x=1#top', '/models/new?x=1#top'],
     [`${origin}/chapters`, '/chapters'],
   ])('keeps a path of this origin: %s', (value, expected) => {
     expect(safeReturnTo(value, origin)).toBe(expected);

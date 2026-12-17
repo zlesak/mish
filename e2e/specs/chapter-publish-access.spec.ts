@@ -49,7 +49,7 @@ test(
   },
   async ({ page, context }) => {
     await useSession(context, 'alice');
-    await page.goto(`/chapters/${chapter!.id}/upravit`);
+    await page.goto(`/chapters/${chapter!.id}/edit`);
     await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 });
     await page.getByRole('button', { name: catalogText('chapters:editor.actions.publish'), exact: true }).click();
     const dialog = page.getByRole('dialog', { name: catalogText('chapters:editor.publishDialog.titlePlain') });
@@ -63,7 +63,7 @@ test(
     await picker.getByRole('button', { name: catalogText('access:picker.pick') }).click();
     await expect(dialog.getByText(t('access:target.group', { name: groupName }))).toBeVisible();
     await dialog.getByRole('button', { name: catalogText('chapters:editor.publishDialog.confirmPlain') }).click();
-    await expect(page).toHaveURL(new RegExp(`/chapters/${chapter!.id}(\\?podkapitola=[^/]*)?$`), { timeout: 30_000 });
+    await expect(page).toHaveURL(new RegExp(`/chapters/${chapter!.id}(\\?subchapter=[^/]*)?$`), { timeout: 30_000 });
 
     const [alice, bart, erik] = await Promise.all([apiAs('alice'), apiAs('bart'), apiAs('erik')]);
     try {

@@ -32,7 +32,7 @@ function Listing() {
           onChange={(e) => setParams({ q: e.currentTarget.value }, { replace: params.has('q') })}
         />
       </label>
-      <section id="kontakt">Kontakt</section>
+      <section id="contact">Kontakt</section>
     </main>
   );
 }
@@ -66,20 +66,20 @@ describe('focus after navigation (#253)', () => {
     renderAt('/chapters?q=a');
     const input = screen.getByRole('textbox', { name: 'Hledat' });
     input.focus();
-    act(() => navigateTo('/chapters?q=a&razeni=updated'));
+    act(() => navigateTo('/chapters?q=a&sort=updated'));
     act(() => navigateTo(-1));
     expect(document.activeElement).toBe(input);
   });
 
   it('reader steps (DEVCR round 2): same path and fragment, new query → the fragment target takes the focus each time', () => {
-    renderAt('/chapters?podkapitola=s1#kontakt');
+    renderAt('/chapters?subchapter=s1#contact');
     const input = screen.getByRole('textbox', { name: 'Hledat' });
     input.focus();
-    act(() => navigateTo('/chapters?podkapitola=s2#kontakt'));
-    expect(document.activeElement?.id).toBe('kontakt');
+    act(() => navigateTo('/chapters?subchapter=s2#contact'));
+    expect(document.activeElement?.id).toBe('contact');
     input.focus();
-    act(() => navigateTo('/chapters?podkapitola=s3#kontakt'));
-    expect(document.activeElement?.id).toBe('kontakt');
+    act(() => navigateTo('/chapters?subchapter=s3#contact'));
+    expect(document.activeElement?.id).toBe('contact');
   });
 
   it('another path moves the focus to the main content; a fragment to its element', () => {
@@ -87,7 +87,7 @@ describe('focus after navigation (#253)', () => {
     screen.getByRole('textbox', { name: 'Hledat' }).focus();
     act(() => navigateTo('/models?q=x'));
     expect(document.activeElement?.id).toBe(MAIN_CONTENT_ID);
-    act(() => navigateTo('/models?q=x#kontakt'));
-    expect(document.activeElement?.id).toBe('kontakt');
+    act(() => navigateTo('/models?q=x#contact'));
+    expect(document.activeElement?.id).toBe('contact');
   });
 });

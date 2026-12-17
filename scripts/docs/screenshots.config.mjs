@@ -17,7 +17,7 @@
 // Names are matched as regular expressions (Czech texts are in packages/i18n/locales/cs).
 // The staging seed (scripts/seed): a chapter with two subchapters, an area link and a picture, and its main model.
 const openTvary = [
-  { goto: '/chapters?hledat=Základní tvary' },
+  { goto: '/chapters?q=Základní tvary' },
   { click: { role: 'link', name: 'Základní tvary \\(ukázka\\)' } },
   { waitForText: 'Obsah kapitoly' },
 ];
@@ -28,7 +28,7 @@ const editTvary = [
   { wait: 800 },
 ];
 const openKoule = [
-  { goto: '/models?hledat=Koule (ukázka)' },
+  { goto: '/models?q=Koule (ukázka)' },
   { click: { role: 'link', name: '^Koule \\(ukázka\\)$' } },
   { waitForText: 'pojmenované oblasti' },
 ];
@@ -47,7 +47,7 @@ const MODEL_FILES = [
 /** The seeded quiz with all six question types (scripts/seed/data.ts), opened from the listing. */
 const QUIZ = 'Kvíz: základní tvary \\(ukázka\\)';
 const openQuiz = [
-  { goto: '/quizzes?hledat=Kvíz: základní tvary' },
+  { goto: '/quizzes?q=Kvíz: základní tvary' },
   { click: { role: 'link', name: QUIZ } },
   { waitForText: 'O kvízu' },
 ];
@@ -70,7 +70,7 @@ export const guides = {
       {
         name: 'reader',
         steps: [
-          { goto: '/chapters?hledat=Ukázková' },
+          { goto: '/chapters?q=Ukázková' },
           { click: { role: 'link', name: 'Ukázková kapitola' } },
           { waitForText: 'Obsah kapitoly' },
           { wait: 1500 },
@@ -81,7 +81,7 @@ export const guides = {
   'profile-roles': {
     user: 'bart',
     themes: ['light'],
-    shots: [{ name: 'profile', steps: [{ goto: '/profil' }, { waitForText: 'Odhlásit se' }] }],
+    shots: [{ name: 'profile', steps: [{ goto: '/profile' }, { waitForText: 'Odhlásit se' }] }],
   },
   'chapter-view': {
     user: 'bart',
@@ -144,7 +144,7 @@ export const guides = {
       {
         name: 'form',
         steps: [
-          { goto: '/models/novy' },
+          { goto: '/models/new' },
           { fill: { label: '^Název modelu', text: 'Koule s oblastmi' } },
           { upload: { files: MODEL_FILES } },
           { waitForCount: { text: '^bez virů$', count: 4 } },
@@ -154,7 +154,7 @@ export const guides = {
       {
         name: 'warning',
         steps: [
-          { goto: '/models/novy' },
+          { goto: '/models/new' },
           { fill: { label: '^Název modelu', text: 'Koule s oblastmi' } },
           // One colour more than the texture has: the colour check warns before anything is saved (#43).
           { upload: { files: MODEL_FILES.slice(0, 3), inline: [{ name: 'koule-oblasti.csv', text: CSV_EXTRA }] } },
@@ -375,7 +375,7 @@ export const guides = {
       {
         name: 'basics',
         steps: [
-          { goto: '/quizzes/novy' },
+          { goto: '/quizzes/new' },
           { waitForText: '^Základní údaje$' },
           { fill: { label: '^Název kvízu', text: 'Kosti dolní končetiny' } },
           { fill: { label: '^Popis', text: 'Procvičení názvosloví kostí dolní končetiny.' } },
@@ -446,7 +446,7 @@ export const guides = {
     user: 'alice',
     themes: ['light'],
     shots: [
-      { name: 'list', steps: [{ goto: '/quizzes/vysledky' }, { waitForText: '^Výsledky kvízů$' }, { waitForText: 'Kvíz: základní tvary' }] },
+      { name: 'list', steps: [{ goto: '/quizzes/results' }, { waitForText: '^Výsledky kvízů$' }, { waitForText: 'Kvíz: základní tvary' }] },
       {
         name: 'overview',
         steps: [
@@ -462,10 +462,10 @@ export const guides = {
     user: 'bart',
     themes: ['light'],
     shots: [
-      { name: 'student', steps: [{ goto: '/prehled' }, { waitForText: '^Pokračovat ve čtení$' }, { wait: 1500 }] },
+      { name: 'student', steps: [{ goto: '/dashboard' }, { waitForText: '^Pokračovat ve čtení$' }, { wait: 1500 }] },
       {
         name: 'teacher',
-        steps: [{ signInAs: 'alice' }, { goto: '/prehled' }, { waitForText: '^Nově odevzdané kvízy$' }, { wait: 1500 }],
+        steps: [{ signInAs: 'alice' }, { goto: '/dashboard' }, { waitForText: '^Nově odevzdané kvízy$' }, { wait: 1500 }],
       },
     ],
   },
@@ -473,7 +473,7 @@ export const guides = {
     user: 'alice',
     themes: ['light'],
     shots: [
-      { name: 'list', steps: [{ goto: '/chapters/skupiny' }, { waitForText: '1\\. ročník \\(ukázka\\)' }] },
+      { name: 'list', steps: [{ goto: '/chapters/groups' }, { waitForText: '1\\. ročník \\(ukázka\\)' }] },
       {
         name: 'detail',
         steps: [
@@ -495,7 +495,7 @@ export const guides = {
     shots: [
       {
         name: 'form',
-        steps: [{ goto: '/chapters/zapis' }, { fill: { label: '^Kód pro zápis', text: 'k7mp-3qxa' } }, { wait: 300 }],
+        steps: [{ goto: '/chapters/join' }, { fill: { label: '^Kód pro zápis', text: 'k7mp-3qxa' } }, { wait: 300 }],
       },
     ],
   },
@@ -506,7 +506,7 @@ export const guides = {
       {
         name: 'panel',
         steps: [
-          { goto: '/chapters?hledat=Kapitola pro skupinu' },
+          { goto: '/chapters?q=Kapitola pro skupinu' },
           { click: { role: 'link', name: 'Kapitola pro skupinu \\(ukázka\\)' } },
           { waitForText: 'Skupina 1\\. ročník \\(ukázka\\)' },
           { scrollTo: 'section[aria-labelledby]:has(h2:text-is("Zpřístupnění"))' },

@@ -247,7 +247,7 @@ export function OrderingInput({ question, answer, onChange }: QuestionInputProps
 export function TextureInput({ question, answer, onChange }: QuestionInputProps<TextureClickAttemptQuestion>) {
   const { t } = useTranslation('quiz-player');
   const nameId = useId();
-  // The attempt page `/:quizId/pokus`: the quiz of a click on the model in T2 (AN-7).
+  // The attempt page `/:quizId/attempt`: the quiz of a click on the model in T2 (AN-7).
   const { quizId } = useParams();
   const chosen = answer?.type === 'TEXTURE_CLICK' ? answer.letter : undefined;
   const pick = (letter: string) => onChange({ type: 'TEXTURE_CLICK', letter });

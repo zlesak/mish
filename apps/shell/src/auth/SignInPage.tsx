@@ -9,7 +9,7 @@ import { SignInUnavailable } from './SignInUnavailable';
 import { useSignInRedirect } from './useSignInRedirect';
 
 /**
- * /prihlaseni: starts the sign-in and comes back to `?navrat=` (only a path of this origin); a signed-in user goes
+ * /sign-in: starts the sign-in and comes back to `?return=` (only a path of this origin); a signed-in user goes
  * there at once. Without a target of its own (none, or the landing page `/` the visitor signed in from) the user lands
  * on the overview (R54, #63); any other page they came from stays the target. Keycloak's redirect back to this path is finished in bootstrap before the router renders.
  */

@@ -29,7 +29,7 @@ test(
     test.setTimeout(240_000);
     await useSession(context, 'alice');
     const name = `Tři textury ${Date.now()}`;
-    await page.goto('/models/novy');
+    await page.goto('/models/new');
     await page.getByRole('textbox', { name: t.form.name }).fill(name);
     const files = femurFiles();
     await fileInput(page).setInputFiles(files);
@@ -74,7 +74,7 @@ test(
       page.on('request', (r) => {
         if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/models/uploads') uploads.push(r.url());
       });
-      await page.goto(`/models/${modelId}/upravit`);
+      await page.goto(`/models/${modelId}/edit`);
       await expect(page.getByRole('list', { name: t.form.group.model })).toContainText('koule.obj');
       await expect(mainRadio(page, 'koule')).toBeChecked();
       const added = renamed(modelFiles.areasTexture(), 'koule-casti3.jpg');

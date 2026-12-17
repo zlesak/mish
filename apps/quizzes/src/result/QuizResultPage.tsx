@@ -1,4 +1,4 @@
-// One finished attempt `vysledky/:resultId` (#70, R45–R47, screen "Kvízy" 4): the score first, then question after
+// One finished attempt `results/:resultId` (#70, R45–R47, screen "Kvízy" 4): the score first, then question after
 // question with the outcome (Správně / Špatně / Nezodpovězeno) and the student's answer. Correct answers appear only
 // when the API sends `correctAnswer` (R47: the server decides, the field is simply missing otherwise); without them the
 // page says the teacher has not published them. The result stays readable after the quiz is deleted (ASM-043).
@@ -78,7 +78,7 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
         ? t('result.stepIncorrect', { n })
         : t('result.stepUnanswered', { n });
   const mark = (outcome: string) => (outcome === 'correct' ? '✓' : outcome === 'incorrect' ? '✗' : '–');
-  // From vysledky/:resultId back to the quiz (`/:quizId`) and its attempt page.
+  // From results/:resultId back to the quiz (`/:quizId`) and its attempt page.
   const quizPath = `../../${encodeURIComponent(result.quizId)}`;
 
   return (
@@ -174,7 +174,7 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
             </>
           ) : null}
           <div className={styles.actionsRow}>
-            <Link className={styles.linkButton} to={`${quizPath}/pokus`} relative="path">
+            <Link className={styles.linkButton} to={`${quizPath}/attempt`} relative="path">
               {t('result.tryAgain')}
             </Link>
             <Link className={styles.linkButtonSecondary} to={quizPath} relative="path">

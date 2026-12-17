@@ -84,7 +84,7 @@ describe('quizzes listing for a teacher (#91)', () => {
   });
 
   it('Moje koncepty, state, search and chapter from a link go to the request', async () => {
-    render(remote(i18n, '/quizzes?rozsah=mine-drafts&hledat=femur&kapitola=c1'));
+    render(remote(i18n, '/quizzes?scope=mine-drafts&q=femur&chapter=c1'));
     await screen.findByRole('link', { name: 'Kosti stehna' });
     const p = listCalls().at(-1)!.searchParams;
     expect([p.get('ownerId'), p.get('state'), p.get('searchText'), p.get('chapterId')]).toEqual([
@@ -117,27 +117,27 @@ describe('quizzes listing for a teacher (#91)', () => {
     // #283: Stav is a combobox too.
     await user.click(await screen.findByRole('combobox', { name: t('list.filters.state.label') }, { timeout: 10_000 }));
     await user.click(await screen.findByRole('option', { name: t('list.state.draft') }));
-    expect(currentLocation()).toContain('stav=draft');
+    expect(currentLocation()).toContain('state=draft');
     // #283: Kapitola is a combobox with search.
     await user.click(await screen.findByRole('combobox', { name: t('list.filters.chapter') }));
     await user.click(await screen.findByRole('option', { name: 'Dolní končetina' }));
-    expect(currentLocation()).toContain('kapitola=c1');
+    expect(currentLocation()).toContain('chapter=c1');
   });
 
-  it('NAV-010 (PV-8): ?problemy=1 from the overview asks hasIssues=true, shows a chip "S problémy", the chip clears it', async () => {
+  it('NAV-010 (PV-8): ?issues=1 from the overview asks hasIssues=true, shows a chip "S problémy", the chip clears it', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/quizzes?problemy=1'));
+    render(remote(i18n, '/quizzes?issues=1'));
     await screen.findByRole('link', { name: 'Kosti stehna' });
     expect(listCalls().at(-1)!.searchParams.get('hasIssues')).toBe('true');
     const label = t('list.filters.chip.issues');
     await user.click(screen.getByRole('button', { name: i18n.t('quizzes:list.filters.remove', { label }) }));
-    expect(currentLocation()).not.toContain('problemy');
+    expect(currentLocation()).not.toContain('issues');
     await vi.waitFor(() => expect(listCalls().at(-1)!.searchParams.get('hasIssues')).toBeNull());
   });
 
   it('the teacher has Vytvořit kvíz', async () => {
     render(remote(i18n, '/quizzes'));
     const create = await screen.findByRole('link', { name: i18n.t('quizzes:list.create') });
-    expect(create.getAttribute('href')).toBe('/quizzes/novy');
+    expect(create.getAttribute('href')).toBe('/quizzes/new');
   });
 });

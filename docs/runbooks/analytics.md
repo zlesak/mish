@@ -28,7 +28,7 @@ a e2e mají oba zapnuté (`e2e/scripts/stack.sh` je dopíše do env souboru stac
 je nechává vypnuté, protože z ní vychází i produkce).
 
 1. Před zapnutím: `ANALYTICS_LEARNER_KEY` je v `staging.env.sops` (oddíl Klíč níže; bez klíče produkce nenastartuje)
-   a text stránky Informace (`#analytika-uceni`) má místo zástupných míst `[DOPLNÍ PROVOZOVATEL]` schválené znění.
+   a text stránky Informace (`#learning-analytics`) má místo zástupných míst `[DOPLNÍ PROVOZOVATEL]` schválené znění.
 2. **Nejdřív jen server (T1):** v env souboru VM `FEATURE_FLAGS={"analytics.collect":true}` a nasazení
    (`infra/deploy/deploy.sh <verze>`, příznak se čte při startu). Ověření:
    - `GET /api/flags` (veřejné) neobsahuje `analytics.client` jako `true`;

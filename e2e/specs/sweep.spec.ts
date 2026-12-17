@@ -22,7 +22,7 @@ import { useSession } from '../lib/session';
  * remote: one segment is a well-formed id of its detail route (`/models/:modelId`), which an anonymous visitor sees
  * as the sign-in notice, not the 404 (M2-7/M2-8).
  */
-const unknownPaths = ['/neexistuje', ...remoteList.map((name) => `${remotes[name].basePath}/neexistuje/dal`)];
+const unknownPaths = ['/does-not-exist', ...remoteList.map((name) => `${remotes[name].basePath}/does-not-exist/more`)];
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 

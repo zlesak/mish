@@ -15,29 +15,29 @@ Požadavek: Přihlášení a role
 
   Scénář: Student nemá přístup na stránku učitele
     Pokud je přihlášený uživatel "bart"
-    Když otevře stránku "/models/novy"
+    Když otevře stránku "/models/new"
     Pak vidí stránku "shell:forbidden.title" s důvodem "errors:ROLE_REQUIRED"
     A nevidí text "models:form.drop.title"
 
   Scénář: Učitel jde ze stránky učitele přes přihlášení zpět a obnovení stránky ho neodhlásí
-    Pokud nepřihlášený návštěvník otevře stránku "/models/novy"
+    Pokud nepřihlášený návštěvník otevře stránku "/models/new"
     Když se na přihlašovacím formuláři přihlásí jako "alice"
-    Pak je zpět na stránce "/models/novy" s nadpisem "models:create.title"
+    Pak je zpět na stránce "/models/new" s nadpisem "models:create.title"
     Když obnoví stránku
     Pak vidí nadpis "models:create.title" bez nového přihlášení
     A žádný token z Keycloaku není ve Web Storage
 
   # Vlastní přihlášení, ne relace z warm-upu: odhlášení ukončí relaci v Keycloaku a ostatní scénáře ji sdílejí.
   Scénář: Odhlášení ukončí relaci i v Keycloaku
-    Pokud nepřihlášený návštěvník otevře stránku "/models/novy"
+    Pokud nepřihlášený návštěvník otevře stránku "/models/new"
     A přihlásí se na přihlašovacím formuláři jako "alice"
     Když se odhlásí z menu účtu
     Pak je na úvodní stránce jako nepřihlášený návštěvník
-    A stránka učitele "/models/novy" znovu chce heslo
+    A stránka učitele "/models/new" znovu chce heslo
 
   # Neexistující jméno, ne alice ani bart: ochrana proti hádání hesel v Keycloaku nezamkne nikoho, kdo běží vedle.
   Scénář: Chybné jméno nebo heslo je chyba přihlášení, ne vypršený čas
-    Pokud nepřihlášený návštěvník otevře stránku "/models/novy"
+    Pokud nepřihlášený návštěvník otevře stránku "/models/new"
     Když se na přihlašovacím formuláři přihlásí neexistující uživatel
     Pak přihlašovací formulář hlásí chybné jméno nebo heslo
 

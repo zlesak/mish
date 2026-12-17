@@ -82,7 +82,7 @@ test(
     // Result with the answers allowed (R47): selection and correct-area outline, both in words.
     await page.getByRole('button', { name: p.nav.summary, exact: true }).click();
     await page.getByRole('button', { name: p.submit.confirm }).click();
-    await expect(page).toHaveURL(/\/quizzes\/vysledky\/[^/]+$/);
+    await expect(page).toHaveURL(/\/quizzes\/results\/[^/]+$/);
     const highlightsBefore = await areaHighlights(page);
     await page
       .getByRole('button', { name: fill(r.stepIncorrect, { n: 6 }) })

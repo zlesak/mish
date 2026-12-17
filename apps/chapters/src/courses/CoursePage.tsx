@@ -50,7 +50,7 @@ function useCourseProgress(course: Course | undefined) {
   });
 }
 
-/** `/chapters/kurzy/:courseId`: the course's chapters in order, with what the reader has read (CRS-004, CRS-006). */
+/** `/chapters/courses/:courseId`: the course's chapters in order, with what the reader has read (CRS-004, CRS-006). */
 export function CoursePage(props: RemoteAppProps) {
   const { t } = useTranslation('courses');
   return (

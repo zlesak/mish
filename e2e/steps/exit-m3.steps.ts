@@ -122,7 +122,7 @@ async function findByName(
 
 /** The card of a quiz in the listing of quizzes, found by search (as a student would) and opened. */
 async function openQuizFromList(page: Page, name: string) {
-  await page.goto(`/quizzes?hledat=${encodeURIComponent(name)}`);
+  await page.goto(`/quizzes?q=${encodeURIComponent(name)}`);
   await settle(page);
   await page
     .getByRole('link', { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) })
@@ -165,7 +165,7 @@ When(
   'učitelka {string} napíše kvíz se všemi šesti typy otázek, vazbou na kapitolu a modelem koule, a publikuje ho',
   async ({ page, context, exit }, user: TestUser) => {
     await useSession(context, user);
-    await openQuizEditor(page, '/quizzes/novy', t.create.title);
+    await openQuizEditor(page, '/quizzes/new', t.create.title);
     await nameField(page).fill(exit.name);
     await descriptionField(page).fill('Kvíz, který napsal exit M3 v editoru.');
     await page.getByRole('textbox', { name: startsWith(t.basics.timeLimit) }).fill('20');
@@ -219,7 +219,7 @@ When(
 
     await expect(page.getByText(t.check.ok)).toBeVisible();
     await page.getByRole('button', { name: t.bar.publish }).click();
-    await expect(page).toHaveURL(/\/quizzes\/(?!novy$)[^/]+$/, { timeout: 30_000 });
+    await expect(page).toHaveURL(/\/quizzes\/(?!new$)[^/]+$/, { timeout: 30_000 });
     exit.id = new URL(page.url()).pathname.split('/')[2]!;
     await expect(h1(page)).toHaveText(exit.name);
     const alice = await apiAs(user);
@@ -283,7 +283,7 @@ When(
     await savedIn(page, questionCard(page, 2));
     // Leaving the app drops everything it held in memory (tokens, answers: R16, R48); the quiz offers to continue.
     await page.goto('about:blank');
-    await page.goto(`/quizzes/${exit.id}/pokus`);
+    await page.goto(`/quizzes/${exit.id}/attempt`);
     await expect(page.getByRole('heading', { level: 2, name: p.player.resume.title })).toBeVisible();
     await expect(
       page.getByText(p.player.resume.text.replace('{answered}', '2').replace('{total}', '6'), { exact: true }),
@@ -332,7 +332,7 @@ When('kvíz odešle s jednou nezodpovězenou otázkou', async ({ page }) => {
 });
 
 Then('vidí výsledek s nezodpovězenou otázkou {int} a bez správných odpovědí', async ({ page, exit }, n: number) => {
-  await expect(page).toHaveURL(/\/quizzes\/vysledky\/[^/]+$/);
+  await expect(page).toHaveURL(/\/quizzes\/results\/[^/]+$/);
   exit.resultId = new URL(page.url()).pathname.split('/').pop()!;
   await expect(h1(page)).toHaveText(p.result.heading.replace('{name}', exit.name));
   await expect(page.getByText(p.result.hiddenTitle, { exact: true })).toBeVisible();
@@ -354,7 +354,7 @@ Then('vidí výsledek s nezodpovězenou otázkou {int} a bez správných odpově
 
 When('učitelka {string} povolí studentům správné odpovědi', async ({ page, context, exit }, user: TestUser) => {
   await useSession(context, user);
-  await openQuizEditor(page, `/quizzes/${exit.id}/upravit`, t.edit.title);
+  await openQuizEditor(page, `/quizzes/${exit.id}/edit`, t.edit.title);
   await page.getByRole('checkbox', { name: t.basics.show.label }).check();
   await page.getByRole('button', { name: t.bar.savePublished }).click();
   await expect(page).toHaveURL(new RegExp(`/quizzes/${exit.id}$`));
@@ -372,7 +372,7 @@ When('učitelka {string} povolí studentům správné odpovědi', async ({ page,
 
 Then('student {string} ve výsledku vidí správné odpovědi', async ({ browser, exit }, user: TestUser) => {
   await withPage(browser, user, async (page) => {
-    await page.goto(`/quizzes/vysledky/${exit.resultId}`);
+    await page.goto(`/quizzes/results/${exit.resultId}`);
     await settle(page);
     await expect(h1(page)).toHaveText(p.result.heading.replace('{name}', exit.name));
     // The setting decides when the result is shown (R47), so the finished attempt shows the key now.
@@ -441,7 +441,7 @@ Then(
       await api.dispose();
     }
     await useSession(page.context(), 'bart');
-    await page.goto(`/quizzes/vysledky/${exit.timedResultId}`);
+    await page.goto(`/quizzes/results/${exit.timedResultId}`);
     await settle(page);
     await expect(page.getByText(p.result.expiredNote, { exact: true })).toBeVisible();
   },
@@ -454,7 +454,7 @@ Then('uložená odpověď je ve výsledku vyhodnocená', async ({ page }) => {
 
 When('učitelka {string} otevře výsledky svého kvízu', async ({ page, context, exit }, user: TestUser) => {
   await useSession(context, user);
-  await page.goto(`/quizzes/vysledky?kviz=${exit.id}`);
+  await page.goto(`/quizzes/results?quiz=${exit.id}`);
   await settle(page);
   await expect(h1(page)).toHaveText(r.results.titleTeacher);
 });
@@ -483,7 +483,7 @@ Then(
   'výsledek kvízu na čas je mezi výsledky učitelky {string} označený jako po vypršení času',
   async ({ page, context, exit }, user: TestUser) => {
     await useSession(context, user);
-    await page.goto(`/quizzes/vysledky?kviz=${exit.timedQuizId}`);
+    await page.goto(`/quizzes/results?quiz=${exit.timedQuizId}`);
     await settle(page);
     const rows = page.getByRole('listitem').filter({ has: page.getByRole('heading', { level: 2 }) });
     await expect(rows.first()).toBeVisible();
@@ -495,12 +495,12 @@ Then(
   'učitelka {string} výsledky cizího kvízu nevidí a jeho přehled se nenačte',
   async ({ browser, exit }, user: TestUser) => {
     await withPage(browser, user, async (page) => {
-      await page.goto(`/quizzes/vysledky?kviz=${exit.id}`);
+      await page.goto(`/quizzes/results?quiz=${exit.id}`);
       await settle(page);
       await expect(h1(page)).toHaveText(r.results.titleTeacher);
       await expect(page.getByText(r.results.empty.title).or(page.getByText(r.results.noMatch.title))).toBeVisible();
       await expect(page.getByText(exit.name)).toHaveCount(0);
-      await page.goto(`/quizzes/${exit.id}/vysledky`);
+      await page.goto(`/quizzes/${exit.id}/results`);
       await settle(page);
       await expect(page.getByText(r.overview.error)).toBeVisible();
       await expect(page.getByRole('table')).toHaveCount(0);
@@ -562,7 +562,7 @@ When('učitelka {string} kvíz smaže', async ({ page, context, exit }, user: Te
 
 Then('výsledek studenta {string} zůstane čitelný', async ({ browser, exit }, user: TestUser) => {
   await withPage(browser, user, async (page) => {
-    await page.goto(`/quizzes/vysledky/${exit.resultId}`);
+    await page.goto(`/quizzes/results/${exit.resultId}`);
     await settle(page);
     await expect(h1(page)).toHaveText(p.result.heading.replace('{name}', exit.name));
     await page.getByRole('button', { name: p.result.stepUnanswered.replace('{n}', '3') }).click();
@@ -597,7 +597,7 @@ Then(
       }
     }
     await withPage(browser, teacher, async (page) => {
-      await page.goto('/dokumentace/quiz-create');
+      await page.goto('/help/quiz-create');
       await settle(page);
       await expect(h1(page)).toHaveText('Vytvořit kvíz');
       await expect(page.locator('ol li').first()).toBeVisible();

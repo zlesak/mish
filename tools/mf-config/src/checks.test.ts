@@ -327,21 +327,21 @@ describe('MF-05 route budgets', () => {
 
   it('a route with the editor: the library in its own 160 kB row, not the remote own code, and 600 kB in total', () => {
     const ok = [...route(), file('/remotes/models/static/js/async/editor.js', 150_000)];
-    const result = checkRouteBudget('/chapters/novy', ok);
+    const result = checkRouteBudget('/chapters/new', ok);
     expect(result.violations).toEqual([]);
     expect(result.totals).toMatchObject({ editor: 150_000, remote: 10_000, total: 354_000 });
     // Without its own row the same file would break "own code ≤ 100 kB" (the reason for the row); 354 kB is also over
     // the 350 kB of a route without a scene, so the editor route is measured against 600 kB.
     const heavy = [...route(), file('/remotes/models/static/js/async/editor.js', 260_000)];
-    expect(checkRouteBudget('/chapters/novy', heavy).violations).toEqual([
-      '/chapters/novy: rich-text editor 260.0 kB > 160 kB',
+    expect(checkRouteBudget('/chapters/new', heavy).violations).toEqual([
+      '/chapters/new: rich-text editor 260.0 kB > 160 kB',
     ]);
   });
 
   it('mutant: the editor library over 160 kB', () => {
     const files = [...route(), file('/remotes/models/static/js/async/editor.js', 160_001)];
-    expect(checkRouteBudget('/chapters/novy', files).violations).toEqual([
-      '/chapters/novy: rich-text editor 160.0 kB > 160 kB',
+    expect(checkRouteBudget('/chapters/new', files).violations).toEqual([
+      '/chapters/new: rich-text editor 160.0 kB > 160 kB',
     ]);
   });
 
@@ -353,9 +353,9 @@ describe('MF-05 route budgets', () => {
       file('/remotes/models/static/js/expose.js', 90_000),
       file('/static/js/app.js', 30_000),
     ];
-    expect(checkRouteBudget('/chapters/novy', files).violations).toEqual([
-      '/chapters/novy: shared JavaScript 300.0 kB > 270 kB',
-      '/chapters/novy: route with the editor 609.0 kB > 600 kB',
+    expect(checkRouteBudget('/chapters/new', files).violations).toEqual([
+      '/chapters/new: shared JavaScript 300.0 kB > 270 kB',
+      '/chapters/new: route with the editor 609.0 kB > 600 kB',
     ]);
   });
 

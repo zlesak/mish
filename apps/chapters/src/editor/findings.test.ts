@@ -78,23 +78,25 @@ describe('CH-035: internal links in the Kontrola panel', () => {
     raw: {
       blocks: [
         h1('s1', 'Hlavice'),
-        p('p1', 'Viz <a href="/chapters/neexistuje">kapitola</a> a <a href="/models/m-1">model</a>.'),
+        p('p1', 'Viz <a href="/chapters/does-not-exist">kapitola</a> a <a href="/models/m-1">model</a>.'),
       ],
     },
   });
 
   it('CH-035: a link to a target the lookup found missing is a warning on its block; the others are left alone', () => {
-    expect(codes({ ...linked, missingTargets: new Set(['chapter:neexistuje']) })).toContain(
+    expect(codes({ ...linked, missingTargets: new Set(['chapter:does-not-exist']) })).toContain(
       'warning:INTERNAL_LINK_MISSING:p1',
     );
     expect(
-      checkEditor({ ...linked, missingTargets: new Set(['chapter:neexistuje']) }).findings.filter(
+      checkEditor({ ...linked, missingTargets: new Set(['chapter:does-not-exist']) }).findings.filter(
         (f) => f.code === 'INTERNAL_LINK_MISSING',
       ),
     ).toHaveLength(1);
     // Not known (still looking, offline) is not "missing".
     expect(codes(linked).join()).not.toContain('INTERNAL_LINK_MISSING');
-    expect(hasErrors(checkEditor({ ...linked, missingTargets: new Set(['chapter:neexistuje']) }).findings)).toBe(false);
+    expect(hasErrors(checkEditor({ ...linked, missingTargets: new Set(['chapter:does-not-exist']) }).findings)).toBe(
+      false,
+    );
   });
 });
 

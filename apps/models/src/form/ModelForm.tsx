@@ -58,12 +58,12 @@ const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
 
 type Saving = null | { publish: boolean; operation?: Operation };
 
-/** `/models/novy` (teacher, guarded in App): upload a new model (#23, #44, #86, boards MNahrani, MAntivir, MStavy2). */
+/** `/models/new` (teacher, guarded in App): upload a new model (#23, #44, #86, boards MNahrani, MAntivir, MStavy2). */
 export function ModelCreatePage(props: RemoteAppProps) {
   return <ModelForm {...props} />;
 }
 
-/** `/models/:modelId/upravit` (teacher, guarded in App; only the owner or an admin may save, D1). */
+/** `/models/:modelId/edit` (teacher, guarded in App; only the owner or an admin may save, D1). */
 export function ModelEditPage(props: RemoteAppProps) {
   const { t } = useTranslation('models');
   const { Page, NotFound, basePath } = props;

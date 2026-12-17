@@ -163,7 +163,7 @@ export async function showCorrectAnswersViaApi(api: APIRequestContext, quiz: Qui
 }
 
 /** The attempt page of a quiz. */
-export const attemptPath = (quiz: QuizFixture) => `/quizzes/${quiz.id}/pokus`;
+export const attemptPath = (quiz: QuizFixture) => `/quizzes/${quiz.id}/attempt`;
 
 /** The question card (its fieldset) whose text is `text`. */
 export const questionCard = (page: Page, text: string) => page.getByRole('group', { name: new RegExp(escape(text)) });

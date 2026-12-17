@@ -65,12 +65,12 @@ test(
   { tag: ['@shell', '@cross-browser'] },
   async ({ page, context }) => {
     const requested = recordJs(page);
-    await page.goto('/informace');
+    await page.goto('/info');
     const banner = page.getByRole('banner');
     await expect(page.getByRole('navigation', { name: texts.shell.nav.label })).toHaveCount(0);
     await expect(banner.getByRole('button', { name: texts.shell.account.menu })).toHaveCount(0);
     const signIn = banner.getByRole('link', { name: texts.shell.account.signIn });
-    await expect(signIn).toHaveAttribute('href', '/prihlaseni?navrat=%2Finformace');
+    await expect(signIn).toHaveAttribute('href', '/sign-in?return=%2Finfo');
     await page.waitForLoadState('networkidle');
     expect(uiEntriesIn(requested).has('menu')).toBe(false);
     await signIn.click();
@@ -79,7 +79,7 @@ test(
     if (process.env['BASE_URL']) {
       await page.waitForURL(/\/auth\/realms\/mish\/protocol\/openid-connect\/auth\?/);
     } else {
-      await expect(page).toHaveURL('/prihlaseni?navrat=%2Finformace');
+      await expect(page).toHaveURL('/sign-in?return=%2Finfo');
       await expect(h1(page)).toHaveText(texts.shell.signIn.title);
       await expect(page.getByRole('alert')).toHaveText(texts.errors.SERVICE_UNAVAILABLE);
     }

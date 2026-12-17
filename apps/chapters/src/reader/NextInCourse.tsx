@@ -32,7 +32,7 @@ export function courseStep(course: Pick<Course, 'chapters'>, chapterId: string):
 const quiet = { retry: false, staleTime: 30_000 } as const;
 
 /**
- * "Další kapitola" at the end of a chapter (NAV-009): the course comes from `?kurz=` (links from the course page) or
+ * "Další kapitola" at the end of a chapter (NAV-009): the course comes from `?course=` (links from the course page) or
  * this tab's memory of it, else the one visible course that holds the chapter (`listCourses?chapterId=&visible=true`;
  * with none or several, nothing is offered). At the end of the course: "Zpět na kurz". Nothing on any failure – the
  * chapter stays readable.

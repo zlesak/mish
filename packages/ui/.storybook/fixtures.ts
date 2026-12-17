@@ -19,10 +19,10 @@ export const footerProps: AppFooterProps = {
   operator: 'Univerzita Karlova, Lékařská fakulta v Hradci Králové',
   contact: { label: 'Kontakt provozovatele (doplní provozovatel)', href: 'mailto:kontakt@example.invalid' },
   links: {
-    accessibility: { label: 'Prohlášení o přístupnosti', href: '#prohlaseni-o-pristupnosti' },
-    privacy: { label: 'Ochrana osobních údajů', href: '#ochrana-osobnich-udaju' },
+    accessibility: { label: 'Prohlášení o přístupnosti', href: '#accessibility' },
+    privacy: { label: 'Ochrana osobních údajů', href: '#privacy' },
     cookies: { label: 'Cookies', href: '#cookies' },
-    licences: { label: 'Licence a autorství', href: '#licence' },
+    licences: { label: 'Licence a autorství', href: '#licences' },
   },
   meta: 'Verze 0.0.0',
 };

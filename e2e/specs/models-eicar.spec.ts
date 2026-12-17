@@ -17,7 +17,7 @@ test(
   async ({ page, context }) => {
     test.setTimeout(120_000);
     await useSession(context, 'alice');
-    await page.goto('/models/novy');
+    await page.goto('/models/new');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.create.title);
     await page.getByRole('textbox', { name: texts.models.form.name }).fill('Koule s virem');
     const infected = { ...modelFiles.areasTexture(), name: `infikovana-${Date.now().toString(36)}.jpg` };

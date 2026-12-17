@@ -70,23 +70,23 @@ const seededQuiz = () => {
 /** Shell pages, and for every remote of the release its start page and a sub-route (an unknown one: the 404). */
 const routes: BudgetRoute[] = [
   { path: '/', h1: texts.shell.home.title, lazyScene: true },
-  { path: '/informace', h1: texts.shell.info.title },
-  { path: '/neexistuje', h1: texts.shell.notFound.title },
+  { path: '/info', h1: texts.shell.info.title },
+  { path: '/does-not-exist', h1: texts.shell.notFound.title },
   // The overview after sign-in (V11-10, R54): a lazy page of the shell; its h1 greets the user by name. As a student
   // (five calls) and as a teacher (seven): the chunk is the same, the data come after the first load.
-  { path: '/prehled', h1: greeting, user: 'bart', as: 'prehled_bart' },
-  { path: '/prehled', h1: greeting, user: 'alice', as: 'prehled_alice' },
+  { path: '/dashboard', h1: greeting, user: 'bart', as: 'dashboard_bart' },
+  { path: '/dashboard', h1: greeting, user: 'alice', as: 'dashboard_alice' },
   ...remoteList.flatMap((name): BudgetRoute[] => [
     // The start page of a remote is its listing (models, chapters): nfr.md 270 kB holds only with lazy extras (M2-3).
     { path: remotes[name].basePath, h1: remoteTexts[name]!.page.title, listing: true },
     // Two segments: one would be a well-formed id of the remote's detail route (M2-7/M2-8).
-    { path: `${remotes[name].basePath}/neexistuje/dal`, h1: texts.shell.notFound.title },
+    { path: `${remotes[name].basePath}/does-not-exist/more`, h1: texts.shell.notFound.title },
   ]),
   // The models listing as a teacher sees it (M2-7): filter bar with the scope switch, rows, pagination – an anonymous
   // visitor gets only the sign-in notice, which would undermeasure the listing.
   { path: '/models', h1: texts.models.page.title, listing: true, user: 'alice', as: 'models_alice' },
   // The upload form (M2-7): its own chunk with the upload components; dialogs only when one opens.
-  { path: '/models/novy', h1: texts.models.create.title, user: 'alice', as: 'models_novy' },
+  { path: '/models/new', h1: texts.models.create.title, user: 'alice', as: 'models_new' },
   // A route with a scene (@mish/3d-viewer + three): measured once the model is drawn; 250 kB viewer row, 600 kB route.
   { path: seededModel, h1: SEED_MODEL_NAME, scene: true, user: 'alice', as: 'models_seed' },
   // The chapters listing as a teacher sees it (M2-8): filter bar with the scope switch, state badges, rows.
@@ -96,7 +96,7 @@ const routes: BudgetRoute[] = [
   // specs move (CH-031).
   {
     path: seededChapter,
-    query: '?podkapitola=s1',
+    query: '?subchapter=s1',
     h1: SEED_CHAPTER_NAME,
     scene: true,
     user: 'bart',
@@ -104,7 +104,7 @@ const routes: BudgetRoute[] = [
   },
   // The chapter editor as a teacher (M2-10): the editor page and the rich-text editor library in its own chunk (nfr.md
   // `editor` row ≤ 160 kB, the route ≤ 600 kB like a route with a scene); no scene until a model preview is asked for.
-  { path: '/chapters/novy', h1: texts.chapters.editor.title.create, user: 'alice', as: 'chapters_novy' },
+  { path: '/chapters/new', h1: texts.chapters.editor.title.create, user: 'alice', as: 'chapters_new' },
   // The quizzes listing as a teacher sees it (M3-7): filter bar with the scope switch, state badges, rows. Signed in
   // on purpose: an anonymous visitor gets only the sign-in notice, which would undermeasure the listing.
   { path: '/quizzes', h1: texts.quizzes.page.title, listing: true, user: 'alice', as: 'quizzes_alice' },

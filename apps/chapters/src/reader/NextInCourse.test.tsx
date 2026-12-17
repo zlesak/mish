@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // NAV-009, CRS-004, CRS-006 (PV-4): "Další kapitola" at the end of a chapter read in a course. The course comes from
-// `?kurz=`, this tab's memory of it, or the chapter's one visible course; the next chapter is the next one in the course's
+// `?course=`, this tab's memory of it, or the chapter's one visible course; the next chapter is the next one in the course's
 // order that the reader may open; at the end "Zpět na kurz". The reader runs over a fake API (persona bart, student).
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -129,11 +129,11 @@ describe('courseStep (NAV-009)', () => {
 });
 
 describe('Další kapitola in the reader (NAV-009)', () => {
-  it('?kurz=K: offers the next chapter bart may open, in the course order, with the course in its link', async () => {
-    render(remote(i18n, '/chapters/c1?kurz=K'));
+  it('?course=K: offers the next chapter bart may open, in the course order, with the course in its link', async () => {
+    render(remote(i18n, '/chapters/c1?course=K'));
     const nav = await courseNav('Mozek');
     const next = await screen.findByRole('link', { name: t('reader.course.next', { name: 'Koncový mozek' }) });
-    expect(next.getAttribute('href')).toBe('/chapters/c3?kurz=K');
+    expect(next.getAttribute('href')).toBe('/chapters/c3?course=K');
     expect(nav.textContent).toContain(t('reader.course.position', { position: 1, total: 2 }));
     expect(screen.queryByRole('link', { name: /Mozkový kmen/ })).toBeNull();
     // The course was named: it is not looked up by the chapter.
@@ -142,29 +142,29 @@ describe('Další kapitola in the reader (NAV-009)', () => {
 
   it('CRS-006: a chapter the course marks as not accessible is skipped, never offered', async () => {
     courses['K'] = course('K', 'Mozek', [entry('c1'), entry('c2', false), entry('c3')]);
-    render(remote(i18n, '/chapters/c1?kurz=K'));
+    render(remote(i18n, '/chapters/c1?course=K'));
     const next = await screen.findByRole('link', { name: t('reader.course.next', { name: 'Koncový mozek' }) });
-    expect(next.getAttribute('href')).toBe('/chapters/c3?kurz=K');
+    expect(next.getAttribute('href')).toBe('/chapters/c3?course=K');
     expect(screen.queryByRole('link', { name: t('reader.course.next', { name: 'Mozkový kmen' }) })).toBeNull();
   });
 
   it('the last chapter of the course: "Zpět na kurz" instead, to the course page', async () => {
-    render(remote(i18n, '/chapters/c3?kurz=K'));
+    render(remote(i18n, '/chapters/c3?course=K'));
     const back = await screen.findByRole('link', { name: t('reader.course.back') });
-    expect(back.getAttribute('href')).toBe('/chapters/kurzy/K');
+    expect(back.getAttribute('href')).toBe('/chapters/courses/K');
     expect(screen.getByText(t('reader.course.end'))).toBeTruthy();
     expect(screen.queryByRole('link', { name: /^Další kapitola/ })).toBeNull();
   });
 
   it('following "Další kapitola" opens the next chapter in the same course', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/c1?kurz=K'));
+    render(remote(i18n, '/chapters/c1?course=K'));
     await user.click(await screen.findByRole('link', { name: t('reader.course.next', { name: 'Koncový mozek' }) }));
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/c3?kurz=K'));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c3?course=K'));
     expect(await screen.findByRole('link', { name: t('reader.course.back') })).toBeTruthy();
   });
 
-  it('without ?kurz=: the one visible course of the chapter (listCourses?chapterId=&visible=true)', async () => {
+  it('without ?course=: the one visible course of the chapter (listCourses?chapterId=&visible=true)', async () => {
     render(remote(i18n, '/chapters/c1'));
     expect(await screen.findByRole('link', { name: t('reader.course.next', { name: 'Koncový mozek' }) })).toBeTruthy();
     const asked = requests('/api/courses');
@@ -173,7 +173,7 @@ describe('Další kapitola in the reader (NAV-009)', () => {
     expect(asked[0]!.searchParams.get('visible')).toBe('true');
   });
 
-  it('without ?kurz= and with two visible courses, nothing is offered (no guessing)', async () => {
+  it('without ?course= and with two visible courses, nothing is offered (no guessing)', async () => {
     courses['H'] = course('H', 'Hlava', [entry('c3'), entry('c1')]);
     visibleCourses = [courses['K']!, courses['H']!];
     render(remote(i18n, '/chapters/c1'));
@@ -183,10 +183,10 @@ describe('Další kapitola in the reader (NAV-009)', () => {
     expect(screen.queryByRole('navigation', { name: /^Kurz / })).toBeNull();
   });
 
-  it('the course read in is remembered for the tab: the chapter opened again without ?kurz= stays in it', async () => {
+  it('the course read in is remembered for the tab: the chapter opened again without ?course= stays in it', async () => {
     courses['H'] = course('H', 'Hlava', [entry('c1'), entry('c2')]);
     visibleCourses = [courses['K']!, courses['H']!];
-    render(remote(i18n, '/chapters/c1?kurz=H'));
+    render(remote(i18n, '/chapters/c1?course=H'));
     expect(await screen.findByRole('link', { name: t('reader.course.next', { name: 'Mozkový kmen' }) })).toBeTruthy();
     cleanup();
     render(remote(i18n, '/chapters/c1'));
@@ -195,34 +195,34 @@ describe('Další kapitola in the reader (NAV-009)', () => {
   });
 
   it('a named course that is gone (404) falls back to the one visible course', async () => {
-    render(remote(i18n, '/chapters/c1?kurz=SMAZANY'));
+    render(remote(i18n, '/chapters/c1?course=SMAZANY'));
     expect(await screen.findByRole('link', { name: t('reader.course.next', { name: 'Koncový mozek' }) })).toBeTruthy();
     expect(requests('/api/courses')).toHaveLength(1);
   });
 
-  it('?kurz= wins over the tab’s memory of another course: the URL names the course read in', async () => {
+  it('?course= wins over the tab’s memory of another course: the URL names the course read in', async () => {
     courses['H'] = course('H', 'Hlava', [entry('c1'), entry('c2')]);
     visibleCourses = [courses['K']!, courses['H']!];
     sessionStorage.setItem('mish.course-context', JSON.stringify({ c1: 'K' }));
-    render(remote(i18n, '/chapters/c1?kurz=H'));
+    render(remote(i18n, '/chapters/c1?course=H'));
     const next = await screen.findByRole('link', { name: t('reader.course.next', { name: 'Mozkový kmen' }) });
-    expect(next.getAttribute('href')).toBe('/chapters/c2?kurz=H');
+    expect(next.getAttribute('href')).toBe('/chapters/c2?course=H');
     expect(requests('/api/courses/K')).toHaveLength(0);
     // And the tab now remembers the URL's course.
     await waitFor(() => expect(memory()['c1']).toBe('H'));
   });
 
-  it('resuming a chapter at its saved subchapter keeps ?kurz= (no memory, two visible courses: only the URL tells)', async () => {
+  it('resuming a chapter at its saved subchapter keeps ?course= (no memory, two visible courses: only the URL tells)', async () => {
     courses['H'] = course('H', 'Hlava', [entry('c4'), entry('c2')]);
     courses['K'] = course('K', 'Mozek', [entry('c4'), entry('c3')]);
     visibleCourses = [courses['K']!, courses['H']!];
     progressAt = 's2';
-    render(remote(i18n, '/chapters/c4?kurz=H'));
+    render(remote(i18n, '/chapters/c4?course=H'));
     const next = await screen.findByRole('link', { name: t('reader.course.next', { name: 'Mozkový kmen' }) });
-    expect(next.getAttribute('href')).toBe('/chapters/c2?kurz=H');
+    expect(next.getAttribute('href')).toBe('/chapters/c2?course=H');
     const at = new URL(currentLocation(), 'https://app');
-    expect(at.searchParams.get('podkapitola')).toBe('s2');
-    expect(at.searchParams.get('kurz')).toBe('H');
+    expect(at.searchParams.get('subchapter')).toBe('s2');
+    expect(at.searchParams.get('course')).toBe('H');
   });
 
   it('a remembered course that is gone (404) is forgotten; a passing failure (500) keeps it', async () => {

@@ -45,12 +45,12 @@ describe('RequireRole (shell guard for remotes)', () => {
 
   it('anonymous: straight to Keycloak with this page as returnTo', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    window.history.replaceState(null, '', '/models/novy?x=1');
+    window.history.replaceState(null, '', '/models/new?x=1');
     const { client, environment, port } = await renderGuarded(null);
     await act(() => client.restore());
     expect(h1()).toBe(i18n.t('signIn.redirecting', { ns: 'shell' }));
     await vi.waitFor(() => expect(environment.navigate).toHaveBeenCalledWith('https://kc/auth?mode=redirect'));
-    expect(port.signinUrl).toHaveBeenLastCalledWith({ returnTo: '/models/novy?x=1', mode: 'redirect' });
+    expect(port.signinUrl).toHaveBeenLastCalledWith({ returnTo: '/models/new?x=1', mode: 'redirect' });
     expect(environment.navigate).toHaveBeenCalledTimes(1);
   });
 

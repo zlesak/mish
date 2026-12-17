@@ -176,7 +176,7 @@ const allClean = async (count: number) =>
 /** The femur of #241: three textures, the secondary ones first, each with its CSV. */
 async function uploadFemur() {
   const user = userEvent.setup();
-  render(remote(i18n, '/models/novy'));
+  render(remote(i18n, '/models/new'));
   await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Femur');
   await user.upload(fileInput(), [
     obj(),
@@ -269,7 +269,7 @@ describe('#241 main texture, preview and "Přejít na soubor"', () => {
 describe('#244 editing keeps the stored files', () => {
   async function openEdit() {
     const user = userEvent.setup();
-    render(remote(i18n, '/models/m9/upravit'));
+    render(remote(i18n, '/models/m9/edit'));
     await screen.findByRole('textbox', { name: t('form.name') });
     return user;
   }
@@ -348,7 +348,7 @@ describe('#244 editing keeps the stored files', () => {
 
   it('#262: replacing the GLB that kept its own texture by an OBJ asks for the main texture again; the choice reaches the tree', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/models/m8/upravit'));
+    render(remote(i18n, '/models/m8/edit'));
     await screen.findByRole('textbox', { name: t('form.name') });
     expect(screen.queryAllByRole('radio')).toEqual([]);
     await user.click(removeButton('femur.glb'));
@@ -374,7 +374,7 @@ describe('#244 editing keeps the stored files', () => {
 
   it('#262: GLB with its own texture -> removed -> another GLB with textures: the question is asked again and a main texture follows', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/models/m8/upravit'));
+    render(remote(i18n, '/models/m8/edit'));
     await screen.findByRole('textbox', { name: t('form.name') });
     await user.click(removeButton('femur.glb'));
     await user.click(await screen.findByRole('button', { name: t('file.removeModel.remove') }));
@@ -407,7 +407,7 @@ describe('#244 editing keeps the stored files', () => {
 
   it('MAJOR-1 / NIT-1 / NIT-3: a GLB keeping its own texture edits without a main texture; a name-only edit sends no files', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/models/m8/upravit'));
+    render(remote(i18n, '/models/m8/edit'));
     const name = await screen.findByRole('textbox', { name: t('form.name') });
     // No main-texture choice and no "hlavní textura" while the GLB keeps its own look; no error blocks the form.
     expect(screen.queryAllByRole('radio')).toEqual([]);

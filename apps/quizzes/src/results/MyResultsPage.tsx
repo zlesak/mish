@@ -40,7 +40,7 @@ const BASE_PATH = '/quizzes';
 type Props = { Page: ComponentType<RemotePageProps>; basePath?: string };
 
 /**
- * `/quizzes/vysledky`: "Moje výsledky" of a student (#61, #91, board KvizVysledky) and, for a teacher, the results of the
+ * `/quizzes/results`: "Moje výsledky" of a student (#61, #91, board KvizVysledky) and, for a teacher, the results of the
  * quizzes they own with the Student column and filter (#56, R49); an admin reads all of them. Who sees what is the API's
  * decision (a filter, not an error); this page only asks and shows.
  */
@@ -93,19 +93,18 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
     setSeen({ from: query.data, students, quizzes, chapters });
   }
 
-  const update = (patch: Partial<ResultFilters>, typing = false) =>
-    filters.update({ ...patch, strana: '' }, { typing });
+  const update = (patch: Partial<ResultFilters>, typing = false) => filters.update({ ...patch, page: '' }, { typing });
 
   // PV-5 (R87): Skupina / Kurz. Their names for the chips come from the same lists the panel offers (one request
   // each, only while the criterion is set; shared with the panel through the query cache).
-  const scoped = teacher && (values.skupina !== '' || values.kurz !== '');
+  const scoped = teacher && (values.group !== '' || values.course !== '');
   const scopeNames = useScopeLists({
     admin: viewer.isAdmin,
-    groups: teacher && values.skupina !== '',
-    courses: teacher && values.kurz !== '',
+    groups: teacher && values.group !== '',
+    courses: teacher && values.course !== '',
   });
   const nameIn = (list: readonly ScopeItem[], id: string) => list.find((item) => item.id === id)?.name ?? id;
-  const clearScope = () => update({ skupina: '', kurz: '' });
+  const clearScope = () => update({ group: '', course: '' });
 
   const sortLabels: Record<Sort, string> = {
     created: t('results.filters.sort.created'),
@@ -118,27 +117,27 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
   const chip = (id: string, label: string, onRemove = () => update({ [id]: '' })) =>
     chips.push({ id, label, removeLabel: t('results.filters.remove', { label }), onRemove });
   // #253: one chip per value of a multi-value criterion; removing it keeps the other values.
-  const valueChips = (key: 'kviz' | 'kapitola' | 'student', label: (id: string) => string) => {
+  const valueChips = (key: 'quiz' | 'chapter' | 'student', label: (id: string) => string) => {
     for (const id of values[key])
       chip(`${key}:${id}`, label(id), () => update({ [key]: values[key].filter((v) => v !== id) }));
   };
-  if (values.hledat) chip('hledat', t('results.filters.chip.search', { text: values.hledat }));
-  valueChips('kviz', (id) => t('results.filters.chip.quiz', { name: seen.quizzes.get(id) ?? id }));
-  valueChips('kapitola', (id) => t('results.filters.chip.chapter', { name: seen.chapters.get(id) ?? id }));
+  if (values.q) chip('q', t('results.filters.chip.search', { text: values.q }));
+  valueChips('quiz', (id) => t('results.filters.chip.quiz', { name: seen.quizzes.get(id) ?? id }));
+  valueChips('chapter', (id) => t('results.filters.chip.chapter', { name: seen.chapters.get(id) ?? id }));
   if (teacher) valueChips('student', (id) => t('results.filters.chip.student', { name: seen.students.get(id) ?? id }));
-  if (teacher && values.skupina)
-    chip('skupina', t('results.filters.chip.group', { name: nameIn(scopeNames.groups, values.skupina) }));
-  if (teacher && values.kurz)
-    chip('kurz', t('results.filters.chip.course', { name: nameIn(scopeNames.courses, values.kurz) }));
-  if (values.od) chip('od', t('results.filters.chip.from', { date: format.date(`${values.od}T12:00:00Z`) }));
-  if (values.do) chip('do', t('results.filters.chip.to', { date: format.date(`${values.do}T12:00:00Z`) }));
+  if (teacher && values.group)
+    chip('group', t('results.filters.chip.group', { name: nameIn(scopeNames.groups, values.group) }));
+  if (teacher && values.course)
+    chip('course', t('results.filters.chip.course', { name: nameIn(scopeNames.courses, values.course) }));
+  if (values.from) chip('from', t('results.filters.chip.from', { date: format.date(`${values.from}T12:00:00Z`) }));
+  if (values.to) chip('to', t('results.filters.chip.to', { date: format.date(`${values.to}T12:00:00Z`) }));
 
   const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const to = Math.min(total, page * PAGE_SIZE);
   // A student's hidden teacher criterion (?student from a shared link) is never applied, so it does not count.
-  const filtered = filters.activeCount(teacher ? ['hledat', ...panelKeys] : ['hledat', ...studentPanelKeys]) > 0;
+  const filtered = filters.activeCount(teacher ? ['q', ...panelKeys] : ['q', ...studentPanelKeys]) > 0;
   const pageHref = (n: number) => {
-    const next = writeFilters(filterSchema, { strana: n > 1 ? String(n) : '' }, params).toString();
+    const next = writeFilters(filterSchema, { page: n > 1 ? String(n) : '' }, params).toString();
     return next ? `?${next}` : basePath;
   };
 
@@ -252,10 +251,10 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
         search={{
           label: t('results.filters.search'),
           placeholder: t('results.filters.searchPlaceholder'),
-          value: values.hledat,
+          value: values.q,
           // #253: one request per pause in typing, not per letter (the box itself shows every key at once).
           debounceMs: 300,
-          onChange: (value) => update({ hledat: value }, true),
+          onChange: (value) => update({ q: value }, true),
         }}
         panel={{
           buttonLabel: t('results.filters.panel'),
@@ -277,8 +276,8 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
             ? (['created', 'percentage', 'name', 'userName'] as const)
             : (['created', 'percentage', 'name'] as const)
           ).map((id) => ({ id, label: sortLabels[id] })),
-          value: values.razeni === 'userName' && !teacher ? 'created' : values.razeni,
-          onChange: (id) => update({ razeni: id as ResultFilters['razeni'] }),
+          value: values.sort === 'userName' && !teacher ? 'created' : values.sort,
+          onChange: (id) => update({ sort: id as ResultFilters['sort'] }),
         }}
         resultCount={query.data ? t('results.count', { count: total }) : t('results.counting')}
         chips={chips}

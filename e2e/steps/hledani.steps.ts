@@ -63,9 +63,9 @@ async function searchInContent(page: Page, context: BrowserContext, user: TestUs
   await page.goto('/chapters');
   await settle(page);
   await page.getByRole('searchbox', { name: t('chapters:list.filters.search') }).fill(typed);
-  await expect(page).toHaveURL(new RegExp(`hledat=${typed}`));
+  await expect(page).toHaveURL(new RegExp(`q=${typed}`));
   await page.getByRole('checkbox', { name: t('chapters:contentSearch.toggle') }).check();
-  await expect(page).toHaveURL(/obsah=1/u);
+  await expect(page).toHaveURL(/content=1/u);
   await expect(results(page)).toBeVisible();
 }
 
@@ -113,9 +113,7 @@ When('otevře úryvek', async ({ page, search }) => {
 
 Then('je čtečka na druhé podkapitole a hledání v kapitole ukazuje první výskyt slova', async ({ page, search }) => {
   const { published, subchapterIds, typed } = data(search);
-  await expect(page).toHaveURL(
-    new RegExp(`/chapters/${published.id}\\?podkapitola=${subchapterIds[1]}&hledat=${typed}`),
-  );
+  await expect(page).toHaveURL(new RegExp(`/chapters/${published.id}\\?subchapter=${subchapterIds[1]}&q=${typed}`));
   await expect(page.getByRole('heading', { level: 1, name: published.name })).toBeVisible();
   await page.getByRole('button', { name: t('chapters:reader.toc.open') }).click();
   await expect(page.getByRole('searchbox', { name: t('chapters:reader.search.label') })).toHaveValue(typed);

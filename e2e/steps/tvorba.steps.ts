@@ -86,7 +86,7 @@ async function saveDraft(page: Page) {
 Given('učitelka {string} otevře editor nové kapitoly', async ({ page, context, editing }, user: TestUser) => {
   await useSession(context, user);
   watchWrites(page, editing);
-  await openEditor(page, '/chapters/novy');
+  await openEditor(page, '/chapters/new');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(t.title.create);
 });
 
@@ -98,7 +98,7 @@ Given(
     if (!editing.created.includes(editing.own.id)) editing.created.push(editing.own.id);
     editing.writes.length = 0;
     watchWrites(page, editing);
-    await openEditor(page, `/chapters/${editing.own.id}/upravit`);
+    await openEditor(page, `/chapters/${editing.own.id}/edit`);
   },
 );
 
@@ -108,9 +108,9 @@ Given(
     await useSession(context, user);
     editing.own = await createOwnChapter(unique('Dvě okna'));
     editing.created.push(editing.own.id);
-    await openEditor(page, `/chapters/${editing.own.id}/upravit`);
+    await openEditor(page, `/chapters/${editing.own.id}/edit`);
     editing.second = await context.newPage();
-    await openEditor(editing.second, `/chapters/${editing.own.id}/upravit`);
+    await openEditor(editing.second, `/chapters/${editing.own.id}/edit`);
   },
 );
 
@@ -151,8 +151,8 @@ When(
 When('uloží kapitolu jako koncept', async ({ page }) => saveDraft(page));
 
 Then('je na stránce nové kapitoly', async ({ page, editing }) => {
-  // The reader of the new chapter (not /chapters/novy, where the save started).
-  await expect(page).toHaveURL(/\/chapters\/(?!novy$)[^/]+$/);
+  // The reader of the new chapter (not /chapters/new, where the save started).
+  await expect(page).toHaveURL(/\/chapters\/(?!new$)[^/]+$/);
   editing.created.push(new URL(page.url()).pathname.split('/')[2]!);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(editing.name);
 });
@@ -166,8 +166,8 @@ When('ji v editoru publikuje přes dialog s upozorněními', async ({ page, edit
   // Subchapters 1 and 3 have no own model: a warning, not an error.
   await expect(dialog).toContainText('Distální konec');
   await dialog.getByRole('button', { name: t.publishDialog.confirm }).click();
-  // The reader may add `?podkapitola=` (it resumes on the last subchapter this user read, CH-031).
-  await expect(page).toHaveURL(new RegExp(`/chapters/${editing.created.at(-1)}(\\?podkapitola=[^/]*)?$`));
+  // The reader may add `?subchapter=` (it resumes on the last subchapter this user read, CH-031).
+  await expect(page).toHaveURL(new RegExp(`/chapters/${editing.created.at(-1)}(\\?subchapter=[^/]*)?$`));
 });
 
 Then(

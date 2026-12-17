@@ -9,33 +9,33 @@ import type { RemoteRoute } from '@mish/mf-config/contract';
  */
 export const routes = {
   list: { path: '' },
-  create: { path: 'novy', role: 'teacher' },
+  create: { path: 'new', role: 'teacher' },
   detail: { path: ':chapterId', example: 'seed:chapter' },
-  edit: { path: ':chapterId/upravit', example: 'seed:chapter', role: 'teacher' },
+  edit: { path: ':chapterId/edit', example: 'seed:chapter', role: 'teacher' },
   // Groups (V11-8, #120): managed by the teacher (the admin too, App.tsx ManageGuard); a student joins with a code.
-  groups: { path: 'skupiny', role: 'teacher' },
-  group: { path: 'skupiny/:groupId', example: 'seed:group', role: 'teacher' },
-  join: { path: 'zapis' },
+  groups: { path: 'groups', role: 'teacher' },
+  group: { path: 'groups/:groupId', example: 'seed:group', role: 'teacher' },
+  join: { path: 'join' },
   // Courses (PV-4, #228): the listing for everyone signed in (a teacher manages, a student sees "Moje kurzy"), the
   // course page for whoever may see the course (CRS-025, a 404 otherwise), creating and editing for teachers (the admin
   // edits too, App.tsx ManageGuard; owner or admin the API decides, D1).
-  courses: { path: 'kurzy' },
-  courseCreate: { path: 'kurzy/novy', role: 'teacher' },
-  course: { path: 'kurzy/:courseId', example: 'seed:course' },
-  courseEdit: { path: 'kurzy/:courseId/upravit', example: 'seed:course', role: 'teacher' },
+  courses: { path: 'courses' },
+  courseCreate: { path: 'courses/new', role: 'teacher' },
+  course: { path: 'courses/:courseId', example: 'seed:course' },
+  courseEdit: { path: 'courses/:courseId/edit', example: 'seed:course', role: 'teacher' },
 } as const satisfies Record<string, RemoteRoute>;
 
 /** Query parameter of the reader that names the subchapter on screen (the id of its level-1 heading block, #50). */
-export const SUBCHAPTER_PARAM = 'podkapitola';
+export const SUBCHAPTER_PARAM = 'subchapter';
 
 /** Query parameter of the reader that names the course the chapter is read in ("Další kapitola", NAV-009). */
-export const COURSE_PARAM = 'kurz';
+export const COURSE_PARAM = 'course';
 
 /** Query parameter of the reader with a text to search for in the chapter (PV-11: a link from a search snippet). */
-export const SEARCH_PARAM = 'hledat';
+export const SEARCH_PARAM = 'q';
 
 /** Query parameter of the chapters listing: `1` = "Hledat v obsahu" is on (PV-11, results with snippets). */
-export const CONTENT_SEARCH_PARAM = 'obsah';
+export const CONTENT_SEARCH_PARAM = 'content';
 
 /** Links inside the remote, relative to the base path the shell mounted it under. */
 export const hrefs = {

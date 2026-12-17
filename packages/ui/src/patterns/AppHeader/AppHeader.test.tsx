@@ -10,7 +10,7 @@ const props: AppHeaderProps = {
     { id: 'c', label: 'Kapitoly', href: '/chapters', isCurrent: true },
     { id: 'm', label: 'Modely', href: '/models' },
   ],
-  actions: <a href="/profil">Můj profil</a>,
+  actions: <a href="/profile">Můj profil</a>,
 };
 const menu = { label: 'Menu', name: 'Menu: navigace a účet' };
 

@@ -58,7 +58,7 @@ export { test };
 
 const { Given, When, Then } = createBdd(test);
 
-const edit = (own: OwnQuiz) => `/quizzes/${own.id}/upravit`;
+const edit = (own: OwnQuiz) => `/quizzes/${own.id}/edit`;
 const saveDraft = (page: Page) => page.getByRole('button', { name: t.bar.saveDraft }).click();
 const publish = (page: Page) => page.getByRole('button', { name: t.bar.publish }).click();
 const idOf = (page: Page) => new URL(page.url()).pathname.split('/')[2]!;
@@ -78,7 +78,7 @@ async function ownQuizOpen(
 Given('učitelka {string} otevře editor nového kvízu', async ({ page, context, quizzing }, user: TestUser) => {
   await useSession(context, user);
   quizzing.writes = watchQuizWrites(page);
-  await openQuizEditor(page, '/quizzes/novy', t.create.title);
+  await openQuizEditor(page, '/quizzes/new', t.create.title);
 });
 
 Given('učitelka {string} otevře svůj koncept kvízu v editoru', async ({ page, context, quizzing }, user: TestUser) =>
@@ -212,7 +212,7 @@ When('uloží kvíz jako koncept', async ({ page }) => saveDraft(page));
 When('zkusí kvíz publikovat', async ({ page }) => publish(page));
 
 Then('je učitelka na stránce nového kvízu', async ({ page, quizzing }) => {
-  await expect(page).toHaveURL(/\/quizzes\/(?!novy$)[^/]+$/);
+  await expect(page).toHaveURL(/\/quizzes\/(?!new$)[^/]+$/);
   quizzing.quizzes.push(idOf(page));
   quizzing.own = { id: idOf(page), name: quizzing.name, version: 0 };
 });
@@ -330,7 +330,7 @@ When('model mezitím přestane být publikovaný', async ({ quizzing }) => {
 Then(
   'se koncept uloží a editor u otázky {int} ukáže chybu serveru, že model je koncept',
   async ({ page, quizzing }, n: number) => {
-    await expect(page).toHaveURL(new RegExp(`/quizzes/${quizzing.own!.id}/upravit$`));
+    await expect(page).toHaveURL(new RegExp(`/quizzes/${quizzing.own!.id}/edit$`));
     await expect(page.getByText(t.publishFailed.title)).toBeVisible();
     await expect(page.getByText(fill(t.findings.MODEL_NOT_PUBLISHED, { question: n })).first()).toBeVisible();
     // The quiz is stored as the draft it was, with the changes (a new version).

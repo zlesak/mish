@@ -40,7 +40,7 @@ const port = () =>
     authority,
     clientId: 'mish-spa',
     origin,
-    callbackPath: '/prihlaseni',
+    callbackPath: '/sign-in',
     framePath: '/auth-callback.html',
   });
 
@@ -52,14 +52,14 @@ afterEach(() => {
 });
 
 describe('OIDC port (oidc-client-ts OidcClient, R16)', () => {
-  it('authorization code + PKCE S256 for the public client; full-page sign-in returns to /prihlaseni', async () => {
+  it('authorization code + PKCE S256 for the public client; full-page sign-in returns to /sign-in', async () => {
     const url = new URL(await port().signinUrl({ returnTo: '/models', mode: 'redirect' }));
     expect(url.origin + url.pathname).toBe(metadata.authorization_endpoint);
     expect(url.searchParams.get('response_type')).toBe('code');
     expect(url.searchParams.get('client_id')).toBe('mish-spa');
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
     expect(url.searchParams.get('code_challenge')).toMatch(/^[\w-]{43}$/);
-    expect(url.searchParams.get('redirect_uri')).toBe(`${origin}/prihlaseni`);
+    expect(url.searchParams.get('redirect_uri')).toBe(`${origin}/sign-in`);
     expect(url.searchParams.has('prompt')).toBe(false);
     // DEVCR-V4 NIT 1: the code comes back in the fragment, so it is never in nginx's access log or a Referer.
     expect(url.searchParams.get('response_mode')).toBe('fragment');
@@ -76,13 +76,13 @@ describe('OIDC port (oidc-client-ts OidcClient, R16)', () => {
 
   it('the callback exchanges the code with the PKCE verifier, returns tokens and returnTo, and leaves no state behind', async () => {
     const p = port();
-    const request = new URL(await p.signinUrl({ returnTo: '/models/novy', mode: 'redirect' }));
+    const request = new URL(await p.signinUrl({ returnTo: '/models/new', mode: 'redirect' }));
     const state = request.searchParams.get('state')!;
     // The PKCE state lives in this tab's sessionStorage until the callback, never in localStorage.
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(1);
-    const { tokens, returnTo } = await p.completeSignin(`${origin}/prihlaseni#code=abc&state=${state}`);
-    expect(returnTo).toBe('/models/novy');
+    const { tokens, returnTo } = await p.completeSignin(`${origin}/sign-in#code=abc&state=${state}`);
+    expect(returnTo).toBe('/models/new');
     expect(tokens.refreshToken).toBe('rt-1');
     expect(tokens.expiresAt).toBeGreaterThan(Date.now());
     expect(tokenRequests[0]!.get('grant_type')).toBe('authorization_code');
@@ -100,14 +100,14 @@ describe('OIDC port (oidc-client-ts OidcClient, R16)', () => {
   });
 
   it('a callback whose state this tab never issued is refused', async () => {
-    await expect(port().completeSignin(`${origin}/prihlaseni#code=abc&state=forged`)).rejects.toThrow();
+    await expect(port().completeSignin(`${origin}/sign-in#code=abc&state=forged`)).rejects.toThrow();
     expect(tokenRequests).toEqual([]);
   });
 
   it('refresh uses the refresh token grant', async () => {
     const p = port();
     const state = new URL(await p.signinUrl({ returnTo: '/', mode: 'redirect' })).searchParams.get('state')!;
-    await p.completeSignin(`${origin}/prihlaseni#code=abc&state=${state}`);
+    await p.completeSignin(`${origin}/sign-in#code=abc&state=${state}`);
     const next = await p.refresh('rt-1');
     expect(tokenRequests[1]!.get('grant_type')).toBe('refresh_token');
     expect(tokenRequests[1]!.get('refresh_token')).toBe('rt-1');
@@ -125,7 +125,7 @@ describe('OIDC port (oidc-client-ts OidcClient, R16)', () => {
     vi.stubGlobal('fetch', keycloakWithoutExpiry);
     const p = port();
     const state = new URL(await p.signinUrl({ returnTo: '/', mode: 'redirect' })).searchParams.get('state')!;
-    const { tokens } = await p.completeSignin(`${origin}/prihlaseni#code=abc&state=${state}`);
+    const { tokens } = await p.completeSignin(`${origin}/sign-in#code=abc&state=${state}`);
     expect(tokens.expiresAt).toBeGreaterThan(Date.now() + 60_000);
   });
 

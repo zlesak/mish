@@ -160,7 +160,7 @@ Given(
 When('student {string} otevře exit kurz z bloku Moje kurzy na přehledu', async ({ page, pv1 }, user: TestUser) => {
   const course = pv1.course!;
   await switchTo(page, user);
-  await open(page, '/prehled');
+  await open(page, '/dashboard');
   await expect(page.getByText(/^Načítám blok/)).toHaveCount(0);
   const block = page.getByRole('region', { name: t('dashboard:courses.title') });
   await block
@@ -168,7 +168,7 @@ When('student {string} otevře exit kurz z bloku Moje kurzy na přehledu', async
       name: fill(t('dashboard:linkLabel'), { action: t('dashboard:courses.open'), name: course.name }),
     })
     .click();
-  await expect(page).toHaveURL(new RegExp(`/chapters/kurzy/${course.id}$`));
+  await expect(page).toHaveURL(new RegExp(`/chapters/courses/${course.id}$`));
   await expect(h1(page)).toHaveText(course.name);
 });
 
@@ -178,14 +178,14 @@ When('z exit kurzu otevře kapitolu A a na jejím konci zvolí Další kapitola'
   // CRS-004: the owner's order; all three are readable for the group through the course grant (CRS-005).
   await expect(list.getByRole('link')).toHaveText(chapters.map((c) => c.name));
   await list.getByRole('link', { name: chapters[0]!.name }).click();
-  await expect(page).toHaveURL(new RegExp(`/chapters/${chapters[0]!.id}\\?.*kurz=${id}`));
+  await expect(page).toHaveURL(new RegExp(`/chapters/${chapters[0]!.id}\\?.*course=${id}`));
   await expect(h1(page)).toHaveText(chapters[0]!.name);
   await page.getByRole('link', { name: fill(t('chapters:reader.course.next'), { name: chapters[1]!.name }) }).click();
 });
 
 Then('je na kapitole B exit kurzu', async ({ page, pv1 }) => {
   const { chapters, id } = pv1.course!;
-  await expect(page).toHaveURL(new RegExp(`/chapters/${chapters[1]!.id}\\?.*kurz=${id}`));
+  await expect(page).toHaveURL(new RegExp(`/chapters/${chapters[1]!.id}\\?.*course=${id}`));
   await expect(h1(page)).toHaveText(chapters[1]!.name);
   await expect(page.getByText(fill(t('chapters:reader.course.position'), { position: 2, total: 3 }))).toBeVisible();
 });
@@ -200,12 +200,12 @@ Then(
       expect((await api.get(`/api/chapters/${course.chapters[0]!.id}`)).status()).toBe(404);
     });
     await switchTo(page, user);
-    await open(page, '/prehled');
+    await open(page, '/dashboard');
     await expect(page.getByText(/^Načítám blok/)).toHaveCount(0);
     const block = page.getByRole('region', { name: t('dashboard:courses.title') });
     await expect(block).toBeVisible();
     await expect(block.getByText(course.name, { exact: true })).toHaveCount(0);
-    await open(page, `/chapters/kurzy/${course.id}`);
+    await open(page, `/chapters/courses/${course.id}`);
     await expect(page.getByText(t('courses:page.missing'))).toBeVisible();
   },
 );
@@ -243,7 +243,7 @@ Then(
     // S1 (CRS-026): the fan-out of the same course event has reached dana's chapter, so it is done for alice's too.
     await withApi(user, async (api) => expect((await api.get(`/api/chapters/${foreign.id}`)).status()).toBe(404));
     await switchTo(page, user);
-    await open(page, `/chapters/kurzy/${courseId}`);
+    await open(page, `/chapters/courses/${courseId}`);
     const list = page.getByRole('list', { name: t('courses:page.chapters') });
     await expect(list.getByRole('link')).toHaveText([own.name]);
     await expect(page.getByText(foreign.name)).toHaveCount(0);
@@ -367,7 +367,7 @@ async function bandsJpeg(page: Page, bands: readonly string[]): Promise<Buffer> 
  * the server finds something to show (MOD-019, MOD-032).
  */
 async function replaceAreas(page: Page, data: NonNullable<ExitPv1['areas']>, areas: [string, string][]) {
-  await open(page, `/models/${data.modelId}/upravit`);
+  await open(page, `/models/${data.modelId}/edit`);
   await expect(h1(page)).toContainText(data.modelName);
   const texture = await bandsJpeg(
     page,
@@ -474,7 +474,7 @@ When(
     const started = page.waitForResponse(
       (r) => r.request().method() === 'POST' && /\/api\/attempts$/.test(new URL(r.url()).pathname),
     );
-    await open(page, `/quizzes/${data.quiz.id}/pokus`);
+    await open(page, `/quizzes/${data.quiz.id}/attempt`);
     const attempt = (await (await started).json()) as StartedAttempt;
     await expect(h1(page)).toHaveText(data.quiz.name);
     // R50: letters are random per attempt; the colour of each letter is what the viewer uses (the new colour after the
@@ -502,7 +502,7 @@ When(
     await page.getByRole('button', { name: p.nav.summary, exact: true }).click();
     // Everything answered: the summary sends straight away (the confirmation is only for unanswered questions).
     await page.getByRole('button', { name: p.submit.button, exact: true }).click();
-    await expect(page).toHaveURL(/\/quizzes\/vysledky\/[^/]+$/);
+    await expect(page).toHaveURL(/\/quizzes\/results\/[^/]+$/);
     data.resultId = new URL(page.url()).pathname.split('/').pop()!;
   },
 );
@@ -556,7 +556,7 @@ Then(
     await expect(removed).toContainText(`${area} (`);
     await expect(dialog.getByRole('link', { name: new RegExp(`^${escape(data.quiz.name)}`) })).toHaveAttribute(
       'href',
-      `/quizzes/${data.quiz.id}/upravit`,
+      `/quizzes/${data.quiz.id}/edit`,
     );
     await expect(dialog.getByRole('link', { name: new RegExp(`^${escape(data.chapter.name)}`) })).toBeVisible();
   },
@@ -584,7 +584,7 @@ Then('exit kvíz i exit kapitola jsou ve „Vyžaduje pozornost“ s celkovým p
       (await listing('/api/chapters?hasIssues=true&size=1')).total
     );
   });
-  await open(page, '/prehled');
+  await open(page, '/dashboard');
   const block = page.getByRole('region', { name: t('dashboard:attention.title') });
   // NAV-010: the total over quizzes and chapters (≥ 2: this pair), links to both listings.
   expect(total).toBeGreaterThanOrEqual(2);
@@ -724,7 +724,7 @@ Given('učitelka {string} má publikovanou kapitolu C s navázaným kvízem', as
 
 When('v editoru kapitoly C zvolí Smazat kapitolu', async ({ page, pv1 }) => {
   await switchTo(page, 'alice');
-  await open(page, `/chapters/${pv1.deleting!.chapter.id}/upravit`);
+  await open(page, `/chapters/${pv1.deleting!.chapter.id}/edit`);
   await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: texts.chapters.editor.actions.delete }).click();
 });

@@ -225,7 +225,7 @@ When('otevře výsledek z dialogu konce času', async ({ page }) => {
     .getByRole('alertdialog')
     .getByRole('button', { name: new RegExp(`^(${p.expired.show}|${p.closed.show})$`) })
     .click();
-  await expect(page).toHaveURL(/\/quizzes\/vysledky\/[^/]+$/);
+  await expect(page).toHaveURL(/\/quizzes\/results\/[^/]+$/);
 });
 
 Then('otázka {int} výsledku má odpověď {string}', async ({ page }, n: number, text: string) => {

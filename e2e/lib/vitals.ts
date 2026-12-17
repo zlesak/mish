@@ -106,7 +106,7 @@ export const LCP_REPORT_WAIT_MS = 15_000;
 /**
  * Reads the page's vitals once it is settled. Chromium reports an LCP entry only after the paint is presented, and
  * delivers it to observers in a low-priority task, so on a loaded runner a page that settled (networkidle) can still
- * have no entry yet: the old read raced that and sometimes recorded "no LCP" (seen on /informace, M2-14b). Here the
+ * have no entry yet: the old read raced that and sometimes recorded "no LCP" (seen on /info, M2-14b). Here the
  * read waits for the entry (flushing the observers each poll) and only a page that never reports one records null.
  */
 export async function readVitals(page: Page): Promise<VitalsSample> {

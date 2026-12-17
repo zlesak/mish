@@ -110,24 +110,24 @@ const calls = (method: string, path?: string) =>
 
 describe('the listing', () => {
   it("lists the teacher's groups with their member counts and links to each", async () => {
-    render(remote(i18n, '/chapters/skupiny'));
+    render(remote(i18n, '/chapters/groups'));
     const list = await screen.findByRole('list', { name: t('list.listLabel') });
     expect(within(list).getByRole('link', { name: 'Anatomie 1. ročník' }).getAttribute('href')).toBe(
-      '/chapters/skupiny/g1',
+      '/chapters/groups/g1',
     );
     expect(list.textContent).toContain(t('list.members', { count: 1 }));
   });
 
   it('shows an empty state that offers founding the first group', async () => {
     listed = [];
-    render(remote(i18n, '/chapters/skupiny'));
+    render(remote(i18n, '/chapters/groups'));
     expect(await screen.findByText(t('list.empty.title'))).toBeTruthy();
   });
 
   it('shows an error with a retry', async () => {
     listStatus = 500;
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/skupiny'));
+    render(remote(i18n, '/chapters/groups'));
     expect(await screen.findByText(t('list.error'))).toBeTruthy();
     listStatus = 200;
     await user.click(screen.getByRole('button', { name: t('list.retry') }));
@@ -136,7 +136,7 @@ describe('the listing', () => {
 
   it('founds a group (name required) and opens it', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/skupiny'));
+    render(remote(i18n, '/chapters/groups'));
     await user.click(await screen.findByRole('button', { name: t('list.create.open') }));
     await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
     expect(await screen.findByText(t('list.create.required'))).toBeTruthy();
@@ -145,26 +145,26 @@ describe('the listing', () => {
     await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
     await waitFor(() => expect(calls('POST', '/api/groups')).toHaveLength(1));
     expect(JSON.parse(String(calls('POST')[0]![1]?.body))).toEqual({ name: 'Kroužek' });
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/skupiny/g1'));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/groups/g1'));
   });
 });
 
 describe('the detail', () => {
   it('shows members with their login and the code state; a foreign or deleted group is the missing page', async () => {
-    render(remote(i18n, '/chapters/skupiny/g1'));
+    render(remote(i18n, '/chapters/groups/g1'));
     const list = await screen.findByRole('list', { name: t('detail.members.list') });
     expect(list.textContent).toContain('Bart Novák');
     expect(list.textContent).toContain(t('detail.members.login', { login: 'bart' }));
     expect(screen.getByText(t('detail.code.none'))).toBeTruthy();
     cleanup();
     groupStatus = 404;
-    render(remote(i18n, '/chapters/skupiny/g1'));
+    render(remote(i18n, '/chapters/groups/g1'));
     expect(await screen.findByText(t('detail.missing'))).toBeTruthy();
   });
 
   it('removes a member only after the dialog, and says what they lose', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/skupiny/g1'));
+    render(remote(i18n, '/chapters/groups/g1'));
     await user.click(
       await screen.findByRole('button', { name: t('detail.members.removeLabel', { name: 'Bart Novák' }) }),
     );
@@ -178,7 +178,7 @@ describe('the detail', () => {
 
   it('searches students only from 3 characters, offers the not-yet-members, and adds one by id', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/skupiny/g1'));
+    render(remote(i18n, '/chapters/groups/g1'));
     const field = await screen.findByLabelText(t('detail.add.label'));
     await user.type(field, 'er');
     expect(await screen.findByText(t('detail.add.short'))).toBeTruthy();
@@ -198,7 +198,7 @@ describe('the detail', () => {
   it('a full group (422 GROUP_FULL) says so', async () => {
     addAnswer = () => problem(422, 'GROUP_FULL', { params: { maxMembers: 2000 } });
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/skupiny/g1'));
+    render(remote(i18n, '/chapters/groups/g1'));
     await user.type(await screen.findByLabelText(t('detail.add.label')), 'eri');
     await user.click(await screen.findByRole('button', { name: t('detail.add.addLabel', { name: 'Erik Dvořák' }) }));
     expect((await screen.findByRole('alert')).textContent).toBe(
@@ -214,7 +214,7 @@ describe('the detail', () => {
       return problem(409, 'VERSION_CONFLICT');
     };
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/skupiny/g1'));
+    render(remote(i18n, '/chapters/groups/g1'));
     const field = await screen.findByLabelText(new RegExp(t('detail.edit.name')));
     await user.click(screen.getByRole('button', { name: t('detail.edit.submit') }));
     expect(await screen.findByText(t('detail.edit.conflict'))).toBeTruthy();
@@ -239,7 +239,7 @@ describe('the detail', () => {
         422,
       );
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/skupiny/g1'));
+    render(remote(i18n, '/chapters/groups/g1'));
     await user.type(await screen.findByLabelText(t('detail.add.label')), 'eri');
     await user.click(await screen.findByRole('button', { name: t('detail.add.addLabel', { name: 'Erik Dvořák' }) }));
     expect((await screen.findByRole('alert')).textContent).toBe(t('detail.add.unknown'));
@@ -247,20 +247,20 @@ describe('the detail', () => {
 
   it('deletes the group after the warning dialog and returns to the listing', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/skupiny/g1'));
+    render(remote(i18n, '/chapters/groups/g1'));
     await user.click(await screen.findByRole('button', { name: t('detail.delete.button') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('detail.delete.title') });
     expect(calls('DELETE')).toHaveLength(0);
     await user.click(within(dialog).getByRole('button', { name: t('detail.delete.confirm') }));
     await waitFor(() => expect(calls('DELETE', '/api/groups/g1')).toHaveLength(1));
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/skupiny'));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/groups'));
   });
 });
 
 describe('the join code', () => {
   it('generates a code with its validity, shows it once with a copy button, and turns it off', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/skupiny/g1'));
+    render(remote(i18n, '/chapters/groups/g1'));
     const to = await screen.findByLabelText(new RegExp(t('detail.code.to')));
     await user.clear(to);
     await user.type(to, '2030-01-31');
@@ -284,7 +284,7 @@ describe('the join code', () => {
 
   it('asks for "do" and refuses "do" before "od" without a request', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/skupiny/g1'));
+    render(remote(i18n, '/chapters/groups/g1'));
     const to = await screen.findByLabelText(new RegExp(t('detail.code.to')));
     await user.clear(to);
     await user.click(screen.getByRole('button', { name: t('detail.code.generate') }));

@@ -7,9 +7,9 @@ import type { RemoteRoute } from '@mish/mf-config/contract';
  */
 export const routes = {
   list: { path: '' },
-  create: { path: 'novy', role: 'teacher' },
+  create: { path: 'new', role: 'teacher' },
   detail: { path: ':modelId', example: 'seed:model' },
-  edit: { path: ':modelId/upravit', example: 'seed:model', role: 'teacher' },
+  edit: { path: ':modelId/edit', example: 'seed:model', role: 'teacher' },
 } as const satisfies Record<string, RemoteRoute>;
 
 /** Links inside the remote, relative to the base path the shell mounted it under. */

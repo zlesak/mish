@@ -95,7 +95,7 @@ sdílených singletonů. Ty se měnily pětkrát:
   rout (350 / 600 kB) se nemění. Naměřeno v M2-7 (report M2-7 v `runs-m2`): výpis modelů nepřihlášeného i přihlášené
   učitelky, detail se scénou.
 - **Sdílený `react-router` jen s tím, co aplikace používají** (3. 12. 2026, bez změny limitů): sdílený modul se
-  netreeshakuje a index `react-router` 8 má 65,1 kB gzip (7.18: 61,2 kB), takže `/models/novy` překročil 350 kB
+  netreeshakuje a index `react-router` 8 má 65,1 kB gzip (7.18: 61,2 kB), takže `/models/new` překročil 350 kB
   (350,6). Shell proto poskytuje singleton ze vstupu `apps/shell/src/shared/react-router.ts`, který re-exportuje
   jen použité symboly: 13,5 kB gzip, tedy o ~52 kB méně na každé routě. Že vstup obsahuje každý symbol, který
   aplikace z `react-router` importují, hlídá `tools/guards/src/react-router-surface.test.ts` (chybějící symbol by
@@ -120,7 +120,7 @@ Keycloakem stacku, nepřihlášený návštěvník; `@mish/rum` a `@mish/flags/w
 
 | Routa | Shell | Sdílený JS (základ + `@mish/ui`) | `remoteEntry` | Remote | Celkem |
 |---|---|---|---|---|---|
-| `/` (úvod, také `/informace`, 404) | 38,9 | 224,4 | – | – | 263,2 |
+| `/` (úvod, také `/info`, 404) | 38,9 | 224,4 | – | – | 263,2 |
 | `/models` (podstránka 404 stejně) | 38,9 | 225,4 | 14,3 | 0,8 | 279,4 |
 | `/chapters` (podstránka 404: 278,2) | 38,9 | 225,5 | 13,6 | 0,4 | 278,4 |
 | `/models/ukazka` (scéna) | 38,9 | 227,3 | 14,3 | 0,8 | **500,8** (z toho `three` 184,5 + prohlížeč s addony 35,0 = **219,5**) |

@@ -89,7 +89,7 @@ export interface ChapterDraftBody {
 }
 
 export interface ChapterEditorProps extends RemoteAppProps {
-  /** The chapter to edit; absent on /chapters/novy. */
+  /** The chapter to edit; absent on /chapters/new. */
   chapter?: Chapter;
   /**
    * Arrived after a save whose publish step failed (the draft exists; publishing is what is left): the problem's text

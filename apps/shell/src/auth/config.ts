@@ -10,8 +10,8 @@ export const authSettings = (origin: string): AuthSettings => ({
   clientId: 'mish-spa',
 });
 
-/** Query parameter of /prihlaseni with the page to return to (`/prihlaseni?navrat=/models/novy`). */
-export const RETURN_PARAM = 'navrat';
+/** Query parameter of /sign-in with the page to return to (`/sign-in?return=/models/new`). */
+export const RETURN_PARAM = 'return';
 
 /** Keycloak's account console of the realm ("Spravovat účet", #62): name, e-mail and password live there. */
 export const accountUrl = (origin: string): string => `${authSettings(origin).authority}/account`;

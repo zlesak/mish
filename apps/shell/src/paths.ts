@@ -5,18 +5,18 @@
  * characters: the RUM route rule (@mish/rum isRouteTemplate, W12), checked for every route by App.test.tsx.
  *
  * Error pages have no path of their own: 404 is the catch-all, 403 is what a guarded route shows to a user without
- * the role, 500 is what an error boundary shows, and "sign-in unavailable" is what /prihlaseni and every guarded route
- * (/profil) show when Keycloak does not answer.
+ * the role, 500 is what an error boundary shows, and "sign-in unavailable" is what /sign-in and every guarded route
+ * (/profile) show when Keycloak does not answer.
  */
 export const paths = {
   landing: '/',
-  info: '/informace',
-  signIn: '/prihlaseni',
+  info: '/info',
+  signIn: '/sign-in',
   /** The overview after sign-in (#63, R54): a lazy shell page; the landing page `/` stays public. */
-  dashboard: '/prehled',
-  profile: '/profil',
-  docs: '/dokumentace',
-  docsGuide: '/dokumentace/:guideId',
+  dashboard: '/dashboard',
+  profile: '/profile',
+  docs: '/help',
+  docsGuide: '/help/:guideId',
 } as const;
 
 /** A guide of the documentation (lazy chunk, M2-13, R37). */
@@ -39,13 +39,13 @@ export const pathRoles = { [paths.profile]: 'student', [paths.dashboard]: 'stude
 
 /** Sections of the information page (#39), the targets of the footer links and the documentation icon. */
 export const infoSections = [
-  'pristupnost',
-  'osobni-udaje',
-  'analytika-uceni',
+  'accessibility',
+  'privacy',
+  'learning-analytics',
   'cookies',
-  'licence',
-  'dokumentace',
-  'kontakt',
+  'licences',
+  'help',
+  'contact',
 ] as const;
 export type InfoSection = (typeof infoSections)[number];
 export const infoHref = (section: InfoSection) => `${paths.info}#${section}`;

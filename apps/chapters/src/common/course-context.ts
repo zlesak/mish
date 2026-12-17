@@ -1,6 +1,6 @@
 /**
  * The course a chapter is being read in (NAV-009), remembered for this tab. The course page and "Další kapitola" link
- * with `?kurz=<courseId>`, but the reader's own moves (resuming at the last subchapter, the step links) rewrite the
+ * with `?course=<courseId>`, but the reader's own moves (resuming at the last subchapter, the step links) rewrite the
  * query; the memory keeps the context until the reader asks for it. Only ids, in sessionStorage (gone with the tab);
  * the server still decides what the course shows (CRS-006), so a stale entry is harmless.
  */

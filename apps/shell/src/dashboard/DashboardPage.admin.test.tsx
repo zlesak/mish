@@ -40,7 +40,7 @@ describe('admin overview: no Moje studium (AN-6)', () => {
     render(
       <I18nextProvider i18n={i18n}>
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-          <MemoryRouter initialEntries={['/prehled']}>
+          <MemoryRouter initialEntries={['/dashboard']}>
             <Dashboard />
           </MemoryRouter>
         </QueryClientProvider>

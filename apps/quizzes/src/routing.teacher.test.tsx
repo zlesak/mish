@@ -15,14 +15,14 @@ beforeAll(async () => {
   stubEmptyApi();
   i18n = await loadI18n();
   await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'Alice')).restore();
-  await warmUp(i18n, '/quizzes/novy');
+  await warmUp(i18n, '/quizzes/new');
 });
 
 describe('teacher', () => {
   it.each([
-    ['/quizzes/novy', 'quiz-editor', 'create.title'],
-    ['/quizzes/abc/upravit', 'quiz-editor', 'edit.title'],
-    ['/quizzes/abc/vysledky', 'quiz-results', 'overview.title'],
+    ['/quizzes/new', 'quiz-editor', 'create.title'],
+    ['/quizzes/abc/edit', 'quiz-editor', 'edit.title'],
+    ['/quizzes/abc/results', 'quiz-results', 'overview.title'],
   ])('%s is behind the teacher guard', async (path, ns, key) => {
     render(remote(i18n, path));
     expect(await heading(ns, key)).toBeTruthy();

@@ -83,7 +83,7 @@ async function axeClean(page: Page) {
 }
 const myCourses = (page: Page) => page.getByRole('region', { name: t('dashboard:courses.title') });
 async function openOverview(page: Page) {
-  await open(page, '/prehled');
+  await open(page, '/dashboard');
   await expect(page.getByText(/^Načítám blok/)).toHaveCount(0);
 }
 
@@ -109,7 +109,7 @@ When(
     await openOverview(page);
     const action = fill(t('dashboard:linkLabel'), { action: t('dashboard:courses.open'), name: course.name });
     await myCourses(page).getByRole('link', { name: action }).click();
-    await expect(page).toHaveURL(new RegExp(`/chapters/kurzy/${course.id}$`));
+    await expect(page).toHaveURL(new RegExp(`/chapters/courses/${course.id}$`));
     await expect(page.getByRole('heading', { level: 1, name: course.name })).toBeVisible();
   },
 );
@@ -121,7 +121,7 @@ When('otevře z kurzu jeho první kapitolu', async ({ page, courses }) => {
   await expect(list.getByRole('listitem')).toHaveCount(2);
   await expect(list.getByRole('link', { name: chapters[1]!.name })).toHaveCount(0);
   await list.getByRole('link', { name: chapters[0]!.name }).click();
-  await expect(page).toHaveURL(new RegExp(`/chapters/${chapters[0]!.id}\\?.*kurz=${course.id}`));
+  await expect(page).toHaveURL(new RegExp(`/chapters/${chapters[0]!.id}\\?.*course=${course.id}`));
   await expect(page.getByRole('heading', { level: 1, name: chapters[0]!.name })).toBeVisible();
 });
 
@@ -134,11 +134,11 @@ When('na konci kapitoly zvolí Další kapitola', async ({ page, courses }) => {
 
 Then('je na třetí kapitole kurzu a nabízí se mu Zpět na kurz', async ({ page, courses }) => {
   const { chapters, course } = data(courses);
-  await expect(page).toHaveURL(new RegExp(`/chapters/${chapters[2]!.id}\\?.*kurz=${course.id}`));
+  await expect(page).toHaveURL(new RegExp(`/chapters/${chapters[2]!.id}\\?.*course=${course.id}`));
   await expect(page.getByRole('heading', { level: 1, name: chapters[2]!.name })).toBeVisible();
   const back = page.getByRole('link', { name: t('chapters:reader.course.back') });
   await expect(back).toBeVisible();
-  await expect(back).toHaveAttribute('href', `/chapters/kurzy/${course.id}`);
+  await expect(back).toHaveAttribute('href', `/chapters/courses/${course.id}`);
 });
 
 Then('student {string} ten kurz v Moje kurzy má', async ({ page, context, courses }, user: TestUser) => {
@@ -167,7 +167,7 @@ Then(
     } finally {
       await api.dispose();
     }
-    await open(page, `/chapters/kurzy/${course.id}`);
+    await open(page, `/chapters/courses/${course.id}`);
     await expect(page.getByRole('heading', { level: 1, name: t('courses:page.errorTitle') })).toBeVisible();
     await expect(page.getByText(t('courses:page.missing'))).toBeVisible();
   },
@@ -181,19 +181,19 @@ Then(
     if (browserName === 'firefox') return;
     const { course } = data(courses);
     await switchTo(context, 'alice');
-    await open(page, '/chapters/kurzy?rozsah=vse');
+    await open(page, '/chapters/courses?scope=all');
     await expect(page.getByRole('list', { name: t('courses:list.title') })).toBeVisible();
     await axeClean(page);
-    await open(page, `/chapters/kurzy/${course.id}`);
+    await open(page, `/chapters/courses/${course.id}`);
     await expect(page.getByRole('list', { name: t('courses:page.chapters') })).toBeVisible();
     await axeClean(page);
-    await open(page, `/chapters/kurzy/${course.id}/upravit`);
+    await open(page, `/chapters/courses/${course.id}/edit`);
     await expect(page.getByRole('list', { name: t('courses:editor.chapters.list') })).toBeVisible();
     await page.getByRole('button', { name: t('courses:access.add') }).click();
     await expect(page.getByRole('button', { name: t('access:add.submit') })).toBeVisible();
     await axeClean(page);
     await switchTo(context, 'bart');
-    await open(page, `/chapters/kurzy/${course.id}`);
+    await open(page, `/chapters/courses/${course.id}`);
     await expect(page.getByRole('heading', { level: 1, name: course.name })).toBeVisible();
     await axeClean(page);
   },

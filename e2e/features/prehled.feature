@@ -1,5 +1,5 @@
 # language: cs
-# Přehled po přihlášení (V11-10: #63, R54, R55; NAV-005, QZ-047, ASM-065; PV-8: #233, NAV-010, CH-039). Stránka /prehled je líná stránka shellu, úvodní
+# Přehled po přihlášení (V11-10: #63, R54, R55; NAV-005, QZ-047, ASM-065; PV-8: #233, NAV-010, CH-039). Stránka /dashboard je líná stránka shellu, úvodní
 # stránka / zůstává veřejná. Každý blok má vlastní dotaz, skeleton, prázdný stav a chybu (chyby bloků pokrývají testy
 # komponent s falešným API). Data obou rolí vytvoří worker přes API (lib/dashboard.ts) a po testu je smaže; učitelka alice
 # student s daty je carol (správkyně bez role učitele vidí přehled studenta; bart má od ostatních specifikací příliš mnoho běžících pokusů), erik je student, který ještě nic nečetl ani nevyplnil. Běží proti compose
@@ -29,7 +29,7 @@ Požadavek: Přehled po přihlášení
     Pak otevře se jeho běžící pokus bez zahájení nového
 
   Scénář: Student, který ještě nic nečetl ani nevyplnil, vidí prázdné stavy bez chyby
-    Pokud nepřihlášený návštěvník otevře stránku "/prehled"
+    Pokud nepřihlášený návštěvník otevře stránku "/dashboard"
     Když se na přihlašovacím formuláři přihlásí jako "erik"
     Pak je na přehledu a vidí pozdrav
     A bloky „Pokračovat ve čtení“ a „Poslední výsledky“ ukazují prázdný stav

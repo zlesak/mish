@@ -34,7 +34,7 @@ function seededPath(): string {
 /** The listing as alice, filtered to the seeded model, and the link to its detail. */
 async function seededLink(page: Page, context: BrowserContext) {
   await useSession(context, 'alice');
-  await page.goto(`/models?hledat=${encodeURIComponent(SEED_MODEL_NAME)}`);
+  await page.goto(`/models?q=${encodeURIComponent(SEED_MODEL_NAME)}`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.page.title);
   return page.getByRole('link', { name: SEED_MODEL_NAME, exact: true });
 }

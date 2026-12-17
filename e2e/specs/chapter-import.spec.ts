@@ -72,10 +72,10 @@ test(
     await expect(summary).toContainText(t.done.modelsHint);
     await axe(page, 'import summary', problems);
     await summary.getByRole('button', { name: t.done.openEditor }).click();
-    await expect(page).toHaveURL(/\/chapters\/[^/]+\/upravit$/);
+    await expect(page).toHaveURL(/\/chapters\/[^/]+\/edit$/);
     const id = new URL(page.url()).pathname.split('/')[2]!;
     created.push(id);
-    await openEditor(page, `/chapters/${id}/upravit`);
+    await openEditor(page, `/chapters/${id}/edit`);
     await expect(editorBox(page)).toContainText('Mozkovna');
     expect(problems).toEqual([]);
   },

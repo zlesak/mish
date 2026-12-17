@@ -16,7 +16,7 @@ const click = (init: MouseEventInit = {}) => new MouseEvent('click', { button: 0
 describe('client-side link navigation', () => {
   it('takes plain same-origin links', () => {
     expect(isClientNavigation(click(), anchor('/models'), origin)).toBe(true);
-    expect(isClientNavigation(click(), anchor('/informace#cookies'), origin)).toBe(true);
+    expect(isClientNavigation(click(), anchor('/info#cookies'), origin)).toBe(true);
   });
 
   it('leaves the browser alone for other origins, new tabs, downloads, modifier keys and in-page fragments', () => {
@@ -63,7 +63,7 @@ describe('paths the SPA does not serve load as documents', () => {
     expect(isServerPath(new URL(href, origin).pathname)).toBe(true);
   });
 
-  it.each(['/', '/models', '/models/novy', '/informace', '/profil', '/prihlaseni', '/authors', '/apis'])(
+  it.each(['/', '/models', '/models/new', '/info', '/profile', '/sign-in', '/authors', '/apis'])(
     '%s stays in the SPA',
     (href) => {
       expect(isServerPath(href)).toBe(false);

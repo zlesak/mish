@@ -80,7 +80,7 @@ Na skutečném staging-like stacku (`infra/deploy/deploy.sh`, port 9543) stejně
 (dva běhy po sobě na tomtéž stacku, druhý po úklidu prvního; s warm-upem 31–33 s). Seed 20 s, nasazení stacku
 `stack.sh up` 34 s, běžná sada (`chromium`, `chromium-bdd`, `perf`) 318 s: 118 prošlo, 2 přeskočené, 0 selhání.
 
-**Návody:** dokumentace (`/dokumentace`) má návody nového systému se snímky obrazovky; po změně UI je obnoví
+**Návody:** dokumentace (`/help`) má návody nového systému se snímky obrazovky; po změně UI je obnoví
 `node scripts/docs/capture-screenshots.mjs --base https://localhost:9443` nad stackem se seed daty e2e i
 `scripts/seed` (deklarace snímků `scripts/docs/screenshots.config.mjs`, jen světlý režim, WebP; obrázky návodů pro
 role jdou do `apps/api/guides/img`, veřejných do `apps/shell/public/docs/img`).

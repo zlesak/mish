@@ -17,12 +17,12 @@ const shell = texts.shell;
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 });
 const stack = !!process.env['BASE_URL'];
 
-/** New and changed routes of the shell. On the local release server /profil is the "sign-in unavailable" page. */
+/** New and changed routes of the shell. On the local release server /profile is the "sign-in unavailable" page. */
 const routes = [
   { path: '/', h1: shell.home.title },
-  { path: '/informace', h1: shell.info.title },
-  { path: '/neexistuje', h1: shell.notFound.title },
-  ...(stack ? [] : [{ path: '/profil', h1: shell.signIn.title }]),
+  { path: '/info', h1: shell.info.title },
+  { path: '/does-not-exist', h1: shell.notFound.title },
+  ...(stack ? [] : [{ path: '/profile', h1: shell.signIn.title }]),
 ];
 
 async function axe(page: Page, where: string) {
@@ -35,7 +35,7 @@ async function axe(page: Page, where: string) {
 }
 
 test('the mode chosen in the header survives a reload (#61)', async ({ page }) => {
-  await page.goto('/informace');
+  await page.goto('/info');
   await page.getByRole('button', { name: shell.header.dark }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.reload();
@@ -53,7 +53,7 @@ test('the cookie notice disappears after "Rozumím" and does not come back (#68)
   await page.goto('/');
   const notice = page.getByRole('region', { name: shell.cookies.label });
   await expect(notice).toBeVisible();
-  await expect(notice.getByRole('link', { name: shell.cookies.more })).toHaveAttribute('href', '/informace#cookies');
+  await expect(notice.getByRole('link', { name: shell.cookies.more })).toHaveAttribute('href', '/info#cookies');
   await notice.getByRole('button', { name: shell.cookies.ok }).click();
   await expect(notice).toHaveCount(0);
   await page.reload();
@@ -96,7 +96,7 @@ test('mobile menu: at 320 px navigation and account are behind "Menu" with aria-
 }) => {
   await useSession(context, 'bart'); // #246: the navigation is for signed-in users
   await page.setViewportSize({ width: 320, height: 800 });
-  await page.goto('/informace');
+  await page.goto('/info');
   await settle(page); // the account button is inside the closed panel at 320 px
   const menu = page.getByRole('button', { name: shell.nav.menuLabel });
   const nav = page.getByRole('navigation', { name: shell.nav.label });
@@ -126,13 +126,13 @@ test('pre-rendered landing (VO-06): "/" has its content without JavaScript; anot
   await page.goto('/');
   await expect(h1(page)).toHaveText(shell.home.title);
   // #254: a visitor's calls to action lead to sign-in (the prerendered markup is the visitor's); "Začít studovat" ends on the overview.
-  await expect(page.getByRole('link', { name: shell.landing.start })).toHaveAttribute('href', '/prihlaseni');
+  await expect(page.getByRole('link', { name: shell.landing.start })).toHaveAttribute('href', '/sign-in');
   await expect(page.getByRole('link', { name: shell.landing.models })).toHaveAttribute(
     'href',
-    '/prihlaseni?navrat=%2Fmodels',
+    '/sign-in?return=%2Fmodels',
   );
   await expect(page.getByRole('contentinfo')).toBeVisible();
-  for (const other of ['/informace', '/models', '/neexistuje']) {
+  for (const other of ['/info', '/models', '/does-not-exist']) {
     await page.goto(other);
     // display: none, so it is not in the accessibility tree either (not only visually hidden).
     await expect(page.getByRole('heading')).toHaveCount(0);
@@ -143,7 +143,7 @@ test('pre-rendered landing (VO-06): "/" has its content without JavaScript; anot
 });
 
 test('with JavaScript the app replaces the landing markup on another path (no landing text left)', async ({ page }) => {
-  await page.goto('/informace');
+  await page.goto('/info');
   await expect(h1(page)).toHaveText(shell.info.title);
   await expect(page.locator('[data-prerendered]')).toHaveCount(0);
   expect(await page.locator('body').ariaSnapshot()).not.toContain(shell.landing.lead.slice(0, 40));
@@ -167,10 +167,10 @@ test('RUM: every event of a remote route carries its template; only a real 404 i
     );
   };
   for (const [path, route, remote] of [
-    // A remote's real route (M2-7: /models/ukazka is no sample any more, only an id).
+    // A remote's real route (M2-7: /models/sample is no sample any more, only an id).
     ['/models', '/models', 'models'],
     ['/chapters', '/chapters', 'chapters'],
-    ['/neexistuje', '/unmatched', 'shell'],
+    ['/does-not-exist', '/unmatched', 'shell'],
   ] as const) {
     await page.goto(path);
     await expect(h1(page)).toHaveCount(1);
@@ -194,7 +194,7 @@ test('without JavaScript: the landing names itself, every path says JavaScript i
   await expect(page).toHaveTitle(`${shell.app.name} – ${shell.home.title}`);
   expect(await page.locator('meta[name="description"]').getAttribute('content')).toBe(shell.landing.description);
   // Chromium's script-disabled emulation keeps parsing <noscript> as text, so the notice is checked in the markup.
-  for (const path of ['/', '/informace']) {
+  for (const path of ['/', '/info']) {
     const html = await (await context.request.get(path)).text();
     expect(html, path).toContain(`<noscript><p>${shell.noscript}</p></noscript>`);
   }
@@ -228,7 +228,7 @@ test(
   async ({ page }) => {
     test.skip(!stack, 'needs the compose stack (BASE_URL) with Keycloak');
     const password = passwordOf('alice');
-    await page.goto('/profil');
+    await page.goto('/profile');
     await page.waitForURL(/\/auth\/realms\/mish\/protocol\/openid-connect\/auth/);
     await page.locator('#username').fill('alice');
     await page.locator('#password').fill(password);
@@ -239,12 +239,12 @@ test(
     await expect(page.getByRole('button', { name: shell.profile.signOut })).toBeVisible();
     await expect(page.getByText('MISH-ucitele', { exact: false })).toHaveCount(0);
     await expect(page.locator('main a[href*="/realms/mish/account"]')).toHaveCount(0);
-    await expect(page.locator('header a[href="/informace#dokumentace"]')).toHaveCount(0);
-    await page.goto('/profil');
+    await expect(page.locator('header a[href="/info#help"]')).toHaveCount(0);
+    await page.goto('/profile');
     await expect(h1(page)).toHaveText(shell.profile.title);
     await page.getByRole('link', { name: shell.app.name }).click();
     await expect(page).toHaveURL(/\/$/); // #246: the word mark always leads to the home page, the overview is "Přehled"
-    await page.goto('/tohle-neexistuje');
+    await page.goto('/this-does-not-exist');
     await expect(h1(page)).toHaveText(shell.notFound.title);
     await expect(page.getByRole('banner')).toBeVisible();
     await expect(page.getByRole('contentinfo')).toBeVisible();
@@ -253,10 +253,10 @@ test(
   },
 );
 
-// MF-05 for the routes W13 adds (apps/shell/e2e/budgets.spec.ts measures /, /informace, the 404 and the remotes).
+// MF-05 for the routes W13 adds (apps/shell/e2e/budgets.spec.ts measures /, /info, the 404 and the remotes).
 for (const route of [
-  { path: '/prihlaseni', h1: shell.signIn.title },
-  { path: '/profil', h1: shell.signIn.title },
+  { path: '/sign-in', h1: shell.signIn.title },
+  { path: '/profile', h1: shell.signIn.title },
 ]) {
   test(`route ${route.path} stays within the nfr.md budgets`, async ({ page }) => {
     test.skip(stack, 'measured on the local release server (no sign-in redirect)');

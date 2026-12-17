@@ -99,7 +99,7 @@ describe('Ověřte si znalosti', () => {
     expect(first.getAttribute('href')).toBe('/quizzes/q1');
     expect(within(section).getByRole('link', { name: 'Pánev' }).getAttribute('href')).toBe('/quizzes/q2');
     const latest = await within(section).findByRole('link', { name: /60\s?%/ });
-    expect(latest.getAttribute('href')).toBe('/quizzes/vysledky/r1');
+    expect(latest.getAttribute('href')).toBe('/quizzes/results/r1');
     expect(within(section).getByText(t('reader.quizzes.noResult'))).toBeTruthy();
     expect(within(section).getByText(/20 min/)).toBeTruthy();
 

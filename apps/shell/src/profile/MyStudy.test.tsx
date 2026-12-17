@@ -45,7 +45,7 @@ async function renderProfile(roles: string[] = ['student']) {
   render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={['/profil']}>
+        <MemoryRouter initialEntries={['/profile']}>
           <ProfilePage />
         </MemoryRouter>
       </QueryClientProvider>

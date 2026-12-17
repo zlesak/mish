@@ -1,5 +1,5 @@
 // Models in the e2e suite (M2-7): the fixture files, EICAR built at run time, and uploading a model through the real
-// form (/models/novy) as a signed-in teacher. Used by the models specs, the BDD steps and the warm-up's seed.
+// form (/models/new) as a signed-in teacher. Used by the models specs, the BDD steps and the warm-up's seed.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, type Page } from '@playwright/test';
@@ -92,14 +92,14 @@ export async function expectFilesClean(page: Page, names: readonly string[]): Pr
 export const modelIdOf = (page: Page) => new URL(page.url()).pathname.split('/')[2]!;
 
 /**
- * Uploads a model through /models/novy as the signed-in teacher of `page`: name, files, wait for the checks, then save
+ * Uploads a model through /models/new as the signed-in teacher of `page`: name, files, wait for the checks, then save
  * as a draft or publish. Ends on the model's detail; returns its id. Fails loudly on any step (no silent fallback).
  */
 export async function uploadModel(
   page: Page,
   { name, files = allModelFiles(), publish }: { name: string; files?: UploadFile[]; publish: boolean },
 ): Promise<string> {
-  await page.goto('/models/novy');
+  await page.goto('/models/new');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.create.title);
   await page.getByRole('textbox', { name: texts.models.form.name }).fill(name);
   await fileInput(page).setInputFiles(files);

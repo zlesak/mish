@@ -65,7 +65,7 @@ function renderDashboard() {
   return render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={['/prehled']}>
+        <MemoryRouter initialEntries={['/dashboard']}>
           <Dashboard />
         </MemoryRouter>
       </QueryClientProvider>
@@ -96,17 +96,17 @@ describe('teacher overview: blocks (NAV-005)', () => {
       within(actions)
         .getByRole('link', { name: t('actions.chapter') })
         .getAttribute('href'),
-    ).toBe('/chapters/novy');
+    ).toBe('/chapters/new');
     expect(
       within(actions)
         .getByRole('link', { name: t('actions.model') })
         .getAttribute('href'),
-    ).toBe('/models/novy');
+    ).toBe('/models/new');
     expect(
       within(actions)
         .getByRole('link', { name: t('actions.quiz') })
         .getAttribute('href'),
-    ).toBe('/quizzes/novy');
+    ).toBe('/quizzes/new');
   });
 
   it('"Moje koncepty": own drafts of chapters and quizzes, asked with the caller’s own id (never someone else’s drafts)', async () => {
@@ -118,12 +118,12 @@ describe('teacher overview: blocks (NAV-005)', () => {
     renderDashboard();
     const drafts = block('drafts.title');
     const chapterLink = await within(drafts).findByRole('link', { name: /Svaly stehna/ });
-    expect(chapterLink.getAttribute('href')).toBe('/chapters/c1/upravit');
+    expect(chapterLink.getAttribute('href')).toBe('/chapters/c1/edit');
     expect(
       within(drafts)
         .getByRole('link', { name: /Kloub kolenní/ })
         .getAttribute('href'),
-    ).toBe('/quizzes/q1/upravit');
+    ).toBe('/quizzes/q1/edit');
     expect(within(drafts).getAllByText(t('drafts.badge'))).toHaveLength(2);
     // Mutant "no ownerId": a teacher sees every quiz (Q10 A), so the filter must be explicit in both requests.
     for (const path of ['/api/chapters', '/api/quizzes']) {
@@ -161,7 +161,7 @@ describe('teacher overview: blocks (NAV-005)', () => {
       within(items[0]!)
         .getByRole('link', { name: t('linkLabel', { action: t('submitted.results'), name: 'Kosti stehna' }) })
         .getAttribute('href'),
-    ).toBe('/quizzes/q1/vysledky');
+    ).toBe('/quizzes/q1/results');
     expect(items[1]!.textContent).toContain(t('submitted.count', { name: 'Kosti pánve', count: 3 }));
     expect(items[1]!.textContent).not.toContain('nejhorší');
     expect(within(submitted).queryByText(/Můj vlastní pokus/)).toBeNull();
@@ -179,7 +179,7 @@ describe('teacher overview: blocks (NAV-005)', () => {
     renderDashboard();
     const attention = block('attention.title');
     const links = await within(attention).findAllByRole('link', { name: new RegExp(`^${t('attention.fix')}`) });
-    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/chapters/c7/upravit', '/quizzes/q7/upravit']);
+    expect(links.map((l) => l.getAttribute('href'))).toEqual(['/chapters/c7/edit', '/quizzes/q7/edit']);
     expect(within(attention).getByText(t('attention.item', { name: 'Kosti pánve', count: 2 }))).toBeTruthy();
     expect(within(attention).getByText(t('attention.chapterItem', { name: 'Svaly zad', count: 3 }))).toBeTruthy();
     expect(within(attention).getByText(t('attention.chapterHint'))).toBeTruthy();
@@ -207,12 +207,12 @@ describe('teacher overview: blocks (NAV-005)', () => {
     renderDashboard();
     const attention = block('attention.title');
     const all = await within(attention).findByRole('link', { name: t('attention.allQuizzes', { count: 12 }) });
-    expect(all.getAttribute('href')).toBe('/quizzes?problemy=1');
+    expect(all.getAttribute('href')).toBe('/quizzes?issues=1');
     expect(
       within(attention)
         .getByRole('link', { name: t('attention.allChapters', { count: 1 }) })
         .getAttribute('href'),
-    ).toBe('/chapters?problemy=1');
+    ).toBe('/chapters?issues=1');
     expect(within(attention).getByText(t('attention.total', { count: 13 }))).toBeTruthy();
     // Five rows in all (the newest of both lists), not 6.
     expect(within(attention).getAllByRole('listitem')).toHaveLength(5);
@@ -236,7 +236,7 @@ describe('teacher overview: Moje kurzy (PV-4, CRS-030)', () => {
     const link = await within(courses1).findByRole('link', {
       name: t('linkLabel', { action: t('courses.open'), name: 'Mozek' }),
     });
-    expect(link.getAttribute('href')).toBe('/chapters/kurzy/k1');
+    expect(link.getAttribute('href')).toBe('/chapters/courses/k1');
     expect(within(courses1).getAllByRole('listitem')).toHaveLength(2);
     expect(within(courses1).queryByText(/Srdce \(Dana\)/)).toBeNull();
     expect(within(courses1).getByText(`${t('courses.chapters', { count: 2 })} · ${t('courses.draft')}`)).toBeTruthy();
@@ -247,7 +247,7 @@ describe('teacher overview: Moje kurzy (PV-4, CRS-030)', () => {
       within(courses1)
         .getByRole('link', { name: t('courses.all', { count: 2 }) })
         .getAttribute('href'),
-    ).toBe('/chapters/kurzy');
+    ).toBe('/chapters/courses');
     const asked = api.requests('/api/courses');
     expect(asked).toHaveLength(1);
     expect(asked[0]!.searchParams.get('mine')).toBe('true');
@@ -266,7 +266,7 @@ describe('teacher overview: empty states, errors, calls (NAV-005, R55)', () => {
       within(block('courses.title'))
         .getByRole('link', { name: t('courses.create') })
         .getAttribute('href'),
-    ).toBe('/chapters/kurzy/novy');
+    ).toBe('/chapters/courses/new');
     expect(within(actionsGroup()).getAllByRole('link')).toHaveLength(3);
     expect(screen.queryAllByRole('alert')).toHaveLength(0);
   });

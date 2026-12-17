@@ -63,11 +63,9 @@ describe('quiz detail for the owner teacher', () => {
     render(remote(i18n, '/quizzes/q1'));
     expect(await screen.findByRole('heading', { level: 1, name: 'Kosti stehna' })).toBeTruthy();
     expect(screen.getByText(t('detail.teacher.state.draft'))).toBeTruthy();
-    expect(screen.getByRole('link', { name: t('detail.teacher.edit') }).getAttribute('href')).toBe(
-      '/quizzes/q1/upravit',
-    );
+    expect(screen.getByRole('link', { name: t('detail.teacher.edit') }).getAttribute('href')).toBe('/quizzes/q1/edit');
     expect(screen.getByRole('link', { name: t('detail.teacher.results') }).getAttribute('href')).toBe(
-      '/quizzes/q1/vysledky',
+      '/quizzes/q1/results',
     );
     expect(screen.getByRole('button', { name: t('detail.teacher.publish') })).toBeTruthy();
     expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
@@ -205,7 +203,7 @@ describe('quiz detail: a teacher may take a published quiz too (quiz.take, #382)
     reply = () => undefined;
     render(remote(i18n, '/quizzes/q1'));
     const start = await screen.findByRole('link', { name: t('detail.start.button') });
-    expect(start.getAttribute('href')).toBe('/quizzes/q1/pokus');
+    expect(start.getAttribute('href')).toBe('/quizzes/q1/attempt');
     expect(screen.getByText(t('detail.start.hint', { minutes: 15 }))).toBeTruthy();
     expect(screen.getByText(new RegExp(t('detail.params.attemptsUsed', { used: 1, max: 3 })))).toBeTruthy();
     expect(screen.getByRole('button', { name: t('detail.teacher.unpublish') })).toBeTruthy();
@@ -217,7 +215,7 @@ describe('quiz detail: a teacher may take a published quiz too (quiz.take, #382)
     reply = () => undefined;
     render(remote(i18n, '/quizzes/q1'));
     const start = await screen.findByRole('link', { name: t('detail.start.button') });
-    expect(start.getAttribute('href')).toBe('/quizzes/q1/pokus');
+    expect(start.getAttribute('href')).toBe('/quizzes/q1/attempt');
     expect(screen.getByText(new RegExp(t('detail.params.attemptsUsedOnly', { used: 0 })))).toBeTruthy();
     expect(screen.queryByRole('link', { name: t('detail.teacher.edit') })).toBeNull();
   });
@@ -228,7 +226,7 @@ describe('quiz detail: a teacher may take a published quiz too (quiz.take, #382)
     reply = () => undefined;
     render(remote(i18n, '/quizzes/q1'));
     const resume = await screen.findByRole('link', { name: t('detail.start.resume') });
-    expect(resume.getAttribute('href')).toBe('/quizzes/q1/pokus');
+    expect(resume.getAttribute('href')).toBe('/quizzes/q1/attempt');
     expect(screen.getByText(t('detail.start.resumeInfo', { answered: 1, total: 2 }))).toBeTruthy();
     expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
   });
@@ -259,7 +257,7 @@ describe('quiz detail: a teacher may take a published quiz too (quiz.take, #382)
     reply = () => undefined;
     render(remote(i18n, '/quizzes/q1'));
     const resume = await screen.findByRole('link', { name: t('detail.start.resume') });
-    expect(resume.getAttribute('href')).toBe('/quizzes/q1/pokus');
+    expect(resume.getAttribute('href')).toBe('/quizzes/q1/attempt');
     expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
   });
 

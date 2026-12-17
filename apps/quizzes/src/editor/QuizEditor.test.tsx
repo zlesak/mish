@@ -177,13 +177,13 @@ beforeAll(async () => {
   configure({ asyncUtilTimeout: 30_000 });
   try {
     calls = [];
-    render(remote(i18n, '/quizzes/novy'));
+    render(remote(i18n, '/quizzes/new'));
     await screen.findByRole('heading', { level: 1, name: t('create.title') });
     await user().click(screen.getByRole('button', { name: t('rows.add.option') }));
     cleanup();
     // The edit page too (another route of the lazy page, the loader, the expanded card).
     stored = storedQuiz([single]);
-    render(remote(i18n, '/quizzes/q1/upravit'));
+    render(remote(i18n, '/quizzes/q1/edit'));
     await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
     await user().click(screen.getByRole('button', { name: t('card.expandOf', { n: 1 }) }));
     cleanup();
@@ -193,13 +193,13 @@ beforeAll(async () => {
 }, 60_000);
 
 async function openNew() {
-  render(remote(i18n, '/quizzes/novy'));
+  render(remote(i18n, '/quizzes/new'));
   await screen.findByRole('heading', { level: 1, name: t('create.title') });
 }
 
 async function openStored(quiz: Record<string, unknown> = storedQuiz([single])) {
   stored = quiz;
-  render(remote(i18n, '/quizzes/q1/upravit'));
+  render(remote(i18n, '/quizzes/q1/edit'));
   await screen.findByRole('heading', { level: 1, name: t('edit.title') });
   await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
 }
@@ -483,7 +483,7 @@ describe('models and publishing (R43, #46)', () => {
           key: { type: 'TEXTURE_CLICK', areaId: 'a-pol' },
         },
       ]);
-      render(remote(i18n, '/quizzes/q1/upravit'));
+      render(remote(i18n, '/quizzes/q1/edit'));
       await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
       const u = user();
       await waitFor(() =>
@@ -633,7 +633,7 @@ describe('editing a stored quiz', () => {
       enter(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }), 'b');
       await u.click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 1 }) }));
       await u.click(screen.getByRole('button', { name: t('bar.publish') }));
-      await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/upravit'));
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
       expect(await screen.findByText(t('publishFailed.title'))).toBeTruthy();
       expect(sent('POST', '/api/quizzes')).toHaveLength(1);
     },
@@ -647,7 +647,7 @@ describe('editing a stored quiz', () => {
     await u.click(screen.getByRole('button', { name: t('bar.cancel') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('leave.title') });
     await u.click(within(dialog).getByRole('button', { name: t('leave.stay') }));
-    expect(currentLocation()).toBe('/quizzes/q1/upravit');
+    expect(currentLocation()).toBe('/quizzes/q1/edit');
     await u.click(screen.getByRole('button', { name: t('bar.cancel') }));
     await u.click(
       within(await screen.findByRole('alertdialog', { name: t('leave.title') })).getByRole('button', {
@@ -659,13 +659,13 @@ describe('editing a stored quiz', () => {
 
   it('a quiz of another teacher is not edited here (D1): the page says so, no form', async () => {
     stored = storedQuiz([single], { ownerId: 'dana-sub' });
-    render(remote(i18n, '/quizzes/q1/upravit'));
+    render(remote(i18n, '/quizzes/q1/edit'));
     expect(await screen.findByText(t('load.notOwner.title'))).toBeTruthy();
     expect(screen.queryByRole('button', { name: t('bar.saveDraft') })).toBeNull();
   });
 
   it('a quiz that does not exist: "Kvíz se nepodařilo načíst" with the way back', async () => {
-    render(remote(i18n, '/quizzes/q1/upravit'));
+    render(remote(i18n, '/quizzes/q1/edit'));
     expect(await screen.findByText(t('load.error'))).toBeTruthy();
     expect(screen.getByRole('link', { name: t('load.list') })).toBeTruthy();
   });
@@ -690,7 +690,7 @@ describe('the form belongs to the author (DEVCR M3-8)', () => {
   it('the answer key does not stay in the query cache once the editor is left', async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     stored = storedQuiz([single]);
-    render(remote(i18n, '/quizzes/q1/upravit', queryClient));
+    render(remote(i18n, '/quizzes/q1/edit', queryClient));
     await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
     expect(queryClient.getQueryData(['/api/quizzes/q1/with-answers'])).toBeTruthy();
     cleanup();

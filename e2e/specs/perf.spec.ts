@@ -146,13 +146,13 @@ test(
 // V11-10 (R54, R55): the overview after sign-in is a role route, so the visitor test above skips it. Student (seven calls
 // with "Moje studium" and "Moje kurzy") and teacher (eight) on the seeded stack; the blocks keep their height while they load, so CLS stays under 0.1.
 test(
-  'the overview /prehled signed in: LCP < 2.5 s and CLS <= 0.1 at p75 (student and teacher)',
+  'the overview /dashboard signed in: LCP < 2.5 s and CLS <= 0.1 at p75 (student and teacher)',
   { tag: ['@perf', '@stack'] },
   async ({ browser, baseURL }) => {
     test.setTimeout(600_000);
     const problems = [
-      ...(await measureRoutes(browser, baseURL!, ['/prehled'], 'bart')),
-      ...(await measureRoutes(browser, baseURL!, ['/prehled'], 'alice')),
+      ...(await measureRoutes(browser, baseURL!, ['/dashboard'], 'bart')),
+      ...(await measureRoutes(browser, baseURL!, ['/dashboard'], 'alice')),
     ];
     expect(problems).toEqual([]);
   },
@@ -199,7 +199,7 @@ test(
     const listed = (filter: (r: (typeof m3Routes)[number]) => boolean) =>
       m3Routes
         .filter(filter)
-        .filter((r) => !r.template.endsWith('/pokus') && !r.template.endsWith('/:resultId'))
+        .filter((r) => !r.template.endsWith('/attempt') && !r.template.endsWith('/:resultId'))
         .map((r) => r.path);
     const problems = [
       // alice owns the seeded quiz: every route but the attempt (a teacher can take a quiz, it is bart's path here).

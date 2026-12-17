@@ -12,39 +12,39 @@ export type Scope = (typeof scopes)[number];
 
 export const sorts = ['name', 'updated', 'created'] as const;
 
-/** Query parameters of the listing (Czech, they are part of a shared link). */
+/** Query parameters of the listing (English like every URL key, DS-04; they are part of a shared link). */
 export const filterSchema = {
   /** `searchText`: the name today, the content once the search module answers it (M2-9, R26). */
-  hledat: { kind: 'text' },
+  q: { kind: 'text' },
   /** Vše / Moje / Moje koncepty: teachers only (#57). */
-  rozsah: { kind: 'enum', values: scopes, defaultValue: 'all' },
+  scope: { kind: 'enum', values: scopes, defaultValue: 'all' },
   /** Stav: teachers only (a student sees published chapters only, D7); both ticked = no filter (#253). */
-  stav: { kind: 'values' },
+  state: { kind: 'values' },
   /** Autor: the authors' `sub` (creatorId), several at once (#253, SRC-021). */
-  autor: { kind: 'values' },
+  author: { kind: 'values' },
   /** Obsahuje model: the models' ids (`modelId`, exact), several at once = any of them (#253, SRC-021). */
   model: { kind: 'values' },
-  od: { kind: 'day' },
-  do: { kind: 'day' },
-  razeni: { kind: 'enum', values: sorts, defaultValue: 'name' },
+  from: { kind: 'day' },
+  to: { kind: 'day' },
+  sort: { kind: 'enum', values: sorts, defaultValue: 'name' },
   /** 1-based page; the API counts from 0. */
-  strana: { kind: 'value' },
+  page: { kind: 'value' },
   /**
    * "S problémy" (NAV-010, PV-8): `1` = only the caller's chapters with a problem (`hasIssues=true`, CH-039); the overview's
    * "Zobrazit všechny (N)" links here. Staff only: a student's request never carries it.
    */
-  problemy: { kind: 'value' },
+  issues: { kind: 'value' },
 } as const satisfies FilterSchema;
 
 export type ChapterFilters = FilterValues<typeof filterSchema>;
 
 /** Criteria inside the "Filtry" panel (the count on its button). */
-export const panelKeys = ['stav', 'autor', 'model', 'od', 'do'] as const;
+export const panelKeys = ['state', 'author', 'model', 'from', 'to'] as const;
 /**
  * The panel criteria a student has (#253, compact): Autor and Obsahuje model. No Stav (D7) and no Upraveno od–do: a
  * student reads published chapters, when a teacher last edited one is the teacher's concern.
  */
-export const studentPanelKeys = ['autor', 'model'] as const;
+export const studentPanelKeys = ['author', 'model'] as const;
 
 export const states = ['published', 'draft'] as const;
 
@@ -55,8 +55,8 @@ export function stateOf(values: readonly string[]): (typeof states)[number] | un
 }
 
 /** 1-based page number from the URL; anything else is page 1. */
-export function pageOf(values: Pick<ChapterFilters, 'strana'>): number {
-  const page = Number(values.strana);
+export function pageOf(values: Pick<ChapterFilters, 'page'>): number {
+  const page = Number(values.page);
   return Number.isInteger(page) && page >= 1 ? page : 1;
 }
 
@@ -71,21 +71,21 @@ export function listParams(
   timeZone?: string,
 ): ListChaptersParams {
   const params: ListChaptersParams = { page: pageOf(values) - 1, size: PAGE_SIZE };
-  if (values.razeni === 'name') Object.assign(params, { sortBy: 'name', sortDir: 'asc' });
-  else Object.assign(params, { sortBy: values.razeni, sortDir: 'desc' });
-  const search = values.hledat.trim();
+  if (values.sort === 'name') Object.assign(params, { sortBy: 'name', sortDir: 'asc' });
+  else Object.assign(params, { sortBy: values.sort, sortDir: 'desc' });
+  const search = values.q.trim();
   if (search) params.searchText = search;
-  if (values.autor.length > 0) params.creatorId = [...values.autor];
+  if (values.author.length > 0) params.creatorId = [...values.author];
   if (values.model.length > 0) params.modelId = [...values.model];
   if (viewer.isTeacher) {
-    const range = toUtcDayRange(values.od, values.do, timeZone);
+    const range = toUtcDayRange(values.from, values.to, timeZone);
     if (range.from) params.updatedFrom = range.from;
     if (range.to) params.updatedTo = range.to;
-    if (values.rozsah !== 'all' && viewer.userId) params.ownerId = viewer.userId;
-    const state = values.rozsah === 'mine-drafts' ? 'draft' : stateOf(values.stav);
+    if (values.scope !== 'all' && viewer.userId) params.ownerId = viewer.userId;
+    const state = values.scope === 'mine-drafts' ? 'draft' : stateOf(values.state);
     if (state) params.state = state;
   }
-  if ((viewer.isTeacher || viewer.isAdmin) && values.problemy === '1') params.hasIssues = true;
+  if ((viewer.isTeacher || viewer.isAdmin) && values.issues === '1') params.hasIssues = true;
   return params;
 }
 

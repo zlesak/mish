@@ -47,7 +47,7 @@ describe('shell', () => {
     expect(remoteForPath('/models')).toBe('models');
     expect(remoteForPath('/models/abc')).toBe('models');
     expect(remoteForPath('/chapters/x')).toBe('chapters');
-    expect(remoteForPath('/quizzes/q1/pokus')).toBe('quizzes');
+    expect(remoteForPath('/quizzes/q1/attempt')).toBe('quizzes');
     expect(remoteForPath('/modelsx')).toBeUndefined();
     expect(remoteForPath('/')).toBeUndefined();
   });
@@ -59,7 +59,7 @@ describe('shell', () => {
     expect(html).toContain(i18n.t('landing.start', { ns: 'shell' }));
     expect(html.match(/<h1/g)).toHaveLength(1);
     // #254: a visitor's calls to action lead to sign-in (the chapters and models are for signed-in users).
-    expect(html).toContain('href="/prihlaseni');
+    expect(html).toContain('href="/sign-in');
     expect(html).not.toContain('href="/chapters"');
     // #246: no main navigation for a visitor (nor in the pre-rendered landing, the restore is not known yet).
     expect(html).not.toContain(`aria-label="${i18n.t('nav.label', { ns: 'shell' })}"`);
@@ -73,8 +73,8 @@ describe('shell', () => {
     expect(html).not.toContain('role="menu"');
   });
 
-  it('R54: /prehled is a guarded page of the shell (pending until the session is known), not a 404; `/` stays the public landing page', () => {
-    const html = render('/prehled');
+  it('R54: /dashboard is a guarded page of the shell (pending until the session is known), not a 404; `/` stays the public landing page', () => {
+    const html = render('/dashboard');
     expect(html).toContain(i18n.t('auth.checking', { ns: 'shell' }));
     expect(html).not.toContain(i18n.t('notFound.title', { ns: 'shell' }));
     expect(render('/')).toContain(i18n.t('landing.start', { ns: 'shell' }));
@@ -86,7 +86,7 @@ describe('shell', () => {
 
   it('the header has the documentation link, the mode switch (aria-pressed) and the mobile menu (#61)', () => {
     const html = render('/');
-    expect(html).toContain(`href="/dokumentace" aria-label="${i18n.t('header.docs', { ns: 'shell' })}"`);
+    expect(html).toContain(`href="/help" aria-label="${i18n.t('header.docs', { ns: 'shell' })}"`);
     expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*aria-label="Tmavý režim"/);
     expect(html).toContain(`aria-label="${i18n.t('nav.menuLabel', { ns: 'shell' })}"`);
     // Icons are decorative (the name is aria-label), Lucide renders inline SVG.
@@ -108,13 +108,13 @@ describe('route templates (RUM, FE-07)', () => {
   });
 
   it.each([
-    [[{ route: { path: '/dokumentace' } }], '/dokumentace'],
-    [[{ route: { path: '/dokumentace/:guideId' } }], '/dokumentace/:guideId'],
+    [[{ route: { path: '/help' } }], '/help'],
+    [[{ route: { path: '/help/:guideId' } }], '/help/:guideId'],
     [[{ route: { path: '/' } }], '/'],
-    [[{ route: { path: '/informace' } }], '/informace'],
+    [[{ route: { path: '/info' } }], '/info'],
     [[{ route: { path: '/models/*' } }, { route: {} }], '/models'],
     [[{ route: { path: '/models/*' } }, { route: { path: ':modelId' } }], '/models/:modelId'],
-    [[{ route: { path: '/models/*' } }, { route: { path: 'novy' } }], '/models/novy'],
+    [[{ route: { path: '/models/*' } }, { route: { path: 'new' } }], '/models/new'],
     [[{ route: { path: '/models/*' } }, { route: { path: '*' } }], UNMATCHED],
     [[{ route: { path: '*' } }], UNMATCHED],
     [[{ route: { path: '/models/*' } }], UNMATCHED],
@@ -125,8 +125,8 @@ describe('route templates (RUM, FE-07)', () => {
 
   it.each([
     ['/', '/', 'shell'],
-    ['/informace', '/informace', 'shell'],
-    ['/neco/co/neexistuje-123', UNMATCHED, 'shell'],
+    ['/info', '/info', 'shell'],
+    ['/neco/co/does-not-exist-123', UNMATCHED, 'shell'],
   ])('rendering %s publishes route %s (never the typed path)', async (path, route, remote) => {
     const { createRoot } = await import('react-dom/client');
     const { act } = await import('react');
@@ -147,8 +147,8 @@ describe('route templates (RUM, FE-07)', () => {
 
   // A remote renders the shell's Page inside its own <Routes> (MF-03): the chain includes the remote's route.
   it.each([
-    ['/models/ukazka', '/models/:modelId'],
-    ['/models/novy', '/models/novy'],
+    ['/models/sample', '/models/:modelId'],
+    ['/models/new', '/models/new'],
     ['/models/jan-novak/x', UNMATCHED],
   ])('a remote page at %s publishes %s with remote "models"', async (path, route) => {
     const { createRoot } = await import('react-dom/client');
@@ -156,7 +156,7 @@ describe('route templates (RUM, FE-07)', () => {
     const root = createRoot(document.createElement('div'));
     const remotePage = (
       <Routes>
-        <Route path="novy" element={<ShellPage title="Nový model">x</ShellPage>} />
+        <Route path="new" element={<ShellPage title="Nový model">x</ShellPage>} />
         <Route path=":modelId" element={<ShellPage title="Model">x</ShellPage>} />
         <Route path="*" element={<ShellPage title="404">x</ShellPage>} />
       </Routes>

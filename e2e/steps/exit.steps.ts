@@ -113,7 +113,7 @@ When(
   'napíše kapitolu se dvěma podkapitolami, hledaným slovem a odkazem na oblast {string} nahraného modelu',
   async ({ page, exit }, area: string) => {
     expect(AREAS).toContain(area);
-    await openEditor(page, '/chapters/novy');
+    await openEditor(page, '/chapters/new');
     await page.getByRole('textbox', { name: new RegExp(`^${t.editor.basics.name}`) }).fill(exit.chapter.name);
     await typeSubchapters(page, [
       { title: 'Střed koule', text: `Kolem středu běží rovník, latinsky ${exit.chapter.word}.` },
@@ -161,7 +161,7 @@ When('kapitolu publikuje přes dialog s upozorněními', async ({ page, exit }) 
   const dialog = page.getByRole('dialog', { name: t.editor.publishDialog.title });
   await expect(dialog).toContainText('Střed koule');
   await dialog.getByRole('button', { name: t.editor.publishDialog.confirm }).click();
-  await expect(page).toHaveURL(/\/chapters\/(?!novy$)[^/]+$/, { timeout: 30_000 });
+  await expect(page).toHaveURL(/\/chapters\/(?!new$)[^/]+$/, { timeout: 30_000 });
   exit.chapter.id = new URL(page.url()).pathname.split('/')[2]!;
   await expect(h1(page)).toHaveText(exit.chapter.name);
   const alice = await apiAs('alice');
@@ -180,7 +180,7 @@ Then('student {string} kapitolu najde fulltextem podle slova z textu', async ({ 
     await expect
       .poll(
         async () => {
-          await page.goto(`/chapters?hledat=${encodeURIComponent(exit.chapter.word)}`);
+          await page.goto(`/chapters?q=${encodeURIComponent(exit.chapter.word)}`);
           await settle(page);
           return page.getByRole('link', { name: exit.chapter.name, exact: true }).count();
         },
@@ -240,9 +240,9 @@ When('učitelka {string} importuje knihu z Moodle s nahraným modelem', async ({
     await expect(summary).toBeVisible({ timeout: 60_000 });
     await expect(summary).toContainText(`„${BOOK_TITLE}“`);
     await summary.getByRole('button', { name: t.import.done.openEditor }).click();
-    await expect(page).toHaveURL(/\/chapters\/[^/]+\/upravit$/);
+    await expect(page).toHaveURL(/\/chapters\/[^/]+\/edit$/);
     exit.imported = new URL(page.url()).pathname.split('/')[2]!;
-    await openEditor(page, `/chapters/${exit.imported}/upravit`);
+    await openEditor(page, `/chapters/${exit.imported}/edit`);
     await expect(page.getByText(t.list.state.draft, { exact: true }).first()).toBeVisible();
   });
 });
@@ -291,11 +291,11 @@ Then(
   'učitelka {string} kapitolu může upravit a učitelka {string} už ne',
   async ({ browser, exit }, owner: TestUser, former: TestUser) => {
     await withPage(browser, owner, async (page) => {
-      await openEditor(page, `/chapters/${exit.chapter.id}/upravit`);
+      await openEditor(page, `/chapters/${exit.chapter.id}/edit`);
       await expect(page.getByText(t.editor.notOwner.title)).toHaveCount(0);
     });
     await withPage(browser, former, async (page) => {
-      await page.goto(`/chapters/${exit.chapter.id}/upravit`);
+      await page.goto(`/chapters/${exit.chapter.id}/edit`);
       await settle(page);
       await expect(page.getByText(t.editor.notOwner.title)).toBeVisible();
     });
@@ -307,7 +307,7 @@ Then(
   async ({ browser }, title: string, teacher: TestUser, student: TestUser) => {
     const card = (page: Page) => page.getByRole('list').getByRole('heading', { level: 2, name: title });
     await withPage(browser, teacher, async (page) => {
-      await page.goto('/dokumentace');
+      await page.goto('/help');
       await settle(page);
       await expect(card(page)).toHaveCount(1);
       await page.getByRole('link', { name: title }).click();
@@ -319,11 +319,11 @@ Then(
         .toBeGreaterThan(0);
     });
     await withPage(browser, student, async (page) => {
-      await page.goto('/dokumentace');
+      await page.goto('/help');
       await settle(page);
       await expect(page.getByRole('list').getByRole('heading', { level: 2 }).first()).toBeVisible();
       await expect(card(page)).toHaveCount(0);
-      await page.goto('/dokumentace/chapter-create');
+      await page.goto('/help/chapter-create');
       await expect(h1(page)).toHaveText(catalogText('shell:notFound.title'));
     });
   },

@@ -50,7 +50,7 @@ test(
   'CH-033: a picture wider than 2560 px is shrunk in the browser, uploaded, saved as an id, shown after a reload, and given only to readers of the chapter',
   { tag: ['@chapters', '@stack'] },
   async ({ page }) => {
-    await openEditor(page, `/chapters/${own.id}/upravit`);
+    await openEditor(page, `/chapters/${own.id}/edit`);
     await editorBox(page).click();
     await toEnd(page);
     await chooseInsert(page, t.toolbar.image);
@@ -91,7 +91,7 @@ test(
       expect(JSON.stringify(saved.content)).not.toContain('data:image');
 
       // Reload: the editor shows the stored picture (through a blob: URL, the file needs the token).
-      await openEditor(page, `/chapters/${own.id}/upravit`);
+      await openEditor(page, `/chapters/${own.id}/edit`);
       await expect(editorBox(page).locator('img[data-image-id]')).toHaveAttribute('src', /^blob:/);
       // A student cannot read a draft chapter, so the picture of it does not exist for them (FILE-026, D7).
       expect((await bart.get(`/api/chapters/images/${stored.imageId}`)).status()).toBe(404);
@@ -114,7 +114,7 @@ test(
       .slice(0, at)
       .reverse()
       .find((b) => b.type === 'header' && b.data.level === 1);
-    await page.goto(`/chapters/${own.id}?podkapitola=${heading!.id}`);
+    await page.goto(`/chapters/${own.id}?subchapter=${heading!.id}`);
     await settle(page);
     const picture = page.getByRole('img', { name: 'Barevný přechod' });
     await picture.scrollIntoViewIfNeeded();
@@ -129,7 +129,7 @@ test(
   'CH-034: content pasted from Word becomes headings, paragraphs and a table without mso leftovers',
   { tag: ['@chapters', '@stack'] },
   async ({ page }) => {
-    await openEditor(page, `/chapters/${own.id}/upravit`);
+    await openEditor(page, `/chapters/${own.id}/edit`);
     await editorBox(page).click();
     await toEnd(page);
     // A paste at the end of a paragraph joins its first block to that paragraph (as in any editor): paste on a new line.
@@ -169,7 +169,7 @@ test(
     } finally {
       await alice.dispose();
     }
-    await openEditor(page, `/chapters/${own.id}/upravit`);
+    await openEditor(page, `/chapters/${own.id}/edit`);
     const box = editorBox(page);
     await box.getByText('Dva hrboly.').click({ clickCount: 3 });
     await toolbar(page).getByRole('button', { name: t.toolbar.link, exact: true }).click();
@@ -203,7 +203,7 @@ test(
       await publisher.dispose();
     }
     await useSession(page.context(), 'bart');
-    await page.goto(`/chapters/${own.id}?podkapitola=e3`);
+    await page.goto(`/chapters/${own.id}?subchapter=e3`);
     await settle(page);
     await page.evaluate(() => ((window as unknown as { __stayed: boolean }).__stayed = true));
     await page.getByRole('link', { name: 'Dva hrboly.' }).click();

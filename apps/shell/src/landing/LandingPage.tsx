@@ -15,7 +15,7 @@ import { useSummary } from './useSummary';
 import { heroStage } from './stage';
 import { showcaseVideos, type ShowcaseVideo } from './videos';
 
-/** Sign-in that comes back to `returnTo` (SignInPage: `?navrat=`, only a path of this origin). */
+/** Sign-in that comes back to `returnTo` (SignInPage: `?return=`, only a path of this origin). */
 const signInTo = (returnTo: string) => `${paths.signIn}?${new URLSearchParams({ [RETURN_PARAM]: returnTo })}`;
 
 /**

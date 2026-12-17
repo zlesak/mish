@@ -7,8 +7,8 @@ import styles from './Editor.module.css';
 // The dialog (React Aria overlay, ~40 kB gzip) loads when the teacher first opens it, never with the editor page.
 const SelectDialog = lazy(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
 
-/** Where the models remote takes uploads (its route `novy`; the shell mounts it at /models). */
-const MODEL_UPLOAD_HREF = '/models/novy';
+/** Where the models remote takes uploads (its route `new`; the shell mounts it at /models). */
+const MODEL_UPLOAD_HREF = '/models/new';
 const SEARCH_DELAY_MS = 250;
 
 export interface ModelDialogProps {

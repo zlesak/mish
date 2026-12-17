@@ -71,7 +71,7 @@ function renderDashboard() {
   return render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={['/prehled']}>
+        <MemoryRouter initialEntries={['/dashboard']}>
           <Dashboard />
         </MemoryRouter>
       </QueryClientProvider>
@@ -98,7 +98,7 @@ describe('student overview: blocks (NAV-005)', () => {
     renderDashboard();
     const reading1 = block('reading.title');
     const link = await within(reading1).findByRole('link', { name: /Kosti dolní končetiny/ });
-    expect(link.getAttribute('href')).toBe('/chapters/c1?podkapitola=sub-3');
+    expect(link.getAttribute('href')).toBe('/chapters/c1?subchapter=sub-3');
     expect(within(reading1).getAllByText(new RegExp(t('reading.progress', { read: 14, count: 32 })))).toHaveLength(2);
     const bar = within(reading1).getAllByRole('progressbar')[0]!;
     expect(bar.getAttribute('aria-valuenow')).toBe('44');
@@ -177,7 +177,7 @@ describe('student overview: blocks (NAV-005)', () => {
       within(items[0]!)
         .getByRole('link', { name: /Svaly kyčle/ })
         .getAttribute('href'),
-    ).toBe('/quizzes/q2/pokus');
+    ).toBe('/quizzes/q2/attempt');
     expect(within(items[0]!).getByText(t('todo.finish'))).toBeTruthy();
     // Then not yet taken quizzes: q1 (opens the detail), not q2 (running, listed once) and not q3 (has a result).
     expect(
@@ -238,7 +238,7 @@ describe('student overview: blocks (NAV-005)', () => {
     renderDashboard();
     const results = block('results.title');
     const first = await within(results).findByRole('link', { name: /Kosti pánve/ });
-    expect(first.getAttribute('href')).toBe('/quizzes/vysledky/r1');
+    expect(first.getAttribute('href')).toBe('/quizzes/results/r1');
     expect(within(results).getAllByRole('listitem')).toHaveLength(5);
     expect(first.closest('li')!.textContent).toMatch(/80\s?%/);
     expect(within(results).getAllByText(/Starší/)).toHaveLength(3);
@@ -246,7 +246,7 @@ describe('student overview: blocks (NAV-005)', () => {
       within(results)
         .getByRole('link', { name: t('results.all') })
         .getAttribute('href'),
-    ).toBe('/quizzes/vysledky');
+    ).toBe('/quizzes/results');
     const q = api.requests('/api/results')[0]!.searchParams;
     expect([q.get('latestPerQuiz'), q.get('sortBy'), q.get('sortDir'), q.get('size')]).toEqual([
       'true',
@@ -393,7 +393,7 @@ describe('student overview: Moje kurzy (PV-4, CRS-030)', () => {
     const link = await within(courses).findByRole('link', {
       name: t('linkLabel', { action: t('courses.open'), name: 'Kurz 1' }),
     });
-    expect(link.getAttribute('href')).toBe('/chapters/kurzy/k1');
+    expect(link.getAttribute('href')).toBe('/chapters/courses/k1');
     expect(within(courses).getAllByRole('listitem')).toHaveLength(5);
     expect(within(courses).getAllByText(t('courses.chapters', { count: 2 }))).toHaveLength(5);
     expect(within(courses).queryByText(t('courses.published'))).toBeNull();
@@ -401,7 +401,7 @@ describe('student overview: Moje kurzy (PV-4, CRS-030)', () => {
       within(courses)
         .getByRole('link', { name: t('courses.all', { count: 7 }) })
         .getAttribute('href'),
-    ).toBe('/chapters/kurzy');
+    ).toBe('/chapters/courses');
     const asked = api.requests('/api/courses')[0]!;
     expect(asked.searchParams.get('visible')).toBe('true');
     expect(asked.searchParams.get('size')).toBe('5');
@@ -455,7 +455,7 @@ describe('student overview: Moje studium (AN-6)', () => {
       within(block1)
         .getByRole('link', { name: ts('profile.study.compact.more') })
         .getAttribute('href'),
-    ).toBe('/profil');
+    ).toBe('/profile');
   });
 
   it('nothing read and nothing finished: an encouraging empty state with a way to start, no error', async () => {

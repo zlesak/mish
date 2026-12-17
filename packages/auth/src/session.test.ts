@@ -45,7 +45,7 @@ function setup(portOverrides: Partial<PortMock> = {}) {
   port = fakePort(portOverrides);
   env = {
     navigate: vi.fn<(url: string) => void>(),
-    popupSignin: vi.fn(async (_url: string) => 'https://app/prihlaseni#code=c2&state=s2'),
+    popupSignin: vi.fn(async (_url: string) => 'https://app/sign-in#code=c2&state=s2'),
     silentSignin: vi.fn(async (_url: string) => 'https://app/auth-callback.html#error=login_required&state=s3'),
     clearLocalData: vi.fn(async () => undefined),
   };
@@ -60,7 +60,7 @@ function setup(portOverrides: Partial<PortMock> = {}) {
 }
 
 async function signIn() {
-  await client.completeSignIn('https://app/prihlaseni#code=c&state=s');
+  await client.completeSignIn('https://app/sign-in#code=c&state=s');
 }
 
 const authorization = (call: unknown[]) =>
@@ -92,7 +92,7 @@ describe('sign-in and state', () => {
   it('the callback signs the user in (roles from the token) and returns where the user came from', async () => {
     const seen: string[] = [];
     client.subscribe(() => seen.push(client.getState().status));
-    const returnTo = await client.completeSignIn('https://app/prihlaseni#code=c&state=s');
+    const returnTo = await client.completeSignIn('https://app/sign-in#code=c&state=s');
     expect(returnTo).toBe('/models');
     expect(client.getState()).toEqual({ status: 'signed-in', user: { id: 'u-1', name: 'Bart', roles: ['student'] } });
     expect(seen).toEqual(['signed-in']);
@@ -105,7 +105,7 @@ describe('sign-in and state', () => {
 
   it('the callback returns only to this origin, whatever the state carried', async () => {
     port.completeSignin.mockResolvedValueOnce({ tokens: tokens(), returnTo: '//evil.example/x' });
-    expect(await client.completeSignIn('https://app/prihlaseni#code=c&state=s')).toBe('/');
+    expect(await client.completeSignIn('https://app/sign-in#code=c&state=s')).toBe('/');
   });
 
   it('restore at start-up: Keycloak session (prompt=none in a hidden frame) → signed in without a page change', async () => {
@@ -140,7 +140,7 @@ describe('sign-in and state', () => {
   it('a failed callback leaves the user anonymous and returns home', async () => {
     setup({ completeSignin: vi.fn(async () => Promise.reject(new Error('state mismatch'))) });
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-    expect(await client.completeSignIn('https://app/prihlaseni#code=c&state=x')).toBe('/');
+    expect(await client.completeSignIn('https://app/sign-in#code=c&state=x')).toBe('/');
     expect(client.getState().status).toBe('anonymous');
   });
 
@@ -347,7 +347,7 @@ describe('logs carry no secrets (DEVCR-V4 MINOR-1)', () => {
     port.completeSignin.mockRejectedValueOnce(
       tokenEndpointError('invalid_grant', { code: 'code-SECRET-2', code_verifier: 'verifier-SECRET-3' }),
     );
-    await client.completeSignIn('https://app/prihlaseni#code=code-SECRET-2&state=s');
+    await client.completeSignIn('https://app/sign-in#code=code-SECRET-2&state=s');
     port.completeSignin.mockRejectedValueOnce(
       tokenEndpointError('invalid_client', { code_verifier: 'verifier-SECRET-4' }),
     );
@@ -409,7 +409,7 @@ describe('authFetch (R16: Authorization on every request; X-Request-Id)', () => 
     expect(await client.reauthenticate()).toBe(true);
     expect(port.signinUrl).toHaveBeenLastCalledWith({ returnTo: '/', mode: 'popup' });
     expect(env.popupSignin).toHaveBeenCalledWith('https://kc/auth?return=/');
-    expect(port.completeSignin).toHaveBeenLastCalledWith('https://app/prihlaseni#code=c2&state=s2');
+    expect(port.completeSignin).toHaveBeenLastCalledWith('https://app/sign-in#code=c2&state=s2');
     expect((await pending).status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect((fetchMock.mock.calls[1]![1] as RequestInit).body).toBe('draft');

@@ -55,7 +55,7 @@ Given('student {string} otevře publikovanou testovací kapitolu', async ({ page
   await useSession(context, user);
   // The first subchapter named in the address: without an anchor the reader resumes on this user's last one (CH-031), which
   // other scenarios and specs move. Only the resume scenario (own chapter) depends on stored progress.
-  await openChapter(page, `/chapters/${reading.published.id}?podkapitola=${reading.subchapterIds[0]}`);
+  await openChapter(page, `/chapters/${reading.published.id}?subchapter=${reading.subchapterIds[0]}`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(reading.published.name);
 });
 
@@ -63,7 +63,7 @@ Given(
   'student {string} otevře publikovanou testovací kapitolu na podkapitole {int}',
   async ({ page, context, reading }, user: TestUser, n: number) => {
     await useSession(context, user);
-    await openChapter(page, `/chapters/${reading.published.id}?podkapitola=${reading.subchapterIds[n - 1]}`);
+    await openChapter(page, `/chapters/${reading.published.id}?subchapter=${reading.subchapterIds[n - 1]}`);
   },
 );
 
@@ -93,7 +93,7 @@ When('v Obsahu kapitoly vybere podkapitolu {int}', async ({ page, reading }, n: 
 });
 
 Then('adresa nese podkapitolu {int}', async ({ page, reading }, n: number) => {
-  await expect.poll(() => new URL(page.url()).searchParams.get('podkapitola')).toBe(reading.subchapterIds[n - 1]);
+  await expect.poll(() => new URL(page.url()).searchParams.get('subchapter')).toBe(reading.subchapterIds[n - 1]);
 });
 
 When('obnoví stránku kapitoly', async ({ page }) => {
@@ -175,7 +175,7 @@ When('znovu otevře svou testovací kapitolu bez podkapitoly', async ({ page, ow
 });
 
 Then('adresa nese svou podkapitolu {int}', async ({ page, own }, n: number) => {
-  await expect.poll(() => new URL(page.url()).searchParams.get('podkapitola')).toBe(own.subchapterIds[n - 1]);
+  await expect.poll(() => new URL(page.url()).searchParams.get('subchapter')).toBe(own.subchapterIds[n - 1]);
   await expect(shownText(page).getByRole('heading', { level: 2 }).first()).toHaveText(own.subchapters[n - 1]!);
 });
 

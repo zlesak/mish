@@ -74,7 +74,7 @@ test(
     // downloads; the same check reports it.
     expect(editorFiles([...requested, releaseEditorFiles[0]!])).toEqual([releaseEditorFiles[0]]);
 
-    await openEditor(page, '/chapters/novy');
+    await openEditor(page, '/chapters/new');
     expect(editorFiles(requested).length, 'Tiptap on the editor route').toBeGreaterThan(0);
   },
 );
@@ -89,7 +89,7 @@ test(
         errors.push(message.text());
     });
     page.on('pageerror', (error) => errors.push(error.message));
-    await openEditor(page, `/chapters/${own.id}/upravit`);
+    await openEditor(page, `/chapters/${own.id}/edit`);
     await editorBox(page).click();
     await page.keyboard.press('ControlOrMeta+End');
     await page.keyboard.press('Enter');
@@ -125,7 +125,7 @@ test(
   'axe on the editor, its toolbar and its dialogs: no serious or critical violation',
   { tag: ['@chapters', '@stack', '@a11y'] },
   async ({ page }) => {
-    await openEditor(page, `/chapters/${own.id}/upravit`);
+    await openEditor(page, `/chapters/${own.id}/edit`);
     const problems: string[] = [];
     const check = async (where: string) => {
       const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
@@ -156,7 +156,7 @@ test(
   'keyboard: Tab reaches the toolbar and the text; Ctrl/Cmd+Shift+A on a selection opens the area dialog',
   { tag: ['@chapters', '@stack'] },
   async ({ page }) => {
-    await openEditor(page, `/chapters/${own.id}/upravit`);
+    await openEditor(page, `/chapters/${own.id}/edit`);
     const blockType = page.getByLabel(t.toolbar.blockType);
     for (let i = 0; i < 80 && !(await blockType.evaluate((el) => el === document.activeElement)); i++)
       await page.keyboard.press('Tab');
@@ -191,7 +191,7 @@ test(
           .includes(doomed.id);
       await expect.poll(usedBy, { message: 'the usage projection lists the new chapter' }).toBe(true);
 
-      await openEditor(page, `/chapters/${doomed.id}/upravit`);
+      await openEditor(page, `/chapters/${doomed.id}/edit`);
       await page.getByRole('button', { name: t.actions.delete, exact: true }).click();
       const dialog = page.getByRole('alertdialog', { name: t.deleteDialog.title });
       await expect(dialog).toContainText(doomed.name);
@@ -199,7 +199,7 @@ test(
       await expect(page).toHaveURL(/\/chapters$/);
       await expect(page.getByText(t.toast.deleted.replace('{name}', doomed.name))).toBeVisible();
 
-      await page.goto(`/chapters?hledat=${encodeURIComponent(doomed.name)}`);
+      await page.goto(`/chapters?q=${encodeURIComponent(doomed.name)}`);
       await settle(page);
       await expect(page.getByRole('heading', { level: 2, name: texts.chapters.list.noMatch.title })).toBeVisible();
       expect((await api.get(`/api/chapters/${doomed.id}`)).status()).toBe(404);
@@ -217,7 +217,7 @@ test(
   async ({ page }) => {
     acceptLeaveQuestion(page);
     const name = () => page.getByRole('textbox', { name: new RegExp(`^${t.basics.name}`) });
-    await openEditor(page, `/chapters/${own.id}/upravit`);
+    await openEditor(page, `/chapters/${own.id}/edit`);
     await name().fill(`${own.name} rozepsáno`);
     // Written after five seconds of changes, under the user id of the token (never without it).
     await expect.poll(() => draftKeys(page), { timeout: 20_000 }).toEqual([expect.stringMatching(/^[^:]+:chapter:/)]);
@@ -238,7 +238,7 @@ test(
   'leaving with changes offers Uložit jako koncept, which saves and goes on (NAV-006)',
   { tag: ['@chapters', '@stack'] },
   async ({ page }) => {
-    await openEditor(page, `/chapters/${own.id}/upravit`);
+    await openEditor(page, `/chapters/${own.id}/edit`);
     const changed = `${own.name} koncept`;
     await page.getByRole('textbox', { name: new RegExp(`^${t.basics.name}`) }).fill(changed);
     await page.getByRole('button', { name: t.actions.cancel, exact: true }).click();

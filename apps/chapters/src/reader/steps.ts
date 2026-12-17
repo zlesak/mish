@@ -46,7 +46,7 @@ export function readingSteps({ name, content, mainModelId, subchapterModels = []
   return steps;
 }
 
-/** The step a `?podkapitola=` value names; an unknown or missing id is the start of the chapter (no error). */
+/** The step a `?subchapter=` value names; an unknown or missing id is the start of the chapter (no error). */
 export function stepIndexOf(steps: readonly ReadingStep[], subchapterId: string | null): number {
   if (!subchapterId) return 0;
   const index = steps.findIndex((s) => s.id === subchapterId);

@@ -15,24 +15,24 @@ beforeAll(async () => {
   stubEmptyApi();
   i18n = await loadI18n();
   await fakeAuth(tokensFor('carol-sub', ['student', 'admin'], 'Carol')).restore();
-  await warmUp(i18n, '/quizzes/abc/upravit');
+  await warmUp(i18n, '/quizzes/abc/edit');
 });
 
 describe('admin without the teacher role (D2)', () => {
   it('reaches the edit route without the teacher guard (the page decides per quiz)', async () => {
-    render(remote(i18n, '/quizzes/abc/upravit'));
+    render(remote(i18n, '/quizzes/abc/edit'));
     expect(await heading('quiz-editor', 'edit.title')).toBeTruthy();
     expect(document.querySelector('[data-require-role]')).toBeNull();
   });
 
   it('still meets the teacher guard when creating', async () => {
-    render(remote(i18n, '/quizzes/novy'));
+    render(remote(i18n, '/quizzes/new'));
     expect(await heading('quiz-editor', 'create.title')).toBeTruthy();
     expect(document.querySelector('[data-require-role="teacher"]')).not.toBeNull();
   });
 
   it('reaches the overview route without the teacher guard (R49: an admin reads every result; the API decides per quiz)', async () => {
-    render(remote(i18n, '/quizzes/abc/vysledky'));
+    render(remote(i18n, '/quizzes/abc/results'));
     expect(await heading('quiz-results', 'overview.title')).toBeTruthy();
     expect(document.querySelector('[data-require-role]')).toBeNull();
   });

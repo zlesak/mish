@@ -1,4 +1,4 @@
-// The attempt page `/:quizId/pokus` (#89, R44, R48): finds the student's running attempt first – after a closed window
+// The attempt page `/:quizId/attempt` (#89, R44, R48): finds the student's running attempt first – after a closed window
 // it asks "Pokračovat v kvízu? 4 z 8 otázek" and reads the attempt (getQuizAttempt), never a repeated start, because a
 // quiz whose publishing was cancelled or that was deleted answers the start with 404 while its running attempt goes on
 // (ASM-058) – and otherwise starts one (POST /attempts, idempotent on the server, ASM-004). Then the player.
@@ -68,8 +68,8 @@ async function lostOf(store: QueueStore, records: readonly QueueRecord[], closed
       };
 }
 
-/** From `/:quizId/pokus` to a result of the remote (`vysledky/:resultId`), relative to the current URL. */
-export const resultPath = (resultId: string) => `../../vysledky/${encodeURIComponent(resultId)}`;
+/** From `/:quizId/attempt` to a result of the remote (`results/:resultId`), relative to the current URL. */
+export const resultPath = (resultId: string) => `../../results/${encodeURIComponent(resultId)}`;
 
 export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> }) {
   const { quizId = '' } = useParams();

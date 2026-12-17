@@ -12,7 +12,7 @@ test(
   async ({ page, context }) => {
     test.setTimeout(150_000);
     await useSession(context, 'alice');
-    await page.goto('/models/novy');
+    await page.goto('/models/new');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.create.title);
     const textures = Array.from({ length: 7 }, (_, i) => ({
       ...modelFiles.mainTexture(),
@@ -34,7 +34,7 @@ test(
   async ({ page, context }) => {
     test.setTimeout(120_000);
     await useSession(context, 'alice');
-    await page.goto('/models/novy');
+    await page.goto('/models/new');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.models.create.title);
     // The texture is decoded in a worker of the release build (createImageBitmap, OffscreenCanvas): the fixture's
     // three stripes are exactly the CSV's three colours, so nothing is reported, even with JPG edges on 128 px.
@@ -50,7 +50,7 @@ test(
     // The same texture with a CSV that names a colour the texture does not have (a fresh tab: the first form has
     // unsaved files and would ask before leaving).
     const second = await context.newPage();
-    await second.goto('/models/novy');
+    await second.goto('/models/new');
     const csv = modelFiles.areasCsv();
     csv.buffer = Buffer.concat([csv.buffer, Buffer.from('#ff00ff;Navíc\n')]);
     await fileInput(second).setInputFiles([modelFiles.obj(), modelFiles.mainTexture(), modelFiles.areasTexture(), csv]);

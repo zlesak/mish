@@ -275,12 +275,12 @@ describe('reading a chapter', () => {
     expect(within(progress()).getAllByRole('button')).toHaveLength(3);
   });
 
-  it('the progress bar moves to subchapter 3: URL ?podkapitola, its text, its model (CH-020)', async () => {
+  it('the progress bar moves to subchapter 3: URL ?subchapter, its text, its model (CH-020)', async () => {
     open();
     await screen.findByText('model femur');
     await userEvent.click(within(progress()).getByRole('button', { name: '3. Distální konec' }));
     // #249: the fragment is the subchapter's heading (focus goes there; the shell scrolls only when it is off screen).
-    expect(currentLocation()).toBe('/chapters/c1?podkapitola=s3#content-s3');
+    expect(currentLocation()).toBe('/chapters/c1?subchapter=s3#content-s3');
     expect(document.getElementById('content-s3')?.textContent).toBe('Distální konec');
     expect(within(shownText()).getByRole('heading', { level: 2 }).textContent).toBe('Distální konec');
     expect(within(progress()).getByRole('button', { name: '3. Distální konec' }).getAttribute('aria-current')).toBe(
@@ -290,12 +290,12 @@ describe('reading a chapter', () => {
     expect(screen.getByText(t('reader.progress.position', { current: 3, total: 3 }))).toBeTruthy();
   });
 
-  it('a reload with ?podkapitola keeps the subchapter; an unknown one is the start without an error', async () => {
-    open('/chapters/c1?podkapitola=s2');
+  it('a reload with ?subchapter keeps the subchapter; an unknown one is the start without an error', async () => {
+    open('/chapters/c1?subchapter=s2');
     expect(await screen.findByText('Tělo je prohnuté.')).toBeTruthy();
     expect(shownText().textContent).toContain('Tělo kosti');
     cleanup();
-    open('/chapters/c1?podkapitola=neni');
+    open('/chapters/c1?subchapter=neni');
     await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' });
     expect(shownText().textContent).toContain('Hlavice a krček');
   });
@@ -310,23 +310,23 @@ describe('reading a chapter', () => {
     const list = screen.getByRole('list', { name: t('reader.toc.list') });
     expect(within(list).getByRole('link', { name: 'Krček' })).toBeTruthy();
     await userEvent.click(within(list).getByRole('button', { name: /Distální konec/ }));
-    expect(currentLocation()).toBe('/chapters/c1?podkapitola=s3#content-s3');
+    expect(currentLocation()).toBe('/chapters/c1?subchapter=s3#content-s3');
   });
 
   it('Předchozí / Další podkapitola at the bottom, no "Další kapitola" (R39), and back to the list', async () => {
-    open('/chapters/c1?podkapitola=s2');
+    open('/chapters/c1?subchapter=s2');
     await screen.findByText('Tělo je prohnuté.');
     const nav = screen.getByRole('navigation', { name: t('reader.nav.label') });
     expect(
       within(nav)
         .getByRole('link', { name: /Předchozí podkapitola.*Hlavice a krček/ })
         .getAttribute('href'),
-    ).toBe('/chapters/c1?podkapitola=s1#content-s1');
+    ).toBe('/chapters/c1?subchapter=s1#content-s1');
     expect(
       within(nav)
         .getByRole('link', { name: /Další podkapitola.*Distální konec/ })
         .getAttribute('href'),
-    ).toBe('/chapters/c1?podkapitola=s3#content-s3');
+    ).toBe('/chapters/c1?subchapter=s3#content-s3');
     expect(within(nav).getAllByRole('link')).toHaveLength(2);
     expect(screen.getByRole('link', { name: t('reader.backToList') }).getAttribute('href')).toBe('/chapters');
   });
@@ -336,7 +336,7 @@ describe('reading progress (#88, R56)', () => {
   const putsOf = () => puts.map((p) => `${p.subchapterId}:${p.read}`);
 
   it('CH-030: opening a subchapter saves it as the last one (read: false); read only when its end is seen', async () => {
-    open('/chapters/c1?podkapitola=s2');
+    open('/chapters/c1?subchapter=s2');
     await screen.findByText('Tělo je prohnuté.');
     await vi.waitFor(() => expect(putsOf()).toEqual(['s2:false']));
     // Nothing was read by opening it, clicking through, or waiting.
@@ -353,7 +353,7 @@ describe('reading progress (#88, R56)', () => {
 
   it('CH-030: the subchapters the server says were read are marked and counted ("Přečteno 2 z 3")', async () => {
     stored = { lastSubchapterId: 's2', readSubchapterIds: ['s1', 's2'] };
-    open('/chapters/c1?podkapitola=s3');
+    open('/chapters/c1?subchapter=s3');
     expect(await screen.findByText(t('reader.progress.count', { read: 2, total: 3 }))).toBeTruthy();
     const marked = within(progress())
       .getAllByRole('button')
@@ -362,7 +362,7 @@ describe('reading progress (#88, R56)', () => {
   });
 
   it('R56: at most one write per 10 s; what waits goes out when the reader leaves the page', async () => {
-    open('/chapters/c1?podkapitola=s1');
+    open('/chapters/c1?subchapter=s1');
     await vi.waitFor(() => expect(putsOf()).toEqual(['s1:false']));
     await userEvent.click(within(progress()).getByRole('button', { name: '2. Tělo kosti' }));
     await userEvent.click(within(progress()).getByRole('button', { name: '3. Distální konec' }));
@@ -374,11 +374,11 @@ describe('reading progress (#88, R56)', () => {
     await vi.waitFor(() => expect(putsOf()).toEqual(['s1:false', 's3:false']));
   });
 
-  it('CH-031: without ?podkapitola the chapter opens (replace) on the last subchapter of the progress', async () => {
+  it('CH-031: without ?subchapter the chapter opens (replace) on the last subchapter of the progress', async () => {
     stored = { lastSubchapterId: 's3', readSubchapterIds: [] };
     open('/chapters/c1');
     expect(await screen.findByText('Malý CHOCHOLIK tu není, jen hrboly.')).toBeTruthy();
-    expect(currentLocation()).toBe('/chapters/c1?podkapitola=s3');
+    expect(currentLocation()).toBe('/chapters/c1?subchapter=s3');
     expect(shownText().textContent).toContain('Distální konec');
   });
 
@@ -392,18 +392,18 @@ describe('reading progress (#88, R56)', () => {
     try {
       open('/chapters/c1');
       expect(await screen.findByText('Malý CHOCHOLIK tu není, jen hrboly.')).toBeTruthy();
-      expect(currentLocation()).toBe('/chapters/c1?podkapitola=s3');
+      expect(currentLocation()).toBe('/chapters/c1?subchapter=s3');
     } finally {
       observer.disconnect();
     }
     expect(gaps).toEqual([]);
   });
 
-  it('CH-031: an explicit ?podkapitola wins over the saved last subchapter (no redirect)', async () => {
+  it('CH-031: an explicit ?subchapter wins over the saved last subchapter (no redirect)', async () => {
     stored = { lastSubchapterId: 's3', readSubchapterIds: [] };
-    open('/chapters/c1?podkapitola=s1');
+    open('/chapters/c1?subchapter=s1');
     await screen.findByRole('region', { name: /^Text:/ });
-    expect(currentLocation()).toBe('/chapters/c1?podkapitola=s1');
+    expect(currentLocation()).toBe('/chapters/c1?subchapter=s1');
     expect(shownText().textContent).toContain('Hlavice a krček');
   });
 
@@ -412,14 +412,14 @@ describe('reading progress (#88, R56)', () => {
     stored = { lastSubchapterId: 's2', readSubchapterIds: [] };
     open('/chapters/c1', shared);
     expect(await screen.findByText('Tělo je prohnuté.')).toBeTruthy();
-    expect(currentLocation()).toBe('/chapters/c1?podkapitola=s2');
+    expect(currentLocation()).toBe('/chapters/c1?subchapter=s2');
     await vi.waitFor(() => expect(putsOf()).toContain('s2:false'));
     cleanup();
     // Meanwhile (another tab, the last flush of this one) the server moved on; this client's cache still says s2.
     stored = { lastSubchapterId: 's3', readSubchapterIds: [] };
     open('/chapters/c1', shared);
     expect(await screen.findByText('Malý CHOCHOLIK tu není, jen hrboly.')).toBeTruthy();
-    expect(currentLocation()).toBe('/chapters/c1?podkapitola=s3');
+    expect(currentLocation()).toBe('/chapters/c1?subchapter=s3');
   });
 
   it('CH-031: a last subchapter that no longer exists, no progress, or a failed request: the start, no error', async () => {
@@ -443,10 +443,10 @@ describe('reading progress (#88, R56)', () => {
     stored = { lastSubchapterId: 's2', readSubchapterIds: [] };
     open('/chapters/c1');
     await screen.findByText('Tělo je prohnuté.');
-    expect(currentLocation()).toBe('/chapters/c1?podkapitola=s2');
+    expect(currentLocation()).toBe('/chapters/c1?subchapter=s2');
     await userEvent.click(within(progress()).getByRole('button', { name: /^1\. / }));
     expect(await screen.findByText('Úvod kapitoly.')).toBeTruthy();
-    expect(currentLocation()).toBe('/chapters/c1#text-kapitoly');
+    expect(currentLocation()).toBe('/chapters/c1#chapter-text');
     expect(shownText().textContent).toContain('Úvod kapitoly.');
     // The introduction is not a subchapter: it is never written, never counted.
     expect(putsOf().some((w) => w.startsWith('null') || w.startsWith('p0'))).toBe(false);
@@ -455,7 +455,7 @@ describe('reading progress (#88, R56)', () => {
 
   it('a progress request that fails does not stop the text from reading (best effort)', async () => {
     progressStatus = 503;
-    open('/chapters/c1?podkapitola=s2');
+    open('/chapters/c1?subchapter=s2');
     expect(await screen.findByText('Tělo je prohnuté.')).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -475,7 +475,7 @@ describe('search in the chapter (#48)', () => {
     await userEvent.click(screen.getByRole('button', { name: t('reader.search.next') }));
     expect(screen.getByText(t('reader.search.at', { index: 2, count: 2, step: 3 }))).toBeTruthy();
     // The second occurrence is in subchapter 3: the reader moved there.
-    expect(currentLocation()).toBe('/chapters/c1?podkapitola=s3');
+    expect(currentLocation()).toBe('/chapters/c1?subchapter=s3');
     expect(shownText().textContent).toContain('CHOCHOLIK');
   });
 
@@ -529,7 +529,7 @@ describe('area links and unavailable models', () => {
 
   it('a model the student may not see (draft): "Model teď není dostupný" and the text still reads', async () => {
     models = [{ id: 'femur', name: 'Stehenní kost', model: { id: 'f1' } }];
-    render(remote(i18n, '/chapters/c1?podkapitola=s3'));
+    render(remote(i18n, '/chapters/c1?subchapter=s3'));
     // `open` resets models; here only femur is returned, tibia (subchapter 3) is a draft.
     const unavailable = await screen.findByText(t('reader.model.unavailable.title'));
     // In the box of the viewer's slot, so the swap from the loading box moves nothing (CLS).
@@ -583,7 +583,7 @@ describe('a chapter that cannot be read', () => {
 describe('PV-13: a chapter that disappears while it is open', () => {
   it('reading it again answers 404 → "Kapitola už není dostupná" and the way to the list, not the generic error', async () => {
     const queryClient = testQueryClient();
-    open('/chapters/c1?podkapitola=s2', queryClient);
+    open('/chapters/c1?subchapter=s2', queryClient);
     expect(await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' })).toBeTruthy();
     chapterStatus = 404;
     await act(() => queryClient.invalidateQueries({ queryKey: getGetChapterQueryKey('c1') }));
@@ -599,7 +599,7 @@ describe('PV-13: a chapter that disappears while it is open', () => {
 
   it('round 2 (NIT-4): reading it again answers 403 (the access ended) → the same page', async () => {
     const queryClient = testQueryClient();
-    open('/chapters/c1?podkapitola=s2', queryClient);
+    open('/chapters/c1?subchapter=s2', queryClient);
     expect(await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' })).toBeTruthy();
     chapterStatus = 403;
     await act(() => queryClient.invalidateQueries({ queryKey: getGetChapterQueryKey('c1') }));
@@ -609,7 +609,7 @@ describe('PV-13: a chapter that disappears while it is open', () => {
 
   it('the reading progress answers 404 → the chapter is read again, and its 404 shows the same page', async () => {
     const queryClient = testQueryClient();
-    open('/chapters/c1?podkapitola=s2', queryClient);
+    open('/chapters/c1?subchapter=s2', queryClient);
     expect(await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' })).toBeTruthy();
     const reads = () =>
       fetchSpy.mock.calls.filter(([u]) => new URL(String(u), 'https://app').pathname === '/api/chapters/c1').length;
@@ -623,7 +623,7 @@ describe('PV-13: a chapter that disappears while it is open', () => {
 
   it('a stray 404 of the progress while the chapter is still there changes nothing', async () => {
     const queryClient = testQueryClient();
-    open('/chapters/c1?podkapitola=s2', queryClient);
+    open('/chapters/c1?subchapter=s2', queryClient);
     expect(await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' })).toBeTruthy();
     progressStatus = 404;
     await act(() => queryClient.invalidateQueries({ queryKey: getGetChapterReadingProgressQueryKey('c1') }));
@@ -776,7 +776,7 @@ describe('Předchozí / Další at the bottom of the screen (#249)', () => {
 
   it('#249: static while the progress bar is on screen; floating once it is scrolled away; back when it returns', async () => {
     setWide(true);
-    open('/chapters/c1?podkapitola=s2');
+    open('/chapters/c1?subchapter=s2');
     await screen.findByText('Tělo je prohnuté.');
     expect(nav().hasAttribute('data-floating')).toBe(false);
     seen(progressBar(), false);
@@ -787,7 +787,7 @@ describe('Předchozí / Další at the bottom of the screen (#249)', () => {
 
   it('#249: narrow (model under the text): not floating while the model is on screen, so it never covers it', async () => {
     setWide(false);
-    open('/chapters/c1?podkapitola=s3');
+    open('/chapters/c1?subchapter=s3');
     await screen.findByText('model tibia');
     seen(progressBar(), false);
     expect(nav().hasAttribute('data-floating')).toBe(true);
@@ -799,7 +799,7 @@ describe('Předchozí / Další at the bottom of the screen (#249)', () => {
 
   it('#249: wide (model in its own column): the model on screen does not stop it (it floats under the text column)', async () => {
     setWide(true);
-    open('/chapters/c1?podkapitola=s3');
+    open('/chapters/c1?subchapter=s3');
     await screen.findByText('model tibia');
     seen(progressBar(), false);
     seen(model(), true);
@@ -808,7 +808,7 @@ describe('Předchozí / Další at the bottom of the screen (#249)', () => {
 
   it('#249, #247: the bar ends the text column (after the text, in its wrapper); the model is the other column', async () => {
     setWide(true);
-    open('/chapters/c1?podkapitola=s3');
+    open('/chapters/c1?subchapter=s3');
     await screen.findByText('model tibia');
     const text = screen.getByRole('region', { name: t('reader.text', { title: 'Distální konec' }) });
     expect(nav().parentElement).toBe(text.parentElement);
@@ -817,7 +817,7 @@ describe('Předchozí / Další at the bottom of the screen (#249)', () => {
   });
 
   it('#255: both links are in one row, "Další" always in the second column (also without "Předchozí")', async () => {
-    open('/chapters/c1?podkapitola=s1');
+    open('/chapters/c1?subchapter=s1');
     await screen.findByText('model femur');
     const links = within(nav()).getAllByRole('link');
     expect(links).toHaveLength(1);

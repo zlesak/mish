@@ -31,19 +31,19 @@ afterEach(() => {
 
 describe('startAuth', () => {
   it('callback URL: completes the sign-in and replaces the address with returnTo (no code/state left)', async () => {
-    completeSignin.mockResolvedValueOnce({ tokens: tokens(['teacher']), returnTo: '/models/novy' });
-    window.history.replaceState(null, '', '/prihlaseni#code=c&state=s&session_state=x');
+    completeSignin.mockResolvedValueOnce({ tokens: tokens(['teacher']), returnTo: '/models/new' });
+    window.history.replaceState(null, '', '/sign-in#code=c&state=s&session_state=x');
     const auth = await freshModule();
     await auth.startAuth();
-    expect(completeSignin).toHaveBeenCalledWith(`${window.location.origin}/prihlaseni#code=c&state=s&session_state=x`);
-    expect(window.location.pathname + window.location.search).toBe('/models/novy');
+    expect(completeSignin).toHaveBeenCalledWith(`${window.location.origin}/sign-in#code=c&state=s&session_state=x`);
+    expect(window.location.pathname + window.location.search).toBe('/models/new');
     expect(auth.getAuthClient().getState().status).toBe('signed-in');
     expect(frameSignin).not.toHaveBeenCalled();
   });
 
   it('callback with a foreign returnTo goes home (open-redirect guard)', async () => {
     completeSignin.mockResolvedValueOnce({ tokens: tokens([]), returnTo: 'https://evil.example/' });
-    window.history.replaceState(null, '', '/prihlaseni#code=c&state=s');
+    window.history.replaceState(null, '', '/sign-in#code=c&state=s');
     const auth = await freshModule();
     await auth.startAuth();
     expect(window.location.pathname).toBe('/');
@@ -65,7 +65,7 @@ describe('startAuth', () => {
     completeSignin.mockRejectedValueOnce(new Error('state not found'));
     completeSignin.mockResolvedValueOnce({ tokens: tokens(['student']), returnTo: '/' });
     frameSignin.mockResolvedValueOnce('https://app/auth-callback.html#code=c2&state=s2');
-    window.history.replaceState(null, '', '/prihlaseni#code=c&state=stale');
+    window.history.replaceState(null, '', '/sign-in#code=c&state=stale');
     const auth = await freshModule();
     await auth.startAuth();
     expect(frameSignin).toHaveBeenCalledTimes(1);
@@ -84,10 +84,10 @@ describe('startAuth', () => {
   it('isSigninCallback needs the sign-in path, state and a code or an error', async () => {
     const { isSigninCallback } = await freshModule();
     const o = 'https://app';
-    expect(isSigninCallback(new URL(`${o}/prihlaseni#code=c&state=s`))).toBe(true);
-    expect(isSigninCallback(new URL(`${o}/prihlaseni#error=access_denied&state=s`))).toBe(true);
-    expect(isSigninCallback(new URL(`${o}/prihlaseni`))).toBe(false);
-    expect(isSigninCallback(new URL(`${o}/prihlaseni#code=c`))).toBe(false);
+    expect(isSigninCallback(new URL(`${o}/sign-in#code=c&state=s`))).toBe(true);
+    expect(isSigninCallback(new URL(`${o}/sign-in#error=access_denied&state=s`))).toBe(true);
+    expect(isSigninCallback(new URL(`${o}/sign-in`))).toBe(false);
+    expect(isSigninCallback(new URL(`${o}/sign-in#code=c`))).toBe(false);
     expect(isSigninCallback(new URL(`${o}/models?code=c&state=s`))).toBe(false);
   });
 });
@@ -106,7 +106,7 @@ describe('useAuth', () => {
     }
     render(<Probe />);
     expect(screen.getByText('restoring:-:false:false')).toBeTruthy();
-    await act(() => auth.getAuthClient().completeSignIn('https://app/prihlaseni#code=c&state=s'));
+    await act(() => auth.getAuthClient().completeSignIn('https://app/sign-in#code=c&state=s'));
     expect(screen.getByText('signed-in:Alice:true:false')).toBeTruthy();
   });
 });

@@ -60,16 +60,16 @@ function ScopeFields({
       <Select
         label={t('results.filters.group')}
         placeholder={t('results.filters.anyGroup')}
-        options={scopeOptions(t('results.filters.anyGroup'), lists.groups, values.skupina)}
-        selectedKey={values.skupina}
-        onSelectionChange={(key) => onChange({ skupina: key === null ? '' : String(key) })}
+        options={scopeOptions(t('results.filters.anyGroup'), lists.groups, values.group)}
+        selectedKey={values.group}
+        onSelectionChange={(key) => onChange({ group: key === null ? '' : String(key) })}
       />
       <Select
         label={t('results.filters.course')}
         placeholder={t('results.filters.anyCourse')}
-        options={scopeOptions(t('results.filters.anyCourse'), lists.courses, values.kurz)}
-        selectedKey={values.kurz}
-        onSelectionChange={(key) => onChange({ kurz: key === null ? '' : String(key) })}
+        options={scopeOptions(t('results.filters.anyCourse'), lists.courses, values.course)}
+        selectedKey={values.course}
+        onSelectionChange={(key) => onChange({ course: key === null ? '' : String(key) })}
       />
     </>
   );
@@ -102,16 +102,16 @@ export default function FilterFields({ values, teacher, admin = false, students,
     <>
       <FilterComboBox
         {...quizTexts}
-        values={values.kviz}
-        onChange={(kviz) => onChange({ kviz })}
+        values={values.quiz}
+        onChange={(quiz) => onChange({ quiz })}
         options={options(quizzes.data?.elements ?? [])}
         onSearch={setQuizText}
         isLoading={quizzes.isFetching}
       />
       <FilterComboBox
         {...chapterTexts}
-        values={values.kapitola}
-        onChange={(kapitola) => onChange({ kapitola })}
+        values={values.chapter}
+        onChange={(chapter) => onChange({ chapter })}
         options={options(chapters.data?.elements ?? [])}
         onSearch={setChapterText}
         isLoading={chapters.isFetching}
@@ -127,15 +127,15 @@ export default function FilterFields({ values, teacher, admin = false, students,
       {teacher ? <ScopeFields values={values} admin={admin} onChange={onChange} /> : null}
       <DayField
         label={t('results.filters.submittedFrom')}
-        value={values.od}
-        max={values.do || undefined}
-        onChange={(od) => onChange({ od })}
+        value={values.from}
+        max={values.to || undefined}
+        onChange={(from) => onChange({ from })}
       />
       <DayField
         label={t('results.filters.submittedTo')}
-        value={values.do}
-        min={values.od || undefined}
-        onChange={(value) => onChange({ do: value })}
+        value={values.to}
+        min={values.from || undefined}
+        onChange={(value) => onChange({ to: value })}
       />
     </>
   );

@@ -75,8 +75,8 @@ function Listing({ Page, basePath }: PageProps) {
     if (appliedRef.current || !teacher) return;
     appliedRef.current = true;
     const scope = rememberedScope(storage());
-    if (scope && scope !== 'all' && !params.has('rozsah'))
-      setParams(writeFilters(filterSchema, { rozsah: scope }, params), { replace: true });
+    if (scope && scope !== 'all' && !params.has('scope'))
+      setParams(writeFilters(filterSchema, { scope: scope }, params), { replace: true });
   }, [teacher, params, setParams]);
 
   const query = useListQuizzes(
@@ -96,7 +96,7 @@ function Listing({ Page, basePath }: PageProps) {
   );
   // The name of the chapter in the "Kapitola" chip (a shared link carries only its id): the same query as the filter
   // panel's select, so the cache is shared and the panel's first open costs nothing more.
-  const chapters = useListChapters(CHAPTER_OPTIONS, { query: { enabled: values.kapitola.length > 0 } });
+  const chapters = useListChapters(CHAPTER_OPTIONS, { query: { enabled: values.chapter.length > 0 } });
   const page = pageOf(values);
   const total = query.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -118,7 +118,7 @@ function Listing({ Page, basePath }: PageProps) {
     elements.find((quiz) => quiz.chapterId === id)?.chapterName ??
     undefined;
 
-  const update = (patch: Partial<QuizFilters>, typing = false) => filters.update({ ...patch, strana: '' }, { typing });
+  const update = (patch: Partial<QuizFilters>, typing = false) => filters.update({ ...patch, page: '' }, { typing });
 
   function scopeLabel(scope: Scope) {
     return scope === 'mine'
@@ -129,41 +129,42 @@ function Listing({ Page, basePath }: PageProps) {
   }
   function setScope(scope: string) {
     rememberScope(storage(), scope as Scope);
-    update({ rozsah: scope as Scope });
+    update({ scope: scope as Scope });
   }
 
   const chips: FilterChip[] = [];
   const chip = (id: string, label: string, onRemove = () => update({ [id]: '' })) =>
     chips.push({ id, label, removeLabel: t('list.filters.remove', { label }), onRemove });
   // #253: one chip per value of a multi-value criterion; removing it keeps the other values.
-  const valueChips = (key: 'stav' | 'autor' | 'kapitola', label: (id: string) => string) => {
+  const valueChips = (key: 'state' | 'author' | 'chapter', label: (id: string) => string) => {
     for (const id of values[key])
       chip(`${key}:${id}`, label(id), () => update({ [key]: values[key].filter((v) => v !== id) }));
   };
-  if (values.hledat) chip('hledat', t('list.filters.chip.search', { text: values.hledat }));
-  if (teacher && values.rozsah !== 'all') chip('rozsah', scopeLabel(values.rozsah), () => setScope('all'));
+  if (values.q) chip('q', t('list.filters.chip.search', { text: values.q }));
+  if (teacher && values.scope !== 'all') chip('scope', scopeLabel(values.scope), () => setScope('all'));
   if (staff)
-    valueChips('stav', (id) => (id === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published')));
-  valueChips('autor', (id) => t('list.filters.chip.author', { name: authors.map.get(id) ?? id }));
-  valueChips('kapitola', (id) => t('list.filters.chip.chapter', { name: chapterName(id) ?? id }));
-  if (staff && values.od) chip('od', t('list.filters.chip.from', { date: format.date(`${values.od}T12:00:00Z`) }));
-  if (staff && values.do) chip('do', t('list.filters.chip.to', { date: format.date(`${values.do}T12:00:00Z`) }));
-  // NAV-010 (PV-8): "Zobrazit všechny (N)" of the overview opens the list with ?problemy=1.
-  if (staff && values.problemy === '1') chip('problemy', t('list.filters.chip.issues'));
+    valueChips('state', (id) => (id === 'draft' ? t('list.filters.chip.draft') : t('list.filters.chip.published')));
+  valueChips('author', (id) => t('list.filters.chip.author', { name: authors.map.get(id) ?? id }));
+  valueChips('chapter', (id) => t('list.filters.chip.chapter', { name: chapterName(id) ?? id }));
+  if (staff && values.from)
+    chip('from', t('list.filters.chip.from', { date: format.date(`${values.from}T12:00:00Z`) }));
+  if (staff && values.to) chip('to', t('list.filters.chip.to', { date: format.date(`${values.to}T12:00:00Z`) }));
+  // NAV-010 (PV-8): "Zobrazit všechny (N)" of the overview opens the list with ?issues=1.
+  if (staff && values.issues === '1') chip('issues', t('list.filters.chip.issues'));
 
   const from = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const to = Math.min(total, page * PAGE_SIZE);
-  // A student's hidden teacher filters (?stav, ?rozsah from a shared link) do not count: they are never applied.
+  // A student's hidden teacher filters (?state, ?scope from a shared link) do not count: they are never applied.
   const filtered =
     filters.activeCount(
       teacher
-        ? ['hledat', ...panelKeys, 'rozsah', 'problemy']
+        ? ['q', ...panelKeys, 'scope', 'issues']
         : staff
-          ? ['hledat', ...panelKeys, 'problemy']
-          : ['hledat', ...studentPanelKeys],
+          ? ['q', ...panelKeys, 'issues']
+          : ['q', ...studentPanelKeys],
     ) > 0;
   const pageHref = (n: number) => {
-    const next = writeFilters(filterSchema, { strana: n > 1 ? String(n) : '' }, params).toString();
+    const next = writeFilters(filterSchema, { page: n > 1 ? String(n) : '' }, params).toString();
     return next ? `?${next}` : basePath;
   };
 
@@ -257,17 +258,17 @@ function Listing({ Page, basePath }: PageProps) {
         search={{
           label: t('list.filters.search'),
           placeholder: t('list.filters.searchPlaceholder'),
-          value: values.hledat,
+          value: values.q,
           // #253: one request per pause in typing, not per letter (the box itself shows every key at once).
           debounceMs: 300,
-          onChange: (value) => update({ hledat: value }, true),
+          onChange: (value) => update({ q: value }, true),
         }}
         {...(teacher
           ? {
               scope: {
                 label: t('list.filters.scope.label'),
                 options: scopes.map((id) => ({ id, label: scopeLabel(id) })),
-                value: values.rozsah,
+                value: values.scope,
                 onChange: setScope,
               },
             }
@@ -293,8 +294,8 @@ function Listing({ Page, basePath }: PageProps) {
             { id: 'updated', label: t('list.filters.sort.updated') },
             { id: 'created', label: t('list.filters.sort.created') },
           ],
-          value: values.razeni,
-          onChange: (id) => update({ razeni: id as QuizFilters['razeni'] }),
+          value: values.sort,
+          onChange: (id) => update({ sort: id as QuizFilters['sort'] }),
         }}
         resultCount={query.data ? t('list.count', { count: total }) : t('list.counting')}
         chips={chips}

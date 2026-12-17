@@ -251,7 +251,7 @@ test.describe('answer key on the stack (M3-12, PLAN-M3 §4)', { tag: ['@quizzes'
       expect((await dana.get(`/api/results/${bartsResult}`)).status()).toBe(403); // another teacher
 
       await useSession(context, 'bart');
-      await page.goto(`/quizzes/vysledky/${resultId}`);
+      await page.goto(`/quizzes/results/${resultId}`);
       await expect(page.getByText(texts['quiz-player'].result.loadFailed)).toBeVisible();
       await expect(page.locator('body')).not.toContainText('nevím');
     } finally {

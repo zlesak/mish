@@ -22,25 +22,25 @@ test(
   { tag: ['@models', '@stack'] },
   async ({ page, context }) => {
     await useSession(context, 'alice');
-    await page.goto(`/models?hledat=${encodeURIComponent(SEED_MODEL_NAME)}`);
+    await page.goto(`/models?q=${encodeURIComponent(SEED_MODEL_NAME)}`);
     await expect(page.getByRole('searchbox', { name: texts.models.filters.search })).toHaveValue(SEED_MODEL_NAME);
     await expect(page.getByRole('link', { name: SEED_MODEL_NAME, exact: true })).toBeVisible();
 
     await scopeButton(page, texts.models.filters.scope.mine).click();
-    await expect.poll(() => new URL(page.url()).searchParams.get('rozsah')).toBe('mine');
+    await expect.poll(() => new URL(page.url()).searchParams.get('scope')).toBe('mine');
     await expect(scopeButton(page, texts.models.filters.scope.mine)).toHaveAttribute('aria-pressed', 'true');
     // The seeded model is alice's: still listed under Moje.
     await expect(page.getByRole('link', { name: SEED_MODEL_NAME, exact: true })).toBeVisible();
 
     await page.goBack();
-    await expect.poll(() => new URL(page.url()).searchParams.get('rozsah')).toBeNull();
+    await expect.poll(() => new URL(page.url()).searchParams.get('scope')).toBeNull();
     await expect(scopeButton(page, texts.models.filters.scope.all)).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('searchbox', { name: texts.models.filters.search })).toHaveValue(SEED_MODEL_NAME);
 
     // #57: the last choice is remembered on this device for a listing opened without a scope.
     await scopeButton(page, texts.models.filters.scope.mine).click();
     await page.goto('/models');
-    await expect.poll(() => new URL(page.url()).searchParams.get('rozsah')).toBe('mine');
+    await expect.poll(() => new URL(page.url()).searchParams.get('scope')).toBe('mine');
   },
 );
 
@@ -57,12 +57,12 @@ test(
     const from = page.getByLabel(texts.models.filters.updatedFrom);
     await expect(from).toBeVisible();
     await from.fill('2026-01-01');
-    await expect.poll(() => new URL(page.url()).searchParams.get('od')).toBe('2026-01-01');
+    await expect.poll(() => new URL(page.url()).searchParams.get('from')).toBe('2026-01-01');
     const chipLabel = texts.models.filters.chip.from.replace('{date}', '1. 1. 2026');
     const remove = page.getByRole('button', { name: texts.models.filters.remove.replace('{label}', chipLabel) });
     await expect(remove).toBeVisible();
     await remove.click();
-    await expect.poll(() => new URL(page.url()).searchParams.get('od')).toBeNull();
+    await expect.poll(() => new URL(page.url()).searchParams.get('from')).toBeNull();
   },
 );
 

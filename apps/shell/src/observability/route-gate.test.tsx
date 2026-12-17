@@ -106,7 +106,7 @@ async function setup(path: string) {
 
 describe('RUM route of early vitals', () => {
   it('a vital before the remote renders carries the remote page template (/models/:modelId), not /unmatched', async () => {
-    const { report, flush, sent, renderRemote } = await setup('/models/ukazka');
+    const { report, flush, sent, renderRemote } = await setup('/models/sample');
     report(ttfb);
     flush();
     expect(await sent()).toEqual([]); // held: no page has published its template yet
@@ -118,7 +118,7 @@ describe('RUM route of early vitals', () => {
   });
 
   it('a real 404 still is /unmatched', async () => {
-    const { report, flush, sent } = await setup('/neexistuje');
+    const { report, flush, sent } = await setup('/does-not-exist');
     report(ttfb);
     flush();
     expect((await sent()).map(({ route }) => route)).toEqual(['/unmatched']);
@@ -135,7 +135,7 @@ describe('RUM route of early vitals', () => {
   });
 
   it('a remote that never renders: after the bounded wait the vital goes with the mount point (/models)', async () => {
-    const { report, flush, sent } = await setup('/models/ukazka');
+    const { report, flush, sent } = await setup('/models/sample');
     report(ttfb);
     await act(async () => vi.advanceTimersByTime(10_000));
     flush();
@@ -145,7 +145,7 @@ describe('RUM route of early vitals', () => {
   });
 
   it('the page is hidden before the remote renders: the held vital is sent with the mount point', async () => {
-    const { report, sent } = await setup('/models/ukazka');
+    const { report, sent } = await setup('/models/sample');
     report(ttfb);
     window.dispatchEvent(new Event('pagehide'));
     expect((await sent()).map(({ route }) => route)).toEqual(['/models']);
@@ -180,7 +180,7 @@ describe('RUM route of early vitals', () => {
     await act(async () =>
       root!.render(
         <I18nextProvider i18n={i18n}>
-          <MemoryRouter initialEntries={['/models/ukazka']}>
+          <MemoryRouter initialEntries={['/models/sample']}>
             <Routes>
               <Route
                 path="/models/*"
@@ -206,7 +206,7 @@ describe('RUM route of early vitals', () => {
     const send = vi.fn((_url: string, _body: Blob) => true);
     let report: (metric: Metric) => void = () => undefined;
     const started = (await rum.startShellRum({ fetch: release, send, observeVitals: (r) => (report = r) }))!;
-    gate.publishRumRoute({ route: '/informace', remote: 'shell' }, true);
+    gate.publishRumRoute({ route: '/info', remote: 'shell' }, true);
     report(ttfb);
     gate.publishRumRoute({ route: '/', remote: 'shell' }, true); // the user clicked "MISH"
     report({ name: 'LCP', value: 900, rating: 'good' } as Metric);
@@ -218,7 +218,7 @@ describe('RUM route of early vitals', () => {
       ),
     );
     expect(bodies.map((b) => `${b.route}: ${b.events.map((e) => e.name).join(',')}`)).toEqual([
-      '/informace: TTFB,LCP',
+      '/info: TTFB,LCP',
       '/: INP',
     ]);
   });

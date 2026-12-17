@@ -29,7 +29,7 @@ await import('../player/TextureScene');
 
 let i18n: I18n;
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`quiz-player:${key}`, options);
-const PATH = '/quizzes/vysledky/r1';
+const PATH = '/quizzes/results/r1';
 const serve = (body: QuizResult | (() => Response)) =>
   vi.stubGlobal('fetch', fakeApi({ 'GET /api/results/r1': typeof body === 'function' ? body : () => json(body) }).api);
 const goToQuestion = async (n: number, outcome: 'Correct' | 'Incorrect' | 'Unanswered') => {

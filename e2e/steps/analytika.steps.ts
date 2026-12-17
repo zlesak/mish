@@ -217,7 +217,7 @@ When('v aplikaci přejde do profilu a zaškrtne námitku proti sběru', async ({
   await expect.poll(() => learning.releaseAsked, { timeout: 15_000 }).toBeGreaterThan(0);
   // A marker that a reload would lose (checked at the end).
   await page.evaluate(() => Object.assign(window, { __mishNoReload: true }));
-  await navigateInApp(page, '/profil');
+  await navigateInApp(page, '/profile');
   const box = objectionBox(page);
   await expect(box).not.toBeChecked();
   const saved = page.waitForResponse(
@@ -240,7 +240,7 @@ Then('stránka se mezitím neobnovila', async ({ page }) => {
 });
 
 Then('po zpětvzetí námitky v profilu je přepínač zase nezaškrtnutý', async ({ page }) => {
-  await navigateInApp(page, '/profil');
+  await navigateInApp(page, '/profile');
   const box = objectionBox(page);
   await expect(box).toBeChecked();
   const withdrawn = page.waitForResponse(

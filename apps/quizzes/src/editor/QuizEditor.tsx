@@ -56,7 +56,7 @@ const ADD_ANCHOR = 'add-question';
 
 export interface QuizEditorProps {
   Page: ComponentType<RemotePageProps>;
-  /** The quiz to edit (with its key, as `getQuizWithAnswers` returns it); absent on /quizzes/novy. */
+  /** The quiz to edit (with its key, as `getQuizWithAnswers` returns it); absent on /quizzes/new. */
   quiz?: QuizWithAnswers;
   /** Where the quiz list and the quiz pages are mounted. */
   basePath: string;

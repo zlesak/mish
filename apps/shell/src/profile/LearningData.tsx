@@ -54,7 +54,7 @@ export default function LearningData() {
       <h2 id={headingId}>{t('profile.data.title')}</h2>
       <p className={styles.lead}>{t('profile.data.lead')}</p>
       <p className={styles.line}>
-        <a href={infoHref('analytika-uceni')}>{t('profile.data.infoLink')}</a>
+        <a href={infoHref('learning-analytics')}>{t('profile.data.infoLink')}</a>
       </p>
       {body}
     </section>

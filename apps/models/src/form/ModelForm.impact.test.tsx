@@ -132,7 +132,7 @@ beforeAll(async () => {
   configure({ asyncUtilTimeout: 30_000 });
   try {
     await Promise.all([import('@mish/ui/dialog'), import('./ModelForm')]);
-    render(remote(i18n, '/models/m9/upravit'));
+    render(remote(i18n, '/models/m9/edit'));
     await screen.findByRole('textbox', { name: t('form.name') });
     cleanup();
   } finally {
@@ -151,7 +151,7 @@ const obj = () => new File(['v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n'], 'nova.obj')
 
 async function replaceFiles(id = 'm9') {
   const user = userEvent.setup();
-  render(remote(i18n, `/models/${id}/upravit`));
+  render(remote(i18n, `/models/${id}/edit`));
   await screen.findByRole('textbox', { name: t('form.name') });
   await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, obj());
   // #244: the stored model file stays until replaced explicitly – the second model file asks first.
@@ -177,12 +177,12 @@ describe('MOD-019 impact dialog in the model form', () => {
     expect(dialog.textContent).toContain(t('form.impact.textureIds'));
     expect(dialog.textContent).toContain(t('form.impact.after'));
     const quizLink = within(dialog).getByRole('link', { name: new RegExp(`^Lebka`) });
-    expect(quizLink.getAttribute('href')).toBe('/quizzes/qz-1/upravit');
+    expect(quizLink.getAttribute('href')).toBe('/quizzes/qz-1/edit');
     expect(quizLink.getAttribute('target')).toBe('_blank');
     const chapterLink = within(dialog).getByRole('link', {
       name: new RegExp(t('detail.usage.unnamedChapter', { id: 'ch-1' }).replace(/[()]/g, '\\$&')),
     });
-    expect(chapterLink.getAttribute('href')).toBe('/chapters/ch-1/upravit');
+    expect(chapterLink.getAttribute('href')).toBe('/chapters/ch-1/edit');
     await user.click(within(dialog).getByRole('button', { name: t('form.impact.back') }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(calls('PUT', '/api/models/m9')).toHaveLength(0);
@@ -221,7 +221,7 @@ describe('MOD-019 impact dialog in the model form', () => {
 
   it('MOD-019: a metadata-only change does not ask for the impact', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/models/m9/upravit'));
+    render(remote(i18n, '/models/m9/edit'));
     const name = await screen.findByRole('textbox', { name: t('form.name') });
     await user.type(name, ' 2');
     await user.click(screen.getByRole('button', { name: t('form.save') }));
@@ -385,7 +385,7 @@ describe('PV-7: relinked and removed areas in the impact dialog (MOD-031, MOD-03
         ],
       });
     const user = userEvent.setup();
-    render(remote(i18n, '/models/m7/upravit'));
+    render(remote(i18n, '/models/m7/edit'));
     await screen.findByRole('textbox', { name: t('form.name') });
     await user.click(screen.getByRole('radio', { name: `${t('file.mainChoice')} Svaly` }));
     await user.click(screen.getByRole('button', { name: t('form.save') }));

@@ -25,10 +25,10 @@ const StudyImpact = lazy(() => import('./StudyImpact'));
 // PV-5: Skupina / Kurz (select and the two lists) in a chunk of their own as well.
 const OverviewScope = lazy(() => import('./OverviewScope'));
 
-/** The group / course of the overview from the URL (`?skupina=`, `?kurz=`, PV-5): the API's groupId / courseId. */
+/** The group / course of the overview from the URL (`?group=`, `?course=`, PV-5): the API's groupId / courseId. */
 function scopeParams(params: URLSearchParams): { groupId?: string; courseId?: string } {
-  const groupId = params.get('skupina') ?? '';
-  const courseId = params.get('kurz') ?? '';
+  const groupId = params.get('group') ?? '';
+  const courseId = params.get('course') ?? '';
   return { ...(groupId ? { groupId } : {}), ...(courseId ? { courseId } : {}) };
 }
 
@@ -39,7 +39,7 @@ const BASE_PATH = '/quizzes';
 const retryable = (error: unknown) => !(isApiError(error) && [400, 403, 404].includes(error.status));
 
 /**
- * `/quizzes/:quizId/vysledky`: the teacher's overview of one quiz (#56, R49, board KvizVysledky): attempts, students,
+ * `/quizzes/:quizId/results`: the teacher's overview of one quiz (#56, R49, board KvizVysledky): attempts, students,
  * average, the distribution by tenths and the success of every question. Counted by the API from the results (ASM-060);
  * the owner of the quiz and an admin may ask, anyone else gets the error here (the API answers 403, not a filtered
  * list). Tables first: the bars are only an addition for the eye and carry no information of their own.
@@ -58,13 +58,13 @@ export function QuizOverviewPage({
   const [params, setParams] = useSearchParams();
   const scope = scopeParams(params);
   const scoped = scope.groupId !== undefined || scope.courseId !== undefined;
-  const setScope = ({ skupina, kurz }: { skupina: string; kurz: string }) =>
+  const setScope = ({ group, course }: { group: string; course: string }) =>
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
         for (const [key, value] of [
-          ['skupina', skupina],
-          ['kurz', kurz],
+          ['group', group],
+          ['course', course],
         ] as const)
           if (value) next.set(key, value);
           else next.delete(key);
@@ -89,7 +89,7 @@ export function QuizOverviewPage({
   const scopeBar = (
     <Suspense fallback={null}>
       <OverviewScope
-        value={{ skupina: scope.groupId ?? '', kurz: scope.courseId ?? '' }}
+        value={{ group: scope.groupId ?? '', course: scope.courseId ?? '' }}
         admin={viewer.isAdmin}
         onChange={setScope}
       />
@@ -112,7 +112,7 @@ export function QuizOverviewPage({
               title={t('results.scopeGone.title')}
               description={t('results.scopeGone.text')}
               action={
-                <Button variant="secondary" onPress={() => setScope({ skupina: '', kurz: '' })}>
+                <Button variant="secondary" onPress={() => setScope({ group: '', course: '' })}>
                   {t('results.scopeGone.clear')}
                 </Button>
               }
@@ -153,7 +153,7 @@ export function QuizOverviewPage({
           title={t('overview.scopeEmpty.title')}
           description={t('overview.scopeEmpty.text')}
           action={
-            <Button variant="secondary" onPress={() => setScope({ skupina: '', kurz: '' })}>
+            <Button variant="secondary" onPress={() => setScope({ group: '', course: '' })}>
               {t('overview.scope.clear')}
             </Button>
           }
@@ -304,9 +304,9 @@ function Overview({
 
 /** The results listing of this quiz, narrowed like the overview (PV-5: the same group / course). */
 function resultsQuery(quizId: string, scope: { groupId?: string; courseId?: string }): string {
-  const query = new URLSearchParams({ kviz: quizId });
-  if (scope.groupId) query.set('skupina', scope.groupId);
-  if (scope.courseId) query.set('kurz', scope.courseId);
+  const query = new URLSearchParams({ quiz: quizId });
+  if (scope.groupId) query.set('group', scope.groupId);
+  if (scope.courseId) query.set('course', scope.courseId);
   return query.toString();
 }
 

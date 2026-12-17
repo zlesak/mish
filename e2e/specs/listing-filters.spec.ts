@@ -33,7 +33,7 @@ const listings: Listing[] = [
     search: texts.chapters.list.filters.search,
     panel: texts.chapters.list.filters.panel,
     group: texts.chapters.list.filters.state.label,
-    param: 'stav',
+    param: 'state',
     sort: texts.chapters.list.filters.sort.label,
     scope: texts.chapters.list.filters.scope.label,
   },
@@ -45,7 +45,7 @@ const listings: Listing[] = [
     search: texts.models.filters.search,
     panel: texts.models.filters.panel,
     group: texts.models.filters.state.label,
-    param: 'stav',
+    param: 'state',
     sort: texts.models.filters.sort.label,
     scope: texts.models.filters.scope.label,
   },
@@ -57,18 +57,18 @@ const listings: Listing[] = [
     search: texts.quizzes.list.filters.search,
     panel: texts.quizzes.list.filters.panel,
     group: texts.quizzes.list.filters.author,
-    param: 'autor',
+    param: 'author',
     sort: texts.quizzes.list.filters.sort.label,
   },
   {
     name: 'results (teacher)',
-    path: '/quizzes/vysledky',
+    path: '/quizzes/results',
     user: 'alice',
     title: texts['quiz-results'].results.titleTeacher,
     search: texts['quiz-results'].results.filters.search,
     panel: texts['quiz-results'].results.filters.panel,
     group: texts['quiz-results'].results.filters.quiz,
-    param: 'kviz',
+    param: 'quiz',
     sort: texts['quiz-results'].results.filters.sort.label,
   },
 ];
@@ -104,10 +104,10 @@ for (const listing of listings) {
           await page.keyboard.type(key);
           typed += key;
           // Wait for the URL write of this key (after the debounce) before the next one: that write moved the focus.
-          await expect.poll(() => params(page, 'hledat')).toEqual([typed]);
+          await expect.poll(() => params(page, 'q')).toEqual([typed]);
           await expect(search).toBeFocused();
         }
-        await expect.poll(() => params(page, 'hledat')).toEqual(['xq']);
+        await expect.poll(() => params(page, 'q')).toEqual(['xq']);
         await expect(search).toBeFocused();
         // The URL changed twice, still no ring on <main> and the focus never went there.
         expect(await activeLabel(page)).not.toBe('main-content');
@@ -115,7 +115,7 @@ for (const listing of listings) {
         const sort = page.getByRole('combobox', { name: listing.sort });
         await sort.focus();
         await sort.selectOption({ index: 1 });
-        await expect.poll(() => new URL(page.url()).searchParams.has('razeni')).toBe(true);
+        await expect.poll(() => new URL(page.url()).searchParams.has('sort')).toBe(true);
         await expect(sort).toBeFocused();
       },
     );

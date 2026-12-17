@@ -92,7 +92,7 @@ test(
 
       // alice replaces all files in the form: the impact dialog names the quiz and question 1 (MOD-019).
       await useSession(context, 'alice');
-      await page.goto(`/models/${modelId}/upravit`);
+      await page.goto(`/models/${modelId}/edit`);
       await expect(page.getByRole('heading', { level: 1 })).toContainText(modelName);
       // #244: stored files stay unless removed; this flow replaces the whole set.
       await removeStoredFiles(page);
@@ -108,7 +108,7 @@ test(
       await expect(dialog).toBeVisible({ timeout: 30_000 });
       await expect(dialog.getByRole('link', { name: new RegExp(quizName) })).toHaveAttribute(
         'href',
-        `/quizzes/${created.id}/upravit`,
+        `/quizzes/${created.id}/edit`,
       );
       await expect(dialog).toContainText(texts.models.form.impact.textureIds);
       // The dialog has no serious or critical axe violation, light and dark (DEVCR-V11-9 NIT-4).
@@ -147,7 +147,7 @@ test(
       page.on('response', (r) => {
         if (r.url().includes(`/api/models/${modelId}/files/`)) fileResponses.push(r.status());
       });
-      await page.goto(`/quizzes/vysledky/${result.id}`);
+      await page.goto(`/quizzes/results/${result.id}`);
       await page.getByRole('button', { name: /^Otázka 1, / }).click();
       await modelRendered(page);
       expect(fileResponses.length).toBeGreaterThan(0);

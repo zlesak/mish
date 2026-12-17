@@ -59,7 +59,7 @@ describe('quiz detail for a student (#40)', () => {
     const dt = screen.getByText(t('detail.params.showCorrect'));
     expect(dt.nextElementSibling?.textContent).toBe(t('detail.params.yes'));
     const start = await screen.findByRole('link', { name: t('detail.start.button') });
-    expect(start.getAttribute('href')).toBe('/quizzes/q1/pokus');
+    expect(start.getAttribute('href')).toBe('/quizzes/q1/attempt');
     expect(screen.getByRole('link', { name: 'Dolní končetina' }).getAttribute('href')).toBe('/chapters/c1');
     expect(await screen.findByText(t('detail.last.none'))).toBeTruthy();
     // The student never asks for the quiz with its questions (getQuiz is for teachers).
@@ -92,7 +92,7 @@ describe('quiz detail for a student (#40)', () => {
     expect(await screen.findByText(t('detail.start.limitReached'))).toBeTruthy();
     expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
     const link = await screen.findByRole('link', { name: t('detail.last.link') });
-    expect(link.getAttribute('href')).toBe('/quizzes/vysledky/r1');
+    expect(link.getAttribute('href')).toBe('/quizzes/results/r1');
     expect(screen.getByText(new RegExp(t('detail.last.expired')))).toBeTruthy();
   });
 

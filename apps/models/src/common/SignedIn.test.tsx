@@ -31,10 +31,10 @@ describe('anonymous visitor (models are for signed-in users, permissions.yaml)',
   );
 
   it('the sign-in button starts the sign-in through @mish/auth and comes back to the same URL', async () => {
-    window.history.pushState(null, '', '/models?hledat=femur');
-    render(remote(i18n, '/models?hledat=femur'));
+    window.history.pushState(null, '', '/models?q=femur');
+    render(remote(i18n, '/models?q=femur'));
     await userEvent.click(await screen.findByRole('button', { name: i18n.t('models:signIn.button') }));
     await vi.waitFor(() => expect(auth.navigate).toHaveBeenCalled());
-    expect(auth.port.signinUrl).toHaveBeenLastCalledWith({ returnTo: '/models?hledat=femur', mode: 'redirect' });
+    expect(auth.port.signinUrl).toHaveBeenLastCalledWith({ returnTo: '/models?q=femur', mode: 'redirect' });
   });
 });

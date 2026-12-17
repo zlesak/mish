@@ -170,7 +170,7 @@ async function bandsJpeg(page: Page, middle: string): Promise<Buffer> {
  * (koule-oblasti.*): the texture pairs by its file name (MOD-029) and its areas by colour, else by name (MOD-030).
  */
 async function replaceAreas(page: Page, data: Versions, middle: { color: string; name: string }) {
-  await page.goto(`/models/${data.modelId}/upravit`);
+  await page.goto(`/models/${data.modelId}/edit`);
   await expect(page.getByRole('heading', { level: 1 })).toContainText(data.modelName);
   const texture = await bandsJpeg(page, middle.color);
   await removeStoredFiles(page);
@@ -238,7 +238,7 @@ Then(
   'dialog dopadů ukáže oblast {string} mezi odebranými a kvíz s rozbitou otázkou',
   async ({ page, versions }, area: string) => {
     await expect(assignBox(page, area)).toBeVisible();
-    await expect(quizLink(page, versions.data!)).toHaveAttribute('href', `/quizzes/${versions.data!.quiz.id}/upravit`);
+    await expect(quizLink(page, versions.data!)).toHaveAttribute('href', `/quizzes/${versions.data!.quiz.id}/edit`);
     await expect(dialogOf(page)).toContainText(catalogText('models:form.impact.after'));
   },
 );

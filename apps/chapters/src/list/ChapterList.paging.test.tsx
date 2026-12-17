@@ -26,10 +26,10 @@ afterEach(() => cleanup());
 
 describe('a page past the end of the listing', () => {
   it('says the page does not exist and links to the last page (45 chapters = 3 pages), keeping the filters', async () => {
-    render(remote(i18n, '/chapters?hledat=kost&strana=9'));
+    render(remote(i18n, '/chapters?q=kost&page=9'));
     expect(await screen.findByText(i18n.t('chapters:list.pastEnd.title'))).toBeTruthy();
     expect(screen.queryByText(i18n.t('chapters:list.empty.title'))).toBeNull();
     const link = screen.getByRole('link', { name: i18n.t('chapters:list.pastEnd.link', { page: 3 }) });
-    expect(link.getAttribute('href')).toBe('/chapters?hledat=kost&strana=3');
+    expect(link.getAttribute('href')).toBe('/chapters?q=kost&page=3');
   });
 });

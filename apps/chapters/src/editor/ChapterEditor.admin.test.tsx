@@ -41,14 +41,14 @@ afterEach(() => cleanup());
 
 describe('the editor for an admin', () => {
   it("opens the edit route of someone else's chapter, past the teacher guard", async () => {
-    render(remote(i18n, '/chapters/c1/upravit'));
+    render(remote(i18n, '/chapters/c1/edit'));
     expect(await screen.findByRole('textbox', { name: i18n.t('chapters:editor.content.label') })).toBeTruthy();
     expect(document.querySelector('[data-require-role]')).toBeNull();
     expect(screen.queryByText(i18n.t('chapters:editor.notOwner.title'))).toBeNull();
   });
 
-  it('meets the teacher guard on /chapters/novy (creating is for teachers only)', async () => {
-    render(remote(i18n, '/chapters/novy'));
+  it('meets the teacher guard on /chapters/new (creating is for teachers only)', async () => {
+    render(remote(i18n, '/chapters/new'));
     await waitFor(() => expect(document.querySelector('[data-require-role="teacher"]')).not.toBeNull());
   });
 });

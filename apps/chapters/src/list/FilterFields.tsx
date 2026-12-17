@@ -51,8 +51,8 @@ export default function FilterFields({ values, teacher, authors, onChange }: Fil
       {teacher ? (
         <FilterComboBox
           {...stateTexts}
-          values={values.stav}
-          onChange={(stav) => onChange({ stav })}
+          values={values.state}
+          onChange={(state) => onChange({ state })}
           options={[
             { id: 'published', label: t('list.state.published') },
             { id: 'draft', label: t('list.state.draft') },
@@ -61,8 +61,8 @@ export default function FilterFields({ values, teacher, authors, onChange }: Fil
       ) : null}
       <FilterComboBox
         {...authorTexts}
-        values={values.autor}
-        onChange={(autor) => onChange({ autor })}
+        values={values.author}
+        onChange={(author) => onChange({ author })}
         options={authors}
       />
       <FilterComboBox
@@ -77,15 +77,15 @@ export default function FilterFields({ values, teacher, authors, onChange }: Fil
         <>
           <DayField
             label={t('list.filters.updatedFrom')}
-            value={values.od}
-            max={values.do || undefined}
-            onChange={(od) => onChange({ od })}
+            value={values.from}
+            max={values.to || undefined}
+            onChange={(from) => onChange({ from })}
           />
           <DayField
             label={t('list.filters.updatedTo')}
-            value={values.do}
-            min={values.od || undefined}
-            onChange={(value) => onChange({ do: value })}
+            value={values.to}
+            min={values.from || undefined}
+            onChange={(value) => onChange({ to: value })}
           />
         </>
       ) : null}

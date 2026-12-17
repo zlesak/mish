@@ -9,7 +9,7 @@ import { docsAreas, matchesQuery, normalizeRole, type DocsArea } from './guide';
 import { useVisibleEntries } from './useVisibleEntries';
 import styles from './Docs.module.css';
 
-/** `/dokumentace`: the guides the user may read as cards, with search and an area filter (#60). */
+/** `/help`: the guides the user may read as cards, with search and an area filter (#60). */
 export function DocsOverviewPage() {
   const { t } = useTranslation('docs');
   const entries = useVisibleEntries();

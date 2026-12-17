@@ -21,12 +21,12 @@ type PageProps = { Page: ComponentType<RemotePageProps> };
  */
 const useBasePath = () => useResolvedPath('..').pathname.replace(/\/$/, '');
 
-/** `/quizzes/novy` (teacher, guarded in App): a new quiz, saved as a draft or published (#90). */
+/** `/quizzes/new` (teacher, guarded in App): a new quiz, saved as a draft or published (#90). */
 export function QuizCreatePage({ Page }: PageProps) {
   return <QuizEditor Page={Page} basePath={useBasePath()} />;
 }
 
-/** `/quizzes/:quizId/upravit` (owner or admin, D1): the quiz with its key, as the author's own view. */
+/** `/quizzes/:quizId/edit` (owner or admin, D1): the quiz with its key, as the author's own view. */
 export function QuizEditPage({ Page }: PageProps) {
   const { t } = useTranslation('quiz-editor');
   const viewer = useViewer();

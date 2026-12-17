@@ -171,7 +171,7 @@ async function selectText(page, text) {
 }
 
 async function signIn(page, user) {
-  await page.goto('/prihlaseni?navrat=%2F');
+  await page.goto('/sign-in?return=%2F');
   await page.waitForURL(/\/auth\/realms\/mish\//);
   // The first sign-in after Keycloak starts can be discarded (the form comes back): once more, as e2e/lib/keycloak.ts.
   for (let attempt = 1; ; attempt++) {

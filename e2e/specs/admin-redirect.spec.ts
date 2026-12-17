@@ -52,10 +52,10 @@ test(
     const api = await apiAs('bart');
     try {
       expect((await api.post('/api/chapters', { data: { name: 'x', content: { blocks: [] } } })).status()).toBe(403);
-      expect((await api.delete('/api/models/neexistuje?version=1')).status()).toBe(403);
-      expect((await api.put('/api/chapters/neexistuje/owner', { data: { ownerId: 'x', version: 1 } })).status()).toBe(
-        403,
-      );
+      expect((await api.delete('/api/models/does-not-exist?version=1')).status()).toBe(403);
+      expect(
+        (await api.put('/api/chapters/does-not-exist/owner', { data: { ownerId: 'x', version: 1 } })).status(),
+      ).toBe(403);
     } finally {
       await api.dispose();
     }
@@ -63,7 +63,7 @@ test(
 );
 
 // Old system student-no-teacher-routes / navigation-access AUTH-008/016: every teacher page, also the edit pages of
-// content he can read, is the 403 page for a student, with its reason, and none of the form is there. (/models/novy
+// content he can read, is the 403 page for a student, with its reason, and none of the form is there. (/models/new
 // is also a Czech scenario, features/prihlaseni.feature, in every browser; the sweep only visits these pages.)
 test(
   'a student opening a teacher page (create, edit of a model and of a chapter he can read) gets the 403 page',
@@ -77,7 +77,7 @@ test(
       catalogText('chapters:editor.actions.delete'),
       catalogText('models:detail.delete'),
     ];
-    for (const path of ['/models/novy', `/models/${model}/upravit`, '/chapters/novy', `/chapters/${chapter}/upravit`]) {
+    for (const path of ['/models/new', `/models/${model}/edit`, '/chapters/new', `/chapters/${chapter}/edit`]) {
       await page.goto(path);
       await settle(page);
       await expect(page.getByRole('heading', { level: 1 }), path).toHaveText(catalogText('shell:forbidden.title'));

@@ -50,7 +50,7 @@ const t = (ref: string) => catalogText(ref);
 
 async function listing(page: Page, run: string, query = '') {
   // The run token isolates this scenario's quizzes from other workers' and from the seed (which shares no token).
-  await page.goto(`/quizzes?hledat=${encodeURIComponent(run)}${query}`);
+  await page.goto(`/quizzes?q=${encodeURIComponent(run)}${query}`);
   await settle(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(t('quizzes:page.title'));
 }
@@ -76,10 +76,10 @@ When('učitelka {string} otevře výpis kvízů', async ({ page, context, quizze
 Then('vidí ve výpisu ukázkový kvíz a publikovaný kvíz bez kapitoly', async ({ page, quizzes }) => {
   // The seed's name has no run token: search for the seed by its own name, then back to the run's quizzes.
   await expect(rowOf(page, quizzes.unlinked.name)).toHaveCount(1);
-  await page.goto(`/quizzes?hledat=${encodeURIComponent(SEED_QUIZ_NAME)}`);
+  await page.goto(`/quizzes?q=${encodeURIComponent(SEED_QUIZ_NAME)}`);
   await settle(page);
   await expect(rowOf(page, SEED_QUIZ_NAME)).toHaveCount(1);
-  await page.goto(`/quizzes?hledat=${encodeURIComponent(quizzes.run)}`);
+  await page.goto(`/quizzes?q=${encodeURIComponent(quizzes.run)}`);
   await settle(page);
 });
 
@@ -89,7 +89,7 @@ Then('ve výpisu není koncept kvízu', async ({ page, quizzes }) => {
 
 When('ve filtrech vybere kapitolu ukázkové kapitoly', async ({ page }) => {
   // Without the run token: the chapter filter alone, the seed is the quiz of the seeded chapter.
-  await page.goto(`/quizzes?hledat=e2e`);
+  await page.goto(`/quizzes?q=e2e`);
   await settle(page);
   await page.getByRole('button', { name: new RegExp(`^${t('quizzes:list.filters.panel')}`) }).click();
   // #283: Kapitola is a combobox with search (several chapters at once).
@@ -97,7 +97,7 @@ When('ve filtrech vybere kapitolu ukázkové kapitoly', async ({ page }) => {
     .getByRole('combobox', { name: new RegExp(`^${t('quizzes:list.filters.chapter')}`) })
     .fill(SEED_CHAPTER_NAME);
   await page.getByRole('option', { name: SEED_CHAPTER_NAME, exact: true }).click();
-  await expect(page).toHaveURL(new RegExp(`kapitola=${readSeed().chapter}`));
+  await expect(page).toHaveURL(new RegExp(`chapter=${readSeed().chapter}`));
 });
 
 Then('vidí ve výpisu jen ukázkový kvíz', async ({ page, quizzes }) => {
@@ -124,7 +124,7 @@ Then('vidí ve výpisu koncept kvízu se štítkem {string}', async ({ page, qui
 
 When('přepne výpis na Moje koncepty', async ({ page }) => {
   await page.getByRole('button', { name: t('quizzes:list.filters.scope.mineDrafts'), exact: true }).click();
-  await expect(page).toHaveURL(/rozsah=mine-drafts/);
+  await expect(page).toHaveURL(/scope=mine-drafts/);
 });
 
 Then('vidí ve výpisu jen koncept kvízu', async ({ page, quizzes }) => {

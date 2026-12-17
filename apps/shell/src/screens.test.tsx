@@ -82,7 +82,7 @@ describe('cookie notice (#68)', () => {
       within(region)
         .getByRole('link', { name: t('cookies.more') })
         .getAttribute('href'),
-    ).toBe('/informace#cookies');
+    ).toBe('/info#cookies');
     expect(within(region).getAllByRole('button')).toHaveLength(1);
     const root = document.documentElement;
     expect(root.dataset['cookieBar']).toBeDefined();
@@ -116,7 +116,7 @@ describe('profile (#62 for v1)', () => {
     );
     const setup = await freshAuth(tokensFor('alice', roles, 'Alice Učitelová'));
     const { ProfilePage } = await import('./profile/ProfilePage');
-    render(wrap(<ProfilePage />, '/profil'));
+    render(wrap(<ProfilePage />, '/profile'));
     await act(() => setup.client.restore());
     return setup;
   }

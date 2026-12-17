@@ -13,7 +13,7 @@ afterEach(() => {
 
 describe('seed examples of the route list (M2-7)', () => {
   it('a plain example stays as it is', () => {
-    expect(resolveExample('ukazka', true)).toBe('ukazka');
+    expect(resolveExample('sample', true)).toBe('sample');
   });
 
   it('on a stack: the seeded id', () => {

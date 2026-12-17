@@ -183,7 +183,7 @@ describe('the Moodle import from the chapter listing', () => {
     ]);
     expect(items.join(' ')).not.toMatch(/[{}]/);
     await user.click(within(done).getByRole('button', { name: tx('done.openEditor') }));
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/ch-new/upravit'));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/ch-new/edit'));
   });
 
   it('#355: each phase has its own action buttons; neither the form\'s "Zrušit" nor the processing button turns into the summary\'s primary button', async () => {

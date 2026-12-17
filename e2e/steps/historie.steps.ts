@@ -23,8 +23,8 @@ When('kapitolu přejmenuje, uloží koncept a znovu otevře editor', async ({ pa
   const own = editing.own!;
   await nameField(page).fill(own.name + RENAMED);
   await page.getByRole('button', { name: t.actions.saveDraft }).click();
-  await expect(page).toHaveURL(new RegExp(`/chapters/${own.id}(\\?podkapitola=[^/]*)?$`));
-  await openEditor(page, `/chapters/${own.id}/upravit`);
+  await expect(page).toHaveURL(new RegExp(`/chapters/${own.id}(\\?subchapter=[^/]*)?$`));
+  await openEditor(page, `/chapters/${own.id}/edit`);
   await expect(nameField(page)).toHaveValue(own.name + RENAMED);
 });
 

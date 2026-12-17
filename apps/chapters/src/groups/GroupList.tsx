@@ -21,7 +21,7 @@ import styles from './groups.module.css';
 
 const PAGE_SIZE = 20;
 
-/** `/chapters/skupiny`: the teacher's groups (the admin sees all, Q14 B); the base of "Zpřístupnění" (V11-8, #120). */
+/** `/chapters/groups`: the teacher's groups (the admin sees all, Q14 B); the base of "Zpřístupnění" (V11-8, #120). */
 export function GroupListPage(props: RemoteAppProps) {
   const { t } = useTranslation('groups');
   return (

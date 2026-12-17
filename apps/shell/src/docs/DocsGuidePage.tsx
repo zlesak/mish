@@ -13,7 +13,7 @@ import { useVisibleEntries } from './useVisibleEntries';
 import styles from './Docs.module.css';
 
 /**
- * `/dokumentace/:guideId`: numbered steps and figures with captions (the reader of @mish/content), related,
+ * `/help/:guideId`: numbered steps and figures with captions (the reader of @mish/content), related,
  * previous/next. A public guide (no roles) is a static file; any other id is asked from the API (M2-14a), which
  * answers 404 for a guide of another role, so the page shows the same "not found" as for an unknown id (DOC-007).
  */

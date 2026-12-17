@@ -48,7 +48,7 @@ for (const name of remoteList) {
     { tag: ['@shell'] },
     async ({ page }) => {
       // Two segments: one would be a well-formed id of the remote's detail route (M2-7/M2-8).
-      await page.goto(`${remotes[name].basePath}/neexistuje/dal`);
+      await page.goto(`${remotes[name].basePath}/does-not-exist/more`);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.notFound.title);
       await expect(page.locator('h1')).toHaveCount(1);
       await expect(page).toHaveTitle(`${texts.shell.app.name} – ${texts.shell.notFound.title}`);
@@ -63,7 +63,7 @@ for (const name of remoteList) {
 }
 
 test(
-  'MINOR 6: a footer link to /informace#kontakt lands on that section and focuses it',
+  'MINOR 6: a footer link to /info#contact lands on that section and focuses it',
   { tag: ['@shell'] },
   async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 400 });
@@ -71,8 +71,8 @@ test(
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.home.title);
     await page.getByRole('contentinfo').getByRole('link', { name: texts.shell.info.contact }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.info.title);
-    await expect(page.locator('#kontakt')).toBeFocused();
-    const top = await page.evaluate(() => document.getElementById('kontakt')!.getBoundingClientRect().top);
+    await expect(page.locator('#contact')).toBeFocused();
+    const top = await page.evaluate(() => document.getElementById('contact')!.getBoundingClientRect().top);
     expect(Math.abs(top)).toBeLessThan(2);
   },
 );
@@ -81,7 +81,7 @@ test(
   'NIT 11: focus moves to the new main after a react-router Link navigation, not only after <a> clicks',
   { tag: ['@shell'] },
   async ({ page }) => {
-    await page.goto('/neexistuje');
+    await page.goto('/does-not-exist');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.notFound.title);
     // The 404 page links home with react-router's Link, which handles the click itself (defaultPrevented).
     await page.getByRole('main').getByRole('link', { name: texts.shell.notFound.home }).click();

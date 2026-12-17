@@ -68,7 +68,7 @@ describe('models listing for a teacher (#91)', () => {
   });
 
   it('a link with a filter opens the same listing: Moje koncepty = my drafts in the request', async () => {
-    render(remote(i18n, '/models?rozsah=mine-drafts&hledat=femur'));
+    render(remote(i18n, '/models?scope=mine-drafts&q=femur'));
     await screen.findByRole('link', { name: 'Stehenní kost' });
     const params = requested().searchParams;
     expect([params.get('ownerId'), params.get('state'), params.get('searchText')]).toEqual([

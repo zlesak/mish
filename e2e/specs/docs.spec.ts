@@ -1,4 +1,4 @@
-// The documentation (#60, M2-13, R37): the lazy route /dokumentace with search and the area filter, a guide with
+// The documentation (#60, M2-13, R37): the lazy route /help with search and the area filter, a guide with
 // numbered steps and its pictures, and who sees what (DOC). Guides for some roles only come from the API after the
 // role check (M2-14a, docs/api/docs.yaml), never as static files: the shipped teacher guide `model-create` ("Nahrát
 // model") is 404 for a student and an anonymous visitor, by the API and in the UI; a teacher reads it.
@@ -17,7 +17,7 @@ test(
   { tag: ['@docs', '@stack'] },
   async ({ page, context }) => {
     await useSession(context, 'bart');
-    await page.goto('/dokumentace');
+    await page.goto('/help');
     await settle(page);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(catalogText('docs:title'));
     await expect(cards(page).filter({ hasText: 'Jak najít kapitolu' })).toHaveCount(1);
@@ -39,7 +39,7 @@ test(
 
     await page.getByRole('link', { name: 'Jak najít kapitolu' }).click();
     await settle(page);
-    await expect(page).toHaveURL(/\/dokumentace\/chapter-find$/);
+    await expect(page).toHaveURL(/\/help\/chapter-find$/);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Jak najít kapitolu');
     await expect(page.locator('ol li').first()).toBeVisible();
     // Every picture is a loaded file with a text alternative and a caption.
@@ -62,16 +62,16 @@ test(
   { tag: ['@docs', '@stack'] },
   async ({ page, context }) => {
     await useSession(context, 'bart');
-    await page.goto('/dokumentace');
+    await page.goto('/help');
     await settle(page);
     await expect(cards(page).filter({ hasText: 'Jak najít kapitolu' })).toHaveCount(1);
     await expect(cards(page).filter({ hasText: teacherGuide.title })).toHaveCount(0);
-    await page.goto(`/dokumentace/${teacherGuide.id}`);
+    await page.goto(`/help/${teacherGuide.id}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(catalogText('shell:notFound.title'));
     await expect(page.getByText(teacherGuide.text)).toHaveCount(0);
     // Other teacher guides (a chapter and a quiz one) and an unknown topic look the same: not found.
     for (const id of ['chapter-create', 'quiz-create', 'quiz-results', 'nope']) {
-      await page.goto(`/dokumentace/${id}`);
+      await page.goto(`/help/${id}`);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(catalogText('shell:notFound.title'));
     }
 
@@ -114,11 +114,11 @@ test(
   { tag: ['@docs', '@stack'] },
   async ({ page, context }) => {
     await useSession(context, 'alice');
-    await page.goto('/dokumentace');
+    await page.goto('/help');
     await settle(page);
     await expect(cards(page).filter({ hasText: teacherGuide.title })).toHaveCount(1);
     await page.getByRole('link', { name: teacherGuide.title }).click();
-    await expect(page).toHaveURL(new RegExp(`/dokumentace/${teacherGuide.id}$`));
+    await expect(page).toHaveURL(new RegExp(`/help/${teacherGuide.id}$`));
     await expect(page.getByText(teacherGuide.text)).toBeVisible();
   },
 );
@@ -135,7 +135,7 @@ test(
     // On a phone the header collapses into the menu.
     await page.getByRole('button', { name: catalogText('shell:nav.menu') }).click();
     await page.getByRole('link', { name: catalogText('shell:header.docs') }).click();
-    await expect(page).toHaveURL(/\/dokumentace$/);
+    await expect(page).toHaveURL(/\/help$/);
     await settle(page);
     // No horizontal scrolling at 360 px (WCAG 1.4.10).
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -146,13 +146,13 @@ test(
   'an anonymous visitor reads the guides for everyone, and a guide with roles is not offered',
   { tag: ['@docs', '@shell'] },
   async ({ page }) => {
-    await page.goto('/dokumentace');
+    await page.goto('/help');
     await settle(page);
     await expect(cards(page).filter({ hasText: 'Jak najít kapitolu' })).toHaveCount(1);
     await expect(cards(page).filter({ hasText: teacherGuide.title })).toHaveCount(0);
     await page.getByRole('link', { name: 'Jak najít kapitolu' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Jak najít kapitolu');
-    await page.goto(`/dokumentace/${teacherGuide.id}`);
+    await page.goto(`/help/${teacherGuide.id}`);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(catalogText('shell:notFound.title'));
   },
 );
@@ -178,7 +178,7 @@ test(
       await useSession(context, user);
       const page = await context.newPage();
       for (const id of [...publicIds, ...roleIds].filter((g) => !opened.has(g))) {
-        await page.goto(`/dokumentace/${id}`);
+        await page.goto(`/help/${id}`);
         await settle(page);
         await expect(page.locator('ol li').first(), `${id}: numbered steps`).toBeVisible();
         for (const picture of await page.locator('figure img').all()) {
@@ -210,10 +210,10 @@ test(
   { tag: ['@docs', '@stack'] },
   async ({ page, context }) => {
     await useSession(context, 'alice');
-    await page.goto('/dokumentace');
+    await page.goto('/help');
     await settle(page);
     await expect(cards(page).filter({ hasText: 'Změnit vlastníka' })).toHaveCount(0);
-    await page.goto('/dokumentace/owner-change');
+    await page.goto('/help/owner-change');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(catalogText('shell:notFound.title'));
     const alice = await apiAs('alice');
     try {

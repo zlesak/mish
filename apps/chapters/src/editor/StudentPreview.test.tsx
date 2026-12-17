@@ -179,7 +179,7 @@ describe('Náhled pro studenty', () => {
     const Where = () => <output data-testid="where">{useLocation().pathname}</output>;
     render(
       <I18nextProvider i18n={i18n}>
-        <MemoryRouter initialEntries={['/chapters/c1/upravit']}>
+        <MemoryRouter initialEntries={['/chapters/c1/edit']}>
           <StudentPreview
             name="Kapitola"
             description=""
@@ -198,12 +198,12 @@ describe('Náhled pro studenty', () => {
     document.addEventListener('click', (event) => (nativeClicks.push(!event.defaultPrevented), event.preventDefault()));
     await user.click(screen.getByRole('link', { name: 'cizí' }));
     await user.click(screen.getByRole('link', { name: 'bez lomítek' }));
-    expect(screen.getByTestId('where').textContent).toBe('/chapters/c1/upravit');
+    expect(screen.getByTestId('where').textContent).toBe('/chapters/c1/edit');
     const inner = screen.getByRole('link', { name: 'vnitřní' });
     await user.keyboard('{Control>}');
     await user.click(inner);
     await user.keyboard('{/Control}');
-    expect(screen.getByTestId('where').textContent).toBe('/chapters/c1/upravit');
+    expect(screen.getByTestId('where').textContent).toBe('/chapters/c1/edit');
     expect(nativeClicks).toEqual([true, true, true]); // other origin, http:host and the Ctrl-click: left to the browser
     await user.click(inner);
     expect(screen.getByTestId('where').textContent).toBe('/chapters/c2');

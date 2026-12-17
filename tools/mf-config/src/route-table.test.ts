@@ -18,14 +18,14 @@ describe('routeTableProblems (W14 r2-1: every rendered route comes from the appâ
 
   it('reports a literal path, a template literal and any other expression', () => {
     const source = `
-      <Route path="/profil" element={<Profile />} />
+      <Route path="/profile" element={<Profile />} />
       <Route
         path={\`/admin/\${x}\`}
         element={<Admin />}
       />
       <Route path={somewhere.else} element={<X />} />`;
     expect(routeTableProblems(source, allowed)).toEqual([
-      'path="/profil"',
+      'path="/profile"',
       'path={`/admin/${x}`}',
       'path={somewhere.else}',
     ]);

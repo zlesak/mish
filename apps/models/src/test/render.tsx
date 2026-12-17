@@ -24,7 +24,7 @@ const otherPage = 'Informace';
 export const Page = ({ title, actions, children }: RemotePageProps) => (
   <>
     <nav>
-      <a href="/informace">{otherPage}</a>
+      <a href="/info">{otherPage}</a>
     </nav>
     <main>
       <h1>{title}</h1>
