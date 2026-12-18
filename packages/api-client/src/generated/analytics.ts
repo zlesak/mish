@@ -573,6 +573,14 @@ export type IdFilter = Id | Id[];
 export type SubFilter = string | string[];
 
 /**
+ * Volný text filtru výpisu (název, jméno autora, název modelu, text vyhledávacího pole). Nejvýš 200 znaků;
+ * delší text API odmítne `400 REQUEST_INVALID` (`TOO_BIG`, zlesak/mish#391, #414), stejně jako řídicí znak
+ * mimo bílé znaky (`INVALID_FORMAT`).
+ * @maxLength 200
+ */
+export type QueryText = string;
+
+/**
  * Společné atributy entit (`AbstractEntity`). Atributy kromě `name` a `description` nastavuje server.
  */
 export interface EntityBase {

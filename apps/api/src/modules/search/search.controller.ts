@@ -24,7 +24,7 @@ import type { SearchSnippet } from './snippets';
 /** SRC-025: hits per search, the default and the most `limit` allows. */
 export const SEARCH_LIMIT = 50;
 
-const searchQuerySchema = z.object({
+export const searchQuerySchema = z.object({
   q: queryText(500),
   limit: z.coerce.number().int().min(1).max(SEARCH_LIMIT).default(SEARCH_LIMIT),
 });

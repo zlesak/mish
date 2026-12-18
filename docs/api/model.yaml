@@ -58,9 +58,11 @@ paths:
         - name: creatorName
           in: query
           required: false
-          description: Část jména autora, bez ohledu na velikost písmen a diakritiku (`novakova` najde `Nováková`).
+          description: >-
+            Část jména autora, bez ohledu na velikost písmen a diakritiku (`novakova` najde `Nováková`). Nejvýš 200
+            znaků (#414).
           schema:
-            type: string
+            $ref: './common.yaml#/components/schemas/QueryText'
         - $ref: './common.yaml#/components/parameters/CreatedFrom'
         - $ref: './common.yaml#/components/parameters/CreatedTo'
         - $ref: './common.yaml#/components/parameters/UpdatedFrom'

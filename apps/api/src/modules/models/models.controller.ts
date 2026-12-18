@@ -51,8 +51,8 @@ const invalid = (issues: readonly z.core.$ZodIssue[]) =>
     errors: issues.map((i) => ({ parameter: String(i.path[0] ?? ''), code: i.code.toUpperCase() })),
   });
 
-const idsSchema = z.array(idSchema).min(1).max(20);
-const deleteQuerySchema = z.object({ version: z.coerce.number().int().min(1) });
+export const idsSchema = z.array(idSchema).min(1).max(20);
+export const deleteQuerySchema = z.object({ version: z.coerce.number().int().min(1) });
 
 /** FILE-016/017/018: `attachment`, an ASCII fallback without quotes and the exact name in `filename*` (RFC 5987). */
 export function contentDisposition(name: string | null): string {

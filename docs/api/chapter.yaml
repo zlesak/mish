@@ -78,9 +78,9 @@ paths:
         - name: modelName
           in: query
           required: false
-          description: Část názvu modelu, který kapitola musí obsahovat.
+          description: Část názvu modelu, který kapitola musí obsahovat. Nejvýš 200 znaků (#414).
           schema:
-            type: string
+            $ref: './common.yaml#/components/schemas/QueryText'
         - name: hasIssues
           in: query
           required: false

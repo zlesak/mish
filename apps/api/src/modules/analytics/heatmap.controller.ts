@@ -35,14 +35,14 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const id = z.string().regex(ID);
 
 /** docs/api/analytics.yaml getModelSelectionHeatmap: the query, checked after authorization (AUTH-021). */
-const querySchema = z.object({
+export const heatmapQuerySchema = z.object({
   textureId: id,
   context: z.enum(['model', 'quiz']).default('model'),
   quizId: z.string().optional(),
 });
 
-function parseQuery(raw: unknown): z.output<typeof querySchema> {
-  const parsed = querySchema.safeParse(raw);
+function parseQuery(raw: unknown): z.output<typeof heatmapQuerySchema> {
+  const parsed = heatmapQuerySchema.safeParse(raw);
   if (!parsed.success)
     throw new ProblemException({
       code: 'REQUEST_INVALID',

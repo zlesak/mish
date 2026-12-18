@@ -493,6 +493,14 @@ export type IdFilter = Id | Id[];
 export type SubFilter = string | string[];
 
 /**
+ * Volný text filtru výpisu (název, jméno autora, název modelu, text vyhledávacího pole). Nejvýš 200 znaků;
+ * delší text API odmítne `400 REQUEST_INVALID` (`TOO_BIG`, zlesak/mish#391, #414), stejně jako řídicí znak
+ * mimo bílé znaky (`INVALID_FORMAT`).
+ * @maxLength 200
+ */
+export type QueryText = string;
+
+/**
  * Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).
  */
 export interface VersionInput {
@@ -1000,8 +1008,8 @@ export type ListCoursesParams = {
   sortBy?: ListCoursesSortBy;
   /** Směr řazení. */
   sortDir?: ListCoursesSortDir;
-  /** Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). */
-  name?: string;
+  /** Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414). */
+  name?: QueryText;
   /**
    * `true` = jen kurzy, mezi jejichž vlastníky je přihlášený („Moje kurzy“ učitele). Student nevlastní nic,
    * dostane prázdnou stránku.
@@ -1047,8 +1055,8 @@ export type ListGroupsParams = {
    * @maximum 100
    */
   size?: number;
-  /** Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). */
-  name?: string;
+  /** Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414). */
+  name?: QueryText;
   /** Jen skupiny daného zdroje. */
   source?: GroupSource;
 };

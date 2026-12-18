@@ -2524,6 +2524,8 @@ export const listQuizResultsQuerySizeMax = 100;
 
 export const listQuizResultsQuerySortByDefault = `created`;
 export const listQuizResultsQuerySortDirDefault = `desc`;
+export const listQuizResultsQueryNameMax = 200;
+
 export const listQuizResultsQueryQuizIdOneMax = 64;
 
 export const listQuizResultsQueryQuizIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -2571,7 +2573,11 @@ export const ListQuizResultsQueryParams = zod.object({
     .default(listQuizResultsQuerySortByDefault)
     .describe('Pole pro řazení (#91 řazení podle skóre).'),
   sortDir: zod.enum(['asc', 'desc']).default(listQuizResultsQuerySortDirDefault).describe('Směr řazení.'),
-  name: zod.string().optional().describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex).'),
+  name: zod
+    .string()
+    .max(listQuizResultsQueryNameMax)
+    .optional()
+    .describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).'),
   createdFrom: zod.iso
     .datetime({ offset: true })
     .optional()

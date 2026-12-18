@@ -4,6 +4,6 @@
 export { apiFetch } from './fetcher';
 export { ApiError, isApiError, toApiError, type ProblemBody } from './problem';
 export { queryDefaults, retryUnlessRefused } from './retry';
-export { MAX_CONTENT_QUERY, MAX_SEARCH_TEXT, shortenQuery, type ShortenedQuery } from './query-length';
+export { MAX_CONTENT_QUERY, MAX_SEARCH_TEXT, MAX_USER_QUERY, shortenQuery, type ShortenedQuery } from './query-length';
 export { followOperation, readEvents, type FollowOptions, type StreamEnd } from './operation-stream';
 export { uploadFile, UploadInterruptedError, type UploadRequest, type UploadSession } from './upload';

@@ -1,19 +1,57 @@
 import { describe, expect, it } from 'vitest';
-import { listChaptersQuerySearchTextMax } from './generated/chapters.zod';
-import { listModelsQuerySearchTextMax } from './generated/models.zod';
-import { listQuizzesQuerySearchTextMax } from './generated/quizzes.zod';
-import { searchChaptersQueryQMax } from './generated/search.zod';
-import { MAX_CONTENT_QUERY, MAX_SEARCH_TEXT, shortenQuery } from './index';
+import { listQuizResultsQueryNameMax } from './generated/assessment.zod';
+import {
+  listChaptersQueryCreatorNameMax,
+  listChaptersQueryModelNameMax,
+  listChaptersQueryNameMax,
+} from './generated/chapters.zod';
+import { listCoursesQueryNameMax, listGroupsQueryNameMax } from './generated/courses.zod';
+import {
+  listModelsQueryCreatorNameMax,
+  listModelsQueryNameMax,
+  listModelsQuerySearchTextMax,
+} from './generated/models.zod';
+import {
+  listQuizzesQueryCreatorNameMax,
+  listQuizzesQueryNameMax,
+  listQuizzesQuerySearchTextMax,
+} from './generated/quizzes.zod';
+import { listUsersQueryQMax, searchStudentsQueryQMax, searchTeachersQueryQMax } from './generated/users.zod';
+import { MAX_CONTENT_QUERY, MAX_SEARCH_TEXT, MAX_USER_QUERY, shortenQuery } from './index';
 
 const words = (n: number) => Array.from({ length: n }, (_, i) => `slovo${i}`).join(' ');
 
 // zlesak/mish#391 moved here from apps/chapters in #409: the models and quizzes listings use it too.
 describe('shortenQuery (#391, #409)', () => {
   it('the limits are the contract maxLengths (common.yaml SearchText of every listing, search.yaml q)', () => {
-    expect(MAX_SEARCH_TEXT).toBe(listChaptersQuerySearchTextMax);
+    // The constants are defined as listChapters searchText and searchChapters q; the values are the API's (#391).
+    expect(MAX_SEARCH_TEXT).toBe(200);
+    expect(MAX_CONTENT_QUERY).toBe(500);
     expect(MAX_SEARCH_TEXT).toBe(listModelsQuerySearchTextMax);
     expect(MAX_SEARCH_TEXT).toBe(listQuizzesQuerySearchTextMax);
-    expect(MAX_CONTENT_QUERY).toBe(searchChaptersQueryQMax);
+  });
+
+  it('#415: the person searches share one limit (users.yaml q of listUsers, searchStudents, searchTeachers)', () => {
+    expect(MAX_USER_QUERY).toBe(100);
+    expect(MAX_USER_QUERY).toBe(listUsersQueryQMax);
+    expect(MAX_USER_QUERY).toBe(searchStudentsQueryQMax);
+    expect(MAX_USER_QUERY).toBe(searchTeachersQueryQMax);
+  });
+
+  it('#414: the name filters share the limit of the search text (common.yaml QueryText)', () => {
+    for (const max of [
+      listChaptersQueryNameMax,
+      listChaptersQueryCreatorNameMax,
+      listChaptersQueryModelNameMax,
+      listModelsQueryNameMax,
+      listModelsQueryCreatorNameMax,
+      listQuizzesQueryNameMax,
+      listQuizzesQueryCreatorNameMax,
+      listQuizResultsQueryNameMax,
+      listCoursesQueryNameMax,
+      listGroupsQueryNameMax,
+    ])
+      expect(max).toBe(MAX_SEARCH_TEXT);
   });
 
   it('trims whitespace (SRC-013); a query within the limit is kept whole, also exactly at it', () => {

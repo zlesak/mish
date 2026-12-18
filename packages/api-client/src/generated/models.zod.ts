@@ -29,6 +29,8 @@ export const listModelsQuerySizeMax = 100;
 
 export const listModelsQuerySortByDefault = `name`;
 export const listModelsQuerySortDirDefault = `asc`;
+export const listModelsQueryNameMax = 200;
+
 export const listModelsQuerySearchTextMax = 200;
 
 export const listModelsQueryCreatorIdOneMax = 64;
@@ -36,6 +38,10 @@ export const listModelsQueryCreatorIdOneMax = 64;
 export const listModelsQueryCreatorIdTwoItemMax = 64;
 
 export const listModelsQueryCreatorIdTwoMax = 20;
+
+export const listModelsQueryCreatorNameMax = 200;
+
+export const listModelsQueryOwnerIdMax = 64;
 
 export const ListModelsQueryParams = zod.object({
   page: zod
@@ -56,7 +62,11 @@ export const ListModelsQueryParams = zod.object({
       'Pole pro řazení. Model se řadí podle názvu, data vytvoření, data změny a jména autora (`creatorName`,\nbez ohledu na velikost písmen a diakritiku); ostatní pole společného parametru model nemá.\n',
     ),
   sortDir: zod.enum(['asc', 'desc']).default(listModelsQuerySortDirDefault).describe('Směr řazení.'),
-  name: zod.string().optional().describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex).'),
+  name: zod
+    .string()
+    .max(listModelsQueryNameMax)
+    .optional()
+    .describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).'),
   searchText: zod
     .string()
     .max(listModelsQuerySearchTextMax)
@@ -75,8 +85,11 @@ export const ListModelsQueryParams = zod.object({
     ),
   creatorName: zod
     .string()
+    .max(listModelsQueryCreatorNameMax)
     .optional()
-    .describe('Část jména autora, bez ohledu na velikost písmen a diakritiku (`novakova` najde `Nováková`).'),
+    .describe(
+      'Část jména autora, bez ohledu na velikost písmen a diakritiku (`novakova` najde `Nováková`). Nejvýš 200 znaků (#414).',
+    ),
   createdFrom: zod.iso
     .datetime({ offset: true })
     .optional()
@@ -103,7 +116,11 @@ export const ListModelsQueryParams = zod.object({
     .describe(
       'Jen obsah v daném stavu (filtr Stav, #91). Student dostane vždy jen publikovaný obsah, s `draft`\nprázdný výpis (koncept pro něj neexistuje, D7).\n',
     ),
-  ownerId: zod.string().optional().describe('Přesný vlastník (`sub`); UI tak skládá „Moje“ a „Moje koncepty“ (#91,'),
+  ownerId: zod
+    .string()
+    .max(listModelsQueryOwnerIdMax)
+    .optional()
+    .describe('Přesný vlastník (`sub`, nejvýš 64 znaků); UI tak skládá „Moje“ a „Moje koncepty“ (#91,'),
   inUse: zod
     .boolean()
     .optional()

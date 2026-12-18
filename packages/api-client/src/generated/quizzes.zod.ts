@@ -33,6 +33,8 @@ export const listQuizzesQuerySizeMax = 100;
 
 export const listQuizzesQuerySortByDefault = `name`;
 export const listQuizzesQuerySortDirDefault = `asc`;
+export const listQuizzesQueryNameMax = 200;
+
 export const listQuizzesQuerySearchTextMax = 200;
 
 export const listQuizzesQueryCreatorIdOneMax = 64;
@@ -40,6 +42,10 @@ export const listQuizzesQueryCreatorIdOneMax = 64;
 export const listQuizzesQueryCreatorIdTwoItemMax = 64;
 
 export const listQuizzesQueryCreatorIdTwoMax = 20;
+
+export const listQuizzesQueryCreatorNameMax = 200;
+
+export const listQuizzesQueryOwnerIdMax = 64;
 
 export const listQuizzesQueryChapterIdOneMax = 64;
 
@@ -66,7 +72,11 @@ export const ListQuizzesQueryParams = zod.object({
     .default(listQuizzesQuerySortByDefault)
     .describe('Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků).'),
   sortDir: zod.enum(['asc', 'desc']).default(listQuizzesQuerySortDirDefault).describe('Směr řazení.'),
-  name: zod.string().optional().describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex).'),
+  name: zod
+    .string()
+    .max(listQuizzesQueryNameMax)
+    .optional()
+    .describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).'),
   searchText: zod
     .string()
     .max(listQuizzesQuerySearchTextMax)
@@ -83,7 +93,11 @@ export const ListQuizzesQueryParams = zod.object({
     .describe(
       'Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,\nSRC-021, zlesak/mish#253).\n',
     ),
-  creatorName: zod.string().optional().describe('Část jména autora, bez ohledu na velikost písmen.'),
+  creatorName: zod
+    .string()
+    .max(listQuizzesQueryCreatorNameMax)
+    .optional()
+    .describe('Část jména autora, bez ohledu na velikost písmen. Nejvýš 200 znaků (#414).'),
   createdFrom: zod.iso
     .datetime({ offset: true })
     .optional()
@@ -110,7 +124,11 @@ export const ListQuizzesQueryParams = zod.object({
     .describe(
       'Jen obsah v daném stavu (filtr Stav, #91). Student dostane vždy jen publikovaný obsah, s `draft`\nprázdný výpis (koncept pro něj neexistuje, D7).\n',
     ),
-  ownerId: zod.string().optional().describe('Přesný vlastník (`sub`); UI tak skládá „Moje“ a „Moje koncepty“ (#91,'),
+  ownerId: zod
+    .string()
+    .max(listQuizzesQueryOwnerIdMax)
+    .optional()
+    .describe('Přesný vlastník (`sub`, nejvýš 64 znaků); UI tak skládá „Moje“ a „Moje koncepty“ (#91,'),
   chapterId: zod
     .union([
       zod

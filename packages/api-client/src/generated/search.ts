@@ -182,6 +182,14 @@ export type IdFilter = Id | Id[];
 export type SubFilter = string | string[];
 
 /**
+ * Volný text filtru výpisu (název, jméno autora, název modelu, text vyhledávacího pole). Nejvýš 200 znaků;
+ * delší text API odmítne `400 REQUEST_INVALID` (`TOO_BIG`, zlesak/mish#391, #414), stejně jako řídicí znak
+ * mimo bílé znaky (`INVALID_FORMAT`).
+ * @maxLength 200
+ */
+export type QueryText = string;
+
+/**
  * Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,
  * když se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí
  * `409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.

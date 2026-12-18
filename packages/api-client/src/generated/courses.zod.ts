@@ -42,6 +42,8 @@ export const listCoursesQuerySizeMax = 100;
 
 export const listCoursesQuerySortByDefault = `name`;
 export const listCoursesQuerySortDirDefault = `asc`;
+export const listCoursesQueryNameMax = 200;
+
 export const listCoursesQueryMineDefault = false;
 export const listCoursesQueryVisibleDefault = false;
 export const listCoursesQueryChapterIdMax = 64;
@@ -65,7 +67,11 @@ export const ListCoursesQueryParams = zod.object({
     .default(listCoursesQuerySortByDefault)
     .describe('Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků).'),
   sortDir: zod.enum(['asc', 'desc']).default(listCoursesQuerySortDirDefault).describe('Směr řazení.'),
-  name: zod.string().optional().describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex).'),
+  name: zod
+    .string()
+    .max(listCoursesQueryNameMax)
+    .optional()
+    .describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).'),
   mine: zod
     .boolean()
     .default(listCoursesQueryMineDefault)
@@ -1273,6 +1279,8 @@ export const listGroupsQueryPageMin = 0;
 export const listGroupsQuerySizeDefault = 10;
 export const listGroupsQuerySizeMax = 100;
 
+export const listGroupsQueryNameMax = 200;
+
 export const ListGroupsQueryParams = zod.object({
   page: zod
     .int()
@@ -1285,7 +1293,11 @@ export const ListGroupsQueryParams = zod.object({
     .max(listGroupsQuerySizeMax)
     .default(listGroupsQuerySizeDefault)
     .describe('Počet prvků na stránce. UI nabízí 10, 20, 50 a 100.'),
-  name: zod.string().optional().describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex).'),
+  name: zod
+    .string()
+    .max(listGroupsQueryNameMax)
+    .optional()
+    .describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).'),
   source: zod.enum(['manual', 'moodle']).optional().describe('Jen skupiny daného zdroje.'),
 });
 

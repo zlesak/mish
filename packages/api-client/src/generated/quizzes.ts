@@ -612,6 +612,14 @@ export type IdFilter = Id | Id[];
 export type SubFilter = string | string[];
 
 /**
+ * Volný text filtru výpisu (název, jméno autora, název modelu, text vyhledávacího pole). Nejvýš 200 znaků;
+ * delší text API odmítne `400 REQUEST_INVALID` (`TOO_BIG`, zlesak/mish#391, #414), stejně jako řídicí znak
+ * mimo bílé znaky (`INVALID_FORMAT`).
+ * @maxLength 200
+ */
+export type QueryText = string;
+
+/**
  * Tělo přechodu stavu (publikování, zrušení publikování) s očekávanou verzí (F18).
  */
 export interface VersionInput {
@@ -1065,21 +1073,20 @@ export type ListQuizzesParams = {
   sortBy?: ListQuizzesSortBy;
   /** Směr řazení. */
   sortDir?: ListQuizzesSortDir;
-  /** Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). */
-  name?: string;
+  /** Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414). */
+  name?: QueryText;
   /**
    * Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem.
    * Nejvýš 200 znaků; delší text API odmítne `400` (`TOO_BIG`, zlesak/mish#391).
-   * @maxLength 200
    */
-  searchText?: string;
+  searchText?: QueryText;
   /**
    * Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,
    * SRC-021, zlesak/mish#253).
    */
   creatorId?: SubFilter;
-  /** Část jména autora, bez ohledu na velikost písmen. */
-  creatorName?: string;
+  /** Část jména autora, bez ohledu na velikost písmen. Nejvýš 200 znaků (#414). */
+  creatorName?: QueryText;
   /**
    * Spodní mez okamžiku vytvoření (včetně), okamžik v UTC. UI posílá UTC hranice lokálního dne uživatele
    * (ADR 0004 R11, `@mish/ui` `filter-bar`).
@@ -1099,7 +1106,10 @@ export type ListQuizzesParams = {
    * prázdný výpis (koncept pro něj neexistuje, D7).
    */
   state?: PublicationState;
-  /** Přesný vlastník (`sub`); UI tak skládá „Moje“ a „Moje koncepty“ (#91, */
+  /**
+   * Přesný vlastník (`sub`, nejvýš 64 znaků); UI tak skládá „Moje“ a „Moje koncepty“ (#91,
+   * @maxLength 64
+   */
   ownerId?: string;
   /**
    * Jen kvízy dané kapitoly (přesná shoda id, ADR 0006 R46). Více kapitol opakovaným parametrem

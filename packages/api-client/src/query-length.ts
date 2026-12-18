@@ -1,15 +1,21 @@
 // zlesak/mish#391, #409: a search text is kept within what the API accepts, so a listing never sends a query it refuses
 // (400 TOO_BIG). A text pasted from a chapter is the usual long one: it is cut after its last whole word that fits,
 // the box keeps what the user wrote, and the page says the search uses only its beginning (@mish/ui SearchNotice).
-// Here, next to the generated clients, because the limits are the contract's (query-length.test.ts pins them).
+// Here, next to the generated clients, because the limits are the contract's: each constant is a maxLength of docs/api
+// as orval generates it (#414), and apps/api query-text-contract.test.ts fails when the server's limit differs.
+import { listChaptersQuerySearchTextMax } from './generated/chapters.zod';
+import { searchChaptersQueryQMax } from './generated/search.zod';
+import { listUsersQueryQMax } from './generated/users.zod';
 
 /**
- * common.yaml `SearchText` maxLength: `searchText` of listChapters, listModels and listQuizzes (apps/api queryText(200)).
- * The `name` filters of listChapters and listQuizResults have the same server limit (queryText(200)).
+ * common.yaml `QueryText` maxLength (200): `searchText` of listChapters, listModels and listQuizzes, and the `name`,
+ * `creatorName` and `modelName` filters of the listings (query-length.test.ts pins that they share it).
  */
-export const MAX_SEARCH_TEXT = 200;
-/** search.yaml `q` maxLength (searchChapters, apps/api queryText(500)). */
-export const MAX_CONTENT_QUERY = 500;
+export const MAX_SEARCH_TEXT: number = listChaptersQuerySearchTextMax;
+/** search.yaml `q` maxLength (500, searchChapters). */
+export const MAX_CONTENT_QUERY: number = searchChaptersQueryQMax;
+/** users.yaml `q` maxLength (100): listUsers, searchStudents and searchTeachers (the person pickers). */
+export const MAX_USER_QUERY: number = listUsersQueryQMax;
 
 export interface ShortenedQuery {
   /** The trimmed text (SRC-013), at most `max` UTF-16 units like the API counts. */

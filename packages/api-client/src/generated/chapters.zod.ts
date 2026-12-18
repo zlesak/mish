@@ -34,6 +34,8 @@ export const listChaptersQuerySizeMax = 100;
 
 export const listChaptersQuerySortByDefault = `name`;
 export const listChaptersQuerySortDirDefault = `asc`;
+export const listChaptersQueryNameMax = 200;
+
 export const listChaptersQuerySearchTextMax = 200;
 
 export const listChaptersQueryCreatorIdOneMax = 64;
@@ -42,6 +44,10 @@ export const listChaptersQueryCreatorIdTwoItemMax = 64;
 
 export const listChaptersQueryCreatorIdTwoMax = 20;
 
+export const listChaptersQueryCreatorNameMax = 200;
+
+export const listChaptersQueryOwnerIdMax = 64;
+
 export const listChaptersQueryModelIdOneMax = 64;
 
 export const listChaptersQueryModelIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -49,6 +55,8 @@ export const listChaptersQueryModelIdTwoItemMax = 64;
 
 export const listChaptersQueryModelIdTwoItemRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const listChaptersQueryModelIdTwoMax = 20;
+
+export const listChaptersQueryModelNameMax = 200;
 
 export const ListChaptersQueryParams = zod.object({
   page: zod
@@ -67,7 +75,11 @@ export const ListChaptersQueryParams = zod.object({
     .default(listChaptersQuerySortByDefault)
     .describe('Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků).'),
   sortDir: zod.enum(['asc', 'desc']).default(listChaptersQuerySortDirDefault).describe('Směr řazení.'),
-  name: zod.string().optional().describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex).'),
+  name: zod
+    .string()
+    .max(listChaptersQueryNameMax)
+    .optional()
+    .describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).'),
   searchText: zod
     .string()
     .max(listChaptersQuerySearchTextMax)
@@ -84,7 +96,11 @@ export const ListChaptersQueryParams = zod.object({
     .describe(
       'Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,\nSRC-021, zlesak/mish#253).\n',
     ),
-  creatorName: zod.string().optional().describe('Část jména autora, bez ohledu na velikost písmen.'),
+  creatorName: zod
+    .string()
+    .max(listChaptersQueryCreatorNameMax)
+    .optional()
+    .describe('Část jména autora, bez ohledu na velikost písmen. Nejvýš 200 znaků (#414).'),
   createdFrom: zod.iso
     .datetime({ offset: true })
     .optional()
@@ -111,7 +127,11 @@ export const ListChaptersQueryParams = zod.object({
     .describe(
       'Jen obsah v daném stavu (filtr Stav, #91). Student dostane vždy jen publikovaný obsah, s `draft`\nprázdný výpis (koncept pro něj neexistuje, D7).\n',
     ),
-  ownerId: zod.string().optional().describe('Přesný vlastník (`sub`); UI tak skládá „Moje“ a „Moje koncepty“ (#91,'),
+  ownerId: zod
+    .string()
+    .max(listChaptersQueryOwnerIdMax)
+    .optional()
+    .describe('Přesný vlastník (`sub`, nejvýš 64 znaků); UI tak skládá „Moje“ a „Moje koncepty“ (#91,'),
   modelId: zod
     .union([
       zod
@@ -139,7 +159,11 @@ export const ListChaptersQueryParams = zod.object({
     .describe(
       'Filtr „Obsahuje model“ (#91): jen kapitoly, jejichž `modelIds` obsahují tento model (výběr modelu\nv dialogu). Přesná shoda id, na rozdíl od `modelName`. Více modelů opakovaným parametrem\n(`modelId=a&modelId=b`): kapitoly s kterýmkoli z nich, nejvýš 20 (SRC-021, zlesak/mish#253).\n',
     ),
-  modelName: zod.string().optional().describe('Část názvu modelu, který kapitola musí obsahovat.'),
+  modelName: zod
+    .string()
+    .max(listChaptersQueryModelNameMax)
+    .optional()
+    .describe('Část názvu modelu, který kapitola musí obsahovat. Nejvýš 200 znaků (#414).'),
   hasIssues: zod
     .boolean()
     .optional()
