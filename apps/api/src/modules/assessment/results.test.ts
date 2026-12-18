@@ -421,6 +421,78 @@ describe('filters and sorting (R46, ASM-059, #91)', () => {
   });
 });
 
+// ----------------------------------------------------------------------------------- learnersOnly (#395, ASM-060)
+
+describe('learnersOnly: results of students only (#395, ASM-060, AN-012)', () => {
+  const learners = (who: () => Promise<Record<string, string>>, q = '') =>
+    get(`/api/results?learnersOnly=true&sortBy=created&sortDir=desc${q}`, who);
+
+  it("ASM-060 (#395): a quiz only staff tried is not listed; a student's submission brings it in", async () => {
+    await ownerEvent('quiz-1', 'alice', 1);
+    const staff = [await takeQuiz('quiz-1', alice, 0)];
+    h.clock.advance(60_000);
+    staff.push(await takeQuiz('quiz-1', dana, 1));
+    h.clock.advance(60_000);
+    staff.push(await takeQuiz('quiz-1', carol, 2));
+    h.clock.advance(60_000);
+    staff.push(await takeQuiz('quiz-1', () => h.auth('tina', ['student', 'teacher']), 3));
+    // Without the filter the owner still lists every trial (the list itself is unchanged by #383).
+    expect((await get('/api/results?quizId=quiz-1', alice)).body.total).toBe(4);
+    const none = (await learners(alice)).body;
+    expect(none).toMatchObject({ total: 0, elements: [] });
+    h.clock.advance(60_000);
+    const student = await takeQuiz('quiz-1', bart, 6);
+    const one = (await learners(alice)).body;
+    expect(ids(one)).toEqual([student]);
+    expect(one.total).toBe(1);
+    expect(JSON.stringify(one)).not.toContain('learner');
+    expectShape('QuickQuizResultPage', one);
+    // false or absent: the list as before.
+    expect((await get('/api/results?learnersOnly=false', alice)).body.total).toBe(5);
+    expect((await get('/api/results?learnersOnly=yes', alice)).status).toBe(400);
+  });
+
+  it('ASM-060 (#395): a mixed quiz lists only its students, with the other filters and the paging total', async () => {
+    h.quizzes.put('quiz-2', { quiz: fullQuiz({ chapterId: 'ch-2' }) });
+    await ownerEvent('quiz-1', 'alice', 1);
+    await ownerEvent('quiz-2', 'alice', 1);
+    const a = await takeQuiz('quiz-1', bart, 1);
+    h.clock.advance(60_000);
+    await takeQuiz('quiz-2', dana, 2);
+    h.clock.advance(60_000);
+    const b = await takeQuiz('quiz-2', bert, 3);
+    h.clock.advance(60_000);
+    await takeQuiz('quiz-1', carol, 4);
+    expect(ids((await learners(alice)).body)).toEqual([b, a]);
+    expect(ids((await learners(alice, '&quizId=quiz-2')).body)).toEqual([b]);
+    const page = (await learners(alice, '&size=1&page=1')).body;
+    expect(page).toMatchObject({ total: 2, page: 1 });
+    expect(ids(page)).toEqual([a]);
+  });
+
+  it('R49 (#395): the filter only narrows – no one sees a result their access does not already give', async () => {
+    h.quizzes.put('quiz-2', { quiz: fullQuiz({ chapterId: 'ch-2' }) });
+    await ownerEvent('quiz-1', 'alice', 1);
+    await ownerEvent('quiz-2', 'dana', 1);
+    const a = await takeQuiz('quiz-1', bart, 1);
+    h.clock.advance(60_000);
+    const b = await takeQuiz('quiz-2', bert, 3);
+    h.clock.advance(60_000);
+    await takeQuiz('quiz-1', dana, 2);
+    // Each teacher: the students of their own quizzes only; dana's own trial of alice's quiz is staff.
+    expect(ids((await learners(alice)).body)).toEqual([a]);
+    expect(ids((await learners(dana)).body)).toEqual([b]);
+    // A student: their own results only, never another student's.
+    expect(ids((await learners(bart)).body)).toEqual([a]);
+    expect(ids((await learners(bart, '&userId=bert')).body)).toEqual([]);
+    // latestPerQuiz stays the caller's own (R46): a teacher's own trials are not a student's.
+    expect(ids((await learners(dana, '&latestPerQuiz=true')).body)).toEqual([]);
+    expect(ids((await learners(bert, '&latestPerQuiz=true')).body)).toEqual([b]);
+    // The admin reads every result anyway (Q4): the students' ones, audited as before.
+    expect(ids((await learners(carol)).body)).toEqual([b, a]);
+  });
+});
+
 // ----------------------------------------------------------------------------------------------- overview (ASM-060)
 
 describe('overview (ASM-060, #56)', () => {

@@ -33,7 +33,7 @@ export const limits = {
    * chapters of "Vyžaduje pozornost" took the eighth call (R55).
    */
   overviews: 2,
-  /** Results read to find five distinct quizzes of other users. */
+  /** Students' results read to find five distinct quizzes. */
   submittedScan: 30,
 } as const;
 
@@ -72,7 +72,12 @@ export function useTeacherData() {
       { state: 'draft', ownerId, ...newest, size: limits.shown },
       { query: { ...query, enabled: ownerId !== '' } },
     ),
-    results: useListQuizResults({ sortBy: 'created', sortDir: 'desc', size: limits.submittedScan }, { query }),
+    // "Nově odevzdané kvízy": students' results only (#395, ASM-060), the overview's own rule decided by the server – a
+    // quiz only staff tried would show "0 odevzdání". The listing's access still applies (own quizzes, R49).
+    results: useListQuizResults(
+      { learnersOnly: true, sortBy: 'created', sortDir: 'desc', size: limits.submittedScan },
+      { query },
+    ),
     // "Vyžaduje pozornost" (QZ-047, CH-039, NAV-010): the server's own filter (owner, *.list-issues), with a real total.
     issues: useListQuizzes({ hasIssues: true, ...newest, size: limits.shown }, { query }),
     chapterIssues: useListChapters({ hasIssues: true, ...newest, size: limits.shown }, { query }),

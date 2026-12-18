@@ -50,6 +50,11 @@ export const resultListQuerySchema = z.object({
     .enum(['true', 'false'])
     .default('false')
     .transform((v) => v === 'true'),
+  // #395 (ASM-060, AN-012): only students' attempts, the overview's rule; ANDed with `access`, so it only narrows.
+  learnersOnly: z
+    .enum(['true', 'false'])
+    .default('false')
+    .transform((v) => v === 'true'),
 });
 export type ResultListQuery = z.infer<typeof resultListQuerySchema>;
 
@@ -151,7 +156,7 @@ export class ResultsService {
   /**
    * listQuizResults (AUTH-015, ASM-055, ASM-059, R46): a filter, never 403 for what the caller may read. `students` =
    * the group / course filter already decided by ResultScope (PV-5, ASM-067): it is ANDed with `access`, never in place
-   * of it, so it only narrows.
+   * of it, so it only narrows. `learnersOnly` (#395) is ANDed the same way.
    */
   async list(
     query: ResultListQuery,
@@ -175,6 +180,9 @@ export class ResultsService {
     if (query.chapterId !== undefined) and.push({ chapterId: { $in: query.chapterId } });
     if (query.userId !== undefined) and.push({ userId: { $in: query.userId } });
     if (students !== undefined) and.push({ userId: { $in: [...students] } });
+    // #395: the stored mark of the attempt (`learner`, #383), the same as overview(); it never leaves the server. No
+    // index of its own: it rides on the access / quiz / user index scans, and staff trials are the rare case.
+    if (query.learnersOnly) and.push({ learner: true });
     const name = query.name?.trim();
     if (name) and.push({ name: { $regex: literalRegex(name), $options: 'i' } });
     if (query.createdFrom !== undefined || query.createdTo !== undefined) {

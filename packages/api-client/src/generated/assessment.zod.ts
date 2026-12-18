@@ -2549,6 +2549,7 @@ export const listQuizResultsQueryUserIdTwoItemMax = 64;
 export const listQuizResultsQueryUserIdTwoMax = 20;
 
 export const listQuizResultsQueryLatestPerQuizDefault = false;
+export const listQuizResultsQueryLearnersOnlyDefault = false;
 export const listQuizResultsQueryGroupIdMax = 64;
 
 export const listQuizResultsQueryGroupIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -2655,6 +2656,12 @@ export const ListQuizResultsQueryParams = zod.object({
     .boolean()
     .default(listQuizResultsQueryLatestPerQuizDefault)
     .describe('Jen vlastní poslední výsledek každého kvízu (R46); s ním se cizí výsledky nevracejí nikomu.'),
+  learnersOnly: zod
+    .boolean()
+    .default(listQuizResultsQueryLearnersOnlyDefault)
+    .describe(
+      'Jen výsledky studentů (zlesak/mish#395, ASM-060, AN-012): pokusy, jejichž autor byl při startu student bez\nrole učitele a správce – tedy ty, které počítá přehled kvízu. Zkouška vlastníka, jiného učitele nebo správce\nse nevrátí. Filtr **jen zužuje** to, co volající už smí vidět; příznak sám ve výsledku není. Blok „Nově\nodevzdané kvízy“ na přehledu učitele.\n',
+    ),
   groupId: zod
     .string()
     .min(1)

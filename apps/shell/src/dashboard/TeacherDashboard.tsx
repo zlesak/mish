@@ -96,8 +96,9 @@ export function TeacherDashboard() {
       .slice(0, limits.shown),
   );
 
-  // Results of other users on the teacher's quizzes (the listing also holds the teacher's own attempts at quizzes of
-  // anyone: those are not "submitted"), newest first, one row per quiz.
+  // Students' results on the teacher's quizzes (`learnersOnly`, #395: staff trials are left out by the server, as in the
+  // overview, ASM-060), newest first, one row per quiz. The teacher's own result is skipped too (a student mark from
+  // before a role change; the listing's `self` access holds it).
   const submitted = blockState([q.results], () => {
     const rows: { quizId: string; name: string; latest: string | null | undefined }[] = [];
     for (const r of q.results.data?.elements ?? []) {

@@ -1787,6 +1787,13 @@ export type ListQuizResultsParams = {
   /** Jen vlastní poslední výsledek každého kvízu (R46); s ním se cizí výsledky nevracejí nikomu. */
   latestPerQuiz?: boolean;
   /**
+   * Jen výsledky studentů (zlesak/mish#395, ASM-060, AN-012): pokusy, jejichž autor byl při startu student bez
+   * role učitele a správce – tedy ty, které počítá přehled kvízu. Zkouška vlastníka, jiného učitele nebo správce
+   * se nevrátí. Filtr **jen zužuje** to, co volající už smí vidět; příznak sám ve výsledku není. Blok „Nově
+   * odevzdané kvízy“ na přehledu učitele.
+   */
+  learnersOnly?: boolean;
+  /**
    * **Po v1, PV-5** ([ADR 0009](../adr/0009-po-v1.md) R87, ASM-067, akce `result.filter-group`). Jen
    * výsledky aktuálních členů skupiny (CRS-016). Filtr **jen zužuje** to, co volající už smí vidět
    * (`quiz-owner`, R49); učitel smí jen vlastní skupinu, cizí nebo neexistující skupina je `404` (Q14 B), správce

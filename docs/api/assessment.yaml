@@ -383,6 +383,17 @@ paths:
           schema:
             type: boolean
             default: false
+        - name: learnersOnly
+          in: query
+          required: false
+          description: |
+            Jen výsledky studentů (zlesak/mish#395, ASM-060, AN-012): pokusy, jejichž autor byl při startu student bez
+            role učitele a správce – tedy ty, které počítá přehled kvízu. Zkouška vlastníka, jiného učitele nebo správce
+            se nevrátí. Filtr **jen zužuje** to, co volající už smí vidět; příznak sám ve výsledku není. Blok „Nově
+            odevzdané kvízy“ na přehledu učitele.
+          schema:
+            type: boolean
+            default: false
         - name: groupId
           in: query
           required: false

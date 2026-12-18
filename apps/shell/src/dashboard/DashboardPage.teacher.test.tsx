@@ -167,6 +167,37 @@ describe('teacher overview: blocks (NAV-005)', () => {
     expect(within(submitted).queryByText(/Můj vlastní pokus/)).toBeNull();
   });
 
+  it('"Nově odevzdané kvízy" (#395, ASM-060): the server picks students’ results (learnersOnly=true), so a quiz only staff tried is not listed', async () => {
+    // The stack: dana (teacher) and carol (admin) tried q5, bart submitted q1. Which result is a student's is the
+    // server's stored fact; the response does not say it, so the fake API answers the filter as the server would.
+    const staff = new Set(['dana-sub', 'carol-sub']);
+    let all = [
+      result('r1', 'q5', 'Jen zkouška', { userId: 'dana-sub', userName: 'dana', created: '2026-11-24T10:00:00Z' }),
+      result('r2', 'q5', 'Jen zkouška', { userId: 'carol-sub', userName: 'carol', created: '2026-11-23T10:00:00Z' }),
+      result('r3', 'q1', 'Kosti stehna', { userId: 'bart-sub', userName: 'bart' }),
+    ];
+    results = (u) =>
+      json(page(u.searchParams.get('learnersOnly') === 'true' ? all.filter((r) => !staff.has(r.userId)) : all));
+    const view = renderDashboard();
+    const submitted = block('submitted.title');
+    await within(submitted).findByText(/Průměr 72\s?%/);
+    expect(within(submitted).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(submitted).queryByText(/Jen zkouška/)).toBeNull();
+    expect(api.requests('/api/results').map((u) => u.searchParams.get('learnersOnly'))).toEqual(['true']);
+    expect(api.requests('/api/results/overview').map((u) => u.searchParams.get('quizId'))).toEqual(['q1']);
+
+    // A student's submission of q5 brings it in, newest first.
+    view.unmount();
+    all = [
+      result('r4', 'q5', 'Jen zkouška', { userId: 'bert-sub', userName: 'bert', created: '2026-11-25T10:00:00Z' }),
+      ...all,
+    ];
+    renderDashboard();
+    const again = block('submitted.title');
+    await waitFor(() => expect(within(again).getAllByRole('listitem')).toHaveLength(2));
+    expect(within(again).getAllByRole('listitem')[0]!.textContent).toContain('Jen zkouška');
+  });
+
   it('"Vyžaduje pozornost": quizzes with findings and chapters with broken links (hasIssues=true, 2 calls), newest first, each with its count and a link to fix it', async () => {
     quizzes = (u) =>
       isIssues(u)
