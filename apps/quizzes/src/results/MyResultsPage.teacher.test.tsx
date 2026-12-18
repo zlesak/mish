@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
@@ -134,9 +134,28 @@ describe('results listing for a teacher', () => {
       answer = (url) => (url.searchParams.has('groupId') ? problem(404, 'NOT_FOUND') : json(page([bart])));
       render(remote(i18n, '/quizzes/results?group=cizi'));
       expect(await screen.findByText(t('results.scopeGone.title'))).toBeTruthy();
+      // #425: the count says nothing next to it, not "Počítám výsledky…".
+      expect(screen.queryByText(t('results.counting'))).toBeNull();
       await user.click(screen.getByRole('button', { name: t('results.scopeGone.clear') }));
       expect(await screen.findByRole('link', { name: 'Kosti stehna' })).toBeTruthy();
       expect(currentLocation()).not.toContain('group=');
+    });
+
+    it('#425: the group is gone while its rows are shown: a refetch says "cannot be used", the count no stale number', async () => {
+      const client = shellQueryClient();
+      render(remote(i18n, '/quizzes/results?group=g1', client));
+      await screen.findByRole('link', { name: 'Kosti stehna' });
+      const region = screen.getAllByRole('status').find((s) => s.closest('form'))!;
+      expect(region.textContent).toBe(t('results.count', { count: 3 }));
+      answer = () => problem(404, 'NOT_FOUND');
+      // Wait past the query's batched notification, so the page has rendered the failed refetch.
+      await act(async () => {
+        await client.refetchQueries({ type: 'active' });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(await screen.findByText(t('results.scopeGone.title'))).toBeTruthy();
+      expect(screen.queryByRole('link', { name: 'Kosti stehna' })).toBeNull();
+      expect(region.textContent).toBe('');
     });
 
     it('#410: another teacher’s course (403) says "cannot be used" after one request, under the shell’s default retries', async () => {

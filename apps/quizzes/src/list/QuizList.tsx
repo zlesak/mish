@@ -309,6 +309,8 @@ function Listing({ Page, basePath }: PageProps) {
           onChange: (id) => update({ sort: id as QuizFilters['sort'] }),
         }}
         resultCount={query.data ? t('list.count', { count: total }) : t('list.counting')}
+        // #425 (as #391 in the chapters): after a failure the error below speaks, not "counting" next to it.
+        failed={query.isError && !query.data}
         chips={chips}
         clearAll={{ label: t('list.filters.clearAll'), onClear: () => filters.clear() }}
       />

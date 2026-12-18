@@ -88,4 +88,29 @@ describe('quizzes listing for a student', () => {
     render(remote(i18n, '/quizzes'));
     expect(await screen.findByText(i18n.t('quizzes:list.empty.student'))).toBeTruthy();
   });
+
+  it('#425: a failed load shows the error; the count says nothing, not "Počítám kvízy…"', async () => {
+    const ok = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async (input) =>
+      new URL(String(input), 'https://app').pathname === '/api/quizzes'
+        ? new Response(
+            JSON.stringify({ type: 'about:blank', title: 'Error', status: 503, code: 'SERVICE_UNAVAILABLE' }),
+            {
+              status: 503,
+              headers: { 'Content-Type': 'application/problem+json' },
+            },
+          )
+        : ok(input),
+    );
+    try {
+      render(remote(i18n, '/quizzes'));
+      expect(await screen.findByText(i18n.t('quizzes:list.error'))).toBeTruthy();
+      expect(screen.queryByText(i18n.t('quizzes:list.counting'))).toBeNull();
+      // The count's live region stays, empty: the error notification is what is said.
+      const region = screen.getAllByRole('status').find((s) => s.closest('form'));
+      expect(region?.textContent).toBe('');
+    } finally {
+      fetchSpy.mockImplementation(ok);
+    }
+  });
 });

@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../test/auth';
-import { loadI18n, remote } from '../test/render';
+import { loadI18n, remote, shellQueryClient } from '../test/render';
 
 let i18n: I18n;
 const page = {
@@ -51,6 +51,14 @@ afterEach(() => {
   localStorage.clear();
 });
 
+const forbidden = () =>
+  new Response(JSON.stringify({ type: 'about:blank', title: 'Forbidden', status: 403, code: 'FORBIDDEN' }), {
+    status: 403,
+    headers: { 'Content-Type': 'application/problem+json' },
+  });
+/** The filter bar's live region with the count (the page has other status regions, e.g. the search notice). */
+const countRegion = () => screen.getAllByRole('status').find((s) => s.closest('form'))!;
+
 const requested = () => new URL(String(fetchSpy.mock.calls.at(-1)![0]), 'https://app');
 
 describe('models listing for a teacher (#91)', () => {
@@ -69,6 +77,46 @@ describe('models listing for a teacher (#91)', () => {
     for (const row of rows) expect(within(row).queryByRole('link', { name: /Upravit/ })).toBeNull();
     expect(requested().pathname).toBe('/api/models');
     expect(fetchSpy.mock.calls.at(-1)![0]).not.toContain('token');
+  });
+
+  it('#425: a failed load shows the error; the count says nothing, not "Hledám modely…"', async () => {
+    const ok = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async () => forbidden());
+    try {
+      render(remote(i18n, '/models', shellQueryClient()));
+      expect(await screen.findByText(i18n.t('models:list.error'))).toBeTruthy();
+      expect(screen.queryByText(i18n.t('models:list.counting'))).toBeNull();
+      // The count's live region stays, empty: the error notification is what is said.
+      expect(countRegion().textContent).toBe('');
+    } finally {
+      fetchSpy.mockImplementation(ok);
+    }
+  });
+
+  it('#425: a refetch that fails while rows are shown keeps the rows and their count (no error, no empty count)', async () => {
+    const client = shellQueryClient();
+    render(remote(i18n, '/models', client));
+    await screen.findByRole('link', { name: 'Stehenní kost' });
+    const ok = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async () => forbidden());
+    try {
+      // Wait past the query's batched notification, so the page has rendered the failed refetch.
+      await act(async () => {
+        await client.refetchQueries({ type: 'active' });
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(
+        client
+          .getQueryCache()
+          .findAll({ type: 'active' })
+          .some((q) => q.state.status === 'error'),
+      ).toBe(true);
+      expect(screen.getByRole('link', { name: 'Stehenní kost' })).toBeTruthy();
+      expect(screen.queryByText(i18n.t('models:list.error'))).toBeNull();
+      expect(countRegion().textContent).toBe(i18n.t('models:list.count', { count: 2 }));
+    } finally {
+      fetchSpy.mockImplementation(ok);
+    }
   });
 
   it('a link with a filter opens the same listing: Moje koncepty = my drafts in the request', async () => {

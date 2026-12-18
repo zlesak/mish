@@ -151,9 +151,12 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
     return next ? `?${next}` : basePath;
   };
 
+  // R87: another teacher's group (404), course (403) or one that is gone – from an old or shared link. Shown instead of
+  // the rows even when a refetch fails while rows are cached (the group was removed while the page was open).
+  const scopeGone = query.isError && scoped && isApiError(query.error) && [403, 404].includes(query.error.status);
+
   let body: ReactNode;
-  if (query.isError && scoped && isApiError(query.error) && [403, 404].includes(query.error.status)) {
-    // R87: another teacher's group (404), course (403) or one that is gone – from an old or shared link.
+  if (scopeGone) {
     body = (
       <EmptyState
         kind="no-match"
@@ -290,6 +293,9 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
           onChange: (id) => update({ sort: id as ResultFilters['sort'] }),
         }}
         resultCount={query.data ? t('results.count', { count: total }) : t('results.counting')}
+        // #425 (as #391 in the chapters): after a failure the error below speaks, not "counting" next to it; nor a stale
+        // count next to "cannot be used", which replaces cached rows too.
+        failed={(query.isError && !query.data) || scopeGone}
         chips={chips}
         clearAll={{ label: t('results.filters.clearAll'), onClear: () => filters.clear() }}
       />
