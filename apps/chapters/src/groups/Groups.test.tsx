@@ -25,6 +25,8 @@ let listStatus = 200;
 let removeFails = false;
 let searchResults: Member[] | null = null;
 let groupStatus = 200;
+/** When set, reading the group waits for it (the member list reloads late). */
+let groupGate: Promise<void> | null = null;
 let addAnswer: () => Response;
 let putAnswer: () => Response;
 let serverName = 'Anatomie 1. ročník';
@@ -53,6 +55,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       : problem(listStatus, 'INTERNAL_ERROR');
   if (key === 'POST /api/groups')
     return json({ id: 'g1', ...JSON.parse(String(init?.body)), version: 1, source: 'manual' }, 201);
+  if (key === 'GET /api/groups/g1' && groupGate) await groupGate;
   if (key === 'GET /api/groups/g1') return groupStatus === 200 ? json(group()) : problem(groupStatus, 'NOT_FOUND');
   if (key === 'PUT /api/groups/g1') return putAnswer();
   if (key === 'DELETE /api/groups/g1') return new Response(null, { status: 204 });
@@ -102,6 +105,7 @@ beforeEach(() => {
   removeFails = false;
   searchResults = null;
   groupStatus = 200;
+  groupGate = null;
   studentQueries.length = 0;
   listed = [{ id: 'g1', name: 'Anatomie 1. ročník', source: 'manual', memberCount: 1, version: 3 }];
   addAnswer = () => {
@@ -428,5 +432,129 @@ describe('the join code', () => {
     await user.click(screen.getByRole('button', { name: t('detail.code.generate') }));
     expect(await screen.findByText(t('detail.code.order'))).toBeTruthy();
     expect(calls('POST', '/join-code')).toHaveLength(0);
+  });
+});
+
+describe('#441 after adding a student the keyboard stays in "Přidat studenty"', () => {
+  const erik: Member = { id: 'erik-sub', name: 'Erik Dvořák', login: 'erik' };
+  const cyril: Member = { id: 'cyril-sub', name: 'Cyril Malý', login: 'cyril' };
+  const addButton = (name: string) => screen.findByRole('button', { name: t('detail.add.addLabel', { name }) });
+  /** The server adds whoever was sent (the request is recorded before this answer is made). */
+  const addSent = () => {
+    const [, init] = calls('POST', '/members').at(-1)!;
+    const { userIds } = JSON.parse(String(init?.body)) as { userIds: string[] };
+    members = [...members, ...(searchResults ?? []).filter((s) => userIds.includes(s.id))];
+    return json(group());
+  };
+  const pressAdd = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    (await addButton(name)).focus();
+    await user.keyboard('{Enter}');
+  };
+
+  it('a result with another one after it: focus goes to the next "Přidat"', async () => {
+    searchResults = [bart, erik, cyril];
+    addAnswer = addSent;
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/groups/g1'));
+    await user.type(await screen.findByLabelText(t('detail.add.label')), 'kdo');
+    await pressAdd(user, 'Erik Dvořák');
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: t('detail.add.addLabel', { name: 'Erik Dvořák' }) })).toBeNull(),
+    );
+    const results = screen.getByRole('list', { name: t('detail.add.results') });
+    expect(within(results).getAllByText(t('detail.add.already'))).toHaveLength(2);
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(await addButton('Cyril Malý'));
+  });
+
+  it('nothing left to add: focus goes to the search field', async () => {
+    searchResults = [bart, cyril];
+    addAnswer = addSent;
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/groups/g1'));
+    const field = await screen.findByLabelText(t('detail.add.label'));
+    await user.type(field, 'kdo');
+    await pressAdd(user, 'Cyril Malý');
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: t('detail.add.addLabel', { name: 'Cyril Malý' }) })).toBeNull(),
+    );
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('a failed add (GROUP_FULL) keeps the focus on its "Přidat" and says why', async () => {
+    searchResults = [bart, erik, cyril];
+    addAnswer = () => problem(422, 'GROUP_FULL', { params: { maxMembers: 2000 } });
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/groups/g1'));
+    await user.type(await screen.findByLabelText(t('detail.add.label')), 'kdo');
+    const add = await addButton('Erik Dvořák');
+    await pressAdd(user, 'Erik Dvořák');
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).toBe(add);
+  });
+
+  it('the next result is a member already: it is skipped, focus goes to the "Přidat" after it', async () => {
+    searchResults = [erik, bart, cyril];
+    addAnswer = addSent;
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/groups/g1'));
+    await user.type(await screen.findByLabelText(t('detail.add.label')), 'kdo');
+    await pressAdd(user, 'Erik Dvořák');
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: t('detail.add.addLabel', { name: 'Erik Dvořák' }) })).toBeNull(),
+    );
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(await addButton('Cyril Malý'));
+  });
+
+  it('no later result can be added but an earlier one can: focus wraps to the first "Přidat"', async () => {
+    searchResults = [erik, cyril];
+    addAnswer = addSent;
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/groups/g1'));
+    await user.type(await screen.findByLabelText(t('detail.add.label')), 'kdo');
+    await pressAdd(user, 'Cyril Malý');
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: t('detail.add.addLabel', { name: 'Cyril Malý' }) })).toBeNull(),
+    );
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(await addButton('Erik Dvořák'));
+  });
+
+  it('a user who moved on before the members reloaded keeps the focus where they are', async () => {
+    searchResults = [bart, erik, cyril];
+    addAnswer = addSent;
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/groups/g1'));
+    const field = await screen.findByLabelText(t('detail.add.label'));
+    await user.type(field, 'kdo');
+    let reload: () => void = () => undefined;
+    groupGate = new Promise((resolve) => (reload = resolve));
+    await pressAdd(user, 'Erik Dvořák');
+    await waitFor(() => expect(calls('POST', '/members')).toHaveLength(1));
+    field.focus();
+    reload();
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: t('detail.add.addLabel', { name: 'Erik Dvořák' }) })).toBeNull(),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('an addable result before and after the added one: focus goes to the one after it, not to the first', async () => {
+    const anna: Member = { id: 'anna-sub', name: 'Anna Veselá', login: 'anna' };
+    searchResults = [anna, erik, cyril];
+    addAnswer = addSent;
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/groups/g1'));
+    await user.type(await screen.findByLabelText(t('detail.add.label')), 'kdo');
+    await pressAdd(user, 'Erik Dvořák');
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: t('detail.add.addLabel', { name: 'Erik Dvořák' }) })).toBeNull(),
+    );
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(await addButton('Cyril Malý'));
   });
 });

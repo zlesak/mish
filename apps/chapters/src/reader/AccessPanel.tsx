@@ -10,7 +10,7 @@ import {
 } from '@mish/api-client/chapters';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { Notification } from '@mish/ui/notification';
+import { Notification, useRetryFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { showToast } from '@mish/ui/toast';
@@ -56,6 +56,9 @@ export default function AccessPanel({ chapter, basePath }: { chapter: Chapter; b
       (refocusRef.current === 'heading' ? headingRef.current : document.getElementById('access-add'))?.focus();
     refocusRef.current = null;
   }, [focusTick]);
+  // #441: once a pressed "Zkusit znovu" has brought the data, the keyboard goes to the heading (after one that failed
+  // again, to the new button), not to <body>; nothing moves while it is pending (useRetryFocus).
+  const retryFocus = useRetryFocus(grants.isSuccess, grants.isError, headingRef);
   // Names of students chosen on this page, for a grant the server has not named yet (#389: it sends `userName`).
   const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
 
@@ -122,7 +125,11 @@ export default function AccessPanel({ chapter, basePath }: { chapter: Chapter; b
           tone="danger"
           title={t('error')}
           action={
-            <Button variant="secondary" onPress={() => void grants.refetch()}>
+            <Button
+              id={retryFocus.retryId}
+              variant="secondary"
+              onPress={(event) => retryFocus.arm(event.target, grants.refetch())}
+            >
               {t('retry')}
             </Button>
           }

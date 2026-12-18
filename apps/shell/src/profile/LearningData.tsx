@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   getGetMyLearningDataQueryKey,
@@ -9,7 +9,7 @@ import {
 import { useFormat, useTranslation } from '@mish/i18n';
 import { announceLearningPreferences } from '@mish/learning/signal';
 import { Checkbox } from '@mish/ui/checkbox';
-import { Notification } from '@mish/ui/notification';
+import { Notification, useRetryFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { ScrollRegion } from '@mish/ui/scroll-region';
 import actions from '../layout/actions.module.css';
@@ -32,6 +32,10 @@ export default function LearningData() {
   const { t } = useTranslation('shell');
   const headingId = useId();
   const q = useLearningData();
+  // #441: once a pressed "Zkusit znovu" has brought the data, the keyboard goes to the heading (after one that failed
+  // again, to the new button), not to <body>; nothing moves while it is pending (useRetryFocus).
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const retryFocus = useRetryFocus(!q.isError && q.data !== undefined, q.isError, headingRef);
   let body: ReactNode;
   if (q.isError)
     body = (
@@ -39,7 +43,12 @@ export default function LearningData() {
         tone="danger"
         title={t('profile.data.error.title')}
         action={
-          <button type="button" className={`${actions.button} ${actions.secondary}`} onClick={() => void q.refetch()}>
+          <button
+            type="button"
+            className={`${actions.button} ${actions.secondary}`}
+            id={retryFocus.retryId}
+            onClick={(event) => retryFocus.arm(event.currentTarget, q.refetch())}
+          >
             {t('profile.data.error.retry')}
           </button>
         }
@@ -51,7 +60,9 @@ export default function LearningData() {
   else body = <DataFull data={q.data} />;
   return (
     <section className={styles.panel} aria-labelledby={headingId}>
-      <h2 id={headingId}>{t('profile.data.title')}</h2>
+      <h2 id={headingId} ref={headingRef} tabIndex={-1}>
+        {t('profile.data.title')}
+      </h2>
       <p className={styles.lead}>{t('profile.data.lead')}</p>
       <p className={styles.line}>
         <a href={infoHref('learning-analytics')}>{t('profile.data.infoLink')}</a>

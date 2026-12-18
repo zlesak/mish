@@ -16,6 +16,7 @@ type Member = NonNullable<Group['members']>[number];
 
 const SEARCH_ID = 'group-members-search';
 const removeId = (memberId: string) => `group-member-remove-${memberId}`;
+const addId = (studentId: string) => `group-member-add-${studentId}`;
 
 /**
  * Members of a group and "Přidat studenty": a teacher adds known students found by name or login (≥ 3 characters,
@@ -55,6 +56,24 @@ export function MembersSection({
     const neighbour = rows[Math.min(removed.at, rows.length - 1)];
     (neighbour ? document.getElementById(removeId(neighbour.id)) : document.getElementById(SEARCH_ID))?.focus();
   }, [group.members]);
+  // #441: an added student's "Přidat" turns into "Už je členem", so the keyboard moves on to the next result that can
+  // still be added (adding several students of one search is then one Enter each), wrapping to the first one when only
+  // earlier results are left, or to the search field when nobody can be added (a new search). Members in between are
+  // skipped. If the results changed meanwhile and no longer hold the added student, "next" is the first addable one.
+  // Only while the focus is lost: a user who has moved on keeps it.
+  const addedRef = useRef<string | null>(null);
+  const results = found.data;
+  useEffect(() => {
+    const added = addedRef.current;
+    const rows = group.members ?? [];
+    if (!added || !rows.some((m) => m.id === added)) return;
+    addedRef.current = null;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    const list = results ?? [];
+    const addable = (s: StudentSummary) => !rows.some((m) => m.id === s.id);
+    const next = list.slice(list.findIndex((s) => s.id === added) + 1).find(addable) ?? list.find(addable);
+    ((next && document.getElementById(addId(next.id))) || document.getElementById(SEARCH_ID))?.focus();
+  }, [group.members, results]);
 
   const nameOf = (m: { name?: string | null; login?: string | null }) => m.name ?? t('detail.members.unnamed');
 
@@ -63,6 +82,7 @@ export function MembersSection({
     setFailure('');
     try {
       await addGroupMembers(groupId, { userIds: [student.id] });
+      addedRef.current = student.id;
       showToast({ tone: 'success', title: t('detail.add.done') });
       await onChanged();
     } catch (error) {
@@ -171,6 +191,7 @@ export function MembersSection({
                     <span className={styles.muted}>{t('detail.add.already')}</span>
                   ) : (
                     <Button
+                      id={addId(student.id)}
                       isPending={busyId === student.id}
                       pendingLabel={t('detail.add.pending')}
                       aria-label={t('detail.add.addLabel', { name: nameOf(student) })}

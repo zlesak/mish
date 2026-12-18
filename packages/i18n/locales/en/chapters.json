@@ -155,6 +155,7 @@
       "latest": "Latest result:",
       "score": "{percentage}, {score, number} of {max, number} points",
       "noResult": "You have not taken this quiz yet.",
+      "empty": "This chapter has no quizzes yet.",
       "error": "The quizzes of this chapter could not be loaded. {reason}"
     },
     "imageFailed": "The image could not be loaded.",

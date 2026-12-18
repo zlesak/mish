@@ -1209,3 +1209,19 @@ describe('#392 CH-030: a jump past the end of a subchapter counts like scrolling
     expect(watchesEnd(0)).toBe(true);
   });
 });
+
+describe('#441 a successful "Zkusit znovu" of the models keeps the keyboard in the model block', () => {
+  it('a retry pressed from the keyboard moves the focus to the heading of the model, not to the page', async () => {
+    batchStatus = 503;
+    open();
+    expect(await screen.findByText(t('reader.model.error'), {}, { timeout: 8000 })).toBeTruthy();
+    batchStatus = 200;
+    screen.getByRole('button', { name: t('common.retry') }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(await screen.findByText('model femur')).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(
+      screen.getByRole('heading', { level: 2, name: t('reader.model.title', { name: 'Stehenní kost' }) }),
+    );
+  });
+});

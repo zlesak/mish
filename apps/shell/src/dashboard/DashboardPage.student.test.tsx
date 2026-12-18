@@ -66,8 +66,7 @@ afterEach(() => {
   api.spy.mockClear();
 });
 
-function renderDashboard() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderDashboard(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={queryClient}>
@@ -478,5 +477,104 @@ describe('student overview: Moje studium (AN-6)', () => {
     expect(
       await within(study()).findByText(ts('profile.study.compact.counts', { inProgress: 1, completed: 0 })),
     ).toBeTruthy();
+  });
+});
+
+describe('#441 a successful "Zkusit znovu" keeps the keyboard in the block', () => {
+  it('a retry pressed from the keyboard moves the focus to the heading of the block, not to the page', async () => {
+    answers.results = () => problem(500);
+    renderDashboard();
+    const results = block('results.title');
+    await within(results).findByRole('alert');
+    answers.results = () => json(page([result('r1', 'q1', 'Kosti pánve')]));
+    const retry = within(results).getByRole('button', { name: t('error.retry') });
+    // Enter on a focused button: the browser's click with the focus on it.
+    retry.focus();
+    fireEvent.click(retry);
+    expect(await within(results).findByRole('link', { name: /Kosti pánve/ })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(within(results).getByRole('heading', { level: 2, name: t('results.title') }));
+  });
+
+  it('a recovery not started from the retry button (the focus elsewhere) leaves the focus where it is', async () => {
+    answers.results = () => problem(500);
+    renderDashboard();
+    const results = block('results.title');
+    await within(results).findByRole('alert');
+    answers.results = () => json(page([result('r1', 'q1', 'Kosti pánve')]));
+    fireEvent.click(within(results).getByRole('button', { name: t('error.retry') }));
+    expect(await within(results).findByRole('link', { name: /Kosti pánve/ })).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("a retry that fails again (one of the block's lists still fails) does not take the focus when the block recovers later by itself", async () => {
+    answers.quizzes = () => problem(500);
+    answers.results = () => problem(500);
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderDashboard(queryClient);
+    const todo = block('todo.title');
+    await within(todo).findByRole('alert');
+    // The retry brings the quizzes but not the results: the block still fails.
+    answers.quizzes = () => json(page([quiz('q1', 'Kosti stehna')]));
+    const retry = within(todo).getByRole('button', { name: t('error.retry') });
+    retry.focus();
+    fireEvent.click(retry);
+    await waitFor(() => expect(api.all().filter((u) => u.pathname === '/api/quizzes')).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(within(todo).getByRole('alert')).toBeTruthy();
+    // The user clicks a blank spot of the page; later the lists are read again by themselves.
+    retry.blur();
+    answers.results = () => json(page([]));
+    await act(() => queryClient.invalidateQueries());
+    expect(await within(todo).findByRole('link', { name: /Kosti stehna/ })).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('no focus while the retry is pending (the block shows its skeleton); the heading gets it once the data are shown', async () => {
+    answers.results = () => problem(500);
+    renderDashboard();
+    const results = block('results.title');
+    await within(results).findByRole('alert');
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    answers.results = async () => {
+      await gate;
+      return json(page([result('r1', 'q1', 'Kosti pánve')]));
+    };
+    const retry = within(results).getByRole('button', { name: t('error.retry') });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(await within(results).findByText(t('loading', { title: t('results.title') }))).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const heading = within(results).getByRole('heading', { level: 2, name: t('results.title') });
+    expect(document.activeElement).not.toBe(heading);
+    release();
+    expect(await within(results).findByRole('link', { name: /Kosti pánve/ })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
+  it('a retry that fails again after its skeleton does not focus the heading; the keyboard goes to the new "Zkusit znovu"', async () => {
+    answers.results = () => problem(500);
+    renderDashboard();
+    const results = block('results.title');
+    await within(results).findByRole('alert');
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    answers.results = async () => {
+      await gate;
+      return problem(500);
+    };
+    const retry = within(results).getByRole('button', { name: t('error.retry') });
+    retry.focus();
+    fireEvent.click(retry);
+    expect(await within(results).findByText(t('loading', { title: t('results.title') }))).toBeTruthy();
+    release();
+    const again = await within(results).findByRole('button', { name: t('error.retry') });
+    await waitFor(() => expect(document.activeElement).toBe(again));
+    expect(document.activeElement).not.toBe(
+      within(results).getByRole('heading', { level: 2, name: t('results.title') }),
+    );
   });
 });

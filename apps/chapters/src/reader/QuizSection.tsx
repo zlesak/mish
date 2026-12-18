@@ -1,7 +1,9 @@
 import { useListQuizResults } from '@mish/api-client/assessment';
 import { useListQuizzes } from '@mish/api-client/quizzes';
 import { useFormat, useTranslation } from '@mish/i18n';
+import { useRef, useState } from 'react';
 import { Button } from '@mish/ui/button';
+import { useRetryFocus } from '@mish/ui/notification';
 import { useProblemText } from '../common/problem';
 import styles from './QuizSection.module.css';
 
@@ -36,26 +38,50 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
     { query: { enabled: elements.length > 0 } },
   );
   const latest = new Map((results.data?.elements ?? []).map((result) => [result.quizId, result]));
+  // #441: once a pressed "Zkusit znovu" has brought the quizzes, the keyboard goes to the heading (after one that failed
+  // again, to the new button), not to <body>; nothing moves while it is pending (useRetryFocus). After a retry the
+  // section stays, so the heading is there through the pending read and when the chapter turns out to have no quizzes
+  // (the section then says so: the reader asked, the answer is in place, not a section that vanishes with the focus).
+  const failed = quizzes.isError && !quizzes.data;
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const retryFocus = useRetryFocus(quizzes.isSuccess, failed, headingRef);
+  const [retried, setRetried] = useState(false);
 
-  if (quizzes.isError && !quizzes.data)
+  if (failed)
     return (
       <section className={styles.section} aria-labelledby="chapter-quizzes">
-        <h2 id="chapter-quizzes" className={styles.title}>
+        <h2 id="chapter-quizzes" ref={headingRef} tabIndex={-1} className={styles.title}>
           {t('reader.quizzes.title')}
         </h2>
         <p role="alert">{t('reader.quizzes.error', { reason: problemText(quizzes.error) })}</p>
         <div>
-          <Button variant="secondary" onPress={() => void quizzes.refetch()}>
+          <Button
+            id={retryFocus.retryId}
+            variant="secondary"
+            onPress={(event) => {
+              setRetried(true);
+              retryFocus.arm(event.target, quizzes.refetch());
+            }}
+          >
             {t('common.retry')}
           </Button>
         </div>
       </section>
     );
-  if (elements.length === 0) return null;
+  if (elements.length === 0 && !retried) return null;
+  if (elements.length === 0)
+    return (
+      <section className={styles.section} aria-labelledby="chapter-quizzes">
+        <h2 id="chapter-quizzes" ref={headingRef} tabIndex={-1} className={styles.title}>
+          {t('reader.quizzes.title')}
+        </h2>
+        {quizzes.isPending ? <p role="status">{t('common.loading')}</p> : <p>{t('reader.quizzes.empty')}</p>}
+      </section>
+    );
 
   return (
     <section className={styles.section} aria-labelledby="chapter-quizzes">
-      <h2 id="chapter-quizzes" className={styles.title}>
+      <h2 id="chapter-quizzes" ref={headingRef} tabIndex={-1} className={styles.title}>
         {t('reader.quizzes.title')}
       </h2>
       <ul className={styles.list}>
