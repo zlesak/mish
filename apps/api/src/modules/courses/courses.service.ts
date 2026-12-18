@@ -30,6 +30,7 @@ import {
   type CourseGrantView,
   type CourseInput,
   type CourseListQuery,
+  type CourseOwnerView,
   type CourseTarget,
   type CourseUpdate,
   type CourseView,
@@ -46,6 +47,13 @@ class Abort extends Error {
     super(appError.code);
   }
 }
+
+/**
+ * Whether the answer about `doc` names its owners (`owners`, CRS-033): the caller may manage them
+ * (`course.manage-owners`), decided by the controller on the matrix over the course as the answer shows it.
+ */
+export type OwnersShown = (doc: CourseDocument) => boolean;
+const NO_OWNERS: OwnersShown = () => false;
 
 /** What students a course is for (CRS-032): its grants' users and the current members of its grants' groups. */
 export interface CourseStudentScope {
@@ -143,12 +151,20 @@ export class CoursesService {
   /**
    * getCourse and the answer of every write: the course with `chapters` in course order – only chapters the caller may
    * read now (CRS-006; a teacher and the admin read every chapter, R35), each with its name, state and whether a course
-   * owner owns it (`ownedByCourseOwner`, Q13 no: false = "granted by the chapter's owner").
+   * owner owns it (`ownedByCourseOwner`, Q13 no: false = "granted by the chapter's owner"). With `withOwners` (the
+   * caller may manage the owners, CRS-033, #431) also `owners`: every owner in `ownerIds` order with the display name
+   * (`users`, the last sign-in), null for an owner who never signed in or was erased (#110) – never left out.
    */
-  async detail(doc: CourseDocument, principal: Principal, known?: ReadonlySet<string>): Promise<CourseView> {
-    const [readable, facts] = await Promise.all([
+  async detail(
+    doc: CourseDocument,
+    principal: Principal,
+    known?: ReadonlySet<string>,
+    withOwners = false,
+  ): Promise<CourseView> {
+    const [readable, facts, owners] = await Promise.all([
       known ?? this.readable(principal, doc.chapterIds),
       this.chapters.chapterFacts(doc.chapterIds),
+      withOwners ? this.ownerViews(doc.ownerIds) : undefined,
     ]);
     const chapters = doc.chapterIds.flatMap((id): CourseChapterView[] => {
       const f = facts.get(id);
@@ -164,7 +180,13 @@ export class CoursesService {
       ];
     });
     const shown = new Set(chapters.map((c) => c.chapterId));
-    return toCourseView(doc, shown, chapters);
+    return toCourseView(doc, shown, chapters, owners);
+  }
+
+  /** The owners with their display names only (CRS-033, like `userName` of a chapter grant, CRS-022). */
+  private async ownerViews(ownerIds: readonly string[]): Promise<CourseOwnerView[]> {
+    const names = ownerIds.length === 0 ? new Map<string, string>() : await this.users.displayNames(ownerIds);
+    return ownerIds.map((id) => ({ id, name: names.get(id) ?? null }));
   }
 
   listGrants(doc: CourseDocument): CourseGrantView[] {
@@ -178,7 +200,11 @@ export class CoursesService {
    * transaction. CRS-031: at most MAX_COURSES_PER_OWNER courses per owner, counted in a transaction that first writes
    * the owner's document, so concurrent creations of one owner never pass the bound together.
    */
-  async create(input: CourseInput, principal: Principal): Promise<Result<CourseView, AppError>> {
+  async create(
+    input: CourseInput,
+    principal: Principal,
+    ownersShown: OwnersShown = NO_OWNERS,
+  ): Promise<Result<CourseView, AppError>> {
     const fields = cleanInput(input);
     if (!fields.ok) return fields;
     const chapterIds = await this.checkChapters(principal, input.chapterIds, []);
@@ -209,7 +235,7 @@ export class CoursesService {
       throw e;
     }
     this.audited('course.create', doc);
-    return ok(await this.detail(doc, principal));
+    return ok(await this.detail(doc, principal, undefined, ownersShown(doc)));
   }
 
   /**
@@ -224,6 +250,7 @@ export class CoursesService {
     input: CourseUpdate,
     principal: Principal,
     mayManageOwners: boolean,
+    ownersShown: OwnersShown = NO_OWNERS,
   ): Promise<Result<CourseView, AppError>> {
     const fields = cleanInput(input);
     if (!fields.ok) return fields;
@@ -268,7 +295,7 @@ export class CoursesService {
     }
     this.audited('course.update', after);
     if (ownersChanged) this.audited('course.owners', after);
-    return ok(await this.detail(after, principal));
+    return ok(await this.detail(after, principal, undefined, ownersShown(after)));
   }
 
   /**

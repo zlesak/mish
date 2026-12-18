@@ -791,3 +791,147 @@ describe('the course page (CRS-004, CRS-006)', () => {
     expect(screen.queryByRole('list', { name: t('page.chapters') })).toBeNull();
   });
 });
+
+describe('#431 the editor names every co-owner from the course (CRS-033 owners)', () => {
+  const named = (ids: string[], names: Record<string, string | null>) =>
+    ids.map((id) => ({ id, name: names[id] ?? null }));
+  const NAMES = { 'alice-sub': 'Alice Učitelová', 'eva-sub': 'Eva Spoluvlastnice', 'dana-sub': 'Dana Učitelová' };
+
+  it('on open: a co-owner who is neither the creator nor the viewer is named, also on her "Odebrat" button', async () => {
+    serverCourse = {
+      ...baseCourse(),
+      ownerIds: ['alice-sub', 'eva-sub'],
+      owners: named(['alice-sub', 'eva-sub'], NAMES),
+    };
+    render(remote(i18n, '/courses/K/edit'));
+    const owners = await screen.findByRole('list', { name: t('owners.list') });
+    expect(owners.textContent).toContain('Eva Spoluvlastnice');
+    expect(owners.textContent).not.toContain(t('owners.unknown', { tail: 'va-sub' }));
+    expect(screen.getByRole('button', { name: t('owners.remove', { name: 'Eva Spoluvlastnice' }) })).toBeTruthy();
+  });
+
+  it('a picked co-owner stays named across the save; after a reload her name comes from the course alone', async () => {
+    const user = userEvent.setup();
+    putAnswer = (body) => {
+      const ownerIds = (body['ownerIds'] as string[] | undefined) ?? (serverCourse['ownerIds'] as string[]);
+      serverCourse = {
+        ...serverCourse,
+        ...body,
+        ownerIds,
+        owners: named(ownerIds, NAMES),
+        version: Number(serverCourse['version']) + 1,
+      };
+      return json(serverCourse);
+    };
+    render(remote(i18n, '/courses/K/edit'));
+    await orderList();
+    await user.click(screen.getByRole('button', { name: t('owners.add') }));
+    const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
+    await user.type(within(dialog).getByRole('searchbox'), 'dan');
+    await user.click(await within(dialog).findByRole('button', { name: /Dana Učitelová/ }));
+    await user.click(within(dialog).getByRole('button', { name: t('owners.picker.pick') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
+    expect((await screen.findByRole('list', { name: t('owners.list') })).textContent).toContain('Dana Učitelová');
+    // A reload: a new page knows nothing picked before – the names come from the course alone.
+    cleanup();
+    render(remote(i18n, '/courses/K/edit'));
+    const owners = await screen.findByRole('list', { name: t('owners.list') });
+    expect(owners.textContent).toContain('Dana Učitelová');
+    expect(screen.getByRole('button', { name: t('owners.remove', { name: 'Dana Učitelová' }) })).toBeTruthy();
+  });
+
+  it('a co-owner without a name (never signed in, erased) keeps the neutral "Učitel …" label', async () => {
+    serverCourse = {
+      ...baseCourse(),
+      ownerIds: ['alice-sub', 'ghost-000042'],
+      owners: named(['alice-sub', 'ghost-000042'], NAMES),
+    };
+    render(remote(i18n, '/courses/K/edit'));
+    const owners = await screen.findByRole('list', { name: t('owners.list') });
+    expect(owners.textContent).toContain(t('owners.unknown', { tail: '000042' }));
+    expect(owners.textContent).toContain('Alice Učitelová');
+  });
+
+  it('a co-owner picked on this page is named before the save (the picker overlay over the course’s names)', async () => {
+    const user = userEvent.setup();
+    serverCourse = { ...baseCourse(), owners: named(['alice-sub'], NAMES) };
+    render(remote(i18n, '/courses/K/edit'));
+    await orderList();
+    await user.click(screen.getByRole('button', { name: t('owners.add') }));
+    const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
+    await user.type(within(dialog).getByRole('searchbox'), 'dan');
+    await user.click(await within(dialog).findByRole('button', { name: /Dana Učitelová/ }));
+    await user.click(within(dialog).getByRole('button', { name: t('owners.picker.pick') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // Not saved yet: the course does not name her, the picker does.
+    expect((await screen.findByRole('list', { name: t('owners.list') })).textContent).toContain('Dana Učitelová');
+  });
+  it('a save refused as a conflict: the re-read names a co-owner the other editor added (never picked here)', async () => {
+    const user = userEvent.setup();
+    putAnswer = () => {
+      serverCourse = {
+        ...baseCourse(),
+        ownerIds: ['alice-sub', 'eva-sub'],
+        owners: named(['alice-sub', 'eva-sub'], NAMES),
+        version: 5,
+      };
+      return problem(409, 'VERSION_CONFLICT', { params: { currentVersion: 5 } });
+    };
+    render(remote(i18n, '/courses/K/edit'));
+    await orderList();
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    expect((await screen.findByRole('alert')).textContent).toBe(t('editor.conflict'));
+    const owners = await screen.findByRole('list', { name: t('owners.list') });
+    await waitFor(() => expect(within(owners).getAllByRole('listitem')).toHaveLength(2));
+    expect(owners.textContent).toContain('Eva Spoluvlastnice');
+    expect(owners.textContent).not.toContain(t('owners.unknown', { tail: 'va-sub' }));
+    expect(screen.getByRole('button', { name: t('owners.remove', { name: 'Eva Spoluvlastnice' }) })).toBeTruthy();
+  });
+
+  it('the order of the name sources: the course’s current owners[].name over the creatorName snapshot', async () => {
+    serverCourse = {
+      ...baseCourse(),
+      creatorId: 'eva-sub',
+      creatorName: 'Eva Původní',
+      ownerIds: ['alice-sub', 'eva-sub'],
+      owners: named(['alice-sub', 'eva-sub'], NAMES),
+    };
+    render(remote(i18n, '/courses/K/edit'));
+    const owners = await screen.findByRole('list', { name: t('owners.list') });
+    expect(owners.textContent).toContain('Eva Spoluvlastnice');
+    expect(owners.textContent).not.toContain('Eva Původní');
+  });
+
+  it('the order of the name sources: a teacher picked on this page keeps the picker’s name over the save answer’s', async () => {
+    const user = userEvent.setup();
+    putAnswer = (body) => {
+      const ownerIds = (body['ownerIds'] as string[] | undefined) ?? (serverCourse['ownerIds'] as string[]);
+      serverCourse = {
+        ...serverCourse,
+        ...body,
+        ownerIds,
+        owners: named(ownerIds, { ...NAMES, 'dana-sub': 'Dana Jinak' }),
+        version: Number(serverCourse['version']) + 1,
+      };
+      return json(serverCourse);
+    };
+    render(remote(i18n, '/courses/K/edit'));
+    await orderList();
+    await user.click(screen.getByRole('button', { name: t('owners.add') }));
+    const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
+    await user.type(within(dialog).getByRole('searchbox'), 'dan');
+    await user.click(await within(dialog).findByRole('button', { name: /Dana Učitelová/ }));
+    await user.click(within(dialog).getByRole('button', { name: t('owners.picker.pick') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const reads = calls('GET', '/api/courses/K').length;
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
+    // The save's answer was taken and the course read again (its owners name her "Dana Jinak").
+    await waitFor(() => expect(calls('GET', '/api/courses/K').length).toBeGreaterThan(reads));
+    const owners = await screen.findByRole('list', { name: t('owners.list') });
+    expect(owners.textContent).toContain('Dana Učitelová');
+    expect(owners.textContent).not.toContain('Dana Jinak');
+  });
+});

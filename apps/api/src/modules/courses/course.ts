@@ -83,6 +83,12 @@ export interface CourseChapterView {
   readonly ownedByCourseOwner: boolean;
 }
 
+/** A course owner with the display name, for those who manage the owners (CRS-033, #431); null = unknown or erased. */
+export interface CourseOwnerView {
+  readonly id: string;
+  readonly name: string | null;
+}
+
 export interface CourseView {
   readonly id: string;
   readonly name: string;
@@ -91,6 +97,8 @@ export interface CourseView {
   readonly ownerIds: readonly string[];
   readonly chapterIds: readonly string[];
   readonly chapters?: readonly CourseChapterView[];
+  /** Only for callers with `course.manage-owners`, only on getCourse and the writes (CRS-033). */
+  readonly owners?: readonly CourseOwnerView[];
   readonly creatorId: string;
   readonly creatorName: string | null;
   readonly created: string;
@@ -114,6 +122,7 @@ export function toCourseView(
   doc: CourseDocument,
   readable: ReadonlySet<string>,
   chapters?: readonly CourseChapterView[],
+  owners?: readonly CourseOwnerView[],
 ): CourseView {
   return {
     id: doc._id,
@@ -123,6 +132,7 @@ export function toCourseView(
     ownerIds: [...doc.ownerIds],
     chapterIds: doc.chapterIds.filter((id) => readable.has(id)),
     ...(chapters === undefined ? {} : { chapters }),
+    ...(owners === undefined ? {} : { owners }),
     creatorId: doc.creatorId,
     creatorName: doc.creatorName,
     created: doc.created.toISOString(),

@@ -371,6 +371,83 @@ describe('CRS-006, CRS-025: who sees a course and which of its chapters', () => 
   });
 });
 
+describe('CRS-033 (#431): the owners’ names for those who manage the owners (course.manage-owners)', () => {
+  it('alice (owner) and carol (admin) get owners [{id, name}] in ownerIds order on getCourse and the writes', async () => {
+    await c.signIn(alice, dana, carol);
+    const created = await c.call('post', '/api/courses', alice, { name: 'K', chapterIds: [] });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    expect(created.body.owners).toEqual([{ id: 'alice', name: 'Alice Nováková' }]);
+    expectShape('course.yaml#/components/schemas/Course', created.body);
+    const id = created.body.id as string;
+    // The answer of the save that adds dana names her: the editor never has to know her from its own picker.
+    const put = await c.call('put', `/api/courses/${id}`, alice, {
+      name: 'K',
+      chapterIds: [],
+      ownerIds: ['dana', 'alice'],
+      version: 1,
+    });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    expect(put.body.owners).toEqual([
+      { id: 'dana', name: 'Dana Učitelka' },
+      { id: 'alice', name: 'Alice Nováková' },
+    ]);
+    expectShape('course.yaml#/components/schemas/Course', put.body);
+    for (const who of [alice, dana, carol]) {
+      const get = await c.call('get', `/api/courses/${id}`, who);
+      expect(get.status, JSON.stringify(get.body)).toBe(200);
+      expect(get.body.owners).toEqual([
+        { id: 'dana', name: 'Dana Učitelka' },
+        { id: 'alice', name: 'Alice Nováková' },
+      ]);
+      expectShape('course.yaml#/components/schemas/Course', get.body);
+    }
+    const admin = await c.call('put', `/api/courses/${id}`, carol, { name: 'K2', chapterIds: [], version: 2 });
+    expect([admin.status, admin.body.owners?.length]).toEqual([200, 2]);
+    // alice hands the course to dana: decided on the course as written, so her answer no longer names the owners.
+    const leave = await c.call('put', `/api/courses/${id}`, alice, {
+      name: 'K2',
+      chapterIds: [],
+      ownerIds: ['dana'],
+      version: 3,
+    });
+    expect([leave.status, leave.body.ownerIds]).toEqual([200, ['dana']]);
+    expect(leave.body).not.toHaveProperty('owners');
+  });
+
+  it('a teacher who is not an owner, a student and every listCourses element get no owners (only ids, as before)', async () => {
+    await c.signIn(alice, dana, bart);
+    const open = await c.chapter(alice, 'Otevřená', 'all');
+    const id = await c.course(alice, 'K', [open]);
+    const foreign = await c.call('get', `/api/courses/${id}`, dana);
+    expect(foreign.status).toBe(200);
+    expect(foreign.body).not.toHaveProperty('owners');
+    expect(foreign.body.ownerIds).toEqual(['alice']);
+    const student = await c.call('get', `/api/courses/${id}`, bart);
+    expect(student.status).toBe(200);
+    expect(student.body).not.toHaveProperty('owners');
+    for (const who of [alice, dana, carol, bart]) {
+      const list = await c.call('get', '/api/courses', who);
+      expect(list.status).toBe(200);
+      expect(list.body.elements.length).toBeGreaterThan(0);
+      for (const e of list.body.elements as Record<string, unknown>[]) expect(e).not.toHaveProperty('owners');
+    }
+  });
+
+  it('an owner who never signed in or was erased (#110) is listed with name null, never dropped', async () => {
+    await c.signIn(alice);
+    const id = await c.course(alice, 'K', [], false);
+    // No write of the API adds an unknown owner (OWNER_NOT_TEACHER); erasure removes a known one from `users`.
+    await courses().updateOne({ _id: id }, { $set: { ownerIds: ['alice', 'ghost'] } });
+    const get = await c.call('get', `/api/courses/${id}`, alice);
+    expect(get.status).toBe(200);
+    expect(get.body.owners).toEqual([
+      { id: 'alice', name: 'Alice Nováková' },
+      { id: 'ghost', name: null },
+    ]);
+    expectShape('course.yaml#/components/schemas/Course', get.body);
+  });
+});
+
 describe('CRS-030: Moje kurzy (listCourses visible, mine, chapterId)', () => {
   it('bart: visible=true → only published courses with a chapter he may read; erik → empty; total agrees', async () => {
     const open = await c.chapter(alice, 'Otevřená', 'all');

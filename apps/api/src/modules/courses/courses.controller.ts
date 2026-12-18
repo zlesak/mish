@@ -29,8 +29,9 @@ import {
   type CourseUpdate,
   type CourseView,
 } from './course';
+import { courseFacts } from './access';
 import { CourseLoader, type LoadedCourse } from './course.loader';
-import { CoursesService } from './courses.service';
+import { CoursesService, type OwnersShown } from './courses.service';
 
 const loaded = (resource: ResourceFacts) => resource.entity as LoadedCourse;
 
@@ -69,7 +70,7 @@ export class CoursesController {
     @CurrentPrincipal() principal: Principal,
     @Res({ passthrough: true }) res: Response,
   ): Promise<CourseView> {
-    const course = unwrap(await this.courses.create(body, principal));
+    const course = unwrap(await this.courses.create(body, principal, this.ownersShown(principal)));
     res.setHeader('Location', courseLocation(course.id));
     return course;
   }
@@ -78,7 +79,7 @@ export class CoursesController {
   @Operation('getCourse', { load: CourseLoader })
   get(@LoadedResource() resource: ResourceFacts, @CurrentPrincipal() principal: Principal): Promise<CourseView> {
     const { course, readable } = loaded(resource);
-    return this.courses.detail(course, principal, readable);
+    return this.courses.detail(course, principal, readable, this.mayManageOwners(principal, resource));
   }
 
   /**
@@ -96,8 +97,10 @@ export class CoursesController {
     @Body(new ZodBody(courseUpdateSchema)) body: CourseUpdate,
     @CurrentPrincipal() principal: Principal,
   ): Promise<CourseView> {
-    const mayManageOwners = decide(this.matrix, ['course.manage-owners'], principal, resource).ok;
-    return unwrap(await this.courses.update(loaded(resource).course, body, principal, mayManageOwners));
+    const mayManageOwners = this.mayManageOwners(principal, resource);
+    return unwrap(
+      await this.courses.update(loaded(resource).course, body, principal, mayManageOwners, this.ownersShown(principal)),
+    );
   }
 
   @Delete(':courseId')
@@ -139,5 +142,18 @@ export class CoursesController {
       throw new ProblemException({ code: 'REQUEST_INVALID', errors: [{ parameter: 'grantId', code: 'PATTERN' }] });
     }
     unwrap(await this.courses.deleteGrant(loaded(resource).course, id.data));
+  }
+
+  /** `course.manage-owners` on the loaded course (Q15, CRS-024): the owner and the admin. */
+  private mayManageOwners(principal: Principal, resource: ResourceFacts): boolean {
+    return decide(this.matrix, ['course.manage-owners'], principal, resource).ok;
+  }
+
+  /**
+   * CRS-033 (#431): a write's answer names the owners when the caller may manage them on the course as written – the
+   * same matrix cell on the course after the write (an owner who removed herself no longer gets them).
+   */
+  private ownersShown(principal: Principal): OwnersShown {
+    return (doc) => decide(this.matrix, ['course.manage-owners'], principal, courseFacts(doc, principal, false)).ok;
   }
 }
