@@ -101,6 +101,7 @@ async function axeClean(page: Page) {
   const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
 }
+const mainNav = (page: Page) => page.getByRole('navigation', { name: t('shell:nav.label') });
 const myCourses = (page: Page) => page.getByRole('region', { name: t('dashboard:courses.title') });
 async function openOverview(page: Page) {
   await open(page, '/dashboard');
@@ -129,7 +130,7 @@ When(
     await openOverview(page);
     const action = fill(t('dashboard:linkLabel'), { action: t('dashboard:courses.open'), name: course.name });
     await myCourses(page).getByRole('link', { name: action }).click();
-    await expect(page).toHaveURL(new RegExp(`/chapters/courses/${course.id}$`));
+    await expect(page).toHaveURL(new RegExp(`/courses/${course.id}$`));
     await expect(page.getByRole('heading', { level: 1, name: course.name })).toBeVisible();
   },
 );
@@ -158,7 +159,7 @@ Then('je na třetí kapitole kurzu a nabízí se mu Zpět na kurz', async ({ pag
   await expect(page.getByRole('heading', { level: 1, name: chapters[2]!.name })).toBeVisible();
   const back = page.getByRole('link', { name: t('chapters:reader.course.back') });
   await expect(back).toBeVisible();
-  await expect(back).toHaveAttribute('href', `/chapters/courses/${course.id}`);
+  await expect(back).toHaveAttribute('href', `/courses/${course.id}`);
 });
 
 Then('student {string} ten kurz v Moje kurzy má', async ({ page, context, courses }, user: TestUser) => {
@@ -187,7 +188,7 @@ Then(
     } finally {
       await api.dispose();
     }
-    await open(page, `/chapters/courses/${course.id}`);
+    await open(page, `/courses/${course.id}`);
     await expect(page.getByRole('heading', { level: 1, name: t('courses:page.errorTitle') })).toBeVisible();
     await expect(page.getByText(t('courses:page.missing'))).toBeVisible();
   },
@@ -240,9 +241,9 @@ Then(
     await expect(page.getByText(t('chapters:reader.error.inCourse'))).toBeVisible();
     await expect(page.getByText(t('chapters:reader.error.missing'))).toHaveCount(0);
     const back = page.getByRole('link', { name: t('chapters:reader.course.back') });
-    await expect(back).toHaveAttribute('href', `/chapters/courses/${course.id}`);
+    await expect(back).toHaveAttribute('href', `/courses/${course.id}`);
     await back.click();
-    await expect(page).toHaveURL(new RegExp(`/chapters/courses/${course.id}$`));
+    await expect(page).toHaveURL(new RegExp(`/courses/${course.id}$`));
     await expect(page.getByRole('heading', { level: 1, name: course.name })).toBeVisible();
   },
 );
@@ -258,7 +259,7 @@ Given(
 When('student {string} otevře z kurzu jeho kapitolu a dočte ji', async ({ page, context, courses }, user: TestUser) => {
   const { chapters, course } = data(courses);
   await switchTo(context, user);
-  await open(page, `/chapters/courses/${course.id}`);
+  await open(page, `/courses/${course.id}`);
   await page
     .getByRole('list', { name: t('courses:page.chapters') })
     .getByRole('link', { name: chapters[0]!.name })
@@ -279,7 +280,7 @@ When('student {string} otevře z kurzu jeho kapitolu a dočte ji', async ({ page
 When('zvolí Zpět na kurz', async ({ page, courses }) => {
   const { course } = data(courses);
   await page.getByRole('link', { name: t('chapters:reader.course.back') }).click();
-  await expect(page).toHaveURL(new RegExp(`/chapters/courses/${course.id}$`));
+  await expect(page).toHaveURL(new RegExp(`/courses/${course.id}$`));
 });
 
 Then('stránka kurzu bez znovunačtení ukazuje kapitolu jako přečtenou', async ({ page, courses }) => {
@@ -293,6 +294,34 @@ Then('stránka kurzu bez znovunačtení ukazuje kapitolu jako přečtenou', asyn
   await expect(page.getByText(fill(t('courses:page.progress'), { read: 1, total: 1 }))).toBeVisible();
 });
 
+// #381: "Kurzy" is a main navigation item of its own (the remote courses at /courses), not a link of the chapters.
+When('student {string} na přehledu zvolí v hlavní navigaci Kurzy', async ({ page, context }, user: TestUser) => {
+  await switchTo(context, user);
+  await openOverview(page);
+  await mainNav(page)
+    .getByRole('link', { name: t('shell:nav.courses'), exact: true })
+    .click();
+});
+
+Then(
+  'je na výpisu kurzů, kde ten kurz má, a položka Kurzy je v hlavní navigaci aktuální',
+  async ({ page, courses }) => {
+    const { course } = data(courses);
+    await expect(page).toHaveURL(/\/courses$/);
+    const list = page.getByRole('list', { name: t('courses:list.title') });
+    await expect(list.getByText(course.name, { exact: true })).toBeVisible();
+    const nav = mainNav(page);
+    await expect(nav.getByRole('link', { name: t('shell:nav.courses'), exact: true })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect(nav.getByRole('link', { name: t('shell:nav.chapters'), exact: true })).not.toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+  },
+);
+
 // Playwright's Firefox build crashes the page while axe-core runs (skupiny.steps.ts, prehled.steps.ts); this suite runs
 // on chromium, and Firefox would still run the rest.
 Then(
@@ -301,13 +330,13 @@ Then(
     if (browserName === 'firefox') return;
     const { course } = data(courses);
     await switchTo(context, 'alice');
-    await open(page, '/chapters/courses?scope=all');
+    await open(page, '/courses?scope=all');
     await expect(page.getByRole('list', { name: t('courses:list.title') })).toBeVisible();
     await axeClean(page);
-    await open(page, `/chapters/courses/${course.id}`);
+    await open(page, `/courses/${course.id}`);
     await expect(page.getByRole('list', { name: t('courses:page.chapters') })).toBeVisible();
     await axeClean(page);
-    await open(page, `/chapters/courses/${course.id}/edit`);
+    await open(page, `/courses/${course.id}/edit`);
     await expect(page.getByRole('list', { name: t('courses:editor.chapters.list') })).toBeVisible();
     // #386: axe while the save's toast is on screen. The save makes the button pending (React Aria announces that
     // by reference to the button, its first announcement 100 ms late) and the reload remounts the form with the new
@@ -339,7 +368,7 @@ Then(
     await expect(page.getByRole('button', { name: t('access:add.submit') })).toBeVisible();
     await axeClean(page);
     await switchTo(context, 'bart');
-    await open(page, `/chapters/courses/${course.id}`);
+    await open(page, `/courses/${course.id}`);
     await expect(page.getByRole('heading', { level: 1, name: course.name })).toBeVisible();
     await axeClean(page);
   },

@@ -1,5 +1,5 @@
 import type { PublishAccess } from '@mish/api-client/chapters';
-import { intervalToUtc } from '../reader/access-grants';
+import { intervalToUtc } from '@mish/access';
 
 /**
  * Who a chapter is published for (#248, CRS-023), as the publish dialog holds it: all signed-in users (the default,

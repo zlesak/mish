@@ -17,6 +17,7 @@ import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
 import links from '../common/links.module.css';
 import { COURSE_PARAM, hrefs, SUBCHAPTER_PARAM } from '../routes';
+import { courseHref } from '@mish/course-context';
 import { areaColorOf, shownAreaColor } from './areaColor';
 import { ChangeOwner } from './ChangeOwner';
 import NextInCourse from './NextInCourse';
@@ -118,7 +119,7 @@ function Loader(props: RemoteAppProps) {
           <p>{missing ? missingText : problemText(query.error)}</p>
           <div className={styles.errorActions}>
             {courseId ? (
-              <Link className={styles.primaryLink} to={hrefs.course(basePath, courseId)}>
+              <Link className={styles.primaryLink} to={courseHref(courseId)}>
                 {t('reader.course.back')}
               </Link>
             ) : null}
@@ -598,9 +599,7 @@ function Reading({
           ) : null}
           {navAfterModel ? nextPrev : null}
         </div>
-        {chapter.id && current === steps.length - 1 ? (
-          <NextInCourse chapterId={chapter.id} basePath={basePath} />
-        ) : null}
+        {chapter.id && current === steps.length - 1 ? <NextInCourse chapterId={chapter.id} /> : null}
         {chapter.id && chapter.state === 'published' ? (
           <Suspense fallback={null}>
             <QuizSection chapterId={chapter.id} />

@@ -17,11 +17,12 @@ import { showToast } from '@mish/ui/toast';
 import { LazyDialog } from '../common/LazyDialog';
 import { useProblemText } from '../common/problem';
 import { idTail, isRemovable, needsGrantWarning } from './access-grants';
+import { hrefs } from '../routes';
 import styles from './AccessPanel.module.css';
 
 // The form (selects, the student picker, the date fields) loads when "Přidat zpřístupnění" is first opened: the panel
 // itself is a chunk that only a manager of the chapter downloads, and the form is not needed to read the list.
-const AccessForm = lazy(() => import('../access/AccessForm'));
+const AccessForm = lazy(() => import('@mish/access/form'));
 
 const isInherited = (error: unknown) => isApiError(error) && error.status === 409 && error.code === 'GRANT_INHERITED';
 const isGone = (error: unknown) => isApiError(error) && error.status === 404;
@@ -186,7 +187,7 @@ export default function AccessPanel({ chapter, basePath }: { chapter: Chapter; b
           <AccessForm
             id="access-form"
             chapterId={chapterId}
-            basePath={basePath}
+            groupsHref={hrefs.groups(basePath)}
             onAdded={(userId, name) => {
               if (userId && name) setNames((current) => new Map(current).set(userId, name));
               setAdding(false);

@@ -1,4 +1,3 @@
-import { endOfLocalDay, startOfLocalDay } from '@mish/i18n';
 import type { ChapterAccessGrant } from '@mish/api-client/chapters';
 
 /**
@@ -15,24 +14,6 @@ export const isRemovable = (grant: ChapterAccessGrant): boolean => grant.origin.
  */
 export const needsGrantWarning = (state: string | undefined, grants: readonly ChapterAccessGrant[]): boolean =>
   state === 'published' && !grants.some((grant) => grant.active === true);
-
-export type IntervalResult =
-  { ok: true; validFrom: string | null; validTo: string | null } | { ok: false; reason: 'order' | 'invalid' };
-
-/**
- * The days of "Od" and "Do" (local, inclusive, empty = open) as the API's instants: from = the first instant of the
- * day, to = the last millisecond of its day. "Do" before "Od" is refused here as well as by the server (422).
- */
-export function intervalToUtc(from: string, to: string): IntervalResult {
-  try {
-    const validFrom = from ? startOfLocalDay(from) : null;
-    const validTo = to ? endOfLocalDay(to) : null;
-    if (validFrom && validTo && validTo.getTime() <= validFrom.getTime()) return { ok: false, reason: 'order' };
-    return { ok: true, validFrom: validFrom?.toISOString() ?? null, validTo: validTo?.toISOString() ?? null };
-  } catch {
-    return { ok: false, reason: 'invalid' };
-  }
-}
 
 /** Short tail of an id, the only thing told about a student whose name this page was not given. */
 export const idTail = (id: string): string => id.slice(-6);

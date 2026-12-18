@@ -267,7 +267,7 @@ describe('teacher overview: Moje kurzy (PV-4, CRS-030)', () => {
     const link = await within(courses1).findByRole('link', {
       name: t('linkLabel', { action: t('courses.open'), name: 'Mozek' }),
     });
-    expect(link.getAttribute('href')).toBe('/chapters/courses/k1');
+    expect(link.getAttribute('href')).toBe('/courses/k1');
     expect(within(courses1).getAllByRole('listitem')).toHaveLength(2);
     expect(within(courses1).queryByText(/Srdce \(Dana\)/)).toBeNull();
     expect(within(courses1).getByText(`${t('courses.chapters', { count: 2 })} · ${t('courses.draft')}`)).toBeTruthy();
@@ -278,7 +278,7 @@ describe('teacher overview: Moje kurzy (PV-4, CRS-030)', () => {
       within(courses1)
         .getByRole('link', { name: t('courses.all', { count: 2 }) })
         .getAttribute('href'),
-    ).toBe('/chapters/courses');
+    ).toBe('/courses');
     const asked = api.requests('/api/courses');
     expect(asked).toHaveLength(1);
     expect(asked[0]!.searchParams.get('mine')).toBe('true');
@@ -297,7 +297,7 @@ describe('teacher overview: empty states, errors, calls (NAV-005, R55)', () => {
       within(block('courses.title'))
         .getByRole('link', { name: t('courses.create') })
         .getAttribute('href'),
-    ).toBe('/chapters/courses/new');
+    ).toBe('/courses/new');
     expect(within(actionsGroup()).getAllByRole('link')).toHaveLength(3);
     expect(screen.queryAllByRole('alert')).toHaveLength(0);
   });

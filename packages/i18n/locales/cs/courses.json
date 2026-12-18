@@ -1,6 +1,12 @@
 {
   "common": {
-    "unnamed": "Bez názvu"
+    "unnamed": "Bez názvu",
+    "loading": "Načítám…"
+  },
+  "signIn": {
+    "title": "Kurzy jsou pro přihlášené",
+    "text": "Po přihlášení uvidíte kurzy, které můžete číst.",
+    "button": "Přihlásit se"
   },
   "retry": "Zkusit znovu",
   "state": {
@@ -41,8 +47,7 @@
       "previous": "Předchozí stránka",
       "next": "Další stránka",
       "page": "Stránka {page}"
-    },
-    "back": "Zpět na kapitoly"
+    }
   },
   "page": {
     "title": "Kurz",

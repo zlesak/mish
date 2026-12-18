@@ -14,6 +14,7 @@
     "@commitlint/load": "21.2.4",
     "@mish/api": "workspace:*",
     "@mish/chapters": "workspace:*",
+    "@mish/courses": "workspace:*",
     "@mish/mf-config": "workspace:*",
     "@mish/models": "workspace:*",
     "@mish/quizzes": "workspace:*",

@@ -2,6 +2,7 @@ import { Link } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import links from '../common/links.module.css';
+import { courseHref } from '@mish/course-context';
 import { hrefs } from '../routes';
 import styles from './Reader.module.css';
 
@@ -23,7 +24,7 @@ export default function Unavailable({
         <p>{t('reader.gone.text')}</p>
         <div className={styles.errorActions}>
           {courseId ? (
-            <Link className={styles.primaryLink} to={hrefs.course(basePath, courseId)}>
+            <Link className={styles.primaryLink} to={courseHref(courseId)}>
               {t('reader.course.back')}
             </Link>
           ) : null}

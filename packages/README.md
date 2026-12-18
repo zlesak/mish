@@ -79,6 +79,17 @@ Sdílené knihovny monorepa.
   `dangerouslySetInnerHTML`. Jádro a renderer jsou sdílené moduly MF, stahují se jen na routách s obsahem; test hlídá
   velikost (≤ 15 000 B gzip, dnes 7 386 B). Hranice B7 v [analýze hrozeb](../docs/security/threat-model.md).
 
+- `course-context/` (`@mish/course-context`, #381): co sdílí čtečka kapitol (remote `chapters`) a stránky kurzů (remote
+  `courses`): klíč `?course=` (`COURSE_PARAM`), paměť kurzu kapitoly pro kartu (`sessionStorage`), prefix klíče dotazu
+  průběhu čtení kurzu (`COURSE_PROGRESS_KEY`, čtečka ho po zápisu průběhu zneplatní, #389) a odkazy mezi oběma remoty
+  (`courseHref`, `chapterInCourseHref`; základní cesty hlídá test shellu proti `remotes.ts`). Čisté TS bez závislostí,
+  přibalí si ho každý z obou remotů (není sdílený modul MF).
+- `access/` (`@mish/access`, #381): formulář „Přidat zpřístupnění“ (`@mish/access/form`, líný chunk, jmenný prostor
+  `access`) pro zpřístupnění kapitoly i kurzu a jeho pomůcky (`useStudentSearch`, `isSearchable`, `useGroupSearch`,
+  `intervalToUtc`), které používá i publikování kapitoly a členové skupiny. Odkaz „Založit skupinu“ dostane formulář
+  jako `groupsHref` (skupiny jsou stránky remotu `chapters`). Přibalí si ho remote, který ho použije (není sdílený
+  modul MF).
+
 ## Konvence
 
 - **Jméno a složka:** `packages/<jméno>` → balíček `@mish/<jméno>`, `"private": true`, verze `0.0.0` (vydává se celé

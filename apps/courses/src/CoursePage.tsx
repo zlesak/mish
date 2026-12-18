@@ -8,13 +8,13 @@ import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
-import { COURSE_PROGRESS_KEY, rememberCourse } from '../common/course-context';
-import { useProblemText } from '../common/problem';
-import { SignedIn } from '../common/SignedIn';
-import { hrefs } from '../routes';
-import links from '../common/links.module.css';
+import { chapterInCourseHref, COURSE_PROGRESS_KEY, rememberCourse } from '@mish/course-context';
+import { useProblemText } from './common/problem';
+import { SignedIn } from './common/SignedIn';
+import { hrefs } from './routes';
+import links from './common/links.module.css';
 import { isCourseMissing, useCourseManager } from './manage';
-import { useViewer } from '../common/viewer';
+import { useViewer } from './common/viewer';
 import styles from './courses.module.css';
 
 /** Reading-progress pages read to find the course's chapters (20 rows each, newest visit first; R55-like cap). */
@@ -51,7 +51,7 @@ function useCourseProgress(course: Course | undefined) {
   });
 }
 
-/** `/chapters/courses/:courseId`: the course's chapters in order, with what the reader has read (CRS-004, CRS-006). */
+/** `/courses/:courseId`: the course's chapters in order, with what the reader has read (CRS-004, CRS-006). */
 export function CoursePage(props: RemoteAppProps) {
   const { t } = useTranslation('courses');
   return (
@@ -81,7 +81,7 @@ function Loader(props: RemoteAppProps) {
         <div className={styles.page}>
           <p>{missing ? t('page.missing') : problemText(query.error)}</p>
           <div className={styles.actions}>
-            <Link className={links.primaryLink} to={hrefs.courses(basePath)}>
+            <Link className={links.primaryLink} to={hrefs.list(basePath)}>
               {t('page.backToList')}
             </Link>
             {missing ? null : (
@@ -130,7 +130,7 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
       {...(canManage && courseId
         ? {
             actions: (
-              <Link className={links.quietLink} to={hrefs.courseEdit(basePath, courseId)}>
+              <Link className={links.quietLink} to={hrefs.edit(basePath, courseId)}>
                 {t('page.edit')}
               </Link>
             ),
@@ -153,7 +153,7 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
             {...(canManage && courseId
               ? {
                   action: (
-                    <Link className={links.primaryLink} to={hrefs.courseEdit(basePath, courseId)}>
+                    <Link className={links.primaryLink} to={hrefs.edit(basePath, courseId)}>
                       {t('page.edit')}
                     </Link>
                   ),
@@ -166,7 +166,7 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
               <p>
                 <Link
                   className={links.primaryLink}
-                  to={hrefs.chapterInCourse(basePath, resume.chapterId, courseId)}
+                  to={chapterInCourseHref(resume.chapterId, courseId)}
                   onClick={() => open(resume.chapterId)}
                 >
                   {started
@@ -181,10 +181,7 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
                   <span className={styles.position}>{index + 1}.</span>
                   <div className={styles.main}>
                     <p className={styles.rowTitle}>
-                      <Link
-                        to={hrefs.chapterInCourse(basePath, c.chapterId, courseId)}
-                        onClick={() => open(c.chapterId)}
-                      >
+                      <Link to={chapterInCourseHref(c.chapterId, courseId)} onClick={() => open(c.chapterId)}>
                         {c.name.trim() || t('common.unnamed')}
                       </Link>
                     </p>
@@ -203,7 +200,7 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
           </>
         )}
         <p className={styles.back}>
-          <Link className={links.quietLink} to={hrefs.courses(basePath)}>
+          <Link className={links.quietLink} to={hrefs.list(basePath)}>
             {t('page.backToList')}
           </Link>
         </p>

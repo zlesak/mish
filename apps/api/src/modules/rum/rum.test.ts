@@ -131,11 +131,14 @@ describe('POST /api/rum (public, R23, T-B1-06)', () => {
     expect(rumLines()).toEqual([]);
   });
 
-  it.each(['shell', 'models', 'chapters', 'Other'])('round 3: the remote %s is accepted', async (remote) => {
-    const { http, rumLines } = await start();
-    expect((await http().post('/api/rum').send(batch({ remote }))).status).toBe(204);
-    expect(rumLines()[0]?.['mish.rum.remote']).toBe(remote);
-  });
+  it.each(['shell', 'models', 'chapters', 'quizzes', 'courses', 'Other'])(
+    'round 3: the remote %s is accepted',
+    async (remote) => {
+      const { http, rumLines } = await start();
+      expect((await http().post('/api/rum').send(batch({ remote }))).status).toBe(204);
+      expect(rumLines()[0]?.['mish.rum.remote']).toBe(remote);
+    },
+  );
 
   it('round 2b: a hyphenated Czech route template (/moje-studium) is accepted and logged', async () => {
     const { http, rumLines } = await start();

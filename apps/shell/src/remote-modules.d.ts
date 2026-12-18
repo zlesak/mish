@@ -12,3 +12,7 @@ declare module 'quizzes/App' {
   const App: import('@mish/mf-config/contract').RemoteModule['default'];
   export default App;
 }
+declare module 'courses/App' {
+  const App: import('@mish/mf-config/contract').RemoteModule['default'];
+  export default App;
+}

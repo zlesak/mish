@@ -1,0 +1,20 @@
+{
+  "name": "@mish/course-context",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What the chapter reader (remote chapters) and the course pages (remote courses) share, #381: the course a chapter is read in (`?course=`, remembered for the tab), the query key prefix of a course's reading progress, and the links between the two remotes. Pure TypeScript, bundled into both remotes (never an MF shared module).",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "jsdom": "31.0.1",
+    "typescript": "6.0.3"
+  }
+}

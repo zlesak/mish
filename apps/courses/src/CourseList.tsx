@@ -10,11 +10,11 @@ import { Notification } from '@mish/ui/notification';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
-import { useProblemText } from '../common/problem';
-import { SignedIn } from '../common/SignedIn';
-import { useViewer } from '../common/viewer';
-import { hrefs } from '../routes';
-import links from '../common/links.module.css';
+import { useProblemText } from './common/problem';
+import { SignedIn } from './common/SignedIn';
+import { useViewer } from './common/viewer';
+import { hrefs } from './routes';
+import links from './common/links.module.css';
 import { useCourseManager } from './manage';
 import styles from './courses.module.css';
 
@@ -24,7 +24,7 @@ const SCOPE_PARAM = 'scope';
 const SCOPE_ALL = 'all';
 
 /**
- * `/chapters/courses` (PV-4, #228). A student: "Moje kurzy" – published courses with a chapter they may read
+ * `/courses` (PV-4, #228). A student: "Moje kurzy" – published courses with a chapter they may read
  * (`visible=true`, CRS-030). A teacher: their own courses (`mine=true`) or all of them (Q10 A), with "Nový kurz". An
  * admin: all courses (no creating, D2).
  */
@@ -55,7 +55,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const title = manager ? t('list.title') : t('list.mine');
 
   const create = teacher ? (
-    <Link className={links.primaryLink} to={hrefs.courseCreate(basePath)}>
+    <Link className={links.primaryLink} to={hrefs.create(basePath)}>
       {t('list.create')}
     </Link>
   ) : null;
@@ -116,7 +116,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
                 <li key={course.id} className={styles.row}>
                   <div className={styles.main}>
                     <h2 className={styles.title}>
-                      <Link to={hrefs.course(basePath, course.id ?? '')}>{course.name || t('common.unnamed')}</Link>
+                      <Link to={hrefs.detail(basePath, course.id ?? '')}>{course.name || t('common.unnamed')}</Link>
                     </h2>
                     {course.description ? <p className={styles.description}>{course.description}</p> : null}
                     <p className={styles.meta}>
@@ -135,7 +135,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
                   {canManage(course) && course.id ? (
                     <Link
                       className={links.quietLink}
-                      to={hrefs.courseEdit(basePath, course.id)}
+                      to={hrefs.edit(basePath, course.id)}
                       aria-label={t('list.editLabel', { name: course.name ?? '' })}
                     >
                       {t('list.edit')}
@@ -162,11 +162,6 @@ function Listing({ Page, basePath }: RemoteAppProps) {
             </div>
           </>
         )}
-        <p className={styles.back}>
-          <Link className={links.quietLink} to={hrefs.list(basePath)}>
-            {t('list.back')}
-          </Link>
-        </p>
       </div>
     </Page>
   );

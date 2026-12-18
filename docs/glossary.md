@@ -35,7 +35,7 @@ Jedna sada názvů pro moduly backendu, prefixy kolekcí, cesty API a remoty. Ko
 | `assessment` | `/attempts`, `/results` | — (UI v remotu `quizzes`) | pokusy a výsledky; samostatný remote `assessment` nevzniká (ADR 0006 R51) |
 | `search` | `/search` | — (UI ve výpisech) | |
 | `docs` | — | ve shellu | dokumentace podle rolí |
-| `courses` | `/courses`, `/groups`, `/enrollments` | `courses` (v1.1, #120) | kurzy, skupiny, zápisy (ADR 0003); ve v1.1 jen skupiny, obrazovky v remotu `chapters` ([ADR 0007](adr/0007-rozsireni-v11.md) R60) |
+| `courses` | `/courses`, `/groups`, `/enrollments` | `courses` (#381) | kurzy, skupiny, zápisy (ADR 0003); výpis, stránka a editor kurzů jsou remote `courses` pod `/courses` (#381), skupiny zůstávají v remotu `chapters` ([ADR 0007](adr/0007-rozsireni-v11.md) R60); kontext kurzu ve čtečce kapitol (`?course=`) sdílí oba remoty přes `@mish/course-context` |
 | `operations` | `/operations` | — (UI ve shellu) | společný zdroj pro dlouhé operace (stav, SSE); frontu úloh pod ním dává `@mish/service-kit` |
 | `users` | `/users` | — (UI ve shellu, #113) | známí uživatelé pro výběr vlastníka ([ADR 0005](adr/0005-obsah-v1.md) R32) |
 | `analytics` | `/analytics`, `/learning-events` | — (UI v remotech `quizzes`, `chapters`, `models` a ve shellu) | analytika učení, kolekce `analytics_statements`, `analytics_preferences`, `analytics_rollups` ([ADR 0008](adr/0008-analytika-uceni.md) R70, R75); samostatný remote nevzniká |
@@ -183,7 +183,7 @@ Typy otázek (`QuestionType`):
 | mikrofrontend | micro-frontend | samostatně sestavitelná část UI pro jeden řez | — |
 | shell | shell (host) | hostitelská aplikace: layout, navigace, routing, přihlášení; načítá remoty | epic a #5 píší „shell (host)“; v kódu `shell` |
 | remote | remote | mikrofrontend jednoho řezu načítaný shellem (Module Federation); ve v1 se vydává se shellem v jedné verzi | v textech nepřekládat („vzdálený modul“ nepoužívat) |
-| řez | slice | vertikální část systému: modul backendu + remote + data (models, chapters, quizzes + assessment) | rozhodnuto ADR 0006 R51: řezy Quiz Authoring a Assessment jsou moduly `quizzes` a `assessment` s jedním remotem `quizzes` |
+| řez | slice | vertikální část systému: modul backendu + remote + data (models, chapters, quizzes + assessment, courses) | rozhodnuto ADR 0006 R51: řezy Quiz Authoring a Assessment jsou moduly `quizzes` a `assessment` s jedním remotem `quizzes`; #381: kurzy jsou modul `courses` s vlastním remotem `courses` |
 | sdílený singleton | shared singleton | balíček, který se v prohlížeči načte jednou pro shell i všechny remoty (`react`, `@mish/ui`, `@mish/3d-viewer`, …) | — |
 | kontrakt remotu | remote contract | typované rozhraní, které remote vystavuje shellu (routy, stránka, metadata) | odlišit od kontraktu API (`docs/api`) |
 | vydání | release | jedna verze shellu, remotů a app nasazená najednou | — |

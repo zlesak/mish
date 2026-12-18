@@ -42,11 +42,12 @@ apps/api/        NestJS modulární monolit (README v apps/api); moduly v src/mo
                    ADR 0003 a 0007), users, flags, rum, operations a ukázkový ping; mezi sebou jen přes index.ts
                    (AR-03); všechny cesty pod /api
 apps/shell/      host MF (React, Rsbuild): layout, routing, přihlášení (OIDC PKCE), lišta cookies, příznaky a RUM
-apps/models/     remote MF modelů; dále apps/chapters/ (kapitoly, editor Tiptap, čtení) a apps/quizzes/ (kvízy
-apps/chapters/     jsou jeden remote); remoty se stavějí a nasazují se shellem, jedna verze (MF-04)
-apps/quizzes/
+apps/models/     remote MF modelů; dále apps/chapters/ (kapitoly, editor Tiptap, čtení, skupiny), apps/quizzes/
+apps/chapters/     (kvízy jsou jeden remote) a apps/courses/ (výpis, stránka a editor kurzů, #381); remoty se
+apps/quizzes/      stavějí a nasazují se shellem, jedna verze (MF-04)
+apps/courses/
 packages/        sdílené: ui, tokens, i18n, auth, api-client, 3d-viewer, content, model-files, quiz-core, flags,
-                   rum, service-kit (přehled a konvence v packages/README.md)
+                   rum, learning, access, course-context, service-kit (přehled a konvence v packages/README.md)
 tools/           mf-config (MF společné aplikacím), guards (mutanty kontrol CI), ci (plán a kontroly workflow)
 infra/           docker compose, Keycloak, nginx, Mongo, clamd, zálohy, skripty nasazení (README v infra)
 e2e/             Playwright a BDD scénáře, axe, perf (README v e2e)

@@ -4,7 +4,8 @@
 # „Další kapitola“ ho přenese rovnou na třetí (nepřístupnou přeskočí), kde je „Zpět na kurz“. Kurz, jehož jediná
 # kapitola patří skupině s "bartem", student "erik" (v žádné skupině) nevidí: v Moje kurzy chybí a stránka kurzu je 404.
 # #389: kapitola odebraná z kurzu, zatímco student má otevřenou tu předchozí („Další kapitola“ načte kurz znovu, stránka
-# chyby s `?course=` vede zpět na kurz), a „Zpět na kurz“ s právě dočtenou kapitolou (CH-030).
+# chyby s `?course=` vede zpět na kurz), a „Zpět na kurz“ s právě dočtenou kapitolou (CH-030). #381: kurzy jsou samostatný
+# remote s vlastní položkou „Kurzy“ v hlavní navigaci.
 # Data si každý scénář vytvoří přes API (lib/courses.ts) a po sobě je smaže. Běží proti compose stacku, chromium.
 @courses @stack
 Požadavek: Kurzy, Moje kurzy a Další kapitola
@@ -34,6 +35,11 @@ Požadavek: Kurzy, Moje kurzy a Další kapitola
     Když student "bart" otevře z kurzu jeho kapitolu a dočte ji
     A zvolí Zpět na kurz
     Pak stránka kurzu bez znovunačtení ukazuje kapitolu jako přečtenou
+
+  Scénář: Položka Kurzy v hlavní navigaci vede na výpis kurzů a je označená jako aktuální
+    Pokud učitelka "alice" má publikovaný kurz, jehož prostřední kapitolu žádný student číst nesmí
+    Když student "bart" na přehledu zvolí v hlavní navigaci Kurzy
+    Pak je na výpisu kurzů, kde ten kurz má, a položka Kurzy je v hlavní navigaci aktuální
 
   Scénář: Stránky kurzů nemají vážné nedostatky přístupnosti
     Pokud učitelka "alice" má publikovaný kurz, jehož prostřední kapitolu žádný student číst nesmí

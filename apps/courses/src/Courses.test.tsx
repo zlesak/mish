@@ -3,13 +3,14 @@
 // all), founding a course, the editor (chapters in order by buttons, Alt+arrows and dragging, with a live announcement;
 // the order saved with the course), a chapter of someone else marked, co-owners (the last one stays, OWNER_NOT_TEACHER),
 // a version conflict, the course's grants through the chapters' access form, and the course page with an empty course.
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { focusManager } from '@tanstack/react-query';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { COURSE_PROGRESS_KEY } from '@mish/course-context';
 import type { I18n } from '@mish/i18n';
-import { fakeAuth, tokensFor } from '../test/auth';
-import { currentLocation, loadI18n, remote } from '../test/render';
+import { fakeAuth, tokensFor } from './test/auth';
+import { currentLocation, loadI18n, remote, testQueryClient } from './test/render';
 import { move } from './order';
 
 const json = (body: unknown, status = 200) =>
@@ -129,21 +130,21 @@ const names = async () =>
 describe('the listing (CRS-030 for a teacher)', () => {
   it('shows the teacher their own courses (mine=true) and switches to all courses (Q10 A)', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/courses'));
+    render(remote(i18n, '/courses'));
     const list = await screen.findByRole('list', { name: t('list.title') });
-    expect(within(list).getByRole('link', { name: 'Mozek' }).getAttribute('href')).toBe('/chapters/courses/K');
+    expect(within(list).getByRole('link', { name: 'Mozek' }).getAttribute('href')).toBe('/courses/K');
     expect(list.textContent).toContain(t('list.chapters', { count: 3 }));
     expect(within(list).getByRole('link', { name: t('list.editLabel', { name: 'Mozek' }) })).toBeTruthy();
     expect(calls('GET', '/api/courses')[0]![0]).toContain('mine=true');
-    expect(screen.getByRole('link', { name: t('list.create') }).getAttribute('href')).toBe('/chapters/courses/new');
+    expect(screen.getByRole('link', { name: t('list.create') }).getAttribute('href')).toBe('/courses/new');
     await user.click(screen.getByRole('link', { name: t('list.scope.all') }));
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/courses?scope=all'));
+    await waitFor(() => expect(currentLocation()).toBe('/courses?scope=all'));
     await waitFor(() => expect(String(calls('GET', '/api/courses').at(-1)![0])).not.toContain('mine='));
   });
 
   it('an empty listing offers founding a course', async () => {
     listed = [];
-    render(remote(i18n, '/chapters/courses'));
+    render(remote(i18n, '/courses'));
     expect(await screen.findByText(t('list.empty.teacherTitle'))).toBeTruthy();
   });
 });
@@ -151,7 +152,7 @@ describe('the listing (CRS-030 for a teacher)', () => {
 describe('founding a course', () => {
   it('needs a name, adds chapters from the picker (another teacher’s marked) and creates a draft in that order', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/courses/new'));
+    render(remote(i18n, '/courses/new'));
     await user.click(await screen.findByRole('button', { name: t('editor.create') }));
     expect(await screen.findByText(t('editor.nameRequired'))).toBeTruthy();
     expect(calls('POST', '/api/courses')).toHaveLength(0);
@@ -171,7 +172,7 @@ describe('founding a course', () => {
     await user.click(screen.getByRole('button', { name: t('editor.create') }));
     await waitFor(() => expect(calls('POST', '/api/courses')).toHaveLength(1));
     expect(sent('POST', '/api/courses')).toEqual({ name: 'Hlava', description: null, chapterIds: ['c9', 'c1'] });
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/courses/NEW/edit'));
+    await waitFor(() => expect(currentLocation()).toBe('/courses/NEW/edit'));
   });
 });
 
@@ -179,7 +180,7 @@ describe('#409 the chapter picker keeps its search within 200 characters', () =>
   it('a pasted text over 200 asks for its whole words up to 200 (listChapters `name`, queryText(200)), silently', async () => {
     const user = userEvent.setup();
     const twentyWords = Array.from({ length: 20 }, () => 'abcdefghi').join(' ');
-    render(remote(i18n, '/chapters/courses/new'));
+    render(remote(i18n, '/courses/new'));
     await user.click(await screen.findByRole('button', { name: t('editor.chapters.add') }));
     const dialog = await screen.findByRole('dialog', { name: t('picker.title') });
     const box = within(dialog).getByRole<HTMLInputElement>('searchbox');
@@ -197,7 +198,7 @@ describe('#409 the chapter picker keeps its search within 200 characters', () =>
 describe('the editor: the order of the chapters (CRS-004)', () => {
   it('buttons move a chapter, the keyboard stays on it, a live region announces the position; the order is saved', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     expect(await names()).toEqual(['Mozeček', 'Mozkový kmen', 'Koncový mozek']);
     const up = screen.getByRole('button', { name: t('editor.chapters.up', { name: 'Koncový mozek' }) });
     await user.click(up);
@@ -223,7 +224,7 @@ describe('the editor: the order of the chapters (CRS-004)', () => {
 
   it('Alt+↑ / Alt+↓ on a row move it without a mouse (WCAG 2.1.1); at the top the keyboard moves to "Dolů"', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     await orderList();
     // From "Nahoru", which the move to the top disables: the keyboard must go on to "Dolů" of the same row.
     screen.getByRole('button', { name: t('editor.chapters.up', { name: 'Mozkový kmen' }) }).focus();
@@ -245,7 +246,7 @@ describe('the editor: the order of the chapters (CRS-004)', () => {
     expect(move(items, 0, -1)).toBe(items);
     expect(move(items, 2, 3)).toBe(items);
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     await orderList();
     screen.getByRole('button', { name: t('editor.chapters.down', { name: 'Mozeček' }) }).focus();
     await user.keyboard('{Alt>}{ArrowUp}{/Alt}');
@@ -258,7 +259,7 @@ describe('the editor: the order of the chapters (CRS-004)', () => {
   });
 
   it('dragging a row onto another moves it there and announces it', async () => {
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     const rows = within(await orderList()).getAllByRole('listitem');
     const dataTransfer = { setData: vi.fn(), effectAllowed: '', dropEffect: '' };
     fireEvent.dragStart(rows[0]!, { dataTransfer });
@@ -270,7 +271,7 @@ describe('the editor: the order of the chapters (CRS-004)', () => {
 
   it('removing a chapter and the foreign and draft marks', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     const rows = within(await orderList()).getAllByRole('listitem');
     expect(within(rows[1]!).getByText(t('foreign.badge'))).toBeTruthy();
     expect(within(rows[2]!).getByText(t('state.draft'))).toBeTruthy();
@@ -281,7 +282,7 @@ describe('the editor: the order of the chapters (CRS-004)', () => {
 
   it('after a removal the keyboard stays in the list: the next row’s "Odebrat", the one above, then "Přidat kapitolu"', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     await orderList();
     const removeOf = (name: string) => screen.getByRole('button', { name: t('editor.chapters.remove', { name }) });
     await user.click(removeOf('Mozkový kmen'));
@@ -298,7 +299,7 @@ describe('the editor: the order of the chapters (CRS-004)', () => {
 describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
   it('publishing is the state field saved with the course', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     await orderList();
     await user.click(screen.getByRole('button', { name: new RegExp(t('editor.state')) }));
     await user.click(await screen.findByRole('option', { name: t('state.published') }));
@@ -309,7 +310,7 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
 
   it('the last owner cannot be removed; a co-owner is found from 3 characters and saved with the course', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     const owners = await screen.findByRole('list', { name: t('owners.list') });
     expect(owners.textContent).toContain(t('owners.you', { name: 'Alice Učitelová' }));
     const removeAlice = screen.getByRole('button', { name: t('owners.remove', { name: 'Alice Učitelová' }) });
@@ -330,7 +331,7 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     const user = userEvent.setup();
     // 89 + 1 + 14 = 104 characters; a hard cut at 100 would end inside the last word.
     const nineWords = Array.from({ length: 9 }, () => 'abcdefghi').join(' ');
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     await user.click(await screen.findByRole('button', { name: t('owners.add') }));
     const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
     const box = within(dialog).getByRole<HTMLInputElement>('searchbox');
@@ -347,7 +348,7 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
   it('#419 a failed co-owner search says the teachers could not be loaded, not the chapters', async () => {
     const user = userEvent.setup();
     teachersFail = true;
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     await user.click(await screen.findByRole('button', { name: t('owners.add') }));
     const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
     await user.type(within(dialog).getByRole('searchbox'), 'dan');
@@ -360,7 +361,7 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     const user = userEvent.setup();
     putAnswer = () =>
       problem(422, 'VALIDATION_FAILED', { errors: [{ pointer: '/ownerIds/1', code: 'OWNER_NOT_TEACHER' }] });
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     await user.click(await screen.findByRole('button', { name: t('owners.add') }));
     const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
     await user.type(within(dialog).getByRole('searchbox'), 'dan');
@@ -380,7 +381,7 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     const user = userEvent.setup();
     putAnswer = () =>
       problem(422, 'VALIDATION_FAILED', { errors: [{ pointer: '/chapterIds/1', code: 'CHAPTER_NOT_FOUND' }] });
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     await orderList();
     await user.click(screen.getByRole('button', { name: t('editor.save') }));
     expect((await screen.findByRole('alert')).textContent).toBe(
@@ -395,7 +396,7 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
       putAnswer = (body) => json({ ...serverCourse, ...body, version: 6 });
       return problem(409, 'VERSION_CONFLICT', { params: { currentVersion: 5 } });
     };
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     await orderList();
     await user.click(screen.getByRole('button', { name: t('editor.save') }));
     expect((await screen.findByRole('alert')).textContent).toBe(t('editor.conflict'));
@@ -409,7 +410,7 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
 
   it('a background refetch (window focus) after a co-owner saved never drops unsaved edits; the 409 tells on save', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     await orderList();
     const field = () => screen.getByLabelText(new RegExp(t('editor.name'))) as HTMLInputElement;
     await user.clear(field());
@@ -425,42 +426,76 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
   });
 
   it('each page has its own title (a unique document title per route): the editor is not the course page', async () => {
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     expect(
       await screen.findByRole('heading', { level: 1, name: t('editor.editNamed', { name: 'Mozek' }) }),
     ).toBeTruthy();
     cleanup();
-    render(remote(i18n, '/chapters/courses/K'));
+    render(remote(i18n, '/courses/K'));
     expect(await screen.findByRole('heading', { level: 1, name: 'Mozek' })).toBeTruthy();
     cleanup();
-    render(remote(i18n, '/chapters/courses/new'));
+    render(remote(i18n, '/courses/new'));
     expect(await screen.findByRole('heading', { level: 1, name: t('editor.createTitle') })).toBeTruthy();
     expect(t('editor.editNamed', { name: 'Mozek' })).not.toBe('Mozek');
   });
 
   it('deleting asks first, then goes back to the listing', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     await user.click(await screen.findByRole('button', { name: t('editor.delete.button') }));
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.delete.title') });
     expect(calls('DELETE', '/api/courses/K')).toHaveLength(0);
     await user.click(within(dialog).getByRole('button', { name: t('editor.delete.confirm') }));
     await waitFor(() => expect(calls('DELETE', '/api/courses/K')).toHaveLength(1));
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/courses'));
+    await waitFor(() => expect(currentLocation()).toBe('/courses'));
   });
 
   it('a course of another teacher is not offered for editing (D1; the API refuses anyway)', async () => {
     serverCourse = { ...baseCourse(), ownerIds: ['dana-sub'] };
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     expect(await screen.findByText(t('editor.notAllowed'))).toBeTruthy();
     expect(screen.queryByRole('button', { name: t('editor.save') })).toBeNull();
   });
 });
 
+// #381: the shell's role guard (the test stand-in wraps its page in `data-require-role`; the real one shows sign-in or
+// 403 before the page's code downloads). The admin's pass through the edit guard is in Courses.admin.test.tsx.
+describe('route guards of the remote courses', () => {
+  it('founding a course is for teachers', async () => {
+    render(remote(i18n, '/courses/new'));
+    await waitFor(() => expect(document.querySelector('[data-require-role="teacher"]')).not.toBeNull());
+  });
+
+  it('the editor admits a teacher through the teacher guard; the listing and the course page have none', async () => {
+    render(remote(i18n, '/courses/K/edit'));
+    await waitFor(() => expect(document.querySelector('[data-require-role="teacher"]')).not.toBeNull());
+    cleanup();
+    render(remote(i18n, '/courses/K'));
+    await screen.findByRole('list', { name: t('page.chapters') });
+    expect(document.querySelector('[data-require-role]')).toBeNull();
+    cleanup();
+    render(remote(i18n, '/courses'));
+    await screen.findByRole('list', { name: t('list.title') });
+    expect(document.querySelector('[data-require-role]')).toBeNull();
+  });
+});
+
 describe('the course grants (CRS-005, CRS-026)', () => {
+  it('"Založit skupinu" (no group yet) leads to the groups page of the remote chapters (#381)', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    expect(await screen.findByText(new RegExp(t('access.empty.title')))).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: t('access.add') }));
+    const ta = (key: string) => i18n.t(`access:${key}`);
+    await user.click(await screen.findByRole('button', { name: new RegExp(ta('add.kind')) }));
+    await user.click(await screen.findByRole('option', { name: ta('add.kinds.group') }));
+    const create = await screen.findByRole('link', { name: ta('add.group.create') });
+    expect(create.getAttribute('href')).toBe('/chapters/groups');
+  });
+
   it('adds a grant to all signed-in users through the chapters’ access form, as a course grant', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     expect(await screen.findByText(new RegExp(t('access.empty.title')))).toBeTruthy();
     await user.click(screen.getByRole('button', { name: t('access.add') }));
     const ta = (key: string) => i18n.t(`access:${key}`);
@@ -478,7 +513,7 @@ describe('the course grants (CRS-005, CRS-026)', () => {
 
 describe('#389 CRS-026 for a teacher: the texts and the mark as before', () => {
   it('the teacher’s texts: a course grant reaches only the course owners’ chapters; another teacher’s chapter is marked', async () => {
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     const rows = within(await orderList()).getAllByRole('listitem');
     expect(within(rows[1]!).getByText(t('foreign.badge'))).toBeTruthy();
     expect(screen.getByText(t('foreign.help'))).toBeTruthy();
@@ -489,7 +524,7 @@ describe('#389 CRS-026 for a teacher: the texts and the mark as before', () => {
 
   it('a grant an admin made does not change the teacher’s view: their own grants still do not reach the chapter', async () => {
     grants = [{ id: 'g1', courseId: 'K', target: { type: 'all-authenticated' }, createdByAdmin: true }];
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     expect(await screen.findByText(t('access.byAdmin'))).toBeTruthy();
     const rows = within(await orderList()).getAllByRole('listitem');
     expect(within(rows[1]!).getByText(t('foreign.badge'))).toBeTruthy();
@@ -497,7 +532,7 @@ describe('#389 CRS-026 for a teacher: the texts and the mark as before', () => {
   });
 
   it('the course page asks for no grants (the mark depends on the role only)', async () => {
-    render(remote(i18n, '/chapters/courses/K'));
+    render(remote(i18n, '/courses/K'));
     const list = await screen.findByRole('list', { name: t('page.chapters') });
     expect(within(list).getByText(t('foreign.badge'))).toBeTruthy();
     expect(screen.getByText(t('foreign.help'))).toBeTruthy();
@@ -507,8 +542,18 @@ describe('#389 CRS-026 for a teacher: the texts and the mark as before', () => {
 });
 
 describe('the course page (CRS-004, CRS-006)', () => {
+  it('#389, #381: the reader invalidating the course progress key (another remote, the shell’s client) reads the progress again', async () => {
+    const client = testQueryClient();
+    render(remote(i18n, '/courses/K', client));
+    await screen.findByRole('list', { name: t('page.chapters') });
+    await waitFor(() => expect(calls('GET', '/api/chapters/reading-progress').length).toBeGreaterThan(0));
+    const before = calls('GET', '/api/chapters/reading-progress').length;
+    await act(() => client.invalidateQueries({ queryKey: [COURSE_PROGRESS_KEY] }));
+    await waitFor(() => expect(calls('GET', '/api/chapters/reading-progress').length).toBeGreaterThan(before));
+  });
+
   it('lists the chapters in order with links in the course; the owner gets the marks and "Upravit kurz"', async () => {
-    render(remote(i18n, '/chapters/courses/K'));
+    render(remote(i18n, '/courses/K'));
     const list = await screen.findByRole('list', { name: t('page.chapters') });
     const links = within(list).getAllByRole('link');
     expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
@@ -517,13 +562,13 @@ describe('the course page (CRS-004, CRS-006)', () => {
       ['Koncový mozek', '/chapters/c3?course=K'],
     ]);
     expect(within(list).getByText(t('foreign.badge'))).toBeTruthy();
-    expect(screen.getByRole('link', { name: t('page.edit') }).getAttribute('href')).toBe('/chapters/courses/K/edit');
+    expect(screen.getByRole('link', { name: t('page.edit') }).getAttribute('href')).toBe('/courses/K/edit');
     expect(screen.getByRole('link', { name: t('page.start', { name: 'Mozeček' }) })).toBeTruthy();
   });
 
   it('an empty course: an empty state that leads the owner to the editor', async () => {
     serverCourse = { ...baseCourse(), chapterIds: [], chapters: [] };
-    render(remote(i18n, '/chapters/courses/K'));
+    render(remote(i18n, '/courses/K'));
     expect(await screen.findByText(t('page.empty.title'))).toBeTruthy();
     expect(screen.getByText(t('page.empty.teacher'))).toBeTruthy();
     expect(screen.queryByRole('list', { name: t('page.chapters') })).toBeNull();

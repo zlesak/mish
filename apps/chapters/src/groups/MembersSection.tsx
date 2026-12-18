@@ -9,7 +9,7 @@ import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
 import { LazyDialog } from '../common/LazyDialog';
 import { useProblemText } from '../common/problem';
-import { useStudentSearch } from '../common/student-search';
+import { useStudentSearch } from '@mish/access';
 import styles from './groups.module.css';
 
 type Member = NonNullable<Group['members']>[number];

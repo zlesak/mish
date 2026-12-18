@@ -22,12 +22,18 @@ function Header() {
   const { pathname } = useLocation();
   const { user } = useAuth();
   const current = (basePath: string) => pathname === basePath || pathname.startsWith(`${basePath}/`);
-  const label = { chapters: t('nav.chapters'), models: t('nav.models'), quizzes: t('nav.quizzes') };
-  const order = ['chapters', 'models', 'quizzes'] as const satisfies readonly (typeof remoteList)[number][];
-  // #246: chapters, models and quizzes are for signed-in users, so only they get the main navigation (R54: "Přehled"
-  // first). A visitor (and the header during the silent restore, ~0.3 s) has the word mark, the documentation, the
-  // theme and "Přihlásit"; the navigation appears after the restore without moving anything (the actions are
-  // right-aligned, the header height is fixed by the word mark).
+  const label = {
+    chapters: t('nav.chapters'),
+    courses: t('nav.courses'),
+    models: t('nav.models'),
+    quizzes: t('nav.quizzes'),
+  };
+  // #381: courses right after the chapters they put in order.
+  const order = ['chapters', 'courses', 'models', 'quizzes'] as const satisfies readonly (typeof remoteList)[number][];
+  // #246: chapters, courses, models and quizzes are for signed-in users, so only they get the main navigation (R54:
+  // "Přehled" first). A visitor (and the header during the silent restore, ~0.3 s) has the word mark, the
+  // documentation, the theme and "Přihlásit"; the navigation appears after the restore without moving anything (the
+  // actions are right-aligned, the header height is fixed by the word mark).
   const navItems = user
     ? [
         {

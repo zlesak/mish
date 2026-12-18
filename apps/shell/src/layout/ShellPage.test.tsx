@@ -38,7 +38,7 @@ describe('header navigation (R54)', () => {
     expect(links[0]!.textContent).toBe(label('nav.dashboard', { ns: 'shell' }));
     expect(links[0]!.getAttribute('href')).toBe('/dashboard');
     expect(links[0]!.getAttribute('aria-current')).toBe('page');
-    expect(links.slice(1).map((l) => l.getAttribute('href'))).toEqual(['/chapters', '/models', '/quizzes']);
+    expect(links.slice(1).map((l) => l.getAttribute('href'))).toEqual(['/chapters', '/courses', '/models', '/quizzes']);
     for (const l of links.slice(1)) expect(l.getAttribute('aria-current')).toBeNull();
     expect(screen.getAllByRole('link', { name: 'MISH' }).map((l) => l.getAttribute('href'))).toEqual(['/']);
   });
@@ -49,10 +49,10 @@ describe('header navigation (R54)', () => {
     expect(overview.getAttribute('aria-current')).toBeNull();
   });
 
-  it('a visitor has no main navigation (chapters, models and quizzes are for signed-in users, #246), the word mark leads home and "Přihlásit" is offered', async () => {
+  it('a visitor has no main navigation (chapters, courses, models and quizzes are for signed-in users, #246), the word mark leads home and "Přihlásit" is offered', async () => {
     await renderPage(null, '/info');
     expect(screen.queryByRole('navigation', { name: i18n.t('nav.label', { ns: 'shell' }) })).toBeNull();
-    for (const href of ['/dashboard', '/chapters', '/models', '/quizzes'])
+    for (const href of ['/dashboard', '/chapters', '/courses', '/models', '/quizzes'])
       expect(document.querySelector(`header a[href="${href}"]`)).toBeNull();
     expect(screen.getAllByRole('link', { name: 'MISH' }).map((l) => l.getAttribute('href'))).toEqual(['/']);
     const signIn = within(screen.getByRole('banner')).getByRole('link', {

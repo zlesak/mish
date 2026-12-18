@@ -1,0 +1,41 @@
+{
+  "name": "@mish/courses",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Module Federation remote of the courses (glossary: remote `courses`, #381): the course list, the course page and the course editor. Exposes ./App only (MF-03). The chapter reader keeps the course context (@mish/course-context).",
+  "type": "module",
+  "scripts": {
+    "build": "rsbuild build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . && stylelint \"src/**/*.css\" --allow-empty-input",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mish/3d-viewer": "workspace:*",
+    "@mish/access": "workspace:*",
+    "@mish/api-client": "workspace:*",
+    "@mish/auth": "workspace:*",
+    "@mish/content": "workspace:*",
+    "@mish/course-context": "workspace:*",
+    "@mish/flags": "workspace:*",
+    "@mish/i18n": "workspace:*",
+    "@mish/ui": "workspace:*",
+    "@tanstack/react-query": "5.108.4",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "8.5.3",
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@mish/mf-config": "workspace:*",
+    "@module-federation/rsbuild-plugin": "2.9.4",
+    "@rsbuild/core": "2.3.5",
+    "@rsbuild/plugin-react": "2.1.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.13",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "jsdom": "31.0.1"
+  }
+}

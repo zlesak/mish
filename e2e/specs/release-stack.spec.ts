@@ -6,12 +6,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { remoteList, remotes } from '../../apps/shell/src/remotes';
 import { passwordOf } from '../lib/keycloak';
+import { startTitle } from '../lib/texts';
 import shellCs from '../../packages/i18n/locales/cs/shell.json' with { type: 'json' };
-import modelsCs from '../../packages/i18n/locales/cs/models.json' with { type: 'json' };
-import chaptersCs from '../../packages/i18n/locales/cs/chapters.json' with { type: 'json' };
-import quizzesCs from '../../packages/i18n/locales/cs/quizzes.json' with { type: 'json' };
-
-const titles = { models: modelsCs.page.title, chapters: chaptersCs.page.title, quizzes: quizzesCs.page.title };
 const base64url = (b: Buffer) => b.toString('base64url');
 
 /** Collects failed responses and console errors of a page, so a broken remote cannot pass unnoticed. */
@@ -43,7 +39,7 @@ test(
       const entry = page.waitForResponse((r) => r.url().endsWith(`/remotes/${name}/remoteEntry.js`));
       await page.goto(remotes[name].basePath);
       expect((await entry).status()).toBe(200);
-      await expect(page.getByRole('heading', { level: 1 })).toHaveText(titles[name]);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(startTitle(name));
       await expect(page.getByRole('alert')).toHaveCount(0);
     }
     expect(failures).toEqual([]);

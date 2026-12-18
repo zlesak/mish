@@ -6,13 +6,14 @@ import { remoteList, remotes } from '../../apps/shell/src/remotes';
 import { routes as models } from '../../apps/models/src/routes';
 import { routes as chapters } from '../../apps/chapters/src/routes';
 import { routes as quizzes } from '../../apps/quizzes/src/routes';
+import { routes as courses } from '../../apps/courses/src/routes';
 import { listedRoutes, type ListedRemoteRoute } from './routes';
 import { resolveExample } from './seed';
 
 /** The written guide the sweep opens (apps/shell/public/docs). */
 export const DOCS_GUIDE_EXAMPLE = '/help/chapter-find';
 
-const remoteRoutes: Record<string, Record<string, ListedRemoteRoute>> = { models, chapters, quizzes };
+const remoteRoutes: Record<string, Record<string, ListedRemoteRoute>> = { models, chapters, quizzes, courses };
 const missing = remoteList.filter((name) => !remoteRoutes[name]);
 if (missing.length) throw new Error(`no route list for remote(s) ${missing.join(', ')} in e2e/lib/route-list.ts`);
 

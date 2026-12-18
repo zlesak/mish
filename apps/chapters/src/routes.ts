@@ -1,4 +1,5 @@
 import type { RemoteRoute } from '@mish/mf-config/contract';
+import { COURSE_PARAM } from '@mish/course-context';
 
 /**
  * Routes of the chapters remote under its base path; App.tsx renders them and the e2e sweep visits each (W14). The
@@ -16,20 +17,16 @@ export const routes = {
   groups: { path: 'groups', role: 'teacher' },
   group: { path: 'groups/:groupId', example: 'seed:group', role: 'teacher' },
   join: { path: 'join' },
-  // Courses (PV-4, #228): the listing for everyone signed in (a teacher manages, a student sees "Moje kurzy"), the
-  // course page for whoever may see the course (CRS-025, a 404 otherwise), creating and editing for teachers (the admin
-  // edits too, App.tsx ManageGuard; owner or admin the API decides, D1).
-  courses: { path: 'courses' },
-  courseCreate: { path: 'courses/new', role: 'teacher' },
-  course: { path: 'courses/:courseId', example: 'seed:course' },
-  courseEdit: { path: 'courses/:courseId/edit', example: 'seed:course', role: 'teacher' },
 } as const satisfies Record<string, RemoteRoute>;
 
 /** Query parameter of the reader that names the subchapter on screen (the id of its level-1 heading block, #50). */
 export const SUBCHAPTER_PARAM = 'subchapter';
 
-/** Query parameter of the reader that names the course the chapter is read in ("Další kapitola", NAV-009). */
-export const COURSE_PARAM = 'course';
+/**
+ * Query parameter of the reader that names the course the chapter is read in ("Další kapitola", NAV-009). The course
+ * pages are the remote courses (#381); both take it from @mish/course-context, with the links between them.
+ */
+export { COURSE_PARAM };
 
 /** Query parameter of the reader with a text to search for in the chapter (PV-11: a link from a search snippet). */
 export const SEARCH_PARAM = 'q';
@@ -50,13 +47,4 @@ export const hrefs = {
   group: (basePath: string, groupId: string) =>
     `${basePath}/${routes.group.path.replace(':groupId', encodeURIComponent(groupId))}`,
   join: (basePath: string) => `${basePath}/${routes.join.path}`,
-  courses: (basePath: string) => `${basePath}/${routes.courses.path}`,
-  courseCreate: (basePath: string) => `${basePath}/${routes.courseCreate.path}`,
-  course: (basePath: string, courseId: string) =>
-    `${basePath}/${routes.course.path.replace(':courseId', encodeURIComponent(courseId))}`,
-  courseEdit: (basePath: string, courseId: string) =>
-    `${basePath}/${routes.courseEdit.path.replace(':courseId', encodeURIComponent(courseId))}`,
-  /** A chapter read in a course: the reader offers "Další kapitola" in that course's order (NAV-009). */
-  chapterInCourse: (basePath: string, chapterId: string, courseId: string) =>
-    `${basePath}/${routes.detail.path.replace(':chapterId', encodeURIComponent(chapterId))}?${COURSE_PARAM}=${encodeURIComponent(courseId)}`,
 };

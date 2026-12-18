@@ -3,20 +3,17 @@ import { Link } from 'react-router';
 import { isApiError } from '@mish/api-client';
 import { createChapterAccessGrant, type AccessGrantInput } from '@mish/api-client/chapters';
 import { useListGroups } from '@mish/api-client/courses';
-import { useTranslation } from '@mish/i18n';
+import { problemMessage, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { DateField } from '@mish/ui/date-field';
 import { Notification } from '@mish/ui/notification';
 import { Select } from '@mish/ui/select';
 import { SelectDialog } from '@mish/ui/select-dialog';
 import { showToast } from '@mish/ui/toast';
-import { useGroupSearch } from '../common/group-search';
-import { useProblemText } from '../common/problem';
-import { useStudentSearch } from '../common/student-search';
-import { intervalToUtc } from '../reader/access-grants';
-import { hrefs } from '../routes';
-import links from '../common/links.module.css';
-import styles from '../reader/AccessPanel.module.css';
+import { useGroupSearch } from './group-search';
+import { intervalToUtc } from './interval';
+import { useStudentSearch } from './student-search';
+import styles from './AccessForm.module.css';
 
 /** Groups the select holds; with more the form offers the searchable picker instead (#234). */
 const GROUP_SELECT_LIMIT = 100;
@@ -31,14 +28,15 @@ const isGroupNotFound = (error: unknown) =>
  * The form of "Přidat zpřístupnění": all signed-in users, a group of the teacher (the groups the API lists for them)
  * or one student found by name or login, with optional days from and until. The server validates everything again.
  * Loaded when the form is first opened (selects, picker and date fields stay out of the reader's first load).
- * A chapter's grant by default; a course passes its own `create` (createCourseAccessGrant, PV-4).
+ * A chapter's grant by default; a course passes its own `create` (createCourseAccessGrant, PV-4). One form for the
+ * remotes chapters and courses (#381: @mish/access/form, each remote bundles it as a lazy chunk).
  */
 export default function AccessForm({
   id,
   chapterId,
   create,
   describeError,
-  basePath,
+  groupsHref,
   onAdded,
 }: {
   id: string;
@@ -47,12 +45,15 @@ export default function AccessForm({
   create?: (input: AccessGrantInput) => Promise<unknown>;
   /** The user's text of a refusal this form does not know (e.g. a course's grant limit); null = the generic text. */
   describeError?: (error: unknown) => string | null;
-  basePath: string;
+  /** "Založit skupinu" when the caller has none: the groups page of the remote chapters. */
+  groupsHref: string;
   /** The grant is made; for a student the chosen id and name, so the list can name them. */
   onAdded: (userId?: string, name?: string) => void;
 }) {
-  const { t } = useTranslation('access');
-  const problemText = useProblemText();
+  const { t, i18n } = useTranslation('access');
+  // The user's text of any failure: an API problem by its code from the catalogue (KD-02), anything else the generic
+  // INTERNAL_ERROR text; `detail` is never shown.
+  const problemText = (error: unknown) => problemMessage(i18n, isApiError(error) ? error : { code: 'INTERNAL_ERROR' });
   const [kind, setKind] = useState<Kind | null>(null);
   const [student, setStudent] = useState<{ id: string; name: string } | null>(null);
   const [groupId, setGroupId] = useState<string | null>(null);
@@ -177,7 +178,7 @@ export default function AccessForm({
         ) : groupOptions.length === 0 ? (
           <p>
             {t('add.group.empty')}{' '}
-            <Link className={links.quietLink} to={hrefs.groups(basePath)}>
+            <Link className={styles.quietLink} to={groupsHref}>
               {t('add.group.create')}
             </Link>
           </p>

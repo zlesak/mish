@@ -10,17 +10,18 @@ import {
   type CourseAccessGrant,
 } from '@mish/api-client/courses';
 import { useFormat, useTranslation } from '@mish/i18n';
-import { useViewer } from '../common/viewer';
+import { useViewer } from './common/viewer';
 import { Button } from '@mish/ui/button';
 import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { showToast } from '@mish/ui/toast';
-import { LazyDialog } from '../common/LazyDialog';
-import { useProblemText } from '../common/problem';
+import { LazyDialog } from './common/LazyDialog';
+import { useProblemText } from './common/problem';
+import { CHAPTER_GROUPS_HREF } from './routes';
 import styles from './courses.module.css';
 
-// The same form as a chapter's "Přidat zpřístupnění" (its own chunk, loaded when first opened).
-const AccessForm = lazy(() => import('../access/AccessForm'));
+// The same form as a chapter's "Přidat zpřístupnění" (@mish/access, its own chunk, loaded when first opened).
+const AccessForm = lazy(() => import('@mish/access/form'));
 
 const grantLimit = (error: unknown) =>
   isApiError(error) && error.status === 422 && error.errors?.find((e) => e.code === 'ACCESS_GRANT_LIMIT');
@@ -30,15 +31,7 @@ const grantLimit = (error: unknown) =>
  * course's owners owns (an admin's grant: every chapter); a chapter of someone else keeps its owner's grants (Q13 no).
  * The chapters' grants are written by a consumer after the save, so a change shows in the chapters within moments.
  */
-export function CourseAccess({
-  courseId,
-  basePath,
-  onChanged,
-}: {
-  courseId: string;
-  basePath: string;
-  onChanged: () => void;
-}) {
+export function CourseAccess({ courseId, onChanged }: { courseId: string; onChanged: () => void }) {
   const { t } = useTranslation('courses');
   const format = useFormat();
   const problemText = useProblemText();
@@ -165,7 +158,7 @@ export function CourseAccess({
         <Suspense fallback={<Skeleton label={t('access.loading')} rows={2} />}>
           <AccessForm
             id="course-access-form"
-            basePath={basePath}
+            groupsHref={CHAPTER_GROUPS_HREF}
             create={(input) => createCourseAccessGrant(courseId, input)}
             describeError={(error) => {
               const limit = grantLimit(error);

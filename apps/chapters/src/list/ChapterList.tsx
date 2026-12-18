@@ -78,9 +78,6 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         {t('list.create')}
       </Link>
       {moodleImport ? <ImportAction basePath={basePath} /> : null}
-      <Link className={links.quietLink} to={hrefs.courses(basePath)}>
-        {t('list.courses')}
-      </Link>
       <Link className={links.quietLink} to={hrefs.groups(basePath)}>
         {t('list.groups')}
       </Link>
@@ -92,9 +89,6 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   // V11-8 (#120): the admin manages groups too (reads all of them); a student joins with a code, and (#234) a teacher or admin may too (every role can join).
   const manageGroups = (
     <span className={styles.actions}>
-      <Link className={links.quietLink} to={hrefs.courses(basePath)}>
-        {t('list.courses')}
-      </Link>
       <Link className={links.quietLink} to={hrefs.groups(basePath)}>
         {t('list.groups')}
       </Link>
@@ -105,9 +99,6 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   );
   const joinLink = (
     <span className={styles.actions}>
-      <Link className={links.quietLink} to={hrefs.courses(basePath)}>
-        {t('list.courses')}
-      </Link>
       <Link className={links.quietLink} to={hrefs.join(basePath)}>
         {t('list.joinByCode')}
       </Link>

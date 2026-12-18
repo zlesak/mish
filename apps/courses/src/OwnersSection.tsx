@@ -3,8 +3,8 @@ import { MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import { useSearchTeachers } from '@mish/api-client/users';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { isSearchable } from '../common/student-search';
-import { useProblemText } from '../common/problem';
+import { isSearchable } from '@mish/access';
+import { useProblemText } from './common/problem';
 import { useDebounced } from './manage';
 import styles from './courses.module.css';
 

@@ -16,9 +16,11 @@ describe('links of the overview into the remotes (R54)', () => {
     expect(chapters).toContain("edit: { path: ':chapterId/edit'");
     expect(chapters).toContain("create: { path: 'new'");
     expect(chapters).toContain("SUBCHAPTER_PARAM = 'subchapter'");
-    expect(chapters).toContain("courses: { path: 'courses' }");
-    expect(chapters).toContain("course: { path: 'courses/:courseId'");
-    expect(chapters).toContain("courseCreate: { path: 'courses/new'");
+    // #381: the course pages are the remote courses (list, detail, new).
+    const courses = routes('courses');
+    expect(courses).toContain("list: { path: '' }");
+    expect(courses).toContain("detail: { path: ':courseId'");
+    expect(courses).toContain("create: { path: 'new'");
     const quizzes = routes('quizzes');
     expect(quizzes).toContain("detail: { path: ':quizId'");
     expect(quizzes).toContain("attempt: { path: ':quizId/attempt'");
@@ -45,9 +47,9 @@ describe('links of the overview into the remotes (R54)', () => {
     expect(links.editQuiz('q1')).toBe('/quizzes/q1/edit');
     expect(links.quizResults('q1')).toBe('/quizzes/q1/results');
     expect(links.result('r1')).toBe('/quizzes/results/r1');
-    expect(links.course('k1')).toBe('/chapters/courses/k1');
-    expect(links.course('a/b')).toBe('/chapters/courses/a%2Fb');
-    expect([links.courses, links.newCourse]).toEqual(['/chapters/courses', '/chapters/courses/new']);
+    expect(links.course('k1')).toBe('/courses/k1');
+    expect(links.course('a/b')).toBe('/courses/a%2Fb');
+    expect([links.courses, links.newCourse]).toEqual(['/courses', '/courses/new']);
     expect([links.quizIssues, links.chapterIssues]).toEqual(['/quizzes?issues=1', '/chapters?issues=1']);
     expect(links.model('m1')).toBe('/models/m1');
     expect(links.model('a/b')).toBe('/models/a%2Fb');

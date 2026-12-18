@@ -14,7 +14,7 @@ import {
   updateChapterReadingProgress,
   useGetChapterReadingProgress,
 } from '@mish/api-client/chapters';
-import { COURSE_PROGRESS_KEY } from '../common/course-context';
+import { COURSE_PROGRESS_KEY } from '@mish/course-context';
 import type { ReadingStep } from './steps';
 
 /** Attribute on the marker after a step's last block; its value is the step index. */

@@ -393,7 +393,7 @@ describe('student overview: Moje kurzy (PV-4, CRS-030)', () => {
     const link = await within(courses).findByRole('link', {
       name: t('linkLabel', { action: t('courses.open'), name: 'Kurz 1' }),
     });
-    expect(link.getAttribute('href')).toBe('/chapters/courses/k1');
+    expect(link.getAttribute('href')).toBe('/courses/k1');
     expect(within(courses).getAllByRole('listitem')).toHaveLength(5);
     expect(within(courses).getAllByText(t('courses.chapters', { count: 2 }))).toHaveLength(5);
     expect(within(courses).queryByText(t('courses.published'))).toBeNull();
@@ -401,7 +401,7 @@ describe('student overview: Moje kurzy (PV-4, CRS-030)', () => {
       within(courses)
         .getByRole('link', { name: t('courses.all', { count: 7 }) })
         .getAttribute('href'),
-    ).toBe('/chapters/courses');
+    ).toBe('/courses');
     const asked = api.requests('/api/courses')[0]!;
     expect(asked.searchParams.get('visible')).toBe('true');
     expect(asked.searchParams.get('size')).toBe('5');

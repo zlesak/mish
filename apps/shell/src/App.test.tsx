@@ -6,6 +6,7 @@ import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { configureAuth } from '@mish/auth';
 import { remoteNames } from '@mish/mf-config';
 import { isRouteTemplate } from '@mish/rum';
+import { CHAPTERS_BASE_PATH, COURSES_BASE_PATH } from '@mish/course-context';
 import { App } from './App';
 import { ShellPage } from './layout/ShellPage';
 import { currentRumRoute, templateOf, UNMATCHED } from './observability/route-template';
@@ -43,11 +44,18 @@ describe('shell', () => {
     expect([...remoteList].sort()).toEqual([...remoteNames].sort());
   });
 
+  it('#381: the links between the reader and the course pages use the base paths the shell mounts', () => {
+    expect([remotes.courses.basePath, remotes.chapters.basePath]).toEqual([COURSES_BASE_PATH, CHAPTERS_BASE_PATH]);
+  });
+
   it('maps a path to the remote mounted under it', () => {
     expect(remoteForPath('/models')).toBe('models');
     expect(remoteForPath('/models/abc')).toBe('models');
     expect(remoteForPath('/chapters/x')).toBe('chapters');
     expect(remoteForPath('/quizzes/q1/attempt')).toBe('quizzes');
+    // #381: the course pages are a remote of their own, not a part of chapters.
+    expect(remoteForPath('/courses')).toBe('courses');
+    expect(remoteForPath('/courses/k1/edit')).toBe('courses');
     expect(remoteForPath('/modelsx')).toBeUndefined();
     expect(remoteForPath('/')).toBeUndefined();
   });

@@ -7,9 +7,8 @@ import { DateField } from '@mish/ui/date-field';
 import { Notification } from '@mish/ui/notification';
 import { Select } from '@mish/ui/select';
 import { SelectDialog } from '@mish/ui/select-dialog';
-import { useGroupSearch } from '../common/group-search';
+import { useGroupSearch, useStudentSearch } from '@mish/access';
 import { useProblemText } from '../common/problem';
-import { useStudentSearch } from '../common/student-search';
 import type { ChoiceProblem, Chosen, PublishChoice } from './publish-choice';
 import styles from './PublishAccess.module.css';
 

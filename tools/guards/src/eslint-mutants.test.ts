@@ -319,7 +319,7 @@ const mutants: Mutant[] = [
   {
     rule: '#414',
     name: 'remote imports a generated zod entry of @mish/api-client for a contract limit',
-    file: 'apps/chapters/src/courses/Mutant.tsx',
+    file: 'apps/courses/src/Mutant.tsx',
     code: "import { searchTeachersQueryQMax } from '@mish/api-client/users/zod';\nexport const max = searchTeachersQueryQMax;\n",
     expectRule: 'no-restricted-imports',
   },
@@ -333,7 +333,7 @@ const mutants: Mutant[] = [
   {
     rule: '#414',
     name: 'remote imports a generated zod entry of @mish/api-client dynamically',
-    file: 'apps/chapters/src/courses/Mutant.tsx',
+    file: 'apps/courses/src/Mutant.tsx',
     code: "export const load = () => import('@mish/api-client/users/zod');\n",
     expectRule: 'no-restricted-syntax',
   },
@@ -422,12 +422,12 @@ describe('ESLint guards accept the allowed form (controls)', () => {
 
   it('#414: a remote takes the limit from @mish/api-client and its hooks from the module entry; a test may use zod', async () => {
     const result = await lint(
-      'apps/chapters/src/courses/Mutant.tsx',
+      'apps/courses/src/Mutant.tsx',
       "import { MAX_USER_QUERY } from '@mish/api-client';\nimport { useSearchTeachers } from '@mish/api-client/users';\nexport const both = [MAX_USER_QUERY, useSearchTeachers];\n",
     );
     expect(result.messages).toEqual([]);
     const test = await lint(
-      'apps/chapters/src/courses/Mutant.test.tsx',
+      'apps/courses/src/Mutant.test.tsx',
       "import { searchTeachersQueryQMax } from '@mish/api-client/users/zod';\nexport const max = searchTeachersQueryQMax;\n",
     );
     expect(test.messages).toEqual([]);

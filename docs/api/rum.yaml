@@ -105,7 +105,7 @@ components:
             Kdo routu vykresluje: `shell` nebo remote Module Federation (`remoteNames` v
             `tools/mf-config`). Uzavřený výčet; kolektor neznámé jméno pošle jako `Other`, jiná hodnota
             je `400`.
-          enum: [shell, models, chapters, Other]
+          enum: [shell, models, chapters, quizzes, courses, Other]
         events:
           type: array
           minItems: 1

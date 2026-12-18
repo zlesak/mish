@@ -10,7 +10,7 @@ import { getGetChapterQueryKey, getGetChapterReadingProgressQueryKey } from '@mi
 import { currentLocation, loadI18n, remote, testQueryClient } from '../test/render';
 import type { SceneViewProps } from './SceneView';
 import { PAST_END_MARGIN } from './useReadingProgress';
-import { COURSE_PROGRESS_KEY } from '../common/course-context';
+import { COURSE_PROGRESS_KEY } from '@mish/course-context';
 
 // The reader (#48, #50, R25, R39) over a fake API. The 3D viewer is replaced by a stand-in with the same props: it
 // shows which model is active, reports the areas of the model and records highlightArea calls (the viewer's own
@@ -661,7 +661,7 @@ describe('a chapter that cannot be read', () => {
       const actions = text.parentElement!;
       const links = within(actions).getAllByRole('link');
       expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-        [t('reader.course.back'), '/chapters/courses/K'],
+        [t('reader.course.back'), '/courses/K'],
         [t('reader.backToList'), '/chapters'],
       ]);
       // "Zpět na kurz" is the primary link, the listing the quiet one.
@@ -674,7 +674,7 @@ describe('a chapter that cannot be read', () => {
       );
       expect(asked).toHaveLength(1);
       await userEvent.click(links[0]!);
-      await waitFor(() => expect(currentLocation()).toBe('/chapters/courses/K'));
+      await waitFor(() => expect(currentLocation()).toBe('/courses/K'));
     },
   );
 
@@ -689,9 +689,7 @@ describe('a chapter that cannot be read', () => {
       ).toBeTruthy();
       expect(screen.getByRole('button', { name: t('common.retry') })).toBeTruthy();
       expect(screen.queryByText(t('reader.error.inCourse'))).toBeNull();
-      expect(screen.getByRole('link', { name: t('reader.course.back') }).getAttribute('href')).toBe(
-        '/chapters/courses/K',
-      );
+      expect(screen.getByRole('link', { name: t('reader.course.back') }).getAttribute('href')).toBe('/courses/K');
     },
   );
 
@@ -730,9 +728,7 @@ describe('PV-13: a chapter that disappears while it is open', () => {
     chapterStatus = 404;
     await act(() => queryClient.invalidateQueries({ queryKey: getGetChapterQueryKey('c1') }));
     expect(await screen.findByRole('heading', { level: 1, name: t('reader.gone.title') })).toBeTruthy();
-    expect(screen.getByRole('link', { name: t('reader.course.back') }).getAttribute('href')).toBe(
-      '/chapters/courses/K',
-    );
+    expect(screen.getByRole('link', { name: t('reader.course.back') }).getAttribute('href')).toBe('/courses/K');
     expect(screen.getByRole('link', { name: t('reader.backToList') })).toBeTruthy();
   });
 
