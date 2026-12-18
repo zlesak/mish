@@ -11,6 +11,14 @@ describe('models listing filters (#91)', () => {
     expect(listParams(values(''), teacher)).toEqual({ page: 0, size: 20, sortBy: 'name', sortDir: 'asc' });
   });
 
+  it('#409: searchText is never over the API limit of 200; a longer text is cut after its last whole word', () => {
+    const long = `${'a'.repeat(150)} ${'b'.repeat(49)} ccc`;
+    expect(listParams(values(new URLSearchParams({ q: long }).toString()), teacher).searchText).toBe(
+      `${'a'.repeat(150)} ${'b'.repeat(49)}`,
+    );
+    expect(listParams(values(`q=${'x'.repeat(200)}`), teacher).searchText).toHaveLength(200);
+  });
+
   it('Moje = owner is me; Moje koncepty = my drafts (#57)', () => {
     expect(listParams(values('scope=mine'), teacher)).toMatchObject({ ownerId: 'alice-sub' });
     expect(listParams(values('scope=mine'), teacher).state).toBeUndefined();

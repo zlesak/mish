@@ -1,13 +1,21 @@
 import { lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
+import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import { useListQuizzes, type QuickQuiz } from '@mish/api-client/quizzes';
 import { useListQuizResults } from '@mish/api-client/assessment';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
-import { FilterBar, useFilterState, writeFilters, type FilterChip } from '@mish/ui/filter-bar';
+import {
+  FilterBar,
+  SearchNotice,
+  useFilterState,
+  useSearchShortenedText,
+  writeFilters,
+  type FilterChip,
+} from '@mish/ui/filter-bar';
 import { Notification } from '@mish/ui/notification';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
@@ -98,6 +106,9 @@ function Listing({ Page, basePath }: PageProps) {
   // panel's select, so the cache is shared and the panel's first open costs nothing more.
   const chapters = useListChapters(CHAPTER_OPTIONS, { query: { enabled: values.chapter.length > 0 } });
   const page = pageOf(values);
+  // #409: the request carries at most MAX_SEARCH_TEXT characters (listParams); the box and the link keep the whole text.
+  const searchShortened = shortenQuery(values.q, MAX_SEARCH_TEXT).shortened;
+  const shortenedText = useSearchShortenedText();
   const total = query.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const elements = query.data?.elements ?? [];
@@ -301,6 +312,7 @@ function Listing({ Page, basePath }: PageProps) {
         chips={chips}
         clearAll={{ label: t('list.filters.clearAll'), onClear: () => filters.clear() }}
       />
+      <SearchNotice message={searchShortened ? shortenedText(MAX_SEARCH_TEXT) : null} />
       {body}
     </Page>
   );

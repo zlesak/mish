@@ -57,7 +57,7 @@ const listRequests = () => requests('/api/chapters');
 const sentText = () => listRequests().at(-1)?.searchParams.get('searchText');
 const statusRegions = () => [...document.querySelectorAll('[role="status"]')];
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
-const shortenedNotice = (max: number) => i18n.t('chapters:list.filters.searchShortened', { max });
+const shortenedNotice = (max: number) => i18n.t('common:searchNotice.shortened', { max });
 
 /** 20 words of 9 letters with a space after each but the last, then "xy": 202 characters. */
 const twentyWords = Array.from({ length: 20 }, () => 'abcdefghi').join(' ');
@@ -147,6 +147,24 @@ describe('#391 the chapters listing keeps the search text within 200 characters'
     render(remote(i18n, '/chapters?q=mozek', shellQueryClient()));
     expect(await screen.findByText(i18n.t('chapters:list.error'))).toBeTruthy();
     expect(listRequests()).toHaveLength(4);
+  });
+});
+
+describe('#409 the "Obsahuje model" search of the Filtry panel keeps within 200 characters', () => {
+  it('a pasted text over 200 characters asks for its whole words up to 200, silently (a combobox search)', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters', shellQueryClient()));
+    await screen.findByRole('link', { name: 'Stehenní kost' });
+    await user.click(screen.getByRole('button', { name: new RegExp(i18n.t('chapters:list.filters.panel')) }));
+    const model = await screen.findByRole('combobox', { name: i18n.t('chapters:list.filters.model') });
+    await user.click(model);
+    await user.paste(q202);
+    await vi.waitFor(() => expect(requests('/api/models').at(-1)?.searchParams.get('searchText')).toBe(twentyWords));
+    await settle();
+    expect(requests('/api/models').every((u) => (u.searchParams.get('searchText') ?? '').length <= 200)).toBe(true);
+    // The box keeps what was pasted; the listing's own search was not touched, so it says nothing.
+    expect((model as HTMLInputElement).value).toBe(q202);
+    expect(screen.queryByText(shortenedNotice(200))).toBeNull();
   });
 });
 

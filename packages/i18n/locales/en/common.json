@@ -5,5 +5,8 @@
     "empty": "No results",
     "loading": "Searching…",
     "count": "{count, plural, one {# value selected} other {# values selected}}"
+  },
+  "searchNotice": {
+    "shortened": "The query is too long (at most {max, number} characters). Only its beginning is searched."
   }
 }

@@ -3,8 +3,8 @@
 // `listChapters` query; it is pure, so the rules (what a student may filter by, how "Moje" is built) have unit tests.
 import type { FilterSchema, FilterValues } from '@mish/ui/filter-bar';
 import { toUtcDayRange } from '@mish/ui/filter-bar';
+import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import type { ListChaptersParams } from '@mish/api-client/chapters';
-import { MAX_SEARCH_TEXT, shortenQuery } from './query-length';
 
 export const PAGE_SIZE = 20;
 

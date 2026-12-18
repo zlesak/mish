@@ -16,6 +16,7 @@ import accessCs from '../../packages/i18n/locales/cs/access.json' with { type: '
 import groupsCs from '../../packages/i18n/locales/cs/groups.json' with { type: 'json' };
 import coursesCs from '../../packages/i18n/locales/cs/courses.json' with { type: 'json' };
 import analyticsCs from '../../packages/i18n/locales/cs/analytics.json' with { type: 'json' };
+import commonCs from '../../packages/i18n/locales/cs/common.json' with { type: 'json' };
 import errorsCs from '../../packages/i18n/locales/cs/errors.json' with { type: 'json' };
 import viewerCs from '../../packages/i18n/locales/cs/viewer.json' with { type: 'json' };
 
@@ -31,6 +32,8 @@ export const texts = {
   'quiz-editor': quizEditorCs,
   'quiz-player': quizPlayerCs,
   'quiz-results': quizResultsCs,
+  // Texts shared by every remote (@mish/ui filter texts: filterCombo, searchNotice of #409).
+  common: commonCs,
   errors: errorsCs,
   viewer: viewerCs,
   // Groups and chapter access (V11-8, #120).

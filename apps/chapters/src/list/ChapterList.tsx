@@ -1,13 +1,21 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
+import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListChapters, type QuickChapter } from '@mish/api-client/chapters';
 import { useListModelsByIds } from '@mish/api-client/models';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
-import { FilterBar, useFilterState, writeFilters, type FilterChip } from '@mish/ui/filter-bar';
+import {
+  FilterBar,
+  SearchNotice,
+  useFilterState,
+  useSearchShortenedText,
+  writeFilters,
+  type FilterChip,
+} from '@mish/ui/filter-bar';
 import { Notification } from '@mish/ui/notification';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
@@ -30,7 +38,6 @@ import {
   type ChapterFilters,
   type Scope,
 } from './filters';
-import { MAX_SEARCH_TEXT, shortenQuery } from './query-length';
 import links from '../common/links.module.css';
 import styles from './ChapterList.module.css';
 
@@ -132,6 +139,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const page = pageOf(values);
   // #391: the request carries at most MAX_SEARCH_TEXT characters (listParams); the box keeps the whole text.
   const searchShortened = shortenQuery(values.q, MAX_SEARCH_TEXT).shortened;
+  const shortenedText = useSearchShortenedText();
   const contentSearch = params.get(CONTENT_SEARCH_PARAM) === '1';
   const total = query.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -336,11 +344,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       />
       {/* #391: a polite live region, present from the start so a screen reader hears the notice when it appears.
           Hidden while "Hledat v obsahu" replaces the rows: its results say so for their own, longer limit. */}
-      <div role="status" className={styles.searchNotice}>
-        {searchShortened && !contentSearch ? (
-          <p className={styles.searchHint}>{t('list.filters.searchShortened', { max: MAX_SEARCH_TEXT })}</p>
-        ) : null}
-      </div>
+      <SearchNotice message={searchShortened && !contentSearch ? shortenedText(MAX_SEARCH_TEXT) : null} />
       <Suspense fallback={null}>
         <SearchResults basePath={basePath} query={values.q} />
       </Suspense>

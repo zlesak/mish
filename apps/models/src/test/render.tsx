@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { queryDefaults } from '@mish/api-client';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import type { RemotePageProps, RequireRoleProps, ShellEventBus } from '@mish/mf-config/contract';
 import ModelsApp from '../App';
@@ -36,8 +37,21 @@ export const Page = ({ title, actions, children }: RemotePageProps) => (
 
 /** Where the router is now (`screen.getByTestId('where')`). */
 function Where() {
-  return <div data-testid="where">{useLocation().pathname}</div>;
+  const location = useLocation();
+  return (
+    <div data-testid="where" data-search={location.search}>
+      {location.pathname}
+    </div>
+  );
 }
+
+/** The query of the current URL (`?q=…`), e.g. to check that a listing keeps the whole search text in a shared link. */
+export const currentSearch = (): string =>
+  document.querySelector('[data-testid="where"]')?.getAttribute('data-search') ?? '';
+
+/** The shell's defaults (#410: `queryDefaults`), without waiting between retries: a retry is a request more. */
+export const shellQueryClient = () =>
+  new QueryClient({ defaultOptions: { ...queryDefaults, queries: { ...queryDefaults.queries, retryDelay: 0 } } });
 const notFound = 'not found';
 export const NotFound = () => <h1>{notFound}</h1>;
 export const RequireRole = ({ role, children }: RequireRoleProps) => <div data-require-role={role}>{children}</div>;

@@ -27,3 +27,5 @@ export {
   type FilterState,
   type SearchParamsAdapter,
 } from '../patterns/FilterBar/useFilterState';
+export { SearchNotice, type SearchNoticeProps } from '../patterns/FilterBar/SearchNotice';
+export { useSearchShortenedText } from '../patterns/FilterBar/useSearchShortenedText';

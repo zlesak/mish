@@ -1,13 +1,20 @@
 import { lazy, useState, type ComponentType, type ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
-import { isApiError } from '@mish/api-client';
+import { isApiError, MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListQuizResults, type QuickQuizResult } from '@mish/api-client/assessment';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
-import { FilterBar, useFilterState, writeFilters, type FilterChip } from '@mish/ui/filter-bar';
+import {
+  FilterBar,
+  SearchNotice,
+  useFilterState,
+  useSearchShortenedText,
+  writeFilters,
+  type FilterChip,
+} from '@mish/ui/filter-bar';
 import { Notification } from '@mish/ui/notification';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
@@ -68,6 +75,9 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
     query: { placeholderData: keepPreviousData },
   });
   const page = pageOf(values);
+  // #409: the request's `name` carries at most MAX_SEARCH_TEXT characters (listParams); the box and the link keep all.
+  const searchShortened = shortenQuery(values.q, MAX_SEARCH_TEXT).shortened;
+  const shortenedText = useSearchShortenedText();
   const total = query.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const elements = query.data?.elements ?? [];
@@ -283,6 +293,7 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
         chips={chips}
         clearAll={{ label: t('results.filters.clearAll'), onClear: () => filters.clear() }}
       />
+      <SearchNotice message={searchShortened ? shortenedText(MAX_SEARCH_TEXT) : null} />
       {body}
       <p className={styles.note}>{teacher ? t('results.noteTeacher') : t('results.note')}</p>
     </>

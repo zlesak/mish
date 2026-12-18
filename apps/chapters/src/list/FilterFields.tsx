@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useTranslation } from '@mish/i18n';
+import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListModels } from '@mish/api-client/models';
 import { DateField } from '@mish/ui/date-field';
 import { useDebouncedDraft, type FilterOption } from '@mish/ui/filter-bar';
@@ -37,8 +38,9 @@ function DayField(props: {
 export default function FilterFields({ values, teacher, authors, onChange }: FilterFieldsProps) {
   const { t } = useTranslation('chapters');
   // #283: the model options are searched on the server as the user types (one request per pause), not loaded whole.
+  // #409: within the API's limit, cut at a whole word without a notice (a picker's search, see quizzes results).
   const [modelText, setModelText] = useState('');
-  const modelSearch = useDebouncedValue(modelText.trim(), 250);
+  const modelSearch = useDebouncedValue(shortenQuery(modelText, MAX_SEARCH_TEXT).text, 250);
   const models = useListModels({ ...MODEL_OPTIONS, ...(modelSearch ? { searchText: modelSearch } : {}) });
   const authorTexts = useFilterComboTexts(t('list.filters.author'));
   const stateTexts = useFilterComboTexts(t('list.filters.state.label'));

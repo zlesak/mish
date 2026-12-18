@@ -57,7 +57,11 @@ describe('models listing for a teacher (#91)', () => {
   it('rows with state, the count right away, no Upravit in a row', async () => {
     render(remote(i18n, '/models'));
     expect(await screen.findByRole('link', { name: 'Stehenní kost' })).toBeTruthy();
-    expect(screen.getByRole('status', { name: '' }).textContent).toBe(i18n.t('models:list.count', { count: 2 }));
+    // The count's live region; the other (empty) one is the "search shortened" notice (#409).
+    expect(screen.getAllByRole('status').map((s) => s.textContent)).toEqual([
+      i18n.t('models:list.count', { count: 2 }),
+      '',
+    ]);
     const rows = screen.getAllByRole('listitem').filter((li) => li.querySelector('h2'));
     expect(within(rows[0]!).getByText(i18n.t('models:state.published'))).toBeTruthy();
     expect(within(rows[1]!).getByText(i18n.t('models:state.draft'))).toBeTruthy();

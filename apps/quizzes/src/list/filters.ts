@@ -3,6 +3,7 @@
 // `listQuizzes` query; it is pure, so the rules (what a student may filter by, how "Moje" is built) have unit tests.
 import type { FilterSchema, FilterValues } from '@mish/ui/filter-bar';
 import { toUtcDayRange } from '@mish/ui/filter-bar';
+import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import type { ListQuizzesParams } from '@mish/api-client/quizzes';
 
 export const PAGE_SIZE = 20;
@@ -77,7 +78,8 @@ export function listParams(
   const params: ListQuizzesParams = { page: pageOf(values) - 1, size: PAGE_SIZE };
   if (values.sort === 'name') Object.assign(params, { sortBy: 'name', sortDir: 'asc' });
   else Object.assign(params, { sortBy: values.sort, sortDir: 'desc' });
-  const search = values.q.trim();
+  // #409 (as chapters, #391): never more than the API accepts; the listing tells the user when the text was shortened.
+  const search = shortenQuery(values.q, MAX_SEARCH_TEXT).text;
   if (search) params.searchText = search;
   if (values.author.length > 0) params.creatorId = [...values.author];
   if (values.chapter.length > 0) params.chapterId = [...values.chapter];

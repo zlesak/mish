@@ -5,5 +5,8 @@
     "empty": "⟦Ňííč ňěňáálěžěěňó⟧",
     "loading": "⟦Hlěěďám…⟧",
     "count": "⟦{count,plural,one{Výýbřáňáá # hóóďňóťáá} few{Výýbřáňýý # hóóďňóťýý} other{Výýbřáňóó # hóóďňóť}}⟧"
+  },
+  "searchNotice": {
+    "shortened": "⟦Ďóóťáž jěě přílííš ďlóůůhý (ňěějvýš {max, number} žňááků). Hlěěďá šěě jěň póóďlě jěěhó žááčáťkůů.⟧"
   }
 }

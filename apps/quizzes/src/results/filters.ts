@@ -3,6 +3,7 @@
 // `listQuizResults` query; it is pure, so the rules (what a student may filter by, the sort directions) have unit tests.
 import type { FilterSchema, FilterValues } from '@mish/ui/filter-bar';
 import { toUtcDayRange } from '@mish/ui/filter-bar';
+import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import type { ListQuizResultsParams } from '@mish/api-client/assessment';
 
 export const PAGE_SIZE = 20;
@@ -58,7 +59,8 @@ export function listParams(
   const sort: Sort = values.sort === 'userName' && !viewer.isTeacher ? 'created' : values.sort;
   params.sortBy = sort;
   params.sortDir = sort === 'name' || sort === 'userName' ? 'asc' : 'desc';
-  const search = values.q.trim();
+  // #409: `name` is queryText(200) on the server; never more, and the page tells the user when it was shortened.
+  const search = shortenQuery(values.q, MAX_SEARCH_TEXT).text;
   if (search) params.name = search;
   if (values.quiz.length > 0) params.quizId = [...values.quiz];
   if (values.chapter.length > 0) params.chapterId = [...values.chapter];

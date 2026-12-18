@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
-import { isApiError } from '@mish/api-client';
+import { isApiError, MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
   createCourse,
@@ -422,7 +422,8 @@ function ChapterPicker({
   const { t } = useTranslation('courses');
   const problemText = useProblemText();
   const [query, setQuery] = useState('');
-  const search = useDebounced(query);
+  // #409: listChapters `name` is queryText(200) on the server; cut at a whole word, silently (a picker's search).
+  const search = useDebounced(shortenQuery(query, MAX_SEARCH_TEXT).text);
   const found = useListChapters(
     { size: 50, sortBy: 'name', sortDir: 'asc', ...(search ? { name: search } : {}) },
     { query: { placeholderData: keepPreviousData } },

@@ -6,15 +6,16 @@
 import { Fragment, useId, useState } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
+import { MAX_CONTENT_QUERY, shortenQuery } from '@mish/api-client';
 import { useSearchChapters, type ChapterSearchHit, type SearchSnippet } from '@mish/api-client/search';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
+import { SearchNotice, useSearchShortenedText } from '@mish/ui/filter-bar';
 import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useProblemText } from '../common/problem';
 import { CONTENT_SEARCH_PARAM, hrefs, SEARCH_PARAM } from '../routes';
-import { MAX_CONTENT_QUERY, shortenQuery } from './query-length';
 import listStyles from './ChapterList.module.css';
 
 /** SRC-025: hits per search (the API's default and maximum). */
@@ -67,6 +68,7 @@ export default function SearchResults({ basePath, query }: SearchResultsProps) {
   const on = params.get(CONTENT_SEARCH_PARAM) === '1';
   // #391: within search.yaml `q` maxLength, cut after a whole word; the results say when it was shortened.
   const { text: q, shortened } = shortenQuery(query, MAX_CONTENT_QUERY);
+  const shortenedText = useSearchShortenedText();
   const search = useSearchChapters(
     { q, limit: SEARCH_LIMIT },
     { query: { enabled: on && q !== '', placeholderData: keepPreviousData } },
@@ -110,13 +112,7 @@ export default function SearchResults({ basePath, query }: SearchResultsProps) {
   );
   // #391: a polite live region rendered whether the switch is on or off, always the same element, so the notice is
   // announced also when the switch is turned on with a query that is already too long.
-  const notice = (
-    <div role="status" className={listStyles.searchNotice}>
-      {on && shortened ? (
-        <p className={listStyles.searchHint}>{t('list.filters.searchShortened', { max: MAX_CONTENT_QUERY })}</p>
-      ) : null}
-    </div>
-  );
+  const notice = <SearchNotice message={on && shortened ? shortenedText(MAX_CONTENT_QUERY) : null} />;
   if (!on)
     return (
       <>

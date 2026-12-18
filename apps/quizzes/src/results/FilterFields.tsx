@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import { useListQuizzes } from '@mish/api-client/quizzes';
 import { useTranslation } from '@mish/i18n';
@@ -91,8 +92,11 @@ export default function FilterFields({ values, teacher, admin = false, students,
   // #283: quizzes and chapters are searched on the server as the user types (one request per pause), not loaded whole.
   const [quizText, setQuizText] = useState('');
   const [chapterText, setChapterText] = useState('');
-  const quizSearch = useDebouncedValue(quizText.trim(), 250);
-  const chapterSearch = useDebouncedValue(chapterText.trim(), 250);
+  // #409: listQuizzes `searchText` and listChapters `name` are queryText(200) on the server. A longer text is cut at a
+  // whole word without a notice: this is a picker's search, whose options show at once what it found, and a status
+  // region inside the panel would speak over the combobox's own announcements (its options and their count).
+  const quizSearch = useDebouncedValue(shortenQuery(quizText, MAX_SEARCH_TEXT).text, 250);
+  const chapterSearch = useDebouncedValue(shortenQuery(chapterText, MAX_SEARCH_TEXT).text, 250);
   const quizzes = useListQuizzes({ ...OPTIONS, ...(quizSearch ? { searchText: quizSearch } : {}) });
   const chapters = useListChapters({ ...OPTIONS, ...(chapterSearch ? { name: chapterSearch } : {}) });
   const quizTexts = useFilterComboTexts(t('results.filters.quiz'));

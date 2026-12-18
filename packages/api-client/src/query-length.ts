@@ -1,8 +1,12 @@
-// zlesak/mish#391: a search text is kept within what the API accepts, so the listing never sends a query it refuses
+// zlesak/mish#391, #409: a search text is kept within what the API accepts, so a listing never sends a query it refuses
 // (400 TOO_BIG). A text pasted from a chapter is the usual long one: it is cut after its last whole word that fits,
-// the box keeps what the user wrote, and the page says the search uses only its beginning.
+// the box keeps what the user wrote, and the page says the search uses only its beginning (@mish/ui SearchNotice).
+// Here, next to the generated clients, because the limits are the contract's (query-length.test.ts pins them).
 
-/** common.yaml `SearchText` maxLength (listChapters `searchText`, apps/api queryText(200)). */
+/**
+ * common.yaml `SearchText` maxLength: `searchText` of listChapters, listModels and listQuizzes (apps/api queryText(200)).
+ * The `name` filters of listChapters and listQuizResults have the same server limit (queryText(200)).
+ */
 export const MAX_SEARCH_TEXT = 200;
 /** search.yaml `q` maxLength (searchChapters, apps/api queryText(500)). */
 export const MAX_CONTENT_QUERY = 500;

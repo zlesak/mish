@@ -34,6 +34,12 @@ describe('the results listing query', () => {
     });
   });
 
+  it('#409: the quiz name filter is never over the API limit of 200 (queryText(200)); cut after the last whole word', () => {
+    const long = `${'a'.repeat(150)} ${'b'.repeat(49)} ccc`;
+    expect(listParams({ ...none, q: long }, { isTeacher: false }).name).toBe(`${'a'.repeat(150)} ${'b'.repeat(49)}`);
+    expect(listParams({ ...none, q: `${'x'.repeat(200)} ` }, { isTeacher: false }).name).toBe('x'.repeat(200));
+  });
+
   it('quiz, chapter, name and the day range go to the API; the day is the user day in UTC', () => {
     const params = listParams(
       { ...none, q: ' kosti ', quiz: ['q1'], chapter: ['c1'], from: '2026-11-26', to: '2026-11-27' },

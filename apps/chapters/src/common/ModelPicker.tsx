@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
+import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListModels } from '@mish/api-client/models';
 import { useTranslation } from '@mish/i18n';
 import links from './links.module.css';
@@ -42,7 +43,8 @@ function PickerDialog({ target, onSelect, onClose }: ModelPickerProps & { target
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
   useEffect(() => {
-    const timer = setTimeout(() => setSearch(query.trim()), SEARCH_DELAY_MS);
+    // #409: listModels `name` is queryText(200) on the server; cut at a whole word, silently (a picker's search).
+    const timer = setTimeout(() => setSearch(shortenQuery(query, MAX_SEARCH_TEXT).text), SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
   }, [query]);
   const models = useListModels(

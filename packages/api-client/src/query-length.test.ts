@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { listChaptersQuerySearchTextMax } from '@mish/api-client/chapters/zod';
-import { searchChaptersQueryQMax } from '@mish/api-client/search/zod';
-import { MAX_CONTENT_QUERY, MAX_SEARCH_TEXT, shortenQuery } from './query-length';
+import { listChaptersQuerySearchTextMax } from './generated/chapters.zod';
+import { listModelsQuerySearchTextMax } from './generated/models.zod';
+import { listQuizzesQuerySearchTextMax } from './generated/quizzes.zod';
+import { searchChaptersQueryQMax } from './generated/search.zod';
+import { MAX_CONTENT_QUERY, MAX_SEARCH_TEXT, shortenQuery } from './index';
 
 const words = (n: number) => Array.from({ length: n }, (_, i) => `slovo${i}`).join(' ');
 
-describe('shortenQuery (#391)', () => {
-  it('the limits are the contract maxLengths (common.yaml SearchText, search.yaml q)', () => {
+// zlesak/mish#391 moved here from apps/chapters in #409: the models and quizzes listings use it too.
+describe('shortenQuery (#391, #409)', () => {
+  it('the limits are the contract maxLengths (common.yaml SearchText of every listing, search.yaml q)', () => {
     expect(MAX_SEARCH_TEXT).toBe(listChaptersQuerySearchTextMax);
+    expect(MAX_SEARCH_TEXT).toBe(listModelsQuerySearchTextMax);
+    expect(MAX_SEARCH_TEXT).toBe(listQuizzesQuerySearchTextMax);
     expect(MAX_CONTENT_QUERY).toBe(searchChaptersQueryQMax);
   });
 

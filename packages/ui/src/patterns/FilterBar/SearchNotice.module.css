@@ -1,0 +1,10 @@
+/* #391, #409: present while empty, so a screen reader announces the notice when it appears; out of the flow while
+   empty, so it adds no gap to the page. The notice itself stays in the flow (SearchNotice.test.tsx). */
+.notice:empty {
+  position: absolute;
+}
+
+.text {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+}

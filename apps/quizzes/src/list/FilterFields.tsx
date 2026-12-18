@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import { useTranslation } from '@mish/i18n';
 import { DateField } from '@mish/ui/date-field';
@@ -37,8 +38,10 @@ function DayField(props: {
 export default function FilterFields({ values, staff, authors, chapterName, onChange }: FilterFieldsProps) {
   const { t } = useTranslation('quizzes');
   // #283: the chapter options are searched on the server as the user types (one request per pause), not loaded whole.
+  // #409: `name` is queryText(200) on the server: cut at a whole word without a notice (a picker's search, whose options
+  // already show what it found; see results/FilterFields.tsx).
   const [chapterText, setChapterText] = useState('');
-  const chapterSearch = useDebouncedValue(chapterText.trim(), 250);
+  const chapterSearch = useDebouncedValue(shortenQuery(chapterText, MAX_SEARCH_TEXT).text, 250);
   const chapters = useListChapters({ ...CHAPTER_OPTIONS, ...(chapterSearch ? { name: chapterSearch } : {}) });
   const authorTexts = useFilterComboTexts(t('list.filters.author'));
   const stateTexts = useFilterComboTexts(t('list.filters.state.label'));

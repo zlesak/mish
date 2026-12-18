@@ -52,7 +52,6 @@
       "label": "Chapter filters",
       "search": "Search chapters",
       "searchPlaceholder": "Chapter name",
-      "searchShortened": "The query is too long (at most {max, number} characters). Only its beginning is searched.",
       "scope": {
         "label": "Show",
         "all": "All",

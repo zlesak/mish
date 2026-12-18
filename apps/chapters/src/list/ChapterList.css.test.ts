@@ -17,12 +17,13 @@ const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body
 const rulesOf = (selector: string) => rules.filter((r) => r.selectors.includes(selector));
 
 describe('chapters listing styles (#391)', () => {
-  it('the content-search count stays in the flow with the hint style; only the empty notice region leaves it', () => {
+  it('the content-search count stays in the flow with the hint style', () => {
     expect(rulesOf('.searchCount').map((r) => r.selectors)).toEqual([['.searchCount', '.searchHint']]);
-    for (const selector of ['.searchCount', '.searchHint', '.searchNotice'])
+    for (const selector of ['.searchCount', '.searchHint'])
       for (const rule of rulesOf(selector)) expect(rule.declarations, selector).not.toHaveProperty('position');
-    expect(rulesOf('.searchNotice:empty')).toEqual([
-      { selectors: ['.searchNotice:empty'], declarations: { position: 'absolute' } },
-    ]);
+  });
+
+  it('#409: the "shortened" notice region is @mish/ui SearchNotice (its stylesheet test keeps it out of the flow only while empty), not a local copy', () => {
+    expect(rules.some((r) => r.selectors.some((s) => s.startsWith('.searchNotice')))).toBe(false);
   });
 });

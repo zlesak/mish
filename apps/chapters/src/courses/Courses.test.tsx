@@ -170,6 +170,25 @@ describe('founding a course', () => {
   });
 });
 
+describe('#409 the chapter picker keeps its search within 200 characters', () => {
+  it('a pasted text over 200 asks for its whole words up to 200 (listChapters `name`, queryText(200)), silently', async () => {
+    const user = userEvent.setup();
+    const twentyWords = Array.from({ length: 20 }, () => 'abcdefghi').join(' ');
+    render(remote(i18n, '/chapters/courses/new'));
+    await user.click(await screen.findByRole('button', { name: t('editor.chapters.add') }));
+    const dialog = await screen.findByRole('dialog', { name: t('picker.title') });
+    const box = within(dialog).getByRole<HTMLInputElement>('searchbox');
+    await user.click(box);
+    await user.paste(`${twentyWords} xy`);
+    const sentName = () =>
+      new URL(String(calls('GET', '/api/chapters').at(-1)?.[0]), 'https://app').searchParams.get('name');
+    await waitFor(() => expect(sentName()).toBe(twentyWords));
+    for (const [u] of calls('GET', '/api/chapters'))
+      expect((new URL(String(u), 'https://app').searchParams.get('name') ?? '').length).toBeLessThanOrEqual(200);
+    expect(box.value).toBe(`${twentyWords} xy`);
+  });
+});
+
 describe('the editor: the order of the chapters (CRS-004)', () => {
   it('buttons move a chapter, the keyboard stays on it, a live region announces the position; the order is saved', async () => {
     const user = userEvent.setup();

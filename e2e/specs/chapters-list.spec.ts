@@ -135,7 +135,7 @@ test(
       await listing(page, `?q=${encodeURIComponent(`${token} ${'slovo '.repeat(40)}`)}`);
       expect((await answer).status()).toBe(200);
       await expect(
-        page.getByText(catalogText('chapters:list.filters.searchShortened').replace('{max, number}', '200')),
+        page.getByText(catalogText('common:searchNotice.shortened').replace('{max, number}', '200')),
       ).toBeVisible();
       await expect(page.getByText(catalogText('chapters:list.error'))).toHaveCount(0);
       expect(sent.length).toBeGreaterThan(0);

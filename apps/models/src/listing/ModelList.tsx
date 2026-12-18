@@ -1,11 +1,19 @@
 import { lazy, useEffect, useRef, useState } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
+import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListModels, type QuickModel } from '@mish/api-client/models';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { EmptyState } from '@mish/ui/empty-state';
-import { FilterBar, useFilterState, writeFilters, type FilterChip } from '@mish/ui/filter-bar';
+import {
+  FilterBar,
+  SearchNotice,
+  useFilterState,
+  useSearchShortenedText,
+  writeFilters,
+  type FilterChip,
+} from '@mish/ui/filter-bar';
 import { Notification } from '@mish/ui/notification';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
@@ -72,6 +80,9 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     query: { placeholderData: keepPreviousData },
   });
   const page = pageOf(values);
+  // #409: the request carries at most MAX_SEARCH_TEXT characters (listParams); the box and the link keep the whole text.
+  const searchShortened = shortenQuery(values.q, MAX_SEARCH_TEXT).shortened;
+  const shortenedText = useSearchShortenedText();
   const total = query.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const elements = query.data?.elements ?? [];
@@ -192,6 +203,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         chips={chips}
         clearAll={{ label: t('filters.clearAll'), onClear: () => filters.clear() }}
       />
+      <SearchNotice message={searchShortened ? shortenedText(MAX_SEARCH_TEXT) : null} />
 
       {query.isError && !query.data ? (
         <Notification
