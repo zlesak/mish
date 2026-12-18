@@ -70,6 +70,9 @@ test(
     await expect(items.filter({ hasText: branch(t.skipped.UNSUPPORTED_ELEMENT, 'h5p') })).toHaveCount(1);
     await expect(items.filter({ hasText: branch(t.skipped.UNSUPPORTED_ELEMENT, 'video') })).toHaveCount(1);
     await expect(summary).toContainText(t.done.modelsHint);
+    // #403: the summary replaced the progress and its focused button; the keyboard is on the summary (a group named by
+    // the dialog's title), not on <body>.
+    await expect(summary.getByRole('group', { name: t.done.titleWarnings })).toBeFocused();
     await axe(page, 'import summary', problems);
     await summary.getByRole('button', { name: t.done.openEditor }).click();
     await expect(page).toHaveURL(/\/chapters\/[^/]+\/edit$/);
@@ -87,10 +90,13 @@ test(
   async ({ page }) => {
     const problems: string[] = [];
     await importArchive(page, zipSlip(), problems);
-    const alert = page.getByRole('dialog').getByRole('alert');
-    await expect(alert).toContainText(t.failed.title, { timeout: 60_000 });
-    await expect(alert).toContainText(branch(texts.errors.ARCHIVE_REJECTED, 'unsafePath'));
-    await expect(alert).toContainText(t.failed.guide);
+    // #403: the failure takes the focus and is read by it: a group named by its own title, no alert region too, so it
+    // is announced once.
+    const failure = page.getByRole('dialog').getByRole('group', { name: t.failed.title, exact: true });
+    await expect(failure).toBeVisible({ timeout: 60_000 });
+    await expect(failure).toBeFocused();
+    await expect(failure).toContainText(branch(texts.errors.ARCHIVE_REJECTED, 'unsafePath'));
+    await expect(failure).toContainText(t.failed.guide);
     await axe(page, 'import failure', problems);
     expect(problems).toEqual([]);
   },

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { followOperation, isApiError, UploadInterruptedError } from '@mish/api-client';
 import { getChapterSummary } from '@mish/api-client/chapters';
 import type { MoodleImportSummary, Operation, Problem } from '@mish/api-client/operations';
@@ -73,6 +73,19 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
   const [operationStart, setOperationStart] = useState<Operation | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   useEffect(() => () => abortRef.current?.abort(), []);
+  // #403: the summary and the failure replace the progress and its focused button ("Pokračovat na pozadí", "Zrušit");
+  // removing a focused element moves the focus to <body> (no blur in jsdom, nor per the HTML spec), so React Aria's
+  // FocusScope has nothing to restore. The keyboard goes to the outcome instead, as on JoinByCode: it is read first and
+  // its action is one Tab away. The outcome is a group named by its title (the summary: the dialog's new title; the
+  // failure: its own) and described by its text, so the focus reads "Import dokončen s upozorněními" or "Tento soubor
+  // neumíme importovat" and then what happened; its notices are not live regions too
+  // (live="off": announced once, not by the region and again by the focus). Keyed on the phase kind: the chapter's
+  // name arriving later does not move the focus again (a keyboard user may be on "Otevřít v editoru" by then).
+  const outcomeRef = useRef<HTMLDivElement>(null);
+  const outcomeTextId = `${useId()}-outcome`;
+  useEffect(() => {
+    if (phase.kind === 'done' || phase.kind === 'failed') outcomeRef.current?.focus();
+  }, [phase.kind]);
 
   const live = useOperation(operationStart, (finished) => {
     if (finished.state === 'succeeded' && finished.result && typeof finished.result === 'object') {
@@ -325,17 +338,43 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
               step={phase.kind === 'uploading' ? 'UPLOAD' : (operation?.progress?.step ?? 'WAITING')}
             />
           )}
-          {phase.kind === 'done' && <Summary summary={phase.summary} name={phase.name} />}
+          {phase.kind === 'done' && (
+            <div
+              ref={outcomeRef}
+              tabIndex={-1}
+              role="group"
+              aria-label={title}
+              aria-describedby={outcomeTextId}
+              className={styles['outcome']}
+            >
+              <div id={outcomeTextId} className={styles['body']}>
+                <Summary summary={phase.summary} name={phase.name} />
+              </div>
+            </div>
+          )}
           {phase.kind === 'failed' && (
-            <Notification tone="danger" title={phase.title ?? failedTitle}>
-              <p className={styles['text']}>{phase.text ?? problemMessage(i18n, phase.problem)}</p>
-              {target && phase.problem.code === 'VERSION_CONFLICT' && (
-                <p className={styles['text']}>{t('import.target.conflict')}</p>
-              )}
-              {phase.problem.code === 'ARCHIVE_REJECTED' && (
-                <p className={styles['text']}>{t('import.failed.guide')}</p>
-              )}
-            </Notification>
+            // Named by the failure's own title (not the dialog's): it is what a screen reader says first, also with
+            // VoiceOver's hints (descriptions) off. Described by the rest of the notice, so the title is read once.
+            <div
+              ref={outcomeRef}
+              tabIndex={-1}
+              role="group"
+              aria-label={phase.title ?? failedTitle}
+              aria-describedby={outcomeTextId}
+              className={styles['outcome']}
+            >
+              <Notification tone="danger" live="off" title={phase.title ?? failedTitle}>
+                <div id={outcomeTextId}>
+                  <p className={styles['text']}>{phase.text ?? problemMessage(i18n, phase.problem)}</p>
+                  {target && phase.problem.code === 'VERSION_CONFLICT' && (
+                    <p className={styles['text']}>{t('import.target.conflict')}</p>
+                  )}
+                  {phase.problem.code === 'ARCHIVE_REJECTED' && (
+                    <p className={styles['text']}>{t('import.failed.guide')}</p>
+                  )}
+                </div>
+              </Notification>
+            </div>
           )}
         </div>
       </Dialog>
@@ -422,11 +461,11 @@ function Summary({ summary, name }: { summary: MoodleImportSummary; name: string
           <StatusBadge tone="neutral" label={t('import.done.draft')} />
         </p>
       )}
-      <Notification tone="success" title={t('import.done.converted')} live="polite">
+      <Notification tone="success" title={t('import.done.converted')} live="off">
         <p className={styles['text']}>{t('import.done.convertedText')}</p>
       </Notification>
       {missing.length > 0 && (
-        <Notification tone="warning" title={t('import.done.skipped', { count: missing.length })} live="polite">
+        <Notification tone="warning" title={t('import.done.skipped', { count: missing.length })} live="off">
           <ul className={styles['list']}>
             {keyed(missing).map(({ key, item }) => (
               <li key={key}>

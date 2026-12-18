@@ -6,6 +6,7 @@ import type { Operation } from '@mish/api-client/operations';
 import type { I18n } from '@mish/i18n';
 import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../test/auth';
+import { focusedOutcome } from '../test/focus';
 import { currentLocation, loadI18n, remote } from '../test/render';
 
 // The Moodle import in the chapters remote (M2-11, board KDoplnky "Import z Moodle"): the action next to "Vytvořit
@@ -34,6 +35,9 @@ vi.mock('./startImport', () => ({
     },
   ),
 }));
+
+// #403: the new chapter's name is read after the summary is shown; a test can hold it back.
+const chapterName = { gate: null as null | Promise<void> };
 
 const stream = vi.hoisted(() => ({ final: null as unknown, hang: false, gate: null as null | Promise<void> }));
 vi.mock('@mish/api-client', async (importOriginal) => ({
@@ -64,7 +68,10 @@ beforeAll(async () => {
     vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input instanceof Request ? input.url : input);
       if (url.includes('/api/models')) return json(MODELS);
-      if (/\/api\/chapters\/ch-new\/summary/.test(url)) return json({ id: 'ch-new', name: 'Koncový mozek' });
+      if (/\/api\/chapters\/ch-new\/summary/.test(url)) {
+        if (chapterName.gate) await chapterName.gate; // the name arrives when the test opens the gate
+        return json({ id: 'ch-new', name: 'Koncový mozek' });
+      }
       return json({ total: 0, page: 0, elements: [] });
     }),
   );
@@ -74,6 +81,7 @@ beforeEach(async () => {
   upload.calls = [];
   stream.hang = false;
   stream.gate = null;
+  chapterName.gate = null;
   await fakeAuth(tokensFor('alice-sub', ['teacher'], 'alice')).restore();
 });
 afterEach(() => cleanup());
@@ -158,6 +166,8 @@ describe('the Moodle import from the chapter listing', () => {
         ],
       },
     };
+    let nameArrives!: () => void;
+    chapterName.gate = new Promise<void>((resolve) => (nameArrives = resolve));
     const dialog = await openDialog();
     expect(screen.getByText(i18n.t('chapters:list.empty.teacherImport'))).toBeTruthy();
     const user = await chooseModelAndFile(dialog);
@@ -166,7 +176,14 @@ describe('the Moodle import from the chapter listing', () => {
     expect(upload.calls).toEqual([
       { into: { mainModelId: 'm-1' }, fileName: 'kniha.zip', key: expect.stringMatching(/.{8,}/) },
     ]);
+    // #403: the summary (with "Nepřevedeno" too) takes the focus and is read once.
+    await focusedOutcome(done, { text: tx('done.skipped', { count: 3 }) });
+    // The keyboard user moves on before the chapter's name arrives; the name does not pull the focus back.
+    const open = within(done).getByRole('button', { name: tx('done.openEditor') });
+    open.focus();
+    nameArrives();
     await waitFor(() => expect(done.textContent).toContain('„Koncový mozek“'));
+    expect(document.activeElement).toBe(open);
     expect(done.textContent).toContain(tx('done.created', { name: '„Koncový mozek“', subchapters: 7, images: 16 }));
     // SVG_SANITIZED is converted (cleaned), so 3 items are "not converted"; texts from the catalogue, no raw ICU.
     expect(within(done).getByText(tx('done.skipped', { count: 3 }))).toBeTruthy();
@@ -206,15 +223,48 @@ describe('the Moodle import from the chapter listing', () => {
     const background = await within(dialog).findByRole('button', { name: tx('background.close') });
     expect(background).not.toBe(cancel);
     background.focus();
+    // #403: processing takes seconds in the app. Held longer than React Aria's own dialog refocus (useDialog re-focuses
+    // a dialog that lost focus to <body> once, 500 ms after it opened) and past any pending FocusScope frame, so focus in
+    // the summary is the dialog's own doing, not a leftover timer's (the flaky CI failures of #400 and #402).
+    await new Promise((resolve) => setTimeout(resolve, 600));
     release();
     const done = await screen.findByRole('dialog', { name: tx('done.title') });
     const open = within(done).getByRole('button', { name: tx('done.openEditor') });
     expect(open).not.toBe(background);
     expect(background.isConnected).toBe(false);
     expect(cancel.isConnected).toBe(false);
-    // The focused processing button is gone; focus stays in the dialog (React Aria FocusScope), not on a button whose
-    // meaning changed under it.
-    await waitFor(() => expect(done.contains(document.activeElement)).toBe(true));
+    // The focused processing button is gone; the keyboard goes to the summary (read first, "Otevřít v editoru" one Tab
+    // away), not to <body> and not to a button whose meaning changed under it.
+    await focusedOutcome(done, { text: tx('done.converted') });
+  });
+
+  it('#403: a failure after processing takes the focus from the removed processing button; read once, not also live', async () => {
+    upload.answer = async () => queued();
+    let release!: () => void;
+    stream.gate = new Promise<void>((resolve) => (release = resolve));
+    stream.final = {
+      ...queued(),
+      state: 'failed',
+      error: {
+        type: '/problems/archive-rejected',
+        title: 'x',
+        status: 422,
+        code: 'ARCHIVE_REJECTED',
+        params: { reason: 'unsafePath', fileName: 'kniha.zip' },
+      },
+    };
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    const background = await within(dialog).findByRole('button', { name: tx('background.close') });
+    background.focus();
+    // As in #355: held past React Aria's 500 ms dialog refocus and any pending FocusScope frame.
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    release();
+    const notice = await focusedOutcome(dialog, { name: tx('failed.title') });
+    expect(background.isConnected).toBe(false);
+    expect(notice.textContent).toContain(tx('failed.guide'));
+    expect(within(dialog).getByRole('button', { name: tx('failed.again') })).toBeTruthy();
   });
 
   it('a refused archive: Tento soubor neumíme importovat, the catalogue reason and the Moodle guide', async () => {
@@ -233,8 +283,7 @@ describe('the Moodle import from the chapter listing', () => {
     const dialog = await openDialog();
     const user = await chooseModelAndFile(dialog);
     await user.click(within(dialog).getByRole('button', { name: tx('start') }));
-    const alert = await within(dialog).findByRole('alert');
-    expect(alert.textContent).toContain(tx('failed.title'));
+    const alert = await focusedOutcome(dialog, { name: tx('failed.title') });
     expect(alert.textContent).toContain(
       i18n.t('errors:ARCHIVE_REJECTED', { hasParams: 'yes', reason: 'unsafePath', fileName: 'kniha.zip' }),
     );
@@ -254,8 +303,7 @@ describe('the Moodle import from the chapter listing', () => {
     const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
     await user.upload(input, new File(['PK'], 'kniha.zip', { type: 'application/zip' }));
     await user.click(within(dialog).getByRole('button', { name: tx('start') }));
-    const alert = await within(dialog).findByRole('alert');
-    expect(alert.textContent).toContain(tx('failed.title'));
+    const alert = await focusedOutcome(dialog, { name: tx('failed.title') });
     expect(alert.textContent).toContain(i18n.t('errors:FILE_TOO_LARGE', { hasParams: 'no' }).slice(0, 10));
     expect(alert.textContent).not.toContain(tx('failed.guide'));
   });
@@ -291,8 +339,7 @@ describe('the Moodle import from the chapter listing', () => {
     const dialog = await openDialog();
     const user = await chooseModelAndFile(dialog);
     await user.click(within(dialog).getByRole('button', { name: tx('start') }));
-    const alert = await within(dialog).findByRole('alert');
-    expect(alert.textContent).toContain(tx('failed.interruptedTitle'));
+    const alert = await focusedOutcome(dialog, { name: tx('failed.interruptedTitle') });
     expect(alert.textContent).toContain(tx('failed.interrupted'));
     expect(alert.textContent).not.toContain(i18n.t('errors:INTERNAL_ERROR'));
   });

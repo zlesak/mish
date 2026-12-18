@@ -10,6 +10,7 @@ import { ApiError } from '@mish/api-client';
 import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
 import type { ContentEditorProps } from '../editor/adapter';
 import { fakeAuth, tokensFor } from '../test/auth';
+import { focusedOutcome } from '../test/focus';
 import { events, loadI18n, remote } from '../test/render';
 
 // PV-12 (#52, R93, CH-040): "Importovat z Moodle" in the editor of an existing chapter. The listing's dialog with the
@@ -89,7 +90,9 @@ beforeAll(async () => {
       return json({ elements: [], total: 0, page: 0 });
     }),
   );
-  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => (cb(0), 0));
+  // #403: no synchronous requestAnimationFrame stub here (the editor suites have one). React Aria's FocusScope checks
+  // the focus in a frame after a blur; run inside the blur it sees <body> and pulls the focus back to the dialog, so
+  // the dialog's own focus move to its outcome would never hold.
 });
 beforeEach(async () => {
   flags.on = true;
@@ -243,8 +246,7 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
     await user.upload(input, new File(['PK'], 'kniha.zip', { type: 'application/zip' }));
     await user.click(within(dialog).getByRole('button', { name: t('import.target.append') }));
-    const alert = await within(dialog).findByRole('alert');
-    expect(alert.textContent).toContain(t('import.target.failedTitle'));
+    const alert = await focusedOutcome(dialog, { name: t('import.target.failedTitle') });
     expect(alert.textContent).toContain(t('import.target.conflict'));
     expect(alert.textContent).not.toContain(t('import.failed.guide'));
   });
@@ -310,7 +312,7 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
       result: undefined,
       error: { type: '/problems/stale-update', title: 'x', status: 409, code: 'VERSION_CONFLICT' },
     });
-    await within(dialog).findByRole('alert');
+    await focusedOutcome(dialog, { name: t('import.target.failedTitle') });
     await user.click(within(dialog).getAllByRole('button', { name: t('import.close') })[0]!);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: t('import.target.title') })).toBeNull());
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -329,8 +331,7 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
     await user.upload(input, new File(['PK'], 'kniha.zip', { type: 'application/zip' }));
     await user.click(within(dialog).getByRole('button', { name: t('import.target.append') }));
-    const alert = await within(dialog).findByRole('alert');
-    expect(alert.textContent).toContain(t('import.failed.busyTitle'));
+    const alert = await focusedOutcome(dialog, { name: t('import.failed.busyTitle') });
     expect(alert.textContent).toContain(t('import.failed.busy'));
     expect(alert.textContent).not.toContain(t('import.failed.title'));
     expect(alert.textContent).not.toContain(t('import.failed.guide'));

@@ -43,3 +43,10 @@
   margin: var(--mish-space-1) 0;
   padding-inline-start: var(--mish-space-4);
 }
+
+/* #403: the summary or failure the focus moves to (a group named by the dialog's title). As the global rule for
+   tabindex=-1 targets (#253, which leaves out elements with a role): no ring around the whole content, only a
+   transparent outline, so forced-colors mode still shows where the focus went. */
+.outcome:focus-visible {
+  outline-color: transparent;
+}
