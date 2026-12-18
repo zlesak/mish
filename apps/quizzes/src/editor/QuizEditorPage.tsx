@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react';
+import { useState, type ComponentType } from 'react';
 import { Link, useLocation, useParams, useResolvedPath } from 'react-router';
 import { isApiError } from '@mish/api-client';
 import { useGetQuizWithAnswers } from '@mish/api-client/quizzes';
@@ -45,6 +45,9 @@ export function QuizEditPage({ Page }: PageProps) {
       gcTime: 0,
     },
   });
+  // The version "Načíst aktuální verzi" read (#432): the editor it starts says so and takes the focus, as the button that
+  // had it is gone with the old editor.
+  const [reloadedVersion, setReloadedVersion] = useState<number | null>(null);
   const quiz = query.data;
   const status = query.isError && isApiError(query.error) ? query.error.status : 0;
 
@@ -78,15 +81,23 @@ export function QuizEditPage({ Page }: PageProps) {
   if (!(viewer.isAdmin || (own && viewer.isTeacher)))
     return <NotOwner Page={Page} to={hrefs.detail(basePath, quizId)} />;
   // A new version (after a conflict reload, or a save whose publish failed) starts the editor again from the server's data.
+  // A later save that is stored gets a new version, so the notice of the reload belongs only to the version it read; and
+  // after the reload, what a failed publish left (its notice and findings) is no longer the form's.
+  const reloaded = reloadedVersion !== null && reloadedVersion === quiz.version;
   return (
     <QuizEditor
       key={`${quiz.id}-${quiz.version}`}
       Page={Page}
       quiz={quiz}
       basePath={basePath}
-      publishFailed={state?.publishFailed === true}
-      initialFindings={state?.findings ?? []}
-      reload={() => void query.refetch()}
+      publishFailed={!reloaded && state?.publishFailed === true}
+      initialFindings={reloaded ? [] : (state?.findings ?? [])}
+      reloaded={reloaded}
+      reload={() =>
+        void query.refetch().then((result) => {
+          if (result.isSuccess) setReloadedVersion(result.data.version ?? null);
+        })
+      }
     />
   );
 }

@@ -66,6 +66,8 @@ export interface QuizEditorProps {
   initialFindings?: readonly EditorFinding[];
   /** Reads the quiz again (after "Kvíz se mezitím změnil"); the page then starts from the new version. */
   reload?: () => void;
+  /** Started from the version that `reload` read: "Načtena aktuální verze" says so and takes the focus (#432). */
+  reloaded?: boolean;
 }
 
 type Focus = { kind: 'field'; candidates: readonly string[] } | { kind: 'move'; to: number; direction: 'up' | 'down' };
@@ -83,6 +85,8 @@ export function QuizEditor(props: QuizEditorProps) {
     <QuizEditorForm
       key={restored?.n ?? 0}
       {...props}
+      // A form restored from the local draft holds the author's edits, not just the version that was loaded.
+      reloaded={props.reloaded === true && !restored}
       restored={restored?.body}
       onRestore={(body) => setRestored({ body, n: (restored?.n ?? 0) + 1 })}
     />
@@ -101,6 +105,7 @@ function QuizEditorForm({
   publishFailed,
   initialFindings,
   reload,
+  reloaded,
   restored,
   onRestore,
 }: FormProps) {
@@ -149,6 +154,7 @@ function QuizEditorForm({
   const rootRef = useRef<HTMLDivElement>(null);
   const blockedRef = useRef<HTMLDivElement>(null);
   const publishFailedRef = useRef<HTMLDivElement>(null);
+  const reloadedRef = useRef<HTMLDivElement>(null);
 
   // ---- the data the check needs: the models of the texture questions and the chapters ----
   const modelIds = useMemo(
@@ -293,6 +299,12 @@ function QuizEditorForm({
   useEffect(() => {
     if (publishFailed) publishFailedRef.current?.focus();
   }, [publishFailed]);
+
+  // #432: "Načíst aktuální verzi" restarts the editor the same way; the notice that the current version is loaded takes
+  // the focus the dialog's button had.
+  useEffect(() => {
+    if (reloaded) reloadedRef.current?.focus();
+  }, [reloaded]);
 
   // The alert exists only after the render that follows a refusal, so the focus waits for that commit, not for a frame.
   useEffect(() => {
@@ -439,6 +451,16 @@ function QuizEditorForm({
             </Button>
           </div>
         </div>
+
+        {reloaded ? (
+          <div ref={reloadedRef} tabIndex={-1}>
+            {/* Focused instead of announced, like the notice of a failed publish: read once. It comes before the
+                offer of the local draft, so reading on from it reaches the unsaved edits the reload set aside. */}
+            <Notification tone="info" live="off" title={t('reloaded.title')}>
+              {t('reloaded.text')}
+            </Notification>
+          </div>
+        ) : null}
 
         {localDraft.offer ? (
           <LocalDraftOffer

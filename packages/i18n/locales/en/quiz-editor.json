@@ -61,6 +61,10 @@
     "title": "The quiz is saved but not published",
     "text": "Your changes are saved as a draft. Fix what prevents publishing and try again."
   },
+  "reloaded": {
+    "title": "Current version loaded",
+    "text": "The editor shows the quiz as it is stored now."
+  },
   "toast": {
     "created": "The quiz was created",
     "saved": "The quiz was saved",
