@@ -649,8 +649,10 @@
     }
   },
   "contentSearch": {
-    "toggle": "Search in content",
+    "toggle": "in content",
+    "toggleName": "Also search in content of chapters",
     "toggleHint": "Also finds text inside chapters and shows snippets. Other filters do not apply to it.",
+    "activeHint": "Searching the chapter text; other filters are not applied.",
     "title": "Results in chapter content",
     "emptyQuery": "Type what to find in the text of the chapters into the search field.",
     "loading": "Searching chapter content…",

@@ -1,7 +1,8 @@
 // The shared filter bar of the four listings on the compose stack (zlesak/mish#253, #255): typing, a filter or sorting
 // never moves the focus (only a real navigation does), a programmatic focus target draws no ring, every tick applies at
 // once (no "Zobrazit N" button) with one chip per value as a repeated URL parameter that Back restores, and at 320 and
-// 393 px the row keeps only the search and the filter icon (#283: the quick switch and the sorting are in the panel),
+// 393 px the row keeps only the search and the filter icon (#283: the quick switch and the sorting are in the panel;
+// #448: with the chapters' "i v obsahu" the search takes a line of its own, the checkbox and the icon the next one),
 // without horizontal scrolling and without serious or critical axe violations.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
@@ -22,6 +23,8 @@ interface Listing {
   sort: string;
   /** The quick switch "Vše / Moje / Moje koncepty" (teachers in chapters and models only). */
   scope?: string;
+  /** #448: a control right after the search field (chapters: the "i v obsahu" checkbox), by its accessible name. */
+  addon?: string;
 }
 
 const listings: Listing[] = [
@@ -36,6 +39,7 @@ const listings: Listing[] = [
     param: 'state',
     sort: texts.chapters.list.filters.sort.label,
     scope: texts.chapters.list.filters.scope.label,
+    addon: texts.chapters.contentSearch.toggleName,
   },
   {
     name: 'models (teacher)',
@@ -191,10 +195,32 @@ for (const listing of listings) {
           await expect(sort).toHaveCount(0);
           if (listing.scope) await expect(bar.getByRole('group', { name: listing.scope })).toHaveCount(0);
           const [s, p] = await Promise.all([search.boundingBox(), panel.boundingBox()]);
-          // One row: the icon button right of the search box, overlapping it vertically.
-          expect(p!.x).toBeGreaterThanOrEqual(s!.x + s!.width - 1);
-          expect(p!.y).toBeLessThan(s!.y + s!.height);
-          expect(p!.y + p!.height).toBeGreaterThan(s!.y);
+          if (listing.addon) {
+            // #448: with an addon a phone-wide bar wraps: the search fills the first line, the addon and the filter
+            // icon follow on the next one, in the tab order.
+            const addon = bar.getByRole('checkbox', { name: listing.addon });
+            const [b, a] = await Promise.all([bar.boundingBox(), addon.boundingBox()]);
+            expect(s!.width).toBeGreaterThanOrEqual(b!.width - 1);
+            expect(a!.y).toBeGreaterThanOrEqual(s!.y + s!.height - 1);
+            expect(p!.y).toBeGreaterThanOrEqual(s!.y + s!.height - 1);
+            expect(p!.x).toBeGreaterThanOrEqual(a!.x + a!.width - 1);
+            await search.focus();
+            await page.keyboard.press('Tab');
+            await expect(addon).toBeFocused();
+            await page.keyboard.press('Tab');
+            await expect(panel).toBeFocused();
+          } else {
+            // One row: the icon button right of the search box, overlapping it vertically.
+            expect(p!.x).toBeGreaterThanOrEqual(s!.x + s!.width - 1);
+            expect(p!.y).toBeLessThan(s!.y + s!.height);
+            expect(p!.y + p!.height).toBeGreaterThan(s!.y);
+          }
+          // #448 (QA): the search keeps a usable text area (its width without the paddings) of at least 120 px.
+          const textArea = await search.evaluate((el) => {
+            const style = getComputedStyle(el);
+            return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          });
+          expect(textArea).toBeGreaterThanOrEqual(120);
           await panel.click();
           await expect(fieldOf(page, listing)).toBeVisible();
           // Open, the panel starts with the quick switch and the sorting.

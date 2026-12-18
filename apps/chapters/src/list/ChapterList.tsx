@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
@@ -44,7 +44,7 @@ import styles from './ChapterList.module.css';
 // The panel's fields (date fields, the model query) load on the first open of "Filtry", never with the listing: the
 // listing budget (nfr.md, M2-3) holds only without them.
 const FilterFields = lazy(() => import('./FilterFields'));
-// PV-11: "Hledat v obsahu" and its results with snippets, a chunk of its own.
+// PV-11: the results of "Hledat v obsahu" with snippets, a chunk of its own (its switch is in the filter bar, #448).
 const SearchResults = lazy(() => import('./SearchResults'));
 
 const storage = () => (typeof window === 'undefined' ? undefined : window.localStorage);
@@ -153,6 +153,40 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   }
 
   const update = (patch: Partial<ChapterFilters>, typing = false) => filters.update({ ...patch, page: '' }, { typing });
+
+  // #448: "i v obsahu", the switch of "Hledat v obsahu", sits in the filter bar's search row, right after the search
+  // field. Its explanation is one line above the content results while it is on; while it is off, the (longer) one is
+  // there for screen readers only (aria-describedby). It stays in the listing (a few lines), the results stay lazy.
+  // PR #348: the switch shows a click at once. react-router renders a new URL in a transition, later than the event,
+  // and a checkbox controlled by the URL alone is put back by React to the old value until then (on a slow render
+  // the click looked lost). `shown` is set in the event; a change of the URL itself (Back, a link) resets it.
+  const contentToggleId = useId();
+  const [shownContent, setShownContent] = useState({ on: contentSearch, checked: contentSearch });
+  if (shownContent.on !== contentSearch) setShownContent({ on: contentSearch, checked: contentSearch });
+  const setContentSearch = (checked: boolean) => {
+    setShownContent({ on: contentSearch, checked });
+    const next = new URLSearchParams(params);
+    if (checked) next.set(CONTENT_SEARCH_PARAM, '1');
+    else next.delete(CONTENT_SEARCH_PARAM);
+    setParams(next);
+  };
+  // A native checkbox drawn like @mish/ui's Checkbox: that one is a shared module, and one more shared module costs
+  // the remote entry a consume record its budget cannot spare (nfr.md, PV-11). The visible "i v obsahu" is part of its
+  // accessible name "Hledat i v obsahu kapitol" (WCAG 2.5.3), which makes sense on its own.
+  const contentToggle = (
+    <label className={styles.searchToggle}>
+      <input
+        id={contentToggleId}
+        type="checkbox"
+        className={styles.searchToggleInput}
+        checked={shownContent.on === contentSearch ? shownContent.checked : contentSearch}
+        aria-label={t('contentSearch.toggleName')}
+        aria-describedby={`${contentToggleId}-hint`}
+        onChange={(event) => setContentSearch(event.currentTarget.checked)}
+      />
+      <span>{t('contentSearch.toggle')}</span>
+    </label>
+  );
 
   function scopeLabel(scope: Scope) {
     return scope === 'mine'
@@ -302,6 +336,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           debounceMs: 300,
           onChange: (value) => update({ q: value }, true),
         }}
+        searchAddon={contentToggle}
         {...(teacher
           ? {
               scope: {
@@ -344,6 +379,9 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       {/* #391: a polite live region, present from the start so a screen reader hears the notice when it appears.
           Hidden while "Hledat v obsahu" replaces the rows: its results say so for their own, longer limit. */}
       <SearchNotice message={searchShortened && !contentSearch ? shortenedText(MAX_SEARCH_TEXT) : null} />
+      <p id={`${contentToggleId}-hint`} className={contentSearch ? styles.searchToggleHint : styles.visuallyHidden}>
+        {contentSearch ? t('contentSearch.activeHint') : t('contentSearch.toggleHint')}
+      </p>
       <Suspense fallback={null}>
         <SearchResults basePath={basePath} query={values.q} />
       </Suspense>
