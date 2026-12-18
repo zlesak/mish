@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import { useSearchTeachers } from '@mish/api-client/users';
 import { useTranslation } from '@mish/i18n';
@@ -12,6 +12,8 @@ const SelectDialog = lazy(() => import('@mish/ui/select-dialog').then((m) => ({ 
 
 /** The most owners a course has (CourseUpdate.ownerIds maxItems 50, CRS-031). */
 const MAX_OWNERS = 50;
+const removeId = (ownerId: string) => `course-owner-remove-${ownerId}`;
+const ADD_OWNER_ID = 'course-owner-add';
 
 /**
  * Co-owners of the course (Q15 yes, CRS-024): the owner (or an admin) adds teachers found by name or login
@@ -39,6 +41,17 @@ export function OwnersSection({
   const search = useDebounced(shortenQuery(query, MAX_USER_QUERY).text);
   const found = useSearchTeachers({ q: search }, { query: { enabled: picking && isSearchable(search) } });
   const last = ownerIds.length <= 1;
+  // #385 (as ChapterOrder): the removed row took its focused "Odebrat" with it, so the keyboard moves to the row now in
+  // its place (or the one above), and to "Přidat spoluvlastníka" when that one is off (the last owner) – never <body>.
+  const removedAtRef = useRef<number | null>(null);
+  useEffect(() => {
+    const at = removedAtRef.current;
+    if (at === null) return;
+    removedAtRef.current = null;
+    const neighbour = ownerIds[Math.min(at, ownerIds.length - 1)];
+    const button = neighbour ? document.getElementById(removeId(neighbour)) : null;
+    (button && !button.hasAttribute('disabled') ? button : document.getElementById(ADD_OWNER_ID))?.focus();
+  }, [ownerIds]);
   const items = (found.data ?? [])
     .filter((teacher) => !ownerIds.includes(teacher.id))
     .map((teacher) => ({
@@ -58,10 +71,14 @@ export function OwnersSection({
           <li key={id} className={styles.ownerRow}>
             <span>{id === viewerId ? t('owners.you', { name: ownerName(id) }) : ownerName(id)}</span>
             <Button
+              id={removeId(id)}
               variant="quiet"
               isDisabled={last}
               aria-label={t('owners.remove', { name: ownerName(id) })}
-              onPress={() => onChange(ownerIds.filter((owner) => owner !== id))}
+              onPress={() => {
+                removedAtRef.current = ownerIds.indexOf(id);
+                onChange(ownerIds.filter((owner) => owner !== id));
+              }}
             >
               {t('owners.removeShort')}
             </Button>
@@ -71,6 +88,7 @@ export function OwnersSection({
       {last ? <p className={styles.muted}>{t('owners.lastNote')}</p> : null}
       <div className={styles.actions}>
         <Button
+          id={ADD_OWNER_ID}
           variant="secondary"
           isDisabled={ownerIds.length >= MAX_OWNERS}
           onPress={() => {

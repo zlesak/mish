@@ -63,8 +63,8 @@ function EditLoader(props: RemoteAppProps) {
   const query = useGetCourse(courseId, {
     query: {
       // The form is the editor's (as QuizEditPage): the course is read once and changes only by a save, a grant or the
-      // conflict's reload, never by a background refetch – a focus or reconnect refetch bringing a co-owner's version
-      // would remount the form (keyed by version) and drop unsaved edits; their change surfaces as the 409 on save.
+      // conflict's reload, never by a background refetch – the fields keep the editor's state either way, and a
+      // co-owner's change surfaces as the 409 on save.
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,
       staleTime: Infinity,
@@ -98,8 +98,10 @@ function EditLoader(props: RemoteAppProps) {
       </Page>
     );
   }
-  // A new version (another editor's save, or our own) starts the form from the server's state.
-  return <EditorForm key={`${query.data.id}:${query.data.version}`} {...props} course={query.data} />;
+  // #385: keyed by the course only, never by its version: an own save must not remount the form (and the page with
+  // it), or the focus falls from "Uložit kurz" to <body> and the names of co-owners picked here are lost. The form
+  // takes the server's state itself – from the save's answer, or from the conflict's read (never a silent overwrite).
+  return <EditorForm key={query.data.id} {...props} course={query.data} />;
 }
 
 const toItems = (course: Course | null): EditorChapter[] =>
@@ -182,6 +184,16 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
     await queryClient.invalidateQueries({ queryKey: getGetCourseQueryKey(course.id) });
   };
 
+  /** The server's state of the course into the fields (after a save, or the other editor's after a conflict). */
+  const take = (fresh: Course, fallbackVersion: number) => {
+    setName(fresh.name ?? '');
+    setDescription(fresh.description ?? '');
+    setState(fresh.state);
+    setChapters(toItems(fresh));
+    setOwnerIds(fresh.ownerIds);
+    setVersion(fresh.version ?? fallbackVersion);
+  };
+
   const save = async () => {
     const trimmed = name.trim();
     setNameError('');
@@ -209,9 +221,10 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
         ...(ownersChanged ? { ownerIds: [...ownerIds] } : {}),
         version,
       });
-      setVersion(saved.version ?? version + 1);
+      // The fields take the server's state (e.g. which chapters the new owners own) in place: the focus stays put.
+      take(saved, version + 1);
       showToast({ tone: 'success', title: t('editor.saved') });
-      // The listings and this course (a new version starts the form from the server's state).
+      // The listings and this course (its title and the owners a next save compares with).
       await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
       await reload();
     } catch (error) {
@@ -219,13 +232,11 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
         setFailures([t('editor.conflict')]);
         // The fields show what the other editor saved; the next save sends their version, never a silent overwrite.
         try {
-          const fresh = await getCourse(course.id);
-          setName(fresh.name ?? '');
-          setDescription(fresh.description ?? '');
-          setState(fresh.state);
-          setChapters(toItems(fresh));
-          setOwnerIds(fresh.ownerIds);
-          setVersion(fresh.version ?? version);
+          // Never a guessed version after a conflict: without one the next save meets the 409 again.
+          take(await getCourse(course.id), version);
+          // The page's own state (its heading, the owners a next save compares with) follows the server too; the form
+          // is keyed by the course only, so this keeps it mounted and the focus where it is.
+          await reload();
         } catch (reloadFailure) {
           console.warn('[courses] the course could not be read again after a version conflict', reloadFailure);
         }
