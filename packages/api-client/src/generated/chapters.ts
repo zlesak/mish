@@ -1033,7 +1033,11 @@ export type ListChaptersParams = {
   sortDir?: ListChaptersSortDir;
   /** Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). */
   name?: string;
-  /** Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem. */
+  /**
+   * Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem.
+   * Nejvýš 200 znaků; delší text API odmítne `400` (`TOO_BIG`, zlesak/mish#391).
+   * @maxLength 200
+   */
   searchText?: string;
   /**
    * Přesná identita autora (`sub`); více autorů opakovaným parametrem `creatorId=a&creatorId=b` (NEBO, nejvýš 20,

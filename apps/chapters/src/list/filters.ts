@@ -4,6 +4,7 @@
 import type { FilterSchema, FilterValues } from '@mish/ui/filter-bar';
 import { toUtcDayRange } from '@mish/ui/filter-bar';
 import type { ListChaptersParams } from '@mish/api-client/chapters';
+import { MAX_SEARCH_TEXT, shortenQuery } from './query-length';
 
 export const PAGE_SIZE = 20;
 
@@ -73,7 +74,8 @@ export function listParams(
   const params: ListChaptersParams = { page: pageOf(values) - 1, size: PAGE_SIZE };
   if (values.sort === 'name') Object.assign(params, { sortBy: 'name', sortDir: 'asc' });
   else Object.assign(params, { sortBy: values.sort, sortDir: 'desc' });
-  const search = values.q.trim();
+  // #391: never more than the API accepts; the listing tells the user when the text was shortened.
+  const search = shortenQuery(values.q, MAX_SEARCH_TEXT).text;
   if (search) params.searchText = search;
   if (values.author.length > 0) params.creatorId = [...values.author];
   if (values.model.length > 0) params.modelId = [...values.model];

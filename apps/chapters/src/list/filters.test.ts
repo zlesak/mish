@@ -16,6 +16,14 @@ describe('listChapters query from the URL (#91)', () => {
     expect(listParams(values('q=%20%20'), student)).not.toHaveProperty('searchText');
   });
 
+  it('#391: searchText is never over the API limit of 200; a longer text is cut after its last whole word', () => {
+    const long = `${'a'.repeat(150)} ${'b'.repeat(49)} ccc`;
+    expect(listParams(values(new URLSearchParams({ q: long }).toString()), student).searchText).toBe(
+      `${'a'.repeat(150)} ${'b'.repeat(49)}`,
+    );
+    expect(listParams(values(`q=${'x'.repeat(200)}`), student).searchText).toHaveLength(200);
+  });
+
   it('Moje koncepty = my drafts; Moje = mine in any state', () => {
     expect(listParams(values('scope=mine-drafts&state=published'), teacher)).toMatchObject({
       ownerId: 'alice-sub',

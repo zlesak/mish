@@ -52,6 +52,7 @@
       "label": "Filtry kapitol",
       "search": "Hledat kapitoly",
       "searchPlaceholder": "Název kapitoly",
+      "searchShortened": "Dotaz je příliš dlouhý (nejvýš {max, number} znaků). Hledá se jen podle jeho začátku.",
       "scope": {
         "label": "Zobrazit",
         "all": "Vše",

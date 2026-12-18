@@ -29,6 +29,8 @@ export const listModelsQuerySizeMax = 100;
 
 export const listModelsQuerySortByDefault = `name`;
 export const listModelsQuerySortDirDefault = `asc`;
+export const listModelsQuerySearchTextMax = 200;
+
 export const listModelsQueryCreatorIdOneMax = 64;
 
 export const listModelsQueryCreatorIdTwoItemMax = 64;
@@ -57,9 +59,10 @@ export const ListModelsQueryParams = zod.object({
   name: zod.string().optional().describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex).'),
   searchText: zod
     .string()
+    .max(listModelsQuerySearchTextMax)
     .optional()
     .describe(
-      'Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem.',
+      'Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem.\nNejvýš 200 znaků; delší text API odmítne `400` (`TOO_BIG`, zlesak/mish#391).\n',
     ),
   creatorId: zod
     .union([

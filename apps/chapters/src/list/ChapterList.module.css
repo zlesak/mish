@@ -146,6 +146,12 @@
   color: var(--mish-color-ink-muted);
 }
 
+/* #391: the live region of "the query was shortened" (ChapterList.tsx, SearchResults.tsx). Present while empty, so a
+   screen reader announces the notice when it appears; out of the flow while empty, so it adds no gap to the page. */
+.searchNotice:empty {
+  position: absolute;
+}
+
 .searchHits {
   display: grid;
   gap: var(--mish-space-3);

@@ -644,10 +644,13 @@ components:
     SearchText:
       name: searchText
       in: query
-      description: Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem.
+      description: |
+        Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem.
+        Nejvýš 200 znaků; delší text API odmítne `400` (`TOO_BIG`, zlesak/mish#391).
       required: false
       schema:
         type: string
+        maxLength: 200
     CreatorId:
       name: creatorId
       in: query

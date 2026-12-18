@@ -60,7 +60,8 @@ function Location() {
   return <output data-location={`${location.pathname}${location.search}${location.hash}`} />;
 }
 
-export const testQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+// No retries by default; a query with its own `retry` rule (e.g. retryUnlessRefused, #391) retries without waiting.
+export const testQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
 
 export function remote(i18n: I18n, path: string, queryClient = testQueryClient()): ReactNode {
   return (

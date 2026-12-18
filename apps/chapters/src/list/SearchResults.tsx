@@ -12,14 +12,13 @@ import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
-import { useProblemText } from '../common/problem';
+import { retryUnlessRefused, useProblemText } from '../common/problem';
 import { CONTENT_SEARCH_PARAM, hrefs, SEARCH_PARAM } from '../routes';
+import { MAX_CONTENT_QUERY, shortenQuery } from './query-length';
 import listStyles from './ChapterList.module.css';
 
 /** SRC-025: hits per search (the API's default and maximum). */
 export const SEARCH_LIMIT = 50;
-/** search.yaml `q` maxLength. */
-const MAX_QUERY = 500;
 
 export interface SnippetPiece {
   /** Offset of the piece in the snippet's text (its key). */
@@ -66,10 +65,11 @@ export default function SearchResults({ basePath, query }: SearchResultsProps) {
   const problemText = useProblemText();
   const [params, setParams] = useSearchParams();
   const on = params.get(CONTENT_SEARCH_PARAM) === '1';
-  const q = query.trim().slice(0, MAX_QUERY);
+  // #391: within search.yaml `q` maxLength, cut after a whole word; the results say when it was shortened.
+  const { text: q, shortened } = shortenQuery(query, MAX_CONTENT_QUERY);
   const search = useSearchChapters(
     { q, limit: SEARCH_LIMIT },
-    { query: { enabled: on && q !== '', placeholderData: keepPreviousData } },
+    { query: { enabled: on && q !== '', placeholderData: keepPreviousData, retry: retryUnlessRefused } },
   );
   const titleId = useId();
   const toggleId = useId();
@@ -108,7 +108,22 @@ export default function SearchResults({ basePath, query }: SearchResultsProps) {
       </p>
     </div>
   );
-  if (!on) return toggle;
+  // #391: a polite live region rendered whether the switch is on or off, always the same element, so the notice is
+  // announced also when the switch is turned on with a query that is already too long.
+  const notice = (
+    <div role="status" className={listStyles.searchNotice}>
+      {on && shortened ? (
+        <p className={listStyles.searchHint}>{t('list.filters.searchShortened', { max: MAX_CONTENT_QUERY })}</p>
+      ) : null}
+    </div>
+  );
+  if (!on)
+    return (
+      <>
+        {toggle}
+        {notice}
+      </>
+    );
 
   let body;
   if (q === '') body = <p className={listStyles.searchHint}>{t('contentSearch.emptyQuery')}</p>;
@@ -153,6 +168,7 @@ export default function SearchResults({ basePath, query }: SearchResultsProps) {
   return (
     <>
       {toggle}
+      {notice}
       <section className={listStyles.searchResults} aria-labelledby={titleId}>
         <h2 id={titleId} className={listStyles.searchTitle}>
           {t('contentSearch.title')}

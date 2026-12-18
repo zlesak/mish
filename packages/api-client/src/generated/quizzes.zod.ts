@@ -33,6 +33,8 @@ export const listQuizzesQuerySizeMax = 100;
 
 export const listQuizzesQuerySortByDefault = `name`;
 export const listQuizzesQuerySortDirDefault = `asc`;
+export const listQuizzesQuerySearchTextMax = 200;
+
 export const listQuizzesQueryCreatorIdOneMax = 64;
 
 export const listQuizzesQueryCreatorIdTwoItemMax = 64;
@@ -67,9 +69,10 @@ export const ListQuizzesQueryParams = zod.object({
   name: zod.string().optional().describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex).'),
   searchText: zod
     .string()
+    .max(listQuizzesQuerySearchTextMax)
     .optional()
     .describe(
-      'Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem.',
+      'Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem.\nNejvýš 200 znaků; delší text API odmítne `400` (`TOO_BIG`, zlesak/mish#391).\n',
     ),
   creatorId: zod
     .union([

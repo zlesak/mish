@@ -12,7 +12,7 @@ import { Notification } from '@mish/ui/notification';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
-import { useProblemText } from '../common/problem';
+import { retryUnlessRefused, useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
 import { ImportAction, useMoodleImport } from '../import/ImportAction';
@@ -30,6 +30,7 @@ import {
   type ChapterFilters,
   type Scope,
 } from './filters';
+import { MAX_SEARCH_TEXT, shortenQuery } from './query-length';
 import links from '../common/links.module.css';
 import styles from './ChapterList.module.css';
 
@@ -121,7 +122,8 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const query = useListChapters(
     listParams(values, { userId: viewer.user?.id, isTeacher: teacher, isAdmin: viewer.isAdmin }),
     {
-      query: { placeholderData: keepPreviousData },
+      // #391: a refused request (a 4xx) is not asked three more times; its message shows at once.
+      query: { placeholderData: keepPreviousData, retry: retryUnlessRefused },
     },
   );
   // The names of the models in the "Obsahuje model" chips (a shared link carries only their ids; at most 20 = one batch).
@@ -130,6 +132,9 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     { query: { enabled: values.model.length > 0, placeholderData: keepPreviousData } },
   );
   const page = pageOf(values);
+  // #391: the request carries at most MAX_SEARCH_TEXT characters (listParams); the box keeps the whole text.
+  const searchShortened = shortenQuery(values.q, MAX_SEARCH_TEXT).shortened;
+  const contentSearch = params.get(CONTENT_SEARCH_PARAM) === '1';
   const total = query.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const elements = query.data?.elements ?? [];
@@ -326,14 +331,22 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           value: values.sort,
           onChange: (id) => update({ sort: id as ChapterFilters['sort'] }),
         }}
-        resultCount={query.data ? t('list.count', { count: total }) : t('list.counting')}
+        // #391: after a failure the error below speaks; the status no longer says "Počítám kapitoly…".
+        resultCount={query.data ? t('list.count', { count: total }) : query.isError ? '' : t('list.counting')}
         chips={chips}
         clearAll={{ label: t('list.filters.clearAll'), onClear: () => filters.clear() }}
       />
+      {/* #391: a polite live region, present from the start so a screen reader hears the notice when it appears.
+          Hidden while "Hledat v obsahu" replaces the rows: its results say so for their own, longer limit. */}
+      <div role="status" className={styles.searchNotice}>
+        {searchShortened && !contentSearch ? (
+          <p className={styles.searchHint}>{t('list.filters.searchShortened', { max: MAX_SEARCH_TEXT })}</p>
+        ) : null}
+      </div>
       <Suspense fallback={null}>
         <SearchResults basePath={basePath} query={values.q} />
       </Suspense>
-      {params.get(CONTENT_SEARCH_PARAM) === '1' ? null : body}
+      {contentSearch ? null : body}
     </Page>
   );
 }

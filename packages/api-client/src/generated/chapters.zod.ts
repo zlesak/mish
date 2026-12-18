@@ -34,6 +34,8 @@ export const listChaptersQuerySizeMax = 100;
 
 export const listChaptersQuerySortByDefault = `name`;
 export const listChaptersQuerySortDirDefault = `asc`;
+export const listChaptersQuerySearchTextMax = 200;
+
 export const listChaptersQueryCreatorIdOneMax = 64;
 
 export const listChaptersQueryCreatorIdTwoItemMax = 64;
@@ -68,9 +70,10 @@ export const ListChaptersQueryParams = zod.object({
   name: zod.string().optional().describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex).'),
   searchText: zod
     .string()
+    .max(listChaptersQuerySearchTextMax)
     .optional()
     .describe(
-      'Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem.',
+      'Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem.\nNejvýš 200 znaků; delší text API odmítne `400` (`TOO_BIG`, zlesak/mish#391).\n',
     ),
   creatorId: zod
     .union([

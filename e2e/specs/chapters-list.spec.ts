@@ -124,6 +124,22 @@ test(
         await expect(rows(page)).toHaveCount(2);
         expect(await names(), order).toEqual([`B ${token}`, `A ${token}`]);
       }
+      // zlesak/mish#391: a ?q= over the API's 200 characters is cut before it is sent (no 400, no retries) and the
+      // page says the search uses only its beginning.
+      const sent: string[] = [];
+      page.on('request', (request) => {
+        const url = new URL(request.url());
+        if (url.pathname === '/api/chapters') sent.push(url.searchParams.get('searchText') ?? '');
+      });
+      const answer = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/chapters');
+      await listing(page, `?q=${encodeURIComponent(`${token} ${'slovo '.repeat(40)}`)}`);
+      expect((await answer).status()).toBe(200);
+      await expect(
+        page.getByText(catalogText('chapters:list.filters.searchShortened').replace('{max, number}', '200')),
+      ).toBeVisible();
+      await expect(page.getByText(catalogText('chapters:list.error'))).toHaveCount(0);
+      expect(sent.length).toBeGreaterThan(0);
+      for (const text of sent) expect(text.length).toBeLessThanOrEqual(200);
     } finally {
       await api.dispose();
       await deleteChapters(created);
