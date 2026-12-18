@@ -317,6 +317,27 @@ const mutants: Mutant[] = [
     expectRule: 'no-restricted-syntax',
   },
   {
+    rule: '#414',
+    name: 'remote imports a generated zod entry of @mish/api-client for a contract limit',
+    file: 'apps/chapters/src/courses/Mutant.tsx',
+    code: "import { searchTeachersQueryQMax } from '@mish/api-client/users/zod';\nexport const max = searchTeachersQueryQMax;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: '#414',
+    name: 'shell imports a generated zod entry of @mish/api-client',
+    file: 'apps/shell/src/Mutant.tsx',
+    code: "import * as schemas from '@mish/api-client/chapters/zod';\nexport const all = schemas;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: '#414',
+    name: 'remote imports a generated zod entry of @mish/api-client dynamically',
+    file: 'apps/chapters/src/courses/Mutant.tsx',
+    code: "export const load = () => import('@mish/api-client/users/zod');\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
     rule: '#410',
     name: 'a retry count on useQuery',
     file: 'apps/models/src/Mutant.tsx',
@@ -397,6 +418,19 @@ describe('ESLint guards accept the allowed form (controls)', () => {
       );
       expect(result.messages).toEqual([]);
     }
+  });
+
+  it('#414: a remote takes the limit from @mish/api-client and its hooks from the module entry; a test may use zod', async () => {
+    const result = await lint(
+      'apps/chapters/src/courses/Mutant.tsx',
+      "import { MAX_USER_QUERY } from '@mish/api-client';\nimport { useSearchTeachers } from '@mish/api-client/users';\nexport const both = [MAX_USER_QUERY, useSearchTeachers];\n",
+    );
+    expect(result.messages).toEqual([]);
+    const test = await lint(
+      'apps/chapters/src/courses/Mutant.test.tsx',
+      "import { searchTeachersQueryQMax } from '@mish/api-client/users/zod';\nexport const max = searchTeachersQueryQMax;\n",
+    );
+    expect(test.messages).toEqual([]);
   });
 
   it('MF-01: a component from its @mish/ui entry point', async () => {

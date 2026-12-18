@@ -1,7 +1,6 @@
 import { lazy, Suspense, useState } from 'react';
-import { shortenQuery } from '@mish/api-client';
+import { MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import { useSearchTeachers } from '@mish/api-client/users';
-import { searchTeachersQueryQMax } from '@mish/api-client/users/zod';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { isSearchable } from '../common/student-search';
@@ -37,7 +36,7 @@ export function OwnersSection({
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState('');
   // #415: searchTeachers `q` is at most 100 characters (a longer one is a 400); cut silently at a word.
-  const search = useDebounced(shortenQuery(query, searchTeachersQueryQMax).text);
+  const search = useDebounced(shortenQuery(query, MAX_USER_QUERY).text);
   const found = useSearchTeachers({ q: search }, { query: { enabled: picking && isSearchable(search) } });
   const last = ownerIds.length <= 1;
   const items = (found.data ?? [])
@@ -108,7 +107,7 @@ export function OwnersSection({
               !isSearchable(query)
                 ? { title: t('owners.picker.short.title'), description: t('owners.picker.short.text') }
                 : found.isError
-                  ? { title: t('picker.error'), description: problemText(found.error) }
+                  ? { title: t('owners.picker.error'), description: problemText(found.error) }
                   : { title: t('owners.picker.empty.title'), description: t('owners.picker.empty.text') }
             }
             hint={t('owners.picker.hint')}

@@ -63,6 +63,16 @@ const testingDynamic = { selector: 'ImportExpression[source.value=/service-kit\\
 // Where S4 applies: every source a bundler can take into the shell or a remote, not only TypeScript (DEVCR-M3-2 NIT-1).
 const s4Sources = '{ts,tsx,mts,cts,js,jsx,mjs,cjs}';
 const apiFiles = ['apps/api/**'];
+// #414, #419: the shell and the remotes take contract limits from @mish/api-client (MAX_SEARCH_TEXT, MAX_CONTENT_QUERY,
+// MAX_USER_QUERY: one name per limit, pinned to the contract by query-length.test.ts), not from the generated zod
+// entries. Static and dynamic imports; tests may use them.
+const apiZodMessage =
+  '#414: take a contract limit from @mish/api-client (e.g. MAX_USER_QUERY), not a generated zod entry.';
+const apiZodPattern = { group: ['@mish/api-client/*/zod'], message: apiZodMessage };
+const apiZodDynamic = {
+  selector: 'ImportExpression[source.value=/^@mish\\/api-client\\/[^/]+\\/zod$/]',
+  message: apiZodMessage,
+};
 // #410: a query's `retry` is the shell QueryClient's default (`retryUnlessRefused` from @mish/api-client: no retry of a
 // 4xx but 408/429, a 401 included). A page may only switch retries off (`retry: false`); its own rule (a function or a
 // count) would replace the default and could retry a 401 again, reopening a dismissed re-login dialog.
@@ -163,10 +173,17 @@ export default tseslint.config(
         'error',
         {
           paths: uiEntryPaths,
-          patterns: [bannedStoresPattern, testingImportPattern, uiInternalsPattern, quizServerPattern],
+          patterns: [bannedStoresPattern, testingImportPattern, uiInternalsPattern, quizServerPattern, apiZodPattern],
         },
       ],
-      'no-restricted-syntax': ['error', silentCatch, testingDynamic, ...quizServerDynamic, ...queryRetry],
+      'no-restricted-syntax': [
+        'error',
+        silentCatch,
+        testingDynamic,
+        apiZodDynamic,
+        ...quizServerDynamic,
+        ...queryRetry,
+      ],
     },
   },
   {

@@ -1,8 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { isApiError, shortenQuery } from '@mish/api-client';
+import { isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import { changeQuizOwner, type QuickQuiz } from '@mish/api-client/quizzes';
 import { useListUsers } from '@mish/api-client/users';
-import { listUsersQueryQMax } from '@mish/api-client/users/zod';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { showToast } from '@mish/ui/toast';
@@ -43,7 +42,7 @@ export function ChangeOwner({
 
   useEffect(() => {
     // #415: listUsers `q` is at most 100 characters (a longer one is a 400); cut silently at a word, the box keeps all.
-    const timer = setTimeout(() => setDebounced(shortenQuery(search, listUsersQueryQMax).text), 250);
+    const timer = setTimeout(() => setDebounced(shortenQuery(search, MAX_USER_QUERY).text), 250);
     return () => clearTimeout(timer);
   }, [search]);
   const users = useListUsers(

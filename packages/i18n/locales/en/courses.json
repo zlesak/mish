@@ -133,6 +133,7 @@
       "pick": "Add",
       "list": "Teachers found",
       "count": "{count, plural, =0 {No teacher} one {# teacher} other {# teachers}}",
+      "error": "Teachers could not be loaded",
       "short": {
         "title": "Type at least 3 characters",
         "text": "The search looks at names and logins."

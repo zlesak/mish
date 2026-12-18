@@ -133,6 +133,7 @@
       "pick": "Přidat",
       "list": "Nalezení učitelé",
       "count": "{count, plural, =0 {Žádný učitel} one {# učitel} few {# učitelé} other {# učitelů}}",
+      "error": "Učitele se nepodařilo načíst",
       "short": {
         "title": "Napište aspoň 3 znaky",
         "text": "Hledá se podle jména a loginu."

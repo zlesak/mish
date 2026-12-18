@@ -45,6 +45,7 @@ const baseCourse = () => ({
 let listed: unknown[];
 let putAnswer: (body: Record<string, unknown>) => Response;
 let grants: unknown[];
+let teachersFail: boolean;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const method = init?.method ?? 'GET';
@@ -75,6 +76,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         ],
       });
     case 'GET /api/users/teachers':
+      if (teachersFail) return problem(503, 'SERVICE_UNAVAILABLE');
       // users.yaml `q` maxLength 100 (apps/api queryText(100)): a longer one is refused.
       if ((url.searchParams.get('q') ?? '').length > 100) return problem(400, 'REQUEST_INVALID');
       return json([{ id: 'dana-sub', name: 'Dana Učitelová', login: 'dana' }]);
@@ -106,6 +108,7 @@ beforeEach(() => {
   serverCourse = baseCourse();
   listed = [{ ...baseCourse(), chapters: undefined }];
   grants = [];
+  teachersFail = false;
   putAnswer = (body) => {
     serverCourse = { ...serverCourse, ...body, version: Number(serverCourse['version']) + 1 };
     return json(serverCourse);
@@ -339,6 +342,18 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     expect(sentQ()).toEqual([nineWords]);
     expect(box.value).toBe(`${nineWords} abcdefghijklmn`);
     expect(screen.queryByText(i18n.t('common:searchNotice.shortened', { max: 100 }))).toBeNull();
+  });
+
+  it('#419 a failed co-owner search says the teachers could not be loaded, not the chapters', async () => {
+    const user = userEvent.setup();
+    teachersFail = true;
+    render(remote(i18n, '/chapters/courses/K/edit'));
+    await user.click(await screen.findByRole('button', { name: t('owners.add') }));
+    const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
+    await user.type(within(dialog).getByRole('searchbox'), 'dan');
+    expect(await within(dialog).findByText(t('owners.picker.error'))).toBeTruthy();
+    expect(t('owners.picker.error')).not.toBe('owners.picker.error');
+    expect(within(dialog).queryByText(t('picker.error'))).toBeNull();
   });
 
   it('422 OWNER_NOT_TEACHER and 400 at /ownerIds are said in words', async () => {
