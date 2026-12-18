@@ -395,6 +395,45 @@ Then(
   },
 );
 
+// #385: an own save keeps the form (and the page) mounted, so the keyboard stays on "Uložit kurz", not on <body>.
+/** Enter on the focused "Uložit kurz": resolves once its PUT answered and the course was read again after it. */
+async function saveByEnter(page: Page, courseId: string) {
+  const path = `/api/courses/${courseId}`;
+  const answered = page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === path);
+  // The editor reads the course only once and then after a save (no background refetch), so the next GET is the save's.
+  const reread = page.waitForResponse((r) => r.request().method() === 'GET' && new URL(r.url()).pathname === path);
+  await page.keyboard.press('Enter');
+  expect((await answered).status()).toBe(200);
+  await reread;
+}
+
+When(
+  'učitelka {string} v editoru kurzu uloží kurz klávesou Enter',
+  async ({ page, context, courses }, who: TestUser) => {
+    const { course } = data(courses);
+    await switchTo(context, who);
+    await open(page, `/courses/${course.id}/edit`);
+    await expect(page.getByRole('list', { name: t('courses:editor.chapters.list') })).toBeVisible();
+    await page.getByRole('button', { name: t('courses:editor.save') }).focus();
+    await saveByEnter(page, course.id);
+  },
+);
+
+Then('se kurz uloží a fokus zůstane na Uložit kurz', async ({ page, courses }) => {
+  const { course } = data(courses);
+  const toasts = page.getByRole('region', { name: t('shell:toast.region') });
+  await expect(toasts.getByRole('alertdialog', { name: t('courses:editor.saved') })).toBeVisible();
+  const save = page.getByRole('button', { name: t('courses:editor.save') });
+  await expect(save).not.toHaveAttribute('data-pending');
+  // The course was read again after the save (the listings and this course): the button that had the focus has it.
+  await expect(save).toBeFocused();
+  // A second Enter saves again: 200 with the version the first save got (a stale one would be the 409).
+  await saveByEnter(page, course.id);
+  await expect(save).not.toHaveAttribute('data-pending');
+  await expect(page.getByText(t('courses:editor.conflict'))).toHaveCount(0);
+  await expect(save).toBeFocused();
+});
+
 // Playwright's Firefox build crashes the page while axe-core runs (skupiny.steps.ts, prehled.steps.ts); this suite runs
 // on chromium, and Firefox would still run the rest.
 Then(
@@ -412,8 +451,8 @@ Then(
     await open(page, `/courses/${course.id}/edit`);
     await expect(page.getByRole('list', { name: t('courses:editor.chapters.list') })).toBeVisible();
     // #386: axe while the save's toast is on screen. The save makes the button pending (React Aria announces that
-    // by reference to the button, its first announcement 100 ms late) and the reload remounts the form with the new
-    // version. Once the save is over, no announcement may name a missing element: on the bug one does for 7 s, with
+    // by reference to the button, its first announcement 100 ms late) and the course is read again (the form stays,
+    // #385). Once the save is over, no announcement may name a missing element: on the bug one does for 7 s, with
     // the fix it is dropped within 150 ms. The toast (6 s) is still shown when axe runs.
     const save = page.getByRole('button', { name: t('courses:editor.save') });
     await save.click();

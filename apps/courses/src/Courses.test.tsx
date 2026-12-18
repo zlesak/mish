@@ -327,6 +327,63 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     expect(sent('PUT', '/api/courses/K')['ownerIds']).toEqual(['alice-sub', 'dana-sub']);
   });
 
+  it('#385 removing a co-owner keeps the keyboard in "Vlastníci": the next row’s "Odebrat", then "Přidat spoluvlastníka"', async () => {
+    const user = userEvent.setup();
+    serverCourse = { ...baseCourse(), ownerIds: ['alice-sub', 'dana-sub', 'eva-sub'] };
+    render(remote(i18n, '/courses/K/edit'));
+    const owners = await screen.findByRole('list', { name: t('owners.list') });
+    const removes = () => within(owners).getAllByRole('button');
+    expect(removes()).toHaveLength(3);
+    // Dana (the middle row): the focus moves to the row that takes her place (Eva's).
+    await user.click(removes()[1]!);
+    await waitFor(() => expect(removes()).toHaveLength(2));
+    await waitFor(() => expect(document.activeElement).toBe(removes()[1]));
+    // Eva (the last row): the one above is Alice's, off as the last owner, so "Přidat spoluvlastníka" takes it.
+    await user.click(removes()[1]!);
+    await waitFor(() => expect(removes()).toHaveLength(1));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('owners.add') })));
+  });
+
+  it('#385 "Uložit kurz" from the keyboard keeps the focus on it; picked co-owners keep their names', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    await orderList();
+    await user.click(screen.getByRole('button', { name: t('owners.add') }));
+    const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
+    await user.type(within(dialog).getByRole('searchbox'), 'dan');
+    await user.click(await within(dialog).findByRole('button', { name: /Dana Učitelová/ }));
+    await user.click(within(dialog).getByRole('button', { name: t('owners.picker.pick') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // Dana's chapter stops being someone else's once she is an owner (the server's answer says so).
+    putAnswer = (body) => {
+      serverCourse = {
+        ...serverCourse,
+        ...body,
+        chapters: baseCourse().chapters.map((c) => ({ ...c, ownedByCourseOwner: true })),
+        version: Number(serverCourse['version']) + 1,
+      };
+      return json(serverCourse);
+    };
+    const reads = calls('GET', '/api/courses/K').length;
+    const saveButton = screen.getByRole('button', { name: t('editor.save') });
+    saveButton.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
+    // The course is read again after the save (the listings and this course): the form stays, so does the focus.
+    await waitFor(() => expect(calls('GET', '/api/courses/K').length).toBeGreaterThan(reads));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: t('editor.save') }));
+    expect(screen.getByRole('button', { name: t('editor.save') })).toBe(saveButton);
+    expect((await screen.findByRole('list', { name: t('owners.list') })).textContent).toContain('Dana Učitelová');
+    await waitFor(() => expect(screen.queryByText(t('foreign.badge'))).toBeNull());
+    // The next save expects the version the server gave the first one.
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(2));
+    expect(sent('PUT', '/api/courses/K', 1)['version']).toBe(5);
+    expect(sent('PUT', '/api/courses/K', 1)['ownerIds']).toBeUndefined();
+  });
+
   it('#415 a pasted co-owner search over 100 asks once for its whole words up to 100, silently', async () => {
     const user = userEvent.setup();
     // 89 + 1 + 14 = 104 characters; a hard cut at 100 would end inside the last word.
@@ -392,20 +449,43 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
   it('a version conflict loads the other editor’s course into the fields; saving again sends their version', async () => {
     const user = userEvent.setup();
     putAnswer = () => {
-      serverCourse = { ...baseCourse(), name: 'Mozek (Dana)', version: 5 };
+      serverCourse = {
+        ...baseCourse(),
+        name: 'Mozek (Dana)',
+        description: 'Popis od Dany',
+        state: 'published',
+        ownerIds: ['alice-sub', 'dana-sub'],
+        version: 5,
+      };
       putAnswer = (body) => json({ ...serverCourse, ...body, version: 6 });
       return problem(409, 'VERSION_CONFLICT', { params: { currentVersion: 5 } });
     };
     render(remote(i18n, '/courses/K/edit'));
     await orderList();
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    const field = (label: string) => screen.getByLabelText(new RegExp(t(label))) as HTMLInputElement;
+    const saveButton = screen.getByRole('button', { name: t('editor.save') });
+    saveButton.focus();
+    await user.keyboard('{Enter}');
     expect((await screen.findByRole('alert')).textContent).toBe(t('editor.conflict'));
-    await waitFor(() =>
-      expect((screen.getByLabelText(new RegExp(t('editor.name'))) as HTMLInputElement).value).toBe('Mozek (Dana)'),
+    await waitFor(() => expect(field('editor.name').value).toBe('Mozek (Dana)'));
+    expect(field('editor.description').value).toBe('Popis od Dany');
+    expect(screen.getByRole('button', { name: new RegExp(t('editor.state')) }).textContent).toContain(
+      t('state.published'),
     );
-    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    expect(within(screen.getByRole('list', { name: t('owners.list') })).getAllByRole('listitem')).toHaveLength(2);
+    // #385: the page's heading follows the server as well (the course is read again), the form stays and so does the focus.
+    expect(
+      await screen.findByRole('heading', { level: 1, name: t('editor.editNamed', { name: 'Mozek (Dana)' }) }),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('editor.save') })).toBe(saveButton);
+    expect(document.activeElement).toBe(saveButton);
+    await user.keyboard('{Enter}');
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(2));
     expect(sent('PUT', '/api/courses/K', 1)['version']).toBe(5);
+    expect(sent('PUT', '/api/courses/K', 1)['state']).toBe('published');
+    expect(sent('PUT', '/api/courses/K', 1)['description']).toBe('Popis od Dany');
+    // Dana's owners are the course's now: nothing to change, so none are sent.
+    expect(sent('PUT', '/api/courses/K', 1)['ownerIds']).toBeUndefined();
   });
 
   it('a background refetch (window focus) after a co-owner saved never drops unsaved edits; the 409 tells on save', async () => {
