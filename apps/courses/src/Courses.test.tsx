@@ -935,3 +935,109 @@ describe('#431 the editor names every co-owner from the course (CRS-033 owners)'
     expect(owners.textContent).not.toContain('Dana Jinak');
   });
 });
+
+describe('#441 a successful "Zkusit znovu" of the course grants keeps the keyboard in the section', () => {
+  const heading = () => screen.getByRole('heading', { level: 2, name: t('access.title') });
+
+  it('a retry pressed from the keyboard moves the focus to the heading of "Zpřístupnění", not to the page', async () => {
+    grantsFail = true;
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    expect(await screen.findByText(t('access.error'))).toBeTruthy();
+    grantsFail = false;
+    grants = [{ id: 'g9', courseId: 'K', target: { type: 'all-authenticated' } }];
+    screen.getByRole('button', { name: t('retry') }).focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText(t('access.target.all'))).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(heading());
+  });
+
+  it('a retry that fails again keeps the focus on "Zkusit znovu"; a later recovery by itself does not take it', async () => {
+    grantsFail = true;
+    const queryClient = testQueryClient();
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit', queryClient));
+    expect(await screen.findByText(t('access.error'))).toBeTruthy();
+    const retry = screen.getByRole('button', { name: t('retry') });
+    retry.focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(calls('GET', '/api/courses/K/access-grants')).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).toBe(retry);
+    // The user clicks a blank spot of the page; later the list is read again by itself (window focus, invalidation).
+    retry.blur();
+    grantsFail = false;
+    await act(() => queryClient.invalidateQueries());
+    expect(await screen.findByText(new RegExp(t('access.empty.title')))).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('a recovery in the background (the list read again by itself) leaves the focus where the user is', async () => {
+    grantsFail = true;
+    const queryClient = testQueryClient();
+    render(remote(i18n, '/courses/K/edit', queryClient));
+    expect(await screen.findByText(t('access.error'))).toBeTruthy();
+    const add = screen.getByRole('button', { name: t('access.add') });
+    add.focus();
+    grantsFail = false;
+    await act(() => queryClient.invalidateQueries());
+    expect(await screen.findByText(new RegExp(t('access.empty.title')))).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).toBe(add);
+  });
+
+  /** Holds the next reads of the grants until `release` (React Query shows the retry as pending meanwhile). */
+  let unhold: () => void = () => undefined;
+  afterEach(() => unhold());
+  const holdGrants = () => {
+    const original = fetchSpy.getMockImplementation()!;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (new URL(String(input), 'https://app').pathname === '/api/courses/K/access-grants') await gate;
+      return original(input, init);
+    });
+    unhold = () => {
+      release();
+      fetchSpy.mockImplementation(original);
+      unhold = () => undefined;
+    };
+    return unhold;
+  };
+
+  it('no focus while the retry is pending; the heading gets it once the grants are shown', async () => {
+    grantsFail = true;
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    expect(await screen.findByText(t('access.error'))).toBeTruthy();
+    const release = holdGrants();
+    grantsFail = false;
+    grants = [{ id: 'g9', courseId: 'K', target: { type: 'all-authenticated' } }];
+    screen.getByRole('button', { name: t('retry') }).focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText(t('access.loading'))).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).not.toBe(heading());
+    release();
+    expect(await screen.findByText(t('access.target.all'))).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(heading()));
+  });
+
+  it('a retry that fails again after pending does not focus the heading; the keyboard goes to the new "Zkusit znovu"', async () => {
+    grantsFail = true;
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    expect(await screen.findByText(t('access.error'))).toBeTruthy();
+    const release = holdGrants();
+    screen.getByRole('button', { name: t('retry') }).focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText(t('access.loading'))).toBeTruthy();
+    release();
+    expect(await screen.findByText(t('access.error'))).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).not.toBe(heading());
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: t('retry') }));
+  });
+});

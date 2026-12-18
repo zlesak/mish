@@ -400,3 +400,19 @@ describe('the detail of a chapter', () => {
     fetchSpy.mockImplementation(original);
   });
 });
+
+describe('#441 a successful "Zkusit znovu" keeps the keyboard in the panel', () => {
+  it('a retry pressed from the keyboard moves the focus to the heading of "Zpřístupnění", not to the page', async () => {
+    grantsStatus = 500;
+    const user = userEvent.setup();
+    panel();
+    expect(await screen.findByText(t('error'))).toBeTruthy();
+    grantsStatus = 200;
+    grants = [grant('a')];
+    screen.getByRole('button', { name: t('retry') }).focus();
+    await user.keyboard('{Enter}');
+    expect(await screen.findByText(t('target.all'))).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: t('title') }));
+  });
+});

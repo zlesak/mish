@@ -10,7 +10,7 @@ import { renderChapterImage } from '../common/ChapterImageById';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
-import { Notification } from '@mish/ui/notification';
+import { Notification, useRetryFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
@@ -289,6 +289,10 @@ function Reading({
   // deleted) is left out of the answer and the viewer shows "Model teď není dostupný" for it.
   const modelIds = chapter.modelIds ?? [];
   const models = useListModelsByIds({ ids: [...modelIds] }, { query: { enabled: modelIds.length > 0 } });
+  // #441: once a pressed "Zkusit znovu" has brought the data, the keyboard goes to the heading (after one that failed
+  // again, to the new button), not to <body>; nothing moves while it is pending (useRetryFocus).
+  const modelHeadingRef = useRef<HTMLHeadingElement>(null);
+  const modelRetryFocus = useRetryFocus(models.data !== undefined, models.isError && !models.data, modelHeadingRef);
   const modelName = models.data?.find((m) => m.id === step.modelId)?.name ?? undefined;
   // Areas of the model on screen, reported by the viewer's chunk (it parses the models' area CSV).
   const [shown, setShown] = useState<{ modelId: string; areas: readonly ViewerArea[] }>(NO_AREAS);
@@ -554,7 +558,7 @@ function Reading({
           </div>
           {step.modelId ? (
             <section ref={modelRef} className={styles.model} aria-labelledby={`${tocId}-model`}>
-              <h2 id={`${tocId}-model`} className={styles.modelTitle}>
+              <h2 id={`${tocId}-model`} ref={modelHeadingRef} tabIndex={-1} className={styles.modelTitle}>
                 {modelName ? t('reader.model.title', { name: modelName }) : t('reader.model.untitled')}
               </h2>
               {models.isPending ? (
@@ -570,7 +574,11 @@ function Reading({
                     tone="danger"
                     title={t('reader.model.error')}
                     action={
-                      <Button variant="secondary" onPress={() => void models.refetch()}>
+                      <Button
+                        variant="secondary"
+                        id={modelRetryFocus.retryId}
+                        onPress={(event) => modelRetryFocus.arm(event.target, models.refetch())}
+                      >
                         {t('common.retry')}
                       </Button>
                     }

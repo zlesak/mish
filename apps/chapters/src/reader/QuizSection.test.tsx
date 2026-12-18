@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, configure, getConfig, render, screen, within } from '@testing-library/react';
+import { cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
@@ -152,5 +152,71 @@ describe('Ověřte si znalosti', () => {
     quizzes = [quiz('q1', 'Kosti stehna')];
     await userEvent.click(retry);
     expect(await screen.findByRole('link', { name: 'Kosti stehna' })).toBeTruthy();
+  });
+});
+
+describe('#441 a successful "Zkusit znovu" keeps the keyboard in "Ověřte si znalosti"', () => {
+  /** Holds the next reads of the quizzes until `release` (React Query shows the retry as pending meanwhile). */
+  let unhold: () => void = () => undefined;
+  afterEach(() => unhold());
+  const holdQuizzes = () => {
+    const original = fetchSpy.getMockImplementation()!;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fetchSpy.mockImplementation(async (input) => {
+      if (new URL(String(input), 'https://app').pathname === '/api/quizzes') await gate;
+      return original(input);
+    });
+    unhold = () => {
+      release();
+      fetchSpy.mockImplementation(original);
+      unhold = () => undefined;
+    };
+    return unhold;
+  };
+  const heading = () => screen.queryByRole('heading', { level: 2, name: t('reader.quizzes.title') });
+
+  it('the section and its heading stay while the retry is pending; the heading gets the focus once the quizzes are shown', async () => {
+    quizzesStatus = 503;
+    render(remote(i18n, '/chapters/c1'));
+    const retry = await screen.findByRole('button', { name: t('common.retry') });
+    const release = holdQuizzes();
+    quizzesStatus = 200;
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    retry.focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(screen.queryByRole('button', { name: t('common.retry') })).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(heading()).not.toBeNull();
+    expect(document.activeElement).not.toBe(heading());
+    release();
+    expect(await screen.findByRole('link', { name: 'Kosti stehna' })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(heading()));
+  });
+
+  it('a successful retry that finds no quizzes keeps the section, says so, and focuses its heading', async () => {
+    quizzesStatus = 503;
+    render(remote(i18n, '/chapters/c1'));
+    const retry = await screen.findByRole('button', { name: t('common.retry') });
+    quizzesStatus = 200;
+    quizzes = [];
+    retry.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(await screen.findByText(t('reader.quizzes.empty'))).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(heading());
+  });
+
+  it('a retry pressed from the keyboard moves the focus to the heading of the section, not to the page', async () => {
+    quizzesStatus = 503;
+    render(remote(i18n, '/chapters/c1'));
+    const retry = await screen.findByRole('button', { name: t('common.retry') });
+    quizzesStatus = 200;
+    quizzes = [quiz('q1', 'Kosti stehna')];
+    retry.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(await screen.findByRole('link', { name: 'Kosti stehna' })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: t('reader.quizzes.title') }));
   });
 });

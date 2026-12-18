@@ -155,6 +155,7 @@
       "latest": "⟦Póóšlěďňíí výšlěěďěk:⟧",
       "score": "⟦{percentage}, {score, number} ž {max, number} bóóďů⟧",
       "noResult": "⟦Žááťím jšťěě kvíž ňěěvýplňíílí.⟧",
+      "empty": "⟦Kěě kápííťólěě žáťíím ňějšóóů žááďňé kvíížý.⟧",
       "error": "⟦Kvíížý kěě kápííťólěě šě ňěěpóďáářílóó ňáčííšť. {reason}⟧"
     },
     "imageFailed": "⟦ÓÓbřážěěk šě ňěěpóďáářílóó ňáčííšť.⟧",

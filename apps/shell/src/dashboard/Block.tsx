@@ -1,7 +1,7 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useTranslation } from '@mish/i18n';
-import { Notification } from '@mish/ui/notification';
+import { Notification, useRetryFocus, type RetryOutcome } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import actions from '../layout/actions.module.css';
 import styles from './Dashboard.module.css';
@@ -9,7 +9,7 @@ import styles from './Dashboard.module.css';
 /** What one block shows: its data are on the way, one of them failed (R55: that block only), or it can be drawn. */
 export type BlockState<T> =
   | { readonly status: 'loading' }
-  | { readonly status: 'error'; readonly retry: () => void }
+  | { readonly status: 'error'; readonly retry: () => Promise<RetryOutcome> }
   | { readonly status: 'ready'; readonly data: T };
 
 /**
@@ -18,7 +18,13 @@ export type BlockState<T> =
  */
 export function blockState<T>(queries: readonly UseQueryResult<unknown, unknown>[], build: () => T): BlockState<T> {
   const failed = queries.filter((q) => q.isError);
-  if (failed.length > 0) return { status: 'error', retry: () => failed.forEach((q) => void q.refetch()) };
+  if (failed.length > 0)
+    return {
+      status: 'error',
+      // The failed queries again; the retry failed if any of them still does (#441: the focus after it).
+      retry: () =>
+        Promise.all(failed.map((q) => q.refetch())).then((results) => ({ isError: results.some((r) => r.isError) })),
+    };
   if (queries.some((q) => q.isPending)) return { status: 'loading' };
   return { status: 'ready', data: build() };
 }
@@ -42,6 +48,10 @@ export function Block<T>({
 }) {
   const { t } = useTranslation('dashboard');
   const headingId = useId();
+  // #441: once a pressed "Zkusit znovu" has brought the data, the keyboard goes to the heading (after one that failed
+  // again, to the new button), not to <body>; nothing moves while it is pending (useRetryFocus).
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const retryFocus = useRetryFocus(state.status === 'ready', state.status === 'error', headingRef);
   let body: ReactNode;
   if (state.status === 'loading') body = <Skeleton label={t('loading', { title })} rows={2} />;
   else if (state.status === 'error')
@@ -50,7 +60,12 @@ export function Block<T>({
         tone="danger"
         title={t('error.title', { title })}
         action={
-          <button type="button" className={`${actions.button} ${actions.secondary}`} onClick={state.retry}>
+          <button
+            type="button"
+            className={`${actions.button} ${actions.secondary}`}
+            id={retryFocus.retryId}
+            onClick={(event) => retryFocus.arm(event.currentTarget, state.retry())}
+          >
             {t('error.retry')}
           </button>
         }
@@ -61,7 +76,7 @@ export function Block<T>({
   else body = isEmpty(state.data) ? <div className={styles.empty}>{empty}</div> : children(state.data);
   return (
     <section className={[styles.panel, className].filter(Boolean).join(' ')} aria-labelledby={headingId}>
-      <h2 id={headingId} className={styles.title}>
+      <h2 id={headingId} ref={headingRef} tabIndex={-1} className={styles.title}>
         {title}
       </h2>
       {body}

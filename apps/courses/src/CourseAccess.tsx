@@ -12,7 +12,7 @@ import {
 import { useFormat, useTranslation } from '@mish/i18n';
 import { useViewer } from './common/viewer';
 import { Button } from '@mish/ui/button';
-import { Notification } from '@mish/ui/notification';
+import { Notification, useRetryFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { showToast } from '@mish/ui/toast';
 import { LazyDialog } from './common/LazyDialog';
@@ -69,6 +69,10 @@ export function CourseAccess({ courseId, onChanged }: { courseId: string; onChan
     const neighbour = rows[Math.min(removed.at, rows.length - 1)];
     (neighbour ? document.getElementById(removeId(neighbour.id)) : document.getElementById(ADD_ID))?.focus();
   }, [grants.data, grants.isError]);
+  // #441: once a pressed "Zkusit znovu" has brought the data, the keyboard goes to the heading (after one that failed
+  // again, to the new button), not to <body>; nothing moves while it is pending (useRetryFocus).
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const retryFocus = useRetryFocus(grants.isSuccess, grants.isError, headingRef);
 
   const reload = async () => {
     await queryClient.invalidateQueries({ queryKey: getListCourseAccessGrantsQueryKey(courseId) });
@@ -117,7 +121,7 @@ export function CourseAccess({ courseId, onChanged }: { courseId: string; onChan
   const list = grants.data ?? [];
   return (
     <section className={styles.card} aria-labelledby="course-access-title">
-      <h2 id="course-access-title" className={styles.cardTitle}>
+      <h2 id="course-access-title" ref={headingRef} tabIndex={-1} className={styles.cardTitle}>
         {t('access.title')}
       </h2>
       {/* CRS-026: the grant an admin makes spreads to every chapter of the course; a teacher's to the owners' ones. */}
@@ -129,7 +133,11 @@ export function CourseAccess({ courseId, onChanged }: { courseId: string; onChan
           tone="danger"
           title={t('access.error')}
           action={
-            <Button variant="secondary" onPress={() => void grants.refetch()}>
+            <Button
+              id={retryFocus.retryId}
+              variant="secondary"
+              onPress={(event) => retryFocus.arm(event.target, grants.refetch())}
+            >
               {t('retry')}
             </Button>
           }

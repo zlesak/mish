@@ -282,3 +282,20 @@ describe('Moje studium in the profile (AN-6)', () => {
     }
   });
 });
+
+describe('#441 a successful "Zkusit znovu" keeps the keyboard in the section', () => {
+  it('a retry pressed from the keyboard moves the focus to the heading of the section, not to the page', async () => {
+    body = () => problem(500);
+    await renderProfile();
+    const panel = await section();
+    expect(await within(panel).findByText(t('error.title'))).toBeTruthy();
+    body = () => json(studySummary({ chapters: { inProgress: 1, completed: 0 } }));
+    const retry = within(panel).getByRole('button', { name: t('error.retry') });
+    // Enter on a focused button: the browser's click with the focus on it.
+    retry.focus();
+    fireEvent.click(retry);
+    expect(await within(panel).findByText(t('reading.inProgress'))).toBeTruthy();
+    await vi.waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(within(panel).getByRole('heading', { level: 2, name: t('title') }));
+  });
+});

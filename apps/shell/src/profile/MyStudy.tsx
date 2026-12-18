@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useRef, type ReactNode } from 'react';
 import {
   useGetMyLearningSummary,
   type LearningRecommendation,
@@ -6,7 +6,7 @@ import {
   type WeakSpot,
 } from '@mish/api-client/analytics';
 import { useFormat, useTranslation } from '@mish/i18n';
-import { Notification } from '@mish/ui/notification';
+import { Notification, useRetryFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { ScrollRegion } from '@mish/ui/scroll-region';
 import actions from '../layout/actions.module.css';
@@ -37,6 +37,10 @@ export default function MyStudy() {
   const { t } = useTranslation('shell');
   const headingId = useId();
   const q = useMyStudy();
+  // #441: once a pressed "Zkusit znovu" has brought the data, the keyboard goes to the heading (after one that failed
+  // again, to the new button), not to <body>; nothing moves while it is pending (useRetryFocus).
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const retryFocus = useRetryFocus(!q.isError && q.data !== undefined, q.isError, headingRef);
   let body: ReactNode;
   if (q.isError)
     body = (
@@ -44,7 +48,12 @@ export default function MyStudy() {
         tone="danger"
         title={t('profile.study.error.title')}
         action={
-          <button type="button" className={`${actions.button} ${actions.secondary}`} onClick={() => void q.refetch()}>
+          <button
+            type="button"
+            className={`${actions.button} ${actions.secondary}`}
+            id={retryFocus.retryId}
+            onClick={(event) => retryFocus.arm(event.currentTarget, q.refetch())}
+          >
             {t('profile.study.error.retry')}
           </button>
         }
@@ -56,7 +65,9 @@ export default function MyStudy() {
   else body = <StudyFull summary={q.data} />;
   return (
     <section className={styles.panel} aria-labelledby={headingId}>
-      <h2 id={headingId}>{t('profile.study.title')}</h2>
+      <h2 id={headingId} ref={headingRef} tabIndex={-1}>
+        {t('profile.study.title')}
+      </h2>
       <p className={styles.lead}>{t('profile.study.lead')}</p>
       {body}
     </section>
