@@ -83,7 +83,7 @@ describe('Moje kurzy of a student (CRS-030)', () => {
     expect(asked.searchParams.get('visible')).toBe('true');
     expect(asked.searchParams.has('mine')).toBe(false);
     expect(screen.queryByRole('link', { name: t('list.create') })).toBeNull();
-    expect(screen.queryByRole('link', { name: t('list.scope.all') })).toBeNull();
+    expect(screen.queryByRole('button', { name: new RegExp(`^${t('list.filters.scope.all')}$`) })).toBeNull();
     expect(within(list).queryByRole('link', { name: /Upravit/ })).toBeNull();
     expect(within(list).queryByText(t('state.published'))).toBeNull();
   });

@@ -211,7 +211,9 @@ export function FilterBar({
         flushSearch();
       }}
     >
-      <div className={styles.row}>
+      {/* #449: a bar without a panel has nowhere to move the sorting on a narrow bar, so there its row wraps instead
+          (the stylesheet: the search on a line of its own, the sorting below), keeping the search usable on a phone. */}
+      <div className={cx(styles.row, !panel && styles.rowNoPanel)}>
         <div className={styles.search}>
           <label htmlFor={searchId} className={hidden.visuallyHidden}>
             {search.label}

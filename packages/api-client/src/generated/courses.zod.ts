@@ -32,7 +32,11 @@ import * as zod from 'zod';
 /**
  * Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
  * číst; u učitele a správce všechny (Q10 A, ADR 0009 R86; CRS-025). Ostatní se vynechají, `403` nevzniká.
- * Filtry `mine`, `visible` a `chapterId` se kombinují (AND) a jen zužují. **Implementuje PV-3.**
+ * Filtry `mine`, `visible`, `chapterId`, `name`, `searchText` a `state` se kombinují (AND) a jen zužují:
+ * žádný z nich nerozšíří, co čtenář smí vidět, takže student přes `state=draft` ani přes hledání koncept ani
+ * kurz bez čitelné kapitoly nedostane (prázdná stránka, jako `listChapters`, D7). Výpis kurzů v UI
+ * (zlesak/mish#449) posílá `searchText` (název kurzu, doslovně, bez ohledu na velikost písmen a diakritiku),
+ * `state` (učitel a správce), `sortBy` `name`/`created`/`updated` a stránkování. **Implementuje PV-3.**
  * @summary Stránkovaný výpis kurzů (Po v1, implementuje PV-3)
  */
 export const listCoursesQueryPageDefault = 0;
@@ -44,6 +48,8 @@ export const listCoursesQuerySizeMax = 100;
 export const listCoursesQuerySortByDefault = `name`;
 export const listCoursesQuerySortDirDefault = `asc`;
 export const listCoursesQueryNameMax = 200;
+
+export const listCoursesQuerySearchTextMax = 200;
 
 export const listCoursesQueryMineDefault = false;
 export const listCoursesQueryVisibleDefault = false;
@@ -73,6 +79,19 @@ export const ListCoursesQueryParams = zod.object({
     .max(listCoursesQueryNameMax)
     .optional()
     .describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).'),
+  searchText: zod
+    .string()
+    .max(listCoursesQuerySearchTextMax)
+    .optional()
+    .describe(
+      'Text z vyhledávacího pole listingu. Kombinuje se s `name` (AND); u modelů, kvízů a kurzů se porovnává s názvem, u kapitol i s obsahem.\nNejvýš 200 znaků; delší text API odmítne `400` (`TOO_BIG`, zlesak/mish#391).\n',
+    ),
+  state: zod
+    .enum(['draft', 'published'])
+    .optional()
+    .describe(
+      'Jen obsah v daném stavu (filtr Stav, #91). Student dostane vždy jen publikovaný obsah, s `draft`\nprázdný výpis (koncept pro něj neexistuje, D7).\n',
+    ),
   mine: zod
     .boolean()
     .default(listCoursesQueryMineDefault)

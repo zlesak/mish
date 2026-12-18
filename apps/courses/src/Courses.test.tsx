@@ -138,6 +138,8 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   fetchSpy.mockClear();
+  // #449: the listing remembers a teacher's Všechny kurzy; a later test that lands on /courses starts from Moje kurzy.
+  localStorage.clear();
 });
 
 const live = () => document.getElementById('course-order-live')!;
@@ -157,7 +159,8 @@ describe('the listing (CRS-030 for a teacher)', () => {
     expect(within(list).getByRole('link', { name: t('list.editLabel', { name: 'Mozek' }) })).toBeTruthy();
     expect(calls('GET', '/api/courses')[0]![0]).toContain('mine=true');
     expect(screen.getByRole('link', { name: t('list.create') }).getAttribute('href')).toBe('/courses/new');
-    await user.click(screen.getByRole('link', { name: t('list.scope.all') }));
+    // #449: Zobrazit in the shared filter bar (CourseList.test.tsx has the rest of the bar).
+    await user.click(screen.getByRole('button', { name: new RegExp(`^${t('list.filters.scope.all')}$`) }));
     await waitFor(() => expect(currentLocation()).toBe('/courses?scope=all'));
     await waitFor(() => expect(String(calls('GET', '/api/courses').at(-1)![0])).not.toContain('mine='));
   });

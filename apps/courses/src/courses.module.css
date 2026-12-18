@@ -14,17 +14,6 @@
   overflow-wrap: anywhere;
 }
 
-.scope {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-3);
-}
-
-.scope a[aria-current='page'] {
-  border-color: var(--mish-color-navy);
-  background: var(--mish-color-surface-tint);
-}
-
 .rows,
 .chapterList {
   display: grid;
@@ -85,6 +74,12 @@
   color: var(--mish-color-ink-muted);
   font-size: var(--mish-text-small-size);
   line-height: var(--mish-text-small-line-height);
+}
+
+/* "1–20 z 45" under the listing (as the chapters' listing). */
+.range {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
 }
 
 .pager {

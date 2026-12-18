@@ -53,7 +53,11 @@ paths:
       description: |
         Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
         číst; u učitele a správce všechny (Q10 A, ADR 0009 R86; CRS-025). Ostatní se vynechají, `403` nevzniká.
-        Filtry `mine`, `visible` a `chapterId` se kombinují (AND) a jen zužují. **Implementuje PV-3.**
+        Filtry `mine`, `visible`, `chapterId`, `name`, `searchText` a `state` se kombinují (AND) a jen zužují:
+        žádný z nich nerozšíří, co čtenář smí vidět, takže student přes `state=draft` ani přes hledání koncept ani
+        kurz bez čitelné kapitoly nedostane (prázdná stránka, jako `listChapters`, D7). Výpis kurzů v UI
+        (zlesak/mish#449) posílá `searchText` (název kurzu, doslovně, bez ohledu na velikost písmen a diakritiku),
+        `state` (učitel a správce), `sortBy` `name`/`created`/`updated` a stránkování. **Implementuje PV-3.**
       x-mish-roles: []
       x-mish-permission: [course.read-visible, course.read-own, course.read-others]
       parameters:
@@ -62,6 +66,8 @@ paths:
         - $ref: './common.yaml#/components/parameters/SortBy'
         - $ref: './common.yaml#/components/parameters/SortDir'
         - $ref: './common.yaml#/components/parameters/Name'
+        - $ref: './common.yaml#/components/parameters/SearchText'
+        - $ref: './common.yaml#/components/parameters/State'
         - name: mine
           in: query
           required: false

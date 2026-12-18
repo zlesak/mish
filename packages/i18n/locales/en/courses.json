@@ -25,13 +25,47 @@
     "create": "New course",
     "introTeacher": "A course puts chapters in order and offers readers the \"Next chapter\". You grant a course at once; it does not copy chapters.",
     "introStudent": "Courses with chapters you can read. You read the chapters in the course's order.",
-    "scope": {
-      "label": "Which courses",
-      "mine": "My courses",
-      "all": "All courses"
+    "filters": {
+      "label": "Course filters",
+      "search": "Search courses",
+      "searchPlaceholder": "Course name",
+      "scope": {
+        "label": "Show",
+        "mine": "My courses",
+        "all": "All courses"
+      },
+      "panel": "Filters",
+      "activeCount": "{count, plural, one {# active filter} other {# active filters}}",
+      "clearAll": "Clear all filters",
+      "remove": "Remove filter {label}",
+      "state": {
+        "label": "State"
+      },
+      "sort": {
+        "label": "Sort",
+        "name": "By name",
+        "updated": "Recently updated",
+        "created": "Newest"
+      },
+      "chip": {
+        "search": "Searching “{text}”",
+        "draft": "Drafts only",
+        "published": "Published only"
+      }
     },
     "loading": "Loading courses",
     "error": "The courses could not be loaded",
+    "count": "{count, plural, =0 {No courses} one {# course} other {# courses}}",
+    "counting": "Counting courses…",
+    "noMatch": {
+      "title": "No course matches the filters",
+      "text": "Try another search or remove some filters."
+    },
+    "pastEnd": {
+      "title": "This page of the list does not exist",
+      "text": "The list has fewer pages than the link says.",
+      "link": "Go to page {page, number}"
+    },
     "empty": {
       "teacherTitle": "There is no course yet",
       "teacherText": "Create a course, add chapters to it and put them in order.",

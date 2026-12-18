@@ -1044,6 +1044,16 @@ export type ListCoursesParams = {
   /** Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414). */
   name?: QueryText;
   /**
+   * Text z vyhledávacího pole listingu. Kombinuje se s `name` (AND); u modelů, kvízů a kurzů se porovnává s názvem, u kapitol i s obsahem.
+   * Nejvýš 200 znaků; delší text API odmítne `400` (`TOO_BIG`, zlesak/mish#391).
+   */
+  searchText?: QueryText;
+  /**
+   * Jen obsah v daném stavu (filtr Stav, #91). Student dostane vždy jen publikovaný obsah, s `draft`
+   * prázdný výpis (koncept pro něj neexistuje, D7).
+   */
+  state?: PublicationState;
+  /**
    * `true` = jen kurzy, mezi jejichž vlastníky je přihlášený („Moje kurzy“ učitele). Student nevlastní nic,
    * dostane prázdnou stránku.
    */
@@ -1149,7 +1159,11 @@ export const getListCoursesUrl = (params?: ListCoursesParams) => {
 /**
  * Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
  * číst; u učitele a správce všechny (Q10 A, ADR 0009 R86; CRS-025). Ostatní se vynechají, `403` nevzniká.
- * Filtry `mine`, `visible` a `chapterId` se kombinují (AND) a jen zužují. **Implementuje PV-3.**
+ * Filtry `mine`, `visible`, `chapterId`, `name`, `searchText` a `state` se kombinují (AND) a jen zužují:
+ * žádný z nich nerozšíří, co čtenář smí vidět, takže student přes `state=draft` ani přes hledání koncept ani
+ * kurz bez čitelné kapitoly nedostane (prázdná stránka, jako `listChapters`, D7). Výpis kurzů v UI
+ * (zlesak/mish#449) posílá `searchText` (název kurzu, doslovně, bez ohledu na velikost písmen a diakritiku),
+ * `state` (učitel a správce), `sortBy` `name`/`created`/`updated` a stránkování. **Implementuje PV-3.**
  * @summary Stránkovaný výpis kurzů (Po v1, implementuje PV-3)
  */
 export const listCourses = async (
@@ -1193,7 +1207,11 @@ export type ListCoursesQueryError = Problem;
 /**
  * Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
  * číst; u učitele a správce všechny (Q10 A, ADR 0009 R86; CRS-025). Ostatní se vynechají, `403` nevzniká.
- * Filtry `mine`, `visible` a `chapterId` se kombinují (AND) a jen zužují. **Implementuje PV-3.**
+ * Filtry `mine`, `visible`, `chapterId`, `name`, `searchText` a `state` se kombinují (AND) a jen zužují:
+ * žádný z nich nerozšíří, co čtenář smí vidět, takže student přes `state=draft` ani přes hledání koncept ani
+ * kurz bez čitelné kapitoly nedostane (prázdná stránka, jako `listChapters`, D7). Výpis kurzů v UI
+ * (zlesak/mish#449) posílá `searchText` (název kurzu, doslovně, bez ohledu na velikost písmen a diakritiku),
+ * `state` (učitel a správce), `sortBy` `name`/`created`/`updated` a stránkování. **Implementuje PV-3.**
  * @summary Stránkovaný výpis kurzů (Po v1, implementuje PV-3)
  */
 export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, TError = Problem>(
@@ -1215,7 +1233,11 @@ export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, 
 /**
  * Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
  * číst; u učitele a správce všechny (Q10 A, ADR 0009 R86; CRS-025). Ostatní se vynechají, `403` nevzniká.
- * Filtry `mine`, `visible` a `chapterId` se kombinují (AND) a jen zužují. **Implementuje PV-3.**
+ * Filtry `mine`, `visible`, `chapterId`, `name`, `searchText` a `state` se kombinují (AND) a jen zužují:
+ * žádný z nich nerozšíří, co čtenář smí vidět, takže student přes `state=draft` ani přes hledání koncept ani
+ * kurz bez čitelné kapitoly nedostane (prázdná stránka, jako `listChapters`, D7). Výpis kurzů v UI
+ * (zlesak/mish#449) posílá `searchText` (název kurzu, doslovně, bez ohledu na velikost písmen a diakritiku),
+ * `state` (učitel a správce), `sortBy` `name`/`created`/`updated` a stránkování. **Implementuje PV-3.**
  * @summary Stránkovaný výpis kurzů (Po v1, implementuje PV-3)
  */
 export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, TError = Problem>(
@@ -1237,7 +1259,11 @@ export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, 
 /**
  * Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
  * číst; u učitele a správce všechny (Q10 A, ADR 0009 R86; CRS-025). Ostatní se vynechají, `403` nevzniká.
- * Filtry `mine`, `visible` a `chapterId` se kombinují (AND) a jen zužují. **Implementuje PV-3.**
+ * Filtry `mine`, `visible`, `chapterId`, `name`, `searchText` a `state` se kombinují (AND) a jen zužují:
+ * žádný z nich nerozšíří, co čtenář smí vidět, takže student přes `state=draft` ani přes hledání koncept ani
+ * kurz bez čitelné kapitoly nedostane (prázdná stránka, jako `listChapters`, D7). Výpis kurzů v UI
+ * (zlesak/mish#449) posílá `searchText` (název kurzu, doslovně, bez ohledu na velikost písmen a diakritiku),
+ * `state` (učitel a správce), `sortBy` `name`/`created`/`updated` a stránkování. **Implementuje PV-3.**
  * @summary Stránkovaný výpis kurzů (Po v1, implementuje PV-3)
  */
 export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, TError = Problem>(
@@ -1251,7 +1277,11 @@ export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, 
 /**
  * Kurzy, které čtenář smí vidět: publikované kurzy s aspoň jednou kapitolou, kterou smí
  * číst; u učitele a správce všechny (Q10 A, ADR 0009 R86; CRS-025). Ostatní se vynechají, `403` nevzniká.
- * Filtry `mine`, `visible` a `chapterId` se kombinují (AND) a jen zužují. **Implementuje PV-3.**
+ * Filtry `mine`, `visible`, `chapterId`, `name`, `searchText` a `state` se kombinují (AND) a jen zužují:
+ * žádný z nich nerozšíří, co čtenář smí vidět, takže student přes `state=draft` ani přes hledání koncept ani
+ * kurz bez čitelné kapitoly nedostane (prázdná stránka, jako `listChapters`, D7). Výpis kurzů v UI
+ * (zlesak/mish#449) posílá `searchText` (název kurzu, doslovně, bez ohledu na velikost písmen a diakritiku),
+ * `state` (učitel a správce), `sortBy` `name`/`created`/`updated` a stránkování. **Implementuje PV-3.**
  * @summary Stránkovaný výpis kurzů (Po v1, implementuje PV-3)
  */
 export function useListCourses<TData = Awaited<ReturnType<typeof listCourses>>, TError = Problem>(
