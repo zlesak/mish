@@ -258,7 +258,8 @@ model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`,
 přidává 5 plánovaných operací: users 1 (`searchTeachers`), chapter 3 (`listChapterVersions`, `getChapterVersion`,
 `restoreChapterVersion`), analytics 1 (`getModelSelectionHeatmap`); operace kurzů (8) zůstávají `planned` s položkou
 PV-3 a zápisy (4) s odkazem na R85. PV-3 obsluhuje kurzy a `searchTeachers`, PV-13 historii verzí kapitoly (3 operace
-bez `planned`).
+bez `planned`). [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) (#393) přidává 3 obsluhované operace chapter
+(`listChapterCollaborators`, `putChapterCollaborator`, `deleteChapterCollaborator`).
 
 ### Schémata
 
@@ -406,6 +407,14 @@ bez `planned`).
     `data-color`; PV-6 staré pole odebere (D8). Generovaný klient tak mezi PV-1 a PV-6 nerozbije aplikace, které ho
     používají. Historie verzí kapitoly má v cestě `{versionNumber}`, aby dotaz `?version=` u obnovy znamenal očekávanou
     aktuální verzi jako u `DELETE` (ADR 0005 R36).
+40. **Spolupracovníci kapitoly jako podzdroj s `PUT` / `DELETE` jednoho uživatele** ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md),
+    #393): `/chapters/{chapterId}/collaborators/{userId}` je idempotentní (stejné právo znovu nic nezmění ani
+    nezaudituje, `DELETE` nespolupracovníka `204`), verzi kapitoly nemění, takže nepotřebuje `version` ani nevydává
+    `ChapterUpdated`. Odmítnutí jsou `422 VALIDATION_FAILED` s `errors[].code` na `userId` (`COLLABORATOR_NOT_TEACHER`,
+    `COLLABORATOR_IS_OWNER`, `COLLABORATOR_LIMIT_REACHED` s `params.maxCollaborators`), u kurzu `CHAPTER_NOT_SHARED`
+    na `/chapterIds/{i}`; nový `ProblemCode` nepřibyl. `CollaboratorRight` je v kroku 1 jen `share`, `myRight` už zná
+    `edit`, takže krok 2 (#394) kontrakt nerozbije. `CourseChapter.ownedByCourseOwner` nahradilo `grantingOwnerIds`
+    bez přechodu (D8).
 
 ## Otevřené otázky
 

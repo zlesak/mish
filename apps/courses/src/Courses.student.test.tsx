@@ -17,7 +17,7 @@ const entry = (chapterId: string, name: string) => ({
   name,
   state: 'published',
   accessible: true,
-  ownedByCourseOwner: chapterId !== 'c3',
+  // A student gets no grantingOwnerIds (CRS-038).
 });
 // What the server gives bart: c2 is not readable for him, so it is not there at all (CRS-006).
 const course = {
@@ -106,7 +106,8 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
     expect(screen.getByText(t('page.progress', { read: 1, total: 3 }))).toBeTruthy();
     const resume = screen.getByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) });
     expect(resume.getAttribute('href')).toBe('/chapters/c3?course=K');
-    expect(within(list).queryByText(t('foreign.badge'))).toBeNull();
+    expect(within(list).queryByText(t('foreign.outside'))).toBeNull();
+    expect(within(list).queryByText(t('foreign.coOwners'))).toBeNull();
     expect(screen.queryByRole('link', { name: t('page.edit') })).toBeNull();
     // One page of progress held every chapter of the course: no more pages read.
     expect(requests('/api/chapters/reading-progress')).toHaveLength(1);

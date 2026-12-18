@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'v
 import { MongoError, type ClientSession, type Db, type MongoClient } from 'mongodb';
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { applyCourseEvent, forgetGroupInCourses, reconcileChapter, type CourseEvent } from './course-grants';
+import { writeCollaborators } from './chapters.service';
 
 // S1 by a deterministic interleaving (DEVCR-PV-3 MAJOR-1, MINOR-1): changeChapterOwner(X dana → alice, an owner of the
 // granted course C) ‖ a course event the consumer applies meanwhile. changeChapterOwner reads X first (its snapshot),
@@ -148,5 +149,85 @@ describe('S1: changeChapterOwner ‖ a course event (deterministic interleaving)
     expect(
       await race({ type: 'CourseChaptersChanged', courseId: 'c4', version: 3, chapterIds: ['x'], ownerIds: ['alice'] }),
     ).toEqual({ conflict: true, raced: [], retried: ['g1'] });
+  });
+});
+
+// T-B9-11 (ADR 0010 R102, CRS-037): taking a share away ‖ a CourseAccessGranted of that collaborator. Both write the
+// chapter (the collaborators and courseSync, the inherited grants and courseSync), so whichever goes second conflicts
+// and is retried on the other's result: X never keeps a grant of a teacher whose share was taken away.
+describe('T-B9-11: removing a share ‖ a course grant of the collaborator (deterministic interleaving)', () => {
+  const withShare = {
+    _id: 'x',
+    ownerId: 'dana',
+    collaborators: [{ userId: 'alice', right: 'share' }],
+    accessGrants: [],
+  };
+  const granted: CourseEvent = {
+    type: 'CourseAccessGranted',
+    courseId: 'c5',
+    version: 2,
+    grant,
+    chapterIds: ['x'],
+    ownerIds: ['alice'],
+  };
+  /** ChaptersService.deleteCollaborator after its read and check: its own write step (`writeCollaborators`). */
+  async function unshare(db: Db, s: ClientSession): Promise<void> {
+    await writeCollaborators(db, 'x', [], s);
+  }
+  async function setUp(): Promise<void> {
+    await chapters(t.db).insertOne({ ...withShare, version: 1 } as never);
+    await inTx(t.client, (s) =>
+      applyCourseEvent(
+        t.db,
+        { type: 'CourseChaptersChanged', courseId: 'c5', version: 1, chapterIds: ['x'], ownerIds: ['alice'] },
+        s,
+      ),
+    );
+  }
+  const held = async () => (await chapters(t.db).findOne({ _id: 'x' }))!.accessGrants.map((g) => g.id);
+  /** Runs `second` in a transaction that read X before `first` committed; retries it once on a write conflict. */
+  async function interleave(first: (s: ClientSession) => Promise<void>, second: (s: ClientSession) => Promise<void>) {
+    const s2 = t.client.startSession();
+    s2.startTransaction();
+    await chapters(t.db).findOne({ _id: 'x' }, { session: s2 });
+    await inTx(t.client, first);
+    let conflict = false;
+    try {
+      await second(s2);
+      await s2.commitTransaction();
+    } catch (error) {
+      if (!(error instanceof MongoError) || !error.hasErrorLabel('TransientTransactionError')) throw error;
+      conflict = true;
+      await s2.abortTransaction().catch(() => undefined);
+    } finally {
+      await s2.endSession();
+    }
+    const raced = await held();
+    if (conflict) await inTx(t.client, second);
+    return { conflict, raced, retried: await held() };
+  }
+
+  it('the grant commits while the removal is open → the removal conflicts, its retry takes the grant away', async () => {
+    await setUp();
+    const result = await interleave(
+      (s) => applyCourseEvent(t.db, granted, s),
+      (s) => unshare(t.db, s),
+    );
+    expect(result).toEqual({ conflict: true, raced: ['g1'], retried: [] });
+  });
+
+  it('the removal commits while the grant is open → the grant conflicts, its retry writes nothing to X', async () => {
+    await setUp();
+    const result = await interleave(
+      (s) => unshare(t.db, s),
+      (s) => applyCourseEvent(t.db, granted, s),
+    );
+    expect(result).toEqual({ conflict: true, raced: [], retried: [] });
+  });
+
+  it('control: the share kept → the grant reaches X', async () => {
+    await setUp();
+    await inTx(t.client, (s) => applyCourseEvent(t.db, granted, s));
+    expect(await held()).toEqual(['g1']);
   });
 });

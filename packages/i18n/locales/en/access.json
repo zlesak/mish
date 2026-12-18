@@ -138,5 +138,55 @@
     },
     "existing": "{count, plural, one {The access the chapter already has stays.} other {The # accesses the chapter already has stay.}} You can change them in the Access panel on the chapter page.",
     "quizzes": "Quizzes of the chapter are visible to the same students as the chapter."
+  },
+  "collaborators": {
+    "title": "Collaborators",
+    "intro": "A teacher with the right \"May use in courses\" adds the chapter to their courses, and their course grants then apply to this chapter too. That way they can give it to the students of their courses. Taking the right away ends this at once.",
+    "loading": "Loading collaborators",
+    "error": "The collaborators could not be loaded",
+    "list": "Collaborators of the chapter",
+    "empty": "You do not share the chapter with anyone yet.",
+    "unknown": "Teacher …{tail}",
+    "right": {
+      "share": "May use in courses"
+    },
+    "add": "Add a collaborator",
+    "added": "The collaborator is added",
+    "failed": "The collaborator could not be added",
+    "errors": {
+      "COLLABORATOR_NOT_TEACHER": "A chapter can be shared only with a teacher who has signed in to the application before.",
+      "COLLABORATOR_IS_OWNER": "The chapter's owner does not need it shared.",
+      "COLLABORATOR_LIMIT_REACHED": "A chapter has at most {max} collaborators. Remove someone you no longer need."
+    },
+    "picker": {
+      "title": "Add a collaborator",
+      "close": "Close",
+      "search": "Teacher's name or login",
+      "cancel": "Cancel",
+      "pick": "Add",
+      "list": "Teachers found",
+      "count": "{count, plural, =0 {No teacher} one {# teacher} other {# teachers}}",
+      "error": "The teachers could not be loaded",
+      "short": {
+        "title": "Type at least 3 characters",
+        "text": "Searched by name and login."
+      },
+      "empty": {
+        "title": "No teacher matches",
+        "text": "Try another name or login."
+      },
+      "hint": "The teacher gets the right \"May use in courses\". Only teachers who have signed in before are offered."
+    },
+    "remove": {
+      "button": "Remove",
+      "label": "Remove collaborator {name}",
+      "title": "Remove the collaborator?",
+      "text": "{name} will no longer be able to add the chapter to their courses, and their course grants stop applying to it at once. The chapter stays in their courses.",
+      "close": "Close",
+      "cancel": "Keep",
+      "confirm": "Remove",
+      "pending": "Removing",
+      "done": "The collaborator is removed"
+    }
   }
 }

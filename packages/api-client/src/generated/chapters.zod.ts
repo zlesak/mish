@@ -170,6 +170,12 @@ export const ListChaptersQueryParams = zod.object({
     .describe(
       '**Po v1, PV-8** ([ADR 0009](../adr/0009-po-v1.md) R88, CH-039, akce `chapter.list-issues`). `true` = jen\nkapitoly s rozbitým odkazem na oblast modelu (`issueCount > 0`, uložená projekce) – učitel jen vlastní,\nsprávce všechny; student dostane prázdnou stránku (200, ne 403). Rozbitý = oblast s tím `areaId` v textuře\nmodelu už není, nebo model neexistuje (CH-037). Projekce se přepočítá při uložení kapitoly a po\n`ModelChanged`/`ModelDeleted` (obvykle do sekundy, AS-05). Řádky pak nesou `issueCount`. Stránkování a\n`total` jsou skutečné (blok „Vyžaduje pozornost“, NAV-010); ostatní filtry platí dál. `false` je běžný\nvýpis; jiná hodnota je `400`.\n',
     ),
+  shareable: zod
+    .boolean()
+    .optional()
+    .describe(
+      '**[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R101, SRC-026 (#393).** `true` = jen kapitoly, které\nvolající smí přidat do kurzu: učitel ty, které vlastní nebo na nich má právo `share`/`edit` (výběr kapitoly\nv editoru kurzu, „moje + sdílené se mnou“), správce všechny (`course.edit-others`); student dostane\nprázdnou stránku (200, ne 403). Ostatní filtry platí dál. `false` je běžný výpis; jiná hodnota je `400`.\n',
+    ),
 });
 
 export const listChaptersResponseOneTotalMin = 0;
@@ -272,6 +278,12 @@ export const ListChaptersResponse = zod
                 .optional()
                 .describe(
                   'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+                ),
+              myRight: zod
+                .union([zod.literal('owner'), zod.literal('share'), zod.literal('edit'), zod.literal(null)])
+                .nullish()
+                .describe(
+                  '**[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, SRC-026 (#393).** Právo volajícího ke\nkapitole: `owner` (vlastník), `share` (smí ji použít ve svých kurzech), `edit` (spoluautor, krok 2,\n#394), `null` (žádné). Jen pro učitele a správce; studentovi chybí. Seznam ostatních spolupracovníků\nkapitola nenese (`listChapterCollaborators`).\n',
                 ),
               issueCount: zod
                 .int()
@@ -490,6 +502,12 @@ export const CreateChapterResponse = zod
         .optional()
         .describe(
           'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+        ),
+      myRight: zod
+        .union([zod.literal('owner'), zod.literal('share'), zod.literal('edit'), zod.literal(null)])
+        .nullish()
+        .describe(
+          '**[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, SRC-026 (#393).** Právo volajícího ke\nkapitole: `owner` (vlastník), `share` (smí ji použít ve svých kurzech), `edit` (spoluautor, krok 2,\n#394), `null` (žádné). Jen pro učitele a správce; studentovi chybí. Seznam ostatních spolupracovníků\nkapitola nenese (`listChapterCollaborators`).\n',
         ),
       issueCount: zod
         .int()
@@ -1060,6 +1078,12 @@ export const ListChapterReadingProgressResponse = zod
                     .describe(
                       'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
                     ),
+                  myRight: zod
+                    .union([zod.literal('owner'), zod.literal('share'), zod.literal('edit'), zod.literal(null)])
+                    .nullish()
+                    .describe(
+                      '**[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, SRC-026 (#393).** Právo volajícího ke\nkapitole: `owner` (vlastník), `share` (smí ji použít ve svých kurzech), `edit` (spoluautor, krok 2,\n#394), `null` (žádné). Jen pro učitele a správce; studentovi chybí. Seznam ostatních spolupracovníků\nkapitola nenese (`listChapterCollaborators`).\n',
+                    ),
                   issueCount: zod
                     .int()
                     .min(1)
@@ -1317,6 +1341,12 @@ export const GetChapterResponse = zod
         .optional()
         .describe(
           'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+        ),
+      myRight: zod
+        .union([zod.literal('owner'), zod.literal('share'), zod.literal('edit'), zod.literal(null)])
+        .nullish()
+        .describe(
+          '**[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, SRC-026 (#393).** Právo volajícího ke\nkapitole: `owner` (vlastník), `share` (smí ji použít ve svých kurzech), `edit` (spoluautor, krok 2,\n#394), `null` (žádné). Jen pro učitele a správce; studentovi chybí. Seznam ostatních spolupracovníků\nkapitola nenese (`listChapterCollaborators`).\n',
         ),
       issueCount: zod
         .int()
@@ -1606,6 +1636,12 @@ export const UpdateChapterResponse = zod
         .describe(
           'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
         ),
+      myRight: zod
+        .union([zod.literal('owner'), zod.literal('share'), zod.literal('edit'), zod.literal(null)])
+        .nullish()
+        .describe(
+          '**[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, SRC-026 (#393).** Právo volajícího ke\nkapitole: `owner` (vlastník), `share` (smí ji použít ve svých kurzech), `edit` (spoluautor, krok 2,\n#394), `null` (žádné). Jen pro učitele a správce; studentovi chybí. Seznam ostatních spolupracovníků\nkapitola nenese (`listChapterCollaborators`).\n',
+        ),
       issueCount: zod
         .int()
         .min(1)
@@ -1805,6 +1841,12 @@ export const GetChapterSummaryResponse = zod
         .optional()
         .describe(
           'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+        ),
+      myRight: zod
+        .union([zod.literal('owner'), zod.literal('share'), zod.literal('edit'), zod.literal(null)])
+        .nullish()
+        .describe(
+          '**[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, SRC-026 (#393).** Právo volajícího ke\nkapitole: `owner` (vlastník), `share` (smí ji použít ve svých kurzech), `edit` (spoluautor, krok 2,\n#394), `null` (žádné). Jen pro učitele a správce; studentovi chybí. Seznam ostatních spolupracovníků\nkapitola nenese (`listChapterCollaborators`).\n',
         ),
       issueCount: zod
         .int()
@@ -2011,6 +2053,12 @@ export const PublishChapterResponse = zod
             .optional()
             .describe(
               'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+            ),
+          myRight: zod
+            .union([zod.literal('owner'), zod.literal('share'), zod.literal('edit'), zod.literal(null)])
+            .nullish()
+            .describe(
+              '**[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, SRC-026 (#393).** Právo volajícího ke\nkapitole: `owner` (vlastník), `share` (smí ji použít ve svých kurzech), `edit` (spoluautor, krok 2,\n#394), `null` (žádné). Jen pro učitele a správce; studentovi chybí. Seznam ostatních spolupracovníků\nkapitola nenese (`listChapterCollaborators`).\n',
             ),
           issueCount: zod
             .int()
@@ -2219,6 +2267,12 @@ export const UnpublishChapterResponse = zod
         .describe(
           'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
         ),
+      myRight: zod
+        .union([zod.literal('owner'), zod.literal('share'), zod.literal('edit'), zod.literal(null)])
+        .nullish()
+        .describe(
+          '**[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, SRC-026 (#393).** Právo volajícího ke\nkapitole: `owner` (vlastník), `share` (smí ji použít ve svých kurzech), `edit` (spoluautor, krok 2,\n#394), `null` (žádné). Jen pro učitele a správce; studentovi chybí. Seznam ostatních spolupracovníků\nkapitola nenese (`listChapterCollaborators`).\n',
+        ),
       issueCount: zod
         .int()
         .min(1)
@@ -2291,6 +2345,10 @@ export const UnpublishChapterResponse = zod
  * Předání kapitoly jinému učiteli (#113): mění jen `ownerId` (D6), zpřístupnění zůstávají. Jen
  * správce (`chapter.change-owner`); nového vlastníka vybírá z učitelů, kteří se aspoň jednou
  * přihlásili (`listUsers`, ADR 0005 R32). Zapisuje se do auditu; vydá `ChapterUpdated`.
+ *
+ * Spolupracovníci ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R105, #393) zůstávají, jen nový vlastník
+ * ze seznamu vypadne; předchozí vlastník automaticky nic nedostane. Zděděná zpřístupnění z kurzů se ve stejné
+ * transakci přepočítají podle nového vlastníka a spolupracovníků (CRS-029, CRS-035).
  * @summary Změnit vlastníka kapitoly
  */
 export const changeChapterOwnerPathChapterIdMax = 64;
@@ -2419,6 +2477,12 @@ export const ChangeChapterOwnerResponse = zod
         .describe(
           'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
         ),
+      myRight: zod
+        .union([zod.literal('owner'), zod.literal('share'), zod.literal('edit'), zod.literal(null)])
+        .nullish()
+        .describe(
+          '**[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, SRC-026 (#393).** Právo volajícího ke\nkapitole: `owner` (vlastník), `share` (smí ji použít ve svých kurzech), `edit` (spoluautor, krok 2,\n#394), `null` (žádné). Jen pro učitele a správce; studentovi chybí. Seznam ostatních spolupracovníků\nkapitola nenese (`listChapterCollaborators`).\n',
+        ),
       issueCount: zod
         .int()
         .min(1)
@@ -2486,6 +2550,148 @@ export const ChangeChapterOwnerResponse = zod
   .describe(
     'Detail kapitoly (`ChapterEntity`) s obsahem a modely podkapitol. Modely ani kvízy nenese\n(ADR 0005 R25, #84, #73).\n',
   );
+
+/**
+ * **[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, R103, CRS-034 (#393).** Učitelé, se kterými
+ * vlastník kapitolu sdílí, se jménem, loginem a právem (`share`: „smí použít v kurzech“), seřazení podle jména.
+ * Jen vlastník a správce (`chapter.manage-collaborators`): spolupracovník i jiný učitel `403` (spolupracovník vidí
+ * jen své `myRight` na kapitole, T-B9-12), student `403 ROLE_REQUIRED`, neexistující kapitola `404`.
+ * @summary Spolupracovníci kapitoly (ADR 0010,
+ */
+export const listChapterCollaboratorsPathChapterIdMax = 64;
+
+export const listChapterCollaboratorsPathChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const ListChapterCollaboratorsParams = zod.object({
+  chapterId: zod
+    .string()
+    .min(1)
+    .max(listChapterCollaboratorsPathChapterIdMax)
+    .regex(listChapterCollaboratorsPathChapterIdRegExp)
+    .describe('ID kapitoly.'),
+});
+
+export const listChapterCollaboratorsResponseElementsMax = 50;
+
+export const ListChapterCollaboratorsResponse = zod
+  .object({
+    elements: zod
+      .array(
+        zod
+          .object({
+            userId: zod.string().describe('Claim `sub`.'),
+            name: zod
+              .string()
+              .nullable()
+              .describe('Zobrazované jméno; `null` = neznámý nebo smazaný výmazem osobních dat (#110).'),
+            login: zod.string().nullable().describe('Login (`preferred_username`); `null` = neznámý nebo smazaný.'),
+            right: zod
+              .enum(['share'])
+              .describe(
+                'Právo spolupracovníka ke kapitole ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99): `share` = smí\nkapitolu přidat do svých kurzů a jeho zpřístupnění kurzu na ni dosáhne (R100). Krok 2 (#394) přidá `edit`\n(spoluautor, zahrnuje `share`).\n',
+              ),
+          })
+          .describe('Spolupracovník kapitoly (CRS-034), jen `sub`, jméno, login a právo (S7).'),
+      )
+      .max(listChapterCollaboratorsResponseElementsMax),
+  })
+  .describe('Spolupracovníci kapitoly seřazení podle jména (CRS-034).');
+
+/**
+ * **ADR 0010 R103, CRS-034, CRS-037, AUD-012 (#393).** Přidá učitele mezi spolupracovníky kapitoly s právem
+ * `right`, nebo mu právo změní; idempotentně (stejné právo podruhé nic nezmění a nezapíše audit). Spolupracovník
+ * musí být známý uživatel s rolí `teacher` (`422 VALIDATION_FAILED`, `errors[].code` `COLLABORATOR_NOT_TEACHER`,
+ * `parameter` `userId`; i neznámý uživatel), nesmí být vlastníkem kapitoly (`COLLABORATOR_IS_OWNER`) a kapitola má
+ * nejvýš 50 spolupracovníků (`COLLABORATOR_LIMIT_REACHED`, `params.maxCollaborators`). Ve stejné transakci se
+ * přepočítají zděděná zpřístupnění kapitoly ze všech kurzů, které ji obsahují (právo `share` znamená, že
+ * zpřístupnění kurzu, které ten učitel založí, na kapitolu dosáhne, CRS-035). `version` kapitoly se nemění
+ * (spolupracovníci nejsou obsah), událost se nevydává. Audit `chapter.collaborators` (kapitola, učitel, staré a
+ * nové právo). Kdo smí: jako `listChapterCollaborators`. Krok 2 (#394) přidá právo `edit`.
+ * @summary Přidat spolupracovníka nebo změnit jeho právo (ADR 0010,
+ */
+export const putChapterCollaboratorPathChapterIdMax = 64;
+
+export const putChapterCollaboratorPathChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const putChapterCollaboratorPathUserIdMax = 64;
+
+export const PutChapterCollaboratorParams = zod.object({
+  chapterId: zod
+    .string()
+    .min(1)
+    .max(putChapterCollaboratorPathChapterIdMax)
+    .regex(putChapterCollaboratorPathChapterIdRegExp)
+    .describe('ID kapitoly.'),
+  userId: zod
+    .string()
+    .min(1)
+    .max(putChapterCollaboratorPathUserIdMax)
+    .describe('Claim `sub` učitele (hodnota `TeacherSummary.id` ze `searchTeachers`).'),
+});
+
+export const PutChapterCollaboratorBody = zod
+  .object({
+    right: zod
+      .enum(['share'])
+      .describe(
+        'Právo spolupracovníka ke kapitole ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99): `share` = smí\nkapitolu přidat do svých kurzů a jeho zpřístupnění kurzu na ni dosáhne (R100). Krok 2 (#394) přidá `edit`\n(spoluautor, zahrnuje `share`).\n',
+      ),
+  })
+  .describe('Právo, které spolupracovník dostane (CRS-034).');
+
+export const putChapterCollaboratorResponseElementsMax = 50;
+
+export const PutChapterCollaboratorResponse = zod
+  .object({
+    elements: zod
+      .array(
+        zod
+          .object({
+            userId: zod.string().describe('Claim `sub`.'),
+            name: zod
+              .string()
+              .nullable()
+              .describe('Zobrazované jméno; `null` = neznámý nebo smazaný výmazem osobních dat (#110).'),
+            login: zod.string().nullable().describe('Login (`preferred_username`); `null` = neznámý nebo smazaný.'),
+            right: zod
+              .enum(['share'])
+              .describe(
+                'Právo spolupracovníka ke kapitole ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99): `share` = smí\nkapitolu přidat do svých kurzů a jeho zpřístupnění kurzu na ni dosáhne (R100). Krok 2 (#394) přidá `edit`\n(spoluautor, zahrnuje `share`).\n',
+              ),
+          })
+          .describe('Spolupracovník kapitoly (CRS-034), jen `sub`, jméno, login a právo (S7).'),
+      )
+      .max(putChapterCollaboratorResponseElementsMax),
+  })
+  .describe('Spolupracovníci kapitoly seřazení podle jména (CRS-034).');
+
+/**
+ * **ADR 0010 R102, R103, CRS-037, AUD-012 (#393).** Odebere učitele ze spolupracovníků kapitoly. Ve stejné
+ * transakci se přepočítají zděděná zpřístupnění kapitoly: zpřístupnění kurzů, která ten učitel založil, na ni
+ * hned přestanou dosahovat; kapitola v jeho kurzech zůstane („Mimo zpřístupnění kurzu“, CRS-038). Učitel, který
+ * spolupracovníkem není, je `204` a nic se nezmění ani nezapíše do auditu (idempotentně, AUD-004). Kdo smí: jako
+ * `listChapterCollaborators`.
+ * @summary Odebrat spolupracovníka (ADR 0010,
+ */
+export const deleteChapterCollaboratorPathChapterIdMax = 64;
+
+export const deleteChapterCollaboratorPathChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const deleteChapterCollaboratorPathUserIdMax = 64;
+
+export const DeleteChapterCollaboratorParams = zod.object({
+  chapterId: zod
+    .string()
+    .min(1)
+    .max(deleteChapterCollaboratorPathChapterIdMax)
+    .regex(deleteChapterCollaboratorPathChapterIdRegExp)
+    .describe('ID kapitoly.'),
+  userId: zod
+    .string()
+    .min(1)
+    .max(deleteChapterCollaboratorPathUserIdMax)
+    .describe('Claim `sub` učitele (hodnota `TeacherSummary.id` ze `searchTeachers`).'),
+});
+
+export const DeleteChapterCollaboratorResponse = zod.void();
 
 /**
  * **Po v1, implementuje PV-13** ([ADR 0009](../adr/0009-po-v1.md) R92, CH-042, CH-044). Předchozí uložení
@@ -2788,6 +2994,12 @@ export const RestoreChapterVersionResponse = zod
         .optional()
         .describe(
           'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
+        ),
+      myRight: zod
+        .union([zod.literal('owner'), zod.literal('share'), zod.literal('edit'), zod.literal(null)])
+        .nullish()
+        .describe(
+          '**[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, SRC-026 (#393).** Právo volajícího ke\nkapitole: `owner` (vlastník), `share` (smí ji použít ve svých kurzech), `edit` (spoluautor, krok 2,\n#394), `null` (žádné). Jen pro učitele a správce; studentovi chybí. Seznam ostatních spolupracovníků\nkapitola nenese (`listChapterCollaborators`).\n',
         ),
       issueCount: zod
         .int()

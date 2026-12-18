@@ -14,9 +14,10 @@
     "published": "Publikováno"
   },
   "foreign": {
-    "badge": "Zpřístupňuje vlastník kapitoly",
-    "help": "Zpřístupnění kurzu platí jen pro kapitoly vlastníků kurzu. Kapitolu jiného učitele studentům zpřístupňuje její vlastník; kdo k ní přístup nemá, v kurzu ji neuvidí.",
-    "helpAdmin": "Zpřístupnění kurzu, které založíte jako správce, platí pro všechny kapitoly kurzu, i pro kapitoly jiných učitelů. Zpřístupnění od vlastníků kurzu platí jen pro jejich kapitoly."
+    "coOwners": "Jen zpřístupnění spoluvlastníků",
+    "outside": "Mimo zpřístupnění kurzu",
+    "help": "Zpřístupnění kurzu platí pro kapitolu, když ji ten, kdo zpřístupnění založil, vlastní nebo mu ji vlastník nasdílel. Zpřístupnění správce platí pro všechny kapitoly.",
+    "helpAdmin": "Zpřístupnění kurzu, které založíte jako správce, platí pro všechny kapitoly kurzu. Zpřístupnění od vlastníků kurzu platí jen pro kapitoly, které vlastní nebo které jim vlastník nasdílel."
   },
   "list": {
     "title": "Kurzy",
@@ -122,11 +123,12 @@
     "LAST_OWNER": "Kurz musí mít aspoň jednoho vlastníka.",
     "CHAPTER_NOT_FOUND": "Kapitola {name} už neexistuje, nebo ji nesmíte číst. Odeberte ji z kurzu.",
     "OWNER_NOT_TEACHER": "{name} není učitel, proto nemůže kurz vlastnit.",
-    "ACCESS_GRANT_LIMIT": "Kurz má nejvýš {max} zpřístupnění. Odeberte nepotřebné."
+    "ACCESS_GRANT_LIMIT": "Kurz má nejvýš {max} zpřístupnění. Odeberte nepotřebné.",
+    "CHAPTER_NOT_SHARED": "Kapitolu {name} vám její vlastník nenasdílel, proto ji do kurzu přidat nemůžete. Odeberte ji z kurzu."
   },
   "owners": {
     "title": "Vlastníci",
-    "help": "Vlastníci kurz upravují a zpřístupňují. Kurz musí mít aspoň jednoho vlastníka.",
+    "help": "Vlastníci kurz upravují a zpřístupňují. Kurz musí mít aspoň jednoho vlastníka. Spoluvlastník spravuje kurz; jeho zpřístupnění platí jen pro kapitoly, ke kterým má právo, vaše kapitoly mu tím nesdílíte.",
     "list": "Vlastníci kurzu",
     "you": "{name} (vy)",
     "unknown": "Učitel …{tail}",
@@ -163,14 +165,17 @@
     "error": "Kapitoly se nepodařilo načíst",
     "empty": {
       "title": "Žádná kapitola neodpovídá",
-      "text": "Zkuste jiný název. Kapitoly, které už v kurzu jsou, se nenabízejí."
+      "text": "Zkuste jiný název. Kapitoly, které už v kurzu jsou, se nenabízejí.",
+      "textShared": "Nabízejí se vaše kapitoly a kapitoly, které vám nasdíleli. Kapitolu jiného učitele přidáte, až vám ji nasdílí (panel Spolupracovníci v detailu kapitoly)."
     },
-    "hint": "Kapitola se do kurzu nekopíruje; její úpravy se projeví ve všech kurzech."
+    "hint": "Kapitola se do kurzu nekopíruje; její úpravy se projeví ve všech kurzech.",
+    "sharedBy": "Sdílí {name}",
+    "shared": "Sdílená s vámi"
   },
   "access": {
     "title": "Zpřístupnění kurzu",
-    "intro": "Zpřístupnění kurzu se propíše do kapitol vlastníků kurzu, i těch přidaných později. Kapitolu jiného učitele zpřístupňuje její vlastník.",
-    "introAdmin": "Zpřístupnění kurzu, které založíte jako správce, se propíše do všech kapitol kurzu, i těch přidaných později. Zpřístupnění od vlastníků kurzu platí jen pro jejich kapitoly.",
+    "intro": "Zpřístupnění kurzu se propíše do kapitol, které vlastníte nebo které vám vlastník nasdílel, i do těch přidaných později. Ostatní kapitoly zpřístupňuje jejich vlastník.",
+    "introAdmin": "Zpřístupnění kurzu, které založíte jako správce, se propíše do všech kapitol kurzu, i těch přidaných později. Zpřístupnění od vlastníků kurzu platí jen pro kapitoly, které vlastní nebo které jim vlastník nasdílel.",
     "loading": "Načítám zpřístupnění",
     "error": "Zpřístupnění se nepodařilo načíst",
     "list": "Zpřístupnění kurzu",
@@ -205,6 +210,10 @@
       "confirm": "Odebrat",
       "pending": "Odebírám",
       "done": "Zpřístupnění je odebrané"
+    },
+    "reach": {
+      "count": "Platí pro {reached} z {total, plural, one {# kapitoly} few {# kapitol} other {# kapitol}}",
+      "unreached": "Neplatí pro: {names}"
     }
   }
 }

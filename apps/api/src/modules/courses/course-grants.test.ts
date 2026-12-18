@@ -6,11 +6,12 @@ import { captureLogger, ciMs, createTestIssuer, testConfig } from '@mish/service
 import { testDatabase } from '@mish/service-kit/testing/mongo';
 import { client, COLLECTIONS, startHarness, type Harness, type Who } from './courses.fixture';
 
-// Course grants written out to chapters (PV-3, ADR 0009 R85, R86; CRS-005, CRS-026…029, S1, S2) through the outbox and
-// the `chapters` consumer of course events, in the app's composition: Q13 no (only the course owners' chapters, an
-// admin's grant to all), chapters added and removed, revocation, deletion and its tombstone, the race "grant course ‖
-// delete course", redelivery and out-of-order delivery, a change of a chapter's owner, a deleted group, and the cost
-// of reading a chapter with 50 inherited grants.
+// Course grants written out to chapters (PV-3, ADR 0009 R85, R86; CRS-005, CRS-027…029, CRS-035, S1, S2) through the
+// outbox and the `chapters` consumer of course events, in the app's composition: the reach by the grant's creator
+// (ADR 0010 R100, Q13 no: her own and shared chapters, an admin's grant to all; shares: chapter-collaborators.test.ts),
+// chapters added and removed, revocation, deletion and its tombstone, the race "grant course ‖ delete course",
+// redelivery and out-of-order delivery, a change of a chapter's owner, a deleted group, and the cost of reading a
+// chapter with 50 inherited grants.
 
 let h: Harness;
 let c: ReturnType<typeof client>;
@@ -55,12 +56,27 @@ async function redeliver(envelope: EventEnvelope): Promise<void> {
   await c.deliver();
 }
 
-describe('CRS-026 (Q13 no): a course grant reaches only the course owners’ chapters; an admin’s grant all of them', () => {
-  it('alice’s course [ch-a (alice), ch-d (dana)] granted to G ∋ bart → only ch-a inherits; bart ch-a 200, ch-d 404', async () => {
+/**
+ * A course of `owner` with `own` chapters and, put in by the admin (course.edit-others may add any chapter, CRS-036),
+ * `foreign` ones the owner neither owns nor has a right to.
+ */
+async function courseWithForeign(owner: Who, own: string[], foreign: string[]): Promise<string> {
+  const course = await c.course(owner, 'K', own);
+  const put = await c.call('put', `/api/courses/${course}`, carol, {
+    name: 'K',
+    chapterIds: [...own, ...foreign],
+    version: 2,
+  });
+  expect(put.status, JSON.stringify(put.body)).toBe(200);
+  return course;
+}
+
+describe('CRS-035 (ADR 0010 R100, Q13 no): a course grant reaches the chapters its creator owns or shares; an admin’s all', () => {
+  it('alice’s course [ch-a (alice), ch-d (dana, put in by carol)] granted to G ∋ bart → only ch-a inherits; bart ch-a 200, ch-d 404', async () => {
     await c.signIn(bart);
     const chA = await c.chapter(alice, 'A');
     const chD = await c.chapter(dana, 'D');
-    const course = await c.course(alice, 'K', [chA, chD]);
+    const course = await courseWithForeign(alice, [chA], [chD]);
     const g = await c.group(alice, ['bart']);
     const grant = await c.grant(course, alice, { type: 'group', groupId: g });
     // Before the consumer runs nothing is inherited (eventual, docs/events.md).
@@ -89,7 +105,7 @@ describe('CRS-026 (Q13 no): a course grant reaches only the course owners’ cha
     await c.signIn(bart);
     const chA = await c.chapter(alice, 'A');
     const chD = await c.chapter(dana, 'D');
-    const course = await c.course(alice, 'K', [chA, chD]);
+    const course = await courseWithForeign(alice, [chA], [chD]);
     const g = await c.group(alice, ['bart']);
     const grant = await c.grant(course, carol, { type: 'group', groupId: g });
     await c.deliver();
@@ -97,25 +113,36 @@ describe('CRS-026 (Q13 no): a course grant reaches only the course owners’ cha
     expect([await c.reads(bart, chA), await c.reads(bart, chD)]).toEqual([200, 200]);
   });
 
-  it('dana puts alice’s chapter into her course and grants it to erik → erik still cannot read it (exit-pv1 2.)', async () => {
+  it('dana cannot put alice’s chapter into her course (CHAPTER_NOT_SHARED); put in by carol, dana’s grant to erik still does not reach it (exit-pv1 2.)', async () => {
     await c.signIn(erik);
     const alices = await c.chapter(alice, 'Alicina');
     const danas = await c.chapter(dana, 'Danina');
-    const course = await c.course(dana, 'Danin kurz', [alices, danas]);
+    const refused = await c.call('post', '/api/courses', dana, { name: 'Danin kurz', chapterIds: [alices, danas] });
+    expect([refused.status, refused.body.errors]).toEqual([
+      422,
+      [{ pointer: '/chapterIds/0', code: 'CHAPTER_NOT_SHARED' }],
+    ]);
+    const course = await c.course(dana, 'Danin kurz', [danas]);
+    const put = await c.call('put', `/api/courses/${course}`, carol, {
+      name: 'Danin kurz',
+      chapterIds: [alices, danas],
+      version: 2,
+    });
+    expect(put.status).toBe(200);
     await c.grant(course, dana, { type: 'user', userId: 'erik' });
     await c.deliver();
     expect(await c.inherited(alices)).toEqual([]);
     expect([await c.reads(erik, alices), await c.reads(erik, danas)]).toEqual([404, 200]);
-    // The course page tells dana who grants the foreign chapter (ownedByCourseOwner false).
+    // The course page tells dana whose grants reach each chapter (CRS-038): nobody's but an admin's for alice's.
     const page = await c.call('get', `/api/courses/${course}`, dana);
-    expect(page.body.chapters.map((x: { ownedByCourseOwner: boolean }) => x.ownedByCourseOwner)).toEqual([false, true]);
+    expect(page.body.chapters.map((x: { grantingOwnerIds: string[] }) => x.grantingOwnerIds)).toEqual([[], ['dana']]);
     expect((await c.call('get', `/api/courses/${course}`, erik)).body.chapterIds).toEqual([danas]);
   });
 
-  it('a co-owner added to the course brings her chapters under the course’s grants (CourseChaptersChanged)', async () => {
+  it('R100: a co-owner added to the course does not bring her chapters under the other owner’s grants; her own grant reaches them', async () => {
     await c.signIn(alice, dana, erik);
     const chD = await c.chapter(dana, 'D');
-    const course = await c.course(alice, 'K', [chD]);
+    const course = await courseWithForeign(alice, [], [chD]);
     const grant = await c.grant(course, alice, { type: 'user', userId: 'erik' });
     await c.deliver();
     expect(await c.inherited(chD)).toEqual([]);
@@ -123,20 +150,30 @@ describe('CRS-026 (Q13 no): a course grant reaches only the course owners’ cha
       name: 'K',
       chapterIds: [chD],
       ownerIds: ['alice', 'dana'],
-      version: 2,
+      version: 3,
     });
     expect(put.status).toBe(200);
     await c.deliver();
-    expect(await c.inherited(chD)).toEqual([grant]);
-    // dana leaves the owners again → her chapter loses it.
-    await c.call('put', `/api/courses/${course}`, alice, {
+    // Being a co-owner of the course changes nothing (alice created the grant, she has no right to ch-d) …
+    expect(await c.inherited(chD)).toEqual([]);
+    expect(await c.reads(erik, chD)).toBe(404);
+    // … dana’s own grant reaches her chapter, and only hers.
+    const danas = await c.grant(course, dana, { type: 'user', userId: 'erik' });
+    await c.deliver();
+    expect(await c.inherited(chD)).toEqual([danas]);
+    expect(await c.inherited(chD)).not.toContain(grant);
+    // Removing the co-owner changes the reach neither way: her grant stays and reaches by her own right (R100, R104).
+    const current = await c.call('get', `/api/courses/${course}`, alice);
+    const removed = await c.call('put', `/api/courses/${course}`, alice, {
       name: 'K',
       chapterIds: [chD],
       ownerIds: ['alice'],
-      version: 3,
+      version: current.body.version,
     });
+    expect(removed.status, JSON.stringify(removed.body)).toBe(200);
     await c.deliver();
-    expect(await c.inherited(chD)).toEqual([]);
+    expect(await c.inherited(chD)).toEqual([danas]);
+    expect(await c.reads(erik, chD)).toBe(200);
   });
 });
 
@@ -296,10 +333,10 @@ describe('the consumer is idempotent (redelivery) and order-independent', () => 
 });
 
 describe('CRS-029 (S1): a change of a chapter’s owner recomputes its inherited grants', () => {
-  it('ch-d moves from dana to alice (owner of the granted course) → inherits; back to dana → loses it', async () => {
+  it('ch-d moves from dana to alice (creator of the course grant) → inherits; back to dana → loses it', async () => {
     await c.signIn(alice, dana, bart);
     const chD = await c.chapter(dana, 'D');
-    const course = await c.course(alice, 'K', [chD]);
+    const course = await courseWithForeign(alice, [], [chD]);
     const grant = await c.grant(course, alice, { type: 'user', userId: 'bart' });
     await c.deliver();
     expect(await c.inherited(chD)).toEqual([]);
@@ -361,5 +398,7 @@ describe('measured: reading a chapter with 50 inherited grants (integration, ciM
       `getChapter with 50 inherited grants p50/p95 (100): ${pct(0.5).toFixed(2)}/${pct(0.95).toFixed(2)} ms`,
     );
     expect(pct(0.95)).toBeLessThan(ciMs(300));
-  });
+    // Only the setup needs the room: 50 groups and 50 course grants through the API, 110 measured reads. Alone it takes
+    // about 3 s; under the full suite it went past the default 5 s (not the measured p95, which stays ~10 ms).
+  }, 30_000);
 });

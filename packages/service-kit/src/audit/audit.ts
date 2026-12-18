@@ -33,6 +33,17 @@ export interface AuditEvent {
   readonly scope?: AuditScope;
   /** The new state of a learner's objection to analytics (AUD-010): a boolean, never the pseudonym it is stored under. */
   readonly objection?: boolean;
+  /**
+   * A change of a chapter's collaborators (AUD-012, ADR 0010 R103): whose right changed (`sub`, never a name) and the
+   * right before and after it (null = none). Typed, like `scope`.
+   */
+  readonly collaborator?: AuditCollaborator;
+}
+
+export interface AuditCollaborator {
+  readonly userId: string;
+  readonly from: string | null;
+  readonly to: string | null;
 }
 
 export interface AuditScope {
@@ -95,6 +106,11 @@ export class AuditLog {
       if (event.scope.count !== undefined) fields['mish.scope.count'] = event.scope.count;
     }
     if (event.objection !== undefined) fields['mish.analytics.objection'] = event.objection;
+    if (event.collaborator !== undefined) {
+      fields['mish.collaborator.id'] = event.collaborator.userId;
+      fields['mish.collaborator.from'] = event.collaborator.from;
+      fields['mish.collaborator.to'] = event.collaborator.to;
+    }
     this.logger.info(fields, `audit ${fields['event.action'] as string} ${event.outcome}`);
   }
 }

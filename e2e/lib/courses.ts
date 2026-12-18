@@ -222,3 +222,60 @@ export async function cleanUpCourseScenario(api: APIRequestContext, scenario: Co
   }
   if (scenario.groupId) await api.delete(`/api/groups/${scenario.groupId}`).catch(() => undefined);
 }
+
+/**
+ * ADR 0010 (#393): alice's published chapter that no student reads by itself (its only grant goes to an empty group of
+ * alice's), for a course of dana's once alice shares it with her. dana is known to the API (a collaborator must be a
+ * known teacher, CRS-034).
+ */
+export async function chapterToShare(
+  alice: APIRequestContext,
+  dana: APIRequestContext,
+  run: string,
+): Promise<CourseScenario> {
+  const modelId = readSeed().model;
+  if (!modelId) throw new Error('no seeded model: run the warm-up project first (lib/seed.ts)');
+  await ok(await dana.get('/api/chapters?size=1'), 'dana signs in');
+  const chapter = await publishedChapter(alice, `Sdílená kapitola ${run} (e2e)`, modelId);
+  const empty = await seedGroup(alice, `Prázdná skupina ${run} (e2e sdílení)`);
+  await grantOnlyToGroup(alice, chapter.id, empty.id);
+  return { course: { id: '', name: '' }, chapters: [chapter], groupId: empty.id };
+}
+
+/**
+ * dana's published course with alice's shared chapter (CRS-036), granted to `studentLogin`; returns once the student
+ * reads the chapter through dana's grant (R100, CRS-035; the inherited grant is written by a consumer, CRS-027).
+ */
+export async function shareIntoCourse(
+  dana: APIRequestContext,
+  student: APIRequestContext,
+  studentUserId: string,
+  chapterId: string,
+  run: string,
+): Promise<{ id: string; name: string }> {
+  const name = `0 Kurz se sdílenou kapitolou ${run} (e2e)`;
+  const course = await createPublishedCourse(dana, name, [chapterId]);
+  await ok(
+    await dana.post(`/api/courses/${course.id}/access-grants`, {
+      data: { target: { type: 'user', userId: studentUserId } },
+    }),
+    'grant the course to the student',
+  );
+  await expect
+    .poll(() => readStatuses(student, [chapterId]), {
+      message: 'the student reads the shared chapter through the course',
+      ...INHERIT_WAIT,
+    })
+    .toEqual([200]);
+  return { id: course.id, name };
+}
+
+/** The status `student` gets for the chapter, polled until it is a 404 (R102: dana's grant no longer reaches it). */
+export async function lostThroughCourse(student: APIRequestContext, chapterId: string): Promise<void> {
+  await expect
+    .poll(() => readStatuses(student, [chapterId]), {
+      message: 'the student loses the chapter once its owner stops sharing it',
+      ...INHERIT_WAIT,
+    })
+    .toEqual([404]);
+}

@@ -21,8 +21,9 @@
  * zpřístupnění (`/courses`, `/courses/{courseId}`, `/courses/{courseId}/access-grants/**`) implementuje položka
  * **PV-3**. Zápisy (`/courses/{courseId}/enrollments/**`,
  * `/enrollments`) zůstávají `planned` i po Po v1 (R85: zápis přístup nedává, Moje kurzy se odvodí z přístupu).
- * Q10 A: učitel vidí všechny kurzy; Q13 ne: zpřístupnění kurzu se rozepíše jen na kapitoly vlastníků kurzu;
- * Q15 ano: vlastník kurzu mění spoluvlastníky (R86).
+ * Q10 A: učitel vidí všechny kurzy; Q13 ne: zpřístupnění kurzu se rozepíše jen na kapitoly, které jeho zakladatel
+ * vlastní nebo které s ním vlastník sdílí, zpřístupnění od správce na všechny (ADR 0010 R100); do kurzu učitel přidá
+ * jen vlastní nebo sdílenou kapitolu (R101); Q15 ano: vlastník kurzu mění spoluvlastníky (R86).
  *
  * OpenAPI spec version: 0.1.0
  */
@@ -120,14 +121,17 @@ export interface CourseChapter {
   /**
    * Přihlášený kapitolu smí číst (jako `getChapter`). Student nepřístupnou kapitolu nedostane vůbec, takže u
    * něj je vždy `true`. U učitele a správce je také vždy `true` (R35: učitel čte každou kapitolu); zda na
-   * kapitolu dosáhnou studenti, pro ně řeknou `state` a `ownedByCourseOwner`, ne toto pole.
+   * kapitolu dosáhnou studenti, pro ně řeknou `state` a `grantingOwnerIds`, ne toto pole.
    */
   accessible: boolean;
   /**
-   * Kapitolu vlastní některý vlastník kurzu, takže na ni zpřístupnění kurzu dosáhne (Q13 ne, CRS-026); `false` =
-   * „zpřístupňuje vlastník kapitoly“.
+   * [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-038 (#393). Vlastníci kurzu, kteří kapitolu vlastní nebo na ní mají
+   * právo `share`/`edit`, takže jejich zpřístupnění kurzu na ni dosáhnou (CRS-035). Prázdné = na kapitolu
+   * dosáhne jen zpřístupnění správce, UI „Mimo zpřístupnění kurzu“; bez přihlášeného učitele „Jen zpřístupnění
+   * spoluvlastníků“. Jen pro učitele a správce; student pole nedostane.
+   * @maxItems 50
    */
-  ownedByCourseOwner: boolean;
+  grantingOwnerIds?: string[];
 }
 
 /**
@@ -292,10 +296,16 @@ export type CourseAccessGrant = AccessGrantInput & {
   courseId: Id;
   readonly creatorId?: string;
   /**
-   * Zpřístupnění založil správce, proto se rozepíše na všechny kapitoly kurzu; jinak jen na kapitoly
-   * vlastníků kurzu (Q13 ne, ADR 0009 R86, CRS-026).
+   * Zpřístupnění založil správce, proto se rozepíše na všechny kapitoly kurzu; jinak jen na kapitoly,
+   * které zakladatel vlastní nebo na nich má právo `share`/`edit` ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-035).
    */
   readonly createdByAdmin?: boolean;
+  /**
+   * Kapitoly kurzu, na které toto zpřístupnění nedosáhne (CRS-039): zakladatel je nevlastní a nemá na nich
+   * právo. U zpřístupnění správce vždy prázdné. UI z něj ukáže „Platí pro N z M kapitol“.
+   * @maxItems 100
+   */
+  readonly unreachedChapterIds: readonly Id[];
   readonly created?: string;
 };
 
@@ -978,7 +988,8 @@ export interface KnownUser {
 }
 
 /**
- * Učitel pro výběr spoluvlastníka kurzu (Po v1, R86): jen `sub`, jméno a login, nic dalšího (S7).
+ * Učitel pro výběr spoluvlastníka kurzu (Po v1, R86) nebo spolupracovníka kapitoly (ADR 0010 R103): jen `sub`,
+ * jméno a login, nic dalšího (S7).
  */
 export interface TeacherSummary {
   /** Claim `sub` (hodnota do `Course.ownerIds`). */
@@ -1268,6 +1279,8 @@ export const getCreateCourseUrl = () => {
  * Vyžaduje roli `teacher`. Zakladatel je prvním vlastníkem; nový kurz je koncept. Po v1 (PV-3, [ADR 0009](../adr/0009-po-v1.md)
  * R85): vlastník má nejvýš 200 kurzů; další je `422 COURSE_LIMIT_REACHED` (`params.maxCourses`, CRS-031), jako
  * skupiny (`GROUP_LIMIT_REACHED`, CRS-021). Kurz má nejvýš 100 kapitol (`chapterIds` `maxItems`, jinak `400`).
+ * Kapitola musí být zakladatelova, nebo na ní musí mít právo `share`/`edit` ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R101, CRS-036);
+ * jinak `422 VALIDATION_FAILED` s `errors[].code` `CHAPTER_NOT_SHARED` na `/chapterIds/{i}` a nic se neuloží.
  * @summary Vytvoření kurzu (Po v1, implementuje PV-3)
  */
 export const createCourse = async (
@@ -1320,6 +1333,8 @@ export type CreateCourseMutationVariables = { data: CourseInput };
  * Vyžaduje roli `teacher`. Zakladatel je prvním vlastníkem; nový kurz je koncept. Po v1 (PV-3, [ADR 0009](../adr/0009-po-v1.md)
  * R85): vlastník má nejvýš 200 kurzů; další je `422 COURSE_LIMIT_REACHED` (`params.maxCourses`, CRS-031), jako
  * skupiny (`GROUP_LIMIT_REACHED`, CRS-021). Kurz má nejvýš 100 kapitol (`chapterIds` `maxItems`, jinak `400`).
+ * Kapitola musí být zakladatelova, nebo na ní musí mít právo `share`/`edit` ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R101, CRS-036);
+ * jinak `422 VALIDATION_FAILED` s `errors[].code` `CHAPTER_NOT_SHARED` na `/chapterIds/{i}` a nic se neuloží.
  * @summary Vytvoření kurzu (Po v1, implementuje PV-3)
  */
 export const useCreateCourse = <TError = Problem, TContext = unknown>(
@@ -1344,8 +1359,9 @@ export const getGetCourseUrl = (courseId: string) => {
 /**
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
  * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119). `chapters` nese pro stránku kurzu název,
- * stav a přístupnost každé vrácené kapitoly; u učitele i kapitoly, které vlastní jiný učitel
- * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). Kdo smí měnit vlastníky
+ * stav a přístupnost každé vrácené kapitoly. Učitel a správce u každé kapitoly dostanou i `grantingOwnerIds`
+ * (vlastníci kurzu, jejichž zpřístupnění kurzu na kapitolu dosáhnou, [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-038); student
+ * ne. Kdo smí měnit vlastníky
  * (`course.manage-owners`: vlastník kurzu a správce), dostane i `owners` se jmény vlastníků (#431, CRS-033);
  * ostatní jen `ownerIds`. **Implementuje PV-3.**
  * @summary Detail kurzu (Po v1, implementuje PV-3)
@@ -1391,8 +1407,9 @@ export type GetCourseQueryError = Problem;
 /**
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
  * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119). `chapters` nese pro stránku kurzu název,
- * stav a přístupnost každé vrácené kapitoly; u učitele i kapitoly, které vlastní jiný učitel
- * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). Kdo smí měnit vlastníky
+ * stav a přístupnost každé vrácené kapitoly. Učitel a správce u každé kapitoly dostanou i `grantingOwnerIds`
+ * (vlastníci kurzu, jejichž zpřístupnění kurzu na kapitolu dosáhnou, [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-038); student
+ * ne. Kdo smí měnit vlastníky
  * (`course.manage-owners`: vlastník kurzu a správce), dostane i `owners` se jmény vlastníků (#431, CRS-033);
  * ostatní jen `ownerIds`. **Implementuje PV-3.**
  * @summary Detail kurzu (Po v1, implementuje PV-3)
@@ -1412,8 +1429,9 @@ export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TErr
 /**
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
  * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119). `chapters` nese pro stránku kurzu název,
- * stav a přístupnost každé vrácené kapitoly; u učitele i kapitoly, které vlastní jiný učitel
- * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). Kdo smí měnit vlastníky
+ * stav a přístupnost každé vrácené kapitoly. Učitel a správce u každé kapitoly dostanou i `grantingOwnerIds`
+ * (vlastníci kurzu, jejichž zpřístupnění kurzu na kapitolu dosáhnou, [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-038); student
+ * ne. Kdo smí měnit vlastníky
  * (`course.manage-owners`: vlastník kurzu a správce), dostane i `owners` se jmény vlastníků (#431, CRS-033);
  * ostatní jen `ownerIds`. **Implementuje PV-3.**
  * @summary Detail kurzu (Po v1, implementuje PV-3)
@@ -1437,8 +1455,9 @@ export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TErr
 /**
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
  * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119). `chapters` nese pro stránku kurzu název,
- * stav a přístupnost každé vrácené kapitoly; u učitele i kapitoly, které vlastní jiný učitel
- * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). Kdo smí měnit vlastníky
+ * stav a přístupnost každé vrácené kapitoly. Učitel a správce u každé kapitoly dostanou i `grantingOwnerIds`
+ * (vlastníci kurzu, jejichž zpřístupnění kurzu na kapitolu dosáhnou, [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-038); student
+ * ne. Kdo smí měnit vlastníky
  * (`course.manage-owners`: vlastník kurzu a správce), dostane i `owners` se jmény vlastníků (#431, CRS-033);
  * ostatní jen `ownerIds`. **Implementuje PV-3.**
  * @summary Detail kurzu (Po v1, implementuje PV-3)
@@ -1454,8 +1473,9 @@ export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TErr
 /**
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
  * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119). `chapters` nese pro stránku kurzu název,
- * stav a přístupnost každé vrácené kapitoly; u učitele i kapitoly, které vlastní jiný učitel
- * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). Kdo smí měnit vlastníky
+ * stav a přístupnost každé vrácené kapitoly. Učitel a správce u každé kapitoly dostanou i `grantingOwnerIds`
+ * (vlastníci kurzu, jejichž zpřístupnění kurzu na kapitolu dosáhnou, [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R100, CRS-038); student
+ * ne. Kdo smí měnit vlastníky
  * (`course.manage-owners`: vlastník kurzu a správce), dostane i `owners` se jmény vlastníků (#431, CRS-033);
  * ostatní jen `ownerIds`. **Implementuje PV-3.**
  * @summary Detail kurzu (Po v1, implementuje PV-3)
@@ -1486,8 +1506,11 @@ export const getUpdateCourseUrl = (courseId: string) => {
  * Kdo smí: `course.edit-own` (vlastník), `course.edit-others` (správce), změnu vlastníků
  * `course.manage-owners` (Q15 ano: vlastník kurzu i správce, ADR 0009 R86). Nový vlastník musí být učitel
  * (`422 VALIDATION_FAILED`, `errors[].code` `OWNER_NOT_TEACHER`); posledního vlastníka odebrat nejde
- * (`ownerIds` má `minItems: 1` → `400 REQUEST_INVALID`, CRS-024). Přidaná kapitola dostane zděděná zpřístupnění
- * kurzu (jen kapitola některého vlastníka kurzu, Q13 ne), odebraná je ztratí (CRS-027). `version` je očekávaná
+ * (`ownerIds` má `minItems: 1` → `400 REQUEST_INVALID`, CRS-024). Učitel přidá jen kapitolu, kterou vlastní
+ * nebo na ní má právo `share`/`edit` ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R101, CRS-036); jinak `422 VALIDATION_FAILED` s
+ * `errors[].code` `CHAPTER_NOT_SHARED` na `/chapterIds/{i}`. Kapitoly, které už v kurzu jsou, se nekontrolují
+ * (kapitola, ke které právo zaniklo, v kurzu zůstane, R102); správce přidá jakoukoli. Přidaná kapitola dostane
+ * zděděná zpřístupnění kurzu, na která dosáhne (CRS-035), odebraná je ztratí (CRS-027). `version` je očekávaná
  * verze; při neshodě `409 VERSION_CONFLICT`. **Implementuje PV-3.**
  * @summary Úprava kurzu (Po v1, implementuje PV-3)
  */
@@ -1543,8 +1566,11 @@ export type UpdateCourseMutationVariables = { courseId: string; data: CourseUpda
  * Kdo smí: `course.edit-own` (vlastník), `course.edit-others` (správce), změnu vlastníků
  * `course.manage-owners` (Q15 ano: vlastník kurzu i správce, ADR 0009 R86). Nový vlastník musí být učitel
  * (`422 VALIDATION_FAILED`, `errors[].code` `OWNER_NOT_TEACHER`); posledního vlastníka odebrat nejde
- * (`ownerIds` má `minItems: 1` → `400 REQUEST_INVALID`, CRS-024). Přidaná kapitola dostane zděděná zpřístupnění
- * kurzu (jen kapitola některého vlastníka kurzu, Q13 ne), odebraná je ztratí (CRS-027). `version` je očekávaná
+ * (`ownerIds` má `minItems: 1` → `400 REQUEST_INVALID`, CRS-024). Učitel přidá jen kapitolu, kterou vlastní
+ * nebo na ní má právo `share`/`edit` ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R101, CRS-036); jinak `422 VALIDATION_FAILED` s
+ * `errors[].code` `CHAPTER_NOT_SHARED` na `/chapterIds/{i}`. Kapitoly, které už v kurzu jsou, se nekontrolují
+ * (kapitola, ke které právo zaniklo, v kurzu zůstane, R102); správce přidá jakoukoli. Přidaná kapitola dostane
+ * zděděná zpřístupnění kurzu, na která dosáhne (CRS-035), odebraná je ztratí (CRS-027). `version` je očekávaná
  * verze; při neshodě `409 VERSION_CONFLICT`. **Implementuje PV-3.**
  * @summary Úprava kurzu (Po v1, implementuje PV-3)
  */
@@ -1765,10 +1791,11 @@ export const getCreateCourseAccessGrantUrl = (courseId: string) => {
 /**
  * Zpřístupní všechny kapitoly kurzu studentovi, skupině nebo všem přihlášeným (volitelně
  * od–do). Při uložení vznikne u každé kapitoly kurzu zděděné zpřístupnění (`origin.type:
- * course`); kapitoly přidané později ho dostanou také. **Q13 ne (ADR 0009 R86, CRS-026):** rozepíše se jen na
- * kapitoly, které vlastní některý vlastník kurzu; cizí kapitola v kurzu zůstane bez zděděného zpřístupnění a
- * zpřístupní ji její vlastník (D1). Zpřístupnění, které založí správce, se rozepíše na všechny kapitoly kurzu
- * (`createdByAdmin`). Kurz má nejvýš 500 zpřístupnění: další je `422 VALIDATION_FAILED` s `errors[].code:
+ * course`); kapitoly přidané později ho dostanou také. **Q13 ne (ADR 0009 R86), dosah podle zakladatele ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md)
+ * R100, CRS-035):** vlastník kurzu nezpřístupní kapitolu bez souhlasu jejího vlastníka. Zpřístupnění se rozepíše
+ * jen na kapitoly kurzu, které zakladatel vlastní nebo na nich má právo `share`/`edit`; ostatní kapitoly vypíše
+ * `unreachedChapterIds` a zpřístupní je jejich vlastník (D1). Spoluvlastnictví kurzu samo dosah nerozšiřuje. Zpřístupnění, které založí správce, se rozepíše na všechny
+ * kapitoly kurzu (`createdByAdmin`). Kurz má nejvýš 500 zpřístupnění: další je `422 VALIDATION_FAILED` s `errors[].code:
  * ACCESS_GRANT_LIMIT` (`params.max`); skupina, kterou volající nesmí vidět, `422` s `errors[].code:
  * GROUP_NOT_FOUND` (CRS-019). **Implementuje PV-3.**
  * @summary Zpřístupnit kurz (Po v1, implementuje PV-3)
@@ -1829,10 +1856,11 @@ export type CreateCourseAccessGrantMutationVariables = { courseId: string; data:
 /**
  * Zpřístupní všechny kapitoly kurzu studentovi, skupině nebo všem přihlášeným (volitelně
  * od–do). Při uložení vznikne u každé kapitoly kurzu zděděné zpřístupnění (`origin.type:
- * course`); kapitoly přidané později ho dostanou také. **Q13 ne (ADR 0009 R86, CRS-026):** rozepíše se jen na
- * kapitoly, které vlastní některý vlastník kurzu; cizí kapitola v kurzu zůstane bez zděděného zpřístupnění a
- * zpřístupní ji její vlastník (D1). Zpřístupnění, které založí správce, se rozepíše na všechny kapitoly kurzu
- * (`createdByAdmin`). Kurz má nejvýš 500 zpřístupnění: další je `422 VALIDATION_FAILED` s `errors[].code:
+ * course`); kapitoly přidané později ho dostanou také. **Q13 ne (ADR 0009 R86), dosah podle zakladatele ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md)
+ * R100, CRS-035):** vlastník kurzu nezpřístupní kapitolu bez souhlasu jejího vlastníka. Zpřístupnění se rozepíše
+ * jen na kapitoly kurzu, které zakladatel vlastní nebo na nich má právo `share`/`edit`; ostatní kapitoly vypíše
+ * `unreachedChapterIds` a zpřístupní je jejich vlastník (D1). Spoluvlastnictví kurzu samo dosah nerozšiřuje. Zpřístupnění, které založí správce, se rozepíše na všechny
+ * kapitoly kurzu (`createdByAdmin`). Kurz má nejvýš 500 zpřístupnění: další je `422 VALIDATION_FAILED` s `errors[].code:
  * ACCESS_GRANT_LIMIT` (`params.max`); skupina, kterou volající nesmí vidět, `422` s `errors[].code:
  * GROUP_NOT_FOUND` (CRS-019). **Implementuje PV-3.**
  * @summary Zpřístupnit kurz (Po v1, implementuje PV-3)

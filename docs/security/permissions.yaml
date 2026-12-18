@@ -61,6 +61,13 @@
 #     kapitoly jako její úprava (chapter.import-moodle-existing); R90 heatmapa výběrů jen vlastník modelu a správce
 #     (model.read-selection-heatmap); kapitoly s rozbitými odkazy (chapter.list-issues). Zápisy do kurzů (enrollment.*)
 #     zůstávají planned (R85).
+#   - ADR 0010 „Spolupráce na kapitolách“ (docs/adr/0010-spoluprace-na-kapitolach.md, rozhodnutí uživatele 18. 12. 2026):
+#     R99 kapitola má vlastníka a spolupracovníky s právem share (krok 1, #393) nebo edit (krok 2, #394), Q3 je pro
+#     kapitoly rozhodnutá (podmínka chapter-collaborator); R100 zpřístupnění kurzu dosáhne na kapitolu podle svého
+#     zakladatele (správce všechny, jinak jen vlastní a sdílené kapitoly; upřesňuje Q13), pravidlo rozpisu v modulu,
+#     ne buňka; R101 do kurzu učitel přidá jen vlastní nebo sdílenou kapitolu (pravidlo modulu u course.edit-own);
+#     R103 spolupracovníky spravuje jen vlastník kapitoly a správce (chapter.manage-collaborators). Modely a kvízy mají
+#     dál jednoho vlastníka (R107).
 #
 # Operace, které ještě nemají implementaci (v kontraktu x-mish-status: planned), nemají v aplikaci route, takže na
 # ně nic nedosáhne (404). Nová akce, která patří k operaci, kterou aplikace UŽ obsluhuje, má do implementace
@@ -96,7 +103,8 @@ conditions:
     note: >-
       Rozhodnutí D6: oprávnění používají samostatné pole ownerId; creatorId zůstává historický
       autor (zobrazení, audit). Nový obsah má ownerId = creatorId, změna vlastníka (#113) mění
-      jen ownerId. Spoluvlastnictví kapitol, modelů a kvízů ve v1 není (Q3).
+      jen ownerId. Spoluvlastnictví kapitol, modelů a kvízů není (Q3); kapitola má místo toho spolupracovníky
+      (ADR 0010 R99, podmínka chapter-collaborator), vlastníkem zůstává jeden učitel.
   not-owner:
     description: Přihlášený není vlastníkem objektu (cizí obsah), případně objekt vlastníka nemá (AUTH-009; takový obsah mění jen správce, D1).
   published:
@@ -144,6 +152,12 @@ conditions:
       (quiz.read-study-impact, ADR 0008 R77): modul analytics ji zjistí přes veřejné API assessment.
   chapter-owner:
     description: Přihlášený vlastní kapitolu, ke které zpřístupnění patří.
+  chapter-collaborator:
+    description: >-
+      Přihlášený má na kapitole právo share nebo edit (chapter.collaborators[].userId == token.sub), ADR 0010 R99.
+      Sama o sobě nic nedovoluje v modulu chapters a žádná buňka ji zatím nepoužívá: rozhoduje dosah zpřístupnění kurzu
+      (R100, CRS-035, pravidlo modulu chapters) a přidání kapitoly do kurzu (R101, CRS-036, pravidlo modulu courses).
+      Krok 2 (#394) ji doplní o chapter-editor (právo edit).
   group-owner:
     description: Přihlášený je vlastníkem skupiny (kdo ji založil; po změně vlastníka nový vlastník).
   import-target:
@@ -223,8 +237,10 @@ questions:
     issue: '#111'
     question: Má v1 spoluvlastníky obsahu („případně spoluvlastní“)? Kontrakty dnes nemají pole pro spoluvlastníka.
     assumption: >-
-      ve v1 má kapitola, model a kvíz jednoho vlastníka; kurz má seznam vlastníků (#119), takže
-      spoluvlastnictví existuje jen u kurzu
+      model a kvíz mají jednoho vlastníka; kurz má seznam vlastníků (#119)
+    note: >-
+      Pro kapitoly rozhodnuta (ADR 0010 R99): jeden vlastník a spolupracovníci s právem share (krok 1) nebo edit
+      (krok 2), ne spoluvlastníci. Pro modely a kvízy trvá (R107).
   # Q4 rozhodnuta (ADR 0006 R49): správce čte všechny výsledky jen ke čtení, čtení cizího výsledku se audituje.
   Q5:
     issue: '#17, #96'
@@ -243,8 +259,9 @@ questions:
       Odloženo s kurzy za v1.1 (#119, #120; ADR 0006 R49, ADR 0007 R60) a dál po Po v1 (ADR 0009 R87: výsledky podle
       skupiny a kurzu jsou filtr, ne nové právo). Učitel vidí výsledky kvízů, které vlastní (podmínka quiz-owner);
       žádná buňka na Q12 neodkazuje.
-  # Q13 rozhodnuta (ADR 0009 R86): ne – zpřístupnění kurzu se rozepíše jen na kapitoly, které vlastní některý vlastník
-  # kurzu (zpřístupnění, které založil správce, na všechny); cizí kapitolu zpřístupňuje její vlastník (D1).
+  # Q13 rozhodnuta (ADR 0009 R86): ne – vlastník kurzu nezpřístupní kapitolu bez souhlasu jejího vlastníka (D1).
+  # Upřesněno ADR 0010 R100: zpřístupnění kurzu dosáhne na kapitoly, které jeho zakladatel vlastní nebo na nich má
+  # share/edit (zpřístupnění, které založil správce, na všechny); spoluvlastnictví kurzu samo dosah nerozšiřuje.
   # Q14 rozhodnuta (ADR 0007 R61, varianta B): učitel vidí jen své skupiny, cizí skupina je pro něj 404; správce všechny.
   # Q15 rozhodnuta (ADR 0009 R86): ano – vlastník kurzu přidává a odebírá spoluvlastníky, posledního odebrat nejde.
   # Q16 rozhodnuta (ADR 0006 R49): ne – klíč odpovědí čte jen vlastník kvízu a správce.
@@ -366,7 +383,10 @@ objects:
         basis: ['#113', '#45', 'ADR 0005 R32']
         cells:
           admin: { effect: allow }
-        note: Mění jen ownerId (D6); nový vlastník je známý uživatel s rolí teacher (user.read-teachers).
+        note: >-
+          Mění jen ownerId (D6); nový vlastník je známý uživatel s rolí teacher (user.read-teachers). Spolupracovníci
+          zůstávají, jen nový vlastník ze seznamu vypadne; předchozí vlastník nic automaticky nedostane (ADR 0010
+          R105, CRS-029). Zděděná zpřístupnění se přepočítají podle nového vlastníka a spolupracovníků (CRS-035).
         change: Nové – starý systém změnu vlastníka nemá.
       import-moodle:
         operations: [importChapterFromMoodle]
@@ -483,6 +503,19 @@ objects:
           Obnova = nové uložení staré verze přes běžnou validaci CH-* nad aktuální verzí (?version=, 409
           VERSION_CONFLICT); audit chapter.restore (AUD-011). Implementuje PV-13.
         change: Nové po v1 (#54).
+      manage-collaborators:
+        operations: [listChapterCollaborators, putChapterCollaborator, deleteChapterCollaborator]
+        basis: [CRS-034, CRS-037, AUD-012, 'ADR 0010 R103', D1]
+        cells:
+          teacher: { effect: allow, when: [owner], note: 'jen vlastník; spolupracovník i jiný učitel 403 (R103, T-B9-10)' }
+          admin:   { effect: allow }
+        note: >-
+          Seznam spolupracovníků kapitoly a jeho změny po jednom (ADR 0010 R103). Spolupracovník je známý učitel
+          (422 COLLABORATOR_NOT_TEACHER), ne vlastník (422 COLLABORATOR_IS_OWNER), nejvýš 50 (422
+          COLLABORATOR_LIMIT_REACHED); změna přepočítá zděděná zpřístupnění kapitoly ve stejné transakci (CRS-037),
+          verzi obsahu nemění a audituje se (chapter.collaborators, AUD-012). Student ROLE_REQUIRED, neexistující
+          kapitola 404. Spolupracovník vidí na kapitole jen své právo (myRight), seznam ne (T-B9-12). Implementuje #393.
+        change: Nové po Po v1 (ADR 0010, krok 1).
       # Pořadí kapitol (#53) je ve v1 pořadí v kurzu (#119): akce course.edit-own.
 
   model:
@@ -906,8 +939,10 @@ objects:
           teacher: { effect: allow, when: [course-owner] }
         note: >-
           Název, popis, stav koncept/publikovaný a seřazený seznam kapitol (pořadí a „Další
-          kapitola“, #53). Přidat lze jen kapitolu, kterou vlastník kurzu smí číst (read-own,
-          read-granted, cizí podle Q10).
+          kapitola“, #53). Přidat lze jen kapitolu, kterou přihlášený vlastní nebo na ní má share/edit
+          (ADR 0010 R101, 422 CHAPTER_NOT_SHARED na /chapterIds/{i}); kapitoly, které už v kurzu jsou, se
+          nekontrolují. Je to pravidlo modulu, ne podmínka buňky (buňka je nad kurzem). Správce
+          (edit-others) přidá jakoukoli kapitolu.
       edit-others:
         operations: [updateCourse]
         basis: ['#119', '#111']
@@ -940,10 +975,12 @@ objects:
           teacher: { effect: allow, when: [course-owner] }
           admin:   { effect: allow }
         note: >-
-          Zpřístupnění kurzu se rozepíše na zděděná zpřístupnění kapitol kurzu. Q13 ne (ADR 0009 R86): jen na kapitoly,
-          které vlastní některý vlastník kurzu; zpřístupnění, které založil správce, na všechny (CRS-026). Je to pravidlo
-          rozpisu v modulu, ne podmínka buňky: vlastník kurzu zpřístupnění založí vždy, cizí kapitolu jím ale
-          nezpřístupní (D1). Implementuje PV-3.
+          Zpřístupnění kurzu se rozepíše na zděděná zpřístupnění kapitol kurzu. Q13 ne (ADR 0009 R86), upřesněno ADR 0010
+          R100 (CRS-035): rozpis podle zakladatele zpřístupnění – správce na všechny kapitoly kurzu, jinak na kapitoly,
+          které zakladatel vlastní nebo na nich má share/edit; spoluvlastnictví kurzu dosah nerozšiřuje. Je to pravidlo
+          rozpisu v modulu, ne podmínka buňky: vlastník kurzu zpřístupnění založí vždy, kapitolu bez souhlasu jejího
+          vlastníka jím ale nezpřístupní (D1). Výpis nese nedosažené kapitoly (unreachedChapterIds, CRS-039).
+          Implementuje PV-3, pravidlo dosahu #393.
 
   group:
     contract: docs/api/course.yaml
@@ -1109,12 +1146,12 @@ objects:
         change: Nové ve v1.1.
       search-teachers:
         operations: [searchTeachers]
-        basis: ['#228', CRS-024, 'ADR 0009 R86', 'ADR 0007 R61', S7]
+        basis: ['#228', CRS-024, CRS-034, 'ADR 0009 R86', 'ADR 0010 R103', 'ADR 0007 R61', S7]
         cells:
           teacher: { effect: allow }
           admin:   { effect: allow }
         note: >-
-          Hledání učitelů pro přidání spoluvlastníka kurzu (Q15 ano): vzor read-students – q aspoň 3 znaky, nejvýš 20
+          Hledání učitelů pro přidání spoluvlastníka kurzu (Q15 ano) a spolupracovníka kapitoly (ADR 0010 R103): vzor read-students – q aspoň 3 znaky, nejvýš 20
           výsledků, jen id, jméno a login (bez e-mailu a rolí). listUsers zůstává jen pro správce. Implementuje PV-3.
         change: Nové po v1.
 

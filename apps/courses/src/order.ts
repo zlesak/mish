@@ -4,10 +4,30 @@ export interface EditorChapter {
   name: string;
   state: 'draft' | 'published';
   /**
-   * The chapter belongs to none of the course's owners: a course grant does not reach it, its own owner grants it
-   * (Q13 no, CRS-026) – the editor says so (to a teacher: an admin's grant reaches every chapter, #389).
+   * The course owners whose course grants reach the chapter (`CourseChapter.grantingOwnerIds`, ADR 0010 R100,
+   * CRS-038): they own it or have a right to it. Undefined for a chapter just picked and not saved yet – the viewer
+   * picked it, so it is hers or shared with her and her grants reach it.
    */
-  foreign: boolean;
+  grantingOwnerIds?: readonly string[];
+}
+
+/** A chapter the viewer's course grants do not reach (ADR 0010 R100). */
+export type ReachBadge = 'coOwners' | 'outside';
+
+/**
+ * The reach badge of a chapter for the viewer (ADR 0010 R100, CRS-038): none when her course grants reach it (she owns
+ * it or has a right to it) or when every grant of hers does (`reachesAll`: an admin); `coOwners` when only a co-owner's
+ * grants reach it ("Jen zpřístupnění spoluvlastníků"); `outside` when no owner's grant does ("Mimo zpřístupnění
+ * kurzu": only an admin's).
+ */
+export function reachBadge(
+  grantingOwnerIds: readonly string[] | undefined,
+  viewerId: string | undefined,
+  reachesAll: boolean,
+): ReachBadge | null {
+  if (reachesAll || grantingOwnerIds === undefined) return null;
+  if (viewerId !== undefined && grantingOwnerIds.includes(viewerId)) return null;
+  return grantingOwnerIds.length > 0 ? 'coOwners' : 'outside';
 }
 
 /** The most chapters a course holds (CRS-031, `chapterIds` maxItems 100). */

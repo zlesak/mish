@@ -15,6 +15,7 @@ import { hrefs } from './routes';
 import links from './common/links.module.css';
 import { isCourseMissing, useCourseManager } from './manage';
 import { useViewer } from './common/viewer';
+import { reachBadge } from './order';
 import styles from './courses.module.css';
 
 /** Reading-progress pages read to find the course's chapters (20 rows each, newest visit first; R55-like cap). */
@@ -100,14 +101,15 @@ function Loader(props: RemoteAppProps) {
 function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course }) {
   const { t } = useTranslation('courses');
   const canManage = useCourseManager()(course);
-  const { isAdmin } = useViewer();
+  const { isAdmin, user } = useViewer();
   const progress = useCourseProgress(course);
   const courseId = course.id ?? '';
   const chapters = (course.chapters ?? []).filter((c) => c.accessible);
-  // CRS-026: "Zpřístupňuje vlastník kapitoly" only where the viewer's grant does not reach: never for an admin (their
-  // grant reaches every chapter of the course), a chapter of none of the owners for a teacher (Q13 no).
-  const hasForeign = canManage && chapters.some((c) => !c.ownedByCourseOwner);
-  const foreign = (c: CourseChapter) => hasForeign && !c.ownedByCourseOwner && !isAdmin;
+  // ADR 0010 R100 (CRS-038): a badge only where the viewer's course grants do not reach – never for an admin (her
+  // grant reaches every chapter of the course); for an owner of the course "Jen zpřístupnění spoluvlastníků" or "Mimo
+  // zpřístupnění kurzu".
+  const badge = (c: CourseChapter) => (canManage ? reachBadge(c.grantingOwnerIds, user?.id, isAdmin) : null);
+  const hasForeign = canManage && chapters.some((c) => reachBadge(c.grantingOwnerIds, user?.id, false) !== null);
   const done = (c: CourseChapter) => {
     const p = progress.data?.get(c.chapterId);
     return p !== undefined && p.total > 0 && p.read >= p.total;
@@ -193,7 +195,16 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
                       {canManage && c.state === 'draft' ? (
                         <StatusBadge tone="neutral" label={t('state.draft')} />
                       ) : null}
-                      {foreign(c) ? <StatusBadge tone="info" label={t('foreign.badge')} /> : null}
+                      {(() => {
+                        const b = badge(c);
+                        if (!b) return null;
+                        return (
+                          <StatusBadge
+                            tone="info"
+                            label={b === 'coOwners' ? t('foreign.coOwners') : t('foreign.outside')}
+                          />
+                        );
+                      })()}
                     </p>
                   </div>
                 </li>

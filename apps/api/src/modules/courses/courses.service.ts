@@ -4,14 +4,17 @@ import {
   DomainEventPublisher,
   err,
   KIT_AUDIT,
+  KIT_MATRIX,
   KIT_MONGO,
   ok,
   type AppError,
   type AuditLog,
   type PendingFilter,
+  type PermissionMatrix,
   type Principal,
   type Result,
 } from '@mish/service-kit';
+import { actionFilter } from '../../shared/action-filter';
 import { literalRegex } from '../../shared/query-text';
 import { UsersPublicApi } from '../users';
 import { courseReadFilter, filterUses, visibleTo } from './access';
@@ -36,7 +39,7 @@ import {
   type CourseView,
 } from './course';
 import { GroupsService } from './groups.service';
-import { CourseChapterDirectory } from './ports';
+import { CourseChapterDirectory, type CourseChapterFacts } from './ports';
 
 const EVENT_VERSION = 1;
 const COURSE_LIMIT_REACHED: AppError = { code: 'COURSE_LIMIT_REACHED', params: { maxCourses: MAX_COURSES_PER_OWNER } };
@@ -74,6 +77,7 @@ export class CoursesService {
   constructor(
     @Inject(KIT_MONGO) private readonly mongo: MongoClient,
     @Inject(KIT_AUDIT) private readonly audit: AuditLog,
+    @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
     private readonly events: DomainEventPublisher,
     private readonly users: UsersPublicApi,
     private readonly chapters: CourseChapterDirectory,
@@ -150,8 +154,9 @@ export class CoursesService {
 
   /**
    * getCourse and the answer of every write: the course with `chapters` in course order – only chapters the caller may
-   * read now (CRS-006; a teacher and the admin read every chapter, R35), each with its name, state and whether a course
-   * owner owns it (`ownedByCourseOwner`, Q13 no: false = "granted by the chapter's owner"). With `withOwners` (the
+   * read now (CRS-006; a teacher and the admin read every chapter, R35), each with its name and state; for a teacher
+   * and the admin also the course owners whose course grants reach it (`grantingOwnerIds`, ADR 0010 R100, CRS-038:
+   * they own it or have a right to it; empty = only an admin's grant reaches it). With `withOwners` (the
    * caller may manage the owners, CRS-033, #431) also `owners`: every owner in `ownerIds` order with the display name
    * (`users`, the last sign-in), null for an owner who never signed in or was erased (#110) – never left out.
    */
@@ -166,6 +171,7 @@ export class CoursesService {
       this.chapters.chapterFacts(doc.chapterIds),
       withOwners ? this.ownerViews(doc.ownerIds) : undefined,
     ]);
+    const staff = principal.roles.has('teacher') || principal.roles.has('admin');
     const chapters = doc.chapterIds.flatMap((id): CourseChapterView[] => {
       const f = facts.get(id);
       if (f === undefined || !readable.has(id)) return [];
@@ -175,7 +181,7 @@ export class CoursesService {
           name: f.name,
           state: f.state,
           accessible: true,
-          ownedByCourseOwner: f.ownerId !== null && doc.ownerIds.includes(f.ownerId),
+          ...(staff ? { grantingOwnerIds: doc.ownerIds.filter((o) => reachedBy(o, f)) } : {}),
         },
       ];
     });
@@ -189,8 +195,10 @@ export class CoursesService {
     return ownerIds.map((id) => ({ id, name: names.get(id) ?? null }));
   }
 
-  listGrants(doc: CourseDocument): CourseGrantView[] {
-    return doc.accessGrants.map((g) => toGrantView(doc._id, g));
+  /** listCourseAccessGrants: each grant with the course's chapters it does not reach (CRS-039). */
+  async listGrants(doc: CourseDocument): Promise<CourseGrantView[]> {
+    const facts = await this.chapters.chapterFacts(doc.chapterIds);
+    return doc.accessGrants.map((g) => toGrantView(doc._id, g, unreached(g, doc.chapterIds, facts)));
   }
 
   // -------------------------------------------------------------------------------------------------------- writes
@@ -242,8 +250,9 @@ export class CoursesService {
    * updateCourse over the expected version (409 VERSION_CONFLICT). `ownerIds` (absent = unchanged) changes only with
    * `course.manage-owners` (the caller checked it, `mayManageOwners`); a new owner must be a known teacher (422
    * OWNER_NOT_TEACHER) with room for one more course (CRS-031). A newly added chapter must exist and be readable by the
-   * caller (422 CHAPTER_NOT_FOUND); a chapter already in the course that was deleted since is dropped. A change of the
-   * chapters or the owners publishes CourseChaptersChanged (CRS-027).
+   * caller (422 CHAPTER_NOT_FOUND) and be hers or shared with her (422 CHAPTER_NOT_SHARED, CRS-036); a chapter already
+   * in the course that was deleted since is dropped. A change of the chapters or the owners publishes
+   * CourseChaptersChanged (CRS-027).
    */
   async update(
     current: CourseDocument,
@@ -320,10 +329,11 @@ export class CoursesService {
   }
 
   /**
-   * createCourseAccessGrant (CRS-005, CRS-026): the target as for a chapter grant – a user needs `userId`, a group must
+   * createCourseAccessGrant (CRS-005, CRS-035): the target as for a chapter grant – a user needs `userId`, a group must
    * be one the caller owns (an admin: any, CRS-019) else 422 GROUP_NOT_FOUND, `validTo` after `validFrom`. An admin's
-   * grant reaches every chapter of the course (`createdByAdmin`), a teacher's only the course owners' chapters (Q13
-   * no) – `chapters` applies that when it writes the grant out. CourseAccessGranted in the same transaction.
+   * grant reaches every chapter of the course (`createdByAdmin`), a teacher's only the chapters she owns or has a right
+   * to (ADR 0010 R100; Q13 no) – `chapters` applies that when it writes the grant out; the answer names the others
+   * (`unreachedChapterIds`, CRS-039). CourseAccessGranted in the same transaction.
    */
   async createGrant(
     doc: CourseDocument,
@@ -413,7 +423,8 @@ export class CoursesService {
       outcome: 'success',
       entity: { type: 'course', id: after._id, name: after.name },
     });
-    return ok(toGrantView(after._id, grant));
+    const facts = await this.chapters.chapterFacts(after.chapterIds);
+    return ok(toGrantView(after._id, grant, unreached(grant, after.chapterIds, facts)));
   }
 
   /** deleteCourseAccessGrant (CRS-028): the grant and every grant inherited from it go (CourseAccessRevoked). */
@@ -484,18 +495,32 @@ export class CoursesService {
   /**
    * The chapters of a create or update (CRS-004): each must be readable by the caller now (422 CHAPTER_NOT_FOUND at its
    * index, the same answer for a missing and a hidden one); a chapter that was in the course already and is gone
-   * now (deleted) is dropped instead.
+   * now (deleted) is dropped instead. A newly added chapter must also be the caller's own or shared with her
+   * (`share`/`edit`; ADR 0010 R101, CRS-036: 422 CHAPTER_NOT_SHARED at its index), unless she may edit any course
+   * (`course.edit-others`, the admin). Chapters already in the course are not checked again (R102: a chapter whose
+   * right ended stays).
    */
   private async checkChapters(
     principal: Principal,
     ids: readonly string[],
     before: readonly string[],
   ): Promise<Result<string[], AppError>> {
-    const readable = await this.readable(principal, ids);
-    const missing = ids.flatMap((id, i) =>
-      readable.has(id) || before.includes(id) ? [] : [{ pointer: `/chapterIds/${i}`, code: 'CHAPTER_NOT_FOUND' }],
-    );
-    if (missing.length > 0) return err({ code: 'VALIDATION_FAILED', errors: missing });
+    const added = ids.filter((id) => !before.includes(id));
+    const anyChapter = actionFilter(this.matrix, 'course.edit-others', principal).unrestricted;
+    const [readable, facts] = await Promise.all([
+      this.readable(principal, ids),
+      anyChapter || added.length === 0 ? new Map<string, CourseChapterFacts>() : this.chapters.chapterFacts(added),
+    ]);
+    const errors = ids.flatMap((id, i) => {
+      if (before.includes(id)) return [];
+      if (!readable.has(id)) return [{ pointer: `/chapterIds/${i}`, code: 'CHAPTER_NOT_FOUND' }];
+      const f = facts.get(id);
+      if (!anyChapter && (f === undefined || !reachedBy(principal.sub, f))) {
+        return [{ pointer: `/chapterIds/${i}`, code: 'CHAPTER_NOT_SHARED' }];
+      }
+      return [];
+    });
+    if (errors.length > 0) return err({ code: 'VALIDATION_FAILED', errors });
     return ok(ids.filter((id) => readable.has(id)));
   }
 
@@ -526,6 +551,24 @@ export class CoursesService {
   private audited(action: string, doc: CourseDocument): void {
     this.audit.record({ action, outcome: 'success', entity: { type: 'course', id: doc._id, name: doc.name } });
   }
+}
+
+/** ADR 0010 R100, R101: `sub` owns the chapter or has a right to it, so her course grants reach it. */
+function reachedBy(sub: string, f: CourseChapterFacts): boolean {
+  return (f.ownerId !== null && f.ownerId === sub) || f.collaboratorIds.includes(sub);
+}
+
+/** CRS-039: the chapters of the course (that still exist) a grant does not reach (CRS-035); none for an admin's. */
+function unreached(
+  g: Pick<CourseGrantDocument, 'createdByAdmin' | 'creatorId'>,
+  chapterIds: readonly string[],
+  facts: ReadonlyMap<string, CourseChapterFacts>,
+): string[] {
+  if (g.createdByAdmin) return [];
+  return chapterIds.filter((id) => {
+    const f = facts.get(id);
+    return f !== undefined && !reachedBy(g.creatorId, f);
+  });
 }
 
 /** CourseInput after its shape: the trimmed name must not be empty (422 REQUIRED); a blank description = null. */

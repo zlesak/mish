@@ -120,7 +120,7 @@ export class ChaptersPublicApiImpl extends ChaptersPublicApi {
       projection: LIST_PROJECTION,
       sort: { nameKey: 1, _id: 1 },
     });
-    return docs.map(toQuickView);
+    return docs.map((d) => toQuickView(d));
   }
 
   /**

@@ -98,7 +98,8 @@ paths:
         oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně). Nejvýš 20 výsledků seřazených podle jména,
         bez stránkování a bez `total` (S7, jako `searchStudents`). Odpověď nenese e-mail, role ani `lastSeen`. `q`
         kratší než 3 znaky je `400 REQUEST_INVALID` (`errors[].parameter` `q`). Učitel i správce
-        (`user.search-teachers`); student `403`.
+        (`user.search-teachers`); student `403`. Stejné hledání slouží i k výběru spolupracovníka kapitoly
+        ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R103, CRS-034, #393).
       x-mish-roles: [teacher, admin]
       x-mish-permission: [user.search-teachers]
       parameters:
@@ -230,7 +231,8 @@ components:
     TeacherSummary:
       type: object
       description: |
-        Učitel pro výběr spoluvlastníka kurzu (Po v1, R86): jen `sub`, jméno a login, nic dalšího (S7).
+        Učitel pro výběr spoluvlastníka kurzu (Po v1, R86) nebo spolupracovníka kapitoly (ADR 0010 R103): jen `sub`,
+        jméno a login, nic dalšího (S7).
       required: [id, name, login]
       additionalProperties: false
       properties:

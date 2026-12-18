@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// #389, CRS-026 (second sentence) as the admin carol: a grant an admin makes reaches every chapter of the course, so the
-// editor and the course page tell her so, and another teacher's chapter is not marked "Zpřístupňuje vlastník kapitoly".
-// The teacher's texts (Courses.test.tsx) stay as they were.
+// #389, CRS-035 (ADR 0010 R100) as the admin carol: a grant an admin makes reaches every chapter of the course, so the
+// editor and the course page tell her so, and no chapter is marked "Mimo zpřístupnění kurzu"; the picker offers every
+// chapter (listChapters?shareable=true answers all of them to an admin). The teacher's texts: Courses.test.tsx.
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -13,12 +13,12 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const notFound = () => json({ type: 'about:blank', title: 'Not found', status: 404, code: 'NOT_FOUND' }, 404);
 
-const chapter = (chapterId: string, name: string, ownedByCourseOwner = true) => ({
+const chapter = (chapterId: string, name: string, grantingOwnerIds = ['alice-sub']) => ({
   chapterId,
   name,
   state: 'published',
   accessible: true,
-  ownedByCourseOwner,
+  grantingOwnerIds,
 });
 // alice's course with dana's chapter c2 in it.
 const course = {
@@ -31,7 +31,7 @@ const course = {
   creatorId: 'alice-sub',
   creatorName: 'Alice Učitelová',
   chapterIds: ['c1', 'c2'],
-  chapters: [chapter('c1', 'Mozeček'), chapter('c2', 'Mozkový kmen', false)],
+  chapters: [chapter('c1', 'Mozeček'), chapter('c2', 'Mozkový kmen', [])],
 };
 const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
   const url = new URL(String(input), 'https://app');
@@ -77,12 +77,12 @@ describe('#381 the editor’s guard admits an admin (no teacher role, D2)', () =
   });
 });
 
-describe('#389 CRS-026 for an admin: her grant reaches every chapter of the course', () => {
+describe('#389 CRS-035 for an admin: her grant reaches every chapter of the course', () => {
   it('the editor says so in "Kapitoly kurzu" and "Zpřístupnění kurzu"; another teacher’s chapter is not marked', async () => {
     render(remote(i18n, '/courses/K/edit'));
     const list = await screen.findByRole('list', { name: t('editor.chapters.list') });
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
-    expect(within(list).queryByText(t('foreign.badge'))).toBeNull();
+    expect(within(list).queryByText(t('foreign.outside'))).toBeNull();
     expect(screen.getByText(t('foreign.helpAdmin'))).toBeTruthy();
     expect(screen.queryByText(t('foreign.help'))).toBeNull();
     expect(screen.getByText(t('access.introAdmin'))).toBeTruthy();
@@ -95,14 +95,15 @@ describe('#389 CRS-026 for an admin: her grant reaches every chapter of the cour
     await user.click(await screen.findByRole('button', { name: t('editor.chapters.add') }));
     const dialog = await screen.findByRole('dialog', { name: t('picker.title') });
     const option = await within(dialog).findByRole('button', { name: /Hypotalamus/ });
-    expect(option.textContent).not.toContain(t('foreign.badge'));
+    expect(option.textContent).not.toContain(t('foreign.outside'));
+    expect(option.textContent).not.toContain(t('picker.shared'));
   });
 
-  it('the course page: no "Zpřístupňuje vlastník kapitoly", the admin’s help', async () => {
+  it('the course page: no "Mimo zpřístupnění kurzu", the admin’s help', async () => {
     render(remote(i18n, '/courses/K'));
     const list = await screen.findByRole('list', { name: t('page.chapters') });
     expect(within(list).getAllByRole('link')).toHaveLength(2);
-    expect(within(list).queryByText(t('foreign.badge'))).toBeNull();
+    expect(within(list).queryByText(t('foreign.outside'))).toBeNull();
     expect(screen.getByText(t('foreign.helpAdmin'))).toBeTruthy();
     expect(screen.queryByText(t('foreign.help'))).toBeNull();
     const asked = fetchSpy.mock.calls.map(([u]) => new URL(String(u), 'https://app').pathname);

@@ -211,18 +211,21 @@ Then(
 );
 
 When(
-  'učitelka {string} dá kapitolu A do svého kurzu se svou kapitolou a kurz zpřístupní studentovi {string}',
+  'učitelka {string} kapitolu A do svého kurzu nedá, protože ji s ní nikdo nesdílí, a kurz se svou kapitolou zpřístupní studentovi {string}',
   async ({ pv1 }, teacher: TestUser, student: TestUser) => {
     const foreign = pv1.course!.chapters[0]!;
     await withApi(student, (api) => signInViaApi(api)); // known to the API before a grant names him (R61)
     await withApi(teacher, async (api) => {
       const own = await chapterOnlyForCourses(api, `Exit Po v1 kapitola učitelky ${randomUUID().slice(0, 8)}`);
       pv1.cleanups.push(() => withApi(teacher, (a) => deleteChapterNow(a, own.id)));
-      // Q10 A: a teacher may put any chapter she can see into her course; Q13 no: its grant does not reach it.
-      const course = await createPublishedCourse(api, `0 Exit Po v1 kurz učitelky ${own.id.slice(-6)}`, [
-        foreign.id,
-        own.id,
+      const name = `0 Exit Po v1 kurz učitelky ${own.id.slice(-6)}`;
+      // ADR 0010 R101 (CRS-036): a chapter of someone else goes into her course only when its owner shares it with her.
+      const refused = await api.post('/api/courses', { data: { name, chapterIds: [foreign.id, own.id] } });
+      expect(refused.status()).toBe(422);
+      expect(((await refused.json()) as { errors?: { code: string; pointer?: string }[] }).errors).toEqual([
+        expect.objectContaining({ pointer: '/chapterIds/0', code: 'CHAPTER_NOT_SHARED' }),
       ]);
+      const course = await createPublishedCourse(api, name, [own.id]);
       pv1.cleanups.push(() => withApi(teacher, (a) => deleteCourseViaApi(a, course.id)));
       const userId = await studentId(api, student);
       await ok(
@@ -240,7 +243,7 @@ Then(
   async ({ page, pv1 }, user: TestUser, _teacher: string) => {
     const { courseId, own } = pv1.dana!;
     const foreign = pv1.course!.chapters[0]!;
-    // S1 (CRS-026): the fan-out of the same course event has reached dana's chapter, so it is done for alice's too.
+    // Her course grant has reached her own chapter, and only that one: chapter A stays hidden (D7).
     await withApi(user, async (api) => expect((await api.get(`/api/chapters/${foreign.id}`)).status()).toBe(404));
     await switchTo(page, user);
     await open(page, `/courses/${courseId}`);

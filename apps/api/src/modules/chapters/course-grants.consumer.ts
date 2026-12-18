@@ -10,7 +10,7 @@ const COURSE_EVENTS = ['CourseAccessGranted', 'CourseAccessRevoked', 'CourseChap
 
 /**
  * Course events → the course projection of `chapters` and the inherited grants of the course's chapters (CRS-005,
- * CRS-026…028, docs/events.md "Kurzy", course-grants.ts). Idempotent by eventId (the relay's dedup record commits with
+ * CRS-027, CRS-028, CRS-035, docs/events.md "Kurzy", course-grants.ts). Idempotent by eventId (the relay's dedup record commits with
  * these writes, AS-04) and by itself (projection by version and grant id, tombstone, recomputation from the projection).
  * A malformed event can never succeed: dropped rather than retried (as GroupDeleted).
  */

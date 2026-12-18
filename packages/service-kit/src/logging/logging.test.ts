@@ -118,6 +118,25 @@ describe('audit stream mish.audit (R9, AUD-003)', () => {
     ]);
   });
 
+  it('AUD-012: a change of a chapter’s collaborators carries the collaborator and the old and new right, typed', () => {
+    const { logger, lines } = captureLogger();
+    new AuditLog(logger).record({
+      action: 'chapter.collaborators',
+      outcome: 'success',
+      userId: 'dana-sub',
+      entity: { type: 'chapter', id: 'ch-d', name: 'D' },
+      collaborator: { userId: 'alice-sub', from: null, to: 'share' },
+    });
+    expect(lines()[0]).toMatchObject({
+      'event.action': 'chapter.collaborators',
+      'user.id': 'dana-sub',
+      'mish.entity.id': 'ch-d',
+      'mish.collaborator.id': 'alice-sub',
+      'mish.collaborator.from': null,
+      'mish.collaborator.to': 'share',
+    });
+  });
+
   it.each(['silent', 'error', 'warn'])('audit records are written even with LOG_LEVEL=%s (W4-2)', (level) => {
     const { logger, lines } = captureLogger(level);
     const audit = new AuditLog(logger);

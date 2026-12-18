@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ClamdScanner, type VirusScanner } from '@mish/service-kit';
 import { ChapterLoader } from './chapter.loader';
+import { ChapterCollaboratorsController } from './collaborators.controller';
 import { IMAGE_PROVIDERS, ImagesController } from './images';
 import { ChaptersController } from './chapters.controller';
 import { ChaptersService } from './chapters.service';
@@ -42,11 +43,13 @@ import { ChapterVersionsController } from './versions/versions.controller';
   // ImagesController and ReadingController first: their static paths (/chapters/images, R58, V11-5;
   // /chapters/reading-progress, R56, V11-4) must not be taken for /chapters/:chapterId.
   // ChapterVersionsController (PV-13): the version history under /chapters/:chapterId/versions.
+  // ChapterCollaboratorsController (ADR 0010, #393): /chapters/:chapterId/collaborators.
   controllers: [
     ImagesController,
     ReadingController,
     ChaptersController,
     ChapterVersionsController,
+    ChapterCollaboratorsController,
     MoodleImportController,
   ],
   providers: [
@@ -76,6 +79,8 @@ import { ChapterVersionsController } from './versions/versions.controller';
       useFactory: (users: UsersPublicApi): OwnerDirectory => ({
         isTeacher: (sub) => users.isTeacher(sub),
         displayNames: (ids) => users.displayNames(ids),
+        profiles: async (ids) =>
+          new Map([...(await users.profiles(ids))].map(([id, p]) => [id, { name: p.name, login: p.login }])),
       }),
     },
     {

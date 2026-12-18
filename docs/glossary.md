@@ -45,7 +45,7 @@ Jedna sada názvů pro moduly backendu, prefixy kolekcí, cesty API a remoty. Ko
 | cs | en | Význam | Nesoulad |
 |---|---|---|---|
 | obsah | content | souhrnně kapitoly, modely a kvízy (to, co učitel vytváří) | — |
-| vlastník | owner (`ownerId`, u kurzu `ownerIds`) | uživatel, který smí obsah upravit, publikovat a smazat; u nového obsahu `ownerId = creatorId`, změnit ho smí jen správce (#113) | **N1** (rozhodnuto [D6](adr/README.md#rozhodnutí-m0)): kontrakty kapitoly, modelu a kvízu zatím mají jen `creatorId`; `ownerId` doplní #117. UI starého systému říká „Autor“ |
+| vlastník | owner (`ownerId`, u kurzu `ownerIds`) | uživatel, který smí obsah upravit, publikovat a smazat; u nového obsahu `ownerId = creatorId`, změnit ho smí jen správce (#113); kapitola má jednoho vlastníka i se spolupracovníky ([ADR 0010](adr/0010-spoluprace-na-kapitolach.md) R99, R107) | **N1** (rozhodnuto [D6](adr/README.md#rozhodnutí-m0)): kontrakty kapitoly, modelu a kvízu zatím mají jen `creatorId`; `ownerId` doplní #117. UI starého systému říká „Autor“ |
 | autor | creator (`creatorId`, `creatorName`) | kdo obsah vytvořil; neměnný, jen pro zobrazení a audit, **nenese oprávnění** ([D6](adr/README.md#rozhodnutí-m0)) | N1 |
 | koncept / publikováno | draft / published | stav publikace (`PublicationState`); koncept kapitoly a modelu vidí všichni učitelé ([ADR 0005](adr/0005-obsah-v1.md) R35), koncept kvízu a kurzu jen vlastníci a správce; pro studenta je `404` (nevyzradí existenci, [D7](adr/README.md#rozhodnutí-m0)) | — |
 | verze | version | číslo verze entity pro optimistické zamykání; `PUT` posílá očekávanou verzi | starý systém zamykal podle `updated` (F18) |
@@ -161,8 +161,10 @@ Typy otázek (`QuestionType`):
 
 | cs | en | Význam | Nesoulad |
 |---|---|---|---|
-| kurz | course | seskupení a pořadí kapitol s jedním nebo více vlastníky, bez vlastního oprávnění; zpřístupnění kurzu se rozepíše na zděděná zpřístupnění kapitol, které vlastní některý vlastník kurzu (Q13 ne, [ADR 0009](adr/0009-po-v1.md) R86); „Moje kurzy“ = publikované kurzy, ve kterých student smí číst aspoň jednu kapitolu (R85) | nový pojem (#119) |
-| hledání učitelů | teacher search (`searchTeachers`) | omezené hledání učitelů podle jména nebo loginu pro přidání spoluvlastníka kurzu (Q15, R86) | — |
+| kurz | course | seskupení a pořadí kapitol s jedním nebo více vlastníky, bez vlastního oprávnění; zpřístupnění kurzu se rozepíše na zděděná zpřístupnění kapitol, které jeho zakladatel vlastní nebo které s ním vlastník sdílí, zpřístupnění od správce na všechny ([ADR 0010](adr/0010-spoluprace-na-kapitolach.md) R100, upřesňuje Q13 z [ADR 0009](adr/0009-po-v1.md) R86); „Moje kurzy“ = publikované kurzy, ve kterých student smí číst aspoň jednu kapitolu (R85) | nový pojem (#119) |
+| hledání učitelů | teacher search (`searchTeachers`) | omezené hledání učitelů podle jména nebo loginu pro přidání spoluvlastníka kurzu (Q15, R86) a spolupracovníka kapitoly (ADR 0010 R103) | — |
+| spolupracovník kapitoly | chapter collaborator (`collaborators`) | učitel, se kterým vlastník kapitolu sdílí; má právo ke kapitole (`CollaboratorRight`), vlastníkem se nestává; spravuje je vlastník a správce v panelu „Spolupracovníci“ ([ADR 0010](adr/0010-spoluprace-na-kapitolach.md) R99, R103) | nový pojem (#393) |
+| sdílet (smí použít v kurzech) | share (`right: share`) | právo spolupracovníka dát kapitolu do svých kurzů; jeho zpřístupnění kurzu pak na kapitolu dosáhne, odebráním práva to hned skončí (R100–R102); `myRight` kapitoly říká, jaké právo k ní má přihlášený učitel | nový pojem (#393); „spoluautor“ (`edit`) přinese #394 |
 | skupina | group | seznam studentů | **N11**: „skupina“ znamená i skupinu Keycloaku (`MISH-ucitele`), která přiděluje roli; v kódu ta druhá je vždy `keycloakGroup` / „skupina Keycloaku“ |
 | zdroj skupiny | group source | `manual` (ručně) nebo `moodle` (synchronizace) | — |
 | člen | member (`memberIds`) | student ve skupině | — |

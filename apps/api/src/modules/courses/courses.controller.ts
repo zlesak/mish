@@ -112,7 +112,7 @@ export class CoursesController {
 
   @Get(':courseId/access-grants')
   @Operation('listCourseAccessGrants', { load: CourseLoader })
-  listGrants(@LoadedResource() resource: ResourceFacts): CourseGrantView[] {
+  listGrants(@LoadedResource() resource: ResourceFacts): Promise<CourseGrantView[]> {
     return this.courses.listGrants(loaded(resource).course);
   }
 

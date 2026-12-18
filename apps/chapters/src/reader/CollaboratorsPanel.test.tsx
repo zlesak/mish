@@ -1,0 +1,192 @@
+// @vitest-environment jsdom
+// "Spolupracovníci" in the chapter detail (ADR 0010 R99, R103, #393; CRS-034): the list the server sends, adding a
+// teacher found by name (`searchTeachers`) with the right "Smí použít v kurzech", the refusals as a focused notice that
+// is not a live region, removing with a confirmation and the keyboard kept in the panel.
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nextProvider, type I18n } from '@mish/i18n';
+import CollaboratorsPanel from './CollaboratorsPanel';
+import { loadI18n, testQueryClient } from '../test/render';
+import { fakeAuth, tokensFor } from '../test/auth';
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const problem = (status: number, code: string, extra: Record<string, unknown> = {}) =>
+  json({ type: 'about:blank', title: code, status, code, ...extra }, status);
+
+interface Collaborator {
+  userId: string;
+  name: string | null;
+  login: string | null;
+  right: 'share';
+}
+const dana: Collaborator = { userId: 'dana-sub', name: 'Dana Učitelová', login: 'dana', right: 'share' };
+const eva: Collaborator = { userId: 'eva-sub', name: 'Eva Třetí', login: 'eva', right: 'share' };
+
+let collaborators: Collaborator[];
+let putAnswer: (userId: string, body: Record<string, unknown>) => Response;
+const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = new URL(String(input), 'https://app');
+  const method = init?.method ?? 'GET';
+  const key = `${method} ${url.pathname}`;
+  if (key === 'GET /api/chapters/c1/collaborators') return json({ elements: collaborators });
+  const put = /^PUT \/api\/chapters\/c1\/collaborators\/(.+)$/.exec(key);
+  if (put) return putAnswer(put[1]!, JSON.parse(String(init?.body)) as Record<string, unknown>);
+  const del = /^DELETE \/api\/chapters\/c1\/collaborators\/(.+)$/.exec(key);
+  if (del) {
+    collaborators = collaborators.filter((c) => c.userId !== del[1]);
+    return new Response(null, { status: 204 });
+  }
+  if (key === 'GET /api/users/teachers')
+    return json([
+      { id: 'alice-sub', name: 'Alice Učitelová', login: 'alice' },
+      { id: 'dana-sub', name: 'Dana Učitelová', login: 'dana' },
+      { id: 'eva-sub', name: 'Eva Třetí', login: 'eva' },
+    ]);
+  return problem(404, 'NOT_FOUND');
+});
+
+let i18n: I18n;
+beforeAll(async () => {
+  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
+  i18n = await loadI18n();
+  await Promise.all([import('@mish/ui/dialog'), import('@mish/ui/select-dialog')]);
+  vi.stubGlobal('fetch', fetchSpy);
+}, 60_000);
+beforeEach(() => {
+  collaborators = [dana];
+  putAnswer = (userId) => {
+    const known = [eva, dana].find((c) => c.userId === userId);
+    collaborators = [...collaborators, known ?? { ...dana, userId, name: null, login: null }];
+    return json({ elements: collaborators });
+  };
+  fetchSpy.mockClear();
+});
+afterEach(() => cleanup());
+const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`access:${key}`, options);
+const calls = (method: string) => fetchSpy.mock.calls.filter(([, init]) => (init?.method ?? 'GET') === method);
+
+function panel() {
+  return render(
+    <I18nextProvider i18n={i18n}>
+      <QueryClientProvider client={testQueryClient()}>
+        <MemoryRouter>
+          <CollaboratorsPanel chapterId="c1" ownerId="alice-sub" />
+        </MemoryRouter>
+      </QueryClientProvider>
+    </I18nextProvider>,
+  );
+}
+
+async function pick(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
+  await user.click(screen.getByRole('button', { name: t('collaborators.add') }));
+  const dialog = await screen.findByRole('dialog', { name: t('collaborators.picker.title') });
+  await user.type(within(dialog).getByRole('searchbox'), 'uči');
+  const option = await within(dialog).findByRole('button', { name });
+  await user.click(option);
+  await user.click(within(dialog).getByRole('button', { name: t('collaborators.picker.pick') }));
+  return dialog;
+}
+
+describe('the collaborators of a chapter (CRS-034)', () => {
+  it('lists them with their right and explains what the right means', async () => {
+    panel();
+    const list = await screen.findByRole('list', { name: t('collaborators.list') });
+    expect(list.textContent).toContain('Dana Učitelová');
+    expect(list.textContent).toContain(t('collaborators.right.share'));
+    expect(screen.getByText(t('collaborators.intro'))).toBeTruthy();
+  });
+
+  it('an empty list says so', async () => {
+    collaborators = [];
+    panel();
+    expect(await screen.findByText(t('collaborators.empty'))).toBeTruthy();
+  });
+
+  it('adds a teacher found by name with the right share; the owner and the ones already there are not offered', async () => {
+    const user = userEvent.setup();
+    panel();
+    await screen.findByRole('list', { name: t('collaborators.list') });
+    await user.click(screen.getByRole('button', { name: t('collaborators.add') }));
+    const dialog = await screen.findByRole('dialog', { name: t('collaborators.picker.title') });
+    await user.type(within(dialog).getByRole('searchbox'), 'uči');
+    await within(dialog).findByRole('button', { name: /Eva Třetí/ });
+    expect(within(dialog).queryByRole('button', { name: /Alice Učitelová/ })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: /Dana Učitelová/ })).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: /Eva Třetí/ }));
+    await user.click(within(dialog).getByRole('button', { name: t('collaborators.picker.pick') }));
+    await waitFor(() => expect(calls('PUT')).toHaveLength(1));
+    const [url, init] = calls('PUT')[0]!;
+    expect(new URL(String(url), 'https://app').pathname).toBe('/api/chapters/c1/collaborators/eva-sub');
+    expect(JSON.parse(String(init?.body))).toEqual({ right: 'share' });
+    const list = await screen.findByRole('list', { name: t('collaborators.list') });
+    await waitFor(() => expect(list.textContent).toContain('Eva Třetí'));
+  });
+
+  it.each([
+    ['COLLABORATOR_NOT_TEACHER', {}],
+    ['COLLABORATOR_LIMIT_REACHED', { maxCollaborators: 50 }],
+  ])('a refusal (%s) is a focused notice that is not a live region', async (code, params) => {
+    putAnswer = () => problem(422, 'VALIDATION_FAILED', { errors: [{ parameter: 'userId', code, params }] });
+    const user = userEvent.setup();
+    panel();
+    await screen.findByRole('list', { name: t('collaborators.list') });
+    await pick(user, /Eva Třetí/);
+    const notice = await screen.findByRole('group', { name: t('collaborators.failed') });
+    await waitFor(() => expect(document.activeElement).toBe(notice));
+    const text =
+      code === 'COLLABORATOR_NOT_TEACHER'
+        ? t('collaborators.errors.COLLABORATOR_NOT_TEACHER')
+        : t('collaborators.errors.COLLABORATOR_LIMIT_REACHED', { max: 50 });
+    expect(notice.textContent).toContain(text);
+    expect(
+      notice.querySelector('[aria-live="polite"], [aria-live="assertive"], [role="alert"], [role="status"]'),
+    ).toBeNull();
+  });
+
+  it('after an add the keyboard is on "Přidat spolupracovníka"; after the 50th (the button off) on the new row', async () => {
+    const user = userEvent.setup();
+    collaborators = Array.from({ length: 48 }, (_, i) => ({ ...dana, userId: `t-${i}`, name: `Učitel ${i}` }));
+    panel();
+    await screen.findByRole('list', { name: t('collaborators.list') });
+    await pick(user, /Eva Třetí/);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: t('collaborators.add') })),
+    );
+    await pick(user, /Dana Učitelová/);
+    const add = screen.getByRole('button', { name: t('collaborators.add') });
+    await waitFor(() => expect(add.hasAttribute('disabled')).toBe(true));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: t('collaborators.remove.label', { name: 'Dana Učitelová' }) }),
+      ),
+    );
+  });
+
+  it('removes after a confirmation; the keyboard goes to the next row, then to "Přidat spolupracovníka"', async () => {
+    collaborators = [dana, eva];
+    const user = userEvent.setup();
+    panel();
+    await screen.findByRole('list', { name: t('collaborators.list') });
+    await user.click(screen.getByRole('button', { name: t('collaborators.remove.label', { name: 'Dana Učitelová' }) }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('collaborators.remove.title') });
+    expect(dialog.textContent).toContain(t('collaborators.remove.text', { name: 'Dana Učitelová' }));
+    await user.click(within(dialog).getByRole('button', { name: t('collaborators.remove.confirm') }));
+    await waitFor(() => expect(calls('DELETE')).toHaveLength(1));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: t('collaborators.remove.label', { name: 'Eva Třetí' }) }),
+      ),
+    );
+    await user.click(screen.getByRole('button', { name: t('collaborators.remove.label', { name: 'Eva Třetí' }) }));
+    const again = await screen.findByRole('alertdialog', { name: t('collaborators.remove.title') });
+    await user.click(within(again).getByRole('button', { name: t('collaborators.remove.confirm') }));
+    expect(await screen.findByText(t('collaborators.empty'))).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: t('collaborators.add') })),
+    );
+  });
+});

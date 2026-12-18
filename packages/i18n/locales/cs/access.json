@@ -138,5 +138,55 @@
     },
     "existing": "{count, plural, one {Zpřístupnění, které kapitola už má, zůstane.} few {# zpřístupnění, která kapitola už má, zůstanou.} other {# zpřístupnění, která kapitola už má, zůstane.}} Změnit je můžete v panelu Zpřístupnění na stránce kapitoly.",
     "quizzes": "Kvízy ke kapitole uvidí stejní studenti jako kapitolu."
+  },
+  "collaborators": {
+    "title": "Spolupracovníci",
+    "intro": "Učitel s právem „Smí použít v kurzech“ přidá kapitolu do svých kurzů a jeho zpřístupnění kurzu pak platí i pro tuto kapitolu. Tím ji může zpřístupnit studentům svých kurzů. Odebráním práva to hned skončí.",
+    "loading": "Načítám spolupracovníky",
+    "error": "Spolupracovníky se nepodařilo načíst",
+    "list": "Spolupracovníci kapitoly",
+    "empty": "Kapitolu zatím s nikým nesdílíte.",
+    "unknown": "Učitel …{tail}",
+    "right": {
+      "share": "Smí použít v kurzech"
+    },
+    "add": "Přidat spolupracovníka",
+    "added": "Spolupracovník je přidaný",
+    "failed": "Spolupracovníka se nepodařilo přidat",
+    "errors": {
+      "COLLABORATOR_NOT_TEACHER": "Kapitolu lze sdílet jen s učitelem, který se už do aplikace přihlásil.",
+      "COLLABORATOR_IS_OWNER": "Vlastníkovi kapitoly ji sdílet nemusíte.",
+      "COLLABORATOR_LIMIT_REACHED": "Kapitola má nejvýš {max} spolupracovníků. Odeberte někoho, koho už nepotřebujete."
+    },
+    "picker": {
+      "title": "Přidat spolupracovníka",
+      "close": "Zavřít",
+      "search": "Jméno nebo login učitele",
+      "cancel": "Zrušit",
+      "pick": "Přidat",
+      "list": "Nalezení učitelé",
+      "count": "{count, plural, =0 {Žádný učitel} one {# učitel} few {# učitelé} other {# učitelů}}",
+      "error": "Učitele se nepodařilo načíst",
+      "short": {
+        "title": "Napište aspoň 3 znaky",
+        "text": "Hledá se podle jména a loginu."
+      },
+      "empty": {
+        "title": "Žádný učitel neodpovídá",
+        "text": "Zkuste jiné jméno nebo login."
+      },
+      "hint": "Učitel dostane právo „Smí použít v kurzech“. Nabízejí se jen učitelé, kteří se už do aplikace přihlásili."
+    },
+    "remove": {
+      "button": "Odebrat",
+      "label": "Odebrat spolupracovníka {name}",
+      "title": "Odebrat spolupracovníka?",
+      "text": "{name} kapitolu už nebude moci přidávat do svých kurzů a jeho zpřístupnění kurzů pro ni hned přestanou platit. V jeho kurzech kapitola zůstane.",
+      "close": "Zavřít",
+      "cancel": "Ponechat",
+      "confirm": "Odebrat",
+      "pending": "Odebírám",
+      "done": "Spolupracovník je odebraný"
+    }
   }
 }

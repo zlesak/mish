@@ -42,7 +42,7 @@ export interface CourseGrantDocument {
   readonly validFrom: Date | null;
   readonly validTo: Date | null;
   readonly creatorId: string;
-  /** CRS-026: granted by an admin → written out to every chapter of the course; else only to the owners' chapters. */
+  /** CRS-035: granted by an admin → reaches every chapter of the course; else those its creator owns or shares. */
   readonly createdByAdmin: boolean;
   readonly created: Date;
 }
@@ -80,7 +80,11 @@ export interface CourseChapterView {
   readonly name: string;
   readonly state: CourseState;
   readonly accessible: boolean;
-  readonly ownedByCourseOwner: boolean;
+  /**
+   * ADR 0010 R100, CRS-038: the course owners whose course grants reach the chapter (they own it or have a right to
+   * it). Only for a teacher and an admin.
+   */
+  readonly grantingOwnerIds?: readonly string[];
 }
 
 /** A course owner with the display name, for those who manage the owners (CRS-033, #431); null = unknown or erased. */
@@ -115,6 +119,8 @@ export interface CourseGrantView {
   readonly creatorId: string;
   readonly createdByAdmin: boolean;
   readonly created: string;
+  /** CRS-039: the course's chapters this grant does not reach (CRS-035); always empty for an admin's grant. */
+  readonly unreachedChapterIds: readonly string[];
 }
 
 /** A course as the caller sees it: `chapterIds` are only the chapters the caller may read now (CRS-006). */
@@ -141,7 +147,11 @@ export function toCourseView(
   };
 }
 
-export function toGrantView(courseId: string, g: CourseGrantDocument): CourseGrantView {
+export function toGrantView(
+  courseId: string,
+  g: CourseGrantDocument,
+  unreachedChapterIds: readonly string[],
+): CourseGrantView {
   return {
     id: g.id,
     courseId,
@@ -151,6 +161,7 @@ export function toGrantView(courseId: string, g: CourseGrantDocument): CourseGra
     creatorId: g.creatorId,
     createdByAdmin: g.createdByAdmin,
     created: g.created.toISOString(),
+    unreachedChapterIds: [...unreachedChapterIds],
   };
 }
 

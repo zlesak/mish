@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { queryText } from '../../shared/query-text';
 import type { ChapterContent } from '@mish/content';
 import { queryValues } from '../../shared/query-values';
+import type { Principal } from '@mish/service-kit';
 
 /**
  * The chapter resource (docs/api/chapter.yaml, ADR 0005 R25): content, the main model and the subchapter models as ids
@@ -49,6 +50,21 @@ export interface AccessGrantDocument {
   readonly created: Date;
 }
 
+/**
+ * ADR 0010 R99 (#393): what a collaborator may do with a chapter. `share` = add it to her courses, and her course
+ * grants reach it (R100, R101); `edit` (step 2, #394) = also edit the content, includes `share`. Stored already now,
+ * so step 2 needs no migration of the documents; step 1 writes only `share`.
+ */
+export type CollaboratorRight = 'share' | 'edit';
+
+export interface ChapterCollaborator {
+  readonly userId: string;
+  readonly right: CollaboratorRight;
+}
+
+/** CRS-034: at most this many collaborators per chapter (they live in the chapter document). */
+export const MAX_COLLABORATORS = 50;
+
 export interface ChapterDocument {
   _id: string;
   name: string;
@@ -70,6 +86,11 @@ export interface ChapterDocument {
   /** F18 / CH-023: optimistic locking, 1 for a new chapter, +1 on every write. */
   version: number;
   accessGrants: AccessGrantDocument[];
+  /**
+   * ADR 0010 R99 (CRS-034): teachers the owner shares the chapter with, each once, never the owner (R105). Missing =
+   * none (D8: no backfill). Not part of any view; the caller sees only her own right (`myRight`).
+   */
+  collaborators?: ChapterCollaborator[];
   /**
    * PV-13 (CH-042): who saved the current name and content and when (create, update, restore). The history records
    * them with the state a later save replaces. Not part of any view (the history shows them).
@@ -127,7 +148,11 @@ export interface QuickChapterView {
   readonly modelIds: readonly string[];
   /** Only in the `hasIssues=true` list (CH-039): the stored number of broken area links. */
   readonly issueCount?: number;
+  /** ADR 0010 R99, SRC-026: the caller's right to the chapter; only for a teacher or an admin. */
+  readonly myRight?: MyRight;
 }
+
+export type MyRight = 'owner' | CollaboratorRight | null;
 
 export interface ChapterView extends QuickChapterView {
   readonly content: ChapterContent;
@@ -150,9 +175,29 @@ export interface AccessGrantView {
   readonly created: string;
 }
 
+/**
+ * The caller's right to a chapter (ADR 0010 R99, SRC-026): `owner`, her collaborator right, or null. Only a teacher or
+ * an admin gets it (`undefined` for anyone else: a student learns nothing about who shares what, T-B9-12).
+ */
+export function myRight(
+  doc: Pick<ChapterDocument, 'ownerId' | 'collaborators'>,
+  principal: Principal | undefined,
+): MyRight | undefined {
+  if (principal === undefined || !(principal.roles.has('teacher') || principal.roles.has('admin'))) return undefined;
+  if (doc.ownerId !== null && doc.ownerId === principal.sub) return 'owner';
+  return doc.collaborators?.find((c) => c.userId === principal.sub)?.right ?? null;
+}
+
+/** The ids of a chapter's collaborators with a right that includes `share` (R100: `share` and `edit`). */
+export const sharingIds = (doc: Pick<ChapterDocument, 'collaborators'>): string[] =>
+  (doc.collaborators ?? []).map((c) => c.userId);
+
+/** `principal`: the caller, for `myRight` (teacher and admin only); without it the view has none. */
 export function toQuickView(
   doc: Omit<ChapterDocument, 'content' | 'accessGrants' | 'subchapterModels'>,
+  principal?: Principal,
 ): QuickChapterView {
+  const right = myRight(doc, principal);
   return {
     id: doc._id,
     name: doc.name,
@@ -166,12 +211,13 @@ export function toQuickView(
     state: doc.state,
     mainModelId: doc.mainModelId,
     modelIds: doc.modelIds,
+    ...(right === undefined ? {} : { myRight: right }),
   };
 }
 
 /** Detail: no `models`, no `quizzes` (CH-011, R25, #73). */
-export function toView(doc: ChapterDocument): ChapterView {
-  return { ...toQuickView(doc), content: doc.content, subchapterModels: doc.subchapterModels };
+export function toView(doc: ChapterDocument, principal?: Principal): ChapterView {
+  return { ...toQuickView(doc, principal), content: doc.content, subchapterModels: doc.subchapterModels };
 }
 
 /** Fields a list reads: never the content or the grants (CH-014). */
@@ -219,6 +265,12 @@ export type ChapterUpdate = z.infer<typeof chapterUpdateSchema>;
 export const versionInputSchema = z.object({ version: expectedVersion });
 
 export const ownerChangeSchema = z.object({ ownerId: z.string().min(1).max(64), version: expectedVersion });
+
+/** putChapterCollaborator (CRS-034): step 1 takes only `share`; `edit` comes with step 2 (#394). */
+export const collaboratorInputSchema = z.strictObject({ right: z.enum(['share']) });
+export type CollaboratorInput = z.infer<typeof collaboratorInputSchema>;
+/** The `userId` path parameter: a `sub` (as ownerChangeSchema's ownerId). */
+export const collaboratorIdSchema = z.string().min(1).max(64);
 
 export const deleteQuerySchema = z.object({ version: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER) });
 
@@ -291,6 +343,11 @@ export const listQuerySchema = z.object({
   modelName: queryText(200).optional(),
   /** CH-039: only `true` filters (`chapter.list-issues`); `false` is the plain list. Anything else is a 400. */
   hasIssues: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  /** SRC-026 (ADR 0010 R101): only `true` filters (what the caller may add to a course); `false` is the plain list. */
+  shareable: z
     .enum(['true', 'false'])
     .transform((v) => v === 'true')
     .optional(),

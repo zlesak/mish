@@ -193,7 +193,31 @@ export function client(h: Harness) {
       .sort();
   };
   const reads = async (who: Who, chapterId: string) => (await call('get', `/api/chapters/${chapterId}`, who)).status;
-  return { http, bearer, call, personas, signIn, chapter, course, grant, group, deliver, inherited, reads };
+  /** The chapter's owner (or the admin) gives `userId` the right `share` (ADR 0010 R99, #393). */
+  const share = async (chapterId: string, who: Who, userId: string): Promise<void> => {
+    const res = await call('put', `/api/chapters/${chapterId}/collaborators/${userId}`, who, { right: 'share' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+  };
+  /** Takes the right away again (204 also when `userId` had none). */
+  const unshare = async (chapterId: string, who: Who, userId: string): Promise<void> => {
+    expect((await call('delete', `/api/chapters/${chapterId}/collaborators/${userId}`, who)).status).toBe(204);
+  };
+  return {
+    http,
+    bearer,
+    call,
+    personas,
+    signIn,
+    chapter,
+    course,
+    grant,
+    group,
+    deliver,
+    inherited,
+    reads,
+    share,
+    unshare,
+  };
 }
 
 const ajv = new Ajv2020({ strict: false, allErrors: true });

@@ -6,7 +6,8 @@ Runbook uzavření milníku „Po v1“ (PV-15, PLAN-PV1 §5.1). Ruční kontrol
 (regrese).
 
 **Cíl exitu:** `alice` založí kurz [A, B, C], zpřístupní ho skupině a `bart` jde kurzem přes „Další kapitola“; `erik`
-kurz ani kapitolu nedostane a kapitola `alice` ve kurzu `dana` se mu nezpřístupní (Q13 ne). Přebarvená a přejmenovaná
+kurz ani kapitolu nedostane a `dana` kapitolu `alice` do svého kurzu nedá, protože ji s ní nikdo nesdílí
+(`CHAPTER_NOT_SHARED`, [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R101; dřív Q13 ne). Přebarvená a přejmenovaná
 oblast se po náhradě textury přepojí (dialog dopadů „2 přepojené“), kvíz i odkaz v kapitole platí, `bart` vybere
 přebarvenou oblast; odebraná oblast pošle kvíz a kapitolu do „Vyžaduje pozornost“ a výsledek `bart` po další
 náhradě dál stáhne soubory své verze. `alice` zúží výsledky a přehled kvízu na skupinu a kurz, `dana` s cizí skupinou

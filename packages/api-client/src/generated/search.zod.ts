@@ -487,6 +487,12 @@ export const SearchChaptersResponseItem = zod
         .describe(
           'Všechny modely kapitoly: výchozí první, za ním modely podkapitol v pořadí dokumentu, každý\njednou (CH-017). Odvozené ze `mainModelId` a `subchapterModels`; UI podle nich načte modely\n(`listModelsByIds`, ADR 0005 R25). Kopii modelu kapitola nenese (CH-013).\n',
         ),
+      myRight: zod
+        .union([zod.literal('owner'), zod.literal('share'), zod.literal('edit'), zod.literal(null)])
+        .nullish()
+        .describe(
+          '**[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, SRC-026 (#393).** Právo volajícího ke\nkapitole: `owner` (vlastník), `share` (smí ji použít ve svých kurzech), `edit` (spoluautor, krok 2,\n#394), `null` (žádné). Jen pro učitele a správce; studentovi chybí. Seznam ostatních spolupracovníků\nkapitola nenese (`listChapterCollaborators`).\n',
+        ),
       issueCount: zod
         .int()
         .min(1)

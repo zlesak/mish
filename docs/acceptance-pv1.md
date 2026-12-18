@@ -17,12 +17,18 @@ nemá, testy jsou vybrané ručně.
 
 Exit: [runbook](runbooks/pv1-exit.md), `e2e/features/exit-pv1.feature`.
 
+**Dodatek ADR 0010 (18. 12. 2026, #393).** Q13 upřesnilo [ADR 0010](adr/0010-spoluprace-na-kapitolach.md) R100: zpřístupnění
+kurzu dosáhne na kapitoly, které jeho zakladatel vlastní nebo sdílí, ne na kapitoly vlastníků kurzu. CRS-026 je
+zrušené a nahrazuje ho CRS-035; testy nových pravidel CRS-034…039, SRC-026 a AUD-012 jsou v
+[acceptance-0010.md](acceptance-0010.md). Řádky níže, které jmenují CRS-026, popisují stav Po v1; testy, které na ně
+odkazovaly, se přejmenovaly na CRS-035 a krok exitu 2 teď ověřuje, že `dana` kapitolu `alice` do kurzu nedá.
+
 ## Rozhodnutí R85–R97 → kritéria → testy
 
 | # | Co pro milník znamená | Ověřeno |
 |---|---|---|
 | R85 (#228) | štíhlé kurzy: CRUD, stav, seřazené kapitoly, zpřístupnění kurzu rozepsané na zděděná zpřístupnění kapitol, Moje kurzy z přístupu, „Další kapitola“; zápisy ne | CRS-024…CRS-032, NAV-009 níže; `kurzy.feature`; exit-pv1 „Kurz zpřístupněný skupině…“ |
-| R86 (Q10, Q13, Q15) | Q10 A učitel vidí všechny kurzy; Q13 ne – rozpis jen na kapitoly vlastníků kurzu; Q15 více vlastníků | CRS-024, CRS-025, CRS-026; exit-pv1 (`dana` dá kapitolu `alice` do svého kurzu, `erik` ji nedostane); Done-list mutant S1 |
+| R86 (Q10, Q13, Q15) | Q10 A učitel vidí všechny kurzy; Q13 ne – rozpis jen na kapitoly vlastníků kurzu; Q15 více vlastníků | CRS-024, CRS-025, CRS-026 (od ADR 0010 CRS-035, CRS-036); exit-pv1 (`dana` kapitolu `alice` do svého kurzu nedá, `CHAPTER_NOT_SHARED`; `erik` ji nedostane); Done-list mutant S1 |
 | R87 (#229) | filtr výsledků a přehledu kvízu podle skupiny a kurzu, ne nové právo; cizí skupina `404` | ASM-067, CRS-032, AN-064; `kvizy-vysledky.feature`; exit-pv1 „Výsledky a přehled kvízu zúžené…“; Done-list mutant S3 |
 | R88 (#231) | trvalé `textureId` a `areaId`, párování barva → název → nové, otázky a odkazy podle id, dialog dopadů s přepojenými, ruční přiřazení | MOD-029…MOD-033, QZ-048, CH-037, CH-038, ASM-068, AN-065; `modely-verze.feature`; exit-pv1 „Přebarvená a přejmenovaná oblast…“ |
 | R89 (#232) | starší strom zůstane, dokud na něj odkazuje pokus nebo výsledek; denní úloha uvolní neodkazované; varování místo stropu | MOD-026…MOD-028 (integrační); exit-pv1 (výsledek `bart` po další náhradě stáhne soubory své verze); uvolnění po výmazu výsledku jen integračně (#110) |
@@ -42,7 +48,7 @@ ostatní data si scénáře zakládají přes API a v úklidu mažou.
 
 | Krok | Scénář | Co ověří |
 |---|---|---|
-| 2 Kurzy | „Kurz zpřístupněný skupině vede studenta Další kapitolou; cizí kapitolu kurz nezpřístupní“ | `bart` má kurz v Moje kurzy, A → „Další kapitola“ → B („Kapitola 2 z 3“, kapitoly čte jen přes kurz); `erik` kurz nemá, kurz i A `404`; `dana` dá A do svého kurzu a zpřístupní ho `erik` → `erik` v kurzu vidí jen kapitolu `dana`, A dál `404` (Q13 ne) |
+| 2 Kurzy | „Kurz zpřístupněný skupině vede studenta Další kapitolou; cizí kapitolu kurz nezpřístupní“ | `bart` má kurz v Moje kurzy, A → „Další kapitola“ → B („Kapitola 2 z 3“, kapitoly čte jen přes kurz); `erik` kurz nemá, kurz i A `404`; `dana` A do svého kurzu nedá (`422 CHAPTER_NOT_SHARED`, ADR 0010 R101), kurz se svou kapitolou zpřístupní `erik` → `erik` v kurzu vidí jen kapitolu `dana`, A dál `404` |
 | 3 Trvalá id | „Přebarvená a přejmenovaná oblast se přepojí, odebraná skončí ve „Vyžaduje pozornost“, výsledek drží svou verzi“ | náhrada textury s CSV (Rovník jiná barva, Severní pól → „Sever“) → dialog 2 přepojené, žádná odebraná; id oblastí stejná, kvíz bez nálezů; `bart` vyplní kvíz písmeny → oblast zvýrazněná, plný počet bodů; odkaz v kapitole vybere „Sever“; odebrání Jižního pólu → dialog jmenuje kvíz i kapitolu, obojí ve „Vyžaduje pozornost“ s celkovým počtem |
 | 4 `previousTrees` | tentýž scénář, poslední krok | výsledek `bart` po další náhradě stáhne všechny soubory své verze (200), `erik` je nedostane (404); uvolnění po smazání kvízu a výsledku jen integračně (výmaz výsledku nemá routu, #110) |
 | 5 Výsledky | „Výsledky a přehled kvízu zúžené na skupinu a kurz; cizí skupina je 404“ | výsledky i přehled zúžené na skupinu a na kurz (přehled: 1 pokus, 1 student, 50 %; u kurzu i to, že API přehledu dostalo `courseId` a odpovědělo 200 – `bart` je jediný student, čísla sama zúžení neprokážou); `dana` s filtrem skupiny `alice` `404` |
@@ -58,7 +64,7 @@ ostatní data si scénáře zakládají přes API a v úklidu mažou.
 
 | # | Hrozba | Test |
 |---|---|---|
-| S1 | vlastník kurzu zpřístupní cizí kapitolu přes kurz | `course-grants.test.ts` CRS-026 (Q13 no), CRS-029 (S1); exit-pv1 „Kurz zpřístupněný skupině…“ (`erik` A `404`); Done-list mutant S1 |
+| S1 | vlastník kurzu zpřístupní cizí kapitolu přes kurz | `course-grants.test.ts` CRS-026 (Q13 no; od ADR 0010 CRS-035), CRS-029 (S1); exit-pv1 „Kurz zpřístupněný skupině…“ (`erik` A `404`); Done-list mutant S1 |
 | S2 | zděděné zpřístupnění přežije zrušení, smazání kurzu, odebrání kapitoly | `course-grants.test.ts` CRS-027, CRS-028 (náhrobek, mimo pořadí, „S2: grant course ‖ delete course, 10 rounds…“, dvojí doručení) |
 | S3 | filtr výsledků podle cizí skupiny prozradí členy | `result-filters.test.ts` (R87, ASM-067, Q14 B), ASM-067 „dana does not see alice’s quiz results…“; `kvizy-vysledky.feature`; exit-pv1 (`dana` `404`); Done-list mutant S3 |
 | S4 | re-identifikace z heatmapy v malé skupině | `heatmap.test.ts` AN-067 (k ≥ 5), AN-068 (námitky), AN-066; exit-pv1 (buňka 4 studentů chybí); Done-list mutant S4 |
@@ -91,8 +97,8 @@ vrácený původní image (ověřené id image). Unit a integrační mutanty jed
 | Pravidlo | Test | e2e a poznámka |
 |---|---|---|
 | **CRS-024** Kurz má jednoho nebo více vlastníků (`ownerIds`); vlastník kurzu i správce přidávají a ode … | `apps/courses/src/Courses.test.tsx`::the editor: state, owners, conflicts (CRS-024, Q15)<br>`apps/api/src/modules/courses/course-ops.test.ts`::createCourse and updateCourse (CRS-004, CRS-024, CRS-031)<br>`apps/api/src/modules/courses/course-ops.test.ts`::CRS-024 (Q15): alice adds dana → [alice, dana], audited course.owners; bart (no teacher) → 422; [] → 400<br>+6 dalších | jen integrační a UI unit (spoluvlastníci, `searchTeachers`); editor kurzu v `kurzy.feature` (axe) |
-| **CRS-025** Učitel vidí všechny kurzy včetně konceptů a cizích (Q10 A, jako kapitoly a kvízy); správce … | `apps/api/src/modules/courses/course-ops.test.ts`::CRS-006, CRS-025: who sees a course and which of its chapters<br>`apps/api/src/modules/courses/course-ops.test.ts`::CRS-025 (Q10 A): alice sees dana’s draft course with every chapter, foreign ones ownedByCourseOwner false | exit-pv1 „Kurz zpřístupněný skupině…“ (`dana` dá kapitolu `alice` do svého kurzu, Q10 A) |
-| **CRS-026** Zpřístupnění kurzu se rozepíše jen na kapitoly kurzu, které vlastní některý vlastník kurzu … | `apps/courses/src/Courses.test.tsx`::the course grants (CRS-005, CRS-026)<br>`apps/api/src/modules/courses/course-grants.test.ts`::CRS-026 (Q13 no): a course grant reaches only the course owners’ chapters; an admin’s grant all of them | exit-pv1 (`erik` kapitolu `alice` přes kurz `dana` nedostane, 404, a v kurzu ji nevidí); Done-list mutant S1 |
+| **CRS-025** Učitel vidí všechny kurzy včetně konceptů a cizích (Q10 A, jako kapitoly a kvízy); správce … | `apps/api/src/modules/courses/course-ops.test.ts`::CRS-006, CRS-025: who sees a course and which of its chapters<br>`apps/api/src/modules/courses/course-ops.test.ts`::CRS-025 (Q10 A): alice sees dana’s draft course with every chapter, foreign ones ownedByCourseOwner false | exit-pv1 „Kurz zpřístupněný skupině…“ (`dana` kurz `alice` vidí, Q10 A; kapitolu `alice` do svého kurzu nedá, ADR 0010 R101) |
+| **CRS-026** Zpřístupnění kurzu se rozepíše jen na kapitoly kurzu, které vlastní některý vlastník kurzu … | `apps/courses/src/Courses.test.tsx`::the course grants (CRS-005, CRS-026)<br>`apps/api/src/modules/courses/course-grants.test.ts`::CRS-026 (Q13 no): a course grant reaches only the course owners’ chapters; an admin’s grant all of them | zrušeno ADR 0010, nahrazuje CRS-035 ([acceptance-0010.md](acceptance-0010.md)); exit-pv1 (`erik` kapitolu `alice` nedostane, 404); Done-list mutant S1 |
 | **CRS-027** Přidaná kapitola kurzu dostane zděděná zpřístupnění všech zpřístupnění kurzu (podle CRS-02 … | `apps/api/src/modules/courses/course-grants.test.ts`::CRS-027: chapters added to and removed from a granted course | exit-pv1 (kapitoly kurzu zděděná zpřístupnění dostanou: `bart` čte A, B, C jen přes kurz); odebrání jen integračně |
 | **CRS-028** Zrušení zpřístupnění kurzu i smazání kurzu odebere všechna z něj zděděná zpřístupnění; po  … | `apps/api/src/modules/courses/course-grants.test.ts`::CRS-028: revocation, deletion and the tombstone | jen integrační (zrušení, smazání, náhrobek); exit kurzy jen maže v úklidu |
 | **CRS-029** Změna vlastníka kapitoly (`changeChapterOwner`) přepočítá zděděná zpřístupnění té kapitoly … | `apps/api/src/modules/courses/course-grants.test.ts`::CRS-029 (S1): a change of a chapter’s owner recomputes its inherited grants | jen integrační (`changeChapterOwner` nemá UI) |

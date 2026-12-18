@@ -161,7 +161,9 @@
     "gone": {
       "title": "The chapter is no longer available",
       "text": "Someone deleted the chapter meanwhile, or your access to it ended. The other chapters are in the list."
-    }
+    },
+    "shared": "The chapter's owner shares it with you: you may add it to your courses.",
+    "sharedBy": "{name} shares this chapter with you: you may add it to your courses."
   },
   "editor": {
     "title": {
