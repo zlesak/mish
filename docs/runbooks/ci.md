@@ -31,7 +31,7 @@ filtry ve workflow sedí s modulem, že se na `main` nic těžkého neopakuje a 
 | **E2E** `E2E (firefox)`, `E2E (webkit)` | | | ano (po změně kódu) | | ano | |
 | **E2E** `E2E (authz)` (sweep matice oprávnění #365, projekt `authz` na vlastním stacku se syntetickými studenty) | | | ano (po změně kódu) | | ano | |
 | **E2E** `Release images (mish-app, mish-web) and SBOM` (trivy + SBOM našich image) | | `infra/**`, `.dockerignore`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.trivyignore.yaml`, `e2e.yml` | | ano | ano | |
-| **MF checks** `Release build and MF-01` | | shell, models, chapters, `packages/**`, mf-config, turbo, závislosti | | | | |
+| **MF checks** `Release build and MF-01` | | shell, models, chapters, quizzes, courses, `packages/**`, mf-config, turbo, závislosti | | | | |
 | **API lint** `Spectral (OpenAPI)` | | `docs/api/**`, `.spectral.yaml`, `scripts/api/**` | | | | ano (stejné cesty) |
 | **Security matrix** `Matrix vs. contracts` (navíc krok s čistými testy sweepu autorizace `e2e/lib/authz-sweep`: řádek pro každou operaci kontraktů, shoda zdrojů, podmínky orákula, #365) | | `docs/security/**`, `docs/api/**`, service-kit, `e2e/lib/authz-sweep/**` | | | | ano (stejné cesty) |
 | **Storybook** `Storybook axe and visual regression` | | `packages/ui/**`, `packages/tokens/**`, `stylelint.config.js` | závislosti, `.nvmrc`, mf-config, flags, content, i18n | | ano | |

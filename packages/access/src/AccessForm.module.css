@@ -1,0 +1,58 @@
+/* "Přidat zpřístupnění" (V11-8, #120; PV-4): the form under a chapter's or a course's access list (#381: one copy). */
+.form {
+  display: grid;
+  gap: var(--mish-space-4);
+  max-inline-size: 36rem;
+  padding-block-start: var(--mish-space-4);
+  border-block-start: var(--mish-border-width) solid var(--mish-color-border);
+}
+
+.formTitle {
+  margin: 0;
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+}
+
+.dates {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--mish-space-4);
+}
+
+.student {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  align-items: center;
+}
+
+.student p {
+  margin: 0;
+}
+
+.error {
+  margin: 0;
+  color: var(--mish-color-danger);
+  font-weight: 600;
+}
+
+/* "Založit skupinu": a link styled as the quiet button, as the remotes' links.module.css. */
+.quietLink {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+  color: var(--mish-color-navy);
+  font-family: var(--mish-text-label-family);
+  font-weight: var(--mish-text-label-weight);
+  text-decoration: none;
+}
+
+.quietLink:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}

@@ -13,6 +13,7 @@ export const lazyRemotes: Record<RemoteName, ComponentType<RemoteAppProps>> = {
   models: lazy(remotes.models.load),
   chapters: lazy(remotes.chapters.load),
   quizzes: lazy(remotes.quizzes.load),
+  courses: lazy(remotes.courses.load),
 };
 
 function RemoteLoading() {

@@ -15,7 +15,7 @@ import {
 } from '@mish/mf-config/checks';
 import { remoteList, remotes } from '../../apps/shell/src/remotes';
 import { STAGE_ARMED_MARK, STAGE_MARKS } from '../../apps/shell/src/landing/stageGate';
-import { measure, recordJs, remoteTexts, texts, uiEntriesIn } from '../lib/release';
+import { measure, recordJs, startTitle, texts, uiEntriesIn } from '../lib/release';
 import type { TestUser } from '../lib/keycloak';
 import { readSeed, SEED_MODEL_NAME } from '../lib/seed';
 import { SEED_CHAPTER_NAME } from '../lib/seed-chapter';
@@ -78,7 +78,7 @@ const routes: BudgetRoute[] = [
   { path: '/dashboard', h1: greeting, user: 'alice', as: 'dashboard_alice' },
   ...remoteList.flatMap((name): BudgetRoute[] => [
     // The start page of a remote is its listing (models, chapters): nfr.md 270 kB holds only with lazy extras (M2-3).
-    { path: remotes[name].basePath, h1: remoteTexts[name]!.page.title, listing: true },
+    { path: remotes[name].basePath, h1: startTitle(name), listing: true },
     // Two segments: one would be a well-formed id of the remote's detail route (M2-7/M2-8).
     { path: `${remotes[name].basePath}/does-not-exist/more`, h1: texts.shell.notFound.title },
   ]),

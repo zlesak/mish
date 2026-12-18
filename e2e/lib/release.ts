@@ -6,7 +6,7 @@ import type { Page } from '@playwright/test';
 import { checkConfig, readRelease } from '@mish/mf-config/release';
 import { classifyFile, type MeasuredFile } from '@mish/mf-config/checks';
 
-export { catalogText, remoteTexts, texts } from './texts';
+export { catalogText, startTitle, texts } from './texts';
 
 export const releaseDir = path.resolve(import.meta.dirname, '../..', process.env['RELEASE_DIR'] ?? 'release/current');
 export const apps = readRelease(releaseDir);

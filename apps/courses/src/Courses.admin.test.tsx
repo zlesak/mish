@@ -6,8 +6,8 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
-import { fakeAuth, tokensFor } from '../test/auth';
-import { loadI18n, remote } from '../test/render';
+import { fakeAuth, tokensFor } from './test/auth';
+import { loadI18n, remote } from './test/render';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -69,9 +69,17 @@ afterEach(() => {
   fetchSpy.mockClear();
 });
 
+describe('#381 the editor’s guard admits an admin (no teacher role, D2)', () => {
+  it('the admin reaches the editor past the teacher guard', async () => {
+    render(remote(i18n, '/courses/K/edit'));
+    await screen.findByRole('list', { name: t('editor.chapters.list') });
+    expect(document.querySelector('[data-require-role]')).toBeNull();
+  });
+});
+
 describe('#389 CRS-026 for an admin: her grant reaches every chapter of the course', () => {
   it('the editor says so in "Kapitoly kurzu" and "Zpřístupnění kurzu"; another teacher’s chapter is not marked', async () => {
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     const list = await screen.findByRole('list', { name: t('editor.chapters.list') });
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
     expect(within(list).queryByText(t('foreign.badge'))).toBeNull();
@@ -83,7 +91,7 @@ describe('#389 CRS-026 for an admin: her grant reaches every chapter of the cour
 
   it('the chapter picker does not mark another teacher’s chapter either', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/courses/K/edit'));
+    render(remote(i18n, '/courses/K/edit'));
     await user.click(await screen.findByRole('button', { name: t('editor.chapters.add') }));
     const dialog = await screen.findByRole('dialog', { name: t('picker.title') });
     const option = await within(dialog).findByRole('button', { name: /Hypotalamus/ });
@@ -91,7 +99,7 @@ describe('#389 CRS-026 for an admin: her grant reaches every chapter of the cour
   });
 
   it('the course page: no "Zpřístupňuje vlastník kapitoly", the admin’s help', async () => {
-    render(remote(i18n, '/chapters/courses/K'));
+    render(remote(i18n, '/courses/K'));
     const list = await screen.findByRole('list', { name: t('page.chapters') });
     expect(within(list).getAllByRole('link')).toHaveLength(2);
     expect(within(list).queryByText(t('foreign.badge'))).toBeNull();

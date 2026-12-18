@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChapterAccessGrant } from '@mish/api-client/chapters';
-import { intervalToUtc, isRemovable, needsGrantWarning } from './access-grants';
+import { isRemovable, needsGrantWarning } from './access-grants';
 
 const grant = (patch: Partial<ChapterAccessGrant> = {}): ChapterAccessGrant => ({
   id: 'g1',
@@ -22,15 +22,5 @@ describe('access grant helpers (CRS-016…019: the page decides nothing, the ser
     expect(needsGrantWarning('published', [grant({ active: false })])).toBe(true);
     expect(needsGrantWarning('published', [grant({ active: false }), grant({ id: 'g2' })])).toBe(false);
     expect(needsGrantWarning('draft', [])).toBe(false);
-  });
-
-  it('turns days into UTC instants, inclusive on both ends, and refuses "Do" before "Od"', () => {
-    expect(intervalToUtc('', '')).toEqual({ ok: true, validFrom: null, validTo: null });
-    const both = intervalToUtc('2026-12-01', '2026-12-01');
-    expect(both.ok).toBe(true);
-    if (both.ok && both.validFrom && both.validTo)
-      expect(new Date(both.validTo).getTime()).toBeGreaterThan(new Date(both.validFrom).getTime());
-    expect(intervalToUtc('2026-12-05', '2026-12-01')).toEqual({ ok: false, reason: 'order' });
-    expect(intervalToUtc('2026-13-45', '')).toEqual({ ok: false, reason: 'invalid' });
   });
 });

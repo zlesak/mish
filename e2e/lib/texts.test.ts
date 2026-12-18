@@ -4,7 +4,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { catalogText } from './texts';
+import { remoteNames } from '@mish/mf-config';
+import { catalogText, startTitle } from './texts';
 
 const root = path.resolve(import.meta.dirname, '..');
 /** Every namespace of the cs catalogs, also those `texts` does not load (that is the mistake to catch). */
@@ -56,5 +57,15 @@ describe('catalog texts named by the e2e suite', () => {
       })
       .map(([ref, files]) => `${ref} (${[...new Set(files)].join(', ')})`);
     expect(missing).toEqual([]);
+  });
+});
+
+// #381: the start page of every remote is its listing; its h1 is the remote's `page.title`, except the remote courses,
+// whose `page.*` texts are the course page and whose listing is `list.title` (catalog keys kept, PV-4).
+describe('the h1 of every remote start page (budgets, release stack)', () => {
+  it('is a cs text of the remote, the listing title of courses', () => {
+    for (const name of remoteNames) expect(startTitle(name), name).toBeTruthy();
+    expect(startTitle('courses')).toBe(catalogText('courses:list.title'));
+    expect(startTitle('chapters')).toBe(catalogText('chapters:page.title'));
   });
 });

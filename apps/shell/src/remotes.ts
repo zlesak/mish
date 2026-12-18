@@ -8,6 +8,8 @@ export const remotes = {
   models: { basePath: '/models', load: (): Promise<RemoteModule> => import('models/App') },
   chapters: { basePath: '/chapters', load: (): Promise<RemoteModule> => import('chapters/App') },
   quizzes: { basePath: '/quizzes', load: (): Promise<RemoteModule> => import('quizzes/App') },
+  // #381: the course pages, a module of their own (the chapter reader keeps only the course context).
+  courses: { basePath: '/courses', load: (): Promise<RemoteModule> => import('courses/App') },
 } as const;
 export type RemoteName = keyof typeof remotes;
 export const remoteList = Object.keys(remotes) as RemoteName[];

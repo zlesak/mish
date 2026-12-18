@@ -168,7 +168,7 @@ When('student {string} otevře exit kurz z bloku Moje kurzy na přehledu', async
       name: fill(t('dashboard:linkLabel'), { action: t('dashboard:courses.open'), name: course.name }),
     })
     .click();
-  await expect(page).toHaveURL(new RegExp(`/chapters/courses/${course.id}$`));
+  await expect(page).toHaveURL(new RegExp(`/courses/${course.id}$`));
   await expect(h1(page)).toHaveText(course.name);
 });
 
@@ -205,7 +205,7 @@ Then(
     const block = page.getByRole('region', { name: t('dashboard:courses.title') });
     await expect(block).toBeVisible();
     await expect(block.getByText(course.name, { exact: true })).toHaveCount(0);
-    await open(page, `/chapters/courses/${course.id}`);
+    await open(page, `/courses/${course.id}`);
     await expect(page.getByText(t('courses:page.missing'))).toBeVisible();
   },
 );
@@ -243,7 +243,7 @@ Then(
     // S1 (CRS-026): the fan-out of the same course event has reached dana's chapter, so it is done for alice's too.
     await withApi(user, async (api) => expect((await api.get(`/api/chapters/${foreign.id}`)).status()).toBe(404));
     await switchTo(page, user);
-    await open(page, `/chapters/courses/${courseId}`);
+    await open(page, `/courses/${courseId}`);
     const list = page.getByRole('list', { name: t('courses:page.chapters') });
     await expect(list.getByRole('link')).toHaveText([own.name]);
     await expect(page.getByText(foreign.name)).toHaveCount(0);

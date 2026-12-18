@@ -5,6 +5,7 @@ import { remotes } from '../remotes';
  * templates are repeated here and `links.test.ts` pins every one of them against the remote's route list.
  */
 const chapters = remotes.chapters.basePath;
+const courses = remotes.courses.basePath;
 const quizzes = remotes.quizzes.basePath;
 const models = remotes.models.basePath;
 const id = encodeURIComponent;
@@ -14,9 +15,9 @@ export const links = {
   chapter: (chapterId: string, subchapterId?: string | null) =>
     `${chapters}/${id(chapterId)}${subchapterId ? `?subchapter=${id(subchapterId)}` : ''}`,
   editChapter: (chapterId: string) => `${chapters}/${id(chapterId)}/edit`,
-  courses: `${chapters}/courses`,
-  course: (courseId: string) => `${chapters}/courses/${id(courseId)}`,
-  newCourse: `${chapters}/courses/new`,
+  courses,
+  course: (courseId: string) => `${courses}/${id(courseId)}`,
+  newCourse: `${courses}/new`,
   model: (modelId: string) => `${models}/${id(modelId)}`,
   newChapter: `${chapters}/new`,
   newModel: `${models}/new`,

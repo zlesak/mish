@@ -171,7 +171,7 @@ describe('Další kapitola in the reader (NAV-009)', () => {
   it('the last chapter of the course: "Zpět na kurz" instead, to the course page', async () => {
     render(remote(i18n, '/chapters/c3?course=K'));
     const back = await screen.findByRole('link', { name: t('reader.course.back') });
-    expect(back.getAttribute('href')).toBe('/chapters/courses/K');
+    expect(back.getAttribute('href')).toBe('/courses/K');
     expect(screen.getByText(t('reader.course.end'))).toBeTruthy();
     expect(screen.queryByRole('link', { name: /^Další kapitola/ })).toBeNull();
   });
@@ -299,7 +299,7 @@ describe('#389 a stale "Další kapitola": the course changed while the chapter 
     courses['K'] = course('K', 'Mozek', [entry('c1')]);
     unreadable.add('c3');
     await user.click(stale);
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/courses/K'));
+    await waitFor(() => expect(currentLocation()).toBe('/courses/K'));
     expect(requests('/api/chapters/c3')).toHaveLength(0);
   });
 
@@ -314,12 +314,12 @@ describe('#389 a stale "Další kapitola": the course changed while the chapter 
     expect(currentLocation()).toBe('/chapters/c1?course=K');
     // While the course is being read, the reader opens the course page from the course's name.
     await user.click(within(await courseNav('Mozek')).getByRole('link', { name: 'Mozek' }));
-    await waitFor(() => expect(currentLocation()).toBe('/chapters/courses/K'));
+    await waitFor(() => expect(currentLocation()).toBe('/courses/K'));
     release();
     courseGate = null;
     await waitFor(() => expect(requests('/api/courses/K').length).toBeGreaterThan(1));
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(currentLocation()).toBe('/chapters/courses/K');
+    expect(currentLocation()).toBe('/courses/K');
   });
 
   it('a slow course read: a move that keeps the reader on screen (same page, new history entry) is not undone', async () => {

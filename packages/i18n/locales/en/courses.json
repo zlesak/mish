@@ -1,6 +1,12 @@
 {
   "common": {
-    "unnamed": "Untitled"
+    "unnamed": "Untitled",
+    "loading": "Loading…"
+  },
+  "signIn": {
+    "title": "Courses are for signed-in users",
+    "text": "Sign in to see the courses you can read.",
+    "button": "Sign in"
   },
   "retry": "Try again",
   "state": {
@@ -41,8 +47,7 @@
       "previous": "Previous page",
       "next": "Next page",
       "page": "Page {page}"
-    },
-    "back": "Back to chapters"
+    }
   },
   "page": {
     "title": "Course",

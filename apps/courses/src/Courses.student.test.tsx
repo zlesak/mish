@@ -5,8 +5,8 @@
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
-import { fakeAuth, tokensFor } from '../test/auth';
-import { loadI18n, remote } from '../test/render';
+import { fakeAuth, tokensFor } from './test/auth';
+import { loadI18n, remote } from './test/render';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -75,10 +75,10 @@ afterEach(() => {
 
 describe('Moje kurzy of a student (CRS-030)', () => {
   it('asks only for the visible courses, shows them without management', async () => {
-    render(remote(i18n, '/chapters/courses'));
+    render(remote(i18n, '/courses'));
     expect(await screen.findByRole('heading', { level: 1, name: t('list.mine') })).toBeTruthy();
     const list = await screen.findByRole('list', { name: t('list.mine') });
-    expect(within(list).getByRole('link', { name: 'Mozek' }).getAttribute('href')).toBe('/chapters/courses/K');
+    expect(within(list).getByRole('link', { name: 'Mozek' }).getAttribute('href')).toBe('/courses/K');
     const asked = requests('/api/courses')[0]!;
     expect(asked.searchParams.get('visible')).toBe('true');
     expect(asked.searchParams.has('mine')).toBe(false);
@@ -91,7 +91,7 @@ describe('Moje kurzy of a student (CRS-030)', () => {
 
 describe('the course page for a student (CRS-004, CRS-006)', () => {
   it('his chapters in order, what he has read, "Pokračovat" at the first not read through; no marks, no editing', async () => {
-    render(remote(i18n, '/chapters/courses/K'));
+    render(remote(i18n, '/courses/K'));
     expect(await screen.findByRole('heading', { level: 1, name: 'Mozek' })).toBeTruthy();
     const list = await screen.findByRole('list', { name: t('page.chapters') });
     const rows = within(list).getAllByRole('listitem');
@@ -116,7 +116,7 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
 
   it('a course he may not see is the missing page (404, D7)', async () => {
     courseStatus = 404;
-    render(remote(i18n, '/chapters/courses/K'));
+    render(remote(i18n, '/courses/K'));
     expect(await screen.findByText(t('page.missing'))).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: t('page.errorTitle') })).toBeTruthy();
   });

@@ -10,9 +10,9 @@ import {
   type CourseChapter,
 } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
-import { forgetCourse, rememberCourse, rememberedCourse } from '../common/course-context';
+import { chapterInCourseHref, courseHref, forgetCourse, rememberCourse, rememberedCourse } from '@mish/course-context';
 import links from '../common/links.module.css';
-import { COURSE_PARAM, hrefs } from '../routes';
+import { COURSE_PARAM } from '../routes';
 import styles from './NextInCourse.module.css';
 
 /** Where the chapter stands in the course: its position among the chapters the reader may open, and the next one. */
@@ -54,7 +54,7 @@ const plainClick = (event: MouseEvent) =>
  * Meanwhile the link is busy (`aria-busy`, further clicks ignored); a reader who went elsewhere before the course
  * answered (another page, another step) stays there: the answer is dropped.
  */
-export default function NextInCourse({ chapterId, basePath }: { chapterId: string; basePath: string }) {
+export default function NextInCourse({ chapterId }: { chapterId: string }) {
   const { t } = useTranslation('chapters');
   const [params] = useSearchParams();
   const navigate = useNavigate();
@@ -112,9 +112,7 @@ export default function NextInCourse({ chapterId, basePath }: { chapterId: strin
     try {
       const fresh = await queryClient.fetchQuery({ ...getGetCourseQueryOptions(courseId), staleTime: 0, retry: false });
       const freshNext = courseStep(fresh, chapterId)?.next;
-      to = freshNext
-        ? hrefs.chapterInCourse(basePath, freshNext.chapterId, courseId)
-        : hrefs.course(basePath, courseId);
+      to = freshNext ? chapterInCourseHref(freshNext.chapterId, courseId) : courseHref(courseId);
       if (freshNext && mounted.current && locationKey.current === clickedAt)
         rememberCourse(freshNext.chapterId, courseId);
     } catch (error) {
@@ -130,16 +128,16 @@ export default function NextInCourse({ chapterId, basePath }: { chapterId: strin
     <nav className={styles.course} aria-label={t('reader.course.label', { name })}>
       <p className={styles.where}>
         {t('reader.course.position', { position: step.position, total: step.total })}{' '}
-        <Link to={hrefs.course(basePath, courseId)}>{name}</Link>
+        <Link to={courseHref(courseId)}>{name}</Link>
       </p>
       {next ? (
         <Link
           className={links.primaryLink}
-          to={hrefs.chapterInCourse(basePath, next.chapterId, courseId)}
+          to={chapterInCourseHref(next.chapterId, courseId)}
           aria-busy={pending || undefined}
           onClick={(event) => {
             rememberCourse(next.chapterId, courseId);
-            void goNext(event, hrefs.chapterInCourse(basePath, next.chapterId, courseId));
+            void goNext(event, chapterInCourseHref(next.chapterId, courseId));
           }}
         >
           {t('reader.course.next', { name: next.name.trim() || t('common.unnamed') })}
@@ -147,7 +145,7 @@ export default function NextInCourse({ chapterId, basePath }: { chapterId: strin
       ) : (
         <>
           <p className={styles.where}>{t('reader.course.end')}</p>
-          <Link className={links.quietLink} to={hrefs.course(basePath, courseId)}>
+          <Link className={links.quietLink} to={courseHref(courseId)}>
             {t('reader.course.back')}
           </Link>
         </>

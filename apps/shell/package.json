@@ -33,6 +33,7 @@
     "three": "0.187.0"
   },
   "devDependencies": {
+    "@mish/course-context": "workspace:*",
     "@mish/mf-config": "workspace:*",
     "@module-federation/rsbuild-plugin": "2.9.4",
     "@rsbuild/core": "2.3.5",

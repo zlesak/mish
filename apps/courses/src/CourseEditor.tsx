@@ -19,12 +19,12 @@ import { Select } from '@mish/ui/select';
 import { Skeleton } from '@mish/ui/skeleton';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
-import { LazyDialog } from '../common/LazyDialog';
-import { useProblemText } from '../common/problem';
-import { SignedIn } from '../common/SignedIn';
-import { useViewer } from '../common/viewer';
-import { hrefs } from '../routes';
-import links from '../common/links.module.css';
+import { LazyDialog } from './common/LazyDialog';
+import { useProblemText } from './common/problem';
+import { SignedIn } from './common/SignedIn';
+import { useViewer } from './common/viewer';
+import { hrefs } from './routes';
+import links from './common/links.module.css';
 import { ADD_CHAPTER_ID, ChapterOrder } from './ChapterOrder';
 import { CourseAccess } from './CourseAccess';
 import { isCourseMissing, useCourseManager, useDebounced } from './manage';
@@ -35,7 +35,7 @@ import styles from './courses.module.css';
 // The search dialog (React Aria overlay) loads when the teacher first opens it, never with the page.
 const SelectDialog = lazy(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
 
-/** `/chapters/courses/new`: a new course (always a draft, published later in its editor; createCourse, PV-3). */
+/** `/courses/new`: a new course (always a draft, published later in its editor; createCourse, PV-3). */
 export function CourseCreatePage(props: RemoteAppProps) {
   const { t } = useTranslation('courses');
   return (
@@ -45,7 +45,7 @@ export function CourseCreatePage(props: RemoteAppProps) {
   );
 }
 
-/** `/chapters/courses/:courseId/edit`: name, description, state, ordered chapters, co-owners, access, deleting. */
+/** `/courses/:courseId/edit`: name, description, state, ordered chapters, co-owners, access, deleting. */
 export function CourseEditPage(props: RemoteAppProps) {
   const { t } = useTranslation('courses');
   return (
@@ -85,7 +85,7 @@ function EditLoader(props: RemoteAppProps) {
         <div className={styles.page}>
           <p>{query.isError ? (missing ? t('page.missing') : problemText(query.error)) : t('editor.notAllowed')}</p>
           <div className={styles.actions}>
-            <Link className={links.primaryLink} to={hrefs.courses(basePath)}>
+            <Link className={links.primaryLink} to={hrefs.list(basePath)}>
               {t('page.backToList')}
             </Link>
             {query.isError && !missing ? (
@@ -198,7 +198,7 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
         const created = await createCourse(input);
         showToast({ tone: 'success', title: t('editor.created') });
         await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
-        void navigate(hrefs.courseEdit(basePath, created.id ?? ''));
+        void navigate(hrefs.edit(basePath, created.id ?? ''));
         return;
       }
       const ownersChanged =
@@ -243,7 +243,7 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
       await deleteCourse(course.id);
       showToast({ tone: 'success', title: t('editor.delete.done') });
       await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
-      void navigate(hrefs.courses(basePath));
+      void navigate(hrefs.list(basePath));
     } catch (error) {
       setDeleteError(problemText(error));
     } finally {
@@ -335,7 +335,7 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
             </Button>
             {editing && course.id ? (
               <>
-                <Link className={links.quietLink} to={hrefs.course(basePath, course.id)}>
+                <Link className={links.quietLink} to={hrefs.detail(basePath, course.id)}>
                   {t('editor.open')}
                 </Link>
                 <Button
@@ -349,17 +349,17 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
                 </Button>
               </>
             ) : (
-              <Link className={links.quietLink} to={hrefs.courses(basePath)}>
+              <Link className={links.quietLink} to={hrefs.list(basePath)}>
                 {t('editor.cancel')}
               </Link>
             )}
           </div>
         </form>
 
-        {editing && course.id ? <CourseAccess courseId={course.id} basePath={basePath} onChanged={reload} /> : null}
+        {editing && course.id ? <CourseAccess courseId={course.id} onChanged={reload} /> : null}
 
         <p className={styles.back}>
-          <Link className={links.quietLink} to={hrefs.courses(basePath)}>
+          <Link className={links.quietLink} to={hrefs.list(basePath)}>
             {t('page.backToList')}
           </Link>
         </p>
