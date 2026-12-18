@@ -111,7 +111,7 @@ describe('CRS-034: the owner and the admin manage the collaborators of a chapter
     ).toBeGreaterThanOrEqual(6);
   });
 
-  it('422: a student, an unknown user (COLLABORATOR_NOT_TEACHER), the owner (COLLABORATOR_IS_OWNER); 400 for edit and a bad body', async () => {
+  it('422: a student, an unknown user (COLLABORATOR_NOT_TEACHER), the owner (COLLABORATOR_IS_OWNER); 400 for a bad body', async () => {
     await c.signIn(alice, dana, bart);
     const chD = await c.chapter(dana, 'D');
     for (const userId of ['bart', 'ghost']) {
@@ -124,8 +124,8 @@ describe('CRS-034: the owner and the admin manage the collaborators of a chapter
     }
     const self = await put(chD, dana, 'dana');
     expect([self.status, self.body.errors]).toEqual([422, [{ parameter: 'userId', code: 'COLLABORATOR_IS_OWNER' }]]);
-    // `edit` comes with step 2 (#394); until then the contract and the server take only `share`.
-    for (const body of [{ right: 'edit' }, {}, { right: 'share', extra: 1 }]) {
+    // The rights are `share` and `edit` (#394); anything else, no right or an extra key is a 400.
+    for (const body of [{ right: 'owner' }, {}, { right: 'share', extra: 1 }]) {
       const res = await put(chD, dana, 'alice', body);
       expect([res.status, res.body.code], JSON.stringify(body)).toEqual([400, 'REQUEST_INVALID']);
     }

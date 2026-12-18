@@ -38,6 +38,8 @@ export interface ChapterObject extends Base {
   readonly grants: readonly Grant[];
   /** Version numbers in the chapter's history (listChapterVersions). */
   readonly versions: readonly number[];
+  /** Its collaborators and their rights (ADR 0010: `share`, `edit` = co-author). */
+  readonly collaborators: readonly { readonly userId: string; readonly right: 'share' | 'edit' }[];
 }
 export interface ModelObject extends Base {
   readonly kind: 'model';
@@ -194,9 +196,12 @@ export const CONDITIONS: Readonly<Record<string, Condition>> = {
   'course-teacher': () => false,
   'quiz-owner': (i, o) => (o.kind === 'result' ? o.quiz.owner : as(o, 'quiz', 'quiz-owner').owner) === i.sub,
   'chapter-owner': (i, o) => as(o, 'chapter', 'chapter-owner').owner === i.sub,
-  // ADR 0010 R99: no cell uses it (the reach of a course grant decides, a module rule) and the fixture shares nothing
-  // (fixture.ts asserts it on every chapter).
-  'chapter-collaborator': () => false,
+  // ADR 0010 R99: no cell uses it (the reach of a course grant decides, a module rule; fixture.ts models that reach).
+  'chapter-collaborator': (i, o) =>
+    as(o, 'chapter', 'chapter-collaborator').collaborators.some((c) => c.userId === i.sub),
+  // ADR 0010 R106 (#394): a co-author (`edit`); the fixture makes dana one on alice's history chapter.
+  'chapter-editor': (i, o) => editor(i, o, 'chapter-editor'),
+  'not-chapter-editor': (i, o) => !editor(i, o, 'not-chapter-editor'),
   'group-owner': (i, o) => as(o, 'group', 'group-owner').owner === i.sub,
   'not-group-owner': (i, o) => as(o, 'group', 'not-group-owner').owner !== i.sub,
   'group-manual': (_i, o) => as(o, 'group', 'group-manual').source === 'manual',
@@ -218,6 +223,12 @@ export const CONDITIONS: Readonly<Record<string, Condition>> = {
   'entry-role': (i, o) => (o as GuideObject).roles.some((r) => has(i, r)),
   'not-entry-role': (i, o) => !(o as GuideObject).roles.some((r) => has(i, r)),
 };
+
+/** `identity` co-authors the chapter (or the import's target chapter). */
+function editor(identity: Identity, object: TestObject, condition: string): boolean {
+  const chapter = object.kind === 'import' ? object.target : as(object, 'chapter', condition);
+  return chapter?.collaborators.some((c) => c.userId === identity.sub && c.right === 'edit') ?? false;
+}
 
 function imageAccess(identity: Identity, image: ImageObject, ctx: OracleContext): boolean {
   return (

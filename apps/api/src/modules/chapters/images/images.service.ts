@@ -155,8 +155,8 @@ export class ImagesService {
 
   /**
    * getChapterImage (matrix condition `image-chapter-access`): `canRead`, or (#347, CH-044) a live version of
-   * a chapter whose history the caller may read (`chapter.read-history`: the owner, the admin) holds the image, so the
-   * history preview shows it. Nobody gains content: that caller can read the version itself. The chapter save keeps
+   * a chapter whose history the caller may read (`chapter.read-history`: the owner, the admin;
+   * `chapter.read-history-collaborator`: a co-author, ADR 0010 R106) holds the image, so the history preview shows it. Nobody gains content: that caller can read the version itself. The chapter save keeps
    * `canRead` (CH-033); a restore has its own bypass for its version's images.
    */
   async canDownload(image: ChapterImageDocument, principal: Principal): Promise<boolean> {

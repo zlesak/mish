@@ -57,6 +57,19 @@ describe('the reader and the collaborators of a chapter', () => {
     expect(await screen.findByText(i18n.t('chapters:reader.sharedBy', { name: 'Dana Učitelová' }))).toBeTruthy();
     expect(screen.queryByRole('heading', { name: collaborators('title') })).toBeNull();
     expect(asked()).not.toContain('/api/chapters/c1/collaborators');
+    // `share` is no right to edit (R106): no Upravit.
+    expect(screen.queryByRole('link', { name: i18n.t('chapters:reader.edit') })).toBeNull();
+  });
+
+  it('a co-author (edit, #394) gets the line, the list read-only (O6) and Upravit, but no access or reach panel', async () => {
+    chapter = { ...base, ownerId: 'dana-sub', myRight: 'edit' };
+    render(remote(i18n, '/chapters/c1'));
+    expect(await screen.findByText(collaborators('readOnly'))).toBeTruthy();
+    expect(screen.getByText(i18n.t('chapters:reader.sharedBy', { name: 'Dana Učitelová' }))).toBeTruthy();
+    expect(screen.getByRole('link', { name: i18n.t('chapters:reader.edit') })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: collaborators('add') })).toBeNull();
+    expect(asked()).not.toContain('/api/chapters/c1/access-grants');
+    expect(asked()).not.toContain('/api/chapters/c1/reach');
   });
 
   it('another teacher gets neither', async () => {

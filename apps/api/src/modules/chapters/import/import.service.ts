@@ -77,7 +77,8 @@ export interface MoodleImportSummary extends ImportSummary {
 
 /** The matrix actions of an import (docs/security/permissions.yaml); the module decides exactly one of them. */
 const NEW_ACTIONS = ['chapter.import-moodle'] as const;
-const TARGET_ACTIONS = ['chapter.import-moodle-existing'] as const;
+/** ADR 0010 R106 (#394): a co-author (`edit`) imports into the chapter she may edit, like its owner. */
+const TARGET_ACTIONS = ['chapter.import-moodle-existing', 'chapter.import-moodle-existing-collaborator'] as const;
 
 export type ImportOutcome = { readonly operation: OperationView; readonly replay: boolean };
 
@@ -220,7 +221,8 @@ export class MoodleImportService implements OnModuleInit {
 
   /**
    * The write-time permission (S9) of whoever started the import, with the roles they had then: the owner of the
-   * chapter may have changed meanwhile. Same decision as at the start (chapter.import-moodle-existing).
+   * chapter may have changed meanwhile, or a co-author lost her right (T-B7-15). Same decision as at the start
+   * (chapter.import-moodle-existing, chapter.import-moodle-existing-collaborator).
    * The roles are the start token's on purpose (DEVCR-PV-12 NIT 5): the app has no live role source. The users store is
    * a mirror written from the caller's own tokens (UsersService.record, throttled), so during the import it holds the
    * roles of the token that started it; re-reading it would cost a read and catch nothing. A role taken away in
@@ -539,7 +541,8 @@ export class MoodleImportService implements OnModuleInit {
           action: 'import',
           outcome: 'denied',
           userId: doc.ownerId,
-          reason: 'NOT_PERMITTED: the chapter changed hands during the import (S9)',
+          reason:
+            'NOT_PERMITTED: the chapter changed hands or the right to edit it was taken away during the import (S9, T-B7-15)',
           permissions: TARGET_ACTIONS,
           entity: { type: 'chapter', id: doc.chapterId },
         });

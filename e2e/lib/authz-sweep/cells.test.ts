@@ -61,11 +61,17 @@ describe('generateCells', () => {
 });
 
 describe('dimension cells', () => {
-  it('import mode × target: own 409 VERSION_CONFLICT, foreign 403, nonexistent 404, admin on foreign allowed', () => {
+  it('import mode × target: own and co-authored 409 VERSION_CONFLICT, foreign 403, nonexistent 404, admin on foreign allowed', () => {
     expect(one('importChapterFromMoodle', 'alice', 'chapter:alice-draft-history', 'mode=replace').expect).toMatchObject(
       { status: 409, code: 'VERSION_CONFLICT' },
     );
+    // dana co-authors alice's history chapter (ADR 0010 R106, #394): her import reaches the version check; alice's
+    // import into dana's draft (no right) is a 403.
     expect(one('importChapterFromMoodle', 'dana', 'chapter:alice-draft-history', 'mode=replace').expect).toMatchObject({
+      status: 409,
+      code: 'VERSION_CONFLICT',
+    });
+    expect(one('importChapterFromMoodle', 'alice', 'chapter:dana-draft', 'mode=replace').expect).toMatchObject({
       status: 403,
     });
     expect(one('importChapterFromMoodle', 'alice', 'chapter:nonexistent', 'mode=append').expect).toMatchObject({

@@ -11,7 +11,12 @@ describe('permission matrix loader', () => {
     const m = loadMatrix();
     expect(m.actions.size).toBeGreaterThanOrEqual(70);
     expect(m.actions.get('chapter.edit-others')?.cells.admin).toEqual({ effect: 'allow', when: ['not-owner'] });
-    expect(m.operations.get('updateChapter')).toEqual(['chapter.edit-own', 'chapter.edit-others']);
+    // ADR 0010 R106 (#394): the co-author's action too.
+    expect(m.operations.get('updateChapter')).toEqual([
+      'chapter.edit-own',
+      'chapter.edit-others',
+      'chapter.edit-collaborator',
+    ]);
     // ADR 0005: publishing is its own operation, not a change of `state` in updateChapter.
     expect(m.operations.get('publishChapter')).toEqual(['chapter.publish-own', 'chapter.publish-others']);
   });

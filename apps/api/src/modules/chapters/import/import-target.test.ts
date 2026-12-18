@@ -214,6 +214,12 @@ async function settle(operationId: string): Promise<OperationDocument> {
   return (await ops().findOne({ _id: operationId }))!;
 }
 
+/** The actions an import into an existing chapter is decided by (owner/admin, and a co-author, ADR 0010 R106). */
+const TARGET_ACTIONS = ['chapter.import-moodle-existing', 'chapter.import-moodle-existing-collaborator'];
+/** alice gives `userId` a right on her chapter (ADR 0010 R99; the collaborator API itself: chapter-collaborators.test.ts). */
+const grantRight = (chapterId: string, userId: string, right: 'share' | 'edit') =>
+  chapters().updateOne({ _id: chapterId }, { $set: { collaborators: [{ userId, right }] } });
+
 const headings = (doc: ChapterDocument) =>
   doc.content.blocks.flatMap((b) =>
     b.type === 'header' && b.data.level === 1 ? [{ id: b.id, text: b.data.text }] : [],
@@ -424,7 +430,7 @@ describe('CH-040 at the start: who, which chapter, which version (nothing is sto
     const denied = log
       .lines()
       .find((l) => l['event.outcome'] === 'denied' && l['user.id'] === 'dana' && l['mish.entity.id'] === before._id);
-    expect(denied?.['mish.permissions']).toEqual(['chapter.import-moodle-existing']);
+    expect(denied?.['mish.permissions']).toEqual(TARGET_ACTIONS);
   });
 
   it('a chapter that does not exist → 404; a student → 403 ROLE_REQUIRED', async () => {
@@ -556,7 +562,7 @@ describe('S9: checked again when the result is written', () => {
     const denied = log
       .lines()
       .find((l) => l['event.outcome'] === 'denied' && l['user.id'] === 'alice' && l['mish.entity.id'] === before._id);
-    expect(denied?.['mish.permissions']).toEqual(['chapter.import-moodle-existing']);
+    expect(denied?.['mish.permissions']).toEqual(TARGET_ACTIONS);
   });
 
   it('decided again inside the write: an owner changed after the first check (same version) → NOT_PERMITTED', async () => {
@@ -637,5 +643,70 @@ describe('S9: checked again when the result is written', () => {
     const after = (await chapters().findOne({ _id: before._id }))!;
     expect(after.version).toBe(2);
     expect(after.content).toEqual(before.content);
+  });
+});
+
+describe('ADR 0010 R106, CH-046 (#394): a co-author (edit) imports into the chapter, decided at the start and at the write', () => {
+  it("dana with `edit` appends into alice's published chapter → succeeded; the new state is saved by dana, v1 by alice", async () => {
+    const before = await aliceChapter({ publish: true });
+    await grantRight(before._id, 'dana', 'edit');
+    const res = await importInto({ targetChapterId: before._id, targetVersion: 2, mode: 'append' }, { sub: 'dana' });
+    expect(res.status, JSON.stringify(res.body)).toBe(202);
+    const op = await settle(res.body.id);
+    expect(op.state, JSON.stringify(op.error)).toBe('succeeded');
+    const after = (await chapters().findOne({ _id: before._id }))!;
+    expect([after.version, after.state, after.ownerId, after.savedBy]).toEqual([3, 'published', 'alice', 'dana']);
+    expect(after.content.blocks.slice(0, 4)).toEqual(before.content.blocks);
+    const v2 = await t.db.collection(CHAPTER_VERSIONS_COLLECTION).findOne({ chapterId: before._id, version: 2 });
+    expect(v2?.['savedBy']).toBe('alice');
+    // AUD-001: the import's save is audited as dana's update.
+    const saved = log
+      .lines()
+      .find((l) => l['event.action'] === 'update' && l['event.outcome'] === 'success' && l['user.id'] === 'dana');
+    expect(saved?.['mish.entity.id']).toBe(before._id);
+  });
+
+  it('`share` is not enough: dana with share → 403 NOT_PERMITTED at the start, nothing stored', async () => {
+    const before = await aliceChapter();
+    await grantRight(before._id, 'dana', 'share');
+    const res = await importInto({ targetChapterId: before._id, targetVersion: 1, mode: 'append' }, { sub: 'dana' });
+    expect([res.status, res.body.code]).toEqual([403, 'NOT_PERMITTED']);
+    expect(await ops().countDocuments()).toBe(0);
+  });
+
+  it('T-B7-15: the right taken away during the import → failed NOT_PERMITTED, the chapter untouched, audited', async () => {
+    const before = await aliceChapter();
+    await grantRight(before._id, 'dana', 'edit');
+    scanner.during = async () => {
+      const res = await http()
+        .delete(`/api/chapters/${before._id}/collaborators/dana`)
+        .set(await auth('alice'));
+      expect(res.status).toBe(204);
+    };
+    const res = await importInto({ targetChapterId: before._id, targetVersion: 1, mode: 'append' }, { sub: 'dana' });
+    expect(res.status).toBe(202);
+    const op = await settle(res.body.id);
+    expect([op.state, op.error?.code]).toEqual(['failed', 'NOT_PERMITTED']);
+    const after = (await chapters().findOne({ _id: before._id }))!;
+    expect([after.version, after.content]).toEqual([1, before.content]);
+    const denied = log
+      .lines()
+      .find((l) => l['event.outcome'] === 'denied' && l['user.id'] === 'dana' && l['mish.entity.id'] === before._id);
+    expect(denied?.['mish.permissions']).toEqual(TARGET_ACTIONS);
+  });
+
+  it('T-B7-15: edit lowered to share inside the write (after the job’s first check, same version) → NOT_PERMITTED', async () => {
+    // Taking a right away does not change the chapter's version: only the check in the save's transaction sees it.
+    const before = await aliceChapter();
+    await grantRight(before._id, 'dana', 'edit');
+    scanner.during = async () => {
+      lookup.during = async () => {
+        await grantRight(before._id, 'dana', 'share');
+      };
+    };
+    const res = await importInto({ targetChapterId: before._id, targetVersion: 1, mode: 'replace' }, { sub: 'dana' });
+    const op = await settle(res.body.id);
+    expect([op.state, op.error?.code]).toEqual(['failed', 'NOT_PERMITTED']);
+    expect((await chapters().findOne({ _id: before._id }))!.content).toEqual(before.content);
   });
 });

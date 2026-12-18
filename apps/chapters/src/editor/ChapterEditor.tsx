@@ -129,6 +129,11 @@ interface FormProps extends ChapterEditorProps {
 
 /** 413 on save: the request was over the limit (the gateway's answer, whatever its code): the chapter is too large. */
 const tooLargeOnSave = (error: unknown) => isApiError(error) && error.status === 413;
+/**
+ * 403 on saving a stored chapter: the right to edit it is gone (ADR 0010 R106, T-B7-15: a co-author whose right was
+ * taken away, or a chapter that changed hands). The form keeps the text, so the sentence says so.
+ */
+const forbiddenOnSave = (error: unknown) => isApiError(error) && error.status === 403;
 
 function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, reload, restored, onRestore }: FormProps) {
   const { t } = useTranslation('chapters');
@@ -140,6 +145,9 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
   const moodleImport = useFlag('chapters.moodle-import');
   const baseId = useId();
   const editing = chapter !== undefined;
+  // ADR 0010 O1 (#394): a co-author saves the content (and a published chapter stays published), but never publishes or
+  // deletes it; those buttons exist only for whoever manages the chapter. The API decides anyway.
+  const manages = !editing || viewer.canManage(chapter);
   const published = chapter?.state === 'published';
 
   const initialModels = useMemo(
@@ -184,6 +192,9 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
   const [blocked, setBlocked] = useState(false);
   const [refused, setRefused] = useState<EditorFinding[]>([]);
   const [saveError, setSaveError] = useState<unknown>(null);
+  // Which request `saveError` came from: only a refused save of the content gets the "no right to edit" sentence
+  // (#394); a refused delete keeps the problem's own text.
+  const [failedDelete, setFailedDelete] = useState(false);
   const [editorFailed, setEditorFailed] = useState(false);
   const [showDiff, setShowDiff] = useState(false);
   const editorRef = useRef<ContentEditorHandle>(null);
@@ -454,10 +465,14 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') openConflict();
       else if (isApiError(error) && error.status === 422 && error.errors?.length) {
         setRefused(serverFindings(error.errors, content));
+        setFailedDelete(false);
         setSaveError(error);
         setBlocked(true);
         requestAnimationFrame(() => blockedRef.current?.focus());
-      } else setSaveError(error);
+      } else {
+        setFailedDelete(false);
+        setSaveError(error);
+      }
     }
   }
 
@@ -543,6 +558,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
       if (isApiError(error) && error.code === 'VERSION_CONFLICT') openConflict();
       else {
         setOpen(null);
+        setFailedDelete(true);
         setSaveError(error);
       }
     }
@@ -566,9 +582,11 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
                 {t('import.open')}
               </Button>
             ) : null}
-            <Button variant="quiet" onPress={() => (setSaveError(null), setOpen('delete'))}>
-              {t('editor.actions.delete')}
-            </Button>
+            {manages ? (
+              <Button variant="quiet" onPress={() => (setSaveError(null), setOpen('delete'))}>
+                {t('editor.actions.delete')}
+              </Button>
+            ) : null}
           </>
         ) : undefined
       }
@@ -619,14 +637,16 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
                 {t('editor.actions.saveDraft')}
               </Button>
             )}
-            <Button
-              isPending={saving === 'publish'}
-              pendingLabel={t('editor.actions.saving')}
-              isDisabled={saving !== null}
-              onPress={() => void requestSave('publish')}
-            >
-              {published ? t('editor.actions.savePublished') : t('editor.actions.publish')}
-            </Button>
+            {published || manages ? (
+              <Button
+                isPending={saving === 'publish'}
+                pendingLabel={t('editor.actions.saving')}
+                isDisabled={saving !== null}
+                onPress={() => void requestSave('publish')}
+              >
+                {published ? t('editor.actions.savePublished') : t('editor.actions.publish')}
+              </Button>
+            ) : null}
           </div>
         </div>
 
@@ -658,7 +678,11 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
         ) : null}
         {saveError && !blocked ? (
           <Notification tone="danger" title={t('editor.saveFailed')}>
-            {tooLargeOnSave(saveError) ? t('editor.findings.DOCUMENT_TOO_LARGE') : problemText(saveError)}
+            {tooLargeOnSave(saveError)
+              ? t('editor.findings.DOCUMENT_TOO_LARGE')
+              : editing && !failedDelete && forbiddenOnSave(saveError)
+                ? t('editor.saveForbidden')
+                : problemText(saveError)}
           </Notification>
         ) : null}
 

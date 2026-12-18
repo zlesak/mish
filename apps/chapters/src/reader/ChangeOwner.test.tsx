@@ -33,6 +33,7 @@ const teachers = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 let refuse = false;
+let keepRefused: string | null = null;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const key = `${init?.method ?? 'GET'} ${url.pathname}`;
@@ -42,6 +43,17 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     return (url.searchParams.get('q') ?? '').length > 100
       ? json({ type: '/problems/request-invalid', title: 'x', status: 400, code: 'REQUEST_INVALID' }, 400)
       : json(teachers);
+  if (key === 'PUT /api/chapters/c1/owner' && keepRefused)
+    return json(
+      {
+        type: '/problems/validation',
+        title: 'x',
+        status: 422,
+        code: 'VALIDATION_FAILED',
+        errors: [{ pointer: '/keepPreviousOwnerAs', code: keepRefused }],
+      },
+      422,
+    );
   if (key === 'PUT /api/chapters/c1/owner')
     return refuse
       ? json(
@@ -115,6 +127,77 @@ describe('chapter: change owner (admin)', () => {
     await user.click(within(confirm).getByRole('button', { name: t('owner.confirm.button') }));
     expect((await within(confirm).findByRole('alert')).textContent).toBe(t('owner.notTeacher'));
     refuse = false;
+  });
+});
+
+describe('ADR 0010 O5 (#394): keep the previous owner as a co-author', () => {
+  it('the option is off by default (nothing extra is sent); ticked, the text says so and keepPreviousOwnerAs is edit', async () => {
+    const user = userEvent.setup();
+    const confirm = await pickDana(user);
+    const box = within(confirm).getByRole('checkbox', { name: t('owner.keep.label') });
+    expect((box as HTMLInputElement).checked).toBe(false);
+    await user.click(box);
+    expect((box as HTMLInputElement).checked).toBe(true);
+    expect(
+      within(confirm).getByText(t('owner.confirm.textKeep', { name: 'Stehenní kost', owner: 'Dana Svobodová' })),
+    ).toBeTruthy();
+    const before = puts().length;
+    await user.click(within(confirm).getByRole('button', { name: t('owner.confirm.button') }));
+    await waitFor(() => expect(puts()).toHaveLength(before + 1));
+    expect(JSON.parse(String(puts().at(-1)![1]?.body))).toEqual({
+      ownerId: 'dana-sub',
+      version: 5,
+      keepPreviousOwnerAs: 'edit',
+    });
+  });
+
+  it('a new pick after "Zpět" starts with the option off: the current owner picked → no keep text, nothing extra sent', async () => {
+    const user = userEvent.setup();
+    const confirm = await pickDana(user);
+    await user.click(within(confirm).getByRole('checkbox', { name: t('owner.keep.label') }));
+    await user.click(within(confirm).getByRole('button', { name: t('owner.confirm.back') }));
+    const picker = await screen.findByRole('dialog', { name: t('owner.title', { name: 'Stehenní kost' }) });
+    await user.click(await within(picker).findByRole('button', { name: /Alice Nováková/ }));
+    await user.click(within(picker).getByRole('button', { name: t('owner.pick') }));
+    const again = await screen.findByRole('alertdialog', { name: t('owner.confirm.title') });
+    expect(within(again).queryByRole('checkbox')).toBeNull();
+    expect(
+      within(again).getByText(t('owner.confirm.text', { name: 'Stehenní kost', owner: 'Alice Nováková' })),
+    ).toBeTruthy();
+    const before = puts().length;
+    await user.click(within(again).getByRole('button', { name: t('owner.confirm.button') }));
+    await waitFor(() => expect(puts()).toHaveLength(before + 1));
+    expect(JSON.parse(String(puts().at(-1)![1]?.body))).toEqual({ ownerId: 'alice-sub', version: 5 });
+  });
+
+  it('back to Dana after "Zpět": the box is shown again, unticked', async () => {
+    const user = userEvent.setup();
+    const confirm = await pickDana(user);
+    await user.click(within(confirm).getByRole('checkbox', { name: t('owner.keep.label') }));
+    await user.click(within(confirm).getByRole('button', { name: t('owner.confirm.back') }));
+    const picker = await screen.findByRole('dialog', { name: t('owner.title', { name: 'Stehenní kost' }) });
+    await user.click(await within(picker).findByRole('button', { name: /Dana Svobodová/ }));
+    await user.click(within(picker).getByRole('button', { name: t('owner.pick') }));
+    const again = await screen.findByRole('alertdialog', { name: t('owner.confirm.title') });
+    expect((within(again).getByRole('checkbox', { name: t('owner.keep.label') }) as HTMLInputElement).checked).toBe(
+      false,
+    );
+  });
+
+  it('a 422 on /keepPreviousOwnerAs stays in the dialog with its reason (limit, not a teacher)', async () => {
+    const user = userEvent.setup();
+    keepRefused = 'COLLABORATOR_LIMIT_REACHED';
+    try {
+      const confirm = await pickDana(user);
+      await user.click(within(confirm).getByRole('checkbox', { name: t('owner.keep.label') }));
+      await user.click(within(confirm).getByRole('button', { name: t('owner.confirm.button') }));
+      expect((await within(confirm).findByRole('alert')).textContent).toBe(t('owner.keep.limit'));
+      keepRefused = 'COLLABORATOR_NOT_TEACHER';
+      await user.click(within(confirm).getByRole('button', { name: t('owner.confirm.button') }));
+      await waitFor(() => expect(within(confirm).getByRole('alert').textContent).toBe(t('owner.keep.notTeacher')));
+    } finally {
+      keepRefused = null;
+    }
   });
 });
 

@@ -57,6 +57,8 @@ interface FakeModel {
   areas: ModelAreas;
 }
 const models = new Map<string, FakeModel>();
+/** `during`: runs once inside the next getAreas (a content save awaits it between the guard and its transaction). */
+const areasHook: { during?: (() => Promise<void>) | undefined } = {};
 const fakeModels: ModelsPublicApi = {
   getModelForQuiz: async () => null,
   getPublishedModels: async (ids) => {
@@ -67,7 +69,12 @@ const fakeModels: ModelsPublicApi = {
     }
     return out;
   },
-  getAreas: async (id) => models.get(id)?.areas ?? null,
+  getAreas: async (id) => {
+    const during = areasHook.during;
+    areasHook.during = undefined;
+    await during?.();
+    return models.get(id)?.areas ?? null;
+  },
   findModelIdsByName: async (q) =>
     q.trim() === ''
       ? []
@@ -149,6 +156,7 @@ beforeEach(async () => {
   models.set('m-draft', { name: 'Pánev koncept', published: false, areas: {} });
   owners.allow = true;
   owners.during = undefined;
+  areasHook.during = undefined;
   textHits.ids = [];
   textHits.queries = [];
   for (const c of [
@@ -1208,7 +1216,7 @@ const CHAPTER_OPS = [
   'listChapterVersions',
   'getChapterVersion',
   'restoreChapterVersion',
-  // ADR 0010 (#393, CRS-034): the collaborators, the owner's and the admin's.
+  // ADR 0010 (#393, CRS-034): the collaborators, the owner's and the admin's; a co-author reads them (O6, #394).
   'listChapterCollaborators',
   'putChapterCollaborator',
   'deleteChapterCollaborator',
@@ -1221,6 +1229,8 @@ const cases = CHAPTER_OPS.flatMap((op) =>
     complementary: [
       ['published', 'draft'],
       ['chapter-readable', 'not-chapter-readable'],
+      // ADR 0010 R106 (#394): a case is a co-author only when its cell needs it (the default is "no right").
+      ['not-chapter-editor', 'chapter-editor'],
     ],
   }),
 );
@@ -1256,6 +1266,9 @@ async function seedCase(c: CellCase, sub: string): Promise<void> {
     version: 1,
     // CH-039 (PV-8): ch-1 has one broken area link in the stored projection the hasIssues list reads.
     issueCount: c.action === 'chapter.list-issues' ? 1 : 0,
+    // ADR 0010 R106: `chapter-editor` = the caller is a co-author (right `edit`); otherwise ch-1 has a `share` one.
+    collaborators:
+      conditions['chapter-editor'] === true ? [{ userId: sub, right: 'edit' }] : [{ userId: 'eva', right: 'share' }],
     accessGrants: [
       ...(conditions['access-grant'] === true
         ? [
@@ -1539,8 +1552,10 @@ describe('chapters: every matrix cell over HTTP (generated)', () => {
         // chapter.read-reach is served by analytics.yaml (AN-5); its generated cells are in analytics/teacher.test.ts.
         ((a.startsWith('chapter.') &&
           a !== 'chapter.import-moodle' &&
-          // PV-12: its cells (owner, foreign 403, admin, student) are in import/import-target.test.ts.
+          // PV-12: its cells (owner, foreign 403, admin, student) are in import/import-target.test.ts, and so are
+          // the co-author's (ADR 0010 R106, #394).
           a !== 'chapter.import-moodle-existing' &&
+          a !== 'chapter.import-moodle-existing-collaborator' &&
           a !== 'chapter.read-reach' &&
           !IMAGE_ACTIONS.has(a)) ||
           a === 'access-grant.manage') &&
@@ -2335,6 +2350,211 @@ describe('T-B9-10, R105: a collaborator change is decided again inside its write
     const carolP: Principal = { sub: 'carol', roles: new Set(['admin']) };
     expect((await service.deleteCollaborator(doc, 'eva', collaboratorCheck(matrix, carolP))).ok).toBe(true);
     expect((await chapters().findOne({ _id: id }))!.collaborators).toEqual([]);
+  });
+});
+
+describe('T-B7-15 (ADR 0010 R106, #394): a co-author’s save is decided again inside its write', () => {
+  // Deterministic, as T-B9-10 above: the guard decided on the chapter the loader read (dana a co-author); the right is
+  // then taken away (or lowered to `share`) before the save's transaction. Taking a right away does not change the
+  // chapter's version, so only the check on the transaction's read can refuse the save.
+  const danaP: Principal = { sub: 'dana', roles: new Set(['teacher']) };
+  async function coAuthored(right: 'edit' | 'share' = 'edit'): Promise<ChapterDocument> {
+    const id = await createId({}, alice);
+    await chapters().updateOne({ _id: id }, { $set: { collaborators: [{ userId: 'dana', right }] } });
+    return (await chapters().findOne({ _id: id }))!;
+  }
+  const revoke = (id: string, to: 'share' | null = null) =>
+    chapters().updateOne({ _id: id }, { $set: { collaborators: to === null ? [] : [{ userId: 'dana', right: to }] } });
+  const deniedFor = (id: string, action: string) =>
+    log
+      .lines()
+      .find(
+        (l) =>
+          l['event.outcome'] === 'denied' &&
+          l['event.dataset'] === 'mish.audit' &&
+          l['event.action'] === action &&
+          l['mish.entity.id'] === id,
+      );
+  const body = (over: Record<string, unknown> = {}) => ({ ...input({ name: 'Lebka – Dana' }), version: 1, ...over });
+
+  it('service: update over a stale chapter whose right was taken away → NOT_PERMITTED, nothing saved, audited', async () => {
+    const stale = await coAuthored();
+    await revoke(stale._id);
+    const res = await app.get(ChaptersService).update(stale, body(), danaP);
+    expect(res.ok ? null : res.error.code).toBe('NOT_PERMITTED');
+    const now = (await chapters().findOne({ _id: stale._id }))!;
+    expect([now.version, now.name]).toEqual([1, 'Lebka']);
+    expect(await t.db.collection(CHAPTER_VERSIONS_COLLECTION).countDocuments({ chapterId: stale._id })).toBe(0);
+    expect(deniedFor(stale._id, 'update')?.['mish.permissions']).toEqual([
+      'chapter.edit-own',
+      'chapter.edit-others',
+      'chapter.edit-collaborator',
+    ]);
+  });
+
+  it('over HTTP: PUT by the co-author, the right taken away between the guard and the write → 403 NOT_PERMITTED', async () => {
+    const doc = await coAuthored();
+    areasHook.during = () => revoke(doc._id).then(() => undefined);
+    const res = await http()
+      .put(`/api/chapters/${doc._id}`)
+      .set(await dana())
+      .send(body());
+    expect([res.status, res.body.code]).toEqual([403, 'NOT_PERMITTED']);
+    expect((await chapters().findOne({ _id: doc._id }))!.version).toBe(1);
+    expect(deniedFor(doc._id, 'update')?.['user.id']).toBe('dana');
+  });
+
+  it('over HTTP: edit lowered to share in between → 403 as well (share is not a right to edit)', async () => {
+    const doc = await coAuthored();
+    areasHook.during = () => revoke(doc._id, 'share').then(() => undefined);
+    const res = await http()
+      .put(`/api/chapters/${doc._id}`)
+      .set(await dana())
+      .send(body());
+    expect([res.status, res.body.code]).toEqual([403, 'NOT_PERMITTED']);
+  });
+
+  it('over HTTP: restore by the co-author, the right taken away in between → 403 NOT_PERMITTED, audited chapter.restore', async () => {
+    const doc = await coAuthored();
+    const saved = await http()
+      .put(`/api/chapters/${doc._id}`)
+      .set(await alice())
+      .send(body());
+    expect(saved.status).toBe(200);
+    areasHook.during = () => revoke(doc._id).then(() => undefined);
+    const res = await http()
+      .post(`/api/chapters/${doc._id}/versions/1/restore?version=2`)
+      .set(await dana())
+      .send();
+    expect([res.status, res.body.code]).toEqual([403, 'NOT_PERMITTED']);
+    expect((await chapters().findOne({ _id: doc._id }))!.version).toBe(2);
+    expect(deniedFor(doc._id, 'chapter.restore')?.['mish.permissions']).toEqual([
+      'chapter.restore-version',
+      'chapter.restore-version-collaborator',
+    ]);
+  });
+
+  it('control: the right kept → 200; savedBy dana; audited update with chapter.edit-collaborator (who saved, AUD-001)', async () => {
+    const doc = await coAuthored();
+    const res = await http()
+      .put(`/api/chapters/${doc._id}`)
+      .set(await dana())
+      .send(body());
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toMatchObject({ ownerId: 'alice', creatorId: 'alice', version: 2, name: 'Lebka – Dana' });
+    expect((await chapters().findOne({ _id: doc._id }))!.savedBy).toBe('dana');
+    const saved = log
+      .lines()
+      .find(
+        (l) =>
+          l['event.dataset'] === 'mish.audit' &&
+          l['event.action'] === 'update' &&
+          l['event.outcome'] === 'success' &&
+          l['mish.entity.id'] === doc._id,
+      );
+    expect([saved?.['user.id'], saved?.['mish.permissions']]).toEqual(['dana', ['chapter.edit-collaborator']]);
+  });
+
+  it('F18 with two authors: alice saves first, dana’s save over the old version → 409 VERSION_CONFLICT (currentVersion 2)', async () => {
+    const doc = await coAuthored();
+    const first = await http()
+      .put(`/api/chapters/${doc._id}`)
+      .set(await alice())
+      .send(body({ name: 'Alice' }));
+    expect(first.status).toBe(200);
+    const second = await http()
+      .put(`/api/chapters/${doc._id}`)
+      .set(await dana())
+      .send(body({ name: 'Dana' }));
+    expect([second.status, second.body.code, second.body.params]).toEqual([
+      409,
+      'VERSION_CONFLICT',
+      { currentVersion: 2 },
+    ]);
+    expect((await chapters().findOne({ _id: doc._id }))!.name).toBe('Alice');
+  });
+});
+
+describe('O5 (ADR 0010, #394): changeChapterOwner with keepPreviousOwnerAs', () => {
+  const owner = (id: string, extra: Record<string, unknown>) =>
+    carol().then((h) =>
+      http()
+        .put(`/api/chapters/${id}/owner`)
+        .set(h)
+        .send({ ownerId: 'dana', version: 1, ...extra }),
+    );
+  const collaboratorsOf = async (id: string) => (await chapters().findOne({ _id: id }))!.collaborators ?? [];
+
+  it('without it the previous owner gets nothing (R105, the default); with it she becomes a co-author, audited', async () => {
+    const plain = await createId();
+    expect((await owner(plain, {})).status).toBe(200);
+    expect(await collaboratorsOf(plain)).toEqual([]);
+    const kept = await createId();
+    const res = await owner(kept, { keepPreviousOwnerAs: 'edit' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body.ownerId).toBe('dana');
+    expect(await collaboratorsOf(kept)).toEqual([{ userId: 'alice', right: 'edit' }]);
+    const audit = log
+      .lines()
+      .find((l) => l['event.action'] === 'chapter.collaborators' && l['mish.entity.id'] === kept);
+    expect([audit?.['user.id'], audit?.['mish.collaborator.id'], audit?.['mish.collaborator.to']]).toEqual([
+      'carol',
+      'alice',
+      'edit',
+    ]);
+    // alice, now a co-author, still edits; dana is the owner.
+    const put = await http()
+      .put(`/api/chapters/${kept}`)
+      .set(await alice())
+      .send({ ...input(), version: 2 });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+  });
+
+  it('a co-author made the owner leaves the list (R105) and the previous owner takes the place', async () => {
+    const id = await createId();
+    await chapters().updateOne(
+      { _id: id },
+      {
+        $set: {
+          collaborators: [
+            { userId: 'dana', right: 'edit' },
+            { userId: 'eva', right: 'share' },
+          ],
+        },
+      },
+    );
+    expect((await owner(id, { keepPreviousOwnerAs: 'edit' })).status).toBe(200);
+    expect(await collaboratorsOf(id)).toEqual([
+      { userId: 'eva', right: 'share' },
+      { userId: 'alice', right: 'edit' },
+    ]);
+  });
+
+  it('422 on /keepPreviousOwnerAs: the previous owner no known teacher, or the list full; 400 for another right', async () => {
+    const id = await createId();
+    owners.allow = true;
+    // isTeacher: the new owner yes, the previous one no.
+    let calls = 0;
+    const real = fakeOwners.isTeacher;
+    fakeOwners.isTeacher = async () => ++calls === 1;
+    try {
+      const res = await owner(id, { keepPreviousOwnerAs: 'edit' });
+      expect([res.status, res.body.errors]).toEqual([
+        422,
+        [{ pointer: '/keepPreviousOwnerAs', code: 'COLLABORATOR_NOT_TEACHER' }],
+      ]);
+    } finally {
+      fakeOwners.isTeacher = real;
+    }
+    const full = Array.from({ length: 50 }, (_, i) => ({ userId: `t-${i}`, right: 'share' as const }));
+    await chapters().updateOne({ _id: id }, { $set: { collaborators: full } });
+    const limit = await owner(id, { keepPreviousOwnerAs: 'edit' });
+    expect([limit.status, limit.body.errors]).toEqual([
+      422,
+      [{ pointer: '/keepPreviousOwnerAs', code: 'COLLABORATOR_LIMIT_REACHED', params: { maxCollaborators: 50 } }],
+    ]);
+    expect((await chapters().findOne({ _id: id }))!.ownerId).toBe('alice');
+    expect((await owner(id, { keepPreviousOwnerAs: 'share' })).status).toBe(400);
   });
 });
 

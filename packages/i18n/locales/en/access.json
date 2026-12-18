@@ -141,18 +141,27 @@
   },
   "collaborators": {
     "title": "Collaborators",
-    "intro": "A teacher with the right \"May use in courses\" adds the chapter to their courses, and their course grants then apply to this chapter too. That way they can give it to the students of their courses. Taking the right away ends this at once.",
+    "intro": "A teacher with the right \"Share\" adds the chapter to their courses, and their course grants then apply to this chapter too. That way they can give it to the students of their courses. A teacher with the right \"Edit\" may do the same and also edits the chapter's content, imports into it and restores its versions; they may not publish, delete or grant it. Taking the right away ends this at once.",
+    "readOnly": "The owner shares the chapter with you as a co-author. You see the list of collaborators read-only; only the chapter's owner can change it.",
     "loading": "Loading collaborators",
     "error": "The collaborators could not be loaded",
     "list": "Collaborators of the chapter",
     "empty": "You do not share the chapter with anyone yet.",
     "unknown": "Teacher …{tail}",
     "right": {
-      "share": "May use in courses"
+      "share": "May use in courses",
+      "edit": "Co-author – may edit",
+      "label": "Right – {name}",
+      "option": {
+        "share": "Share – may use in courses",
+        "edit": "Edit – co-author"
+      }
     },
+    "rightChanged": "The right of {name} is changed",
     "add": "Add a collaborator",
     "added": "The collaborator is added",
     "failed": "The collaborator could not be added",
+    "changeFailed": "The collaborator's right could not be changed",
     "errors": {
       "COLLABORATOR_NOT_TEACHER": "A chapter can be shared only with a teacher who has signed in to the application before.",
       "COLLABORATOR_IS_OWNER": "The chapter's owner does not need it shared.",
@@ -175,7 +184,7 @@
         "title": "No teacher matches",
         "text": "Try another name or login."
       },
-      "hint": "The teacher gets the right \"May use in courses\". Only teachers who have signed in before are offered."
+      "hint": "The teacher gets the right \"Share\"; you can change it to \"Edit\" in the list. Only teachers who have signed in to the application are offered."
     },
     "remove": {
       "button": "Remove",

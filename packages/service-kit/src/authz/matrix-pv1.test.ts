@@ -205,8 +205,12 @@ describe('Po v1 matrix and contracts (ADR 0009)', () => {
 
   it('#347 (CH-044): an image a readable history holds is readable through image-chapter-access, nothing wider', () => {
     // The module evaluates the extension with the pending filter of getChapterVersion (chapter.read-history), so the
-    // image follows exactly who may read the history: the owner and the admin, never another teacher or a student.
-    expect(matrix.operations.get('getChapterVersion')).toEqual(['chapter.read-history']);
+    // image follows exactly who may read the history: the owner, the admin and (ADR 0010 R106, #394) a co-author, never
+    // another teacher or a student.
+    expect(matrix.operations.get('getChapterVersion')).toEqual([
+      'chapter.read-history',
+      'chapter.read-history-collaborator',
+    ]);
     expect(raw.conditions['image-chapter-access']?.description).toContain('chapter.read-history');
     expect(raw.objects['chapter']?.actions['read-image']?.operations).toEqual(['getChapterImage']);
     for (const role of ['student', 'teacher', 'admin'] as const) {

@@ -590,6 +590,17 @@ describe('#347 (CH-044): an image only the history holds can be read by whoever 
     expect(res.body.code).toBe('NOT_FOUND');
   });
 
+  it('ADR 0010 R106 (#394): a co-author (edit) reads the history and its image; `share` does not → 404', async () => {
+    const { id, kept } = await historyOnly();
+    await chapters().updateOne({ _id: id }, { $set: { collaborators: [{ userId: 'dana', right: 'share' }] } });
+    expect((await image(kept, dana)).status).toBe(404);
+    expect((await getVersion(id, 1, dana)).status).toBe(403);
+    await chapters().updateOne({ _id: id }, { $set: { collaborators: [{ userId: 'dana', right: 'edit' }] } });
+    expect((await getVersion(id, 1, dana)).status).toBe(200);
+    const res = await image(kept, dana);
+    expect([res.status, res.headers['content-type']]).toEqual([200, 'image/png']);
+  });
+
   it('a student → 404, even for a published chapter granted to every signed-in user', async () => {
     const { id, kept } = await historyOnly();
     await chapters().updateOne(

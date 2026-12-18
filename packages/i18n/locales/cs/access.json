@@ -141,18 +141,27 @@
   },
   "collaborators": {
     "title": "Spolupracovníci",
-    "intro": "Učitel s právem „Smí použít v kurzech“ přidá kapitolu do svých kurzů a jeho zpřístupnění kurzu pak platí i pro tuto kapitolu. Tím ji může zpřístupnit studentům svých kurzů. Odebráním práva to hned skončí.",
+    "intro": "Učitel s právem „Sdílet“ přidá kapitolu do svých kurzů a jeho zpřístupnění kurzu pak platí i pro tuto kapitolu. Tím ji může zpřístupnit studentům svých kurzů. Učitel s právem „Upravovat“ to smí také a navíc upravuje obsah kapitoly, importuje do ní a obnovuje její verze; publikovat, mazat a zpřístupňovat ji nesmí. Odebráním práva to hned skončí.",
+    "readOnly": "Kapitolu s vámi vlastník sdílí jako se spoluautorem. Seznam spolupracovníků vidíte jen pro čtení; měnit ho může vlastník kapitoly.",
     "loading": "Načítám spolupracovníky",
     "error": "Spolupracovníky se nepodařilo načíst",
     "list": "Spolupracovníci kapitoly",
     "empty": "Kapitolu zatím s nikým nesdílíte.",
     "unknown": "Učitel …{tail}",
     "right": {
-      "share": "Smí použít v kurzech"
+      "share": "Smí použít v kurzech",
+      "edit": "Spoluautor – smí upravovat",
+      "label": "Právo – {name}",
+      "option": {
+        "share": "Sdílet – smí použít v kurzech",
+        "edit": "Upravovat – spoluautor"
+      }
     },
+    "rightChanged": "Právo spolupracovníka {name} je změněné",
     "add": "Přidat spolupracovníka",
     "added": "Spolupracovník je přidaný",
     "failed": "Spolupracovníka se nepodařilo přidat",
+    "changeFailed": "Právo spolupracovníka se nepodařilo změnit",
     "errors": {
       "COLLABORATOR_NOT_TEACHER": "Kapitolu lze sdílet jen s učitelem, který se už do aplikace přihlásil.",
       "COLLABORATOR_IS_OWNER": "Vlastníkovi kapitoly ji sdílet nemusíte.",
@@ -175,7 +184,7 @@
         "title": "Žádný učitel neodpovídá",
         "text": "Zkuste jiné jméno nebo login."
       },
-      "hint": "Učitel dostane právo „Smí použít v kurzech“. Nabízejí se jen učitelé, kteří se už do aplikace přihlásili."
+      "hint": "Učitel dostane právo „Sdílet“; v seznamu ho můžete změnit na „Upravovat“. Nabízejí se jen učitelé, kteří se už do aplikace přihlásili."
     },
     "remove": {
       "button": "Odebrat",

@@ -702,13 +702,16 @@ export interface PageInfo {
 
 /**
  * Právo spolupracovníka ke kapitole ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99): `share` = smí
- * kapitolu přidat do svých kurzů a jeho zpřístupnění kurzu na ni dosáhne (R100). Krok 2 (#394) přidá `edit`
- * (spoluautor, zahrnuje `share`).
+ * kapitolu přidat do svých kurzů a jeho zpřístupnění kurzu na ni dosáhne (R100); `edit` = spoluautor (krok 2,
+ * #394, R106): navíc upravuje obsah, importuje do kapitoly, čte a obnovuje historii a čte seznam
+ * spolupracovníků; zahrnuje `share`. Publikovat, mazat, zpřístupňovat přímo, měnit vlastníka a spolupracovníky
+ * smí dál jen vlastník a správce (O1, O4).
  */
 export type CollaboratorRight = (typeof CollaboratorRight)[keyof typeof CollaboratorRight];
 
 export const CollaboratorRight = {
   share: 'share',
+  edit: 'edit',
 } as const;
 
 /**
@@ -739,6 +742,33 @@ export interface ChapterCollaboratorList {
 }
 
 /**
+ * Předchozí vlastník zůstane spoluautorem (`edit`); bez pole nedostane nic.
+ */
+export type ChapterOwnerChangeKeepPreviousOwnerAs =
+  (typeof ChapterOwnerChangeKeepPreviousOwnerAs)[keyof typeof ChapterOwnerChangeKeepPreviousOwnerAs];
+
+export const ChapterOwnerChangeKeepPreviousOwnerAs = {
+  edit: 'edit',
+} as const;
+
+/**
+ * Nový vlastník kapitoly (`OwnerChange` z `common.yaml`, #113, D6) a volba O5
+ * ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md), #394): `keepPreviousOwnerAs: edit` nechá předchozímu
+ * vlastníkovi právo upravovat (stane se spoluautorem); bez ní nedostane nic (R105, výchozí).
+ */
+export interface ChapterOwnerChange {
+  /**
+   * Claim `sub` nového vlastníka (z `listUsers`).
+   * @minLength 1
+   * @maxLength 64
+   */
+  ownerId: string;
+  version: ExpectedVersion;
+  /** Předchozí vlastník zůstane spoluautorem (`edit`); bez pole nedostane nic. */
+  keepPreviousOwnerAs?: ChapterOwnerChangeKeepPreviousOwnerAs;
+}
+
+/**
  * Právo, které spolupracovník dostane (CRS-034).
  */
 export interface ChapterCollaboratorInput {
@@ -746,7 +776,9 @@ export interface ChapterCollaboratorInput {
 }
 
 /**
- * Kdo verzi uložil.
+ * Kdo verzi uložil (CH-048, [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) O3): vlastník, spoluautor nebo
+ * správce. UI ukazuje jméno, nikdy id; `creatorId` kapitoly zůstává historický autor. Verze uložené dřív, než
+ * kapitola zapisovala uložitele, mají za uložitele autora (D8, bez migrace).
  */
 export interface ChapterVersionAuthor {
   /** Claim `sub`. */

@@ -57,6 +57,7 @@ export function testFixture(): SweepFixture {
     state: 'draft' | 'published',
     grants: ChapterObject['grants'],
     versions: number[] = [],
+    collaborators: ChapterObject['collaborators'] = [],
   ): ChapterObject => ({
     kind: 'chapter',
     cls,
@@ -65,11 +66,13 @@ export function testFixture(): SweepFixture {
     state,
     grants,
     versions,
+    collaborators,
   });
   const chapters = {
     all: chapter('alice-published-all', 1, 'alice', 'published', [{ type: 'all' }], [1]),
     group: chapter('alice-published-group', 2, 'alice', 'published', [{ type: 'group', groupId: GROUP_ALICE }]),
-    draft: chapter('alice-draft-history', 3, 'alice', 'draft', [], [1, 2]),
+    // As the stack fixture: dana co-authors alice's history chapter (ADR 0010 R106, #394).
+    draft: chapter('alice-draft-history', 3, 'alice', 'draft', [], [1, 2], [{ userId: sub('dana'), right: 'edit' }]),
     dana: chapter('dana-published-group', 4, 'dana', 'published', [{ type: 'group', groupId: GROUP_DANA }]),
     danaDraft: chapter('dana-draft', 5, 'dana', 'draft', []),
   };

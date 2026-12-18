@@ -4,6 +4,7 @@ import { changeChapterOwner, type Chapter } from '@mish/api-client/chapters';
 import { useListUsers } from '@mish/api-client/users';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
+import { Checkbox } from '@mish/ui/checkbox';
 import { showToast } from '@mish/ui/toast';
 import type { DialogProps } from '@mish/ui/dialog';
 import { useProblemText } from '../common/problem';
@@ -24,6 +25,12 @@ const SelectDialog = lazy(() => import('@mish/ui/select-dialog').then((m) => ({ 
 
 type Step = null | 'pick' | 'confirm';
 
+/** The 422 of `keepPreviousOwnerAs` (O5): the previous owner is no known teacher, or the list is full. */
+const keepRefusal = (error: unknown): string | null => {
+  if (!isApiError(error) || error.status !== 422) return null;
+  return error.errors?.find((e) => e.pointer === '/keepPreviousOwnerAs')?.code ?? null;
+};
+
 /** The 422 of an owner who is not a known teacher (`errors[].code`, common.yaml OwnerChange). */
 export const isNotTeacher = (error: unknown): boolean =>
   isApiError(error) && error.status === 422 && !!error.errors?.some((e) => e.code === 'OWNER_NOT_TEACHER');
@@ -31,7 +38,8 @@ export const isNotTeacher = (error: unknown): boolean =>
 /**
  * "Změnit vlastníka" (#113, admin only: the button does not exist for anyone else, and the API refuses them anyway):
  * pick a teacher who has signed in at least once (`listUsers`, R32), confirm, done. Only `ownerId` changes (D6); the
- * previous owner keeps reading the chapter (R35) but can no longer edit it.
+ * previous owner keeps reading the chapter (R35) but can no longer edit it – unless the admin ticks "Ponechat předchozímu
+ * vlastníkovi právo upravovat" (ADR 0010 O5, off by default): then the previous owner becomes a co-author (`edit`).
  */
 export function ChangeOwner({
   chapter,
@@ -50,6 +58,7 @@ export function ChangeOwner({
   const [debounced, setDebounced] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [keep, setKeep] = useState(false);
 
   useEffect(() => {
     // #415: listUsers `q` is at most 100 characters (a longer one is a 400); cut silently at a word, the box keeps all.
@@ -68,13 +77,20 @@ export function ChangeOwner({
     setStep(null);
     setPicked(null);
     setError(null);
+    setKeep(false);
   };
+  // The option only means something for a previous owner other than the new one (the box is shown only then).
+  const keepEffective = keep && !!chapter.ownerId && chapter.ownerId !== picked?.id;
   const confirm = async () => {
     if (!picked) return;
     setBusy(true);
     setError(null);
     try {
-      await changeChapterOwner(chapter.id ?? '', { ownerId: picked.id, version: chapter.version ?? 1 });
+      await changeChapterOwner(chapter.id ?? '', {
+        ownerId: picked.id,
+        version: chapter.version ?? 1,
+        ...(keepEffective ? { keepPreviousOwnerAs: 'edit' as const } : {}),
+      });
       showToast({ tone: 'success', title: t('owner.done', { name, owner: picked.name }) });
       close();
       onChanged();
@@ -93,6 +109,7 @@ export function ChangeOwner({
           setSearch('');
           setPicked(null);
           setError(null);
+          setKeep(false);
           setStep('pick');
         }}
       >
@@ -109,6 +126,8 @@ export function ChangeOwner({
             items={items}
             {...(chapter.ownerId ? { selectedId: chapter.ownerId } : {})}
             onSelect={(id) => {
+              // A new pick (also after "Zpět") starts with the option off (O5: off by default).
+              setKeep(false);
               const user = users.data?.elements.find((u) => u.id === id);
               setPicked({ id, name: user?.name ?? id });
               setStep('confirm');
@@ -143,8 +162,30 @@ export function ChangeOwner({
           </>
         )}
       >
-        <p>{t('owner.confirm.text', { name, owner: picked?.name ?? '' })}</p>
-        {error ? <p role="alert">{isNotTeacher(error) ? t('owner.notTeacher') : problemText(error)}</p> : null}
+        <p>
+          {keepEffective
+            ? t('owner.confirm.textKeep', { name, owner: picked?.name ?? '' })
+            : t('owner.confirm.text', { name, owner: picked?.name ?? '' })}
+        </p>
+        {chapter.ownerId && chapter.ownerId !== picked?.id ? (
+          <Checkbox
+            label={t('owner.keep.label')}
+            description={t('owner.keep.description')}
+            checked={keep}
+            onChange={setKeep}
+          />
+        ) : null}
+        {error ? (
+          <p role="alert">
+            {isNotTeacher(error)
+              ? t('owner.notTeacher')
+              : keepRefusal(error) === 'COLLABORATOR_LIMIT_REACHED'
+                ? t('owner.keep.limit')
+                : keepRefusal(error)
+                  ? t('owner.keep.notTeacher')
+                  : problemText(error)}
+          </p>
+        ) : null}
       </LazyDialog>
     </>
   );

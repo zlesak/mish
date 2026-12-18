@@ -21,7 +21,7 @@ interface Collaborator {
   userId: string;
   name: string | null;
   login: string | null;
-  right: 'share';
+  right: 'share' | 'edit';
 }
 const dana: Collaborator = { userId: 'dana-sub', name: 'Dana Učitelová', login: 'dana', right: 'share' };
 const eva: Collaborator = { userId: 'eva-sub', name: 'Eva Třetí', login: 'eva', right: 'share' };
@@ -69,12 +69,12 @@ afterEach(() => cleanup());
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`access:${key}`, options);
 const calls = (method: string) => fetchSpy.mock.calls.filter(([, init]) => (init?.method ?? 'GET') === method);
 
-function panel() {
+function panel(readOnly = false) {
   return render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={testQueryClient()}>
         <MemoryRouter>
-          <CollaboratorsPanel chapterId="c1" ownerId="alice-sub" />
+          <CollaboratorsPanel chapterId="c1" ownerId="alice-sub" readOnly={readOnly} />
         </MemoryRouter>
       </QueryClientProvider>
     </I18nextProvider>,
@@ -96,7 +96,11 @@ describe('the collaborators of a chapter (CRS-034)', () => {
     panel();
     const list = await screen.findByRole('list', { name: t('collaborators.list') });
     expect(list.textContent).toContain('Dana Učitelová');
-    expect(list.textContent).toContain(t('collaborators.right.share'));
+    // The owner sees the right as a select in the row (#394): "Sdílet" or "Upravovat".
+    const right = within(list).getByRole('button', {
+      name: new RegExp(t('collaborators.right.label', { name: 'Dana Učitelová' })),
+    });
+    expect(right.textContent).toContain(t('collaborators.right.option.share'));
     expect(screen.getByText(t('collaborators.intro'))).toBeTruthy();
   });
 
@@ -188,5 +192,56 @@ describe('the collaborators of a chapter (CRS-034)', () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('button', { name: t('collaborators.add') })),
     );
+  });
+});
+
+describe('ADR 0010 R106, O6 (#394): the right in the row and the co-author’s read-only list', () => {
+  it('the owner raises share to edit in the row: PUT { right: edit }, the row says Upravovat, the select keeps the focus', async () => {
+    const user = userEvent.setup();
+    putAnswer = (userId, body) => {
+      collaborators = collaborators.map((c) => (c.userId === userId ? { ...c, right: body['right'] as 'edit' } : c));
+      return json({ elements: collaborators });
+    };
+    panel();
+    const list = await screen.findByRole('list', { name: t('collaborators.list') });
+    const name = new RegExp(t('collaborators.right.label', { name: 'Dana Učitelová' }));
+    await user.click(within(list).getByRole('button', { name }));
+    await user.click(await screen.findByRole('option', { name: t('collaborators.right.option.edit') }));
+    await waitFor(() => expect(calls('PUT')).toHaveLength(1));
+    const [url, init] = calls('PUT')[0]!;
+    expect(String(url)).toContain('/api/chapters/c1/collaborators/dana-sub');
+    expect(JSON.parse(String(init?.body))).toEqual({ right: 'edit' });
+    const select = within(list).getByRole('button', { name });
+    await waitFor(() => expect(select.textContent).toContain(t('collaborators.right.option.edit')));
+    await waitFor(() => expect(document.activeElement).toBe(select));
+  });
+
+  it('a refused change is the focused notice; the row goes back to the server’s right', async () => {
+    const user = userEvent.setup();
+    putAnswer = () =>
+      problem(422, 'VALIDATION_FAILED', { errors: [{ pointer: '/userId', code: 'COLLABORATOR_NOT_TEACHER' }] });
+    panel();
+    const list = await screen.findByRole('list', { name: t('collaborators.list') });
+    const name = new RegExp(t('collaborators.right.label', { name: 'Dana Učitelová' }));
+    await user.click(within(list).getByRole('button', { name }));
+    await user.click(await screen.findByRole('option', { name: t('collaborators.right.option.edit') }));
+    // Titled as a failed change of right, not as a failed add (#394 QA).
+    const notice = await screen.findByRole('group', { name: t('collaborators.changeFailed') });
+    await waitFor(() => expect(document.activeElement).toBe(notice));
+    expect(notice.textContent).toContain(t('collaborators.changeFailed'));
+    expect(notice.textContent).not.toContain(t('collaborators.failed'));
+    expect(notice.textContent).toContain(t('collaborators.errors.COLLABORATOR_NOT_TEACHER'));
+    expect(within(list).getByRole('button', { name }).textContent).toContain(t('collaborators.right.option.share'));
+  });
+
+  it('a co-author sees the list read-only (O6): names and rights, no select, no add, no remove', async () => {
+    collaborators = [{ ...dana, right: 'edit' }, eva];
+    panel(true);
+    const list = await screen.findByRole('list', { name: t('collaborators.list') });
+    expect(list.textContent).toContain(t('collaborators.right.edit'));
+    expect(list.textContent).toContain(t('collaborators.right.share'));
+    expect(screen.getByText(t('collaborators.readOnly'))).toBeTruthy();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(calls('PUT').concat(calls('DELETE'))).toHaveLength(0);
   });
 });

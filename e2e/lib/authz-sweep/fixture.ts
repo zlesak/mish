@@ -444,6 +444,13 @@ export async function buildFixture(): Promise<Built> {
       onlyGroup: seed.group,
     });
     const history = await historyChapter(alice, seed.model);
+    // ADR 0010 R106 (#394): dana co-authors the history chapter (`edit`, idempotent), so the sweep checks what a
+    // co-author may do (edit, history, restore, import, the list of collaborators) and may not (publish, delete,
+    // owner, access, reach). The probes on it write nothing (invalid bodies, missing versions, nonexistent children).
+    await ok(
+      await alice.put(`/api/chapters/${history.chapter.id}/collaborators/${subs.dana}`, { data: { right: 'edit' } }),
+      'dana co-authors the history chapter',
+    );
     const quizWithResult = await ensureQuiz(alice, 'Kvíz s výsledkem', {
       chapterId: seed.chapter,
       publish: true,
@@ -537,7 +544,7 @@ export async function buildFixture(): Promise<Built> {
     };
 
     // ---- courses first: a grant reaches the chapters its founder owns or shares, an admin's all (R100, CRS-035);
-    // the fixture shares no chapter
+    // the fixture shares one chapter: dana co-authors the history chapter (above)
     const courseApi = async (id: string) =>
       ok<{ id: string; ownerIds: string[]; state: 'draft' | 'published'; chapterIds: string[] }>(
         await carol.get(`/api/courses/${id}`),
@@ -556,21 +563,36 @@ export async function buildFixture(): Promise<Built> {
         grants: await courseGrants(id),
       })),
     );
-    const inherited = (chapterId: string, owner: string): Grant[] =>
+    // R100: a course grant reaches a chapter of its creator's own or shared with her (`share` or `edit`), an admin's any.
+    const inherited = (chapterId: string, sharing: readonly string[]): Grant[] =>
       courses.flatMap((c) =>
         c.chapterIds.includes(chapterId)
-          ? c.grants.filter((g) => g.createdByAdmin || g.creatorId === owner).map((g) => g.grant)
+          ? c.grants
+              .filter((g) => g.createdByAdmin || (g.creatorId !== null && sharing.includes(g.creatorId)))
+              .map((g) => g.grant)
           : [],
       );
-    const chapter = async (cls: string, c: ChapterApi, versions: number[] = []): Promise<ChapterObject> => ({
-      kind: 'chapter',
-      cls,
-      id: c.id,
-      owner: c.ownerId,
-      state: c.state,
-      grants: [...(await directGrants(carol, c.id)), ...inherited(c.id, c.ownerId)],
-      versions,
-    });
+    const collaboratorsOf = async (id: string) =>
+      (
+        await ok<{ elements: { userId: string; right: 'share' | 'edit' }[] }>(
+          await carol.get(`/api/chapters/${id}/collaborators`),
+          'collaborators',
+        )
+      ).elements.map(({ userId, right }) => ({ userId, right }));
+    const chapter = async (cls: string, c: ChapterApi, versions: number[] = []): Promise<ChapterObject> => {
+      const collaborators = await collaboratorsOf(c.id);
+      const sharing = [c.ownerId, ...collaborators.map((x) => x.userId)];
+      return {
+        kind: 'chapter',
+        cls,
+        id: c.id,
+        owner: c.ownerId,
+        state: c.state,
+        grants: [...(await directGrants(carol, c.id)), ...inherited(c.id, sharing)],
+        versions,
+        collaborators,
+      };
+    };
     const versionsOf = async (id: string) =>
       (
         await ok<{ elements: { version: number }[] }>(await carol.get(`/api/chapters/${id}/versions`), 'versions')
@@ -583,15 +605,12 @@ export async function buildFixture(): Promise<Built> {
       danaDraft: await chapter('dana-draft', danaDraft, await versionsOf(danaDraft.id)),
     };
     const smallChapter = await chapter('alice-small-subgroup', small.chapter);
-    // The oracle assumes no chapter is shared (`chapter-collaborator` false, `inherited` by owner or admin only): a
-    // share seeded later must fail here, not skew the sweep silently.
+    // The oracle models the collaborators each chapter has (read above); the sweep expects exactly one co-author, dana on
+    // the history chapter: a share seeded elsewhere must fail here, not change the sweep's coverage silently.
     for (const c of [...Object.values(chapters), smallChapter]) {
-      const shared = await ok<{ elements: unknown[] }>(
-        await carol.get(`/api/chapters/${c.id}/collaborators`),
-        'collaborators',
-      );
-      if (shared.elements.length > 0)
-        throw new Error(`authz fixture: chapter ${c.cls} has collaborators; the oracle models none (ADR 0010)`);
+      const expected = c === chapters.history ? [{ userId: subs.dana, right: 'edit' }] : [];
+      if (JSON.stringify(c.collaborators) !== JSON.stringify(expected))
+        throw new Error(`authz fixture: chapter ${c.cls} has collaborators ${JSON.stringify(c.collaborators)}`);
     }
     const chapterById = new Map([...Object.values(chapters), smallChapter].map((c) => [c.id, c]));
     const courseObject = (cls: string, c: (typeof courses)[number]): CourseObject => ({

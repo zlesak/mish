@@ -7,6 +7,7 @@ import {
   putChapterCollaborator,
   useListChapterCollaborators,
   type ChapterCollaborator,
+  type CollaboratorRight,
 } from '@mish/api-client/chapters';
 import { useSearchTeachers } from '@mish/api-client/users';
 import { isSearchable } from '@mish/access';
@@ -14,6 +15,7 @@ import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { useDebouncedValue } from '@mish/ui/filter-combo-box';
 import { Notification } from '@mish/ui/notification';
+import { Select } from '@mish/ui/select';
 import { Skeleton } from '@mish/ui/skeleton';
 import { showToast } from '@mish/ui/toast';
 import { LazyDialog } from '../common/LazyDialog';
@@ -26,6 +28,8 @@ const SelectDialog = lazy(() => import('@mish/ui/select-dialog').then((m) => ({ 
 const MAX_COLLABORATORS = 50;
 const ADD_ID = 'collaborator-add';
 const removeId = (userId: string) => `collaborator-remove-${userId}`;
+const RIGHTS: readonly CollaboratorRight[] = ['share', 'edit'];
+const isRight = (key: unknown): key is CollaboratorRight => RIGHTS.includes(key as CollaboratorRight);
 
 /** The refusal of a share as the owner's sentence (CRS-034); null = the generic problem text. */
 const refusal = (error: unknown): { code: string; max?: number } | null => {
@@ -43,8 +47,21 @@ const refusal = (error: unknown): { code: string; max?: number } | null => {
  * it for them; the API decides anyway, T-B9-10). Teachers are found by name or login (`searchTeachers`, from 3
  * characters), as a course's co-owners are. A refused share is a focused notice that is not a live region too (as the
  * Moodle import's outcome): read once, by the focus.
+ *
+ * Step 2 (#394, R106): each row has a right – "Sdílet" (`share`) or "Upravovat" (`edit`, a co-author who edits the
+ * content, imports into it and restores its history, but never publishes, deletes or manages access, O1, O4). A new
+ * collaborator starts with `share`; the owner raises or lowers the right in the row (the select keeps the focus). A
+ * co-author sees the list read-only (`readOnly`, O6): no rights to change, nobody to add or remove.
  */
-export default function CollaboratorsPanel({ chapterId, ownerId }: { chapterId: string; ownerId: string | null }) {
+export default function CollaboratorsPanel({
+  chapterId,
+  ownerId,
+  readOnly = false,
+}: {
+  chapterId: string;
+  ownerId: string | null;
+  readOnly?: boolean;
+}) {
   const { t } = useTranslation('access');
   const problemText = useProblemText();
   const queryClient = useQueryClient();
@@ -57,6 +74,8 @@ export default function CollaboratorsPanel({ chapterId, ownerId }: { chapterId: 
   const [removeError, setRemoveError] = useState('');
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  // The failure's title names what failed: adding a collaborator, or changing a right (#394).
+  const [failedChange, setFailedChange] = useState(false);
   const failureRef = useRef<HTMLDivElement>(null);
   const failureTextId = `${useId()}-failure`;
   useEffect(() => {
@@ -98,7 +117,23 @@ export default function CollaboratorsPanel({ chapterId, ownerId }: { chapterId: 
       showToast({ tone: 'success', title: t('collaborators.added') });
     } catch (error) {
       const refused = refusal(error);
+      setFailedChange(false);
       setFailure(refused ? refusalText(refused) : problemText(error));
+    }
+  };
+
+  const changeRight = async (c: ChapterCollaborator, right: CollaboratorRight) => {
+    if (right === c.right) return;
+    setFailure(null);
+    try {
+      const after = await putChapterCollaborator(chapterId, c.userId, { right });
+      queryClient.setQueryData(key, after);
+      showToast({ tone: 'success', title: t('collaborators.rightChanged', { name: label(c) }) });
+    } catch (error) {
+      const refused = refusal(error);
+      setFailedChange(true);
+      setFailure(refused ? refusalText(refused) : problemText(error));
+      await queryClient.invalidateQueries({ queryKey: key });
     }
   };
 
@@ -144,7 +179,7 @@ export default function CollaboratorsPanel({ chapterId, ownerId }: { chapterId: 
       <h2 id="collaborators-title" className={styles.title}>
         {t('collaborators.title')}
       </h2>
-      <p className={styles.intro}>{t('collaborators.intro')}</p>
+      <p className={styles.intro}>{readOnly ? t('collaborators.readOnly') : t('collaborators.intro')}</p>
       {list.isPending ? (
         <div className={styles.slot}>
           <Skeleton label={t('collaborators.loading')} rows={2} />
@@ -169,20 +204,39 @@ export default function CollaboratorsPanel({ chapterId, ownerId }: { chapterId: 
             <li key={c.userId} className={styles.row}>
               <div className={styles.main}>
                 <p className={styles.target}>{label(c)}</p>
-                {/* Step 1 has only `share`; step 2 (#394) adds "Spoluautor". */}
-                <p className={styles.meta}>{t('collaborators.right.share')}</p>
+                {readOnly ? (
+                  <p className={styles.meta}>
+                    {c.right === 'edit' ? t('collaborators.right.edit') : t('collaborators.right.share')}
+                  </p>
+                ) : null}
               </div>
-              <Button
-                id={removeId(c.userId)}
-                variant="secondary"
-                aria-label={t('collaborators.remove.label', { name: label(c) })}
-                onPress={() => {
-                  setRemoveError('');
-                  setRemoving(c);
-                }}
-              >
-                {t('collaborators.remove.button')}
-              </Button>
+              {readOnly ? null : (
+                <Select
+                  label={t('collaborators.right.label', { name: label(c) })}
+                  placeholder={t('collaborators.right.label', { name: label(c) })}
+                  options={[
+                    { id: 'share', label: t('collaborators.right.option.share') },
+                    { id: 'edit', label: t('collaborators.right.option.edit') },
+                  ]}
+                  selectedKey={c.right}
+                  onSelectionChange={(key) => {
+                    if (isRight(key)) void changeRight(c, key);
+                  }}
+                />
+              )}
+              {readOnly ? null : (
+                <Button
+                  id={removeId(c.userId)}
+                  variant="secondary"
+                  aria-label={t('collaborators.remove.label', { name: label(c) })}
+                  onPress={() => {
+                    setRemoveError('');
+                    setRemoving(c);
+                  }}
+                >
+                  {t('collaborators.remove.button')}
+                </Button>
+              )}
             </li>
           ))}
         </ul>
@@ -192,28 +246,34 @@ export default function CollaboratorsPanel({ chapterId, ownerId }: { chapterId: 
           ref={failureRef}
           tabIndex={-1}
           role="group"
-          aria-label={t('collaborators.failed')}
+          aria-label={failedChange ? t('collaborators.changeFailed') : t('collaborators.failed')}
           aria-describedby={failureTextId}
         >
-          <Notification tone="danger" live="off" title={t('collaborators.failed')}>
+          <Notification
+            tone="danger"
+            live="off"
+            title={failedChange ? t('collaborators.changeFailed') : t('collaborators.failed')}
+          >
             <p id={failureTextId}>{failure}</p>
           </Notification>
         </div>
       ) : null}
-      <div className={styles.toolbar}>
-        <Button
-          id={ADD_ID}
-          variant="secondary"
-          isDisabled={elements.length >= MAX_COLLABORATORS}
-          onPress={() => {
-            setQuery('');
-            setFailure(null);
-            setPicking(true);
-          }}
-        >
-          {t('collaborators.add')}
-        </Button>
-      </div>
+      {readOnly ? null : (
+        <div className={styles.toolbar}>
+          <Button
+            id={ADD_ID}
+            variant="secondary"
+            isDisabled={elements.length >= MAX_COLLABORATORS}
+            onPress={() => {
+              setQuery('');
+              setFailure(null);
+              setPicking(true);
+            }}
+          >
+            {t('collaborators.add')}
+          </Button>
+        </div>
+      )}
 
       {picking ? (
         <Suspense fallback={null}>

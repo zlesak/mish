@@ -96,6 +96,9 @@ interface Call {
 let calls: Call[];
 let stored: Record<string, unknown> | null;
 let updateStatus: number;
+// #394: the answers of createChapter and deleteChapter (200/204 unless a test refuses them).
+let createStatus: number;
+let deleteStatus: number;
 let publishStatus: number;
 let grants: unknown[];
 let publishCode: string;
@@ -135,6 +138,8 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.pathname === '/api/models/m-1/summary') return json({ id: 'm-1', name: 'Model' });
   if (url.pathname === '/api/models')
     return json({ elements: [femur, tibia], page: 0, size: 50, totalElements: 2, totalPages: 1 });
+  if (url.pathname === '/api/chapters' && method === 'POST' && createStatus !== 201)
+    return problem(createStatus, 'NOT_PERMITTED');
   if (url.pathname === '/api/chapters' && method === 'POST')
     return json({ id: 'new1', version: 1, name: (body as { name: string }).name, state: 'draft' }, 201);
   if (url.pathname === '/api/chapters/c1/publish')
@@ -162,8 +167,18 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.pathname === '/api/chapters/c1' && method === 'PUT')
     return updateStatus === 200
       ? json({ ...stored, version: 4 })
-      : problem(updateStatus, updateStatus === 413 ? 'FILE_TOO_LARGE' : 'VERSION_CONFLICT');
-  if (url.pathname === '/api/chapters/c1' && method === 'DELETE') return json(null, 204);
+      : problem(
+          updateStatus,
+          updateStatus === 413
+            ? 'FILE_TOO_LARGE'
+            : updateStatus === 403
+              ? 'NOT_PERMITTED'
+              : updateStatus === 500
+                ? 'INTERNAL_ERROR'
+                : 'VERSION_CONFLICT',
+        );
+  if (url.pathname === '/api/chapters/c1' && method === 'DELETE')
+    return deleteStatus === 204 ? json(null, 204) : problem(deleteStatus, 'NOT_PERMITTED');
   if (url.pathname === '/api/chapters/c1/access-grants') return json(grants);
   if (url.pathname === '/api/groups')
     return json({ elements: [{ id: 'g1', name: '1. ročník' }], total: 1, page: 0, size: 20 });
@@ -200,6 +215,8 @@ beforeEach(() => {
   calls = [];
   stored = null;
   updateStatus = 200;
+  createStatus = 201;
+  deleteStatus = 204;
   publishStatus = 200;
   grants = [];
   publishCode = 'MODEL_NOT_PUBLISHED';
@@ -1142,5 +1159,86 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.deleteDialog.title') });
     await waitFor(() => expect(sent('GET', '/api/quizzes')).toHaveLength(1));
     expect(within(dialog).queryByText(/kvíz/i)).toBeNull();
+  });
+});
+
+describe('ADR 0010 R106, O1, O3 (#394): the co-author in the editor', () => {
+  it('a co-author (myRight edit) gets the editor with History, but no Delete and no Publish of a draft', async () => {
+    await openStored({ ownerId: 'dana-sub', myRight: 'edit' });
+    expect(screen.queryByText(t('editor.notOwner.title'))).toBeNull();
+    expect(screen.getByRole('button', { name: t('editor.actions.history') })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('editor.actions.delete') })).toBeNull();
+    expect(screen.queryByRole('button', { name: t('editor.actions.publish') })).toBeNull();
+    expect(screen.getByRole('button', { name: t('editor.actions.saveDraft') })).toBeTruthy();
+  });
+
+  it('a co-author saves a published chapter (it stays published, nothing is published again)', async () => {
+    await openStored({ ownerId: 'dana-sub', myRight: 'edit', state: 'published' });
+    expect(screen.getByRole('button', { name: t('editor.actions.savePublished') })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: t('editor.actions.delete') })).toBeNull();
+  });
+
+  it('a share collaborator gets no editor (share is no right to edit)', async () => {
+    stored = null;
+    await act(async () => {
+      stored = { id: 'c1', name: 'Cizí', version: 1, ownerId: 'dana-sub', myRight: 'share', content: { blocks: [] } };
+      render(remote(i18n, '/chapters/c1/edit'));
+    });
+    expect(await screen.findByText(t('editor.notOwner.title'))).toBeTruthy();
+  });
+
+  it('the right taken away before the save (403, T-B7-15): the co-author is told so and her text stays in the editor', async () => {
+    await openStored({ ownerId: 'dana-sub', myRight: 'edit' });
+    updateStatus = 403;
+    await type(threeSubchapters());
+    const typed = editor.current;
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    expect(await screen.findByText(t('editor.saveForbidden'))).toBeTruthy();
+    expect(screen.getByText(t('editor.saveFailed'))).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: t('editor.title.edit') })).toBeTruthy();
+    expect(editor.current).toEqual(typed);
+  });
+
+  it('the sentence is only for a refused save of a stored chapter: a 500 on that save gets the generic text', async () => {
+    await openStored({ ownerId: 'dana-sub', myRight: 'edit' });
+    updateStatus = 500;
+    await type(threeSubchapters());
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    expect(await screen.findByText(t('editor.saveFailed'))).toBeTruthy();
+    expect(screen.queryByText(t('editor.saveForbidden'))).toBeNull();
+  });
+
+  it('a 403 on creating a new chapter gets the generic text (nothing was being edited)', async () => {
+    createStatus = 403;
+    await openNew();
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), 'Stehenní kost');
+    await type(threeSubchapters());
+    await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await waitFor(() => expect(sent('POST', '/api/chapters')).toHaveLength(1));
+    expect(await screen.findByText(t('editor.saveFailed'))).toBeTruthy();
+    expect(screen.queryByText(t('editor.saveForbidden'))).toBeNull();
+  });
+
+  it('a 403 on deleting keeps the problem’s own text, not the sentence about unsaved changes', async () => {
+    deleteStatus = 403;
+    await openStored();
+    await user().click(screen.getByRole('button', { name: t('editor.actions.delete') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.deleteDialog.title') });
+    await user().click(within(dialog).getByRole('button', { name: t('editor.deleteDialog.confirm') }));
+    await waitFor(() => expect(sent('DELETE', '/api/chapters/c1')).toHaveLength(1));
+    expect(await screen.findByText(t('editor.saveFailed'))).toBeTruthy();
+    expect(screen.queryByText(t('editor.saveForbidden'))).toBeNull();
+  });
+
+  it('the history says who saved each version by name (O3): "Uložil(a): Alice Nováková"', async () => {
+    await openStored({ ownerId: 'dana-sub', myRight: 'edit' });
+    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
+    const list = await within(dialog).findByRole('list', { name: t('editor.history.list') });
+    expect(list.textContent).toContain(
+      t('editor.history.item', { version: 2, when: '', who: 'Alice Nováková' }).split(' · ').at(-1),
+    );
+    expect(list.textContent).not.toContain('alice-sub');
   });
 });
