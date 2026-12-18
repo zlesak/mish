@@ -6,7 +6,11 @@ import { QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../test/auth';
-import { getGetChapterQueryKey, getGetChapterReadingProgressQueryKey } from '@mish/api-client/chapters';
+import {
+  getGetChapterQueryKey,
+  getGetChapterReadingProgressQueryKey,
+  getListChapterReadingProgressQueryKey,
+} from '@mish/api-client/chapters';
 import { currentLocation, loadI18n, remote, testQueryClient } from '../test/render';
 import type { SceneViewProps } from './SceneView';
 import { PAST_END_MARGIN } from './useReadingProgress';
@@ -447,6 +451,65 @@ describe('reading progress (#88, R56)', () => {
     } finally {
       unsubscribe();
     }
+  });
+
+  it("#430 CH-030: once a write is answered, the dashboard's reading list is read again (every page and size of it)", async () => {
+    const queryClient = testQueryClient();
+    let written = false;
+    // The dashboard's "Rozečtené kapitoly" (apps/shell/src/dashboard/data.ts) and another page of the same list.
+    const lists = [{ size: 20 }, { page: 1, size: 5 }].map((params) => {
+      const observer = new QueryObserver(queryClient, {
+        queryKey: getListChapterReadingProgressQueryKey(params),
+        queryFn: async () => written,
+      });
+      return { observer, unsubscribe: observer.subscribe(() => undefined) };
+    });
+    try {
+      let release!: () => void;
+      putGate = new Promise((resolve) => (release = resolve));
+      open('/chapters/c1?subchapter=s1', queryClient);
+      const sentPuts = () => fetchSpy.mock.calls.filter(([, init]) => init?.method === 'PUT');
+      await vi.waitFor(() => expect(sentPuts()).toHaveLength(1));
+      // The write is on its way; the dashboard has already read its list (the race of the issue).
+      for (const { observer } of lists) await vi.waitFor(() => expect(observer.getCurrentResult().data).toBe(false));
+      written = true;
+      await act(async () => release());
+      for (const { observer } of lists) await vi.waitFor(() => expect(observer.getCurrentResult().data).toBe(true));
+    } finally {
+      for (const { unsubscribe } of lists) unsubscribe();
+    }
+  });
+
+  it('#430: while reading, nothing reads the reading list again (the dashboard is not on screen: its list is only marked stale)', async () => {
+    const queryClient = testQueryClient();
+    const listKey = getListChapterReadingProgressQueryKey({ size: 20 });
+    // The dashboard was visited before the chapter: its list is in the cache (with its query function, so a refetch
+    // would really read), with no one watching it.
+    let listReads = 0;
+    await queryClient.fetchQuery({
+      queryKey: listKey,
+      queryFn: async () => {
+        listReads += 1;
+        return { elements: [], total: 0, page: 0, size: 20 };
+      },
+    });
+    listReads = 0;
+    open('/chapters/c1?subchapter=s1', queryClient);
+    await screen.findByRole('region', { name: /^Text:/ });
+    const sentPuts = () => fetchSpy.mock.calls.filter(([, init]) => init?.method === 'PUT');
+    await vi.waitFor(() => expect(sentPuts()).toHaveLength(1));
+    // The answered PUT touched the list: marked stale, or (wrongly) read again.
+    await vi.waitFor(() =>
+      expect(listReads > 0 || queryClient.getQueryState(listKey)?.isInvalidated === true).toBe(true),
+    );
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(listReads).toBe(0);
+    expect(queryClient.getQueryState(listKey)?.isInvalidated).toBe(true);
+    expect(
+      fetchSpy.mock.calls.filter(
+        ([input]) => new URL(String(input), 'https://app').pathname === '/api/chapters/reading-progress',
+      ),
+    ).toEqual([]);
   });
 
   it('CH-031: without ?subchapter the chapter opens (replace) on the last subchapter of the progress', async () => {

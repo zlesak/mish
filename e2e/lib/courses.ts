@@ -73,7 +73,7 @@ export const courseSeeder = {
 export interface CourseScenario {
   course: { id: string; name: string };
   /** The course's chapters in course order, with their names. */
-  chapters: { id: string; name: string; version: number }[];
+  chapters: { id: string; name: string; version: number; subchapterIds?: string[] }[];
   groupId?: string;
 }
 
@@ -207,7 +207,8 @@ export async function courseOfOneSubchapter(api: APIRequestContext, run: string)
   ]);
   const name = `0 Kurz jedné podkapitoly ${run} (e2e)`;
   const course = await createPublishedCourse(api, name, [chapter.id]);
-  return { course: { id: course.id, name }, chapters: [chapter] };
+  // The heading's id is the subchapter's id.
+  return { course: { id: course.id, name }, chapters: [{ ...chapter, subchapterIds: ['podkapitola1'] }] };
 }
 
 /** Removes what a scenario made: the course, its chapters (at their current version) and the group. */
