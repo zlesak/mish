@@ -45,7 +45,9 @@ const baseCourse = () => ({
 });
 let listed: unknown[];
 let putAnswer: (body: Record<string, unknown>) => Response;
-let grants: unknown[];
+let grants: { id: string; [key: string]: unknown }[];
+let grantsFail: boolean;
+let deleteGrantAnswer: (id: string) => Response;
 let teachersFail: boolean;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
@@ -64,9 +66,13 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     case 'DELETE /api/courses/K':
       return new Response(null, { status: 204 });
     case 'GET /api/courses/K/access-grants':
-      return json(grants);
+      return grantsFail ? problem(503, 'SERVICE_UNAVAILABLE') : json(grants);
     case 'POST /api/courses/K/access-grants':
       return json({ id: 'g9', courseId: 'K', ...body }, 201);
+  }
+  if (method === 'DELETE' && url.pathname.startsWith('/api/courses/K/access-grants/'))
+    return deleteGrantAnswer(url.pathname.split('/').pop()!);
+  switch (key) {
     case 'GET /api/chapters':
       return json({
         total: 2,
@@ -109,6 +115,11 @@ beforeEach(() => {
   serverCourse = baseCourse();
   listed = [{ ...baseCourse(), chapters: undefined }];
   grants = [];
+  grantsFail = false;
+  deleteGrantAnswer = (id) => {
+    grants = grants.filter((g) => g.id !== id);
+    return new Response(null, { status: 204 });
+  };
   teachersFail = false;
   putAnswer = (body) => {
     serverCourse = { ...serverCourse, ...body, version: Number(serverCourse['version']) + 1 };
@@ -588,6 +599,132 @@ describe('the course grants (CRS-005, CRS-026)', () => {
     expect(calls('POST', '/api/chapters/c1/access-grants')).toHaveLength(0);
     const list = await screen.findByRole('list', { name: t('access.list') });
     expect(list.textContent).toContain(t('access.target.all'));
+  });
+});
+
+describe('#437 removing a course grant keeps the keyboard in the section', () => {
+  // Three students the page has no names for: "Student …000001" etc.
+  const studentGrant = (n: number) => ({
+    id: `g${n}`,
+    courseId: 'K',
+    target: { type: 'user', userId: `user-00000${n}` },
+  });
+  const removeButton = (n: number) =>
+    screen.findByRole('button', {
+      name: t('access.remove.label', { target: t('access.target.userUnknown', { tail: `00000${n}` }) }),
+    });
+  const removeAndConfirm = async (user: ReturnType<typeof userEvent.setup>, n: number) => {
+    await user.click(await removeButton(n));
+    const dialog = await screen.findByRole('alertdialog', { name: t('access.remove.title') });
+    await user.click(within(dialog).getByRole('button', { name: t('access.remove.confirm') }));
+    return dialog;
+  };
+
+  it('the middle of three: focus goes to the "Odebrat" of the grant now in its place', async () => {
+    grants = [studentGrant(1), studentGrant(2), studentGrant(3)];
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    await removeAndConfirm(user, 2);
+    await waitFor(() => expect(calls('DELETE', '/api/courses/K/access-grants/g2')).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    const next = await removeButton(3);
+    await waitFor(() => expect(document.activeElement).toBe(next));
+  });
+
+  it('the last of three: focus goes to the one above', async () => {
+    grants = [studentGrant(1), studentGrant(2), studentGrant(3)];
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    await removeAndConfirm(user, 3);
+    await waitFor(() => expect(screen.queryByText(t('access.target.userUnknown', { tail: '000003' }))).toBeNull());
+    const above = await removeButton(2);
+    await waitFor(() => expect(document.activeElement).toBe(above));
+  });
+
+  it('the only one: focus goes to "Přidat zpřístupnění"', async () => {
+    grants = [studentGrant(1)];
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    await removeAndConfirm(user, 1);
+    expect(await screen.findByText(new RegExp(t('access.empty.title')))).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('access.add') })));
+  });
+
+  it('the first of three: focus goes to the "Odebrat" of the new first grant', async () => {
+    grants = [studentGrant(1), studentGrant(2), studentGrant(3)];
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    await removeAndConfirm(user, 1);
+    await waitFor(() => expect(screen.queryByText(t('access.target.userUnknown', { tail: '000001' }))).toBeNull());
+    const first = await removeButton(2);
+    await waitFor(() => expect(document.activeElement).toBe(first));
+  });
+
+  it('a later change of the list (a grant added) leaves the focus where the user is', async () => {
+    grants = [studentGrant(1), studentGrant(2), studentGrant(3)];
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    await removeAndConfirm(user, 2);
+    const next = await removeButton(3);
+    await waitFor(() => expect(document.activeElement).toBe(next));
+    const add = screen.getByRole('button', { name: t('access.add') });
+    await user.click(add);
+    const ta = (key: string) => i18n.t(`access:${key}`);
+    await user.click(await screen.findByRole('button', { name: new RegExp(ta('add.kind')) }));
+    await user.click(await screen.findByRole('option', { name: ta('add.kinds.all') }));
+    grants = [...grants, { id: 'g9', courseId: 'K', target: { type: 'all-authenticated' } }];
+    await user.click(screen.getByRole('button', { name: ta('add.submit') }));
+    expect(await screen.findByText(t('access.target.all'))).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).toBe(add);
+  });
+
+  it('the list cannot be reloaded after the removal: focus goes to "Přidat zpřístupnění" and stays there once it loads', async () => {
+    grants = [studentGrant(1), studentGrant(2), studentGrant(3)];
+    deleteGrantAnswer = (id) => {
+      grants = grants.filter((g) => g.id !== id);
+      grantsFail = true;
+      return new Response(null, { status: 204 });
+    };
+    const queryClient = testQueryClient();
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit', queryClient));
+    await removeAndConfirm(user, 2);
+    expect(await screen.findByText(t('access.error'))).toBeTruthy();
+    const add = screen.getByRole('button', { name: t('access.add') });
+    await waitFor(() => expect(document.activeElement).toBe(add));
+    grantsFail = false;
+    await act(() => queryClient.invalidateQueries());
+    await removeButton(3);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).toBe(add);
+  });
+
+  it('cancelling returns the focus to the "Odebrat" that opened the dialog', async () => {
+    grants = [studentGrant(1), studentGrant(2), studentGrant(3)];
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    const opener = await removeButton(2);
+    await user.click(opener);
+    const dialog = await screen.findByRole('alertdialog', { name: t('access.remove.title') });
+    await user.click(within(dialog).getByRole('button', { name: t('access.remove.cancel') }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(opener));
+    expect(calls('DELETE', '/api/courses/K/access-grants/g2')).toHaveLength(0);
+  });
+
+  it('a failed removal keeps the dialog with the error and the focus in it; cancelling then returns it to the opener', async () => {
+    grants = [studentGrant(1), studentGrant(2), studentGrant(3)];
+    deleteGrantAnswer = () => problem(503, 'SERVICE_UNAVAILABLE');
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    const opener = await removeButton(2);
+    const dialog = await removeAndConfirm(user, 2);
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await user.click(within(dialog).getByRole('button', { name: t('access.remove.cancel') }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 });
 

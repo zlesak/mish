@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { isApiError } from '@mish/api-client';
 import {
@@ -22,6 +22,9 @@ import styles from './courses.module.css';
 
 // The same form as a chapter's "Přidat zpřístupnění" (@mish/access, its own chunk, loaded when first opened).
 const AccessForm = lazy(() => import('@mish/access/form'));
+
+const ADD_ID = 'course-access-add';
+const removeId = (grantId: string) => `course-access-remove-${grantId}`;
 
 const grantLimit = (error: unknown) =>
   isApiError(error) && error.status === 422 && error.errors?.find((e) => e.code === 'ACCESS_GRANT_LIMIT');
@@ -48,6 +51,24 @@ export function CourseAccess({ courseId, onChanged }: { courseId: string; onChan
   const [removeError, setRemoveError] = useState('');
   const [busy, setBusy] = useState(false);
   const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
+  // #437 (as OwnersSection, ChapterOrder): the removed row takes the "Odebrat" the dialog would return focus to, so the
+  // keyboard moves to the row now in its place (or the one above), or to "Přidat zpřístupnění" – never <body>.
+  // React Aria's own return (a frame after the dialog closes) only acts on <body>, so it does not fight this.
+  // When the list cannot be reloaded, its error notice replaces the rows: the add button, and nothing armed for later.
+  const removedRef = useRef<{ id: string; at: number } | null>(null);
+  useEffect(() => {
+    const removed = removedRef.current;
+    if (removed && grants.isError) {
+      removedRef.current = null;
+      document.getElementById(ADD_ID)?.focus();
+      return;
+    }
+    const rows = grants.data;
+    if (!removed || !rows || rows.some((g) => g.id === removed.id)) return;
+    removedRef.current = null;
+    const neighbour = rows[Math.min(removed.at, rows.length - 1)];
+    (neighbour ? document.getElementById(removeId(neighbour.id)) : document.getElementById(ADD_ID))?.focus();
+  }, [grants.data, grants.isError]);
 
   const reload = async () => {
     await queryClient.invalidateQueries({ queryKey: getListCourseAccessGrantsQueryKey(courseId) });
@@ -82,6 +103,7 @@ export function CourseAccess({ courseId, onChanged }: { courseId: string; onChan
     setRemoveError('');
     try {
       await deleteCourseAccessGrant(courseId, removing.id);
+      removedRef.current = { id: removing.id, at: (grants.data ?? []).findIndex((g) => g.id === removing.id) };
       showToast({ tone: 'success', title: t('access.remove.done') });
       setRemoving(null);
       await reload();
@@ -130,6 +152,7 @@ export function CourseAccess({ courseId, onChanged }: { courseId: string; onChan
                 </p>
               </div>
               <Button
+                id={removeId(grant.id)}
                 variant="secondary"
                 aria-label={t('access.remove.label', { target: targetLabel(grant) })}
                 onPress={() => {
@@ -145,7 +168,7 @@ export function CourseAccess({ courseId, onChanged }: { courseId: string; onChan
       )}
       <div className={styles.actions}>
         <Button
-          id="course-access-add"
+          id={ADD_ID}
           variant="secondary"
           aria-expanded={adding}
           aria-controls="course-access-form"
@@ -167,7 +190,7 @@ export function CourseAccess({ courseId, onChanged }: { courseId: string; onChan
             onAdded={(userId, name) => {
               if (userId && name) setNames((current) => new Map(current).set(userId, name));
               setAdding(false);
-              document.getElementById('course-access-add')?.focus();
+              document.getElementById(ADD_ID)?.focus();
               void reload();
             }}
           />
