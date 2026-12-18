@@ -277,6 +277,7 @@
       "previewOf": "Náhled modelu {name}",
       "hidePreview": "Skrýt náhled",
       "unknown": "Model není dostupný",
+      "loading": "Načítám název modelu…",
       "hint": "Vybírat jde jen publikované modely. Model se vybírá ze seznamu s hledáním.",
       "noSubchapters": "Kapitola zatím nemá podkapitoly. Podkapitolu začnete nadpisem 1. úrovně.",
       "error": "Modely kapitoly se nepodařilo načíst"

@@ -104,6 +104,10 @@ let publishErrors: unknown[] | undefined;
 let restoreStatus: number;
 let linkedQuizzes: { id: string; name: string }[];
 let quizTotal: number | undefined;
+// #426: the model names' lookup answers only when the test opens this gate (a slow request).
+let batchGate: Promise<void> | null;
+// #426: the status the lookup answers with (500: the lookup failed).
+let batchStatus: number;
 const savedVersion2 = {
   version: 2,
   name: 'Stehenní kost (dřív)',
@@ -123,8 +127,11 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const method = init?.method ?? 'GET';
   const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
   calls.push({ method, url, body, headers: new Headers(init?.headers) });
-  if (url.pathname === '/api/models/batch')
+  if (url.pathname === '/api/models/batch') {
+    if (batchGate) await batchGate;
+    if (batchStatus !== 200) return problem(batchStatus, 'INTERNAL_ERROR');
     return json([femur, tibia].filter((m) => url.searchParams.getAll('ids').includes(m.id)));
+  }
   if (url.pathname === '/api/models/m-1/summary') return json({ id: 'm-1', name: 'Model' });
   if (url.pathname === '/api/models')
     return json({ elements: [femur, tibia], page: 0, size: 50, totalElements: 2, totalPages: 1 });
@@ -200,6 +207,8 @@ beforeEach(() => {
   restoreStatus = 200;
   linkedQuizzes = [];
   quizTotal = undefined;
+  batchGate = null;
+  batchStatus = 200;
   editor.current = { blocks: [] };
   editor.inserted = [];
   editor.focused = [];
@@ -402,6 +411,72 @@ describe('editing a chapter', () => {
       version: 4,
       access: { audience: 'all-authenticated' },
     });
+  });
+
+  it('#426: while the model names load, the rows say so, not "Model není dostupný"; then the names', async () => {
+    let open!: () => void;
+    batchGate = new Promise<void>((resolve) => (open = resolve));
+    await openStored();
+    await waitFor(() => expect(sent('GET', '/api/models/batch')).toHaveLength(1));
+    for (const row of ['main', 's2']) {
+      expect(within(panelRow(row)).getByText(t('editor.models.loading'))).toBeTruthy();
+      expect(within(panelRow(row)).queryByText(t('editor.models.unknown'))).toBeNull();
+    }
+    expect(screen.queryByText(new RegExp(t('editor.models.unknown')))).toBeNull();
+    await act(async () => open());
+    await waitFor(() => expect(within(panelRow('s2')).getByText('Holenní kost')).toBeTruthy());
+    expect(within(panelRow('main')).getByText('Stehenní kost')).toBeTruthy();
+    expect(screen.queryByText(t('editor.models.loading'))).toBeNull();
+  });
+
+  it('#426: a failed lookup leaves "loading": the rows say "Model není dostupný" next to the panel\'s error', async () => {
+    batchStatus = 500;
+    await openStored();
+    await waitFor(() => expect(screen.getByText(t('editor.models.error'))).toBeTruthy());
+    for (const row of ['main', 's2']) expect(within(panelRow(row)).getByText(t('editor.models.unknown'))).toBeTruthy();
+    expect(screen.queryByText(t('editor.models.loading'))).toBeNull();
+  });
+
+  it('#426: a chapter with 20 models, the main model changed: no lookup asks for more than 20 ids (CH-029)', async () => {
+    const ghosts = Array.from({ length: 19 }, (_, i) => `g${i + 1}`);
+    await openStored({
+      mainModelId: 'femur',
+      modelIds: ['femur', ...ghosts],
+      subchapterModels: ghosts.map((g, i) => ({ headingBlockId: `h${i + 1}`, modelId: g })),
+    });
+    await waitFor(() => expect(sent('GET', '/api/models/batch')).toHaveLength(1));
+    await pickModel(t('editor.models.changeOf', { row: t('editor.models.main') }), 'Holenní kost');
+    await waitFor(() => expect(sent('GET', '/api/models/batch')).toHaveLength(2));
+    const sizes = sent('GET', '/api/models/batch').map((c) => c.url.searchParams.getAll('ids').length);
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(20);
+    await waitFor(() => expect(within(panelRow('main')).getByText('Holenní kost')).toBeTruthy());
+    expect(screen.queryByText(t('editor.models.error'))).toBeNull();
+  });
+
+  it('#426: a saved model the teacher removed is out of the area catalog: its area link is flagged', async () => {
+    // "Hlavice" (s1) has Stehenní kost and the link to its area; the main model is Holenní kost.
+    await openStored({
+      mainModelId: 'tibia',
+      modelIds: ['tibia', 'femur'],
+      subchapterModels: [{ headingBlockId: 's1', modelId: 'femur' }],
+    });
+    const missing = t('editor.findings.AREA_LINK_MISSING', { text: 'chocholík' });
+    await waitFor(() => expect(within(panelRow('s1')).getByText('Stehenní kost')).toBeTruthy());
+    expect(screen.queryByText(missing)).toBeNull();
+    await user().click(
+      within(panelRow('s1')).getByRole('button', { name: new RegExp(`^${t('editor.models.remove')}`) }),
+    );
+    await waitFor(() => expect(screen.getAllByText(missing).length).toBeGreaterThan(0));
+  });
+
+  it('#426: a lookup that finished without the model says "Model není dostupný" for that model only', async () => {
+    await openStored({
+      modelIds: ['femur', 'ghost'],
+      subchapterModels: [{ headingBlockId: 's2', modelId: 'ghost' }],
+    });
+    await waitFor(() => expect(within(panelRow('main')).getByText('Stehenní kost')).toBeTruthy());
+    expect(within(panelRow('s2')).getByText(t('editor.models.unknown'))).toBeTruthy();
+    expect(screen.queryByText(t('editor.models.loading'))).toBeNull();
   });
 
   it('#234: "Náhled pro studenty" loads the preview on first use and shows the unsaved text the way a student gets it', async () => {
@@ -839,6 +914,115 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     ).toEqual([t('editor.history.confirmModel', { title: 'Tělo kosti', model: 'Holenní kost' })]);
     expect(within(dialog).getByText(t('editor.history.confirmText', { version: 2 }))).toBeTruthy();
     expect(t('editor.history.confirmText', { version: 2 })).not.toMatch(/vrátit/);
+  });
+
+  it('#426: names still loading → the confirmation says the name is loading, not that the model is unavailable', async () => {
+    batchGate = new Promise<void>(() => undefined);
+    await openStored();
+    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
+    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
+    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const dropped = within(dialog).getByRole('list', {
+      name: t('editor.history.confirmModels', { count: 1, version: 2 }),
+    });
+    expect(
+      within(dropped)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([t('editor.history.confirmModel', { title: 'Tělo kosti', model: t('editor.models.loading') })]);
+  });
+
+  it('#426: a saved model the form removed is still named in the confirmation: loading, then its name', async () => {
+    let open!: () => void;
+    batchGate = new Promise<void>((resolve) => (open = resolve));
+    await openStored();
+    // The teacher removes the model of "Tělo kosti" before opening the history: the saved chapter still has it.
+    await user().click(
+      within(panelRow('s2')).getByRole('button', { name: new RegExp(`^${t('editor.models.remove')}`) }),
+    );
+    await waitFor(() => expect(within(panelRow('s2')).getByText(t('editor.models.none'))).toBeTruthy());
+    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
+    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
+    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const dropped = () =>
+      within(within(dialog).getByRole('list', { name: t('editor.history.confirmModels', { count: 1, version: 2 }) }))
+        .getAllByRole('listitem')
+        .map((li) => li.textContent);
+    expect(dropped()).toEqual([
+      t('editor.history.confirmModel', { title: 'Tělo kosti', model: t('editor.models.loading') }),
+    ]);
+    await act(async () => open());
+    await waitFor(() =>
+      expect(dropped()).toEqual([t('editor.history.confirmModel', { title: 'Tělo kosti', model: 'Holenní kost' })]),
+    );
+  });
+
+  it('#426: a removed saved model its own lookup does not find → "Model není dostupný" in the confirmation', async () => {
+    await openStored({
+      modelIds: ['femur', 'ghost'],
+      subchapterModels: [{ headingBlockId: 's2', modelId: 'ghost' }],
+    });
+    await waitFor(() => expect(within(panelRow('main')).getByText('Stehenní kost')).toBeTruthy());
+    await user().click(
+      within(panelRow('s2')).getByRole('button', { name: new RegExp(`^${t('editor.models.remove')}`) }),
+    );
+    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
+    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
+    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const list = within(dialog).getByRole('list', {
+      name: t('editor.history.confirmModels', { count: 1, version: 2 }),
+    });
+    await waitFor(() =>
+      expect(within(list).getByRole('listitem').textContent).toBe(
+        t('editor.history.confirmModel', { title: 'Tělo kosti', model: t('editor.models.unknown') }),
+      ),
+    );
+    expect(sent('GET', '/api/models/batch').at(-1)!.url.searchParams.getAll('ids')).toEqual(['ghost']);
+  });
+
+  it('#426: the removed saved model is asked for only when the history opens, once, alone', async () => {
+    await openStored();
+    await waitFor(() => expect(within(panelRow('s2')).getByText('Holenní kost')).toBeTruthy());
+    await user().click(
+      within(panelRow('s2')).getByRole('button', { name: new RegExp(`^${t('editor.models.remove')}`) }),
+    );
+    await waitFor(() => expect(sent('GET', '/api/models/batch')).toHaveLength(2));
+    const asked = () => sent('GET', '/api/models/batch').map((c) => c.url.searchParams.getAll('ids'));
+    expect(asked()[1]).toEqual(['femur']);
+    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
+    await screen.findByRole('dialog', { name: t('editor.history.title') });
+    await waitFor(() => expect(asked()).toHaveLength(3));
+    expect(asked()[2]).toEqual(['tibia']);
+  });
+
+  it('#426: the removed saved model\'s own lookup fails → "Model není dostupný" in the confirmation', async () => {
+    await openStored();
+    await waitFor(() => expect(within(panelRow('s2')).getByText('Holenní kost')).toBeTruthy());
+    await user().click(
+      within(panelRow('s2')).getByRole('button', { name: new RegExp(`^${t('editor.models.remove')}`) }),
+    );
+    await waitFor(() => expect(sent('GET', '/api/models/batch')).toHaveLength(2));
+    await waitFor(() => expect(within(panelRow('main')).getByText('Stehenní kost')).toBeTruthy());
+    // The form's lookup has answered; only the history's lookup of the removed model fails.
+    batchStatus = 500;
+    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
+    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
+    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    const list = within(dialog).getByRole('list', {
+      name: t('editor.history.confirmModels', { count: 1, version: 2 }),
+    });
+    await waitFor(
+      () =>
+        expect(within(list).getByRole('listitem').textContent).toBe(
+          t('editor.history.confirmModel', { title: 'Tělo kosti', model: t('editor.models.unknown') }),
+        ),
+      { timeout: 10_000 },
+    );
+    expect(screen.queryByText(t('editor.models.error'))).toBeNull();
   });
 
   it('round 2 (MAJOR-1): no subchapter model lost → no such warning', async () => {
