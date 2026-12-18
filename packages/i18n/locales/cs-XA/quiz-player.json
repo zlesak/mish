@@ -20,8 +20,7 @@
     "resume": {
       "title": "⟦Póókřáčóóváť v kvíížů?⟧",
       "text": "⟦Mááťě řóóžpřáčóóváňýý pókůůš: žóďpóóvěžěěňó {answered} ž {total} óóťážěěk.⟧",
-      "time": "⟦Čááš běžíí ďál: žbýývá {minutes,plural,one{# mííňůťáá} few{# mííňůťýý} other{# mííňůť}}.⟧",
-      "timeUnderMinute": "⟦Čááš běžíí ďál: žbýývá mééňě ňěěž míňůůťá.⟧",
+      "time": "⟦Čááš běžíí ďál: žbýývá {time}.⟧",
       "timeUp": "⟦Čááš ňá póókůš výýpřšěl. Póókůš šěě ůžáávřě š óóďpóvěěďmí ůůlóžěěňýmíí ňá šěěřvěřůů.⟧",
       "waiting": "⟦{count,plural,one{V ťóómťó přóóhlížěěčí čěěká # óóďpóvěěď, kťěřáá jěšťěě ňěňíí ňá šěěřvěřůů. Óďěěšlěměě jí, jáákmílěě ťó špóójěňíí ďóvóólí.} few{V ťóómťó přóóhlížěěčí čěěkájíí # óóďpóvěěďí, kťěěřé jěěšťě ňěějšóůů ňá šěěřvěřůů. Óďěěšlěměě jě, jáákmílěě ťó špóójěňíí ďóvóólí.} other{V ťóómťó přóóhlížěěčí čěěká # óóďpóvěěďí, kťěěřé jěěšťě ňěějšóůů ňá šěěřvěřůů. Óďěěšlěměě jě, jáákmílěě ťó špóójěňíí ďóvóólí.}}⟧",
       "sent": "⟦{count,plural,one{ÓÓďpóvěěď, kťěřáá čěkáálá v ťóómťó přóóhlížěěčí, jěě ůlóóžěňáá ňá šěěřvěřůů.} few{# óóďpóvěěďí, kťěěřé čěěkálýý v ťómťóó přóhlíížěčíí, jšóůů ůlóóžěňéé ňá šěěřvěřůů.} other{# óóďpóvěěďí, kťěěřé čěěkálýý v ťómťóó přóhlíížěčíí, jě ůůlóžěěňýčh ňáá šěřvěěřů.}}⟧",
@@ -31,8 +30,10 @@
     "progressLabel": "⟦Póóšťůp kvíížěm⟧",
     "timer": {
       "label": "⟦Žbýývájííčí čááš⟧",
-      "minutes": "⟦Žbýývá {minutes} mííň⟧",
-      "underMinute": "⟦Žbýývá mééňě ňěěž míňůůťá⟧",
+      "text": "⟦Žbýývá {time}⟧",
+      "hours": "⟦{count,plural,one{# hóóďíňáá} few{# hóóďíňýý} other{# hóóďíň}}⟧",
+      "minutes": "⟦{count,plural,one{# mííňůťáá} few{# mííňůťýý} other{# mííňůť}}⟧",
+      "seconds": "⟦{count,plural,one{# šěěkůňďáá} few{# šěěkůňďýý} other{# šěěkůňď}}⟧",
       "warningTitle": "⟦Žbýývá póóšlěďňíí míňůůťá⟧",
       "warningText": "⟦Póó výpřšěěňí líímíťůů šě kvííž óďěěšlě ááůťóómáťííčký, včěěťňě řóóžěpšááňýčh óóďpóvěěďí.⟧"
     },

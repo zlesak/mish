@@ -20,13 +20,12 @@ import {
   type Attempt,
   type AttemptSummary,
 } from '@mish/api-client/assessment';
-import { Countdown, playerClock, remainingText } from './countdown';
+import { Countdown, playerClock } from './countdown';
+import { TimeLeftText, useSecondsLeft } from './TimeLeft';
 import { loadForQuiz, mergeEntries, toReplay, type QueueStore } from './localQueue';
 import { isTransient } from './saves';
 import styles from './Player.module.css';
 
-/** How often the time line is checked (the text changes per minute; the end must show within a second). */
-const TICK_MS = 1000;
 /** At most one time check with the server per this interval when the page comes back (focus, visible again). */
 const RESYNC_MIN_MS = 5000;
 
@@ -59,7 +58,6 @@ export function ResumeView({
   const { t } = useTranslation('quiz-player');
   const [running, setRunning] = useState(initial);
   const [countdown] = useState(() => new Countdown(initial, playerClock.now()));
-  const [now, setNow] = useState(() => playerClock.now());
   const [delivery, setDelivery] = useState<Delivery>({ waiting: 0, sent: 0 });
   const onAttemptRef = useRef(onAttempt);
   useLayoutEffect(() => {
@@ -72,16 +70,8 @@ export function ResumeView({
     void import('./EndingDialog').catch(() => undefined);
   }, []);
 
-  // The time line follows the time (ASM-010): a re-render per tick, until the end is shown.
-  useEffect(() => {
-    if (!countdown.hasLimit) return;
-    const id = setInterval(() => {
-      const at = playerClock.now();
-      setNow(at);
-      if (countdown.left(at) === 0) clearInterval(id);
-    }, TICK_MS);
-    return () => clearInterval(id);
-  }, [countdown]);
+  // The time line follows the time with seconds (ASM-010, #450), until the end is shown.
+  const left = useSecondsLeft(countdown);
 
   useEffect(() => {
     let cancelled = false;
@@ -99,8 +89,7 @@ export function ResumeView({
       if (cancelled) return;
       if (state.running?.attemptId === attemptId) {
         countdown.sync(state.running, playerClock.now());
-        setRunning(state.running);
-        setNow(playerClock.now());
+        setRunning(state.running); // the time line re-reads the re-anchored count with it
         return;
       }
       const attempt = await getQuizAttempt(attemptId);
@@ -179,9 +168,7 @@ export function ResumeView({
     };
   }, [store, userId, quizId, attemptId, countdown]);
 
-  const left = countdown.left(now);
   const timeUp = left !== null && left <= 0;
-  const leftText = left === null || timeUp ? null : remainingText(left);
   return (
     <Page title={title}>
       <section className={styles.card} aria-labelledby="resume-title">
@@ -191,11 +178,9 @@ export function ResumeView({
         <p className={styles.text}>
           {t('player.resume.text', { answered: running.answeredCount, total: running.questionCount })}
         </p>
-        {leftText ? (
+        {left !== null && !timeUp ? (
           <p className={styles.text}>
-            {leftText.kind === 'minutes'
-              ? t('player.resume.time', { minutes: leftText.minutes })
-              : t('player.resume.timeUnderMinute')}
+            <TimeLeftText seconds={left} text={(time) => t('player.resume.time', { time })} />
           </p>
         ) : null}
         {/* One polite region, present from the start: the end of the time and the delivery are announced. */}

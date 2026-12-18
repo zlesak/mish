@@ -23,9 +23,18 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The last minute (#450): the danger colour, and a warning sign and a stronger border for those who do not see it. */
 .timer[data-warn] {
-  border: var(--mish-border-width-strong) solid var(--mish-color-warning);
-  background: var(--mish-color-warning-bg);
+  border: var(--mish-border-width-strong) solid var(--mish-color-danger);
+  background: var(--mish-color-danger-bg);
+}
+
+.timerSign {
+  inline-size: 1em;
+  block-size: 1em;
+  margin-inline-end: var(--mish-space-1);
+  vertical-align: -0.125em;
+  color: var(--mish-color-danger);
 }
 
 .progress {

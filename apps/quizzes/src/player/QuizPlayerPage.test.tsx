@@ -96,6 +96,9 @@ const question = async (text: string) => {
   return screen.getByRole('group', { name: new RegExp(text.replace(/[.?]/g, '\\$&')) });
 };
 const submitCalls = (fake: ReturnType<typeof fakeApi>) => fake.callsTo('POST', '/api/attempts/a1/submit');
+/** What the timer shows to the eye (#450): "Zbývá m:ss"; its words for screen readers are a hidden sibling. */
+const timerShows = () => screen.getByRole('timer').querySelector('[aria-hidden="true"]')?.textContent;
+const timerText = (time: string) => t('player.timer.text', { time });
 
 // React's `act` wants this flag; Testing Library sets it only when the test globals exist, which vitest does not provide.
 // Without it every update that lands while an `act` scope is open (an async fetch of the page) prints "not configured to
@@ -174,7 +177,8 @@ describe('starting and resuming (R44, R48)', () => {
     render(remote(i18n, PATH));
     expect(await screen.findByRole('heading', { level: 2, name: t('player.resume.title') })).toBeTruthy();
     expect(screen.getByText(t('player.resume.text', { answered: 4, total: 8 }))).toBeTruthy();
-    expect(screen.getByText(t('player.resume.time', { minutes: 5 }))).toBeTruthy();
+    expect(screen.getByText(t('player.resume.time', { time: '5:00' }))).toBeTruthy();
+    expect(screen.getByText(t('player.resume.time', { time: '5 minut' }))).toBeTruthy(); // the same in words (#450)
     await user.click(screen.getByRole('button', { name: t('player.resume.continue') }));
     const q1 = await question('Která kost je nejdelší?');
     // The saved answer is back (same answers after a closed window).
@@ -264,8 +268,8 @@ describe('time (R44)', () => {
     );
     render(remote(i18n, PATH));
     const timer = await screen.findByRole('timer');
-    expect(timer.textContent).toBe(t('player.timer.minutes', { minutes: 5 }));
-    expect(timer.getAttribute('aria-live')).toBe('off'); // announced by minutes only via the warning (#89 risks)
+    expect(timerShows()).toBe(timerText('5:00'));
+    expect(timer.getAttribute('aria-live')).toBe('off'); // never announced by itself, only via the warning (#89 risks)
   });
 
   it('ASM-012: a quiz without a limit has no timer', async () => {
@@ -283,7 +287,36 @@ describe('time (R44)', () => {
     render(remote(i18n, PATH));
     expect(await screen.findByText(t('player.timer.warningTitle'))).toBeTruthy();
     expect(screen.getAllByText(t('player.timer.warningTitle'))).toHaveLength(1);
-    expect(screen.getByRole('timer').textContent).toBe(t('player.timer.underMinute'));
+    expect(timerShows()).toMatch(/^Zbývá 0:(50|49)$/);
+    expect(screen.getByRole('timer').hasAttribute('data-warn')).toBe(true);
+  });
+
+  it('ASM-010 (#450): the timer ticks every second without re-rendering the runner', () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(playerClock, 'now').mockImplementation(() => Date.now());
+      vi.stubGlobal('fetch', api().api);
+      let pageRenders = 0;
+      const CountingPage = (props: Parameters<typeof Page>[0]) => {
+        pageRenders += 1;
+        return Page(props);
+      };
+      render(
+        <I18nextProvider i18n={i18n}>
+          <AttemptView Page={CountingPage} attempt={attempt(timing(247))} onResult={() => undefined} />
+        </I18nextProvider>,
+      );
+      act(() => void vi.advanceTimersByTime(10)); // the effects after the first paint
+      const before = pageRenders;
+      expect(timerShows()).toBe(timerText('4:07'));
+      for (const expected of ['4:06', '4:05', '4:04', '4:03', '4:02']) {
+        act(() => void vi.advanceTimersByTime(1000));
+        expect(timerShows()).toBe(timerText(expected));
+      }
+      expect(pageRenders).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ASM-013, ASM-014: at the end the quiz is submitted once, without the summary, with the answer being typed', async () => {
@@ -443,9 +476,7 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
     await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
     await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
     now += 900_000; // the time runs out while the manual submission is still on its way
-    await waitFor(() => expect(screen.getByRole('timer').textContent).toBe(t('player.timer.underMinute')), {
-      timeout: 4000,
-    });
+    await waitFor(() => expect(timerShows()).toBe(timerText('0:00')), { timeout: 4000 });
     expect(submitCalls(fake)).toHaveLength(1);
     release(json(result(), 201));
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r1'));
@@ -622,14 +653,14 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
     vi.stubGlobal('fetch', fake.api);
     render(remote(i18n, PATH));
     await question('Která kost je nejdelší?');
-    expect(screen.getByRole('timer').textContent).toBe(t('player.timer.minutes', { minutes: 15 }));
+    expect(timerShows()).toBe(timerText('15:00'));
     // Focus until the page asks: its listener comes with an effect after the first paint. The 5 s spacing keeps the
     // focus events after the first effective one from asking again.
     await waitFor(() => {
       act(() => void window.dispatchEvent(new Event('focus')));
       expect(reads()).toHaveLength(1);
     });
-    await waitFor(() => expect(screen.getByRole('timer').textContent).toBe(t('player.timer.minutes', { minutes: 2 })));
+    await waitFor(() => expect(timerShows()).toMatch(/^Zbývá (2:00|1:59)$/));
     expect(reads()).toHaveLength(1);
     // Within 5 s of that check the next focus asks nothing; after them it asks again.
     now += 3_000;
@@ -1632,12 +1663,12 @@ describe('offline queue (R65, #137)', () => {
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
     render(remote(i18n, PATH));
-    expect(await screen.findByText(t('player.resume.time', { minutes: 3 }))).toBeTruthy();
+    expect(await screen.findByText(t('player.resume.time', { time: '2:10' }))).toBeTruthy();
     now += 70_000;
-    expect(await screen.findByText(t('player.resume.timeUnderMinute'), {}, { timeout: 3000 })).toBeTruthy();
+    expect(await screen.findByText(t('player.resume.time', { time: '1:00' }), {}, { timeout: 3000 })).toBeTruthy();
     now += 60_000;
     expect(await screen.findByText(t('player.resume.timeUp'), {}, { timeout: 3000 })).toBeTruthy();
-    expect(screen.queryByText(t('player.resume.timeUnderMinute'))).toBeNull();
+    expect(screen.queryByText(/Čas běží dál/)).toBeNull();
     await continueAttempt(user);
     const dialog = await screen.findByRole('alertdialog', { name: t('player.closed.title') });
     expect(within(dialog).getByText(t('player.closed.text'))).toBeTruthy();

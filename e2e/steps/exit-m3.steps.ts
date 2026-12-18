@@ -290,7 +290,7 @@ When(
     ).toBeVisible();
     await page.getByRole('button', { name: p.player.resume.continue }).click();
     await expect(questionCard(page, 1).getByRole('radio', { name: 'Chocholík' })).toBeChecked();
-    await expect(page.getByRole('timer')).toHaveText(/Zbývá (19|20) min/);
+    await expect(page.getByRole('timer')).toHaveText(/Zbývá (19:[0-5]\d|20:00)(?![:\d])/);
   },
 );
 
@@ -406,7 +406,7 @@ When(
     }
     await openQuizFromList(page, SEED_TIMED_QUIZ);
     await startAttempt(page);
-    await expect(page.getByRole('timer')).toHaveText(p.player.timer.underMinute);
+    await expect(page.getByRole('timer')).toHaveText(/Zbývá (1:00|0:[0-5]\d)(?![:\d])/); // the last minute (#450)
     await page.getByRole('radio', { name: 'Ano', exact: true }).check();
     await savedIn(page);
     await page.goto('about:blank'); // the student closes the window; nothing is submitted by the page

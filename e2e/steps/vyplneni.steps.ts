@@ -279,8 +279,8 @@ Then('otázky 1 a 2 mají uložené odpovědi a odpočet pokračuje', async ({ p
   await expect(questionCard(tab, QUESTION[0])).toBeVisible();
   await expect(questionCard(tab, QUESTION[0]).getByRole('radio', { name: 'Stehenní kost' })).toBeChecked();
   const timer = tab.getByRole('timer');
-  // Limit 20 min, part of it spent: the countdown continues from the server's time left (19 or 20 min, never more).
-  await expect(timer).toHaveText(/Zbývá (19|20) min/);
+  // Limit 20 min, part of it spent: the countdown continues from the server's time left (never more than 20:00).
+  await expect(timer).toHaveText(/Zbývá (19:[0-5]\d|20:00)(?![:\d])/);
   await tab
     .getByRole('navigation', { name: p.nav.label })
     .getByRole('button', { name: fill(p.nav.questionAnswered, { n: 2 }) })

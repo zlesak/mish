@@ -15,12 +15,40 @@ export const WARN_AT_SECONDS = 60;
 /** The client submits with a margin: when 1 s or less is left by its own count (ASM-015). */
 export const AUTO_SUBMIT_AT_SECONDS = 1;
 
-/** What the time bar shows: whole minutes rounded up, or "less than a minute" at 60 s and below (ASM-010). */
-export type RemainingText = { kind: 'minutes'; minutes: number } | { kind: 'underMinute' };
+/**
+ * The seconds the timer shows: a started second counts as a whole one, so "0:00" only when nothing is left, and the
+ * full time shows as it is at the start ("5:00", not "4:59"). ASM-010.
+ */
+export function shownSeconds(left: number): number {
+  return Math.max(0, Math.ceil(left));
+}
 
-export function remainingText(seconds: number): RemainingText {
-  if (seconds <= WARN_AT_SECONDS) return { kind: 'underMinute' };
-  return { kind: 'minutes', minutes: Math.ceil(seconds / 60) };
+export interface ClockParts {
+  hours: number;
+  minutes: number;
+  seconds: number;
+}
+
+export function clockParts(seconds: number): ClockParts {
+  const whole = Math.max(0, Math.floor(seconds));
+  return { hours: Math.floor(whole / 3600), minutes: Math.floor((whole % 3600) / 60), seconds: whole % 60 };
+}
+
+const two = (n: number) => String(n).padStart(2, '0');
+
+/** "m:ss" below an hour ("4:07", "0:05"), "h:mm:ss" from an hour ("1:00:00"). ASM-010. */
+export function formatClock(seconds: number): string {
+  const { hours, minutes, seconds: s } = clockParts(seconds);
+  return hours > 0 ? `${hours}:${two(minutes)}:${two(s)}` : `${minutes}:${two(s)}`;
+}
+
+/**
+ * Ms until the shown second changes: when `left` drops to the next whole second. Timers never fire early, so each tick
+ * lands in a new second whatever the phase – none skipped (0:59 → 0:57), none shown late. A tick that comes a hair too
+ * early by the clock's rounding finds the same second and plans the next one a fraction of a ms later.
+ */
+export function nextTickDelay(left: number): number {
+  return (left - (Math.ceil(left) - 1)) * 1000;
 }
 
 /**
