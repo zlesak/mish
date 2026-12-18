@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { isApiError } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
@@ -48,7 +48,19 @@ import { modelStatuses, useModels } from './useModels';
 import styles from './Editor.module.css';
 
 type Intent = 'save' | 'publish';
-type Open = null | 'conflict';
+/** The button of the action bar that started a save: "Uložit jako koncept", or the main one (publish, save changes). */
+type SaveButton = 'draft' | 'main';
+export type ReloadResult = { loaded: true } | { loaded: false; error: unknown };
+/**
+ * Why the current version could not be read: refused for good (the quiz is gone, or no longer the viewer's to edit),
+ * where "Zkusit znovu" cannot help, or anything else (network, 5xx), which a retry may get past.
+ */
+type ReloadFailure = { reason: 'gone' | 'forbidden' | 'other' };
+const failureReason = (error: unknown): ReloadFailure['reason'] => {
+  const status = isApiError(error) ? error.status : 0;
+  if (status === 404 || status === 410) return 'gone';
+  return status === 403 ? 'forbidden' : 'other';
+};
 
 /** Most 3D scenes alive at once: each is a WebGL context, and a browser gives a page only a handful. */
 const MAX_SCENES = 2;
@@ -64,8 +76,11 @@ export interface QuizEditorProps {
   publishFailed?: boolean;
   /** Findings of that failed publish (the server's), shown at the questions. */
   initialFindings?: readonly EditorFinding[];
-  /** Reads the quiz again (after "Kvíz se mezitím změnil"); the page then starts from the new version. */
-  reload?: () => void;
+  /**
+   * Reads the quiz again (after "Kvíz se mezitím změnil"); the page then starts from the new version. Resolves whether
+   * the read succeeded, and why not: after a failure the editor stays as it is and says so (#438).
+   */
+  reload?: () => Promise<ReloadResult>;
   /** Started from the version that `reload` read: "Načtena aktuální verze" says so and takes the focus (#432). */
   reloaded?: boolean;
 }
@@ -134,7 +149,14 @@ function QuizEditorForm({
   const [pickedNames, setPickedNames] = useState<Readonly<Record<string, string>>>({});
   const [picking, setPicking] = useState<string | null>(null);
   const [newType, setNewType] = useState<QuestionType>('SINGLE_CHOICE');
-  const [open, setOpen] = useState<Open>(null);
+  // The conflict dialog is open, for the save of this button; "Zůstat v editoru" gives the focus back to it (#438).
+  const [conflict, setConflict] = useState<SaveButton | null>(null);
+  // A new object for each return, so returning to the same button twice focuses it twice.
+  const [returnFocus, setReturnFocus] = useState<{ to: SaveButton } | null>(null);
+  // The last failed read of "Načíst aktuální verzi" (#438): a new object for each failure, so each one gives its notice
+  // the focus; null: none failed.
+  const [reloadFailed, setReloadFailed] = useState<ReloadFailure | null>(null);
+  const [reloading, setReloading] = useState(false);
   const [saving, setSaving] = useState<Intent | null>(null);
   const [blocked, setBlocked] = useState<Intent | null>(initialFindings?.length ? 'publish' : null);
   const [refused, setRefused] = useState<readonly EditorFinding[]>(initialFindings ?? []);
@@ -155,6 +177,8 @@ function QuizEditorForm({
   const blockedRef = useRef<HTMLDivElement>(null);
   const publishFailedRef = useRef<HTMLDivElement>(null);
   const reloadedRef = useRef<HTMLDivElement>(null);
+  const restoredRef = useRef<HTMLDivElement>(null);
+  const reloadFailedRef = useRef<HTMLDivElement>(null);
 
   // ---- the data the check needs: the models of the texture questions and the chapters ----
   const modelIds = useMemo(
@@ -306,6 +330,34 @@ function QuizEditorForm({
     if (reloaded) reloadedRef.current?.focus();
   }, [reloaded]);
 
+  // #438: "Obnovit" restarts the form from the local draft (QuizEditor keys it by the restore), so its button is gone
+  // too; the notice that the unsaved edits are back takes the focus. Declared after the effects above, so it is the
+  // last to focus when a restored form would also show the notice of a failed publish.
+  useEffect(() => {
+    if (restored) restoredRef.current?.focus();
+  }, [restored]);
+
+  // #438: a failed read of the current version leaves the form as it is; its notice takes the focus (again after each
+  // failed "Zkusit znovu", whose button keeps the focus while pending).
+  useEffect(() => {
+    if (reloadFailed) reloadFailedRef.current?.focus();
+  }, [reloadFailed]);
+
+  // #438: the conflict dialog opens after the save, while its button was disabled (a browser moves the focus of a
+  // disabled button to <body>), so the dialog has nothing to give the focus back to: the button is focused here.
+  useEffect(() => {
+    if (returnFocus) rootRef.current?.querySelector<HTMLElement>(`[data-save-button="${returnFocus.to}"]`)?.focus();
+  }, [returnFocus]);
+
+  async function loadCurrent() {
+    if (!reload) return;
+    setReloading(true);
+    const result = await reload();
+    // A loaded new version starts another editor; this one only says when nothing was loaded.
+    setReloading(false);
+    setReloadFailed(result.loaded ? null : { reason: failureReason(result.error) });
+  }
+
   // The alert exists only after the render that follows a refusal, so the focus waits for that commit, not for a frame.
   useEffect(() => {
     if (alertFocus > 0) blockedRef.current?.focus();
@@ -370,7 +422,8 @@ function QuizEditorForm({
         const failures = isApiError(error) && error.errors?.length ? serverFindings(error.errors, error.code) : [];
         localDraft.clear();
         guard.release(hrefs.edit(base, stored.id), { publishFailed: true, findings: failures }, true);
-      } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') setOpen('conflict');
+      } else if (isApiError(error) && error.code === 'VERSION_CONFLICT')
+        setConflict(intent === 'save' && !published ? 'draft' : 'main');
       else if (isApiError(error) && error.status === 422 && error.errors?.length) {
         const refusedBy = serverFindings(error.errors, error.code);
         setRefused(refusedBy);
@@ -433,6 +486,7 @@ function QuizEditorForm({
             {published ? null : (
               <Button
                 variant="secondary"
+                data-save-button="draft"
                 isPending={saving === 'save'}
                 pendingLabel={t('bar.saving')}
                 isDisabled={saving !== null}
@@ -442,6 +496,7 @@ function QuizEditorForm({
               </Button>
             )}
             <Button
+              data-save-button="main"
               isPending={saving === 'publish'}
               pendingLabel={t('bar.saving')}
               isDisabled={saving !== null}
@@ -452,7 +507,46 @@ function QuizEditorForm({
           </div>
         </div>
 
-        {reloaded ? (
+        {/* One notice about where the form's content comes from, the newest event's: a failed read of the current
+            version, the restored local draft, or the loaded current version. */}
+        {reloadFailed ? (
+          <div ref={reloadFailedRef} tabIndex={-1}>
+            {/* Focused instead of announced, like the notices below: read once. A refused read cannot be retried: the
+                way out is the one of the page's own load error, the quiz list (the edits stay in the form until then). */}
+            <Notification
+              tone="danger"
+              live="off"
+              title={reloadFailed.reason === 'forbidden' ? t('load.notOwner.title') : t('reloadFailed.title')}
+              action={
+                reloadFailed.reason !== 'other' ? (
+                  <Link to={hrefs.list(base)}>{t('load.list')}</Link>
+                ) : (
+                  <Button
+                    variant="secondary"
+                    isPending={reloading}
+                    pendingLabel={t('load.loading')}
+                    onPress={() => void loadCurrent()}
+                  >
+                    {t('common.retry')}
+                  </Button>
+                )
+              }
+            >
+              {reloadFailed.reason === 'gone'
+                ? `${t('reloadFailed.gone')} `
+                : reloadFailed.reason === 'forbidden'
+                  ? `${t('load.notOwner.text')} `
+                  : null}
+              {t('reloadFailed.text')}
+            </Notification>
+          </div>
+        ) : restored ? (
+          <div ref={restoredRef} tabIndex={-1}>
+            <Notification tone="info" live="off" title={t('restored.title')}>
+              {t('restored.text')}
+            </Notification>
+          </div>
+        ) : reloaded ? (
           <div ref={reloadedRef} tabIndex={-1}>
             {/* Focused instead of announced, like the notice of a failed publish: read once. It comes before the
                 offer of the local draft, so reading on from it reaches the unsaved edits the reload set aside. */}
@@ -607,8 +701,13 @@ function QuizEditorForm({
       />
 
       <LazyDialog
-        isOpen={open === 'conflict'}
-        onOpenChange={(isOpen) => !isOpen && setOpen(null)}
+        isOpen={conflict !== null}
+        onOpenChange={(isOpen) => {
+          if (isOpen) return;
+          // "Zůstat v editoru", the close button or Escape: back to the button whose save met the conflict.
+          if (conflict) setReturnFocus({ to: conflict });
+          setConflict(null);
+        }}
         role="alertdialog"
         title={t('conflict.title')}
         closeLabel={t('conflict.close')}
@@ -620,8 +719,8 @@ function QuizEditorForm({
             {reload ? (
               <Button
                 onPress={() => {
-                  setOpen(null);
-                  reload();
+                  setConflict(null);
+                  void loadCurrent();
                 }}
               >
                 {t('conflict.reload')}

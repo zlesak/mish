@@ -65,6 +65,15 @@
     "title": "Načtena aktuální verze",
     "text": "Editor ukazuje kvíz tak, jak je teď uložený."
   },
+  "reloadFailed": {
+    "title": "Aktuální verzi se nepodařilo načíst",
+    "gone": "Kvíz už neexistuje.",
+    "text": "Vaše úpravy zůstávají ve formuláři."
+  },
+  "restored": {
+    "title": "Obnoveny neuložené změny",
+    "text": "Formulář ukazuje vaši rozepsanou verzi. Uložená ještě není."
+  },
   "toast": {
     "created": "Kvíz byl vytvořen",
     "saved": "Kvíz byl uložen",

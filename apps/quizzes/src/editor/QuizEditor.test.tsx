@@ -36,6 +36,8 @@ interface Call {
 }
 let calls: Call[];
 let stored: Record<string, unknown> | null;
+/** Set: the author's copy of the quiz answers with this status (a read that fails on the server's side, 5xx). */
+let readStatus: number;
 let replies: {
   update: () => Response;
   publish: () => Response;
@@ -106,6 +108,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (path === '/api/quizzes/new1/with-answers') return json(createdQuiz('new1', {}));
   if (path === '/api/quizzes/q1' && method === 'PUT') return replies.update();
   if (path === '/api/quizzes/q1/publish') return replies.publish();
+  if (path === '/api/quizzes/q1/with-answers' && readStatus) return problem(readStatus, 'INTERNAL_ERROR');
   if (path === '/api/quizzes/q1/with-answers')
     return stored
       ? json(calls.filter((c) => c.url.pathname === path).length > 1 && replies.reload ? replies.reload() : stored)
@@ -158,6 +161,7 @@ beforeAll(async () => {
 beforeEach(() => {
   calls = [];
   stored = null;
+  readStatus = 0;
   drafts.store!.data.clear();
   replies = {
     update: () => json({ ...(stored as object), version: 4 }),
@@ -229,6 +233,34 @@ async function addQuestion(type: string) {
   await choose(new RegExp(t('questions.add.type')), type);
   await user().click(screen.getByRole('button', { name: t('questions.add.button') }));
 }
+
+/**
+ * The focusable box (`tabIndex=-1`) of a notice, found from its text. A focus assertion compares `activeElement` with it
+ * exactly: `activeElement.contains(text)` would also hold for <body>.
+ */
+function noticeBox(text: HTMLElement): HTMLElement {
+  const box = text.closest<HTMLElement>('[tabindex="-1"]');
+  if (!box) throw new Error(`no focusable notice around "${text.textContent}"`);
+  return box;
+}
+
+/**
+ * The browser's focus fixup, which jsdom lacks: a focused button that becomes disabled (a save in progress) loses the
+ * focus to <body>. The conflict dialog then opens with nothing to give the focus back to (#438).
+ */
+function focusFixup() {
+  const observer = new MutationObserver(() => {
+    const active = document.activeElement as HTMLElement | null;
+    if (active && active !== document.body && active.matches(':disabled')) active.blur();
+  });
+  observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['disabled'] });
+  return () => observer.disconnect();
+}
+let undo: (() => void) | undefined;
+afterEach(() => {
+  undo?.();
+  undo = undefined;
+});
 
 describe('creating a quiz (#90)', () => {
   it(
@@ -594,7 +626,7 @@ describe('editing a stored quiz', () => {
     await waitFor(() => expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Přejmenoval někdo jiný'));
     const notice = await screen.findByText(t('reloaded.title'));
     await waitFor(() => expect(document.activeElement).not.toBe(document.body));
-    expect(document.activeElement?.contains(notice)).toBe(true);
+    expect(document.activeElement).toBe(noticeBox(notice));
     expect(screen.getByText(t('reloaded.text'))).toBeTruthy();
     // Focused, so not an alert as well (read once).
     expect(notice.closest('[role="alert"]')).toBeNull();
@@ -616,7 +648,7 @@ describe('editing a stored quiz', () => {
     expect(await screen.findByText(t('reloaded.title'))).toBeTruthy();
     await u.click(screen.getByRole('button', { name: t('bar.publish') }));
     const notice = await screen.findByText(t('publishFailed.title'));
-    await waitFor(() => expect(document.activeElement?.contains(notice)).toBe(true));
+    await waitFor(() => expect(document.activeElement).toBe(noticeBox(notice)));
     expect(screen.queryByText(t('reloaded.title'))).toBeNull();
   });
 
@@ -640,13 +672,13 @@ describe('editing a stored quiz', () => {
     const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
     await u.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
     const notice = await screen.findByText(t('reloaded.title'));
-    await waitFor(() => expect(document.activeElement?.contains(notice)).toBe(true));
+    await waitFor(() => expect(document.activeElement).toBe(noticeBox(notice)));
     expect(screen.queryByText(t('publishFailed.title'))).toBeNull();
     expect(screen.queryByText(t('blocked.titlePublish'))).toBeNull();
     expect(screen.queryAllByText(finding)).toHaveLength(0);
   });
 
-  it('#432: a reload whose read fails says nothing was loaded: no notice, and the edits stay in the form', async () => {
+  it('#432: a reload whose read fails does not claim the current version was loaded, and the edits stay in the form', async () => {
     replies.update = () => problem(409, 'VERSION_CONFLICT');
     await openStored();
     const u = user();
@@ -677,6 +709,249 @@ describe('editing a stored quiz', () => {
     await u.click(offer);
     await waitFor(() => expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Kosti stehna moje'));
     expect(screen.queryByText(t('reloaded.title'))).toBeNull();
+  });
+
+  it('#438: "Obnovit" after the reload replaces "Načtena aktuální verze" with "Obnoveny neuložené změny" and focuses it', async () => {
+    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    replies.reload = () => storedQuiz([single], { name: 'Přejmenoval někdo jiný', version: 4 });
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), ' moje');
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    await u.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+    expect(await screen.findByText(t('reloaded.title'))).toBeTruthy();
+    // The first restart has no restored edits yet.
+    expect(screen.queryByText(t('restored.title'))).toBeNull();
+    screen.getByRole('button', { name: t('localDraft.restore') }).focus();
+    await u.keyboard('{Enter}');
+    await waitFor(() => expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Kosti stehna moje'));
+    const notice = await screen.findByText(t('restored.title'));
+    await waitFor(() => expect(document.activeElement).toBe(noticeBox(notice)));
+    // One notice at a time: the reload's notice is gone, not stacked above the restore's.
+    expect(screen.queryByText(t('reloaded.title'))).toBeNull();
+  });
+
+  it('#438: a reload whose read fails (5xx) says so in a focused notice; the edits stay, and "Zkusit znovu" fails again or loads', async () => {
+    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), ' moje');
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    readStatus = 503; // the read fails on the server's side: worth another try
+    within(dialog)
+      .getByRole('button', { name: t('conflict.reload') })
+      .focus();
+    await u.keyboard('{Enter}');
+    const notice = await screen.findByText(t('reloadFailed.title'));
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(noticeBox(notice));
+    expect(screen.getByText(t('reloadFailed.text'))).toBeTruthy();
+    // Focused, so not an alert as well (read once).
+    expect(notice.closest('[role="alert"]')).toBeNull();
+    expect(screen.queryByText(t('reloaded.title'))).toBeNull();
+    expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Kosti stehna moje');
+
+    // Fails again: the notice stays and takes the focus back from its button, so the failure is read again.
+    const retry = screen.getByRole('button', { name: t('common.retry') });
+    retry.focus();
+    await u.keyboard('{Enter}');
+    await waitFor(() => expect(sent('GET', '/api/quizzes/q1/with-answers')).toHaveLength(3));
+    await waitFor(() => expect(document.activeElement).toBe(noticeBox(screen.getByText(t('reloadFailed.title')))));
+    expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Kosti stehna moje');
+
+    // Loads: the editor restarts from the read version, and only "Načtena aktuální verze" is shown and focused.
+    readStatus = 0;
+    replies.reload = () => storedQuiz([single], { name: 'Přejmenoval někdo jiný', version: 4 });
+    screen.getByRole('button', { name: t('common.retry') }).focus();
+    await u.keyboard('{Enter}');
+    await waitFor(() => expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Přejmenoval někdo jiný'));
+    const reloaded = await screen.findByText(t('reloaded.title'));
+    await waitFor(() => expect(document.activeElement).toBe(noticeBox(reloaded)));
+    expect(screen.queryByText(t('reloadFailed.title'))).toBeNull();
+  });
+
+  it('#438: a failed second reload replaces "Načtena aktuální verze" of the first with its own notice, not stacked', async () => {
+    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    replies.reload = () => storedQuiz([single], { name: 'Přejmenoval někdo jiný', version: 4 });
+    await openStored();
+    const u = user();
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await u.click(
+      within(await screen.findByRole('alertdialog', { name: t('conflict.title') })).getByRole('button', {
+        name: t('conflict.reload'),
+      }),
+    );
+    expect(await screen.findByText(t('reloaded.title'))).toBeTruthy();
+    enter(field(t('basics.name')), ' moje');
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    stored = null; // the second read answers 404
+    await u.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+    const notice = await screen.findByText(t('reloadFailed.title'));
+    await waitFor(() => expect(document.activeElement).toBe(noticeBox(notice)));
+    expect(screen.queryByText(t('reloaded.title'))).toBeNull();
+    expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Přejmenoval někdo jiný moje');
+  });
+
+  it.each([404, 410])(
+    '#438: a reload refused with %i (the quiz is gone) says so and offers the quiz list, not "Zkusit znovu"',
+    async (status) => {
+      replies.update = () => problem(409, 'VERSION_CONFLICT');
+      await openStored();
+      const u = user();
+      enter(field(t('basics.name')), ' moje');
+      await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+      const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+      readStatus = status;
+      await u.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+      const notice = await screen.findByText(t('reloadFailed.title'));
+      await waitFor(() => expect(document.activeElement).toBe(noticeBox(notice)));
+      const box = notice.closest('[tabindex="-1"]') as HTMLElement;
+      expect(box.textContent).toContain(t('reloadFailed.gone'));
+      expect(box.textContent).toContain(t('reloadFailed.text'));
+      expect(within(box).queryByRole('button', { name: t('common.retry') })).toBeNull();
+      expect(
+        within(box)
+          .getByRole('link', { name: t('load.list') })
+          .getAttribute('href'),
+      ).toBe('/quizzes');
+      expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Kosti stehna moje');
+    },
+  );
+
+  it("#438: a reload refused with 403 says the quiz is no longer the author's to edit and offers the quiz list", async () => {
+    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), ' moje');
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    readStatus = 403;
+    await u.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+    const notice = await screen.findByText(t('load.notOwner.title'));
+    await waitFor(() => expect(document.activeElement).toBe(noticeBox(notice)));
+    const box = notice.closest('[tabindex="-1"]') as HTMLElement;
+    expect(box.textContent).toContain(t('load.notOwner.text'));
+    expect(box.textContent).not.toContain(t('reloadFailed.gone'));
+    expect(within(box).queryByRole('button', { name: t('common.retry') })).toBeNull();
+    expect(within(box).getByRole('link', { name: t('load.list') })).toBeTruthy();
+    expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Kosti stehna moje');
+  });
+
+  it('#438: a reload that fails with 5xx keeps "Zkusit znovu" and offers no way out of the editor', async () => {
+    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    await openStored();
+    const u = user();
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    readStatus = 500;
+    await u.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+    const notice = await screen.findByText(t('reloadFailed.title'));
+    await waitFor(() => expect(document.activeElement).toBe(noticeBox(notice)));
+    const box = notice.closest('[tabindex="-1"]') as HTMLElement;
+    expect(within(box).getByRole('button', { name: t('common.retry') })).toBeTruthy();
+    expect(within(box).queryByRole('link')).toBeNull();
+    expect(box.textContent).not.toContain(t('reloadFailed.gone'));
+  });
+
+  it('#438: a second "Zůstat v editoru" gives the focus back again', async () => {
+    undo = focusFixup();
+    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), ' moje');
+    for (let i = 0; i < 2; i++) {
+      await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+      const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+      await u.click(within(dialog).getByRole('button', { name: t('conflict.back') }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('button', { name: t('bar.saveDraft') })),
+      );
+    }
+  });
+
+  it('#438: while "Zkusit znovu" reads, the notice stays and the button is pending (a second press sends nothing)', async () => {
+    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    await openStored();
+    const u = user();
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    readStatus = 503;
+    await u.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+    await screen.findByText(t('reloadFailed.title'));
+    // The next read waits until released, so the test can look at the notice while it is pending.
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const original = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async (...args: Parameters<typeof original>) => {
+      const reply = original(...args);
+      if (String(args[0]).includes('/with-answers')) await gate;
+      return reply;
+    });
+    try {
+      const retry = screen.getByRole('button', { name: t('common.retry') });
+      retry.focus();
+      await u.keyboard('{Enter}');
+      await waitFor(() => expect(sent('GET', '/api/quizzes/q1/with-answers')).toHaveLength(3));
+      expect(screen.getByText(t('reloadFailed.title'))).toBeTruthy();
+      expect(retry.getAttribute('aria-disabled')).toBe('true');
+      await u.keyboard('{Enter}');
+      await u.click(retry);
+      release();
+      await waitFor(() => expect(document.activeElement).toBe(noticeBox(screen.getByText(t('reloadFailed.title')))));
+      expect(sent('GET', '/api/quizzes/q1/with-answers')).toHaveLength(3);
+    } finally {
+      fetchSpy.mockImplementation(original);
+    }
+  });
+
+  it('#438: "Zůstat v editoru" gives the focus back to "Uložit jako koncept", whose save met the conflict', async () => {
+    undo = focusFixup();
+    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), ' moje');
+    const save = screen.getByRole('button', { name: t('bar.saveDraft') });
+    await u.click(save);
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    await u.click(within(dialog).getByRole('button', { name: t('conflict.back') }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Kosti stehna moje');
+    expect(screen.queryByText(t('reloadFailed.title'))).toBeNull();
+  });
+
+  it('#438: closing the conflict with Escape after "Publikovat" gives the focus back to "Publikovat"', async () => {
+    undo = focusFixup();
+    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), ' moje');
+    await u.click(screen.getByRole('button', { name: t('bar.publish') }));
+    await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    await u.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: t('bar.publish') }));
+  });
+
+  it('#438: in a published quiz "Zůstat v editoru" gives the focus back to "Uložit změny"', async () => {
+    undo = focusFixup();
+    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    await openStored(storedQuiz([single], { state: 'published' }));
+    const u = user();
+    enter(field(t('basics.name')), '!');
+    await u.click(screen.getByRole('button', { name: t('bar.savePublished') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    await u.click(within(dialog).getByRole('button', { name: t('conflict.back') }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: t('bar.savePublished') })),
+    );
   });
 
   it('QZ-011: a 422 of the server lands at the field it points to: the question opens and takes the focus', async () => {
@@ -750,7 +1025,7 @@ describe('editing a stored quiz', () => {
     const notice = await screen.findByText(t('publishFailed.title'));
     expect(currentLocation()).toBe('/quizzes/q1/edit');
     await waitFor(() => expect(document.activeElement).not.toBe(document.body));
-    expect(document.activeElement?.contains(notice)).toBe(true);
+    expect(document.activeElement).toBe(noticeBox(notice));
     // Focused, so not an alert as well (read once).
     expect(notice.closest('[role="alert"]')).toBeNull();
   });
@@ -914,6 +1189,52 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     await openStored();
     await user().click(await screen.findByRole('button', { name: t('localDraft.restore') }));
     await waitFor(() => expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Rozepsaný kvíz'));
+  });
+
+  it('#438: "Obnovit" restarts the form and gives the focus to "Obnoveny neuložené změny", not to <body>', async () => {
+    await seed();
+    await openStored();
+    const u = user();
+    const restore = await screen.findByRole('button', { name: t('localDraft.restore') });
+    // Not before the restore: the form shows the stored quiz then.
+    expect(screen.queryByText(t('restored.title'))).toBeNull();
+    restore.focus();
+    await u.keyboard('{Enter}');
+    await waitFor(() => expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Rozepsaný kvíz'));
+    const notice = await screen.findByText(t('restored.title'));
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(noticeBox(notice));
+    expect(screen.getByText(t('restored.text'))).toBeTruthy();
+    // Focused, so not a live region as well (read once).
+    expect(notice.closest('[role="alert"], [role="status"]')).toBeNull();
+    expect(screen.queryByText(t('reloaded.title'))).toBeNull();
+  });
+
+  it('#438: "Zahodit" restores nothing and shows no "Obnoveny neuložené změny"', async () => {
+    await seed();
+    await openStored();
+    await user().click(await screen.findByRole('button', { name: t('localDraft.discard') }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: t('localDraft.restore') })).toBeNull());
+    await act(async () => {});
+    expect(screen.queryByText(t('restored.title'))).toBeNull();
+    expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Kosti stehna');
+  });
+
+  it('#438: a failed reload after "Obnovit" replaces "Obnoveny neuložené změny" with its own notice and takes the focus', async () => {
+    await seed();
+    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    await openStored();
+    const u = user();
+    await u.click(await screen.findByRole('button', { name: t('localDraft.restore') }));
+    await screen.findByText(t('restored.title'));
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    readStatus = 503;
+    await u.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+    const notice = await screen.findByText(t('reloadFailed.title'));
+    await waitFor(() => expect(document.activeElement).toBe(noticeBox(notice)));
+    expect(screen.queryByText(t('restored.title'))).toBeNull();
+    expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Rozepsaný kvíz');
   });
 
   it('NAV-007: an older local version is not offered', async () => {

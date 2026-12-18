@@ -11,7 +11,7 @@ import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import type { EditorFinding } from './check';
 import { useProblemText } from '../common/problem';
-import { QuizEditor } from './QuizEditor';
+import { QuizEditor, type ReloadResult } from './QuizEditor';
 
 type PageProps = { Page: ComponentType<RemotePageProps> };
 
@@ -93,9 +93,10 @@ export function QuizEditPage({ Page }: PageProps) {
       publishFailed={!reloaded && state?.publishFailed === true}
       initialFindings={reloaded ? [] : (state?.findings ?? [])}
       reloaded={reloaded}
-      reload={() =>
-        void query.refetch().then((result) => {
+      reload={(): Promise<ReloadResult> =>
+        query.refetch().then((result) => {
           if (result.isSuccess) setReloadedVersion(result.data.version ?? null);
+          return result.isSuccess ? { loaded: true } : { loaded: false, error: result.error };
         })
       }
     />
