@@ -182,6 +182,58 @@ describe('starting and resuming (R44, R48)', () => {
     expect(fake.callsTo('POST', '/api/attempts')).toHaveLength(0);
   });
 
+  /** A running attempt "4 z 8" to resume; `read` is what the attempt's read answers. */
+  const resumable = (read: () => Response) =>
+    api({
+      'GET /api/attempts': () =>
+        json({
+          quizId: 'quiz1',
+          attemptsUsed: 1,
+          maxAttempts: null,
+          running: {
+            ...timing(300),
+            attemptId: 'a1',
+            quizId: 'quiz1',
+            number: 1,
+            state: 'in-progress',
+            questionCount: 8,
+            answeredCount: 4,
+            resultId: null,
+          },
+        }),
+      'GET /api/attempts/a1': read,
+    });
+
+  it('#385 D: "Pokračovat v kvízu" by keyboard moves the focus to the first question\'s legend (#quiz-step), not to <body>', async () => {
+    vi.stubGlobal('fetch', resumable(() => json(attempt())).api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    const button = await screen.findByRole('button', { name: t('player.resume.continue') });
+    button.focus();
+    await user.keyboard('{Enter}');
+    await question('Která kost je nejdelší?');
+    await waitFor(() => expect(document.activeElement?.id).toBe('quiz-step'));
+    expect(document.activeElement?.tagName).toBe('LEGEND');
+  });
+
+  it('#385 D: an attempt started without the resume question leaves the focus where the navigation put it', async () => {
+    vi.stubGlobal('fetch', api().api);
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    expect(document.activeElement?.id).not.toBe('quiz-step');
+  });
+
+  it('#385 D, #384: "Pokračovat v kvízu" on an attempt closed meanwhile puts the focus into the end dialog', async () => {
+    vi.stubGlobal('fetch', resumable(() => json(attempt({ ...timing(0), state: 'closed', resultId: 'r7' }))).api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    const button = await screen.findByRole('button', { name: t('player.resume.continue') });
+    button.focus();
+    await user.keyboard('{Enter}');
+    const dialog = await screen.findByRole('alertdialog', { name: t('player.closed.title') });
+    await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
+  });
+
   it('a closed attempt (closed by the server on this read) goes straight to its result', async () => {
     vi.stubGlobal('fetch', api({ 'POST /api/attempts': () => json(attempt({ state: 'closed', resultId: 'r9' })) }).api);
     render(remote(i18n, PATH));
@@ -198,6 +250,9 @@ describe('starting and resuming (R44, R48)', () => {
     expect(await screen.findByText(t('player.loadFailed'))).toBeTruthy();
     expect(screen.getByText(/2 pokusy/)).toBeTruthy();
     expect(screen.getByRole('link', { name: t('common.backToQuiz') }).getAttribute('href')).toBe('/quizzes/quiz1');
+    // #385: on a plain load the error is announced (an alert) and takes no focus; the navigation placed it.
+    expect(screen.getByText(t('player.loadFailed')).closest('[role="alert"]')).toBeTruthy();
+    expect(document.activeElement).toBe(document.body);
   });
 });
 
@@ -1474,6 +1529,97 @@ describe('offline queue (R65, #137)', () => {
     expect(fake.callsTo('POST', '/api/attempts')).toHaveLength(0);
   });
 
+  it('#385: "Pokračovat" on an attempt that closed with a queued answer not counted – the focus goes to the lost card\'s heading', async () => {
+    const store = memoryStore([stored({ q1: { answer: femur, seq: 1 } })]);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    let closed = false;
+    const fake = api({
+      'GET /api/attempts': () => json(running(600)),
+      'GET /api/attempts/a1': () =>
+        json(closed ? attempt({ ...timing(0), state: 'closed', resultId: 'r5', savedAnswers: [] }) : attempt()),
+      // No connection on the resume screen: the answer still waits when the student continues.
+      'PUT /api/attempts/a1/answers/q1': () => Promise.reject(new TypeError('Failed to fetch')),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, PATH));
+    const button = await screen.findByRole('button', { name: t('player.resume.continue') });
+    await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1));
+    closed = true;
+    button.focus();
+    await user.keyboard('{Enter}');
+    const heading = await screen.findByRole('heading', { level: 2, name: t('player.lost.title') });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
+  it('#385: "Pokračovat" whose read fails – the focus goes to the error notice, not to <body>', async () => {
+    vi.spyOn(queueBackend, 'open').mockReturnValue(memoryStore());
+    let failing = false;
+    const fake = api({
+      'GET /api/attempts': () => json(running(600)),
+      'GET /api/attempts/a1': () => (failing ? problem(400, 'BAD_REQUEST') : json(attempt())),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, PATH));
+    const button = await screen.findByRole('button', { name: t('player.resume.continue') });
+    failing = true;
+    button.focus();
+    await user.keyboard('{Enter}');
+    const notice = await screen.findByText(t('player.loadFailed'));
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement?.contains(notice)).toBe(true);
+    expect(notice.closest('[role="alert"]')).toBeNull();
+  });
+
+  /** The resume screen finds the attempt closed by itself (`online`), with a queued answer it does not hold. */
+  const closesOnline = () => {
+    const store = memoryStore([stored({ q1: { answer: femur, seq: 1 } })]);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    let closed = false;
+    const fake = api({
+      'GET /api/attempts': () => json(running(600)),
+      'GET /api/attempts/a1': () =>
+        json(closed ? attempt({ ...timing(0), state: 'closed', resultId: 'r5', savedAnswers: [] }) : attempt()),
+      'PUT /api/attempts/a1/answers/q1': () =>
+        closed
+          ? problem(409, 'ATTEMPT_CLOSED', { params: { resultId: 'r5' } })
+          : Promise.reject(new TypeError('Failed to fetch')),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    return { fake, close: () => void (closed = true) };
+  };
+
+  it('#385 (DEVCR MINOR-7): the resume screen closing by itself does not take the focus from where the student has it', async () => {
+    const { fake, close } = closesOnline();
+    const outside = document.body.appendChild(document.createElement('button'));
+    try {
+      render(remote(i18n, PATH));
+      await screen.findByRole('button', { name: t('player.resume.continue') });
+      await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1));
+      outside.focus();
+      close();
+      await goOnline();
+      expect(await screen.findByRole('heading', { level: 2, name: t('player.lost.title') })).toBeTruthy();
+      expect(document.activeElement).toBe(outside);
+    } finally {
+      outside.remove();
+    }
+  });
+
+  it('#385 (DEVCR MINOR-7): the resume screen closing by itself with the focus gone with it moves the focus to the lost card', async () => {
+    const { fake, close } = closesOnline();
+    render(remote(i18n, PATH));
+    await screen.findByRole('button', { name: t('player.resume.continue') });
+    await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1));
+    // The focus is on the resume screen (its link back), which the lost card replaces.
+    screen.getByRole('link', { name: t('common.backToQuiz') }).focus();
+    close();
+    await goOnline();
+    const heading = await screen.findByRole('heading', { level: 2, name: t('player.lost.title') });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+  });
+
   it('#384, ASM-010: the resume screen counts down; past the deadline it says the time is up and "Pokračovat" shows the end dialog', async () => {
     let now = 1_000_000;
     vi.spyOn(playerClock, 'now').mockImplementation(() => now);
@@ -1542,6 +1688,11 @@ describe('offline queue (R65, #137)', () => {
     expect(screen.getByRole('link', { name: t('player.lost.show') }).getAttribute('href')).toBe('/quizzes/results/r5');
     expect(fake.callsTo('POST', '/api/attempts')).toHaveLength(0);
     await waitFor(() => expect(store.records.size).toBe(0));
+    // #385: a lost card of a plain load leaves the focus alone (nothing the student pressed went away).
+    expect(document.activeElement).toBe(document.body);
+    expect(screen.getByRole('heading', { level: 2, name: t('player.lost.title') }).hasAttribute('tabindex')).toBe(
+      false,
+    );
   });
 
   it('ASM-063: the time ran out offline; back online the late submission says which answers were not counted', async () => {

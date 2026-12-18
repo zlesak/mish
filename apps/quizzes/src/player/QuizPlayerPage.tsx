@@ -41,10 +41,38 @@ import styles from './Player.module.css';
 type Phase =
   | { kind: 'loading' }
   | { kind: 'resume'; running: AttemptSummary }
-  | { kind: 'playing'; attempt: Attempt; queue: AttemptQueue | null; queued: QueuedAnswers | undefined }
-  | { kind: 'lost'; numbers: number[]; resultId: string | undefined; reason: LostReason }
+  | {
+      kind: 'playing';
+      attempt: Attempt;
+      queue: AttemptQueue | null;
+      queued: QueuedAnswers | undefined;
+      /** #385 D: shown after "Pokračovat v kvízu" (the first question takes the focus). */
+      resumed: boolean;
+    }
+  | {
+      kind: 'lost';
+      numbers: number[];
+      resultId: string | undefined;
+      reason: LostReason;
+      /** #385: shown in place of the resume screen (its heading takes the focus the removed button had). */
+      focus?: boolean;
+    }
   | { kind: 'ended'; ending: Ending }
-  | { kind: 'error'; error: unknown };
+  /** `focus`: #385, as for `lost`. */
+  | { kind: 'error'; error: unknown; focus?: boolean };
+
+/**
+ * #385: the focus is on <body> or inside the page (its content, header or footer: the shell's page template is rendered
+ * again with the outcome that replaces the resume screen, so that focus is lost anyway): the outcome may take it. Focus
+ * elsewhere (outside the page) is the student's and stays.
+ */
+function focusGoesWithResume(): boolean {
+  const active = document.activeElement;
+  return !active || active === document.body || active.closest('main, header, footer') !== null;
+}
+
+/** #385: the error notice shown after "Pokračovat v kvízu" takes the focus by this id (the lost card: its heading). */
+const OUTCOME_ID = 'player-outcome';
 
 // The end dialog has its own chunk (as in AttemptView): the attempt route's first load does not carry the dialog stack.
 const EndingDialog = lazy(() => import('./EndingDialog'));
@@ -57,7 +85,11 @@ export const questionNumbers = (attempt: Pick<Attempt, 'questions'>, questionIds
  * ASM-063: the local record of an attempt that is closed now – the numbers of its answers the server does not hold.
  * The record is deleted once that is known (read failed: kept, the next visit asks again).
  */
-async function lostOf(store: QueueStore, records: readonly QueueRecord[], closed?: Attempt): Promise<Phase | null> {
+async function lostOf(
+  store: QueueStore,
+  records: readonly QueueRecord[],
+  closed?: Attempt,
+): Promise<Extract<Phase, { kind: 'lost' }> | null> {
   const attempt = closed ?? (await getQuizAttempt(records[0]!.attemptId));
   if (attempt.state === 'in-progress') return null;
   // Every tab's record of the attempt counts (#234).
@@ -89,8 +121,11 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
   const recordsRef = useRef<QueueRecord[]>([]);
 
   const play = useCallback(
-    /** `resumed`: the student chose to continue (or the resume question found it closed) – a closed end is shown. */
-    async (attempt: Attempt, resumed = false) => {
+    /**
+     * `resumed`: the student chose to continue (or the resume question found it closed) – a closed end is shown.
+     * `takesFocus` (#385): whether a lost card replacing the resume screen takes the focus, asked when it is shown.
+     */
+    async (attempt: Attempt, resumed = false, takesFocus: () => boolean = () => resumed) => {
       // Read again now, not the list of the page load: another tab may have written since (#234; "Pokračovat" can come
       // minutes after the load, and adopting a stale list would delete answers that tab wrote meanwhile).
       const latest =
@@ -99,7 +134,7 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
       if (attempt.state !== 'in-progress') {
         // Closed while the answers waited in this browser: say which were not counted (ASM-063) before the result.
         const lost = store && own.length > 0 ? await lostOf(store, own, attempt).catch(() => null) : null;
-        if (lost) return setPhase(lost);
+        if (lost) return setPhase(takesFocus() ? { ...lost, focus: true } : lost);
         // #384: the student expected to continue, but the server closed it past the deadline: say so, as the player
         // does (ASM-047), and lead to the result from the dialog.
         if (resumed && attempt.state === 'closed')
@@ -128,7 +163,7 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
           queued,
           own.map((r) => r.key),
         );
-      setPhase({ kind: 'playing', attempt, queue, queued });
+      setPhase({ kind: 'playing', attempt, queue, queued, resumed });
     },
     [navigate, store, userId],
   );
@@ -174,11 +209,18 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
     try {
       await play(await getQuizAttempt(attemptId), true);
     } catch (error) {
-      setPhase({ kind: 'error', error });
+      setPhase({ kind: 'error', error, focus: true });
     } finally {
       setBusy(false);
     }
   };
+
+  // #385: an outcome that replaces the resume screen (its "Pokračovat" button is gone) takes the focus, as the first
+  // question does (AttemptView `focusStep`) and the end dialog does by itself; a page load leaves it to the navigation.
+  const focusOutcome = (phase.kind === 'error' || phase.kind === 'lost') && phase.focus === true;
+  useEffect(() => {
+    if (focusOutcome) document.getElementById(phase.kind === 'lost' ? 'lost-title' : OUTCOME_ID)?.focus();
+  }, [focusOutcome, phase]);
 
   // While loading or on an error the h1 is the route's own title (the anonymous notice shows the same one).
   const title = t('quizzes:attempt.title');
@@ -192,9 +234,18 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
     case 'error':
       return (
         <Page title={title}>
-          <Notification tone="danger" title={t('player.loadFailed')}>
-            {problemText(phase.error)}
-          </Notification>
+          {phase.focus ? (
+            // Focused instead of announced: the alert role would read it a second time.
+            <div id={OUTCOME_ID} tabIndex={-1}>
+              <Notification tone="danger" live="off" title={t('player.loadFailed')}>
+                {problemText(phase.error)}
+              </Notification>
+            </div>
+          ) : (
+            <Notification tone="danger" title={t('player.loadFailed')}>
+              {problemText(phase.error)}
+            </Notification>
+          )}
           <div className={styles.actionsRow}>
             <Link className={styles.linkButton} to=".." relative="path">
               {t('common.backToQuiz')}
@@ -216,8 +267,13 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
           userId={userId}
           busy={busy}
           onContinue={() => void resume(phase.running.attemptId)}
+          // The resume screen found the attempt closed by itself (a refused save, `online`, back in the tab): what
+          // replaces it takes the focus only when the focus goes away with it (DEVCR MINOR-7); otherwise the error stays
+          // an alert and the lost card is left for the student to reach.
           onAttempt={(attempt) =>
-            void play(attempt, true).catch((error: unknown) => setPhase({ kind: 'error', error }))
+            void play(attempt, true, focusGoesWithResume).catch((error: unknown) =>
+              setPhase(focusGoesWithResume() ? { kind: 'error', error, focus: true } : { kind: 'error', error }),
+            )
           }
         />
       );
@@ -241,7 +297,7 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
       return (
         <Page title={title}>
           <section className={styles.card} data-tone="warning" aria-labelledby="lost-title">
-            <h2 id="lost-title" className={styles.h2}>
+            <h2 id="lost-title" className={styles.h2} tabIndex={phase.focus ? -1 : undefined}>
               {t('player.lost.title')}
             </h2>
             <p className={styles.text}>
@@ -271,6 +327,7 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
           attempt={phase.attempt}
           queue={phase.queue}
           queued={phase.queued}
+          focusStep={phase.resumed}
           onResult={(resultId) => void navigate(resultPath(resultId), { relative: 'path' })}
         />
       );

@@ -55,6 +55,12 @@ export interface AttemptViewProps {
   queue?: AttemptQueue | null;
   /** R65: answers found in the local queue when the attempt was opened (sent again, ASM-062). */
   queued?: QueuedAnswers | undefined;
+  /**
+   * #385 D: the student chose "Pokračovat v kvízu": the resume screen and its button are gone, so the first question's
+   * legend takes the focus, as after a move to another step. A start without the question leaves the focus where the
+   * navigation put it (the main content).
+   */
+  focusStep?: boolean;
 }
 
 // The end-of-attempt dialog (time up, closed elsewhere) is rare: its own chunk, so the dialog stack of @mish/ui is not
@@ -72,7 +78,14 @@ function partial(question: AttemptQuestion, answer: StudentAnswer | undefined): 
   return done > 0 && done < total ? { done, total } : null;
 }
 
-export function AttemptView({ Page, attempt: initial, onResult, queue = null, queued }: AttemptViewProps) {
+export function AttemptView({
+  Page,
+  attempt: initial,
+  onResult,
+  queue = null,
+  queued,
+  focusStep = false,
+}: AttemptViewProps) {
   const { t } = useTranslation('quiz-player');
   const problemText = useProblemText();
   const typeLabel = useTypeLabel();
@@ -82,7 +95,8 @@ export function AttemptView({ Page, attempt: initial, onResult, queue = null, qu
   /** The step on screen, for the handlers outside render (the automatic submission leaves it too). */
   const stepRef = useRef(0);
   // After a move to another step the new question's legend takes the focus: reading continues there, not at the top.
-  const focusStepRef = useRef(false);
+  // #385 D: also on the first render after "Pokračovat v kvízu".
+  const focusStepRef = useRef(focusStep);
   useEffect(() => {
     if (!focusStepRef.current) return;
     focusStepRef.current = false;

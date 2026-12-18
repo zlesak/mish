@@ -640,6 +640,21 @@ describe('editing a stored quiz', () => {
     LONG,
   );
 
+  it('#385: a refused publish of a stored quiz restarts the editor from the stored version – the focus goes to the notice, not to <body>', async () => {
+    replies.publish = () =>
+      problem(422, 'MODEL_NOT_PUBLISHED', [{ pointer: '/questions/0/options/0/text', code: 'OPTION_TEXT_EMPTY' }]);
+    await openStored();
+    const publish = screen.getByRole('button', { name: t('bar.publish') });
+    publish.focus();
+    await user().keyboard('{Enter}');
+    const notice = await screen.findByText(t('publishFailed.title'));
+    expect(currentLocation()).toBe('/quizzes/q1/edit');
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement?.contains(notice)).toBe(true);
+    // Focused, so not an alert as well (read once).
+    expect(notice.closest('[role="alert"]')).toBeNull();
+  });
+
   it('unsaved changes: "Zrušit" asks "Odejít bez uložení?", staying keeps the form and leaving goes to the quiz', async () => {
     await openStored();
     const u = user();

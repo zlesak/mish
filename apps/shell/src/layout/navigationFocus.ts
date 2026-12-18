@@ -6,6 +6,44 @@ import { MAIN_CONTENT_ID } from '@mish/ui/page';
 let pending: string | null = null;
 /** #249: the pending navigation stays on the same page (only the query or the fragment changed). */
 let samePage = false;
+/**
+ * #385: the request a page took, kept while its element has the focus. A remote's page with its own loading state
+ * (a skeleton in one component, the loaded page in another) remounts together with <main id="main-content">: the
+ * focused element leaves the document and the focus drops to <body>. The page that replaces it takes the same request
+ * again, focus only: no second scroll (a fragment missing from the loading page is scrolled to once, when it appears).
+ * Cleared by the next navigation, when the routes unmount, and by any `focusin`
+ * elsewhere (Tab, a focusable control clicked, a dialog). The rule is "the element the navigation focused was removed
+ * and the focus is on <body>": focus that left for <body> without a `focusin` (a click on plain text, Safari's
+ * unfocused buttons, blur()) keeps the request, so a later remount of the whole page puts it on the main content again.
+ */
+let handed: {
+  id: string;
+  element: HTMLElement;
+  /** The requested element itself has had the focus (and was scrolled to) since the navigation. */
+  shown: boolean;
+} | null = null;
+
+/** The focus moved away from the element the navigation focused: a later remount does not bring it back. */
+function onFocusIn(event: FocusEvent): void {
+  if (handed && event.target !== handed.element) release();
+}
+
+function release(): void {
+  handed = null;
+  document.removeEventListener('focusin', onFocusIn);
+}
+
+function hold(id: string, element: HTMLElement, shown: boolean): void {
+  if (!handed) document.addEventListener('focusin', onFocusIn);
+  handed = { id, element, shown };
+}
+
+/** The focused element of the last request was removed with its page and nothing else took the focus. */
+function lostWithRemount(): boolean {
+  if (!handed || handed.element.isConnected) return false;
+  const active = document.activeElement;
+  return active === null || active === document.body;
+}
 
 /**
  * After a client-side navigation to another page (a link, react-router's Link or navigate(), Back/Forward), focus
@@ -32,30 +70,53 @@ export function NavigationFocusRequest(): null {
     }
     // #253: a query-only change on the same page (search, filters) never moves the focus.
     if (previous === location.pathname && !location.hash) return;
+    release();
     pending = location.hash ? decodeURIComponent(location.hash.slice(1)) : MAIN_CONTENT_ID;
     samePage = previous === location.pathname;
   }, [location.key, location.hash, location.pathname]);
+  // Nothing outlives the routes (a remounted app, a test): no request and no listener is left behind.
+  useEffect(
+    () => () => {
+      release();
+      pending = null;
+    },
+    [],
+  );
   return null;
 }
 
 /**
  * Takes the pending focus request when a page is shown. A remote's loading placeholder passes `enabled = false`, so
- * the remote's own page takes it when it appears.
+ * the remote's own page takes it when it appears. A remote's own loading page does take it (it is a page, with the
+ * main content), and #385: when the loaded page replaces it and the focus was lost with the old one, the new page
+ * takes the same request again.
  */
 export function useFocusAfterNavigation(enabled: boolean): void {
   // Every navigation re-checks; only one NavigationFocusRequest accepted (a new path or a fragment) left a request.
   const { key } = useLocation();
   useEffect(() => {
-    if (!enabled || pending === null) return;
-    const target = document.getElementById(pending) ?? document.getElementById(MAIN_CONTENT_ID);
+    if (!enabled) return;
+    // #385: the page that replaced the one holding the focus; it was brought to the top when the request was first taken.
+    const again = pending === null && lostWithRemount();
+    // The requested element itself was focused (and scrolled to) before: this time it only gets the focus back. A
+    // fragment that did not exist on the loading page (the main content stood in) is scrolled to now, the first time.
+    const shown = again && handed!.shown;
+    if (again) pending = handed!.id;
+    if (pending === null) return;
+    const requested = pending;
+    const target = document.getElementById(requested) ?? document.getElementById(MAIN_CONTENT_ID);
     pending = null;
-    if (!target) return;
+    if (!target) {
+      release();
+      return;
+    }
+    hold(requested, target, shown || target.id === requested);
     if (target.id === MAIN_CONTENT_ID) {
       // A new page starts at the top, header and menu in view: focusing <main> would scroll it up under the header
       // (it starts below it) and a page reached from a scrolled one would keep that scroll. A query-only change on the
       // same page never gets here with this target, so nothing the user scrolled to is moved.
       target.focus({ preventScroll: true });
-      if (!samePage) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      if (!samePage && !again) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
       return;
     }
     // A section is not focusable by itself; -1 makes it a focus target without adding it to the tab order.
@@ -64,7 +125,7 @@ export function useFocusAfterNavigation(enabled: boolean): void {
     // #249: on the same page, a target already on screen (the reader's next subchapter heading under its progress bar)
     // is not scrolled to: the page stays where the user clicked. A new page, or a target out of view, is brought to the
     // top as before (a footer link to /info#contact).
-    if (!(samePage && onScreen(target))) target.scrollIntoView({ block: 'start' });
+    if (!shown && !(samePage && onScreen(target))) target.scrollIntoView({ block: 'start' });
   }, [enabled, key]);
 }
 

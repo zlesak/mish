@@ -148,6 +148,7 @@ function QuizEditorForm({
   };
   const rootRef = useRef<HTMLDivElement>(null);
   const blockedRef = useRef<HTMLDivElement>(null);
+  const publishFailedRef = useRef<HTMLDivElement>(null);
 
   // ---- the data the check needs: the models of the texture questions and the chapters ----
   const modelIds = useMemo(
@@ -285,6 +286,13 @@ function QuizEditorForm({
     );
     (wanted && !wanted.disabled ? wanted : other)?.focus();
   }, [focus]);
+
+  // #385: a refused publish restarts the editor from the stored version (QuizEditPage keys it by the version, and the
+  // path of a stored quiz stays the same, so no navigation moves the focus): the button that had it is gone, and the
+  // notice saying what is left takes it instead of <body>.
+  useEffect(() => {
+    if (publishFailed) publishFailedRef.current?.focus();
+  }, [publishFailed]);
 
   // The alert exists only after the render that follows a refusal, so the focus waits for that commit, not for a frame.
   useEffect(() => {
@@ -444,9 +452,12 @@ function QuizEditorForm({
         ) : null}
 
         {publishFailed ? (
-          <Notification tone="warning" title={t('publishFailed.title')}>
-            {t('publishFailed.text')}
-          </Notification>
+          <div ref={publishFailedRef} tabIndex={-1}>
+            {/* Focused instead of announced (#385): as an alert it would be read a second time. */}
+            <Notification tone="warning" live="off" title={t('publishFailed.title')}>
+              {t('publishFailed.text')}
+            </Notification>
+          </div>
         ) : null}
 
         {blocked && (blockedFindings.length > 0 || saveError) ? (
