@@ -11,6 +11,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { isApiError } from '@mish/api-client';
 import {
   getGetChapterReadingProgressQueryKey,
+  getListChapterReadingProgressQueryKey,
   updateChapterReadingProgress,
   useGetChapterReadingProgress,
 } from '@mish/api-client/chapters';
@@ -149,6 +150,10 @@ export function useReadingProgress({
             // mounts the course page while this write (sent on leaving) is still on its way, and its read could come
             // back first; invalidating now cancels such a read and asks again (CH-030).
             void queryClient.invalidateQueries({ queryKey: [COURSE_PROGRESS_KEY] });
+            // #430: the same for the dashboard's "Rozečtené kapitoly" (every page and size: the key without params is
+            // a prefix of them all). While the reader is open no one watches that list, so it is only marked stale and
+            // read again when the dashboard mounts; nothing extra is sent during reading.
+            void queryClient.invalidateQueries({ queryKey: getListChapterReadingProgressQueryKey() });
           },
           (error: unknown) => {
             // `onGone` is stable (the reader's useCallback): the writer is made once per chapter.

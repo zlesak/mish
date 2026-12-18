@@ -29,6 +29,8 @@ interface Fixture {
   make: (kind: 'hidden-middle' | 'group-only' | 'through-course' | 'one-subchapter') => Promise<CourseScenario>;
   /** #389: takes the chapter at `index` out of the course and waits until bart has lost it. */
   removeChapter: (index: number) => Promise<void>;
+  /** #430: `user` has opened the chapter at `index` (its first subchapter, not read): it is in their reading in progress. */
+  openedBy: (user: TestUser, index: number) => Promise<void>;
 }
 
 const test = base.extend<{ courses: Fixture }>({
@@ -55,6 +57,20 @@ const test = base.extend<{ courses: Fixture }>({
         removeChapter: async (index) => {
           const { course, chapters } = data(fixture);
           await removeFromCourse(alice, await bartApi(), course.id, chapters[index]!.id);
+        },
+        openedBy: async (user, index) => {
+          const chapter = data(fixture).chapters[index]!;
+          const subchapterId = chapter.subchapterIds?.[0];
+          if (!subchapterId) throw new Error(`the scenario does not know the subchapters of ${chapter.id}`);
+          const api = await apiAs(user);
+          try {
+            const res = await api.put(`/api/chapters/${chapter.id}/reading-progress`, {
+              data: { subchapterId, read: false },
+            });
+            if (!res.ok()) throw new Error(`reading progress of ${chapter.id}: ${res.status()} ${await res.text()}`);
+          } finally {
+            await api.dispose();
+          }
         },
       };
       try {
@@ -292,6 +308,63 @@ Then('stránka kurzu bez znovunačtení ukazuje kapitolu jako přečtenou', asyn
   await expect(row.getByText(t('courses:page.read'), { exact: true })).toBeVisible();
   await expect(row.getByText(/^Rozečteno/)).toHaveCount(0);
   await expect(page.getByText(fill(t('courses:page.progress'), { read: 1, total: 1 }))).toBeVisible();
+});
+
+// #430 (CH-030): the overview's "Pokračovat ve čtení" after the chapter was read to the end, without a reload. A cheap
+// smoke check of the whole path: the race it guards against (the list read answered before the reader's last write) is
+// rare on a fast stack, so this passes most of the time even without the fix. The guard is the reader's unit test
+// (ChapterReader.test.tsx "#430 CH-030").
+const readingBlock = (page: Page) => page.getByRole('region', { name: t('dashboard:reading.title') });
+
+Given('student {string} jeho kapitolu otevřel a nedočetl', async ({ courses }, user: TestUser) => {
+  await courses.openedBy(user, 0);
+});
+
+When(
+  'student {string} ji otevře z bloku Pokračovat ve čtení na přehledu a dočte ji',
+  async ({ page, context, courses }, user: TestUser) => {
+    const { chapters } = data(courses);
+    await switchTo(context, user);
+    await openOverview(page);
+    const action = fill(t('dashboard:linkLabel'), { action: t('dashboard:reading.continue'), name: chapters[0]!.name });
+    await readingBlock(page).getByRole('link', { name: action }).click();
+    await expect(page.getByRole('heading', { level: 1, name: chapters[0]!.name })).toBeVisible();
+    await page.getByText('Krátký text jediné podkapitoly.').scrollIntoViewIfNeeded();
+    await expect(
+      page.getByText(
+        catalogText('chapters:reader.progress.count')
+          .replace('{read, number}', String(1))
+          .replace('{total, number}', String(1)),
+      ),
+    ).toBeVisible();
+    // A page that is not loaded again keeps this mark (the next steps check there was no reload).
+    await page.evaluate(() => ((window as unknown as { e2eNoReload?: boolean }).e2eNoReload = true));
+  },
+);
+
+When('zvolí v hlavní navigaci Přehled', async ({ page }) => {
+  await mainNav(page)
+    .getByRole('link', { name: t('shell:nav.dashboard'), exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+Then('přehled bez znovunačtení tu kapitolu mezi rozečtenými nemá', async ({ page, courses }) => {
+  const { chapters } = data(courses);
+  const block = readingBlock(page);
+  // The block in its normal state (its items, or the empty text), not loading or failed: "not listed" means something.
+  await expect(
+    block
+      .getByRole('listitem')
+      .or(block.getByText(t('dashboard:reading.empty')))
+      .first(),
+  ).toBeVisible();
+  await expect(page.getByText(/^Načítám blok/)).toHaveCount(0);
+  await expect(page.getByText(fill(t('dashboard:error.title'), { title: t('dashboard:reading.title') }))).toHaveCount(
+    0,
+  );
+  await expect(block.getByText(chapters[0]!.name, { exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => (window as unknown as { e2eNoReload?: boolean }).e2eNoReload)).toBe(true);
 });
 
 // #381: "Kurzy" is a main navigation item of its own (the remote courses at /courses), not a link of the chapters.
