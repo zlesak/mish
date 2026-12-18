@@ -214,6 +214,25 @@ Then(
   },
 );
 
+When('v Kontrole přejde na rozbitý odkaz {string}', async ({ page }, word: string) => {
+  await page
+    .getByRole('listitem')
+    .filter({ hasText: t.findings.AREA_LINK_MISSING.replace('{text}', word) })
+    .getByRole('button', { name: t.check.goTo })
+    .first()
+    .click();
+});
+
+// #390: "Přejít" selects the broken link itself, so the shortcut opens the area dialog for it (not a hint to select).
+Then(
+  'je odkaz {string} v editoru vybraný a zkratka Ctrl+Shift+A ho nabídne k opravě',
+  async ({ page }, word: string) => {
+    await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe(word);
+    await page.keyboard.press('ControlOrMeta+Shift+KeyA');
+    await expect(page.getByRole('dialog', { name: t.area.title })).toBeVisible();
+  },
+);
+
 // Asserted after the refusal is on screen: a save would have been sent before it.
 Then('na server se nic neodeslalo', ({ editing }) => {
   expect(editing.writes).toEqual([]);

@@ -73,15 +73,17 @@ describe('checkChapter (#49)', () => {
       p('p2', area('skull', 'texX', 'a-red', 'jiná textura')),
       p('p3', area('femur', 'tex1', 'a-red', 'jiný model')),
     );
+    // The whole area reference too: "Přejít" selects exactly the broken link (#390), not a same-text one beside it.
+    const missing = (blockId: string, text: string, modelId: string, textureId: string, areaId: string) => ({
+      severity: 'error',
+      code: 'AREA_LINK_MISSING',
+      blockId,
+      params: { text, modelId, textureId, areaId },
+    });
     expect(checkChapter(content, ctx()).filter((f) => f.code === 'AREA_LINK_MISSING')).toEqual([
-      { severity: 'error', code: 'AREA_LINK_MISSING', blockId: 'p1', params: { text: 'modrá', modelId: 'skull' } },
-      {
-        severity: 'error',
-        code: 'AREA_LINK_MISSING',
-        blockId: 'p2',
-        params: { text: 'jiná textura', modelId: 'skull' },
-      },
-      { severity: 'error', code: 'AREA_LINK_MISSING', blockId: 'p3', params: { text: 'jiný model', modelId: 'femur' } },
+      missing('p1', 'modrá', 'skull', 'tex1', 'a-gone'),
+      missing('p2', 'jiná textura', 'skull', 'texX', 'a-red'),
+      missing('p3', 'jiný model', 'femur', 'tex1', 'a-red'),
     ]);
     expect(hasCheckErrors(checkChapter(content, ctx()))).toBe(true);
   });

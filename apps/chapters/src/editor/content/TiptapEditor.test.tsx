@@ -14,6 +14,7 @@ import type { ChapterContent } from '@mish/content';
 import { I18nextProvider, type I18n } from '@mish/i18n';
 import { loadI18n } from '../../test/render';
 import type { ContentEditorHandle, ContentEditorProps } from '../adapter';
+import { showToast, SUCCESS_TIMEOUT_MS } from '@mish/ui/toast';
 import { ImageProblem } from './images';
 
 // The pictures: shrinking and the upload are images.test.ts's business; here the editor's use of them is.
@@ -35,6 +36,12 @@ vi.mock('@mish/api-client/models', async (importOriginal) => ({
 vi.mock('@mish/api-client/quizzes', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mish/api-client/quizzes')>()),
   listQuizzes: lists.quizzes,
+}));
+
+// The hint the area link shortcut gives without a selection (#390).
+vi.mock('@mish/ui/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mish/ui/toast')>()),
+  showToast: vi.fn(),
 }));
 
 const created = vi.fn();
@@ -70,6 +77,7 @@ beforeAll(async () => {
 afterEach(() => {
   cleanup();
   created.mockClear();
+  vi.mocked(showToast).mockClear();
 });
 
 const PNG =
@@ -119,6 +127,27 @@ function select(text: string) {
   act(() => {
     editor.commands.setTextSelection({ from, to: from + text.length });
   });
+}
+/**
+ * Presses Ctrl+Shift+A in the editor (Mod = Cmd on macOS, Ctrl elsewhere; jsdom is not a Mac). Returns false when the
+ * editor took the key (default prevented).
+ */
+function pressAreaShortcut() {
+  let notPrevented = true;
+  act(() => {
+    notPrevented = tiptap().view.dom.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'A',
+        code: 'KeyA',
+        keyCode: 65,
+        shiftKey: true,
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+  });
+  return notPrevented;
 }
 // While a menu is open React Aria hides everything outside it (aria-hidden): `hidden` keeps the row reachable then.
 const tool = (name: string) =>
@@ -206,18 +235,7 @@ describe('Tiptap adapter', () => {
     const { ref, onAreaLinkRequest } = mount();
     await ready();
     select('chocholík');
-    act(() => {
-      tiptap().view.dom.dispatchEvent(
-        new KeyboardEvent('keydown', {
-          key: 'A',
-          code: 'KeyA',
-          keyCode: 65,
-          shiftKey: true,
-          ctrlKey: true,
-          bubbles: true,
-        }),
-      );
-    });
+    pressAreaShortcut();
     // Mod = Cmd on macOS, Ctrl elsewhere (jsdom is not a Mac).
     await waitFor(() => expect(onAreaLinkRequest).toHaveBeenCalledWith(null));
     act(() => ref.current!.insertAreaLink({ modelId: 'femur', textureId: 'mask', areaId: 'a-choch' }));
@@ -240,6 +258,227 @@ describe('Tiptap adapter', () => {
     await closeMenu(u);
     await choose(u, t('editor.toolbar.insert'), t('editor.toolbar.areaLink'));
     expect(onAreaLinkRequest).toHaveBeenLastCalledWith({ modelId: 'femur', textureId: 'mask', areaId: 'a-choch' });
+  });
+
+  describe('the area link needs a selection or the caret in a link, as the menu item (#390)', () => {
+    const area = { modelId: 'femur', textureId: 'mask', areaId: 'a-choch' };
+    /** Types `text` the way the keyboard does: the stored marks of the caret go onto it. */
+    const typeText = (text: string) =>
+      act(() => {
+        const editor = tiptap();
+        editor.view.dispatch(editor.state.tr.insertText(text));
+      });
+
+    it('Ctrl/Cmd+Shift+A with the caret outside a link and nothing selected does not open the dialog, it says why', async () => {
+      const { ref, onAreaLinkRequest } = mount();
+      await ready();
+      // Where "Kontrola" → "Přejít" leaves the caret: the start of the paragraph.
+      act(() => ref.current!.focusBlock('p1'));
+      const before = tiptap().state.doc.toJSON();
+      const notPrevented = pressAreaShortcut();
+      expect(onAreaLinkRequest).not.toHaveBeenCalled();
+      expect(showToast).toHaveBeenCalledTimes(1);
+      expect(showToast).toHaveBeenCalledWith({ tone: 'info', title: t('editor.areaLinkNeedsSelection') });
+      // The shortcut is the editor's: the browser's own Ctrl+Shift+A does not run either.
+      expect(notPrevented).toBe(false);
+      expect(tiptap().state.doc.toJSON()).toEqual(before);
+      expect(tiptap().state.storedMarks ?? []).toEqual([]);
+    });
+
+    it('pressed again while the hint is still shown, no second hint queues up (DEVCR MINOR 1)', async () => {
+      const now = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
+      try {
+        const { ref, onAreaLinkRequest } = mount();
+        await ready();
+        act(() => ref.current!.focusBlock('p1'));
+        // Held down: the key repeats.
+        for (let i = 0; i < 5; i++) pressAreaShortcut();
+        expect(showToast).toHaveBeenCalledTimes(1);
+        now.mockReturnValue(1_000_000 + SUCCESS_TIMEOUT_MS - 1);
+        pressAreaShortcut();
+        expect(showToast).toHaveBeenCalledTimes(1);
+        // The hint has closed by now: the next press says it again.
+        now.mockReturnValue(1_000_000 + SUCCESS_TIMEOUT_MS);
+        pressAreaShortcut();
+        expect(showToast).toHaveBeenCalledTimes(2);
+        expect(onAreaLinkRequest).not.toHaveBeenCalled();
+      } finally {
+        now.mockRestore();
+      }
+    });
+
+    it('insertAreaLink with nothing selected outside a link changes nothing and the next typed text is no link', async () => {
+      const { ref } = mount();
+      await ready();
+      act(() => ref.current!.focusBlock('p1'));
+      act(() => ref.current!.insertAreaLink(area));
+      expect(tiptap().state.storedMarks ?? []).toEqual([]);
+      typeText('Xy');
+      const saved = (await ref.current!.save()).blocks[1];
+      expect(saved).toMatchObject({ data: { text: 'XyVelký chocholík leží laterálně.' } });
+      expect(JSON.stringify(saved)).not.toContain('texture-link');
+    });
+
+    it('the caret in an existing link (nothing selected): the shortcut asks with that link and the choice changes it', async () => {
+      const { ref, onAreaLinkRequest } = mount({
+        initial: {
+          blocks: [
+            {
+              id: 'p1',
+              type: 'paragraph',
+              data: {
+                text: 'Velký <mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-area-id="a-choch">chocholík</mark> leží.',
+              },
+            },
+          ],
+        },
+      });
+      await ready();
+      select('choch');
+      act(() => {
+        const editor = tiptap();
+        editor.commands.setTextSelection(editor.state.selection.to);
+      });
+      expect(tiptap().state.selection.empty).toBe(true);
+      pressAreaShortcut();
+      await waitFor(() => expect(onAreaLinkRequest).toHaveBeenCalledWith(area));
+      expect(showToast).not.toHaveBeenCalled();
+      act(() => ref.current!.insertAreaLink({ ...area, areaId: 'a-hlava' }));
+      expect((await ref.current!.save()).blocks[0]).toMatchObject({
+        data: {
+          text: 'Velký <mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-area-id="a-hlava">chocholík</mark> leží.',
+        },
+      });
+    });
+  });
+
+  describe('focusBlock with a broken area link of a Kontrola finding selects that link, so the shortcut fixes it (#390, CH-039)', () => {
+    const link = (areaId: string, text: string) =>
+      `<mark class="texture-link" data-model-id="femur" data-texture-id="mask" data-area-id="${areaId}">${text}</mark>`;
+    const ref_ = (areaId: string) => ({ modelId: 'femur', textureId: 'mask', areaId });
+    const selected = () => {
+      const { from, to } = tiptap().state.selection;
+      return { from, to, text: tiptap().state.doc.textBetween(from, to) };
+    };
+    const texts = async (ref: ReturnType<typeof mount>['ref']) =>
+      (await ref.current!.save()).blocks.map((b) => (b.data as { text: string }).text);
+
+    it('the link with that text and area in that block; another area or text leaves only the caret at its start', async () => {
+      const { ref, onAreaLinkRequest } = mount({
+        initial: {
+          blocks: [
+            { id: 'p0', type: 'paragraph', data: { text: `Jinde ${link('a-gone', 'chocholík')}.` } },
+            {
+              id: 'p1',
+              type: 'paragraph',
+              data: { text: `${link('a-hlava', 'Hlavice')} a <b>velký</b> ${link('a-gone', 'chocholík')}.` },
+            },
+          ],
+        },
+      });
+      await ready();
+      const p1Start = tiptap().state.doc.child(0).nodeSize + 1;
+      // Another area, or no such text: only the caret at the start of the block, as before.
+      act(() => ref.current!.focusBlock('p1', { text: 'chocholík', area: { ...ref_('a-gone'), modelId: 'tibia' } }));
+      expect(selected()).toMatchObject({ from: p1Start, to: p1Start });
+      act(() => ref.current!.focusBlock('p1', { text: 'Hlavice', area: ref_('a-gone') }));
+      expect(selected()).toMatchObject({ from: p1Start, to: p1Start });
+      // The finding's link: the one in its block (the same text elsewhere is another finding).
+      act(() => ref.current!.focusBlock('p1', { text: 'chocholík', area: ref_('a-gone') }));
+      expect(selected().text).toBe('chocholík');
+      expect(selected().from).toBeGreaterThan(p1Start);
+      pressAreaShortcut();
+      await waitFor(() => expect(onAreaLinkRequest).toHaveBeenCalledWith(ref_('a-gone')));
+      act(() => ref.current!.insertAreaLink(ref_('a-choch')));
+      expect(await texts(ref)).toEqual([
+        `Jinde ${link('a-gone', 'chocholík')}.`,
+        `${link('a-hlava', 'Hlavice')} a <b>velký</b> ${link('a-choch', 'chocholík')}.`,
+      ]);
+    });
+
+    it('a valid link with the same text before the broken one in the block is not selected (DEVCR MAJOR 1)', async () => {
+      const { ref, onAreaLinkRequest } = mount({
+        initial: {
+          blocks: [
+            {
+              id: 'p1',
+              type: 'paragraph',
+              data: { text: `${link('a-ok', 'chocholík')} a ${link('a-gone', 'chocholík')}.` },
+            },
+          ],
+        },
+      });
+      await ready();
+      act(() => ref.current!.focusBlock('p1', { text: 'chocholík', area: ref_('a-gone') }));
+      expect(selected()).toMatchObject({ text: 'chocholík', from: 13 });
+      pressAreaShortcut();
+      await waitFor(() => expect(onAreaLinkRequest).toHaveBeenCalledWith(ref_('a-gone')));
+    });
+
+    it('a link with the same area id on another texture, first in the block, is not selected (DEVCR R2-1)', async () => {
+      const other = `<mark class="texture-link" data-model-id="femur" data-texture-id="bones" data-area-id="a-gone">chocholík</mark>`;
+      const { ref, onAreaLinkRequest } = mount({
+        initial: {
+          blocks: [{ id: 'p1', type: 'paragraph', data: { text: `${other} a ${link('a-gone', 'chocholík')}.` } }],
+        },
+      });
+      await ready();
+      act(() => ref.current!.focusBlock('p1', { text: 'chocholík', area: ref_('a-gone') }));
+      expect(selected()).toMatchObject({ text: 'chocholík', from: 13 });
+      pressAreaShortcut();
+      await waitFor(() => expect(onAreaLinkRequest).toHaveBeenCalledWith(ref_('a-gone')));
+    });
+
+    it('a link with bold inside, stored in parts after an edit: "Přejít" on either part selects the whole link (QA F1)', async () => {
+      const { ref, onAreaLinkRequest } = mount({
+        initial: {
+          blocks: [{ id: 'p1', type: 'paragraph', data: { text: `Viz ${link('a-gone', 'svalový <b>úpon</b>')}.` } }],
+        },
+      });
+      await ready();
+      // Before an edit Kontrola names the link whole.
+      act(() => ref.current!.focusBlock('p1', { text: 'svalový úpon', area: ref_('a-gone') }));
+      expect(selected().text).toBe('svalový úpon');
+      // Any edit: the editor stores the link as two marks, so Kontrola names "svalový" and "úpon" apart.
+      act(() => {
+        const editor = tiptap();
+        editor.view.dispatch(editor.state.tr.insertText('Tady. ', 1));
+      });
+      const split = (areaId: string) => `Tady. Viz ${link(areaId, 'svalový ')}<b>${link(areaId, 'úpon')}</b>.`;
+      expect(await texts(ref)).toEqual([split('a-gone')]);
+      for (const text of ['úpon', 'svalový']) {
+        act(() => ref.current!.focusBlock('p1', { text, area: ref_('a-gone') }));
+        expect(selected().text).toBe('svalový úpon');
+      }
+      pressAreaShortcut();
+      await waitFor(() => expect(onAreaLinkRequest).toHaveBeenCalledWith(ref_('a-gone')));
+      // One fix clears both parts (both findings).
+      act(() => ref.current!.insertAreaLink(ref_('a-choch')));
+      expect(await texts(ref)).toEqual([split('a-choch')]);
+    });
+
+    it('two broken links with the same text in one block: fixed one after the other (DEVCR MAJOR 1)', async () => {
+      const { ref } = mount({
+        initial: {
+          blocks: [
+            {
+              id: 'p1',
+              type: 'paragraph',
+              data: { text: `${link('a-gone', 'chocholík')} a ${link('a-gone', 'chocholík')}.` },
+            },
+          ],
+        },
+      });
+      await ready();
+      act(() => ref.current!.focusBlock('p1', { text: 'chocholík', area: ref_('a-gone') }));
+      expect(selected()).toMatchObject({ text: 'chocholík', from: 1 });
+      act(() => ref.current!.insertAreaLink(ref_('a-choch')));
+      // The fixed one no longer matches: "Přejít" on the remaining finding reaches the second.
+      act(() => ref.current!.focusBlock('p1', { text: 'chocholík', area: ref_('a-gone') }));
+      expect(selected()).toMatchObject({ text: 'chocholík', from: 13 });
+      act(() => ref.current!.insertAreaLink(ref_('a-choch')));
+      expect(await texts(ref)).toEqual([`${link('a-choch', 'chocholík')} a ${link('a-choch', 'chocholík')}.`]);
+    });
   });
 
   describe('pictures (R58, CH-033)', () => {

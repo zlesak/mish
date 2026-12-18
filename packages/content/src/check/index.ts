@@ -191,7 +191,9 @@ export function checkChapter(content: ChapterContent, ctx: CheckContext): CheckF
   for (const block of content.blocks) {
     for (const link of inlineFields(block).flatMap((html) => linksOf(parseInline(html)))) {
       if (link.kind === 'area' && !areaExists(ctx.areas, link.area)) {
-        add('AREA_LINK_MISSING', block.id, { text: link.text.trim(), modelId: link.area.modelId });
+        // The whole reference, so the editor can go to exactly this link (#390); the text names it to the teacher.
+        const { modelId, textureId, areaId } = link.area;
+        add('AREA_LINK_MISSING', block.id, { text: link.text.trim(), modelId, textureId, areaId });
       }
       if (link.kind === 'link' && ctx.missingTargets?.size) {
         const target = parseInternalHref(link.href);

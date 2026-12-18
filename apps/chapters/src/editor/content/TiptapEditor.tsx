@@ -2,17 +2,18 @@
 // only): the adapter of ../adapter.ts. The page sees block JSON only; this module and ./convert.ts are the only ones
 // that know Tiptap. Loaded lazily (./index.ts), so no other route downloads it.
 import { lazy, Suspense, useEffect, useImperativeHandle, useReducer, useRef, useState } from 'react';
-import type { Editor } from '@tiptap/core';
+import { getMarkRange, type Editor } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Notification } from '@mish/ui/notification';
+import { showToast, SUCCESS_TIMEOUT_MS } from '@mish/ui/toast';
 import { useProblemText } from '../../common/problem';
-import type { ContentEditorProps } from '../adapter';
+import type { AreaLinkTarget, ContentEditorProps } from '../adapter';
 import { fromEditorHtml } from './convert';
 import { createChapterEditor } from './createEditor';
 import { EditorToolbar, type ToolbarMenuItem, type ToolbarTool } from './EditorToolbar';
-import { currentArea } from './extensions';
+import { canLinkArea, currentArea } from './extensions';
 import type { StoredPicture } from './Dialogs';
 import { storeImage, type ImageFailure } from './images';
 import { picturesStored, type PastedImagesStorage } from './pastedImages';
@@ -73,8 +74,14 @@ export function TiptapEditor({
   const objectUrlsRef = useRef<string[]>([]);
   // The latest callbacks for the editor's own handlers (created once).
   const callbacksRef = useRef({ onChange, onAreaLinkRequest, onError });
+  // Texts the editor's own handlers show (the language may change after it starts).
+  const areaLinkNeedsSelection = t('editor.areaLinkNeedsSelection');
+  const textsRef = useRef({ areaLinkNeedsSelection });
+  // When the "select text first" hint was last shown (an info toast closes after SUCCESS_TIMEOUT_MS).
+  const hintShownAtRef = useRef(Number.NEGATIVE_INFINITY);
   useEffect(() => {
     callbacksRef.current = { onChange, onAreaLinkRequest, onError };
+    textsRef.current = { areaLinkNeedsSelection };
   });
   // What the editor starts from (adapter.ts: read once, when the editor starts).
   const startRef = useRef({
@@ -101,6 +108,14 @@ export function TiptapEditor({
           captionLabels: startRef.current.captions,
           onAreaLinkRequest: (current) => callbacksRef.current.onAreaLinkRequest(current),
           onInvalidAreaLink: (text) => setDroppedLinks((texts) => [...texts, text.trim()]),
+          // The shortcut has no disabled look of its own, so it says what the greyed-out menu item shows (#390).
+          // One hint while the last is still up: a held or repeated key must not queue the same sentence again.
+          onAreaLinkUnavailable: () => {
+            const now = Date.now();
+            if (now - hintShownAtRef.current < SUCCESS_TIMEOUT_MS) return;
+            hintShownAtRef.current = now;
+            showToast({ tone: 'info', title: textsRef.current.areaLinkNeedsSelection });
+          },
           storeImage: async (blob) => {
             const image = await storeImage(blob);
             const url = URL.createObjectURL(image.blob);
@@ -151,7 +166,7 @@ export function TiptapEditor({
         callbacksRef.current.onChange(content);
         return content;
       },
-      focusBlock: (blockId) => {
+      focusBlock: (blockId, areaLink) => {
         if (!editor) return;
         let target: { pos: number; atom: boolean } | null = null;
         editor.state.doc.forEach((node, offset) => {
@@ -159,12 +174,15 @@ export function TiptapEditor({
         });
         if (target === null) return;
         const { pos, atom } = target as { pos: number; atom: boolean };
+        const link = areaLink && !atom ? findAreaLink(editor, pos, areaLink) : null;
         const chain = editor.chain().focus();
-        (atom ? chain.setNodeSelection(pos) : chain.setTextSelection(pos + 1)).scrollIntoView().run();
+        (atom ? chain.setNodeSelection(pos) : chain.setTextSelection(link ?? pos + 1)).scrollIntoView().run();
       },
       insertAreaLink: (area) => {
+        // Nothing selected and the caret outside a link: setMark would only store a mark for the next typed text.
+        if (!editor || !canLinkArea(editor)) return;
         editor
-          ?.chain()
+          .chain()
           .focus()
           .extendMarkRange('areaLink')
           .setMark('areaLink', { ...area })
@@ -186,7 +204,6 @@ export function TiptapEditor({
       ? editor.state.selection.node
       : null;
   const areaActive = active('areaLink');
-  const hasSelection = editor ? !editor.state.selection.empty : false;
 
   const inTable = active('table');
   const tableCommand = (command: (chain: ReturnType<Editor['chain']>) => ReturnType<Editor['chain']>) => () =>
@@ -321,7 +338,7 @@ export function TiptapEditor({
       // extensions.ts binds Mod-Shift-a; the menu shows it (DEVCR-M3-14 NIT 2: it was on the old button only).
       shortcut: 'Mod+Shift+A',
       pressed: areaActive,
-      disabled: !hasSelection && !areaActive,
+      disabled: !editor || !canLinkArea(editor),
       onPress: () => onAreaLinkRequest(currentArea(editor?.getAttributes('areaLink') ?? {})),
     },
     {
@@ -486,3 +503,51 @@ const tableRow = (cell: 'tableHeader' | 'tableCell') => ({
   type: 'tableRow',
   content: [0, 1, 2].map(() => ({ type: cell, content: [{ type: 'paragraph' }] })),
 });
+
+/**
+ * The range of the first area link to `link.area` whose text, or the text of a stored part of it, is `link.text`, in
+ * the block at `blockPos`.
+ */
+function findAreaLink(editor: Editor, blockPos: number, link: AreaLinkTarget): { from: number; to: number } | null {
+  const type = editor.schema.marks['areaLink'];
+  const block = editor.state.doc.nodeAt(blockPos);
+  if (!type || !block) return null;
+  const { modelId, textureId, areaId } = link.area;
+  let found: { from: number; to: number } | null = null;
+  block.descendants((node, offset) => {
+    if (found || !node.isText) return !found;
+    const mark = node.marks.find(
+      (m) =>
+        m.type === type &&
+        m.attrs['modelId'] === modelId &&
+        m.attrs['textureId'] === textureId &&
+        m.attrs['areaId'] === areaId,
+    );
+    if (!mark) return false;
+    const range = getMarkRange(editor.state.doc.resolve(blockPos + 1 + offset), type, mark.attrs);
+    if (range && partTexts(editor, range).includes(link.text)) found = range;
+    return false;
+  });
+  return found;
+}
+
+/**
+ * The texts (trimmed) Kontrola may name a link by: the whole link, or a stored part of it. A link with other formatting
+ * inside is stored in parts (`<mark>svalový </mark><b><mark>úpon</mark></b>`) and each part is its own finding (QA
+ * F1), so every run of its text nodes counts; the whole link is selected, and its one fix clears every part.
+ */
+function partTexts(editor: Editor, range: { from: number; to: number }): string[] {
+  const pieces: string[] = [];
+  editor.state.doc.nodesBetween(range.from, range.to, (node) => {
+    if (node.isText) pieces.push(node.text ?? '');
+  });
+  const texts: string[] = [];
+  for (let start = 0; start < pieces.length; start++) {
+    let text = '';
+    for (let end = start; end < pieces.length; end++) {
+      text += pieces[end];
+      texts.push(text.trim());
+    }
+  }
+  return texts;
+}

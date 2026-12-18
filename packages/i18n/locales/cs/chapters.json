@@ -472,6 +472,7 @@
       },
       "retry": "Zkusit znovu"
     },
+    "areaLinkNeedsSelection": "Nejdřív označte text, který chcete propojit s oblastí modelu.",
     "areaDropped": {
       "title": "{count, plural, one {Vložený odkaz na oblast nešel použít} few {# vložené odkazy na oblasti nešly použít} other {# vložených odkazů na oblasti nešlo použít}}",
       "text": "Odkaz nemá platný model, texturu nebo barvu oblasti. Text zůstal, propojte ho znovu tlačítkem Oblast modelu: {texts}",

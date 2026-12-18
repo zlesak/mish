@@ -14,11 +14,21 @@ export interface AreaChoice extends AreaRef {
   areaName: string;
 }
 
+/** A broken area link as Kontrola names it (`AREA_LINK_MISSING`): its text (trimmed) and its area reference. */
+export interface AreaLinkTarget {
+  text: string;
+  area: AreaRef;
+}
+
 export interface ContentEditorHandle {
   /** The document as it is now, as block JSON (not yet sanitized: the page runs `parseContent` on it). */
   save: () => Promise<ChapterContent>;
-  /** Moves the caret (and the view) to a block, e.g. from a Kontrola finding. Unknown ids are ignored. */
-  focusBlock: (blockId: string) => void;
+  /**
+   * Moves the caret (and the view) to a block, e.g. from a Kontrola finding. Unknown ids are ignored. With `areaLink`
+   * (a finding about a broken area link) the first link in the block to that very area with that text is selected, so
+   * the area link shortcut changes it (#390); without such a link the caret goes to the block's start.
+   */
+  focusBlock: (blockId: string, areaLink?: AreaLinkTarget) => void;
   /** Wraps the current selection in an area link (`mark.texture-link`), or changes the link the caret is in. */
   insertAreaLink: (area: AreaRef) => void;
 }

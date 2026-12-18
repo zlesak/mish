@@ -1,7 +1,7 @@
 // The Tiptap extensions of the chapter editor (R33, M2-10): the v1 tool set over Tiptap's MIT packages only, plus the
 // pieces the block format needs and Tiptap lacks: block ids, the area link (textureColorLinkTool of the old editor),
 // table and quote captions, an image with alt and caption, and the read-only block of a Moodle import.
-import { Extension, Mark, mergeAttributes, Node, type AnyExtension } from '@tiptap/core';
+import { Extension, Mark, mergeAttributes, Node, type AnyExtension, type Editor } from '@tiptap/core';
 import { Heading } from '@tiptap/extension-heading';
 import { Image } from '@tiptap/extension-image';
 import { Table, TableCell, TableHeader, TableRow } from '@tiptap/extension-table';
@@ -81,6 +81,8 @@ export const BlockIds = Extension.create({
 export interface AreaLinkOptions {
   /** The teacher asked to link the selection to an area (shortcut); `current` = the link the caret is in. */
   onRequest: (current: AreaRef | null) => void;
+  /** The shortcut was pressed with nothing to link: nothing selected and the caret outside an area link (#390). */
+  onUnavailable: () => void;
   /**
    * An area link in pasted content whose model, texture or colour is not well-formed (DEVCR-M2-10 MINOR 5): the link is
    * not kept (the server's whitelist would drop it anyway), its text stays, and the editor tells the teacher.
@@ -94,7 +96,7 @@ export const AreaLink = Mark.create<AreaLinkOptions>({
   inclusive: false,
   excludes: 'areaLink link',
   addOptions() {
-    return { onRequest: () => undefined, onInvalid: () => undefined };
+    return { onRequest: () => undefined, onUnavailable: () => undefined, onInvalid: () => undefined };
   },
   addAttributes() {
     return {
@@ -120,13 +122,23 @@ export const AreaLink = Mark.create<AreaLinkOptions>({
   },
   addKeyboardShortcuts() {
     return {
+      // The same rule as "Vložit" → "Oblast modelu" (#390). Either way the handler returns true, so the editor calls
+      // preventDefault on the key.
       'Mod-Shift-a': () => {
-        this.options.onRequest(currentArea(this.editor.getAttributes(this.name)));
+        if (canLinkArea(this.editor)) this.options.onRequest(currentArea(this.editor.getAttributes(this.name)));
+        else this.options.onUnavailable();
         return true;
       },
     };
   },
 });
+
+/**
+ * Whether there is something to link to an area: selected text, or the caret in an area link (to change it). Without
+ * either a link would only be a stored mark for the next typed text (#390), so the menu item, the shortcut and
+ * `insertAreaLink` all ask this.
+ */
+export const canLinkArea = (editor: Editor) => !editor.state.selection.empty || editor.isActive('areaLink');
 
 /** The area link's attributes as an AreaRef, or null. */
 export function currentArea(attrs: Record<string, unknown>): AreaRef | null {
@@ -270,6 +282,7 @@ export const ChapterHeading = Heading.extend({
 export interface ChapterExtensionsOptions {
   onAreaLinkRequest: AreaLinkOptions['onRequest'];
   onInvalidAreaLink?: AreaLinkOptions['onInvalid'];
+  onAreaLinkUnavailable?: AreaLinkOptions['onUnavailable'];
   captionLabels: CaptionOptions['labels'];
   /**
    * Uploads a picture that arrives as a data URL in pasted content (CH-033). Without it such a picture stays in the
@@ -283,6 +296,7 @@ export interface ChapterExtensionsOptions {
 export function chapterExtensions({
   onAreaLinkRequest,
   onInvalidAreaLink = () => undefined,
+  onAreaLinkUnavailable = () => undefined,
   captionLabels,
   storeImage,
   onImageFailed = () => undefined,
@@ -309,7 +323,11 @@ export function chapterExtensions({
     ChapterImage,
     Caption.configure({ labels: captionLabels }),
     Unconverted,
-    AreaLink.configure({ onRequest: onAreaLinkRequest, onInvalid: onInvalidAreaLink }),
+    AreaLink.configure({
+      onRequest: onAreaLinkRequest,
+      onUnavailable: onAreaLinkUnavailable,
+      onInvalid: onInvalidAreaLink,
+    }),
     BlockIds,
     ...(storeImage ? [PastedImages.configure({ store: storeImage, onFailed: onImageFailed })] : []),
   ];

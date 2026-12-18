@@ -13,17 +13,27 @@ import type { ContentEditorProps } from './adapter';
 // The chapter editor page over a fake API and a fake rich-text editor (the adapter of adapter.ts): the test plays the
 // teacher's typing by handing the page documents, the way any library's adapter reports changes. The library itself
 // is tested with its adapter.
-const editor: { props?: ContentEditorProps; current: ChapterContent; inserted: unknown[]; focused: string[] } = {
+const editor: {
+  props?: ContentEditorProps;
+  current: ChapterContent;
+  inserted: unknown[];
+  focused: string[];
+  focusedLinks: unknown[];
+} = {
   current: { blocks: [] },
   inserted: [],
   focused: [],
+  focusedLinks: [],
 };
 vi.mock('./content', () => ({
   ContentEditor: function FakeEditor(props: ContentEditorProps) {
     editor.props = props;
     useImperativeHandle(props.ref, () => ({
       save: async () => editor.current,
-      focusBlock: (id: string) => editor.focused.push(id),
+      focusBlock: (id: string, link?: unknown) => {
+        editor.focused.push(id);
+        editor.focusedLinks.push(link ?? null);
+      },
       insertAreaLink: (area: unknown) => editor.inserted.push(area),
     }));
     return <div role="textbox" aria-label={props.label} />;
@@ -193,6 +203,7 @@ beforeEach(() => {
   editor.current = { blocks: [] };
   editor.inserted = [];
   editor.focused = [];
+  editor.focusedLinks = [];
   editor.props = undefined;
   drafts.store!.data.clear();
 });
@@ -313,9 +324,12 @@ describe('creating a chapter (#25, #50)', () => {
     );
     await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
     expect(sent('POST', '/api/chapters')).toHaveLength(0);
-    // Kontrola links to the block, through the adapter.
+    // Kontrola links to the block, through the adapter, and names the broken link to select there (#390).
     await u.click(screen.getAllByRole('button', { name: t('editor.check.goTo') })[0]!);
     expect(editor.focused).toEqual(['p1']);
+    expect(editor.focusedLinks).toEqual([
+      { text: 'chocholík', area: { modelId: 'femur', textureId: 'mask', areaId: 'a-gone' } },
+    ]);
   });
 
   it('CH-035: Kontrola finds a link to a chapter that does not exist, and leaves a link to one that does', async () => {

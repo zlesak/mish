@@ -25,6 +25,8 @@ Požadavek: Tvorba kapitoly
     A zkusí kapitolu uložit jako koncept
     Pak vidí, že kapitolu nejde uložit, protože odkaz "úpon" míří na neexistující oblast
     A na server se nic neodeslalo
+    Když v Kontrole přejde na rozbitý odkaz "úpon"
+    Pak je odkaz "úpon" v editoru vybraný a zkratka Ctrl+Shift+A ho nabídne k opravě
 
   Scénář: Přejmenování nadpisu zachová model podkapitoly, smazání nadpisu s modelem upozorní
     Pokud učitelka "alice" otevře svůj koncept kapitoly v editoru

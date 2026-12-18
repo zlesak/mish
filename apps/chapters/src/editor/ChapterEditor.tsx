@@ -31,7 +31,7 @@ import { LazyDialog } from '../common/LazyDialog';
 import { useProblemText } from '../common/problem';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
-import type { ContentEditorHandle } from './adapter';
+import type { AreaLinkTarget, ContentEditorHandle } from './adapter';
 import { AreaLinkDialog } from './AreaLinkDialog';
 import { areaCatalog } from './areas';
 import { ContentEditor } from './content';
@@ -294,9 +294,20 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
   const onAreaLinkRequest = useCallback((current: AreaRef | null) => setAreaRequest({ current }), []);
   const onEditorError = useCallback(() => setEditorFailed(true), []);
 
-  const goToBlock = (blockId: string) => {
+  const goToBlock = (blockId: string, areaLink?: AreaLinkTarget) => {
     setMode('edit');
-    editorRef.current?.focusBlock(blockId);
+    editorRef.current?.focusBlock(blockId, areaLink);
+  };
+  /** A broken area link's finding selects that link, so the area link shortcut can fix it (#390, CH-039). */
+  const brokenLinkOf = (f: EditorFinding): AreaLinkTarget | undefined => {
+    if (f.code !== 'AREA_LINK_MISSING') return undefined;
+    const { text, modelId, textureId, areaId } = f.params ?? {};
+    return typeof text === 'string' &&
+      typeof modelId === 'string' &&
+      typeof textureId === 'string' &&
+      typeof areaId === 'string'
+      ? { text, area: { modelId, textureId, areaId } }
+      : undefined;
   };
   const goToModels = () => document.getElementById(`${baseId}-${MODELS_ANCHOR}`)?.focus();
   const checkItem = (f: EditorFinding, index: number): CheckItem => {
@@ -304,7 +315,9 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
       f.code === 'SUBCHAPTER_WITHOUT_MODEL' || f.code === 'CHAPTER_MAIN_MODEL_MISSING'
         ? { label: t('editor.check.assign'), onPress: goToModels }
         : undefined;
-    const blockLink = f.blockId ? { label: t('editor.check.goTo'), onPress: () => goToBlock(f.blockId!) } : undefined;
+    const blockLink = f.blockId
+      ? { label: t('editor.check.goTo'), onPress: () => goToBlock(f.blockId!, brokenLinkOf(f)) }
+      : undefined;
     const link = modelLink ?? blockLink;
     return {
       id: `${f.severity}-${f.code}-${f.blockId ?? ''}-${index}`,

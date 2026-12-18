@@ -410,7 +410,11 @@ describe('validation on save (CH-001, CH-003, CH-004, CH-005, CH-015, CH-018, CH
     const bad = await create({ content: content(para('p1', `Viz ${link('#00ff00')}.`)) });
     expect(bad.status).toBe(422);
     expect(bad.body.errors).toEqual([
-      { pointer: '/content/blocks/0', code: 'AREA_LINK_MISSING', params: { text: 'lebka', modelId: 'm-pub' } },
+      {
+        pointer: '/content/blocks/0',
+        code: 'AREA_LINK_MISSING',
+        params: { text: 'lebka', modelId: 'm-pub', textureId: 't1', areaId: areaIdOf('#00ff00') },
+      },
     ]);
     expect((await create({ content: content(para('p1', `Viz ${link('#ff0000')}.`)) })).status).toBe(201);
   });

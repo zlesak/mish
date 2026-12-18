@@ -472,6 +472,7 @@
       },
       "retry": "Try again"
     },
+    "areaLinkNeedsSelection": "Select the text you want to link to a model area first.",
     "areaDropped": {
       "title": "{count, plural, one {A pasted area link could not be used} other {# pasted area links could not be used}}",
       "text": "The link has no valid model, texture or area colour. The text stayed; link it again with Model area: {texts}",
