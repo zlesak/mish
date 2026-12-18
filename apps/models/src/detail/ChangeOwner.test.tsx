@@ -34,7 +34,11 @@ let ownerAnswer: () => Response = () => json({ ...model, ownerId: 'dana-sub', ve
 const { api, calls } = fakeApi({
   'GET /api/models/m1': () => json(model),
   'GET /api/models/m1/usage': () => json({ chapters: [], quizzes: [], hiddenQuizzes: 0 }),
-  'GET /api/users': () => json(teachers),
+  // users.yaml `q` maxLength 100 (apps/api queryText(100)): a longer one is refused.
+  'GET /api/users': (url) =>
+    (url.searchParams.get('q') ?? '').length > 100
+      ? json({ type: '/problems/request-invalid', title: 'x', status: 400, code: 'REQUEST_INVALID' }, 400)
+      : json(teachers),
   'PUT /api/models/m1/owner': () => ownerAnswer(),
 });
 
@@ -118,5 +122,31 @@ describe('model: change owner (admin)', () => {
     await user.click(within(picker).getByRole('button', { name: t('common.cancel') }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(calls('PUT', '/api/models/m1/owner')).toBe(0);
+  });
+});
+
+describe('#415 the teacher search keeps within 100 characters', () => {
+  it('a pasted text over 100 asks once for its whole words up to 100, silently; the box keeps it and teachers load', async () => {
+    const user = userEvent.setup();
+    // 89 + 1 + 14 = 104 characters; a hard cut at 100 would end inside the last word.
+    const nineWords = Array.from({ length: 9 }, () => 'abcdefghi').join(' ');
+    render(remote(i18n, '/models/m1'));
+    await user.click(await screen.findByRole('button', { name: t('owner.button') }));
+    const picker = await screen.findByRole('dialog', { name: t('owner.title', { name: 'Koule' }) });
+    api.mockClear();
+    const box = within(picker).getByRole<HTMLInputElement>('searchbox');
+    await user.click(box);
+    await user.paste(`${nineWords} abcdefghijklmn`);
+    const sentQ = () =>
+      api.mock.calls
+        .map(([u]) => new URL(String(u), 'https://app'))
+        .filter((u) => u.pathname === '/api/users')
+        .map((u) => u.searchParams.get('q') ?? '');
+    await waitFor(() => expect(sentQ()).toContain(nineWords));
+    expect(sentQ().filter((q) => q === nineWords)).toHaveLength(1);
+    expect(sentQ().every((q) => q.length <= 100)).toBe(true);
+    expect(box.value).toBe(`${nineWords} abcdefghijklmn`);
+    expect(await within(picker).findByRole('button', { name: /Dana Svobodová/ })).toBeTruthy();
+    expect(screen.queryByText(i18n.t('common:searchNotice.shortened', { max: 100 }))).toBeNull();
   });
 });

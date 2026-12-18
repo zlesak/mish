@@ -75,6 +75,8 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         ],
       });
     case 'GET /api/users/teachers':
+      // users.yaml `q` maxLength 100 (apps/api queryText(100)): a longer one is refused.
+      if ((url.searchParams.get('q') ?? '').length > 100) return problem(400, 'REQUEST_INVALID');
       return json([{ id: 'dana-sub', name: 'Dana Učitelová', login: 'dana' }]);
     case 'GET /api/groups':
       return json({ total: 0, page: 0, elements: [] });
@@ -319,6 +321,24 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     await user.click(screen.getByRole('button', { name: t('editor.save') }));
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
     expect(sent('PUT', '/api/courses/K')['ownerIds']).toEqual(['alice-sub', 'dana-sub']);
+  });
+
+  it('#415 a pasted co-owner search over 100 asks once for its whole words up to 100, silently', async () => {
+    const user = userEvent.setup();
+    // 89 + 1 + 14 = 104 characters; a hard cut at 100 would end inside the last word.
+    const nineWords = Array.from({ length: 9 }, () => 'abcdefghi').join(' ');
+    render(remote(i18n, '/chapters/courses/K/edit'));
+    await user.click(await screen.findByRole('button', { name: t('owners.add') }));
+    const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
+    const box = within(dialog).getByRole<HTMLInputElement>('searchbox');
+    await user.click(box);
+    await user.paste(`${nineWords} abcdefghijklmn`);
+    const sentQ = () =>
+      calls('GET', '/api/users/teachers').map(([u]) => new URL(String(u), 'https://app').searchParams.get('q') ?? '');
+    expect(await within(dialog).findByRole('button', { name: /Dana Učitelová/ })).toBeTruthy();
+    expect(sentQ()).toEqual([nineWords]);
+    expect(box.value).toBe(`${nineWords} abcdefghijklmn`);
+    expect(screen.queryByText(i18n.t('common:searchNotice.shortened', { max: 100 }))).toBeNull();
   });
 
   it('422 OWNER_NOT_TEACHER and 400 at /ownerIds are said in words', async () => {

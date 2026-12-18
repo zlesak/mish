@@ -38,10 +38,14 @@ const json = (body: unknown, status = 200) =>
 let refuse = false;
 let conflict = false;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-  const { pathname } = new URL(String(input), 'https://app');
-  const key = `${init?.method ?? 'GET'} ${pathname}`;
+  const url = new URL(String(input), 'https://app');
+  const key = `${init?.method ?? 'GET'} ${url.pathname}`;
   if (key === 'GET /api/quizzes/q1') return json(quiz);
-  if (key === 'GET /api/users') return json(teachers);
+  if (key === 'GET /api/users')
+    // users.yaml `q` maxLength 100 (apps/api queryText(100)): a longer one is refused.
+    return (url.searchParams.get('q') ?? '').length > 100
+      ? json({ type: 'x', title: 'x', status: 400, code: 'REQUEST_INVALID' }, 400)
+      : json(teachers);
   if (key === 'GET /api/attempts') return json(attempts);
   if (key === 'PUT /api/quizzes/q1/owner' && conflict)
     return json({ type: 'x', title: 'x', status: 409, code: 'VERSION_CONFLICT', params: { currentVersion: 6 } }, 409);
@@ -165,5 +169,31 @@ describe('quiz detail for an admin without the teacher role (D2)', () => {
     const confirm = await pickDana(user);
     await user.click(within(confirm).getByRole('button', { name: t('detail.owner.confirm.button') }));
     expect(await within(confirm).findByText(t('detail.owner.notTeacher'))).toBeTruthy();
+  });
+});
+
+describe('#415 the teacher search keeps within 100 characters', () => {
+  it('a pasted text over 100 asks once for its whole words up to 100, silently; the box keeps it and teachers load', async () => {
+    const user = userEvent.setup();
+    // 89 + 1 + 14 = 104 characters; a hard cut at 100 would end inside the last word.
+    const nineWords = Array.from({ length: 9 }, () => 'abcdefghi').join(' ');
+    render(remote(i18n, '/quizzes/q1'));
+    await user.click(await screen.findByRole('button', { name: t('detail.owner.button') }));
+    const picker = await screen.findByRole('dialog', { name: t('detail.owner.title', { name: 'Kosti stehna' }) });
+    fetchSpy.mockClear();
+    const box = within(picker).getByRole<HTMLInputElement>('searchbox');
+    await user.click(box);
+    await user.paste(`${nineWords} abcdefghijklmn`);
+    const sentQ = () =>
+      fetchSpy.mock.calls
+        .map(([u]) => new URL(String(u), 'https://app'))
+        .filter((u) => u.pathname === '/api/users')
+        .map((u) => u.searchParams.get('q') ?? '');
+    await vi.waitFor(() => expect(sentQ()).toContain(nineWords));
+    expect(sentQ().filter((q) => q === nineWords)).toHaveLength(1);
+    expect(sentQ().every((q) => q.length <= 100)).toBe(true);
+    expect(box.value).toBe(`${nineWords} abcdefghijklmn`);
+    expect(await within(picker).findByRole('button', { name: /Dana Svobodová/ })).toBeTruthy();
+    expect(screen.queryByText(i18n.t('common:searchNotice.shortened', { max: 100 }))).toBeNull();
   });
 });

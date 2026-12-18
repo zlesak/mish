@@ -119,7 +119,6 @@ export function MembersSection({
             description={t('detail.add.help')}
             value={query}
             onChange={setQuery}
-            maxLength={100}
           />
           <div role="status">
             {!found.searchable

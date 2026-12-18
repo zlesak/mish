@@ -75,6 +75,8 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (key === 'GET /api/users/students') {
     studentQueries.push(url.searchParams.get('q') ?? '');
+    // users.yaml `q` maxLength 100 (apps/api queryText(100)): a longer one is refused.
+    if ((url.searchParams.get('q') ?? '').length > 100) return problem(400, 'REQUEST_INVALID');
     return json([bart, { id: 'erik-sub', name: 'Erik Dvořák', login: 'erik' }]);
   }
   return problem(404, 'NOT_FOUND');
@@ -193,6 +195,23 @@ describe('the detail', () => {
     expect(JSON.parse(String(calls('POST', '/members')[0]![1]?.body))).toEqual({ userIds: ['erik-sub'] });
     expect(await screen.findByRole('list', { name: t('detail.members.list') })).toBeTruthy();
     await waitFor(() => expect(screen.getAllByText(/Erik Dvořák/).length).toBeGreaterThan(0));
+  });
+
+  it('#415 a pasted text over 100 asks once for its whole words up to 100, silently; the field keeps it', async () => {
+    const user = userEvent.setup();
+    // 89 + 1 + 14 = 104 characters; a hard cut at 100 would end inside the last word.
+    const nineWords = Array.from({ length: 9 }, () => 'abcdefghi').join(' ');
+    render(remote(i18n, '/chapters/groups/g1'));
+    const field = await screen.findByLabelText<HTMLInputElement>(t('detail.add.label'));
+    await user.click(field);
+    await user.paste(`${nineWords} abcdefghijklmn`);
+    const results = await screen.findByRole('list', { name: t('detail.add.results') });
+    expect(studentQueries).toEqual([nineWords]);
+    expect(field.value).toBe(`${nineWords} abcdefghijklmn`);
+    expect(
+      within(results).getByRole('button', { name: t('detail.add.addLabel', { name: 'Erik Dvořák' }) }),
+    ).toBeTruthy();
+    expect(screen.queryByText(i18n.t('common:searchNotice.shortened', { max: 100 }))).toBeNull();
   });
 
   it('a full group (422 GROUP_FULL) says so', async () => {

@@ -1,5 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
+import { shortenQuery } from '@mish/api-client';
 import { useSearchTeachers } from '@mish/api-client/users';
+import { searchTeachersQueryQMax } from '@mish/api-client/users/zod';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { isSearchable } from '../common/student-search';
@@ -34,7 +36,8 @@ export function OwnersSection({
   const problemText = useProblemText();
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState('');
-  const search = useDebounced(query);
+  // #415: searchTeachers `q` is at most 100 characters (a longer one is a 400); cut silently at a word.
+  const search = useDebounced(shortenQuery(query, searchTeachersQueryQMax).text);
   const found = useSearchTeachers({ q: search }, { query: { enabled: picking && isSearchable(search) } });
   const last = ownerIds.length <= 1;
   const items = (found.data ?? [])

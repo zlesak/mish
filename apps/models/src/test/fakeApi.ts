@@ -7,11 +7,11 @@ export const json = (body: unknown, status = 200) =>
     headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' },
   });
 
-export function fakeApi(routes: Record<string, () => Response>) {
+export function fakeApi(routes: Record<string, (url: URL) => Response>) {
   const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'https://app');
     const answer = routes[`${init?.method ?? 'GET'} ${url.pathname}`];
-    return answer ? answer() : json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404);
+    return answer ? answer(url) : json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404);
   });
   const calls = (method: string, path: string) =>
     api.mock.calls.filter(

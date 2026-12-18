@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { shortenQuery } from '@mish/api-client';
 import { useSearchStudents } from '@mish/api-client/users';
+import { searchStudentsQueryQMax } from '@mish/api-client/users/zod';
 
 /** The least a search may be (R61): 3 characters after trimming and dropping diacritics, as the server measures it. */
 export const MIN_STUDENT_QUERY = 3;
@@ -13,12 +15,13 @@ export const isSearchable = (query: string): boolean => studentQueryLength(query
 
 /**
  * Students found by name or login (`searchStudents`, ≤ 20, teacher and admin). Debounced; nothing is asked for before
- * the query is searchable and `enabled`.
+ * the query is searchable and `enabled`. A query over the API's 100 characters is cut silently after its last whole
+ * word that fits (#415); the field keeps what the user wrote.
  */
 export function useStudentSearch(query: string, enabled: boolean) {
   const [debounced, setDebounced] = useState('');
   useEffect(() => {
-    const timer = setTimeout(() => setDebounced(query.trim()), 250);
+    const timer = setTimeout(() => setDebounced(shortenQuery(query, searchStudentsQueryQMax).text), 250);
     return () => clearTimeout(timer);
   }, [query]);
   const result = useSearchStudents({ q: debounced }, { query: { enabled: enabled && isSearchable(debounced) } });
