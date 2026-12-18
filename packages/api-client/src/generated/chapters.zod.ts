@@ -524,8 +524,9 @@ export const CreateChapterResponse = zod
  * Import balíčku z Moodlu (IMS content package, `imsmanifest.xml`, CH-024 až CH-028) do **nové**
  * kapitoly (F14), nebo **do existující kapitoly** (`targetChapterId`, `targetVersion`, `mode`; [ADR
  * 0009](../adr/0009-po-v1.md) R93, CH-040, CH-041, PV-12) – jen do kapitoly, kterou volající smí upravit (akce
- * `chapter.import-moodle-existing`, jako `chapter.edit-own` / `chapter.edit-others`), v jakémkoli stavu;
- * oprávnění se ověří při startu i při zápisu výsledku. Neexistující cíl `404`, cizí `403`, zastaralá
+ * `chapter.import-moodle-existing`, jako `chapter.edit-own` / `chapter.edit-others`; spoluautor s právem `edit`
+ * `chapter.import-moodle-existing-collaborator`, [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R106,
+ * CH-046), v jakémkoli stavu; oprávnění se ověří při startu i při zápisu výsledku. Neexistující cíl `404`, cizí `403`, zastaralá
  * `targetVersion` `409 VERSION_CONFLICT` (při startu i při zápisu; při zápisu operace `failed` s `error.code`
  * `VERSION_CONFLICT`, ztráta oprávnění během importu `NOT_PERMITTED`), nekonzistentní pole (`mode` bez
  * `targetChapterId`, cíl bez `targetVersion` nebo `mode`, `targetVersion` bez cíle) `400 REQUEST_INVALID` s
@@ -1419,7 +1420,11 @@ export const GetChapterResponse = zod
 /**
  * `IChapterApiClient.update(id, ChapterEntity)` → `ChapterBackendService.update`. Kdo smí:
  * akce `chapter.edit-own` / `chapter.edit-others` v `docs/security/permissions.yaml`
- * (cizí kapitolu jen správce, D1, #111). Stav se tu nemění (`publishChapter`,
+ * (cizí kapitolu jen správce, D1, #111) a `chapter.edit-collaborator` – spoluautor s právem `edit`
+ * ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R106, CH-046) upraví kapitolu v jakémkoli stavu
+ * (publikovat ji nesmí, O1). Právo spoluautora se rozhodne znovu nad kapitolou přečtenou v transakci uložení
+ * (T-B7-15): odebrané mezi kontrolou a zápisem je `403 NOT_PERMITTED` a nic se neuloží. Kdo uložil, nese
+ * historie verzí (`savedBy`, CH-048). Stav se tu nemění (`publishChapter`,
  * `unpublishChapter`); publikovaná kapitola po úpravě zůstává publikovaná a její modely se
  * ověří jako při publikování (`MODEL_NOT_PUBLISHED`). Oprávnění před validací. Autor, vlastník
  * a `created` se nemění (CH-007). Obsah se ověří a očistí jako u `createChapter`
@@ -2347,8 +2352,12 @@ export const UnpublishChapterResponse = zod
  * přihlásili (`listUsers`, ADR 0005 R32). Zapisuje se do auditu; vydá `ChapterUpdated`.
  *
  * Spolupracovníci ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R105, #393) zůstávají, jen nový vlastník
- * ze seznamu vypadne; předchozí vlastník automaticky nic nedostane. Zděděná zpřístupnění z kurzů se ve stejné
- * transakci přepočítají podle nového vlastníka a spolupracovníků (CRS-029, CRS-035).
+ * ze seznamu vypadne; předchozí vlastník automaticky nic nedostane. S `keepPreviousOwnerAs: edit` (O5, #394,
+ * výchozí bez něj) se předchozí vlastník ve stejném zápisu stane spoluautorem (audit `chapter.collaborators`);
+ * musí to být známý učitel (`422 VALIDATION_FAILED`, `errors[].code` `COLLABORATOR_NOT_TEACHER` na
+ * `/keepPreviousOwnerAs`) a vejít se do limitu 50 (`COLLABORATOR_LIMIT_REACHED`). Kapitola bez vlastníka nebo
+ * změna na téhož vlastníka nic nepřidá. Zděděná zpřístupnění z kurzů se ve stejné transakci přepočítají podle
+ * nového vlastníka a spolupracovníků (CRS-029, CRS-035).
  * @summary Změnit vlastníka kapitoly
  */
 export const changeChapterOwnerPathChapterIdMax = 64;
@@ -2379,9 +2388,13 @@ export const ChangeChapterOwnerBody = zod
       .describe(
         'Hodnota `version` z naposledy načtené verze entity. Server změnu provede jen tehdy,\nkdyž se shoduje s aktuální verzí (atomicky se zápisem); jinak nic nezmění a vrátí\n`409` s kódem `VERSION_CONFLICT` a `params.currentVersion`.\n',
       ),
+    keepPreviousOwnerAs: zod
+      .enum(['edit'])
+      .optional()
+      .describe('Předchozí vlastník zůstane spoluautorem (`edit`); bez pole nedostane nic.'),
   })
   .describe(
-    'Nový vlastník obsahu (#113, rozhodnutí D6): mění se jen `ownerId`, `creatorId` zůstává. Nový\nvlastník musí být známý uživatel s rolí `teacher` (modul `users`, ADR 0005 R32), jinak `422`\n(`VALIDATION_FAILED`, `errors[].code` `OWNER_NOT_TEACHER`). Zapisuje se do auditu (`owner-changed`).\n',
+    'Nový vlastník kapitoly (`OwnerChange` z `common.yaml`, #113, D6) a volba O5\n([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md), #394): `keepPreviousOwnerAs: edit` nechá předchozímu\nvlastníkovi právo upravovat (stane se spoluautorem); bez ní nedostane nic (R105, výchozí).\n',
   );
 
 export const changeChapterOwnerResponseOneOneIdMax = 64;
@@ -2553,9 +2566,10 @@ export const ChangeChapterOwnerResponse = zod
 
 /**
  * **[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, R103, CRS-034 (#393).** Učitelé, se kterými
- * vlastník kapitolu sdílí, se jménem, loginem a právem (`share`: „smí použít v kurzech“), seřazení podle jména.
- * Jen vlastník a správce (`chapter.manage-collaborators`): spolupracovník i jiný učitel `403` (spolupracovník vidí
- * jen své `myRight` na kapitole, T-B9-12), student `403 ROLE_REQUIRED`, neexistující kapitola `404`.
+ * vlastník kapitolu sdílí, se jménem, loginem a právem (`share`: „smí použít v kurzech“, `edit`: spoluautor),
+ * seřazení podle jména. Vlastník a správce (`chapter.manage-collaborators`) a spoluautor jen ke čtení
+ * (`chapter.read-collaborators`, O6, #394); spolupracovník s právem `share` i jiný učitel `403` (vidí jen své
+ * `myRight` na kapitole, T-B9-12), student `403 ROLE_REQUIRED`, neexistující kapitola `404`.
  * @summary Spolupracovníci kapitoly (ADR 0010,
  */
 export const listChapterCollaboratorsPathChapterIdMax = 64;
@@ -2586,9 +2600,9 @@ export const ListChapterCollaboratorsResponse = zod
               .describe('Zobrazované jméno; `null` = neznámý nebo smazaný výmazem osobních dat (#110).'),
             login: zod.string().nullable().describe('Login (`preferred_username`); `null` = neznámý nebo smazaný.'),
             right: zod
-              .enum(['share'])
+              .enum(['share', 'edit'])
               .describe(
-                'Právo spolupracovníka ke kapitole ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99): `share` = smí\nkapitolu přidat do svých kurzů a jeho zpřístupnění kurzu na ni dosáhne (R100). Krok 2 (#394) přidá `edit`\n(spoluautor, zahrnuje `share`).\n',
+                'Právo spolupracovníka ke kapitole ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99): `share` = smí\nkapitolu přidat do svých kurzů a jeho zpřístupnění kurzu na ni dosáhne (R100); `edit` = spoluautor (krok 2,\n#394, R106): navíc upravuje obsah, importuje do kapitoly, čte a obnovuje historii a čte seznam\nspolupracovníků; zahrnuje `share`. Publikovat, mazat, zpřístupňovat přímo, měnit vlastníka a spolupracovníky\nsmí dál jen vlastník a správce (O1, O4).\n',
               ),
           })
           .describe('Spolupracovník kapitoly (CRS-034), jen `sub`, jméno, login a právo (S7).'),
@@ -2606,7 +2620,9 @@ export const ListChapterCollaboratorsResponse = zod
  * přepočítají zděděná zpřístupnění kapitoly ze všech kurzů, které ji obsahují (právo `share` znamená, že
  * zpřístupnění kurzu, které ten učitel založí, na kapitolu dosáhne, CRS-035). `version` kapitoly se nemění
  * (spolupracovníci nejsou obsah), událost se nevydává. Audit `chapter.collaborators` (kapitola, učitel, staré a
- * nové právo). Kdo smí: jako `listChapterCollaborators`. Krok 2 (#394) přidá právo `edit`.
+ * nové právo). Právo `edit` (spoluautor, krok 2, #394) zahrnuje `share`; změna `edit` → `share` dosah nemění.
+ * Kdo smí: jen vlastník a správce (`chapter.manage-collaborators`); spoluautor seznam jen čte (O6) a tady dostane
+ * `403`.
  * @summary Přidat spolupracovníka nebo změnit jeho právo (ADR 0010,
  */
 export const putChapterCollaboratorPathChapterIdMax = 64;
@@ -2631,9 +2647,9 @@ export const PutChapterCollaboratorParams = zod.object({
 export const PutChapterCollaboratorBody = zod
   .object({
     right: zod
-      .enum(['share'])
+      .enum(['share', 'edit'])
       .describe(
-        'Právo spolupracovníka ke kapitole ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99): `share` = smí\nkapitolu přidat do svých kurzů a jeho zpřístupnění kurzu na ni dosáhne (R100). Krok 2 (#394) přidá `edit`\n(spoluautor, zahrnuje `share`).\n',
+        'Právo spolupracovníka ke kapitole ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99): `share` = smí\nkapitolu přidat do svých kurzů a jeho zpřístupnění kurzu na ni dosáhne (R100); `edit` = spoluautor (krok 2,\n#394, R106): navíc upravuje obsah, importuje do kapitoly, čte a obnovuje historii a čte seznam\nspolupracovníků; zahrnuje `share`. Publikovat, mazat, zpřístupňovat přímo, měnit vlastníka a spolupracovníky\nsmí dál jen vlastník a správce (O1, O4).\n',
       ),
   })
   .describe('Právo, které spolupracovník dostane (CRS-034).');
@@ -2653,9 +2669,9 @@ export const PutChapterCollaboratorResponse = zod
               .describe('Zobrazované jméno; `null` = neznámý nebo smazaný výmazem osobních dat (#110).'),
             login: zod.string().nullable().describe('Login (`preferred_username`); `null` = neznámý nebo smazaný.'),
             right: zod
-              .enum(['share'])
+              .enum(['share', 'edit'])
               .describe(
-                'Právo spolupracovníka ke kapitole ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99): `share` = smí\nkapitolu přidat do svých kurzů a jeho zpřístupnění kurzu na ni dosáhne (R100). Krok 2 (#394) přidá `edit`\n(spoluautor, zahrnuje `share`).\n',
+                'Právo spolupracovníka ke kapitole ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99): `share` = smí\nkapitolu přidat do svých kurzů a jeho zpřístupnění kurzu na ni dosáhne (R100); `edit` = spoluautor (krok 2,\n#394, R106): navíc upravuje obsah, importuje do kapitoly, čte a obnovuje historii a čte seznam\nspolupracovníků; zahrnuje `share`. Publikovat, mazat, zpřístupňovat přímo, měnit vlastníka a spolupracovníky\nsmí dál jen vlastník a správce (O1, O4).\n',
               ),
           })
           .describe('Spolupracovník kapitoly (CRS-034), jen `sub`, jméno, login a právo (S7).'),
@@ -2696,9 +2712,11 @@ export const DeleteChapterCollaboratorResponse = zod.void();
 /**
  * **Po v1, implementuje PV-13** ([ADR 0009](../adr/0009-po-v1.md) R92, CH-042, CH-044). Předchozí uložení
  * kapitoly, nejnovější první: nejvýš posledních 20, nejdéle 180 dní (starší zmizí samy). Každá verze nese číslo
- * `version`, které kapitola měla po tom uložení, kdo a kdy ji uložil a název. Jen vlastník a správce
- * (`chapter.read-history`): jiný učitel `403` (kapitolu vidí, R35, ale historie může nést smazané pasáže),
- * student `403 ROLE_REQUIRED`, neexistující kapitola `404`.
+ * `version`, které kapitola měla po tom uložení, kdo a kdy ji uložil a název. Vlastník a správce
+ * (`chapter.read-history`) a spoluautor s právem `edit` (`chapter.read-history-collaborator`, [ADR
+ * 0010](../adr/0010-spoluprace-na-kapitolach.md) R106, O5; i pasáže smazané před tím, než právo dostal –
+ * přijaté riziko T-SPK-R2): jiný učitel i spolupracovník `share` `403` (kapitolu vidí, R35, ale historie může
+ * nést smazané pasáže), student `403 ROLE_REQUIRED`, neexistující kapitola `404`.
  * @summary Historie verzí kapitoly (Po v1, implementuje PV-13)
  */
 export const listChapterVersionsPathChapterIdMax = 64;
@@ -2768,7 +2786,9 @@ export const ListChapterVersionsResponse = zod
                     .nullable()
                     .describe('Zobrazované jméno; `null` = neznámý nebo smazaný výmazem osobních dat (#110).'),
                 })
-                .describe('Kdo verzi uložil.'),
+                .describe(
+                  'Kdo verzi uložil (CH-048, [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) O3): vlastník, spoluautor nebo\nsprávce. UI ukazuje jméno, nikdy id; `creatorId` kapitoly zůstává historický autor. Verze uložené dřív, než\nkapitola zapisovala uložitele, mají za uložitele autora (D8, bez migrace).\n',
+                ),
               name: zod.string().describe('Název kapitoly v této verzi.'),
             })
             .describe('Jedna verze z historie kapitoly bez obsahu (Po v1, R92, PV-13).'),
@@ -2816,7 +2836,9 @@ export const GetChapterVersionResponse = zod
           .nullable()
           .describe('Zobrazované jméno; `null` = neznámý nebo smazaný výmazem osobních dat (#110).'),
       })
-      .describe('Kdo verzi uložil.'),
+      .describe(
+        'Kdo verzi uložil (CH-048, [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) O3): vlastník, spoluautor nebo\nsprávce. UI ukazuje jméno, nikdy id; `creatorId` kapitoly zůstává historický autor. Verze uložené dřív, než\nkapitola zapisovala uložitele, mají za uložitele autora (D8, bez migrace).\n',
+      ),
     name: zod.string().describe('Název kapitoly v této verzi.'),
   })
   .describe('Jedna verze z historie kapitoly bez obsahu (Po v1, R92, PV-13).')
@@ -2861,7 +2883,9 @@ export const GetChapterVersionResponse = zod
  * kapitoly, kterou uživatel viděl (jako `?version=` u `deleteChapter`, ADR 0005 R36); při neshodě
  * `409 VERSION_CONFLICT` a nic se nezmění. Obnova sama vytvoří novou verzi (předchozí název a obsah zůstanou
  * v historii), vydá `ChapterUpdated` a zapíše audit `chapter.restore` (AUD-011). Kdo smí:
- * `chapter.restore-version` (vlastník a správce, jako `chapter.edit-*`).
+ * `chapter.restore-version` (vlastník a správce, jako `chapter.edit-*`) a spoluautor s právem `edit`
+ * (`chapter.restore-version-collaborator`, ADR 0010 R106); právo spoluautora se rozhodne znovu v transakci
+ * zápisu (T-B7-15, odebrané mezitím `403 NOT_PERMITTED`).
  * @summary Obnovit verzi kapitoly (Po v1, implementuje PV-13)
  */
 export const restoreChapterVersionPathChapterIdMax = 64;

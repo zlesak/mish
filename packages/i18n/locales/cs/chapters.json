@@ -257,6 +257,7 @@
       "text": "Nejdřív opravte chyby v Kontrole."
     },
     "saveFailed": "Kapitolu se nepodařilo uložit",
+    "saveForbidden": "Kapitolu už upravovat nesmíte: právo upravovat vám mezitím někdo odebral, nebo kapitola změnila vlastníka. Vaše neuložené změny zůstávají v editoru.",
     "publishFailed": {
       "title": "Kapitola je uložená jako koncept, ale publikovat ji nešlo",
       "text": "Zkontrolujte chyby a zkuste ji publikovat znovu."
@@ -505,7 +506,7 @@
       "empty": "Kapitola zatím nemá žádnou dřívější verzi. Verze vznikne při každém uložení.",
       "note": "Drží se posledních 20 uložení, nejdéle 180 dní.",
       "list": "Dřívější verze",
-      "item": "Verze {version} · {when} · {who}",
+      "item": "Verze {version} · {when} · Uložil(a): {who}",
       "unknownAuthor": "neznámý autor",
       "show": "Zobrazit",
       "previewTitle": "Verze {version}: {name}",
@@ -540,8 +541,15 @@
     "confirm": {
       "title": "Změnit vlastníka?",
       "text": "Kapitola „{name}“ bude patřit učiteli {owner}. Původní vlastník ji dál uvidí, ale nebude ji moci upravovat.",
+      "textKeep": "Kapitola „{name}“ bude patřit učiteli {owner}. Původní vlastník ji bude dál moci upravovat jako spoluautor.",
       "button": "Změnit vlastníka",
       "back": "Zpět"
+    },
+    "keep": {
+      "label": "Ponechat předchozímu vlastníkovi právo upravovat",
+      "description": "Předchozí vlastník se stane spoluautorem: smí upravovat obsah a obnovovat verze, ale ne publikovat ani mazat.",
+      "notTeacher": "Předchozí vlastník není učitel, který se přihlásil, takže mu právo upravovat ponechat nejde. Zrušte volbu.",
+      "limit": "Kapitola už má nejvíc spolupracovníků, takže předchozímu vlastníkovi právo upravovat ponechat nejde."
     },
     "changing": "Měním vlastníka…",
     "done": "Vlastníkem „{name}“ je nově {owner}",

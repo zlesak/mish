@@ -91,6 +91,11 @@ export function filterNeedsGroups(filter: PendingFilter): boolean {
   return !filter.unrestricted && filter.anyOf.some(({ when }) => when.includes('access-grant'));
 }
 
+/** ADR 0010 R106: `sub` holds the right `edit` on the chapter (a co-author). */
+export function isEditor(doc: Pick<ChapterDocument, 'collaborators'>, sub: string): boolean {
+  return (doc.collaborators ?? []).some((c) => c.userId === sub && c.right === 'edit');
+}
+
 /** The matrix facts of a loaded chapter (checkOrder step "load"). */
 export function chapterFacts(
   doc: ChapterDocument,
@@ -106,6 +111,9 @@ export function chapterFacts(
       draft: doc.state === 'draft',
       'access-grant': hasAccessGrant(doc, principal, groupIds, now),
       'chapter-owner': doc.ownerId !== null && doc.ownerId === principal.sub,
+      // ADR 0010 R106 (#394): the caller is a co-author (right `edit`); never the owner too (R105).
+      'chapter-editor': isEditor(doc, principal.sub),
+      'not-chapter-editor': !isEditor(doc, principal.sub),
     },
     audit: { type: 'chapter', id: doc._id, name: doc.name },
   };
@@ -136,6 +144,11 @@ export function readFilter(
           return { ownerId: { $ne: principal.sub } };
         case 'access-grant':
           return accessGrantFilter(principal, groupIds, now);
+        // ADR 0010 R106: the same condition as `isEditor` (the history's images, #347, read through it).
+        case 'chapter-editor':
+          return { collaborators: { $elemMatch: { userId: principal.sub, right: 'edit' } } };
+        case 'not-chapter-editor':
+          return { collaborators: { $not: { $elemMatch: { userId: principal.sub, right: 'edit' } } } };
         default:
           throw new Error(`chapter lists cannot filter by condition ${condition}`);
       }

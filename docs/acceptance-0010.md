@@ -5,7 +5,7 @@ Tabulka pro krok 1 [ADR 0010](adr/0010-spoluprace-na-kapitolach.md) (#393, práv
 pravidlo katalogu nové nebo změněné v kroku 1** ([domain-rules.md](domain-rules.md): CRS-034…039, SRC-026, AUD-012,
 upravené CRS-005, CRS-027, CRS-029; zrušené CRS-026) → test. Test se uvádí jako `soubor`::název testu (u feature název
 scénáře), takže jde najít hledáním textu. Krok 2 (#394, právo `edit`, `savedBy`, volba při změně vlastníka) má vlastní
-tabulku, až bude hotový.
+tabulky na konci ([Krok 2](#krok-2-spoluautor-edit-394)).
 
 ## Rozhodnutí → testy
 
@@ -19,7 +19,7 @@ tabulku, až bude hotový.
 | R104 | změna spolupracovníků je auditovaná | AUD-012 níže |
 | R105 | změna vlastníka spolupracovníky ponechá, nový vlastník mezi nimi není; bývalý vlastník po předání nic nepřidá ani neodebere | `apps/api/src/modules/courses/chapter-collaborators.test.ts`::ch-d shared with alice and eva goes to alice → collaborators [eva], alice’s grant reaches it as the owner’s<br>`apps/api/src/modules/chapters/chapters.test.ts`::PUT by the previous owner (herself as collaborator) → NOT_PERMITTED, the list unchanged, audited |
 | R107 | modely a kvízy mají dál jednoho vlastníka | beze změny matice (`matrix-0010.test.ts` jmenuje jen akci kapitol) |
-| R108 | model dat unese krok 2 bez migrace (`CollaboratorRight` v datech `share`/`edit`, `myRight` zná `edit`) | `matrix-0010.test.ts`::step 1 writes only `share`; myRight already knows `edit` (step 2 needs no contract break) |
+| R108 | model dat unese krok 2 bez migrace (`CollaboratorRight` v datech `share`/`edit`, `myRight` zná `edit`) | `matrix-0010.test.ts`::the rights are `share` and `edit` (step 2, #394); myRight knows both (krok 2 přidal `edit` bez změny dat) |
 | R109 | bez migrace dat a bez přechodových vrstev (D8); jen nový index | `chapter-collaborators.test.ts`::chapters has collaborators_userId (the harness ran the migrations) |
 
 ## Pravidla → testy
@@ -40,3 +40,40 @@ tabulku, až bude hotový.
 
 T-B9-06 (upravená), T-B9-10, T-B9-11 a T-B9-12 v [analýze hrozeb](security/threat-model.md) jmenují své testy;
 zbytková rizika T-SPK-R1 a T-SPK-R3 jsou přijatá tamtéž.
+
+## Krok 2: spoluautor (`edit`, #394)
+
+Rozhodnutí R106 a O1–O6, pravidla CH-046…049 (upravené CH-040, CH-044, CRS-034) a hrozba T-B7-15 → test. Generované
+buňky matice (každá akce × role × podmínky `chapter-editor`/`not-chapter-editor`) jsou v `apps/api/src/modules/chapters/chapters.test.ts` („matrix cells“).
+
+### Rozhodnutí → testy
+
+| # | Co znamená | Ověřeno |
+|---|---|---|
+| R106 | spoluautor upraví obsah, importuje do kapitoly, čte historii a obnoví verzi | CH-046 níže; `packages/service-kit/src/authz/matrix-0010.test.ts`::R106, CH-046: content, import into the chapter, history, restore and the list of collaborators (O6) |
+| O1 | spoluautor nepublikuje, nezruší publikování, nesmaže, nemění vlastníka ani spolupracovníky; publikovanou kapitolu upraví a ta zůstane publikovaná | `packages/service-kit/src/authz/matrix-0010.test.ts`::O1, O2, O4, R106: no publish, delete, owner change, collaborator writes, direct grants or reach<br>`apps/api/src/modules/courses/chapter-coauthors.test.ts`::a co-author edits a PUBLISHED chapter too (O1: the change is live at once, the chapter stays published)<br>`apps/chapters/src/editor/ChapterEditor.test.tsx`::a co-author (myRight edit) gets the editor with History, but no Delete and no Publish of a draft<br>`kapitoly-sdileni.feature`::Spoluautorka kapitolu upraví, publikovat nesmí a po odebrání práva ji už neuloží |
+| O2 | spoluautor nevidí výsledky kvízů kapitoly ani dosah | `packages/service-kit/src/authz/matrix-0010.test.ts`::O2: quiz results stay with the quiz owner (R49): no cell names the chapter or its co-authors; dosah v O1 výše; `apps/chapters/src/reader/CollaboratorsPanel.reader.test.tsx`::a co-author (edit, #394) gets the line, the list read-only (O6) and Upravit, but no access or reach panel |
+| O3 | každá verze nese `savedBy`, UI jméno, ne id; `creatorId` zůstává; student spoluautory nevidí | CH-048 níže |
+| O4 | přímá zpřístupnění kapitoly spoluautor nespravuje (`403`) | CH-049 níže |
+| O5 | změna vlastníka s volbou „ponechat předchozímu vlastníkovi právo upravovat“ (výchozí vypnuto, `keepPreviousOwnerAs: edit`) | `apps/api/src/modules/chapters/chapters.test.ts`::without it the previous owner gets nothing (R105, the default); with it she becomes a co-author, audited<br>`apps/api/src/modules/chapters/chapters.test.ts`::a co-author made the owner leaves the list (R105) and the previous owner takes the place<br>`apps/api/src/modules/chapters/chapters.test.ts`::422 on /keepPreviousOwnerAs: the previous owner no known teacher, or the list full; 400 for another right<br>`apps/api/src/modules/courses/chapter-coauthors.test.ts`::carol hands alice’s chapter to its co-author dana, keeping alice: dana leaves the list, alice edits, both read the history<br>`packages/service-kit/src/authz/matrix-0010.test.ts`::O5: changeChapterOwner takes keepPreviousOwnerAs (only `edit`), still the admin’s alone<br>`apps/chapters/src/reader/ChangeOwner.test.tsx`::the option is off by default (nothing extra is sent); ticked, the text says so and keepPreviousOwnerAs is edit |
+| O6 | spoluautor vidí seznam spolupracovníků jen ke čtení; vlastník a správce volí v panelu Sdílet/Upravovat | `apps/api/src/modules/courses/chapter-coauthors.test.ts`::dana (edit) lists [dana edit, eva share]; eva (share) 403; myRight edit / share<br>`apps/chapters/src/reader/CollaboratorsPanel.test.tsx`::a co-author sees the list read-only (O6): names and rights, no select, no add, no remove<br>`CollaboratorsPanel.test.tsx`::the owner raises share to edit in the row: PUT { right: edit }, the row says Upravovat, the select keeps the focus |
+
+### Pravidla → testy
+
+| Pravidlo | Test | e2e a poznámka |
+|---|---|---|
+| **CH-046** spoluautor upraví, importuje, čte historii a obnoví; právo rozhodnuto znovu v transakci zápisu | `apps/api/src/modules/courses/chapter-coauthors.test.ts`::%s by %s → allowed %s (matice akce × vlastník, spoluautor, `share`, jiný učitel, správce, student)<br>`apps/api/src/modules/courses/chapter-coauthors.test.ts`::the right taken away → the next save is 403 (CH-046); edit lowered to share → 403 as well<br>`apps/api/src/modules/chapters/import/import-target.test.ts`::dana with `edit` appends into alice's published chapter → succeeded; the new state is saved by dana, v1 by alice<br>`apps/api/src/modules/chapters/import/import-target.test.ts`::`share` is not enough: dana with share → 403 NOT_PERMITTED at the start, nothing stored<br>`apps/api/src/modules/chapters/versions/versions.test.ts`::ADR 0010 R106 (#394): a co-author (edit) reads the history and its image; `share` does not → 404 | `kapitoly-sdileni.feature`::Spoluautorka kapitolu upraví, publikovat nesmí a po odebrání práva ji už neuloží; sweep `e2e/lib/authz-sweep` (dana spoluautorka kapitoly `alice-draft-history`; `oracle.test.ts`::ADR 0010 R106 (#394): a co-author edits, reads the history and restores; share and other teachers do not) |
+| **CH-047** `edit` zahrnuje `share` | `apps/api/src/modules/courses/chapter-coauthors.test.ts`::dana (edit) puts alice’s chapter into her course; G ∋ bart reaches it; lowered to share still; removed → 404<br>`apps/api/src/modules/courses/chapter-coauthors.test.ts`::the picker lists it for the co-author with myRight edit (SRC-026) | |
+| **CH-048** `savedBy` u každé verze, jméno v UI, student nic; volba O5 | `apps/api/src/modules/courses/chapter-coauthors.test.ts`::alice creates, dana saves, alice saves → v2 saved by Dana, v1 by Alice (names); creatorId stays alice<br>`apps/api/src/modules/chapters/chapters.test.ts`::control: the right kept → 200; savedBy dana; audited update with chapter.edit-collaborator (who saved, AUD-001)<br>`apps/chapters/src/editor/ChapterEditor.test.tsx`::the history says who saved each version by name (O3): "Uložil(a): Alice Nováková" | `kapitoly-sdileni.feature` (krok „v historii verzí vidí, že jednu verzi uložila "Dana"“) |
+| **CH-049** spoluautor bez přímých zpřístupnění, výsledků a dosahu | `apps/api/src/modules/courses/chapter-coauthors.test.ts` (řádky `listChapterAccessGrants`, `createChapterAccessGrant` → 403 pro spoluautora); `packages/service-kit/src/authz/matrix-0010.test.ts`::O1, O2, O4, R106: … | |
+| CH-040, CH-044, CRS-034 (upravené) | `apps/api/src/modules/chapters/import/import-target.test.ts` blok „ADR 0010 R106, CH-046 (#394)“; `versions.test.ts` výše; `apps/api/src/modules/courses/chapter-coauthors.test.ts` blok O6 | |
+
+### Hrozby → testy
+
+T-B7-15 (nová) a T-B7-12 (spoluautor čte historii) v [analýze hrozeb](security/threat-model.md) jmenují své testy;
+deterministická kontrola v transakci: `apps/api/src/modules/chapters/chapters.test.ts`::service: update over a stale chapter whose right was taken away →
+NOT_PERMITTED, nothing saved, audited; ::over HTTP: PUT by the co-author, the right taken away between the guard and the
+write → 403 NOT_PERMITTED; ::over HTTP: restore by the co-author, the right taken away in between → 403 NOT_PERMITTED,
+audited chapter.restore; `apps/api/src/modules/chapters/import/import-target.test.ts`::T-B7-15: the right taken away during the import → failed NOT_PERMITTED, the chapter
+untouched, audited. Mutant „bez kontroly v transakci“ (`check` nepředaný do `save`) shodí 4 testy T-B7-15. Zbytkové
+riziko T-SPK-R2 (spoluautor čte celou historii, bez filtrování) je přijaté tamtéž; T-PV1-R3 rozšířené.

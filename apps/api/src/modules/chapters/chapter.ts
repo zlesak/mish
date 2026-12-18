@@ -52,8 +52,8 @@ export interface AccessGrantDocument {
 
 /**
  * ADR 0010 R99 (#393): what a collaborator may do with a chapter. `share` = add it to her courses, and her course
- * grants reach it (R100, R101); `edit` (step 2, #394) = also edit the content, includes `share`. Stored already now,
- * so step 2 needs no migration of the documents; step 1 writes only `share`.
+ * grants reach it (R100, R101); `edit` (step 2, #394, R106) = a co-author: also edit the content, import into the
+ * chapter, read and restore its history and read the collaborators; includes `share`.
  */
 export type CollaboratorRight = 'share' | 'edit';
 
@@ -264,10 +264,16 @@ export type ChapterUpdate = z.infer<typeof chapterUpdateSchema>;
 
 export const versionInputSchema = z.object({ version: expectedVersion });
 
-export const ownerChangeSchema = z.object({ ownerId: z.string().min(1).max(64), version: expectedVersion });
+/** changeChapterOwner (ChapterOwnerChange): `keepPreviousOwnerAs: 'edit'` keeps the previous owner as a co-author (O5). */
+export const ownerChangeSchema = z.object({
+  ownerId: z.string().min(1).max(64),
+  version: expectedVersion,
+  keepPreviousOwnerAs: z.literal('edit').optional(),
+});
+export type OwnerChange = z.infer<typeof ownerChangeSchema>;
 
-/** putChapterCollaborator (CRS-034): step 1 takes only `share`; `edit` comes with step 2 (#394). */
-export const collaboratorInputSchema = z.strictObject({ right: z.enum(['share']) });
+/** putChapterCollaborator (CRS-034): `share`, or `edit` (a co-author, step 2, #394; includes `share`). */
+export const collaboratorInputSchema = z.strictObject({ right: z.enum(['share', 'edit']) });
 export type CollaboratorInput = z.infer<typeof collaboratorInputSchema>;
 /** The `userId` path parameter: a `sub` (as ownerChangeSchema's ownerId). */
 export const collaboratorIdSchema = z.string().min(1).max(64);

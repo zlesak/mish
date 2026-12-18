@@ -389,12 +389,12 @@ function Reading({
   return (
     <Page
       title={name}
-      // The editor for whoever may change the chapter (owner teacher, admin; D1) and, for an admin, the owner change
-      // (M2-13). The API decides anyway.
+      // The editor for whoever may change the chapter (owner teacher, admin; D1; a co-author, ADR 0010 R106) and, for an
+      // admin, the owner change (M2-13). The API decides anyway.
       actions={
-        (viewer.canManage(chapter) && chapter.id) || viewer.isAdmin ? (
+        (viewer.canEdit(chapter) && chapter.id) || viewer.isAdmin ? (
           <>
-            {viewer.canManage(chapter) && chapter.id ? (
+            {viewer.canEdit(chapter) && chapter.id ? (
               <Link className={links.quietLink} to={hrefs.edit(basePath, chapter.id)}>
                 {t('reader.edit')}
               </Link>
@@ -645,12 +645,20 @@ function Reading({
             <ReachPanel chapterId={chapter.id} />
           </Suspense>
         ) : chapter.myRight === 'share' || chapter.myRight === 'edit' ? (
-          // ADR 0010 R103: a collaborator sees only that the chapter is shared with her, never the list (T-B9-12).
-          <p className={styles.back}>
-            {chapter.creatorName && chapter.creatorId === chapter.ownerId
-              ? t('reader.sharedBy', { name: chapter.creatorName })
-              : t('reader.shared')}
-          </p>
+          // ADR 0010 R103: a `share` collaborator sees only that the chapter is shared with her, never the list
+          // (T-B9-12); a co-author (`edit`) sees the list read-only (O6), but no access or reach (O2, O4).
+          <>
+            <p className={styles.back}>
+              {chapter.creatorName && chapter.creatorId === chapter.ownerId
+                ? t('reader.sharedBy', { name: chapter.creatorName })
+                : t('reader.shared')}
+            </p>
+            {chapter.myRight === 'edit' && chapter.id && viewer.isTeacher ? (
+              <Suspense fallback={null}>
+                <CollaboratorsPanel chapterId={chapter.id} ownerId={chapter.ownerId ?? null} readOnly />
+              </Suspense>
+            ) : null}
+          </>
         ) : null}
         <p className={styles.back}>
           <Link to={hrefs.list(basePath)}>{t('reader.backToList')}</Link>

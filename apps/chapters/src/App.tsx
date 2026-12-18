@@ -36,8 +36,8 @@ function Loading({ Page }: RemoteAppProps) {
 
 /**
  * The edit route admits a teacher or an admin (permissions.yaml chapter.edit-own for the owner teacher,
- * chapter.edit-others for an admin, D1; an admin has no teacher role, D2), and the page decides per chapter
- * (`canManage`). Anyone else (anonymous, student) meets the shell's teacher guard: sign-in or the 403 page, before the
+ * chapter.edit-others for an admin, D1; an admin has no teacher role, D2; chapter.edit-collaborator for a co-author,
+ * ADR 0010 R106), and the page decides per chapter (`canEdit`). Anyone else (anonymous, student) meets the shell's teacher guard: sign-in or the 403 page, before the
  * editor's code downloads. Creating stays teacher-only (admin is `deny` for chapter.create). The group pages are
  * guarded the same way (group.read-own for the teacher, group.read-others for the admin, Q14 B).
  */

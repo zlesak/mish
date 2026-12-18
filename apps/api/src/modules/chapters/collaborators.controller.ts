@@ -43,7 +43,8 @@ function userIdOf(raw: string): string {
 /**
  * The collaborators of a chapter (ADR 0010 R99, R103, #393; docs/api/chapter.yaml). Every route is the matrix action
  * `chapter.manage-collaborators` on the chapter's loader: the owner and the admin (a collaborator and another teacher
- * 403, a student 403 ROLE_REQUIRED, a missing chapter 404). The service decides the rest (CRS-034, CRS-037, AUD-012).
+ * 403, a student 403 ROLE_REQUIRED, a missing chapter 404). The list is also `chapter.read-collaborators`: a co-author
+ * (`edit`) reads it, never writes it (O6, #394). The service decides the rest (CRS-034, CRS-037, AUD-012).
  */
 @Controller('chapters/:chapterId/collaborators')
 export class ChapterCollaboratorsController {

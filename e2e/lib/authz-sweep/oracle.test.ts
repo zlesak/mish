@@ -26,7 +26,11 @@ const alice = who('alice', ['student', 'teacher']);
 const dana = who('dana', ['student', 'teacher']);
 const carol = who('carol', ['student', 'admin']);
 
-const chapter = (state: 'draft' | 'published', grants: ChapterObject['grants']): ChapterObject => ({
+const chapter = (
+  state: 'draft' | 'published',
+  grants: ChapterObject['grants'],
+  collaborators: ChapterObject['collaborators'] = [],
+): ChapterObject => ({
   kind: 'chapter',
   cls: 'c',
   id: 'a'.repeat(24),
@@ -34,6 +38,7 @@ const chapter = (state: 'draft' | 'published', grants: ChapterObject['grants']):
   state,
   grants,
   versions: [],
+  collaborators,
 });
 const status = (op: string, identity: Identity, object: Parameters<typeof evaluate>[3]) =>
   evaluate(ctx, ctx.operation(op), identity, object).status;
@@ -67,6 +72,19 @@ describe('the oracle of the authorization sweep', () => {
       status: 400,
       alt: 404,
     });
+  });
+
+  it('ADR 0010 R106 (#394): a co-author edits, reads the history and restores; share and other teachers do not', () => {
+    const coAuthored = chapter('draft', [], [{ userId: 'sub-dana', right: 'edit' }]);
+    const shared = chapter('draft', [], [{ userId: 'sub-dana', right: 'share' }]);
+    for (const op of ['updateChapter', 'listChapterVersions', 'restoreChapterVersion', 'listChapterCollaborators']) {
+      expect([op, status(op, dana, coAuthored)]).toEqual([op, 'allow']);
+      expect([op, status(op, dana, shared)]).toEqual([op, 403]);
+    }
+    for (const op of ['publishChapter', 'deleteChapter', 'putChapterCollaborator', 'createChapterAccessGrant'])
+      expect([op, status(op, dana, coAuthored)]).toEqual([op, 403]);
+    expect(status('getChapterReach', dana, coAuthored)).toBe(403);
+    expect(status('changeChapterOwner', dana, coAuthored)).toBe(403);
   });
 
   it('answers 404 for planned operations and the public status for public ones', () => {

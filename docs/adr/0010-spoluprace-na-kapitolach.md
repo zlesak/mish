@@ -485,9 +485,17 @@ Persony: `alice`, `dana` (učitelky), `carol` (správkyně), `bart`, `erik` (stu
 **Krok 2 – spoluautorství (`edit`)** (#394)
 
 - [x] Rozhodnout O1–O6 (rozhodnuto 18. 12. 2026, oddíl [O1–O6](#rozhodnuté-otázky-kroku-2-o1o6)).
-- [ ] Kontrakty a matice (`chapter-editor`, buňky R106), CH-046…049, T-B7-15, T-SPK-R2.
-- [ ] BE: oprávnění úprav, importu, historie a obnovy; `savedBy` ve verzích; volba O5 při změně vlastníka.
-- [ ] UI: volba „Spoluautor“, tlačítka podle práva, „Uložil(a)“ v historii.
+- [x] Kontrakty a matice (`chapter-editor`, buňky R106), CH-046…049, T-B7-15, T-SPK-R2.
+- [x] BE: oprávnění úprav, importu, historie a obnovy; `savedBy` ve verzích; volba O5 při změně vlastníka.
+- [x] UI: volba „Spoluautor“, tlačítka podle práva, „Uložil(a)“ v historii.
+- [x] Testy podle plánu výše, e2e scénář (`kapitoly-sdileni.feature`), tabulka „Krok 2“ v
+  [acceptance-0010.md](../acceptance-0010.md).
+
+Upřesnění při implementaci (#394): matice má jednu buňku na roli, takže místo „přidat buňku“ k existujícím akcím vznikly
+souběžné akce s podmínkou `chapter-editor` (`chapter.edit-collaborator`, `chapter.import-moodle-existing-collaborator`,
+`chapter.read-history-collaborator`, `chapter.restore-version-collaborator`, `chapter.read-collaborators` pro O6) a
+buňka učitele u `chapter.edit-others` je `deny when [not-owner, not-chapter-editor]`. Změna vlastníka mezi kontrolou a
+zápisem uložení je teď `403 NOT_PERMITTED` (rozhodnutí v transakci, T-B7-15), ne `409`, stejně jako u importu (S9).
 
 ## Kdy rozhodnutí otevřít znovu
 
@@ -500,7 +508,7 @@ kapitolách.
 - [x] Založit issue a dvě podřízená issues pro krok 1 a krok 2 (#393, #394); doplnit čísla do hlavičky.
 - [x] Rozhodnutí O1–O6.
 - [x] Krok 1 podle seznamu výše (#393).
-- [ ] Krok 2 (#394).
+- [x] Krok 2 (#394).
 
 ## Odkazy
 

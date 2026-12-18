@@ -36,6 +36,7 @@ import {
   type ChapterInput,
   type ChapterUpdate,
   type ChapterView,
+  type OwnerChange,
   type QuickChapterView,
   type PublishInput,
 } from './chapter';
@@ -163,7 +164,7 @@ export class ChaptersController {
   @Operation('changeChapterOwner', { load: ChapterLoader, audit: { action: 'owner-changed', entity: 'chapter' } })
   async changeOwner(
     @LoadedResource() resource: ResourceFacts,
-    @Body(new ZodBody(ownerChangeSchema)) body: { ownerId: string; version: number },
+    @Body(new ZodBody(ownerChangeSchema)) body: OwnerChange,
   ): Promise<ChapterView> {
     return unwrap(await this.chapters.changeOwner(chapterOf(resource), body));
   }

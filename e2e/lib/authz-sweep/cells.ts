@@ -244,7 +244,10 @@ function dimensionCells(ctx: OracleContext, fixture: SweepFixture, start: number
         const identity = fixture.identities[name];
         const e = target.missing
           ? evaluate(ctx, importOp, identity, target)
-          : evaluate(ctx, importOp, identity, object, { actions: ['chapter.import-moodle-existing'] });
+          : evaluate(ctx, importOp, identity, object, {
+              // The target actions the import decides itself (PV-12), a co-author's included (ADR 0010 R106, #394).
+              actions: ['chapter.import-moodle-existing', 'chapter.import-moodle-existing-collaborator'],
+            });
         add({
           operationId: importOp.operationId,
           identity: name,

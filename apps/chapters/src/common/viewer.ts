@@ -14,6 +14,12 @@ export interface Viewer {
    * chapter, an admin someone else's. The buttons exist only for them; the server decides anyway.
    */
   canManage: (chapter: { ownerId?: string | null }) => boolean;
+  /**
+   * May change the chapter's content, import into it and restore its history: whoever may manage it, and a teacher
+   * who is its co-author (`myRight: 'edit'`, ADR 0010 R106). A co-author never publishes, deletes or manages access
+   * (O1, O4), so those stay behind `canManage`.
+   */
+  canEdit: (chapter: { ownerId?: string | null; myRight?: string | null }) => boolean;
 }
 
 export function useViewer(): Viewer {
@@ -30,6 +36,11 @@ export function useViewer(): Viewer {
       if (!user) return false;
       const own = chapter.ownerId != null && chapter.ownerId === user.id;
       return own ? isTeacher : isAdmin;
+    },
+    canEdit: (chapter) => {
+      if (!user) return false;
+      if (chapter.ownerId != null && chapter.ownerId === user.id) return isTeacher;
+      return isAdmin || (isTeacher && chapter.myRight === 'edit');
     },
   };
 }

@@ -26,6 +26,8 @@ interface Fixture {
   bart: APIRequestContext;
   data?: CourseScenario;
   danaCourse?: { id: string; name: string };
+  /** The chapter's name after dana's save (#394). */
+  renamed?: string;
 }
 
 const test = base.extend<{ sharing: Fixture }>({
@@ -101,7 +103,8 @@ When(
     await expect(dialog).toHaveCount(0);
     const list = panel(page).getByRole('list', { name: t('access:collaborators.list') });
     await expect(list.getByRole('listitem')).toHaveCount(1);
-    await expect(list).toContainText(t('access:collaborators.right.share'));
+    // A new collaborator starts with "Sdílet" (#394: the owner sees the right as a select in the row).
+    await expect(list).toContainText(t('access:collaborators.right.option.share'));
   },
 );
 
@@ -135,7 +138,10 @@ When(
     await open(page, `/chapters/${chapter.id}`);
     const list = panel(page).getByRole('list', { name: t('access:collaborators.list') });
     await expect(list.getByRole('listitem')).toHaveCount(1);
-    await list.getByRole('button', { name: new RegExp(teacher, 'i') }).click();
+    await list
+      .getByRole('button', { name: new RegExp(teacher, 'i') })
+      .filter({ hasText: t('access:collaborators.remove.button') })
+      .click();
     const confirm = page.getByRole('alertdialog', { name: t('access:collaborators.remove.title') });
     await confirm.getByRole('button', { name: t('access:collaborators.remove.confirm') }).click();
     await expect(panel(page).getByText(t('access:collaborators.empty'))).toBeVisible();
@@ -171,4 +177,125 @@ Then('kapitola v kurzu učitelky {string} zůstala', async ({ sharing }, _teache
   expect(body.chapterIds).toContain(chapter.id);
   const entry = body.chapters?.find((c) => c.chapterId === chapter.id);
   if (entry) expect(entry.grantingOwnerIds ?? []).toEqual([]);
+});
+
+// ---------------------------------------------------------------- ADR 0010 step 2 (#394): the co-author (`edit`)
+
+/** The chapter as the API sends it to `api` (its version and name for the next save). */
+async function chapterAs(api: APIRequestContext, id: string) {
+  const read = await api.get(`/api/chapters/${id}`);
+  expect(read.status()).toBe(200);
+  return (await read.json()) as Record<string, unknown> & { version: number; name: string };
+}
+/** updateChapter with the chapter's own fields and a new name, as `api`. */
+async function saveAs(api: APIRequestContext, id: string, name: string) {
+  const current = await chapterAs(api, id);
+  return api.put(`/api/chapters/${id}`, {
+    data: {
+      name,
+      description: current['description'] ?? null,
+      content: current['content'],
+      mainModelId: current['mainModelId'],
+      subchapterModels: current['subchapterModels'] ?? [],
+      version: current.version,
+    },
+  });
+}
+
+When(
+  'učitelka {string} učitelce {string} v panelu Spolupracovníci změní právo na Upravovat',
+  async ({ page, context, sharing }, owner: TestUser, teacher: string) => {
+    const chapter = chapterOf(sharing);
+    await switchTo(context, owner);
+    await open(page, `/chapters/${chapter.id}`);
+    const list = panel(page).getByRole('list', { name: t('access:collaborators.list') });
+    const right = list
+      .getByRole('button', { name: new RegExp(teacher, 'i') })
+      .filter({ hasNotText: t('access:collaborators.remove.button') });
+    await right.click();
+    await page.getByRole('option', { name: t('access:collaborators.right.option.edit') }).click();
+    await expect(right).toContainText(t('access:collaborators.right.option.edit'));
+    // The select keeps the keyboard (the row is not rebuilt).
+    await expect(right).toBeFocused();
+  },
+);
+
+When('učitelka {string} kapitolu v editoru přejmenuje a uloží', async ({ page, context, sharing }, user: TestUser) => {
+  const chapter = chapterOf(sharing);
+  await switchTo(context, user);
+  await open(page, `/chapters/${chapter.id}`);
+  // A co-author gets "Upravit" (R106), not "Zpřístupnění" (O4).
+  await expect(page.getByRole('region', { name: t('access:title') })).toHaveCount(0);
+  await page.getByRole('link', { name: t('chapters:reader.edit'), exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/chapters/${chapter.id}/edit`));
+  sharing.renamed = `${chapter.name} – upravila Dana`;
+  const name = page.getByRole('textbox', { name: t('chapters:editor.basics.name') });
+  await name.fill(sharing.renamed);
+  // "Uložit a publikovat" on a published chapter only saves it: it stays published (O1), nothing is published anew.
+  await page.getByRole('button', { name: t('chapters:editor.actions.savePublished'), exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/chapters/${chapter.id}$`));
+  await expect(page.getByRole('heading', { level: 1, name: sharing.renamed })).toBeVisible();
+});
+
+When('učitelka {string} kapitolu uloží znovu', async ({ sharing }, _teacher: string) => {
+  const chapter = chapterOf(sharing);
+  const res = await saveAs(sharing.alice, chapter.id, chapter.name);
+  expect(res.status()).toBe(200);
+});
+
+Then(
+  'učitelka {string} v historii verzí vidí, že jednu verzi uložila {string}',
+  async ({ page, context, sharing }, user: TestUser, who: string) => {
+    const chapter = chapterOf(sharing);
+    await switchTo(context, user);
+    await open(page, `/chapters/${chapter.id}/edit`);
+    await page.getByRole('button', { name: t('chapters:editor.actions.history'), exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: t('chapters:editor.history.title') });
+    const list = dialog.getByRole('list', { name: t('chapters:editor.history.list') });
+    // "Verze {version} · {when} · Uložil(a): {who}": the name, never an id (O3).
+    const savedBy = (t('chapters:editor.history.item').split(' · ').at(-1) ?? '').replace('{who}', who);
+    await expect(list.getByRole('listitem').filter({ hasText: sharing.renamed ?? '' })).toContainText(savedBy);
+    await dialog.getByRole('button', { name: t('chapters:editor.history.close'), exact: true }).click();
+  },
+);
+
+Then('učitelka {string} kapitolu nesmí publikovat ani smazat', async ({ page, sharing }, _teacher: string) => {
+  const chapter = chapterOf(sharing);
+  // O1 in the UI: the co-author's editor of this published chapter has "Uložit a publikovat" (it saves the content and
+  // the chapter stays published) and "Historie verzí", but neither "Smazat kapitolu" nor a plain "Publikovat" (names
+  // matched exactly: "Publikovat" is a substring of "Uložit a publikovat"). The API refuses unpublish and delete.
+  const button = (key: string) => page.getByRole('button', { name: t(`chapters:${key}`), exact: true });
+  await expect(button('editor.actions.savePublished')).toBeVisible();
+  await expect(button('editor.actions.history')).toBeVisible();
+  await expect(button('editor.actions.delete')).toHaveCount(0);
+  await expect(button('editor.actions.publish')).toHaveCount(0);
+  const { version } = await chapterAs(sharing.dana, chapter.id);
+  const unpublish = await sharing.dana.post(`/api/chapters/${chapter.id}/unpublish`, { data: { version } });
+  expect(unpublish.status()).toBe(403);
+  const remove = await sharing.dana.delete(`/api/chapters/${chapter.id}?version=${version}`);
+  expect(remove.status()).toBe(403);
+});
+
+When('učitelka {string} učitelce {string} právo odebere', async ({ sharing }, _owner: string, teacher: string) => {
+  const chapter = chapterOf(sharing);
+  const collaborators = await sharing.alice.get(`/api/chapters/${chapter.id}/collaborators`);
+  const { elements } = (await collaborators.json()) as { elements: { userId: string; login: string | null }[] };
+  const entry = elements.find((c) => c.login === teacher);
+  if (!entry) throw new Error(`${teacher} is not a collaborator`);
+  const res = await sharing.alice.delete(`/api/chapters/${chapter.id}/collaborators/${entry.userId}`);
+  expect(res.status()).toBe(204);
+});
+
+Then('učitelka {string} kapitolu už neuloží', async ({ page, sharing }, _teacher: string) => {
+  const chapter = chapterOf(sharing);
+  // The editor still open from before: the save is refused by the server (CH-046), shown as the save's failure.
+  const name = page.getByRole('textbox', { name: t('chapters:editor.basics.name') });
+  await name.fill(`${chapter.name} – znovu`);
+  await page.getByRole('button', { name: t('chapters:editor.actions.savePublished'), exact: true }).click();
+  // #394: the refusal says the right is gone and the typed text stays in the editor (the page does not leave /edit).
+  await expect(page.getByText(t('chapters:editor.saveForbidden'))).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/chapters/${chapter.id}/edit`));
+  await expect(name).toHaveValue(`${chapter.name} – znovu`);
+  const res = await saveAs(sharing.dana, chapter.id, `${chapter.name} – znovu`);
+  expect([res.status(), ((await res.json()) as { code?: string }).code]).toEqual([403, 'NOT_PERMITTED']);
 });

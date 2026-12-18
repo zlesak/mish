@@ -193,9 +193,14 @@ export function client(h: Harness) {
       .sort();
   };
   const reads = async (who: Who, chapterId: string) => (await call('get', `/api/chapters/${chapterId}`, who)).status;
-  /** The chapter's owner (or the admin) gives `userId` the right `share` (ADR 0010 R99, #393). */
-  const share = async (chapterId: string, who: Who, userId: string): Promise<void> => {
-    const res = await call('put', `/api/chapters/${chapterId}/collaborators/${userId}`, who, { right: 'share' });
+  /** The chapter's owner (or the admin) gives `userId` the right `share` (ADR 0010 R99, #393) or `edit` (#394). */
+  const share = async (
+    chapterId: string,
+    who: Who,
+    userId: string,
+    right: 'share' | 'edit' = 'share',
+  ): Promise<void> => {
+    const res = await call('put', `/api/chapters/${chapterId}/collaborators/${userId}`, who, { right });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
   };
   /** Takes the right away again (204 also when `userId` had none). */

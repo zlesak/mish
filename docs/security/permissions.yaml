@@ -67,7 +67,11 @@
 #     zakladatele (správce všechny, jinak jen vlastní a sdílené kapitoly; upřesňuje Q13), pravidlo rozpisu v modulu,
 #     ne buňka; R101 do kurzu učitel přidá jen vlastní nebo sdílenou kapitolu (pravidlo modulu u course.edit-own);
 #     R103 spolupracovníky spravuje jen vlastník kapitoly a správce (chapter.manage-collaborators). Modely a kvízy mají
-#     dál jednoho vlastníka (R107).
+#     dál jednoho vlastníka (R107). Krok 2 (#394, R106, O1–O6): spoluautor s právem edit (podmínka chapter-editor)
+#     upravuje obsah (chapter.edit-collaborator), importuje do existující kapitoly
+#     (chapter.import-moodle-existing-collaborator), čte a obnovuje historii (chapter.read-history-collaborator,
+#     chapter.restore-version-collaborator) a čte seznam spolupracovníků (chapter.read-collaborators, O6); publikování,
+#     mazání, vlastník, spolupracovníci, přímá zpřístupnění a dosah kapitoly zůstávají vlastníkovi a správci (O1, O2, O4).
 #
 # Operace, které ještě nemají implementaci (v kontraktu x-mish-status: planned), nemají v aplikaci route, takže na
 # ně nic nedosáhne (404). Nová akce, která patří k operaci, kterou aplikace UŽ obsluhuje, má do implementace
@@ -155,9 +159,17 @@ conditions:
   chapter-collaborator:
     description: >-
       Přihlášený má na kapitole právo share nebo edit (chapter.collaborators[].userId == token.sub), ADR 0010 R99.
-      Sama o sobě nic nedovoluje v modulu chapters a žádná buňka ji zatím nepoužívá: rozhoduje dosah zpřístupnění kurzu
+      Sama o sobě nic nedovoluje v modulu chapters a žádná buňka ji nepoužívá: rozhoduje dosah zpřístupnění kurzu
       (R100, CRS-035, pravidlo modulu chapters) a přidání kapitoly do kurzu (R101, CRS-036, pravidlo modulu courses).
-      Krok 2 (#394) ji doplní o chapter-editor (právo edit).
+      Právo edit navíc vyjadřuje podmínka chapter-editor (krok 2, #394).
+  chapter-editor:
+    description: >-
+      Přihlášený má na kapitole právo edit, je její spoluautor (chapter.collaborators[] s userId == token.sub a
+      right == edit), ADR 0010 R106 (krok 2, #394). Vlastník spoluautorem není (R105), spoluautor vlastníkem také ne:
+      buňky owner a not-owner se počítají dál jen podle ownerId. Moduly ji rozhodují nad kapitolou přečtenou v
+      transakci zápisu znovu (T-B7-15, jako import S9), protože odebrání práva verzi obsahu nemění.
+  not-chapter-editor:
+    description: Opak chapter-editor (vlastník, spolupracovník s právem share i učitel bez práva).
   group-owner:
     description: Přihlášený je vlastníkem skupiny (kdo ji založil; po změně vlastníka nový vlastník).
   import-target:
@@ -192,7 +204,8 @@ conditions:
       Obrázek kapitoly používá aspoň jedna kapitola, kterou přihlášený smí číst (chapter-readable), nebo ho
       přihlášený nahrál a žádná kapitola ho zatím nepoužívá (editor před uložením kapitoly; ADR 0007 R58, FILE-026),
       nebo (#347, CH-044) ho drží živá verze historie kapitoly, jejíž historii přihlášený smí číst
-      (chapter.read-history: vlastník a správce), aby náhled staré verze obrázek ukázal. Uložení kapitoly (CH-033)
+      (chapter.read-history: vlastník a správce; chapter.read-history-collaborator: spoluautor, ADR 0010 R106), aby
+      náhled staré verze obrázek ukázal. Uložení kapitoly (CH-033)
       tuto třetí možnost nepoužívá.
   not-image-chapter-access:
     description: Opak image-chapter-access (obrázek je pro přihlášeného jako neexistující, D7, S1).
@@ -347,10 +360,20 @@ objects:
         change: Autor, který ztratil roli teacher, svůj obsah už neupraví (dnes stačí autorství, AUTH-006).
       edit-others:
         operations: [updateChapter]
-        basis: [AUTH-007, '#45']
+        basis: [AUTH-007, '#45', 'ADR 0010 R106']
         cells:
-          teacher: { effect: deny, when: [not-owner], note: D1 }
+          teacher: { effect: deny, when: [not-owner, not-chapter-editor], note: 'D1; spoluautor viz chapter.edit-collaborator' }
           admin:   { effect: allow, when: [not-owner], note: D1 }
+      edit-collaborator:
+        operations: [updateChapter]
+        basis: [CH-046, 'ADR 0010 R106', T-B7-15]
+        cells:
+          teacher: { effect: allow, when: [chapter-editor], note: 'spoluautor (edit) upraví kapitolu v jakémkoli stavu, jako chapter.edit-own' }
+        note: >-
+          Spoluautor upravuje obsah nad verzí (409 VERSION_CONFLICT jako vlastník) i u publikované kapitoly (O1: změna se
+          projeví hned). Právo se rozhoduje znovu nad kapitolou přečtenou v transakci uložení (T-B7-15): odebrané
+          mezi bránou a zápisem je 403 NOT_PERMITTED a auditované odmítnutí. Verze historie nese, kdo ji uložil (CH-048).
+        change: Nové po Po v1 (ADR 0010, krok 2, #394).
       publish-own:
         operations: [publishChapter, unpublishChapter]
         basis: ['#47', CRS-013]
@@ -386,7 +409,9 @@ objects:
         note: >-
           Mění jen ownerId (D6); nový vlastník je známý uživatel s rolí teacher (user.read-teachers). Spolupracovníci
           zůstávají, jen nový vlastník ze seznamu vypadne; předchozí vlastník nic automaticky nedostane (ADR 0010
-          R105, CRS-029). Zděděná zpřístupnění se přepočítají podle nového vlastníka a spolupracovníků (CRS-035).
+          R105, CRS-029), jen když o to správce výslovně požádá (keepPreviousOwnerAs: edit, O5, výchozí vypnuto) – pak
+          se stane spoluautorem ve stejném zápisu (audit chapter.collaborators). Zděděná zpřístupnění se přepočítají
+          podle nového vlastníka a spolupracovníků (CRS-035).
         change: Nové – starý systém změnu vlastníka nemá.
       import-moodle:
         operations: [importChapterFromMoodle]
@@ -410,6 +435,16 @@ objects:
           teacher i admin a obě akce rozhoduje modul nad skutečným cílem (PV-12): s targetChapterId jen tato akce
           (chapter.import-moodle učitele by jinak pustil do cizí kapitoly), bez něj jen chapter.import-moodle.
         change: Nové po v1 (#52), implementováno v PV-12.
+      import-moodle-existing-collaborator:
+        operations: [importChapterFromMoodle]
+        basis: [CH-040, CH-046, 'ADR 0010 R106', T-B7-15]
+        cells:
+          teacher: { effect: allow, when: [import-target, chapter-editor], note: 'spoluautor importuje do kapitoly, kterou smí upravit (chapter.edit-collaborator)' }
+        note: >-
+          Jako chapter.import-moodle-existing: modul rozhoduje nad skutečným cílem při startu operace i při zápisu
+          výsledku (S9); spoluautor, kterému právo mezitím odebrali, import nezapíše (NOT_PERMITTED). Import do nové
+          kapitoly tato akce nedovoluje.
+        change: Nové po Po v1 (ADR 0010, krok 2, #394).
       reading-progress:
         operations: [getChapterReadingProgress, updateChapterReadingProgress, listChapterReadingProgress]
         basis: ['#88', CH-030, CH-031, CH-032, 'ADR 0007 R56']
@@ -450,8 +485,9 @@ objects:
         note: >-
           Přístup k obrázku = přístup ke kapitole, která ho používá (stejný accessGrantFilter, po V11-7 se skupinami);
           učitel tak vidí obrázky všech kapitol (ADR 0005 R35). Implementuje V11-5. Od #347 i obrázek, který drží jen
-          historie kapitoly, kterou smí číst podle chapter.read-history (vlastník, správce; CH-044): nikdo tím nezíská
-          nový obsah, verzi samotnou už číst smí.
+          historie kapitoly, kterou smí číst podle chapter.read-history (vlastník, správce; CH-044) nebo
+          chapter.read-history-collaborator (spoluautor, ADR 0010 R106): nikdo tím nezíská nový obsah, verzi samotnou
+          už číst smí.
         change: Nové ve v1.1; po v1 (#347) rozšířeno o obrázky z čitelné historie.
       read-image-hidden:
         operations: [getChapterImage]
@@ -493,6 +529,15 @@ objects:
           Posledních 20 uložení kapitoly, nejdéle 180 dní (R92). Student nedostane nic (ROLE_REQUIRED), neexistující
           kapitola 404. Implementuje PV-13.
         change: Nové po v1 (#54).
+      read-history-collaborator:
+        operations: [listChapterVersions, getChapterVersion]
+        basis: [CH-044, CH-046, 'ADR 0010 R106', 'ADR 0010 O5', T-SPK-R2]
+        cells:
+          teacher: { effect: allow, when: [chapter-editor], note: 'spoluautor čte celou historii, i pasáže smazané před tím, než právo dostal (přijaté riziko T-SPK-R2)' }
+        note: >-
+          Historie je obsah učitelů, ne studentů; každá verze nese, kdo ji uložil (savedBy, jméno, CH-048). Po změně
+          vlastníka čte historii nový vlastník (chapter.read-history) i spoluautoři (O5, rozšiřuje T-PV1-R3).
+        change: Nové po Po v1 (ADR 0010, krok 2, #394).
       restore-version:
         operations: [restoreChapterVersion]
         basis: ['#54', CH-043, 'ADR 0009 R92']
@@ -503,6 +548,15 @@ objects:
           Obnova = nové uložení staré verze přes běžnou validaci CH-* nad aktuální verzí (?version=, 409
           VERSION_CONFLICT); audit chapter.restore (AUD-011). Implementuje PV-13.
         change: Nové po v1 (#54).
+      restore-version-collaborator:
+        operations: [restoreChapterVersion]
+        basis: [CH-043, CH-046, 'ADR 0010 R106', T-B7-15]
+        cells:
+          teacher: { effect: allow, when: [chapter-editor], note: 'jako chapter.edit-collaborator' }
+        note: >-
+          Obnova je uložení (CH-043): nad verzí, s auditem chapter.restore a právem rozhodnutým znovu v transakci zápisu
+          (T-B7-15).
+        change: Nové po Po v1 (ADR 0010, krok 2, #394).
       manage-collaborators:
         operations: [listChapterCollaborators, putChapterCollaborator, deleteChapterCollaborator]
         basis: [CRS-034, CRS-037, AUD-012, 'ADR 0010 R103', D1]
@@ -514,8 +568,18 @@ objects:
           (422 COLLABORATOR_NOT_TEACHER), ne vlastník (422 COLLABORATOR_IS_OWNER), nejvýš 50 (422
           COLLABORATOR_LIMIT_REACHED); změna přepočítá zděděná zpřístupnění kapitoly ve stejné transakci (CRS-037),
           verzi obsahu nemění a audituje se (chapter.collaborators, AUD-012). Student ROLE_REQUIRED, neexistující
-          kapitola 404. Spolupracovník vidí na kapitole jen své právo (myRight), seznam ne (T-B9-12). Implementuje #393.
+          kapitola 404. Spolupracovník s právem share vidí na kapitole jen své právo (myRight), seznam ne (T-B9-12);
+          spoluautor (edit) ho čte (chapter.read-collaborators, O6), spravovat ho nesmí. Implementuje #393.
         change: Nové po Po v1 (ADR 0010, krok 1).
+      read-collaborators:
+        operations: [listChapterCollaborators]
+        basis: [CRS-034, CH-046, 'ADR 0010 O6', T-B9-12]
+        cells:
+          teacher: { effect: allow, when: [chapter-editor], note: 'spoluautor vidí, s kým kapitolu píše, jen ke čtení (O6)' }
+        note: >-
+          Jen výpis; přidat, změnit a odebrat spolupracovníka smí dál jen vlastník a správce (chapter.manage-collaborators,
+          T-B9-10). Spolupracovník share a jiný učitel 403.
+        change: Nové po Po v1 (ADR 0010, krok 2, #394).
       # Pořadí kapitol (#53) je ve v1 pořadí v kurzu (#119): akce course.edit-own.
 
   model:

@@ -257,6 +257,7 @@
       "text": "Fix the errors in Check first."
     },
     "saveFailed": "The chapter could not be saved",
+    "saveForbidden": "You may no longer edit this chapter: the right to edit was taken away from you meanwhile, or the chapter changed owners. Your unsaved changes stay in the editor.",
     "publishFailed": {
       "title": "The chapter is saved as a draft, but it could not be published",
       "text": "Check the errors and try publishing again."
@@ -505,7 +506,7 @@
       "empty": "The chapter has no earlier version yet. A version is made by every save.",
       "note": "The last 20 saves are kept, for at most 180 days.",
       "list": "Earlier versions",
-      "item": "Version {version} · {when} · {who}",
+      "item": "Version {version} · {when} · Saved by: {who}",
       "unknownAuthor": "unknown author",
       "show": "Show",
       "previewTitle": "Version {version}: {name}",
@@ -540,8 +541,15 @@
     "confirm": {
       "title": "Change the owner?",
       "text": "The chapter “{name}” will belong to {owner}. The previous owner can still see it but can no longer edit it.",
+      "textKeep": "The chapter “{name}” will belong to {owner}. The previous owner can still edit it as a co-author.",
       "button": "Change owner",
       "back": "Back"
+    },
+    "keep": {
+      "label": "Let the previous owner keep the right to edit",
+      "description": "The previous owner becomes a co-author: may edit the content and restore versions, but not publish or delete.",
+      "notTeacher": "The previous owner is not a teacher who has signed in, so the right to edit cannot be kept. Clear the option.",
+      "limit": "The chapter already has the most collaborators, so the previous owner cannot keep the right to edit."
     },
     "changing": "Changing the owner…",
     "done": "{owner} is now the owner of “{name}”",

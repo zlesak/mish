@@ -11,19 +11,22 @@ import {
 } from 'mongodb';
 import { checkChapter, type ChapterContent } from '@mish/content';
 import {
+  decide,
   DomainEventPublisher,
   err,
   isDuplicateKey,
   KIT_AUDIT,
+  KIT_MATRIX,
   KIT_MONGO,
   ok,
   type AppError,
   type AuditLog,
   type PendingFilter,
+  type PermissionMatrix,
   type Principal,
   type Result,
 } from '@mish/service-kit';
-import { filterNeedsGroups, grantActive, readFilter } from './access';
+import { chapterFacts, filterNeedsGroups, grantActive, readFilter } from './access';
 import {
   CHAPTERS_COLLECTION,
   GROUP_GUARD_TTL_MS,
@@ -46,6 +49,7 @@ import {
   type CollaboratorRight,
   type ChapterView,
   type ListQuery,
+  type OwnerChange,
   type QuickChapterView,
 } from './chapter';
 import { ModelsPublicApi } from '../models';
@@ -144,6 +148,7 @@ export class ChaptersService {
     private readonly users: UsersPublicApi,
     private readonly groups: GroupDirectory,
     private readonly images: ImagesService,
+    @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
   ) {}
 
   get collection(): Collection<ChapterDocument> {
@@ -342,10 +347,49 @@ export class ChaptersService {
     principal: Principal,
     restore?: { readonly imageIds: ReadonlySet<string> },
   ): Promise<Result<ChapterView, AppError>> {
-    const result = await this.save(current, input, { sub: principal.sub, principal }, { restore });
-    if (!result.ok) return result;
-    this.audited(restore ? 'chapter.restore' : 'update', result.value);
+    const operationId = restore ? 'restoreChapterVersion' : 'updateChapter';
+    const action = restore ? 'chapter.restore' : 'update';
+    const check = this.contentCheck(operationId, principal);
+    const result = await this.save(current, input, { sub: principal.sub, principal }, { restore, check });
+    if (!result.ok) {
+      if (result.error.code === 'NOT_PERMITTED') {
+        this.audit.record({
+          action,
+          outcome: 'denied',
+          reason: 'NOT_PERMITTED: the right to edit changed before the save was written (T-B7-15)',
+          permissions: this.matrix.operations.get(operationId) ?? [],
+          entity: { type: 'chapter', id: current._id, name: current.name },
+        });
+      }
+      return result;
+    }
+    // AUD-001 with the action that allowed the save (a co-author's chapter.edit-collaborator, R106); `savedBy` on the
+    // chapter and in its history names who saved (CH-048).
+    const by = decide(this.matrix, this.actionsOf(operationId), principal, this.factsOf(result.value, principal));
+    this.audited(action, result.value, undefined, by.ok ? by.value.matched : undefined);
     return ok(toView(result.value));
+  }
+
+  private actionsOf(operationId: string): readonly string[] {
+    const actions = this.matrix.operations.get(operationId);
+    if (actions === undefined) throw new Error(`operation ${operationId} is not in the permission matrix`);
+    return actions;
+  }
+
+  private factsOf(doc: ChapterDocument, principal: Principal) {
+    return chapterFacts(doc, principal, [], new Date());
+  }
+
+  /**
+   * T-B7-15 (ADR 0010 R106, as the Moodle import's S9 and the collaborators' T-B9-10): the guard decided the content
+   * write on the chapter the loader read; a co-author's right is not versioned (taking it away does not change the
+   * chapter's `version`), so the operation's actions are decided again on the chapter the save's transaction reads –
+   * a right revoked between the guard and the write is NOT_PERMITTED, before the version is compared.
+   */
+  private contentCheck(operationId: string, principal: Principal): WriteCheck {
+    const actions = this.actionsOf(operationId);
+    return (doc) =>
+      decide(this.matrix, actions, principal, this.factsOf(doc, principal)).ok ? null : { code: 'NOT_PERMITTED' };
   }
 
   /**
@@ -673,21 +717,45 @@ export class ChaptersService {
     }
   }
 
-  /** changeChapterOwner (#113, D6): only ownerId changes; the new owner must be a known teacher (R32). */
-  async changeOwner(
-    current: ChapterDocument,
-    body: { ownerId: string; version: number },
-  ): Promise<Result<ChapterView, AppError>> {
+  /**
+   * changeChapterOwner (#113, D6): only ownerId changes; the new owner must be a known teacher (R32). ADR 0010 R105:
+   * the collaborators stay, the new owner leaves them (an owner is never a collaborator) and the previous owner gets
+   * nothing – unless the admin asks for O5 (`keepPreviousOwnerAs: 'edit'`, #394): then the previous owner becomes a
+   * co-author in the same write (a known teacher, within the limit of 50; audited as AUD-012).
+   */
+  async changeOwner(current: ChapterDocument, body: OwnerChange): Promise<Result<ChapterView, AppError>> {
     if (!(await this.owners.isTeacher(body.ownerId))) {
       return err({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/ownerId', code: 'OWNER_NOT_TEACHER' }] });
     }
+    const previous = current.ownerId;
+    const keep = body.keepPreviousOwnerAs === 'edit' && previous !== null && previous !== body.ownerId;
+    if (keep && !(await this.owners.isTeacher(previous))) return err(keepRefused('COLLABORATOR_NOT_TEACHER'));
+    let kept: { from: CollaboratorRight | null; to: CollaboratorRight } | null = null;
     const result = await this.write(current._id, body.version, async (session, before) => {
-      // ADR 0010 R105: the collaborators stay; the new owner leaves them (an owner is never a collaborator). The
-      // previous owner gets nothing.
-      const leaves = (before.collaborators ?? []).some((c) => c.userId === body.ownerId);
+      kept = null;
+      // The previous owner the request was decided for; at the version the client saw it cannot be anyone else.
+      if (keep && before.ownerId !== previous) {
+        throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: before.version } });
+      }
+      const was = before.collaborators ?? [];
+      let list = was.filter((c) => c.userId !== body.ownerId);
+      if (keep) {
+        const held = list.find((c) => c.userId === previous);
+        if (held?.right !== 'edit') {
+          if (held === undefined && list.length >= MAX_COLLABORATORS) {
+            throw new Abort(keepRefused('COLLABORATOR_LIMIT_REACHED', { maxCollaborators: MAX_COLLABORATORS }));
+          }
+          list =
+            held === undefined
+              ? [...list, { userId: previous, right: 'edit' }]
+              : list.map((c) => (c.userId === previous ? { userId: previous, right: 'edit' } : c));
+          kept = { from: held?.right ?? null, to: 'edit' };
+        }
+      }
+      const changed = list.length !== was.length || kept !== null;
       const after = await this.conditionalSet(session, before, {
         ownerId: body.ownerId,
-        ...(leaves ? { collaborators: before.collaborators!.filter((c) => c.userId !== body.ownerId) } : {}),
+        ...(changed ? { collaborators: list } : {}),
       });
       // CRS-029, S1: the inherited grants from courses follow the new owner and collaborators (CRS-035), in this
       // transaction.
@@ -697,6 +765,15 @@ export class ChaptersService {
     });
     if (!result.ok) return result;
     this.audited('owner-changed', result.value);
+    const done = kept as { from: CollaboratorRight | null; to: CollaboratorRight } | null;
+    if (done !== null && previous !== null) {
+      this.audit.record({
+        action: 'chapter.collaborators',
+        outcome: 'success',
+        entity: { type: 'chapter', id: result.value._id, name: result.value.name },
+        collaborator: { userId: previous, from: done.from, to: done.to },
+      });
+    }
     return ok(toView(result.value));
   }
 
@@ -1084,13 +1161,17 @@ export class ChaptersService {
     });
   }
 
-  /** AUD-001: successful writes with entity type, id and name (never content, AUD-003). */
-  private audited(action: string, doc: ChapterDocument, userId?: string): void {
+  /**
+   * AUD-001: successful writes with entity type, id and name (never content, AUD-003); `permissions`: the matrix actions
+   * that allowed it, where the write decides them itself (a content save: a co-author's `chapter.edit-collaborator`).
+   */
+  private audited(action: string, doc: ChapterDocument, userId?: string, permissions?: readonly string[]): void {
     this.audit.record({
       action,
       outcome: 'success',
       entity: { type: 'chapter', id: doc._id, name: doc.name },
       ...(userId === undefined ? {} : { userId }),
+      ...(permissions === undefined ? {} : { permissions }),
     });
   }
 }
@@ -1111,6 +1192,12 @@ const refusedChoice = (doc: Pick<ChapterDocument, 'accessGrants'>): AppError => 
   code: doc.accessGrants.some((g) => g.origin.type === 'direct' && g.target.type === 'all-authenticated')
     ? 'ACCESS_ALL_EXISTS'
     : 'ALREADY_PUBLISHED',
+});
+
+/** O5 (#394): the previous owner cannot stay a co-author, reported on the body's `keepPreviousOwnerAs`. */
+const keepRefused = (code: string, params?: Record<string, unknown>): AppError => ({
+  code: 'VALIDATION_FAILED',
+  errors: [{ pointer: '/keepPreviousOwnerAs', code, ...(params === undefined ? {} : { params }) }],
 });
 
 /** CRS-034: a refused collaborator, reported on the `userId` path parameter. */

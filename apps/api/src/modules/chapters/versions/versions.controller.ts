@@ -43,7 +43,9 @@ const chapterOf = (resource: ResourceFacts) => resource.entity as ChapterDocumen
 /**
  * The version history of a chapter (PV-13, #54, docs/api/chapter.yaml, ADR 0009 R92). Every route is a matrix
  * operation on the chapter's loader: `chapter.read-history` and `chapter.restore-version` are the owner's and the
- * admin's (CH-044: another teacher 403, a student 403 ROLE_REQUIRED, a missing chapter 404).
+ * admin's, their `-collaborator` actions a co-author's (`edit`, ADR 0010 R106, #394; CH-044, CH-046: another teacher
+ * and a `share` collaborator 403, a student 403 ROLE_REQUIRED, a missing chapter 404). A restore is decided again
+ * inside its write (T-B7-15).
  */
 @Controller('chapters/:chapterId/versions')
 export class ChapterVersionsController {

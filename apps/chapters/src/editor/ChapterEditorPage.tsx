@@ -69,7 +69,7 @@ export function ChapterEditPage(props: RemoteAppProps) {
         )}
       </Page>
     );
-  if (!viewer.canManage(chapter))
+  if (!viewer.canEdit(chapter))
     return (
       <Page title={t('editor.title.edit')}>
         <Notification tone="info" title={t('editor.notOwner.title')}>
