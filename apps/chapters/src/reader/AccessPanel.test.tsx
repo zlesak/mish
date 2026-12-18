@@ -46,6 +46,9 @@ const studentQueries: string[] = [];
 const groupQueries: URLSearchParams[] = [];
 /** > 100 groups (an admin sees all of them): the first page holds 100 of this many. */
 let manyGroups: number | null = null;
+/** #443: the groups of the form fail with this status (200: they answer); a set gate holds their reads. */
+let groupsStatus = 200;
+let groupsGate: Promise<void> | null = null;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const method = init?.method ?? 'GET';
@@ -55,6 +58,8 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (key === 'POST /api/chapters/c1/access-grants') return postAnswer(JSON.parse(String(init?.body)));
   const del = /^DELETE \/api\/chapters\/c1\/access-grants\/(.+)$/.exec(key);
   if (del) return deleteAnswer(del[1]!);
+  if (key === 'GET /api/groups' && groupsGate) await groupsGate;
+  if (key === 'GET /api/groups' && groupsStatus !== 200) return problem(groupsStatus, 'SERVICE_UNAVAILABLE');
   if (key === 'GET /api/groups' && manyGroups !== null) {
     groupQueries.push(url.searchParams);
     const name = url.searchParams.get('name');
@@ -105,6 +110,8 @@ beforeEach(() => {
   studentQueries.length = 0;
   groupQueries.length = 0;
   manyGroups = null;
+  groupsStatus = 200;
+  groupsGate = null;
   deleteAnswer = (id) => {
     grants = grants.filter((g) => g.id !== id);
     return new Response(null, { status: 204 });
@@ -414,5 +421,74 @@ describe('#441 a successful "Zkusit znovu" keeps the keyboard in the panel', () 
     expect(await screen.findByText(t('target.all'))).toBeTruthy();
     await waitFor(() => expect(document.activeElement).not.toBe(document.body));
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: t('title') }));
+  });
+});
+
+describe('#443 "Zkusit znovu" of the groups in the form keeps the keyboard in the form', () => {
+  const choose = async (user: ReturnType<typeof userEvent.setup>, label: string, option: string) => {
+    await user.click(await screen.findByRole('button', { name: new RegExp(label) }));
+    await user.click(await screen.findByRole('option', { name: option }));
+  };
+  /** The form with "Skupina" chosen, its groups failed: the notice with "Zkusit znovu". */
+  async function failedGroups(user: ReturnType<typeof userEvent.setup>) {
+    groupsStatus = 503;
+    panel();
+    await screen.findByText(t('empty.text'));
+    await user.click(screen.getByRole('button', { name: t('add.title') }));
+    await choose(user, t('add.kind'), t('add.kinds.group'));
+    const retry = await screen.findByRole('button', { name: t('retry') });
+    // The select gives the focus back to its button once its list has closed: wait for that, then go to the retry.
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-haspopup')).toBe('listbox'));
+    return retry;
+  }
+  /** Holds the next reads of the groups; the returned function answers them. */
+  const holdGroups = () => {
+    let release: () => void = () => undefined;
+    groupsGate = new Promise<void>((resolve) => (release = resolve));
+    return () => {
+      groupsGate = null;
+      release();
+    };
+  };
+  const press = async (user: ReturnType<typeof userEvent.setup>, button: HTMLElement) => {
+    button.focus();
+    await user.keyboard('{Enter}');
+  };
+
+  it('a successful retry puts the keyboard on the select of the groups it brought, not while it is pending', async () => {
+    const user = userEvent.setup();
+    const retry = await failedGroups(user);
+    groupsStatus = 200;
+    const release = holdGroups();
+    await press(user, retry);
+    expect(await screen.findByText(t('add.group.loading'))).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).toBe(document.body);
+    release();
+    const select = await screen.findByRole('button', { name: new RegExp(t('add.group.label')) });
+    await waitFor(() => expect(document.activeElement).toBe(select));
+  });
+
+  it('with more than 100 groups, the keyboard goes to the button that opens the picker', async () => {
+    const user = userEvent.setup();
+    const retry = await failedGroups(user);
+    groupsStatus = 200;
+    manyGroups = 150;
+    const release = holdGroups();
+    await press(user, retry);
+    expect(await screen.findByText(t('add.group.loading'))).toBeTruthy();
+    release();
+    const open = await screen.findByRole('button', { name: t('add.group.button') });
+    await waitFor(() => expect(document.activeElement).toBe(open));
+  });
+
+  it('a retry that fails again puts the keyboard on the new "Zkusit znovu"', async () => {
+    const user = userEvent.setup();
+    const retry = await failedGroups(user);
+    const release = holdGroups();
+    await press(user, retry);
+    expect(await screen.findByText(t('add.group.loading'))).toBeTruthy();
+    release();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('retry') })));
   });
 });

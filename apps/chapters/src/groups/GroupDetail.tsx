@@ -13,7 +13,7 @@ import {
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
-import { Notification } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
@@ -45,6 +45,9 @@ function Loader(props: RemoteAppProps) {
   const problemText = useProblemText();
   const { groupId = '' } = useParams();
   const query = useGetGroup(groupId);
+  // #443: after a pressed "Zkusit znovu" that brought the data, the keyboard goes to the page's h1 (one that failed
+  // again: to the new button), not to <body>.
+  const retryFocus = usePageRetryFocus(query.isSuccess, query.isError);
 
   if (query.isPending)
     return (
@@ -63,7 +66,11 @@ function Loader(props: RemoteAppProps) {
               {t('detail.backToList')}
             </Link>
             {missing ? null : (
-              <Button variant="secondary" onPress={() => void query.refetch()}>
+              <Button
+                variant="secondary"
+                id={retryFocus.retryId}
+                onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+              >
                 {t('detail.retry')}
               </Button>
             )}

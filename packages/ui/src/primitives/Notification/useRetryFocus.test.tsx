@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { useRetryFocus } from './useRetryFocus';
 
-type View = 'error' | 'pending' | 'shown';
+type View = 'error' | 'pending' | 'shown' | 'gone';
 
 /**
  * A block that has no data yet and whose read failed, as React Query has it: a retry's `refetch()` puts the query back
@@ -18,6 +18,8 @@ let fail: () => void = () => undefined;
 let answer: (result: { isError: boolean }) => Promise<void> = async () => undefined;
 /** Only the press's refetch resolves; the block still shows its skeleton (React Query renders a moment later). */
 let answerOnly: (result: { isError: boolean }) => void = () => undefined;
+/** The press's refetch fails into an error without a retry button (#443: the resource is gone). */
+let answerGone: () => Promise<void> = async () => undefined;
 function Block() {
   const [view, setView] = useState<View>('error');
   useEffect(() => {
@@ -25,7 +27,7 @@ function Block() {
     fail = () => setView('error');
   });
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const retryFocus = useRetryFocus(view === 'shown', view === 'error', headingRef);
+  const retryFocus = useRetryFocus(view === 'shown', view === 'error' || view === 'gone', headingRef);
   return (
     <section>
       <h2 ref={headingRef} tabIndex={-1}>
@@ -44,6 +46,11 @@ function Block() {
                 resolve(result);
                 await Promise.resolve();
                 setView(result.isError ? 'error' : 'shown');
+              };
+              answerGone = async () => {
+                resolve({ isError: true });
+                await Promise.resolve();
+                setView('gone');
               };
             });
             retryFocus.arm(pressed, refetch);
@@ -130,6 +137,14 @@ describe('useRetryFocus (#441)', () => {
     await pressRetry();
     // Shown by something else before the new press's refetch has answered.
     act(() => recover());
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('#443: by default a retry that fails into a state without a retry button does not send the keyboard to the target', async () => {
+    render(<Block />);
+    await pressRetry();
+    await act(() => answerGone());
+    expect(screen.queryByRole('button', { name: 'Zkusit znovu' })).toBeNull();
     expect(document.activeElement).toBe(document.body);
   });
 

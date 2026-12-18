@@ -6,7 +6,7 @@ import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
-import { Notification } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -39,6 +39,9 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
   const groups = useListGroups({ page: page - 1, size: PAGE_SIZE }, { query: { placeholderData: keepPreviousData } });
+  // #443: the h1 names the listing: after a pressed "Zkusit znovu" that brought the groups, the keyboard goes there (one
+  // that failed again: to the new button), not to <body>.
+  const retryFocus = usePageRetryFocus(groups.isSuccess, groups.isError);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -127,7 +130,11 @@ function Listing({ Page, basePath }: RemoteAppProps) {
             tone="danger"
             title={t('list.error')}
             action={
-              <Button variant="secondary" onPress={() => void groups.refetch()}>
+              <Button
+                variant="secondary"
+                id={retryFocus.retryId}
+                onPress={(event) => retryFocus.arm(event.target, groups.refetch())}
+              >
                 {t('list.retry')}
               </Button>
             }

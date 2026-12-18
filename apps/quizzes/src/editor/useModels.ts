@@ -10,7 +10,8 @@ export interface LoadedModel {
   /** `unknown`: the read failed for another reason than "not there" (a 5xx, the network); not judged by the check. */
   status: 'loading' | 'unknown' | 'missing' | 'ready';
   model?: Model;
-  refetch?: () => void;
+  /** Reads the model again; resolves with how it ended (#443: the retry's focus follows it). */
+  refetch?: () => Promise<{ isError: boolean }>;
 }
 
 export interface TextureAreas {
@@ -46,7 +47,7 @@ export function useModels(ids: readonly string[]): ReadonlyMap<string, LoadedMod
   ids.forEach((id, i) => {
     const q = results[i];
     if (!q) return;
-    const refetch = () => void q.refetch();
+    const refetch = () => q.refetch();
     if (q.data) map.set(id, { status: 'ready', model: q.data, refetch });
     else if (q.isError) map.set(id, { status: gone(q.error) ? 'missing' : 'unknown', refetch });
     else map.set(id, { status: 'loading', refetch });

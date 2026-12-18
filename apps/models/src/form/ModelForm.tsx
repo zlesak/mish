@@ -187,6 +187,21 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
   const blocked = errors.length > 0 || saving !== null || checkingImpact;
   const groupAnchor = (group: string) => `${baseId}-group-${group}`;
   const rowId = (key: string) => `${baseId}-file-${key}`;
+  // #443: "Zkusit znovu" of a file gives way to the progress of its new upload (it may take a while), so a press from the
+  // keyboard puts the focus at once on the row's "Odebrat", which stays. If the upload breaks off again and the focus is
+  // still there, it goes on to the new "Zkusit znovu"; checked or refused, it stays on "Odebrat".
+  const retryButtonId = (key: string) => `${baseId}-retry-${key}`;
+  const removeButtonId = (key: string) => `${baseId}-remove-${key}`;
+  const parkedRef = useRef<string | null>(null);
+  useEffect(() => {
+    const key = parkedRef.current;
+    if (key === null) return;
+    const entry = entries.find((e) => e.key === key);
+    if (entry?.status === 'uploading' || entry?.status === 'checking') return;
+    parkedRef.current = null;
+    if (entry?.status === 'interrupted' && document.activeElement === document.getElementById(removeButtonId(key)))
+      document.getElementById(retryButtonId(key))?.focus();
+  });
   /**
    * "Přejít na soubor" (#241): the row of the file takes the focus (it is announced) and stays marked for a while,
    * so the eye finds it among the others – the link alone only scrolled to the group.
@@ -397,12 +412,22 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
         actions={
           <>
             {entry.status === 'interrupted' ? (
-              <Button variant="secondary" onPress={() => uploads.retry(entry.key)}>
+              <Button
+                variant="secondary"
+                id={retryButtonId(entry.key)}
+                onPress={(event) => {
+                  if (event.target === document.activeElement) {
+                    document.getElementById(removeButtonId(entry.key))?.focus();
+                    parkedRef.current = entry.key;
+                  }
+                  uploads.retry(entry.key);
+                }}
+              >
                 {t('file.retry')}
                 <span className={styles.visuallyHidden}> {entry.file.name}</span>
               </Button>
             ) : null}
-            <Button variant="quiet" onPress={() => removeAsked(entry)}>
+            <Button variant="quiet" id={removeButtonId(entry.key)} onPress={() => removeAsked(entry)}>
               {t('file.remove')}
               <span className={styles.visuallyHidden}> {entry.file.name}</span>
             </Button>

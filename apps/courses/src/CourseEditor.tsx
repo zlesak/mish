@@ -15,6 +15,7 @@ import {
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
+import { usePageRetryFocus } from '@mish/ui/notification';
 import { Select } from '@mish/ui/select';
 import { Skeleton } from '@mish/ui/skeleton';
 import { TextField } from '@mish/ui/text-field';
@@ -72,6 +73,9 @@ function EditLoader(props: RemoteAppProps) {
     },
   });
   const canManage = useCourseManager();
+  // #443: after a pressed "Zkusit znovu" that brought the course, the keyboard goes to the page's h1 (one that failed
+  // again: to the new button), not to <body>.
+  const retryFocus = usePageRetryFocus(query.isSuccess, query.isError);
   if (query.isPending)
     return (
       <Page title={t('editor.editTitle')}>
@@ -89,7 +93,11 @@ function EditLoader(props: RemoteAppProps) {
               {t('page.backToList')}
             </Link>
             {query.isError && !missing ? (
-              <Button variant="secondary" onPress={() => void query.refetch()}>
+              <Button
+                variant="secondary"
+                id={retryFocus.retryId}
+                onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+              >
                 {t('retry')}
               </Button>
             ) : null}

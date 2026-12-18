@@ -5,7 +5,7 @@ import { useGetQuizAttemptState, useListQuizResults } from '@mish/api-client/ass
 import { useGetQuiz, useGetQuizSummary, type ProblemFieldError, type QuickQuiz } from '@mish/api-client/quizzes';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { Notification } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterHref } from '../common/chapter-link';
@@ -47,6 +47,9 @@ function Loader(props: PageProps) {
   const full = useGetQuiz(quizId, { query: { enabled: staff } });
   const summary = useGetQuizSummary(quizId, { query: { enabled: !staff } });
   const query = staff ? full : summary;
+  // #443: after a pressed "Zkusit znovu" that brought the data, the keyboard goes to the page's h1 (one that failed
+  // again: to the new button), not to <body>.
+  const retryFocus = usePageRetryFocus(query.isSuccess, query.isError);
 
   if (query.isPending)
     return (
@@ -66,7 +69,11 @@ function Loader(props: PageProps) {
               {t('detail.backToList')}
             </Link>
             {missing ? null : (
-              <Button variant="secondary" onPress={() => void query.refetch()}>
+              <Button
+                variant="secondary"
+                id={retryFocus.retryId}
+                onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+              >
                 {t('common.retry')}
               </Button>
             )}

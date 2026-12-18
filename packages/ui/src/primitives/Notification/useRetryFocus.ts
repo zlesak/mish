@@ -29,7 +29,21 @@ export interface RetryFocus {
  * press's turn), and the focus moves only while it is lost (on `<body>`): a user who has moved on keeps it, and a change
  * nobody pressed for (a refetch on window focus, an invalidation) never moves it.
  */
-export function useRetryFocus(shown: boolean, failed: boolean, target: RetryFocusTarget): RetryFocus {
+export interface RetryFocusOptions {
+  /**
+   * After a retry that failed into a state without a retry button (no element with `retryId`, e.g. the resource is
+   * gone: a "not found" page or notice), the keyboard goes to `target` instead of staying on `<body>` (#443). Off by
+   * default: a block's heading is no place to land on a failure the block itself does not show.
+   */
+  readonly fallbackToTarget?: boolean;
+}
+
+export function useRetryFocus(
+  shown: boolean,
+  failed: boolean,
+  target: RetryFocusTarget,
+  { fallbackToTarget = false }: RetryFocusOptions = {},
+): RetryFocus {
   const retryId = useId();
   // The press whose outcome may move the focus (0: none).
   const armedRef = useRef(0);
@@ -47,8 +61,12 @@ export function useRetryFocus(shown: boolean, failed: boolean, target: RetryFocu
     const active = document.activeElement;
     if (active && active !== document.body) return;
     const to = targetRef.current;
-    (outcome.ok ? (typeof to === 'function' ? to() : to.current) : document.getElementById(retryId))?.focus();
-  }, [outcome, shown, failed, retryId]);
+    const targetElement = () => (typeof to === 'function' ? to() : to.current);
+    (outcome.ok
+      ? targetElement()
+      : (document.getElementById(retryId) ?? (fallbackToTarget ? targetElement() : null))
+    )?.focus();
+  }, [outcome, shown, failed, retryId, fallbackToTarget]);
   const arm = (pressed: EventTarget | null, retry: PromiseLike<RetryOutcome>) => {
     const press = ++pressesRef.current;
     armedRef.current = pressed !== null && pressed === document.activeElement ? press : 0;

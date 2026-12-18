@@ -15,7 +15,7 @@ import {
   writeFilters,
   type FilterChip,
 } from '@mish/ui/filter-bar';
-import { Notification } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -81,6 +81,9 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
   const total = query.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const elements = query.data?.elements ?? [];
+  // #443: the h1 names the listing: after a pressed "Zkusit znovu" that brought the data, the keyboard goes there (one
+  // that failed again: to the new button), not to <body>.
+  const retryFocus = usePageRetryFocus(query.data !== undefined, query.isError && !query.data);
 
   // Names seen so far (the users directory and the quiz list are not asked for a chip): the Student select offers the
   // students of the pages shown, the chips show quiz, chapter and student by name. Collected while rendering a new
@@ -175,7 +178,11 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
         tone="danger"
         title={t('results.error')}
         action={
-          <Button variant="secondary" onPress={() => void query.refetch()}>
+          <Button
+            variant="secondary"
+            id={retryFocus.retryId}
+            onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+          >
             {t('common.retry')}
           </Button>
         }

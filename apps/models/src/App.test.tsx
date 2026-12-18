@@ -17,12 +17,13 @@ beforeAll(async () => {
 describe('models remote', () => {
   it('renders its page in the shell template under the base path, texts from the catalog', () => {
     const html = renderToString(remote(i18n, '/models'));
-    expect(html).toContain(`<h1>${i18n.t('page.title', { ns: 'models' })}</h1>`);
+    // The shell's page template gives its h1 an id and tabIndex -1 (#443): matched with any attributes.
+    expect(html).toMatch(new RegExp(`<h1[^>]*>${i18n.t('page.title', { ns: 'models' })}</h1>`));
     expect(html).toContain('data-base-path="/models"');
   });
 
   it('renders the shell 404 page for an unknown nested path under its base path', () => {
-    expect(renderToString(remote(i18n, '/models/a/b/c'))).toContain('<h1>not found</h1>');
+    expect(renderToString(remote(i18n, '/models/a/b/c'))).toMatch(/<h1[^>]*>not found<\/h1>/);
   });
 
   // M2 (W14): routes.ts is the remote's route list the e2e sweep visits; every listed route is a real page here,
@@ -31,8 +32,8 @@ describe('models remote', () => {
     const { path: template, example = '', role } = route as RemoteRoute;
     const path = template.replace(/:[^/]+/, example);
     const html = renderToString(remote(i18n, path ? `/models/${path}` : '/models'));
-    expect(html).not.toContain('<h1>not found</h1>');
-    expect(html).toMatch(/<h1>[^<]+<\/h1>/);
+    expect(html).not.toMatch(/<h1[^>]*>not found<\/h1>/);
+    expect(html).toMatch(/<h1[^>]*>[^<]+<\/h1>/);
     if (role) expect(html).toContain(`data-require-role="${role}"`);
   });
 });

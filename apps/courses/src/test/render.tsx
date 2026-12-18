@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import type { RemotePageProps, RequireRoleProps, ShellEventBus } from '@mish/mf-config/contract';
+import { PAGE_TITLE_ID } from '@mish/ui/page';
 import CoursesApp from '../App';
 
 // Every lazily loaded part a test can render, imported once when the test file is collected: React.lazy then resolves
@@ -24,13 +25,20 @@ await Promise.all([
 
 export const Page = ({ title, actions, children }: RemotePageProps) => (
   <main>
-    <h1>{title}</h1>
+    <h1 id={PAGE_TITLE_ID} tabIndex={-1}>
+      {title}
+    </h1>
     {actions}
     {children}
   </main>
 );
 const notFound = 'not found';
-export const NotFound = () => <h1>{notFound}</h1>;
+// The shell's NotFoundPage renders through its page template: the same h1 (PAGE_TITLE_ID, tabIndex -1, #443).
+export const NotFound = () => (
+  <h1 id={PAGE_TITLE_ID} tabIndex={-1}>
+    {notFound}
+  </h1>
+);
 export const RequireRole = ({ role, children }: RequireRoleProps) => <div data-require-role={role}>{children}</div>;
 export const events: ShellEventBus = { emit: () => undefined, on: () => () => undefined };
 

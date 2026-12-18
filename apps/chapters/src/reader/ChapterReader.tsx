@@ -10,7 +10,7 @@ import { renderChapterImage } from '../common/ChapterImageById';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
-import { Notification, useRetryFocus } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus, useRetryFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
@@ -94,6 +94,11 @@ function Loader(props: RemoteAppProps) {
   // (one source of truth; a stray 404 of another call never closes a chapter that is still there).
   const { refetch } = query;
   const onGone = useCallback(() => void refetch(), [refetch]);
+  // #443: after a pressed "Zkusit znovu" that brought the chapter, the keyboard goes to the page's h1 (one that failed
+  // again: to the new button), not to <body>. Not on the skeleton Resume may show first (it is a page of its own, gone
+  // with its h1 once the reading starts): `reading` says the reading page is on screen.
+  const [reading, setReading] = useState(false);
+  const retryFocus = usePageRetryFocus(reading, query.isError);
   // #389: read in a course (`?course=`): the pages below lead back to it. Only the URL's course (the one the reader
   // came from); whether the chapter exists is never told (D7): the same text for a chapter removed, withdrawn or
   // unknown.
@@ -128,7 +133,11 @@ function Loader(props: RemoteAppProps) {
               {t('reader.backToList')}
             </Link>
             {missing ? null : (
-              <Button variant="secondary" onPress={() => void query.refetch()}>
+              <Button
+                variant="secondary"
+                id={retryFocus.retryId}
+                onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+              >
                 {t('common.retry')}
               </Button>
             )}
@@ -146,6 +155,7 @@ function Loader(props: RemoteAppProps) {
       visitStart={visitStart}
       onChanged={() => void query.refetch()}
       onGone={onGone}
+      onReading={setReading}
     />
   );
 }
@@ -174,8 +184,16 @@ function useSteps(chapter: Chapter): ReadingStep[] {
  */
 function Resume({
   visitStart,
+  onReading,
   ...props
-}: RemoteAppProps & { chapter: Chapter; visitStart: number; onChanged: () => void; onGone: () => void }) {
+}: RemoteAppProps & {
+  chapter: Chapter;
+  visitStart: number;
+  onChanged: () => void;
+  onGone: () => void;
+  /** #443: the reading page is on screen (true) or no longer (false). */
+  onReading: (reading: boolean) => void;
+}) {
   const { Page, chapter } = props;
   const { t } = useTranslation('chapters');
   const [params] = useSearchParams();
@@ -194,6 +212,12 @@ function Resume({
   const resume = !decided && !anchored && !waiting && target !== null;
   // Remembered for the rest of the visit (state adjusted while rendering, as the React docs describe: no extra paint).
   if (!decided && !waiting && !resume) setDecided(true);
+  const reading = !waiting && !resume;
+  useLayoutEffect(() => {
+    if (!reading) return undefined;
+    onReading(true);
+    return () => onReading(false);
+  }, [reading, onReading]);
 
   if (waiting)
     return (

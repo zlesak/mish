@@ -14,7 +14,7 @@ import {
   writeFilters,
   type FilterChip,
 } from '@mish/ui/filter-bar';
-import { Notification } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -86,6 +86,9 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const total = query.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const elements = query.data?.elements ?? [];
+  // #443: the h1 names the listing: after a pressed "Zkusit znovu" that brought the models, the keyboard goes there (one
+  // that failed again: to the new button), not to <body>.
+  const retryFocus = usePageRetryFocus(query.data !== undefined, query.isError && !query.data);
 
   // Authors seen so far (the users directory is M2-9's): the Autor select offers them, and keeps the chosen one.
   // Collected while rendering a new page of results (React's "adjust state on a prop change" pattern).
@@ -212,7 +215,11 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           tone="danger"
           title={t('list.error')}
           action={
-            <Button variant="secondary" onPress={() => void query.refetch()}>
+            <Button
+              variant="secondary"
+              id={retryFocus.retryId}
+              onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+            >
               {t('common.retry')}
             </Button>
           }

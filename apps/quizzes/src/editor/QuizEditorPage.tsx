@@ -5,7 +5,7 @@ import { useGetQuizWithAnswers } from '@mish/api-client/quizzes';
 import { useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
-import { Notification } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
@@ -50,6 +50,9 @@ export function QuizEditPage({ Page }: PageProps) {
   const [reloadedVersion, setReloadedVersion] = useState<number | null>(null);
   const quiz = query.data;
   const status = query.isError && isApiError(query.error) ? query.error.status : 0;
+  // #443: after a pressed "Zkusit znovu" that brought the data, the keyboard goes to the page's h1 (one that failed
+  // again: to the new button), not to <body>.
+  const retryFocus = usePageRetryFocus(quiz !== undefined, query.isError && !quiz);
 
   if (!quiz && status === 403) return <NotOwner Page={Page} to={hrefs.detail(basePath, quizId)} />;
   if (!quiz)
@@ -63,7 +66,11 @@ export function QuizEditPage({ Page }: PageProps) {
               [400, 404, 410].includes(status) ? (
                 <Link to={hrefs.list(basePath)}>{t('load.list')}</Link>
               ) : (
-                <Button variant="secondary" onPress={() => void query.refetch()}>
+                <Button
+                  variant="secondary"
+                  id={retryFocus.retryId}
+                  onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+                >
                   {t('common.retry')}
                 </Button>
               )

@@ -3,7 +3,7 @@
 // subchapter; each snippet links into the reader at its subchapter with the query (`?subchapter=…&q=…`), where
 // the reader's in-chapter search highlights it. Highlights are offsets drawn as <mark> elements by React: the snippet
 // is never parsed as markup (SRC-023, S8).
-import { Fragment, useId, useState } from 'react';
+import { Fragment, useId, useRef, useState } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { MAX_CONTENT_QUERY, shortenQuery } from '@mish/api-client';
@@ -12,7 +12,7 @@ import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { SearchNotice, useSearchShortenedText } from '@mish/ui/filter-bar';
-import { Notification } from '@mish/ui/notification';
+import { Notification, useRetryFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useProblemText } from '../common/problem';
 import { CONTENT_SEARCH_PARAM, hrefs, SEARCH_PARAM } from '../routes';
@@ -74,6 +74,10 @@ export default function SearchResults({ basePath, query }: SearchResultsProps) {
     { query: { enabled: on && q !== '', placeholderData: keepPreviousData } },
   );
   const titleId = useId();
+  // #443: after a pressed "Zkusit znovu" that brought the results, the keyboard goes to their heading (one that failed
+  // again: to the new button), not to <body>.
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const retryFocus = useRetryFocus(search.data !== undefined, search.isError && !search.data, titleRef);
   const toggleId = useId();
 
   // PR #348: the switch shows a click at once. react-router renders a new URL in a transition, later than the event,
@@ -129,7 +133,11 @@ export default function SearchResults({ basePath, query }: SearchResultsProps) {
         tone="danger"
         title={t('contentSearch.error')}
         action={
-          <Button variant="secondary" onPress={() => void search.refetch()}>
+          <Button
+            variant="secondary"
+            id={retryFocus.retryId}
+            onPress={(event) => retryFocus.arm(event.target, search.refetch())}
+          >
             {t('common.retry')}
           </Button>
         }
@@ -166,7 +174,7 @@ export default function SearchResults({ basePath, query }: SearchResultsProps) {
       {toggle}
       {notice}
       <section className={listStyles.searchResults} aria-labelledby={titleId}>
-        <h2 id={titleId} className={listStyles.searchTitle}>
+        <h2 id={titleId} ref={titleRef} tabIndex={-1} className={listStyles.searchTitle}>
           {t('contentSearch.title')}
         </h2>
         {body}

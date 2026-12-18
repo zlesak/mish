@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppFooter, type AppFooterProps } from '../AppFooter/AppFooter';
 import { AppHeader } from '../AppHeader/AppHeader';
+import { PAGE_TITLE_ID } from './ids';
 import { Page } from './Page';
 
 const footer: AppFooterProps = {
@@ -65,6 +66,15 @@ describe('Page template (#39)', () => {
   it('refuses an empty title', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(() => renderPage('  ')).toThrow(/title must not be empty/);
+  });
+
+  it('#443 the h1 is a focus target for script, out of the tab order (a successful retry of the page lands there)', () => {
+    renderPage('Modely');
+    const h1 = screen.getByRole('heading', { level: 1 });
+    expect(h1.id).toBe(PAGE_TITLE_ID);
+    expect(h1.getAttribute('tabindex')).toBe('-1');
+    h1.focus();
+    expect(document.activeElement).toBe(h1);
   });
 
   it('reports a second h1 from the content', () => {

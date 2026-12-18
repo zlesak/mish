@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { MAIN_CONTENT_ID } from './ids';
+import { MAIN_CONTENT_ID, PAGE_TITLE_ID } from './ids';
 import { useDocumentTitle } from './useDocumentTitle';
 import styles from './Page.module.css';
 
@@ -42,7 +42,10 @@ export function Page({ title, siteName, header, footer, headerActions, centered 
       {header}
       <main id={MAIN_CONTENT_ID} ref={mainRef} tabIndex={-1} className={styles.main}>
         <div className={centered ? `${styles.heading} ${styles.centered}` : styles.heading}>
-          <h1 className={styles.title}>{title}</h1>
+          {/* #443: focusable from script (not by Tab), so a successful retry of the whole page can put the keyboard here. */}
+          <h1 id={PAGE_TITLE_ID} tabIndex={-1} className={styles.title}>
+            {title}
+          </h1>
           {headerActions ? <div className={styles.actions}>{headerActions}</div> : null}
         </div>
         {children}
