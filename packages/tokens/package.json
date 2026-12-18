@@ -13,7 +13,8 @@
   },
   "exports": {
     ".": "./generated/tokens.ts",
-    "./tokens.css": "./generated/tokens.css"
+    "./tokens.css": "./generated/tokens.css",
+    "./wcag": "./src/wcag.ts"
   },
   "devDependencies": {
     "prettier": "3.10.1",

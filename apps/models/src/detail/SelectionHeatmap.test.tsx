@@ -5,6 +5,8 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
+import { tokenValues } from '@mish/tokens';
+import { contrastRatio } from '@mish/tokens/wcag';
 import { fakeAuth, tokensFor } from '../test/auth';
 import { loadI18n, remote } from '../test/render';
 import { fakeApi, json } from '../test/fakeApi';
@@ -149,6 +151,68 @@ describe('SelectionHeatmap in the model detail', () => {
     expect(opacity(10)).toBeGreaterThan(opacity(15));
     // The students column holds bands only, never an exact number.
     for (const row of tableRows()) expect(row[2]).toMatch(/^(5–9|10–19|20–49|50\+)$/);
+  });
+
+  it.each(['light', 'dark'] as const)(
+    'every cell is ringed by a dark edge and a light line over it: 3:1 on a pure red texture in %s mode (#387)',
+    async (mode) => {
+      // WCAG 1.4.11: a cell over a red area used to blend in (~1.24:1, fill only). One of the two lines always borders
+      // the texture, whatever its colour; the halos come after every cell, so no neighbour's edge covers them.
+      heatmap = () => json(sufficient(3));
+      const { container } = render(remote(i18n, '/models/m1'));
+      await switchOn();
+      await screen.findByRole('table', { name: t('heatmap.caption') });
+      const layer = container.querySelector('svg[data-heatmap-layer]')!;
+      // DEVCR-387 MAJOR-1: at 1x the lines fell between pixels and were painted blurred (no pair at 3:1 on screen);
+      // crisp edges paint them in the token colours themselves.
+      expect(layer.getAttribute('shape-rendering')).toBe('crispEdges');
+      const drawn = [...layer.querySelectorAll('rect')];
+      const cellRects = drawn.filter((r) => r.hasAttribute('data-cell'));
+      const halos = drawn.filter((r) => r.hasAttribute('data-halo'));
+      expect(cellRects).toHaveLength(3);
+      expect(halos.map((r) => [r.getAttribute('x'), r.getAttribute('y')])).toEqual(
+        cellRects.map((r) => [r.getAttribute('x'), r.getAttribute('y')]),
+      );
+      expect(drawn.indexOf(halos[0]!)).toBeGreaterThan(drawn.indexOf(cellRects.at(-1)!));
+      const stroke = (r: Element) => {
+        const value = (r as SVGElement).style.getPropertyValue('stroke');
+        const token = /^var\(--mish-(color-[a-z-]+)\)$/.exec(value)?.[1];
+        const hex = token && tokenValues[mode][token as keyof (typeof tokenValues)[typeof mode]];
+        if (typeof hex !== 'string') throw new Error(`stroke ${value} is not a colour token`);
+        return hex;
+      };
+      const width = (r: Element) => Number((r as SVGElement).style.getPropertyValue('stroke-width'));
+      for (const [i, cell] of cellRects.entries()) {
+        const halo = halos[i]!;
+        // Exactly the tokens proved at 3:1 on any texture colour (packages/tokens/src/highlight.test.ts), not just
+        // any colour that happens to pass on red (DEVCR-387 MINOR-1: a red edge passed here, fails on a red-ish one).
+        expect((cell as SVGElement).style.getPropertyValue('stroke')).toBe('var(--mish-color-heat-edge)');
+        expect((halo as SVGElement).style.getPropertyValue('stroke')).toBe('var(--mish-color-heat-halo)');
+        expect(halo.getAttribute('fill')).toBe('none');
+        // The edge shows on both sides of the halo; both keep their width however large the picture is drawn.
+        expect(width(cell)).toBeGreaterThan(width(halo) + 1);
+        expect(width(halo)).toBeGreaterThanOrEqual(1);
+        for (const r of [cell, halo]) expect(r.getAttribute('vector-effect')).toBe('non-scaling-stroke');
+        const best = Math.max(contrastRatio(stroke(cell), '#ff0000'), contrastRatio(stroke(halo), '#ff0000'));
+        expect(best).toBeGreaterThanOrEqual(3);
+        // The two lines also tell apart from each other.
+        expect(contrastRatio(stroke(cell), stroke(halo))).toBeGreaterThanOrEqual(3);
+      }
+    },
+  );
+
+  it('the legend names the scale the cells use in both modes: opacity, not lightness (#387)', async () => {
+    // In dark mode a fainter cell is darker, so "lighter = fewer" was wrong there; the opacity grows with the band.
+    heatmap = () => json(sufficient(20));
+    const { container } = render(remote(i18n, '/models/m1'));
+    await switchOn();
+    const legend = await screen.findByText(t('heatmap.legend', { min: '5–9', max: '50+' }));
+    expect(legend.textContent).toMatch(/průhlednější méně, sytější více/);
+    expect(legend.textContent).not.toMatch(/světlejší/);
+    const opacity = [...container.querySelectorAll('rect[data-cell]')].map((r) =>
+      Number(r.getAttribute('fill-opacity')),
+    );
+    expect(opacity[0]).toBeGreaterThan(opacity.at(-1)!);
   });
 
   it('up to 20 cells the table already has them all: no "show all"', async () => {

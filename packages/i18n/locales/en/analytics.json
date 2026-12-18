@@ -56,7 +56,7 @@
     "noCells": "No cell has at least 5 students yet.",
     "mapAlt": "Texture {name} with a layer of student selections; all its cells are in the table below it.",
     "imageError": "The texture picture could not be loaded; the table holds.",
-    "legend": "Cell colour: lighter fewer, stronger more students (from {min} to {max}).",
+    "legend": "Cell colour: more transparent fewer, more solid more students (from {min} to {max}).",
     "caption": "Cells with selections, higher counts first: position from the left and the top, area and number of students (band)",
     "shown": "The table shows the first {shown} of {total} cells.",
     "showAll": "Show all cells in the table ({total})",

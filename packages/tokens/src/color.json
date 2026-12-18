@@ -196,6 +196,45 @@
         }
       }
     },
+    "highlight": {
+      "$value": "#b07c00",
+      "$description": "Background of a found occurrence of a search (reader ::highlight, snippet mark, #387); at least 3:1 against bg, surface and surface-tint, text on it is on-highlight.",
+      "$extensions": {
+        "mish": {
+          "dark": "#a87800"
+        }
+      }
+    },
+    "on-highlight": {
+      "$value": "#1a1200",
+      "$description": "Text on highlight; at least 4.5:1 in both modes."
+    },
+    "highlight-current": {
+      "$value": "#4d3000",
+      "$description": "Background of the current occurrence of a search (#387): at least 3:1 against highlight and the page, darker than highlight in light, lighter in dark; text on it is on-highlight-current.",
+      "$extensions": {
+        "mish": {
+          "dark": "#fff2c2"
+        }
+      }
+    },
+    "on-highlight-current": {
+      "$value": "#ffffff",
+      "$description": "Text on highlight-current; at least 4.5:1 in both modes.",
+      "$extensions": {
+        "mish": {
+          "dark": "#1a1200"
+        }
+      }
+    },
+    "heat-edge": {
+      "$value": "#0e2433",
+      "$description": "Dark outer edge of a selection heatmap cell over a texture (#387); the same in both modes (the texture does not change with the mode). With heat-halo it reaches 3:1 against any opaque texture colour."
+    },
+    "heat-halo": {
+      "$value": "#ffffff",
+      "$description": "Light inner line of a selection heatmap cell, drawn over heat-edge (#387); the same in both modes."
+    },
     "danger": {
       "$value": "#a81f31",
       "$description": "Error: invalid field, wrong answer, irreversible delete.",

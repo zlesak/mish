@@ -5,6 +5,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
+import { contrastRatio } from '@mish/tokens/wcag';
 import { apiAs, createModelViaApi } from '../lib/api';
 import type { TestUser } from '../lib/keycloak';
 import { deleteModels } from '../lib/quiz-editor-fixture';
@@ -147,6 +148,52 @@ Then('mapa má nad obrázkem textury stejnou buňku jako tabulka', async ({ page
   await expect(rects.first()).toHaveAttribute('data-learners', '5–9');
   // Drawn 31 − y cells from the top: where the viewer reads v = 0.7 on the picture (the red band, "Severní pól").
   await expect(rects.first()).toHaveAttribute('y', '9');
+  // #387 (WCAG 1.4.11): on the red band the fill alone blended in. The cell's dark edge and the light line over it
+  // resolve to the heat-edge / heat-halo tokens in the real tokens.css (computed style) …
+  const halo = heatmap.locator('svg[data-heatmap-layer] rect[data-halo="9,22"]');
+  await expect(halo).toHaveCount(1);
+  const stroke = (rect: Locator) =>
+    rect.evaluate((el) => {
+      const [r, g, b] = getComputedStyle(el).stroke.match(/\d+/g)!.map(Number);
+      return `#${[r, g, b].map((c) => c!.toString(16).padStart(2, '0')).join('')}`;
+    });
+  const [edge, line] = [await stroke(rects.first()), await stroke(halo)];
+  expect(Math.max(contrastRatio(edge, '#ff0000'), contrastRatio(line, '#ff0000'))).toBeGreaterThanOrEqual(3);
+  expect(contrastRatio(edge, line)).toBeGreaterThanOrEqual(3);
+  // … and the screen shows them: one row of screenshot pixels through the cell's middle, from two cells left of it to
+  // two right. Anti-aliased lines (DEVCR-387 MAJOR-1) blurred into colours under 3:1 at 1x; crisp edges keep the
+  // tokens, so the first pixel visibly unlike the texture stands out from it at 3:1.
+  const box = (await heatmap.locator('svg[data-heatmap-layer]').boundingBox())!;
+  const unit = box.width / 32;
+  const shot = await page.screenshot({
+    clip: {
+      x: Math.round(box.x + 7 * unit),
+      y: Math.round(box.y + 9.5 * unit),
+      width: Math.round(5 * unit),
+      height: 1,
+    },
+  });
+  const row = await page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (ch) => ch.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [bitmap.width, bitmap.height];
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(bitmap, 0, 0);
+    const data = ctx.getImageData(0, 0, bitmap.width, 1).data;
+    return Array.from(
+      { length: bitmap.width },
+      (_, i) => `#${[0, 1, 2].map((c) => data[i * 4 + c]!.toString(16).padStart(2, '0')).join('')}`,
+    );
+  }, shot.toString('base64'));
+  const texture = row[0]!;
+  expect(contrastRatio(texture, '#ff0000'), `texture ${texture}`).toBeLessThan(1.1);
+  // The texture is a JPEG: its red band holds near-equal pixels (#fe0000, #fe0100 …), so the border is the first
+  // pixel visibly different from the texture, not merely unequal (DEVCR-387 round 2 MAJOR-2).
+  const border = row.find((px) => contrastRatio(px, texture) >= 1.2);
+  expect(border, row.join(' ')).toBeDefined();
+  expect(contrastRatio(texture, border!), `${texture} → ${border} in ${row.join(' ')}`).toBeGreaterThanOrEqual(3);
+  expect(row, row.join(' ')).toEqual(expect.arrayContaining([edge, line]));
 });
 
 Then('sekce heatmapy nemá vážné nálezy axe ve světlém ani tmavém režimu', async ({ page }) => {

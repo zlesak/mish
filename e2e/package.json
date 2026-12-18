@@ -13,6 +13,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@mish/mf-config": "workspace:*",
+    "@mish/tokens": "workspace:*",
     "@playwright/test": "1.65.1",
     "@types/node": "24.19.4",
     "playwright-bdd": "9.2.1",

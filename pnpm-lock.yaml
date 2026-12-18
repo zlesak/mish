@@ -497,6 +497,9 @@ importers:
       '@mish/mf-config':
         specifier: workspace:*
         version: link:../../tools/mf-config
+      '@mish/tokens':
+        specifier: workspace:*
+        version: link:../../packages/tokens
       '@module-federation/rsbuild-plugin':
         specifier: 2.9.4
         version: 2.9.4(@rsbuild/core@2.3.5(@module-federation/runtime-tools@2.9.4))(@rspack/core@2.3.4(@module-federation/runtime-tools@2.9.4)(@swc/helpers@0.5.24))(typescript@6.0.3)(webpack@5.113.0(@swc/core@1.16.22(@swc/helpers@0.5.24))(clean-css@5.3.3)(esbuild@0.28.2)(html-minifier-terser@7.2.0)(lightningcss@1.33.0)(postcss@8.5.34)(uglify-js@3.19.3))
@@ -703,6 +706,9 @@ importers:
       '@mish/mf-config':
         specifier: workspace:*
         version: link:../tools/mf-config
+      '@mish/tokens':
+        specifier: workspace:*
+        version: link:../packages/tokens
       '@playwright/test':
         specifier: 1.65.1
         version: 1.65.1

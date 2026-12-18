@@ -238,15 +238,18 @@
   display: none;
 }
 
-/* Occurrences of the search in a chapter (CSS Custom Highlight API, useChapterSearch). */
+/* Occurrences of the search in a chapter (CSS Custom Highlight API, useChapterSearch). axe cannot see a ::highlight, so
+   the token pairs prove the contrast (#387, packages/tokens/src/highlight.test.ts): text 4.5:1, each occurrence 3:1
+   against the page, the current one 3:1 against the others; it is also underlined, so colour is not the only cue. */
 ::highlight(mish-chapter-search) {
-  background-color: var(--mish-color-warning-bg);
-  color: var(--mish-color-ink);
+  background-color: var(--mish-color-highlight);
+  color: var(--mish-color-on-highlight);
 }
 
 ::highlight(mish-chapter-search-current) {
-  background-color: var(--mish-color-warning);
-  color: var(--mish-color-ink);
+  background-color: var(--mish-color-highlight-current);
+  color: var(--mish-color-on-highlight-current);
+  text-decoration: underline 0.125em;
 }
 
 .model {

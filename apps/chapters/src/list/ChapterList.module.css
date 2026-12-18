@@ -186,8 +186,8 @@
   overflow-wrap: anywhere;
 }
 
-/* The same colours as the reader's in-chapter search (Reader.module.css ::highlight). */
+/* The same colours as the reader's in-chapter search (Reader.module.css ::highlight, #387). */
 .searchSnippet mark {
-  background-color: var(--mish-color-warning-bg);
-  color: var(--mish-color-ink);
+  background-color: var(--mish-color-highlight);
+  color: var(--mish-color-on-highlight);
 }

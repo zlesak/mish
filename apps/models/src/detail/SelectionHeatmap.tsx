@@ -13,6 +13,8 @@ import {
   areaOfCells,
   bandLabel,
   bandRank,
+  CELL_EDGE,
+  CELL_HALO,
   cellKey,
   cellOpacity,
   cellPosition,
@@ -162,6 +164,8 @@ function HeatmapView({ modelId, texture }: { modelId: string; texture: AreasText
             className={styles.layer}
             viewBox={`0 0 ${GRID} ${GRID}`}
             preserveAspectRatio="none"
+            // The cell lines fall on fractional pixels; anti-aliased at 1x they blurred into colours below 3:1 (#387).
+            shapeRendering="crispEdges"
           >
             {data.cells.map((cell) => {
               const at = cellRect(cell);
@@ -176,6 +180,25 @@ function HeatmapView({ modelId, texture }: { modelId: string; texture: AreasText
                   height={1}
                   className={styles.heat}
                   fillOpacity={cellOpacity(bandRank(cell.learners), min, max).toFixed(2)}
+                  style={CELL_EDGE}
+                  vectorEffect="non-scaling-stroke"
+                />
+              );
+            })}
+            {/* The light lines after every cell, so no neighbour's dark edge covers them (#387). */}
+            {data.cells.map((cell) => {
+              const at = cellRect(cell);
+              return (
+                <rect
+                  key={cellKey(cell)}
+                  data-halo={cellKey(cell)}
+                  x={at.x}
+                  y={at.y}
+                  width={1}
+                  height={1}
+                  fill="none"
+                  style={CELL_HALO}
+                  vectorEffect="non-scaling-stroke"
                 />
               );
             })}

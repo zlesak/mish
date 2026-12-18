@@ -56,7 +56,7 @@
     "noCells": "Žádná buňka zatím nemá aspoň 5 studentů.",
     "mapAlt": "Textura {name} s vrstvou výběrů studentů; všechny její buňky jsou v tabulce pod ní.",
     "imageError": "Obrázek textury se nepodařilo načíst; tabulka platí.",
-    "legend": "Barva buňky: světlejší méně, sytější více studentů (od {min} do {max}).",
+    "legend": "Barva buňky: průhlednější méně, sytější více studentů (od {min} do {max}).",
     "caption": "Buňky s výběry, vyšší počty první: pozice zleva a shora, oblast a počet studentů (pásmo)",
     "shown": "Tabulka ukazuje prvních {shown} z {total} buněk.",
     "showAll": "Zobrazit v tabulce všechny buňky ({total})",

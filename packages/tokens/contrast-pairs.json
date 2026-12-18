@@ -76,6 +76,36 @@
       "bg": ["stage", "stage-strong"],
       "kind": "text",
       "why": "labels and hint on the landing stage (dark in both modes)"
+    },
+    {
+      "fg": "on-highlight",
+      "bg": ["highlight"],
+      "kind": "text",
+      "why": "found occurrences of a search (#387)"
+    },
+    {
+      "fg": "on-highlight-current",
+      "bg": ["highlight-current"],
+      "kind": "text",
+      "why": "the current occurrence of a search (#387)"
+    },
+    {
+      "fg": "highlight",
+      "bg": ["bg", "surface", "surface-tint", "surface-sunken"],
+      "kind": "non-text",
+      "why": "an occurrence stands out from the page (#387)"
+    },
+    {
+      "fg": "highlight-current",
+      "bg": ["highlight", "bg", "surface", "surface-tint", "surface-sunken"],
+      "kind": "non-text",
+      "why": "the current occurrence stands out from the others and from the page (#387)"
+    },
+    {
+      "fg": "heat-halo",
+      "bg": ["heat-edge"],
+      "kind": "non-text",
+      "why": "the two lines around a heatmap cell (#387)"
     }
   ]
 }

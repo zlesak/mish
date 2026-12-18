@@ -28,6 +28,7 @@
   },
   "devDependencies": {
     "@mish/mf-config": "workspace:*",
+    "@mish/tokens": "workspace:*",
     "@module-federation/rsbuild-plugin": "2.9.4",
     "@rsbuild/core": "2.3.5",
     "@rsbuild/plugin-react": "2.1.1",
