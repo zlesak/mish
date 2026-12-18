@@ -1,7 +1,14 @@
-import { useEffect } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { isApiError } from '@mish/api-client';
-import { useGetCourse, useListCourses, type Course, type CourseChapter } from '@mish/api-client/courses';
+import {
+  getGetCourseQueryOptions,
+  useGetCourse,
+  useListCourses,
+  type Course,
+  type CourseChapter,
+} from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import { forgetCourse, rememberCourse, rememberedCourse } from '../common/course-context';
 import links from '../common/links.module.css';
@@ -31,15 +38,41 @@ export function courseStep(course: Pick<Course, 'chapters'>, chapterId: string):
 
 const quiet = { retry: false, staleTime: 30_000 } as const;
 
+/** A click the browser should handle itself (new tab or window, download): not taken over by the router. */
+const plainClick = (event: MouseEvent) =>
+  event.button === 0 && !event.metaKey && !event.altKey && !event.ctrlKey && !event.shiftKey;
+
 /**
  * "Další kapitola" at the end of a chapter (NAV-009): the course comes from `?course=` (links from the course page) or
  * this tab's memory of it, else the one visible course that holds the chapter (`listCourses?chapterId=&visible=true`;
  * with none or several, nothing is offered). At the end of the course: "Zpět na kurz". Nothing on any failure – the
  * chapter stays readable.
+ *
+ * #389: the course may have changed since it was loaded with the chapter (a chapter removed, its access gone, CRS-027).
+ * "Další kapitola" reads the course again before it moves and goes to the next chapter the fresh course offers
+ * (NAV-009), or to the course page when none is left; if the course cannot be read, the link is followed as it was.
+ * Meanwhile the link is busy (`aria-busy`, further clicks ignored); a reader who went elsewhere before the course
+ * answered (another page, another step) stays there: the answer is dropped.
  */
 export default function NextInCourse({ chapterId, basePath }: { chapterId: string; basePath: string }) {
   const { t } = useTranslation('chapters');
   const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const location = useLocation();
+  // The location now, and whether this is still on screen: a late course answer must not move a reader who went on.
+  const locationKey = useRef(location.key);
+  useEffect(() => {
+    locationKey.current = location.key;
+  }, [location.key]);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const [pending, setPending] = useState(false);
   const fromUrl = params.get(COURSE_PARAM);
   const named = fromUrl || rememberedCourse(chapterId);
   useEffect(() => {
@@ -67,6 +100,31 @@ export default function NextInCourse({ chapterId, basePath }: { chapterId: strin
   if (!course?.id || !step) return null;
   const courseId = course.id;
   const name = course.name?.trim() || t('common.unnamed');
+  const { next } = step;
+
+  const goNext = async (event: MouseEvent, staleHref: string) => {
+    if (!plainClick(event)) return;
+    event.preventDefault();
+    if (pending) return;
+    setPending(true);
+    const clickedAt = locationKey.current;
+    let to = staleHref;
+    try {
+      const fresh = await queryClient.fetchQuery({ ...getGetCourseQueryOptions(courseId), staleTime: 0, retry: false });
+      const freshNext = courseStep(fresh, chapterId)?.next;
+      to = freshNext
+        ? hrefs.chapterInCourse(basePath, freshNext.chapterId, courseId)
+        : hrefs.course(basePath, courseId);
+      if (freshNext && mounted.current && locationKey.current === clickedAt)
+        rememberCourse(freshNext.chapterId, courseId);
+    } catch (error) {
+      // The course cannot be read now: the link as it was (the reader's page leads back to the course if it fails).
+      console.warn('[courses] the course could not be read again before "Další kapitola"', error);
+    }
+    if (!mounted.current) return;
+    setPending(false);
+    if (locationKey.current === clickedAt) void navigate(to);
+  };
 
   return (
     <nav className={styles.course} aria-label={t('reader.course.label', { name })}>
@@ -74,13 +132,17 @@ export default function NextInCourse({ chapterId, basePath }: { chapterId: strin
         {t('reader.course.position', { position: step.position, total: step.total })}{' '}
         <Link to={hrefs.course(basePath, courseId)}>{name}</Link>
       </p>
-      {step.next ? (
+      {next ? (
         <Link
           className={links.primaryLink}
-          to={hrefs.chapterInCourse(basePath, step.next.chapterId, courseId)}
-          onClick={() => step.next && rememberCourse(step.next.chapterId, courseId)}
+          to={hrefs.chapterInCourse(basePath, next.chapterId, courseId)}
+          aria-busy={pending || undefined}
+          onClick={(event) => {
+            rememberCourse(next.chapterId, courseId);
+            void goNext(event, hrefs.chapterInCourse(basePath, next.chapterId, courseId));
+          }}
         >
-          {t('reader.course.next', { name: step.next.name.trim() || t('common.unnamed') })}
+          {t('reader.course.next', { name: next.name.trim() || t('common.unnamed') })}
         </Link>
       ) : (
         <>

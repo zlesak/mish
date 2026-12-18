@@ -2,12 +2,24 @@
 // NAV-009, CRS-004, CRS-006 (PV-4): "Další kapitola" at the end of a chapter read in a course. The course comes from
 // `?course=`, this tab's memory of it, or the chapter's one visible course; the next chapter is the next one in the course's
 // order that the reader may open; at the end "Zpět na kurz". The reader runs over a fake API (persona bart, student).
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { I18n } from '@mish/i18n';
+import { I18nextProvider, type I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../test/auth';
-import { currentLocation, loadI18n, remote } from '../test/render';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import ChaptersApp from '../App';
+import {
+  currentLocation,
+  events,
+  loadI18n,
+  NotFound,
+  Page,
+  remote,
+  RequireRole,
+  testQueryClient,
+} from '../test/render';
 import { courseStep } from './NextInCourse';
 
 const json = (body: unknown, status = 200) =>
@@ -59,6 +71,10 @@ let courses: Record<string, ReturnType<typeof course>>;
 /** Courses whose detail fails for a while (500): a passing outage, not a missing course. */
 let failing: Set<string>;
 let progressAt: string | null;
+/** #389: chapters bart may no longer read (D7: 404, the same answer as for a chapter that does not exist). */
+let unreadable: Set<string>;
+/** #389: a course read waits for this before it is answered (a slow network). */
+let courseGate: Promise<void> | null;
 /** What `listCourses?chapterId=` answers (the chapter's visible courses). */
 let visibleCourses: ReturnType<typeof course>[];
 const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
@@ -66,6 +82,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
   const path = url.pathname;
   if (path === '/api/courses') return json({ total: visibleCourses.length, page: 0, elements: visibleCourses });
   const courseMatch = /^\/api\/courses\/([^/]+)$/.exec(path);
+  if (courseMatch && courseGate) await courseGate;
   if (courseMatch && failing.has(courseMatch[1]!))
     return json({ type: 'about:blank', title: 'Boom', status: 500, code: 'INTERNAL' }, 500);
   if (courseMatch) return courses[courseMatch[1]!] ? json(courses[courseMatch[1]!]) : notFound();
@@ -79,7 +96,8 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
       lastVisited: null,
     });
   const chapterMatch = /^\/api\/chapters\/([^/]+)$/.exec(path);
-  if (chapterMatch && chapters[chapterMatch[1]!]) return json(chapters[chapterMatch[1]!]);
+  if (chapterMatch && chapters[chapterMatch[1]!] && !unreadable.has(chapterMatch[1]!))
+    return json(chapters[chapterMatch[1]!]);
   return notFound();
 });
 const requests = (pathname: string) =>
@@ -110,6 +128,8 @@ beforeEach(() => {
   courses = { K: course('K', 'Mozek', [entry('c1'), entry('c3')]) };
   visibleCourses = [courses['K']!];
   failing = new Set();
+  unreadable = new Set();
+  courseGate = null;
   progressAt = null;
 });
 const memory = () => JSON.parse(sessionStorage.getItem('mish.course-context') ?? '{}') as Record<string, string>;
@@ -247,5 +267,130 @@ describe('Další kapitola in the reader (NAV-009)', () => {
     await screen.findByRole('heading', { level: 1, name: 'Mozkový kmen' });
     await waitFor(() => expect(requests('/api/courses')).toHaveLength(1));
     expect(screen.queryByRole('navigation', { name: /^Kurz / })).toBeNull();
+  });
+});
+
+describe('#389 a stale "Další kapitola": the course changed while the chapter was open (NAV-009, CRS-027)', () => {
+  const nextLink = (name: string) => screen.findByRole('link', { name: t('reader.course.next', { name }) });
+
+  it('the next chapter was removed from the course: the course is read again and the click opens the next readable one', async () => {
+    const user = userEvent.setup();
+    courses['K'] = course('K', 'Mozek', [entry('c1'), entry('c2'), entry('c3')]);
+    render(remote(i18n, '/chapters/c1?course=K'));
+    const stale = await nextLink('Mozkový kmen');
+    expect(stale.getAttribute('href')).toBe('/chapters/c2?course=K');
+    // A teacher takes c2 out of the course: bart loses it (CRS-027), the link on screen is stale.
+    courses['K'] = course('K', 'Mozek', [entry('c1'), entry('c3')]);
+    unreadable.add('c2');
+    const before = requests('/api/courses/K').length;
+    await user.click(stale);
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c3?course=K'));
+    expect(requests('/api/courses/K').length).toBeGreaterThan(before);
+    expect(requests('/api/chapters/c2')).toHaveLength(0);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Koncový mozek' })).toBeTruthy();
+    expect(screen.queryByText(t('reader.error.title'))).toBeNull();
+    expect(memory()['c3']).toBe('K');
+  });
+
+  it('nothing readable is left after this chapter: the click goes to the course page, not to an error', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/c1?course=K'));
+    const stale = await nextLink('Koncový mozek');
+    courses['K'] = course('K', 'Mozek', [entry('c1')]);
+    unreadable.add('c3');
+    await user.click(stale);
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/courses/K'));
+    expect(requests('/api/chapters/c3')).toHaveLength(0);
+  });
+
+  it('a slow course read: the link is busy meanwhile; when the reader went elsewhere, nothing moves them afterwards', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/c1?course=K'));
+    const next = await nextLink('Koncový mozek');
+    let release!: () => void;
+    courseGate = new Promise((resolve) => (release = resolve));
+    await user.click(next);
+    await waitFor(() => expect(next.getAttribute('aria-busy')).toBe('true'));
+    expect(currentLocation()).toBe('/chapters/c1?course=K');
+    // While the course is being read, the reader opens the course page from the course's name.
+    await user.click(within(await courseNav('Mozek')).getByRole('link', { name: 'Mozek' }));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/courses/K'));
+    release();
+    courseGate = null;
+    await waitFor(() => expect(requests('/api/courses/K').length).toBeGreaterThan(1));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(currentLocation()).toBe('/chapters/courses/K');
+  });
+
+  it('a slow course read: a move that keeps the reader on screen (same page, new history entry) is not undone', async () => {
+    const user = userEvent.setup();
+    // The chaptersapp in a router with a link outside it (as the shell's), to the same chapter with a fragment.
+    const Here = () => {
+      const location = useLocation();
+      return <output data-here={`${location.pathname}${location.search}${location.hash}`} />;
+    };
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={testQueryClient()}>
+          <MemoryRouter initialEntries={['/chapters/c1?course=K']}>
+            <Routes>
+              <Route
+                path="/chapters/*"
+                element={
+                  <ChaptersApp
+                    basePath="/chapters"
+                    Page={Page}
+                    NotFound={NotFound}
+                    RequireRole={RequireRole}
+                    events={events}
+                  />
+                }
+              />
+            </Routes>
+            <Link to="/chapters/c1?course=K#chapter-text">Kotva</Link>
+            <Here />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    const here = () => document.querySelector('[data-here]')?.getAttribute('data-here');
+    const next = await nextLink('Koncový mozek');
+    let release!: () => void;
+    courseGate = new Promise((resolve) => (release = resolve));
+    await user.click(next);
+    await waitFor(() => expect(next.getAttribute('aria-busy')).toBe('true'));
+    await user.click(screen.getByRole('link', { name: 'Kotva' }));
+    await waitFor(() => expect(here()).toBe('/chapters/c1?course=K#chapter-text'));
+    release();
+    courseGate = null;
+    // Still the same link (the reader stayed mounted): ready again, and the reader is where they went.
+    await waitFor(() => expect(next.getAttribute('aria-busy')).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(here()).toBe('/chapters/c1?course=K#chapter-text');
+  });
+
+  it('Ctrl/Cmd-click is left to the browser: no in-app move, no course read', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/c1?course=K'));
+    const next = await nextLink('Koncový mozek');
+    const before = requests('/api/courses/K').length;
+    for (const key of ['Control', 'Meta']) {
+      await user.keyboard(`{${key}>}`);
+      await user.click(next);
+      await user.keyboard(`{/${key}}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(currentLocation()).toBe('/chapters/c1?course=K');
+    expect(requests('/api/courses/K')).toHaveLength(before);
+    expect(memory()['c3']).toBe('K');
+  });
+
+  it('the course cannot be read again (outage): the link is followed as it was', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/c1?course=K'));
+    const link = await nextLink('Koncový mozek');
+    failing.add('K');
+    await user.click(link);
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c3?course=K'));
   });
 });

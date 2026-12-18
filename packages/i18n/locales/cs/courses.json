@@ -9,7 +9,8 @@
   },
   "foreign": {
     "badge": "Zpřístupňuje vlastník kapitoly",
-    "help": "Zpřístupnění kurzu platí jen pro kapitoly vlastníků kurzu. Kapitolu jiného učitele studentům zpřístupňuje její vlastník; kdo k ní přístup nemá, v kurzu ji neuvidí."
+    "help": "Zpřístupnění kurzu platí jen pro kapitoly vlastníků kurzu. Kapitolu jiného učitele studentům zpřístupňuje její vlastník; kdo k ní přístup nemá, v kurzu ji neuvidí.",
+    "helpAdmin": "Zpřístupnění kurzu, které založíte jako správce, platí pro všechny kapitoly kurzu, i pro kapitoly jiných učitelů. Zpřístupnění od vlastníků kurzu platí jen pro jejich kapitoly."
   },
   "list": {
     "title": "Kurzy",
@@ -163,6 +164,7 @@
   "access": {
     "title": "Zpřístupnění kurzu",
     "intro": "Zpřístupnění kurzu se propíše do kapitol vlastníků kurzu, i těch přidaných později. Kapitolu jiného učitele zpřístupňuje její vlastník.",
+    "introAdmin": "Zpřístupnění kurzu, které založíte jako správce, se propíše do všech kapitol kurzu, i těch přidaných později. Zpřístupnění od vlastníků kurzu platí jen pro jejich kapitoly.",
     "loading": "Načítám zpřístupnění",
     "error": "Zpřístupnění se nepodařilo načíst",
     "list": "Zpřístupnění kurzu",

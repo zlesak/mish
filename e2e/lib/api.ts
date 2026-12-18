@@ -208,13 +208,17 @@ export async function createModelViaApi(
 /** A draft chapter whose main model is `modelId` (the usage projection then lists it, R27). */
 export async function createChapterViaApi(
   api: APIRequestContext,
-  { name, modelId }: { name: string; modelId: string },
+  {
+    name,
+    modelId,
+    blocks = [{ id: 'odstavec1', type: 'paragraph', data: { text: 'Text kapitoly.' } }],
+  }: { name: string; modelId: string; blocks?: readonly unknown[] },
 ): Promise<{ id: string; version: number }> {
   const response = await api.post('/api/chapters', {
     headers: { 'Idempotency-Key': randomUUID() },
     data: {
       name,
-      content: { blocks: [{ id: 'odstavec1', type: 'paragraph', data: { text: 'Text kapitoly.' } }] },
+      content: { blocks },
       mainModelId: modelId,
     },
   });

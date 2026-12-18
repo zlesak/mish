@@ -96,7 +96,8 @@
     "loading": "Načítám kapitolu",
     "error": {
       "title": "Kapitolu se nepodařilo načíst",
-      "missing": "Mohla být smazána nebo stažena, nebo je odkaz neúplný."
+      "missing": "Mohla být smazána nebo stažena, nebo je odkaz neúplný.",
+      "inCourse": "Kapitola teď v kurzu není k dispozici. Mohla být smazána nebo odebrána z kurzu, nebo k ní nemáte přístup."
     },
     "backToList": "Zpět na výpis kapitol",
     "text": "Text: {title}",

@@ -14,6 +14,7 @@ import {
   updateChapterReadingProgress,
   useGetChapterReadingProgress,
 } from '@mish/api-client/chapters';
+import { COURSE_PROGRESS_KEY } from '../common/course-context';
 import type { ReadingStep } from './steps';
 
 /** Attribute on the marker after a step's last block; its value is the step index. */
@@ -142,7 +143,13 @@ export function useReadingProgress({
       new ProgressWriter((write) =>
         // keepalive: a write sent while the page is being left (closed tab, reload) still reaches the server.
         updateChapterReadingProgress(chapterId, write, { keepalive: true }).then(
-          (progress) => queryClient.setQueryData(key, progress),
+          (progress) => {
+            queryClient.setQueryData(key, progress);
+            // #389: a course page's progress is read again once the server has the write. Not before: "Zpět na kurz"
+            // mounts the course page while this write (sent on leaving) is still on its way, and its read could come
+            // back first; invalidating now cancels such a read and asks again (CH-030).
+            void queryClient.invalidateQueries({ queryKey: [COURSE_PROGRESS_KEY] });
+          },
           (error: unknown) => {
             // `onGone` is stable (the reader's useCallback): the writer is made once per chapter.
             if (isNotFound(error)) onGone?.();

@@ -8,12 +8,13 @@ import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
-import { rememberCourse } from '../common/course-context';
+import { COURSE_PROGRESS_KEY, rememberCourse } from '../common/course-context';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { hrefs } from '../routes';
 import links from '../common/links.module.css';
 import { isCourseMissing, useCourseManager } from './manage';
+import { useViewer } from '../common/viewer';
 import styles from './courses.module.css';
 
 /** Reading-progress pages read to find the course's chapters (20 rows each, newest visit first; R55-like cap). */
@@ -30,7 +31,7 @@ type Progress = ReadonlyMap<string, { read: number; total: number }>;
 function useCourseProgress(course: Course | undefined) {
   const ids = (course?.chapters ?? []).map((c) => c.chapterId);
   return useQuery({
-    queryKey: ['course-progress', course?.id, ids],
+    queryKey: [COURSE_PROGRESS_KEY, course?.id, ids],
     enabled: ids.length > 0,
     retry: false,
     queryFn: async ({ signal }): Promise<Progress> => {
@@ -99,9 +100,14 @@ function Loader(props: RemoteAppProps) {
 function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course }) {
   const { t } = useTranslation('courses');
   const canManage = useCourseManager()(course);
+  const { isAdmin } = useViewer();
   const progress = useCourseProgress(course);
   const courseId = course.id ?? '';
   const chapters = (course.chapters ?? []).filter((c) => c.accessible);
+  // CRS-026: "Zpřístupňuje vlastník kapitoly" only where the viewer's grant does not reach: never for an admin (their
+  // grant reaches every chapter of the course), a chapter of none of the owners for a teacher (Q13 no).
+  const hasForeign = canManage && chapters.some((c) => !c.ownedByCourseOwner);
+  const foreign = (c: CourseChapter) => hasForeign && !c.ownedByCourseOwner && !isAdmin;
   const done = (c: CourseChapter) => {
     const p = progress.data?.get(c.chapterId);
     return p !== undefined && p.total > 0 && p.read >= p.total;
@@ -187,17 +193,13 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
                       {canManage && c.state === 'draft' ? (
                         <StatusBadge tone="neutral" label={t('state.draft')} />
                       ) : null}
-                      {canManage && !c.ownedByCourseOwner ? (
-                        <StatusBadge tone="info" label={t('foreign.badge')} />
-                      ) : null}
+                      {foreign(c) ? <StatusBadge tone="info" label={t('foreign.badge')} /> : null}
                     </p>
                   </div>
                 </li>
               ))}
             </ol>
-            {canManage && chapters.some((c) => !c.ownedByCourseOwner) ? (
-              <p className={styles.muted}>{t('foreign.help')}</p>
-            ) : null}
+            {hasForeign ? <p className={styles.muted}>{isAdmin ? t('foreign.helpAdmin') : t('foreign.help')}</p> : null}
           </>
         )}
         <p className={styles.back}>

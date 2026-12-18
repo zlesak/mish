@@ -9,7 +9,8 @@
   },
   "foreign": {
     "badge": "Granted by the chapter's owner",
-    "help": "A course grant applies only to chapters of the course's owners. Another teacher's chapter is granted to students by its owner; whoever has no access to it does not see it in the course."
+    "help": "A course grant applies only to chapters of the course's owners. Another teacher's chapter is granted to students by its owner; whoever has no access to it does not see it in the course.",
+    "helpAdmin": "A course grant you make as an administrator applies to every chapter of the course, other teachers' chapters too. Grants made by the course's owners apply only to their chapters."
   },
   "list": {
     "title": "Courses",
@@ -163,6 +164,7 @@
   "access": {
     "title": "Course access",
     "intro": "A course grant is written into the chapters of the course's owners, also the ones added later. Another teacher's chapter is granted by its owner.",
+    "introAdmin": "A course grant you make as an administrator is written into every chapter of the course, also the ones added later. Grants made by the course's owners apply only to their chapters.",
     "loading": "Loading grants",
     "error": "The grants could not be loaded",
     "list": "Grants of the course",

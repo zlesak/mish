@@ -5,7 +5,7 @@ export interface EditorChapter {
   state: 'draft' | 'published';
   /**
    * The chapter belongs to none of the course's owners: a course grant does not reach it, its own owner grants it
-   * (Q13 no, CRS-026) – the editor says so.
+   * (Q13 no, CRS-026) – the editor says so (to a teacher: an admin's grant reaches every chapter, #389).
    */
   foreign: boolean;
 }

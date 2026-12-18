@@ -14,13 +14,16 @@ export const ADD_CHAPTER_ID = 'course-chapter-add';
  * The chapters of a course in their order (CRS-004). Reordering works three ways, all through `onChange`: dragging a
  * row (pointer), the "Nahoru" / "Dolů" buttons, and Alt+↑ / Alt+↓ on a focused row (keyboard, WCAG 2.1.1 and 2.5.7).
  * Every move is announced in a polite live region ("… je teď na pozici 2 z 5"), and the keyboard stays on the moved
- * chapter. The order is saved with the course (the page's "Uložit").
+ * chapter. The order is saved with the course (the page's "Uložit"). A foreign chapter is marked unless the course's
+ * grants reach every chapter (`reachesAll`: the viewer is an admin, CRS-026).
  */
 export function ChapterOrder({
   items,
+  reachesAll = false,
   onChange,
 }: {
   items: readonly EditorChapter[];
+  reachesAll?: boolean;
   onChange: (items: readonly EditorChapter[]) => void;
 }) {
   const { t } = useTranslation('courses');
@@ -131,7 +134,7 @@ export function ChapterOrder({
                   <span className={styles.orderName}>{chapter.name}</span>
                   <span className={styles.meta}>
                     {chapter.state === 'draft' ? <StatusBadge tone="neutral" label={t('state.draft')} /> : null}
-                    {chapter.foreign ? <StatusBadge tone="info" label={t('foreign.badge')} /> : null}
+                    {chapter.foreign && !reachesAll ? <StatusBadge tone="info" label={t('foreign.badge')} /> : null}
                   </span>
                 </span>
                 <span className={styles.orderActions}>

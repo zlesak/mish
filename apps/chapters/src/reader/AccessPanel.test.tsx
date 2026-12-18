@@ -25,6 +25,7 @@ interface Grant {
   origin: { type: string; courseId?: string };
   active: boolean;
   groupName?: string | null;
+  userName?: string | null;
   validFrom?: string | null;
   validTo?: string | null;
 }
@@ -149,6 +150,19 @@ describe('the list', () => {
     expect(within(list).getAllByText(t('status.active'))).toHaveLength(3);
     expect(within(list).getAllByText(t('status.inactive'))).toHaveLength(1);
     expect(screen.queryByText(t('warning.title'))).toBeNull();
+  });
+
+  it("#389: a student grant that carries the student's name (userName) shows the name, not the id tail", async () => {
+    grants = [
+      grant('d', { target: { type: 'user', userId: 'user-abcdef500cc5' }, userName: 'Erik Student' }),
+      grant('e', { target: { type: 'user', userId: 'user-abcdef123456' }, userName: null }),
+    ];
+    panel();
+    const list = await screen.findByRole('list', { name: t('list') });
+    const text = list.textContent ?? '';
+    expect(text).toContain(t('target.user', { name: 'Erik Student' }));
+    expect(text).not.toContain(t('target.userUnknown', { tail: '500cc5' }));
+    expect(text).toContain(t('target.userUnknown', { tail: '123456' }));
   });
 
   it('warns that a published chapter without an active grant is read by nobody', async () => {

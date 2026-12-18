@@ -9,7 +9,10 @@ import { apiAs } from '../lib/api';
 import {
   cleanUpCourseScenario,
   courseForSeededGroup,
+  courseOfOneSubchapter,
+  courseReadOnlyThroughCourse,
   courseWithHiddenMiddle,
+  removeFromCourse,
   type CourseScenario,
 } from '../lib/courses';
 import { signInViaApi } from '../lib/groups';
@@ -23,7 +26,9 @@ const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-
 /** The scenario's data; `make` is called by its Given step (which course the scenario needs). */
 interface Fixture {
   data?: CourseScenario;
-  make: (kind: 'hidden-middle' | 'group-only') => Promise<CourseScenario>;
+  make: (kind: 'hidden-middle' | 'group-only' | 'through-course' | 'one-subchapter') => Promise<CourseScenario>;
+  /** #389: takes the chapter at `index` out of the course and waits until bart has lost it. */
+  removeChapter: (index: number) => Promise<void>;
 }
 
 const test = base.extend<{ courses: Fixture }>({
@@ -32,26 +37,41 @@ const test = base.extend<{ courses: Fixture }>({
     async ({}, use) => {
       const run = randomUUID().slice(0, 8);
       const alice = await apiAs('alice');
-      // The students are known to the API once they have made a request (a group grant names known users, R61).
-      for (const student of ['bart', 'erik'] as const) {
-        const api = await apiAs(student);
-        await signInViaApi(api);
-        await api.dispose();
-      }
+      // bart's API, for the #389 scenarios only: made on first use, disposed in `finally` with alice's.
+      let bart: Awaited<ReturnType<typeof apiAs>> | undefined;
+      const bartApi = async () => (bart ??= await apiAs('bart'));
       const fixture: Fixture = {
         make: async (kind) => {
           fixture.data =
             kind === 'hidden-middle'
               ? await courseWithHiddenMiddle(alice, run)
-              : await courseForSeededGroup(alice, run);
+              : kind === 'group-only'
+                ? await courseForSeededGroup(alice, run)
+                : kind === 'through-course'
+                  ? await courseReadOnlyThroughCourse(alice, await bartApi(), run)
+                  : await courseOfOneSubchapter(alice, run);
           return fixture.data;
+        },
+        removeChapter: async (index) => {
+          const { course, chapters } = data(fixture);
+          await removeFromCourse(alice, await bartApi(), course.id, chapters[index]!.id);
         },
       };
       try {
+        // The students are known to the API once they have made a request (a group grant names known users, R61).
+        for (const student of ['bart', 'erik'] as const) {
+          const api = await apiAs(student);
+          try {
+            await signInViaApi(api);
+          } finally {
+            await api.dispose();
+          }
+        }
         await use(fixture);
       } finally {
         if (fixture.data) await cleanUpCourseScenario(alice, fixture.data);
         await alice.dispose();
+        await bart?.dispose();
       }
     },
     { timeout: 120_000 },
@@ -172,6 +192,106 @@ Then(
     await expect(page.getByText(t('courses:page.missing'))).toBeVisible();
   },
 );
+
+// #389 (NAV-009, CRS-027, D7): a chapter removed from the course while the student has the one before it open.
+Given(
+  'učitelka {string} má publikovaný kurz tří kapitol, které student {string} čte jen díky zpřístupnění kurzu',
+  async ({ courses }, _teacher: string, _student: string) => {
+    await courses.make('through-course');
+  },
+);
+
+When(
+  'student {string} otevře v kurzu jeho první kapitolu a vidí Další kapitola na druhou',
+  async ({ page, context, courses }, user: TestUser) => {
+    const { chapters, course } = data(courses);
+    await switchTo(context, user);
+    await open(page, `/chapters/${chapters[0]!.id}?course=${course.id}`);
+    await expect(page.getByRole('heading', { level: 1, name: chapters[0]!.name })).toBeVisible();
+    const next = page.getByRole('link', { name: fill(t('chapters:reader.course.next'), { name: chapters[1]!.name }) });
+    await expect(next).toBeVisible();
+    await expect(next).toHaveAttribute('href', `/chapters/${chapters[1]!.id}?course=${course.id}`);
+  },
+);
+
+When('učitelka mezitím druhou kapitolu z kurzu odebere', async ({ courses }) => {
+  await courses.removeChapter(1);
+});
+
+When('student ve stejném okně zvolí Další kapitola na druhou kapitolu', async ({ page, courses }) => {
+  const { chapters } = data(courses);
+  // The link on screen is the one loaded with the chapter (stale): it still names the removed chapter.
+  await page.getByRole('link', { name: fill(t('chapters:reader.course.next'), { name: chapters[1]!.name }) }).click();
+});
+
+Then('je na třetí kapitole kurzu, ne na stránce chyby', async ({ page, courses }) => {
+  const { chapters, course } = data(courses);
+  await expect(page).toHaveURL(new RegExp(`/chapters/${chapters[2]!.id}\\?.*course=${course.id}`));
+  await expect(page.getByRole('heading', { level: 1, name: chapters[2]!.name })).toBeVisible();
+  await expect(page.getByText(t('chapters:reader.error.title'))).toHaveCount(0);
+});
+
+Then(
+  'odkaz na odebranou kapitolu v kurzu vede zpět na kurz a neříká, že je odkaz neúplný',
+  async ({ page, courses }) => {
+    const { chapters, course } = data(courses);
+    await open(page, `/chapters/${chapters[1]!.id}?course=${course.id}`);
+    await expect(page.getByRole('heading', { level: 1, name: t('chapters:reader.error.title') })).toBeVisible();
+    await expect(page.getByText(t('chapters:reader.error.inCourse'))).toBeVisible();
+    await expect(page.getByText(t('chapters:reader.error.missing'))).toHaveCount(0);
+    const back = page.getByRole('link', { name: t('chapters:reader.course.back') });
+    await expect(back).toHaveAttribute('href', `/chapters/courses/${course.id}`);
+    await back.click();
+    await expect(page).toHaveURL(new RegExp(`/chapters/courses/${course.id}$`));
+    await expect(page.getByRole('heading', { level: 1, name: course.name })).toBeVisible();
+  },
+);
+
+// #389 (CH-030): "Zpět na kurz" shows what the reader has just read, without a reload.
+Given(
+  'učitelka {string} má publikovaný kurz s jedinou kapitolou o jedné podkapitole',
+  async ({ courses }, _teacher: string) => {
+    await courses.make('one-subchapter');
+  },
+);
+
+When('student {string} otevře z kurzu jeho kapitolu a dočte ji', async ({ page, context, courses }, user: TestUser) => {
+  const { chapters, course } = data(courses);
+  await switchTo(context, user);
+  await open(page, `/chapters/courses/${course.id}`);
+  await page
+    .getByRole('list', { name: t('courses:page.chapters') })
+    .getByRole('link', { name: chapters[0]!.name })
+    .click();
+  await expect(page.getByRole('heading', { level: 1, name: chapters[0]!.name })).toBeVisible();
+  // The subchapter is short: its end is on screen, so it is read at once ("Přečteno 1 z 1").
+  await page.getByText('Krátký text jediné podkapitoly.').scrollIntoViewIfNeeded();
+  await expect(
+    // The same text the reader shows (kapitoly.steps.ts "pruh postupu hlásí přečteno"): its ICU numbers filled in.
+    page.getByText(
+      catalogText('chapters:reader.progress.count')
+        .replace('{read, number}', String(1))
+        .replace('{total, number}', String(1)),
+    ),
+  ).toBeVisible();
+});
+
+When('zvolí Zpět na kurz', async ({ page, courses }) => {
+  const { course } = data(courses);
+  await page.getByRole('link', { name: t('chapters:reader.course.back') }).click();
+  await expect(page).toHaveURL(new RegExp(`/chapters/courses/${course.id}$`));
+});
+
+Then('stránka kurzu bez znovunačtení ukazuje kapitolu jako přečtenou', async ({ page, courses }) => {
+  const { chapters } = data(courses);
+  const row = page
+    .getByRole('list', { name: t('courses:page.chapters') })
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('link', { name: chapters[0]!.name }) });
+  await expect(row.getByText(t('courses:page.read'), { exact: true })).toBeVisible();
+  await expect(row.getByText(/^Rozečteno/)).toHaveCount(0);
+  await expect(page.getByText(fill(t('courses:page.progress'), { read: 1, total: 1 }))).toBeVisible();
+});
 
 // Playwright's Firefox build crashes the page while axe-core runs (skupiny.steps.ts, prehled.steps.ts); this suite runs
 // on chromium, and Firefox would still run the rest.

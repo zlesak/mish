@@ -16,7 +16,7 @@ import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
 import links from '../common/links.module.css';
-import { hrefs, SUBCHAPTER_PARAM } from '../routes';
+import { COURSE_PARAM, hrefs, SUBCHAPTER_PARAM } from '../routes';
 import { areaColorOf, shownAreaColor } from './areaColor';
 import { ChangeOwner } from './ChangeOwner';
 import NextInCourse from './NextInCourse';
@@ -92,6 +92,10 @@ function Loader(props: RemoteAppProps) {
   // (one source of truth; a stray 404 of another call never closes a chapter that is still there).
   const { refetch } = query;
   const onGone = useCallback(() => void refetch(), [refetch]);
+  // #389: read in a course (`?course=`): the pages below lead back to it. Only the URL's course (the one the reader
+  // came from); whether the chapter exists is never told (D7): the same text for a chapter removed, withdrawn or
+  // unknown.
+  const courseId = params.get(COURSE_PARAM) || null;
 
   if (query.isPending)
     return (
@@ -101,16 +105,24 @@ function Loader(props: RemoteAppProps) {
     );
   // The chapter was open and reading it again says it is gone (after a refetch, or a 404 of the progress): its own page.
   if (query.data !== undefined && query.isError && isGone(query.error))
-    return <Unavailable Page={Page} basePath={basePath} />;
+    return <Unavailable Page={Page} basePath={basePath} courseId={courseId} />;
   if (query.isError) {
     // No technical details (mishappfrontend#78): one page for "not there", the problem's catalogue text otherwise.
     const missing = isMissing(query.error);
+    // #389: in a course no "the link is incomplete" (the course's own link), still nothing about whether it exists
+    // (D7).
+    const missingText = courseId ? t('reader.error.inCourse') : t('reader.error.missing');
     return (
       <Page title={t('reader.error.title')}>
         <div className={styles.error}>
-          <p>{missing ? t('reader.error.missing') : problemText(query.error)}</p>
+          <p>{missing ? missingText : problemText(query.error)}</p>
           <div className={styles.errorActions}>
-            <Link className={styles.primaryLink} to={hrefs.list(basePath)}>
+            {courseId ? (
+              <Link className={styles.primaryLink} to={hrefs.course(basePath, courseId)}>
+                {t('reader.course.back')}
+              </Link>
+            ) : null}
+            <Link className={courseId ? links.quietLink : styles.primaryLink} to={hrefs.list(basePath)}>
               {t('reader.backToList')}
             </Link>
             {missing ? null : (

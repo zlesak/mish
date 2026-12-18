@@ -55,7 +55,7 @@ export default function AccessPanel({ chapter, basePath }: { chapter: Chapter; b
       (refocusRef.current === 'heading' ? headingRef.current : document.getElementById('access-add'))?.focus();
     refocusRef.current = null;
   }, [focusTick]);
-  // Names of students chosen on this page: the API's grant carries only the student's id, no name (S7).
+  // Names of students chosen on this page, for a grant the server has not named yet (#389: it sends `userName`).
   const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
 
   const reload = () => queryClient.invalidateQueries({ queryKey: getListChapterAccessGrantsQueryKey(chapterId) });
@@ -65,7 +65,7 @@ export default function AccessPanel({ chapter, basePath }: { chapter: Chapter; b
     if (target.type === 'all-authenticated') return t('target.all');
     if (target.type === 'group')
       return grant.groupName ? t('target.group', { name: grant.groupName }) : t('target.groupHidden');
-    const name = names.get(target.userId ?? '');
+    const name = grant.userName || names.get(target.userId ?? '');
     return name ? t('target.user', { name }) : t('target.userUnknown', { tail: idTail(target.userId ?? '') });
   };
 

@@ -2,6 +2,7 @@
 import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useImperativeHandle } from 'react';
+import { QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../test/auth';
@@ -9,6 +10,7 @@ import { getGetChapterQueryKey, getGetChapterReadingProgressQueryKey } from '@mi
 import { currentLocation, loadI18n, remote, testQueryClient } from '../test/render';
 import type { SceneViewProps } from './SceneView';
 import { PAST_END_MARGIN } from './useReadingProgress';
+import { COURSE_PROGRESS_KEY } from '../common/course-context';
 
 // The reader (#48, #50, R25, R39) over a fake API. The 3D viewer is replaced by a stand-in with the same props: it
 // shows which model is active, reports the areas of the model and records highlightArea calls (the viewer's own
@@ -75,6 +77,8 @@ let puts: { subchapterId: string; read: boolean }[] = [];
 // PUTs count only while a test is open: the flush on unmount in afterEach must not leak into the next test.
 let live = false;
 let progressStatus = 200;
+/** #389: a PUT of the progress waits for this before it is answered (a slow write). */
+let putGate: Promise<void> | null = null;
 let chapterContent: unknown = chapter.content;
 /** Fields of the chapter answer a test replaces (#392: a chapter without models). */
 let chapterExtra: Record<string, unknown> = {};
@@ -105,6 +109,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         { type: 'about:blank', title: 'Down', status: progressStatus, code: 'SERVICE_UNAVAILABLE' },
         progressStatus,
       );
+    if (init?.method === 'PUT' && putGate) await putGate;
     if (init?.method === 'PUT' && live) {
       const body = JSON.parse(String(init.body)) as { subchapterId: string; read: boolean };
       puts.push(body);
@@ -255,6 +260,7 @@ afterEach(() => {
   cleanup();
   clockSkew = 0;
   progressStatus = 200;
+  putGate = null;
   chapterContent = chapter.content;
   chapterExtra = {};
   stored = { lastSubchapterId: null, readSubchapterIds: [] };
@@ -416,6 +422,31 @@ describe('reading progress (#88, R56)', () => {
     cleanup();
     // s2 only said "opened": the write of s3 replaces it (flush keeps the last subchapter last)
     await vi.waitFor(() => expect(putsOf()).toEqual(['s1:false', 's3:false']));
+  });
+
+  it("#389 CH-030: once a write is answered, the course page's progress is read again (a read that started before it is not the last word)", async () => {
+    const queryClient = testQueryClient();
+    let written = false;
+    // The course page's progress (CoursePage.tsx): what it shows says whether its read started after the write.
+    const courseProgress = new QueryObserver(queryClient, {
+      queryKey: [COURSE_PROGRESS_KEY, 'K', ['c1']],
+      queryFn: async () => written,
+    });
+    const unsubscribe = courseProgress.subscribe(() => undefined);
+    try {
+      let release!: () => void;
+      putGate = new Promise((resolve) => (release = resolve));
+      open('/chapters/c1?subchapter=s1&course=K', queryClient);
+      const sentPuts = () => fetchSpy.mock.calls.filter(([, init]) => init?.method === 'PUT');
+      await vi.waitFor(() => expect(sentPuts()).toHaveLength(1));
+      // The write is on its way; the course page has already read its progress (the race of the issue).
+      await vi.waitFor(() => expect(courseProgress.getCurrentResult().data).toBe(false));
+      written = true;
+      await act(async () => release());
+      await vi.waitFor(() => expect(courseProgress.getCurrentResult().data).toBe(true));
+    } finally {
+      unsubscribe();
+    }
   });
 
   it('CH-031: without ?subchapter the chapter opens (replace) on the last subchapter of the progress', async () => {
@@ -613,6 +644,57 @@ describe('a chapter that cannot be read', () => {
     expect(asked).toHaveLength(1);
   });
 
+  // D7: whatever 4xx the chapter answers (malformed id, refused, unknown or removed, withdrawn), the page in a course
+  // is the same – one text, the same two links, no "Zkusit znovu", no second request – so it tells nothing about the
+  // chapter.
+  let firstPage: string | null = null;
+  it.each([404, 400, 403, 410])(
+    '#389 %s with ?course=: a way back to the course, one neutral text, no "the link is incomplete" hint (D7)',
+    async (status) => {
+      chapterStatus = status;
+      open('/chapters/c1?course=K');
+      expect(await screen.findByRole('heading', { level: 1, name: t('reader.error.title') })).toBeTruthy();
+      const text = screen.getByText(t('reader.error.inCourse'));
+      expect(screen.queryByText(t('reader.error.missing'))).toBeNull();
+      expect(screen.queryByText(/NOT_FOUND|40\d|410/)).toBeNull();
+      expect(screen.queryByRole('button', { name: t('common.retry') })).toBeNull();
+      const actions = text.parentElement!;
+      const links = within(actions).getAllByRole('link');
+      expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+        [t('reader.course.back'), '/chapters/courses/K'],
+        [t('reader.backToList'), '/chapters'],
+      ]);
+      // "Zpět na kurz" is the primary link, the listing the quiet one.
+      expect(links[0]!.className).not.toBe(links[1]!.className);
+      // Byte for byte the same page for every status.
+      firstPage ??= actions.outerHTML;
+      expect(actions.outerHTML).toBe(firstPage);
+      const asked = fetchSpy.mock.calls.filter(
+        ([u]) => new URL(String(u), 'https://app').pathname === '/api/chapters/c1',
+      );
+      expect(asked).toHaveLength(1);
+      await userEvent.click(links[0]!);
+      await waitFor(() => expect(currentLocation()).toBe('/chapters/courses/K'));
+    },
+  );
+
+  it(
+    '#389 an outage with ?course= keeps its text and Zkusit znovu, and also leads back to the course',
+    { timeout: 15_000 },
+    async () => {
+      chapterStatus = 503;
+      await act(async () => open('/chapters/c1?course=K'));
+      expect(
+        await screen.findByRole('heading', { level: 1, name: t('reader.error.title') }, { timeout: 8000 }),
+      ).toBeTruthy();
+      expect(screen.getByRole('button', { name: t('common.retry') })).toBeTruthy();
+      expect(screen.queryByText(t('reader.error.inCourse'))).toBeNull();
+      expect(screen.getByRole('link', { name: t('reader.course.back') }).getAttribute('href')).toBe(
+        '/chapters/courses/K',
+      );
+    },
+  );
+
   it('an outage shows the catalogue text and Zkusit znovu', { timeout: 15_000 }, async () => {
     chapterStatus = 503;
     await act(async () => open());
@@ -639,6 +721,19 @@ describe('PV-13: a chapter that disappears while it is open', () => {
     // MemoryRouter navigates in a transition, and the listing is a React.lazy page rendered here for the first time:
     // the location commits only once that chunk resolves, which can be after the click returns (it did on CI).
     await waitFor(() => expect(currentLocation()).toBe('/chapters'));
+  });
+
+  it('#389 with ?course=: "Kapitola už není dostupná" also leads back to the course', async () => {
+    const queryClient = testQueryClient();
+    open('/chapters/c1?subchapter=s2&course=K', queryClient);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' })).toBeTruthy();
+    chapterStatus = 404;
+    await act(() => queryClient.invalidateQueries({ queryKey: getGetChapterQueryKey('c1') }));
+    expect(await screen.findByRole('heading', { level: 1, name: t('reader.gone.title') })).toBeTruthy();
+    expect(screen.getByRole('link', { name: t('reader.course.back') }).getAttribute('href')).toBe(
+      '/chapters/courses/K',
+    );
+    expect(screen.getByRole('link', { name: t('reader.backToList') })).toBeTruthy();
   });
 
   it('round 2 (NIT-4): reading it again answers 403 (the access ended) → the same page', async () => {

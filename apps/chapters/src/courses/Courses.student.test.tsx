@@ -110,6 +110,8 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
     expect(screen.queryByRole('link', { name: t('page.edit') })).toBeNull();
     // One page of progress held every chapter of the course: no more pages read.
     expect(requests('/api/chapters/reading-progress')).toHaveLength(1);
+    // #389: no grants are read for a student (a manager's question only; the API would refuse him anyway).
+    expect(requests('/api/courses/K/access-grants')).toHaveLength(0);
   });
 
   it('a course he may not see is the missing page (404, D7)', async () => {

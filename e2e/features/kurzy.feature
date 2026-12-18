@@ -3,6 +3,8 @@
 # zpřístupnila jen prázdné skupině; student "bart" kurz najde v bloku Moje kurzy na přehledu, otevře první kapitolu a
 # „Další kapitola“ ho přenese rovnou na třetí (nepřístupnou přeskočí), kde je „Zpět na kurz“. Kurz, jehož jediná
 # kapitola patří skupině s "bartem", student "erik" (v žádné skupině) nevidí: v Moje kurzy chybí a stránka kurzu je 404.
+# #389: kapitola odebraná z kurzu, zatímco student má otevřenou tu předchozí („Další kapitola“ načte kurz znovu, stránka
+# chyby s `?course=` vede zpět na kurz), a „Zpět na kurz“ s právě dočtenou kapitolou (CH-030).
 # Data si každý scénář vytvoří přes API (lib/courses.ts) a po sobě je smaže. Běží proti compose stacku, chromium.
 @courses @stack
 Požadavek: Kurzy, Moje kurzy a Další kapitola
@@ -18,6 +20,20 @@ Požadavek: Kurzy, Moje kurzy a Další kapitola
     Pokud učitelka "alice" má publikovaný kurz s jedinou kapitolou zpřístupněnou jen skupině studenta "bart"
     Pak student "bart" ten kurz v Moje kurzy má
     A student "erik" ten kurz v Moje kurzy nemá a jeho stránka je pro něj 404
+
+  Scénář: Kapitola odebraná z kurzu nevede z Další kapitola na chybu a stránka chyby vede zpět na kurz
+    Pokud učitelka "alice" má publikovaný kurz tří kapitol, které student "bart" čte jen díky zpřístupnění kurzu
+    Když student "bart" otevře v kurzu jeho první kapitolu a vidí Další kapitola na druhou
+    A učitelka mezitím druhou kapitolu z kurzu odebere
+    A student ve stejném okně zvolí Další kapitola na druhou kapitolu
+    Pak je na třetí kapitole kurzu, ne na stránce chyby
+    A odkaz na odebranou kapitolu v kurzu vede zpět na kurz a neříká, že je odkaz neúplný
+
+  Scénář: Zpět na kurz ukáže právě dočtenou kapitolu jako přečtenou
+    Pokud učitelka "alice" má publikovaný kurz s jedinou kapitolou o jedné podkapitole
+    Když student "bart" otevře z kurzu jeho kapitolu a dočte ji
+    A zvolí Zpět na kurz
+    Pak stránka kurzu bez znovunačtení ukazuje kapitolu jako přečtenou
 
   Scénář: Stránky kurzů nemají vážné nedostatky přístupnosti
     Pokud učitelka "alice" má publikovaný kurz, jehož prostřední kapitolu žádný student číst nesmí

@@ -96,7 +96,8 @@
     "loading": "Loading the chapter",
     "error": {
       "title": "The chapter could not be loaded",
-      "missing": "It may have been deleted or withdrawn, or the link is incomplete."
+      "missing": "It may have been deleted or withdrawn, or the link is incomplete.",
+      "inCourse": "The chapter is not available in the course now. It may have been deleted or removed from the course, or you have no access to it."
     },
     "backToList": "Back to the chapters",
     "text": "Text: {title}",

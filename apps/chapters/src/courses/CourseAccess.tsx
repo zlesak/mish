@@ -10,6 +10,7 @@ import {
   type CourseAccessGrant,
 } from '@mish/api-client/courses';
 import { useFormat, useTranslation } from '@mish/i18n';
+import { useViewer } from '../common/viewer';
 import { Button } from '@mish/ui/button';
 import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
@@ -42,6 +43,7 @@ export function CourseAccess({
   const format = useFormat();
   const problemText = useProblemText();
   const queryClient = useQueryClient();
+  const { isAdmin } = useViewer();
   const grants = useListCourseAccessGrants(courseId);
   // Group names for the list (a course grant carries only the group's id): the groups the caller may see.
   const groups = useListGroups(
@@ -103,7 +105,8 @@ export function CourseAccess({
       <h2 id="course-access-title" className={styles.cardTitle}>
         {t('access.title')}
       </h2>
-      <p className={styles.muted}>{t('access.intro')}</p>
+      {/* CRS-026: the grant an admin makes spreads to every chapter of the course; a teacher's to the owners' ones. */}
+      <p className={styles.muted}>{isAdmin ? t('access.introAdmin') : t('access.intro')}</p>
       {grants.isPending ? (
         <Skeleton label={t('access.loading')} rows={2} />
       ) : grants.isError ? (

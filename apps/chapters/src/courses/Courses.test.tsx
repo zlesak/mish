@@ -476,6 +476,36 @@ describe('the course grants (CRS-005, CRS-026)', () => {
   });
 });
 
+describe('#389 CRS-026 for a teacher: the texts and the mark as before', () => {
+  it('the teacher’s texts: a course grant reaches only the course owners’ chapters; another teacher’s chapter is marked', async () => {
+    render(remote(i18n, '/chapters/courses/K/edit'));
+    const rows = within(await orderList()).getAllByRole('listitem');
+    expect(within(rows[1]!).getByText(t('foreign.badge'))).toBeTruthy();
+    expect(screen.getByText(t('foreign.help'))).toBeTruthy();
+    expect(screen.queryByText(t('foreign.helpAdmin'))).toBeNull();
+    expect(await screen.findByText(t('access.intro'))).toBeTruthy();
+    expect(screen.queryByText(t('access.introAdmin'))).toBeNull();
+  });
+
+  it('a grant an admin made does not change the teacher’s view: their own grants still do not reach the chapter', async () => {
+    grants = [{ id: 'g1', courseId: 'K', target: { type: 'all-authenticated' }, createdByAdmin: true }];
+    render(remote(i18n, '/chapters/courses/K/edit'));
+    expect(await screen.findByText(t('access.byAdmin'))).toBeTruthy();
+    const rows = within(await orderList()).getAllByRole('listitem');
+    expect(within(rows[1]!).getByText(t('foreign.badge'))).toBeTruthy();
+    expect(screen.getByText(t('foreign.help'))).toBeTruthy();
+  });
+
+  it('the course page asks for no grants (the mark depends on the role only)', async () => {
+    render(remote(i18n, '/chapters/courses/K'));
+    const list = await screen.findByRole('list', { name: t('page.chapters') });
+    expect(within(list).getByText(t('foreign.badge'))).toBeTruthy();
+    expect(screen.getByText(t('foreign.help'))).toBeTruthy();
+    await waitFor(() => expect(calls('GET', '/api/chapters/reading-progress').length).toBeGreaterThan(0));
+    expect(calls('GET', '/api/courses/K/access-grants')).toHaveLength(0);
+  });
+});
+
 describe('the course page (CRS-004, CRS-006)', () => {
   it('lists the chapters in order with links in the course; the owner gets the marks and "Upravit kurz"', async () => {
     render(remote(i18n, '/chapters/courses/K'));

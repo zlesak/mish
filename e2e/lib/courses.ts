@@ -2,7 +2,7 @@
 // API steps of features/kurzy.feature. The fixture is alice's published course „Ukázkový kurz (e2e)“ with the seeded
 // chapter (published, granted to all signed-in users), so every persona's sweep reaches the course page and the
 // teacher's the editor. Plain API calls, no Playwright UI.
-import type { APIRequestContext } from '@playwright/test';
+import { expect, type APIRequestContext } from '@playwright/test';
 import { createChapterViaApi, deleteChapterViaApi } from './api';
 import { grantOnlyToGroup, seedGroup } from './groups';
 import { readSeed } from './seed';
@@ -77,8 +77,8 @@ export interface CourseScenario {
   groupId?: string;
 }
 
-async function publishedChapter(api: APIRequestContext, name: string, modelId: string) {
-  const created = await createChapterViaApi(api, { name, modelId });
+async function publishedChapter(api: APIRequestContext, name: string, modelId: string, blocks?: readonly unknown[]) {
+  const created = await createChapterViaApi(api, { name, modelId, ...(blocks ? { blocks } : {}) });
   const published = await ok<{ version: number }>(
     await api.post(`/api/chapters/${created.id}/publish`, { data: { version: created.version } }),
     `publish chapter ${name}`,
@@ -119,6 +119,93 @@ export async function courseForSeededGroup(api: APIRequestContext, run: string):
   const chapter = await publishedChapter(api, `Hypotalamus ${run} (e2e)`, modelId);
   await grantOnlyToGroup(api, chapter.id, groupId);
   const name = `0 Kurz skupiny ${run} (e2e)`;
+  const course = await createPublishedCourse(api, name, [chapter.id]);
+  return { course: { id: course.id, name }, chapters: [chapter] };
+}
+
+/**
+ * How long a course grant takes to reach the chapters (outbox → consumer, CRS-027: within seconds). Two such waits fit
+ * one scenario well inside the test's 60 s.
+ */
+const INHERIT_WAIT = { timeout: 15_000, intervals: [250, 500, 1000] };
+
+/** The status `student` (an API context) gets for each chapter, in order. */
+const readStatuses = async (student: APIRequestContext, chapterIds: readonly string[]) =>
+  Promise.all(chapterIds.map(async (id) => (await student.get(`/api/chapters/${id}`)).status()));
+
+/**
+ * #389: alice's published course of three chapters that bart reads only through the course: each chapter's own grant
+ * goes to an empty group of alice's, the course is granted to the seeded group (with bart). Returns once bart reads all
+ * three (the inherited grants are written by a consumer, CRS-027).
+ */
+export async function courseReadOnlyThroughCourse(
+  api: APIRequestContext,
+  student: APIRequestContext,
+  run: string,
+): Promise<CourseScenario> {
+  const { model: modelId, group: groupId } = readSeed();
+  if (!modelId || !groupId) throw new Error('no seeded model or group: run the warm-up project first (lib/seed.ts)');
+  const chapters = [];
+  for (const label of ['Mozeček', 'Mozkový kmen', 'Koncový mozek'])
+    chapters.push(await publishedChapter(api, `${label} ${run} (e2e kurz)`, modelId));
+  const empty = await seedGroup(api, `Prázdná skupina ${run} (e2e kurz)`);
+  for (const chapter of chapters) await grantOnlyToGroup(api, chapter.id, empty.id);
+  const name = `0 Kurz přes kurz ${run} (e2e)`;
+  const course = await createPublishedCourse(
+    api,
+    name,
+    chapters.map((c) => c.id),
+  );
+  await ok(
+    await api.post(`/api/courses/${course.id}/access-grants`, { data: { target: { type: 'group', groupId } } }),
+    'grant the course to the seeded group',
+  );
+  const ids = chapters.map((c) => c.id);
+  await expect
+    .poll(() => readStatuses(student, ids), { message: 'the student reads the course chapters', ...INHERIT_WAIT })
+    .toEqual(ids.map(() => 200));
+  return { course: { id: course.id, name }, chapters, groupId: empty.id };
+}
+
+/** #389: alice takes `chapterId` out of the course; returns once `student` has lost it (404, CRS-027, D7). */
+export async function removeFromCourse(
+  api: APIRequestContext,
+  student: APIRequestContext,
+  courseId: string,
+  chapterId: string,
+): Promise<void> {
+  const current = await ok<Course & { name: string }>(await api.get(`/api/courses/${courseId}`), 'read course');
+  await ok(
+    await api.put(`/api/courses/${courseId}`, {
+      data: {
+        name: current.name,
+        chapterIds: current.chapterIds.filter((id) => id !== chapterId),
+        state: current.state,
+        version: current.version,
+      },
+    }),
+    'remove the chapter from the course',
+  );
+  await expect
+    .poll(() => readStatuses(student, [chapterId]), {
+      message: 'the student loses the removed chapter',
+      ...INHERIT_WAIT,
+    })
+    .toEqual([404]);
+}
+
+/**
+ * #389, CH-030: alice's published course of one chapter with a single subchapter (a level-1 heading first, so no
+ * introduction), granted to all signed-in users by publishing.
+ */
+export async function courseOfOneSubchapter(api: APIRequestContext, run: string): Promise<CourseScenario> {
+  const modelId = readSeed().model;
+  if (!modelId) throw new Error('no seeded model: run the warm-up project first (lib/seed.ts)');
+  const chapter = await publishedChapter(api, `Jedna podkapitola ${run} (e2e)`, modelId, [
+    { id: 'podkapitola1', type: 'header', data: { text: 'Jediná podkapitola', level: 1 } },
+    { id: 'odstavec1', type: 'paragraph', data: { text: 'Krátký text jediné podkapitoly.' } },
+  ]);
+  const name = `0 Kurz jedné podkapitoly ${run} (e2e)`;
   const course = await createPublishedCourse(api, name, [chapter.id]);
   return { course: { id: course.id, name }, chapters: [chapter] };
 }

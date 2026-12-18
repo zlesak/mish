@@ -172,6 +172,10 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const ownerName = (id: string) => names.get(id) ?? t('owners.unknown', { tail: id.slice(-6) });
+  // CRS-026 (second sentence): the grant an admin makes reaches every chapter of the course, another teacher's too,
+  // so for an admin no chapter is marked "Zpřístupňuje vlastník kapitoly". A teacher's own grants never reach one
+  // (Q13 no).
+  const reachesAll = viewer.isAdmin;
 
   const reload = async () => {
     if (!course?.id) return;
@@ -298,8 +302,8 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
             <h3 id="course-chapters-title" className={styles.sectionTitle}>
               {t('editor.chapters.title', { count: chapters.length })}
             </h3>
-            <p className={styles.muted}>{t('foreign.help')}</p>
-            <ChapterOrder items={chapters} onChange={setChapters} />
+            <p className={styles.muted}>{viewer.isAdmin ? t('foreign.helpAdmin') : t('foreign.help')}</p>
+            <ChapterOrder items={chapters} reachesAll={reachesAll} onChange={setChapters} />
             <div className={styles.actions}>
               <Button id={ADD_CHAPTER_ID} variant="secondary" isDisabled={full} onPress={() => setPicking(true)}>
                 {t('editor.chapters.add')}
@@ -364,6 +368,7 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
       {picking ? (
         <ChapterPicker
           ownerIds={editing ? ownerIds : [viewer.user?.id ?? '']}
+          reachesAll={reachesAll}
           taken={chapters}
           onClose={() => setPicking(false)}
           onPick={(chapter) => {
@@ -406,15 +411,17 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
 /**
  * Picking a chapter for the course: every chapter the teacher may read (R35: all, drafts and other teachers' ones
  * too), searched by name on the server; the ones already in the course are left out. A chapter none of the course's
- * owners owns is marked: the course's grants will not reach it (Q13 no).
+ * owners owns is marked: the course's grants will not reach it (Q13 no) – not for an admin, whose grant does (CRS-026).
  */
 function ChapterPicker({
   ownerIds,
+  reachesAll,
   taken,
   onPick,
   onClose,
 }: {
   ownerIds: readonly string[];
+  reachesAll: boolean;
   taken: readonly EditorChapter[];
   onPick: (chapter: EditorChapter) => void;
   onClose: () => void;
@@ -433,7 +440,7 @@ function ChapterPicker({
   const describe = (c: (typeof candidates)[number]) =>
     [
       c.state === 'draft' ? t('state.draft') : null,
-      c.ownerId && ownerIds.includes(c.ownerId) ? null : t('foreign.badge'),
+      reachesAll || (c.ownerId && ownerIds.includes(c.ownerId)) ? null : t('foreign.badge'),
     ]
       .filter(Boolean)
       .join(' · ');

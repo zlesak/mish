@@ -5,6 +5,12 @@
  * the server still decides what the course shows (CRS-006), so a stale entry is harmless.
  */
 const KEY = 'mish.course-context';
+
+/**
+ * Query key prefix of the course page's reading progress (CoursePage). #389: the reader invalidates it once a progress
+ * write is answered, so "Zpět na kurz" shows what was just read (CH-030).
+ */
+export const COURSE_PROGRESS_KEY = 'course-progress';
 const MAX_ENTRIES = 50;
 
 function read(): Record<string, string> {
