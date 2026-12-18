@@ -16,9 +16,12 @@ const sources = (readdirSync(root, { recursive: true }) as string[])
   .filter((f) => !f.split(path.sep).some((part) => skipped.has(part)))
   .filter((f) => /\.(ts|feature)$/.test(f) && !f.endsWith('.test.ts'));
 
+/** Escapes every regular-expression metacharacter, so a namespace is matched literally. */
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&');
+
 /** A whole quoted literal that names a catalog text: 'ns:a.b', "ns:a.b" or `ns:a.b` (no interpolation). */
 const reference = new RegExp(
-  String.raw`(['"\`])((?:${namespaces.map((n) => n.replace(/[-]/g, '\\-')).join('|')}):[A-Za-z][\w]*(?:\.[\w]+)+)\1`,
+  String.raw`(['"\`])((?:${namespaces.map(escapeRegExp).join('|')}):[A-Za-z][\w]*(?:\.[\w]+)+)\1`,
   'g',
 );
 
