@@ -48,6 +48,14 @@
   font: inherit;
 }
 
+.searchAddon {
+  /* #448: a small control after the search field (the chapters' "i v obsahu"); it keeps its own width. */
+  display: flex;
+  flex: none;
+  align-items: center;
+  white-space: nowrap;
+}
+
 .searchInput::placeholder {
   color: var(--mish-color-ink-muted);
   opacity: 1;
@@ -352,5 +360,18 @@
 
   .sortSelect {
     inline-size: 100%;
+  }
+}
+
+@container (width < 28rem) {
+  /* #448: on a phone-wide bar (under 28 rem, i.e. viewports up to ~480 px) an addon would leave the search a text area
+     of ~60–75 px (QA at 360/375 px). There the search takes a line of its own, the addon and the filter button follow
+     on the next one (in the same order as the tab order). Bars without an addon keep their one row. */
+  .row:has(> .searchAddon) {
+    flex-wrap: wrap;
+  }
+
+  .row:has(> .searchAddon) > .search {
+    flex-basis: 100%;
   }
 }

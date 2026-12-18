@@ -64,7 +64,7 @@ async function searchInContent(page: Page, context: BrowserContext, user: TestUs
   await settle(page);
   await page.getByRole('searchbox', { name: t('chapters:list.filters.search') }).fill(typed);
   await expect(page).toHaveURL(new RegExp(`q=${typed}`));
-  await page.getByRole('checkbox', { name: t('chapters:contentSearch.toggle') }).check();
+  await page.getByRole('checkbox', { name: t('chapters:contentSearch.toggleName') }).check();
   await expect(page).toHaveURL(/content=1/u);
   await expect(results(page)).toBeVisible();
 }

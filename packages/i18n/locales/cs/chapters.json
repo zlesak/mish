@@ -649,8 +649,10 @@
     }
   },
   "contentSearch": {
-    "toggle": "Hledat v obsahu",
+    "toggle": "i v obsahu",
+    "toggleName": "Hledat i v obsahu kapitol",
     "toggleHint": "Najde i text uvnitř kapitol a ukáže úryvky. Ostatní filtry se při tom nepoužijí.",
+    "activeHint": "Hledá se v textu kapitol, ostatní filtry se nepoužijí.",
     "title": "Výsledky v obsahu kapitol",
     "emptyQuery": "Zadejte do pole hledání, co se má v textu kapitol najít.",
     "loading": "Hledám v obsahu kapitol…",

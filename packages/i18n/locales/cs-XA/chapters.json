@@ -649,8 +649,10 @@
     }
   },
   "contentSearch": {
-    "toggle": "⟦Hlěěďáť v óóbšáhůů⟧",
+    "toggle": "⟦íí v óbšááhů⟧",
+    "toggleName": "⟦Hlěěďáť íí v óbšááhů káápíťóól⟧",
     "toggleHint": "⟦Ňáájďě íí ťěxť ůůvňíťř káápíťóól á ůůkážěě úřýývký. ÓÓšťáťňíí fílťřýý šě příí ťóm ňěěpóůůžíjíí.⟧",
+    "activeHint": "⟦Hlěěďá šěě v ťěxťůů kápííťól, óóšťáťňíí fílťřýý šě ňěěpóůůžíjíí.⟧",
     "title": "⟦Výýšlěďkýý v óbšááhů káápíťóól⟧",
     "emptyQuery": "⟦Žááďějťěě ďó póólě hlěěďáňíí, čó šěě má v ťěěxťů káápíťóól ňájííť.⟧",
     "loading": "⟦Hlěěďám v óóbšáhůů kápííťól…⟧",

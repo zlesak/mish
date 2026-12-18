@@ -6,7 +6,12 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../test/auth';
-import { loadI18n, remote } from '../test/render';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router';
+import { I18nextProvider } from '@mish/i18n';
+import ChaptersApp from '../App';
+import { events, loadI18n, NotFound, Page, remote, RequireRole, testQueryClient } from '../test/render';
+import listStyles from './ChapterList.module.css';
 import { snippetPieces } from './SearchResults';
 
 let i18n: I18n;
@@ -41,7 +46,7 @@ const searches = () =>
     .map(([url]) => new URL(String(url), 'https://app'))
     .filter((u) => u.pathname === '/api/search/chapters');
 const location = () => document.querySelector('[data-location]')!.getAttribute('data-location')!;
-const toggle = () => screen.findByRole('checkbox', { name: i18n.t('chapters:contentSearch.toggle') });
+const toggle = () => screen.findByRole('checkbox', { name: i18n.t('chapters:contentSearch.toggleName') });
 
 beforeAll(async () => {
   i18n = await loadI18n();
@@ -201,5 +206,103 @@ describe('Hledat v obsahu (PV-11)', () => {
     render(remote(i18n, '/chapters?q=kost&content=1'));
     expect(await screen.findByText(i18n.t('chapters:contentSearch.error'))).toBeTruthy();
     expect(screen.getByRole('button', { name: i18n.t('chapters:common.retry') })).toBeTruthy();
+  });
+});
+
+describe('#448 "i v obsahu": the switch in the search row, its hint only while on', () => {
+  const describedBy = (box: HTMLElement) => document.getElementById(box.getAttribute('aria-describedby')!)!;
+
+  it('sits in the filter bar right after the search field; the visible text is part of its accessible name', async () => {
+    render(remote(i18n, '/chapters?q=mozecek'));
+    const box = await toggle();
+    const bar = screen.getByRole('search', { name: i18n.t('chapters:list.filters.label') });
+    const search = within(bar).getByRole('searchbox', { name: i18n.t('chapters:list.filters.search') });
+    expect(bar.contains(box)).toBe(true);
+    const controls = [...bar.querySelectorAll('input, select, button')];
+    expect(controls.indexOf(box)).toBe(controls.indexOf(search) + 1);
+    // WCAG 2.5.3: the label shown ("i v obsahu") is inside the name ("Hledat i v obsahu kapitol").
+    const shown = box.closest('label')!.textContent!;
+    expect(shown).toBe(i18n.t('chapters:contentSearch.toggle'));
+    expect(i18n.t('chapters:contentSearch.toggleName')).toContain(shown);
+  });
+
+  it('off: no hint on screen, the explanation is there for screen readers only (aria-describedby)', async () => {
+    render(remote(i18n, '/chapters?q=mozecek'));
+    const box = await toggle();
+    const description = describedBy(box);
+    expect(description.textContent).toBe(i18n.t('chapters:contentSearch.toggleHint'));
+    expect(description.className).toContain(listStyles.visuallyHidden);
+    expect(screen.queryByText(i18n.t('chapters:contentSearch.activeHint'))).toBeNull();
+  });
+
+  it('on: one line above the content results, visible, and still the description of the switch', async () => {
+    render(remote(i18n, '/chapters?q=mozecek&content=1'));
+    const results = await screen.findByRole('region', { name: i18n.t('chapters:contentSearch.title') });
+    const hint = screen.getByText(i18n.t('chapters:contentSearch.activeHint'));
+    expect(hint.className).not.toContain(listStyles.visuallyHidden);
+    expect(describedBy(await toggle())).toBe(hint);
+    expect(hint.compareDocumentPosition(results) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText(i18n.t('chapters:contentSearch.toggleHint'))).toBeNull();
+  });
+
+  it('toggling keeps the query and writes content=1, and the hint follows the switch', async () => {
+    hits = [hit('c1', 'Mozek', [])];
+    render(remote(i18n, '/chapters?q=mozecek'));
+    await userEvent.click(await toggle());
+    expect(location()).toBe('/chapters?q=mozecek&content=1');
+    expect(await screen.findByText(i18n.t('chapters:contentSearch.activeHint'))).toBeTruthy();
+    await userEvent.click(await toggle());
+    expect(location()).toBe('/chapters?q=mozecek');
+    expect(screen.queryByText(i18n.t('chapters:contentSearch.activeHint'))).toBeNull();
+    expect(describedBy(await toggle()).className).toContain(listStyles.visuallyHidden);
+  });
+
+  it('Back after checking it: the URL loses content=1, the switch is unchecked again and the hint is gone', async () => {
+    hits = [hit('c1', 'Mozek', [])];
+    function Back() {
+      const navigate = useNavigate();
+      const at = useLocation();
+      return (
+        <>
+          <button type="button" onClick={() => void navigate(-1)}>
+            back
+          </button>
+          <output data-location={`${at.pathname}${at.search}`} />
+        </>
+      );
+    }
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={testQueryClient()}>
+          <MemoryRouter initialEntries={['/chapters?q=mozecek']}>
+            <Routes>
+              <Route
+                path="/chapters/*"
+                element={
+                  <ChaptersApp
+                    basePath="/chapters"
+                    Page={Page}
+                    NotFound={NotFound}
+                    RequireRole={RequireRole}
+                    events={events}
+                  />
+                }
+              />
+            </Routes>
+            <Back />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    await userEvent.click(await toggle());
+    expect(location()).toBe('/chapters?q=mozecek&content=1');
+    expect(await screen.findByText(i18n.t('chapters:contentSearch.activeHint'))).toBeTruthy();
+    expect(await toggle()).toHaveProperty('checked', true);
+    await userEvent.click(screen.getByRole('button', { name: 'back' }));
+    expect(location()).toBe('/chapters?q=mozecek');
+    await screen.findByRole('link', { name: 'Řádek výpisu' });
+    expect(await toggle()).toHaveProperty('checked', false);
+    expect(screen.queryByText(i18n.t('chapters:contentSearch.activeHint'))).toBeNull();
+    expect(screen.queryByRole('region', { name: i18n.t('chapters:contentSearch.title') })).toBeNull();
   });
 });

@@ -185,7 +185,7 @@ describe('#391 "Hledat v obsahu" keeps the query within 500 characters', () => {
   it('switched on with a query already too long: the notice appears in a live region that was there before', async () => {
     const user = userEvent.setup();
     render(remote(i18n, `/chapters?q=${encodeURIComponent(q600)}`, shellQueryClient()));
-    const toggle = await screen.findByRole('checkbox', { name: i18n.t('chapters:contentSearch.toggle') });
+    const toggle = await screen.findByRole('checkbox', { name: i18n.t('chapters:contentSearch.toggleName') });
     // Off: the content search sends nothing, so it has nothing shortened to report.
     expect(screen.queryByText(shortenedNotice(500))).toBeNull();
     const regionsBefore = statusRegions();
