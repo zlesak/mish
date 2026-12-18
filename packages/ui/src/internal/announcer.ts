@@ -14,6 +14,8 @@ const REFERENCE_ANNOUNCEMENTS = '[data-live-announcer] [role="img"][aria-labelle
 const FIRST_ANNOUNCEMENT_DELAY_MS = 150;
 
 function sweep(): void {
+  // The delayed sweep can outlive the page: a test environment torn down within 150 ms of an unmount.
+  if (typeof document === 'undefined') return;
   for (const node of document.querySelectorAll(REFERENCE_ANNOUNCEMENTS)) {
     const ids = (node.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean);
     if (ids.some((id) => !document.getElementById(id))) node.remove();
@@ -22,7 +24,6 @@ function sweep(): void {
 
 /** Drops announcements whose referenced name is no longer in the page: now and once React Aria's delay has passed. */
 export function dropDanglingAnnouncements(): void {
-  if (typeof document === 'undefined') return;
   sweep();
   setTimeout(sweep, FIRST_ANNOUNCEMENT_DELAY_MS);
 }
