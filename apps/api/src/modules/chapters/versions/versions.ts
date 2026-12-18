@@ -87,6 +87,15 @@ export function findVersion(
   return versionsCollection(db).findOne({ _id: versionId(chapterId, version), ...live(now) });
 }
 
+/**
+ * #388: every block id the chapter's history holds (at most 20 versions, so read whole; an expired version not yet
+ * deleted counts too). An import gives its blocks ids outside these, so an id never names two subchapters.
+ */
+export async function blockIdsInHistory(db: Db, chapterId: string): Promise<Set<string>> {
+  const ids = await versionsCollection(db).distinct('content.blocks.id', { chapterId });
+  return new Set(ids as string[]);
+}
+
 /** CH-045: which of `imageIds` a live version still uses (the image cleanup keeps them). */
 export async function imagesHeldByHistory(db: Db, imageIds: readonly string[], now = new Date()): Promise<Set<string>> {
   if (imageIds.length === 0) return new Set();

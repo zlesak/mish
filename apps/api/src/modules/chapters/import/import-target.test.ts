@@ -290,6 +290,117 @@ describe('CH-040, CH-041: replace takes the import as the content and keeps mode
     expect(JSON.stringify(versions[0]!['content'])).toContain('Původní text mozkovny.');
   });
 
+  it('#388: replace over an earlier append, then restoring the state before it: the model stays on the own heading', async () => {
+    // v1: alice's own "Mozkovna" (m-2) and "Jiné" (m-3); v2: the same archive appended (its own "Mozkovna" too).
+    const own = await aliceChapter();
+    const appended = await importInto({ targetChapterId: own._id, targetVersion: 1, mode: 'append' });
+    expect((await settle(appended.body.id)).state).toBe('succeeded');
+    const beforeReplace = (await chapters().findOne({ _id: own._id }))!;
+    expect(beforeReplace.version).toBe(2);
+    expect(headings(beforeReplace).map((x) => x.text)).toEqual(['Mozkovna', 'Jiné', 'Mozkovna', 'Obličejová část']);
+
+    // v3: the same archive replaces the content; CH-041 keeps m-2 on the imported "Mozkovna".
+    const replaced = await importInto({ targetChapterId: own._id, targetVersion: 2, mode: 'replace' });
+    expect((await settle(replaced.body.id)).state).toBe('succeeded');
+    const afterReplace = (await chapters().findOne({ _id: own._id }))!;
+    const h = headings(afterReplace);
+    expect(h.map((x) => x.text)).toEqual(['Mozkovna', 'Obličejová část']);
+    expect(afterReplace.subchapterModels).toEqual([{ headingBlockId: h[0]!.id, modelId: 'm-2' }]);
+
+    // Restoring v2 (the state before the replace): m-2 is on alice's own "Mozkovna" again, not on the appended one.
+    const restored = await http()
+      .post(`/api/chapters/${own._id}/versions/2/restore?version=3`)
+      .set(await auth('alice'));
+    expect(restored.status).toBe(200);
+    const after = (await chapters().findOne({ _id: own._id }))!;
+    expect(after.content).toEqual(beforeReplace.content);
+    expect(after.subchapterModels).toEqual([{ headingBlockId: 'h-moz', modelId: 'm-2' }]);
+
+    // The imported headings never take an id another subchapter had before the import (v1, v2).
+    const historyHeadings = new Map<string, string>();
+    const earlier = { chapterId: own._id, version: { $lt: 3 } };
+    for (const v of await t.db.collection(CHAPTER_VERSIONS_COLLECTION).find(earlier).toArray())
+      for (const x of headings(v as unknown as ChapterDocument)) historyHeadings.set(x.id, x.text);
+    expect(historyHeadings.get(h[0]!.id)).toBe('Mozkovna');
+    expect(h[0]!.id).toBe('h-moz');
+    expect(historyHeadings.has(h[1]!.id)).toBe(false);
+  });
+
+  /** alice saves her chapter by hand (updateChapter) over `version`. */
+  async function saveByHand(
+    doc: ChapterDocument,
+    version: number,
+    change: Partial<Pick<ChapterDocument, 'content' | 'subchapterModels'>>,
+  ) {
+    const saved = await http()
+      .put(`/api/chapters/${doc._id}`)
+      .set(await auth('alice'))
+      .send({
+        name: doc.name,
+        description: doc.description,
+        mainModelId: doc.mainModelId,
+        content: change.content ?? doc.content,
+        subchapterModels: change.subchapterModels ?? doc.subchapterModels,
+        version,
+      });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+  }
+
+  it('#388: an id only in the history (appended, then deleted by hand) is never reused by a replace', async () => {
+    const own = await aliceChapter();
+    const appended = await importInto({ targetChapterId: own._id, targetVersion: 1, mode: 'append' });
+    expect((await settle(appended.body.id)).state).toBe('succeeded');
+    const v2 = (await chapters().findOne({ _id: own._id }))!;
+    const appendedIds = v2.content.blocks.slice(own.content.blocks.length).map((b) => b.id);
+    expect(appendedIds.length).toBeGreaterThan(0);
+    // v3: alice deletes the appended part by hand; its ids are now only in the history (v2).
+    await saveByHand(own, 2, {});
+    const replaced = await importInto({ targetChapterId: own._id, targetVersion: 3, mode: 'replace' });
+    expect((await settle(replaced.body.id)).state).toBe('succeeded');
+    const after = (await chapters().findOne({ _id: own._id }))!;
+    expect(after.content.blocks.map((b) => b.id).filter((id) => appendedIds.includes(id))).toEqual([]);
+    // A model given to the imported "Obličejová část" stays off v2's subchapters when v2 is restored.
+    const face = headings(after).find((x) => x.text === 'Obličejová část')!;
+    await saveByHand(after, 4, {
+      subchapterModels: [...after.subchapterModels, { headingBlockId: face.id, modelId: 'm-3' }],
+    });
+    const restored = await http()
+      .post(`/api/chapters/${own._id}/versions/2/restore?version=5`)
+      .set(await auth('alice'));
+    expect(restored.status).toBe(200);
+    expect((await chapters().findOne({ _id: own._id }))!.subchapterModels).toEqual([
+      { headingBlockId: 'h-moz', modelId: 'm-2' },
+    ]);
+  });
+
+  it('#388: model Y on the appended "Mozkovna": after replace and restore X is on the own heading, Y is gone', async () => {
+    const own = await aliceChapter();
+    const appended = await importInto({ targetChapterId: own._id, targetVersion: 1, mode: 'append' });
+    expect((await settle(appended.body.id)).state).toBe('succeeded');
+    const v2 = (await chapters().findOne({ _id: own._id }))!;
+    const appendedMoz = headings(v2)[2]!;
+    expect(appendedMoz.text).toBe('Mozkovna');
+    // v3: model Y (m-pub) on the appended "Mozkovna".
+    await saveByHand(v2, 2, {
+      subchapterModels: [...v2.subchapterModels, { headingBlockId: appendedMoz.id, modelId: 'm-pub' }],
+    });
+    const v3 = (await chapters().findOne({ _id: own._id }))!;
+    const replaced = await importInto({ targetChapterId: own._id, targetVersion: 3, mode: 'replace' });
+    expect((await settle(replaced.body.id)).state).toBe('succeeded');
+    // CH-041: the chapter's first "Mozkovna" with a model counts (X = m-2 on h-moz).
+    expect((await chapters().findOne({ _id: own._id }))!.subchapterModels).toEqual([
+      { headingBlockId: 'h-moz', modelId: 'm-2' },
+    ]);
+    const restored = await http()
+      .post(`/api/chapters/${own._id}/versions/3/restore?version=4`)
+      .set(await auth('alice'));
+    expect(restored.status).toBe(200);
+    const after = (await chapters().findOne({ _id: own._id }))!;
+    expect(after.content).toEqual(v3.content);
+    // CH-043: the history does not bring Y back.
+    expect(after.subchapterModels).toEqual([{ headingBlockId: 'h-moz', modelId: 'm-2' }]);
+  });
+
   it('a published chapter whose kept model is no longer published → failed MODEL_NOT_PUBLISHED, unchanged', async () => {
     const before = await aliceChapter({ publish: true });
     published.delete('m-2');

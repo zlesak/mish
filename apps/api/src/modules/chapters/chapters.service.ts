@@ -54,7 +54,7 @@ import { deleteReadingOfChapter } from './reading/reading';
 import { forgetGroupInCourses, reconcileChapter } from './course-grants';
 import { storeChapterIssues } from './chapter-issues';
 import { findingErrors, loadAreas, prepareChapter, toContentFindings, type PreparedChapter } from './validate';
-import { deleteVersionsOfChapter, findVersion, recordVersion } from './versions/versions';
+import { blockIdsInHistory, deleteVersionsOfChapter, findVersion, recordVersion } from './versions/versions';
 
 /** Where a job (the Moodle import) writes: the worker's own pool and its lease fence (W7). */
 export interface ImportWorker {
@@ -314,9 +314,10 @@ export class ChaptersService {
    */
   async updateImported(
     target: { id: string; version: number; actorId: string; worker: ImportWorker; check: WriteCheck },
-    compose: (current: ChapterDocument) => ChapterInput,
+    compose: (current: ChapterDocument, historyIds: ReadonlySet<string>) => ChapterInput,
   ): Promise<Result<ChapterDocument, AppError>> {
-    const current = await this.store(target.worker).collection.findOne({ _id: target.id });
+    const store = this.store(target.worker);
+    const current = await store.collection.findOne({ _id: target.id });
     if (current === null) return err({ code: 'NOT_FOUND' });
     const refused = target.check(current);
     if (refused !== null) return err(refused);
@@ -325,7 +326,9 @@ export class ChaptersService {
     }
     const result = await this.save(
       current,
-      { ...compose(current), version: target.version },
+      // #388: the history grows only with a save; one after this read fails the save's version check. The trim to 20
+      // versions and the expiry only remove versions, which is harmless (a removed version cannot be restored).
+      { ...compose(current, await blockIdsInHistory(store.db, current._id)), version: target.version },
       { sub: target.actorId },
       { worker: target.worker, check: target.check },
     );

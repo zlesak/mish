@@ -57,12 +57,21 @@ const subchapterHeadings = (blocks: readonly ContentBlock[]) =>
   );
 
 /**
- * The imported blocks with ids the chapter does not use yet (append: the import's own `moodle-N` ids would collide
- * with an earlier import into the same chapter, and a document refuses a duplicate id).
+ * The imported blocks with ids the chapter does not use and has not used (#388: `taken` = the ids of the chapter and of
+ * its history). An id names one subchapter for the whole history: a restore keeps a subchapter model for each heading
+ * id the restored version has (CH-043), so an id reused for another subchapter would move its model there. `keep`
+ * gives the block at an index an id chosen by the caller (CH-041: the id of the heading whose model it takes over).
  */
-function freshIds(imported: readonly ContentBlock[], taken: ReadonlySet<string>, tag: string): ContentBlock[] {
-  const used = new Set(taken);
-  return imported.map((block) => {
+function freshIds(
+  imported: readonly ContentBlock[],
+  taken: ReadonlySet<string>,
+  tag: string,
+  keep: ReadonlyMap<number, string> = new Map(),
+): ContentBlock[] {
+  const used = new Set([...taken, ...keep.values()]);
+  return imported.map((block, i) => {
+    const kept = keep.get(i);
+    if (kept !== undefined) return kept === block.id ? block : { ...block, id: kept };
     if (!used.has(block.id)) {
       used.add(block.id);
       return block;
@@ -79,37 +88,49 @@ function freshIds(imported: readonly ContentBlock[], taken: ReadonlySet<string>,
 
 /**
  * `replace`: the import is the content; CH-041 – a subchapter of the import whose heading has the name of a
- * subchapter of the chapter keeps that subchapter's model (the first such heading of the chapter counts); the other
- * models go with their headings (CH-015). `append`: the chapter's content stays as it is, the import's subchapters
- * follow at the end, the subchapter models stay. `tag` (a short id of the import) makes colliding ids unique.
+ * subchapter of the chapter keeps that subchapter's model (the first such heading of the chapter counts); the first
+ * such heading of the import takes over that heading's id, so it stays the same subchapter in the history (#388); the
+ * other models go with their headings (CH-015). `append`: the chapter's content stays as it is, the import's
+ * subchapters follow at the end, the subchapter models stay. In both modes the other imported ids that the chapter or
+ * its history (`historyIds`) already uses are made unique with `tag` (a short id of the import).
  */
 export function composeImport(
   current: ChapterDocument,
   imported: ChapterContent,
   mode: ImportMode,
   tag: string,
+  historyIds: ReadonlySet<string> = new Set(),
 ): ChapterInput {
   const own = {
     name: current.name,
     description: current.description,
     mainModelId: current.mainModelId,
   };
+  const taken = new Set([...historyIds, ...current.content.blocks.map((b) => b.id)]);
   if (mode === 'append') {
-    const blocks = [
-      ...current.content.blocks,
-      ...freshIds(imported.blocks, new Set(current.content.blocks.map((b) => b.id)), tag),
-    ];
+    const blocks = [...current.content.blocks, ...freshIds(imported.blocks, taken, tag)];
     return { ...own, content: { ...current.content, blocks }, subchapterModels: [...current.subchapterModels] };
   }
   const modelByHeading = new Map(current.subchapterModels.map((s) => [s.headingBlockId, s.modelId]));
-  const modelByName = new Map<string, string>();
+  const byName = new Map<string, { readonly headingId: string; readonly modelId: string }>();
   for (const heading of subchapterHeadings(current.content.blocks)) {
-    const model = modelByHeading.get(heading.id);
-    if (model !== undefined && !modelByName.has(heading.name)) modelByName.set(heading.name, model);
+    const modelId = modelByHeading.get(heading.id);
+    if (modelId !== undefined && !byName.has(heading.name))
+      byName.set(heading.name, { headingId: heading.id, modelId });
   }
-  const subchapterModels = subchapterHeadings(imported.blocks).flatMap((heading) => {
-    const modelId = modelByName.get(heading.name);
-    return modelId === undefined ? [] : [{ headingBlockId: heading.id, modelId }];
+  const keep = new Map<number, string>();
+  const modelAt = new Map<number, string>();
+  const claimed = new Set<string>();
+  imported.blocks.forEach((block, i) => {
+    if (block.type !== 'header' || block.data.level !== 1) return;
+    const match = byName.get(headingName(block.data.text));
+    if (match === undefined) return;
+    modelAt.set(i, match.modelId);
+    if (claimed.has(match.headingId)) return;
+    claimed.add(match.headingId);
+    keep.set(i, match.headingId);
   });
-  return { ...own, content: imported, subchapterModels };
+  const blocks = freshIds(imported.blocks, taken, tag, keep);
+  const subchapterModels = [...modelAt].map(([i, modelId]) => ({ headingBlockId: blocks[i]!.id, modelId }));
+  return { ...own, content: { ...imported, blocks }, subchapterModels };
 }

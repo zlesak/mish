@@ -531,7 +531,8 @@ export class MoodleImportService implements OnModuleInit {
       const initiator: Principal = { sub: doc.ownerId, roles: new Set<Role>(doc.initiatorRoles ?? []) };
       written = await this.chapters.updateImported(
         { id: doc.chapterId, version: target.version, actorId: doc.ownerId, worker, check: this.writeCheck(initiator) },
-        (current) => composeImport(current, imported.content, target.mode, ctx.payload.importId.slice(-6)),
+        (current, historyIds) =>
+          composeImport(current, imported.content, target.mode, ctx.payload.importId.slice(-6), historyIds),
       );
       if (!written.ok && written.error.code === 'NOT_PERMITTED')
         this.audit.record({

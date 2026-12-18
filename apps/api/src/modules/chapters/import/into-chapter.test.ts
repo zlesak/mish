@@ -32,10 +32,11 @@ describe('CH-041: replace keeps the model of a subchapter with the same name', (
     );
     const imported = content(h('moodle-1', 'Mozkovna'), p('moodle-2', 'y'), h('moodle-3', 'Kosti  &amp;  svaly '));
     const out = composeImport(current, imported, 'replace', 'abc123');
-    expect(out.content).toEqual(imported);
+    // #388: a heading that takes over a model takes over its heading's id too (the same subchapter in the history).
+    expect(out.content).toEqual(content(h('a', 'Mozkovna'), p('moodle-2', 'y'), h('b', 'Kosti  &amp;  svaly ')));
     expect(out.subchapterModels).toEqual([
-      { headingBlockId: 'moodle-1', modelId: 'm-a' },
-      { headingBlockId: 'moodle-3', modelId: 'm-b' },
+      { headingBlockId: 'a', modelId: 'm-a' },
+      { headingBlockId: 'b', modelId: 'm-b' },
     ]);
     expect(out).toMatchObject({ name: 'Moje lebka', description: 'popis', mainModelId: 'm-main' });
   });
@@ -43,8 +44,10 @@ describe('CH-041: replace keeps the model of a subchapter with the same name', (
   it('two headings of the chapter with one name: the first one with a model counts; the import may repeat it', () => {
     const current = chapter([h('a', 'Úvod'), h('b', 'Úvod')], [{ headingBlockId: 'b', modelId: 'm-b' }]);
     const out = composeImport(current, content(h('x', 'Úvod'), h('y', 'Úvod')), 'replace', 't');
+    // Only the first one takes over the id of `b`.
+    expect((out.content as ChapterContent).blocks.map((b) => b.id)).toEqual(['b', 'y']);
     expect(out.subchapterModels).toEqual([
-      { headingBlockId: 'x', modelId: 'm-b' },
+      { headingBlockId: 'b', modelId: 'm-b' },
       { headingBlockId: 'y', modelId: 'm-b' },
     ]);
   });
@@ -59,7 +62,7 @@ describe('CH-041: replace keeps the model of a subchapter with the same name', (
       ],
     );
     const out = composeImport(current, content(h('x', 'Úvod')), 'replace', 't');
-    expect(out.subchapterModels).toEqual([{ headingBlockId: 'x', modelId: 'm-a' }]);
+    expect(out.subchapterModels).toEqual([{ headingBlockId: 'a', modelId: 'm-a' }]);
   });
 
   it('the name is compared exactly (no case folding) and only on level-1 headings', () => {
@@ -78,6 +81,43 @@ describe('CH-041: replace keeps the model of a subchapter with the same name', (
   it('headingName: decodes the entities the importer writes, NFC', () => {
     expect(headingName(' <i>a</i>&nbsp;&lt;b&gt; &quot;c&quot; &#39;d&#39; &amp;amp; ')).toBe(`a <b> "c" 'd' &amp;`);
     expect(headingName('Lebká')).toBe('Lebká'.normalize('NFC'));
+  });
+});
+
+describe('#388: an imported id never names another subchapter of the chapter or of its history', () => {
+  it('replace over an earlier import: the heading with the model takes the own id, the others fresh ones', () => {
+    // The issue's case: the own "Mozkovna" (model) and an earlier import with its "Mozkovna" (moodle-1).
+    const current = chapter(
+      [h('own', 'Mozkovna'), p('own-p', 'x'), h('moodle-1', 'Mozkovna'), p('moodle-2', 'y')],
+      [{ headingBlockId: 'own', modelId: 'm-x' }],
+    );
+    const out = composeImport(current, content(h('moodle-1', 'Mozkovna'), p('moodle-2', 'z')), 'replace', 'abc123');
+    expect((out.content as ChapterContent).blocks.map((b) => b.id)).toEqual(['own', 'moodle-2-abc123']);
+    expect(out.subchapterModels).toEqual([{ headingBlockId: 'own', modelId: 'm-x' }]);
+  });
+
+  it('replace: ids only in older versions are taken too', () => {
+    const current = chapter([h('a', 'Úvod')], []);
+    const out = composeImport(
+      current,
+      content(h('moodle-1', 'Nové'), p('moodle-2', 'y')),
+      'replace',
+      't',
+      new Set(['moodle-1']),
+    );
+    expect((out.content as ChapterContent).blocks.map((b) => b.id)).toEqual(['moodle-1-t', 'moodle-2']);
+  });
+
+  it('replace: the own id taken over never repeats in the rest of the import', () => {
+    const current = chapter([h('moodle-2', 'Mozkovna')], [{ headingBlockId: 'moodle-2', modelId: 'm' }]);
+    const out = composeImport(current, content(h('moodle-1', 'Mozkovna'), p('moodle-2', 'y')), 'replace', 't');
+    expect((out.content as ChapterContent).blocks.map((b) => b.id)).toEqual(['moodle-2', 'moodle-2-t']);
+  });
+
+  it('append: ids only in older versions are taken too', () => {
+    const current = chapter([h('a', 'Úvod')], [{ headingBlockId: 'a', modelId: 'm' }]);
+    const out = composeImport(current, content(h('moodle-1', 'Nové')), 'append', 't', new Set(['moodle-1']));
+    expect((out.content as ChapterContent).blocks.map((b) => b.id)).toEqual(['a', 'moodle-1-t']);
   });
 });
 
