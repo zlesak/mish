@@ -113,8 +113,9 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
     return p !== undefined && p.total > 0 && p.read >= p.total;
   };
   const readCount = chapters.filter(done).length;
-  // "Začít" / "Pokračovat": the first chapter not read through yet (all read: the first one again).
-  const resume = chapters.find((c) => !done(c)) ?? chapters[0];
+  // "Začít" / "Pokračovat": the first chapter not read through yet; all read: "Číst znovu od začátku", the first one (#434).
+  const unread = chapters.find((c) => !done(c));
+  const resume = unread ?? chapters[0];
   const started = progress.data !== undefined && progress.data.size > 0;
   const status = (c: CourseChapter) => {
     const p = progress.data?.get(c.chapterId);
@@ -169,9 +170,11 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
                   to={chapterInCourseHref(resume.chapterId, courseId)}
                   onClick={() => open(resume.chapterId)}
                 >
-                  {started
-                    ? t('page.continue', { name: resume.name.trim() || t('common.unnamed') })
-                    : t('page.start', { name: resume.name.trim() || t('common.unnamed') })}
+                  {!started
+                    ? t('page.start', { name: resume.name.trim() || t('common.unnamed') })
+                    : unread
+                      ? t('page.continue', { name: resume.name.trim() || t('common.unnamed') })
+                      : t('page.readAgain', { name: resume.name.trim() || t('common.unnamed') })}
                 </Link>
               </p>
             ) : null}

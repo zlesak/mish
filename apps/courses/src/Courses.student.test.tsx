@@ -41,17 +41,16 @@ const reading = (chapterId: string, read: number, total: number) => ({
   subchapterCount: total,
 });
 let courseStatus: number;
+// What bart has started (newest first); c9 is a chapter of no course here.
+const partlyRead = () => [reading('c9', 1, 2), reading('c1', 4, 4), reading('c3', 1, 3)];
+let progress: ReturnType<typeof reading>[];
 const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
   const url = new URL(String(input), 'https://app');
   if (url.pathname === '/api/courses')
     return json({ total: 1, page: 0, elements: [{ ...course, chapters: undefined }] });
   if (url.pathname === '/api/courses/K') return courseStatus === 200 ? json(course) : notFound();
   if (url.pathname === '/api/chapters/reading-progress')
-    return json({
-      total: 3,
-      page: 0,
-      elements: [reading('c9', 1, 2), reading('c1', 4, 4), reading('c3', 1, 3)],
-    });
+    return json({ total: progress.length, page: 0, elements: progress });
   return notFound();
 });
 const requests = (pathname: string) =>
@@ -67,6 +66,7 @@ beforeAll(async () => {
 }, 60_000);
 beforeEach(() => {
   courseStatus = 200;
+  progress = partlyRead();
 });
 afterEach(() => {
   cleanup();
@@ -112,6 +112,26 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
     expect(requests('/api/chapters/reading-progress')).toHaveLength(1);
     // #389: no grants are read for a student (a manager's question only; the API would refuse him anyway).
     expect(requests('/api/courses/K/access-grants')).toHaveLength(0);
+  });
+
+  it('#434: every chapter read through, the link reads the course again from its first chapter, not "Pokračovat"', async () => {
+    progress = [reading('c4', 2, 2), reading('c3', 3, 3), reading('c9', 1, 2), reading('c1', 4, 4)];
+    render(remote(i18n, '/courses/K'));
+    expect(await screen.findByText(t('page.progress', { read: 3, total: 3 }))).toBeTruthy();
+    const again = screen.getByRole('link', { name: t('page.readAgain', { name: 'Mozeček' }) });
+    expect(again.getAttribute('href')).toBe('/chapters/c1?course=K');
+    expect(screen.queryByRole('link', { name: new RegExp(`^${t('page.continue', { name: '' })}`) })).toBeNull();
+    expect(screen.queryByRole('link', { name: new RegExp(`^${t('page.start', { name: '' })}`) })).toBeNull();
+  });
+
+  it('nothing of the course started (only a chapter of another course), "Začít" at the first chapter', async () => {
+    progress = [reading('c9', 1, 2)];
+    render(remote(i18n, '/courses/K'));
+    const list = await screen.findByRole('list', { name: t('page.chapters') });
+    expect(await within(list).findAllByText(t('page.notStarted'))).toHaveLength(3);
+    const start = screen.getByRole('link', { name: t('page.start', { name: 'Mozeček' }) });
+    expect(start.getAttribute('href')).toBe('/chapters/c1?course=K');
+    expect(screen.queryByRole('link', { name: new RegExp(`^${t('page.continue', { name: '' })}`) })).toBeNull();
   });
 
   it('a course he may not see is the missing page (404, D7)', async () => {
