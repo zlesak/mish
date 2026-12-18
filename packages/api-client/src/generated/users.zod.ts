@@ -76,7 +76,8 @@ export const SearchStudentsResponse = zod.array(SearchStudentsResponseItem).max(
  * oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně). Nejvýš 20 výsledků seřazených podle jména,
  * bez stránkování a bez `total` (S7, jako `searchStudents`). Odpověď nenese e-mail, role ani `lastSeen`. `q`
  * kratší než 3 znaky je `400 REQUEST_INVALID` (`errors[].parameter` `q`). Učitel i správce
- * (`user.search-teachers`); student `403`.
+ * (`user.search-teachers`); student `403`. Stejné hledání slouží i k výběru spolupracovníka kapitoly
+ * ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R103, CRS-034, #393).
  * @summary Hledání učitelů pro přidání spoluvlastníka kurzu (Po v1, implementuje PV-3)
  */
 export const searchTeachersQueryQMin = 3;
@@ -108,7 +109,9 @@ export const SearchTeachersResponseItem = zod
       .describe('Zobrazované jméno; `null` = záznam uživatele smazal výmaz osobních dat (#110).'),
     login: zod.string().nullable().describe('Login (`preferred_username`); `null` = ještě nezapsaný nebo smazaný.'),
   })
-  .describe('Učitel pro výběr spoluvlastníka kurzu (Po v1, R86): jen `sub`, jméno a login, nic dalšího (S7).\n');
+  .describe(
+    'Učitel pro výběr spoluvlastníka kurzu (Po v1, R86) nebo spolupracovníka kapitoly (ADR 0010 R103): jen `sub`,\njméno a login, nic dalšího (S7).\n',
+  );
 export const SearchTeachersResponse = zod.array(SearchTeachersResponseItem).max(20);
 
 /**

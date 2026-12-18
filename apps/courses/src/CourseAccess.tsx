@@ -8,6 +8,7 @@ import {
   useListCourseAccessGrants,
   useListGroups,
   type CourseAccessGrant,
+  type CourseChapter,
 } from '@mish/api-client/courses';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { useViewer } from './common/viewer';
@@ -30,11 +31,22 @@ const grantLimit = (error: unknown) =>
   isApiError(error) && error.status === 422 && error.errors?.find((e) => e.code === 'ACCESS_GRANT_LIMIT');
 
 /**
- * "Zpřístupnění kurzu" (CRS-005, CRS-026): a course grant becomes an inherited grant of every chapter that one of the
- * course's owners owns (an admin's grant: every chapter); a chapter of someone else keeps its owner's grants (Q13 no).
- * The chapters' grants are written by a consumer after the save, so a change shows in the chapters within moments.
+ * "Zpřístupnění kurzu" (CRS-005, CRS-035): a course grant becomes an inherited grant of every chapter of the course
+ * its creator owns or has a right to (ADR 0010 R100; an admin's grant: every chapter); the others keep their owners'
+ * grants (Q13 no). Each grant says how many of the course's saved chapters it reaches ("Platí pro 5 ze 7 kapitol",
+ * CRS-039) and which not. The chapters' grants are written by a consumer after the save, so a change shows in the
+ * chapters within moments.
  */
-export function CourseAccess({ courseId, onChanged }: { courseId: string; onChanged: () => void }) {
+export function CourseAccess({
+  courseId,
+  chapters = [],
+  onChanged,
+}: {
+  courseId: string;
+  /** The course's saved chapters (names of the unreached ones, and the M of "N z M"). */
+  chapters?: readonly CourseChapter[];
+  onChanged: () => void;
+}) {
   const { t } = useTranslation('courses');
   const format = useFormat();
   const problemText = useProblemText();
@@ -101,6 +113,21 @@ export function CourseAccess({ courseId, onChanged }: { courseId: string; onChan
     return t('access.interval.always');
   };
 
+  // CRS-039: "Platí pro N z M kapitol" when the grant misses some of the course's chapters (an admin's never does).
+  const unreached = (grant: CourseAccessGrant) => {
+    const ids = new Set(grant.unreachedChapterIds ?? []);
+    return chapters.filter((c) => ids.has(c.chapterId));
+  };
+  const reachLabel = (grant: CourseAccessGrant) => {
+    const missed = unreached(grant).length;
+    if (chapters.length === 0 || missed === 0) return '';
+    return t('access.reach.count', { reached: chapters.length - missed, total: chapters.length });
+  };
+  const unreachedNames = (grant: CourseAccessGrant) =>
+    unreached(grant)
+      .map((c) => c.name.trim() || t('common.unnamed'))
+      .join(', ');
+
   const confirmRemove = async () => {
     if (!removing) return;
     setBusy(true);
@@ -124,7 +151,7 @@ export function CourseAccess({ courseId, onChanged }: { courseId: string; onChan
       <h2 id="course-access-title" ref={headingRef} tabIndex={-1} className={styles.cardTitle}>
         {t('access.title')}
       </h2>
-      {/* CRS-026: the grant an admin makes spreads to every chapter of the course; a teacher's to the owners' ones. */}
+      {/* CRS-035: the grant an admin makes spreads to every chapter of the course; a teacher's to her own and shared. */}
       <p className={styles.muted}>{isAdmin ? t('access.introAdmin') : t('access.intro')}</p>
       {grants.isPending ? (
         <Skeleton label={t('access.loading')} rows={2} />
@@ -157,7 +184,11 @@ export function CourseAccess({ courseId, onChanged }: { courseId: string; onChan
                 <p className={styles.meta}>
                   <span>{intervalLabel(grant)}</span>
                   {grant.createdByAdmin ? <span>{t('access.byAdmin')}</span> : null}
+                  {reachLabel(grant) ? <span>{reachLabel(grant)}</span> : null}
                 </p>
+                {unreachedNames(grant) ? (
+                  <p className={styles.meta}>{t('access.reach.unreached', { names: unreachedNames(grant) })}</p>
+                ) : null}
               </div>
               <Button
                 id={removeId(grant.id)}

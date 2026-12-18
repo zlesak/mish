@@ -120,7 +120,7 @@ const toItems = (course: Course | null): EditorChapter[] =>
     chapterId: c.chapterId,
     name: c.name,
     state: c.state,
-    foreign: !c.ownedByCourseOwner,
+    ...(c.grantingOwnerIds === undefined ? {} : { grantingOwnerIds: c.grantingOwnerIds }),
   }));
 
 /** Field errors of a refused save (422 `errors[]`, 400 on `/ownerIds`) as the user's sentences. */
@@ -145,6 +145,10 @@ function useSaveErrors() {
       switch (e.code) {
         case 'CHAPTER_NOT_FOUND':
           return t('errors.CHAPTER_NOT_FOUND', {
+            name: chapters[indexAt(e.pointer, 'chapterIds')]?.name ?? t('common.unnamed'),
+          });
+        case 'CHAPTER_NOT_SHARED':
+          return t('errors.CHAPTER_NOT_SHARED', {
             name: chapters[indexAt(e.pointer, 'chapterIds')]?.name ?? t('common.unnamed'),
           });
         case 'OWNER_NOT_TEACHER':
@@ -186,9 +190,8 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const ownerName = (id: string) => names.get(id) ?? serverNames.get(id) ?? t('owners.unknown', { tail: id.slice(-6) });
-  // CRS-026 (second sentence): the grant an admin makes reaches every chapter of the course, another teacher's too,
-  // so for an admin no chapter is marked "Zpřístupňuje vlastník kapitoly". A teacher's own grants never reach one
-  // (Q13 no).
+  // ADR 0010 R100 (CRS-035): the grant an admin makes reaches every chapter of the course, so for an admin no chapter
+  // is marked; a teacher's grants reach the chapters she owns or has a right to.
   const reachesAll = viewer.isAdmin;
 
   const reload = async () => {
@@ -327,7 +330,7 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
               {t('editor.chapters.title', { count: chapters.length })}
             </h3>
             <p className={styles.muted}>{viewer.isAdmin ? t('foreign.helpAdmin') : t('foreign.help')}</p>
-            <ChapterOrder items={chapters} reachesAll={reachesAll} onChange={setChapters} />
+            <ChapterOrder items={chapters} viewerId={viewer.user?.id} reachesAll={reachesAll} onChange={setChapters} />
             <div className={styles.actions}>
               <Button id={ADD_CHAPTER_ID} variant="secondary" isDisabled={full} onPress={() => setPicking(true)}>
                 {t('editor.chapters.add')}
@@ -380,7 +383,9 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
           </div>
         </form>
 
-        {editing && course.id ? <CourseAccess courseId={course.id} onChanged={reload} /> : null}
+        {editing && course.id ? (
+          <CourseAccess courseId={course.id} chapters={course.chapters ?? []} onChanged={reload} />
+        ) : null}
 
         <p className={styles.back}>
           <Link className={links.quietLink} to={hrefs.list(basePath)}>
@@ -391,7 +396,7 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
 
       {picking ? (
         <ChapterPicker
-          ownerIds={editing ? ownerIds : [viewer.user?.id ?? '']}
+          viewerId={viewer.user?.id}
           reachesAll={reachesAll}
           taken={chapters}
           onClose={() => setPicking(false)}
@@ -433,18 +438,18 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
 }
 
 /**
- * Picking a chapter for the course: every chapter the teacher may read (R35: all, drafts and other teachers' ones
- * too), searched by name on the server; the ones already in the course are left out. A chapter none of the course's
- * owners owns is marked: the course's grants will not reach it (Q13 no) – not for an admin, whose grant does (CRS-026).
+ * Picking a chapter for the course (ADR 0010 R101, SRC-026): only what the viewer may add – her own chapters and the
+ * ones shared with her ("moje + sdílené se mnou", `listChapters?shareable=true`); an admin any chapter. Searched by
+ * name on the server; the ones already in the course are left out. A shared chapter says whose it is ("Sdílí …").
  */
 function ChapterPicker({
-  ownerIds,
+  viewerId,
   reachesAll,
   taken,
   onPick,
   onClose,
 }: {
-  ownerIds: readonly string[];
+  viewerId: string | undefined;
   reachesAll: boolean;
   taken: readonly EditorChapter[];
   onPick: (chapter: EditorChapter) => void;
@@ -456,18 +461,20 @@ function ChapterPicker({
   // #409: listChapters `name` is queryText(200) on the server; cut at a whole word, silently (a picker's search).
   const search = useDebounced(shortenQuery(query, MAX_SEARCH_TEXT).text);
   const found = useListChapters(
-    { size: 50, sortBy: 'name', sortDir: 'asc', ...(search ? { name: search } : {}) },
+    { size: 50, sortBy: 'name', sortDir: 'asc', shareable: true, ...(search ? { name: search } : {}) },
     { query: { placeholderData: keepPreviousData } },
   );
   const chosen = new Set(taken.map((c) => c.chapterId));
   const candidates = (found.data?.elements ?? []).filter((c) => c.id && !chosen.has(c.id));
+  // "Sdílí {vlastník}": the owner's name is the author's when she still owns it (the list carries no owner's name).
+  const sharedBy = (c: (typeof candidates)[number]) =>
+    c.myRight === 'share' || c.myRight === 'edit'
+      ? c.creatorName && c.creatorId === c.ownerId
+        ? t('picker.sharedBy', { name: c.creatorName })
+        : t('picker.shared')
+      : null;
   const describe = (c: (typeof candidates)[number]) =>
-    [
-      c.state === 'draft' ? t('state.draft') : null,
-      reachesAll || (c.ownerId && ownerIds.includes(c.ownerId)) ? null : t('foreign.badge'),
-    ]
-      .filter(Boolean)
-      .join(' · ');
+    [c.state === 'draft' ? t('state.draft') : null, sharedBy(c)].filter(Boolean).join(' · ');
   const items = candidates.map((c) => ({
     id: c.id ?? '',
     label: c.name?.trim() || t('common.unnamed'),
@@ -489,7 +496,8 @@ function ChapterPicker({
             chapterId: chapter.id,
             name: chapter.name?.trim() || t('common.unnamed'),
             state: chapter.state ?? 'draft',
-            foreign: !(chapter.ownerId && ownerIds.includes(chapter.ownerId)),
+            // Hers or shared with her (the list holds nothing else), so her grants reach it; an admin's reach all.
+            ...(reachesAll || viewerId === undefined ? {} : { grantingOwnerIds: [viewerId] }),
           });
         }}
         onSearchChange={setQuery}
@@ -500,7 +508,10 @@ function ChapterPicker({
         empty={
           found.isError
             ? { title: t('picker.error'), description: problemText(found.error) }
-            : { title: t('picker.empty.title'), description: t('picker.empty.text') }
+            : {
+                title: t('picker.empty.title'),
+                description: reachesAll ? t('picker.empty.text') : t('picker.empty.textShared'),
+              }
         }
         hint={t('picker.hint')}
       />

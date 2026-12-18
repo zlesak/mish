@@ -70,6 +70,7 @@ const names = new Map([
 const fakeOwners: OwnerDirectory = {
   isTeacher: async () => true,
   displayNames: async (ids) => new Map(ids.flatMap((id) => (names.has(id) ? [[id, names.get(id)!] as const] : []))),
+  profiles: async () => new Map(),
 };
 const fakeGroups: GroupDirectory = {
   groupIdsOf: async () => [],

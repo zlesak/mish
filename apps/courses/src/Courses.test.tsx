@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-// Course management (PV-4, #228; CRS-004, CRS-024, CRS-026, Q13, Q15) as the teacher alice: the listing ("Moje kurzy" /
-// all), founding a course, the editor (chapters in order by buttons, Alt+arrows and dragging, with a live announcement;
-// the order saved with the course), a chapter of someone else marked, co-owners (the last one stays, OWNER_NOT_TEACHER),
+// Course management (PV-4, #228; CRS-004, CRS-024, CRS-035…039, ADR 0010 R100, R101, Q15) as the teacher alice: the
+// listing ("Moje kurzy" / all), founding a course (the picker offers her own and shared chapters), the editor (chapters
+// in order by buttons, Alt+arrows and dragging, with a live announcement; the order saved with the course), a chapter
+// her course grants do not reach marked, co-owners (the last one stays, OWNER_NOT_TEACHER),
 // a version conflict, the course's grants through the chapters' access form, and the course page with an empty course.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -23,7 +24,7 @@ const chapter = (chapterId: string, name: string, over: Record<string, unknown> 
   name,
   state: 'published',
   accessible: true,
-  ownedByCourseOwner: true,
+  grantingOwnerIds: ['alice-sub'],
   ...over,
 });
 let serverCourse: Record<string, unknown>;
@@ -39,7 +40,7 @@ const baseCourse = () => ({
   chapterIds: ['c1', 'c2', 'c3'],
   chapters: [
     chapter('c1', 'Mozeček'),
-    chapter('c2', 'Mozkový kmen', { ownedByCourseOwner: false }),
+    chapter('c2', 'Mozkový kmen', { grantingOwnerIds: [] }),
     chapter('c3', 'Koncový mozek', { state: 'draft' }),
   ],
 });
@@ -78,8 +79,16 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         total: 2,
         page: 0,
         elements: [
-          { id: 'c1', name: 'Mozeček', state: 'published', ownerId: 'alice-sub' },
-          { id: 'c9', name: 'Hypotalamus', state: 'published', ownerId: 'dana-sub' },
+          { id: 'c1', name: 'Mozeček', state: 'published', ownerId: 'alice-sub', myRight: 'owner' },
+          {
+            id: 'c9',
+            name: 'Hypotalamus',
+            state: 'published',
+            ownerId: 'dana-sub',
+            creatorId: 'dana-sub',
+            creatorName: 'Dana Učitelová',
+            myRight: 'share',
+          },
         ],
       });
     case 'GET /api/users/teachers':
@@ -161,7 +170,7 @@ describe('the listing (CRS-030 for a teacher)', () => {
 });
 
 describe('founding a course', () => {
-  it('needs a name, adds chapters from the picker (another teacher’s marked) and creates a draft in that order', async () => {
+  it('needs a name, adds her own and a shared chapter from the picker and creates a draft in that order', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/new'));
     await user.click(await screen.findByRole('button', { name: t('editor.create') }));
@@ -171,15 +180,25 @@ describe('founding a course', () => {
     for (const name of ['Hypotalamus', 'Mozeček']) {
       await user.click(screen.getByRole('button', { name: t('editor.chapters.add') }));
       const dialog = await screen.findByRole('dialog', { name: t('picker.title') });
-      await user.click(await within(dialog).findByRole('button', { name: new RegExp(name) }));
+      const option = await within(dialog).findByRole('button', { name: new RegExp(name) });
+      // R101: a shared chapter says whose it is.
+      if (name === 'Hypotalamus')
+        expect(option.textContent).toContain(t('picker.sharedBy', { name: 'Dana Učitelová' }));
+      await user.click(option);
       await user.click(within(dialog).getByRole('button', { name: t('picker.pick') }));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     }
     expect(await names()).toEqual(['Hypotalamus', 'Mozeček']);
-    // Dana's chapter: a grant of alice's course will not reach it (Q13 no).
+    // Dana shared her chapter with alice, so alice's course grants reach it (R100): no mark on either.
     const rows = within(await orderList()).getAllByRole('listitem');
-    expect(within(rows[0]!).getByText(t('foreign.badge'))).toBeTruthy();
-    expect(within(rows[1]!).queryByText(t('foreign.badge'))).toBeNull();
+    expect(within(rows[0]!).queryByText(t('foreign.outside'))).toBeNull();
+    expect(within(rows[1]!).queryByText(t('foreign.outside'))).toBeNull();
+    // The picker lists only what alice may add (listChapters?shareable=true, SRC-026).
+    expect(
+      calls('GET', '/api/chapters').every(
+        ([u]) => new URL(String(u), 'https://app').searchParams.get('shareable') === 'true',
+      ),
+    ).toBe(true);
     await user.click(screen.getByRole('button', { name: t('editor.create') }));
     await waitFor(() => expect(calls('POST', '/api/courses')).toHaveLength(1));
     expect(sent('POST', '/api/courses')).toEqual({ name: 'Hlava', description: null, chapterIds: ['c9', 'c1'] });
@@ -280,11 +299,11 @@ describe('the editor: the order of the chapters (CRS-004)', () => {
     expect(live().textContent).toBe(t('editor.chapters.moved', { name: 'Mozeček', position: 3, total: 3 }));
   });
 
-  it('removing a chapter and the foreign and draft marks', async () => {
+  it('removing a chapter and the reach and draft marks', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/K/edit'));
     const rows = within(await orderList()).getAllByRole('listitem');
-    expect(within(rows[1]!).getByText(t('foreign.badge'))).toBeTruthy();
+    expect(within(rows[1]!).getByText(t('foreign.outside'))).toBeTruthy();
     expect(within(rows[2]!).getByText(t('state.draft'))).toBeTruthy();
     await user.click(screen.getByRole('button', { name: t('editor.chapters.remove', { name: 'Mozkový kmen' }) }));
     expect(await names()).toEqual(['Mozeček', 'Koncový mozek']);
@@ -365,12 +384,14 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     await user.click(await within(dialog).findByRole('button', { name: /Dana Učitelová/ }));
     await user.click(within(dialog).getByRole('button', { name: t('owners.picker.pick') }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    // Dana's chapter stops being someone else's once she is an owner (the server's answer says so).
+    // Dana's chapter: once she is an owner her grants reach it, alice's still not (R100; the server's answer says so).
     putAnswer = (body) => {
       serverCourse = {
         ...serverCourse,
         ...body,
-        chapters: baseCourse().chapters.map((c) => ({ ...c, ownedByCourseOwner: true })),
+        chapters: baseCourse().chapters.map((c) =>
+          c.chapterId === 'c2' ? { ...c, grantingOwnerIds: ['dana-sub'] } : c,
+        ),
         version: Number(serverCourse['version']) + 1,
       };
       return json(serverCourse);
@@ -387,7 +408,8 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: t('editor.save') }));
     expect(screen.getByRole('button', { name: t('editor.save') })).toBe(saveButton);
     expect((await screen.findByRole('list', { name: t('owners.list') })).textContent).toContain('Dana Učitelová');
-    await waitFor(() => expect(screen.queryByText(t('foreign.badge'))).toBeNull());
+    await waitFor(() => expect(screen.queryByText(t('foreign.outside'))).toBeNull());
+    expect(screen.getByText(t('foreign.coOwners'))).toBeTruthy();
     // The next save expects the version the server gave the first one.
     await user.keyboard('{Enter}');
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(2));
@@ -571,7 +593,7 @@ describe('route guards of the remote courses', () => {
   });
 });
 
-describe('the course grants (CRS-005, CRS-026)', () => {
+describe('the course grants (CRS-005, CRS-035)', () => {
   it('"Založit skupinu" (no group yet) leads to the groups page of the remote chapters (#381)', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/K/edit'));
@@ -599,6 +621,19 @@ describe('the course grants (CRS-005, CRS-026)', () => {
     expect(calls('POST', '/api/chapters/c1/access-grants')).toHaveLength(0);
     const list = await screen.findByRole('list', { name: t('access.list') });
     expect(list.textContent).toContain(t('access.target.all'));
+  });
+
+  it('CRS-039: a grant says how many chapters it reaches and names the ones it does not; a full reach says nothing', async () => {
+    grants = [
+      { id: 'g1', courseId: 'K', target: { type: 'all-authenticated' }, unreachedChapterIds: ['c2'] },
+      { id: 'g2', courseId: 'K', target: { type: 'all-authenticated' }, unreachedChapterIds: [] },
+    ];
+    render(remote(i18n, '/courses/K/edit'));
+    const list = await screen.findByRole('list', { name: t('access.list') });
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows[0]!.textContent).toContain(t('access.reach.count', { reached: 2, total: 3 }));
+    expect(rows[0]!.textContent).toContain(t('access.reach.unreached', { names: 'Mozkový kmen' }));
+    expect(rows[1]!.textContent).not.toContain(t('access.reach.count', { reached: 3, total: 3 }));
   });
 });
 
@@ -728,11 +763,11 @@ describe('#437 removing a course grant keeps the keyboard in the section', () =>
   });
 });
 
-describe('#389 CRS-026 for a teacher: the texts and the mark as before', () => {
-  it('the teacher’s texts: a course grant reaches only the course owners’ chapters; another teacher’s chapter is marked', async () => {
+describe('#389, CRS-038 for a teacher: the texts and the reach mark', () => {
+  it('the teacher’s texts: a course grant reaches her own and shared chapters; a chapter it does not reach is marked', async () => {
     render(remote(i18n, '/courses/K/edit'));
     const rows = within(await orderList()).getAllByRole('listitem');
-    expect(within(rows[1]!).getByText(t('foreign.badge'))).toBeTruthy();
+    expect(within(rows[1]!).getByText(t('foreign.outside'))).toBeTruthy();
     expect(screen.getByText(t('foreign.help'))).toBeTruthy();
     expect(screen.queryByText(t('foreign.helpAdmin'))).toBeNull();
     expect(await screen.findByText(t('access.intro'))).toBeTruthy();
@@ -744,14 +779,14 @@ describe('#389 CRS-026 for a teacher: the texts and the mark as before', () => {
     render(remote(i18n, '/courses/K/edit'));
     expect(await screen.findByText(t('access.byAdmin'))).toBeTruthy();
     const rows = within(await orderList()).getAllByRole('listitem');
-    expect(within(rows[1]!).getByText(t('foreign.badge'))).toBeTruthy();
+    expect(within(rows[1]!).getByText(t('foreign.outside'))).toBeTruthy();
     expect(screen.getByText(t('foreign.help'))).toBeTruthy();
   });
 
-  it('the course page asks for no grants (the mark depends on the role only)', async () => {
+  it('the course page asks for no grants (the mark comes from the course: grantingOwnerIds)', async () => {
     render(remote(i18n, '/courses/K'));
     const list = await screen.findByRole('list', { name: t('page.chapters') });
-    expect(within(list).getByText(t('foreign.badge'))).toBeTruthy();
+    expect(within(list).getByText(t('foreign.outside'))).toBeTruthy();
     expect(screen.getByText(t('foreign.help'))).toBeTruthy();
     await waitFor(() => expect(calls('GET', '/api/chapters/reading-progress').length).toBeGreaterThan(0));
     expect(calls('GET', '/api/courses/K/access-grants')).toHaveLength(0);
@@ -778,7 +813,7 @@ describe('the course page (CRS-004, CRS-006)', () => {
       ['Mozkový kmen', '/chapters/c2?course=K'],
       ['Koncový mozek', '/chapters/c3?course=K'],
     ]);
-    expect(within(list).getByText(t('foreign.badge'))).toBeTruthy();
+    expect(within(list).getByText(t('foreign.outside'))).toBeTruthy();
     expect(screen.getByRole('link', { name: t('page.edit') }).getAttribute('href')).toBe('/courses/K/edit');
     expect(screen.getByRole('link', { name: t('page.start', { name: 'Mozeček' }) })).toBeTruthy();
   });

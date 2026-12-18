@@ -162,7 +162,9 @@
     "gone": {
       "title": "Kapitola už není dostupná",
       "text": "Kapitolu mezitím někdo smazal nebo vám k ní skončil přístup. Ostatní kapitoly najdete ve výpisu."
-    }
+    },
+    "shared": "Tuto kapitolu s vámi sdílí její vlastník: smíte ji přidat do svých kurzů.",
+    "sharedBy": "Tuto kapitolu s vámi sdílí {name}: smíte ji přidat do svých kurzů."
   },
   "editor": {
     "title": {

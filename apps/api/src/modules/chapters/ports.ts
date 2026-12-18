@@ -15,6 +15,11 @@ export abstract class OwnerDirectory {
    * #234). Only the name, nothing else about the user; unknown or erased ids are left out.
    */
   abstract displayNames(ids: readonly string[]): Promise<ReadonlyMap<string, string>>;
+  /**
+   * id → display name and login of known users among `ids` (UsersPublicApi.profiles): the list of a chapter's
+   * collaborators (CRS-034, ADR 0010 R103), like TeacherSummary. Unknown or erased ids are left out.
+   */
+  abstract profiles(ids: readonly string[]): Promise<ReadonlyMap<string, { name: string; login: string | null }>>;
 }
 
 // ---------------------------------------------------------------------------------------------------- search (R26)

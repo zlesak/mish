@@ -187,8 +187,24 @@ Text výše se nemění; Po v1 ho upřesňuje takto:
 - **Q13 rozhodnuta, ne (R86):** zpřístupnění kurzu se rozepíše jen na kapitoly, které vlastní některý vlastník kurzu;
   zpřístupnění, které založil správce, na všechny kapitoly kurzu. Cizí kapitolu v kurzu zpřístupňuje její vlastník
   (D1); student ji na stránce kurzu nevidí, dokud k ní nemá přístup.
+  *Upřesněno [ADR 0010](0010-spoluprace-na-kapitolach.md) R100 (18. 12. 2026), viz dodatek níže.*
 - **Q15 rozhodnuta, ano (R86):** vlastník kurzu přidává a odebírá spoluvlastníky (najde je omezeným hledáním učitelů
   `searchTeachers`), posledního vlastníka odebrat nejde, každá změna se audituje.
 - **Výsledky podle kurzu (R87):** jen filtr, který zužuje to, co učitel vidí (`quiz-owner`), a jen podle kurzu, který
   učitel vlastní (cizí kurz `403`, jinak by prozradil zpřístupnění a členství cizích skupin; zúženo 13. 12. 2026); Q12 a podmínka
   `course-teacher` zůstávají odložené.
+
+## Dodatek ADR 0010 ([Spolupráce na kapitolách](0010-spoluprace-na-kapitolach.md))
+
+Text výše se nemění; ADR 0010 (krok 1, #393) upřesňuje pravidlo 5 a Q13 takto:
+
+- **Dosah zpřístupnění kurzu podle jeho zakladatele (R100):** zpřístupnění kurzu, které založil uživatel X, dosáhne na
+  kapitolu kurzu, když X je správce (`createdByAdmin`), X kapitolu vlastní, nebo mu ji vlastník nasdílel (právo
+  `share`, v kroku 2 i `edit`). Spoluvlastnictví kurzu samo dosah nerozšiřuje: „některý vlastník kurzu“ z dodatku Po v1
+  nahrazuje „ten, kdo zpřístupnění založil“. Pravidlo se vyhodnocuje nad aktuálním vlastníkem a spolupracovníky
+  kapitoly při každém přepočtu (CRS-035, CRS-037).
+- **Do kurzu jen vlastní nebo sdílená kapitola (R101):** učitel přidá do kurzu kapitolu, kterou vlastní nebo na ní má
+  právo; jinak `422 CHAPTER_NOT_SHARED`. Správce přidá jakoukoli (CRS-036). Kapitola, ke které právo zaniklo, v kurzu
+  zůstává „Mimo zpřístupnění kurzu“ (R102, CRS-038).
+- **Q13 zůstává „ne“** (vlastník kurzu nezpřístupní kapitolu bez souhlasu jejího vlastníka, D1); mění se jen, čí
+  souhlas se počítá: vlastník kapitoly souhlasí tím, že je zakladatelem zpřístupnění, nebo že mu kapitolu nasdílel.

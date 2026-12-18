@@ -194,6 +194,9 @@ export const CONDITIONS: Readonly<Record<string, Condition>> = {
   'course-teacher': () => false,
   'quiz-owner': (i, o) => (o.kind === 'result' ? o.quiz.owner : as(o, 'quiz', 'quiz-owner').owner) === i.sub,
   'chapter-owner': (i, o) => as(o, 'chapter', 'chapter-owner').owner === i.sub,
+  // ADR 0010 R99: no cell uses it (the reach of a course grant decides, a module rule) and the fixture shares nothing
+  // (fixture.ts asserts it on every chapter).
+  'chapter-collaborator': () => false,
   'group-owner': (i, o) => as(o, 'group', 'group-owner').owner === i.sub,
   'not-group-owner': (i, o) => as(o, 'group', 'not-group-owner').owner !== i.sub,
   'group-manual': (_i, o) => as(o, 'group', 'group-manual').source === 'manual',

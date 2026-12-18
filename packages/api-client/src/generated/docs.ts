@@ -693,6 +693,21 @@ export interface PageInfo {
 }
 
 /**
+ * **[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, SRC-026 (#393).** Právo volajícího ke
+ * kapitole: `owner` (vlastník), `share` (smí ji použít ve svých kurzech), `edit` (spoluautor, krok 2,
+ * #394), `null` (žádné). Jen pro učitele a správce; studentovi chybí. Seznam ostatních spolupracovníků
+ * kapitola nenese (`listChapterCollaborators`).
+ * @nullable
+ */
+export type QuickChapterMyRight = (typeof QuickChapterMyRight)[keyof typeof QuickChapterMyRight] | null;
+
+export const QuickChapterMyRight = {
+  owner: 'owner',
+  share: 'share',
+  edit: 'edit',
+} as const;
+
+/**
  * Kapitola bez obsahu (`QuickChapterEntity`), pro výpisy.
  */
 export type QuickChapter = EntityBase & {
@@ -712,6 +727,14 @@ export type QuickChapter = EntityBase & {
    */
   readonly modelIds?: readonly Id[];
   /**
+   * **[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, SRC-026 (#393).** Právo volajícího ke
+   * kapitole: `owner` (vlastník), `share` (smí ji použít ve svých kurzech), `edit` (spoluautor, krok 2,
+   * #394), `null` (žádné). Jen pro učitele a správce; studentovi chybí. Seznam ostatních spolupracovníků
+   * kapitola nenese (`listChapterCollaborators`).
+   * @nullable
+   */
+  readonly myRight?: QuickChapterMyRight;
+  /**
    * **Po v1, PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená projekce
    * přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s
    * `hasIssues=true`; jinak chybí.
@@ -719,6 +742,51 @@ export type QuickChapter = EntityBase & {
    */
   readonly issueCount?: number;
 };
+
+/**
+ * Právo spolupracovníka ke kapitole ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99): `share` = smí
+ * kapitolu přidat do svých kurzů a jeho zpřístupnění kurzu na ni dosáhne (R100). Krok 2 (#394) přidá `edit`
+ * (spoluautor, zahrnuje `share`).
+ */
+export type CollaboratorRight = (typeof CollaboratorRight)[keyof typeof CollaboratorRight];
+
+export const CollaboratorRight = {
+  share: 'share',
+} as const;
+
+/**
+ * Spolupracovník kapitoly (CRS-034), jen `sub`, jméno, login a právo (S7).
+ */
+export interface ChapterCollaborator {
+  /** Claim `sub`. */
+  userId: string;
+  /**
+   * Zobrazované jméno; `null` = neznámý nebo smazaný výmazem osobních dat (#110).
+   * @nullable
+   */
+  name: string | null;
+  /**
+   * Login (`preferred_username`); `null` = neznámý nebo smazaný.
+   * @nullable
+   */
+  login: string | null;
+  right: CollaboratorRight;
+}
+
+/**
+ * Spolupracovníci kapitoly seřazení podle jména (CRS-034).
+ */
+export interface ChapterCollaboratorList {
+  /** @maxItems 50 */
+  elements: ChapterCollaborator[];
+}
+
+/**
+ * Právo, které spolupracovník dostane (CRS-034).
+ */
+export interface ChapterCollaboratorInput {
+  right: CollaboratorRight;
+}
 
 /**
  * Kdo verzi uložil.

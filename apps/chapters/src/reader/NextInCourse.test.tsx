@@ -55,7 +55,6 @@ const entry = (chapterId: string, accessible = true) => ({
   name: chapters[chapterId]!.name,
   state: 'published' as const,
   accessible,
-  ownedByCourseOwner: true,
 });
 const course = (id: string, name: string, list: ReturnType<typeof entry>[]) => ({
   id,

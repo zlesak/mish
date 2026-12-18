@@ -41,7 +41,7 @@ import {
 } from './chapter';
 import { readableChapterFilter } from './access';
 import { ChapterLoader } from './chapter.loader';
-import { ChaptersService, type ChapterPublication } from './chapters.service';
+import { ChaptersService, type ChapterPublication, type Shareable } from './chapters.service';
 
 /** Query parameters: 400 REQUEST_INVALID naming the parameter (shape after authorization, like the body). */
 function parseQuery<S extends z.ZodType>(schema: S, raw: unknown): z.output<S> {
@@ -81,7 +81,17 @@ export class ChaptersController {
       query.hasIssues === true
         ? actionFilter(this.matrix, 'chapter.list-issues', principal)
         : readableChapterFilter(this.matrix, principal);
-    return this.chapters.list(query, access, principal);
+    return this.chapters.list(query, access, principal, query.shareable === true ? this.shareable(principal) : 'all');
+  }
+
+  /**
+   * SRC-026 (ADR 0010 R101): what the caller may add to a course, from the matrix of courses – an unrestricted
+   * `course.edit-others` (the admin) any chapter; a cell of `course.edit-own` (a teacher) her own and shared ones
+   * (CRS-036 decides the same in `courses`); nothing else (a student: an empty page, not 403).
+   */
+  private shareable(principal: Principal): Shareable {
+    if (actionFilter(this.matrix, 'course.edit-others', principal).unrestricted) return 'all';
+    return actionFilter(this.matrix, 'course.edit-own', principal).anyOf.length > 0 ? 'mine' : 'none';
   }
 
   @Post()
@@ -94,19 +104,20 @@ export class ChaptersController {
     const chapter = unwrap(await this.chapters.create(body, principal));
     res.setHeader('Location', chapterLocation(chapter._id));
     // The contract answers createChapter with QuickChapter (no content).
-    return toQuickView(chapter);
+    return toQuickView(chapter, principal);
   }
 
+  // `myRight` (ADR 0010 R99): on the reads of a chapter, for a teacher and an admin; the writes' answers leave it out.
   @Get(':chapterId')
   @Operation('getChapter', { load: ChapterLoader })
-  get(@LoadedResource() resource: ResourceFacts): ChapterView {
-    return toView(chapterOf(resource));
+  get(@LoadedResource() resource: ResourceFacts, @CurrentPrincipal() principal: Principal): ChapterView {
+    return toView(chapterOf(resource), principal);
   }
 
   @Get(':chapterId/summary')
   @Operation('getChapterSummary', { load: ChapterLoader })
-  summary(@LoadedResource() resource: ResourceFacts): QuickChapterView {
-    return toQuickView(chapterOf(resource));
+  summary(@LoadedResource() resource: ResourceFacts, @CurrentPrincipal() principal: Principal): QuickChapterView {
+    return toQuickView(chapterOf(resource), principal);
   }
 
   @Put(':chapterId')

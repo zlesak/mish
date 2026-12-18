@@ -10,10 +10,10 @@ import {
 } from './chapter';
 
 /**
- * Grants inherited from courses (ADR 0003 rule 5, ADR 0009 R85, R86; CRS-005, CRS-026…029, S1, S2; docs/events.md
- * "Kurzy"). `chapters` keeps its own projection of each course – its chapters, owners and grants – filled only by the
- * course events, and writes the inherited grants of the course's chapters from it: never a synchronous call to
- * `courses` (that could see a newer course than the event being applied, events.md).
+ * Grants inherited from courses (ADR 0003 rule 5, ADR 0009 R85, R86, ADR 0010 R100; CRS-005, CRS-027…029, CRS-035,
+ * CRS-037, S1, S2; docs/events.md "Kurzy"). `chapters` keeps its own projection of each course – its chapters,
+ * owners and grants – filled only by the course events, and writes the inherited grants of the course's chapters from
+ * it: never a synchronous call to `courses` (that could see a newer course than the event being applied, events.md).
  *
  * Order independence (the relay guarantees no order, AS-04): the projection takes the chapters and owners of an event
  * only when its `version` is newer than the one it holds (`layoutVersion`); grants are facts keyed by id, a revoked id
@@ -21,13 +21,16 @@ import {
  * (`deletedAtVersion`) after which every event of the course is ignored. After each event the inherited grants of the
  * course are recomputed from the projection (`reconcileCourse`), so the end state does not depend on the order.
  *
- * Q13 no (CRS-026, S1): a grant reaches a chapter of the course only when the chapter's owner is one of the course's
- * owners, or when an admin created it (`createdByAdmin`, to every chapter). changeChapterOwner recomputes the chapter
- * from the projection in its own transaction (`reconcileChapter`, CRS-029).
+ * Reach by the grant's creator (ADR 0010 R100, CRS-035; Q13 no, D1, S1): a grant reaches a chapter of the course only
+ * when an admin created it (`createdByAdmin`, every chapter), or its creator owns the chapter or is one of its
+ * collaborators (`share`/`edit`). Being a course owner does not widen it. changeChapterOwner and every change of the
+ * collaborators recompute the chapter from the projection in their own transaction (`reconcileChapter`, CRS-029,
+ * CRS-037).
  *
- * Write skew: both the consumer and changeChapterOwner write every chapter they decide about (`courseSync` +1 on each
- * reconciled chapter), so two transactions that read the same chapter's owner and the same projection always conflict
- * on the chapter and one of them retries; no interleaving leaves an inherited grant computed from a stale owner.
+ * Write skew: the consumer, changeChapterOwner and the collaborator writes all write every chapter they decide about
+ * (`courseSync` +1 on each reconciled chapter), so two transactions that read the same chapter's owner and
+ * collaborators and the same projection always conflict on the chapter and one of them retries; no interleaving leaves
+ * an inherited grant computed from a stale owner or a revoked share (T-B9-11).
  */
 export const COURSE_PROJECTION_COLLECTION = 'chapters_courses';
 /** Tombstones of deleted courses expire like the group tombstones (7 days, docs/events.md). */
@@ -49,6 +52,7 @@ export interface CourseProjectionDocument {
   /** `version` of the event whose chapters and owners are held; 0 = none yet. */
   layoutVersion: number;
   chapterIds: string[];
+  /** Held as the events carry it; since ADR 0010 R100 it no longer decides the reach (the grant's creator does). */
   ownerIds: string[];
   grants: ProjectedCourseGrant[];
   revokedGrantIds: string[];
@@ -164,6 +168,38 @@ async function groupDeleted(db: Db, grant: ProjectedCourseGrant, session: Client
   return guard !== null && guard.deletedAtVersion !== null;
 }
 
+/**
+ * groupDeleted for many grants at once (reconcileChapter): every distinct group's guard is written in one bulk write
+ * (the same upsert, so a concurrent GroupDeleted still conflicts with this transaction), then read in one query. Two
+ * round trips whatever the number of grants and courses, instead of one per grant (a chapter holds at most 500 grants).
+ */
+async function deletedGroups(
+  db: Db,
+  grants: readonly ProjectedCourseGrant[],
+  session: ClientSession,
+): Promise<ReadonlySet<string>> {
+  const ids = [
+    ...new Set(grants.flatMap((g) => (g.target.type === 'group' && g.target.groupId ? [g.target.groupId] : []))),
+  ];
+  if (ids.length === 0) return new Set();
+  const guards = db.collection<GroupGuardDocument>(GROUP_GUARDS_COLLECTION);
+  const expiresAt = new Date(Date.now() + GROUP_GUARD_TTL_MS);
+  await guards.bulkWrite(
+    ids.map((id) => ({
+      updateOne: {
+        filter: { _id: id },
+        update: { $set: { expiresAt }, $setOnInsert: { deletedAtVersion: null } },
+        upsert: true,
+      },
+    })),
+    { session, ordered: false },
+  );
+  const deleted = await guards
+    .find({ _id: { $in: ids }, deletedAtVersion: { $ne: null } }, { projection: { _id: 1 }, session })
+    .toArray();
+  return new Set(deleted.map((g) => g._id));
+}
+
 /** GroupDeleted (CRS-020): the group's grants leave every course projection too, so no later event brings them back. */
 export async function forgetGroupInCourses(db: Db, groupId: string, session: ClientSession): Promise<void> {
   await projections(db).updateMany(
@@ -173,16 +209,31 @@ export async function forgetGroupInCourses(db: Db, groupId: string, session: Cli
   );
 }
 
+/** What decides the reach of a course grant on a chapter (CRS-035): its owner and its collaborators. */
+export type ReachFacts = Pick<ChapterDocument, 'ownerId' | 'collaborators'>;
+
 /**
- * The inherited grants a chapter with owner `ownerId` gets from one course (CRS-026): every grant of the course when the
- * chapter is in it and its owner is a course owner; else only the grants an admin created. Ids are the course grant's
- * (one inherited grant per course grant and chapter), so a recomputation yields the same grants.
+ * ADR 0010 R100 (CRS-035): a course grant created by `creatorId` reaches the chapter – an admin's always, anyone else's
+ * when she owns the chapter or has a right to it (`share` or `edit`; `edit` includes `share`, CH-047).
  */
-export function inheritedGrants(p: CourseProjectionDocument, chapterId: string, ownerId: string | null) {
+export function reaches(
+  grant: Pick<ProjectedCourseGrant, 'createdByAdmin' | 'creatorId'>,
+  chapter: ReachFacts,
+): boolean {
+  if (grant.createdByAdmin) return true;
+  if (chapter.ownerId !== null && chapter.ownerId === grant.creatorId) return true;
+  return (chapter.collaborators ?? []).some((c) => c.userId === grant.creatorId);
+}
+
+/**
+ * The inherited grants a chapter gets from one course (CRS-035): the grants of the course that reach it (`reaches`)
+ * when the chapter is in the course. Ids are the course grant's (one inherited grant per course grant and chapter), so
+ * a recomputation yields the same grants.
+ */
+export function inheritedGrants(p: CourseProjectionDocument, chapterId: string, chapter: ReachFacts) {
   if (p.deletedAtVersion !== null || !p.chapterIds.includes(chapterId)) return [];
-  const ownersChapter = ownerId !== null && p.ownerIds.includes(ownerId);
   return p.grants
-    .filter((g) => g.createdByAdmin || ownersChapter)
+    .filter((g) => reaches(g, chapter))
     .map((g): AccessGrantDocument => ({
       id: g.grantId,
       target: g.target,
@@ -256,19 +307,20 @@ async function reconcileCourse(
       {
         $or: [{ _id: { $in: [...new Set([...p.chapterIds, ...before])] } }, { 'accessGrants.origin.courseId': p._id }],
       },
-      { projection: { ownerId: 1 }, session },
+      { projection: { ownerId: 1, collaborators: 1 }, session },
     )
     .toArray();
-  for (const doc of docs) await setInherited(db, doc._id, p._id, inheritedGrants(p, doc._id, doc.ownerId), session);
+  for (const doc of docs) await setInherited(db, doc._id, p._id, inheritedGrants(p, doc._id, doc), session);
 }
 
 /**
- * changeChapterOwner (CRS-029, S1): the chapter's inherited grants from every course that holds it, recomputed for its
- * new owner, in the owner change's transaction (`chapter` is the document that transaction wrote).
+ * changeChapterOwner (CRS-029, S1) and a change of the collaborators (CRS-037, ADR 0010 R102, R103): the chapter's
+ * inherited grants from every course that holds it, recomputed for its owner and collaborators now, in the writing
+ * transaction (`chapter` is the document that transaction wrote).
  */
 export async function reconcileChapter(
   db: Db,
-  chapter: Pick<ChapterDocument, '_id' | 'ownerId' | 'accessGrants'>,
+  chapter: Pick<ChapterDocument, '_id' | 'ownerId' | 'collaborators' | 'accessGrants'>,
   session: ClientSession,
 ): Promise<void> {
   const holding = new Set(
@@ -278,17 +330,15 @@ export async function reconcileChapter(
     .find({ $or: [{ chapterIds: chapter._id }, { _id: { $in: [...holding] } }] }, { session })
     .toArray();
   for (const id of holding) if (!courses.some((c) => c._id === id)) courses.push(emptyProjection(id));
+  // A grant to a group deleted meanwhile is not written out: deletedGroups writes the groups' guards, so this and a
+  // concurrent GroupDeleted (which pulls the grant only from the projection and the chapters holding it) conflict.
+  const deleted = await deletedGroups(
+    db,
+    courses.flatMap((p) => p.grants),
+    session,
+  );
   for (const p of courses) {
-    // A grant to a group deleted meanwhile is not written out: groupDeleted writes the group's guard, so this and a
-    // concurrent GroupDeleted (which pulls the grant only from the projection and the chapters holding it) conflict.
-    const grants: ProjectedCourseGrant[] = [];
-    for (const g of p.grants) if (!(await groupDeleted(db, g, session))) grants.push(g);
-    await setInherited(
-      db,
-      chapter._id,
-      p._id,
-      inheritedGrants({ ...p, grants }, chapter._id, chapter.ownerId),
-      session,
-    );
+    const grants = p.grants.filter((g) => !(g.target.type === 'group' && deleted.has(g.target.groupId ?? '')));
+    await setInherited(db, chapter._id, p._id, inheritedGrants({ ...p, grants }, chapter._id, chapter), session);
   }
 }

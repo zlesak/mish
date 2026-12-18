@@ -50,6 +50,7 @@ const QuizSection = lazy(() => import('./QuizSection'));
 // "Zpřístupnění" (V11-8) is a chunk only the chapter's owner teacher and an admin download.
 const AccessPanel = lazy(() => import('./AccessPanel'));
 const ReachPanel = lazy(() => import('./ReachPanel')); // AN-5, same audience
+const CollaboratorsPanel = lazy(() => import('./CollaboratorsPanel')); // ADR 0010 R103, same audience
 
 const NO_AREAS = { modelId: '', areas: [] as readonly ViewerArea[] };
 
@@ -616,8 +617,16 @@ function Reading({
         {viewer.canManage(chapter) && chapter.id ? (
           <Suspense fallback={null}>
             <AccessPanel chapter={chapter} basePath={basePath} />
+            <CollaboratorsPanel chapterId={chapter.id} ownerId={chapter.ownerId ?? null} />
             <ReachPanel chapterId={chapter.id} />
           </Suspense>
+        ) : chapter.myRight === 'share' || chapter.myRight === 'edit' ? (
+          // ADR 0010 R103: a collaborator sees only that the chapter is shared with her, never the list (T-B9-12).
+          <p className={styles.back}>
+            {chapter.creatorName && chapter.creatorId === chapter.ownerId
+              ? t('reader.sharedBy', { name: chapter.creatorName })
+              : t('reader.shared')}
+          </p>
         ) : null}
         <p className={styles.back}>
           <Link to={hrefs.list(basePath)}>{t('reader.backToList')}</Link>

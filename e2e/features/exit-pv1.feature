@@ -35,7 +35,7 @@ Požadavek: Exit Po v1
     A z exit kurzu otevře kapitolu A a na jejím konci zvolí Další kapitola
     Pak je na kapitole B exit kurzu
     A student "erik" exit kurz v Moje kurzy nemá a kurz ani kapitola A pro něj neexistují
-    Když učitelka "dana" dá kapitolu A do svého kurzu se svou kapitolou a kurz zpřístupní studentovi "erik"
+    Když učitelka "dana" kapitolu A do svého kurzu nedá, protože ji s ní nikdo nesdílí, a kurz se svou kapitolou zpřístupní studentovi "erik"
     Pak student "erik" v kurzu učitelky "dana" vidí jen její kapitolu a kapitola A pro něj dál neexistuje
 
   Scénář: Přebarvená a přejmenovaná oblast se přepojí, odebraná skončí ve „Vyžaduje pozornost“, výsledek drží svou verzi

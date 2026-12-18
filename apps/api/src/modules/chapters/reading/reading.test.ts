@@ -107,7 +107,11 @@ beforeAll(async () => {
     .overrideProvider(ModelsPublicApi)
     .useValue(fakeModels)
     .overrideProvider(OwnerDirectory)
-    .useValue({ isTeacher: async () => true, displayNames: async () => new Map() } satisfies OwnerDirectory)
+    .useValue({
+      isTeacher: async () => true,
+      displayNames: async () => new Map(),
+      profiles: async () => new Map(),
+    } satisfies OwnerDirectory)
     .compile();
   app = configureApp(ref.createNestApplication(new ExpressAdapter(createExpress()), { logger: false }));
   await app.init();

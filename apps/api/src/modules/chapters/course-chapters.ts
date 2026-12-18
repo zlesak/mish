@@ -3,13 +3,13 @@ import type { Filter, MongoClient } from 'mongodb';
 import { KIT_MATRIX, KIT_MONGO, type PermissionMatrix, type Principal } from '@mish/service-kit';
 import { CourseChapterDirectory, type CourseChapterFacts } from '../courses';
 import { filterNeedsGroups, readableChapterFilter, readFilter } from './access';
-import { CHAPTERS_COLLECTION, type ChapterDocument } from './chapter';
+import { CHAPTERS_COLLECTION, sharingIds, type ChapterDocument } from './chapter';
 
 /**
  * The `courses` port CourseChapterDirectory (ADR 0009 R85, R86, PV-3): which chapters of a course a caller may read
  * (CRS-006, CRS-025, CRS-030) by the same access definition as listChapters and ChaptersPublicApi.filterReadable
- * (`readableChapterFilter` + `readFilter` of access.ts, D7, CRS-002, CRS-016), and the name, state and owner of a course's
- * chapters (`Course.chapters`, Q13 no). The caller's groups come from `courses` itself (`groupIdsOf`), read at most once
+ * (`readableChapterFilter` + `readFilter` of access.ts, D7, CRS-002, CRS-016), and the name, state, owner and collaborators of a
+ * course's chapters (`Course.chapters`, the reach of a course grant, ADR 0010 R100, R101). The caller's groups come from `courses` itself (`groupIdsOf`), read at most once
  * per call and only when the filter depends on them (S6).
  */
 @Injectable()
@@ -45,9 +45,14 @@ export class CourseChapterDirectoryImpl extends CourseChapterDirectory {
     const unique = [...new Set(ids)];
     if (unique.length === 0) return new Map();
     const docs = await this.collection
-      .find({ _id: { $in: unique } }, { projection: { name: 1, state: 1, ownerId: 1 } })
+      .find({ _id: { $in: unique } }, { projection: { name: 1, state: 1, ownerId: 1, collaborators: 1 } })
       .toArray();
-    return new Map(docs.map((d) => [d._id, { id: d._id, name: d.name, state: d.state, ownerId: d.ownerId }]));
+    return new Map(
+      docs.map((d) => [
+        d._id,
+        { id: d._id, name: d.name, state: d.state, ownerId: d.ownerId, collaboratorIds: sharingIds(d) },
+      ]),
+    );
   }
 }
 

@@ -105,8 +105,8 @@ describe('createCourse and updateCourse (CRS-004, CRS-024, CRS-031)', () => {
       version: 1,
     });
     expect(res.body.chapters).toEqual([
-      { chapterId: b, name: 'B', state: 'draft', accessible: true, ownedByCourseOwner: true },
-      { chapterId: a, name: 'A', state: 'published', accessible: true, ownedByCourseOwner: true },
+      { chapterId: b, name: 'B', state: 'draft', accessible: true, grantingOwnerIds: ['alice'] },
+      { chapterId: a, name: 'A', state: 'published', accessible: true, grantingOwnerIds: ['alice'] },
     ]);
     expectShape('course.yaml#/components/schemas/Course', res.body);
     expect(auditLines().map((l) => [l['event.action'], l['event.outcome'], l['mish.entity.type']])).toContainEqual([
@@ -346,7 +346,8 @@ describe('CRS-006, CRS-025: who sees a course and which of its chapters', () => 
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.chapterIds).toEqual([open]);
     expect(res.body.chapters).toEqual([
-      { chapterId: open, name: 'Otevřená', state: 'published', accessible: true, ownedByCourseOwner: true },
+      // A student learns nothing about whose grants reach a chapter (CRS-038).
+      { chapterId: open, name: 'Otevřená', state: 'published', accessible: true },
     ]);
     expectShape('course.yaml#/components/schemas/Course', res.body);
     const hidden = await c.course(alice, 'K2', [closed]);
@@ -357,15 +358,22 @@ describe('CRS-006, CRS-025: who sees a course and which of its chapters', () => 
     expect((await c.call('get', '/api/courses/000000000000000000000000', bart)).status).toBe(404);
   });
 
-  it('CRS-025 (Q10 A): alice sees dana’s draft course with every chapter, foreign ones ownedByCourseOwner false', async () => {
+  it('CRS-025 (Q10 A): alice sees dana’s draft course with every chapter; nobody’s grant but an admin’s reaches a foreign one', async () => {
     const mine = await c.chapter(dana, 'Danina');
     const foreign = await c.chapter(alice, 'Alicina', 'draft');
-    const id = await c.course(dana, 'Danin kurz', [mine, foreign], false);
+    const id = await c.course(dana, 'Danin kurz', [mine], false);
+    // The admin may add any chapter (CRS-036); dana could not.
+    const put = await c.call('put', `/api/courses/${id}`, carol, {
+      name: 'Danin kurz',
+      chapterIds: [mine, foreign],
+      version: 1,
+    });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
     const res = await c.call('get', `/api/courses/${id}`, alice);
     expect(res.status).toBe(200);
     expect(res.body.chapters).toEqual([
-      { chapterId: mine, name: 'Danina', state: 'published', accessible: true, ownedByCourseOwner: true },
-      { chapterId: foreign, name: 'Alicina', state: 'draft', accessible: true, ownedByCourseOwner: false },
+      { chapterId: mine, name: 'Danina', state: 'published', accessible: true, grantingOwnerIds: ['dana'] },
+      { chapterId: foreign, name: 'Alicina', state: 'draft', accessible: true, grantingOwnerIds: [] },
     ]);
     expect((await c.call('get', `/api/courses/${id}`, carol)).status).toBe(200);
   });
@@ -475,6 +483,7 @@ describe('CRS-030: Moje kurzy (listCourses visible, mine, chapterId)', () => {
   it('a teacher sees all courses (drafts of others too); visible=true leaves the drafts out; mine=true her own', async () => {
     const open = await c.chapter(alice, 'Otevřená', 'all');
     const a = await c.course(alice, 'A kurz', [open]);
+    await c.share(open, alice, 'dana'); // dana may put alice's chapter into her course (CRS-036)
     const d = await c.course(dana, 'D koncept', [open], false); // a readable chapter, but a draft
     const all = await c.call('get', '/api/courses', alice);
     expect(all.body.elements.map((e: { id: string }) => e.id)).toEqual([a, d]);

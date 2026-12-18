@@ -85,7 +85,8 @@ export interface StudentSummary {
 }
 
 /**
- * Učitel pro výběr spoluvlastníka kurzu (Po v1, R86): jen `sub`, jméno a login, nic dalšího (S7).
+ * Učitel pro výběr spoluvlastníka kurzu (Po v1, R86) nebo spolupracovníka kapitoly (ADR 0010 R103): jen `sub`,
+ * jméno a login, nic dalšího (S7).
  */
 export interface TeacherSummary {
   /** Claim `sub` (hodnota do `Course.ownerIds`). */
@@ -933,7 +934,8 @@ export const getSearchTeachersUrl = (params: SearchTeachersParams) => {
  * oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně). Nejvýš 20 výsledků seřazených podle jména,
  * bez stránkování a bez `total` (S7, jako `searchStudents`). Odpověď nenese e-mail, role ani `lastSeen`. `q`
  * kratší než 3 znaky je `400 REQUEST_INVALID` (`errors[].parameter` `q`). Učitel i správce
- * (`user.search-teachers`); student `403`.
+ * (`user.search-teachers`); student `403`. Stejné hledání slouží i k výběru spolupracovníka kapitoly
+ * ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R103, CRS-034, #393).
  * @summary Hledání učitelů pro přidání spoluvlastníka kurzu (Po v1, implementuje PV-3)
  */
 export const searchTeachers = async (
@@ -980,7 +982,8 @@ export type SearchTeachersQueryError = Problem;
  * oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně). Nejvýš 20 výsledků seřazených podle jména,
  * bez stránkování a bez `total` (S7, jako `searchStudents`). Odpověď nenese e-mail, role ani `lastSeen`. `q`
  * kratší než 3 znaky je `400 REQUEST_INVALID` (`errors[].parameter` `q`). Učitel i správce
- * (`user.search-teachers`); student `403`.
+ * (`user.search-teachers`); student `403`. Stejné hledání slouží i k výběru spolupracovníka kapitoly
+ * ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R103, CRS-034, #393).
  * @summary Hledání učitelů pro přidání spoluvlastníka kurzu (Po v1, implementuje PV-3)
  */
 export function useSearchTeachers<TData = Awaited<ReturnType<typeof searchTeachers>>, TError = Problem>(
@@ -1005,7 +1008,8 @@ export function useSearchTeachers<TData = Awaited<ReturnType<typeof searchTeache
  * oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně). Nejvýš 20 výsledků seřazených podle jména,
  * bez stránkování a bez `total` (S7, jako `searchStudents`). Odpověď nenese e-mail, role ani `lastSeen`. `q`
  * kratší než 3 znaky je `400 REQUEST_INVALID` (`errors[].parameter` `q`). Učitel i správce
- * (`user.search-teachers`); student `403`.
+ * (`user.search-teachers`); student `403`. Stejné hledání slouží i k výběru spolupracovníka kapitoly
+ * ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R103, CRS-034, #393).
  * @summary Hledání učitelů pro přidání spoluvlastníka kurzu (Po v1, implementuje PV-3)
  */
 export function useSearchTeachers<TData = Awaited<ReturnType<typeof searchTeachers>>, TError = Problem>(
@@ -1030,7 +1034,8 @@ export function useSearchTeachers<TData = Awaited<ReturnType<typeof searchTeache
  * oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně). Nejvýš 20 výsledků seřazených podle jména,
  * bez stránkování a bez `total` (S7, jako `searchStudents`). Odpověď nenese e-mail, role ani `lastSeen`. `q`
  * kratší než 3 znaky je `400 REQUEST_INVALID` (`errors[].parameter` `q`). Učitel i správce
- * (`user.search-teachers`); student `403`.
+ * (`user.search-teachers`); student `403`. Stejné hledání slouží i k výběru spolupracovníka kapitoly
+ * ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R103, CRS-034, #393).
  * @summary Hledání učitelů pro přidání spoluvlastníka kurzu (Po v1, implementuje PV-3)
  */
 export function useSearchTeachers<TData = Awaited<ReturnType<typeof searchTeachers>>, TError = Problem>(
@@ -1047,7 +1052,8 @@ export function useSearchTeachers<TData = Awaited<ReturnType<typeof searchTeache
  * oříznutí, bez ohledu na velikost písmen a diakritiku, doslovně). Nejvýš 20 výsledků seřazených podle jména,
  * bez stránkování a bez `total` (S7, jako `searchStudents`). Odpověď nenese e-mail, role ani `lastSeen`. `q`
  * kratší než 3 znaky je `400 REQUEST_INVALID` (`errors[].parameter` `q`). Učitel i správce
- * (`user.search-teachers`); student `403`.
+ * (`user.search-teachers`); student `403`. Stejné hledání slouží i k výběru spolupracovníka kapitoly
+ * ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R103, CRS-034, #393).
  * @summary Hledání učitelů pro přidání spoluvlastníka kurzu (Po v1, implementuje PV-3)
  */
 export function useSearchTeachers<TData = Awaited<ReturnType<typeof searchTeachers>>, TError = Problem>(

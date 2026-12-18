@@ -8,11 +8,14 @@ export interface CourseChapterFacts {
   readonly name: string;
   readonly state: 'draft' | 'published';
   readonly ownerId: string | null;
+  /** ADR 0010 R99: the teachers with a right to the chapter (`share` or `edit`); a course grant of theirs reaches it. */
+  readonly collaboratorIds: readonly string[];
 }
 
 /**
  * Chapters as courses need them (ADR 0009 R85, R86): which chapters of a course a caller may read (CRS-006, CRS-025,
- * CRS-030), and the name, state and owner of a course's chapters for the course page (`Course.chapters`, Q13 no).
+ * CRS-030), and the name, state, owner and collaborators of a course's chapters (`Course.chapters`, the reach of a
+ * course grant and CHAPTER_NOT_SHARED, ADR 0010 R100, R101).
  */
 export abstract class CourseChapterDirectory {
   /**
@@ -25,6 +28,6 @@ export abstract class CourseChapterDirectory {
     ids: readonly string[],
     groupIdsOf: () => Promise<readonly string[]>,
   ): Promise<ReadonlySet<string>>;
-  /** Name, state and owner of the existing chapters among `ids` (any state, no authorization). */
+  /** Name, state, owner and collaborators of the existing chapters among `ids` (any state, no authorization). */
   abstract chapterFacts(ids: readonly string[]): Promise<ReadonlyMap<string, CourseChapterFacts>>;
 }

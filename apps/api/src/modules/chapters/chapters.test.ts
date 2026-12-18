@@ -28,7 +28,8 @@ import { configureApp, createExpress } from '../../configure-app';
 import { runMigrations } from '../../migrations/run-migrations';
 import { accessGrantFilter, grantApplies } from './access';
 import { CHAPTERS_COLLECTION, type AccessGrantDocument, type ChapterDocument } from './chapter';
-import { isTooLarge } from './chapters.service';
+import { ChaptersService, isTooLarge } from './chapters.service';
+import { collaboratorCheck } from './collaborators.controller';
 import { CHAPTER_NAMES_LIMIT, ChaptersModule, ChaptersPublicApi } from './index';
 import { CourseChapterDirectory } from '../courses';
 import { ImagesService } from './images';
@@ -74,8 +75,18 @@ const fakeModels: ModelsPublicApi = {
   getModelNames: async (ids) =>
     new Map(ids.flatMap((id) => (models.has(id) ? [[id, models.get(id)!.name] as const] : []))),
 };
-const owners = { allow: true };
-const fakeOwners: OwnerDirectory = { isTeacher: async () => owners.allow, displayNames: async () => new Map() };
+/** `during`: runs once inside the next isTeacher (putChapterCollaborator awaits it between the guard and its write). */
+const owners: { allow: boolean; during?: () => Promise<void> } = { allow: true };
+const fakeOwners: OwnerDirectory = {
+  isTeacher: async () => {
+    const during = owners.during;
+    owners.during = undefined;
+    await during?.();
+    return owners.allow;
+  },
+  displayNames: async () => new Map(),
+  profiles: async () => new Map(),
+};
 
 /**
  * The `search` port (R26) as the app gets it from search's global SearchIndexModule: here a fake whose hits the test
@@ -137,6 +148,7 @@ beforeEach(async () => {
   models.set('m-pub2', { name: 'Femur', published: true, areas: {} });
   models.set('m-draft', { name: 'Pánev koncept', published: false, areas: {} });
   owners.allow = true;
+  owners.during = undefined;
   textHits.ids = [];
   textHits.queries = [];
   for (const c of [
@@ -145,6 +157,8 @@ beforeEach(async () => {
     'kit_idempotency',
     READING_COLLECTION,
     CHAPTER_VERSIONS_COLLECTION,
+    'chapters_courses',
+    'chapters_groups',
   ])
     await t.db.collection(c).deleteMany({});
 });
@@ -1194,6 +1208,10 @@ const CHAPTER_OPS = [
   'listChapterVersions',
   'getChapterVersion',
   'restoreChapterVersion',
+  // ADR 0010 (#393, CRS-034): the collaborators, the owner's and the admin's.
+  'listChapterCollaborators',
+  'putChapterCollaborator',
+  'deleteChapterCollaborator',
 ];
 /** Covered by images/images.test.ts (V11-5, R58). */
 const IMAGE_OPS = new Set(['uploadChapterImage', 'getChapterImage']);
@@ -1382,6 +1400,12 @@ async function callCase(c: CellCase) {
         return http().get(`${base}/versions/1`).set(headers);
       case 'restoreChapterVersion':
         return http().post(`${base}/versions/1/restore?version=2`).set(headers).send();
+      case 'listChapterCollaborators':
+        return http().get(`${base}/collaborators`).set(headers);
+      case 'putChapterCollaborator':
+        return http().put(`${base}/collaborators/dana`).set(headers).send({ right: 'share' });
+      case 'deleteChapterCollaborator':
+        return http().delete(`${base}/collaborators/dana`).set(headers);
       default:
         throw new Error(`no call for ${c.operationId}`);
     }
@@ -2245,5 +2269,106 @@ describe('every readable-chapter filter answers as getChapter (#374)', () => {
         id,
       ).not.toContain(id);
     expect(await app.get(ChaptersPublicApi).filterReadable(principal, hidden)).toEqual([]);
+  });
+});
+
+describe('T-B9-10, R105: a collaborator change is decided again inside its write (DEVCR-393 MAJOR-1)', () => {
+  // Deterministic: the request's chapter is the one the guard decided on (dana owned it); the chapter then changes
+  // hands before the write (synthetic, as the import's S9 test). The collaborator writes are not versioned, so only the
+  // check in the write's transaction can refuse them.
+  const danaP: Principal = { sub: 'dana', roles: new Set(['teacher']) };
+  async function handedOver(collaborators: { userId: string; right: 'share' }[]) {
+    const id = await createId({}, dana);
+    await chapters().updateOne({ _id: id }, { $set: { collaborators } });
+    const stale = (await chapters().findOne({ _id: id }))!;
+    await chapters().updateOne({ _id: id }, { $set: { ownerId: 'alice' } });
+    return stale;
+  }
+  const refusedAudit = (id: string) =>
+    log
+      .lines()
+      .find(
+        (l) =>
+          l['event.outcome'] === 'denied' &&
+          l['event.action'] === 'chapter.collaborators' &&
+          l['mish.entity.id'] === id,
+      );
+
+  it('PUT by the previous owner (herself as collaborator) → NOT_PERMITTED, the list unchanged, audited', async () => {
+    const stale = await handedOver([]);
+    const res = await app
+      .get(ChaptersService)
+      .putCollaborator(stale, 'dana', 'share', collaboratorCheck(matrix, danaP));
+    expect(res.ok ? null : res.error.code).toBe('NOT_PERMITTED');
+    expect((await chapters().findOne({ _id: stale._id }))!.collaborators).toEqual([]);
+    expect(refusedAudit(stale._id)?.['mish.permissions']).toEqual(['chapter.manage-collaborators']);
+  });
+
+  it('DELETE by the previous owner → NOT_PERMITTED, the new owner’s collaborators stay', async () => {
+    const stale = await handedOver([{ userId: 'eva', right: 'share' }]);
+    const res = await app.get(ChaptersService).deleteCollaborator(stale, 'eva', collaboratorCheck(matrix, danaP));
+    expect(res.ok ? null : res.error.code).toBe('NOT_PERMITTED');
+    expect((await chapters().findOne({ _id: stale._id }))!.collaborators).toEqual([{ userId: 'eva', right: 'share' }]);
+  });
+
+  it('over HTTP: the chapter handed to alice between the guard and the write → dana’s self-share 403 NOT_PERMITTED, audited', async () => {
+    // The controller's wiring of the check (DEVCR-393 R2-1): the guard decided on dana's chapter, the write must not.
+    const id = await createId({}, dana);
+    owners.during = async () => {
+      await chapters().updateOne({ _id: id }, { $set: { ownerId: 'alice' } });
+    };
+    const res = await http()
+      .put(`/api/chapters/${id}/collaborators/dana`)
+      .set(await dana())
+      .send({ right: 'share' });
+    expect([res.status, res.body.code]).toEqual([403, 'NOT_PERMITTED']);
+    expect((await chapters().findOne({ _id: id }))!.collaborators ?? []).toEqual([]);
+    const denied = refusedAudit(id);
+    expect([denied?.['user.id'], denied?.['mish.permissions']]).toEqual(['dana', ['chapter.manage-collaborators']]);
+  });
+
+  it('control: the owner unchanged → the same calls write; the admin passes the check on any chapter', async () => {
+    const id = await createId({}, dana);
+    const doc = (await chapters().findOne({ _id: id }))!;
+    const service = app.get(ChaptersService);
+    expect((await service.putCollaborator(doc, 'eva', 'share', collaboratorCheck(matrix, danaP))).ok).toBe(true);
+    const carolP: Principal = { sub: 'carol', roles: new Set(['admin']) };
+    expect((await service.deleteCollaborator(doc, 'eva', collaboratorCheck(matrix, carolP))).ok).toBe(true);
+    expect((await chapters().findOne({ _id: id }))!.collaborators).toEqual([]);
+  });
+});
+
+describe('reconcileChapter leaves out a grant to a group already deleted (DEVCR-393 R2-2, CRS-020)', () => {
+  it('the tombstone is set, the projection still holds the grant → a share writes only the grant to the live group', async () => {
+    const id = await createId({}, alice);
+    const grant = (grantId: string, groupId: string) => ({
+      grantId,
+      target: { type: 'group', groupId },
+      validFrom: null,
+      validTo: null,
+      createdByAdmin: false,
+      creatorId: 'dana',
+      created: new Date(),
+    });
+    // dana's course with alice's chapter: one grant to a group deleted meanwhile, one to a live group.
+    await t.db.collection('chapters_courses').insertOne({
+      _id: 'c-r2',
+      layoutVersion: 1,
+      deletedAtVersion: null,
+      chapterIds: [id],
+      ownerIds: ['dana'],
+      grants: [grant('g-gone', 'grp-gone'), grant('g-live', 'grp-live')],
+      revokedGrantIds: [],
+    } as never);
+    await t.db
+      .collection('chapters_groups')
+      .insertOne({ _id: 'grp-gone', deletedAtVersion: 3, expiresAt: new Date(Date.now() + 86_400_000) } as never);
+    const res = await http()
+      .put(`/api/chapters/${id}/collaborators/dana`)
+      .set(await alice())
+      .send({ right: 'share' });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    const inherited = (await chapters().findOne({ _id: id }))!.accessGrants.filter((g) => g.origin.type === 'course');
+    expect(inherited.map((g) => g.origin.courseGrantId)).toEqual(['g-live']);
   });
 });

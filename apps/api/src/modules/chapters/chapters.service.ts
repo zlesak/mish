@@ -33,14 +33,17 @@ import {
   LIST_PROJECTION,
   OTHER_WRITE_BSON_BUDGET,
   MAX_ACCESS_GRANTS,
+  MAX_COLLABORATORS,
   toQuickView,
   toView,
   type AccessGrantDocument,
   type AccessGrantInput,
   type AccessGrantView,
   type PublishAccess,
+  type ChapterCollaborator,
   type ChapterDocument,
   type ChapterInput,
+  type CollaboratorRight,
   type ChapterView,
   type ListQuery,
   type QuickChapterView,
@@ -75,6 +78,25 @@ interface Store {
 /** A save into an existing chapter decided again on the chapter read in the save's transaction (PV-12, S9). */
 export type WriteCheck = (doc: ChapterDocument) => AppError | null;
 
+/**
+ * The write of a collaborator change after its read (ADR 0010, CRS-037): the new list, then the chapter's inherited
+ * grants recomputed for its owner and collaborators (`reconcileChapter` writes `courseSync`, so a concurrent course
+ * event or owner change conflicts with this transaction, T-B9-11). Exported for the deterministic race tests, which
+ * interleave exactly these steps. Null when the chapter is gone.
+ */
+export async function writeCollaborators(
+  db: Db,
+  id: string,
+  list: ChapterCollaborator[],
+  session: ClientSession,
+): Promise<ChapterDocument | null> {
+  const written = await db
+    .collection<ChapterDocument>(CHAPTERS_COLLECTION)
+    .findOneAndUpdate({ _id: id }, { $set: { collaborators: list } }, { session, returnDocument: 'after' });
+  if (written !== null) await reconcileChapter(db, written, session);
+  return written;
+}
+
 /** Thrown inside a transaction to abort it with an expected failure. */
 class Abort extends Error {
   constructor(readonly appError: AppError) {
@@ -83,6 +105,21 @@ class Abort extends Error {
 }
 
 const EVENT_VERSION = 1;
+
+/**
+ * `listChapters?shareable=true` (SRC-026, ADR 0010 R101), decided by the controller from the matrix: `all` = no
+ * narrowing (the admin adds any chapter), `mine` = the caller's own and shared chapters (a teacher), `none` = nothing
+ * (a student).
+ */
+export type Shareable = 'all' | 'mine' | 'none';
+
+/** A collaborator as the owner and the admin see them (CRS-034): `sub`, name, login and right, nothing else (S7). */
+export interface ChapterCollaboratorView {
+  readonly userId: string;
+  readonly name: string | null;
+  readonly login: string | null;
+  readonly right: CollaboratorRight;
+}
 
 export interface ChapterPublication {
   readonly chapter: ChapterView;
@@ -149,13 +186,18 @@ export class ChaptersService {
     query: ListQuery,
     filter: PendingFilter,
     principal: Principal,
+    shareable: Shareable = 'all',
   ): Promise<{ total: number; page: number; elements: QuickChapterView[] }> {
     const empty = { total: 0, page: query.page, elements: [] };
+    if (shareable === 'none') return empty;
     // CRS-016: the caller's groups on this request (S6), only when the access filter can depend on them.
     const groupIds = filterNeedsGroups(filter) ? await this.groups.groupIdsOf(principal.sub) : [];
     const access = readFilter(filter, principal, groupIds, new Date());
     if (access === null) return empty;
     const and: Filter<ChapterDocument>[] = [access];
+    // SRC-026 (R101): the course editor's picker – the caller's own chapters and the ones shared with her.
+    if (shareable === 'mine')
+      and.push({ $or: [{ ownerId: principal.sub }, { 'collaborators.userId': principal.sub }] });
     // `name` and `searchText` both given = both apply (AND), neither silently wins (DEVCR-M2-5 NIT4).
     const name = query.name?.trim();
     if (name) and.push({ name: { $regex: literalRegex(name), $options: 'i' } });
@@ -205,7 +247,9 @@ export class ChaptersService {
       this.collection.countDocuments(where),
     ]);
     const view = (d: ChapterDocument) =>
-      query.hasIssues === true ? { ...toQuickView(d), issueCount: d.issueCount ?? 0 } : toQuickView(d);
+      query.hasIssues === true
+        ? { ...toQuickView(d, principal), issueCount: d.issueCount ?? 0 }
+        : toQuickView(d, principal);
     return { total, page: query.page, elements: docs.map(view) };
   }
 
@@ -638,8 +682,15 @@ export class ChaptersService {
       return err({ code: 'VALIDATION_FAILED', errors: [{ pointer: '/ownerId', code: 'OWNER_NOT_TEACHER' }] });
     }
     const result = await this.write(current._id, body.version, async (session, before) => {
-      const after = await this.conditionalSet(session, before, { ownerId: body.ownerId });
-      // CRS-029, S1: the inherited grants from courses follow the new owner (Q13 no), in this transaction.
+      // ADR 0010 R105: the collaborators stay; the new owner leaves them (an owner is never a collaborator). The
+      // previous owner gets nothing.
+      const leaves = (before.collaborators ?? []).some((c) => c.userId === body.ownerId);
+      const after = await this.conditionalSet(session, before, {
+        ownerId: body.ownerId,
+        ...(leaves ? { collaborators: before.collaborators!.filter((c) => c.userId !== body.ownerId) } : {}),
+      });
+      // CRS-029, S1: the inherited grants from courses follow the new owner and collaborators (CRS-035), in this
+      // transaction.
       await reconcileChapter(this.mongo.db(), after, session);
       await this.emit(session, 'ChapterUpdated', after, updatedData(after));
       return after;
@@ -647,6 +698,129 @@ export class ChaptersService {
     if (!result.ok) return result;
     this.audited('owner-changed', result.value);
     return ok(toView(result.value));
+  }
+
+  // -------------------------------------------------------------------------------------------------- collaborators
+
+  /**
+   * listChapterCollaborators (CRS-034, ADR 0010 R103): name and login from the known users (null when unknown or
+   * erased), sorted by name (unknown last), then by id.
+   */
+  async listCollaborators(doc: Pick<ChapterDocument, 'collaborators'>): Promise<ChapterCollaboratorView[]> {
+    const list = doc.collaborators ?? [];
+    const profiles = list.length === 0 ? new Map() : await this.owners.profiles(list.map((c) => c.userId));
+    const views = list.map((c): ChapterCollaboratorView => {
+      const p = profiles.get(c.userId);
+      return { userId: c.userId, name: p?.name ?? null, login: p?.login ?? null, right: c.right };
+    });
+    return views.sort(
+      (a, b) =>
+        (a.name === null ? 1 : 0) - (b.name === null ? 1 : 0) ||
+        (a.name ?? '').localeCompare(b.name ?? '', 'cs') ||
+        a.userId.localeCompare(b.userId),
+    );
+  }
+
+  /**
+   * putChapterCollaborator (CRS-034, CRS-037, AUD-012): gives `userId` the right `right`. The user must be a known
+   * teacher (COLLABORATOR_NOT_TEACHER), not the owner (COLLABORATOR_IS_OWNER, decided on the chapter as the transaction
+   * reads it), at most MAX_COLLABORATORS (COLLABORATOR_LIMIT_REACHED). Idempotent: the same right again writes nothing.
+   * The chapter's `version` does not change (collaborators are not content, no event); the inherited grants from
+   * courses are recomputed in the same transaction (CRS-035), so a share reaches at once.
+   */
+  async putCollaborator(
+    current: ChapterDocument,
+    userId: string,
+    right: CollaboratorRight,
+    check: WriteCheck,
+  ): Promise<Result<ChapterDocument, AppError>> {
+    if (!(await this.owners.isTeacher(userId))) return err(collaboratorRefused('COLLABORATOR_NOT_TEACHER'));
+    return this.changeCollaborators(current._id, userId, check, (before) => {
+      if (before.ownerId === userId) throw new Abort(collaboratorRefused('COLLABORATOR_IS_OWNER'));
+      const list = before.collaborators ?? [];
+      const held = list.find((c) => c.userId === userId);
+      if (held?.right === right) return null;
+      if (held === undefined && list.length >= MAX_COLLABORATORS) {
+        throw new Abort(collaboratorRefused('COLLABORATOR_LIMIT_REACHED', { maxCollaborators: MAX_COLLABORATORS }));
+      }
+      return held === undefined
+        ? [...list, { userId, right }]
+        : list.map((c) => (c.userId === userId ? { userId, right } : c));
+    });
+  }
+
+  /**
+   * deleteChapterCollaborator (CRS-037, R102): takes the right away; the course grants of that teacher stop reaching the
+   * chapter in the same transaction. Not a collaborator: nothing changes, nothing is audited (AUD-004).
+   */
+  async deleteCollaborator(
+    current: ChapterDocument,
+    userId: string,
+    check: WriteCheck,
+  ): Promise<Result<ChapterDocument, AppError>> {
+    return this.changeCollaborators(current._id, userId, check, (before) => {
+      const list = before.collaborators ?? [];
+      return list.some((c) => c.userId === userId) ? list.filter((c) => c.userId !== userId) : null;
+    });
+  }
+
+  /**
+   * One change of the collaborators in its own transaction: re-read the chapter, decide `chapter.manage-collaborators`
+   * again on it (`check`, T-B9-10: the guard decided on the chapter the loader read; an owner change in between must
+   * not let the old owner hand out a right on the new owner's chapter, R105 – NOT_PERMITTED, audited), let `next`
+   * decide the new list (null = no change), write it with `courseSync` bumped by the recomputation of the inherited
+   * grants (`writeCollaborators`: every writer that decides about this chapter's reach conflicts with this one,
+   * T-B9-11). Not versioned: a concurrent content save does not conflict with it, and an open editor's version stays
+   * valid; the check, not a version, is what stops a stale request.
+   */
+  private async changeCollaborators(
+    id: string,
+    userId: string,
+    check: WriteCheck,
+    next: (before: ChapterDocument) => ChapterCollaborator[] | null,
+  ): Promise<Result<ChapterDocument, AppError>> {
+    let change: { from: CollaboratorRight | null; to: CollaboratorRight | null } | null = null;
+    let after: ChapterDocument;
+    try {
+      after = await this.transaction(async (session) => {
+        change = null;
+        const before = await this.collection.findOne({ _id: id }, { session });
+        if (before === null) throw new Abort({ code: 'NOT_FOUND' });
+        const refused = check(before);
+        if (refused !== null) throw new Abort(refused);
+        const list = next(before);
+        if (list === null) return before;
+        const written = await writeCollaborators(this.mongo.db(), id, list, session);
+        if (written === null) throw new Abort({ code: 'NOT_FOUND' });
+        change = {
+          from: (before.collaborators ?? []).find((c) => c.userId === userId)?.right ?? null,
+          to: list.find((c) => c.userId === userId)?.right ?? null,
+        };
+        return written;
+      });
+    } catch (e) {
+      if (!(e instanceof Abort)) throw e;
+      if (e.appError.code === 'NOT_PERMITTED') {
+        this.audit.record({
+          action: 'chapter.collaborators',
+          outcome: 'denied',
+          reason: 'NOT_PERMITTED: the chapter changed hands before the change was written (T-B9-10)',
+          permissions: ['chapter.manage-collaborators'],
+          entity: { type: 'chapter', id },
+        });
+      }
+      return err(e.appError);
+    }
+    const done = change as { from: CollaboratorRight | null; to: CollaboratorRight | null } | null;
+    if (done !== null) {
+      this.audit.record({
+        action: 'chapter.collaborators',
+        outcome: 'success',
+        entity: { type: 'chapter', id: after._id, name: after.name },
+        collaborator: { userId, from: done.from, to: done.to },
+      });
+    }
+    return ok(after);
   }
 
   // -------------------------------------------------------------------------------------------------- access grants
@@ -937,6 +1111,12 @@ const refusedChoice = (doc: Pick<ChapterDocument, 'accessGrants'>): AppError => 
   code: doc.accessGrants.some((g) => g.origin.type === 'direct' && g.target.type === 'all-authenticated')
     ? 'ACCESS_ALL_EXISTS'
     : 'ALREADY_PUBLISHED',
+});
+
+/** CRS-034: a refused collaborator, reported on the `userId` path parameter. */
+const collaboratorRefused = (code: string, params?: Record<string, unknown>): AppError => ({
+  code: 'VALIDATION_FAILED',
+  errors: [{ parameter: 'userId', code, ...(params === undefined ? {} : { params }) }],
 });
 
 const grantLimit = (): AppError => ({

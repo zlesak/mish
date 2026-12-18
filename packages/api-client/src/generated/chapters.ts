@@ -27,6 +27,21 @@ import type {
 
 import { apiFetch } from '../fetcher.ts';
 /**
+ * **[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, SRC-026 (#393).** Právo volajícího ke
+ * kapitole: `owner` (vlastník), `share` (smí ji použít ve svých kurzech), `edit` (spoluautor, krok 2,
+ * #394), `null` (žádné). Jen pro učitele a správce; studentovi chybí. Seznam ostatních spolupracovníků
+ * kapitola nenese (`listChapterCollaborators`).
+ * @nullable
+ */
+export type QuickChapterMyRight = (typeof QuickChapterMyRight)[keyof typeof QuickChapterMyRight] | null;
+
+export const QuickChapterMyRight = {
+  owner: 'owner',
+  share: 'share',
+  edit: 'edit',
+} as const;
+
+/**
  * Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova
  * statických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app
  * registruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).
@@ -113,6 +128,14 @@ export type QuickChapter = EntityBase & {
    */
   readonly modelIds?: readonly Id[];
   /**
+   * **[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, SRC-026 (#393).** Právo volajícího ke
+   * kapitole: `owner` (vlastník), `share` (smí ji použít ve svých kurzech), `edit` (spoluautor, krok 2,
+   * #394), `null` (žádné). Jen pro učitele a správce; studentovi chybí. Seznam ostatních spolupracovníků
+   * kapitola nenese (`listChapterCollaborators`).
+   * @nullable
+   */
+  readonly myRight?: QuickChapterMyRight;
+  /**
    * **Po v1, PV-8** (CH-039). Počet rozbitých odkazů na oblast modelu v obsahu (uložená projekce
    * přepočítaná při zápisu kapitoly a po `ModelChanged`/`ModelDeleted`). Jen ve výpisu s
    * `hasIssues=true`; jinak chybí.
@@ -120,6 +143,51 @@ export type QuickChapter = EntityBase & {
    */
   readonly issueCount?: number;
 };
+
+/**
+ * Právo spolupracovníka ke kapitole ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99): `share` = smí
+ * kapitolu přidat do svých kurzů a jeho zpřístupnění kurzu na ni dosáhne (R100). Krok 2 (#394) přidá `edit`
+ * (spoluautor, zahrnuje `share`).
+ */
+export type CollaboratorRight = (typeof CollaboratorRight)[keyof typeof CollaboratorRight];
+
+export const CollaboratorRight = {
+  share: 'share',
+} as const;
+
+/**
+ * Spolupracovník kapitoly (CRS-034), jen `sub`, jméno, login a právo (S7).
+ */
+export interface ChapterCollaborator {
+  /** Claim `sub`. */
+  userId: string;
+  /**
+   * Zobrazované jméno; `null` = neznámý nebo smazaný výmazem osobních dat (#110).
+   * @nullable
+   */
+  name: string | null;
+  /**
+   * Login (`preferred_username`); `null` = neznámý nebo smazaný.
+   * @nullable
+   */
+  login: string | null;
+  right: CollaboratorRight;
+}
+
+/**
+ * Spolupracovníci kapitoly seřazení podle jména (CRS-034).
+ */
+export interface ChapterCollaboratorList {
+  /** @maxItems 50 */
+  elements: ChapterCollaborator[];
+}
+
+/**
+ * Právo, které spolupracovník dostane (CRS-034).
+ */
+export interface ChapterCollaboratorInput {
+  right: CollaboratorRight;
+}
 
 /**
  * Kdo verzi uložil.
@@ -1095,6 +1163,13 @@ export type ListChaptersParams = {
    * výpis; jiná hodnota je `400`.
    */
   hasIssues?: boolean;
+  /**
+   * **[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R101, SRC-026 (#393).** `true` = jen kapitoly, které
+   * volající smí přidat do kurzu: učitel ty, které vlastní nebo na nich má právo `share`/`edit` (výběr kapitoly
+   * v editoru kurzu, „moje + sdílené se mnou“), správce všechny (`course.edit-others`); student dostane
+   * prázdnou stránku (200, ne 403). Ostatní filtry platí dál. `false` je běžný výpis; jiná hodnota je `400`.
+   */
+  shareable?: boolean;
 };
 
 export type ListChaptersSortBy = (typeof ListChaptersSortBy)[keyof typeof ListChaptersSortBy];
@@ -2741,6 +2816,10 @@ export const getChangeChapterOwnerUrl = (chapterId: string) => {
  * Předání kapitoly jinému učiteli (#113): mění jen `ownerId` (D6), zpřístupnění zůstávají. Jen
  * správce (`chapter.change-owner`); nového vlastníka vybírá z učitelů, kteří se aspoň jednou
  * přihlásili (`listUsers`, ADR 0005 R32). Zapisuje se do auditu; vydá `ChapterUpdated`.
+ *
+ * Spolupracovníci ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R105, #393) zůstávají, jen nový vlastník
+ * ze seznamu vypadne; předchozí vlastník automaticky nic nedostane. Zděděná zpřístupnění z kurzů se ve stejné
+ * transakci přepočítají podle nového vlastníka a spolupracovníků (CRS-029, CRS-035).
  * @summary Změnit vlastníka kapitoly
  */
 export const changeChapterOwner = async (
@@ -2800,6 +2879,10 @@ export type ChangeChapterOwnerMutationVariables = { chapterId: string; data: Own
  * Předání kapitoly jinému učiteli (#113): mění jen `ownerId` (D6), zpřístupnění zůstávají. Jen
  * správce (`chapter.change-owner`); nového vlastníka vybírá z učitelů, kteří se aspoň jednou
  * přihlásili (`listUsers`, ADR 0005 R32). Zapisuje se do auditu; vydá `ChapterUpdated`.
+ *
+ * Spolupracovníci ([ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R105, #393) zůstávají, jen nový vlastník
+ * ze seznamu vypadne; předchozí vlastník automaticky nic nedostane. Zděděná zpřístupnění z kurzů se ve stejné
+ * transakci přepočítají podle nového vlastníka a spolupracovníků (CRS-029, CRS-035).
  * @summary Změnit vlastníka kapitoly
  */
 export const useChangeChapterOwner = <TError = Problem, TContext = unknown>(
@@ -2820,6 +2903,357 @@ export const useChangeChapterOwner = <TError = Problem, TContext = unknown>(
   TContext
 > => {
   return useMutation(getChangeChapterOwnerMutationOptions(options), queryClient);
+};
+
+export const getListChapterCollaboratorsUrl = (chapterId: string) => {
+  return `/api/chapters/${chapterId}/collaborators`;
+};
+
+/**
+ * **[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, R103, CRS-034 (#393).** Učitelé, se kterými
+ * vlastník kapitolu sdílí, se jménem, loginem a právem (`share`: „smí použít v kurzech“), seřazení podle jména.
+ * Jen vlastník a správce (`chapter.manage-collaborators`): spolupracovník i jiný učitel `403` (spolupracovník vidí
+ * jen své `myRight` na kapitole, T-B9-12), student `403 ROLE_REQUIRED`, neexistující kapitola `404`.
+ * @summary Spolupracovníci kapitoly (ADR 0010,
+ */
+export const listChapterCollaborators = async (
+  chapterId: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<ChapterCollaboratorList> => {
+  return apiFetch<ChapterCollaboratorList>(getListChapterCollaboratorsUrl(chapterId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getListChapterCollaboratorsQueryKey = (chapterId: string) => {
+  return [`/api/chapters/${chapterId}/collaborators`] as const;
+};
+
+export const getListChapterCollaboratorsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listChapterCollaborators>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listChapterCollaborators>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getListChapterCollaboratorsQueryKey(chapterId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof listChapterCollaborators>>> = ({ signal }) =>
+    listChapterCollaborators(chapterId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: chapterId !== null && chapterId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof listChapterCollaborators>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type ListChapterCollaboratorsQueryResult = NonNullable<Awaited<ReturnType<typeof listChapterCollaborators>>>;
+export type ListChapterCollaboratorsQueryError = Problem;
+
+/**
+ * **[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, R103, CRS-034 (#393).** Učitelé, se kterými
+ * vlastník kapitolu sdílí, se jménem, loginem a právem (`share`: „smí použít v kurzech“), seřazení podle jména.
+ * Jen vlastník a správce (`chapter.manage-collaborators`): spolupracovník i jiný učitel `403` (spolupracovník vidí
+ * jen své `myRight` na kapitole, T-B9-12), student `403 ROLE_REQUIRED`, neexistující kapitola `404`.
+ * @summary Spolupracovníci kapitoly (ADR 0010,
+ */
+export function useListChapterCollaborators<
+  TData = Awaited<ReturnType<typeof listChapterCollaborators>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof listChapterCollaborators>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChapterCollaborators>>,
+          TError,
+          Awaited<ReturnType<typeof listChapterCollaborators>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, R103, CRS-034 (#393).** Učitelé, se kterými
+ * vlastník kapitolu sdílí, se jménem, loginem a právem (`share`: „smí použít v kurzech“), seřazení podle jména.
+ * Jen vlastník a správce (`chapter.manage-collaborators`): spolupracovník i jiný učitel `403` (spolupracovník vidí
+ * jen své `myRight` na kapitole, T-B9-12), student `403 ROLE_REQUIRED`, neexistující kapitola `404`.
+ * @summary Spolupracovníci kapitoly (ADR 0010,
+ */
+export function useListChapterCollaborators<
+  TData = Awaited<ReturnType<typeof listChapterCollaborators>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listChapterCollaborators>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listChapterCollaborators>>,
+          TError,
+          Awaited<ReturnType<typeof listChapterCollaborators>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, R103, CRS-034 (#393).** Učitelé, se kterými
+ * vlastník kapitolu sdílí, se jménem, loginem a právem (`share`: „smí použít v kurzech“), seřazení podle jména.
+ * Jen vlastník a správce (`chapter.manage-collaborators`): spolupracovník i jiný učitel `403` (spolupracovník vidí
+ * jen své `myRight` na kapitole, T-B9-12), student `403 ROLE_REQUIRED`, neexistující kapitola `404`.
+ * @summary Spolupracovníci kapitoly (ADR 0010,
+ */
+export function useListChapterCollaborators<
+  TData = Awaited<ReturnType<typeof listChapterCollaborators>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listChapterCollaborators>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * **[ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) R99, R103, CRS-034 (#393).** Učitelé, se kterými
+ * vlastník kapitolu sdílí, se jménem, loginem a právem (`share`: „smí použít v kurzech“), seřazení podle jména.
+ * Jen vlastník a správce (`chapter.manage-collaborators`): spolupracovník i jiný učitel `403` (spolupracovník vidí
+ * jen své `myRight` na kapitole, T-B9-12), student `403 ROLE_REQUIRED`, neexistující kapitola `404`.
+ * @summary Spolupracovníci kapitoly (ADR 0010,
+ */
+export function useListChapterCollaborators<
+  TData = Awaited<ReturnType<typeof listChapterCollaborators>>,
+  TError = Problem,
+>(
+  chapterId: string,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof listChapterCollaborators>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getListChapterCollaboratorsQueryOptions(chapterId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+export const getPutChapterCollaboratorUrl = (chapterId: string, userId: string) => {
+  return `/api/chapters/${chapterId}/collaborators/${userId}`;
+};
+
+/**
+ * **ADR 0010 R103, CRS-034, CRS-037, AUD-012 (#393).** Přidá učitele mezi spolupracovníky kapitoly s právem
+ * `right`, nebo mu právo změní; idempotentně (stejné právo podruhé nic nezmění a nezapíše audit). Spolupracovník
+ * musí být známý uživatel s rolí `teacher` (`422 VALIDATION_FAILED`, `errors[].code` `COLLABORATOR_NOT_TEACHER`,
+ * `parameter` `userId`; i neznámý uživatel), nesmí být vlastníkem kapitoly (`COLLABORATOR_IS_OWNER`) a kapitola má
+ * nejvýš 50 spolupracovníků (`COLLABORATOR_LIMIT_REACHED`, `params.maxCollaborators`). Ve stejné transakci se
+ * přepočítají zděděná zpřístupnění kapitoly ze všech kurzů, které ji obsahují (právo `share` znamená, že
+ * zpřístupnění kurzu, které ten učitel založí, na kapitolu dosáhne, CRS-035). `version` kapitoly se nemění
+ * (spolupracovníci nejsou obsah), událost se nevydává. Audit `chapter.collaborators` (kapitola, učitel, staré a
+ * nové právo). Kdo smí: jako `listChapterCollaborators`. Krok 2 (#394) přidá právo `edit`.
+ * @summary Přidat spolupracovníka nebo změnit jeho právo (ADR 0010,
+ */
+export const putChapterCollaborator = async (
+  chapterId: string,
+  userId: string,
+  chapterCollaboratorInput: ChapterCollaboratorInput,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<ChapterCollaboratorList> => {
+  return apiFetch<ChapterCollaboratorList>(getPutChapterCollaboratorUrl(chapterId, userId), {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(chapterCollaboratorInput),
+  });
+};
+
+export const getPutChapterCollaboratorMutationKey = () => ['putChapterCollaborator'] as const;
+
+export const getPutChapterCollaboratorMutationOptions = <TError = Problem, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof putChapterCollaborator>>,
+    TError,
+    PutChapterCollaboratorMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof putChapterCollaborator>>,
+  TError,
+  PutChapterCollaboratorMutationVariables,
+  TContext
+> => {
+  const mutationKey = getPutChapterCollaboratorMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof putChapterCollaborator>>,
+    PutChapterCollaboratorMutationVariables
+  > = (props) => {
+    const { chapterId, userId, data } = props ?? {};
+
+    return putChapterCollaborator(chapterId, userId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PutChapterCollaboratorMutationResult = NonNullable<Awaited<ReturnType<typeof putChapterCollaborator>>>;
+export type PutChapterCollaboratorMutationBody = ChapterCollaboratorInput;
+export type PutChapterCollaboratorMutationError = Problem;
+export type PutChapterCollaboratorMutationVariables = {
+  chapterId: string;
+  userId: string;
+  data: ChapterCollaboratorInput;
+};
+
+/**
+ * **ADR 0010 R103, CRS-034, CRS-037, AUD-012 (#393).** Přidá učitele mezi spolupracovníky kapitoly s právem
+ * `right`, nebo mu právo změní; idempotentně (stejné právo podruhé nic nezmění a nezapíše audit). Spolupracovník
+ * musí být známý uživatel s rolí `teacher` (`422 VALIDATION_FAILED`, `errors[].code` `COLLABORATOR_NOT_TEACHER`,
+ * `parameter` `userId`; i neznámý uživatel), nesmí být vlastníkem kapitoly (`COLLABORATOR_IS_OWNER`) a kapitola má
+ * nejvýš 50 spolupracovníků (`COLLABORATOR_LIMIT_REACHED`, `params.maxCollaborators`). Ve stejné transakci se
+ * přepočítají zděděná zpřístupnění kapitoly ze všech kurzů, které ji obsahují (právo `share` znamená, že
+ * zpřístupnění kurzu, které ten učitel založí, na kapitolu dosáhne, CRS-035). `version` kapitoly se nemění
+ * (spolupracovníci nejsou obsah), událost se nevydává. Audit `chapter.collaborators` (kapitola, učitel, staré a
+ * nové právo). Kdo smí: jako `listChapterCollaborators`. Krok 2 (#394) přidá právo `edit`.
+ * @summary Přidat spolupracovníka nebo změnit jeho právo (ADR 0010,
+ */
+export const usePutChapterCollaborator = <TError = Problem, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof putChapterCollaborator>>,
+      TError,
+      PutChapterCollaboratorMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof putChapterCollaborator>>,
+  TError,
+  PutChapterCollaboratorMutationVariables,
+  TContext
+> => {
+  return useMutation(getPutChapterCollaboratorMutationOptions(options), queryClient);
+};
+
+export const getDeleteChapterCollaboratorUrl = (chapterId: string, userId: string) => {
+  return `/api/chapters/${chapterId}/collaborators/${userId}`;
+};
+
+/**
+ * **ADR 0010 R102, R103, CRS-037, AUD-012 (#393).** Odebere učitele ze spolupracovníků kapitoly. Ve stejné
+ * transakci se přepočítají zděděná zpřístupnění kapitoly: zpřístupnění kurzů, která ten učitel založil, na ni
+ * hned přestanou dosahovat; kapitola v jeho kurzech zůstane („Mimo zpřístupnění kurzu“, CRS-038). Učitel, který
+ * spolupracovníkem není, je `204` a nic se nezmění ani nezapíše do auditu (idempotentně, AUD-004). Kdo smí: jako
+ * `listChapterCollaborators`.
+ * @summary Odebrat spolupracovníka (ADR 0010,
+ */
+export const deleteChapterCollaborator = async (
+  chapterId: string,
+  userId: string,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<void> => {
+  return apiFetch<void>(getDeleteChapterCollaboratorUrl(chapterId, userId), {
+    ...options,
+    method: 'DELETE',
+  });
+};
+
+export const getDeleteChapterCollaboratorMutationKey = () => ['deleteChapterCollaborator'] as const;
+
+export const getDeleteChapterCollaboratorMutationOptions = <TError = Problem, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteChapterCollaborator>>,
+    TError,
+    DeleteChapterCollaboratorMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteChapterCollaborator>>,
+  TError,
+  DeleteChapterCollaboratorMutationVariables,
+  TContext
+> => {
+  const mutationKey = getDeleteChapterCollaboratorMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteChapterCollaborator>>,
+    DeleteChapterCollaboratorMutationVariables
+  > = (props) => {
+    const { chapterId, userId } = props ?? {};
+
+    return deleteChapterCollaborator(chapterId, userId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteChapterCollaboratorMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteChapterCollaborator>>
+>;
+
+export type DeleteChapterCollaboratorMutationError = Problem;
+export type DeleteChapterCollaboratorMutationVariables = { chapterId: string; userId: string };
+
+/**
+ * **ADR 0010 R102, R103, CRS-037, AUD-012 (#393).** Odebere učitele ze spolupracovníků kapitoly. Ve stejné
+ * transakci se přepočítají zděděná zpřístupnění kapitoly: zpřístupnění kurzů, která ten učitel založil, na ni
+ * hned přestanou dosahovat; kapitola v jeho kurzech zůstane („Mimo zpřístupnění kurzu“, CRS-038). Učitel, který
+ * spolupracovníkem není, je `204` a nic se nezmění ani nezapíše do auditu (idempotentně, AUD-004). Kdo smí: jako
+ * `listChapterCollaborators`.
+ * @summary Odebrat spolupracovníka (ADR 0010,
+ */
+export const useDeleteChapterCollaborator = <TError = Problem, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof deleteChapterCollaborator>>,
+      TError,
+      DeleteChapterCollaboratorMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof deleteChapterCollaborator>>,
+  TError,
+  DeleteChapterCollaboratorMutationVariables,
+  TContext
+> => {
+  return useMutation(getDeleteChapterCollaboratorMutationOptions(options), queryClient);
 };
 
 export const getListChapterVersionsUrl = (chapterId: string, params?: ListChapterVersionsParams) => {

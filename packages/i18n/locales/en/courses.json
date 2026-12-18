@@ -14,9 +14,10 @@
     "published": "Published"
   },
   "foreign": {
-    "badge": "Granted by the chapter's owner",
-    "help": "A course grant applies only to chapters of the course's owners. Another teacher's chapter is granted to students by its owner; whoever has no access to it does not see it in the course.",
-    "helpAdmin": "A course grant you make as an administrator applies to every chapter of the course, other teachers' chapters too. Grants made by the course's owners apply only to their chapters."
+    "coOwners": "Only co-owners' grants",
+    "outside": "Outside the course's grants",
+    "help": "A course grant applies to a chapter when whoever created the grant owns the chapter or its owner shared it with them. An administrator's grant applies to every chapter.",
+    "helpAdmin": "A course grant you make as an administrator applies to every chapter of the course. Grants made by the course's owners apply only to chapters they own or that their owner shared with them."
   },
   "list": {
     "title": "Courses",
@@ -122,11 +123,12 @@
     "LAST_OWNER": "A course needs at least one owner.",
     "CHAPTER_NOT_FOUND": "Chapter {name} no longer exists, or you may not read it. Remove it from the course.",
     "OWNER_NOT_TEACHER": "{name} is not a teacher, so they cannot own the course.",
-    "ACCESS_GRANT_LIMIT": "A course has at most {max} grants. Remove the ones you do not need."
+    "ACCESS_GRANT_LIMIT": "A course has at most {max} grants. Remove the ones you do not need.",
+    "CHAPTER_NOT_SHARED": "The owner of chapter {name} has not shared it with you, so you cannot add it to the course. Remove it from the course."
   },
   "owners": {
     "title": "Owners",
-    "help": "Owners edit and grant the course. A course needs at least one owner.",
+    "help": "Owners edit the course and grant access to it. A course needs at least one owner. A co-owner manages the course; their grants apply only to chapters they have a right to – adding them does not share your chapters with them.",
     "list": "Owners of the course",
     "you": "{name} (you)",
     "unknown": "Teacher …{tail}",
@@ -163,14 +165,17 @@
     "error": "The chapters could not be loaded",
     "empty": {
       "title": "No chapter matches",
-      "text": "Try another name. Chapters already in the course are not offered."
+      "text": "Try another name. Chapters already in the course are not offered.",
+      "textShared": "Your chapters and the chapters shared with you are offered. You can add another teacher's chapter once they share it with you (the Collaborators panel in the chapter detail)."
     },
-    "hint": "A chapter is not copied into the course; its changes show in every course."
+    "hint": "A chapter is not copied into the course; its changes show in every course.",
+    "sharedBy": "Shared by {name}",
+    "shared": "Shared with you"
   },
   "access": {
     "title": "Course access",
-    "intro": "A course grant is written into the chapters of the course's owners, also the ones added later. Another teacher's chapter is granted by its owner.",
-    "introAdmin": "A course grant you make as an administrator is written into every chapter of the course, also the ones added later. Grants made by the course's owners apply only to their chapters.",
+    "intro": "A course grant applies to the chapters you own or that their owner shared with you, including ones added later. Other chapters are granted by their owners.",
+    "introAdmin": "A course grant you make as an administrator applies to every chapter of the course, including ones added later. Grants made by the course's owners apply only to chapters they own or that their owner shared with them.",
     "loading": "Loading grants",
     "error": "The grants could not be loaded",
     "list": "Grants of the course",
@@ -205,6 +210,10 @@
       "confirm": "Remove",
       "pending": "Removing",
       "done": "The grant is removed"
+    },
+    "reach": {
+      "count": "Applies to {reached} of {total, plural, one {# chapter} other {# chapters}}",
+      "unreached": "Does not apply to: {names}"
     }
   }
 }

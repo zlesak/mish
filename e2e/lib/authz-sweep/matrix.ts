@@ -181,6 +181,20 @@ export const ROWS: Readonly<Record<string, Row>> = {
   unpublishChapter: { kind: 'chapter', probe: 'invalid-body' },
   changeChapterOwner: { kind: 'chapter', probe: 'invalid-body' },
   listChapterVersions: { kind: 'chapter', probe: 'read' },
+  // ADR 0010 (#393): the owner and the admin manage the collaborators (chapter.manage-collaborators). PUT is sent with
+  // `{}` (no right: 400 before the teacher check); DELETE of someone who is not a collaborator changes nothing (204).
+  listChapterCollaborators: { kind: 'chapter', probe: 'read' },
+  putChapterCollaborator: {
+    kind: 'chapter',
+    probe: 'invalid-body',
+    pathParams: () => ({ userId: NONEXISTENT_CHILD }),
+  },
+  deleteChapterCollaborator: {
+    kind: 'chapter',
+    probe: 'nonexistent-child',
+    pathParams: () => ({ userId: NONEXISTENT_CHILD }),
+    allowedStatus: 204,
+  },
   getChapterVersion: {
     kind: 'chapter',
     probe: 'read',

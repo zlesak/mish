@@ -289,6 +289,12 @@ interface GrantApi {
   active?: boolean;
 }
 
+/** A course grant as the reach rule needs it (ADR 0010 R100): who founded it and whether an admin did. */
+interface CourseGrantApi extends GrantApi {
+  creatorId?: string;
+  createdByAdmin?: boolean;
+}
+
 const toGrant = (g: GrantApi): Grant | null =>
   g.target.type === 'all-authenticated'
     ? { type: 'all' }
@@ -479,7 +485,21 @@ export async function buildFixture(): Promise<Built> {
     const memberResult = await withSynthetic(MEMBER, (m) => resultOf(m, danaQuiz.id, true));
     let danaCourseId = await findByName(dana, '/api/courses', name('Kurz Dany'));
     if (!danaCourseId) {
-      danaCourseId = (await createPublishedCourse(dana, name('Kurz Dany'), [danaChapter.id, groupChapter.id])).id;
+      // ADR 0010 R101: dana may add only her own chapter; carol (admin) puts alice's group chapter in, so dana's
+      // course grant meets a chapter it does not reach (R100).
+      const course = await createPublishedCourse(dana, name('Kurz Dany'), [danaChapter.id]);
+      await ok(
+        await carol.put(`/api/courses/${course.id}`, {
+          data: {
+            name: name('Kurz Dany'),
+            chapterIds: [danaChapter.id, groupChapter.id],
+            state: 'published',
+            version: course.version,
+          },
+        }),
+        "alice's chapter into dana's course",
+      );
+      danaCourseId = course.id;
       await ok(
         await dana.post(`/api/courses/${danaCourseId}/access-grants`, {
           data: { target: { type: 'group', groupId: danaGroup } },
@@ -516,15 +536,19 @@ export async function buildFixture(): Promise<Built> {
       carol: { name: 'carol', roles: ['student', 'admin'], sub: subs.carol, groups: [] },
     };
 
-    // ---- courses first: their grants reach chapters only of the course owners (Q13, CRS-026)
+    // ---- courses first: a grant reaches the chapters its founder owns or shares, an admin's all (R100, CRS-035);
+    // the fixture shares no chapter
     const courseApi = async (id: string) =>
       ok<{ id: string; ownerIds: string[]; state: 'draft' | 'published'; chapterIds: string[] }>(
         await carol.get(`/api/courses/${id}`),
         'course',
       );
     const courseGrants = async (id: string) =>
-      (await ok<GrantApi[]>(await carol.get(`/api/courses/${id}/access-grants`), 'course grants')).flatMap(
-        (g) => toGrant(g) ?? [],
+      (await ok<CourseGrantApi[]>(await carol.get(`/api/courses/${id}/access-grants`), 'course grants')).flatMap(
+        (g) => {
+          const grant = toGrant(g);
+          return grant ? [{ grant, creatorId: g.creatorId ?? null, createdByAdmin: g.createdByAdmin === true }] : [];
+        },
       );
     const courses = await Promise.all(
       [seed.course, draftCourseId, danaCourseId].map(async (id) => ({
@@ -533,7 +557,11 @@ export async function buildFixture(): Promise<Built> {
       })),
     );
     const inherited = (chapterId: string, owner: string): Grant[] =>
-      courses.flatMap((c) => (c.chapterIds.includes(chapterId) && c.ownerIds.includes(owner) ? c.grants : []));
+      courses.flatMap((c) =>
+        c.chapterIds.includes(chapterId)
+          ? c.grants.filter((g) => g.createdByAdmin || g.creatorId === owner).map((g) => g.grant)
+          : [],
+      );
     const chapter = async (cls: string, c: ChapterApi, versions: number[] = []): Promise<ChapterObject> => ({
       kind: 'chapter',
       cls,
@@ -555,6 +583,16 @@ export async function buildFixture(): Promise<Built> {
       danaDraft: await chapter('dana-draft', danaDraft, await versionsOf(danaDraft.id)),
     };
     const smallChapter = await chapter('alice-small-subgroup', small.chapter);
+    // The oracle assumes no chapter is shared (`chapter-collaborator` false, `inherited` by owner or admin only): a
+    // share seeded later must fail here, not skew the sweep silently.
+    for (const c of [...Object.values(chapters), smallChapter]) {
+      const shared = await ok<{ elements: unknown[] }>(
+        await carol.get(`/api/chapters/${c.id}/collaborators`),
+        'collaborators',
+      );
+      if (shared.elements.length > 0)
+        throw new Error(`authz fixture: chapter ${c.cls} has collaborators; the oracle models none (ADR 0010)`);
+    }
     const chapterById = new Map([...Object.values(chapters), smallChapter].map((c) => [c.id, c]));
     const courseObject = (cls: string, c: (typeof courses)[number]): CourseObject => ({
       kind: 'course',

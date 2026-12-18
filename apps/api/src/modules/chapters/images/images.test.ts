@@ -119,7 +119,7 @@ beforeAll(async () => {
     .overrideProvider(ModelsPublicApi)
     .useValue(fakeModels)
     .overrideProvider(OwnerDirectory)
-    .useValue({ isTeacher: async () => true, displayNames: async () => new Map() })
+    .useValue({ isTeacher: async () => true, displayNames: async () => new Map(), profiles: async () => new Map() })
     .overrideProvider(IMAGE_VIRUS_SCANNER)
     .useValue(fakeScanner)
     .overrideProvider(GroupDirectory)
