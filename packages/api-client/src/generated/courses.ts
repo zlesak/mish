@@ -131,6 +131,20 @@ export interface CourseChapter {
 }
 
 /**
+ * Vlastník kurzu, jak ho vidí ten, kdo spravuje vlastníky (CRS-033).
+ */
+export interface CourseOwner {
+  /** Claim `sub` (jako položka `ownerIds`). */
+  id: string;
+  /**
+   * Zobrazované jméno z modulu `users` (z posledního přihlášení), nic dalšího (login, e-mail, role). `null` =
+   * uživatel se ještě nepřihlásil nebo byl vymazán (#110); neutrální popisek ukáže UI.
+   * @nullable
+   */
+  name: string | null;
+}
+
+/**
  * Kurz – seskupení kapitol bez vlastního oprávnění (zlesak/mish#119).
  */
 export type Course = EntityBase & {
@@ -153,6 +167,14 @@ export type Course = EntityBase & {
    * @maxItems 100
    */
   chapters?: CourseChapter[];
+  /**
+   * Vlastníci kurzu se jmény pro editor kurzu (zlesak/mish#431, aditivní, CRS-033): stejní a ve stejném
+   * pořadí jako `ownerIds`. Vrací ho jen `getCourse`, `createCourse` a `updateCourse`, a jen tomu, kdo smí
+   * měnit vlastníky (`course.manage-owners`: vlastník kurzu a správce); učiteli, který kurz nevlastní,
+   * studentovi ani ve výpisu `listCourses` pole není. Obdoba `userName` u zpřístupnění kapitoly (CRS-022).
+   * @maxItems 50
+   */
+  readonly owners?: readonly CourseOwner[];
 };
 
 /**
@@ -1323,7 +1345,9 @@ export const getGetCourseUrl = (courseId: string) => {
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
  * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119). `chapters` nese pro stránku kurzu název,
  * stav a přístupnost každé vrácené kapitoly; u učitele i kapitoly, které vlastní jiný učitel
- * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). **Implementuje PV-3.**
+ * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). Kdo smí měnit vlastníky
+ * (`course.manage-owners`: vlastník kurzu a správce), dostane i `owners` se jmény vlastníků (#431, CRS-033);
+ * ostatní jen `ownerIds`. **Implementuje PV-3.**
  * @summary Detail kurzu (Po v1, implementuje PV-3)
  */
 export const getCourse = async (courseId: string, options?: Parameters<typeof apiFetch>[1]): Promise<Course> => {
@@ -1368,7 +1392,9 @@ export type GetCourseQueryError = Problem;
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
  * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119). `chapters` nese pro stránku kurzu název,
  * stav a přístupnost každé vrácené kapitoly; u učitele i kapitoly, které vlastní jiný učitel
- * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). **Implementuje PV-3.**
+ * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). Kdo smí měnit vlastníky
+ * (`course.manage-owners`: vlastník kurzu a správce), dostane i `owners` se jmény vlastníků (#431, CRS-033);
+ * ostatní jen `ownerIds`. **Implementuje PV-3.**
  * @summary Detail kurzu (Po v1, implementuje PV-3)
  */
 export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TError = Problem>(
@@ -1387,7 +1413,9 @@ export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TErr
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
  * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119). `chapters` nese pro stránku kurzu název,
  * stav a přístupnost každé vrácené kapitoly; u učitele i kapitoly, které vlastní jiný učitel
- * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). **Implementuje PV-3.**
+ * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). Kdo smí měnit vlastníky
+ * (`course.manage-owners`: vlastník kurzu a správce), dostane i `owners` se jmény vlastníků (#431, CRS-033);
+ * ostatní jen `ownerIds`. **Implementuje PV-3.**
  * @summary Detail kurzu (Po v1, implementuje PV-3)
  */
 export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TError = Problem>(
@@ -1410,7 +1438,9 @@ export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TErr
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
  * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119). `chapters` nese pro stránku kurzu název,
  * stav a přístupnost každé vrácené kapitoly; u učitele i kapitoly, které vlastní jiný učitel
- * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). **Implementuje PV-3.**
+ * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). Kdo smí měnit vlastníky
+ * (`course.manage-owners`: vlastník kurzu a správce), dostane i `owners` se jmény vlastníků (#431, CRS-033);
+ * ostatní jen `ownerIds`. **Implementuje PV-3.**
  * @summary Detail kurzu (Po v1, implementuje PV-3)
  */
 export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TError = Problem>(
@@ -1425,7 +1455,9 @@ export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TErr
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
  * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119). `chapters` nese pro stránku kurzu název,
  * stav a přístupnost každé vrácené kapitoly; u učitele i kapitoly, které vlastní jiný učitel
- * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). **Implementuje PV-3.**
+ * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). Kdo smí měnit vlastníky
+ * (`course.manage-owners`: vlastník kurzu a správce), dostane i `owners` se jmény vlastníků (#431, CRS-033);
+ * ostatní jen `ownerIds`. **Implementuje PV-3.**
  * @summary Detail kurzu (Po v1, implementuje PV-3)
  */
 export function useGetCourse<TData = Awaited<ReturnType<typeof getCourse>>, TError = Problem>(

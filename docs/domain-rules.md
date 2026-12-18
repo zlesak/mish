@@ -97,7 +97,7 @@ bez role učitele); realm
 | Assessment (`ASM`) | 68 (z toho 16 nových z [ADR 0006](adr/0006-kvizy-v1.md), 4 z ADR 0007, 1 z ADR 0008, 2 z ADR 0009) | 1 | 11: `QuizGradingServiceTest`, `QuizAttemptServiceTest`, `QuizResultBackendServiceTest`, `QuizApiClientTest`, `QuizTimerComponentTest`, `QuizPlayerComponentTest`, `QuestionRendererComponentsTest`, `QuizResultDetailCardComponentTest`, `QuizQuestionResultCardComponentTest`, `QuizScoreCardComponentTest`, `QuizViewsKaribuTest` |
 | Vyhledávání (`SRC`) | 25 (z toho 1 nové z zlesak/mish#253, 4 z ADR 0009) | 2 | 5: `FullTextSearchServiceTest`, `ListingQueriesTest`, `FilterParametersTest`, `ListingToolbarTest`, `ChapterListingViewKaribuTest` |
 | Oprávnění (`AUTH`) | 26 (z toho 1 nové z ADR 0007) | 0 | 3 + 4 e2e: `CurrentUserProviderTest`, `SecurityConfigTest`, `LogoutControllerWebMvcTest`; `e2e/auth-role-guard`, `student-no-teacher-routes`, `student-access`, `public-routes` |
-| Kurzy a přístup (`CRS`) | 32 (z toho 7 nových z ADR 0007, 3 z #234 a #248, 9 z ADR 0009) | 0 | 0 (nová doména, zdroj: zlesak/mish#119, ADR 0003, ADR 0007) |
+| Kurzy a přístup (`CRS`) | 33 (z toho 7 nových z ADR 0007, 3 z #234 a #248, 9 z ADR 0009, 1 z #431) | 0 | 0 (nová doména, zdroj: zlesak/mish#119, ADR 0003, ADR 0007) |
 | Asynchronní operace (`OPS`) | 7 | 0 | 0 (nová doména, zdroj: zlesak/mish#117, #123) |
 | Audit (`AUD`) | 11 (z toho 1 nové z ADR 0008, 1 z ADR 0009) | 1 | 0 vlastních (audit ověřuje `QuizBackendServiceTest`, započtený u `QZ`) |
 | Navigace (`NAV`) | 10 (z toho 3 nové z ADR 0007, 1 z #254, 2 z ADR 0009) | 2 | 3: `ErrorViewsTest`, `ChapterDetailViewKaribuTest`, `ModelDetailViewKaribuTest` |
@@ -105,7 +105,7 @@ bez role učitele); realm
 | Texty (`I18N`) | 7 | 2 | 2: `CustomI18NProviderTest`, `DateFormaterTest` |
 | Dokumentace (`DOC`) | 7 | 0 | 2: `DocumentationServiceTest`, `DocumentationEntryTest` |
 | Analytika učení (`AN`) | 46 (40 nových z [ADR 0008](adr/0008-analytika-uceni.md), 6 z ADR 0009) | 0 | 0 (nová doména, zdroj: #4, #29–#33, ADR 0008) |
-| **Celkem** | **401** | **13** | **45 tříd ze 117 souborů v `src/test/java`** + 4 e2e specy |
+| **Celkem** | **402** | **13** | **45 tříd ze 117 souborů v `src/test/java`** + 4 e2e specy |
 
 **Stav po M3 (1. 12. 2026):** sloupec „Stav“ dál popisuje vztah ke starému systému (ne stav testu). V novém systému
 má test každé pravidlo QZ (46) a ASM (61) kromě zrušeného ASM-016; dotčená pravidla AUTH-012…015, AUTH-025, SRC-009,
@@ -516,6 +516,7 @@ kapitolám neomezuje (AUTH-017). Oprávnění k akcím nad kurzy, skupinami a zp
 | CRS-030 | „Moje kurzy“ studenta jsou publikované kurzy, ve kterých smí číst aspoň jednu kapitolu (`listCourses?visible=true`), odvozené z přístupu, ne ze zápisů (R85); „Moje kurzy“ učitele jsou kurzy, mezi jejichž vlastníky je (`mine=true`). | `bart` s přístupem k `ch-a` z `K` → `K` v Moje kurzy; koncept `K2` → ne; `erik` bez přístupu → prázdné | #228; [ADR 0009](adr/0009-po-v1.md) R85; PV-3, PV-4 | nové v Po v1 |
 | CRS-031 | Kurz má nejvýš 100 kapitol; vlastník má nejvýš 200 kurzů. | 101. kapitola → `400 REQUEST_INVALID`; 201. kurz → `422 COURSE_LIMIT_REACHED` (`params.maxCourses: 200`, jako CRS-021); souběžná založení limit nepřekročí | #228; [ADR 0009](adr/0009-po-v1.md) R85; PV-3 | nové v Po v1 |
 | CRS-032 | Studenti kurzu pro filtr výsledků (`courseId`) jsou aktuální členové skupin a jednotlivci ze zpřístupnění kurzu (ne zápisy); zpřístupnění „všem přihlášeným“ filtr nezužuje. | `K` zpřístupněný `G` (`bart`) a `erik` → filtr = `bart`, `erik`; `bart` opustí `G` → jen `erik` | #229; [ADR 0009](adr/0009-po-v1.md) R87; PV-3, PV-5 | nové v Po v1 |
+| CRS-033 | Kdo smí měnit vlastníky kurzu (`course.manage-owners`: vlastník kurzu a správce), dostane v detailu kurzu i v odpovědi na jeho založení a úpravu vlastníky se jmény (`owners`: `id` a zobrazované jméno z posledního přihlášení, nic dalšího), ve stejném pořadí jako `ownerIds`; vlastník, který se nikdy nepřihlásil nebo byl vymazán, má jméno `null` a nevypadne. Učitel, který kurz nevlastní, student i výpis kurzů dostanou jen `ownerIds` (jako dosud). Editor kurzu ukáže jména všech spoluvlastníků po otevření i po uložení; „Učitel …“ s koncem id jen u vlastníka bez jména. | `K` vlastní `alice` a `dana` → `alice` i `carol` `getCourse` → `owners [{id: dana, name: "Dana Učitelka"}, {id: alice, …}]`; `dana` bez vlastnictví a `bart` → bez `owners`; vlastník `ghost` (nepřihlášený) → `{id: ghost, name: null}`; `alice` předá kurz `dana` → její odpověď bez `owners` | zlesak/mish#431; `course.yaml` `Course.owners` (`CourseOwner`); obdoba CRS-022 | nové po Po v1 (#431) |
 
 ## Asynchronní operace a idempotence (`OPS`)
 

@@ -104,6 +104,17 @@ function EditLoader(props: RemoteAppProps) {
   return <EditorForm key={query.data.id} {...props} course={query.data} />;
 }
 
+/**
+ * Names the course gives (#431): its owners' (`owners`, CRS-033, only for those who manage them) over the creator's.
+ * An owner without a name (never signed in, erased) is left out, so the editor shows the neutral label for her.
+ */
+const courseNames = (course: Course | null): ReadonlyMap<string, string> => {
+  const known = new Map<string, string>();
+  if (course?.creatorId && course.creatorName) known.set(course.creatorId, course.creatorName);
+  for (const owner of course?.owners ?? []) if (owner.name) known.set(owner.id, owner.name);
+  return known;
+};
+
 const toItems = (course: Course | null): EditorChapter[] =>
   (course?.chapters ?? []).map((c) => ({
     chapterId: c.chapterId,
@@ -160,10 +171,11 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
   const [ownerIds, setOwnerIds] = useState<readonly string[]>(course?.ownerIds ?? []);
   // The version the next save expects: the loaded one, or the other editor's after a conflict (never a silent overwrite).
   const [version, setVersion] = useState(course?.version ?? 1);
-  // Names of teachers this page knows (the course carries only ids): the viewer, the creator, the ones picked here.
+  // Owners' names from the server (#431): the loaded course's, then each save's or conflict read's answer.
+  const [serverNames, setServerNames] = useState<ReadonlyMap<string, string>>(() => courseNames(course));
+  // Over them, the names this page knows itself: the viewer and the teachers picked here (not yet saved as owners).
   const [names, setNames] = useState<ReadonlyMap<string, string>>(() => {
     const known = new Map<string, string>();
-    if (course?.creatorId && course.creatorName) known.set(course.creatorId, course.creatorName);
     if (viewer.user) known.set(viewer.user.id, viewer.user.name ?? viewer.user.id);
     return known;
   });
@@ -173,7 +185,7 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
   const [picking, setPicking] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
-  const ownerName = (id: string) => names.get(id) ?? t('owners.unknown', { tail: id.slice(-6) });
+  const ownerName = (id: string) => names.get(id) ?? serverNames.get(id) ?? t('owners.unknown', { tail: id.slice(-6) });
   // CRS-026 (second sentence): the grant an admin makes reaches every chapter of the course, another teacher's too,
   // so for an admin no chapter is marked "Zpřístupňuje vlastník kapitoly". A teacher's own grants never reach one
   // (Q13 no).
@@ -191,6 +203,7 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
     setState(fresh.state);
     setChapters(toItems(fresh));
     setOwnerIds(fresh.ownerIds);
+    setServerNames(courseNames(fresh));
     setVersion(fresh.version ?? fallbackVersion);
   };
 

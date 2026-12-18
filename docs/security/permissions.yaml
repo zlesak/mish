@@ -923,7 +923,9 @@ objects:
         note: >-
           Změna ownerIds. Nový vlastník musí být známý uživatel s rolí teacher (422 VALIDATION_FAILED OWNER_NOT_TEACHER),
           najde ho user.search-teachers; posledního vlastníka odebrat nejde (ownerIds minItems 1 → 400 REQUEST_INVALID,
-          CRS-024). Každá změna se audituje (AUD-011). Implementuje PV-3.
+          CRS-024). Každá změna se audituje (AUD-011). Implementuje PV-3. Tatáž buňka rozhoduje i o `owners` (jména
+          vlastníků, #431, CRS-033) v odpovědi getCourse, createCourse a updateCourse: kdo vlastníky měnit nesmí,
+          dostane jen ownerIds (operace pole nepřidává ani neodepírá, jen zúží odpověď).
       delete:
         operations: [deleteCourse]
         basis: ['#119']

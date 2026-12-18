@@ -111,6 +111,8 @@ export const listCoursesResponseTwoElementsItemTwoChaptersItemChapterIdMax = 64;
 export const listCoursesResponseTwoElementsItemTwoChaptersItemChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const listCoursesResponseTwoElementsItemTwoChaptersMax = 100;
 
+export const listCoursesResponseTwoElementsItemTwoOwnersMax = 50;
+
 export const ListCoursesResponse = zod
   .object({
     total: zod.int().min(listCoursesResponseOneTotalMin).describe('Celkový počet záznamů odpovídajících filtru.'),
@@ -223,6 +225,25 @@ export const ListCoursesResponse = zod
                 .describe(
                   'Kapitoly kurzu v pořadí kurzu se stavem pro stránku kurzu (ADR 0009 R85, PV-3); stejné kapitoly jako\n`chapterIds`. Vrací ho `getCourse`, ve výpisu může chybět. Student dostane jen kapitoly, které smí\nčíst (CRS-006).\n',
                 ),
+              owners: zod
+                .array(
+                  zod
+                    .object({
+                      id: zod.string().describe('Claim `sub` (jako položka `ownerIds`).'),
+                      name: zod
+                        .string()
+                        .nullable()
+                        .describe(
+                          'Zobrazované jméno z modulu `users` (z posledního přihlášení), nic dalšího (login, e-mail, role). `null` =\nuživatel se ještě nepřihlásil nebo byl vymazán (#110); neutrální popisek ukáže UI.\n',
+                        ),
+                    })
+                    .describe('Vlastník kurzu, jak ho vidí ten, kdo spravuje vlastníky (CRS-033).'),
+                )
+                .max(listCoursesResponseTwoElementsItemTwoOwnersMax)
+                .optional()
+                .describe(
+                  'Vlastníci kurzu se jmény pro editor kurzu (zlesak/mish#431, aditivní, CRS-033): stejní a ve stejném\npořadí jako `ownerIds`. Vrací ho jen `getCourse`, `createCourse` a `updateCourse`, a jen tomu, kdo smí\nměnit vlastníky (`course.manage-owners`: vlastník kurzu a správce); učiteli, který kurz nevlastní,\nstudentovi ani ve výpisu `listCourses` pole není. Obdoba `userName` u zpřístupnění kapitoly (CRS-022).\n',
+                ),
             }),
           )
           .describe('Kurz – seskupení kapitol bez vlastního oprávnění (zlesak/mish#119).'),
@@ -308,6 +329,8 @@ export const createCourseResponseTwoChaptersItemChapterIdMax = 64;
 
 export const createCourseResponseTwoChaptersItemChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const createCourseResponseTwoChaptersMax = 100;
+
+export const createCourseResponseTwoOwnersMax = 50;
 
 export const CreateCourseResponse = zod
   .object({
@@ -407,6 +430,25 @@ export const CreateCourseResponse = zod
         .describe(
           'Kapitoly kurzu v pořadí kurzu se stavem pro stránku kurzu (ADR 0009 R85, PV-3); stejné kapitoly jako\n`chapterIds`. Vrací ho `getCourse`, ve výpisu může chybět. Student dostane jen kapitoly, které smí\nčíst (CRS-006).\n',
         ),
+      owners: zod
+        .array(
+          zod
+            .object({
+              id: zod.string().describe('Claim `sub` (jako položka `ownerIds`).'),
+              name: zod
+                .string()
+                .nullable()
+                .describe(
+                  'Zobrazované jméno z modulu `users` (z posledního přihlášení), nic dalšího (login, e-mail, role). `null` =\nuživatel se ještě nepřihlásil nebo byl vymazán (#110); neutrální popisek ukáže UI.\n',
+                ),
+            })
+            .describe('Vlastník kurzu, jak ho vidí ten, kdo spravuje vlastníky (CRS-033).'),
+        )
+        .max(createCourseResponseTwoOwnersMax)
+        .optional()
+        .describe(
+          'Vlastníci kurzu se jmény pro editor kurzu (zlesak/mish#431, aditivní, CRS-033): stejní a ve stejném\npořadí jako `ownerIds`. Vrací ho jen `getCourse`, `createCourse` a `updateCourse`, a jen tomu, kdo smí\nměnit vlastníky (`course.manage-owners`: vlastník kurzu a správce); učiteli, který kurz nevlastní,\nstudentovi ani ve výpisu `listCourses` pole není. Obdoba `userName` u zpřístupnění kapitoly (CRS-022).\n',
+        ),
     }),
   )
   .describe('Kurz – seskupení kapitol bez vlastního oprávnění (zlesak/mish#119).');
@@ -415,7 +457,9 @@ export const CreateCourseResponse = zod
  * Kurz se seřazenými kapitolami. Student dostane jen kapitoly, ke kterým má přístup;
  * kurz bez takové kapitoly je pro něj `404` (rozhodnutí D7, #119). `chapters` nese pro stránku kurzu název,
  * stav a přístupnost každé vrácené kapitoly; u učitele i kapitoly, které vlastní jiný učitel
- * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). **Implementuje PV-3.**
+ * (`ownedByCourseOwner: false`, UI „zpřístupňuje vlastník kapitoly“, Q13 ne). Kdo smí měnit vlastníky
+ * (`course.manage-owners`: vlastník kurzu a správce), dostane i `owners` se jmény vlastníků (#431, CRS-033);
+ * ostatní jen `ownerIds`. **Implementuje PV-3.**
  * @summary Detail kurzu (Po v1, implementuje PV-3)
  */
 export const getCoursePathCourseIdMax = 64;
@@ -439,6 +483,8 @@ export const getCourseResponseTwoChaptersItemChapterIdMax = 64;
 
 export const getCourseResponseTwoChaptersItemChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const getCourseResponseTwoChaptersMax = 100;
+
+export const getCourseResponseTwoOwnersMax = 50;
 
 export const GetCourseResponse = zod
   .object({
@@ -537,6 +583,25 @@ export const GetCourseResponse = zod
         .optional()
         .describe(
           'Kapitoly kurzu v pořadí kurzu se stavem pro stránku kurzu (ADR 0009 R85, PV-3); stejné kapitoly jako\n`chapterIds`. Vrací ho `getCourse`, ve výpisu může chybět. Student dostane jen kapitoly, které smí\nčíst (CRS-006).\n',
+        ),
+      owners: zod
+        .array(
+          zod
+            .object({
+              id: zod.string().describe('Claim `sub` (jako položka `ownerIds`).'),
+              name: zod
+                .string()
+                .nullable()
+                .describe(
+                  'Zobrazované jméno z modulu `users` (z posledního přihlášení), nic dalšího (login, e-mail, role). `null` =\nuživatel se ještě nepřihlásil nebo byl vymazán (#110); neutrální popisek ukáže UI.\n',
+                ),
+            })
+            .describe('Vlastník kurzu, jak ho vidí ten, kdo spravuje vlastníky (CRS-033).'),
+        )
+        .max(getCourseResponseTwoOwnersMax)
+        .optional()
+        .describe(
+          'Vlastníci kurzu se jmény pro editor kurzu (zlesak/mish#431, aditivní, CRS-033): stejní a ve stejném\npořadí jako `ownerIds`. Vrací ho jen `getCourse`, `createCourse` a `updateCourse`, a jen tomu, kdo smí\nměnit vlastníky (`course.manage-owners`: vlastník kurzu a správce); učiteli, který kurz nevlastní,\nstudentovi ani ve výpisu `listCourses` pole není. Obdoba `userName` u zpřístupnění kapitoly (CRS-022).\n',
         ),
     }),
   )
@@ -643,6 +708,8 @@ export const updateCourseResponseTwoChaptersItemChapterIdMax = 64;
 export const updateCourseResponseTwoChaptersItemChapterIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const updateCourseResponseTwoChaptersMax = 100;
 
+export const updateCourseResponseTwoOwnersMax = 50;
+
 export const UpdateCourseResponse = zod
   .object({
     id: zod
@@ -740,6 +807,25 @@ export const UpdateCourseResponse = zod
         .optional()
         .describe(
           'Kapitoly kurzu v pořadí kurzu se stavem pro stránku kurzu (ADR 0009 R85, PV-3); stejné kapitoly jako\n`chapterIds`. Vrací ho `getCourse`, ve výpisu může chybět. Student dostane jen kapitoly, které smí\nčíst (CRS-006).\n',
+        ),
+      owners: zod
+        .array(
+          zod
+            .object({
+              id: zod.string().describe('Claim `sub` (jako položka `ownerIds`).'),
+              name: zod
+                .string()
+                .nullable()
+                .describe(
+                  'Zobrazované jméno z modulu `users` (z posledního přihlášení), nic dalšího (login, e-mail, role). `null` =\nuživatel se ještě nepřihlásil nebo byl vymazán (#110); neutrální popisek ukáže UI.\n',
+                ),
+            })
+            .describe('Vlastník kurzu, jak ho vidí ten, kdo spravuje vlastníky (CRS-033).'),
+        )
+        .max(updateCourseResponseTwoOwnersMax)
+        .optional()
+        .describe(
+          'Vlastníci kurzu se jmény pro editor kurzu (zlesak/mish#431, aditivní, CRS-033): stejní a ve stejném\npořadí jako `ownerIds`. Vrací ho jen `getCourse`, `createCourse` a `updateCourse`, a jen tomu, kdo smí\nměnit vlastníky (`course.manage-owners`: vlastník kurzu a správce); učiteli, který kurz nevlastní,\nstudentovi ani ve výpisu `listCourses` pole není. Obdoba `userName` u zpřístupnění kapitoly (CRS-022).\n',
         ),
     }),
   )
