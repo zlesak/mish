@@ -579,6 +579,106 @@ describe('editing a stored quiz', () => {
     expect(sent('GET', '/api/quizzes/q1/with-answers')).toHaveLength(2);
   });
 
+  it('#432: after "Načíst aktuální verzi" the restarted editor gives the focus to "Načtena aktuální verze", not to <body>', async () => {
+    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    replies.reload = () => storedQuiz([single], { name: 'Přejmenoval někdo jiný', version: 4 });
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), ' moje');
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    within(dialog)
+      .getByRole('button', { name: t('conflict.reload') })
+      .focus();
+    await u.keyboard('{Enter}');
+    await waitFor(() => expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Přejmenoval někdo jiný'));
+    const notice = await screen.findByText(t('reloaded.title'));
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement?.contains(notice)).toBe(true);
+    expect(screen.getByText(t('reloaded.text'))).toBeTruthy();
+    // Focused, so not an alert as well (read once).
+    expect(notice.closest('[role="alert"]')).toBeNull();
+  });
+
+  it('#432: a refused publish after the reload shows and focuses only its own notice, not "Načtena aktuální verze"', async () => {
+    let updates = 0;
+    replies.update = () =>
+      ++updates === 1 ? problem(409, 'VERSION_CONFLICT') : json(storedQuiz([single], { name: 'Nový', version: 5 }));
+    replies.reload = () => storedQuiz([single], { name: 'Přejmenoval někdo jiný', version: 4 });
+    replies.publish = () =>
+      problem(422, 'MODEL_NOT_PUBLISHED', [{ pointer: '/questions/0/options/0/text', code: 'OPTION_TEXT_EMPTY' }]);
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), ' moje');
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    await u.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+    expect(await screen.findByText(t('reloaded.title'))).toBeTruthy();
+    await u.click(screen.getByRole('button', { name: t('bar.publish') }));
+    const notice = await screen.findByText(t('publishFailed.title'));
+    await waitFor(() => expect(document.activeElement?.contains(notice)).toBe(true));
+    expect(screen.queryByText(t('reloaded.title'))).toBeNull();
+  });
+
+  it('#432: a reload after a refused publish replaces its notice: only "Načtena aktuální verze" is shown and focused', async () => {
+    let updates = 0;
+    replies.update = () =>
+      ++updates === 1 ? json(storedQuiz([single], { version: 4 })) : problem(409, 'VERSION_CONFLICT');
+    replies.publish = () =>
+      problem(422, 'MODEL_NOT_PUBLISHED', [{ pointer: '/questions/0/options/0/text', code: 'OPTION_TEXT_EMPTY' }]);
+    replies.reload = () => storedQuiz([single], { name: 'Přejmenoval někdo jiný', version: 6 });
+    await openStored();
+    const u = user();
+    await u.click(screen.getByRole('button', { name: t('bar.publish') }));
+    expect(await screen.findByText(t('publishFailed.title'))).toBeTruthy();
+    // The refused publish's own alert, with the server's finding, belongs to the version it was refused for.
+    const refusal = screen.getByText(t('blocked.titlePublish')).closest('[tabindex="-1"]')!;
+    const finding = refusal.querySelector('li')!.textContent!;
+    expect(finding).toBeTruthy();
+    enter(field(t('basics.name')), ' moje');
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    await u.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+    const notice = await screen.findByText(t('reloaded.title'));
+    await waitFor(() => expect(document.activeElement?.contains(notice)).toBe(true));
+    expect(screen.queryByText(t('publishFailed.title'))).toBeNull();
+    expect(screen.queryByText(t('blocked.titlePublish'))).toBeNull();
+    expect(screen.queryAllByText(finding)).toHaveLength(0);
+  });
+
+  it('#432: a reload whose read fails says nothing was loaded: no notice, and the edits stay in the form', async () => {
+    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), ' moje');
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    stored = null; // the reload answers 404
+    await u.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+    await waitFor(() => expect(sent('GET', '/api/quizzes/q1/with-answers')).toHaveLength(2));
+    await act(async () => {});
+    expect(screen.queryByText(t('reloaded.title'))).toBeNull();
+    expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Kosti stehna moje');
+  });
+
+  it('#432: the reloaded editor offers the unsaved edits after the notice; "Obnovit" takes the notice away', async () => {
+    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    replies.reload = () => storedQuiz([single], { name: 'Přejmenoval někdo jiný', version: 4 });
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), ' moje');
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    await u.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+    const notice = await screen.findByText(t('reloaded.title'));
+    const offer = await screen.findByRole('button', { name: t('localDraft.restore') });
+    // Reading on from the focused notice reaches the offer (it comes after the notice in the document).
+    expect(notice.compareDocumentPosition(offer) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await u.click(offer);
+    await waitFor(() => expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Kosti stehna moje'));
+    expect(screen.queryByText(t('reloaded.title'))).toBeNull();
+  });
+
   it('QZ-011: a 422 of the server lands at the field it points to: the question opens and takes the focus', async () => {
     replies.update = () =>
       problem(422, 'VALIDATION_FAILED', [

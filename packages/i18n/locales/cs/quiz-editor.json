@@ -61,6 +61,10 @@
     "title": "Kvíz je uložený, ale nepublikovaný",
     "text": "Změny jsou uložené jako koncept. Opravte, co brání publikování, a zkuste to znovu."
   },
+  "reloaded": {
+    "title": "Načtena aktuální verze",
+    "text": "Editor ukazuje kvíz tak, jak je teď uložený."
+  },
   "toast": {
     "created": "Kvíz byl vytvořen",
     "saved": "Kvíz byl uložen",
