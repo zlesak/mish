@@ -38,6 +38,11 @@ let calls: Call[];
 let stored: Record<string, unknown> | null;
 /** Set: the author's copy of the quiz answers with this status (a read that fails on the server's side, 5xx). */
 let readStatus: number;
+/** #443: the model m1 answers with this status (200: the model); a set gate holds its reads. */
+let modelStatus: number;
+let modelGate: Promise<void> | null;
+/** #443: the model m1 has no texture with areas (the texture select stays disabled). */
+let modelBare: boolean;
 let replies: {
   update: () => Response;
   publish: () => Response;
@@ -97,7 +102,9 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       size: 50,
       total: 1,
     });
-  if (path === '/api/models/m1') return json(sphere);
+  if (path === '/api/models/m1' && modelGate) await modelGate;
+  if (path === '/api/models/m1' && modelStatus !== 200) return problem(modelStatus, 'SERVICE_UNAVAILABLE');
+  if (path === '/api/models/m1') return json(modelBare ? { ...sphere, otherTextures: [] } : sphere);
   if (path === '/api/models/m2') return json(draftSphere);
   if (path === '/api/chapters')
     return json({ elements: [{ id: 'c1', name: 'Dolní končetina' }], page: 0, size: 100, total: 1 });
@@ -162,6 +169,9 @@ beforeEach(() => {
   calls = [];
   stored = null;
   readStatus = 0;
+  modelStatus = 200;
+  modelGate = null;
+  modelBare = false;
   drafts.store!.data.clear();
   replies = {
     update: () => json({ ...(stored as object), version: 4 }),
@@ -1220,6 +1230,19 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Kosti stehna');
   });
 
+  it('#443: "Zahodit" puts the keyboard on the first field of the form (the name), not on <body>', async () => {
+    await seed();
+    await openStored();
+    const u = user();
+    const discard = await screen.findByRole('button', { name: t('localDraft.discard') });
+    discard.focus();
+    await u.keyboard('{Enter}');
+    await waitFor(() => expect(screen.queryByRole('button', { name: t('localDraft.restore') })).toBeNull());
+    await waitFor(() => expect(document.activeElement).not.toBe(document.body));
+    expect(document.activeElement).toBe(field(t('basics.name')));
+    expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Kosti stehna');
+  });
+
   it('#438: a failed reload after "Obnovit" replaces "Obnoveny neuložené změny" with its own notice and takes the focus', async () => {
     await seed();
     replies.update = () => problem(409, 'VERSION_CONFLICT');
@@ -1273,5 +1296,85 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     await u.click(within(dialog).getByRole('button', { name: t('leave.leave') }));
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
     expect(drafts.store!.data.size).toBe(0);
+  });
+});
+
+describe('#443 "Zkusit znovu" of the model of a texture question', () => {
+  const textureQuestion = {
+    questionId: 'k9',
+    type: 'TEXTURE_CLICK',
+    questionText: 'Kde?',
+    points: 1,
+    modelId: 'm1',
+    textureId: 't1',
+    key: { type: 'TEXTURE_CLICK', areaId: 'a-pol' },
+  };
+  /** The editor of a quiz whose texture question's model could not be read: its card open, the focus on the retry. */
+  async function failedModel() {
+    modelStatus = 503;
+    stored = storedQuiz([textureQuestion]);
+    render(remote(i18n, '/quizzes/q1/edit'));
+    await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
+    const expand = screen.queryByRole('button', { name: t('card.expandOf', { n: 1 }) });
+    if (expand) await user().click(expand);
+    return screen.findByRole('button', { name: t('common.retry') });
+  }
+  const holdModel = () => {
+    let release: () => void = () => undefined;
+    modelGate = new Promise<void>((resolve) => (release = resolve));
+    return () => {
+      modelGate = null;
+      release();
+    };
+  };
+  const press = async (button: HTMLElement) => {
+    button.focus();
+    await user().keyboard('{Enter}');
+  };
+
+  it('a successful retry puts the keyboard on the texture select it enabled, not while the model loads', async () => {
+    const retry = await failedModel();
+    modelStatus = 200;
+    const release = holdModel();
+    await press(retry);
+    expect(await screen.findByText(t('texture.loading'))).toBeTruthy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).toBe(document.body);
+    release();
+    const select = screen.getByRole('combobox', { name: new RegExp(`^${t('texture.texture')}`) });
+    await waitFor(() => expect(document.activeElement).toBe(select));
+    expect((select as HTMLSelectElement).disabled).toBe(false);
+  });
+
+  it('a retry that fails again puts the keyboard on the new "Zkusit znovu"', async () => {
+    const retry = await failedModel();
+    const release = holdModel();
+    await press(retry);
+    expect(await screen.findByText(t('texture.loading'))).toBeTruthy();
+    release();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('common.retry') })));
+  });
+
+  it('a retry that answers "not there" (no retry button any more) puts the keyboard on the model\'s "Změnit"', async () => {
+    const retry = await failedModel();
+    modelStatus = 404;
+    const release = holdModel();
+    await press(retry);
+    expect(await screen.findByText(t('texture.loading'))).toBeTruthy();
+    release();
+    expect(await screen.findByText(t('texture.missing'))).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('texture.change') })));
+  });
+
+  it('a successful retry of a model without textures with areas (the select stays disabled) goes to "Změnit"', async () => {
+    const retry = await failedModel();
+    modelStatus = 200;
+    modelBare = true;
+    const release = holdModel();
+    await press(retry);
+    expect(await screen.findByText(t('texture.loading'))).toBeTruthy();
+    release();
+    expect(await screen.findByText(t('texture.noAreas'))).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('texture.change') })));
   });
 });

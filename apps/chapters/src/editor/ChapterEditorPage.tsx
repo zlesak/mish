@@ -5,7 +5,7 @@ import { useGetChapter } from '@mish/api-client/chapters';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
-import { Notification } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useProblemText } from '../common/problem';
 import type { PublishChoice, PublishFailure } from '../access/publish-choice';
@@ -39,6 +39,9 @@ export function ChapterEditPage(props: RemoteAppProps) {
     [failed, publishProblem, publishChoice],
   );
   const query = useGetChapter(chapterId);
+  // #443: after a pressed "Zkusit znovu" that brought the data, the keyboard goes to the page's h1 (one that failed
+  // again: to the new button), not to <body>.
+  const retryFocus = usePageRetryFocus(query.data !== undefined, query.isError && query.data === undefined);
   if (query.isError && isApiError(query.error) && [400, 403, 404, 410].includes(query.error.status))
     return <NotFound />;
   const chapter = query.data;
@@ -50,7 +53,11 @@ export function ChapterEditPage(props: RemoteAppProps) {
             tone="danger"
             title={t('editor.error')}
             action={
-              <Button variant="secondary" onPress={() => void query.refetch()}>
+              <Button
+                variant="secondary"
+                id={retryFocus.retryId}
+                onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+              >
                 {t('common.retry')}
               </Button>
             }

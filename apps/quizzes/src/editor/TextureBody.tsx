@@ -1,9 +1,9 @@
-import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, useId, type ReactNode } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { Notification } from '@mish/ui/notification';
+import { Notification, useRetryFocus } from '@mish/ui/notification';
 import type { DraftQuestion } from './draft';
-import { Field, NativeSelect } from './fields';
+import { Field, FIELD_ATTRIBUTE, NativeSelect } from './fields';
 import { textureAreas, type LoadedModel } from './useModels';
 import styles from './Editor.module.css';
 
@@ -68,6 +68,20 @@ export function TextureBody({
   useEffect(() => {
     if (onlyTexture) onChange({ ...q, textureId: onlyTexture, areaId: '' });
   });
+  // #443: after a pressed "Zkusit znovu" that brought the model, the keyboard goes to the control it enabled, the texture
+  // select (the first choice the model offers; the area follows it); one that failed again: to the new button. Not to
+  // <body>, and nothing moves while the model loads. When the select stays disabled (a model without textures with
+  // areas) or the answer is "not there" (no retry button), to the model's "Změnit": the next thing to do.
+  const changeId = useId();
+  const retryFocus = useRetryFocus(
+    model?.status === 'ready',
+    model?.status === 'unknown' || model?.status === 'missing',
+    () => {
+      const select = document.querySelector<HTMLSelectElement>(`[${FIELD_ATTRIBUTE}="${pointer}/textureId"] select`);
+      return select && !select.disabled ? select : document.getElementById(changeId);
+    },
+    { fallbackToTarget: true },
+  );
 
   return (
     <>
@@ -81,7 +95,7 @@ export function TextureBody({
               ) : (
                 <span className={styles.muted}>{t('texture.noModel')}</span>
               )}
-              <Button variant="secondary" onPress={onChoose}>
+              <Button id={changeId} variant="secondary" onPress={onChoose}>
                 {q.modelId ? t('texture.change') : t('texture.choose')}
               </Button>
             </div>
@@ -111,7 +125,11 @@ export function TextureBody({
           tone="warning"
           title={t('texture.failed')}
           action={
-            <Button variant="secondary" onPress={() => model.refetch?.()}>
+            <Button
+              variant="secondary"
+              id={retryFocus.retryId}
+              onPress={(event) => model.refetch && retryFocus.arm(event.target, model.refetch())}
+            >
               {t('common.retry')}
             </Button>
           }

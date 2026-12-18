@@ -141,6 +141,18 @@ export function ImageDialog({
   const [touched, setTouched] = useState(false);
   const controllerRef = useRef<AbortController | null>(null);
   const [lastFile, setLastFile] = useState<File | undefined>(initialFile);
+  // #443: "Zkusit znovu" gives way to the progress while the file uploads again (it may take a while), so a press from
+  // the keyboard puts the focus at once on the file field, the control of this upload, which stays: it is there when the
+  // picture is stored (the line saying so follows it). If the upload fails again and the focus is still there, it goes
+  // on to the new "Zkusit znovu". (React Aria's dialog would move a lost focus to its first control.)
+  const retryId = useId();
+  const parkedRef = useRef(false);
+  useEffect(() => {
+    if (upload.state === 'working' || !parkedRef.current) return;
+    parkedRef.current = false;
+    if (upload.state === 'failed' && document.activeElement === document.getElementById(fileId))
+      document.getElementById(retryId)?.focus();
+  }, [upload.state, fileId, retryId]);
   const urlRef = useRef<{ url: string; consumed: boolean } | null>(null);
   const altMissing = alt.trim() === '';
   const ready = !altMissing && (current !== null || upload.state === 'done');
@@ -238,7 +250,17 @@ export function ImageDialog({
               <>
                 <span role="alert">{failureText(upload.failure)}</span>
                 {lastFile ? (
-                  <Button variant="secondary" onPress={() => start(lastFile)}>
+                  <Button
+                    variant="secondary"
+                    id={retryId}
+                    onPress={(event) => {
+                      if (event.target === document.activeElement) {
+                        document.getElementById(fileId)?.focus();
+                        parkedRef.current = true;
+                      }
+                      start(lastFile);
+                    }}
+                  >
                     {t('editor.image.retry')}
                   </Button>
                 ) : null}

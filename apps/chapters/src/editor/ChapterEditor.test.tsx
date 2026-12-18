@@ -639,6 +639,25 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     await waitFor(() => expect(drafts.store!.data.size).toBe(0));
   });
 
+  it('#443: after Zahodit the keyboard goes on in the name field, not on <body>', async () => {
+    await seed(draftBody('Rozepsaná'));
+    await openStored();
+    await user().click(await screen.findByRole('button', { name: t('editor.localDraft.discard') }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: t('editor.localDraft.discard') })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(nameField()));
+  });
+
+  it('#443: Zahodit during the student preview (name field hidden) goes on to "Zpět k úpravám"', async () => {
+    await seed(draftBody('Rozepsaná'));
+    await openStored();
+    await screen.findByRole('button', { name: t('editor.localDraft.discard') });
+    await user().click(screen.getByRole('button', { name: t('editor.actions.preview') }));
+    const back = await screen.findByRole('button', { name: t('editor.actions.backToEdit') });
+    await user().click(screen.getByRole('button', { name: t('editor.localDraft.discard') }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: t('editor.localDraft.discard') })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(back));
+  });
+
   it('NAV-007: the record is deleted after the save', async () => {
     await seed(draftBody('Rozepsaná'));
     await openStored();

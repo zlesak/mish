@@ -6,7 +6,7 @@ import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
-import { Notification } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -53,6 +53,9 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     { query: { placeholderData: keepPreviousData } },
   );
   const title = manager ? t('list.title') : t('list.mine');
+  // #443: the h1 names the listing: after a pressed "Zkusit znovu" that brought the courses, the keyboard goes there (one
+  // that failed again: to the new button), not to <body>.
+  const retryFocus = usePageRetryFocus(courses.isSuccess, courses.isError);
 
   const create = teacher ? (
     <Link className={links.primaryLink} to={hrefs.create(basePath)}>
@@ -96,7 +99,11 @@ function Listing({ Page, basePath }: RemoteAppProps) {
             tone="danger"
             title={t('list.error')}
             action={
-              <Button variant="secondary" onPress={() => void courses.refetch()}>
+              <Button
+                variant="secondary"
+                id={retryFocus.retryId}
+                onPress={(event) => retryFocus.arm(event.target, courses.refetch())}
+              >
                 {t('retry')}
               </Button>
             }

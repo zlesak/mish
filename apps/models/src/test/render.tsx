@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { queryDefaults } from '@mish/api-client';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import type { RemotePageProps, RequireRoleProps, ShellEventBus } from '@mish/mf-config/contract';
+import { PAGE_TITLE_ID } from '@mish/ui/page';
 import ModelsApp from '../App';
 
 // The remote's lazy chunks (pages, dialogs, picker, scene) are imported while the test file is collected: a page that
@@ -28,7 +29,9 @@ export const Page = ({ title, actions, children }: RemotePageProps) => (
       <a href="/info">{otherPage}</a>
     </nav>
     <main>
-      <h1>{title}</h1>
+      <h1 id={PAGE_TITLE_ID} tabIndex={-1}>
+        {title}
+      </h1>
       {actions}
       {children}
     </main>
@@ -53,7 +56,12 @@ export const currentSearch = (): string =>
 export const shellQueryClient = () =>
   new QueryClient({ defaultOptions: { ...queryDefaults, queries: { ...queryDefaults.queries, retryDelay: 0 } } });
 const notFound = 'not found';
-export const NotFound = () => <h1>{notFound}</h1>;
+// The shell's NotFoundPage renders through its page template: the same h1 (PAGE_TITLE_ID, tabIndex -1, #443).
+export const NotFound = () => (
+  <h1 id={PAGE_TITLE_ID} tabIndex={-1}>
+    {notFound}
+  </h1>
+);
 export const RequireRole = ({ role, children }: RequireRoleProps) => <div data-require-role={role}>{children}</div>;
 export const events: ShellEventBus = { emit: () => undefined, on: () => () => undefined };
 

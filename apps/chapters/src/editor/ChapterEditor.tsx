@@ -343,6 +343,18 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
       ? { text, area: { modelId, textureId, areaId } }
       : undefined;
   };
+  // #443: "Zahodit" unmounts the offer with the focused button; the keyboard goes on in the name field (the first input of
+  // the form), or, while the student preview hides the form, on the preview toggle ("Zpět k úpravám").
+  const sectionsRef = useRef<HTMLDivElement>(null);
+  const discardLocalDraft = () => {
+    localDraft.discard();
+    const sections = sectionsRef.current;
+    const to =
+      sections && !sections.hidden
+        ? sections.querySelector('input')
+        : document.getElementById(`${baseId}-preview-toggle`);
+    to?.focus();
+  };
   const goToModels = () => document.getElementById(`${baseId}-${MODELS_ANCHOR}`)?.focus();
   const checkItem = (f: EditorFinding, index: number): CheckItem => {
     const modelLink =
@@ -586,6 +598,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
               {t('editor.actions.cancel')}
             </Button>
             <Button
+              id={`${baseId}-preview-toggle`}
               variant="secondary"
               aria-pressed={mode === 'preview'}
               onPress={() => {
@@ -624,7 +637,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
             restoreLabel={t('editor.localDraft.restore')}
             discardLabel={t('editor.localDraft.discard')}
             onRestore={localDraft.restore}
-            onDiscard={localDraft.discard}
+            onDiscard={discardLocalDraft}
           />
         ) : null}
 
@@ -680,7 +693,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
         ) : null}
 
         {/* Hidden, not unmounted, during the preview: the editor keeps its state (undo history, caret). */}
-        <div hidden={mode === 'preview'} className={styles.sections}>
+        <div ref={sectionsRef} hidden={mode === 'preview'} className={styles.sections}>
           <section className={styles.panel} aria-labelledby={`${baseId}-basics`}>
             <h2 id={`${baseId}-basics`} className={styles.panelTitle}>
               {t('editor.basics.title')}

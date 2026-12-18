@@ -10,7 +10,7 @@ import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
-import { Notification } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { ScrollRegion } from '@mish/ui/scroll-region';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useViewer } from '../common/viewer';
@@ -79,6 +79,9 @@ export function QuizOverviewPage({
     scoped && query.isError && isApiError(query.error) && [403, 404].includes(query.error.status);
   const unscoped = useGetQuizResultsOverview({ quizId }, { query: { enabled: refusedWithScope } });
   const overview = query.data;
+  // #443: after a pressed "Zkusit znovu" that brought the data, the keyboard goes to the page's h1 (one that failed
+  // again: to the new button), not to <body>.
+  const retryFocus = usePageRetryFocus(overview !== undefined, query.isError && !overview);
   const name = overview?.quizName?.trim() || undefined;
   const scopeBar = (
     <Suspense fallback={null}>
@@ -118,7 +121,11 @@ export function QuizOverviewPage({
             title={t('overview.error')}
             action={
               retryable(error) ? (
-                <Button variant="secondary" onPress={() => void query.refetch()}>
+                <Button
+                  variant="secondary"
+                  id={retryFocus.retryId}
+                  onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+                >
                   {t('common.retry')}
                 </Button>
               ) : undefined

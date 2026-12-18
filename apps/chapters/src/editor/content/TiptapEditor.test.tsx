@@ -600,6 +600,71 @@ describe('Tiptap adapter', () => {
       expect(store.storeImage.mock.calls[1]![0]).toBe(store.storeImage.mock.calls[0]![0]);
     });
 
+    describe('#443 the keyboard after "Zkusit znovu" of an upload', () => {
+      /** The dialog after a first upload that broke off, with the focus on its "Zkusit znovu"; the next upload is held. */
+      async function failedUpload() {
+        let finish!: (value: ReturnType<typeof stored>) => void;
+        let refuse!: (error: unknown) => void;
+        store.storeImage.mockRejectedValueOnce(new UploadInterruptedError()).mockImplementationOnce(
+          () =>
+            new Promise((resolve, reject) => {
+              finish = resolve;
+              refuse = reject;
+            }),
+        );
+        mount();
+        await ready();
+        const u = userEvent.setup();
+        const dialog = await openImageDialog(u);
+        await u.upload(within(dialog).getByLabelText(t('editor.image.file')), png());
+        const retry = await within(dialog).findByRole('button', { name: t('editor.image.retry') });
+        retry.focus();
+        // Enter on the focused button, in one step: where the focus is right after the press, before React Aria's dialog
+        // (in jsdom, a frame later) would move a lost focus to its first field by itself.
+        act(() => {
+          fireEvent.keyDown(retry, { key: 'Enter' });
+          fireEvent.keyUp(retry, { key: 'Enter' });
+        });
+        const afterPress = document.activeElement;
+        await waitFor(() => expect(store.storeImage).toHaveBeenCalledTimes(2));
+        return {
+          dialog,
+          afterPress,
+          finish: (v: ReturnType<typeof stored>) => finish(v),
+          refuse: (e: unknown) => refuse(e),
+        };
+      }
+
+      it('while it uploads and once it is stored, the keyboard is on the file field (the retry gave way to progress)', async () => {
+        const { dialog, afterPress, finish } = await failedUpload();
+        const field = within(dialog).getByLabelText(t('editor.image.file'));
+        expect(within(dialog).queryByRole('button', { name: t('editor.image.retry') })).toBeNull();
+        expect(afterPress).toBe(field);
+        expect(document.activeElement).toBe(field);
+        await act(async () => finish(stored()));
+        expect(await within(dialog).findByText(t('editor.image.done', { name: 'r.png' }))).toBeTruthy();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(document.activeElement).toBe(field);
+      });
+
+      it('a user who moved on while it uploaded keeps the focus when it fails again', async () => {
+        const { dialog, refuse } = await failedUpload();
+        const alt = altField(dialog);
+        alt.focus();
+        await act(async () => refuse(new UploadInterruptedError()));
+        expect(await within(dialog).findByRole('button', { name: t('editor.image.retry') })).toBeTruthy();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(document.activeElement).toBe(alt);
+      });
+
+      it('an upload that breaks off again puts the keyboard on the new "Zkusit znovu"', async () => {
+        const { dialog, refuse } = await failedUpload();
+        await act(async () => refuse(new UploadInterruptedError()));
+        const again = await within(dialog).findByRole('button', { name: t('editor.image.retry') });
+        await waitFor(() => expect(document.activeElement).toBe(again));
+      });
+    });
+
     it("CH-033: the blob: URLs of the editor's pictures are revoked when it goes, and an uploaded one nobody inserted at once", async () => {
       const revoked: string[] = [];
       URL.revokeObjectURL = (url: string) => void revoked.push(url);

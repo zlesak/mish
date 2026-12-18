@@ -563,7 +563,11 @@ function QuizEditorForm({
             restoreLabel={t('localDraft.restore')}
             discardLabel={t('localDraft.discard')}
             onRestore={localDraft.restore}
-            onDiscard={localDraft.discard}
+            onDiscard={() => {
+              localDraft.discard();
+              // #443: the offer goes with its button; the keyboard goes to the form's first field, not to <body>.
+              setFocus({ kind: 'field', candidates: ['/name'] });
+            }}
           />
         ) : null}
 
