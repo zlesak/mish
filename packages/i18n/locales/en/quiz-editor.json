@@ -65,6 +65,15 @@
     "title": "Current version loaded",
     "text": "The editor shows the quiz as it is stored now."
   },
+  "reloadFailed": {
+    "title": "The current version could not be loaded",
+    "gone": "The quiz no longer exists.",
+    "text": "Your edits stay in the form."
+  },
+  "restored": {
+    "title": "Unsaved changes restored",
+    "text": "The form shows your unfinished version. It is not saved yet."
+  },
   "toast": {
     "created": "The quiz was created",
     "saved": "The quiz was saved",
