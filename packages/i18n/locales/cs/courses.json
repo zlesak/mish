@@ -65,6 +65,7 @@
     },
     "continue": "Pokračovat: {name}",
     "start": "Začít: {name}",
+    "readAgain": "Číst znovu od začátku: {name}",
     "chapters": "Kapitoly kurzu",
     "notStarted": "Nezačato",
     "read": "Přečteno",

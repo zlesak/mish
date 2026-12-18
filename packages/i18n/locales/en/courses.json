@@ -65,6 +65,7 @@
     },
     "continue": "Continue: {name}",
     "start": "Start: {name}",
+    "readAgain": "Read again from the start: {name}",
     "chapters": "Chapters of the course",
     "notStarted": "Not started",
     "read": "Read",
