@@ -277,6 +277,7 @@
       "previewOf": "Preview of the model {name}",
       "hidePreview": "Hide preview",
       "unknown": "Model not available",
+      "loading": "Loading the model name…",
       "hint": "Only published models can be chosen. A model is chosen from a searchable list.",
       "noSubchapters": "The chapter has no subchapters yet. A level-1 heading starts one.",
       "error": "The chapter's models could not be loaded"

@@ -210,6 +210,41 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
     (id: string) => loadedModels.find((m) => m.id === id)?.name ?? pickedNames[id],
     [loadedModels, pickedNames],
   );
+  // #426: a model is "not available" only once the lookup that asked for it has answered (or failed) without it. Until
+  // then (the first load, or a new lookup after the form started again, e.g. after a Moodle import) its name is loading.
+  // Placeholder data (the previous ids' answer, kept while a new lookup runs) is not an answer for the new ids.
+  // An id the lookup never asks for (the query is off with no ids) cannot wait for it: it is not available.
+  const namesSettled = models.isError || (models.isSuccess && !models.isPlaceholderData);
+  const nameOf = useCallback(
+    (id: string) =>
+      modelName(id) ??
+      (!namesSettled && modelIds.includes(id) ? t('editor.models.loading') : t('editor.models.unknown')),
+    [modelName, namesSettled, modelIds, t],
+  );
+
+  // #426: the saved subchapter models the form no longer has (the teacher removed them) are not in the lookup above;
+  // the restore warning names them, so they get their own lookup while the history is open. At most 20 (CH-029, the
+  // batch's limit); the lookup above stays the form's models only (areas, preview, one request per chapter).
+  const savedOnlyIds = useMemo(
+    () =>
+      open === 'history' && chapter
+        ? [...new Set((chapter.subchapterModels ?? []).map((s) => s.modelId))]
+            .filter((id) => !modelIds.includes(id))
+            .slice(0, 20)
+        : [],
+    [open, chapter, modelIds],
+  );
+  const savedOnly = useListModelsByIds({ ids: savedOnlyIds }, { query: { enabled: savedOnlyIds.length > 0 } });
+  const savedOnlySettled = savedOnly.isError || savedOnly.isSuccess;
+  const savedNameOf = useCallback(
+    (id: string) =>
+      modelIds.includes(id)
+        ? nameOf(id)
+        : (savedOnly.data?.find((m) => m.id === id)?.name ??
+          pickedNames[id] ??
+          (!savedOnlySettled && savedOnlyIds.includes(id) ? t('editor.models.loading') : t('editor.models.unknown'))),
+    [modelIds, nameOf, savedOnly.data, pickedNames, savedOnlySettled, savedOnlyIds, t],
+  );
 
   // The last document the schema accepted: the rows and the preview keep showing it while a block is being fixed.
   // (Adjusted while rendering, React's pattern for state derived from a changed value: no effect, no extra commit.)
@@ -237,7 +272,6 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
   const findings = check.findings;
   const errors = findings.filter((f) => f.severity === 'error');
   const warnings = findings.filter((f) => f.severity === 'warning');
-  const nameOf = (id: string) => modelName(id) ?? t('editor.models.unknown');
   const sentence = (f: EditorFinding) => findingText(t, f, nameOf);
 
   const dirty =
@@ -430,9 +464,9 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
     return (chapter.subchapterModels ?? []).map((s) => ({
       headingBlockId: s.headingBlockId,
       title: titles.get(s.headingBlockId) ?? '',
-      model: modelName(s.modelId) ?? '',
+      model: savedNameOf(s.modelId),
     }));
-  }, [open, chapter, modelName]);
+  }, [open, chapter, savedNameOf]);
 
   /**
    * PV-12: the import was written into this chapter (a new version), however its dialog ended (DEVCR-PV-12 MINOR-1).
@@ -706,7 +740,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
             rows={rows}
             mainModelId={mainModelId}
             subchapterModels={subModels}
-            modelName={modelName}
+            nameOf={nameOf}
             models={loadedModels}
             orphans={findings.filter((f) => f.code === 'SUBCHAPTER_MODEL_ORPHANED').map(sentence)}
             loadError={models.isError ? problemText(models.error) : null}

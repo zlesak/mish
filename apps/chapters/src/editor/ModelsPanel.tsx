@@ -18,8 +18,8 @@ export interface ModelsPanelProps {
   rows: readonly SubchapterRow[];
   mainModelId: string | null;
   subchapterModels: Readonly<Record<string, string>>;
-  /** Name of a model, or undefined while unknown (not loaded yet, or not available to this teacher). */
-  modelName: (modelId: string) => string | undefined;
+  /** What to show for a model: its name, "loading" while its lookup runs, or "not available" once it found nothing (#426). */
+  nameOf: (modelId: string) => string;
   /** The chapter's models as `listModelsByIds` returned them (for the preview). */
   models: readonly Model[];
   /** Sentences of SUBCHAPTER_MODEL_ORPHANED findings: deleted headings that had a model. */
@@ -40,17 +40,16 @@ export function ModelsPanel(props: ModelsPanelProps) {
   const viewerRef = useRef<ModelViewerHandle>(null);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const onAreas = useCallback(() => undefined, []);
-  const { rows, mainModelId, subchapterModels, modelName } = props;
-  const nameOrUnknown = (id: string) => modelName(id) ?? t('editor.models.unknown');
+  const { rows, mainModelId, subchapterModels, nameOf } = props;
 
   const modelCell = (id: string | undefined, empty: string) =>
     id ? (
       <span className={styles.modelName}>
-        {nameOrUnknown(id)}
+        {nameOf(id)}
         <Button
           variant="quiet"
           aria-pressed={previewId === id}
-          aria-label={t('editor.models.previewOf', { name: nameOrUnknown(id) })}
+          aria-label={t('editor.models.previewOf', { name: nameOf(id) })}
           onPress={() => setPreviewId((current) => (current === id ? null : id))}
         >
           {previewId === id ? t('editor.models.hidePreview') : t('editor.models.preview')}

@@ -64,6 +64,9 @@ vi.mock('@mish/api-client', async (importOriginal) => ({
   }),
 }));
 
+// #426: the model names' lookup answers only when the test opens this gate (a slow request after the reload).
+const names: { gate: Promise<void> | null } = { gate: null };
+
 const h1 = (id: string, text: string) => ({ id, type: 'header' as const, data: { text, level: 1 as const } });
 const para = (id: string, text: string) => ({ id, type: 'paragraph' as const, data: { text } });
 let stored: Record<string, unknown>;
@@ -84,8 +87,17 @@ beforeAll(async () => {
       const url = new URL(String(input), 'https://app');
       if (url.pathname === '/api/chapters/c1') return json(stored);
       if (url.pathname === '/api/chapters/c1/access-grants') return json([]);
-      if (url.pathname === '/api/models/batch')
-        return json([{ id: 'femur', name: 'Stehenní kost', otherTextures: [] }]);
+      if (url.pathname === '/api/models/batch') {
+        if (names.gate) await names.gate;
+        const ids = url.searchParams.getAll('ids');
+        return json(
+          [
+            { id: 'femur', name: 'Stehenní kost', otherTextures: [] },
+            { id: 'tibia', name: 'Holenní kost', otherTextures: [] },
+            { id: 'ulna', name: 'Loketní kost', otherTextures: [] },
+          ].filter((m) => ids.includes(m.id)),
+        );
+      }
       if (url.pathname === '/api/quizzes') return json({ elements: [], total: 0, page: 0 });
       return json({ elements: [], total: 0, page: 0 });
     }),
@@ -99,6 +111,7 @@ beforeEach(async () => {
   upload.calls = [];
   upload.refuse = null;
   stream.gate = null;
+  names.gate = null;
   drafts.store!.data.clear();
   editor.props = undefined;
   stored = {
@@ -218,6 +231,45 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     const done = await screen.findByRole('dialog', { name: t('import.done.title') });
     expect(done.textContent).toContain(t('import.target.done.replace', { subchapters: 2, images: 1 }));
     expect(done.textContent).toContain(t('import.target.modelsHint'));
+  });
+
+  it('#426: after "Nahradit obsah" the reloaded editor says the model names are loading, never "Model není dostupný"', async () => {
+    stream.final = succeeded('replace');
+    stored = {
+      ...stored,
+      modelIds: ['femur', 'tibia', 'ulna'],
+      subchapterModels: [
+        { headingBlockId: 's1', modelId: 'tibia' },
+        { headingBlockId: 's2', modelId: 'ulna' },
+      ],
+      content: { blocks: [h1('s1', 'Hlavice'), para('p1', 'Text.'), h1('s2', 'Tělo'), para('p2', 'Text.')] },
+    };
+    editor.current = stored['content'] as ChapterContent;
+    const { user, dialog } = await openImport();
+    const row = (id: string) => document.querySelector<HTMLElement>(`[data-row="${id}"]`);
+    await waitFor(() => expect(within(row('s1')!).getByText('Holenní kost')).toBeTruthy());
+    const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, new File(['PK'], 'kniha.zip', { type: 'application/zip' }));
+    // The replaced chapter keeps the model of one subchapter: other ids, a new lookup, slow this time.
+    stored = {
+      ...stored,
+      version: 4,
+      modelIds: ['femur', 'tibia'],
+      subchapterModels: [{ headingBlockId: 'm1', modelId: 'tibia' }],
+      content: { blocks: [h1('m1', 'Hlavice'), para('q1', 'Nový text.')] },
+    };
+    let open!: () => void;
+    names.gate = new Promise<void>((resolve) => (open = resolve));
+    await user.click(within(dialog).getByRole('button', { name: t('import.target.replace') }));
+    const done = await screen.findByRole('dialog', { name: t('import.done.title') });
+    await user.click(within(done).getByRole('button', { name: t('import.close') }));
+    await waitFor(() => expect(editor.props!.initial).toEqual(stored['content']));
+    await waitFor(() => expect(row('m1')).not.toBeNull());
+    expect(within(row('m1')!).getByText(t('editor.models.loading'))).toBeTruthy();
+    expect(screen.queryByText(t('editor.models.unknown'))).toBeNull();
+    await act(async () => open());
+    await waitFor(() => expect(within(row('m1')!).getByText('Holenní kost')).toBeTruthy());
+    expect(screen.queryByText(t('editor.models.unknown'))).toBeNull();
   });
 
   it('unsaved changes in the editor: the dialog warns that they will be dropped', async () => {
