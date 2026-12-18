@@ -224,7 +224,8 @@ test('axe: no serious or critical violation in light and dark at 1280, 393 and 3
   for (const width of [1280, 393, 320]) {
     await page.setViewportSize({ width, height: 800 });
     for (const colorScheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme });
+      // #399: reduced motion, so axe never reads a callout chip or the poster of the stage mid-fade.
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.goto('/');
       await expect(coop(page).getByRole('definition')).toHaveCount(3);
       const { violations } = await new AxeBuilder({ page })
@@ -329,6 +330,8 @@ test('stage: the poster is swapped for the live model in the same box, nothing o
   await answerSummary(page, 'ok');
   await page.goto('/');
   test.skip(!(await hasWebGL2(page)), 'this browser has no WebGL 2');
+  // #399: measure React's poster, not the pre-rendered one, which createRoot may detach before boundingBox() (null).
+  await expect(page.locator('[data-prerendered]')).toHaveCount(0);
   await expect(stageBox(page).locator('img')).toBeVisible();
   const before = { stage: await stageBox(page).boundingBox(), coop: await coop(page).boundingBox() };
   await expect(stageBox(page)).toHaveAttribute('data-stage', 'live', { timeout: 30_000 });
@@ -534,6 +537,11 @@ test('stage: dark navy in both colour modes (the same background in light and da
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await page.goto('/');
+    // #399: the page arrives with the landing markup pre-rendered in #root ([data-prerendered], inject.ts), and
+    // createRoot (bootstrap.tsx) replaces it once i18n is ready – at a time not tied to page.goto's load event. The
+    // stage read at once could be the pre-rendered node, detached before getComputedStyle ran, which then returns ""
+    // (the flaky failure). Read the stage React rendered.
+    await expect(page.locator('[data-prerendered]')).toHaveCount(0);
     backgrounds.push(await stageBox(page).evaluate((el) => getComputedStyle(el).backgroundColor));
   }
   expect(backgrounds[0]).toBe(backgrounds[1]);
@@ -548,7 +556,9 @@ test('axe with the live stage: no serious or critical violation in light and dar
   for (const width of [1280, 393, 320]) {
     await page.setViewportSize({ width, height: 800 });
     for (const colorScheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme });
+      // #399: the live stage turns by itself and its callouts fade in and out as they pass behind the model (and the
+      // poster fades out); with reduced motion it stands still and nothing fades, so axe never reads a chip mid-fade.
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.goto('/');
       test.skip(!(await hasWebGL2(page)), 'this browser has no WebGL 2');
       await expect(stageBox(page)).toHaveAttribute('data-stage', 'live', { timeout: 30_000 });

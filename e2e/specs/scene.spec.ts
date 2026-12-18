@@ -205,6 +205,11 @@ test(
   'area callouts: off by default, toggle and L show a label per area, no axe violation',
   { tag: ['@models', '@stack'] },
   async ({ page, context }) => {
+    // #399: a callout fades in (StageCallout's opacity transition, the viewer's callout-in animation) and toBeVisible
+    // does not wait for opacity, so axe read the chip at about a quarter opacity over the scene and reported a false
+    // colour-contrast violation. With reduced motion both are off (their own media queries and global.css), so the
+    // chip is fully opaque as soon as it is drawn – no timing to wait for (the pattern of models-impact.spec.ts).
+    await page.emulateMedia({ reducedMotion: 'reduce' });
     await useSession(context, 'alice');
     await page.goto(seededPath());
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_MODEL_NAME);
