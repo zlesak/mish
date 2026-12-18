@@ -65,6 +65,14 @@ export interface FilterBarProps {
   sort?: { label: string; options: readonly FilterOption[]; value: string; onChange: (id: string) => void };
   /** "Nalezeno 9 kapitol" (ICU plural from the catalogue); a polite live region announces every change. */
   resultCount: string;
+  /**
+   * The listing's request failed and there is nothing to count (#425): the count's live region stays in the page but
+   * says nothing, so a screen reader hears the listing's error, not "Počítám…" next to it. Pass
+   * `query.isError && !query.data`: rows still in the cache after a failed refetch of the same page stay on screen and
+   * are still counted (after a failed change of page or filter there are none: `keepPreviousData` keeps rows only while
+   * the new request is pending). A listing that replaces its rows on some errors passes those errors too.
+   */
+  failed?: boolean;
   /** Active filters, each removable. */
   chips?: readonly FilterChip[];
   /** "Zrušit vše", shown while there is a chip. */
@@ -103,7 +111,17 @@ function useNarrow(ref: RefObject<HTMLElement | null>) {
 
 const NARROW_PX = 640;
 
-export function FilterBar({ label, search, scope, panel, sort, resultCount, chips = [], clearAll }: FilterBarProps) {
+export function FilterBar({
+  label,
+  search,
+  scope,
+  panel,
+  sort,
+  resultCount,
+  failed = false,
+  chips = [],
+  clearAll,
+}: FilterBarProps) {
   const baseId = useId();
   const panelId = `${baseId}-panel`;
   const searchId = `${baseId}-search`;
@@ -281,7 +299,7 @@ export function FilterBar({ label, search, scope, panel, sort, resultCount, chip
 
       <div className={styles.summary}>
         <p role="status" aria-live="polite" aria-atomic="true" className={styles.resultCount}>
-          {resultCount}
+          {failed ? '' : resultCount}
         </p>
         {chips.length > 0 ? (
           // role=list: the list has no markers (CSS), which takes the list semantics away in Safari/VoiceOver.

@@ -116,9 +116,14 @@ describe('Moje výsledky of a student', () => {
     render(remote(i18n, '/quizzes/results'));
     const retry = await screen.findByRole('button', { name: t('common.retry') });
     expect(screen.getByText(t('results.error'))).toBeTruthy();
+    // #425: the count does not keep saying "Počítám výsledky…" next to the error; its live region stays, empty.
+    expect(screen.queryByText(t('results.counting'))).toBeNull();
+    expect(screen.getAllByRole('status').find((s) => s.closest('form'))?.textContent).toBe('');
     listing = () => json(page([result()]));
     await user.click(retry);
     expect(await screen.findByRole('link', { name: 'Kosti stehna' })).toBeTruthy();
+    // …and once the retry succeeds, the same region says the count.
+    expect(screen.getByText(t('results.count', { count: 1 }))).toBeTruthy();
   });
 
   it.each([

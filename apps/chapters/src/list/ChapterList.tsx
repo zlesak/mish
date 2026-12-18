@@ -337,8 +337,9 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           value: values.sort,
           onChange: (id) => update({ sort: id as ChapterFilters['sort'] }),
         }}
-        // #391: after a failure the error below speaks; the status no longer says "Počítám kapitoly…".
-        resultCount={query.data ? t('list.count', { count: total }) : query.isError ? '' : t('list.counting')}
+        resultCount={query.data ? t('list.count', { count: total }) : t('list.counting')}
+        // #425 (as #391 in the chapters): after a failure the error below speaks, not "counting" next to it.
+        failed={query.isError && !query.data}
         chips={chips}
         clearAll={{ label: t('list.filters.clearAll'), onClear: () => filters.clear() }}
       />

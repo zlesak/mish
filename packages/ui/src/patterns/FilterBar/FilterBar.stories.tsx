@@ -67,9 +67,11 @@ interface DemoProps {
   url: string;
   teacher: boolean;
   open: boolean;
+  /** #425: the listing's request failed. */
+  failed?: boolean;
 }
 
-function ModelsFilter({ texts: t, url, teacher, open }: DemoProps) {
+function ModelsFilter({ texts: t, url, teacher, open, failed = false }: DemoProps) {
   const { values, update, clear, activeCount } = useFilterState(schema, useMemoryParams(url));
   const chips = [
     ...(values.scope !== 'all' ? [{ id: 'scope', label: t.scopes[values.scope], key: 'scope' as const }] : []),
@@ -155,6 +157,7 @@ function ModelsFilter({ texts: t, url, teacher, open }: DemoProps) {
         onChange: (sort) => update({ sort: sort as typeof values.sort }),
       }}
       resultCount={t.count}
+      failed={failed}
       chips={chips}
       clearAll={{ label: t.clearAll, onClear: () => clear() }}
     />
@@ -185,6 +188,21 @@ export const PseudoLocale: Story = {
   globals: { locale: 'pseudo' },
 };
 export const PseudoLocaleMobile320: Story = { ...PseudoLocale, tags: ['viewport-320'] };
+
+/**
+ * #425: the listing's request failed (pass `failed={query.isError && !query.data}`). The count's live region stays in
+ * the page but says nothing; the listing's error notification is what a screen reader hears. Looks as Teacher without
+ * the count line, so no screenshot of its own.
+ */
+export const Failed: Story = {
+  args: { failed: true },
+  tags: ['skip-visual'],
+  play: async ({ canvasElement }) => {
+    const status = within(canvasElement).getByRole('status');
+    await expect(status).toHaveTextContent('');
+    await expect(status).toHaveAttribute('aria-live', 'polite');
+  },
+};
 
 /**
  * Keyboard only (WCAG 2.1.1, 2.4.3): Tab reaches the Filtry button, Enter opens the panel, Escape closes it and
