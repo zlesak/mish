@@ -30,6 +30,9 @@ export default function StudyImpact({
   const problemText = useProblemText('quiz-results');
   const captionId = useId();
   const query = useGetQuizStudyImpact(quizId, {
+    // A secondary panel of the overview: any API answer (a 5xx too, never a 401) shows at once, only a network error is
+    // asked again. Stricter than the shell default, so it cannot bring back a dismissed re-login (#410).
+    // eslint-disable-next-line no-restricted-syntax -- stricter than retryUnlessRefused on purpose (see above)
     query: { retry: (count, error) => !isApiError(error) && count < 2 },
   });
   const data = query.data;

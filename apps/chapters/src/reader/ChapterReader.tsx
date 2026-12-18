@@ -86,12 +86,8 @@ function Loader(props: RemoteAppProps) {
   // #234: when this visit began; progress cached before it (the last visit's) never decides where the chapter opens.
   const [visitStart] = useState(() => Date.now());
   useGetChapterReadingProgress(chapterId, { query: { enabled: !anchoredAtOpen && chapterId !== '', retry: false } });
-  const query = useGetChapter(chapterId, {
-    query: {
-      // A missing chapter will not appear by asking again; an outage may pass.
-      retry: (count, error) => !isMissing(error) && count < 2,
-    },
-  });
+  // A missing chapter will not appear by asking again, an outage may pass: the shell's default retry (#410).
+  const query = useGetChapter(chapterId);
   // PV-13: a call made while reading (the progress) says 404: the chapter is read again, and its own answer decides
   // (one source of truth; a stray 404 of another call never closes a chapter that is still there).
   const { refetch } = query;

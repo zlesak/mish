@@ -12,7 +12,7 @@ import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
-import { retryUnlessRefused, useProblemText } from '../common/problem';
+import { useProblemText } from '../common/problem';
 import { CONTENT_SEARCH_PARAM, hrefs, SEARCH_PARAM } from '../routes';
 import { MAX_CONTENT_QUERY, shortenQuery } from './query-length';
 import listStyles from './ChapterList.module.css';
@@ -69,7 +69,7 @@ export default function SearchResults({ basePath, query }: SearchResultsProps) {
   const { text: q, shortened } = shortenQuery(query, MAX_CONTENT_QUERY);
   const search = useSearchChapters(
     { q, limit: SEARCH_LIMIT },
-    { query: { enabled: on && q !== '', placeholderData: keepPreviousData, retry: retryUnlessRefused } },
+    { query: { enabled: on && q !== '', placeholderData: keepPreviousData } },
   );
   const titleId = useId();
   const toggleId = useId();

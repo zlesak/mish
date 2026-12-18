@@ -40,9 +40,7 @@ const gone = (error: unknown) => isApiError(error) && [400, 403, 404, 410].inclu
 
 export function useModels(ids: readonly string[]): ReadonlyMap<string, LoadedModel> {
   const results = useQueries({
-    queries: ids.map((id) =>
-      getGetModelQueryOptions(id, { query: { retry: (count, error) => !gone(error) && count < 2 } }),
-    ),
+    queries: ids.map((id) => getGetModelQueryOptions(id)),
   });
   const map = new Map<string, LoadedModel>();
   ids.forEach((id, i) => {

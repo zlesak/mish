@@ -44,7 +44,7 @@ function Loader(props: RemoteAppProps) {
   const { t } = useTranslation('groups');
   const problemText = useProblemText();
   const { groupId = '' } = useParams();
-  const query = useGetGroup(groupId, { query: { retry: (count, error) => !isMissing(error) && count < 2 } });
+  const query = useGetGroup(groupId);
 
   if (query.isPending)
     return (

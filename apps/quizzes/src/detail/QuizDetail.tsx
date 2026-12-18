@@ -44,10 +44,8 @@ function Loader(props: PageProps) {
   // Whoever may see drafts reads the quiz with its findings (`getQuiz`, teacher and admin only); a student reads the
   // summary, which the API answers 404 for a draft (D7): the page then says "Kvíz se nepodařilo načíst".
   const staff = viewer.isTeacher || viewer.isAdmin;
-  // A missing quiz will not appear by asking again; an outage may pass.
-  const retry = (count: number, error: unknown) => !isMissing(error) && count < 2;
-  const full = useGetQuiz(quizId, { query: { enabled: staff, retry } });
-  const summary = useGetQuizSummary(quizId, { query: { enabled: !staff, retry } });
+  const full = useGetQuiz(quizId, { query: { enabled: staff } });
+  const summary = useGetQuizSummary(quizId, { query: { enabled: !staff } });
   const query = staff ? full : summary;
 
   if (query.isPending)

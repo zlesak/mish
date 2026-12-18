@@ -36,7 +36,6 @@ export function QuizEditPage({ Page }: PageProps) {
   const state = useLocation().state as { publishFailed?: boolean; findings?: EditorFinding[] } | null;
   const query = useGetQuizWithAnswers(quizId, {
     query: {
-      retry: (count, error) => !(isApiError(error) && error.status < 500) && count < 2,
       // The form is the author's: the quiz is read once and changes only by "Načíst aktuální verzi" or a stored save, never
       // by a background refetch (a focus or reconnect refetch would remount the editor and drop unsaved edits; a change
       // by someone else surfaces as the 409 dialog on save). The key is not kept in the cache once the editor is left.

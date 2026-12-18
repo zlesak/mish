@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../test/auth';
-import { currentLocation, loadI18n, remote, warmUp } from '../test/render';
+import { currentLocation, loadI18n, remote, shellQueryClient, warmUp } from '../test/render';
 import { fakeApi, json, page, problem, result } from './fakeResultsApi';
 
 // "Moje výsledky" of a student (#61, #91): one persona per file (@mish/auth is configured once per module graph).
@@ -119,6 +119,26 @@ describe('Moje výsledky of a student', () => {
     listing = () => json(page([result()]));
     await user.click(retry);
     expect(await screen.findByRole('link', { name: 'Kosti stehna' })).toBeTruthy();
+  });
+
+  it.each([
+    [403, 'FORBIDDEN'],
+    [404, 'NOT_FOUND'],
+  ])(
+    '#410: a refused load (%i) shows its error after one request, under the shell’s default retries',
+    async (status, code) => {
+      listing = () => problem(status, code);
+      render(remote(i18n, '/quizzes/results', shellQueryClient()));
+      expect(await screen.findByText(t('results.error'))).toBeTruthy();
+      expect(requests('/api/results')).toHaveLength(1);
+    },
+  );
+
+  it('#410: an outage (503) is still asked again under the shell’s default retries before the error shows', async () => {
+    listing = () => problem(503, 'SERVICE_UNAVAILABLE');
+    render(remote(i18n, '/quizzes/results', shellQueryClient()));
+    expect(await screen.findByText(t('results.error'), {}, { timeout: 5000 })).toBeTruthy();
+    expect(requests('/api/results')).toHaveLength(4);
   });
 
   it('more than a page: pagination links keep the filters and the count says the total', async () => {

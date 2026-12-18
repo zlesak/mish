@@ -41,7 +41,7 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
   const viewer = useViewer();
   const problemText = useProblemText();
   const modelId = useParams().modelId ?? '';
-  const query = useGetModel(modelId, { query: { retry: (count, error) => !isNotFound(error) && count < 2 } });
+  const query = useGetModel(modelId);
   const model = query.data;
   const manage = model ? viewer.canManage(model) : false;
   const seesUsage = viewer.isTeacher || viewer.isAdmin;

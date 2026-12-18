@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../test/auth';
-import { currentLocation, loadI18n, remote, warmUp } from '../test/render';
+import { currentLocation, loadI18n, remote, shellQueryClient, warmUp } from '../test/render';
 import { fakeApi, json, page, problem, result, type Handler } from './fakeResultsApi';
 
 // The teacher's view of the same listing (#56, R49): results of the quizzes alice owns, with the Student column and
@@ -137,6 +137,13 @@ describe('results listing for a teacher', () => {
       await user.click(screen.getByRole('button', { name: t('results.scopeGone.clear') }));
       expect(await screen.findByRole('link', { name: 'Kosti stehna' })).toBeTruthy();
       expect(currentLocation()).not.toContain('group=');
+    });
+
+    it('#410: another teacher’s course (403) says "cannot be used" after one request, under the shell’s default retries', async () => {
+      answer = (url) => (url.searchParams.has('courseId') ? problem(403, 'FORBIDDEN') : json(page([bart])));
+      render(remote(i18n, '/quizzes/results?course=cizi', shellQueryClient()));
+      expect(await screen.findByText(t('results.scopeGone.title'))).toBeTruthy();
+      expect(requests('/api/results')).toHaveLength(1);
     });
   });
 });

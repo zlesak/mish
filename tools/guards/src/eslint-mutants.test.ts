@@ -302,6 +302,27 @@ const mutants: Mutant[] = [
     code: 'export function swallow(run: () => void): void {\n  try {\n    run();\n  } catch {\n    // ignore\n  }\n}\n',
     expectRule: 'no-restricted-syntax',
   },
+  {
+    rule: '#410',
+    name: 'a page rule for retry of a generated query hook (a function)',
+    file: 'apps/chapters/src/reader/Mutant.tsx',
+    code: "declare const useGetChapter: (id: string, o: object) => unknown;\nexport const useQ = () =>\n  useGetChapter('c1', { query: { retry: (count: number) => count < 2 } });\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: '#410',
+    name: 'a page rule for retry passed by name (shorthand)',
+    file: 'apps/quizzes/src/detail/Mutant.tsx',
+    code: "declare const useGetQuiz: (id: string, o: object) => unknown;\nconst retry = (count: number) => count < 2;\nexport const useQ = () => useGetQuiz('q1', { query: { enabled: true, retry } });\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: '#410',
+    name: 'a retry count on useQuery',
+    file: 'apps/models/src/Mutant.tsx',
+    code: "import { useQuery } from '@tanstack/react-query';\nexport const useQ = () => useQuery({ queryKey: ['k'], queryFn: () => 1, retry: 2 });\n",
+    expectRule: 'no-restricted-syntax',
+  },
 ];
 
 describe('ESLint guards fire on mutants', () => {
@@ -382,6 +403,14 @@ describe('ESLint guards accept the allowed form (controls)', () => {
     const result = await lint(
       'apps/models/src/Mutant.tsx',
       "import { Button } from '@mish/ui/button';\nexport const B = Button;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('#410: a page may switch retries off; a retry action that is not a query option is not concerned', async () => {
+    const result = await lint(
+      'apps/chapters/src/reader/Mutant.tsx',
+      "declare const useGetChapter: (id: string, o: object) => unknown;\nexport const useQ = () => useGetChapter('c1', { query: { retry: false } });\nexport const block = { status: 'error', retry: () => undefined };\n",
     );
     expect(result.messages).toEqual([]);
   });

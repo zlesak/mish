@@ -3,5 +3,6 @@
 // own module's functions, hooks and schemas, and nothing of it is on the shell's first load.
 export { apiFetch } from './fetcher';
 export { ApiError, isApiError, toApiError, type ProblemBody } from './problem';
+export { queryDefaults, retryUnlessRefused } from './retry';
 export { followOperation, readEvents, type FollowOptions, type StreamEnd } from './operation-stream';
 export { uploadFile, UploadInterruptedError, type UploadRequest, type UploadSession } from './upload';

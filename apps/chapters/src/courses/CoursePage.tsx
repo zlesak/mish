@@ -65,9 +65,7 @@ function Loader(props: RemoteAppProps) {
   const { t } = useTranslation('courses');
   const problemText = useProblemText();
   const { courseId = '' } = useParams();
-  const query = useGetCourse(courseId, {
-    query: { retry: (count, error) => !isCourseMissing(error) && count < 2 },
-  });
+  const query = useGetCourse(courseId);
   if (query.isPending)
     return (
       <Page title={t('page.title')}>

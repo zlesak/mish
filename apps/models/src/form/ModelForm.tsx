@@ -70,9 +70,7 @@ export function ModelEditPage(props: RemoteAppProps) {
   const viewer = useViewer();
   const problemText = useProblemText();
   const modelId = useParams().modelId ?? '';
-  const query = useGetModel(modelId, {
-    query: { retry: (count, error) => !(isApiError(error) && error.status < 500) && count < 2 },
-  });
+  const query = useGetModel(modelId);
   if (query.isError && isApiError(query.error) && [400, 404].includes(query.error.status)) return <NotFound />;
   const model = query.data;
   if (!model)

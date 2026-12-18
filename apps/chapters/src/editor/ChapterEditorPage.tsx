@@ -38,9 +38,7 @@ export function ChapterEditPage(props: RemoteAppProps) {
     () => (failed ? { problem: publishProblem, choice: publishChoice } : undefined),
     [failed, publishProblem, publishChoice],
   );
-  const query = useGetChapter(chapterId, {
-    query: { retry: (count, error) => !(isApiError(error) && error.status < 500) && count < 2 },
-  });
+  const query = useGetChapter(chapterId);
   if (query.isError && isApiError(query.error) && [400, 403, 404, 410].includes(query.error.status))
     return <NotFound />;
   const chapter = query.data;

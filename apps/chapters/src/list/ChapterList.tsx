@@ -12,7 +12,7 @@ import { Notification } from '@mish/ui/notification';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
-import { retryUnlessRefused, useProblemText } from '../common/problem';
+import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { useViewer } from '../common/viewer';
 import { ImportAction, useMoodleImport } from '../import/ImportAction';
@@ -121,10 +121,8 @@ function Listing({ Page, basePath }: RemoteAppProps) {
 
   const query = useListChapters(
     listParams(values, { userId: viewer.user?.id, isTeacher: teacher, isAdmin: viewer.isAdmin }),
-    {
-      // #391: a refused request (a 4xx) is not asked three more times; its message shows at once.
-      query: { placeholderData: keepPreviousData, retry: retryUnlessRefused },
-    },
+    // #391, #410: a refused request (a 4xx) is not asked again (the shell's default retry); its message shows at once.
+    { query: { placeholderData: keepPreviousData } },
   );
   // The names of the models in the "Obsahuje model" chips (a shared link carries only their ids; at most 20 = one batch).
   const chosenModels = useListModelsByIds(

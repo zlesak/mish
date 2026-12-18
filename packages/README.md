@@ -50,9 +50,11 @@ Sdílené knihovny monorepa.
 - `api-client/` (`@mish/api-client`, #21, ADR 0004 R18, DS-03): klient API generovaný orvalem z `docs/api/*.yaml`,
   jeden vstupní bod na modul (`@mish/api-client/quizzes`: typy, funkce, hooky TanStack Query;
   `@mish/api-client/quizzes/zod`: schémata zod), požadavky přes `authFetch`, chyby jako `ApiError` ve tvaru `Problem`
-  (`ProblemCode`), průběh operací přes SSE (`followOperation`, pravidla události `closed`). Není singleton: remote si
-  přibalí jen svůj modul. Po změně kontraktu `pnpm --filter @mish/api-client generate`; `check:generated` (v `lint`)
-  shodí build, když vygenerovaný kód neodpovídá kontraktům.
+  (`ProblemCode`), průběh operací přes SSE (`followOperation`, pravidla události `closed`) a `queryDefaults` – výchozí
+  volby `QueryClient` shellu (#410): `retryUnlessRefused` neopakuje 4xx kromě 408/429 (ani 401), 5xx a chybu sítě
+  ano. Chybu pozná podle tvaru `Problem`, ne přes `instanceof`. Není singleton: remote si přibalí jen svůj modul.
+  Po změně kontraktu `pnpm --filter @mish/api-client generate`; `check:generated` (v `lint`) shodí build, když
+  vygenerovaný kód neodpovídá kontraktům.
 - `flags/` (`@mish/flags`, D4, PR-02, R22): typovaný seznam příznaků funkcí, provider OpenFeature z konfigurace
   (`FEATURE_FLAGS`, ověřená při startu) pro server (`@mish/flags/server`) a web (`@mish/flags/web`:
   `initWebFlags` načte `GET /api/flags` s časovým limitem 3 s, hook `useFlag` překreslí i po pozdním načtení,

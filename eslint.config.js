@@ -63,6 +63,22 @@ const testingDynamic = { selector: 'ImportExpression[source.value=/service-kit\\
 // Where S4 applies: every source a bundler can take into the shell or a remote, not only TypeScript (DEVCR-M3-2 NIT-1).
 const s4Sources = '{ts,tsx,mts,cts,js,jsx,mjs,cjs}';
 const apiFiles = ['apps/api/**'];
+// #410: a query's `retry` is the shell QueryClient's default (`retryUnlessRefused` from @mish/api-client: no retry of a
+// 4xx but 408/429, a 401 included). A page may only switch retries off (`retry: false`); its own rule (a function or a
+// count) would replace the default and could retry a 401 again, reopening a dismissed re-login dialog.
+const queryRetryMessage =
+  '#410: a query retries by the shell default (retryUnlessRefused); a page may only set `retry: false`.';
+const queryRetry = [
+  {
+    selector: "Property[key.name='query'] > ObjectExpression > Property[key.name='retry']:not([value.value=false])",
+    message: queryRetryMessage,
+  },
+  {
+    selector:
+      "CallExpression[callee.name=/^(use(Suspense)?(Infinite)?Quer(y|ies)|(infinite)?[qQ]ueryOptions)$/] ObjectExpression > Property[key.name='retry']:not([value.value=false])",
+    message: queryRetryMessage,
+  },
+];
 
 export default tseslint.config(
   {
@@ -150,7 +166,7 @@ export default tseslint.config(
           patterns: [bannedStoresPattern, testingImportPattern, uiInternalsPattern, quizServerPattern],
         },
       ],
-      'no-restricted-syntax': ['error', silentCatch, testingDynamic, ...quizServerDynamic],
+      'no-restricted-syntax': ['error', silentCatch, testingDynamic, ...quizServerDynamic, ...queryRetry],
     },
   },
   {

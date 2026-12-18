@@ -1,14 +1,13 @@
 // @vitest-environment jsdom
 // zlesak/mish#391: a search text over the API's limit (listChapters `searchText` ≤ 200, searchChapters `q` ≤ 500) is
-// cut at a whole word before it is sent, and the page says so; a 4xx is not retried. The QueryClient here keeps the
+// cut at a whole word before it is sent, and the page says so; a 4xx is not retried. The QueryClient here has the
 // shell's default retries (only the delay is 0), so a retry would show as an extra request.
-import { QueryClient } from '@tanstack/react-query';
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../test/auth';
-import { loadI18n, remote } from '../test/render';
+import { loadI18n, remote, shellQueryClient } from '../test/render';
 
 let i18n: I18n;
 const json = (body: unknown, status = 200) =>
@@ -56,7 +55,6 @@ const requests = (pathname: string) =>
   fetchSpy.mock.calls.map(([url]) => new URL(String(url), 'https://app')).filter((u) => u.pathname === pathname);
 const listRequests = () => requests('/api/chapters');
 const sentText = () => listRequests().at(-1)?.searchParams.get('searchText');
-const shellClient = () => new QueryClient({ defaultOptions: { queries: { retryDelay: 0 } } });
 const statusRegions = () => [...document.querySelectorAll('[role="status"]')];
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 const shortenedNotice = (max: number) => i18n.t('chapters:list.filters.searchShortened', { max });
@@ -81,7 +79,7 @@ afterEach(() => {
 describe('#391 the chapters listing keeps the search text within 200 characters', () => {
   it('?q= of 202 characters from a link: the request carries its whole words up to 200, the page says it was shortened', async () => {
     expect(q202).toHaveLength(202);
-    render(remote(i18n, `/chapters?q=${encodeURIComponent(q202)}`, shellClient()));
+    render(remote(i18n, `/chapters?q=${encodeURIComponent(q202)}`, shellQueryClient()));
     await screen.findByRole('link', { name: 'Stehenní kost' });
     expect(sentText()).toBe(twentyWords);
     const notice = screen.getByText(shortenedNotice(200));
@@ -96,7 +94,7 @@ describe('#391 the chapters listing keeps the search text within 200 characters'
 
   it('a pasted sentence over 200 characters is shortened the same way; no request is refused', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters', shellClient()));
+    render(remote(i18n, '/chapters', shellQueryClient()));
     await screen.findByRole('link', { name: 'Stehenní kost' });
     await user.click(screen.getByRole('searchbox', { name: i18n.t('chapters:list.filters.search') }));
     await user.paste(q202);
@@ -107,7 +105,7 @@ describe('#391 the chapters listing keeps the search text within 200 characters'
 
   it('typing past the limit shortens too; deleting back under it removes the notice', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, `/chapters?q=${encodeURIComponent('x'.repeat(199))}`, shellClient()));
+    render(remote(i18n, `/chapters?q=${encodeURIComponent('x'.repeat(199))}`, shellQueryClient()));
     await screen.findByRole('link', { name: 'Stehenní kost' });
     const box = screen.getByRole('searchbox', { name: i18n.t('chapters:list.filters.search') });
     const regionsBefore = statusRegions();
@@ -126,7 +124,7 @@ describe('#391 the chapters listing keeps the search text within 200 characters'
 
   it('exactly 200 characters, and 201 with a trailing space, are sent whole without a notice', async () => {
     for (const q of ['x'.repeat(200), `${'x'.repeat(200)} `]) {
-      render(remote(i18n, `/chapters?q=${encodeURIComponent(q)}`, shellClient()));
+      render(remote(i18n, `/chapters?q=${encodeURIComponent(q)}`, shellQueryClient()));
       await screen.findByRole('link', { name: 'Stehenní kost' });
       expect(sentText()).toBe('x'.repeat(200));
       expect(screen.queryByText(shortenedNotice(200))).toBeNull();
@@ -136,7 +134,7 @@ describe('#391 the chapters listing keeps the search text within 200 characters'
 
   it('a 400 from the server is asked once, not retried, and its error is shown', async () => {
     mode = 'invalid';
-    render(remote(i18n, '/chapters?q=mozek', shellClient()));
+    render(remote(i18n, '/chapters?q=mozek', shellQueryClient()));
     expect(await screen.findByText(i18n.t('chapters:list.error'))).toBeTruthy();
     await settle();
     expect(listRequests()).toHaveLength(1);
@@ -146,7 +144,7 @@ describe('#391 the chapters listing keeps the search text within 200 characters'
 
   it('a 5xx is still retried (an outage may pass), so the 4xx rule is narrow', async () => {
     mode = 'down';
-    render(remote(i18n, '/chapters?q=mozek', shellClient()));
+    render(remote(i18n, '/chapters?q=mozek', shellQueryClient()));
     expect(await screen.findByText(i18n.t('chapters:list.error'))).toBeTruthy();
     expect(listRequests()).toHaveLength(4);
   });
@@ -156,7 +154,7 @@ describe('#391 "Hledat v obsahu" keeps the query within 500 characters', () => {
   const q600 = Array.from({ length: 60 }, () => 'abcdefghi').join(' ');
 
   it('a query over 500 characters is cut at a whole word and the results say it was shortened', async () => {
-    render(remote(i18n, `/chapters?content=1&q=${encodeURIComponent(q600)}`, shellClient()));
+    render(remote(i18n, `/chapters?content=1&q=${encodeURIComponent(q600)}`, shellQueryClient()));
     expect((await screen.findByText(shortenedNotice(500))).closest('[role="status"]')).toBeTruthy();
     await vi.waitFor(() => expect(requests('/api/search/chapters').length).toBeGreaterThan(0));
     const sent = requests('/api/search/chapters').at(-1)!.searchParams.get('q')!;
@@ -168,7 +166,7 @@ describe('#391 "Hledat v obsahu" keeps the query within 500 characters', () => {
 
   it('switched on with a query already too long: the notice appears in a live region that was there before', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, `/chapters?q=${encodeURIComponent(q600)}`, shellClient()));
+    render(remote(i18n, `/chapters?q=${encodeURIComponent(q600)}`, shellQueryClient()));
     const toggle = await screen.findByRole('checkbox', { name: i18n.t('chapters:contentSearch.toggle') });
     // Off: the content search sends nothing, so it has nothing shortened to report.
     expect(screen.queryByText(shortenedNotice(500))).toBeNull();
@@ -180,7 +178,7 @@ describe('#391 "Hledat v obsahu" keeps the query within 500 characters', () => {
 
   it('a 400 of the content search is asked once, not retried', async () => {
     mode = 'invalid';
-    render(remote(i18n, '/chapters?content=1&q=mozek', shellClient()));
+    render(remote(i18n, '/chapters?content=1&q=mozek', shellQueryClient()));
     expect(await screen.findByText(i18n.t('chapters:contentSearch.error'))).toBeTruthy();
     await settle();
     expect(requests('/api/search/chapters')).toHaveLength(1);

@@ -4,6 +4,7 @@
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { queryDefaults } from '@mish/api-client';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import type { RemotePageProps, RequireRoleProps, ShellEventBus } from '@mish/mf-config/contract';
 import ChaptersApp from '../App';
@@ -60,8 +61,11 @@ function Location() {
   return <output data-location={`${location.pathname}${location.search}${location.hash}`} />;
 }
 
-// No retries by default; a query with its own `retry` rule (e.g. retryUnlessRefused, #391) retries without waiting.
+// No retries by default; a query with its own `retry` rule retries without waiting.
 export const testQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0 } } });
+/** The shell's defaults (#410: `queryDefaults`), without waiting between retries: a retry is a request more. */
+export const shellQueryClient = () =>
+  new QueryClient({ defaultOptions: { ...queryDefaults, queries: { ...queryDefaults.queries, retryDelay: 0 } } });
 
 export function remote(i18n: I18n, path: string, queryClient = testQueryClient()): ReactNode {
   return (

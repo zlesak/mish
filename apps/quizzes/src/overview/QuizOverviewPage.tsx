@@ -72,18 +72,12 @@ export function QuizOverviewPage({
       },
       { replace: true },
     );
-  const query = useGetQuizResultsOverview(
-    { quizId, ...scope },
-    { query: { retry: (count, error) => retryable(error) && count < 2 } },
-  );
+  const query = useGetQuizResultsOverview({ quizId, ...scope });
   // MINOR-4: a 403 / 404 with a filter is the filter's only if the quiz itself answers without it; otherwise (another
   // teacher's quiz, a deleted one) it is the quiz's own error. One request more, only on that refusal.
   const refusedWithScope =
     scoped && query.isError && isApiError(query.error) && [403, 404].includes(query.error.status);
-  const unscoped = useGetQuizResultsOverview(
-    { quizId },
-    { query: { enabled: refusedWithScope, retry: (count, error) => retryable(error) && count < 2 } },
-  );
+  const unscoped = useGetQuizResultsOverview({ quizId }, { query: { enabled: refusedWithScope } });
   const overview = query.data;
   const name = overview?.quizName?.trim() || undefined;
   const scopeBar = (

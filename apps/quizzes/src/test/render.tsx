@@ -6,6 +6,7 @@ import { vi } from 'vitest';
 import { render as rtlRender, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { queryDefaults } from '@mish/api-client';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import type { RemotePageProps, RequireRoleProps, ShellEventBus } from '@mish/mf-config/contract';
 import QuizzesApp from '../App';
@@ -46,6 +47,9 @@ function Location() {
 }
 
 export const testQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
+/** The shell's defaults (#410: `queryDefaults`), without waiting between retries: a retry is a request more. */
+export const shellQueryClient = () =>
+  new QueryClient({ defaultOptions: { ...queryDefaults, queries: { ...queryDefaults.queries, retryDelay: 0 } } });
 
 export function remote(i18n: I18n, path: string, queryClient = testQueryClient()): ReactNode {
   return (

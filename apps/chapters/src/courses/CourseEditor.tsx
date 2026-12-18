@@ -62,7 +62,6 @@ function EditLoader(props: RemoteAppProps) {
   const { courseId = '' } = useParams();
   const query = useGetCourse(courseId, {
     query: {
-      retry: (count, error) => !isCourseMissing(error) && count < 2,
       // The form is the editor's (as QuizEditPage): the course is read once and changes only by a save, a grant or the
       // conflict's reload, never by a background refetch – a focus or reconnect refetch bringing a co-owner's version
       // would remount the form (keyed by version) and drop unsaved edits; their change surfaces as the 409 on save.

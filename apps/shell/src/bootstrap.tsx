@@ -1,7 +1,6 @@
 import '@mish/ui/global.css';
 import './fonts.css';
 import { createRoot } from 'react-dom/client';
-import { QueryClient } from '@tanstack/react-query';
 import { configureAuth, isSigninCallback, startAuth } from '@mish/auth';
 import { initWebFlags } from '@mish/flags/web';
 import { createI18n } from '@mish/i18n';
@@ -9,6 +8,7 @@ import { authSettings } from './auth/config';
 import { startShellRum } from './observability/rum';
 import { storedLanguage } from './prefs/language';
 import { Root } from './Root';
+import { createQueryClient } from './queryClient';
 import { preloadActiveRemote } from './remotes';
 
 const root = document.getElementById('root');
@@ -34,7 +34,7 @@ void initWebFlags();
 // namespace loads with its first useTranslation('<remote>').
 void Promise.all([createI18n({ language: storedLanguage(), namespaces: ['shell'] }), callback ? auth : undefined]).then(
   ([i18n]) => {
-    createRoot(root).render(<Root i18n={i18n} queryClient={new QueryClient()} />);
+    createRoot(root).render(<Root i18n={i18n} queryClient={createQueryClient()} />);
     void startShellRum();
   },
 );
