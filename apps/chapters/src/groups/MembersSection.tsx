@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { isApiError } from '@mish/api-client';
 import { addGroupMembers, removeGroupMember, type Group } from '@mish/api-client/courses';
 import type { StudentSummary } from '@mish/api-client/users';
@@ -13,6 +13,9 @@ import { useStudentSearch } from '@mish/access';
 import styles from './groups.module.css';
 
 type Member = NonNullable<Group['members']>[number];
+
+const SEARCH_ID = 'group-members-search';
+const removeId = (memberId: string) => `group-member-remove-${memberId}`;
 
 /**
  * Members of a group and "Přidat studenty": a teacher adds known students found by name or login (≥ 3 characters,
@@ -40,6 +43,18 @@ export function MembersSection({
   const [removing, setRemoving] = useState<Member | null>(null);
   const [removeError, setRemoveError] = useState('');
   const [removeBusy, setRemoveBusy] = useState(false);
+  // #437 (as the course's OwnersSection): the removed row takes the "Odebrat" the dialog would return focus to, so the
+  // keyboard moves to the member now in its place (or the one above), or to the student search when nobody is left.
+  // React Aria's own return (a frame after the dialog closes) only acts on <body>, so it does not fight this.
+  const removedRef = useRef<{ id: string; at: number } | null>(null);
+  useEffect(() => {
+    const removed = removedRef.current;
+    const rows = group.members ?? [];
+    if (!removed || rows.some((m) => m.id === removed.id)) return;
+    removedRef.current = null;
+    const neighbour = rows[Math.min(removed.at, rows.length - 1)];
+    (neighbour ? document.getElementById(removeId(neighbour.id)) : document.getElementById(SEARCH_ID))?.focus();
+  }, [group.members]);
 
   const nameOf = (m: { name?: string | null; login?: string | null }) => m.name ?? t('detail.members.unnamed');
 
@@ -65,6 +80,7 @@ export function MembersSection({
     setRemoveError('');
     try {
       await removeGroupMember(groupId, removing.id);
+      removedRef.current = { id: removing.id, at: members.findIndex((m) => m.id === removing.id) };
       showToast({ tone: 'success', title: t('detail.members.removed') });
       setRemoving(null);
       await onChanged();
@@ -95,6 +111,7 @@ export function MembersSection({
               </div>
               {manual ? (
                 <Button
+                  id={removeId(member.id)}
                   variant="secondary"
                   aria-label={t('detail.members.removeLabel', { name: nameOf(member) })}
                   onPress={() => {
@@ -114,6 +131,7 @@ export function MembersSection({
         <div className={styles.form}>
           <h3 className={styles.title}>{t('detail.add.title')}</h3>
           <TextField
+            id={SEARCH_ID}
             type="search"
             label={t('detail.add.label')}
             description={t('detail.add.help')}

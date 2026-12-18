@@ -22,6 +22,8 @@ interface Member {
 let members: Member[];
 let joinCode: null | { validFrom: string | null; validTo: string; active: boolean; created: string };
 let listStatus = 200;
+let removeFails = false;
+let searchResults: Member[] | null = null;
 let groupStatus = 200;
 let addAnswer: () => Response;
 let putAnswer: () => Response;
@@ -55,8 +57,10 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (key === 'PUT /api/groups/g1') return putAnswer();
   if (key === 'DELETE /api/groups/g1') return new Response(null, { status: 204 });
   if (key === 'POST /api/groups/g1/members') return addAnswer();
-  if (key === 'DELETE /api/groups/g1/members/bart-sub') {
-    members = members.filter((m) => m.id !== 'bart-sub');
+  if (method === 'DELETE' && url.pathname.startsWith('/api/groups/g1/members/')) {
+    const id = url.pathname.split('/').pop();
+    if (removeFails) return problem(503, 'SERVICE_UNAVAILABLE');
+    members = members.filter((m) => m.id !== id);
     return new Response(null, { status: 204 });
   }
   if (key === 'POST /api/groups/g1/join-code') {
@@ -77,7 +81,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     studentQueries.push(url.searchParams.get('q') ?? '');
     // users.yaml `q` maxLength 100 (apps/api queryText(100)): a longer one is refused.
     if ((url.searchParams.get('q') ?? '').length > 100) return problem(400, 'REQUEST_INVALID');
-    return json([bart, { id: 'erik-sub', name: 'Erik Dvořák', login: 'erik' }]);
+    return json(searchResults ?? [bart, { id: 'erik-sub', name: 'Erik Dvořák', login: 'erik' }]);
   }
   return problem(404, 'NOT_FOUND');
 });
@@ -95,6 +99,8 @@ beforeEach(() => {
   serverVersion = 3;
   joinCode = null;
   listStatus = 200;
+  removeFails = false;
+  searchResults = null;
   groupStatus = 200;
   studentQueries.length = 0;
   listed = [{ id: 'g1', name: 'Anatomie 1. ročník', source: 'manual', memberCount: 1, version: 3 }];
@@ -176,6 +182,115 @@ describe('the detail', () => {
     await user.click(within(dialog).getByRole('button', { name: t('detail.members.removeConfirm') }));
     await waitFor(() => expect(calls('DELETE', '/members/bart-sub')).toHaveLength(1));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+  });
+
+  describe('#437 after a removal the keyboard stays in the section', () => {
+    const erik: Member = { id: 'erik-sub', name: 'Erik Dvořák', login: 'erik' };
+    const cyril: Member = { id: 'cyril-sub', name: 'Cyril Malý', login: 'cyril' };
+    const removeButton = (name: string) =>
+      screen.findByRole('button', { name: t('detail.members.removeLabel', { name }) });
+    const removeAndConfirm = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+      await user.click(await removeButton(name));
+      const dialog = await screen.findByRole('alertdialog', { name: t('detail.members.removeTitle') });
+      await user.click(within(dialog).getByRole('button', { name: t('detail.members.removeConfirm') }));
+      return dialog;
+    };
+
+    it('the middle of three: focus goes to the "Odebrat" of the member now in its place', async () => {
+      members = [bart, erik, cyril];
+      const user = userEvent.setup();
+      render(remote(i18n, '/chapters/groups/g1'));
+      await removeAndConfirm(user, 'Erik Dvořák');
+      await waitFor(() => expect(calls('DELETE', '/members/erik-sub')).toHaveLength(1));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      const next = await removeButton('Cyril Malý');
+      await waitFor(() => expect(document.activeElement).toBe(next));
+    });
+
+    it('the last of three: focus goes to the one above', async () => {
+      members = [bart, erik, cyril];
+      const user = userEvent.setup();
+      render(remote(i18n, '/chapters/groups/g1'));
+      await removeAndConfirm(user, 'Cyril Malý');
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('button', { name: t('detail.members.removeLabel', { name: 'Cyril Malý' }) }),
+        ).toBeNull(),
+      );
+      const above = await removeButton('Erik Dvořák');
+      await waitFor(() => expect(document.activeElement).toBe(above));
+    });
+
+    it('the only one: focus goes to the student search of "Přidat studenty"', async () => {
+      const user = userEvent.setup();
+      render(remote(i18n, '/chapters/groups/g1'));
+      await removeAndConfirm(user, 'Bart Novák');
+      expect(await screen.findByText(t('detail.members.empty'))).toBeTruthy();
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(t('detail.add.label'))));
+    });
+
+    it('the first of three: focus goes to the "Odebrat" of the new first member', async () => {
+      members = [bart, erik, cyril];
+      const user = userEvent.setup();
+      render(remote(i18n, '/chapters/groups/g1'));
+      await removeAndConfirm(user, 'Bart Novák');
+      await waitFor(() => expect(calls('DELETE', '/members/bart-sub')).toHaveLength(1));
+      await waitFor(() =>
+        expect(
+          screen.queryByRole('button', { name: t('detail.members.removeLabel', { name: 'Bart Novák' }) }),
+        ).toBeNull(),
+      );
+      const first = await removeButton('Erik Dvořák');
+      await waitFor(() => expect(document.activeElement).toBe(first));
+    });
+
+    it('a later change of the members (a student added) does not pull the focus back to the list', async () => {
+      const dana: Member = { id: 'dana-sub', name: 'Dana Krátká', login: 'dana' };
+      members = [bart, erik, cyril];
+      searchResults = [dana];
+      addAnswer = () => {
+        members = [...members, dana];
+        return json(group());
+      };
+      const user = userEvent.setup();
+      render(remote(i18n, '/chapters/groups/g1'));
+      await removeAndConfirm(user, 'Erik Dvořák');
+      const next = await removeButton('Cyril Malý');
+      await waitFor(() => expect(document.activeElement).toBe(next));
+      const field = screen.getByLabelText(t('detail.add.label'));
+      await user.type(field, 'dan');
+      await user.click(await screen.findByRole('button', { name: t('detail.add.addLabel', { name: 'Dana Krátká' }) }));
+      await removeButton('Dana Krátká');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(document.activeElement).not.toBe(next);
+    });
+
+    it('cancelling returns the focus to the "Odebrat" that opened the dialog', async () => {
+      members = [bart, erik, cyril];
+      const user = userEvent.setup();
+      render(remote(i18n, '/chapters/groups/g1'));
+      const opener = await removeButton('Erik Dvořák');
+      await user.click(opener);
+      const dialog = await screen.findByRole('alertdialog', { name: t('detail.members.removeTitle') });
+      await user.click(within(dialog).getByRole('button', { name: t('detail.members.removeCancel') }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(opener));
+      expect(calls('DELETE')).toHaveLength(0);
+    });
+
+    it('a failed removal keeps the dialog with the error and the focus in it; cancelling returns it to the opener', async () => {
+      members = [bart, erik, cyril];
+      removeFails = true;
+      const user = userEvent.setup();
+      render(remote(i18n, '/chapters/groups/g1'));
+      const opener = await removeButton('Erik Dvořák');
+      const dialog = await removeAndConfirm(user, 'Erik Dvořák');
+      expect(await within(dialog).findByRole('alert')).toBeTruthy();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+      await user.click(within(dialog).getByRole('button', { name: t('detail.members.removeCancel') }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(opener));
+    });
   });
 
   it('searches students only from 3 characters, offers the not-yet-members, and adds one by id', async () => {
