@@ -1,6 +1,9 @@
 // Reading progress in the reader (#88, ADR 0007 R56, CH-030…031): what the reader has read, and the writes that keep the
 // server's copy current. A subchapter counts as read when its end marker scrolls into view (IntersectionObserver on a
 // marker after the step's last block), never when it is opened or clicked; opening only becomes "the last subchapter".
+// #392: or when the page jumps from before the marker to past it without the marker ever being on screen: Tab to a
+// model taller than the screen (the browser centres it), End, PageDown, a fling. Only scrolling counts: a focus on the
+// floating "Předchozí / Další" or in a menu moves nothing, so it reads nothing.
 // Writes are best effort (a failed write is dropped, the text is what matters) and throttled to one per 10 s per
 // chapter; leaving the page sends what is still waiting, so a quick reader loses nothing.
 import { useEffect, useMemo, useState, type RefObject } from 'react';
@@ -99,6 +102,12 @@ export class ProgressWriter {
   }
 }
 
+/**
+ * #392: the root margin of the observer that sees a jump past the end: the viewport stretched far upwards, so the
+ * marker "intersects" once its top is at or above the bottom of the screen (reached, or already scrolled past).
+ */
+export const PAST_END_MARGIN = '1000000px 0px 0px 0px';
+
 const isNotFound = (error: unknown) => isApiError(error) && error.status === 404;
 
 export interface ReadingProgress {
@@ -160,21 +169,44 @@ export function useReadingProgress({
     if (stepId !== null) writer.push({ subchapterId: stepId, read: false });
   }, [stepId, writer]);
 
-  // The end of the subchapter reached: read. No observer where the browser has none (then nothing is marked read).
+  // The end of the subchapter reached: read, once. Reached = the marker on screen, or (#392) the page moved from before
+  // the marker to past it in one jump. A marker already above the screen when it is first observed (the page was
+  // scrolled down when the step changed, before the move to its heading) is not a jump past it: only the marker seen
+  // below the screen first, then at or above its bottom. No observer where the browser has none (nothing is marked read).
   const alreadyRead = stepId !== null && read.has(stepId);
   useEffect(() => {
     const root = articleRef.current;
     if (stepId === null || alreadyRead || root === null || typeof IntersectionObserver === 'undefined') return;
     const end = root.querySelector(`[${STEP_END_ATTR}="${current}"]`);
     if (end === null) return;
-    const observer = new IntersectionObserver((entries) => {
-      if (!entries.some((e) => e.isIntersecting)) return;
-      observer.disconnect();
+    let below = false;
+    let done = false; // both observers may have an entry queued for the same frame
+    const reached = () => {
+      if (done) return;
+      done = true;
+      onScreen.disconnect();
+      pastEnd.disconnect();
       setMarked((before) => new Set(before).add(stepId));
       writer.push({ subchapterId: stepId, read: true });
+    };
+    const onScreen = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) reached();
     });
-    observer.observe(end);
-    return () => observer.disconnect();
+    const pastEnd = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) below = true;
+          else if (below) return reached();
+        }
+      },
+      { rootMargin: PAST_END_MARGIN },
+    );
+    onScreen.observe(end);
+    pastEnd.observe(end);
+    return () => {
+      onScreen.disconnect();
+      pastEnd.disconnect();
+    };
   }, [articleRef, current, stepId, alreadyRead, writer]);
 
   // Leaving (another page, a closed or hidden tab): send what is still waiting.

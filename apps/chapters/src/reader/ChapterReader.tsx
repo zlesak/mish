@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isApiError } from '@mish/api-client';
 import { useGetChapter, useGetChapterReadingProgress, type Chapter } from '@mish/api-client/chapters';
@@ -25,7 +25,7 @@ import { searchQuery } from './search';
 import { readingSteps, resumeStepId, stepIndexOf, type ReadingStep } from './steps';
 import { STEP_CONTENT_ATTR, useChapterSearch } from './useChapterSearch';
 import { STEP_END_ATTR, useReadingProgress } from './useReadingProgress';
-import { useFloatingNav } from './useFloatingNav';
+import { useFloatingNav, useWideLayout } from './useFloatingNav';
 import { useLearning } from './useLearning';
 // PV-13: "Kapitola už není dostupná" is part of this (lazy) reader chunk, not a chunk of its own: it is a few hundred
 // bytes, and every chunk costs the chapters remoteEntry a hash entry (~16 B gzip of the ~160 B left, PV-13.md).
@@ -225,7 +225,26 @@ function Reading({
   const progressRef = useRef<HTMLDivElement>(null);
   const modelRef = useRef<HTMLElement>(null);
   // #249: "Předchozí / Další" stays at the bottom of the screen once the progress bar is scrolled away.
-  const floating = useFloatingNav(progressRef, modelRef, `${step.id ?? 'intro'}:${step.modelId ?? ''}`);
+  const navRef = useRef<HTMLElement>(null);
+  // #392: the bar is rendered in another place when the layout switches (zoom, resize): a link of it that had the focus
+  // gets it back in its new place, so the keyboard and the screen reader do not drop to the page.
+  const navFocusRef = useRef<string | null>(null);
+  const wide = useWideLayout(() => {
+    const active = document.activeElement;
+    navFocusRef.current =
+      active instanceof HTMLElement && navRef.current?.contains(active) ? (active.dataset['nav'] ?? null) : null;
+  });
+  const floating = useFloatingNav(progressRef, modelRef, `${step.id ?? 'intro'}:${step.modelId ?? ''}`, wide);
+  // #392: in one column the bar comes after the model in the DOM too (Tab and screen readers follow the visual order:
+  // text, model, bar; WCAG 2.4.3, 1.3.2). In two columns it ends the text column, before the model column.
+  const navAfterModel = Boolean(step.modelId) && !wide;
+  // The link is given back in the commit of the switch, and forgotten in every commit: never taken back later (a step
+  // change re-renders the bar too, and the focus is then where the reader put it, the search field say).
+  useLayoutEffect(() => {
+    const which = navFocusRef.current;
+    navFocusRef.current = null;
+    if (which) navRef.current?.querySelector<HTMLElement>(`[data-nav="${which}"]`)?.focus({ preventScroll: true });
+  });
   const [tocOpen, setTocOpen] = useState(false);
   // CH-030: read = the end of the subchapter was scrolled to; the last subchapter and the reads are saved (R56).
   const reading = useReadingProgress({ chapterId: chapter.id ?? '', steps, current, articleRef, onGone });
@@ -296,6 +315,38 @@ function Reading({
       ? t('reader.progress.stepRead', values)
       : t('reader.progress.step', values);
   };
+
+  const nextPrev = (
+    <nav
+      ref={navRef}
+      className={styles.nextPrev}
+      data-floating={floating ? '' : undefined}
+      aria-label={t('reader.nav.label')}
+    >
+      {current > 0 ? (
+        <Link
+          className={styles.prev}
+          data-nav="prev"
+          to={`${hrefs.detail(basePath, chapter.id ?? '', steps[current - 1]!.id)}#${stepTarget(steps[current - 1]!)}`}
+        >
+          <small>{t('reader.nav.previous')}</small>
+          <b>{steps[current - 1]!.title}</b>
+        </Link>
+      ) : (
+        <span />
+      )}
+      {current < steps.length - 1 ? (
+        <Link
+          className={styles.next}
+          data-nav="next"
+          to={`${hrefs.detail(basePath, chapter.id ?? '', steps[current + 1]!.id)}#${stepTarget(steps[current + 1]!)}`}
+        >
+          <small>{t('reader.nav.next')}</small>
+          <b>{steps[current + 1]!.title}</b>
+        </Link>
+      ) : null}
+    </nav>
+  );
 
   return (
     <Page
@@ -455,7 +506,7 @@ function Reading({
 
         {/* #247: from 75rem text and model are two columns (the model sticky beside the text, no empty half of the
             page); narrower, one column with the model under the text. Předchozí / Další ends the text column (wide)
-            or comes after the model (narrow, CSS order). */}
+            or comes after the model (narrow; rendered there, so the DOM order is the visual one, #392). */}
         <div className={step.modelId ? styles.body : styles.bodyTextOnly}>
           <div className={styles.flow}>
             {/* Every step is rendered (search counts in all of them), only the current one is shown. */}
@@ -490,32 +541,7 @@ function Reading({
               ))}
             </div>
 
-            <nav
-              className={styles.nextPrev}
-              data-floating={floating ? '' : undefined}
-              aria-label={t('reader.nav.label')}
-            >
-              {current > 0 ? (
-                <Link
-                  className={styles.prev}
-                  to={`${hrefs.detail(basePath, chapter.id ?? '', steps[current - 1]!.id)}#${stepTarget(steps[current - 1]!)}`}
-                >
-                  <small>{t('reader.nav.previous')}</small>
-                  <b>{steps[current - 1]!.title}</b>
-                </Link>
-              ) : (
-                <span />
-              )}
-              {current < steps.length - 1 ? (
-                <Link
-                  className={styles.next}
-                  to={`${hrefs.detail(basePath, chapter.id ?? '', steps[current + 1]!.id)}#${stepTarget(steps[current + 1]!)}`}
-                >
-                  <small>{t('reader.nav.next')}</small>
-                  <b>{steps[current + 1]!.title}</b>
-                </Link>
-              ) : null}
-            </nav>
+            {navAfterModel ? null : nextPrev}
           </div>
           {step.modelId ? (
             <section ref={modelRef} className={styles.model} aria-labelledby={`${tocId}-model`}>
@@ -562,6 +588,7 @@ function Reading({
               )}
             </section>
           ) : null}
+          {navAfterModel ? nextPrev : null}
         </div>
         {chapter.id && current === steps.length - 1 ? (
           <NextInCourse chapterId={chapter.id} basePath={basePath} />

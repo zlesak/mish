@@ -59,6 +59,10 @@ describe('reader layout', () => {
     expect(declarations(wide, '.model')['position']).toBe('sticky');
   });
 
+  it('#392: nothing is reordered by CSS (order): the bar comes after the model in the DOM, not only on screen', () => {
+    expect(reader).not.toMatch(/(^|[;{\s])order\s*:/);
+  });
+
   it('#247: the editor’s sticky action bar is above what scrolls under it', () => {
     const bar = declarations(editor, '.actionBar');
     expect(bar['position']).toBe('sticky');

@@ -8,6 +8,7 @@ import { fakeAuth, tokensFor } from '../test/auth';
 import { getGetChapterQueryKey, getGetChapterReadingProgressQueryKey } from '@mish/api-client/chapters';
 import { currentLocation, loadI18n, remote, testQueryClient } from '../test/render';
 import type { SceneViewProps } from './SceneView';
+import { PAST_END_MARGIN } from './useReadingProgress';
 
 // The reader (#48, #50, R25, R39) over a fake API. The 3D viewer is replaced by a stand-in with the same props: it
 // shows which model is active, reports the areas of the model and records highlightArea calls (the viewer's own
@@ -24,7 +25,12 @@ vi.mock('./SceneView', () => ({
         onAreas(activeModelId, available ? [{ textureId: 'mask', color: '#ff0000', label: 'Velký chocholík' }] : []),
       [activeModelId, available, onAreas],
     );
-    return <p data-testid="scene">{available ? `model ${activeModelId}` : 'Model teď není dostupný'}</p>;
+    // Focusable like the real scene (the canvas is a keyboard target): the reader's Tab order can be checked (#392).
+    return (
+      <p data-testid="scene" tabIndex={0}>
+        {available ? `model ${activeModelId}` : 'Model teď není dostupný'}
+      </p>
+    );
   },
 }));
 
@@ -70,6 +76,8 @@ let puts: { subchapterId: string; read: boolean }[] = [];
 let live = false;
 let progressStatus = 200;
 let chapterContent: unknown = chapter.content;
+/** Fields of the chapter answer a test replaces (#392: a chapter without models). */
+let chapterExtra: Record<string, unknown> = {};
 let models: {
   id: string;
   name: string;
@@ -111,7 +119,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (url.pathname === '/api/chapters/c1')
     return chapterStatus === 200
-      ? json({ ...chapter, content: chapterContent })
+      ? json({ ...chapter, content: chapterContent, ...chapterExtra })
       : json({ type: 'about:blank', title: 'Not found', status: chapterStatus, code: 'NOT_FOUND' }, chapterStatus);
   return json({ type: 'about:blank', title: 'Not found', status: 404, code: 'NOT_FOUND' }, 404);
 });
@@ -120,12 +128,21 @@ let i18n: I18n;
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`chapters:${key}`, options);
 
 // IntersectionObserver stand-in (jsdom has none): `reachEnd(i)` reports the end marker of step i as seen.
-const observers: { callback: IntersectionObserverCallback; targets: Set<Element> }[] = [];
+const observers: {
+  callback: IntersectionObserverCallback;
+  targets: Set<Element>;
+  options?: IntersectionObserverInit;
+}[] = [];
 let clockSkew = 0;
 class FakeIntersectionObserver {
-  readonly record = { callback: undefined as unknown as IntersectionObserverCallback, targets: new Set<Element>() };
-  constructor(callback: IntersectionObserverCallback) {
+  readonly record = {
+    callback: undefined as unknown as IntersectionObserverCallback,
+    targets: new Set<Element>(),
+    options: undefined as IntersectionObserverInit | undefined,
+  };
+  constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
     this.record.callback = callback;
+    this.record.options = options;
     observers.push(this.record);
   }
   observe(target: Element) {
@@ -151,7 +168,11 @@ function seen(element: Element, isIntersecting: boolean) {
   });
 }
 function reachEnd(step: number) {
-  const hit = observers.filter((o) => [...o.targets].some((el) => el.getAttribute('data-step-end') === String(step)));
+  const hit = observers.filter(
+    (o) =>
+      o.options?.rootMargin !== PAST_END_MARGIN &&
+      [...o.targets].some((el) => el.getAttribute('data-step-end') === String(step)),
+  );
   expect(hit, `an observer on the end of step ${step}`).not.toHaveLength(0);
   act(() => {
     for (const o of hit)
@@ -161,6 +182,28 @@ function reachEnd(step: number) {
       );
   });
 }
+
+/**
+ * #392: the observer of a jump past the end of step `step` (the viewport stretched upwards): `past` = the marker's top
+ * is at or above the bottom of the screen, otherwise it is below the screen.
+ */
+function pastEnd(step: number, past: boolean) {
+  const hit = observers.filter(
+    (o) =>
+      o.options?.rootMargin === PAST_END_MARGIN &&
+      [...o.targets].some((el) => el.getAttribute('data-step-end') === String(step)),
+  );
+  expect(hit, `a past-the-end observer on step ${step}`).not.toHaveLength(0);
+  act(() => {
+    for (const o of hit)
+      o.callback(
+        [...o.targets].map((target) => ({ isIntersecting: past, target }) as IntersectionObserverEntry),
+        {} as IntersectionObserver,
+      );
+  });
+}
+const watchesEnd = (step: number) =>
+  observers.some((o) => [...o.targets].some((el) => el.getAttribute('data-step-end') === String(step)));
 
 /** The picture of block `alt` comes near the screen: the observer on its reserved place reports it. */
 function comeNear(...names: string[]) {
@@ -213,6 +256,7 @@ afterEach(() => {
   clockSkew = 0;
   progressStatus = 200;
   chapterContent = chapter.content;
+  chapterExtra = {};
   stored = { lastSubchapterId: null, readSubchapterIds: [] };
   puts = [];
   observers.length = 0;
@@ -823,5 +867,191 @@ describe('Předchozí / Další at the bottom of the screen (#249)', () => {
     expect(links).toHaveLength(1);
     expect(nav().children).toHaveLength(2); // the placeholder of "Předchozí" holds the first column
     expect(nav().lastElementChild).toBe(links[0]);
+  });
+});
+
+describe('#392: the reading order is the visual order, also in one column', () => {
+  const nav = () => screen.getByRole('navigation', { name: t('reader.nav.label') });
+  const model = () => screen.getByRole('region', { name: /Model/ });
+  const textOf = (title: string) => screen.getByRole('region', { name: t('reader.text', { title }) });
+  const follows = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const setWide = (wide: boolean) =>
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: wide,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+      }),
+    });
+  afterEach(() => {
+    delete (window as { matchMedia?: unknown }).matchMedia;
+  });
+
+  it('one column (narrow, 200 % zoom): text, then the model, then Předchozí / Další; Tab from the text goes to the model', async () => {
+    setWide(false);
+    open('/chapters/c1?subchapter=s1');
+    await screen.findByText('model femur');
+    const text = textOf('Hlavice a krček');
+    expect(follows(text, model())).toBe(true);
+    expect(follows(model(), nav())).toBe(true);
+    // The bar is not in the text column's wrapper (it would come before the model there).
+    expect(nav().parentElement).toBe(model().parentElement);
+    // The last focusable of the text, then Tab: the model, not "Další podkapitola".
+    within(shownText())
+      .getByRole('button', { name: /velký chocholík/ })
+      .focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(screen.getByTestId('scene'));
+    await userEvent.tab();
+    expect(document.activeElement).toBe(within(nav()).getByRole('link', { name: /Další podkapitola/ }));
+  });
+
+  it('two columns (wide): unchanged, the bar ends the text column and comes before the model', async () => {
+    setWide(true);
+    open('/chapters/c1?subchapter=s1');
+    await screen.findByText('model femur');
+    const text = textOf('Hlavice a krček');
+    expect(nav().parentElement).toBe(text.parentElement);
+    expect(follows(text, nav())).toBe(true);
+    expect(follows(nav(), model())).toBe(true);
+  });
+
+  it('the layout switches (zoom, resize) while a link of the bar has the focus: it keeps the focus in its new place', async () => {
+    let wide = true;
+    const listeners = new Set<() => void>();
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        get matches() {
+          return wide;
+        },
+        media: query,
+        addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+      }),
+    });
+    const zoom = (to: boolean) =>
+      act(() => {
+        wide = to;
+        for (const listener of listeners) listener();
+      });
+    open('/chapters/c1?subchapter=s2');
+    await screen.findByText('model femur');
+    within(nav())
+      .getByRole('link', { name: /Další podkapitola/ })
+      .focus();
+    zoom(false); // 200 %: one column, the bar after the model
+    expect(nav().parentElement).toBe(model().parentElement);
+    expect(document.activeElement).toBe(within(nav()).getByRole('link', { name: /Další podkapitola/ }));
+    within(nav())
+      .getByRole('link', { name: /Předchozí podkapitola/ })
+      .focus();
+    zoom(true);
+    expect(nav().parentElement).toBe(textOf('Tělo kosti').parentElement);
+    expect(document.activeElement).toBe(within(nav()).getByRole('link', { name: /Předchozí podkapitola/ }));
+    // Focus elsewhere: a switch does not take it to the bar.
+    screen.getByTestId('scene').focus();
+    zoom(false);
+    expect(document.activeElement).toBe(screen.getByTestId('scene'));
+  });
+
+  it('a media query change that leaves the layout as it was remembers nothing: a later move to a step with a model keeps the focus where it is', async () => {
+    const listeners = new Set<() => void>();
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: false, // one column all along
+        media: query,
+        addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+      }),
+    });
+    // Only s3 has a model: on s2 the bar ends the text, on s3 it comes after the model (it is rendered anew).
+    chapterExtra = { mainModelId: null, subchapterModels: [{ headingBlockId: 's3', modelId: 'tibia' }] };
+    open('/chapters/c1?subchapter=s2');
+    await screen.findByText('Tělo je prohnuté.');
+    within(nav())
+      .getByRole('link', { name: /Předchozí podkapitola/ })
+      .focus();
+    act(() => {
+      for (const listener of listeners) listener(); // a change event, still one column
+    });
+    const segment = within(progress()).getByRole('button', { name: '3. Distální konec' });
+    await userEvent.click(segment);
+    await screen.findByText('model tibia');
+    expect(nav().parentElement).toBe(model().parentElement);
+    expect(nav().contains(document.activeElement)).toBe(false);
+    expect(document.activeElement).toBe(segment);
+  });
+
+  it('a subchapter without a model: the bar follows the text (one column and two)', async () => {
+    chapterExtra = { mainModelId: null, modelIds: [], subchapterModels: [] };
+    for (const wide of [false, true]) {
+      setWide(wide);
+      open('/chapters/c1?subchapter=s2');
+      await screen.findByText('Tělo je prohnuté.');
+      expect(screen.queryByRole('region', { name: /Model/ })).toBeNull();
+      const text = textOf('Tělo kosti');
+      expect(nav().parentElement).toBe(text.parentElement);
+      expect(follows(text, nav())).toBe(true);
+      cleanup();
+    }
+  });
+});
+
+describe('#392 CH-030: a jump past the end of a subchapter counts like scrolling to it; a focus alone does not', () => {
+  // Only the "read" writes: how often "opened" goes out is the writer's business (R56, its own tests).
+  const reads = () => puts.filter((p) => p.read).map((p) => p.subchapterId);
+  const nav = () => screen.getByRole('navigation', { name: t('reader.nav.label') });
+  const count = (read: number) => t('reader.progress.count', { read, total: 3 });
+
+  it('the end below the screen, then at once above it (Tab to a model taller than the screen, End): read, once', async () => {
+    open('/chapters/c1?subchapter=s1');
+    await screen.findByText('model femur');
+    await vi.waitFor(() => expect(puts.length).toBeGreaterThan(0));
+    clockSkew = 11_000;
+    pastEnd(0, false); // on opening: the end is below the screen
+    expect(screen.getByText(count(0))).toBeTruthy();
+    pastEnd(0, true); // the page jumped past it, it was never on screen
+    expect(await screen.findByText(count(1))).toBeTruthy();
+    await vi.waitFor(() => expect(reads()).toEqual(['s1']));
+    expect(watchesEnd(0)).toBe(false); // read once: nothing watches its end any more
+    expect(observers.find((o) => o.options?.rootMargin === PAST_END_MARGIN)).toBeTruthy();
+  });
+
+  it('an end already past when first seen (the step changed while the page was scrolled down) is not read; reached later, it is', async () => {
+    open('/chapters/c1?subchapter=s1');
+    await screen.findByText('model femur');
+    await userEvent.click(within(progress()).getByRole('button', { name: '3. Distální konec' }));
+    await screen.findByText('model tibia');
+    pastEnd(2, true);
+    expect(screen.getByText(count(0))).toBeTruthy();
+    pastEnd(2, false); // the move to its heading: the end is below the screen
+    pastEnd(2, true);
+    expect(await screen.findByText(count(1))).toBeTruthy();
+    expect(within(progress()).getByRole('button', { name: '3. Distální konec (přečteno)' })).toBeTruthy();
+    // The subchapters skipped through the progress bar are not read.
+    expect(within(progress()).getByRole('button', { name: '1. Hlavice a krček' })).toBeTruthy();
+    expect(within(progress()).getByRole('button', { name: '2. Tělo kosti' })).toBeTruthy();
+  });
+
+  it('a keyboard focus past the end that scrolls nothing (the floating bar, a menu) reads nothing', async () => {
+    open('/chapters/c1?subchapter=s1');
+    await screen.findByText('model femur');
+    within(shownText())
+      .getByRole('button', { name: /velký chocholík/ })
+      .focus();
+    await userEvent.tab();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(within(nav()).getByRole('link', { name: /Další podkapitola/ }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByText(count(0))).toBeTruthy();
+    expect(reads()).toEqual([]);
+    expect(watchesEnd(0)).toBe(true);
   });
 });

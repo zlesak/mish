@@ -2,6 +2,9 @@
 // of the page), the progress bar switching subchapters without moving the page, "Předchozí / Další" floating at the
 // bottom once the bar is scrolled away and resting under the text (wide) or under the model (narrow), both links in
 // one row at 320 px, light and dark. bart reads a long published chapter of alice's made for this spec.
+// #392: in one column (200 % zoom) Tab follows the visual order (text, model, "Další podkapitola"), and a Tab that
+// jumps the page past the subchapter's end counts it as read; a chapter of the spec's own, so no other test sees its
+// progress.
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { apiAs, deleteChapterViaApi } from '../lib/api';
@@ -188,3 +191,133 @@ for (const width of [320, 393, 1280])
       },
     );
   });
+
+// #392: Chromium at 200 % zoom of a 1366 × 900 window (683 × 450 CSS px): one column, the model under a short text.
+test.describe('one column at 200 % zoom (683 × 450)', () => {
+  test.use({ viewport: { width: 683, height: 450 } });
+  const SHORT = { ids: ['k1', 'k2'], titles: ['Krátká s odkazem', 'Krátká druhá'], link: 'výpis kapitol' } as const;
+  let short: { id: string; version: number };
+
+  test.beforeAll(async () => {
+    const { model } = readSeed();
+    if (!model) throw new Error('no seeded model: run the warm-up project first (lib/seed.ts)');
+    const api = await apiAs('alice');
+    try {
+      // k1: the link at the top, then text that puts the subchapter's end below the first screen (as in the issue).
+      const blocks = SHORT.ids.flatMap((id, i) => [
+        { id, type: 'header', data: { text: SHORT.titles[i], level: 1 } },
+        ...(i === 0
+          ? [
+              {
+                id: 'k1p',
+                type: 'paragraph',
+                data: { text: `Text s odkazem na <a href="/chapters">${SHORT.link}</a>.` },
+              },
+              { id: 'k1q', type: 'paragraph', data: { text: sentence.repeat(6) } },
+              { id: 'k1r', type: 'paragraph', data: { text: sentence.repeat(6) } },
+            ]
+          : [{ id: `${id}p`, type: 'paragraph', data: { text: 'Druhá krátká podkapitola.' } }]),
+      ]);
+      const created = await api.post('/api/chapters', {
+        headers: { 'Idempotency-Key': randomUUID() },
+        data: {
+          name: `Krátká kapitola (e2e #392) ${process.pid}-${Date.now()}`,
+          content: { blocks },
+          mainModelId: model,
+        },
+      });
+      expect(created.ok(), await created.text()).toBe(true);
+      const { id, version } = (await created.json()) as { id: string; version: number };
+      const published = await api.post(`/api/chapters/${id}/publish`, { data: { version } });
+      expect(published.ok(), await published.text()).toBe(true);
+      short = { id, version: ((await published.json()) as { chapter: { version: number } }).chapter.version };
+    } finally {
+      await api.dispose();
+    }
+  });
+  test.afterAll(async () => {
+    if (!short) return;
+    const api = await apiAs('alice');
+    try {
+      await deleteChapterViaApi(api, short);
+    } finally {
+      await api.dispose();
+    }
+  });
+
+  /** Presses Tab until `target` has the focus (a keyboard user's path, not a programmatic focus). */
+  async function tabTo(page: Page, target: Locator, max = 60) {
+    for (let i = 0; i < max; i++) {
+      if (await target.evaluate((el) => el === document.activeElement)) return;
+      await page.keyboard.press('Tab');
+    }
+    throw new Error(`Tab never reached ${target}`);
+  }
+  const focusIn = (locator: Locator) => locator.evaluate((el) => el.contains(document.activeElement));
+
+  test(
+    '#392: Tab from the last text link goes to the model, not to "Další podkapitola"; the subchapter counts as read',
+    { tag: ['@chapters', '@stack'] },
+    async ({ page }) => {
+      await page.goto(`/chapters/${short.id}?subchapter=${SHORT.ids[0]}`);
+      await settle(page);
+      await expect(page.getByRole('heading', { level: 2, name: SHORT.titles[0] })).toBeVisible();
+      // The scene is there (its canvas is the model's first keyboard stop), one column: the model under the text.
+      const scene = model(page).getByRole('application', { name: new RegExp(`^${catalogText('viewer:scene.label')}`) });
+      await expect(scene).toBeVisible();
+      expect((await box(model(page))).y).toBeGreaterThan((await box(text(page))).y);
+      const next = nav(page).getByRole('link', { name: new RegExp(catalogText('chapters:reader.nav.next')) });
+      // The reading order is the visual one: text, model, bar.
+      expect(
+        await page.evaluate(
+          ([a, b, c]) =>
+            Boolean(
+              a!.compareDocumentPosition(b!) & Node.DOCUMENT_POSITION_FOLLOWING &&
+              b!.compareDocumentPosition(c!) & Node.DOCUMENT_POSITION_FOLLOWING,
+            ),
+          [
+            await text(page).elementHandle(),
+            await model(page).elementHandle(),
+            await nav(page).elementHandle(),
+          ] as const,
+        ),
+      ).toBe(true);
+
+      await tabTo(page, text(page).getByRole('link', { name: SHORT.link }));
+      // The end of the subchapter is still below the screen: nothing is read yet (the keyboard is what reaches it).
+      const end = page.locator('[data-step-end="0"]');
+      expect(await end.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThan(page.viewportSize()!.height);
+      const count = (read: number) =>
+        catalogText('chapters:reader.progress.count')
+          .replace('{read, number}', String(read))
+          .replace('{total, number}', '2');
+      await expect(page.getByText(count(0))).toBeAttached();
+      await page.keyboard.press('Tab');
+      expect(await focusIn(model(page)), 'Tab after the text lands in the model').toBe(true);
+      expect(await focusIn(nav(page))).toBe(false);
+      // CH-030: the page jumped past the end (the tall model is centred), which counts as reaching it.
+      await expect(page.getByText(count(1))).toBeAttached();
+      // On through the model to "Další podkapitola", and on to the next subchapter.
+      await tabTo(page, next);
+      await page.keyboard.press('Enter');
+      await expect.poll(() => new URL(page.url()).searchParams.get('subchapter')).toBe(SHORT.ids[1]);
+      await expect(page.getByRole('heading', { level: 2, name: SHORT.titles[1] })).toBeVisible();
+
+      // CH-030: the subchapter gone through by keyboard is read (the writes go out at most once per 10 s, R56).
+      const api = await apiAs('bart');
+      try {
+        await expect
+          .poll(
+            async () => {
+              const response = await api.get(`/api/chapters/${short.id}/reading-progress`);
+              return ((await response.json()) as { readSubchapterIds: string[] }).readSubchapterIds;
+            },
+            { timeout: 60_000, intervals: [1000] },
+          )
+          .toContain(SHORT.ids[0]);
+      } finally {
+        await api.dispose();
+      }
+    },
+  );
+});

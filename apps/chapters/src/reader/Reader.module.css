@@ -214,8 +214,9 @@
   color: var(--mish-color-ink-muted);
 }
 
-/* Text and model (#247). One column by default (narrow): the text column's wrapper is dissolved, so Předchozí / Další
-   (order 1) comes after the model; its sticky range is then the whole body (text and model). */
+/* Text and model (#247). One column by default (narrow): the text column's wrapper is dissolved and Předchozí / Další
+   is rendered after the model (ChapterReader, #392: no CSS reordering, the DOM order is the visual one for Tab and
+   screen readers); its sticky range is then the whole body (text and model). */
 .body,
 .bodyTextOnly {
   display: grid;
@@ -322,11 +323,6 @@
   inset-block-end: calc(
     2 * var(--mish-space-4) + var(--mish-cookie-bar-height, 0rem) + env(safe-area-inset-bottom, 0rem)
   );
-}
-
-/* Narrow: after the model (the text column's wrapper is dissolved, see .flow). */
-.flow > .nextPrev {
-  order: 1;
 }
 
 .nextPrev a {
