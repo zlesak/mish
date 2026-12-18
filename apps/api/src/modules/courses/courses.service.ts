@@ -102,8 +102,10 @@ export class CoursesService {
 
   /**
    * listCourses (CRS-025, CRS-030): the matrix filter (a student: published courses with a readable chapter; a teacher
-   * and the admin: all, Q10 A) and the narrowing filters `mine`, `visible`, `chapterId`, `name` are one query, so
-   * `total` agrees. `course-visible` as a query: the readable chapters among those of the published candidates.
+   * and the admin: all, Q10 A) and the narrowing filters `mine`, `visible`, `chapterId`, `name`, `searchText` and
+   * `state` (#449) are one query, so `total` agrees. No narrowing filter widens the matrix filter: a student's `state`
+   * or `searchText` never reaches a draft or a course without a readable chapter. `course-visible` as a query: the
+   * readable chapters among those of the published candidates.
    */
   async list(
     query: CourseListQuery,
@@ -111,8 +113,14 @@ export class CoursesService {
     principal: Principal,
   ): Promise<{ total: number; page: number; elements: CourseView[] }> {
     const base: Filter<CourseDocument>[] = [];
-    const name = query.name?.trim();
-    if (name) base.push({ nameKey: { $regex: literalRegex(courseNameKey(name)) } });
+    // `name` and `searchText` (#449, the listing's search box) both match the name; both given = both apply (AND), as
+    // listChapters. Literal (escaped) text against the normalized key: no regex of the caller's, no ReDoS (SRC-002).
+    for (const text of [query.name, query.searchText]) {
+      const key = text === undefined ? '' : courseNameKey(text.trim());
+      if (key) base.push({ nameKey: { $regex: literalRegex(key) } });
+    }
+    // #449: Stav narrows only. It is ANDed with the access filter below, so a student's `draft` is an empty page.
+    if (query.state !== undefined) base.push({ state: query.state });
     if (query.mine) base.push({ ownerIds: principal.sub });
     if (query.chapterId !== undefined) {
       // Only a chapter the caller may read narrows the list: else a student would learn which visible course holds a

@@ -25,13 +25,47 @@
     "create": "Nový kurz",
     "introTeacher": "Kurz řadí kapitoly za sebou a čtenáři v nich nabídne „Další kapitolu“. Kurz zpřístupníte najednou, kapitoly nekopíruje.",
     "introStudent": "Kurzy s kapitolami, které můžete číst. Kapitoly čtete v pořadí kurzu.",
-    "scope": {
-      "label": "Které kurzy",
-      "mine": "Moje kurzy",
-      "all": "Všechny kurzy"
+    "filters": {
+      "label": "Filtry kurzů",
+      "search": "Hledat kurzy",
+      "searchPlaceholder": "Název kurzu",
+      "scope": {
+        "label": "Zobrazit",
+        "mine": "Moje kurzy",
+        "all": "Všechny kurzy"
+      },
+      "panel": "Filtry",
+      "activeCount": "{count, plural, one {# aktivní filtr} few {# aktivní filtry} other {# aktivních filtrů}}",
+      "clearAll": "Zrušit všechny filtry",
+      "remove": "Odebrat filtr {label}",
+      "state": {
+        "label": "Stav"
+      },
+      "sort": {
+        "label": "Řadit",
+        "name": "Podle názvu",
+        "updated": "Naposledy upravené",
+        "created": "Nejnovější"
+      },
+      "chip": {
+        "search": "Hledá se „{text}“",
+        "draft": "Jen koncepty",
+        "published": "Jen publikované"
+      }
     },
     "loading": "Načítám kurzy",
     "error": "Kurzy se nepodařilo načíst",
+    "count": "{count, plural, =0 {Žádný kurz} one {# kurz} few {# kurzy} other {# kurzů}}",
+    "counting": "Počítám kurzy…",
+    "noMatch": {
+      "title": "Žádný kurz neodpovídá filtrům",
+      "text": "Zkuste jiné hledání nebo zrušte některé filtry."
+    },
+    "pastEnd": {
+      "title": "Tato stránka výpisu neexistuje",
+      "text": "Výpis má méně stránek, než říká odkaz.",
+      "link": "Přejít na stránku {page, number}"
+    },
     "empty": {
       "teacherTitle": "Zatím tu není žádný kurz",
       "teacherText": "Založte kurz, přidejte do něj kapitoly a seřaďte je.",

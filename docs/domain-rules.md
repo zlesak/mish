@@ -97,7 +97,7 @@ bez role učitele); realm
 | Assessment (`ASM`) | 68 (z toho 16 nových z [ADR 0006](adr/0006-kvizy-v1.md), 4 z ADR 0007, 1 z ADR 0008, 2 z ADR 0009) | 1 | 11: `QuizGradingServiceTest`, `QuizAttemptServiceTest`, `QuizResultBackendServiceTest`, `QuizApiClientTest`, `QuizTimerComponentTest`, `QuizPlayerComponentTest`, `QuestionRendererComponentsTest`, `QuizResultDetailCardComponentTest`, `QuizQuestionResultCardComponentTest`, `QuizScoreCardComponentTest`, `QuizViewsKaribuTest` |
 | Vyhledávání (`SRC`) | 26 (z toho 1 nové z zlesak/mish#253, 4 z ADR 0009, 1 z ADR 0010) | 2 | 5: `FullTextSearchServiceTest`, `ListingQueriesTest`, `FilterParametersTest`, `ListingToolbarTest`, `ChapterListingViewKaribuTest` |
 | Oprávnění (`AUTH`) | 26 (z toho 1 nové z ADR 0007) | 0 | 3 + 4 e2e: `CurrentUserProviderTest`, `SecurityConfigTest`, `LogoutControllerWebMvcTest`; `e2e/auth-role-guard`, `student-no-teacher-routes`, `student-access`, `public-routes` |
-| Kurzy a přístup (`CRS`) | 39 (z toho 7 nových z ADR 0007, 3 z #234 a #248, 9 z ADR 0009, 1 z #431, 6 z ADR 0010; CRS-026 zrušené) | 0 | 0 (nová doména, zdroj: zlesak/mish#119, ADR 0003, ADR 0007) |
+| Kurzy a přístup (`CRS`) | 40 (z toho 7 nových z ADR 0007, 3 z #234 a #248, 9 z ADR 0009, 1 z #431, 6 z ADR 0010, 1 z #449; CRS-026 zrušené) | 0 | 0 (nová doména, zdroj: zlesak/mish#119, ADR 0003, ADR 0007) |
 | Asynchronní operace (`OPS`) | 7 | 0 | 0 (nová doména, zdroj: zlesak/mish#117, #123) |
 | Audit (`AUD`) | 12 (z toho 1 nové z ADR 0008, 1 z ADR 0009, 1 z ADR 0010) | 1 | 0 vlastních (audit ověřuje `QuizBackendServiceTest`, započtený u `QZ`) |
 | Navigace (`NAV`) | 10 (z toho 3 nové z ADR 0007, 1 z #254, 2 z ADR 0009) | 2 | 3: `ErrorViewsTest`, `ChapterDetailViewKaribuTest`, `ModelDetailViewKaribuTest` |
@@ -105,7 +105,7 @@ bez role učitele); realm
 | Texty (`I18N`) | 7 | 2 | 2: `CustomI18NProviderTest`, `DateFormaterTest` |
 | Dokumentace (`DOC`) | 7 | 0 | 2: `DocumentationServiceTest`, `DocumentationEntryTest` |
 | Analytika učení (`AN`) | 46 (40 nových z [ADR 0008](adr/0008-analytika-uceni.md), 6 z ADR 0009) | 0 | 0 (nová doména, zdroj: #4, #29–#33, ADR 0008) |
-| **Celkem** | **414** | **13** | **45 tříd ze 117 souborů v `src/test/java`** + 4 e2e specy |
+| **Celkem** | **415** | **13** | **45 tříd ze 117 souborů v `src/test/java`** + 4 e2e specy |
 
 **Stav po M3 (1. 12. 2026):** sloupec „Stav“ dál popisuje vztah ke starému systému (ne stav testu). V novém systému
 má test každé pravidlo QZ (46) a ASM (61) kromě zrušeného ASM-016; dotčená pravidla AUTH-012…015, AUTH-025, SRC-009,
@@ -133,6 +133,10 @@ CRS-029. CRS-033 mezitím dostala #431, proto pravidla ADR 0010 začínají CRS-
 v [acceptance-0010.md](acceptance-0010.md). Krok 2 (#394, spoluautor s právem `edit`, R106 a O1–O6) přidává 4 pravidla
 se stavem `nové v ADR 0010` (CH-046…049) a upřesňuje CH-040, CH-044 a CRS-034; tabulka pravidlo → test je ve stejném
 souboru.
+
+**Filtry výpisu kurzů (18. 12. 2026):** zlesak/mish#449 přidává CRS-040 se stavem `nové po Po v1 (#449)`: výpis kurzů
+má sdílený panel filtrů jako ostatní výpisy a `listCourses` hledání (`searchText`) a stav (`state`); test je ve sloupci
+Zdroj.
 
 Zbylé testové soubory pokrývají vykreslování Vaadin komponent (tlačítka, dialogy, rozvržení, přístupnost
 prvků), testovací podporu a e2e infrastrukturu; doménové pravidlo v nich není, nebo je zachycené přes
@@ -535,6 +539,7 @@ kapitolám neomezuje (AUTH-017). Oprávnění k akcím nad kurzy, skupinami a zp
 | CRS-037 | Změna spolupracovníků kapitoly přepočítá ve stejné transakci zděděná zpřístupnění té kapitoly ze všech kurzů, které ji obsahují (CRS-035, mechanismus CRS-029); souběžná událost kurzu skončí konfliktem a opakováním, ne trvalým zpřístupněním. | `dana` odebere `alice` `share` → `ch-d` ztratí zděděné `G` od `alice` hned; `bart` ∈ `G` bez jiného zpřístupnění → `ch-d` 404 | #393; [ADR 0010](adr/0010-spoluprace-na-kapitolach.md) R102, R103; T-B9-11 | nové v ADR 0010 |
 | CRS-038 | Kapitola, ke které zakladatel zpřístupnění právo ztratil, zůstává v kurzu; kurz u každé kapitoly uvede učiteli a správci, čí zpřístupnění na ni dosáhnou (`grantingOwnerIds` – vlastníci kurzu, kteří kapitolu vlastní nebo na ní mají právo), a UI ji označí „Jen zpřístupnění spoluvlastníků“ nebo „Mimo zpřístupnění kurzu“. Student `grantingOwnerIds` nedostane a kapitolu na stránce kurzu nevidí, dokud ji nesmí číst (CRS-006). | po odebrání `share` → `K.chapters[ch-d].grantingOwnerIds = [dana]`; `alice` vidí „Jen zpřístupnění spoluvlastníků“; `dana` bez odznaku | #393; [ADR 0010](adr/0010-spoluprace-na-kapitolach.md) R101, R102 | nové v ADR 0010 |
 | CRS-039 | Zpřístupnění kurzu ve výpisu (a v odpovědi na jeho založení) nese kapitoly kurzu, na které nedosáhne (`unreachedChapterIds`, podle CRS-035); zpřístupnění správce nedosažené kapitoly nemá. | `G` od `alice` v `K` s `ch-a`, `ch-d` (bez `share`) → `unreachedChapterIds [ch-d]`; od `carol` → `[]` | #393; [ADR 0010](adr/0010-spoluprace-na-kapitolach.md) R100 | nové v ADR 0010 |
+| CRS-040 | Filtry výpisu kurzů (`searchText` – část názvu doslovně, bez ohledu na velikost písmen a diakritiku; `state`; řazení `name`/`created`/`updated`; stránkování) jen zužují to, co čtenář smí vidět (CRS-025, CRS-030): student ani hledáním, ani `state=draft` nedostane koncept ani kurz bez kapitoly, kterou smí číst (prázdná stránka, `total` 0). Učitel volí „Moje kurzy“ (`mine=true`, výchozí) / „Všechny kurzy“ (zapamatované na zařízení), učitel a správce mají filtr Stav, student jen hledání a řazení. Delší hledání než 200 znaků a neznámá hodnota `state` / `sortBy` jsou `400 REQUEST_INVALID` s názvem parametru. | `bart` `searchText=koncept` (jen koncept `Mozek koncept`) → `[]`; `bart` `state=draft` → `total 0`; `alice` `state=draft&mine=true` → její koncepty; `searchText=.*` → `[]` (doslovně); `searchText` 201 znaků → `400` (`TOO_BIG`) | zlesak/mish#449; `course-ops.test.ts` „#449: the course listing filters“; `apps/courses` `CourseList*.test.tsx`, `filters.test.ts` | nové po Po v1 (#449) |
 
 ## Asynchronní operace a idempotence (`OPS`)
 

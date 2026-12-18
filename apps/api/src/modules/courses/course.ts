@@ -225,6 +225,16 @@ export const courseListQuerySchema = z.object({
   sortBy: z.enum(COURSE_SORT_FIELDS).default('name'),
   sortDir: z.enum(['asc', 'desc']).default('asc'),
   name: queryText(200).optional(),
+  /**
+   * #449: the listing's search box (common.yaml SearchText): part of the course name, like `name` (both given = both
+   * apply). Matched literally against `nameKey` (no case, no diacritics).
+   */
+  searchText: queryText(200).optional(),
+  /**
+   * #449: Stav of the listing. Narrows only: ANDed with the matrix filter, so a student (published courses only)
+   * gets an empty page for `draft` (as listChapters, D7).
+   */
+  state: z.enum(['draft', 'published']).optional(),
   mine: flag,
   visible: flag,
   chapterId: idSchema.optional(),

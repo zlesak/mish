@@ -1142,7 +1142,7 @@ export type ListChaptersParams = {
   /** Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414). */
   name?: QueryText;
   /**
-   * Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem.
+   * Text z vyhledávacího pole listingu. Kombinuje se s `name` (AND); u modelů, kvízů a kurzů se porovnává s názvem, u kapitol i s obsahem.
    * Nejvýš 200 znaků; delší text API odmítne `400` (`TOO_BIG`, zlesak/mish#391).
    */
   searchText?: QueryText;

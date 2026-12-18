@@ -25,13 +25,47 @@
     "create": "⟦Ňóóvý kůůřž⟧",
     "introTeacher": "⟦Kůůřž řáďíí kápííťólýý žá šěěbóůů á čťěěňáříí v ňíčh ňáábíďňěě „Ďálšíí kápííťólůů“. Kůřž žpřííšťůpňííťě ňáájěďňóóů, káápíťóólý ňěěkópíířůjěě.⟧",
     "introStudent": "⟦Kůůřžý š káápíťóólámíí, kťěřéé můžěěťě čííšť. Kápííťólýý čťěťěě v póřááďí kůůřžů.⟧",
-    "scope": {
-      "label": "⟦Kťěěřé kůůřžý⟧",
-      "mine": "⟦Móójě kůůřžý⟧",
-      "all": "⟦Všěěčhňý kůůřžý⟧"
+    "filters": {
+      "label": "⟦Fíílťřý kůůřžů⟧",
+      "search": "⟦Hlěěďáť kůůřžý⟧",
+      "searchPlaceholder": "⟦Ňáážěv kůůřžů⟧",
+      "scope": {
+        "label": "⟦Žóóbřážííť⟧",
+        "mine": "⟦Móójě kůůřžý⟧",
+        "all": "⟦Všěěčhňý kůůřžý⟧"
+      },
+      "panel": "⟦Fíílťřý⟧",
+      "activeCount": "⟦{count,plural,one{# áákťívňíí fílťř} few{# áákťívňíí fílťřýý} other{# áákťívňííčh fílťřůů}}⟧",
+      "clearAll": "⟦Žřůůšíť všěěčhňý fíílťřý⟧",
+      "remove": "⟦ÓÓďěbřááť fílťř {label}⟧",
+      "state": {
+        "label": "⟦Šťááv⟧"
+      },
+      "sort": {
+        "label": "⟦Řááďíť⟧",
+        "name": "⟦Póóďlě ňáážvů⟧",
+        "updated": "⟦Ňáápóšlěěďý ůůpřávěěňé⟧",
+        "created": "⟦Ňěějňóvěější⟧"
+      },
+      "chip": {
+        "search": "⟦Hlěěďá šěě „{text}“⟧",
+        "draft": "⟦Jěěň kóňčěěpťý⟧",
+        "published": "⟦Jěěň půblííkóvááňé⟧"
+      }
     },
     "loading": "⟦Ňááčíťáám kůřžýý⟧",
     "error": "⟦Kůůřžý šěě ňěpóóďářííló ňááčíšť⟧",
+    "count": "⟦{count,plural,one{# kůůřž} few{# kůůřžý} other{# kůůřžů} =0{Žááďňý kůůřž}}⟧",
+    "counting": "⟦Póóčíťáám kůřžýý…⟧",
+    "noMatch": {
+      "title": "⟦Žááďňý kůůřž ňěóóďpóvííďá fíílťřům⟧",
+      "text": "⟦Žkůůšťě jííňé hlěěďáňíí ňěbóó žřůšťěě ňěkťěěřé fíílťřý.⟧"
+    },
+    "pastEnd": {
+      "title": "⟦Ťááťó šťřááňká výýpíšůů ňěěěxíšťůůjě⟧",
+      "text": "⟦Výýpíš máá méňěě šťřáňěěk, ňěž řííká óóďkáž.⟧",
+      "link": "⟦Přěějíť ňáá šťřáňkůů {page, number}⟧"
+    },
     "empty": {
       "teacherTitle": "⟦Žááťím ťůů ňěňíí žáďňýý kůřž⟧",
       "teacherText": "⟦Žáálóžťěě kůřž, přííďějťěě ďó ňěěj kápííťólýý á šěěřáďťěě jě.⟧",

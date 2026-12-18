@@ -14,6 +14,8 @@ import CoursesApp from '../App';
 // runner (the gate's turbo run) can stretch past the default timeout.
 await Promise.all([
   import('../CourseList'),
+  import('../FilterFields'),
+  import('@mish/ui/filter-combo-box'),
   import('../CoursePage'),
   import('../CourseEditor'),
   import('@mish/access/form'),

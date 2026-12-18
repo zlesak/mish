@@ -72,7 +72,7 @@ export const ListModelsQueryParams = zod.object({
     .max(listModelsQuerySearchTextMax)
     .optional()
     .describe(
-      'Text z vyhledávacího pole listingu. Použije se, jen když `name` chybí nebo je prázdné; u modelů a kvízů se porovnává s názvem.\nNejvýš 200 znaků; delší text API odmítne `400` (`TOO_BIG`, zlesak/mish#391).\n',
+      'Text z vyhledávacího pole listingu. Kombinuje se s `name` (AND); u modelů, kvízů a kurzů se porovnává s názvem, u kapitol i s obsahem.\nNejvýš 200 znaků; delší text API odmítne `400` (`TOO_BIG`, zlesak/mish#391).\n',
     ),
   creatorId: zod
     .union([

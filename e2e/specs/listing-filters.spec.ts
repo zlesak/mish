@@ -3,7 +3,8 @@
 // once (no "Zobrazit N" button) with one chip per value as a repeated URL parameter that Back restores, and at 320 and
 // 393 px the row keeps only the search and the filter icon (#283: the quick switch and the sorting are in the panel;
 // #448: with the chapters' "i v obsahu" the search takes a line of its own, the checkbox and the icon the next one),
-// without horizontal scrolling and without serious or critical axe violations.
+// without horizontal scrolling and without serious or critical axe violations. #449: a bar without a panel (the student's
+// course listing: search and sorting only) wraps instead, the sorting below a full-width search.
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import type { TestUser } from '../lib/keycloak';
@@ -239,3 +240,55 @@ for (const listing of listings) {
     }
   });
 }
+
+// #449 (QA F1): the student's course listing has no "Filtry" panel (no Stav for a student, CRS-030), so its narrow bar
+// cannot move the sorting into one. The row wraps: the search fills the first line, "Řadit" follows below; the search
+// keeps a usable text area, nothing scrolls sideways, and axe finds nothing serious.
+test.describe('courses (student, no panel)', () => {
+  test.beforeEach(async ({ context }) => {
+    await useSession(context, 'bart');
+  });
+
+  for (const width of [320, 393]) {
+    test(
+      `#449: at ${width} px the search takes its own line, the sorting below it, no horizontal scrolling, axe clean`,
+      { tag: ['@listing-filters', '@stack'] },
+      async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto('/courses');
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.courses.list.mine);
+        await page.waitForLoadState('networkidle');
+        const bar = page.getByRole('search', { name: texts.courses.list.filters.label });
+        const search = bar.getByRole('searchbox', { name: texts.courses.list.filters.search });
+        const sort = bar.getByRole('combobox', { name: texts.courses.list.filters.sort.label });
+        await expect(bar.getByRole('button', { name: new RegExp(`^${texts.courses.list.filters.panel}`) })).toHaveCount(
+          0,
+        );
+        await expect(sort).toBeVisible();
+        const [b, s, o] = await Promise.all([bar.boundingBox(), search.boundingBox(), sort.boundingBox()]);
+        expect(s!.width).toBeGreaterThanOrEqual(b!.width - 1);
+        expect(o!.y).toBeGreaterThanOrEqual(s!.y + s!.height - 1);
+        const textArea = await search.evaluate((el) => {
+          const style = getComputedStyle(el);
+          return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        });
+        expect(textArea).toBeGreaterThanOrEqual(120);
+        // Typing and sorting still work from the wrapped row and keep the focus.
+        await search.fill('x');
+        await expect.poll(() => params(page, 'q')).toEqual(['x']);
+        // selectOption does not move the focus (as in the #253 test above): focus the select like a keyboard user.
+        await sort.focus();
+        await sort.selectOption({ index: 1 });
+        await expect.poll(() => new URL(page.url()).searchParams.has('sort')).toBe(true);
+        await expect(sort).toBeFocused();
+        expect(await horizontalOverflow(page)).toBe(0);
+        const { violations } = await new AxeBuilder({ page })
+          .withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'])
+          .analyze();
+        expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual(
+          [],
+        );
+      },
+    );
+  }
+});

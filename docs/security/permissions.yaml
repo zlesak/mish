@@ -975,8 +975,11 @@ objects:
           student: { effect: allow, when: [published, course-visible] }
           teacher: { effect: allow, when: [published, course-visible] }
           admin:   { effect: allow, when: [published, course-visible] }
-        note: Kapitoly kurzu se vrátí jen ty, které čtenář smí číst.
-        change: Nové ve v1 (#119); obrazovky ve v1.1 (#120).
+        note: >-
+          Kapitoly kurzu se vrátí jen ty, které čtenář smí číst. Filtry výpisu (`searchText`, `state`, `mine`,
+          `visible`, `chapterId`, řazení, stránkování; #449, CRS-040) se k podmínkám buňky přidají přes AND, takže je
+          jen zužují: student přes `state=draft` ani hledání nedostane koncept ani kurz bez čitelné kapitoly.
+        change: Nové ve v1 (#119); obrazovky ve v1.1 (#120); filtry výpisu #449.
       read-own:
         operations: [listCourses, getCourse]
         basis: ['#119']

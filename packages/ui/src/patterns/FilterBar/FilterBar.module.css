@@ -361,6 +361,21 @@
   .sortSelect {
     inline-size: 100%;
   }
+
+  /* #449: a bar without a panel (a student's course listing) keeps its sorting in the row, which would squeeze the
+     search to a few letters on a phone. Its row wraps: the search takes the first line, the rest follows below at
+     full width. Bars with a panel keep their one row (the sorting is in the panel there). */
+  .rowNoPanel {
+    flex-wrap: wrap;
+  }
+
+  .rowNoPanel > .search {
+    flex-basis: 100%;
+  }
+
+  .rowNoPanel > .end {
+    flex: 1 1 100%;
+  }
 }
 
 @container (width < 28rem) {

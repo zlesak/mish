@@ -515,6 +515,113 @@ describe('CRS-030: Moje kurzy (listCourses visible, mine, chapterId)', () => {
   });
 });
 
+describe('#449: the course listing filters (searchText, state, sort, paging)', () => {
+  const ids = async (query: string, who: Who) => {
+    const res = await c.call('get', `/api/courses?${query}`, who);
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return res.body.elements.map((e: { id: string }) => e.id) as string[];
+  };
+  const totalOf = async (query: string, who: Who) => (await c.call('get', `/api/courses?${query}`, who)).body.total;
+
+  it('searchText: part of the name, without case or diacritics, literally (no regex), ANDed with name', async () => {
+    const open = await c.chapter(alice, 'Otevřená', 'all');
+    const brain = await c.course(alice, 'Mozek a mícha', [open]);
+    const skull = await c.course(alice, 'Lebka (a.k.a. cranium)', [open]);
+    expect(await ids('searchText=MOZEK', alice)).toEqual([brain]);
+    expect(await ids('searchText=micha', alice)).toEqual([brain]);
+    expect(await ids('searchText=%20%20lebka%20', alice)).toEqual([skull]);
+    // Regex metacharacters match themselves (SRC-002): `.` is not "any character", `(a+)+$` cannot backtrack.
+    expect(await ids('searchText=a.k.a.', alice)).toEqual([skull]);
+    expect(await ids('searchText=a.k.x', alice)).toEqual([]);
+    expect(await ids('searchText=.*', alice)).toEqual([]);
+    expect(await ids(`searchText=${encodeURIComponent('(a+)+$')}`, alice)).toEqual([]);
+    expect(await ids(`searchText=${encodeURIComponent('{"$ne":null}')}`, alice)).toEqual([]);
+    // Both given: both apply (as listChapters).
+    expect(await ids('searchText=mozek&name=lebka', alice)).toEqual([]);
+  });
+
+  it('searchText and state: limits and bad values are 400 REQUEST_INVALID naming the parameter', async () => {
+    const bad = async (query: string) => {
+      const res = await c.call('get', `/api/courses?${query}`, alice);
+      return [res.status, res.body.code, res.body.errors?.[0]?.parameter, res.body.errors?.[0]?.code];
+    };
+    expect((await c.call('get', `/api/courses?searchText=${'a'.repeat(200)}`, alice)).status).toBe(200);
+    expect(await bad(`searchText=${'a'.repeat(201)}`)).toEqual([400, 'REQUEST_INVALID', 'searchText', 'TOO_BIG']);
+    expect(await bad('searchText=a%00b')).toEqual([400, 'REQUEST_INVALID', 'searchText', 'INVALID_FORMAT']);
+    expect(await bad('state=archived')).toEqual([400, 'REQUEST_INVALID', 'state', 'INVALID_VALUE']);
+    expect(await bad('sortBy=state')).toEqual([400, 'REQUEST_INVALID', 'sortBy', 'INVALID_VALUE']);
+    expect(await bad('sortDir=up')).toEqual([400, 'REQUEST_INVALID', 'sortDir', 'INVALID_VALUE']);
+    expect(await bad('size=101')).toEqual([400, 'REQUEST_INVALID', 'size', 'TOO_BIG']);
+    expect(await bad('size=0')).toEqual([400, 'REQUEST_INVALID', 'size', 'TOO_SMALL']);
+    expect(await bad('page=-1')).toEqual([400, 'REQUEST_INVALID', 'page', 'TOO_SMALL']);
+    expect(await bad('page=1000001')).toEqual([400, 'REQUEST_INVALID', 'page', 'TOO_BIG']);
+  });
+
+  it('state: a teacher and the admin narrow to drafts or published; with mine=true her own drafts', async () => {
+    const open = await c.chapter(alice, 'Otevřená', 'all');
+    const aPub = await c.course(alice, 'A publikovaný', [open]);
+    const aDraft = await c.course(alice, 'B koncept', [open], false);
+    await c.signIn(dana);
+    await c.share(open, alice, 'dana');
+    const dDraft = await c.course(dana, 'C koncept', [open], false);
+    expect(await ids('state=draft', alice)).toEqual([aDraft, dDraft]);
+    expect(await ids('state=published', alice)).toEqual([aPub]);
+    expect(await ids('state=draft&mine=true', alice)).toEqual([aDraft]);
+    expect(await ids('state=draft', carol)).toEqual([aDraft, dDraft]);
+    expect(await totalOf('state=draft', carol)).toBe(2);
+  });
+
+  it('a student never reaches a draft or an unreadable course through state, searchText or sort', async () => {
+    const open = await c.chapter(alice, 'Otevřená', 'all');
+    const closed = await c.chapter(alice, 'Zavřená');
+    const visible = await c.course(alice, 'Mozek viditelný', [open]);
+    await c.course(alice, 'Mozek koncept', [open], false);
+    await c.course(alice, 'Mozek zavřený', [closed]);
+    for (const base of ['visible=true&', '']) {
+      expect(await ids(`${base}searchText=mozek`, bart)).toEqual([visible]);
+      expect(await ids(`${base}searchText=koncept`, bart)).toEqual([]);
+      expect(await ids(`${base}searchText=zavreny`, bart)).toEqual([]);
+      // `total` counts the same filter: a hidden course's name is no existence oracle.
+      expect(await totalOf(`${base}searchText=koncept`, bart)).toBe(0);
+      expect(await totalOf(`${base}searchText=zavreny`, bart)).toBe(0);
+      expect(await totalOf(`${base}searchText=mozek`, bart)).toBe(1);
+      expect([await ids(`${base}state=draft`, bart), await totalOf(`${base}state=draft`, bart)]).toEqual([[], 0]);
+      expect(await ids(`${base}state=draft&searchText=koncept`, bart)).toEqual([]);
+      expect(await ids(`${base}state=published`, bart)).toEqual([visible]);
+      for (const sortBy of ['name', 'created', 'updated'])
+        expect(await ids(`${base}sortBy=${sortBy}&sortDir=desc&size=100`, bart)).toEqual([visible]);
+      // `mine` narrows only: a student owns nothing.
+      expect(await totalOf(`${base}mine=true&state=draft`, bart)).toBe(0);
+    }
+  });
+
+  it('sort by name, newest (created desc) and last updated (updated desc); ties by id; paging keeps total', async () => {
+    const open = await c.chapter(alice, 'Otevřená', 'all');
+    const a = await c.course(alice, 'Anatomie', [open]);
+    const b = await c.course(alice, 'Biologie', [open]);
+    const z = await c.course(alice, 'Zoologie', [open]);
+    const day = (d: number) => new Date(Date.UTC(2026, 11, d));
+    await courses().updateOne({ _id: a }, { $set: { created: day(3), updated: day(4) } });
+    await courses().updateOne({ _id: b }, { $set: { created: day(1), updated: day(9) } });
+    await courses().updateOne({ _id: z }, { $set: { created: day(2), updated: day(2) } });
+    expect(await ids('sortBy=name&sortDir=asc', alice)).toEqual([a, b, z]);
+    expect(await ids('sortBy=created&sortDir=desc', alice)).toEqual([a, z, b]);
+    expect(await ids('sortBy=updated&sortDir=desc', alice)).toEqual([b, a, z]);
+    // The default is by name, ascending (as listChapters).
+    expect(await ids('', alice)).toEqual([a, b, z]);
+    // The student's list sorts the same way.
+    expect(await ids('visible=true&sortBy=updated&sortDir=desc', bart)).toEqual([b, a, z]);
+    const second = await c.call('get', '/api/courses?sortBy=name&sortDir=asc&size=2&page=1', alice);
+    expect([second.body.total, second.body.page, second.body.elements.map((e: { id: string }) => e.id)]).toEqual([
+      3,
+      1,
+      [z],
+    ]);
+    const past = await c.call('get', '/api/courses?size=2&page=5', bart);
+    expect([past.status, past.body.total, past.body.elements]).toEqual([200, 3, []]);
+  });
+});
+
 // -------------------------------------------------------------------------------------------- delete and grants
 
 describe('deleteCourse and course grants as resources', () => {
@@ -883,7 +990,9 @@ describe('index migration of courses (PV-3)', () => {
   it('creates the course, chapter and projection indexes, and a second run applies nothing', async () => {
     const db = await testDatabase(inject('mongoUrl'));
     try {
-      expect(await runMigrations({ url: db.url })).toContain('20261214000000-courses-indexes.cjs');
+      const applied = await runMigrations({ url: db.url });
+      expect(applied).toContain('20261214000000-courses-indexes.cjs');
+      expect(applied).toContain('20261221000000-courses-list-indexes.cjs');
       expect((await db.db.collection(COURSES_COLLECTION).indexes()).map((i) => i.name)).toEqual(
         expect.arrayContaining([
           'ownerIds_nameKey',
@@ -892,6 +1001,10 @@ describe('index migration of courses (PV-3)', () => {
           'chapterIds',
           'accessGrants_groupId',
         ]),
+      );
+      // #449: the listing's filters and sorts (state, created, updated; all and a teacher's own).
+      expect((await db.db.collection(COURSES_COLLECTION).indexes()).map((i) => i.name)).toEqual(
+        expect.arrayContaining(['state_nameKey', 'created', 'updated', 'ownerIds_created', 'ownerIds_updated']),
       );
       expect((await db.db.collection('chapters').indexes()).map((i) => i.name)).toContain('accessGrants_courseId');
       const projection = await db.db.collection('chapters_courses').indexes();
