@@ -5,14 +5,13 @@
 // the machine that hosts the stack); the ordinary suite and CI never call it. One write, `backdateAreaPicks` (PV-9): the
 // heatmap counts only picks stored before today's midnight, and a test cannot wait for tomorrow.
 //
-//   COMPOSE_PROJECT_NAME   default mishv1-e2e (e2e/scripts/stack.sh)
-//   ENV_FILE               default e2e/.stack/stack.env: ANALYTICS_LEARNER_KEY of the stack, to compute a pseudonym
+// Which stack: COMPOSE_PROJECT_NAME, STATE_DIR and ENV_FILE as for e2e/scripts/stack.sh (lib/stack-env.ts), so the
+// second Docker slot reads its own containers and its own ANALYTICS_LEARNER_KEY (to compute a pseudonym), never the
+// default slot's.
 import { createHmac } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import path from 'node:path';
-
-const container = () => `${process.env['COMPOSE_PROJECT_NAME'] ?? 'mishv1-e2e'}-mongo-1`;
+import { stackContainer, stackEnvFile } from './stack-env';
 
 /**
  * Evaluates `script` (mongosh JavaScript whose last expression is the value) in the stack's database and returns the
@@ -23,7 +22,7 @@ export function mongoEval<T>(script: string): T {
     'docker',
     [
       'exec',
-      container(),
+      stackContainer('mongo'),
       'sh',
       '-c',
       'mongosh --quiet "mongodb://$MONGO_APP_USER:$MONGO_APP_PASSWORD@localhost:27017/$MONGO_DB?authSource=$MONGO_DB&directConnection=true" --eval "EJSON.stringify((() => { $1 })(), { relaxed: true })"',
@@ -37,7 +36,7 @@ export function mongoEval<T>(script: string): T {
 
 /** The stack's ANALYTICS_LEARNER_KEY (last assignment in its env file). */
 function learnerSecret(): string {
-  const file = process.env['ENV_FILE'] ?? path.resolve(import.meta.dirname, '../.stack/stack.env');
+  const file = stackEnvFile();
   const line = readFileSync(file, 'utf8')
     .split('\n')
     .filter((l) => l.startsWith('ANALYTICS_LEARNER_KEY='))

@@ -1,4 +1,5 @@
-# playwright-bdd output (bddgen), the warm-up sign-in state (Keycloak cookies of the local test realm), the stack state.
+# playwright-bdd output (bddgen), the warm-up sign-in state (Keycloak cookies of the local test realm), the stack state
+# of every Docker slot (e2e/scripts/stack.sh STATE_DIR: .stack, .stack2, ...; its env file is never committed).
 .features-gen/
 .auth/
-.stack/
+.stack*/

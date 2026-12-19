@@ -12,16 +12,38 @@
 #
 # Own compose project and state, so a run never touches the staging-like stack or another agent's stack:
 #   COMPOSE_PROJECT_NAME  default mishv1-e2e
-#   STATE_DIR             default e2e/.stack (deploy state, the env file)
-#   ENV_FILE              default $STATE_DIR/stack.env, created from infra/staging.env.example (test values only)
+#   STATE_DIR             default e2e/.stack (deploy state, the env file); a relative path is taken from the repository
+#                         root, as e2e/lib/stack-env.ts does for the suite. `down` deletes it, so it must be a directory
+#                         e2e/.stack* of this checkout (e2e/.stack, e2e/.stack2, ...; not a symlink): anything else is
+#                         refused with exit 2 before any command runs
+#   ENV_FILE              default $STATE_DIR/stack.env, created from infra/staging.env.example (test values only); a
+#                         relative path is taken from the repository root too
 #   E2E_PORT              HTTPS port of a new env file: 9543 (default, as staging-like) or 9443 (as the dev stack) when
 #                         that one is taken; the test realm's mish-spa client accepts redirects to these two only.
 #                         The suite then needs BASE_URL=https://localhost:<port>.
+# A second Docker slot next to the default one (9543, mishv1-e2e, e2e/.stack) differs in all three, for stack.sh and
+# for the suite (which finds the stack's containers and env file from the same variables):
+#   COMPOSE_PROJECT_NAME=mishv1-e2e2 STATE_DIR=e2e/.stack2 E2E_PORT=9443   (suite: BASE_URL=https://localhost:9443)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-mishv1-e2e}"
-export STATE_DIR="${STATE_DIR:-$ROOT/e2e/.stack}"
-export ENV_FILE="${ENV_FILE:-$STATE_DIR/stack.env}"
+STATE_DIR="${STATE_DIR:-e2e/.stack}"
+case "$STATE_DIR" in /*) ;; *) STATE_DIR="$ROOT/$STATE_DIR" ;; esac
+STATE_DIR="${STATE_DIR%/}"
+# `down` runs rm -rf on it: only a state directory e2e/.stack* of this checkout, one level, never a symlink.
+state_ok=1
+case "${STATE_DIR#"$ROOT"/e2e/}" in
+  .stack | .stack[!./]*) case "${STATE_DIR#"$ROOT"/e2e/}" in */*) state_ok=0 ;; esac ;;
+  *) state_ok=0 ;;
+esac
+if [ "$state_ok" != 1 ] || [ -L "$STATE_DIR" ]; then
+  echo "STATE_DIR must be a directory e2e/.stack* of this checkout, not a symlink (got $STATE_DIR)" >&2
+  exit 2
+fi
+export STATE_DIR
+ENV_FILE="${ENV_FILE:-$STATE_DIR/stack.env}"
+case "$ENV_FILE" in /*) ;; *) ENV_FILE="$ROOT/$ENV_FILE" ;; esac
+export ENV_FILE
 compose() { "$ROOT/infra/deploy/compose.sh" "$@"; }
 
 case "${1:-}" in

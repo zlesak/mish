@@ -81,6 +81,28 @@ Stack má vlastní projekt `mishv1-e2e` a stav v `e2e/.stack/`, takže se svazky
 testovací realm přijímá přesměrování klienta `mish-spa` jen na 9543 (staging-like) a 9443 (vývojový stack); když je
 9543 obsazený, `E2E_PORT=9443 e2e/scripts/stack.sh up <verze>` a `BASE_URL=https://localhost:9443`.
 
+**Dva sloty souběžně.** Druhý stack vedle výchozího se liší projektem, stavem i portem; stejné proměnné patří i k běhu
+sady, protože `e2e/lib/stack-env.ts` z nich (stejně jako `stack.sh`) odvodí kontejnery stacku a jeho env soubor
+(`ENV_FILE` výslovně má přednost; relativní `STATE_DIR` i `ENV_FILE` se berou od kořene repozitáře).
+`STATE_DIR` smí být jen adresář `e2e/.stack*` tohoto checkoutu (ne symlink), protože ho `stack.sh down` maže; jinou
+hodnotu `stack.sh` odmítne s kódem 2 dřív, než cokoli spustí:
+
+| Slot | `COMPOSE_PROJECT_NAME` | `STATE_DIR` | Port (`E2E_PORT`, `BASE_URL`) |
+|---|---|---|---|
+| 1 (výchozí) | `mishv1-e2e` | `e2e/.stack` | 9543 |
+| 2 | `mishv1-e2e2` | `e2e/.stack2` | 9443 |
+
+```bash
+( # subshell: proměnné slotu 2 nezůstanou v shellu pro pozdější deploy.sh nebo stack.sh výchozího slotu
+  export COMPOSE_PROJECT_NAME=mishv1-e2e2 STATE_DIR=e2e/.stack2
+  E2E_PORT=9443 e2e/scripts/stack.sh up <verze>
+  (cd e2e && BASE_URL=https://localhost:9443 RELEASE_DIR=release/<verze> pnpm exec playwright test …)
+  e2e/scripts/stack.sh down
+)
+```
+
+Jiné porty nejdou (redirect URI realmu). Stavové adresáře `e2e/.stack*/` git ignoruje.
+
 Bez stacku: `pnpm build:release`, potom `cd e2e && pnpm e2e` (server vydání nastartuje Playwright sám).
 
 ## Doba běhu (lokální gate místo GitHubu)

@@ -3,18 +3,25 @@
 # stack (AN-10), so learning.js measures GET /api/analytics/me/data over a realistic volume per learner.
 #
 #   perf/k6/seed-learning-volume.sh [compose project] [statements per learner]     e.g. mishv1-e2e 3000
-#   ENV_FILE=e2e/.stack/stack.env   the stack's env file (ANALYTICS_LEARNER_KEY, KEYCLOAK_ADMIN_PASSWORD)
+#                                   (project default: COMPOSE_PROJECT_NAME, else mishv1-e2e)
+#   ENV_FILE=e2e/.stack/stack.env   the stack's env file (ANALYTICS_LEARNER_KEY, KEYCLOAK_ADMIN_PASSWORD); default
+#                                   $STATE_DIR/stack.env as in e2e/scripts/stack.sh (STATE_DIR default e2e/.stack, a
+#                                   relative path from the repository root), so a second slot uses its own key
 #   BASE_URL=https://localhost:9543
 #
 # Refuses a realm without the test client `mish-e2e` (as create-users.sh). Idempotent: the statements have fixed ids per
 # student and index and are upserted. They expire by the raw retention like any other record (TTL on `ts`). The learner
 # key is read from the env file by the generator and never printed.
 set -euo pipefail
-PROJECT="${1:-mishv1-e2e}"
+PROJECT="${1:-${COMPOSE_PROJECT_NAME:-mishv1-e2e}}"
 PER_LEARNER="${2:-3000}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
-ENV_FILE="${ENV_FILE:-$ROOT/e2e/.stack/stack.env}"
+# The same rule as e2e/scripts/stack.sh (tested there, e2e/lib/stack-sh.test.ts) and e2e/lib/stack-env.ts.
+STATE_DIR="${STATE_DIR:-e2e/.stack}"
+case "$STATE_DIR" in /*) ;; *) STATE_DIR="$ROOT/$STATE_DIR" ;; esac
+ENV_FILE="${ENV_FILE:-$STATE_DIR/stack.env}"
+case "$ENV_FILE" in /*) ;; *) ENV_FILE="$ROOT/$ENV_FILE" ;; esac
 BASE_URL="${BASE_URL:-https://localhost:9543}"
 KC="$PROJECT-keycloak-1"
 MONGO="$PROJECT-mongo-1"

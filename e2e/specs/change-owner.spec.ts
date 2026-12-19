@@ -7,6 +7,7 @@ import { expect, test, type APIRequestContext } from '@playwright/test';
 import { apiAs, createChapterViaApi, createModelViaApi, deleteChapterViaApi } from '../lib/api';
 import { settle } from '../lib/routes';
 import { useSession } from '../lib/session';
+import { stackContainer } from '../lib/stack-env';
 import { catalogText } from '../lib/texts';
 
 /** dana must be a known user (R32: a teacher who signed in at least once): any request of hers records her. */
@@ -84,9 +85,9 @@ test(
       // The previous owner still reads it (R35).
       expect((await alice.get(`/api/chapters/${chapter.id}`)).ok()).toBe(true);
 
-      const project = process.env['COMPOSE_PROJECT_NAME'] ?? 'mishv1-e2e';
+      const app = stackContainer('app');
       try {
-        const logs = execFileSync('docker', ['logs', `${project}-app-1`], {
+        const logs = execFileSync('docker', ['logs', app], {
           encoding: 'utf8',
           stdio: ['ignore', 'pipe', 'pipe'],
           maxBuffer: 256 * 1024 * 1024,
@@ -100,7 +101,7 @@ test(
         expect(record?.['event.outcome']).toBe('success');
       } catch (error) {
         if ((error as Error).message.includes('owner-changed')) throw error;
-        const why = `audit: not verified here (no Docker access: docker logs ${project}-app-1 failed)`;
+        const why = `audit: not verified here (no Docker access: docker logs ${app} failed)`;
         test.info().annotations.push({ type: 'audit', description: why });
         console.warn(`[e2e][owner] ${why}`);
       }

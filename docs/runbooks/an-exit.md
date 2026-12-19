@@ -21,6 +21,9 @@ integrační test (AN-004 v [acceptance-an.md](../acceptance-an.md)).
 
 - AN-1 až AN-9 jsou v `main` a CI hlavy `main` je zelené.
 - Docker slot přidělený orchestrátorem (stack `mishv1-e2e`, port 9543, nikdy druhý stack souběžně s k6).
+  Na druhém slotu (`mishv1-e2e2`, 9443) nastav v shellu `COMPOSE_PROJECT_NAME=mishv1-e2e2 STATE_DIR=e2e/.stack2`
+  (příkazy níže z nich berou env soubor a jména kontejnerů, exit je čte v `stack-db`) a 9543 v příkazech nahraď 9443
+  ([e2e.md](e2e.md), „Dva sloty souběžně“).
 - Pokrytí: [acceptance-an.md](../acceptance-an.md); hrozby B11 a zbytková rizika T-AN-R* v
   [analýze hrozeb](../security/threat-model.md#b11--učební-události-prohlížeč--příjem-outbox--analytics-export).
 - `DOCKER_HOST` míří na Docker stacku (Colima: `unix://$HOME/.colima/default/docker.sock`): exit čte Mongo stacku přes
@@ -32,8 +35,9 @@ integrační test (AN-004 v [acceptance-an.md](../acceptance-an.md)).
 infra/deploy/build-images.sh                                   # čistý strom; za proxy EXTRA_CA_FILE=…
 e2e/scripts/stack.sh up <verze>                                 # zapne analytics.collect i analytics.client, vygeneruje klíč
 node scripts/seed/seed.ts --base-url https://localhost:9543     # seed staging-like (idempotentní)
-set -a; . e2e/.stack/stack.env; set +a
-perf/k6/create-users.sh mishv1-e2e-keycloak-1 300               # syntetičtí studenti k6-student-001…300 (jen testovací realm)
+set -a; . "${STATE_DIR:-e2e/.stack}/stack.env"; set +a
+# syntetičtí studenti k6-student-001…300 (jen testovací realm)
+perf/k6/create-users.sh "${COMPOSE_PROJECT_NAME:-mishv1-e2e}-keycloak-1" 300
 rm -f e2e/.auth/token-* e2e/.auth/seed-*                        # po novém stacku
 ```
 
@@ -82,13 +86,13 @@ Až po oddílu 4: objem z `seed-learning-volume.sh` (rok historie, ≈ 900 000 z
 (`analytics-export.spec.ts` kontroluje každý řádek exportu za 30 dní, s objemem ~100 000 řádků dvakrát, přes 10 min).
 
 ```bash
-perf/k6/seed-learning-volume.sh mishv1-e2e 3000                 # rok historie na studenta, jen pro k6
+perf/k6/seed-learning-volume.sh "${COMPOSE_PROJECT_NAME:-mishv1-e2e}" 3000   # rok historie na studenta, jen pro k6
 ```
 
 Po k6 se objem dá odebrat (jen testovací stack; záznamy mají `_id` s předponou `vol-`), pokud se mají e2e pouštět znovu:
 
 ```bash
-docker exec mishv1-e2e-mongo-1 sh -c 'mongosh --quiet \
+docker exec "${COMPOSE_PROJECT_NAME:-mishv1-e2e}-mongo-1" sh -c 'mongosh --quiet \
   "mongodb://$MONGO_APP_USER:$MONGO_APP_PASSWORD@localhost:27017/$MONGO_DB?authSource=$MONGO_DB&directConnection=true" \
   --eval "db.analytics_statements.deleteMany({ _id: /^vol-/ }).deletedCount"'
 ```
@@ -109,6 +113,7 @@ beze změny. Výsledek zapsat do [nfr.md](../nfr.md) („naměřeno“).
 
 - Zapsat do reportu exitu: verzi, čísla k6, výsledky e2e, otevřená zbytková rizika T-AN-R* a follow-upy.
 - Stack uklidit (`e2e/scripts/stack.sh down`) a slot vrátit; syntetičtí studenti i objem z `seed-learning-volume.sh`
-  zmizí se svazky.
+  zmizí se svazky. Na druhém slotu potom `unset COMPOSE_PROJECT_NAME STATE_DIR`, ať další `deploy.sh` nebo
+  `stack.sh` v tomtéž shellu nejde na slot 2.
 - Issue #29 (a #4, #30–#33, #105 v řezu fáze) navrhnout k uzavření, až je exit-an 2× zelený a Full CI zelené; zapnutí
   sběru v produkci čeká na pověřence (#110, #136).
