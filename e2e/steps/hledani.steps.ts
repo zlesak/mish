@@ -1,6 +1,7 @@
-// Steps of features/hledani.feature (PV-11, #53; SRC-022…024): each scenario makes alice's published chapter and
-// draft through the API (lib/search.ts), waits for the search projection, and deletes both afterwards; the personas
-// use the real UI. Texts by "<namespace>:<key>" of the cs catalogs (lib/texts.ts).
+// Steps of features/hledani.feature (SRC-007, SRC-008; #462: the chapters listing has one search, and it is full
+// text): each scenario makes alice's published chapter and draft through the API (lib/search.ts), waits for the
+// search projection, and deletes both afterwards; the personas use the real UI. Texts by "<namespace>:<key>" of the
+// cs catalogs (lib/texts.ts).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { createBdd, test as base } from 'playwright-bdd';
@@ -44,29 +45,28 @@ export { test };
 
 const { Given, When, Then } = createBdd(test);
 const t = (ref: string) => catalogText(ref);
-/** An ICU message with plain `{name}` and `{name, number}` arguments filled in (no plural in these). */
-const fill = (template: string, values: Record<string, string | number>) =>
-  template.replace(/\{(\w+)(?:, number)?\}/gu, (_, key: string) => String(values[key]));
 const data = (fixture: Fixture): SearchScenario => {
   if (!fixture.data) throw new Error('the scenario has no chapters: its Given step makes them');
   return fixture.data;
 };
-const results = (page: Page) => page.getByRole('region', { name: t('chapters:contentSearch.title') });
+/** The names of the chapters in the listing's rows (each row's title is an h2 link). */
+const rowNames = (page: Page) => page.getByRole('main').getByRole('heading', { level: 2 });
 
 async function switchTo(context: BrowserContext, user: TestUser) {
   await context.clearCookies();
   await useSession(context, user);
 }
 
-async function searchInContent(page: Page, context: BrowserContext, user: TestUser, typed: string) {
+async function searchListing(page: Page, context: BrowserContext, user: TestUser, typed: string) {
   await switchTo(context, user);
   await page.goto('/chapters');
   await settle(page);
-  await page.getByRole('searchbox', { name: t('chapters:list.filters.search') }).fill(typed);
+  const search = page.getByRole('searchbox', { name: t('chapters:list.filters.search') });
+  // #462: the field says it looks in the text of the chapters too; there is no other switch next to it.
+  await expect(search).toHaveAttribute('placeholder', t('chapters:list.filters.searchPlaceholder'));
+  await expect(page.getByRole('search').getByRole('checkbox')).toHaveCount(0);
+  await search.fill(typed);
   await expect(page).toHaveURL(new RegExp(`q=${typed}`));
-  await page.getByRole('checkbox', { name: t('chapters:contentSearch.toggleName') }).check();
-  await expect(page).toHaveURL(/content=1/u);
-  await expect(results(page)).toBeVisible();
 }
 
 Given(
@@ -77,72 +77,68 @@ Given(
 );
 
 When(
-  'student {string} ve výpisu kapitol hledá to slovo bez diakritiky v obsahu',
+  'student {string} ve výpisu kapitol hledá to slovo bez diakritiky',
   async ({ page, context, search }, user: TestUser) => {
-    await searchInContent(page, context, user, data(search).typed);
+    await searchListing(page, context, user, data(search).typed);
   },
 );
 
 When(
-  'učitelka {string} ve výpisu kapitol hledá to slovo bez diakritiky v obsahu',
+  'učitelka {string} ve výpisu kapitol hledá to slovo bez diakritiky',
   async ({ page, context, search }, user: TestUser) => {
-    await searchInContent(page, context, user, data(search).typed);
+    await searchListing(page, context, user, data(search).typed);
   },
 );
 
-Then('vidí jen publikovanou kapitolu s úryvkem, ve kterém je slovo zvýrazněné', async ({ page, search }) => {
+Then('ve výpisu vidí jen publikovanou kapitolu', async ({ page, search }) => {
   const { published, written } = data(search);
-  const box = results(page);
-  await expect(box.getByRole('heading', { level: 3 })).toHaveText([published.name]);
-  // SRC-023: the original word (with its diacritics) is the highlight, drawn as <mark> from offsets
-  await expect(box.locator('mark')).toHaveText([written]);
+  // SRC-007: found by its text alone, the name does not contain the word.
+  expect(published.name.toLowerCase()).not.toContain(written.toLowerCase());
+  await expect(rowNames(page)).toHaveText([published.name]);
 });
 
-Then('text konceptu ve výsledcích není', async ({ page, search }) => {
+Then('koncept ve výpisu není', async ({ page, search }) => {
   const { draft, draftOnly } = data(search);
-  await expect(results(page).getByText(draft.name)).toHaveCount(0);
+  await expect(page.getByText(draft.name)).toHaveCount(0);
   await expect(page.getByText(draftOnly)).toHaveCount(0);
 });
 
-When('otevře úryvek', async ({ page, search }) => {
-  const { written } = data(search);
-  await results(page)
-    .getByRole('link', { name: new RegExp(written) })
-    .click();
+When('otevře nalezenou kapitolu', async ({ page, search }) => {
+  await page.getByRole('link', { name: data(search).published.name }).click();
 });
 
-Then('je čtečka na druhé podkapitole a hledání v kapitole ukazuje první výskyt slova', async ({ page, search }) => {
-  const { published, subchapterIds, typed } = data(search);
-  await expect(page).toHaveURL(new RegExp(`/chapters/${published.id}\\?subchapter=${subchapterIds[1]}&q=${typed}`));
+Then('je ve čtečce té kapitoly', async ({ page, search }) => {
+  const { published } = data(search);
+  await expect(page).toHaveURL(new RegExp(`/chapters/${published.id}`));
   await expect(page.getByRole('heading', { level: 1, name: published.name })).toBeVisible();
-  await page.getByRole('button', { name: t('chapters:reader.toc.open') }).click();
-  await expect(page.getByRole('searchbox', { name: t('chapters:reader.search.label') })).toHaveValue(typed);
-  await expect(
-    page.getByRole('status').filter({ hasText: fill(t('chapters:reader.search.at'), { index: 1, count: 1, step: 2 }) }),
-  ).toBeVisible();
-  // The occurrence is painted (CSS Custom Highlight API, as the reader's own search).
-  expect(
-    await page.evaluate(() =>
-      (CSS as unknown as { highlights: Map<string, unknown> }).highlights.has('mish-chapter-search'),
-    ),
-  ).toBe(true);
 });
 
-Then('vidí obě kapitoly a úryvek konceptu nese jeho vlastní slovo', async ({ page, search }) => {
-  const { draft, published, draftOnly } = data(search);
-  const box = results(page);
-  await expect(box.getByRole('heading', { level: 3 })).toHaveText(
-    [draft.name, published.name].sort((a, b) => a.localeCompare(b, 'cs')),
-  );
-  await expect(box.getByText(draftOnly, { exact: false })).toBeVisible();
+Then('ve výpisu vidí obě kapitoly', async ({ page, search }) => {
+  const { draft, published } = data(search);
+  await expect(rowNames(page)).toHaveText([draft.name, published.name].sort((a, b) => a.localeCompare(b, 'cs')));
 });
 
-// Playwright's Firefox build crashes the page ("Page crashed") while axe-core runs on these results (full-ci runs
+When('zvolí zobrazit jen své koncepty', async ({ page }) => {
+  await page
+    .getByRole('group', { name: t('chapters:list.filters.scope.label') })
+    .getByRole('button', { name: t('chapters:list.filters.scope.mineDrafts') })
+    .click();
+  await expect(page).toHaveURL(/scope=mine-drafts/u);
+});
+
+Then('ve výpisu vidí jen koncept', async ({ page, search }) => {
+  const { draft, typed } = data(search);
+  // The search stays and the filter narrows its result (SRC-007: the other filters still apply).
+  await expect(page).toHaveURL(new RegExp(`q=${typed}`));
+  await expect(rowNames(page)).toHaveText([draft.name]);
+});
+
+// Playwright's Firefox build crashed the page ("Page crashed") while axe-core ran on this feature (full-ci runs
 // 49317430428 and 49317109247, 14. 12. 2026), the same browser bug as FIX-firefox-crash (skupiny.steps.ts,
 // modely-verze.steps.ts). Chromium and WebKit keep the check; Firefox still runs the rest of the scenarios.
-Then('na výsledcích hledání není vážný problém přístupnosti', async ({ page, browserName }) => {
+Then('na výpisu kapitol není vážný problém přístupnosti', async ({ page, browserName, search }) => {
   if (browserName === 'firefox') return;
-  await expect(results(page).locator('mark').first()).toBeVisible();
+  await expect(rowNames(page)).toHaveText([data(search).published.name]);
   const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
 });

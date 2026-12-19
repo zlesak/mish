@@ -77,13 +77,14 @@ Požadavek: Exit Po v1
     Pak detail modelu nemá sekci heatmapy
     A heatmapu modelu ze seedu přes API vidí "alice" a "carol", ale "dana" a student "bart" dostanou 403
 
-  Scénář: Student najde slovo v obsahu, úryvek ho dovede do podkapitoly; koncept mu hledání neukáže
+  # #462: výpis kapitol nemá zvláštní hledání s úryvky; jeho jediné hledání najde kapitolu i podle textu (SRC-007).
+  Scénář: Student najde kapitolu podle slova v jejím textu; koncept mu hledání neukáže
     Pokud učitelka "alice" má publikovanou kapitolu a koncept se stejným slovem v textu
-    Když student "bart" ve výpisu kapitol hledá to slovo bez diakritiky v obsahu
-    Pak vidí jen publikovanou kapitolu s úryvkem, ve kterém je slovo zvýrazněné
-    A text konceptu ve výsledcích není
-    Když otevře úryvek
-    Pak je čtečka na druhé podkapitole a hledání v kapitole ukazuje první výskyt slova
+    Když student "bart" ve výpisu kapitol hledá to slovo bez diakritiky
+    Pak ve výpisu vidí jen publikovanou kapitolu
+    A koncept ve výpisu není
+    Když otevře nalezenou kapitolu
+    Pak je ve čtečce té kapitoly
 
   Scénář: Smazání kapitoly vyjmenuje navázaný kvíz, kvíz se odpojí a zůstane
     Pokud učitelka "alice" má publikovanou kapitolu C s navázaným kvízem

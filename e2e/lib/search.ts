@@ -1,7 +1,8 @@
-// What features/hledani.feature needs (PV-11, #53; SRC-022…024): alice's published chapter (all signed-in may read it)
-// with the scenario's word in its second subchapter, and her draft with the same word and a word of its own. Made
-// through the API, deleted afterwards. The search projection is written by the outbox consumer, so `whenIndexed` waits
-// until searchChapters finds both chapters (as their owner).
+// What features/hledani.feature needs (SRC-007, SRC-008; #462): alice's published chapter (all signed-in may read it)
+// with the scenario's word only in the text of its second subchapter (not in its name), and her draft with the same
+// word and a word of its own. Made through the API, deleted afterwards. The search projection is written by the outbox
+// consumer, so `whenIndexed` waits until the listing's search (listChapters `searchText`, the one the UI uses) finds
+// both chapters (as their owner).
 import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext } from '@playwright/test';
 import { deleteChapterViaApi } from './api';
@@ -73,11 +74,11 @@ export async function whenIndexed(api: APIRequestContext, scenario: SearchScenar
   await expect
     .poll(
       async () => {
-        const hits = await ok<{ id: string }[]>(
-          await api.get('/api/search/chapters', { params: { q: scenario.typed } }),
-          'search chapters',
+        const page = await ok<{ elements: { id: string }[] }>(
+          await api.get('/api/chapters', { params: { searchText: scenario.typed } }),
+          'list chapters with searchText',
         );
-        return hits.map((hit) => hit.id).sort();
+        return page.elements.map((chapter) => chapter.id).sort();
       },
       { timeout: 30_000 },
     )

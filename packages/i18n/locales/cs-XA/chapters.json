@@ -51,7 +51,7 @@
     "filters": {
       "label": "⟦Fíílťřý káápíťóól⟧",
       "search": "⟦Hlěěďáť káápíťóólý⟧",
-      "searchPlaceholder": "⟦Ňáážěv káápíťóólý⟧",
+      "searchPlaceholder": "⟦Ňáážěv ňěěbó ťěěxť⟧",
       "scope": {
         "label": "⟦Žóóbřážííť⟧",
         "all": "⟦Všěě⟧",
@@ -655,23 +655,5 @@
       "modelsHint": "⟦Póóďkápííťólýý šě šťěějňým ňáážvěm jáákó ďříív ší ňěěčhálýý švůj móóďěl; óóšťáťňíím výběěřťě móóďěl v ěěďíťóóřů.⟧",
       "show": "⟦Žóóbřážííť v ěďííťóřůů⟧"
     }
-  },
-  "contentSearch": {
-    "toggle": "⟦íí v óbšááhů⟧",
-    "toggleName": "⟦Hlěěďáť íí v óbšááhů káápíťóól⟧",
-    "toggleHint": "⟦Ňáájďě íí ťěxť ůůvňíťř káápíťóól á ůůkážěě úřýývký. ÓÓšťáťňíí fílťřýý šě příí ťóm ňěěpóůůžíjíí.⟧",
-    "activeHint": "⟦Hlěěďá šěě v ťěxťůů kápííťól, óóšťáťňíí fílťřýý šě ňěěpóůůžíjíí.⟧",
-    "title": "⟦Výýšlěďkýý v óbšááhů káápíťóól⟧",
-    "emptyQuery": "⟦Žááďějťěě ďó póólě hlěěďáňíí, čó šěě má v ťěěxťů káápíťóól ňájííť.⟧",
-    "loading": "⟦Hlěěďám v óóbšáhůů kápííťól…⟧",
-    "error": "⟦Hlěěďáňíí v óbšááhů šěě ňěpóóvěďlóó.⟧",
-    "count": "⟦{count,plural,one{# káápíťóólá} few{# káápíťóólý} other{# káápíťóól}} přóó „{query}“⟧",
-    "limited": "⟦Žóóbřážěěňó přvňííčh {limit, number} káápíťóól. Přó ďáálší výýšlěďkýý hlěďááňí ůůpřěšňěěťě.⟧",
-    "none": {
-      "title": "⟦V óóbšáhůů kápííťól ňííč⟧",
-      "text": "⟦Hlěěďá šěě běž óóhlěďůů ňá věělíkóóšť píšměěň á ďííákřííťíkůů; kážďéé šlóvóó můšíí v kápííťólěě býť.⟧"
-    },
-    "nameOnly": "⟦Běěž úřýývků ž ťěěxťů: šlóóvá jšóóů jěěň v ňážvůů, ňěbóó šě žměěňá káápíťóólý jěěšťě ňěěžáííňďěxóóváláá.⟧",
-    "snippets": "⟦ÚÚřývkýý ž kápííťólýý {name}⟧"
   }
 }

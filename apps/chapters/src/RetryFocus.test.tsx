@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 // #443: a successful "Zkusit znovu" of a page whose whole content was an error (a group, the chapter editor, the reader)
 // or of a listing (the groups, the chapters) puts the keyboard on the page's h1 (the shell's PAGE_TITLE_ID, tabIndex
-// -1), and "Hledat v obsahu" on the heading of its results; one that fails again on the new "Zkusit znovu"; nothing
-// moves while the retry is pending. Real TanStack queries with held reads, so a retry passes through `pending`.
+// -1); one that fails again on the new "Zkusit znovu"; nothing moves while the retry is pending. Real TanStack queries with held reads, so a retry passes through `pending`.
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useImperativeHandle } from 'react';
@@ -92,8 +91,6 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       return json(chapter);
     case 'GET /api/chapters/c1/reading-progress':
       return progress ? json({ chapterId: 'c1', ...progress }) : notFound();
-    case 'GET /api/search/chapters':
-      return json([]);
     case 'GET /api/quizzes':
       return json({ elements: [], total: 0, page: 0, size: 20 });
     default:
@@ -231,47 +228,5 @@ describe.each([
     await waitFor(() => expect(document.activeElement).not.toBe(document.body));
     expect(document.activeElement).toBe(pageTitle());
     expect(screen.queryByRole('button', { name: RETRY })).toBeNull();
-  });
-});
-
-describe('#443 "Zkusit znovu" of "Hledat v obsahu": the heading of the results', () => {
-  const resultsHeading = () => screen.getByRole('heading', { level: 2, name: t('contentSearch.title') });
-
-  it('a successful retry puts the keyboard on the heading of the results, not while it is pending', async () => {
-    failing.add('/api/search/chapters');
-    render(remote(i18n, '/chapters?q=kost&content=1'));
-    await screen.findByRole('button', { name: RETRY });
-    failing.delete('/api/search/chapters');
-    const release = hold('/api/search/chapters');
-    await pressRetry();
-    expect(await screen.findByText(t('contentSearch.loading'))).toBeTruthy();
-    await settle();
-    expect(document.activeElement).toBe(document.body);
-    release();
-    expect(await screen.findByText(t('contentSearch.none.title'))).toBeTruthy();
-    await waitFor(() => expect(document.activeElement).toBe(resultsHeading()));
-  });
-
-  it('a retry that fails again puts the keyboard on the new "Zkusit znovu"', async () => {
-    failing.add('/api/search/chapters');
-    render(remote(i18n, '/chapters?q=kost&content=1'));
-    await screen.findByRole('button', { name: RETRY });
-    const release = hold('/api/search/chapters');
-    await pressRetry();
-    expect(await screen.findByText(t('contentSearch.loading'))).toBeTruthy();
-    release();
-    await waitFor(() => expect(document.activeElement).toBe(retryButton()));
-  });
-
-  it('a recovery in the background leaves the focus alone', async () => {
-    failing.add('/api/search/chapters');
-    const queryClient = testQueryClient();
-    render(remote(i18n, '/chapters?q=kost&content=1', queryClient));
-    await screen.findByRole('button', { name: RETRY });
-    failing.delete('/api/search/chapters');
-    await act(() => queryClient.invalidateQueries());
-    expect(await screen.findByText(t('contentSearch.none.title'))).toBeTruthy();
-    await settle();
-    expect(document.activeElement).toBe(document.body);
   });
 });

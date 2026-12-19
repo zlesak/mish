@@ -85,10 +85,4 @@ describe('search highlight colours (#387)', () => {
     expect(current['color']).toBe('var(--mish-color-on-highlight-current)');
     expect(current['text-decoration']).toMatch(/^underline\b/);
   });
-
-  it('the snippets in the search results use the same pair as the other occurrences', () => {
-    const mark = declarations(read('../list/ChapterList.module.css'), '.searchSnippet mark');
-    expect(mark['background-color']).toBe('var(--mish-color-highlight)');
-    expect(mark['color']).toBe('var(--mish-color-on-highlight)');
-  });
 });
