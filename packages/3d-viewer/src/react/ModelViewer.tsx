@@ -3,6 +3,7 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -77,7 +78,9 @@ export interface ModelViewerProps {
    * The user selected an area: in the combobox, or by clicking its colour on the model (`pick` then set); `null` =
    * cleared in the combobox (or the texture of the selection was switched away). A click is a pick only without a
    * drag (rotating the model never changes the selection, #242), and a click on a colour that is no area of the shown
-   * texture (or outside the model) keeps the selection and does not fire this.
+   * texture (or outside the model) keeps the selection and does not fire this. Switching `activeModelId` drops the
+   * viewer's own selection and fires `null` once (#476) — only when uncontrolled and only in the WebGL scene; the
+   * fallback without WebGL 2 clears silently and controlled hosts are never told.
    */
   onAreaSelect?: (area: ViewerArea | null, pick?: AreaPick) => void;
   /** Access token for downloads (R16: sent as `Authorization: Bearer`, never in the URL). */
@@ -266,6 +269,12 @@ function ViewerFallback({
 }: ModelViewerProps) {
   const { t } = useTranslation('viewer');
   const [selected, setSelected] = useState<ViewerArea | null>(null);
+  // #476: another model drops the selection of the previous model's areas, as in the scene.
+  const [shownModel, setShownModel] = useState(activeModelId);
+  if (shownModel !== activeModelId) {
+    setShownModel(activeModelId);
+    setSelected(null);
+  }
   const current = highlightedArea !== undefined ? highlightedArea : selected;
   useImperativeHandle(
     ref,
@@ -563,6 +572,22 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     setUnmatchedPick(false);
     if (textureSwitch !== undefined && selected && selected.textureId !== textureSwitch) setSelected(null);
   }
+  // #476: another model drops the own selection too – its areas and their mask textures belong to the previous model
+  // (a controlled host passes the new model's area itself); the host hears of it after the commit.
+  const [shownModel, setShownModel] = useState(activeModelId);
+  if (shownModel !== activeModelId) {
+    setShownModel(activeModelId);
+    setUnmatchedPick(false);
+    setSelected(null);
+  }
+  const committedModelRef = useRef(activeModelId);
+  const committedOwnRef = useRef<ViewerArea | null>(null);
+  useLayoutEffect(() => {
+    const dropped = committedModelRef.current !== activeModelId && committedOwnRef.current;
+    committedModelRef.current = activeModelId;
+    committedOwnRef.current = highlightedArea === undefined ? selected : null;
+    if (dropped) props.onAreaSelect?.(null);
+  });
   // #286 callouts (MOD-024): never in a quiz – `calloutsAllowed` is the one gate, and the layer is not even mounted
   // without it, so nothing is computed, drawn, or offered (button, key, hint).
   const allowCallouts = calloutsAllowed({ areaCallouts, areaLabels, highlightOn });

@@ -255,6 +255,30 @@ describe('ViewerController.sync (React props → operations)', () => {
     expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(3, 'm1', 't1', '#ff0000', 0.8, correctArea, 'shown');
   });
 
+  it('#476: never asks for a highlight or correct area whose texture is not on the active model', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    const other = { id: 'm2', url: '/m2.glb', mainTextureUrl: '/main2.png', textures: [{ id: 't2', url: '/t2.png' }] };
+    const stale = { textureId: 't1', color: '#ff0000' };
+    controller.sync([model, other], { activeModelId: 'm1', highlight: stale });
+    await controller.idle();
+    expect(scene.applyMaskToMainTexture).toHaveBeenCalledTimes(1);
+
+    // Another model with the previous model's area still in the selection (a host that kept it): its mask texture is
+    // not on that model, so the scene is not asked (TextureManager would log "Mask texture not found").
+    controller.sync([model, other], { activeModelId: 'm2', highlight: stale, correctArea: stale });
+    await controller.idle();
+    expect(scene.showModelById).toHaveBeenLastCalledWith('m2', expect.any(AbortSignal));
+    expect(scene.applyMaskToMainTexture).toHaveBeenCalledTimes(1);
+    expect(await controller.focusSelectedArea()).toBe(false);
+
+    // The new model's own area is highlighted as usual.
+    controller.sync([model, other], { activeModelId: 'm2', highlight: { textureId: 't2', color: '#00ff00' } });
+    await controller.idle();
+    expect(scene.applyMaskToMainTexture).toHaveBeenLastCalledWith('m2', 't2', '#00ff00', 0.5);
+  });
+
   it('cancels the download of a model removed while it is loading', async () => {
     const { controller, instances } = controllerWithMocks();
     await controller.init(document.createElement('canvas'));
