@@ -57,7 +57,18 @@ const ADMIN_STEPS: TourStepCheck[] = [
 ];
 const TOURS: Record<string, TourStepCheck[]> = { studenta: STUDENT_STEPS, administrátorky: ADMIN_STEPS };
 
+/**
+ * Playwright's Firefox build crashes the page ("Page crashed") while axe-core runs on the overview, with or without the
+ * tour (the bug prehled.steps.ts and acceptance-v11.md record; reproduced for #456 in the Linux Firefox of CI: axe on
+ * /dashboard crashed with the tour's offer, its stylesheet and every `data-tour` element removed, and ran on every other
+ * page of the tour). There Firefox skips axe; Chromium and WebKit check every step, and Firefox checks the steps on the
+ * other pages.
+ */
+const FIREFOX_AXE_CRASHES = new Set(['/dashboard']);
+
 async function expectNoAxeViolations(page: Page, what: string) {
+  const engine = page.context().browser()?.browserType().name();
+  if (engine === 'firefox' && FIREFOX_AXE_CRASHES.has(new URL(page.url()).pathname)) return;
   const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
   expect(
     violations.map((v) => `${v.impact} ${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`),

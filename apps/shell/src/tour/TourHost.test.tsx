@@ -178,6 +178,12 @@ describe('the guided tour in the shell (#456)', () => {
     ).toBe('/models/new');
   });
 
+  it('the offer is in the first render of the overview, so it never pushes the page down after the first paint (CLS)', () => {
+    render(<App />);
+    // No await: an offer that appears later (after a load) shifts the overview's content.
+    expect(screen.getByRole('region', { name: t('tour.offer.title') })).toBeTruthy();
+  });
+
   it('the overview offers the tour after the first sign-in; "Teď ne" declines it for this user and version', async () => {
     const { unmount } = render(<App />);
     const offer = await screen.findByRole('region', { name: t('tour.offer.title') });
