@@ -14,6 +14,11 @@ export interface PageProps {
   footer: ReactNode;
   /** Optional content next to the h1 (page actions). */
   headerActions?: ReactNode;
+  /**
+   * A notice that opens the page, before the h1 (the overview's offer of the guided tour, #474): the top of the screen
+   * is the part the fixed cookie bar never covers on a phone. In the first render, so it moves nothing after the paint.
+   */
+  notice?: ReactNode;
   /** The h1 (and its actions) centred, for a landing page whose content is centred too. */
   centered?: boolean;
   /** Content; headings inside start at h2. */
@@ -25,7 +30,16 @@ export interface PageProps {
  * (the title) and a unique document title. Content must not render its own `h1`; in development the template
  * reports a second one in the console.
  */
-export function Page({ title, siteName, header, footer, headerActions, centered = false, children }: PageProps) {
+export function Page({
+  title,
+  siteName,
+  header,
+  footer,
+  headerActions,
+  notice,
+  centered = false,
+  children,
+}: PageProps) {
   if (!title.trim()) throw new Error('Page: title must not be empty (one non-empty h1, #39)');
   useDocumentTitle(title, siteName);
   const mainRef = useRef<HTMLElement>(null);
@@ -41,6 +55,7 @@ export function Page({ title, siteName, header, footer, headerActions, centered 
     <div className={styles.page}>
       {header}
       <main id={MAIN_CONTENT_ID} ref={mainRef} tabIndex={-1} className={styles.main}>
+        {notice}
         <div className={centered ? `${styles.heading} ${styles.centered}` : styles.heading}>
           {/* #443: focusable from script (not by Tab), so a successful retry of the whole page can put the keyboard here. */}
           <h1 id={PAGE_TITLE_ID} tabIndex={-1} className={styles.title}>

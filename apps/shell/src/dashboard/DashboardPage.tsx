@@ -16,9 +16,14 @@ export default function DashboardPage() {
   const { user, hasRole } = useAuth();
   const teacher = hasRole('teacher');
   return (
-    <ShellPage title={t('greeting', { name: user?.name ?? '' })} actions={teacher ? <TeacherActions /> : undefined}>
+    <ShellPage
+      title={t('greeting', { name: user?.name ?? '' })}
+      actions={teacher ? <TeacherActions /> : undefined}
+      // #474: the offer opens the page. After the greeting, its actions and the lead it sat where the cookie bar,
+      // fixed at the bottom of a 320 px screen, covered it until "Rozumím".
+      notice={<TourOfferSlot />}
+    >
       <p className={styles.lead}>{teacher ? t('lead.teacher') : t('lead.student')}</p>
-      <TourOfferSlot />
       {teacher ? <TeacherDashboard /> : <StudentDashboard />}
     </ShellPage>
   );

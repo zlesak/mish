@@ -106,6 +106,120 @@ export const EscapeEnds: Story = {
   },
 };
 
+const tallStep: TourStep[] = [
+  { id: 'models', target: 'models-list', title: 'Seznam modelů', body: 'Otevřete model a prohlédněte si ho ve 3D.' },
+];
+
+const tall = {
+  title: 'Modely',
+  lead: 'Zveřejněné modely.',
+  start: 'Prohlídka systému',
+  row: (n: number) => `Model ${n}`,
+};
+
+/** A list taller than the screen (#474): the step points at it; the tour starts from the button. */
+function TallList({ dockBelow, rows = 60 }: { dockBelow?: number; rows?: number }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <main style={{ display: 'grid', gap: '1rem', padding: '1rem' }}>
+      <h1>{tall.title}</h1>
+      <button type="button" onClick={() => setOpen(true)}>
+        {tall.start}
+      </button>
+      <p style={{ marginBlockEnd: '30rem' }}>{tall.lead}</p>
+      <ul data-tour="models-list" style={{ display: 'grid', gap: '0.5rem', margin: 0 }}>
+        {Array.from({ length: rows }, (_, at) => (
+          <li key={at}>{tall.row(at + 1)}</li>
+        ))}
+      </ul>
+      {open ? (
+        <Tour
+          steps={tallStep}
+          labels={labels}
+          onEnd={() => setOpen(false)}
+          targetTimeoutMs={500}
+          {...(dockBelow === undefined ? {} : { dockBelow })}
+        />
+      ) : null}
+    </main>
+  );
+}
+
+/**
+ * Starts the tour and records every placement of the bubble until the step's scroll has settled. Then the list's start
+ * (its first rows) must be on the screen and clear of the docked bubble: above it at the bottom (`docked`), below it at
+ * the top (`docked-top`).
+ */
+async function playTall(canvasElement: HTMLElement, settled: 'docked' | 'docked-top' = 'docked'): Promise<string[]> {
+  const doc = canvasElement.ownerDocument;
+  const body = within(doc.body);
+  const placements: string[] = [];
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      const value = (record.target as Element).getAttribute('data-placement');
+      if (value && value !== placements.at(-1)) placements.push(value);
+    }
+  });
+  observer.observe(doc.body, { subtree: true, attributes: true, attributeFilter: ['data-placement'] });
+  try {
+    await userEvent.click(body.getByRole('button', { name: tall.start }));
+    const dialog = await body.findByRole('dialog', { name: 'Seznam modelů' });
+    const list = doc.querySelector('[data-tour="models-list"]')!;
+    await waitFor(
+      () => {
+        const bubble = dialog.closest('[data-placement]')!;
+        expect(bubble.getAttribute('data-placement')).toBe(settled);
+        const start = list.getBoundingClientRect().top;
+        const box = bubble.getBoundingClientRect();
+        expect(start).toBeGreaterThanOrEqual(0);
+        if (settled === 'docked') expect(start + 48).toBeLessThanOrEqual(box.top);
+        else expect(start).toBeGreaterThanOrEqual(box.bottom);
+      },
+      { timeout: 3000 },
+    );
+    // A little longer: nothing moves it once the scroll is over.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  } finally {
+    observer.disconnect();
+  }
+  return placements;
+}
+
+/**
+ * A target taller than the screen (#474): scrolled to its start, not centred, so its first rows stay in view above the
+ * docked bubble instead of under it.
+ */
+export const TallTarget: Story = {
+  render: () => <TallList />,
+  play: async ({ canvasElement }) => {
+    await playTall(canvasElement);
+  },
+};
+
+/**
+ * The same on a phone (the bubble always docked, as below 480 px): while the step's scroll brings the list up, the
+ * bubble stays at the bottom; it never flashes to the top and back (#474 review r1).
+ */
+export const TallTargetPhone: Story = {
+  render: () => <TallList dockBelow={100_000} />,
+  play: async ({ canvasElement }) => {
+    const placements = await playTall(canvasElement);
+    await expect(placements).not.toContain('docked-top');
+  },
+};
+
+/**
+ * A short list at the end of the page on a phone (#474): the page cannot scroll it higher and the bottom dock would
+ * cover its start, so once the scroll is over the bubble docks at the top, away from it – once, without flipping back.
+ */
+export const TallTargetPhoneEnd: Story = {
+  render: () => <TallList dockBelow={100_000} rows={6} />,
+  play: async ({ canvasElement }) => {
+    const placements = await playTall(canvasElement, 'docked-top');
+    await expect(placements.slice(placements.indexOf('docked-top'))).toEqual(['docked-top']);
+  },
+};
+
 const offer: TourOfferProps = {
   title: 'Chcete si prohlédnout systém?',
   text: 'Krátká prohlídka ukáže, kde co najdete. Spustit ji můžete i později z nabídky účtu.',

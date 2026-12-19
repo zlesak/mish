@@ -11,8 +11,8 @@ import {
 import { createPortal } from 'react-dom';
 import { Dialog, Heading } from 'react-aria-components';
 import { Button } from '../../primitives/Button/Button';
-import { placeBubble } from './position';
-import { waitForTarget } from './target';
+import { placeBubble, scrollAlignment } from './position';
+import { findTarget, targetSelector, waitForTarget } from './target';
 import styles from './Tour.module.css';
 
 export interface TourStep {
@@ -99,6 +99,35 @@ function usePortalContainer(): Element {
 }
 
 /**
+ * The steps that will be skipped as far as the page tells now: a target that is in the page but hidden (the main
+ * navigation and the account menu in the collapsed phone menu, #474). A target that is not in the page yet (another
+ * page's) counts as shown until its step finds it missing.
+ */
+function hiddenTargets(steps: readonly TourStep[]): ReadonlySet<number> {
+  const hidden = new Set<number>();
+  steps.forEach((step, at) => {
+    const name = step.target;
+    if (name && document.querySelector(targetSelector(name)) && !findTarget(name)) hidden.add(at);
+  });
+  return hidden;
+}
+
+const withIndex = (set: ReadonlySet<number>, at: number, present: boolean): ReadonlySet<number> => {
+  if (set.has(at) === present) return set;
+  const next = new Set(set);
+  if (present) next.add(at);
+  else next.delete(at);
+  return next;
+};
+
+/** The page is scrolled to its bottom, so a target cannot come any higher (#474: only then may it dock at the top). */
+function scrolledToEnd(): boolean {
+  // The window's scroll only: a target in a scroll container of its own (the 3D stage) never docks at the top.
+  const root = document.scrollingElement ?? document.documentElement;
+  return window.scrollY + window.innerHeight >= root.scrollHeight - 1;
+}
+
+/**
  * The bubble follows its target: placed below or above it (docked to the bottom of the screen on a narrow one), and
  * placed again on every scroll – of the page or of any scroll container, the 3D stage included – and resize. Never
  * closed by a scroll (a React Aria popover would be, #452 review).
@@ -117,6 +146,7 @@ function useFollow(bubbleRef: React.RefObject<HTMLDivElement | null>, target: HT
         target: target?.getBoundingClientRect() ?? null,
         bubble: { width: box.width, height: box.height },
         viewport: { width: window.innerWidth, height: window.innerHeight },
+        scrolledToEnd: scrolledToEnd(),
         ...(dockBelow === undefined ? {} : { dockBelow }),
       });
       bubble.dataset['placement'] = position.placement;
@@ -161,9 +191,14 @@ export function Tour({
   const [position, setPosition] = useState({ index: 0, direction: 1 as 1 | -1 });
   const [shown, setShown] = useState<{ index: number; target: HTMLElement | null } | null>(null);
   const [opener] = useState(() => document.activeElement);
+  // Steps known to be skipped (#474): "Krok X z Y" counts only the others, so it has no gaps and its end comes when it
+  // says. Filled at the start from the targets hidden in the page, then as steps are skipped; a step that is shown
+  // after all (its target appeared) is counted again.
+  const [skipped, setSkipped] = useState(() => hiddenTargets(steps));
   const bubbleRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
   const bodyId = useId();
+  const progressId = useId();
   const container = usePortalContainer();
   const { index } = position;
   const ready = shown?.index === index;
@@ -194,8 +229,10 @@ export function Tour({
       if (signal.aborted) return;
       if (!name || element) {
         setShown({ index, target: element });
+        setSkipped((current) => withIndex(current, index, false));
         return;
       }
+      setSkipped((current) => withIndex(current, index, true));
       const next = index + position.direction;
       if (next >= steps.length) end('finished');
       else if (next < 0) setPosition({ index: index + 1, direction: 1 });
@@ -239,12 +276,19 @@ export function Tour({
     };
   }, [target, step?.target, index, detachGraceMs]);
 
-  // The target of the shown step: highlighted and scrolled into view (instantly with reduced motion).
+  // The target of the shown step: highlighted and scrolled into view (instantly with reduced motion). Centred, or to
+  // its start when it is too tall for the bubble beside it, so its first rows stay in view above a docked bubble (#474).
   useEffect(() => {
     if (!target) return undefined;
     target.setAttribute(ACTIVE_ATTRIBUTE, '');
+    const bubble = bubbleRef.current?.getBoundingClientRect();
+    const block = scrollAlignment({
+      target: target.getBoundingClientRect(),
+      bubble: { height: bubble?.height ?? 0 },
+      viewport: { height: window.innerHeight },
+    });
     target.scrollIntoView?.({
-      block: 'center',
+      block,
       inline: 'nearest',
       behavior: prefersReducedMotion() ? 'auto' : 'smooth',
     });
@@ -272,19 +316,25 @@ export function Tour({
   const go = useCallback((direction: 1 | -1) => {
     setPosition((current) => ({ index: current.index + direction, direction }));
   }, []);
-  const last = index === steps.length - 1;
+  // "Krok X z Y" without the skipped steps: X counts the shown steps up to this one, Y all but the skipped ones.
+  const total = steps.length - skipped.size;
+  const current = index + 1 - [...skipped].filter((at) => at < index).length;
+  const last = current >= total;
 
   return createPortal(
     <div ref={bubbleRef} className={styles.bubble} data-placement="docked">
       <Dialog
         ref={dialogRef}
         className={styles.dialog}
-        aria-describedby={ready ? bodyId : undefined}
+        // The progress belongs to the description: announced with every step, as it is shown (#474).
+        aria-describedby={ready ? `${progressId} ${bodyId}` : undefined}
         aria-busy={ready ? undefined : true}
       >
         {ready && step ? (
           <>
-            <p className={styles.progress}>{labels.progress(index + 1, steps.length)}</p>
+            <p id={progressId} className={styles.progress}>
+              {labels.progress(current, total)}
+            </p>
             <Heading slot="title" level={2} className={styles.title}>
               {step.title}
             </Heading>
@@ -303,7 +353,7 @@ export function Tour({
               </a>
             ) : null}
             <div className={styles.actions}>
-              {index > 0 ? (
+              {current > 1 ? (
                 <Button variant="secondary" onPress={() => go(-1)}>
                   {labels.back}
                 </Button>

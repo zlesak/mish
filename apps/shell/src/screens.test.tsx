@@ -100,6 +100,43 @@ describe('cookie notice (#68)', () => {
   });
 });
 
+describe('information page: what the browser keeps (#474)', () => {
+  it('the cookies section lists every key and database the app keeps in the browser, in each language', async () => {
+    // The page is public: shown to a visitor (the session is never restored), its header still asks the auth client.
+    await freshAuth(tokensFor('alice', ['student'], 'Alice'));
+    const { TOUR_SEEN_PREFIX } = await import('@mish/ui/tour');
+    const { LOCAL_DATABASES } = await import('@mish/auth');
+    const { InfoPage } = await import('./info/InfoPage');
+    // Keys of other packages, written out (the remotes' filters.ts SCOPE_STORAGE_KEY, @mish/3d-viewer AreaCallouts,
+    // @mish/course-context): the shell does not import them.
+    const kept = [
+      THEME_KEY,
+      LANGUAGE_KEY,
+      COOKIES_KEY,
+      `${TOUR_SEEN_PREFIX}*`,
+      ...LOCAL_DATABASES,
+      'mish.models.scope',
+      'mish.chapters.scope',
+      'mish.quizzes.scope',
+      'mish.courses.scope',
+      'mish.viewer.callouts',
+      'mish.course-context',
+      'sessionStorage',
+    ];
+    for (const language of ['cs', 'en']) {
+      await act(() => i18n.changeLanguage(language));
+      const view = render(wrap(<InfoPage />, '/info'));
+      const cookies = screen.getByRole('region', { name: t('info.cookies') }).textContent;
+      for (const key of kept) expect(cookies, `${language}: ${key}`).toContain(key);
+      // The privacy section points there for what is kept in the browser.
+      expect(screen.getByRole('region', { name: t('info.privacy') }).textContent, language).toContain(
+        t('info.cookies'),
+      );
+      view.unmount();
+    }
+  });
+});
+
 describe('profile (#62 for v1)', () => {
   async function renderProfile(roles: string[]) {
     // "Moje studium" (AN-6) of a student asks the API; these tests are about the rest of the profile (MyStudy.test.tsx).

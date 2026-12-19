@@ -33,6 +33,20 @@
   color: var(--mish-color-on-navy);
 }
 
+/* A phone (#474): a compact bar, so on a 320 × 568 screen it stays clear of what opens the page (the overview's offer
+   of the guided tour and its buttons). Smaller insets and paddings and the small text size (still the catalogue's
+   text and the button's full target size); wider screens keep the roomier bar. */
+@media (width < 30rem) {
+  .bar {
+    inset-block-end: calc(var(--mish-space-2) + env(safe-area-inset-bottom, 0rem));
+    inset-inline: var(--mish-space-2);
+    gap: var(--mish-space-2) var(--mish-space-3);
+    padding: var(--mish-space-3) var(--mish-space-4);
+    font-size: var(--mish-text-small-size);
+    line-height: var(--mish-text-small-line-height);
+  }
+}
+
 .bar a,
 .bar a:hover {
   color: var(--mish-color-on-navy);

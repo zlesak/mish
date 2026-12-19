@@ -8,7 +8,7 @@ import { settle } from '../lib/routes';
 import { catalogText, texts } from '../lib/texts';
 import { test } from './prihlaseni.steps';
 
-const { When, Then } = createBdd(test);
+const { Given, When, Then } = createBdd(test);
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
 const t = (key: string) => catalogText(`shell:${key}`);
 const tour = texts.shell.tour;
@@ -18,8 +18,10 @@ const step = (page: Page, title: string): Locator => page.getByRole('dialog', { 
 const ACCOUNT = texts.shell.account.signedInAs.split('{name}')[0]!;
 const accountButton = (page: Page): Locator => page.getByRole('banner').getByRole('button', { name: ACCOUNT });
 
+type TourStepCheck = { id: keyof typeof tour.steps; path: string; target?: string };
+
 /** The teacher's tour (apps/shell/src/tour/definitions.ts): the intro, then the main navigation from left to right. */
-const TEACHER_STEPS: { id: keyof typeof tour.steps; path: string; target?: string }[] = [
+const TEACHER_STEPS: TourStepCheck[] = [
   { id: 'welcome', path: '/dashboard' },
   { id: 'nav', path: '/dashboard', target: 'nav' },
   { id: 'account', path: '/dashboard', target: 'account' },
@@ -31,8 +33,6 @@ const TEACHER_STEPS: { id: keyof typeof tour.steps; path: string; target?: strin
   { id: 'courses', path: '/courses', target: 'courses-create' },
   { id: 'sharing', path: '/chapters', target: 'chapters-list' },
 ];
-
-type TourStepCheck = { id: keyof typeof tour.steps; path: string; target?: string };
 
 /**
  * The student's tour (an administrator without `teacher` gets it too): the intro, then the student's pages. No step may
@@ -56,6 +56,26 @@ const ADMIN_STEPS: TourStepCheck[] = [
   { id: 'adminGroups', path: '/courses/groups' },
 ];
 const TOURS: Record<string, TourStepCheck[]> = { studenta: STUDENT_STEPS, administrátorky: ADMIN_STEPS };
+
+/** "Krok X z Y" of the catalogue. */
+const progressText = (current: number, total: number) =>
+  catalogText('shell:tour.progress').replace('{current}', String(current)).replace('{total}', String(total));
+
+/**
+ * The step is shown as it should be: a non-modal dialog with the focus in it (announced), "Krok X z Y" and its text as
+ * the description (the progress is announced with every step, #474), and the right target highlighted.
+ */
+async function expectStep(page: Page, dialog: Locator, step: TourStepCheck, current: number, total: number) {
+  const { id, path, target } = step;
+  await expect(dialog, id).toBeVisible();
+  await expect.poll(() => new URL(page.url()).pathname, id).toBe(path);
+  await expect(dialog).not.toHaveAttribute('aria-modal', 'true');
+  await expect(dialog).toBeFocused();
+  await expect(dialog).toContainText(progressText(current, total));
+  await expect(dialog).toHaveAccessibleDescription(`${progressText(current, total)} ${tour.steps[id].body}`);
+  if (target) await expect(page.locator(`[data-tour="${target}"][data-tour-active]`), id).toHaveCount(1);
+  else await expect(page.locator('[data-tour-active]'), id).toHaveCount(0);
+}
 
 /**
  * Playwright's Firefox build crashes the page ("Page crashed") while axe-core runs on these screens: the bug
@@ -86,21 +106,10 @@ When('na přehledu prohlídku spustí', async ({ page }) => {
 Then(
   'projde všechny kroky prohlídky učitele po hlavní navigaci a každý krok je bez porušení přístupnosti',
   async ({ page }) => {
-    for (const [index, { id, path, target }] of TEACHER_STEPS.entries()) {
+    for (const [index, check] of TEACHER_STEPS.entries()) {
+      const { id } = check;
       const dialog = step(page, tour.steps[id].title);
-      await expect(dialog, id).toBeVisible();
-      await expect.poll(() => new URL(page.url()).pathname, id).toBe(path);
-      // A non-modal dialog with the focus in it (announced), its text as the description.
-      await expect(dialog).not.toHaveAttribute('aria-modal', 'true');
-      await expect(dialog).toBeFocused();
-      await expect(dialog).toHaveAccessibleDescription(tour.steps[id].body);
-      await expect(dialog).toContainText(
-        catalogText('shell:tour.progress')
-          .replace('{current}', String(index + 1))
-          .replace('{total}', String(TEACHER_STEPS.length)),
-      );
-      if (target) await expect(page.locator(`[data-tour="${target}"][data-tour-active]`), id).toHaveCount(1);
-      else await expect(page.locator('[data-tour-active]'), id).toHaveCount(0);
+      await expectStep(page, dialog, check, index + 1, TEACHER_STEPS.length);
       await expectNoAxeViolations(page, `step ${id}`);
       const last = index === TEACHER_STEPS.length - 1;
       await dialog.getByRole('button', { name: last ? tour.finish : tour.next }).click();
@@ -156,22 +165,95 @@ Then('prohlídka skončí a fokus je zpátky na tlačítku účtu', async ({ pag
 Then('projde kroky prohlídky {string} a každý krok je bez porušení přístupnosti', async ({ page }, who: string) => {
   const steps = TOURS[who];
   if (!steps) throw new Error(`no tour for "${who}"`);
-  for (const [index, { id, path, target }] of steps.entries()) {
+  for (const [index, check] of steps.entries()) {
+    const { id } = check;
     const dialog = step(page, tour.steps[id].title);
-    await expect(dialog, id).toBeVisible();
-    await expect.poll(() => new URL(page.url()).pathname, id).toBe(path);
-    await expect(dialog).not.toHaveAttribute('aria-modal', 'true');
-    await expect(dialog).toBeFocused();
-    await expect(dialog).toHaveAccessibleDescription(tour.steps[id].body);
-    await expect(dialog).toContainText(
-      catalogText('shell:tour.progress')
-        .replace('{current}', String(index + 1))
-        .replace('{total}', String(steps.length)),
-    );
-    if (target) await expect(page.locator(`[data-tour="${target}"][data-tour-active]`), id).toHaveCount(1);
-    else await expect(page.locator('[data-tour-active]'), id).toHaveCount(0);
+    await expectStep(page, dialog, check, index + 1, steps.length);
     await expectNoAxeViolations(page, `step ${id}`);
     const last = index === steps.length - 1;
     await dialog.getByRole('button', { name: last ? tour.finish : tour.next }).click();
   }
+});
+
+// #474: a phone. The main navigation and the account menu are behind "Menu" (collapsed), so their steps are skipped;
+// the cookie notice is up (the warm-up session carries cookies only, nothing in localStorage). 320 × 568 is the
+// smallest 320 px phone (iPhone SE 1st gen); 320 × 800 the size the other 320 px scenarios use.
+const PHONES = [
+  { width: 320, height: 800 },
+  { width: 320, height: 568 },
+];
+
+Given('na telefonu otevře stránku {string}', async ({ page }, path: string) => {
+  await page.setViewportSize(PHONES[0]!);
+  await page.goto(path);
+});
+
+/** As the page opens, without scrolling: the offer and both its buttons are in view and clear of the fixed notice. */
+async function expectOfferClearOfNotice(page: Page, what: string) {
+  await settle(page);
+  const notice = page.getByRole('region', { name: texts.shell.cookies.label });
+  await expect(notice, what).toBeVisible();
+  await expect(offer(page), what).toBeVisible();
+  expect(await page.evaluate(() => window.scrollY), what).toBe(0);
+  const bar = await notice.boundingBox();
+  if (!bar) throw new Error('the cookie notice has no box');
+  const buttons = [
+    offer(page).getByRole('button', { name: tour.offer.start }),
+    offer(page).getByRole('button', { name: tour.offer.dismiss }),
+  ];
+  for (const part of [offer(page), ...buttons]) {
+    await expect(part, what).toBeInViewport({ ratio: 1 });
+    const box = await part.boundingBox();
+    if (!box) throw new Error('the offer has no box');
+    expect(box.y + box.height, `${what}: the offer ends above the cookie notice`).toBeLessThanOrEqual(bar.y);
+  }
+  for (const button of buttons) {
+    // The element a press at the button's centre lands on is the button (or inside it), not the notice.
+    const hit = await button.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const at = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return at !== null && element.contains(at);
+    });
+    expect(hit, `${what}: a press on the button reaches it`).toBe(true);
+    // Operable: Playwright checks the point it would click is not covered.
+    await button.click({ trial: true });
+  }
+}
+
+Then('nabídku prohlídky nezakrývá informace o cookies a jde ovládat', async ({ page }) => {
+  const path = new URL(page.url()).pathname;
+  for (const [at, phone] of PHONES.entries()) {
+    if (at > 0) {
+      await page.setViewportSize(phone);
+      await page.goto(path);
+    }
+    await expectOfferClearOfNotice(page, `${phone.width}×${phone.height}`);
+  }
+});
+
+/** The teacher's tour on a phone: the navigation and account steps are skipped (behind the collapsed menu). */
+const PHONE_TEACHER_STEPS = TEACHER_STEPS.filter(({ id }) => id !== 'nav' && id !== 'account');
+
+Then('projde prohlídku učitele na telefonu a „Krok X z Y“ počítá jen ukázané kroky tam i zpátky', async ({ page }) => {
+  const total = PHONE_TEACHER_STEPS.length;
+  for (const [index, check] of PHONE_TEACHER_STEPS.entries()) {
+    const dialog = step(page, tour.steps[check.id].title);
+    await expectStep(page, dialog, check, index + 1, total);
+    if (index < total - 1) await dialog.getByRole('button', { name: tour.next }).click();
+  }
+  // The last step says it is the last: Dokončit, no Další.
+  const last = step(page, tour.steps[PHONE_TEACHER_STEPS[total - 1]!.id].title);
+  await expect(last.getByRole('button', { name: tour.next })).toHaveCount(0);
+  await expect(last.getByRole('button', { name: tour.finish })).toBeVisible();
+  // Back over the pages and the skipped steps to the welcome: the same numbers on the way back.
+  for (let index = total - 2; index >= 0; index -= 1) {
+    const from = step(page, tour.steps[PHONE_TEACHER_STEPS[index + 1]!.id].title);
+    await from.getByRole('button', { name: tour.back }).click();
+    const check = PHONE_TEACHER_STEPS[index]!;
+    await expectStep(page, step(page, tour.steps[check.id].title), check, index + 1, total);
+  }
+  const welcome = step(page, tour.steps.welcome.title);
+  await expect(welcome.getByRole('button', { name: tour.back })).toHaveCount(0);
+  await welcome.getByRole('button', { name: tour.close }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });

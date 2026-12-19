@@ -168,7 +168,7 @@
             "items": []
           },
           {
-            "content": "Ovládání z klávesnice: Tab přechází mezi tlačítky <b>Zpět</b>, <b>Další</b> a <b>Ukončit prohlídku</b>, Esc prohlídku ukončí a vrátí vás tam, kde jste byli. Krok, jehož část na stránce není (například prázdný výpis nebo úzký displej), prohlídka přeskočí.",
+            "content": "Ovládání z klávesnice: Tab přechází mezi tlačítky <b>Zpět</b>, <b>Další</b> a <b>Ukončit prohlídku</b>, Esc prohlídku ukončí a vrátí vás tam, kde jste byli. Krok, jehož část na stránce není (například prázdný výpis nebo úzký displej), prohlídka přeskočí a do počtu „Krok X z Y“ ho nezapočítá; zjistí-li to až na jiné stránce, celkový počet kroků se v tu chvíli sníží.",
             "meta": {},
             "items": []
           }

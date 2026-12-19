@@ -85,9 +85,12 @@ describe('Tour (#456)', () => {
     expect(dialog()).toHaveProperty('ariaModal', null);
     expect(dialog().getAttribute('aria-modal')).toBeNull();
     expect(dialog()).toBe(screen.getByRole('dialog', { name: 'Vítejte' }));
-    expect(document.getElementById(dialog().getAttribute('aria-describedby') ?? '')?.textContent).toBe(
+    // The progress is part of the description, so a screen reader announces it with every step (#474).
+    const described = (dialog().getAttribute('aria-describedby') ?? '').split(' ');
+    expect(described.map((id) => document.getElementById(id)?.textContent)).toEqual([
+      'Krok 1 z 3',
       'Krátká prohlídka systému.',
-    );
+    ]);
     expect(dialog().contains(document.activeElement)).toBe(true);
     expect(screen.getByText('Krok 1 z 3')).toBeTruthy();
     expect(await axeViolations()).toEqual([]);
@@ -173,9 +176,9 @@ describe('Tour (#456)', () => {
     );
     await start(user);
     await user.click(screen.getByRole('button', { name: 'Další' }));
-    // "nav" is missing: straight to the models step.
+    // "nav" is missing: straight to the models step, counted without the skipped one (#474).
     await heading('Modely');
-    expect(screen.getByText('Krok 3 z 4')).toBeTruthy();
+    expect(screen.getByText('Krok 2 z 3')).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Zpět' }));
     await heading('Vítejte');
     await user.click(screen.getByRole('button', { name: 'Další' }));
@@ -204,7 +207,144 @@ describe('Tour (#456)', () => {
     await heading('Poslední');
     await user.click(screen.getByRole('button', { name: 'Zpět' }));
     await heading('První');
-    expect(screen.getByText('Krok 1 z 4')).toBeTruthy();
+    expect(screen.getByText('Krok 1 z 2')).toBeTruthy();
+  });
+
+  describe('the progress counts only the steps that are shown (#474)', () => {
+    const progress = () => dialog().querySelector('p')?.textContent;
+    const five: TourStep[] = [
+      { id: 'welcome', title: 'Vítejte', body: '0' },
+      { id: 'a', target: 'missing-a', title: 'Chybí A', body: '1' },
+      { id: 'b', target: 'b', title: 'Béčko', body: '2' },
+      { id: 'c', target: 'missing-c', title: 'Chybí C', body: '3' },
+      { id: 'd', target: 'd', title: 'Déčko', body: '4' },
+    ];
+
+    it('forwards and backwards over skipped steps: no gaps in "Krok X z Y" and the total never counts them', async () => {
+      const user = userEvent.setup();
+      const onEnd = vi.fn();
+      render(<Harness targets={['b', 'd']} tourSteps={five} onEnd={onEnd} />);
+      await start(user);
+      expect(progress()).toBe('Krok 1 z 5');
+      await user.click(screen.getByRole('button', { name: 'Další' }));
+      await heading('Béčko');
+      expect(progress()).toBe('Krok 2 z 4');
+      await user.click(screen.getByRole('button', { name: 'Další' }));
+      await heading('Déčko');
+      expect(progress()).toBe('Krok 3 z 3');
+      // The last step shown: Dokončit, as the counter says.
+      expect(screen.queryByRole('button', { name: 'Další' })).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'Zpět' }));
+      await heading('Béčko');
+      expect(progress()).toBe('Krok 2 z 3');
+      await user.click(screen.getByRole('button', { name: 'Zpět' }));
+      await heading('Vítejte');
+      expect(progress()).toBe('Krok 1 z 3');
+      await user.click(screen.getByRole('button', { name: 'Další' }));
+      await heading('Béčko');
+      expect(progress()).toBe('Krok 2 z 3');
+      await user.click(screen.getByRole('button', { name: 'Další' }));
+      await heading('Déčko');
+      expect(progress()).toBe('Krok 3 z 3');
+      await user.click(screen.getByRole('button', { name: 'Dokončit' }));
+      expect(onEnd).toHaveBeenCalledWith('finished');
+    });
+
+    it('a target hidden on the page when the tour starts (the collapsed phone menu) is left out of the total from step 1', async () => {
+      const user = userEvent.setup();
+      (Element.prototype as Element & { checkVisibility?: () => boolean }).checkVisibility = function (this: Element) {
+        return this.getAttribute('data-tour') !== 'nav';
+      };
+      try {
+        render(<Harness />);
+        await start(user);
+        expect(progress()).toBe('Krok 1 z 2');
+        await user.click(screen.getByRole('button', { name: 'Další' }));
+        await heading('Modely');
+        expect(progress()).toBe('Krok 2 z 2');
+        expect(screen.getByRole('button', { name: 'Dokončit' })).toBeTruthy();
+        await user.click(screen.getByRole('button', { name: 'Zpět' }));
+        await heading('Vítejte');
+        expect(progress()).toBe('Krok 1 z 2');
+      } finally {
+        Reflect.deleteProperty(Element.prototype, 'checkVisibility');
+      }
+    });
+
+    it('a step left out that turns out to be shown after all (the menu was opened) is counted again', async () => {
+      const user = userEvent.setup();
+      let navHidden = true;
+      (Element.prototype as Element & { checkVisibility?: () => boolean }).checkVisibility = function (this: Element) {
+        return !(navHidden && this.getAttribute('data-tour') === 'nav');
+      };
+      try {
+        render(<Harness />);
+        await start(user);
+        expect(progress()).toBe('Krok 1 z 2');
+        navHidden = false;
+        await user.click(screen.getByRole('button', { name: 'Další' }));
+        await heading('Navigace');
+        expect(progress()).toBe('Krok 2 z 3');
+      } finally {
+        Reflect.deleteProperty(Element.prototype, 'checkVisibility');
+      }
+    });
+
+    it('the last step hidden at the start: the step before it is "Krok 2 z 2" with Dokončit, which finishes the tour', async () => {
+      const user = userEvent.setup();
+      const onEnd = vi.fn();
+      (Element.prototype as Element & { checkVisibility?: () => boolean }).checkVisibility = function (this: Element) {
+        return this.getAttribute('data-tour') !== 'nav';
+      };
+      try {
+        render(
+          <Harness
+            targets={['b', 'nav']}
+            onEnd={onEnd}
+            tourSteps={[five[0]!, five[2]!, { id: 'nav', target: 'nav', title: 'Navigace', body: 'Skrytá.' }]}
+          />,
+        );
+        await start(user);
+        expect(progress()).toBe('Krok 1 z 2');
+        await user.click(screen.getByRole('button', { name: 'Další' }));
+        await heading('Béčko');
+        expect(progress()).toBe('Krok 2 z 2');
+        // Dokončit comes from X = Y, not from the last index: the hidden last step is never waited for. (Should its
+        // target show later, Dokončit has already ended the tour: a step left out at the start stays left out at
+        // the end.)
+        expect(screen.queryByRole('button', { name: 'Další' })).toBeNull();
+        await user.click(screen.getByRole('button', { name: 'Dokončit' }));
+        expect(onEnd).toHaveBeenCalledWith('finished');
+      } finally {
+        Reflect.deleteProperty(Element.prototype, 'checkVisibility');
+      }
+    });
+
+    it('Zpět is not offered on the first step shown, even when steps before it were skipped', async () => {
+      const user = userEvent.setup();
+      render(
+        <Harness
+          targets={['b']}
+          tourSteps={[{ id: 'a', target: 'missing-a', title: 'Chybí A', body: '1' }, five[2]!]}
+        />,
+      );
+      await user.click(screen.getByRole('button', { name: 'Prohlídka systému' }));
+      await heading('Béčko');
+      expect(progress()).toBe('Krok 1 z 1');
+      expect(screen.queryByRole('button', { name: 'Zpět' })).toBeNull();
+    });
+  });
+
+  it('a target too tall for the bubble beside it (a long list) is scrolled to its start, not centred (#474)', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    vi.spyOn(document.querySelector('[data-tour="nav"]')!, 'getBoundingClientRect').mockImplementation(
+      () => ({ top: 0, left: 0, bottom: 1500, right: 600, width: 600, height: 1500, x: 0, y: 0 }) as DOMRect,
+    );
+    await start(user);
+    await user.click(screen.getByRole('button', { name: 'Další' }));
+    await heading('Navigace');
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'start', inline: 'nearest', behavior: 'smooth' });
   });
 
   describe('a target that leaves the page while its step is shown', () => {
