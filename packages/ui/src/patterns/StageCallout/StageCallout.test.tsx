@@ -17,6 +17,15 @@ describe('#302 StageCallout', () => {
     expect(root.dataset['visible']).toBe('true');
   });
 
+  it('#454: `line={false}` leaves the vertical line out (point and chip only); the default keeps it', () => {
+    const { container, rerender } = render(<StageCallout text="A" side="right" lift="down" line={false} />);
+    const root = container.firstElementChild as HTMLElement;
+    expect(root.children).toHaveLength(2);
+    expect(root.lastElementChild!.textContent).toBe('A');
+    rerender(<StageCallout text="A" side="right" lift="down" />);
+    expect(root.children).toHaveLength(3);
+  });
+
   it('puts no inline style in the markup unless the host asks (the pre-rendered landing page has a CSP)', () => {
     const { container } = render(<StageCallout text="A" side="left" lift="down" visible />);
     expect(container.querySelector('[style]')).toBeNull();

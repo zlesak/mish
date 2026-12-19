@@ -421,9 +421,45 @@
   inset: 0 auto auto 0;
 }
 
-/* Without a preference for less motion a callout fades in; with it it simply appears (#286). */
+/* #454: a label outside the model's outline is joined to its dot by a straight slanted line, drawn by the layer below
+   the dots and chips: white with a thin dark edge, as the vertical line of the shared StageCallout (such a callout is
+   rendered without its own line, `line={false}`; the landing page's stage is unchanged). No pointer input. They fade
+   in with the chips. */
+.leaders {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.leaders line {
+  filter: drop-shadow(0 0 var(--mish-border-width) var(--mish-color-stage-strong));
+  stroke: var(--mish-color-on-stage);
+  stroke-linecap: round;
+  stroke-width: var(--mish-border-width-strong);
+}
+
+.leaders line[data-selected] {
+  stroke-width: calc(2 * var(--mish-border-width-strong));
+}
+
+/* Forced colours: the line in the text colour of the system, without the edge (a filter is not forced). */
+@media (forced-colors: active) {
+  /* stylelint-disable scale-unlimited/declaration-strict-value */
+  .leaders line {
+    filter: none;
+    stroke: canvastext;
+  }
+  /* stylelint-enable scale-unlimited/declaration-strict-value */
+}
+
+/* Without a preference for less motion a callout fades in, its slanted line with it (#454); with it it simply appears
+   (#286). */
 @media (prefers-reduced-motion: no-preference) {
-  .calloutAnchor {
+  .calloutAnchor,
+  .leaders line {
     animation: callout-in var(--mish-motion-duration-fast) ease-out;
   }
 }

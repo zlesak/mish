@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AreaAnchor } from '../scene/areaFocus';
+import { layoutCallouts } from '../scene/calloutLayout';
+import { maskOutline } from '../scene/calloutOutline';
 import type { CalloutFrame } from '../scene/CalloutTracker';
 import type { SceneCallbacks } from '../scene/types';
 import { renderWithI18n } from '../test/i18n';
@@ -104,7 +106,8 @@ const frameOf = (...keys: string[]): CalloutFrame => ({
   height: 450,
   items: keys.map((key, i) => ({ key, x: 120 + 160 * i, y: 100 + 60 * i, facing: 1 })),
 });
-const inject = (frame: CalloutFrame) => act(() => sc.onFrame?.(frame));
+// The tracker sends the layout with each frame (it lives in the callouts' on-demand chunk, #454).
+const inject = (frame: CalloutFrame) => act(() => sc.onFrame?.({ layout: layoutCallouts, ...frame }));
 
 const TEXTURES = [
   { id: null, label: 'Povrch' },
@@ -370,6 +373,111 @@ describe('#286 the callouts', () => {
       expect(label.style.getPropertyValue('--callout')).toMatch(/^\d+(\.\d+)?px$/);
     }
     expect(labels()[1]!.className !== labels()[0]!.className).toBe(true);
+  });
+
+  it('#454 at rest with the model’s outline: the chip goes outside the model, a slanted line joins it to its dot', async () => {
+    await on();
+    // The model: a block in the middle of the canvas (200..400 × 125..325 CSS px), a mask of 10 px pixels.
+    const mask = new Uint8Array(60 * 45);
+    for (let y = 12; y < 32; y++) mask.fill(1, y * 60 + 20, y * 60 + 40);
+    const outline = maskOutline(mask, 60, 45, 10, 10);
+    const item = { key: 'mask|#ff0000', x: 380, y: 220, facing: 1 };
+    inject({ width: 600, height: 450, items: [item], settled: true, outline });
+    const label = labels()[0]!;
+    expect(label.dataset['outside']).toBe('right');
+    // The dot stays where it is; the chip is moved right of the model, its vertical line is not used.
+    expect(label.style.transform).toBe('translate(380px, 220px)');
+    expect(label.style.getPropertyValue('--callout')).toBe('0px');
+    const chip = label.querySelector<HTMLElement>('span:last-child')!;
+    const [dx, dy] = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(chip.style.transform)!.slice(1).map(Number);
+    expect(380 + dx!).toBeGreaterThanOrEqual(400);
+    const line = document.querySelector<SVGLineElement>('[data-testid="area-callouts"] svg line')!;
+    expect(line.getAttribute('data-leader')).toBe('mask|#ff0000');
+    expect([line.getAttribute('x1'), line.getAttribute('y1')]).toEqual(['380', '220']);
+    // The line ends at the middle of the chip's edge facing the dot.
+    expect(Number(line.getAttribute('x2'))).toBeCloseTo(380 + dx!);
+    expect(Number(line.getAttribute('y2'))).toBeGreaterThan(220 + dy!);
+    // The layer and its lines take no pointer input (the chip does, through StageCallout).
+    expect(line.closest('svg')!.getAttribute('class')).toMatch(/leaders/);
+
+    // The camera moves (no outline): the chip follows its dot – the same offset, no new layout.
+    inject({ width: 600, height: 450, items: [{ ...item, x: 370, y: 230 }] });
+    const moved = labels()[0]!.querySelector<HTMLElement>('span:last-child')!.style.transform;
+    expect(moved).toBe(chip.style.transform);
+    expect(labels()[0]!.dataset['outside']).toBe('right');
+    expect(document.querySelector('[data-testid="area-callouts"] svg line')!.getAttribute('x1')).toBe('370');
+  });
+
+  it('#454 a chip left of or above the model is moved from its corner on the line’s side; the selected line is marked', async () => {
+    await on();
+    // The model: a block in the middle (200..400 × 125..325 CSS px).
+    const mask = new Uint8Array(60 * 45);
+    for (let y = 12; y < 32; y++) mask.fill(1, y * 60 + 20, y * 60 + 40);
+    const outline = maskOutline(mask, 60, 45, 10, 10);
+    const offset = (label: HTMLElement) =>
+      /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/
+        .exec(label.querySelector<HTMLElement>('span:last-child')!.style.transform)!
+        .slice(1)
+        .map(Number);
+    const leader = () => document.querySelector<SVGLineElement>('[data-testid="area-callouts"] svg line')!;
+    const end = () => ['x1', 'y1', 'x2', 'y2'].map((n) => Number(leader().getAttribute(n)));
+
+    // Near the left edge: the chip's right edge (its corner on the line's side) is where the line ends.
+    inject({
+      width: 600,
+      height: 450,
+      items: [{ key: 'mask|#ff0000', x: 215, y: 220, facing: 1 }],
+      settled: true,
+      outline,
+    });
+    let label = labels()[0]!;
+    expect(label.dataset['outside']).toBe('left');
+    expect(label.className).toMatch(/left/);
+    const [x1, , x2] = end();
+    expect(offset(label)[0]).toBeCloseTo(x2! - x1!);
+    expect(offset(label)[0]).toBeLessThan(-15);
+    // The point and the chip only: no vertical line.
+    expect(label.children).toHaveLength(2);
+
+    // Near the top: the chip's bottom edge is where the line ends.
+    inject({
+      width: 600,
+      height: 450,
+      items: [{ key: 'mask|#ff0000', x: 300, y: 135, facing: 1 }],
+      settled: true,
+      outline,
+    });
+    label = labels()[0]!;
+    expect(label.dataset['outside']).toBe('up');
+    expect(label.className).toMatch(/up/);
+    const [, y1, , y2] = end();
+    expect(offset(label)[1]).toBeCloseTo(y2! - y1!);
+    expect(offset(label)[1]).toBeLessThan(-15);
+
+    expect(leader().hasAttribute('data-selected')).toBe(false);
+    await userEvent.setup().click(label);
+    await waitFor(() => expect(leader().getAttribute('data-selected')).toBe('true'));
+    // The selected line is drawn thicker (the stylesheet), like the selected vertical line.
+    const css = readFileSync(path.join(import.meta.dirname, 'ModelViewer.module.css'), 'utf8');
+    expect(css).toMatch(
+      /\.leaders line\[data-selected\] \{\s*stroke-width: calc\(2 \* var\(--mish-border-width-strong\)\);/,
+    );
+  });
+
+  it('#454 without room outside the model the chip stays next to its dot with the vertical line, and no slanted one', async () => {
+    await on();
+    const outline = maskOutline(new Uint8Array(4).fill(1), 2, 2, 300, 225);
+    inject({
+      width: 600,
+      height: 450,
+      items: [{ key: 'mask|#ff0000', x: 300, y: 220, facing: 1 }],
+      settled: true,
+      outline,
+    });
+    const label = labels()[0]!;
+    expect(label.dataset['outside']).toBeUndefined();
+    expect(label.style.getPropertyValue('--callout')).toMatch(/^[1-9]\d*(\.\d+)?px$/);
+    expect(document.querySelectorAll('[data-testid="area-callouts"] svg line')).toHaveLength(0);
   });
 
   it('a point at the canvas edge: the chip ends at the point (no shift) and stays inside the canvas', async () => {

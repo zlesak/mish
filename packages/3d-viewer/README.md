@@ -227,13 +227,36 @@ pamatuje v `localStorage` (`mish.viewer.callouts`, výchozí vypnuto). Zapínaj�
   jinak nejvíce přivrácené místo – **bez hystereze**: jakmile hlavní kotva míří ke kameře znovu, popisek se na ni vrátí.
 - Popisky se ukážou podle kotev hned, před první odpovědí průchodu.
 - **Jeden vzhled s úvodní stránkou (#302).** Bod, svislá čára a štítek jsou sdílená komponenta `StageCallout`
-  (`@mish/ui/stage-callout`, `packages/ui/src/patterns/StageCallout/`; v návrhovém systému, ne ve vieweru, aby ji úvodní
+  (`@mish/ui/stage-callout`, `packages/ui/src/patterns/StageCallout/`; štítek mimo model, #454, ji použije beze svislé
+  čáry a se šikmou čarou vrstvy; v návrhovém systému, ne ve vieweru, aby ji úvodní
   stránka dostala bez `three` a vzdálené aplikace přes sdílený host-only singleton `@mish/ui`);
   `HeroStage` ve shellu ji používá beze změny vzhledu. Štítek je tmavý (`--mish-color-stage-strong`, bílý text,
   AA v obou režimech podle dvojic tokenů), bod má barvu oblasti (`--callout-dot`) a na světlém pozadí scény mají bod
   i čára tenký tmavý okraj (`--callout-halo`), aby bílá čára nezmizela. Vybraná oblast má tučný štítek se dvěma
   kroužky a tlustší čáru; najetí přidá kroužek.
-- Rozložení štítků je čistá funkce `layoutCallouts` (`scene/calloutLayout.ts`): štítek je hned u svého bodu, **nad ním
+- **Štítky mimo model (#454).** V klidu (s průchodem ID oblastí) jde štítek **mimo obrys modelu**, kde se vejde, a se
+  svým bodem ho spojí **rovná šikmá čára** (od středu bodu ke středu hrany štítku přivrácené k bodu). Obrys je maska
+  pokrytí z průchodu (každý pixel, kde je model, s oblastí i bez ní; `scene/calloutOutline.ts`: `outlineOf`,
+  `maskOutline` – pro každý řádek a sloupec obrazu nejlevější/nejpravější a nejvyšší/nejnižší pixel modelu). Štítek
+  zkouší místa vlevo, vpravo, nad a pod modelem: v úrovni bodu a pak po půl štítku oběma směry, za nejzazším pixelem
+  modelu v řádcích (sloupcích) štítku s mezerou a ještě jednou mezerou, aby čára byla vidět – tedy mimo model, ať má
+  jakýkoli tvar. **Bližší polovina:** na stranu S smí štítek jen tehdy, když jeho bod leží v polovině modelu přivrácené
+  k S, měřeno na rozsahu modelu přes bod (jeho řádek pro vlevo/vpravo, sloupec pro nahoru/dolů) s tolerancí 15 % toho
+  rozsahu (`NEAR_HALF`) – čára tak nikdy nevede ven přes vzdálený okraj napříč celým modelem. Vyhraje nejbližší: cesta ven z modelu plus dvakrát posun podél jeho strany (čára spíš vodorovná či
+  svislá než strmá napříč modelem), místo vedle modelu před místem nad/pod ním při skoro shodě (×1,25) a strana, kterou
+  štítek měl minule, před jinou (×0,8 – při otáčení nepřeskakuje). Místo musí být celé v plátně s okraji, mimo ovládání
+  nad plátnem (`data-callout-obstacle`, u štítku mimo model vždy, ne jen přednostně), nepřekrývat jiný štítek, bod ani
+  čáru, jeho čára nesmí křížit jinou čáru, vést přes jiný štítek ani blízko cizího bodu; štítky se tak samy řadí podél
+  strany modelu ve stejném pořadí jako jejich body. **Při pohybu kamery** obrys není (platí jen pro pohled průchodu):
+  štítek, který byl mimo model, sleduje svůj bod se stejným posunem bez nového rozložení, dokud je to místo volné;
+  nové rozložení přijde v klidu. Kde se štítek mimo model nevejde nebo bod neleží v polovině modelu u žádné volné strany
+  (na telefonu 320 px třeba čepička, nad kterou je levý panel), zůstane u bodu jako dřív – se svislou čarou, podle
+  pravidel níže; na telefonu bývá mimo model jen část štítků, podle pohledu. Šikmé čáry kreslí vrstva popisků (SVG pod
+  body a štítky, bez ukazatele, s plynulým objevením jako štítky – jen bez `prefers-reduced-motion`; ve vynucených
+  barvách `CanvasText`); štítek mimo model vykreslí `StageCallout` bez svislé čáry (`line={false}`, výchozí `true`, takže
+  úvodní stránka se nemění). Prvek popisku má `data-outside` (strana), čára `data-leader` (klíč oblasti).
+- Rozložení štítků je čistá funkce `layoutCallouts` (`scene/calloutLayout.ts`, v chunku na požádání, přichází se
+  snímkem bodů `CalloutFrame.layout`): bez místa mimo model je štítek hned u svého bodu, **nad ním
   nebo pod ním** (nejdřív nad, jako na úvodní stránce), napravo nebo nalevo od čáry (podle toho, kde je víc místa);
   u okraje plátna se mírně posune dovnitř, čára zůstane v bodě. Štítky se nepřekrývají, nestojí na cizím bodu ani čáře
   a jsou uvnitř plátna; v davu se štítek posune o výšku štítku dál (delší čára, nejvýše 3×). Komu se místo nenajde,
@@ -250,9 +273,12 @@ pamatuje v `localStorage` (`mish.viewer.callouts`, výchozí vypnuto). Zapínaj�
 
 Pro #453 a navazující #454 (popisky mimo obrys modelu) a #455 (textura částí přes hlavní texturu):
 
-- **Načítá se na požádání:** sledování bodů (`CalloutTracker`) a průchod (`AreaIdPass`, `areaRegions`) jsou v chunku
+- **Načítá se na požádání:** sledování bodů (`CalloutTracker`), průchod (`AreaIdPass`, `areaRegions`) a od #454
+  i rozložení štítků s obrysem modelu (`calloutLayout`, `calloutOutline`) jsou v chunku
   `scene/calloutRuntime.ts`, který scéna stáhne (`import()`) až s výpočtem kotev, tedy jen se zapnutými popisky
-  (5,5 kB gzip); kvízy a scéna bez popisků ho nestahují. Kód pro #454/#455 patří tam (nebo do dalšího chunku na
+  (7,6 kB gzip; hlavní chunk prohlížeče se tím o 0,8 kB zmenšil); kvízy a scéna bez popisků ho nestahují. Vrstva popisků
+  v hlavním chunku má jen typy a výchozí rozměry (`calloutMetrics.ts`), rozložení dostává s každým snímkem. Kód pro
+  #455 patří tam (nebo do dalšího chunku na
   požádání), ne do hlavního chunku prohlížeče – řádek scény má rozpočet 250 kB (MF-01 takový chunk připouští, když ho
   načítá jen sdílený chunk `@mish/3d-viewer`, `loadedFrom` v mapě chunků).
 
@@ -276,7 +302,8 @@ Pro #453 a navazující #454 (popisky mimo obrys modelu) a #455 (textura část�
   ohraničení, nejhlubší pixel a jeho vzdálenost od okraje), `camera` (matice průchodu), `timings`.
   Pomocníci: `visibleAreas(result, minRadius, keep)` (oblasti s bodem v CSS px, bodem na povrchu a normálou; `keep` –
   vybraná oblast – se proužkem neskryje),
-  `covered(result, x, y)` (maska pokrytí modelem – obrys pro #454), `unproject` a `surfaceNormal` z `areaRegions.ts`
+  `covered(result, x, y)` (maska pokrytí modelem; obrys pro #454 z ní dělá `outlineOf` v `calloutOutline.ts` a
+  `visibleAreas` chunku na požádání ho přidá k odpovědi průchodu jako `outline`), `unproject` a `surfaceNormal` z `areaRegions.ts`
   (pixel → bod povrchu a normála) a `distanceToEdge` (vzdálenost od okraje vlastního regionu, okraj obrazu je okraj).
 - Hlavní vlákno: dekódování a tři lineární průchody obrazem. Měřeno (`scripts/area-id-bench.mjs` nad sestaveným
   Storybookem, příběh `Viewer/AreaIdPassCost`: koule s 200 000 trojúhelníky; medián 12 běhů, Chromium):
@@ -295,6 +322,13 @@ Pro #453 a navazující #454 (popisky mimo obrys modelu) a #455 (textura část�
 - Ověření v prohlížeči: příběh `AreaCalloutsDotInside` (koule s `fixtures/sample_bands.png`: čepička, prstenec
   rovníku, oblast rozdělená na dvě části) se štítkem `dot-inside`: test-runner model otočí do šesti pohledů a na
   snímku plátna ověří, že pixely kolem každého bodu mají barvu jeho oblasti (snímky v `dist/dot-inside/`).
+- Štítky mimo model (#454): příběhy `AreaCalloutsOutside` (široké plátno) a `AreaCalloutsOutsidePhone` (320 px) se
+  štítkem `callouts-outside`: hra ověří, že šikmá čára vede od středu bodu na hranu štítku a takový štítek svislou čáru
+  nemá (na širokém plátně je mimo model aspoň jeden štítek); test-runner ze tří pohledů ověří, že pod štítkem mimo model
+  není ani pixel modelu a že šikmá čára nevede přes model dál než 65 % jeho rozsahu v ose své strany (+ 4 px; 50 % +
+  15 % tolerance pravidla bližší poloviny). Model jsou pixely, které se změní, když se skryje plátno (snímek bez
+  popisků a ovládání proti snímku i bez plátna) – nic se nepředpokládá o pozadí scény. Snímky v
+  `dist/callouts-outside/`, v názvu počet štítků mimo model.
 
 
 ## GLB s Meshopt (R28)

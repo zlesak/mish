@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { AreaAnchor, Vec3 } from './areaFocus';
-import { CALLOUT_LIMIT, facing, MIN_FACING, pickCallouts } from './calloutLayout';
+import { CALLOUT_LIMIT, facing, layoutCallouts, MIN_FACING, pickCallouts, type Outline } from './calloutLayout';
 
 /** One callout's dot on the canvas, in CSS pixels from its top left corner. */
 export interface CalloutPoint {
@@ -21,7 +21,17 @@ export interface CalloutFrame {
    * `false` (or absent) while the camera moves, before the first pass and without one (the dots are then the anchors').
    */
   settled?: boolean;
+  /** #454: the model's outline in this view, from the same pass (only when `settled`): labels go outside it. */
+  outline?: Outline | null;
+  /**
+   * The layout of the labels (calloutLayout.ts): it comes with the frame, so it is part of the callouts' on-demand
+   * chunk (#454), not of the viewer's chunk the layer is in. Absent only in a frame made up by a test.
+   */
+  layout?: typeof layoutCallouts;
 }
+
+/** The pass's answer: the areas it saw and (#454) the model's outline in that view, when the pass tells it. */
+export type SeenAreas = ReadonlyMap<string, SeenArea> & { outline?: Outline | null };
 
 /** An area the area-ID pass saw, with the place for its dot: a point on the model and the surface's normal there. */
 export interface SeenArea {
@@ -40,7 +50,7 @@ export interface CalloutSource {
    * when the camera is at rest. It may answer later (a promise): an answer for a camera that has moved since, or for
    * anchors that were replaced, is dropped. `null` (or no source): not known – the anchors decide, nothing is hidden.
    */
-  visible?: () => ReadonlyMap<string, SeenArea> | null | Promise<ReadonlyMap<string, SeenArea> | null>;
+  visible?: () => SeenAreas | null | Promise<SeenAreas | null>;
 }
 
 /** The camera must have stood still this long before the area-ID pass runs: while it moves, nothing is drawn for it. */
@@ -71,6 +81,7 @@ const sameFrame = (a: CalloutFrame | null, b: CalloutFrame): boolean =>
   a.width === b.width &&
   a.height === b.height &&
   !!a.settled === !!b.settled &&
+  a.outline === b.outline &&
   a.items.length === b.items.length &&
   a.items.every((item, i) => {
     const other = b.items[i]!;
@@ -91,7 +102,8 @@ const sameFrame = (a: CalloutFrame | null, b: CalloutFrame): boolean =>
  *
  * It does the work only when something changed: the camera, the canvas size, the anchors or the selection. `update`
  * is called by the render loop; the frame goes to `onFrame` only when it differs from the last one. The layout of the
- * labels is the host's (React) job, the one pure function in calloutLayout.ts.
+ * labels is the host's (React) job, with the one pure function in calloutLayout.ts that each frame brings along
+ * (`layout`, so it loads with this chunk) and, at rest, the model's outline (`outline`, #454).
  */
 export class CalloutTracker {
   private anchors: readonly AreaAnchor[] = [];
@@ -108,7 +120,7 @@ export class CalloutTracker {
   private generation = 0;
   private pending = false;
   /** The last pass's answer: the visible areas and their places; `null` before it (or when it could not tell). */
-  private rested: ReadonlyMap<string, SeenArea> | null = null;
+  private rested: SeenAreas | null = null;
   /** The view the last answer is for. */
   private restedState: Float64Array | null = null;
   private restedRevision = -1;
@@ -155,7 +167,7 @@ export class CalloutTracker {
     const { camera } = this.source;
     const { width, height } = this.source.size();
     if (!this.anchors.length || width <= 0 || height <= 0) {
-      this.emit({ width, height, items: [], settled: false });
+      this.emit({ width, height, items: [], settled: false, layout: layoutCallouts });
       return;
     }
     camera.updateMatrixWorld();
@@ -188,7 +200,7 @@ export class CalloutTracker {
       const answer = this.source.visible!();
       const generation = this.generation;
       const revision = this.revision;
-      const apply = (visible: ReadonlyMap<string, SeenArea> | null) => {
+      const apply = (visible: SeenAreas | null) => {
         this.apply(visible, state, revision, width, height);
       };
       if (answer instanceof Promise) {
@@ -218,13 +230,7 @@ export class CalloutTracker {
   }
 
   /** Takes the pass's answer for the view `state`. */
-  private apply(
-    visible: ReadonlyMap<string, SeenArea> | null,
-    state: Float64Array,
-    revision: number,
-    width: number,
-    height: number,
-  ): void {
+  private apply(visible: SeenAreas | null, state: Float64Array, revision: number, width: number, height: number): void {
     this.hidden.clear();
     if (!visible) {
       this.forget();
@@ -253,7 +259,10 @@ export class CalloutTracker {
       this.restedRevision === this.revision &&
       !!this.restedState &&
       this.same(state, this.restedState);
-    return { width, height, items, settled };
+    // The outline holds for the view of the pass only: while the camera moves the labels follow their dots (#454).
+    return settled
+      ? { width, height, items, settled, outline: this.rested!.outline ?? null, layout: layoutCallouts }
+      : { width, height, items, settled, layout: layoutCallouts };
   }
 
   /** Where an area's dot is now, or `null` when it has none in this view. */

@@ -264,7 +264,9 @@ async function dotsInside(page: Page, storyId: string): Promise<string[]> {
       problems.push(`[dot-inside] ${view.name}: no label at all`);
       continue;
     }
-    // Opacity, not visibility: a callout's parts set their own visibility.
+    // Opacity, not visibility: a callout's parts set their own visibility. The canvas loses its focus ring (which
+    // would vanish with the canvas and count as the model); the next view focuses it again.
+    await canvas.evaluate((el) => el.blur());
     const hide = page.locator('[data-testid="area-callouts"], [data-scene-overlay], [data-callout-obstacle]');
     await hide.evaluateAll((els) => els.forEach((el) => ((el as HTMLElement).style.opacity = '0')));
     const bare = (await page.screenshot({ clip })).toString('base64');
@@ -330,6 +332,157 @@ async function dotsInside(page: Page, storyId: string): Promise<string[]> {
   return problems;
 }
 
+/** #454: the views the `callouts-outside` stories are checked from (a subset of {@link DOT_VIEWS}). */
+const OUTSIDE_VIEWS = DOT_VIEWS.filter((view) => ['start', 'side', 'top'].includes(view.name));
+const OUTSIDE_SHOTS = path.resolve('dist/callouts-outside');
+/** A pixel that changes by more than this (in any channel) when the canvas is hidden shows the model. */
+const MODEL_PIXEL = 24;
+/**
+ * #454 (DEVCR M1): how much of the model's extent a slanted line may run over, measured along the side it leaves by
+ * (across for left and right, down for up and down), plus {@link LEADER_SLACK_PX}. The layout lets a chip go to a side
+ * only when its dot is in the half of the model facing it, with 15 % of the extent through the dot as slack: the line
+ * then crosses at most 50 % + 15 % of that extent before it leaves the model, and the extent through the dot is at most
+ * the model's whole extent. A line out through the far side (across the whole model) runs over 85 % or more.
+ */
+const LEADER_RUN = 0.65;
+const LEADER_SLACK_PX = 4;
+
+/**
+ * #454: from each of {@link OUTSIDE_VIEWS}, once the layout is that of the area-ID pass for the view (`data-settled`):
+ * - no chip placed outside the model (`data-outside`) covers any of it;
+ * - no slanted line runs over more of the model than {@link LEADER_RUN} of its extent on that axis.
+ * The model is where the canvas shows something: a screenshot without the labels and the chrome is compared pixel by
+ * pixel with one where the canvas is hidden too (no assumption about the stage's background). Screenshots with the
+ * labels go to dist/callouts-outside/, with the number of chips outside in the name. The lines' ends are checked by
+ * the stories' play functions.
+ */
+async function calloutsOutside(page: Page, storyId: string): Promise<string[]> {
+  const problems: string[] = [];
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  mkdirSync(OUTSIDE_SHOTS, { recursive: true });
+  const canvas = page.locator('canvas[role="application"]');
+  const settled = () =>
+    page.waitForFunction(
+      () => document.querySelector('[data-testid="area-callouts"]')?.getAttribute('data-settled') === 'true',
+      null,
+      { timeout: 15_000 },
+    );
+  for (const view of OUTSIDE_VIEWS) {
+    await canvas.focus();
+    for (const key of view.keys) await page.keyboard.press(key);
+    await page.waitForTimeout(150);
+    await settled();
+    await page.waitForTimeout(400);
+    await settled();
+    const box = (await canvas.boundingBox())!;
+    const clip = {
+      x: Math.ceil(box.x),
+      y: Math.ceil(box.y),
+      width: Math.floor(box.width),
+      height: Math.floor(box.height),
+    };
+    const chips = await page.evaluate(() => {
+      const layer = document.querySelector('[data-testid="area-callouts"]')!.getBoundingClientRect();
+      return [...document.querySelectorAll<HTMLElement>('[data-area-key][data-outside]')].map((el) => {
+        const r = el.lastElementChild!.getBoundingClientRect();
+        const line = document.querySelector(`svg line[data-leader="${CSS.escape(el.dataset['areaKey']!)}"]`)!;
+        const at = (name: string) => Number(line.getAttribute(name));
+        return {
+          key: el.dataset['areaKey']!,
+          side: el.dataset['outside']!,
+          x: r.left,
+          y: r.top,
+          width: r.width,
+          height: r.height,
+          line: [layer.left + at('x1'), layer.top + at('y1'), layer.left + at('x2'), layer.top + at('y2')],
+        };
+      });
+    });
+    const all = await page.locator('[data-area-key]').count();
+    writeFileSync(
+      path.join(OUTSIDE_SHOTS, `${storyId}--${view.name}--${chips.length}-of-${all}-outside.png`),
+      await page.screenshot({ clip }),
+    );
+    if (!all) problems.push(`[outside] ${view.name}: no label at all`);
+    if (!chips.length) continue;
+    // Opacity, not visibility: a callout's parts set their own visibility. The canvas loses its focus ring (which
+    // would vanish with the canvas and count as the model); the next view focuses it again.
+    await canvas.evaluate((el) => el.blur());
+    const hide = page.locator('[data-testid="area-callouts"], [data-scene-overlay], [data-callout-obstacle]');
+    await hide.evaluateAll((els) => els.forEach((el) => ((el as HTMLElement).style.opacity = '0')));
+    const bare = (await page.screenshot({ clip })).toString('base64');
+    await canvas.evaluate((el) => (el.style.opacity = '0'));
+    const empty = (await page.screenshot({ clip })).toString('base64');
+    await canvas.evaluate((el) => (el.style.opacity = ''));
+    await hide.evaluateAll((els) => els.forEach((el) => ((el as HTMLElement).style.opacity = '')));
+    const found = await page.evaluate(
+      async ({ bare, empty, chips, clip, threshold }) => {
+        const decode = async (data: string) => {
+          const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+          const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+          const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+          const ctx = canvas.getContext('2d')!;
+          ctx.drawImage(bitmap, 0, 0);
+          return ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+        };
+        const [a, b] = await Promise.all([decode(bare), decode(empty)]);
+        const scale = a.width / clip.width;
+        // The model, in CSS px of the clip.
+        const model = (x: number, y: number) => {
+          const px = Math.round(x * scale);
+          const py = Math.round(y * scale);
+          if (px < 0 || py < 0 || px >= a.width || py >= a.height) return false;
+          const i = (py * a.width + px) * 4;
+          return [0, 1, 2].some((k) => Math.abs(a.data[i + k]! - b.data[i + k]!) > threshold);
+        };
+        let left = Infinity;
+        let right = -Infinity;
+        let top = Infinity;
+        let bottom = -Infinity;
+        // (Not the outermost pixels: the stage's own edge.)
+        for (let y = 3; y < clip.height - 3; y++)
+          for (let x = 3; x < clip.width - 3; x++)
+            if (model(x, y)) {
+              left = Math.min(left, x);
+              right = Math.max(right, x);
+              top = Math.min(top, y);
+              bottom = Math.max(bottom, y);
+            }
+        return chips.map((chip) => {
+          let covered = 0;
+          for (let y = Math.ceil(chip.y - clip.y + 1); y < chip.y - clip.y + chip.height - 1; y++)
+            for (let x = Math.ceil(chip.x - clip.x + 1); x < chip.x - clip.x + chip.width - 1; x++)
+              if (model(x, y)) covered++;
+          // The line's run over the model, along the axis of its side (1/4 px steps).
+          const [x1, y1, x2, y2] = chip.line.map((v, i) => v - (i % 2 ? clip.y : clip.x)) as [
+            number,
+            number,
+            number,
+            number,
+          ];
+          const across = chip.side === 'left' || chip.side === 'right';
+          const steps = Math.ceil(Math.hypot(x2 - x1, y2 - y1) * 4);
+          let run = 0;
+          for (let i = 0; i < steps; i++) {
+            const t = (i + 0.5) / steps;
+            if (model(x1 + (x2 - x1) * t, y1 + (y2 - y1) * t)) run += Math.abs(across ? x2 - x1 : y2 - y1) / steps;
+          }
+          const extent = across ? right - left + 1 : bottom - top + 1;
+          return { key: chip.key, covered, run: Math.round(run), extent };
+        });
+      },
+      { bare, empty, chips, clip, threshold: MODEL_PIXEL },
+    );
+    for (const { key, covered, run, extent } of found) {
+      if (covered > 0)
+        problems.push(`[outside] ${view.name}: the chip of ${key} outside the model covers ${covered} of its pixels`);
+      if (run > LEADER_RUN * extent + LEADER_SLACK_PX)
+        problems.push(`[outside] ${view.name}: the line of ${key} runs ${run} px over the model (extent ${extent} px)`);
+    }
+  }
+  return problems;
+}
+
 /** iPhone 16 (#255, #268): stories tagged `viewport-393` render at this size from the start (their layout is chosen on mount). */
 const PHONE = { width: 393, height: 852 };
 /** Stories tagged `viewport-640` and `viewport-320` (VUI R2): 1280 × 900 at 200 % zoom, and the smallest phone. */
@@ -366,6 +519,7 @@ const config: TestRunnerConfig = {
     }
     if (tags.includes('cube-paint')) problems.push(...(await cubePaint(page)));
     if (tags.includes('dot-inside')) problems.push(...(await dotsInside(page, context.id)));
+    if (tags.includes('callouts-outside')) problems.push(...(await calloutsOutside(page, context.id)));
     if (tags.includes('settled')) {
       // Settled states only: the viewer reports "idle" only once the active model is on screen (or there is none), so
       // the first match is final – it used to report "idle" for a moment between the scene being ready and the first

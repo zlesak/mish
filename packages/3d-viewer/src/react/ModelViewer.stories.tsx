@@ -226,8 +226,42 @@ async function expectChipsApart(root: ParentNode, bounds: DOMRect) {
   for (const [i, a] of boxes.entries())
     for (const b of boxes.slice(i + 1)) {
       const apart = a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
-      await expect(apart).toBe(true);
+      await expect(apart, `chips apart: ${JSON.stringify([a, b])}`).toBe(true);
     }
+}
+
+/**
+ * #454: every chip outside the model (`data-outside`) has exactly one slanted line in the layer, from the centre of its
+ * dot to the middle of the chip's edge facing the dot, and it has no vertical line of its own; a chip next to its dot
+ * has no slanted line. Returns how many chips are outside.
+ */
+async function expectLeaders(layer: HTMLElement): Promise<number> {
+  const origin = layer.getBoundingClientRect();
+  const roots = [...layer.querySelectorAll<HTMLElement>('[data-area-key]')];
+  const lines = [...layer.querySelectorAll<SVGLineElement>('svg line[data-leader]')];
+  const outside = roots.filter((root) => root.dataset['outside']);
+  await expect(lines).toHaveLength(outside.length);
+  for (const root of outside) {
+    const line = lines.find((l) => l.dataset['leader'] === root.dataset['areaKey'])!;
+    await expect(line).toBeTruthy();
+    const dot = root.firstElementChild!.getBoundingClientRect();
+    const at = (name: string) => Number(line.getAttribute(name));
+    await expect(Math.abs(origin.left + at('x1') - (dot.left + dot.width / 2))).toBeLessThanOrEqual(1);
+    await expect(Math.abs(origin.top + at('y1') - (dot.top + dot.height / 2))).toBeLessThanOrEqual(1);
+    const chip = root.lastElementChild!.getBoundingClientRect();
+    const x2 = origin.left + at('x2');
+    const y2 = origin.top + at('y2');
+    const onEdge =
+      Math.min(Math.abs(x2 - chip.left), Math.abs(x2 - chip.right)) <= 1.5 ||
+      Math.min(Math.abs(y2 - chip.top), Math.abs(y2 - chip.bottom)) <= 1.5;
+    await expect(onEdge, `the line of ${root.dataset['areaKey']} ends on its chip's edge`).toBe(true);
+    const atChip = x2 >= chip.left - 1.5 && x2 <= chip.right + 1.5 && y2 >= chip.top - 1.5 && y2 <= chip.bottom + 1.5;
+    await expect(atChip, `the line of ${root.dataset['areaKey']} ends at its chip`).toBe(true);
+    // Point and chip only: the StageCallout is rendered without its vertical line.
+    await expect(root.children.length, 'no vertical line').toBe(2);
+    await expect(getComputedStyle(line).pointerEvents, 'the line takes no pointer input').toBe('none');
+  }
+  return outside.length;
 }
 
 /** "Popisky oblastí" (#286, #302): point, short line and name chip of the areas on the model, hidden from assistive technology. */
@@ -247,9 +281,10 @@ export const AreaCallouts: Story = {
       await expect(chip.offsetHeight).toBe(lowest);
       await expect(chip.scrollWidth).toBeLessThanOrEqual(chip.clientWidth);
     }
-    // No leader lines across the canvas: each point has one short vertical line, no longer than a chip stack allows.
-    await expect(layer.querySelector('svg')).toBeNull();
-    for (const root of layer.querySelectorAll<HTMLElement>('[data-area-key]')) {
+    // Each point has one short vertical line, no longer than a chip stack allows – or (#454, at rest) its chip is
+    // outside the model and a slanted line of the layer runs from the point to it (AreaCalloutsOutside).
+    await expectLeaders(layer);
+    for (const root of layer.querySelectorAll<HTMLElement>('[data-area-key]:not([data-outside])')) {
       const line = root.children[1] as HTMLElement;
       await expect(line.getBoundingClientRect().width).toBeLessThanOrEqual(4);
       await expect(line.getBoundingClientRect().height).toBeLessThanOrEqual(150);
@@ -309,6 +344,71 @@ export const AreaCalloutsDotInside: Story = {
         expect(canvasElement.querySelector('[data-testid="area-callouts"]')!.getAttribute('data-settled')).toBe('true'),
       { timeout: 15_000 },
     );
+  },
+};
+
+const bandsArgs = {
+  models: [
+    {
+      id: 'sample',
+      url: 'fixtures/sample_model.glb',
+      main: true,
+      textures: [{ id: 'bands', url: 'fixtures/sample_bands.png' }],
+    },
+  ],
+  activeTextureId: 'bands',
+  areas: [
+    { textureId: 'bands', color: '#d22d40', label: 'Severní čepička' },
+    { textureId: 'bands', color: '#2d6fd2', label: 'Rovník' },
+    { textureId: 'bands', color: '#2da84a', label: 'Jižní dvojice' },
+  ] satisfies ViewerArea[],
+  modelName: undefined,
+  areaCallouts: true,
+};
+
+/** Waits until the dots and the layout are those of the area-ID pass of the view on screen (#453, #454). */
+async function waitSettled(canvasElement: HTMLElement) {
+  await waitFor(
+    () =>
+      expect(canvasElement.querySelector('[data-testid="area-callouts"]')!.getAttribute('data-settled')).toBe('true'),
+    { timeout: 15_000 },
+  );
+}
+
+/**
+ * #454: at rest the labels go outside the model's outline where they fit, each joined to its dot by a straight slanted
+ * line. The sphere of AreaCalloutsDotInside on a wide stage: there is room beside it. The play checks that at least one
+ * label is outside and the lines (from the dot's centre to the chip's near edge); the test-runner (tag
+ * `callouts-outside`, .storybook/test-runner.ts) checks on a screenshot from three views that no chip outside covers
+ * the model, and keeps the screenshots in dist/callouts-outside/.
+ */
+export const AreaCalloutsOutside: Story = {
+  tags: ['webgl-render', 'callouts-outside'],
+  beforeEach: forgetCallouts,
+  args: bandsArgs,
+  play: async ({ canvasElement }) => {
+    await switchCalloutsOn(canvasElement);
+    await waitSettled(canvasElement);
+    const layer = within(canvasElement).getByTestId('area-callouts');
+    await waitFor(async () => expect(await expectLeaders(layer)).toBeGreaterThan(0));
+    await expectChipsApart(layer, layer.getBoundingClientRect());
+  },
+};
+
+/**
+ * #454 on the smallest phone (320 px): the square model leaves little room around it, so labels that do not fit
+ * outside stay next to their dots (a vertical line); whichever way, the lines are right and nothing scrolls sideways.
+ */
+export const AreaCalloutsOutsidePhone: Story = {
+  tags: ['webgl-render', 'callouts-outside', 'viewport-320'],
+  beforeEach: forgetCallouts,
+  args: bandsArgs,
+  play: async ({ canvasElement }) => {
+    await switchCalloutsOn(canvasElement);
+    await waitSettled(canvasElement);
+    const layer = within(canvasElement).getByTestId('area-callouts');
+    await waitFor(() => expectLeaders(layer));
+    await expectChipsApart(layer, layer.getBoundingClientRect());
   },
 };
 

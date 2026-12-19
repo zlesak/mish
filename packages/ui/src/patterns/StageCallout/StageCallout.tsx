@@ -12,6 +12,11 @@ export interface StageCalloutProps extends Omit<HTMLAttributes<HTMLDivElement>, 
   /** The chip takes clicks (the viewer's callouts select the area; the stage's take none). */
   interactive?: boolean;
   selected?: boolean;
+  /**
+   * The short vertical line between the point and the chip; default shown. The viewer leaves it out for a chip it joins
+   * to the point with a line of its own (#454, a label outside the model); the landing page's stage always has it.
+   */
+  line?: boolean;
   /** The root: a box of no size at the point, for the host to position. */
   ref?: Ref<HTMLDivElement>;
   chipRef?: Ref<HTMLSpanElement>;
@@ -34,6 +39,7 @@ export function StageCallout({
   visible,
   interactive,
   selected,
+  line = true,
   ref,
   chipRef,
   chipStyle,
@@ -56,7 +62,7 @@ export function StageCallout({
       data-selected={selected || undefined}
     >
       <span className={styles.dot} />
-      <span className={styles.line} />
+      {line && <span className={styles.line} />}
       <span ref={chipRef} className={styles.chip} style={chipStyle} data-interactive={interactive || undefined}>
         {text}
       </span>

@@ -1,14 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { StageCallout } from '@mish/ui/stage-callout';
-import {
-  CALLOUT_REACH,
-  LABEL_GAP,
-  LABEL_MARGIN,
-  layoutCallouts,
-  type LayoutBox,
-  type LayoutItem,
-  type PlacedCallout,
-} from '../scene/calloutLayout';
+// Only types and the default sizes: the layout itself comes with each frame from the callouts' on-demand chunk (#454).
+import type { LayoutBox, LayoutItem, PlacedCallout } from '../scene/calloutLayout';
+import { CALLOUT_REACH, LABEL_GAP, LABEL_MARGIN } from '../scene/calloutMetrics';
 import type { CalloutFrame } from '../scene/CalloutTracker';
 import type { ViewerController } from '../scene/ViewerController';
 import { areaKey, type ViewerArea } from './areas';
@@ -226,7 +220,7 @@ export function AreaCallouts({ controller, modelId, ready, areas, selected, onSe
   // Writing `lastPlaced` inside the memo is deliberate: it has no setter and the write is idempotent (the same frame gives
   // the same answer), so StrictMode's second run changes nothing.
   const placed = useMemo(() => {
-    if (!frame) {
+    if (!frame?.layout) {
       lastPlaced.clear();
       return [];
     }
@@ -237,13 +231,15 @@ export function AreaCallouts({ controller, modelId, ready, areas, selected, onSe
       const size = sizes.get(sizeKey(point.key, area.label)) ?? estimate(area.label ?? '');
       items.push({ key: point.key, x: point.x, y: point.y, ...size });
     }
-    // Each chip tries the side and lift it had a frame ago first, so it does not jump while the model turns (MOD-025).
-    const result = layoutCallouts(items, frame, {
+    // Each chip tries the side and lift it had a frame ago first, so it does not jump while the model turns (MOD-025);
+    // at rest it goes outside the model's outline where it fits, while the camera moves it follows its dot (#454).
+    const result = frame.layout(items, frame, {
       gap: metrics.gap,
       margin: metrics.margin,
       reach: metrics.reach,
       previous: new Map(lastPlaced),
       obstacles,
+      outline: frame.outline,
     });
     lastPlaced.clear();
     for (const p of result) lastPlaced.set(p.key, p);
@@ -270,6 +266,25 @@ export function AreaCallouts({ controller, modelId, ready, areas, selected, onSe
       data-testid="area-callouts"
       data-settled={settled}
     >
+      {/* #454: the straight slanted lines of the labels outside the model, under the dots and chips. */}
+      {placed.some((p) => p.outside) && (
+        <svg className={styles.leaders}>
+          {placed.map(
+            (p) =>
+              p.outside && (
+                <line
+                  key={p.key}
+                  data-leader={p.key}
+                  data-selected={p.key === selectedKey || undefined}
+                  x1={p.anchor.x}
+                  y1={p.anchor.y}
+                  x2={p.end.x}
+                  y2={p.end.y}
+                />
+              ),
+          )}
+        </svg>
+      )}
       {placed.map((p) => {
         const area = byKey.get(p.key)!;
         return (
@@ -334,9 +349,17 @@ function CalloutLabel({ id, text, areaKey: key, color, placed, selected, onMeasu
     observer.observe(node);
     return () => observer.disconnect();
   }, [id, onMeasure]);
+  // #454: a chip outside the model has no vertical line (`line={false}`; the layer draws its slanted one). With a line of no length the
+  // chip's corner on the side of its line's end is at the point; it is moved from there to its box, so the line ends
+  // on its edge even before the chip is measured (a box from the estimated size).
+  const outside = placed.outside;
+  const corner = outside && {
+    x: (placed.side === 'left' ? placed.box.x + placed.box.width : placed.box.x) - placed.anchor.x,
+    y: (placed.lift === 'up' ? placed.box.y + placed.box.height : placed.box.y) - placed.anchor.y,
+  };
   const style = {
     transform: `translate(${placed.anchor.x}px, ${placed.anchor.y}px)`,
-    '--callout': `${placed.line}px`,
+    '--callout': corner ? '0px' : `${placed.line}px`,
     '--callout-dot': color,
     '--callout-halo': 'var(--mish-color-stage-strong)',
   } as CSSProperties;
@@ -346,12 +369,17 @@ function CalloutLabel({ id, text, areaKey: key, color, placed, selected, onMeasu
       text={text}
       side={placed.side}
       lift={placed.lift}
+      line={!corner}
       visible
       interactive
       selected={selected}
       chipRef={ref}
-      chipStyle={{ maxInlineSize: `${placed.box.width}px`, transform: `translateX(${placed.shift}px)` }}
+      chipStyle={{
+        maxInlineSize: `${placed.box.width}px`,
+        transform: corner ? `translate(${corner.x}px, ${corner.y}px)` : `translateX(${placed.shift}px)`,
+      }}
       data-area-key={key}
+      data-outside={outside}
       style={style}
       onClick={onClick}
     />
