@@ -9,6 +9,7 @@ import { expect, test } from '@playwright/test';
 import { apiAs } from '../lib/api';
 import { eicar, eicarUploadBody, expectFilesClean, fileInput, fileRow, modelFiles } from '../lib/models';
 import { useSession } from '../lib/session';
+import { stackContainer } from '../lib/stack-env';
 import { texts } from '../lib/texts';
 
 test(
@@ -62,15 +63,15 @@ test(
     // of the infected file from GridFS are proven against a real clamd by M2-4's integration test
     // (apps/api/src/modules/models/models-clamd.test.ts, "EICAR → failed MALWARE_DETECTED, the file is not in GridFS,
     // the audit record has the sha256").
-    const project = process.env['COMPOSE_PROJECT_NAME'] ?? 'mishv1-e2e';
+    const app = stackContainer('app');
     let logs: string;
     try {
-      logs = execFileSync('docker', ['logs', `${project}-app-1`], {
+      logs = execFileSync('docker', ['logs', app], {
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
       });
     } catch (error) {
-      const why = `audit: not verified here (no Docker access: docker logs ${project}-app-1 failed)`;
+      const why = `audit: not verified here (no Docker access: docker logs ${app} failed)`;
       test.info().annotations.push({ type: 'audit', description: why });
       console.warn(`[e2e][eicar] ${why}: ${(error as Error).message.split('\n')[0]}`);
       return;
@@ -81,7 +82,7 @@ test(
       .filter((line) => line.startsWith('{'))
       .map((line) => JSON.parse(line) as Record<string, unknown>)
       .find((line) => line['event.action'] === 'virus-scan' && line['mish.entity.name'] === infected.name);
-    if (!record) throw new Error(`no audit record (virus-scan) for ${infected.name} in the log of ${project}-app-1`);
+    if (!record) throw new Error(`no audit record (virus-scan) for ${infected.name} in the log of ${app}`);
     expect(record['event.outcome']).toBe('failure');
     expect(record['mish.reason']).toBe('MALWARE_DETECTED');
     expect(record['file.hash.sha256']).toBe(createHash('sha256').update(eicar(), 'latin1').digest('hex'));

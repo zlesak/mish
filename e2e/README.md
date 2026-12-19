@@ -37,5 +37,7 @@ BASE_URL=https://localhost:9543 RELEASE_DIR=release/<verze> pnpm exec playwright
 e2e/scripts/stack.sh down                     # vždy; smaže i svazky
 ```
 
-Docker sloty, porty, proxy s vlastní CA a řešení potíží jsou v [runbooku](../docs/runbooks/e2e.md). CI: Chromium na
-každém PR, ostatní prohlížeče v noci a se štítkem `full-ci` ([`docs/runbooks/ci.md`](../docs/runbooks/ci.md)).
+Docker sloty (druhý vedle výchozího: `COMPOSE_PROJECT_NAME=mishv1-e2e2 STATE_DIR=e2e/.stack2`, port 9443; stejné
+proměnné i pro `pnpm exec playwright`, viz `lib/stack-env.ts`), porty, proxy s vlastní CA a řešení potíží jsou v
+[runbooku](../docs/runbooks/e2e.md). CI: Chromium na každém PR, ostatní prohlížeče v noci a se štítkem `full-ci`
+([`docs/runbooks/ci.md`](../docs/runbooks/ci.md)).
