@@ -336,6 +336,7 @@ export function ViewerControls({ actions, onFocusArea, canFocusArea = false, ful
       aria-label={t('controls.group')}
       data-open={open}
       data-camera-panel=""
+      data-callout-obstacle=""
     >
       <div className={styles.bar}>
         <IconButton

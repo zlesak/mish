@@ -372,3 +372,175 @@ describe('#302 layoutCallouts: float rounding never drops a chip that fits', () 
     }
   });
 });
+
+describe('#451 layoutCallouts: chips keep clear of the rail, the view cube and the camera panel (MOD-025)', () => {
+  // The stage's chrome over the canvas, in canvas pixels: the camera panel bottom right, the view cube top right.
+  const pad = { x: 288, y: 196, width: 104, height: 96 };
+  const cube = { x: 300, y: 8, width: 92, height: 92 };
+  const rail = { x: 8, y: 8, width: 120, height: 60 };
+  const obstacles = [pad, cube, rail];
+  const meets = (p: PlacedCallout, box: typeof pad) =>
+    p.box.x < box.x + box.width &&
+    box.x < p.box.x + p.box.width &&
+    p.box.y < box.y + box.height &&
+    box.y < p.box.y + p.box.height;
+  const lineMeets = (p: PlacedCallout, box: typeof pad) =>
+    p.anchor.x >= box.x &&
+    p.anchor.x <= box.x + box.width &&
+    Math.max(p.anchor.y, p.end.y) >= box.y &&
+    Math.min(p.anchor.y, p.end.y) <= box.y + box.height;
+
+  it('a chip that would lie under the camera panel goes to the other side of its point', () => {
+    const previous = new Map([['a', { lift: 'up' as const, side: 'right' as const }]]);
+    const [under] = layoutCallouts([item('a', 250, 230)], canvas, { ...options, previous });
+    expect(meets(under!, pad)).toBe(true);
+    const [clear] = layoutCallouts([item('a', 250, 230)], canvas, { ...options, previous, obstacles });
+    expect(clear).toMatchObject({ side: 'left', lift: 'up' });
+    expect(meets(clear!, pad)).toBe(false);
+  });
+
+  it('a chip (and its line) that would reach into the view cube goes below its point instead', () => {
+    const [under] = layoutCallouts([item('c', 340, 120)], canvas, options);
+    expect(under!.lift).toBe('up');
+    expect(meets(under!, cube) || lineMeets(under!, cube)).toBe(true);
+    const [clear] = layoutCallouts([item('c', 340, 120)], canvas, { ...options, obstacles });
+    expect(clear!.lift).toBe('down');
+    expect(meets(clear!, cube)).toBe(false);
+    expect(lineMeets(clear!, cube)).toBe(false);
+  });
+
+  it('its line does not run through the chrome either, even when the chip itself would be clear of it', () => {
+    // A small box between the point and the chip above it: the chip clears it (gap included), its line does not.
+    const tool = { x: 196, y: 142, width: 8, height: 6 };
+    const [plain] = layoutCallouts([item('t', 200, 160)], canvas, options);
+    expect(plain!.lift).toBe('up');
+    expect(meets(plain!, tool)).toBe(false);
+    expect(lineMeets(plain!, tool)).toBe(true);
+    const [clear] = layoutCallouts([item('t', 200, 160)], canvas, { ...options, obstacles: [tool] });
+    expect(clear!.lift).toBe('down');
+    expect(lineMeets(clear!, tool)).toBe(false);
+  });
+
+  it('keeps the gap to the chrome too, as between two chips', () => {
+    // Up-left of (290, 250) ends 2 px before the panel: closer than the gap, so the chip goes elsewhere.
+    const close = { x: 292, y: 200, width: 100, height: 92 };
+    const previous = new Map([['g', { lift: 'up' as const, side: 'left' as const }]]);
+    const [g] = layoutCallouts([item('g', 290, 250)], canvas, { ...options, previous, obstacles: [close] });
+    expect(g!.box.x + g!.box.width + options.gap <= close.x || g!.box.y + g!.box.height + options.gap <= close.y).toBe(
+      true,
+    );
+  });
+
+  it('where no place is clear of the chrome the chip is still shown, where it would be without it (only a preference)', () => {
+    const everywhere = [{ x: 0, y: 0, width: canvas.width, height: canvas.height }];
+    const items = [item('a', 100, 150), item('b', 300, 150), item('c', 200, 40)];
+    expect(layoutCallouts(items, canvas, { ...options, obstacles: everywhere })).toEqual(
+      layoutCallouts(items, canvas, options),
+    );
+  });
+
+  it('no obstacles (none given, an empty list, boxes of no size) changes nothing', () => {
+    const random = lcg(3);
+    for (let n = 0; n < 100; n++) {
+      const items = Array.from({ length: 8 }, (_v, i) =>
+        item(`k${i}`, Math.floor(random() * 400), Math.floor(random() * 300), 40 + Math.floor(random() * 60)),
+      );
+      const plain = layoutCallouts(items, canvas, options);
+      expect(layoutCallouts(items, canvas, { ...options, obstacles: [] })).toEqual(plain);
+      expect(
+        layoutCallouts(items, canvas, { ...options, obstacles: [{ x: 300, y: 200, width: 0, height: 0 }] }),
+      ).toEqual(plain);
+    }
+  });
+
+  it('with the chrome in place the chips still never overlap and stay inside the canvas; more of them keep clear of it', () => {
+    const random = lcg(19);
+    const clearOf = (placed: PlacedCallout[]) => placed.filter((p) => !obstacles.some((o) => meets(p, o))).length;
+    let withChrome = 0;
+    let without = 0;
+    for (let n = 0; n < 300; n++) {
+      const items = Array.from({ length: 8 }, (_v, i) =>
+        item(`k${i}`, 20 + Math.floor(random() * 360), 20 + Math.floor(random() * 260), 40 + Math.floor(random() * 60)),
+      );
+      const placed = layoutCallouts(items, canvas, { ...options, obstacles });
+      expectValid(placed);
+      withChrome += clearOf(placed);
+      without += clearOf(layoutCallouts(items, canvas, options));
+    }
+    expect(withChrome).toBeGreaterThan(without * 1.05);
+  });
+
+  it('a lone chip that has a place clear of the chrome (box with the gap, and line) always takes one', () => {
+    const random = lcg(23);
+    const clear = (p: PlacedCallout) =>
+      !obstacles.some(
+        (o) =>
+          lineMeets(p, o) ||
+          meets(p, {
+            x: o.x - options.gap,
+            y: o.y - options.gap,
+            width: o.width + 2 * options.gap,
+            height: o.height + 2 * options.gap,
+          }),
+      );
+    for (let n = 0; n < 500; n++) {
+      const one = item('a', Math.floor(random() * 400), Math.floor(random() * 300), 40 + Math.floor(random() * 60));
+      const sides = ['left', 'right'] as const;
+      const lifts = ['up', 'down'] as const;
+      // Any of the four first-level places of the chip without the chrome that happens to be clear of it.
+      const someClear = sides.some((side) =>
+        lifts.some((lift) =>
+          layoutCallouts([one], canvas, { ...options, previous: new Map([['a', { side, lift }]]) }).some(clear),
+        ),
+      );
+      const [placed] = layoutCallouts([one], canvas, { ...options, obstacles });
+      if (someClear) expect(placed && clear(placed), `${one.x},${one.y}`).toBe(true);
+    }
+  });
+
+  it('keeping clear of a later point comes before keeping clear of the chrome (the later label is not pushed out)', () => {
+    // A low canvas: a chip of (150, 80) fits only above it. Left of the point it would cover the point of b, right of it
+    // it lies under the chrome. It goes under the chrome, and b keeps its label below its point.
+    const low = { width: 300, height: 120 };
+    const box = { x: 160, y: 20, width: 60, height: 40 };
+    const placed = layoutCallouts([item('a', 150, 80), item('b', 100, 45)], low, { ...options, obstacles: [box] });
+    expect(placed.map((p) => p.key)).toEqual(['a', 'b']);
+    expect(placed[0]).toMatchObject({ lift: 'up', side: 'right' });
+    expect(placed[1]).toMatchObject({ lift: 'down' });
+    expectValid(placed, low);
+  });
+
+  it('the chrome never costs a label: every label placed without it is placed with it (2000 crowded scenes)', () => {
+    // A chip moved off the chrome may take the place a later label needed; then the chrome gives way, not the label.
+    const random = lcg(29);
+    const wide = { width: 600, height: 450 };
+    const chrome = [
+      { x: 440, y: 330, width: 150, height: 110 },
+      { x: 520, y: 8, width: 72, height: 72 },
+      { x: 8, y: 8, width: 200, height: 40 },
+    ];
+    let avoided = 0;
+    for (let n = 0; n < 2000; n++) {
+      const items = Array.from({ length: 12 }, (_v, i) =>
+        item(`k${i}`, 20 + random() * 560, 20 + random() * 410, 50 + random() * 80, 26),
+      );
+      const plain = layoutCallouts(items, wide, options);
+      const placed = layoutCallouts(items, wide, { ...options, obstacles: chrome });
+      const kept = new Set(placed.map((p) => p.key));
+      expect(
+        plain.filter((p) => !kept.has(p.key)).map((p) => p.key),
+        `scene ${n}`,
+      ).toEqual([]);
+      expectValid(placed, wide);
+      if (JSON.stringify(placed) !== JSON.stringify(plain)) avoided++;
+    }
+    // …and the chrome still changes the layout in most scenes (it is not simply ignored).
+    expect(avoided).toBeGreaterThan(1000);
+  });
+
+  it('the selected (first) item still keeps its place first: the chrome does not push it out for a later one', () => {
+    const placed = layoutCallouts([item('sel', 250, 230), item('other', 170, 230)], canvas, { ...options, obstacles });
+    expect(placed[0]?.key).toBe('sel');
+    expect(meets(placed[0]!, pad)).toBe(false);
+  });
+});

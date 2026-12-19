@@ -650,7 +650,8 @@ describe('VUI overlay controls in the scene', () => {
     };
     expect(rule('.rail')).toContain('max-block-size: var(--rail-room, none)');
     expect(rule('.rail')).toContain('z-index: var(--rail-layer)');
-    expect(rule('.stage')).toContain('--rail-layer: 1');
+    expect(rule('.stage')).toContain('--rail-layer: 2');
+    expect(rule('.stage')).toContain('--controls-layer: 1');
     // Its own stacking context: the rail stays below the fullscreen notices, which lie over the stage.
     expect(rule('.stage')).toContain('isolation: isolate');
     // Narrow: the open panel takes the stage width (320 px, DEVCR M2), above the bar below the model.

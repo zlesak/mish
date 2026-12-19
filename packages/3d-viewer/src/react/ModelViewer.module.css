@@ -13,8 +13,9 @@
 .stage {
   /* The view cube's size (#287: 48 px, 64 px before) and its block: the box with the corner tools (96 px;
      136 px before), shared with the rail, which leaves the block its width, and with the
-     narrow appearance panel, which opens below it. The overlays' layer: the left rail above the camera panel (DEVCR
-     M1). */
+     narrow appearance panel, which opens below it. The overlays' layers, bottom to top (#451): the area callouts
+     (their own stacking context, so a selected chip is raised only among the chips), the camera panel, then the left
+     rail and the view cube, above the camera panel (DEVCR M1). The chrome is always above the chips. */
   --cube-face: 3rem;
 
   /* #290: the edge and corner areas on a face are this wide (the face's middle stays 2rem); a hair above the face. */
@@ -23,7 +24,9 @@
   --cube-tool: 1.5rem;
   --cube-box: calc(var(--cube-face) + 2 * var(--cube-tool));
   --cube-block: var(--cube-box);
-  --rail-layer: 1;
+  --callouts-layer: 0;
+  --controls-layer: 1;
+  --rail-layer: 2;
 
   /* The stage's own width, not the window's, for the container queries of its parts. */
   container: stage / inline-size;
@@ -172,7 +175,11 @@
   accent-color: var(--mish-color-navy);
 }
 
+/* Positioned on its own layer above the callouts (#451): unpositioned, it was painted below them – they covered the
+   pad and took its clicks. */
 .controls {
+  position: relative;
+  z-index: var(--controls-layer);
   display: flex;
   align-items: flex-end;
   place-self: end;
@@ -386,6 +393,7 @@
    the chip has its own dark background, so its contrast does not depend on the scene (light and dark mode alike). */
 .callouts {
   position: relative;
+  z-index: var(--callouts-layer);
   overflow: hidden;
   pointer-events: none;
 }

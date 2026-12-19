@@ -54,7 +54,7 @@ export function AppearancePanel({
 
   return (
     <div className={styles.appearanceDock} data-open={open}>
-      <div className={styles.dockBar}>
+      <div className={styles.dockBar} data-callout-obstacle="">
         <IconButton
           variant="secondary"
           className={styles.appearanceToggle}
@@ -80,7 +80,14 @@ export function AppearancePanel({
         ) : null}
       </div>
 
-      <div id={ids.panel} className={styles.appearance} role="group" aria-label={t('appearance.group')} hidden={!open}>
+      <div
+        id={ids.panel}
+        className={styles.appearance}
+        data-callout-obstacle=""
+        role="group"
+        aria-label={t('appearance.group')}
+        hidden={!open}
+      >
         <label htmlFor={ids.opacity} className={styles.label}>
           {t('appearance.opacity')}
         </label>

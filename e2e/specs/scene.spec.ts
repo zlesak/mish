@@ -229,6 +229,35 @@ test(
     await expect(layer.locator('[data-area-key]').first()).not.toHaveAttribute('tabindex', /.+/);
     const axe = await new AxeBuilder({ page }).analyze();
     expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
+    // #451: the camera panel is painted above the labels and keeps its clicks. The layout keeps labels clear of the
+    // panel, so the worst case is forced: the selected label (raised among the labels) is moved right over
+    // "Přiblížit". The topmost element there is still the button, and Playwright's click (which fails when another
+    // element would get it) goes through.
+    await page.getByRole('button', { name: texts.viewer.controls.show }).click();
+    const zoomIn = page.getByRole('button', { name: texts.viewer.controls.zoomIn });
+    await expect(zoomIn).toBeVisible();
+    const label = layer.locator('[data-area-key]').first();
+    await label.locator(':scope > span').last().click();
+    await expect(label).toHaveAttribute('data-selected', 'true');
+    const target = (await zoomIn.boundingBox())!;
+    const centre = { x: target.x + target.width / 2, y: target.y + target.height / 2 };
+    // Moved and probed in one task, so no new camera frame can put the label back in between.
+    const probe = await label.evaluate((callout, at) => {
+      const node = callout as HTMLElement;
+      const chip = () => node.lastElementChild!.getBoundingClientRect();
+      const [x, y] = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(node.style.transform)!.slice(1).map(Number);
+      const before = chip();
+      node.style.transform = `translate(${x! + at.x - (before.left + before.width / 2)}px, ${y! + at.y - (before.top + before.height / 2)}px)`;
+      const after = chip();
+      const top = document.elementFromPoint(at.x, at.y);
+      return {
+        covered: after.left <= at.x && at.x <= after.right && after.top <= at.y && at.y <= after.bottom,
+        inPanel: !!top?.closest('[data-camera-panel]'),
+        onChip: !!top && node.contains(top),
+      };
+    }, centre);
+    expect(probe).toEqual({ covered: true, inPanel: true, onChip: false });
+    await zoomIn.click({ timeout: 5_000 });
     // The choice is remembered, and L switches it back off from the canvas.
     await page.reload();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_MODEL_NAME);

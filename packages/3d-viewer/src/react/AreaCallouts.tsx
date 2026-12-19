@@ -5,6 +5,7 @@ import {
   LABEL_GAP,
   LABEL_MARGIN,
   layoutCallouts,
+  type LayoutBox,
   type LayoutItem,
   type PlacedCallout,
 } from '../scene/calloutLayout';
@@ -69,6 +70,69 @@ const readMetrics = () => ({
   reach: tokenPx('--mish-space-8', CALLOUT_REACH),
 });
 
+/** The stage's chrome over the canvas that the chips keep clear of (#451): the rail's parts, the view cube, the panel. */
+export const CALLOUT_OBSTACLE = '[data-callout-obstacle]';
+
+const sameBoxes = (a: readonly LayoutBox[], b: readonly LayoutBox[]) =>
+  a.length === b.length &&
+  a.every((box, i) => {
+    const other = b[i]!;
+    return box.x === other.x && box.y === other.y && box.width === other.width && box.height === other.height;
+  });
+
+/**
+ * The boxes of the stage's chrome ({@link CALLOUT_OBSTACLE}) in the pixels of the callout layer, which covers the
+ * canvas exactly (the same grid cell), so they are in the frame's own coordinates. Measured again when the layer or a
+ * piece of the chrome changes size (a panel opens or folds, the stage is resized, fullscreen) or a piece comes or goes;
+ * not on every camera frame. A piece not shown (no size) is left out; outside the canvas it simply meets no chip.
+ */
+function useChromeBoxes(layer: HTMLElement | null): readonly LayoutBox[] {
+  const [boxes, setBoxes] = useState<readonly LayoutBox[]>([]);
+  useEffect(() => {
+    const stage = layer?.parentElement;
+    if (!layer || !stage) return undefined;
+    let observed: Element[] = [];
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => measure());
+    function measure() {
+      const origin = layer!.getBoundingClientRect();
+      const elements = [...stage!.querySelectorAll(CALLOUT_OBSTACLE)];
+      const next = elements
+        .map((element) => {
+          const box = element.getBoundingClientRect();
+          return { x: box.left - origin.left, y: box.top - origin.top, width: box.width, height: box.height };
+        })
+        .filter((box) => box.width > 0 && box.height > 0);
+      setBoxes((previous) => (sameBoxes(previous, next) ? previous : next));
+      if (resize && (elements.length !== observed.length || elements.some((element, i) => element !== observed[i]))) {
+        resize.disconnect();
+        resize.observe(layer!);
+        for (const element of elements) resize.observe(element);
+        observed = elements;
+      }
+    }
+    measure();
+    // A piece mounted or shown later (the comboboxes once the lists are there, the appearance panel opened); the
+    // layer's own chips change on every frame and are no reason to measure.
+    const mutations =
+      typeof MutationObserver === 'undefined'
+        ? null
+        : new MutationObserver((records) => {
+            if (records.some((record) => !layer.contains(record.target))) measure();
+          });
+    mutations?.observe(stage, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      attributeFilter: ['hidden', 'data-open'],
+    });
+    return () => {
+      resize?.disconnect();
+      mutations?.disconnect();
+    };
+  }, [layer]);
+  return boxes;
+}
+
 export interface AreaCalloutsProps {
   controller: ViewerController | null;
   modelId: string | null;
@@ -96,6 +160,8 @@ export function AreaCallouts({ controller, modelId, ready, areas, selected, onSe
   const [sizes, setSizes] = useState<ReadonlyMap<string, { width: number; height: number }>>(() => new Map());
   const selectedKey = selected ? areaKey(selected) : null;
   const [metrics] = useState(readMetrics);
+  const [layer, setLayer] = useState<HTMLDivElement | null>(null);
+  const obstacles = useChromeBoxes(layer);
 
   const byKey = useMemo(() => new Map(areas.map((area) => [areaKey(area), area])), [areas]);
   // The effect below restarts when the set of areas changes, not for a new array of the same ones.
@@ -177,16 +243,17 @@ export function AreaCallouts({ controller, modelId, ready, areas, selected, onSe
       margin: metrics.margin,
       reach: metrics.reach,
       previous: new Map(lastPlaced),
+      obstacles,
     });
     lastPlaced.clear();
     for (const p of result) lastPlaced.set(p.key, p);
     return result;
-  }, [frame, byKey, sizes, metrics, lastPlaced]);
+  }, [frame, byKey, sizes, metrics, lastPlaced, obstacles]);
 
   if (!frame || !placed.length)
-    return <div className={styles.callouts} aria-hidden="true" data-testid="area-callouts" />;
+    return <div ref={setLayer} className={styles.callouts} aria-hidden="true" data-testid="area-callouts" />;
   return (
-    <div className={styles.callouts} aria-hidden="true" data-testid="area-callouts">
+    <div ref={setLayer} className={styles.callouts} aria-hidden="true" data-testid="area-callouts">
       {placed.map((p) => {
         const area = byKey.get(p.key)!;
         return (

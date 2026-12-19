@@ -805,7 +805,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
             right. On a phone the comboboxes sit above the model instead (CSS). */}
           <div ref={railRef} className={styles.rail} data-scene-overlay="">
             {pickers ? (
-              <div className={styles.pickers} data-testid="scene-pickers">
+              <div className={styles.pickers} data-testid="scene-pickers" data-callout-obstacle="">
                 {pickers}
               </div>
             ) : null}
