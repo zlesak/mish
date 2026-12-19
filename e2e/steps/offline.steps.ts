@@ -266,7 +266,8 @@ Then('server má před termínem uložené odpovědi na otázky 1 a 2, aniž by 
 
 Then('nabídka pokračovat říká, že čas vypršel', async ({ page }) => {
   await expect(resumeStatus(page)).toContainText(p.resume.timeUp);
-  await expect(page.getByText(p.resume.timeUnderMinute, { exact: true })).toHaveCount(0);
+  // No "Čas běží dál: zbývá …" line any more (#450: the time with seconds).
+  await expect(page.getByText(p.resume.time.split('{time}')[0]!)).toHaveCount(0);
 });
 
 Then('vidí dialog uzavřeného pokusu bez nezapočtených odpovědí', async ({ page }) => {

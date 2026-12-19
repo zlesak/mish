@@ -24,6 +24,8 @@ import { useSession } from '../lib/session';
 import { CLS_LIMIT, FIRST_MODEL_LIMIT_MS, LCP_LIMIT_MS, observeVitals, readVitals } from '../lib/vitals';
 
 const p = texts['quiz-player'].player;
+/** The timer in the last minute (#450): "Zbývá 1:00" … "Zbývá 0:00". */
+const LAST_MINUTE = /Zbývá (1:00|0:[0-5]\d)(?![:\d])/;
 const r = texts['quiz-player'].result;
 const fill = (template: string, values: Record<string, string | number>) =>
   Object.entries(values).reduce((text, [k, v]) => text.replace(`{${k}}`, String(v)), template);
@@ -231,7 +233,7 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     // Fake timers from the first page on; time flows as usual until the jump.
     await page.clock.install();
     await openAttempt(page, quiz);
-    await expect(page.getByRole('timer')).toHaveText(p.timer.underMinute); // 60 s and less
+    await expect(page.getByRole('timer')).toHaveText(LAST_MINUTE); // 60 s and less
     await stepButton(page, 3).click();
     const card = questionCard(page, 'Napište heslo kanárku.');
     const field = card.getByRole('textbox');
@@ -332,7 +334,7 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     await page.clock.install();
     await openAttempt(page, quiz);
     opened = true;
-    await expect(page.getByRole('timer')).toHaveText(p.timer.underMinute);
+    await expect(page.getByRole('timer')).toHaveText(LAST_MINUTE);
     await stepButton(page, 3).click();
     const field = questionCard(page, 'Napište heslo kanárku.').getByRole('textbox');
     await field.click();

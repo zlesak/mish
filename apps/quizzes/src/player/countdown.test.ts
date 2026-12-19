@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Countdown, remainingText } from './countdown';
+import { clockParts, Countdown, formatClock, nextTickDelay, shownSeconds } from './countdown';
 
 const at = (seconds: number) => seconds * 1000; // monotonic ms
 
@@ -10,13 +10,39 @@ describe('countdown (R44)', () => {
     expect(c.left(at(10))).toBe(290);
   });
 
-  it('ASM-010: whole minutes rounded up; at 60 s and below "less than a minute"', () => {
-    expect(remainingText(1198)).toEqual({ kind: 'minutes', minutes: 20 });
-    expect(remainingText(1080)).toEqual({ kind: 'minutes', minutes: 18 });
-    expect(remainingText(61)).toEqual({ kind: 'minutes', minutes: 2 });
-    expect(remainingText(60)).toEqual({ kind: 'underMinute' });
-    expect(remainingText(45)).toEqual({ kind: 'underMinute' });
-    expect(remainingText(0)).toEqual({ kind: 'underMinute' });
+  it('ASM-010: the time left shows with seconds, m:ss below an hour and h:mm:ss from an hour', () => {
+    expect(formatClock(3600)).toBe('1:00:00');
+    expect(formatClock(3599)).toBe('59:59');
+    expect(formatClock(61)).toBe('1:01');
+    expect(formatClock(60)).toBe('1:00');
+    expect(formatClock(59)).toBe('0:59');
+    expect(formatClock(1)).toBe('0:01');
+    expect(formatClock(0)).toBe('0:00');
+    expect(formatClock(36_247)).toBe('10:04:07');
+    expect(clockParts(3725)).toEqual({ hours: 1, minutes: 2, seconds: 5 });
+    expect(clockParts(247)).toEqual({ hours: 0, minutes: 4, seconds: 7 });
+  });
+
+  it('ASM-010: a part of a second left counts as a whole second (0:00 only when nothing is left)', () => {
+    expect(shownSeconds(246.2)).toBe(247);
+    expect(shownSeconds(247)).toBe(247);
+    expect(shownSeconds(0.01)).toBe(1);
+    expect(shownSeconds(0)).toBe(0);
+  });
+
+  it('ASM-010: the next tick comes when the shown second changes, so no second is skipped (0:59 → 0:57)', () => {
+    // 59.3 s left shows 1:00 → the change to 0:59 comes in 0.3 s.
+    expect(nextTickDelay(59.3)).toBeCloseTo(300, 6);
+    // A whole number of seconds shows as it is until a full second has passed.
+    expect(nextTickDelay(59)).toBe(1000);
+    // Ticking with those delays from any phase shows every second, down to 0.
+    let left = 61.73;
+    const shown: number[] = [shownSeconds(left)];
+    while (left > 0) {
+      left = Math.max(0, left - nextTickDelay(left) / 1000);
+      if (shownSeconds(left) !== shown.at(-1)) shown.push(shownSeconds(left));
+    }
+    expect(shown).toEqual(Array.from({ length: 63 }, (_, i) => 62 - i));
   });
 
   it('ASM-011: one warning a minute before the end, never a second one', () => {

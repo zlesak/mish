@@ -20,8 +20,7 @@
     "resume": {
       "title": "Continue the quiz?",
       "text": "You have an attempt in progress: {answered} of {total} questions answered.",
-      "time": "The time keeps running: {minutes, plural, one {# minute} other {# minutes}} left.",
-      "timeUnderMinute": "The time keeps running: less than a minute left.",
+      "time": "The time keeps running: {time} left.",
       "timeUp": "The time for this attempt is up. The attempt will be closed with the answers saved on the server.",
       "waiting": "{count, plural, one {# answer waits in this browser and is not on the server yet. It will be sent as soon as the connection allows.} other {# answers wait in this browser and are not on the server yet. They will be sent as soon as the connection allows.}}",
       "sent": "{count, plural, one {The answer that waited in this browser is saved on the server.} other {The # answers that waited in this browser are saved on the server.}}",
@@ -31,8 +30,10 @@
     "progressLabel": "Quiz progress",
     "timer": {
       "label": "Time left",
-      "minutes": "{minutes} min left",
-      "underMinute": "Less than a minute left",
+      "text": "{time} left",
+      "hours": "{count, plural, one {# hour} other {# hours}}",
+      "minutes": "{count, plural, one {# minute} other {# minutes}}",
+      "seconds": "{count, plural, one {# second} other {# seconds}}",
       "warningTitle": "Last minute",
       "warningText": "When the time is up, the quiz is submitted automatically, including answers you are still writing."
     },

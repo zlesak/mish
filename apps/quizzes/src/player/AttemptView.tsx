@@ -30,7 +30,8 @@ import {
   type QuizResult,
   type StudentAnswer,
 } from '@mish/api-client/assessment';
-import { AUTO_SUBMIT_AT_SECONDS, Countdown, playerClock, remainingText } from './countdown';
+import { AUTO_SUBMIT_AT_SECONDS, Countdown, playerClock } from './countdown';
+import { QuizTimer } from './TimeLeft';
 import { useProblemText } from './problem';
 import { QuestionInput, shownOrder } from './questions';
 import { AnswerSaver, isTransient, retryDelay, type SaveStatus } from './saves';
@@ -39,7 +40,7 @@ import { useTypeLabel } from './labels';
 import type { Ending, LostReason } from './EndingDialog';
 import styles from './Player.module.css';
 
-/** How often the countdown re-renders; the text changes per minute, the auto-submit check needs ~1 s. */
+/** How often the warning and the automatic submission are checked (~1 s); the timer ticks on its own (#450). */
 const TICK_MS = 1000;
 /** At most one time check with the server per this interval when the page comes back (focus, visible again). */
 const RESYNC_MIN_MS = 5000;
@@ -128,7 +129,6 @@ export function AttemptView({
 
   // The countdown and the saver live as long as the page shows this attempt; both are plain objects (tested alone).
   const [countdown] = useState(() => new Countdown(initial, playerClock.now()));
-  const [now, setNow] = useState(() => playerClock.now());
   const [saver] = useState(
     () =>
       new AnswerSaver(initial.savedAnswers, {
@@ -350,7 +350,8 @@ export function AttemptView({
     submitRef.current = submit;
   });
 
-  // The countdown: a re-render per tick, the warning a minute before (ASM-011) and the automatic submission (ASM-013).
+  // The countdown: the warning a minute before (ASM-011) and the automatic submission (ASM-013). No re-render per tick:
+  // the timer shows the seconds itself (QuizTimer, #450).
   useEffect(() => {
     if (!countdown.hasLimit) return;
     const tick = () => {
@@ -358,7 +359,6 @@ export function AttemptView({
       const at = playerClock.now();
       if (countdown.takeWarning(at)) setWarning(true);
       if (countdown.takeExpiry(at)) void submitRef.current(true);
-      setNow(at);
     };
     tick();
     const id = setInterval(tick, TICK_MS);
@@ -388,7 +388,7 @@ export function AttemptView({
             return;
           }
           countdown.sync(fresh, playerClock.now());
-          setNow(playerClock.now());
+          rerender(); // the timer shows the server's time at once
         },
         () => undefined,
       );
@@ -432,8 +432,6 @@ export function AttemptView({
   const missing = questions.filter((q) => !counts(q.questionId));
   const onSummary = step >= total;
   const current = onSummary ? null : questions[step]!;
-  const left = countdown.left(now);
-  const leftText = left === null ? null : remainingText(left);
 
   const stateTag = (q: AttemptQuestion) => {
     if (!saver.isAnswered(q.questionId)) return { text: t('player.state.unanswered'), tone: 'none' as const };
@@ -467,27 +465,12 @@ export function AttemptView({
     setStep(index);
   };
 
-  const timer =
-    leftText === null ? null : (
-      <div
-        className={styles.timer}
-        data-warn={leftText.kind === 'underMinute' || undefined}
-        role="timer"
-        aria-live="off"
-        aria-label={t('player.timer.label')}
-      >
-        {leftText.kind === 'minutes'
-          ? t('player.timer.minutes', { minutes: leftText.minutes })
-          : t('player.timer.underMinute')}
-      </div>
-    );
-
   return (
     <Page
       title={attempt.quizName}
       actions={
         <div className={styles.headerActions}>
-          {timer}
+          <QuizTimer countdown={countdown} />
           {!onSummary ? (
             <Button variant="accent" onPress={() => goTo(total)}>
               {t('player.submit.button')}
