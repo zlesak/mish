@@ -134,6 +134,46 @@
       "data": {
         "text": "Přehled ukazuje jen to, co smíte vidět; prázdný blok řekne, co dělat dál. Úvodní stránka na adrese / zůstává veřejná."
       }
+    },
+    {
+      "id": "h10",
+      "type": "header",
+      "data": {
+        "text": "Prohlídka systému",
+        "level": 2
+      }
+    },
+    {
+      "id": "p11",
+      "type": "paragraph",
+      "data": {
+        "text": "Po prvním přihlášení vám Přehled nabídne krátkou prohlídku (<b>Prohlédnout systém</b>, nebo <b>Teď ne</b>); sama se nikdy nespustí. Kdykoli ji spustíte znovu v nabídce účtu: <b>Prohlídka systému</b>."
+      }
+    },
+    {
+      "id": "u12",
+      "type": "list",
+      "data": {
+        "style": "unordered",
+        "meta": {},
+        "items": [
+          {
+            "content": "Každý krok ukáže jednu část aplikace (čárkovaně orámovanou) a krátce ji vysvětlí. Prohlídka sama přechází mezi stránkami; nic nevytváří ani nemění. Odkaz <b>Zkusit</b> otevře skutečný formulář a prohlídku ukončí.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Učitele provede v pořadí hlavní navigace, tedy tak, jak obsah vzniká: model, kapitola, kvíz, v Kurzech skupina a kurz a nakonec sdílení kapitoly s kolegou. Student uvidí Moje kurzy, čtení kapitoly, 3D model, kvíz a Moje výsledky; správce navíc to, co smí jen on.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Ovládání z klávesnice: Tab přechází mezi tlačítky <b>Zpět</b>, <b>Další</b> a <b>Ukončit prohlídku</b>, Esc prohlídku ukončí a vrátí vás tam, kde jste byli. Krok, jehož část na stránce není (například prázdný výpis nebo úzký displej), prohlídka přeskočí.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
     }
   ]
 }

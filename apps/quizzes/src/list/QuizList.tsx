@@ -71,7 +71,7 @@ function Listing({ Page, basePath }: PageProps) {
   // Whoever sees drafts (R49: a teacher, an admin) gets the state badges and the Stav filter; a student never has a draft.
   const staff = teacher || viewer.isAdmin;
   const createLink = (
-    <Link className={links.primaryLink} to={hrefs.create(basePath)}>
+    <Link className={links.primaryLink} to={hrefs.create(basePath)} data-tour="quizzes-create">
       {t('list.create')}
     </Link>
   );
@@ -238,7 +238,7 @@ function Listing({ Page, basePath }: PageProps) {
   } else {
     body = (
       <>
-        <ul className={styles.rows} aria-busy={query.isFetching}>
+        <ul className={styles.rows} aria-busy={query.isFetching} data-tour="quizzes-list">
           {elements.map((quiz) => (
             <QuizRow
               key={quiz.id}

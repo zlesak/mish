@@ -17,6 +17,7 @@
     "menu": "Účet",
     "signIn": "Přihlásit se",
     "menuFailed": "Nabídku účtu se nepodařilo načíst. Obnovte stránku.",
+    "tour": "Prohlídka systému",
     "signOut": "Odhlásit se",
     "signedInAs": "Účet: {name}",
     "signOutFailed": "Odhlásit se nepodařilo. Zkuste to prosím za chvíli znovu.",
@@ -247,5 +248,92 @@
     "title": "Anatomii si prohlédnete ze všech stran"
   },
   "noscript": "MISH potřebuje JavaScript. Zapněte ho v prohlížeči a obnovte stránku.",
-  "scrollTop": "Nahoru"
+  "scrollTop": "Nahoru",
+  "tour": {
+    "offer": {
+      "title": "Chcete si prohlédnout systém?",
+      "text": "Krátká prohlídka ukáže, kde co v MISH najdete. Nic se při ní nemění a můžete ji kdykoli ukončit. Spustit ji jde i později v nabídce účtu (Prohlídka systému).",
+      "start": "Prohlédnout systém",
+      "dismiss": "Teď ne"
+    },
+    "next": "Další",
+    "back": "Zpět",
+    "finish": "Dokončit",
+    "close": "Ukončit prohlídku",
+    "tryIt": "Zkusit",
+    "loading": "Načítám další krok prohlídky…",
+    "progress": "Krok {current} z {total}",
+    "failed": "Prohlídku se nepodařilo načíst. Obnovte stránku.",
+    "unsaved": "Prohlídka nepokračuje: na stránce jsou neuložené změny. Uložte je nebo stránku opusťte a prohlídku spusťte znovu.",
+    "steps": {
+      "welcome": {
+        "title": "Vítejte v MISH",
+        "body": "V několika krocích vám ukážeme, kde co najdete. Nic se přitom nemění; prohlídku ukončíte tlačítkem Ukončit nebo klávesou Esc."
+      },
+      "nav": {
+        "title": "Hlavní navigace",
+        "body": "Přehled, Modely, Kapitoly, Kvízy a Kurzy. Pořadí odpovídá tomu, jak obsah vzniká: od modelu po kurz."
+      },
+      "account": {
+        "title": "Nabídka účtu",
+        "body": "Váš profil, Moje výsledky, odhlášení a také tato prohlídka (Prohlídka systému), když ji budete chtít projít znovu."
+      },
+      "models": {
+        "title": "1. Model",
+        "body": "Začněte 3D modelem s texturami. Kapitolu nejde uložit bez hlavního modelu."
+      },
+      "search": {
+        "title": "Hledání a filtry",
+        "body": "Každý výpis má hledání a filtry, takže svůj obsah rychle najdete."
+      },
+      "chapters": {
+        "title": "2. Kapitola",
+        "body": "Napište text kapitoly a připojte k ní model."
+      },
+      "quizzes": {
+        "title": "3. Kvíz",
+        "body": "Připravte ke kapitole otázky. Kvíz přebírá viditelnost své kapitoly."
+      },
+      "groups": {
+        "title": "4. Skupiny",
+        "body": "V Kurzech nejdřív založte skupinu: seznam studentů, kterým kurz zpřístupníte."
+      },
+      "courses": {
+        "title": "5. Kurz",
+        "body": "Seřaďte kapitoly do kurzu a zpřístupněte kurz skupině."
+      },
+      "sharing": {
+        "title": "6. Sdílení",
+        "body": "Otevřete svou kapitolu a v panelu Spolupracovníci pozvěte kolegu s právem „Sdílet“, nebo „Upravovat“."
+      },
+      "myCourses": {
+        "title": "Moje kurzy",
+        "body": "Tady jsou kurzy, které vám učitel zpřístupnil. Ke skupině se přidáte kódem od učitele."
+      },
+      "reading": {
+        "title": "Čtení kapitoly",
+        "body": "Kapitolu otevřete z výpisu. Čte se po podkapitolách a MISH si pamatuje, kde jste skončili."
+      },
+      "model3d": {
+        "title": "3D model",
+        "body": "V kapitole nebo u modelu jím otáčíte tažením myši nebo šipkami. Popisky ukážou oblasti, kliknutím oblast vyberete."
+      },
+      "quizStart": {
+        "title": "Kvíz",
+        "body": "Kvíz otevřete z výpisu a spustíte tlačítkem Spustit kvíz. Rozepsaný pokus vám počká."
+      },
+      "myResults": {
+        "title": "Moje výsledky",
+        "body": "Tady najdete výsledky svých kvízů. Odkaz je i v nabídce účtu."
+      },
+      "adminContent": {
+        "title": "Správa obsahu",
+        "body": "Jako správce vidíte všechny kapitoly a můžete je upravit i jim změnit vlastníka."
+      },
+      "adminGroups": {
+        "title": "Všechny skupiny",
+        "body": "Vidíte skupiny všech učitelů a kurzy, kterým jsou zpřístupněné."
+      }
+    }
+  }
 }

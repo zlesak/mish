@@ -1,6 +1,16 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
-import { useLocation } from 'react-router';
+import { useLocation, useNavigationType } from 'react-router';
 import { MAIN_CONTENT_ID } from '@mish/ui/page';
+
+/**
+ * Navigation state of a navigation that must not move the focus (#456: the guided tour walks the pages while the focus
+ * stays in its step): `navigate(path, { state: KEEP_FOCUS })`. Only that navigation keeps the focus: the state stays in
+ * the history entry, and Back or Forward onto it later (a POP) moves the focus to the page as any other.
+ */
+export const KEEP_FOCUS = Object.freeze({ keepFocus: true });
+
+const keepsFocus = (state: unknown): boolean =>
+  typeof state === 'object' && state !== null && (state as { keepFocus?: unknown }).keepFocus === true;
 
 /** Element id to focus after the current navigation; null when nothing is pending. */
 let pending: string | null = null;
@@ -59,6 +69,7 @@ function lostWithRemount(): boolean {
  */
 export function NavigationFocusRequest(): null {
   const location = useLocation();
+  const navigationType = useNavigationType();
   const firstRef = useRef(true);
   const pathRef = useRef(location.pathname);
   useLayoutEffect(() => {
@@ -71,9 +82,16 @@ export function NavigationFocusRequest(): null {
     // #253: a query-only change on the same page (search, filters) never moves the focus.
     if (previous === location.pathname && !location.hash) return;
     release();
+    // #456: a navigation by the guided tour keeps the focus in the tour's step (it announces the step); the new page
+    // still starts at the top.
+    if (navigationType !== 'POP' && keepsFocus(location.state)) {
+      pending = null;
+      if (previous !== location.pathname) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      return;
+    }
     pending = location.hash ? decodeURIComponent(location.hash.slice(1)) : MAIN_CONTENT_ID;
     samePage = previous === location.pathname;
-  }, [location.key, location.hash, location.pathname]);
+  }, [location.key, location.hash, location.pathname, location.state, navigationType]);
   // Nothing outlives the routes (a remounted app, a test): no request and no listener is left behind.
   useEffect(
     () => () => {

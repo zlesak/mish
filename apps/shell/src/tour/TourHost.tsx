@@ -1,0 +1,135 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useLocation, useNavigate } from 'react-router';
+import { useAuth } from '@mish/auth';
+import { useTranslation } from '@mish/i18n';
+import { MAIN_CONTENT_ID } from '@mish/ui/page';
+import { showToast } from '@mish/ui/toast';
+import type { TourProps, TourStep } from '@mish/ui/tour';
+import { KEEP_FOCUS } from '../layout/navigationFocus';
+import { composeTour } from './definitions';
+import { loadTour, stopTour, tourRunning, type TourModule } from './state';
+import { stepTexts } from './texts';
+
+/** Renders the loaded Tour (the module comes in props, so no component is created during render). */
+function LoadedTour({ module, ...props }: TourProps & { module: TourModule }) {
+  const { Tour } = module;
+  return <Tour {...props} />;
+}
+
+/** The longest a step waits for the router to show its page. */
+const ARRIVAL_TIMEOUT_MS = 5000;
+
+/**
+ * `LEAVE_GUARD_CHECK_EVENT` of `@mish/ui/leave-guard`, written out: importing it would download the leave guard's
+ * chunk (with its dialog) at every start of the tour. TourHost.test.tsx keeps the two equal.
+ */
+export const LEAVE_GUARD_CHECK = 'mish:leave-guard-check';
+
+/**
+ * A page has unsaved changes (an editor's leave guard, "Odejít bez uložení?"). The guard catches links only; the tour
+ * navigates itself, so it asks every guard first.
+ */
+const unsavedChanges = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK, { cancelable: true }));
+
+/** Where the focus goes at the end when the element focused before the tour left with its page. */
+const focusFallback = () =>
+  document.querySelector<HTMLElement>('[data-tour="account"] button') ?? document.getElementById(MAIN_CONTENT_ID);
+
+/**
+ * The guided tour (#456), orchestrated by the shell because its steps live in different remotes: each step first
+ * navigates to its page, then the tour waits for the step's `data-tour` target there (skipping it when it does not
+ * come). One combined tour for the user's roles. Ending it in any way (finished, Ukončit, Escape, "Zkusit") remembers
+ * it as seen for this user and these versions, in this browser.
+ */
+export function TourHost() {
+  const { t } = useTranslation('shell');
+  const running = useSyncExternalStore(tourRunning.subscribe, tourRunning.get, () => false);
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const [module, setModule] = useState<TourModule | null>(null);
+  // A step on another page waits until the router has rendered that page: before, the old page is still there, and a
+  // target both pages have (the listings' search) would be found on the page that is about to go.
+  const hereRef = useRef(pathname);
+  const arrivalRef = useRef<{ route: string; done: () => void } | null>(null);
+  useEffect(() => {
+    hereRef.current = pathname;
+    if (arrivalRef.current?.route === pathname) arrivalRef.current.done();
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!running || module) return undefined;
+    let live = true;
+    loadTour().then(
+      (loaded) => {
+        if (live) setModule(loaded);
+      },
+      (error: unknown) => {
+        console.error('tour failed to load', error);
+        showToast({ tone: 'danger', title: t('tour.failed') });
+        stopTour();
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [running, module, t]);
+
+  // Signed out (or the session expired into a visitor) during the tour: it ends.
+  useEffect(() => {
+    if (running && !user) stopTour();
+  }, [running, user]);
+
+  if (!running || !user || !module) return null;
+  const tour = composeTour(user.roles);
+  const texts = stepTexts(t);
+  const steps: TourStep[] = tour.steps.map((step) => ({
+    id: step.id,
+    ...texts[step.id],
+    ...(step.target ? { target: step.target } : {}),
+    ...(step.tryHref ? { tryHref: step.tryHref } : {}),
+  }));
+  return (
+    <LoadedTour
+      module={module}
+      steps={steps}
+      labels={{
+        next: t('tour.next'),
+        back: t('tour.back'),
+        finish: t('tour.finish'),
+        close: t('tour.close'),
+        tryIt: t('tour.tryIt'),
+        loading: t('tour.loading'),
+        progress: (current, total) => t('tour.progress', { current, total }),
+      }}
+      onStep={(_step, index) => {
+        const route = tour.steps[index]?.route;
+        if (!route || hereRef.current === route) return undefined;
+        // Never past unsaved changes (a form the user opened before the tour, or during it: the tour is non-modal):
+        // the tour does not start, or ends, and says why; the form and its changes stay.
+        if (unsavedChanges()) {
+          showToast({ tone: 'warning', title: t('tour.unsaved') });
+          stopTour();
+          return undefined;
+        }
+        return new Promise<void>((resolve) => {
+          // A navigation the router does not finish in time does not hold the tour: after the wait the step looks for
+          // its target anyway and is skipped when it is not there.
+          const timer = setTimeout(() => done(), ARRIVAL_TIMEOUT_MS);
+          const done = () => {
+            clearTimeout(timer);
+            arrivalRef.current = null;
+            resolve();
+          };
+          arrivalRef.current = { route, done };
+          void navigate(route, { state: KEEP_FOCUS });
+        });
+      }}
+      onEnd={() => {
+        module.markTourSeen(user.id, tour.versions);
+        stopTour();
+      }}
+      returnFocus={focusFallback}
+    />
+  );
+}

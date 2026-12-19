@@ -153,7 +153,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       title={t('page.title')}
       actions={
         teacher ? (
-          <Link className={links.primaryLink} to={hrefs.create(basePath)}>
+          <Link className={links.primaryLink} to={hrefs.create(basePath)} data-tour="models-create">
             {t('list.upload')}
           </Link>
         ) : undefined
@@ -256,7 +256,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         )
       ) : (
         <>
-          <ul className={styles.rows} aria-busy={query.isFetching}>
+          <ul className={styles.rows} aria-busy={query.isFetching} data-tour="models-list">
             {elements.map((model) => (
               <ModelRow key={model.id} model={model} basePath={basePath} teacher={teacher} />
             ))}

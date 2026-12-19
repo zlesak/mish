@@ -109,7 +109,11 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   ) : null;
 
   const openCreate =
-    canCreate && !creating ? <Button onPress={() => setCreating(true)}>{t('list.create.open')}</Button> : null;
+    canCreate && !creating ? (
+      <Button onPress={() => setCreating(true)} data-tour="groups-create">
+        {t('list.create.open')}
+      </Button>
+    ) : null;
 
   const total = groups.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));

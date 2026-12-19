@@ -73,7 +73,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   // Groups and "Zapsat se kódem" are in the remote courses since #457.
   const createLink = (
     <span className={styles.actions}>
-      <Link className={links.primaryLink} to={hrefs.create(basePath)}>
+      <Link className={links.primaryLink} to={hrefs.create(basePath)} data-tour="chapters-create">
         {t('list.create')}
       </Link>
       {moodleImport ? <ImportAction basePath={basePath} /> : null}
@@ -239,7 +239,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   } else {
     body = (
       <>
-        <ul className={styles.rows} aria-busy={query.isFetching}>
+        <ul className={styles.rows} aria-busy={query.isFetching} data-tour="chapters-list">
           {elements.map((chapter) => (
             <ChapterRow key={chapter.id} chapter={chapter} basePath={basePath} teacher={teacher} />
           ))}

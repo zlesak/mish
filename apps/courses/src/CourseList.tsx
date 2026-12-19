@@ -99,7 +99,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const retryFocus = usePageRetryFocus(courses.data !== undefined, failed);
 
   const create = teacher ? (
-    <Link className={links.primaryLink} to={hrefs.create(basePath)}>
+    <Link className={links.primaryLink} to={hrefs.create(basePath)} data-tour="courses-create">
       {t('list.create')}
     </Link>
   ) : null;
@@ -113,7 +113,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           {t('list.groups')}
         </Link>
       ) : null}
-      <Link className={links.quietLink} to={hrefs.join(basePath)}>
+      <Link className={links.quietLink} to={hrefs.join(basePath)} data-tour="courses-join">
         {t('list.joinByCode')}
       </Link>
     </span>

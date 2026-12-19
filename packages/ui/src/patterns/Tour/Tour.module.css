@@ -1,0 +1,95 @@
+/* Guided tour (#456): the bubble of a step and the highlight of its target. */
+
+/* The highlight is an outline of the target itself, not a layer over the page: it is drawn with the target, so it
+   stays below anything stacked above the target – the 3D viewer's controls and rail (#451) – and never catches a
+   press. Dashed and thick, so it is told apart from the focus ring (solid) by its shape, not by colour alone; in
+   forced-colors mode the browser draws it in a system colour (outline-color is forced), so it stays visible. */
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the mark is on any element */
+:global([data-tour-active]) {
+  outline: calc(2 * var(--mish-focus-width)) dashed var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+/* On the navy header (the main navigation, the account menu) the red focus colour has only ~2.5:1: the header's own
+   focus colour for navy keeps the highlight at 3:1 (WCAG 1.4.11), as the header's focus ring does. */
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the app header (AppHeader) */
+:global([data-tour-surface='navy'] [data-tour-active]) {
+  outline-color: var(--mish-color-focus-on-navy);
+}
+
+.bubble {
+  position: fixed;
+  z-index: var(--mish-z-overlay);
+  box-sizing: border-box;
+  inline-size: min(24rem, calc(100vw - 2 * var(--mish-space-2)));
+  max-block-size: calc(100vh - 2 * var(--mish-space-2));
+  overflow: auto;
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-lg);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  box-shadow: var(--mish-shadow-raised);
+}
+
+/* A step without a target, a target out of reach, and any step on a narrow screen (320 px): the bottom of the screen. */
+.bubble[data-placement='docked'] {
+  inset-block-end: calc(var(--mish-space-2) + env(safe-area-inset-bottom, 0rem));
+  inset-inline: var(--mish-space-2);
+  margin-inline: auto;
+  max-block-size: 60vh;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .bubble[data-placement='below'],
+  .bubble[data-placement='above'] {
+    transition:
+      top var(--mish-motion-duration-fast) ease-out,
+      left var(--mish-motion-duration-fast) ease-out;
+  }
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mish-space-3);
+  padding: var(--mish-space-4);
+}
+
+.dialog:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: calc(-1 * var(--mish-focus-width));
+}
+
+.progress {
+  color: var(--mish-color-ink-muted);
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.title {
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+  overflow-wrap: anywhere;
+}
+
+.body {
+  overflow-wrap: anywhere;
+}
+
+.try {
+  align-self: flex-start;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+}
+
+.close {
+  margin-inline-start: auto;
+}

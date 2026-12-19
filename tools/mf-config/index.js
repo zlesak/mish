@@ -71,6 +71,8 @@ export const singletons = Object.freeze({
   // Editors only (V11-2, #67): the leave dialog and the local draft; not on any listing or detail route.
   '@mish/ui/leave-guard': '@mish/ui',
   '@mish/ui/local-draft': '@mish/ui',
+  // The guided tour (#456): the shell only, loaded on the overview (the offer) or when the tour starts.
+  '@mish/ui/tour': '@mish/ui',
 });
 
 /**

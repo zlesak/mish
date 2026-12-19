@@ -7,6 +7,7 @@ import { showToast } from '@mish/ui/toast';
 import { RETURN_PARAM } from '../auth/config';
 import { paths } from '../paths';
 import { remotes } from '../remotes';
+import { startTour } from '../tour/state';
 import { ErrorBoundary } from '../ErrorBoundary';
 import styles from './AccountMenu.module.css';
 
@@ -45,6 +46,8 @@ export function AccountMenu() {
         { id: 'profile', label: t('account.profile'), href: paths.profile },
         // #61: the student's (and the teacher's own) attempts; the route belongs to the quizzes remote.
         { id: 'my-results', label: t('account.myResults'), href: `${remotes.quizzes.basePath}/results` },
+        // #456: the guided tour again, whenever the user wants it (never only once, after the first sign-in).
+        { id: 'tour', label: t('account.tour') },
         { id: 'sign-out', label: t('account.signOut') },
       ]
     : [];
@@ -91,22 +94,31 @@ export function AccountMenu() {
       </a>
     );
   }
-  if (!menuModule) return trigger;
+  // #456: the tour's "Nabídka účtu" step points here, and its focus falls back here when its opener is gone.
+  if (!menuModule)
+    return (
+      <span className={styles.tourTarget} data-tour="account">
+        {trigger}
+      </span>
+    );
   return (
-    <ErrorBoundary name="account menu" fallback={trigger}>
-      <LoadedMenu
-        module={menuModule}
-        items={items}
-        onAction={(id) => {
-          // A sign-out that cannot reach Keycloak keeps the session and says so (DEVCR-V4 NIT 2).
-          if (id === 'sign-out')
-            signOut().catch(() => showToast({ tone: 'danger', title: t('account.signOutFailed') }));
-        }}
-        onNavy
-        openOnMount
-      >
-        {label}
-      </LoadedMenu>
-    </ErrorBoundary>
+    <span className={styles.tourTarget} data-tour="account">
+      <ErrorBoundary name="account menu" fallback={trigger}>
+        <LoadedMenu
+          module={menuModule}
+          items={items}
+          onAction={(id) => {
+            // A sign-out that cannot reach Keycloak keeps the session and says so (DEVCR-V4 NIT 2).
+            if (id === 'sign-out')
+              signOut().catch(() => showToast({ tone: 'danger', title: t('account.signOutFailed') }));
+            if (id === 'tour') startTour();
+          }}
+          onNavy
+          openOnMount
+        >
+          {label}
+        </LoadedMenu>
+      </ErrorBoundary>
+    </span>
   );
 }

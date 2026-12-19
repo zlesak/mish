@@ -6,6 +6,7 @@
 export const THEME_KEY = 'mish.theme';
 export const LANGUAGE_KEY = 'mish.language';
 export const COOKIES_KEY = 'mish.cookies-ack';
+// #456: the guided tour's seen state is `mish.tour-seen.<user id>` (per user and tour version), kept by @mish/ui/tour.
 
 export function readPref(key: string): string | null {
   try {
