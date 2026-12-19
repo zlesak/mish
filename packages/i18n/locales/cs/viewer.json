@@ -9,6 +9,7 @@
     "group": "Ovládání modelu",
     "hide": "Skrýt ovládání modelu",
     "show": "Zobrazit ovládání modelu",
+    "showShort": "Ovládání",
     "rotateUp": "Otočit nahoru",
     "rotateDown": "Otočit dolů",
     "rotateLeft": "Otočit vlevo",
@@ -28,6 +29,7 @@
     "viewNamedLabel": "Pohled: {name}, {label} ({axis})",
     "fullscreen": "Celá obrazovka",
     "exitFullscreen": "Ukončit celou obrazovku",
+    "help": "Nápověda k ovládání",
     "shortcut": "{label} ({key})",
     "cubeHide": "Skrýt kostku pohledů",
     "cubeShow": "Zobrazit kostku pohledů"

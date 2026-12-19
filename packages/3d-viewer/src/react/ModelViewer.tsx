@@ -378,6 +378,12 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   // Fullscreen takes the stage with the hint and the viewer's notices (one element each, never remounted on a toggle).
   const fullscreenRef = useRef<HTMLDivElement>(null);
   const fullscreen = useFullscreen(fullscreenRef);
+  // The same element as state: the control help's panel is rendered into it (#452), so it shows in native fullscreen.
+  const [fullscreenRoot, setFullscreenRoot] = useState<HTMLDivElement | null>(null);
+  const attachFullscreenRoot = useCallback((element: HTMLDivElement | null) => {
+    fullscreenRef.current = element;
+    setFullscreenRoot(element);
+  }, []);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const notificationRef = useRef<HTMLDivElement>(null);
   const latestRef = useRef(props);
@@ -684,6 +690,8 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     status === 'idle' && !!activeModelId && !unavailable && !failed && renderedModelId !== activeModelId;
   const shownStatus = awaitingModel ? 'loading' : status;
   const loading = shownStatus === 'loading' || shownStatus === 'starting';
+  // The keyboard help (#268; L only where callouts are offered, #286): the canvas description and the "?" panel (#452).
+  const helpText = `${t('scene.hint')}${calloutsAvailable ? ` ${t('scene.hintCallouts')}` : ''}`;
 
   // The comboboxes of the scene (VUI): the texture switch of a host that has one, then the areas of the shown texture.
   const textureList = onTextureChange ? (
@@ -755,7 +763,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
       aria-busy={loading}
     >
       <div
-        ref={fullscreenRef}
+        ref={attachFullscreenRoot}
         className={styles.fullscreenRoot}
         data-fullscreen-root=""
         data-fullscreen={fullscreen.mode ?? undefined}
@@ -822,6 +830,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
             onFocusArea={focusArea}
             canFocusArea={canFocusArea}
             fullscreen={{ active: fullscreen.active, onToggle: () => void fullscreen.toggle() }}
+            help={{ content: helpText, describedBy: hintId, container: fullscreenRoot }}
           />
           {/* The viewer's live regions live in the stage, so they keep speaking in fullscreen, where the rest of the
             page is hidden (native) or inert (the fallback) (#268, DEVCR R2 m2). Each is mounted before its text
@@ -841,9 +850,10 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
               : ''}
           </p>
         </div>
-        <p id={hintId} className={styles.hint}>
-          {t('scene.hint')}
-          {calloutsAvailable ? ` ${t('scene.hintCallouts')}` : ''}
+        {/* #452: the control help is no paragraph under the scene any more but the panel of the "?" button in the camera
+          panel's bar. The text stays here, visually hidden, as the canvas's description (and the button's). */}
+        <p id={hintId} className={styles.visuallyHidden}>
+          {helpText}
         </p>
         {/* Below the stage, or over it in fullscreen (CSS only, so an alert is not announced again and a focused Retry
           keeps the focus). */}

@@ -231,6 +231,10 @@ describe('#286 the toggle', () => {
     expect(canvas.getAttribute('aria-keyshortcuts')?.split(' ')).toContain('L');
     const hint = document.getElementById(canvas.getAttribute('aria-describedby')!)!;
     expect(hint.textContent).toContain('L zapne a vypne popisky oblastí');
+    // #452: the "?" help shows the same text, L included.
+    await userEvent.click(screen.getByRole('button', { name: 'Nápověda k ovládání' }));
+    expect(document.querySelector('[data-toggletip-panel]')?.textContent).toBe(hint.textContent);
+    await userEvent.keyboard('{Escape}');
     expect(toggle()!.getAttribute('aria-keyshortcuts')).toBe('L');
     expect(toggle()!.closest('[data-tip-anchor]')!.querySelector('[data-tooltip]')!.textContent).toBe(`${NAME} (L)`);
 

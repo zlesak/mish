@@ -90,8 +90,8 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   zoom, posun z panelu i klávesnice, stisk, kolečko nebo gesto na plátně), zatímco se zaměření vybrané oblasti ještě
   počítá, vyhraje – pozdní zaměření kameru nepřesune, jen se uloží pro „Zaměřit oblast“, které dál letí
   (`viewGeneration`, `userTakesCamera` v `ThreeJSScene`). S `prefers-reduced-motion` předvolby i výchozí pohled skočí na místo bez letu.
-- **Celá obrazovka** je Fullscreen API nad jedním prvkem (`data-fullscreen-root`), který drží scénu, nápovědu a
-  oznámení prohlížeče; kde API chybí nebo je odmítnuto (iPhone Safari, iframe), prvek překryje okno
+- **Celá obrazovka** je Fullscreen API nad jedním prvkem (`data-fullscreen-root`), který drží scénu, nápovědu
+  (skrytý popis plátna i panel „?“, #452) a oznámení prohlížeče; kde API chybí nebo je odmítnuto (iPhone Safari, iframe), prvek překryje okno
   (`data-fullscreen="fallback"`): zbytek stránky je `inert` a neroluje, Escape ji opustí (ne ten, který už spotřeboval
   tooltip nebo vnitřní prvek). Nezdařené opuštění nativního režimu jen zaloguje varování. Stavové oblasti
   (`role="status"`: průběh načítání, dostupnost) jsou uvnitř scény; vybranou oblast ohlásí ve scéně jen náhradní režim
@@ -129,7 +129,7 @@ shora“ (co je „nahoře“, záleží na tom, jak model leží v XYZ).
   letem jako u stěn (`actions.view(vektor)`, při omezeném pohybu skokem). Aktuální pohled (kamera do 5° od něj) je
   zvýrazněný na všech částech a má `aria-current`. **Klávesnice:** 26 pohledů je jedna zastávka v Tabu (roving focus,
   začíná +Z); šipky vlevo/vpravo se pohybují po X, nahoru/dolů po Y, PageUp/PageDown po Z, Enter nebo mezerník zvolí
-  (shrnuto v nápovědě pod scénou, `scene.hint`). Šipky otáčení z #292 leží nad kostkou a jsou celé v každém pohledu;
+  (shrnuto v nápovědě ovládání za tlačítkem „?“, `scene.hint`, #452). Šipky otáčení z #292 leží nad kostkou a jsou celé v každém pohledu;
   hrana nebo roh pod pásem šipky se zvolí z jiné stěny nebo klávesnicí. **Dotyk (`pointer: coarse`):** hrany a rohy
   neberou dotyk, jen stěny. **Nepovinná vlastnost `orientation`** (`{ front, up }`, osy modelu, např. `'+z'`/`'+y'`;
   kontrakt modelu je #296, zatím ji žádný hostitel nepředává): s ní kostka pojmenuje pohledy latinsky (Anterior,
@@ -155,14 +155,34 @@ shora“ (co je „nahoře“, záleží na tom, jak model leží v XYZ).
   scény** (dřív jen pod 40rem; `--cube-default` a sledování šířky jsou pryč) a rozbalí se klepnutím; volba uživatele
   (rozbalit/sbalit) platí dál po dobu návštěvy stránky. Levý sloupec nechává bloku šířku a úzký otevřený vzhled začíná
   pod ním. Natočení i popisky jdou rovnou do DOM, React kostku při otáčení nepřekresluje.
-- **Panel ovládání (#280)** je na každé šířce **sbalený** do dvou tlačítek vpravo dole (na telefonu lišta pod
-  modelem): přepínač s ikonou ovladače (`aria-expanded`/`aria-controls`, tooltip; na telefonu u sbalené lišty i text)
-  a celá obrazovka, která je tak dostupná bez otevření. Otevřený má **jednu mřížku 3 × 3** místo dvou vedle sebe
+- **Panel ovládání (#280)** je na každé šířce **sbalený** do lišty vpravo dole (na telefonu pod modelem): přepínač
+  s ikonou ovladače (`aria-expanded`/`aria-controls`, tooltip; na telefonu u sbalené lišty i slovo „Ovládání“,
+  `controls.showShort` – část jména tlačítka, aby se tři tlačítka vešla i do 320 px; delší překlad se zkrátí
+  výpustkou, lišta nikdy nepřeteče scénu, #452), celá obrazovka,
+  která je tak dostupná bez otevření, a od #452 nápověda „?“. Otevřený má **jednu mřížku 3 × 3** místo dvou vedle sebe
   (asi 208 px místo 356): čtyři směry, v horních rozích oddálit/přiblížit, v dolních výchozí pohled a zaměření
   oblasti, uprostřed přepínač **Posun místo otáčení** (`aria-pressed`) – tatáž čtyři tlačítka pak posouvají (rovné
   šipky, „Posunout …“, klávesa v tooltipu). Klávesy se nemění (šipky otáčejí, Shift + šipky posouvají). Na telefonu
   stojí otevřená lišta vedle mřížky jako sloupec (o 52 px nižší), aby na 320 × 568 v celé obrazovce zbylo místo na
   model i otevřený vzhled.
+- **Nápověda ovládání za „?“ (#452).** Dlouhý odstavec kláves pod scénou je pryč: na konci lišty panelu ovládání
+  (za celou obrazovkou, tedy uvnitř překážky popisků `data-callout-obstacle`) je tlačítko **Nápověda k ovládání**
+  s ikonou otazníku – `Toggletip` z `@mish/ui/toggletip` (nemodální `Popover` z React Aria). Otevře se kliknutím nebo
+  klepnutím (zůstane), najetím myši a fokusem z klávesnice (s nimi zmizí); zavře ho druhý stisk, Escape (spotřebovaný,
+  takže náhradní celou obrazovku neopustí), klik mimo a odchod fokusu – posun stránky ani scény ho nezavře (React Aria
+  by nemodální popover při každém posunu zavřel, i při tom, kterým prohlížeč „?“ pod ohybem přisune do okna). Fokus zůstává na „?“ a po zavření se na něj
+  vrací. Panel se vykresluje do kořene celé obrazovky (`data-fullscreen-root`), ne do `<body>`, takže je vidět
+  i v nativní celé obrazovce, a leží nad scénou i nad popisky. Nikdy nezakryje tlačítka panelu ovládání: na široké
+  scéně se otevře vlevo od „?“, na telefonu (panel pod modelem, sbalený jako řádek, rozbalený jako sloupec vedle
+  mřížky) nad celým panelem. Když se text do nízkého okna nevejde a panel se posouvá, je pojmenovanou oblastí
+  (`role="region"`), do které Tab z „?“ vstoupí; Tab z ní pokračuje na další viditelný ovládací prvek za „?“ a panel zavře; když za „?“ žádný není (poslední prvek,
+  inertní náhradní celá obrazovka) nebo fokus nepřijme, zůstane fokus na „?“ se zavřeným panelem (bez smyčky), stejně
+  jako po Shift+Tab. Lišta má se třemi tlačítky výšku mřížky, takže otevřený
+  panel nenarostl. Text (`scene.hint`, s L jen kde jsou popisky) zůstává v DOM skrytý jako popis plátna
+  (`aria-describedby`) a popisuje i tlačítko „?“.
+- **Stav přepínačů je vidět (#452).** Každé tlačítko vieweru s `aria-pressed` (přepínač posunu v mřížce, „Popisky
+  oblastí“) má společný vzhled zapnutého stavu: plně navy s bílou ikonou (při najetí tmavší), ne jen jiný odstín;
+  ve vynuceném kontrastu (forced colors) systémová barva výběru. Jméno se nemění, stav nese `aria-pressed`.
 - **Pozadí obrázkem je pryč (#280).** Vybraný soubor šel do scény jako `data:` URL stahované přes `fetch`
   s tokenem, což CSP vydání (`connect-src 'self' blob:`) odmítne – nikdy se nezobrazil. `BackgroundSpec` je jen
   barva; jiný typ scéna odmítne s varováním.

@@ -66,6 +66,8 @@ export const singletons = Object.freeze({
   // A table wider than the screen that the keyboard can scroll (#320): the teachers' overviews, the student's quiz
   // result and the profile; all lazy routes or panels, loaded with them.
   '@mish/ui/scroll-region': '@mish/ui',
+  // The viewer's control help behind a "?" button (#452): only on routes with a scene, loaded with the viewer.
+  '@mish/ui/toggletip': '@mish/ui',
   // Editors only (V11-2, #67): the leave dialog and the local draft; not on any listing or detail route.
   '@mish/ui/leave-guard': '@mish/ui',
   '@mish/ui/local-draft': '@mish/ui',

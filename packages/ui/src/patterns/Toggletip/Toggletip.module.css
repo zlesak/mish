@@ -1,0 +1,37 @@
+/* #452: the "?" button and its panel of help text (non-modal, beside the button). */
+.anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+/* React Aria writes the position (and a maximum height that fits the window) as inline style. */
+.panel {
+  z-index: var(--mish-z-overlay);
+  display: flex;
+  flex-direction: column;
+  max-inline-size: min(24rem, calc(100vw - 2 * var(--mish-space-4)));
+  overflow: hidden;
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  box-shadow: var(--mish-shadow-raised);
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+/* The text scrolls here when the panel is capped (then it is a focusable region, Toggletip.tsx). */
+.content {
+  min-block-size: 0;
+  padding: var(--mish-space-3);
+  overflow: auto;
+}
+
+.content > :first-child {
+  margin-block-start: 0;
+}
+
+.content > :last-child {
+  margin-block-end: 0;
+}

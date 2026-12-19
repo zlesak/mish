@@ -755,3 +755,109 @@ describe('#302 view cube: no arrows, folded by default', () => {
     );
   });
 });
+
+describe('#452 the control help moved behind "?"', () => {
+  const helpButton = () => screen.getByRole('button', { name: 'Nápověda k ovládání' });
+  const helpPanel = () => document.querySelector<HTMLElement>('[data-toggletip-panel]');
+
+  it('no help paragraph under the scene: the canvas description is the same text, in the DOM but visually hidden', async () => {
+    const { canvas, container } = await viewer();
+    const hint = document.getElementById(canvas.getAttribute('aria-describedby')!)!;
+    expect(hint.textContent).toContain('Klávesnice: šipky otáčejí modelem');
+    expect(hint.textContent).toContain('Kostka pohledů');
+    expect(hint.className).toMatch(/visuallyHidden/);
+    expect(hint.className).not.toMatch(/\bhint\b|_hint_/);
+    // Nothing else on the page shows the text while the help is closed.
+    const shown = [...container.querySelectorAll('p')].filter(
+      (p) => p !== hint && p.textContent?.includes('Klávesnice: šipky'),
+    );
+    expect(shown).toEqual([]);
+    // The "?" button tells screen readers the same text.
+    expect(helpButton().getAttribute('aria-describedby')).toBe(hint.id);
+  });
+
+  it('"?" opens the help with the same text inside the fullscreen root; Escape closes it and the focus is on "?"', async () => {
+    const user = userEvent.setup();
+    const { canvas, container } = await viewer();
+    const hint = document.getElementById(canvas.getAttribute('aria-describedby')!)!;
+    const root = container.querySelector('[data-fullscreen-root]')!;
+    await user.click(helpButton());
+    expect(helpButton().getAttribute('aria-expanded')).toBe('true');
+    expect(helpPanel()?.textContent).toBe(hint.textContent);
+    expect(root.contains(helpPanel())).toBe(true);
+    await user.keyboard('{Escape}');
+    expect(helpPanel()).toBeNull();
+    expect(document.activeElement).toBe(helpButton());
+  });
+
+  it('keyboard: Tab to "?" shows the help, Tab on hides it', async () => {
+    const user = userEvent.setup();
+    await viewer();
+    act(() => screen.getByRole('button', { name: 'Celá obrazovka' }).focus());
+    await user.tab();
+    expect(document.activeElement).toBe(helpButton());
+    expect(helpPanel()).not.toBeNull();
+    await user.tab();
+    expect(helpPanel()).toBeNull();
+  });
+
+  it('in the fullscreen fallback the help is inside the covering element (not inert); its Escape keeps fullscreen', async () => {
+    const user = userEvent.setup();
+    const { canvas, container } = await viewer();
+    const root = container.querySelector('[data-fullscreen-root]')!;
+    press(canvas, 'f');
+    await waitFor(() => expect(root.getAttribute('data-fullscreen')).toBe('fallback'));
+    await user.click(helpButton());
+    expect(root.contains(helpPanel())).toBe(true);
+    expect(helpPanel()!.closest('[inert]')).toBeNull();
+    await user.keyboard('{Escape}');
+    expect(helpPanel()).toBeNull();
+    expect(root.getAttribute('data-fullscreen')).toBe('fallback');
+    // The next Escape leaves fullscreen as before.
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(root.hasAttribute('data-fullscreen')).toBe(false));
+  });
+});
+
+describe('#452 round 3: Tab through a scrolling help never loops (DEVCR r2-m1)', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const helpButton = () => screen.getByRole('button', { name: 'Nápověda k ovládání' });
+
+  /** "?" is the stage's last control here (the pad folded): Tab → region → "?" closed → on, never back into the region. */
+  async function tabThrough(user: ReturnType<typeof userEvent.setup>) {
+    act(() => screen.getByRole('button', { name: /celou obrazovk|Celá obrazovka/ }).focus());
+    await user.tab();
+    expect(document.activeElement).toBe(helpButton());
+    const region = await screen.findByRole('region', { name: 'Nápověda k ovládání' });
+    await user.tab();
+    expect(document.activeElement).toBe(region);
+    await user.tab();
+    expect(document.querySelector('[data-toggletip-panel]')).toBeNull();
+    expect(document.activeElement).toBe(helpButton());
+    expect(helpButton().getAttribute('aria-expanded')).toBe('false');
+    await user.tab();
+    expect(document.activeElement).not.toBe(helpButton());
+    expect(screen.queryByRole('region', { name: 'Nápověda k ovládání' })).toBeNull();
+  }
+
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(400);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+  });
+
+  it('on the page', async () => {
+    const user = userEvent.setup();
+    await viewer();
+    await tabThrough(user);
+  });
+
+  it('in the fullscreen fallback (the rest of the page inert)', async () => {
+    const user = userEvent.setup();
+    const { canvas, container } = await viewer();
+    const root = container.querySelector('[data-fullscreen-root]')!;
+    press(canvas, 'f');
+    await waitFor(() => expect(root.getAttribute('data-fullscreen')).toBe('fallback'));
+    await tabThrough(user);
+    expect(root.getAttribute('data-fullscreen')).toBe('fallback');
+  });
+});

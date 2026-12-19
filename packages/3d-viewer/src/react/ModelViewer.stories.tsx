@@ -318,6 +318,193 @@ export const AreaCalloutsUnderControls: Story = {
   },
 };
 
+/**
+ * #452: the control help is behind "?" at the end of the camera panel's bar (no paragraph under the scene). Opened, its
+ * panel is painted above the area labels – a label moved right under it is covered, and the help keeps its text – and
+ * it lies in the fullscreen root. The labels toggle shows its state as a filled button. The test-runner runs axe with
+ * the help open.
+ */
+export const ControlHelpAboveCallouts: Story = {
+  tags: ['webgl-render'],
+  beforeEach: forgetCallouts,
+  args: { ...calloutArgs, areaCallouts: true },
+  play: async ({ canvasElement }) => {
+    await switchCalloutsOn(canvasElement);
+    const page = within(canvasElement);
+    const toggle = page.getByRole('button', { name: 'Popisky oblastí' });
+    // Pressed: filled navy with a white icon, not the outlined look of the off state.
+    await expect(getComputedStyle(toggle).backgroundColor).not.toBe(getComputedStyle(toggle).color);
+    await expect(getComputedStyle(toggle).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+    const help = page.getByRole('button', { name: 'Nápověda k ovládání' });
+    await expect(help.closest('[data-callout-obstacle]')).not.toBeNull();
+    // The help text is no paragraph under the scene: only the canvas's description, clipped to nothing.
+    const canvas = canvasElement.querySelector('canvas[role="application"]')!;
+    const description = document.getElementById(canvas.getAttribute('aria-describedby')!)!;
+    await expect(description.textContent).toContain('Klávesnice: šipky');
+    await expect(getComputedStyle(description).clipPath).toBe('inset(50%)');
+    await userEvent.click(help);
+    await expect(help).toHaveAttribute('aria-expanded', 'true');
+    const panel = document.getElementById(help.getAttribute('aria-controls')!)!;
+    await expect(panel.textContent).toContain('L zapne a vypne popisky oblastí');
+    await expect(panel.closest('[data-fullscreen-root]')).not.toBeNull();
+    // A label moved under the middle of the panel: the topmost element there is still the panel.
+    const box = panel.getBoundingClientRect();
+    const callout = canvasElement.querySelector<HTMLElement>('[data-area-key]')!;
+    const at = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    const over = chipOver(callout, at);
+    await expect(over.covered).toBe(true);
+    await expect(over.top !== null && panel.contains(over.top)).toBe(true);
+  },
+};
+
+/** #452 on a phone with the camera panel open (DEVCR m1): the help opens above the whole panel and covers none of it. */
+export const ControlHelpPhonePanelOpen: Story = {
+  tags: ['webgl-render', 'viewport-393'],
+  beforeEach: forgetCallouts,
+  args: { ...calloutArgs, areaCallouts: true },
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelector('[data-rendered-model]')).not.toBeNull(), {
+      timeout: 30_000,
+    });
+    const page = within(canvasElement);
+    await userEvent.click(page.getByRole('button', { name: 'Zobrazit ovládání modelu' }));
+    const help = page.getByRole('button', { name: 'Nápověda k ovládání' });
+    await userEvent.click(help);
+    await expect(help).toHaveAttribute('aria-expanded', 'true');
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const box = document.getElementById(help.getAttribute('aria-controls')!)!.getBoundingClientRect();
+    const covered = [...canvasElement.querySelectorAll<HTMLElement>('[data-camera-panel] button')]
+      .filter((button) => {
+        const b = button.getBoundingClientRect();
+        return box.left < b.right && b.left < box.right && box.top < b.bottom && b.top < box.bottom;
+      })
+      .map((b) => b.getAttribute('aria-label'));
+    await expect(covered).toEqual([]);
+    await expect(box.left).toBeGreaterThanOrEqual(0);
+    await expect(box.right).toBeLessThanOrEqual(window.innerWidth);
+  },
+};
+
+/**
+ * #452 QA D1: the open help stays open while the page scrolls (WCAG 1.4.13) and stays by "?" – React Aria's popover
+ * used to close on any scroll, even the one that brings a focused "?" into view.
+ */
+export const ControlHelpStaysOnScroll: Story = {
+  tags: ['webgl-render'],
+  beforeEach: () => {
+    const spacer = document.createElement('div');
+    spacer.style.blockSize = '200vh';
+    document.body.append(spacer);
+    return () => {
+      spacer.remove();
+      window.scrollTo(0, 0);
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    // The layout settles once the model is drawn (the help is measured against "?" after that).
+    await waitFor(() => expect(canvasElement.querySelector('[data-rendered-model]')).not.toBeNull(), {
+      timeout: 30_000,
+    });
+    const help = page.getByRole('button', { name: 'Nápověda k ovládání' });
+    await userEvent.click(help);
+    await expect(help).toHaveAttribute('aria-expanded', 'true');
+    const panel = document.getElementById(help.getAttribute('aria-controls')!)!;
+    const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    // Beside "?" (placed at its start, the panel's rows meeting the button's), however far React Aria had to shift it
+    // to keep it in the window; placed again within a few frames of a scroll (also the one bringing "?" into view).
+    const beside = () => {
+      const p = panel.getBoundingClientRect();
+      const h = help.getBoundingClientRect();
+      return { left: p.right <= h.left + 1, rows: p.top <= h.bottom && p.bottom >= h.top };
+    };
+    await waitFor(() => expect(beside()).toEqual({ left: true, rows: true }));
+    const y = window.scrollY;
+    window.scrollBy(0, 40);
+    await frames();
+    await expect(window.scrollY).toBeGreaterThan(y);
+    await expect(help).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel.isConnected).toBe(true);
+    await waitFor(() => expect(beside()).toEqual({ left: true, rows: true }));
+  },
+};
+
+/**
+ * #452 QA D2: the folded camera bar ("Ovládání", fullscreen, "?") fits the stage on the narrowest phones: every button
+ * lies inside the stage, and focusing one never scrolls the stage (`overflow: hidden`) sideways – which also moved
+ * the open help away from "?".
+ */
+async function expectBarInsideStage(canvasElement: HTMLElement) {
+  const page = within(canvasElement);
+  await page.findByRole('application');
+  const stage = canvasElement.querySelector<HTMLElement>('[data-tip-bounds]')!;
+  const bar = page.getByRole('group', { name: 'Ovládání modelu' });
+  const buttons = within(bar).getAllByRole('button');
+  await expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
+    'Zobrazit ovládání modelu',
+    'Celá obrazovka',
+    'Nápověda k ovládání',
+  ]);
+  const box = stage.getBoundingClientRect();
+  for (const button of buttons) {
+    const b = button.getBoundingClientRect();
+    await expect({
+      name: button.getAttribute('aria-label'),
+      left: b.left >= box.left - 0.5,
+      right: b.right <= box.right + 0.5,
+    }).toEqual({
+      name: button.getAttribute('aria-label'),
+      left: true,
+      right: true,
+    });
+    // Its content inside it too (no word running over the next button).
+    await expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
+    button.focus();
+    await expect(stage.scrollLeft).toBe(0);
+  }
+  await expect(stage.scrollWidth).toBeLessThanOrEqual(stage.clientWidth);
+  // The folded toggle's word is shown whole in Czech.
+  const word = buttons[0]!.querySelector<HTMLElement>('[aria-hidden="true"]:not(svg)')!;
+  await expect(word.scrollWidth).toBeLessThanOrEqual(word.clientWidth);
+  (document.activeElement as HTMLElement | null)?.blur();
+}
+
+/** #452 QA D2 at 320 px (cs). */
+export const ControlBarFits320: Story = {
+  tags: ['viewport-320'],
+  play: async ({ canvasElement }) => expectBarInsideStage(canvasElement),
+};
+
+/** #452 QA D2 at 360 px (cs). */
+export const ControlBarFits360: Story = {
+  tags: ['viewport-360'],
+  play: async ({ canvasElement }) => expectBarInsideStage(canvasElement),
+};
+
+/** #452 QA D2 at 320 px in the pseudo-locale (longer texts, as a stand-in for any translation). */
+export const ControlBarFits320Pseudo: Story = {
+  tags: ['viewport-320'],
+  globals: { locale: 'pseudo' },
+  // The pseudo "Ovládání" is not spelled as in the pseudo name (its vowels are doubled by position), unlike cs and en.
+  parameters: { axeDisable: ['label-content-name-mismatch'] },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    await page.findByRole('application');
+    const stage = canvasElement.querySelector<HTMLElement>('[data-tip-bounds]')!;
+    const box = stage.getBoundingClientRect();
+    const buttons = within(canvasElement.querySelector<HTMLElement>('[data-camera-panel]')!).getAllByRole('button');
+    await expect(buttons).toHaveLength(3);
+    for (const button of buttons) {
+      const b = button.getBoundingClientRect();
+      await expect([b.left >= box.left - 0.5, b.right <= box.right + 0.5]).toEqual([true, true]);
+      await expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
+      button.focus();
+      await expect(stage.scrollLeft).toBe(0);
+    }
+    (document.activeElement as HTMLElement | null)?.blur();
+  },
+};
+
 /** A quiz asks for callouts and gets none – no button, no labels (MOD-024): a label would name the answer. */
 export const QuizWithoutCallouts: Story = {
   tags: ['webgl-render'],

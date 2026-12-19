@@ -1,4 +1,13 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import {
   ArrowDown,
   ArrowLeft,
@@ -8,6 +17,7 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronUp,
+  CircleQuestionMark,
   Crosshair,
   Gamepad2,
   Maximize,
@@ -24,6 +34,7 @@ import type { ButtonProps } from '@mish/ui/button';
 import { useTranslation } from '@mish/i18n';
 import { useHoverIntent } from './useHoverIntent';
 import { Button } from '@mish/ui/button';
+import { Toggletip } from '@mish/ui/toggletip';
 import { ARIA_SHORTCUTS, SHORTCUT_LABELS, type CameraActions, type ShortcutCommand } from '../scene/CameraActions';
 import styles from './ModelViewer.module.css';
 
@@ -45,7 +56,8 @@ type PadIconName =
   | 'fullscreen'
   | 'exitFullscreen'
   | 'appearance'
-  | 'callouts';
+  | 'callouts'
+  | 'help';
 
 // Lucide (design system: Ikony), one component per icon so only these are bundled.
 const icons: Record<PadIconName, LucideIcon> = {
@@ -71,6 +83,8 @@ const icons: Record<PadIconName, LucideIcon> = {
   appearance: Palette,
   // #286: the area callouts' toggle – a label.
   callouts: Tag,
+  // #452: the control help behind a "?".
+  help: CircleQuestionMark,
 };
 
 /** Decorative glyph; the button's accessible name comes from `aria-label` (a glyph is not a name). */
@@ -127,6 +141,8 @@ export function IconButton({
   shortcut,
   ...props
 }: IconButtonProps) {
+  // #452: a toggle (aria-pressed) wears the shared pressed style, so its state shows without a screen reader.
+  const toggleClass = props['aria-pressed'] === undefined ? undefined : styles.toggle;
   const { t } = useTranslation('viewer');
   const tip = shortcut ? t('controls.shortcut', { label, key: SHORTCUT_LABELS[shortcut] }) : label;
   const { hovered, handlers: hoverHandlers } = useHoverIntent();
@@ -198,7 +214,7 @@ export function IconButton({
           props.onPress?.(event);
         }}
         aria-label={label}
-        className={className}
+        className={[className, toggleClass].filter(Boolean).join(' ') || undefined}
         onFocusChange={(isFocused) => {
           // A mouse press focuses the button too: its tooltip is for the keyboard focus only (the pointer has its own).
           setFocused(isFocused && !!anchorRef.current?.querySelector(':focus-visible'));
@@ -263,6 +279,27 @@ export interface ViewerControlsProps {
   canFocusArea?: boolean;
   /** Fullscreen of the scene stage (#268); without it there is no fullscreen button. */
   fullscreen?: { active: boolean; onToggle: () => void };
+  /**
+   * The control help (#452): a "?" button in the bar, after fullscreen, whose panel shows `content`. `describedBy`: the
+   * id of the same text kept in the DOM (the canvas description), so a screen reader hears it on the button too.
+   * `container`: where the panel is rendered – the viewer's fullscreen element, so it shows in native fullscreen.
+   */
+  help?: { content: ReactNode; describedBy?: string; container?: Element | null };
+}
+
+/** The stylesheet's narrow layout (`@media (width < 40rem)`): the camera panel lies below the model there. */
+const NARROW = '(width < 40rem)';
+const narrowQuery = () => (typeof window.matchMedia === 'function' ? window.matchMedia(NARROW) : null);
+function useNarrow(): boolean {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = narrowQuery();
+      query?.addEventListener('change', onChange);
+      return () => query?.removeEventListener('change', onChange);
+    },
+    () => narrowQuery()?.matches ?? false,
+    () => false,
+  );
 }
 
 /** The four directions of the pad, in its visual (and tab) order between the other buttons. */
@@ -288,14 +325,20 @@ const AREAS: Record<Direction, 'up' | 'left' | 'right' | 'down'> = {
  * the panel closed.
  *
  * The preset views are the view cube's faces and the appearance has its own panel on the left (VUI: `ViewCube`,
- * `AppearancePanel`). Every button names its canvas shortcut in its tooltip; the keyboard hint lives with the canvas.
+ * `AppearancePanel`). Every button names its canvas shortcut in its tooltip; the keyboard help is the canvas's
+ * description and, since #452, the panel of the "?" button at the end of the bar (`help`).
  * Texts from the `viewer` namespace.
  */
-export function ViewerControls({ actions, onFocusArea, canFocusArea = false, fullscreen }: ViewerControlsProps) {
+export function ViewerControls({ actions, onFocusArea, canFocusArea = false, fullscreen, help }: ViewerControlsProps) {
   const { t } = useTranslation('viewer');
   const id = useId();
   const [open, setOpen] = useState(false);
   const [panning, setPanning] = useState(false);
+  // #452: the help opens where it covers none of the camera panel. On a wide stage to the left of "?" (the panel sits
+  // in the bottom right corner; above "?" are the toggle and fullscreen). On a phone the panel spans the stage below
+  // the model – a row folded, a column beside the pad opened – so the help opens above the whole panel, over the model.
+  const narrow = useNarrow();
+  const controlsRef = useRef<HTMLDivElement>(null);
 
   const ids = { panel: `${id}-panel` };
 
@@ -331,6 +374,7 @@ export function ViewerControls({ actions, onFocusArea, canFocusArea = false, ful
 
   return (
     <div
+      ref={controlsRef}
       className={styles.controls}
       role="group"
       aria-label={t('controls.group')}
@@ -349,9 +393,10 @@ export function ViewerControls({ actions, onFocusArea, canFocusArea = false, ful
           onPress={() => setOpen((v) => !v)}
         >
           <PadIcon name="controls" />
-          {/* #255: on a touch phone there is no hover tooltip – the toggle says in words what it does (CSS). */}
+          {/* #255: on a touch phone there is no hover tooltip – the folded toggle says in a word what it opens (CSS);
+              #452 QA D2: one word, part of its name (label in name), so it fits a 320 px bar beside fullscreen and "?". */}
           <span className={styles.collapseText} aria-hidden="true">
-            {open ? t('controls.hide') : t('controls.show')}
+            {open ? null : t('controls.showShort')}
           </span>
         </IconButton>
         {fullscreen ? (
@@ -364,6 +409,18 @@ export function ViewerControls({ actions, onFocusArea, canFocusArea = false, ful
           >
             <PadIcon name={fullscreen.active ? 'exitFullscreen' : 'fullscreen'} />
           </IconButton>
+        ) : null}
+        {help ? (
+          <Toggletip
+            label={t('controls.help')}
+            icon={<PadIcon name="help" />}
+            placement={narrow ? 'top end' : 'start bottom'}
+            {...(narrow ? { anchorRef: controlsRef } : {})}
+            portalContainer={help.container ?? null}
+            {...(help.describedBy ? { 'aria-describedby': help.describedBy } : {})}
+          >
+            <p>{help.content}</p>
+          </Toggletip>
         ) : null}
       </div>
 

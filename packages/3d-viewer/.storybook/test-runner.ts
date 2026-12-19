@@ -208,6 +208,8 @@ const VIEWPORTS: Record<string, { width: number; height: number }> = {
   'viewport-393': PHONE,
   'viewport-640': { width: 640, height: 450 },
   'viewport-320': { width: 320, height: 568 },
+  /** #452 QA D2: a common small Android width, where the folded camera bar was too wide in Czech. */
+  'viewport-360': { width: 360, height: 740 },
   /** #280: a low window, where a fullscreen stage is at its smallest height. */
   'viewport-low': { width: 800, height: 320 },
 };
@@ -253,7 +255,10 @@ const config: TestRunnerConfig = {
     for (const colorScheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       // The canvas is drawn by WebGL; axe cannot read colours inside it and must not try (no false contrast hits).
-      const axe = new AxeBuilder({ page }).withTags(WCAG_TAGS).disableRules(PAGE_RULES);
+      // A story may switch off a rule its texts cannot meet (#452: the pseudo-locale doubles vowels by position, so a
+      // word of a name no longer reads as part of it; the real catalogs are checked by the Czech stories).
+      const skipRules = (parameters as { axeDisable?: string[] }).axeDisable ?? [];
+      const axe = new AxeBuilder({ page }).withTags(WCAG_TAGS).disableRules([...PAGE_RULES, ...skipRules]);
       const { violations } = await axe.analyze();
       for (const v of violations) {
         problems.push(
