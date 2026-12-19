@@ -28,11 +28,8 @@ export const SUBCHAPTER_PARAM = 'subchapter';
  */
 export { COURSE_PARAM };
 
-/** Query parameter of the reader with a text to search for in the chapter (PV-11: a link from a search snippet). */
+/** Query parameter of the reader with a text to search for in the chapter (PV-11; a shared link may carry it). */
 export const SEARCH_PARAM = 'q';
-
-/** Query parameter of the chapters listing: `1` = "Hledat v obsahu" is on (PV-11, results with snippets). */
-export const CONTENT_SEARCH_PARAM = 'content';
 
 /** Links inside the remote, relative to the base path the shell mounted it under. */
 export const hrefs = {

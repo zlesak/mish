@@ -17,7 +17,6 @@ import ChaptersApp from '../App';
 await Promise.all([
   import('../list/ChapterList'),
   import('../list/FilterFields'),
-  import('../list/SearchResults'),
   import('../reader/ChapterReader'),
   import('../reader/SceneView'),
   import('../reader/AccessPanel'),

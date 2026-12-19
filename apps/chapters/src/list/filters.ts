@@ -15,7 +15,7 @@ export const sorts = ['name', 'updated', 'created'] as const;
 
 /** Query parameters of the listing (English like every URL key, DS-04; they are part of a shared link). */
 export const filterSchema = {
-  /** `searchText`: the name today, the content once the search module answers it (M2-9, R26). */
+  /** `searchText`: the name or the indexed text of a chapter (SRC-007); the listing's one search (#462). */
   q: { kind: 'text' },
   /** Vše / Moje / Moje koncepty: teachers only (#57). */
   scope: { kind: 'enum', values: scopes, defaultValue: 'all' },

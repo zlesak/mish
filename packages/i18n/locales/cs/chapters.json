@@ -51,7 +51,7 @@
     "filters": {
       "label": "Filtry kapitol",
       "search": "Hledat kapitoly",
-      "searchPlaceholder": "Název kapitoly",
+      "searchPlaceholder": "Název nebo text",
       "scope": {
         "label": "Zobrazit",
         "all": "Vše",
@@ -655,23 +655,5 @@
       "modelsHint": "Podkapitoly se stejným názvem jako dřív si nechaly svůj model; ostatním vyberte model v editoru.",
       "show": "Zobrazit v editoru"
     }
-  },
-  "contentSearch": {
-    "toggle": "i v obsahu",
-    "toggleName": "Hledat i v obsahu kapitol",
-    "toggleHint": "Najde i text uvnitř kapitol a ukáže úryvky. Ostatní filtry se při tom nepoužijí.",
-    "activeHint": "Hledá se v textu kapitol, ostatní filtry se nepoužijí.",
-    "title": "Výsledky v obsahu kapitol",
-    "emptyQuery": "Zadejte do pole hledání, co se má v textu kapitol najít.",
-    "loading": "Hledám v obsahu kapitol…",
-    "error": "Hledání v obsahu se nepovedlo.",
-    "count": "{count, plural, one {# kapitola} few {# kapitoly} other {# kapitol}} pro „{query}“",
-    "limited": "Zobrazeno prvních {limit, number} kapitol. Pro další výsledky hledání upřesněte.",
-    "none": {
-      "title": "V obsahu kapitol nic",
-      "text": "Hledá se bez ohledu na velikost písmen a diakritiku; každé slovo musí v kapitole být."
-    },
-    "nameOnly": "Bez úryvku z textu: slova jsou jen v názvu, nebo se změna kapitoly ještě nezaindexovala.",
-    "snippets": "Úryvky z kapitoly {name}"
   }
 }

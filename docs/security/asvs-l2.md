@@ -194,7 +194,7 @@ App nemá vlastní session (bezstavové JWT). Relaci drží Keycloak (SSO cookie
 | 5.3.1 | Kódování výstupu podle interpretu | React (HTML), JSON serializace, `Content-Disposition` RFC 5987 (FILE-017) | #18, #23 | návrh |
 | 5.3.2 | Kódování zachová znakovou sadu | UTF-8 všude, `charset` v `Content-Type` | #14, #17 | návrh |
 | 5.3.3 | Kontextové escapování proti XSS | React + CSP (T-B1-02) | #18, #14 | návrh |
-| 5.3.3 (Po v1) | Úryvky hledání bez XSS | Úryvek je prostý text, zvýraznění podle offsetů jako React prvky, bez `dangerouslySetInnerHTML` (T-B7-13) | PV-11 | splněno (`SearchResults.test.tsx` „S8: snippet text with markup is shown as text — no element is created from it“) |
+| 5.3.3 (Po v1) | Úryvky hledání bez XSS | Úryvek je prostý text, zvýraznění jsou offsety, ne HTML (SRC-023, T-B7-13); od #462 je front end nevykresluje (výpis kapitol nemá zobrazení s úryvky), API `searchChapters` je vrací dál | PV-11, #462 | splněno (`snippets.test.ts`; do #462 `SearchResults.test.tsx` „S8: snippet text with markup is shown as text — no element is created from it“) |
 | 5.3.4 | Parametrizované dotazy | Mongo driver s typovanými filtry, žádné skládání dotazu z řetězce (T-B3-01) | #17 | návrh |
 | 5.3.5 | Kódování tam, kde parametrizace není | Doslovné hledání: escapovaný regex (SRC) | #17, #24 | návrh |
 | 5.3.6 | Ochrana proti JSON injection | JSON jen přes serializátor | #17 | návrh |

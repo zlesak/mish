@@ -1,26 +1,28 @@
 # language: cs
-# Hledání napříč kapitolami s úryvky (PV-11, #53; SRC-022, SRC-023, SRC-024). Učitelka "alice" má publikovanou
-# kapitolu se slovem ve druhé podkapitole a koncept se stejným slovem. Student "bart" ve výpisu kapitol zapne Hledat v
-# obsahu: najde jen publikovanou kapitolu s úryvkem a zvýrazněným slovem a z úryvku se dostane přímo do podkapitoly,
-# kde čtečka slovo hledá. Koncept ani jeho text mu hledání neukáže; jeho autorka ho najde. Data si scénář vytvoří
-# přes API (lib/search.ts) a po sobě je smaže. Běží proti compose stacku, chromium.
+# Fulltextové hledání ve výpisu kapitol (SRC-007, SRC-008; #462: jediné hledání výpisu, bez přepínače a bez úryvků).
+# Učitelka "alice" má publikovanou kapitolu se slovem jen v textu druhé podkapitoly (ne v názvu) a koncept se stejným
+# slovem. Student "bart" slovo zadá do hledání ve výpisu kapitol bez diakritiky a najde jen publikovanou kapitolu;
+# koncept mu hledání neukáže. Autorka najde obě a filtr výpisu výsledek dál zúží. Data si scénář vytvoří přes API
+# (lib/search.ts) a po sobě je smaže. Běží proti compose stacku, chromium.
 @search @stack
-Požadavek: Hledání v obsahu kapitol s úryvky
+Požadavek: Hledání v textu kapitol ve výpisu
 
-  Scénář: Student najde slovo v obsahu a z úryvku otevře jeho podkapitolu se zvýrazněním
+  Scénář: Student najde kapitolu podle slova, které je jen v jejím textu
     Pokud učitelka "alice" má publikovanou kapitolu a koncept se stejným slovem v textu
-    Když student "bart" ve výpisu kapitol hledá to slovo bez diakritiky v obsahu
-    Pak vidí jen publikovanou kapitolu s úryvkem, ve kterém je slovo zvýrazněné
-    A text konceptu ve výsledcích není
-    Když otevře úryvek
-    Pak je čtečka na druhé podkapitole a hledání v kapitole ukazuje první výskyt slova
+    Když student "bart" ve výpisu kapitol hledá to slovo bez diakritiky
+    Pak ve výpisu vidí jen publikovanou kapitolu
+    A koncept ve výpisu není
+    Když otevře nalezenou kapitolu
+    Pak je ve čtečce té kapitoly
 
-  Scénář: Autorka najde i svůj koncept
+  Scénář: Autorka najde i svůj koncept a filtr výsledek zúží
     Pokud učitelka "alice" má publikovanou kapitolu a koncept se stejným slovem v textu
-    Když učitelka "alice" ve výpisu kapitol hledá to slovo bez diakritiky v obsahu
-    Pak vidí obě kapitoly a úryvek konceptu nese jeho vlastní slovo
+    Když učitelka "alice" ve výpisu kapitol hledá to slovo bez diakritiky
+    Pak ve výpisu vidí obě kapitoly
+    Když zvolí zobrazit jen své koncepty
+    Pak ve výpisu vidí jen koncept
 
-  Scénář: Výsledky hledání v obsahu nemají vážné nedostatky přístupnosti
+  Scénář: Výpis kapitol s výsledkem hledání nemá vážné nedostatky přístupnosti
     Pokud učitelka "alice" má publikovanou kapitolu a koncept se stejným slovem v textu
-    Když student "bart" ve výpisu kapitol hledá to slovo bez diakritiky v obsahu
-    Pak na výsledcích hledání není vážný problém přístupnosti
+    Když student "bart" ve výpisu kapitol hledá to slovo bez diakritiky
+    Pak na výpisu kapitol není vážný problém přístupnosti

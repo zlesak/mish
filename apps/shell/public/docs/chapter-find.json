@@ -51,7 +51,7 @@
         },
         "items": [
           {
-            "content": "Do pole <b>Hledat kapitoly</b> napište část názvu. Seznam se zúží na kapitoly, které slovo obsahují; velikost písmen ani diakritika nehrají roli.",
+            "content": "Do pole hledání (<b>Název nebo text</b>) napište slovo z názvu nebo z textu kapitoly. Seznam se zúží na kapitoly, které ho mají v názvu nebo v textu; velikost písmen ani diakritika nehrají roli. Filtry a řazení platí dál.",
             "meta": {},
             "items": []
           }
@@ -66,7 +66,7 @@
           "url": "/docs/img/chapter-find-search.webp"
         },
         "alt": "Výpis kapitol zúžený na kapitolu, jejíž název obsahuje hledané slovo",
-        "caption": "Hledání v názvech kapitol",
+        "caption": "Hledání v názvu i textu kapitol",
         "withBorder": true
       }
     },

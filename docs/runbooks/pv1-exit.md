@@ -12,7 +12,8 @@ oblast se po náhradě textury přepojí (dialog dopadů „2 přepojené“), k
 přebarvenou oblast; odebraná oblast pošle kvíz a kapitolu do „Vyžaduje pozornost“ a výsledek `bart` po další
 náhradě dál stáhne soubory své verze. `alice` zúží výsledky a přehled kvízu na skupinu a kurz, `dana` s cizí skupinou
 dostane `404`. Heatmapa výběrů ukáže jen buňku s ≥ 5 studenty, `dana` sekci nemá. `bart` najde slovo v obsahu
-s úryvkem a proklikem, koncept nenajde. `alice` importuje knihu na konec kapitoly a obnoví předchozí verzi z historie;
+s úryvkem a proklikem, koncept nenajde (*#462, 19. 12. 2026: úryvky ve výpisu kapitol nejsou; `bart` najde kapitolu
+ve výpisu podle slova z jejího textu, filtry platí dál, koncept nenajde*). `alice` importuje knihu na konec kapitoly a obnoví předchozí verzi z historie;
 smazání kapitoly vyjmenuje navázaný kvíz. Anatomická orientace pojmenuje stěny kostky. Dosah kapitoly se 4 čtenáři
 vrátí `learnerCount: null`. k6 `exam.js` beze změny prahů; p75 prvního zobrazení modelu zapsané (R97).
 
@@ -71,7 +72,8 @@ oblasti) si scénáře zakládají samy přes API jako příslušný učitel a v
 4. **Heatmapa:** detail modelu seedu → zapnout „Heatmapa výběrů“ → jedna buňka (pásmo 5–9) v mapě i tabulce
    („Severní pól“); `dana` sekci nemá, API `403`.
 5. **Hledání:** `bart` hledá slovo bez diakritiky → úryvek se zvýrazněním, proklik otevře správnou podkapitolu; koncept
-   nenajde.
+   nenajde. *#462 (19. 12. 2026): platí místo toho: ve výpisu kapitol `bart` hledá slovo bez diakritiky, které je jen
+   v textu kapitoly → výpis ukáže tu kapitolu (bez úryvků), filtr (např. Autor) výsledek dál zužuje; koncept nenajde.*
 6. **Import a historie:** `alice` importuje ZIP knihy do své kapitoly „Přidat na konec“ → souhrn „přibyly 2
    podkapitoly“; historie má 2 verze, obnova první vrátí obsah bez knihy.
 7. **Smazání:** smazání kapitoly s kvízem → dialog kvíz vyjmenuje, po smazání kvíz zůstane bez kapitoly.

@@ -4,7 +4,7 @@
     "title": "Jak najít kapitolu",
     "area": "chapter",
     "roles": [],
-    "summary": "Výpis kapitol, hledání podle názvu a otevření kapitoly.",
+    "summary": "Výpis kapitol, hledání v názvu i textu a otevření kapitoly.",
     "status": "ready"
   },
   {

@@ -37,12 +37,6 @@ export interface FilterBarProps {
      */
     debounceMs?: number;
   };
-  /**
-   * #448: a small control right after the search field, in the same row (e.g. the chapters' "i v obsahu" checkbox,
-   * which changes what the search looks in). On a bar under 28 rem (phones) the search takes a line of its own, the
-   * addon and the end controls follow on the next; wider, all stay in one row. Absent: nothing is rendered.
-   */
-  searchAddon?: ReactNode;
   /** Quick switch "Vše / Moje / Moje koncepty" (teachers only). Rendered only when it has options. */
   scope?: { label: string; options: readonly FilterOption[]; value: string; onChange: (id: string) => void };
   /** The "Filtry" button and its panel with the less frequent criteria (the fields are the children). */
@@ -120,7 +114,6 @@ const NARROW_PX = 640;
 export function FilterBar({
   label,
   search,
-  searchAddon,
   scope,
   panel,
   sort,
@@ -230,8 +223,6 @@ export function FilterBar({
             onChange={(event) => typeSearch(event.currentTarget.value)}
           />
         </div>
-
-        {searchAddon ? <div className={styles.searchAddon}>{searchAddon}</div> : null}
 
         {narrow ? null : scopeField}
 

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// zlesak/mish#391: a search text over the API's limit (listChapters `searchText` ≤ 200, searchChapters `q` ≤ 500) is
-// cut at a whole word before it is sent, and the page says so; a 4xx is not retried. The QueryClient here has the
-// shell's default retries (only the delay is 0), so a retry would show as an extra request.
+// zlesak/mish#391: a search text over the API's limit (listChapters `searchText` ≤ 200) is cut at a whole word before
+// it is sent, and the page says so; a 4xx is not retried. The QueryClient here has the shell's default retries (only
+// the delay is 0), so a retry would show as an extra request.
 import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -42,11 +42,6 @@ let mode: 'ok' | 'invalid' | 'down' = 'ok';
 const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
   const url = new URL(String(input), 'https://app');
   if (url.pathname === '/api/models/batch') return json([]);
-  if (url.pathname === '/api/search/chapters') {
-    if (mode === 'down') return down();
-    if (mode === 'invalid' || (url.searchParams.get('q') ?? '').length > 500) return tooBig('q');
-    return json([{ ...chapter, snippets: [] }]);
-  }
   if (mode === 'down') return down();
   if (mode === 'invalid' || (url.searchParams.get('searchText') ?? '').length > 200) return tooBig('searchText');
   return json({ total: 1, page: 0, elements: [chapter] });
@@ -66,7 +61,6 @@ const q202 = `${twentyWords} xy`;
 beforeAll(async () => {
   i18n = await loadI18n();
   await import('./ChapterList');
-  await import('./SearchResults');
   vi.stubGlobal('fetch', fetchSpy);
   await fakeAuth(tokensFor('bart-sub', ['student'], 'bart')).restore();
 });
@@ -165,40 +159,5 @@ describe('#409 the "Obsahuje model" search of the Filtry panel keeps within 200 
     // The box keeps what was pasted; the listing's own search was not touched, so it says nothing.
     expect((model as HTMLInputElement).value).toBe(q202);
     expect(screen.queryByText(shortenedNotice(200))).toBeNull();
-  });
-});
-
-describe('#391 "Hledat v obsahu" keeps the query within 500 characters', () => {
-  const q600 = Array.from({ length: 60 }, () => 'abcdefghi').join(' ');
-
-  it('a query over 500 characters is cut at a whole word and the results say it was shortened', async () => {
-    render(remote(i18n, `/chapters?content=1&q=${encodeURIComponent(q600)}`, shellQueryClient()));
-    expect((await screen.findByText(shortenedNotice(500))).closest('[role="status"]')).toBeTruthy();
-    await vi.waitFor(() => expect(requests('/api/search/chapters').length).toBeGreaterThan(0));
-    const sent = requests('/api/search/chapters').at(-1)!.searchParams.get('q')!;
-    expect(sent).toBe(Array.from({ length: 50 }, () => 'abcdefghi').join(' '));
-    expect(sent.length).toBeLessThanOrEqual(500);
-    // The listing's own notice is not shown while its rows are hidden by the content results.
-    expect(screen.queryByText(shortenedNotice(200))).toBeNull();
-  });
-
-  it('switched on with a query already too long: the notice appears in a live region that was there before', async () => {
-    const user = userEvent.setup();
-    render(remote(i18n, `/chapters?q=${encodeURIComponent(q600)}`, shellQueryClient()));
-    const toggle = await screen.findByRole('checkbox', { name: i18n.t('chapters:contentSearch.toggleName') });
-    // Off: the content search sends nothing, so it has nothing shortened to report.
-    expect(screen.queryByText(shortenedNotice(500))).toBeNull();
-    const regionsBefore = statusRegions();
-    await user.click(toggle);
-    const notice = await screen.findByText(shortenedNotice(500));
-    expect(regionsBefore).toContain(notice.closest('[role="status"]'));
-  });
-
-  it('a 400 of the content search is asked once, not retried', async () => {
-    mode = 'invalid';
-    render(remote(i18n, '/chapters?content=1&q=mozek', shellQueryClient()));
-    expect(await screen.findByText(i18n.t('chapters:contentSearch.error'))).toBeTruthy();
-    await settle();
-    expect(requests('/api/search/chapters')).toHaveLength(1);
   });
 });
