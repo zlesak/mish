@@ -9,6 +9,7 @@
     "group": "⟦ÓÓvláďááňí móóďělůů⟧",
     "hide": "⟦Škřýýť óvlááďáňíí móďěělů⟧",
     "show": "⟦Žóóbřážííť óvlááďáňíí móďěělů⟧",
+    "showShort": "⟦ÓÓvláďááňí⟧",
     "rotateUp": "⟦ÓÓťóčííť ňáhóóřů⟧",
     "rotateDown": "⟦ÓÓťóčííť ďólůů⟧",
     "rotateLeft": "⟦ÓÓťóčííť vlěvóó⟧",
@@ -28,6 +29,7 @@
     "viewNamedLabel": "⟦Póóhlěď: {name}, {label} ({axis})⟧",
     "fullscreen": "⟦Čěělá óóbřážóóvká⟧",
     "exitFullscreen": "⟦ŮŮkóňčííť čělóóů óóbřážóóvků⟧",
+    "help": "⟦Ňáápóvěěďá k óóvláďááňí⟧",
     "shortcut": "⟦{label} ({key})⟧",
     "cubeHide": "⟦Škřýýť kóšťkůů póhlěěďů⟧",
     "cubeShow": "⟦Žóóbřážííť kóšťkůů póhlěěďů⟧"

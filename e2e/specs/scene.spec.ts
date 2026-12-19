@@ -218,8 +218,13 @@ test(
     const toggle = page.getByRole('button', { name: catalogText('viewer:callouts.toggle') });
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByTestId('area-callouts')).toHaveCount(0);
+    // #452: the state shows, not only in aria-pressed – on, the button is filled (another background, the icon inverted).
+    const look = () => toggle.evaluate((el) => [getComputedStyle(el).backgroundColor, getComputedStyle(el).color]);
+    const off = await look();
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    await page.mouse.move(0, 0);
+    await expect.poll(look).not.toEqual(off);
     const layer = page.getByTestId('area-callouts');
     await expect(layer).toHaveAttribute('aria-hidden', 'true');
     // The seeded model (koule.obj, three horizontal bands) in the default view. Every area has several candidate
@@ -268,6 +273,82 @@ test(
     await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   },
 );
+
+// #452: the control help is no paragraph under the scene but the panel of a "?" button in the camera panel's bar. It
+// opens on a click with the catalog's text, passes axe while open, and Escape closes it with the focus back on "?".
+// The same text stays the canvas's description (visually hidden), so a screen reader keeps it.
+test(
+  'the control help opens behind "?", passes axe while open and closes on Escape with the focus on "?"',
+  { tag: ['@models', '@stack'] },
+  async ({ page, context }) => {
+    // 1280 × 800: "?" starts below the fold, so the click scrolls the page first (QA D1: that scroll closed it).
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await useSession(context, 'alice');
+    await page.goto(seededPath());
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_MODEL_NAME);
+    await expectTexturedModel(page);
+    const canvas = sceneCanvas(page);
+    const description = page.locator(`[id="${await canvas.getAttribute('aria-describedby')}"]`);
+    await expect(description).toContainText(texts.viewer.scene.hint);
+    // Visually hidden: clipped to nothing, so no paragraph of help takes room under the scene.
+    expect(await description.evaluate((el) => getComputedStyle(el).clipPath)).toBe('inset(50%)');
+
+    const help = page.getByRole('button', { name: texts.viewer.controls.help });
+    await expect(help).toHaveAttribute('aria-expanded', 'false');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect(await help.evaluate((el) => el.getBoundingClientRect().top > window.innerHeight)).toBe(true);
+    await help.click();
+    await expect(help).toHaveAttribute('aria-expanded', 'true');
+    const panel = page.locator('[data-toggletip-panel]');
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText(texts.viewer.scene.hint);
+    // Rendered in the viewer's fullscreen root (native fullscreen shows nothing outside it).
+    await expect(page.locator('[data-fullscreen-root] [data-toggletip-panel]')).toHaveCount(1);
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => v.id)).toEqual([]);
+    // A wheel scroll leaves it open (WCAG 1.4.13: it stays until dismissed).
+    await page.mouse.move(10, 10);
+    await page.mouse.wheel(0, 40);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    await expect(help).toHaveAttribute('aria-expanded', 'true');
+    await expect(panel).toBeVisible();
+    await help.focus();
+
+    await page.keyboard.press('Escape');
+    await expect(panel).toHaveCount(0);
+    await expect(help).toHaveAttribute('aria-expanded', 'false');
+    await expect(help).toBeFocused();
+  },
+);
+
+// #452 QA D2: on the narrowest phones the folded camera bar (the toggle, fullscreen, "?") fits the stage, and focusing
+// any of its buttons never scrolls the stage (`overflow: hidden`) sideways.
+for (const width of [320, 360]) {
+  test(
+    `the folded camera bar fits the stage at ${width} px`,
+    { tag: ['@models', '@stack'] },
+    async ({ page, context }) => {
+      await page.setViewportSize({ width, height: 640 });
+      await useSession(context, 'alice');
+      await page.goto(seededPath());
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_MODEL_NAME);
+      const stage = page.locator('[data-tip-bounds]');
+      const buttons = page.getByRole('group', { name: texts.viewer.controls.group }).getByRole('button');
+      await expect(buttons).toHaveCount(3);
+      const box = (await stage.boundingBox())!;
+      for (const button of await buttons.all()) {
+        const b = (await button.boundingBox())!;
+        expect(b.x).toBeGreaterThanOrEqual(box.x - 0.5);
+        expect(b.x + b.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
+        await button.focus();
+        expect(await stage.evaluate((el) => el.scrollLeft)).toBe(0);
+      }
+    },
+  );
+}
 
 // #242 and #243 on the seeded model (main texture "Povrch" without areas, "Oblasti" with three areas): the main
 // texture offers no areas, the other texture offers exactly its own, and rotating the model by dragging keeps the

@@ -1,5 +1,6 @@
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderWithI18n } from '../test/i18n';
 import { AppearancePanel } from './AppearancePanel';
@@ -92,5 +93,42 @@ describe('VUI appearance panel', () => {
     expect(screen.getByLabelText('Pozadí').tagName).toBe('SELECT');
     await userEvent.selectOptions(screen.getByLabelText('Pozadí'), 'color');
     expect(screen.getByLabelText('Barva pozadí').getAttribute('type')).toBe('color');
+  });
+});
+
+describe('#452 the labels toggle shows its state', () => {
+  function Host({ onToggle }: { onToggle: () => void }) {
+    const [pressed, setPressed] = useState(false);
+    return (
+      <AppearancePanel
+        maskOpacity={0.5}
+        onMaskOpacityChange={vi.fn()}
+        onBackgroundChange={vi.fn()}
+        callouts={{
+          pressed,
+          onToggle: () => {
+            onToggle();
+            setPressed((v) => !v);
+          },
+        }}
+      />
+    );
+  }
+
+  it('wears the shared pressed style; the name stays "Popisky oblastí", the state is aria-pressed', async () => {
+    const onToggle = vi.fn();
+    await renderWithI18n(<Host onToggle={onToggle} />);
+    const toggle = screen.getByRole('button', { name: 'Popisky oblastí' });
+    expect(toggle.className).toMatch(/toggle/);
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(toggle);
+    expect(onToggle).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Popisky oblastí' })).toBe(toggle);
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle.className).toMatch(/toggle/);
+    await userEvent.click(toggle);
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    // "Vzhled" opens a panel (aria-expanded): a disclosure, not a toggle, so it keeps its own look.
+    expect(screen.getByRole('button', { name: 'Zobrazit vzhled' }).className).not.toMatch(/toggle/);
   });
 });

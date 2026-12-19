@@ -9,6 +9,7 @@
     "group": "Model controls",
     "hide": "Hide model controls",
     "show": "Show model controls",
+    "showShort": "Controls",
     "rotateUp": "Rotate up",
     "rotateDown": "Rotate down",
     "rotateLeft": "Rotate left",
@@ -28,6 +29,7 @@
     "viewNamedLabel": "View: {name}, {label} ({axis})",
     "fullscreen": "Fullscreen",
     "exitFullscreen": "Exit fullscreen",
+    "help": "Controls help",
     "shortcut": "{label} ({key})",
     "cubeHide": "Hide view cube",
     "cubeShow": "Show view cube"

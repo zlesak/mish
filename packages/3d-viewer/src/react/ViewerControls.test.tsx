@@ -701,3 +701,78 @@ describe('#268 tooltip and toggle details (DEVCR m4, coordinator)', () => {
     expect(css).not.toContain('.narrowIcon');
   });
 });
+
+describe('#452 toggles show their state, the control help sits behind "?"', () => {
+  const css = readFileSync(path.join(import.meta.dirname, 'ModelViewer.module.css'), 'utf8');
+  const block = (selector: string, source = css) => {
+    const start = source.indexOf(`${selector} {`);
+    return start < 0 ? undefined : source.slice(start + selector.length + 2, source.indexOf('}', start));
+  };
+
+  it('the pan switch wears the shared pressed style of the viewer’s toggles; its name stays, the state is aria-pressed', async () => {
+    await setup();
+    expect(panMode().className).toMatch(/toggle/);
+    expect(panMode().getAttribute('aria-pressed')).toBe('false');
+    await userEvent.click(panMode());
+    expect(panMode().getAttribute('aria-pressed')).toBe('true');
+    expect(panMode().getAttribute('aria-label')).toBe('Posun místo otáčení');
+    // Buttons that are no toggle (no aria-pressed) do not get it.
+    expect(screen.getByRole('button', { name: 'Přiblížit' }).className).not.toMatch(/toggle/);
+  });
+
+  it('stylesheet: pressed is filled navy (hovered too), and in forced colours it is the system highlight, not a hue', () => {
+    expect(block(".toggle[aria-pressed='true']")).toMatch(/background: var\(--mish-color-navy\);/);
+    expect(block(".toggle[aria-pressed='true']")).toMatch(/color: var\(--mish-color-on-navy\);/);
+    // The secondary/quiet button's hover background must not wash the pressed fill out.
+    expect(css).toMatch(
+      /\.toggle\[aria-pressed='true'\]\[data-hovered\],\s*\.toggle\[aria-pressed='true'\]\[data-pressed\] \{[^}]*background: var\(--mish-color-navy-strong\);/,
+    );
+    const forced = css.slice(css.indexOf('@media (forced-colors: active)'));
+    expect(css).toContain('@media (forced-colors: active)');
+    const pressed = block(".toggle[aria-pressed='true']", forced);
+    expect(pressed).toContain('forced-color-adjust: none');
+    expect(pressed).toMatch(/background: highlight;/);
+    expect(pressed).toMatch(/color: highlighttext;/);
+    // The old one-off rule of the pan switch is gone (one shared style).
+    expect(css).not.toContain(".padButton[aria-pressed='true']");
+  });
+
+  it('with help, a "?" button named "Nápověda k ovládání" sits in the bar after fullscreen and opens the help text', async () => {
+    const user = userEvent.setup();
+    await setup(
+      { fullscreen: { active: false, onToggle: vi.fn() }, help: { content: 'Šipky otáčejí modelem.' } },
+      { open: false },
+    );
+    const help = screen.getByRole('button', { name: 'Nápověda k ovládání' });
+    const bar = screen.getByRole('button', { name: 'Celá obrazovka' }).closest('[data-tip-anchor]')!.parentElement!;
+    expect(bar.contains(help)).toBe(true);
+    // Inside the camera panel, which the area labels' layout keeps clear of (#451).
+    expect(help.closest('[data-callout-obstacle]')).not.toBeNull();
+    expect(help.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(help.getAttribute('aria-expanded')).toBe('false');
+    await user.click(help);
+    expect(help.getAttribute('aria-expanded')).toBe('true');
+    expect(document.getElementById(help.getAttribute('aria-controls')!)?.textContent).toBe('Šipky otáčejí modelem.');
+    // Tab order: the toggle, fullscreen, help.
+    const names = [...bar.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'));
+    expect(names).toEqual(['Zobrazit ovládání modelu', 'Celá obrazovka', 'Nápověda k ovládání']);
+  });
+
+  it('without help there is no "?" button (the bar stays as it was)', async () => {
+    await setup({}, { open: false });
+    expect(screen.queryByRole('button', { name: 'Nápověda k ovládání' })).toBeNull();
+  });
+
+  it('QA D2: the folded toggle shows a short word that is part of its name (label in name), so three buttons fit 320 px', async () => {
+    await setup({ fullscreen: { active: false, onToggle: vi.fn() }, help: { content: 'Nápověda' } }, { open: false });
+    const toggle = screen.getByRole('button', { name: 'Zobrazit ovládání modelu' });
+    const word = toggle.querySelector('[class*="collapseText"]')!.textContent!;
+    expect(word).toBe('Ovládání');
+    expect(toggle.getAttribute('aria-label')!.toLowerCase()).toContain(word.toLowerCase());
+  });
+
+  it('QA D2 stylesheet: a longer translation of the word shrinks with an ellipsis instead of pushing the bar past the stage', () => {
+    const css = readFileSync(path.join(import.meta.dirname, 'ModelViewer.module.css'), 'utf8');
+    expect(css).toMatch(/\.collapseText \{[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;/);
+  });
+});

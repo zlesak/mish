@@ -128,11 +128,6 @@
   line-height: var(--mish-text-small-line-height);
 }
 
-/* In fullscreen the canvas keeps the hint as its description (aria-describedby reads hidden text too). */
-.fullscreenRoot[data-fullscreen] .hint {
-  display: none;
-}
-
 .correctNote {
   color: var(--mish-color-ink);
   font-weight: 600;
@@ -275,11 +270,34 @@
   padding: 0;
 }
 
-/* The pan switch while on: filled, so the mode shows without reading the arrows (the state itself is aria-pressed). */
-.padButton[aria-pressed='true'] {
+/* #452: every toggle of the viewer (aria-pressed: the pan switch, "Popisky oblastí") while on – filled navy with the
+   icon in white, so the state shows at a glance and not by hue alone (the fill differs from the off state's surface by
+   more than 4.5:1 in both modes). The state itself is aria-pressed; the name stays. Hovered or pressed it stays filled,
+   only darker (the button's own hover background would wash the fill out). */
+.toggle[aria-pressed='true'] {
   color: var(--mish-color-on-navy);
   background: var(--mish-color-navy);
   border-color: var(--mish-color-navy);
+}
+
+.toggle[aria-pressed='true'][data-hovered],
+.toggle[aria-pressed='true'][data-pressed] {
+  color: var(--mish-color-on-navy);
+  background: var(--mish-color-navy-strong);
+  border-color: var(--mish-color-navy-strong);
+}
+
+/* Forced colours drop the fill: the pressed toggle is drawn in the system's selection colours instead. */
+@media (forced-colors: active) {
+  /* System colours are no raw colours: the only ones forced-colors mode lets a page use, so the plugin's ban is lifted. */
+  /* stylelint-disable scale-unlimited/declaration-strict-value */
+  .toggle[aria-pressed='true'] {
+    forced-color-adjust: none;
+    color: highlighttext;
+    background: highlight;
+    border-color: highlight;
+  }
+  /* stylelint-enable scale-unlimited/declaration-strict-value */
 }
 
 .tipAnchor {
@@ -908,18 +926,28 @@
     box-shadow: none;
   }
 
-  /* Folded, the controls are one bar: the toggle (with its text) and fullscreen side by side (#255, #268). */
+  /* Folded, the controls are one bar: the toggle (with its word), fullscreen and "?" side by side (#255, #268, #452).
+     #452 QA D2: at 320 px it must fit the stage (`overflow: hidden`; a wider bar scrolled it sideways on focus) – the
+     word is short, and a longer translation shrinks to an ellipsis instead of pushing the bar out. */
   .bar {
     flex-direction: row;
+    flex-shrink: 1;
+    min-inline-size: 0;
   }
 
   .collapse {
+    flex-shrink: 1;
     inline-size: auto;
+    min-inline-size: 0;
   }
 
   .collapseText {
     display: inline;
+    min-inline-size: 0;
     margin-inline-start: var(--mish-space-1);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* Opened (#280), the bar stands beside the pad as on a wide stage – two icon buttons in a column – instead of lying

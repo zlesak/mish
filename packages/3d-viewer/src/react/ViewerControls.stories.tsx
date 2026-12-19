@@ -257,3 +257,108 @@ export const ViewCubePaintedUnfolded: Story = {
     await unfold(canvasElement);
   },
 };
+
+const SHORT_HELP =
+  'Klávesnice: šipky otáčejí modelem, Shift + šipky jím posouvají, + a − přibližují, R vrátí výchozí pohled, O zaměří vybranou oblast, F přepne celou obrazovku.';
+const LONG_HELP =
+  'Klávesnice: šipky otáčejí modelem, Shift + šipky jím posouvají, + a − přibližují, R vrátí výchozí pohled, O zaměří vybranou oblast, P, B, H a Z ukážou model z osy +Z, +X, +Y a −Z, Shift + B a Shift + H z osy −X a −Y, F přepne celou obrazovku. Kostka pohledů: Tab se na ní zastaví jednou, šipky vlevo a vpravo přepínají mezi pohledy z −X a +X, šipky nahoru a dolů z +Y a −Y, PageUp a PageDown z +Z a −Z (stěny, hrany i rohy), Enter nebo mezerník pohled zvolí. L zapne a vypne popisky oblastí.';
+
+/**
+ * The help opened from the keyboard lies inside the window and over none of the camera panel's buttons (the bar's and,
+ * with `openPanel`, the pad's); Escape hides it with the focus kept on "?", Enter shows it again (for the axe run).
+ */
+function helpPlay({ openPanel = false, fits = false } = {}) {
+  return async ({ canvasElement }: { canvasElement: HTMLElement }) => {
+    const page = within(canvasElement);
+    if (openPanel) await userEvent.click(page.getByRole('button', { name: 'Zobrazit ovládání modelu' }));
+    const help = page.getByRole('button', { name: 'Nápověda k ovládání' });
+    help.focus();
+    await userEvent.keyboard('{Escape}');
+    await expect(help).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.tab({ shift: true });
+    await userEvent.tab();
+    await expect(help).toHaveFocus();
+    await expect(help).toHaveAttribute('aria-expanded', 'true');
+    const panel = document.getElementById(help.getAttribute('aria-controls')!)!;
+    // React Aria places the panel after layout: the next frame.
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const box = panel.getBoundingClientRect();
+    await expect(box.left).toBeGreaterThanOrEqual(0);
+    await expect(box.right).toBeLessThanOrEqual(window.innerWidth);
+    await expect(box.top).toBeGreaterThanOrEqual(0);
+    const buttons = [...canvasElement.querySelectorAll<HTMLElement>('[data-camera-panel] button')].filter(
+      (b) => b.offsetParent !== null,
+    );
+    await expect(buttons.length).toBeGreaterThanOrEqual(openPanel ? 12 : 3);
+    const covered = buttons
+      .filter((button) => {
+        const b = button.getBoundingClientRect();
+        return box.left < b.right && b.left < box.right && box.top < b.bottom && b.top < box.bottom;
+      })
+      .map((b) => b.getAttribute('aria-label'));
+    await expect(covered).toEqual([]);
+    // A panel too low for its text scrolls: then it is a named region the keyboard enters with Tab (m5).
+    if (fits) await expect(panel.scrollHeight).toBeLessThanOrEqual(panel.clientHeight + 1);
+    if (panel.scrollHeight > panel.clientHeight + 1) {
+      await expect(panel).toHaveAttribute('role', 'region');
+      await expect(panel).toHaveAttribute('tabindex', '0');
+      await userEvent.tab();
+      await expect(panel).toHaveFocus();
+      await userEvent.tab({ shift: true });
+      await expect(help).toHaveFocus();
+    } else {
+      await expect(panel).not.toHaveAttribute('role');
+    }
+    await userEvent.keyboard('{Escape}');
+    await expect(help).toHaveAttribute('aria-expanded', 'false');
+    await expect(help).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    await expect(help).toHaveAttribute('aria-expanded', 'true');
+  };
+}
+
+/**
+ * #452: the control help behind "?" at the end of the bar. On a wide stage it opens to the left of "?", inside the
+ * window and over none of the bar's buttons. The test-runner runs axe with it open.
+ */
+export const ControlHelp: Story = {
+  args: { help: { content: SHORT_HELP } },
+  play: helpPlay(),
+};
+
+/** #452 wide, camera panel open: still to the left of the bar, over neither the bar nor the pad. */
+export const ControlHelpPanelOpen: Story = {
+  args: { help: { content: LONG_HELP } },
+  play: helpPlay({ openPanel: true }),
+};
+
+/** #452 on a phone (393 px), folded: the panel is a row under the model; the help opens above it, over the model. */
+export const ControlHelpPhone: Story = {
+  tags: ['viewport-393'],
+  args: { help: { content: LONG_HELP } },
+  play: helpPlay(),
+};
+
+/** #452 on a phone (393 px), opened (DEVCR m1): the bar is a column beside the pad; the help covers neither. */
+export const ControlHelpPhonePanelOpen: Story = {
+  tags: ['viewport-393'],
+  args: { help: { content: LONG_HELP } },
+  play: helpPlay({ openPanel: true }),
+};
+
+/** #452 at 320 × 568, opened (DEVCR m1): the smallest phone. */
+export const ControlHelpPhone320PanelOpen: Story = {
+  tags: ['viewport-320'],
+  args: { help: { content: LONG_HELP } },
+  play: helpPlay({ openPanel: true }),
+};
+
+/**
+ * #452 in a low window (800 × 320): the whole help still fits beside "?" (no scrolling; the scrolling, keyboard-reachable
+ * region is taken at 320 × 568 with the panel open, `ControlHelpPhone320PanelOpen`, and in the unit tests).
+ */
+export const ControlHelpLowWindowFits: Story = {
+  tags: ['viewport-low'],
+  args: { help: { content: LONG_HELP } },
+  play: helpPlay({ fits: true }),
+};
