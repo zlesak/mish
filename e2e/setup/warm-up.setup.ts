@@ -6,6 +6,7 @@
 import { test as setup } from '@playwright/test';
 import type { TestUser } from '../lib/keycloak';
 import { seedStack } from '../lib/seeding';
+import { clearBaseline, recordSeedBaseline } from '../lib/seed-guard-io';
 import { signInFromShell, stateFile } from '../lib/session';
 
 for (const user of ['alice', 'bart', 'carol', 'dana', 'erik'] as TestUser[]) {
@@ -18,10 +19,15 @@ for (const user of ['alice', 'bart', 'carol', 'dana', 'erik'] as TestUser[]) {
 
 // One serial step seeds every kind through the API (lib/seeding.ts): kinds may depend on each other (a chapter needs
 // a published model) and each is recorded atomically in its own file.
-setup('seed the stack: one item of every kind (seed:<kind>)', { tag: ['@stack'] }, async () => {
+setup('seed the stack: one item of every kind (seed:<kind>)', { tag: ['@stack'] }, async ({ browserName }) => {
   // The chapter seeds two more models (subchapters 3 and 4) after the model: about a minute more on a loaded runner.
   setup.setTimeout(300_000);
+  // #463: this engine's previous baseline goes first, so a seeding that fails leaves none (the guard then skips).
+  clearBaseline(browserName);
   const seeded = await seedStack();
   for (const [kind, { id, reused }] of Object.entries(seeded))
     console.info(`[e2e][seed] ${kind} ${id} ${reused ? 'reused' : 'created'}`);
+  // The seeded chapter still serves the read-only scenarios (else: create the stack again), and this run's baseline
+  // for the teardown seed-guard-<browser> (lib/seed-guard.ts).
+  await recordSeedBaseline(browserName);
 });
