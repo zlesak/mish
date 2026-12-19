@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   areaMaskFromPixels,
+  buildAreaIndex,
   candidateDirections,
   computeAreaAnchors,
   computeAreaFocus,
@@ -476,7 +477,7 @@ describe('#286 area anchors', () => {
     expect(south!.point[1]).toBeLessThan(0);
   });
 
-  it('gives each area the same point and normal as the area focus of that area alone', () => {
+  it("gives each area the focus's mean normal direction and a point on its own part", () => {
     const meshes = [ball()];
     const colourAt = (u: number, v: number) =>
       u < 0.25 && v > 0.3 && v < 0.7 ? RED : u > 0.5 && u < 0.7 ? GREEN : null;
@@ -501,9 +502,10 @@ describe('#286 area anchors', () => {
         view: VIEW,
       })!;
       const anchor = anchors.find((a) => a.key === key)!;
-      expect(anchor.point).toEqual(focus.target);
-      expect(anchor.normal).toEqual(focus.normal);
-      expect(anchor.triangles).toBe(focus.triangles);
+      // #453: the triangles are counted by their own colour (not the focus's two-of-four rule), so the normal is the
+      // same direction, not the same number, and the point is the deepest one, not the one nearest the centroid.
+      expect(dot(anchor.normal, focus.normal)).toBeGreaterThan(0.99);
+      expect(len(sub(anchor.point, focus.target))).toBeLessThan(focus.radius);
     }
   });
 
@@ -673,5 +675,166 @@ describe('#286 area anchors', () => {
     expect(answer).toMatchObject({ anchors: [{ key: 'k', normal: [0, 0, 1] }] });
     const broken = handleAnchorsMessage({ ...request, meshes: [{ name: 'x' } as unknown as FocusMesh] });
     expect(broken).toHaveProperty('anchorsError');
+  });
+});
+
+// #453 step 1: the anchors come from the inside of the area (the distance from its edge), not from its extremes, every
+// side of a ring or a tube has one, and a triangle counts for the area of its own colour.
+describe('#453 interior anchors', () => {
+  type Colour = { r: number; g: number; b: number };
+  const RED: Colour = { r: 255, g: 0, b: 0 };
+
+  function pixelsOf(inside: (u: number, v: number) => boolean, size = 256): MaskPixels {
+    const data = new Uint8ClampedArray(size * size * 4);
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++)
+        if (inside((x + 0.5) / size, 1 - (y + 0.5) / size)) data.set([255, 0, 0, 255], (y * size + x) * 4);
+    return { data, width: size, height: size };
+  }
+  const anchorsOf = (meshes: FocusMesh[], inside: (u: number, v: number) => boolean) =>
+    computeAreaAnchors({ meshes, pixels: pixelsOf(inside), sampling: SAMPLING, areas: [{ key: 'a', color: RED }] });
+  const placesOf = (a: { point: Vec3; surfaceNormal: Vec3; alternatives?: readonly { point: Vec3 }[] }) => [
+    { point: a.point, surfaceNormal: a.surfaceNormal },
+    ...((a.alternatives ?? []) as { point: Vec3; surfaceNormal: Vec3 }[]),
+  ];
+  /** Distance (in UV) from (u, v) to the nearest point outside the area, by brute force on a fine grid. */
+  const edgeDistance = (inside: (u: number, v: number) => boolean, u: number, v: number) => {
+    let best = Infinity;
+    const steps = 400;
+    for (let i = 0; i <= steps; i++)
+      for (let j = 0; j <= steps; j++) {
+        const pu = i / steps;
+        const pv = j / steps;
+        if (!inside(pu, pv) || pu === 0 || pv === 0 || pu === 1 || pv === 1)
+          best = Math.min(best, Math.hypot(pu - u, pv - v));
+      }
+    return best;
+  };
+  /** A flat 10 × 10 plate in the z = 0 plane, facing +z: (u, v) ↦ (10u, 10v, 0). */
+  const plate = (segments = 40) => grid('deska', (u, v) => [u * 10, v * 10, 0], segments, segments);
+  const inRange = (x: number, a: number, b: number) => x >= a && x <= b;
+
+  it('a concave area (a C): the anchor sits deep inside it, not on the edge nearest the centroid', () => {
+    // The centroid (u ≈ 0.44, v = 0.5) lies in the gap of the C; the surface point nearest it is on the edge of the
+    // left bar (u = 0.3), which is where the anchor used to be. Every bar is 0.2 wide (0.1 deep); the deepest place is
+    // where two bars meet (about 0.117 from the edge).
+    const c = (u: number, v: number) =>
+      (inRange(u, 0.1, 0.3) && inRange(v, 0.1, 0.9)) ||
+      (inRange(v, 0.1, 0.3) && inRange(u, 0.1, 0.9)) ||
+      (inRange(v, 0.7, 0.9) && inRange(u, 0.1, 0.9));
+    const [anchor] = anchorsOf([plate()], c);
+    const depth = (p: Vec3) => edgeDistance(c, p[0] / 10, p[1] / 10);
+    expect(c(anchor!.point[0] / 10, anchor!.point[1] / 10)).toBe(true);
+    expect(depth(anchor!.point)).toBeGreaterThan(0.09);
+    expect(anchor!.alternatives!.length).toBeGreaterThanOrEqual(3);
+    for (const place of anchor!.alternatives!) {
+      expect(c(place.point[0] / 10, place.point[1] / 10)).toBe(true);
+      expect(depth(place.point), `alternative at ${place.point.join(', ')}`).toBeGreaterThan(0.04);
+    }
+  });
+
+  it('a ring (an equator band): every candidate lies in the middle of the band, and every side has one', () => {
+    const band = (_u: number, v: number) => Math.abs(v - 0.5) < 0.1;
+    const [ring] = anchorsOf([grid('koule', sphere(), 48, 24)], band);
+    const places = placesOf(ring!);
+    expect(places.length).toBeGreaterThanOrEqual(6);
+    for (const { point } of places) {
+      // v of the point on the sphere: 0.1 off the equator is the band's edge.
+      const v = 1 - Math.acos(Math.max(-1, Math.min(1, point[1] / len(point)))) / Math.PI;
+      expect(Math.abs(v - 0.5), `place at ${point.join(', ')}`).toBeLessThan(0.06);
+    }
+    for (let side = 0; side < 6; side++) {
+      const angle = (side * Math.PI) / 3;
+      const camera: Vec3 = [4 * Math.cos(angle), 0.5, 4 * Math.sin(angle)];
+      const best = Math.max(...places.map((p) => dot(p.surfaceNormal, unit(sub(camera, p.point)))));
+      expect(best, `side ${side * 60} degrees`).toBeGreaterThan(0.5);
+    }
+  });
+
+  it('a tube (an open cylinder, all of it the area): candidates away from both rims, on every side', () => {
+    const tube = grid('trubka', (u, v) => [Math.sin(2 * Math.PI * u), 4 * v - 2, Math.cos(2 * Math.PI * u)], 32, 16);
+    const [anchor] = anchorsOf([tube], () => true);
+    const places = placesOf(anchor!);
+    expect(places.length).toBeGreaterThanOrEqual(6);
+    // The rims (y = ±2) are the area's edge: the deep inside is the middle, |y| ≤ 1.
+    for (const { point } of places) expect(Math.abs(point[1]), `place at ${point.join(', ')}`).toBeLessThanOrEqual(1);
+    for (let side = 0; side < 6; side++) {
+      const angle = (side * Math.PI) / 3;
+      const camera: Vec3 = [5 * Math.sin(angle), 0, 5 * Math.cos(angle)];
+      const best = Math.max(...places.map((p) => dot(p.surfaceNormal, unit(sub(camera, p.point)))));
+      expect(best, `side ${side * 60} degrees`).toBeGreaterThan(0.5);
+    }
+  });
+
+  it('a split area: the anchor and its alternatives are deep inside the larger part', () => {
+    const split = (u: number, v: number) =>
+      (inRange(u, 0.1, 0.5) && inRange(v, 0.1, 0.5)) || (inRange(u, 0.6, 0.8) && inRange(v, 0.6, 0.8));
+    const [anchor] = anchorsOf([plate()], split);
+    for (const { point } of placesOf(anchor!)) {
+      expect(point[0] / 10).toBeLessThan(0.5);
+      expect(point[1] / 10).toBeLessThan(0.5);
+    }
+    // The middle of the larger square (0.2 from its edge at most).
+    expect(edgeDistance(split, anchor!.point[0] / 10, anchor!.point[1] / 10)).toBeGreaterThan(0.17);
+  });
+
+  it('a triangle counts for the area of its own colour: an edge triangle mostly outside is left out', () => {
+    // The area's edge (u = 0.43) cuts the fifth column of triangles (u 0.4–0.5). The old rule (two of the three corners
+    // and the centroid) took that column's triangles with two corners at u = 0.4: mostly outside, off the area's colour.
+    const left = (u: number) => u < 0.43;
+    const [anchor] = anchorsOf([plate(10)], (u) => left(u));
+    expect(anchor!.triangles).toBe(4 * 10 * 2);
+    for (const { point } of placesOf(anchor!)) expect(left(point[0] / 10)).toBe(true);
+  });
+
+  it("a triangle is judged by points inside it, not by its corners: dots on the grid's corners do not take it", () => {
+    // A block (u < 0.3) and small dots (0.015 across) on every corner of the 10 × 10 grid: each triangle has its three
+    // corners in the area but its inside (the centroid and the points halfway to the corners) out of it.
+    const dot = (u: number, v: number) => Math.hypot(u - Math.round(u * 10) / 10, v - Math.round(v * 10) / 10) < 0.015;
+    const [anchor] = anchorsOf([plate(10)], (u, v) => u < 0.3 || dot(u, v));
+    expect(anchor!.triangles).toBe(3 * 10 * 2);
+  });
+
+  it('depth is the straight distance to the edge: on a grid, diagonal directions are not deeper (a disc)', () => {
+    // Summed edge lengths along a grid's triangles make one diagonal direction up to √2 deeper than it is: the deep
+    // pool would reach out along it, close to the edge. Straight distances keep every candidate deep inside the disc.
+    const disc = (u: number, v: number) => Math.hypot(u - 0.5, v - 0.5) < 0.3;
+    const [anchor] = anchorsOf([plate(40)], disc);
+    const depth = (p: Vec3) => 0.3 - Math.hypot(p[0] / 10 - 0.5, p[1] / 10 - 0.5);
+    expect(depth(anchor!.point)).toBeGreaterThan(0.27);
+    for (const place of anchor!.alternatives!)
+      expect(depth(place.point), `alternative at ${place.point.join(', ')}`).toBeGreaterThan(0.13);
+  });
+
+  it('an area smaller than a triangle still gets an anchor on the triangle that shows it', () => {
+    const spot = (u: number, v: number) => inRange(u, 0.06, 0.11) && inRange(v, 0.06, 0.11);
+    const [anchor] = anchorsOf([plate(4)], spot);
+    expect(anchor).toBeDefined();
+    expect(anchor!.point[0]).toBeLessThan(2.5);
+    expect(anchor!.point[1]).toBeLessThan(2.5);
+  });
+});
+
+describe('#453 area-index image', () => {
+  it('numbers every mask pixel by its area (index + 1, 0 for none) with the tolerance and alpha threshold of the highlight', () => {
+    // Four pixels, rows from the top: red, near-blue, transparent red, white.
+    const data = new Uint8ClampedArray([255, 0, 0, 255, 4, 3, 250, 255, 255, 0, 0, 10, 255, 255, 255, 255]);
+    const index = buildAreaIndex({ data, width: 2, height: 2 }, [
+      { key: 'red', color: { r: 255, g: 0, b: 0 } },
+      { key: 'blue', color: { r: 0, g: 0, b: 255 } },
+    ]);
+    expect(index).toMatchObject({ width: 2, height: 2, channels: 1, keys: ['red', 'blue'] });
+    expect([...index.data]).toEqual([1, 2, 0, 0]);
+  });
+
+  it('255 areas and more take two bytes per pixel (little-endian)', () => {
+    // Only the last of 300 areas is blue.
+    const areas = Array.from({ length: 300 }, (_v, i) => ({
+      key: `a${i}`,
+      color: { r: 0, g: 0, b: i === 299 ? 200 : 0 },
+    }));
+    const index = buildAreaIndex({ data: new Uint8ClampedArray([0, 0, 200, 255]), width: 1, height: 1 }, areas);
+    expect(index.channels).toBe(2);
+    expect([...index.data]).toEqual([300 & 255, 300 >> 8]);
   });
 });

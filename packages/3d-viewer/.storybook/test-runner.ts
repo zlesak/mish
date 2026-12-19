@@ -2,6 +2,8 @@
 // in @mish/ui), and for stories tagged `webgl-render` proof that the model was really drawn: the viewer reports the
 // rendered model (data-rendered-model, set with the `mish:model-rendered` perf mark) and a screenshot of the canvas
 // shows the model, not an empty stage. Full Chromium (test-runner-jest.config.js): the headless shell has no WebGL.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { AxeBuilder } from '@axe-core/playwright';
 import { getStoryContext, type TestRunnerConfig } from '@storybook/test-runner';
 import type { Page } from 'playwright';
@@ -201,6 +203,133 @@ async function cubePaint(page: Page): Promise<string[]> {
   );
 }
 
+/**
+ * #453: the views the `dot-inside` stories are checked from (keys on the canvas, with reduced motion the presets jump):
+ * the start view, the axis views from the front, the side, the back and the top, and an odd angle turned by arrows.
+ */
+const DOT_VIEWS: { name: string; keys: string[] }[] = [
+  { name: 'start', keys: [] },
+  { name: 'front', keys: ['p'] },
+  { name: 'side', keys: ['b'] },
+  { name: 'back', keys: ['z'] },
+  { name: 'top', keys: ['h'] },
+  { name: 'turned', keys: ['r', 'ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight'] },
+];
+/** Share of the pixels within {@link DOT_PROBE_PX} of a dot's centre that must show its area's colour. */
+const DOT_COLOUR_SHARE = 0.9;
+const DOT_PROBE_PX = 3;
+// (relative to the package: test-storybook runs there)
+const SHOTS = path.resolve('dist/dot-inside');
+
+/**
+ * #453: from each of {@link DOT_VIEWS}, once the dots are those of the area-ID pass for that view (the layer's
+ * `data-settled`), every dot lies inside the visible part of its own area: on a screenshot of the canvas without the
+ * labels, the pixels around its centre have its area's hue (the closest of the areas' hues; a dark pixel – the
+ * background – or a grey one – no area – counts against it). Screenshots with the labels go to dist/dot-inside/.
+ */
+async function dotsInside(page: Page, storyId: string): Promise<string[]> {
+  const problems: string[] = [];
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  mkdirSync(SHOTS, { recursive: true });
+  const canvas = page.locator('canvas[role="application"]');
+  const settled = () =>
+    page.waitForFunction(
+      () => document.querySelector('[data-testid="area-callouts"]')?.getAttribute('data-settled') === 'true',
+      null,
+      { timeout: 15_000 },
+    );
+  for (const view of DOT_VIEWS) {
+    await canvas.focus();
+    for (const key of view.keys) await page.keyboard.press(key);
+    // The camera stops, the pass runs at rest (≥ 120 ms later): wait for its answer and make sure it stays.
+    await page.waitForTimeout(150);
+    await settled();
+    await page.waitForTimeout(400);
+    await settled();
+    const box = (await canvas.boundingBox())!;
+    const clip = {
+      x: Math.ceil(box.x),
+      y: Math.ceil(box.y),
+      width: Math.floor(box.width),
+      height: Math.floor(box.height),
+    };
+    writeFileSync(path.join(SHOTS, `${storyId}--${view.name}.png`), await page.screenshot({ clip }));
+    const dots = await page.evaluate(() =>
+      [...document.querySelectorAll<HTMLElement>('[data-area-key]')].map((el) => {
+        const r = el.getBoundingClientRect();
+        return { key: el.dataset['areaKey']!, colour: el.style.getPropertyValue('--callout-dot'), x: r.left, y: r.top };
+      }),
+    );
+    if (!dots.length) {
+      problems.push(`[dot-inside] ${view.name}: no label at all`);
+      continue;
+    }
+    // Opacity, not visibility: a callout's parts set their own visibility.
+    const hide = page.locator('[data-testid="area-callouts"], [data-scene-overlay], [data-callout-obstacle]');
+    await hide.evaluateAll((els) => els.forEach((el) => ((el as HTMLElement).style.opacity = '0')));
+    const bare = (await page.screenshot({ clip })).toString('base64');
+    await hide.evaluateAll((els) => els.forEach((el) => ((el as HTMLElement).style.opacity = '')));
+    const shares = await page.evaluate(
+      async ({ data, dots, clip, radius }) => {
+        const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(bitmap, 0, 0);
+        const px = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+        const scale = bitmap.width / clip.width;
+        const rgbOf = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+        const at = (x: number, y: number) => {
+          const i = (Math.round(y * scale) * bitmap.width + Math.round(x * scale)) * 4;
+          return [px[i]!, px[i + 1]!, px[i + 2]!];
+        };
+        // By hue: the colour less its grey part (the light adds white highlights and darkens the far side). A dark
+        // pixel is the background (or a shadow), one without hue is white or grey – neither is an area.
+        const hue = (c: number[]) => {
+          const grey = Math.min(c[0]!, c[1]!, c[2]!);
+          const h = c.map((v) => v - grey);
+          const l = Math.hypot(h[0]!, h[1]!, h[2]!) || 1;
+          return { h: h.map((v) => v / l), chroma: Math.max(...c) - grey, bright: Math.max(...c) };
+        };
+        const palette = [...new Set(dots.map((d) => d.colour))].map((hex) => ({ name: hex, h: hue(rgbOf(hex)).h }));
+        const closest = (c: number[]) => {
+          const { h, chroma, bright } = hue(c);
+          if (bright < 60) return 'dark';
+          if (chroma < 30) return 'grey';
+          let best = 'none';
+          let bestGap = Infinity;
+          for (const p of palette) {
+            const gap = Math.hypot(h[0]! - p.h[0]!, h[1]! - p.h[1]!, h[2]! - p.h[2]!);
+            if (gap < bestGap) {
+              bestGap = gap;
+              best = p.name;
+            }
+          }
+          return best;
+        };
+        return dots.map((dot) => {
+          let own = 0;
+          let all = 0;
+          for (let dy = -radius; dy <= radius; dy++)
+            for (let dx = -radius; dx <= radius; dx++) {
+              if (dx * dx + dy * dy > radius * radius) continue;
+              all++;
+              if (closest(at(dot.x - clip.x + dx, dot.y - clip.y + dy)) === dot.colour) own++;
+            }
+          return { key: dot.key, share: own / all };
+        });
+      },
+      { data: bare, dots, clip, radius: DOT_PROBE_PX },
+    );
+    for (const { key, share } of shares)
+      if (share < DOT_COLOUR_SHARE)
+        problems.push(
+          `[dot-inside] ${view.name}: the dot of ${key} is not inside its area (${Math.round(share * 100)} % of its colour)`,
+        );
+  }
+  return problems;
+}
+
 /** iPhone 16 (#255, #268): stories tagged `viewport-393` render at this size from the start (their layout is chosen on mount). */
 const PHONE = { width: 393, height: 852 };
 /** Stories tagged `viewport-640` and `viewport-320` (VUI R2): 1280 × 900 at 200 % zoom, and the smallest phone. */
@@ -236,6 +365,7 @@ const config: TestRunnerConfig = {
       if (colours < MIN_DISTINCT_COLOURS) problems.push(`[webgl] canvas looks empty (${colours} distinct colours)`);
     }
     if (tags.includes('cube-paint')) problems.push(...(await cubePaint(page)));
+    if (tags.includes('dot-inside')) problems.push(...(await dotsInside(page, context.id)));
     if (tags.includes('settled')) {
       // Settled states only: the viewer reports "idle" only once the active model is on screen (or there is none), so
       // the first match is final – it used to report "idle" for a moment between the scene being ready and the first

@@ -143,6 +143,10 @@ neuvádí jako jeho sdílený chunk, nebo když má singleton ve vydání dvě v
 sdílení `three`, hluboký import `three/src/math/*`) hlídá test na fixture se `three` v `tools/mf-config` a ověřené jsou
 i na skutečném buildu `models`. Na vydání je jádro `three` v jediném souboru (sdílený chunk `three`) a addony jen
 uvnitř chunku `@mish/3d-viewer`; e2e ověřuje, že se při průchodu výpis → scéna → zpět → scéna stáhnou jednou.
+Vlastní líně načítaný chunk singletonu je povolený, když ho načítají jen sdílené chunky téhož singletonu (mapa chunků
+uvádí u chunku na požádání `loadedFrom`): načte ho kopie singletonu, která se používá, takže to není druhá kopie
+(#453: kód popisků oblastí, sledování bodů a průchod ID oblastí, 5,5 kB gzip, se stahuje až se zapnutými popisky
+a patří do řádku scény; bez popisků se nestahuje).
 
 ### Referenční síť a referenční model
 

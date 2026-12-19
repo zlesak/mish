@@ -6,6 +6,7 @@ import type {
   AnchorsRequest,
   AnchorsResponse,
   AreaAnchor,
+  AreaIndexImage,
   AreaFocus,
   FocusMesh,
   FocusResponse,
@@ -56,7 +57,10 @@ export class TextureManager {
   /** Anchors of the area callouts (#286) per model and texture, computed once; the areas they were computed for keep them honest. */
   /** The anchors computations run one at a time (see {@link computeAreaAnchors}). */
   private anchorChain: Promise<void> = Promise.resolve();
-  private anchorCache = new WeakMap<Model, Map<string, { signature: string; anchors: AreaAnchor[] }>>();
+  private anchorCache = new WeakMap<
+    Model,
+    Map<string, { signature: string; anchors: AreaAnchor[]; areaIndex: AreaIndexImage }>
+  >();
 
   /**
    * @param startWorker creates the area-highlight worker (one per highlight, terminated afterwards)
@@ -386,8 +390,9 @@ export class TextureManager {
       if ('anchors' in answer) {
         let perTexture = this.anchorCache.get(model);
         if (!perTexture) this.anchorCache.set(model, (perTexture = new Map()));
-        perTexture.set(textureId, { signature, anchors: answer.anchors });
-        return answer.anchors;
+        const anchors = answer.anchors.map((anchor) => ({ ...anchor, texture: textureId }));
+        perTexture.set(textureId, { signature, anchors, areaIndex: answer.areaIndex });
+        return anchors;
       }
       if ('anchorsError' in answer) console.warn('Area callouts failed:', answer.anchorsError);
       return null;
@@ -399,6 +404,14 @@ export class TextureManager {
       inbox?.close();
       worker?.terminate();
     }
+  }
+
+  /**
+   * The area-index image of a texture (#453), built by the worker together with its anchors: `null` until
+   * {@link computeAreaAnchors} has answered for that model and texture.
+   */
+  areaIndex(model: Model, textureId: string): AreaIndexImage | null {
+    return this.anchorCache.get(model)?.get(textureId)?.areaIndex ?? null;
   }
 
   /**

@@ -152,8 +152,8 @@ export interface AreaCalloutsProps {
  * layer is `aria-hidden` – it only repeats the area list, which stays the keyboard and screen-reader way to pick an
  * area – and chips are not in the tab order. The point has the area's colour. The anchors are computed once per model
  * and texture in the mask worker; the scene reports the visible points (on the canvas, facing the camera, not behind the
- * model, at most 12) whenever the camera changes, and the pure {@link layoutCallouts} places the chips. Only mounted
- * when callouts are allowed and on (MOD-024).
+ * model, at most 12; at rest each in the middle of its area's visible part, #453) whenever the camera changes, and the
+ * pure {@link layoutCallouts} places the chips. Only mounted when callouts are allowed and on (MOD-024).
  */
 export function AreaCallouts({ controller, modelId, ready, areas, selected, onSelect }: AreaCalloutsProps) {
   const [frame, setFrame] = useState<CalloutFrame | null>(null);
@@ -250,10 +250,26 @@ export function AreaCallouts({ controller, modelId, ready, areas, selected, onSe
     return result;
   }, [frame, byKey, sizes, metrics, lastPlaced, obstacles]);
 
+  // `data-settled`: the dots are those of an area-ID pass of the view on screen (#453) – for tests and diagnosis.
+  const settled = frame?.settled ? 'true' : 'false';
   if (!frame || !placed.length)
-    return <div ref={setLayer} className={styles.callouts} aria-hidden="true" data-testid="area-callouts" />;
+    return (
+      <div
+        ref={setLayer}
+        className={styles.callouts}
+        aria-hidden="true"
+        data-testid="area-callouts"
+        data-settled={settled}
+      />
+    );
   return (
-    <div ref={setLayer} className={styles.callouts} aria-hidden="true" data-testid="area-callouts">
+    <div
+      ref={setLayer}
+      className={styles.callouts}
+      aria-hidden="true"
+      data-testid="area-callouts"
+      data-settled={settled}
+    >
       {placed.map((p) => {
         const area = byKey.get(p.key)!;
         return (

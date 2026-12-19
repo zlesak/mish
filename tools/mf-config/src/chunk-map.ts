@@ -53,6 +53,8 @@ export class ChunkMapPlugin {
           all: false,
           chunks: true,
           chunkModules: true,
+          // parents: which chunks load an on-demand one (ChunkInfo.loadedFrom)
+          chunkRelations: true,
           nestedModules: true,
           ids: true,
           cachedModules: true,
@@ -60,15 +62,31 @@ export class ChunkMapPlugin {
           dependentModules: true,
         });
         const map: ChunkMap = {};
+        const filesOf = new Map((stats.chunks ?? []).map((chunk) => [chunk.id, chunk.files ?? []]));
         for (const chunk of stats.chunks ?? []) {
           // An async entry chunk is a Web Worker (new Worker(new URL(...))): its own realm, see ChunkInfo.worker.
-          const info = { ...chunkInfo(chunk.modules), ...(chunk.entry && !chunk.initial ? { worker: true } : {}) };
+          const worker = !!chunk.entry && !chunk.initial;
+          // An on-demand chunk: the files that load it (ChunkInfo.loadedFrom).
+          const loadedFrom =
+            !worker && !chunk.initial
+              ? [...new Set((chunk.parents ?? []).flatMap((id) => filesOf.get(id) ?? []))]
+                  .filter((file) => /\.m?js$/.test(file))
+                  .sort()
+              : [];
+          const info = {
+            ...chunkInfo(chunk.modules),
+            ...(worker ? { worker: true } : {}),
+            ...(loadedFrom.length ? { loadedFrom } : {}),
+          };
           for (const file of chunk.files ?? []) {
             const previous: ChunkInfo = map[file] ?? { packages: [], uiEntries: [] };
             map[file] = {
               packages: [...new Set([...previous.packages, ...info.packages])].sort(),
               uiEntries: [...new Set([...previous.uiEntries, ...info.uiEntries])].sort(),
               ...(info.worker || previous.worker ? { worker: true } : {}),
+              ...(info.loadedFrom || previous.loadedFrom
+                ? { loadedFrom: [...new Set([...(previous.loadedFrom ?? []), ...(info.loadedFrom ?? [])])].sort() }
+                : {}),
             };
           }
         }
