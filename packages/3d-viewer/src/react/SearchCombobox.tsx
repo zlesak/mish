@@ -1,5 +1,5 @@
 import { ChevronDown, X } from 'lucide-react';
-import { useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import styles from './ModelViewer.module.css';
 
 export interface SearchComboboxProps<T> {
@@ -71,6 +71,23 @@ export function SearchCombobox<T>({
   const [active, setActive] = useState(-1);
   /** Height the open list may take inside the stage; `null` = not in a stage (its own 16rem cap only). */
   const [room, setRoom] = useState<number | null>(null);
+
+  /**
+   * #476: the clear button goes with the selection, also when the host drops it (another model or texture); a focus it
+   * had would fall to the page. Its ref's cleanup runs while it is still in the document, so the text box takes over.
+   */
+  const clearLostFocusRef = useRef(false);
+  const clearRef = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return undefined;
+    return () => {
+      if (document.activeElement === button) clearLostFocusRef.current = true;
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (!clearLostFocusRef.current) return;
+    clearLostFocusRef.current = false;
+    if (!document.activeElement || document.activeElement === document.body) inputRef.current?.focus();
+  });
 
   const selectedKey = selected ? optionKey(selected) : null;
   const options = query ? allOptions.filter((o) => fold(optionName(o)).includes(fold(query))) : allOptions;
@@ -170,6 +187,7 @@ export function SearchCombobox<T>({
         />
         {clearLabel && selected ? (
           <button
+            ref={clearRef}
             type="button"
             className={styles.comboButton}
             aria-label={clearLabel}

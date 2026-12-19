@@ -125,6 +125,45 @@ test(
   },
 );
 
+// #476: an area selected on the model of subchapter 1 does not follow the reader to subchapter 3, which shows another
+// model: nothing is selected there and the console stays clean (the stale area made TextureManager log "Mask texture
+// not found"). Read-only over the seeded chapter.
+test(
+  'an area selected in one subchapter is not selected on the other model of the next subchapter',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    const problems: string[] = [];
+    page.on('pageerror', (error) => problems.push(error.message));
+    page.on('console', (message) => {
+      if (message.type() === 'error' || /Mask texture not found/.test(message.text())) problems.push(message.text());
+    });
+    await read(page);
+    const viewer = page.locator('[data-viewer-state]');
+    await expect(viewer).toHaveAttribute('data-viewer-state', /idle|fallback/, { timeout: 30_000 });
+    const firstModel = await viewer.getAttribute('data-rendered-model');
+    await shownText(page).getByRole('button', { name: SEED_AREA_LINK_TEXT }).click();
+    const box = page.getByRole('combobox', { name: text('viewer:areas.label') });
+    await expect(box).toHaveValue(AREA_NAME);
+    const selectedLine = text('viewer:areas.selected').replace('{name}', AREA_NAME);
+    await expect(page.getByRole('status').filter({ hasText: selectedLine })).toHaveCount(1);
+
+    await progress(page)
+      .getByRole('button', { name: `3. ${reading.subchapters[2]}` })
+      .click();
+    await expect.poll(() => new URL(page.url()).searchParams.get('subchapter')).toBe('s3');
+    // The scene shows the other model (headless Firefox has no WebGL 2: its fallback renders no model).
+    if ((await viewer.getAttribute('data-viewer-state')) !== 'fallback') {
+      await expect(viewer).not.toHaveAttribute('data-rendered-model', firstModel ?? '', { timeout: 30_000 });
+      await expect(viewer).toHaveAttribute('data-viewer-state', 'idle', { timeout: 30_000 });
+    }
+    // Nothing selected: the combobox offers the new model's areas with none chosen, no line names a selected area.
+    await expect(box).toHaveValue('');
+    await expect(page.getByRole('button', { name: text('viewer:areas.clear') })).toHaveCount(0);
+    await expect(page.getByRole('status').filter({ hasText: selectedLine })).toHaveCount(0);
+    expect(problems).toEqual([]);
+  },
+);
+
 test(
   'the progress bar and "Obsah kapitoly" work by keyboard',
   { tag: ['@chapters', '@stack', '@cross-browser'] },

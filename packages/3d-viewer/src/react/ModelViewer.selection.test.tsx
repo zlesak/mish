@@ -264,3 +264,192 @@ describe('#251 quiz: highlights on the question texture, explained', () => {
     expect(screen.queryByTestId('selection-legend')).toBeNull();
   });
 });
+
+describe('#476 another model drops the selection of the previous model', () => {
+  /** A second model with areas of its own (another texture id, as every model has: textures belong to their model). */
+  const sphere = { id: 'sphere', url: '/api/models/sphere/files/s1' };
+  const sphereAreas: ViewerArea[] = [{ textureId: 'sphere-parts', color: '#ff0000', label: 'Pól' }];
+  const modelOf: Record<string, readonly ViewerArea[]> = { femur: areas, sphere: sphereAreas, bare: [] };
+
+  /** The chapter reader: no texture switch, the model and its areas change with the subchapter. */
+  function Reader({
+    onAreaSelect,
+    viewerRef,
+    webgl = true,
+  }: {
+    onAreaSelect?: ModelViewerProps['onAreaSelect'];
+    viewerRef?: ModelViewerProps['ref'];
+    webgl?: boolean;
+  }) {
+    const [model, setModel] = useState('femur');
+    return (
+      <>
+        <button type="button" onClick={() => setModel('sphere')}>
+          sphere
+        </button>
+        <button type="button" onClick={() => setModel('bare')}>
+          bare
+        </button>
+        <button type="button" onClick={() => setModel('femur')}>
+          femur
+        </button>
+        <ModelViewer
+          ref={viewerRef}
+          models={[femur, sphere, { id: 'bare', url: '/api/models/bare/files/b1' }]}
+          activeModelId={model}
+          areas={modelOf[model]!}
+          {...(onAreaSelect ? { onAreaSelect } : {})}
+          detectWebGL2={() => webgl}
+        />
+      </>
+    );
+  }
+
+  /** Switches the model the way the reader does: the host changes `activeModelId` (and the areas with it). */
+  const switchTo = (name: string) => act(() => screen.getByRole('button', { name }).click());
+
+  it('clears the selection, never asks the scene for the old area on the new model and logs nothing', async () => {
+    const user = userEvent.setup();
+    const onAreaSelect = vi.fn();
+    const error = vi.spyOn(console, 'error');
+    const warn = vi.spyOn(console, 'warn');
+    await renderWithI18n(<Reader onAreaSelect={onAreaSelect} />);
+    await waitFor(() => expect(scene.callbacks).not.toBeNull());
+    await chooseArea(user, 'Hlavice');
+    expect(lastHighlight()).toEqual({ textureId: 'parts1', color: '#ff0000' });
+    onAreaSelect.mockClear();
+
+    switchTo('sphere');
+
+    // No sync ever pairs the new model with the previous model's area (its mask is not on that model).
+    expect(scene.syncs.filter((s) => s.activeModelId === 'sphere').map((s) => s.highlight ?? null)).toEqual(
+      scene.syncs.filter((s) => s.activeModelId === 'sphere').map(() => null),
+    );
+    expect(scene.syncs.at(-1)).toMatchObject({ activeModelId: 'sphere', highlight: null });
+    expect((areaCombobox() as HTMLInputElement).value).toBe('');
+    expect(chosenOption()).toBeNull();
+    expect(screen.queryByText('Vybraná oblast: Hlavice')).toBeNull();
+    // The host hears of it once, like after a texture switch (#243).
+    expect(onAreaSelect).toHaveBeenCalledTimes(1);
+    expect(onAreaSelect).toHaveBeenLastCalledWith(null);
+    expect(error).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+    error.mockRestore();
+    warn.mockRestore();
+
+    // The new model's areas work as before.
+    await chooseArea(user, 'Pól');
+    expect(lastHighlight()).toEqual({ textureId: 'sphere-parts', color: '#ff0000' });
+  });
+
+  it('without WebGL 2 the fallback list drops the selection on another model too', async () => {
+    const user = userEvent.setup();
+    await renderWithI18n(<Reader webgl={false} />);
+    await chooseArea(user, 'Hlavice');
+    expect((areaCombobox() as HTMLInputElement).value).toBe('Hlavice');
+
+    switchTo('sphere');
+
+    expect((areaCombobox() as HTMLInputElement).value).toBe('');
+    expect(screen.queryByRole('button', { name: 'Zrušit výběr oblasti' })).toBeNull();
+    expect(screen.queryByText('Vybraná oblast: Hlavice')).toBeNull();
+    expect(await offeredAreaNames(user)).toEqual(['Pól']);
+  });
+
+  it('a model switch without a selection tells the host nothing and drops a "no area" line', async () => {
+    const onAreaSelect = vi.fn();
+    await renderWithI18n(<Reader onAreaSelect={onAreaSelect} />);
+    await waitFor(() => expect(scene.callbacks).not.toBeNull());
+    // A click on a colour of no area says so (#242); that line is about the previous model and goes with it.
+    act(() => scene.callbacks!.onAreaPicked!(pick('#123456')));
+    expect(screen.getByText('Kliknutím vybraná barva neodpovídá žádné oblasti.')).toBeTruthy();
+    switchTo('sphere');
+    expect(screen.queryByText('Kliknutím vybraná barva neodpovídá žádné oblasti.')).toBeNull();
+    expect(onAreaSelect).not.toHaveBeenCalled();
+    expect(lastHighlight()).toBeNull();
+  });
+
+  it('an area link to the next model (a waiting highlight, #48) still applies once that model is shown', async () => {
+    const user = userEvent.setup();
+    const ref = { current: null as null | import('./ModelViewer').ModelViewerHandle };
+    await renderWithI18n(<Reader viewerRef={ref} />);
+    await waitFor(() => expect(ref.current).not.toBeNull());
+    await chooseArea(user, 'Hlavice');
+    act(() => void ref.current!.highlightArea('sphere', 'sphere-parts', '#ff0000'));
+
+    switchTo('sphere');
+
+    expect(lastHighlight()).toEqual({ textureId: 'sphere-parts', color: '#ff0000' });
+    expect((areaCombobox() as HTMLInputElement).value).toBe('Pól');
+  });
+
+  it('a controlled host (quiz) keeps its own highlight and is not told to clear it', async () => {
+    const onAreaSelect = vi.fn();
+    function Quiz() {
+      const [model, setModel] = useState('femur');
+      const shown = model === 'femur' ? areas : sphereAreas;
+      return (
+        <>
+          <button type="button" onClick={() => setModel('sphere')}>
+            sphere
+          </button>
+          <ModelViewer
+            models={[femur, sphere]}
+            activeModelId={model}
+            areas={shown}
+            highlightedArea={shown[0]!}
+            onAreaSelect={onAreaSelect}
+            detectWebGL2={() => true}
+          />
+        </>
+      );
+    }
+    await renderWithI18n(<Quiz />);
+    await waitFor(() => expect(scene.callbacks).not.toBeNull());
+    // A click on the model also sets the viewer's own selection; it is not the host's to clear.
+    act(() => scene.callbacks!.onAreaPicked!(pick('#00ff00')));
+    onAreaSelect.mockClear();
+
+    switchTo('sphere');
+
+    expect(onAreaSelect).not.toHaveBeenCalled();
+    expect(scene.syncs.at(-1)).toMatchObject({
+      activeModelId: 'sphere',
+      highlight: { textureId: 'sphere-parts', color: '#ff0000' },
+    });
+  });
+
+  it('focus on the area clear button goes to the area combobox when the switch removes the button', async () => {
+    const user = userEvent.setup();
+    await renderWithI18n(<Reader />);
+    await waitFor(() => expect(scene.callbacks).not.toBeNull());
+    await chooseArea(user, 'Hlavice');
+    const clear = screen.getByRole('button', { name: 'Zrušit výběr oblasti' });
+    act(() => clear.focus());
+
+    switchTo('sphere');
+
+    expect(screen.queryByRole('button', { name: 'Zrušit výběr oblasti' })).toBeNull();
+    expect(document.activeElement).toBe(areaCombobox());
+  });
+
+  it('focus elsewhere on the page stays where it is', async () => {
+    const user = userEvent.setup();
+    await renderWithI18n(<Reader />);
+    await waitFor(() => expect(scene.callbacks).not.toBeNull());
+    await chooseArea(user, 'Hlavice');
+    // The combobox stays (only its clear button goes) …
+    const next = screen.getByRole('button', { name: 'sphere' });
+    act(() => next.focus());
+    switchTo('sphere');
+    expect(screen.queryByRole('button', { name: 'Zrušit výběr oblasti' })).toBeNull();
+    expect(document.activeElement).toBe(next);
+    // … or the whole list goes with a model without areas.
+    switchTo('femur');
+    await chooseArea(user, 'Hlavice');
+    const bare = screen.getByRole('button', { name: 'bare' });
+    act(() => bare.focus());
+    switchTo('bare');
+    expect(document.activeElement).toBe(bare);
+  });
+});

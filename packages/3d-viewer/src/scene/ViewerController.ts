@@ -396,13 +396,23 @@ export class ViewerController {
     }
   }
 
+  /**
+   * #476: an area whose mask texture belongs to another model (a selection kept over a model switch) is no area of
+   * this one: the scene is not asked for it, which would log "Mask texture not found". A texture no model declares
+   * still goes to the scene, which reports it.
+   */
+  private onModel<T extends { textureId: string }>(modelId: string, area: T | null | undefined): T | null {
+    const has = (model?: ViewerModel) => !!model?.textures?.some((t) => t.id === area?.textureId);
+    return area && (has(this.known.get(modelId)) || ![...this.known.values()].some(has)) ? area : null;
+  }
+
   private syncSelection(modelId: string, selection: ViewerSelection): void {
     const textureId = selection.textureId ?? null;
-    const highlight = selection.highlight ?? null;
+    const highlight = this.onModel(modelId, selection.highlight);
     const previousHighlight = this.shown.highlight ?? null;
     const highlightChanged =
       highlight?.textureId !== previousHighlight?.textureId || highlight?.color !== previousHighlight?.color;
-    const correct = selection.correctArea ?? null;
+    const correct = this.onModel(modelId, selection.correctArea);
     const previousCorrect = this.shown.correctArea ?? null;
     const correctChanged =
       correct?.textureId !== previousCorrect?.textureId || correct?.color !== previousCorrect?.color;
