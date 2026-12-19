@@ -3,6 +3,7 @@ import { AppHeader } from '@mish/ui/app-header';
 import { Page } from '@mish/ui/page';
 import { useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
+import type { ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import { useAuth } from '@mish/auth';
 import { useRumRoute } from '../observability/route-template';
@@ -98,10 +99,13 @@ export function ShellPage({
   title,
   actions,
   children,
+  notice,
   placeholder = false,
   atMountPoint = false,
   centered = false,
 }: RemotePageProps & {
+  /** Before the h1: the overview's offer of the guided tour (#474), above what the cookie bar covers on a phone. */
+  notice?: ReactNode;
   /** Centred h1, for the landing page. */
   centered?: boolean;
   /** Shown at a remote's mount point instead of the remote (it failed to load): RUM gets the mount point. */
@@ -120,6 +124,7 @@ export function ShellPage({
       header={<Header />}
       footer={<Footer />}
       headerActions={actions}
+      notice={notice}
       centered={centered}
     >
       {children}

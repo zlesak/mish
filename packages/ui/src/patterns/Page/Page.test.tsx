@@ -51,6 +51,19 @@ describe('Page template (#39)', () => {
     expect(screen.getByRole('navigation', { name: 'Hlavní navigace' })).toBeTruthy();
   });
 
+  it('renders a notice at the top of main, before the h1 (an offer the fixed cookie bar must not cover, #474)', () => {
+    render(
+      <Page title="Přehled" siteName="MISH" header={null} footer={null} notice={<p>Nabídka</p>}>
+        <p>Obsah</p>
+      </Page>,
+    );
+    const main = screen.getByRole('main');
+    const notice = screen.getByText('Nabídka');
+    expect(main.firstElementChild).toBe(notice);
+    const h1 = screen.getByRole('heading', { level: 1 });
+    expect(notice.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('makes the skip link the first focusable element and points it at main', () => {
     const { container } = renderPage('Modely');
     const first = container.querySelector('a, button, input, [tabindex]:not([tabindex="-1"])');

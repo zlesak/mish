@@ -273,4 +273,32 @@ describe('the guided tour in the shell (#456)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(showToast).toHaveBeenCalledWith({ tone: 'warning', title: t('tour.unsaved') });
   });
+
+  it('on a phone (navigation and account in the collapsed menu) "Krok X z Y" counts only the steps shown (#474)', async () => {
+    const proto = Element.prototype as Element & { checkVisibility?: () => boolean };
+    proto.checkVisibility = function (this: Element) {
+      return !['nav', 'account'].includes(this.getAttribute('data-tour') ?? '');
+    };
+    try {
+      render(<App />);
+      act(() => startTour());
+      const progress = (dialog: HTMLElement) => dialog.querySelector('p')?.textContent;
+      const shown = ['welcome', 'models', 'search', 'chapters', 'quizzes', 'groups', 'courses', 'sharing'];
+      for (const [at, id] of shown.entries()) {
+        if (at > 0) fireEvent.click(screen.getByRole('button', { name: t('tour.next') }));
+        const dialog = await screen.findByRole('dialog', { name: step(id) });
+        expect(progress(dialog), id).toBe(t('tour.progress', { current: at + 1, total: shown.length }));
+      }
+      expect(screen.getByRole('button', { name: t('tour.finish') })).toBeTruthy();
+      // Back to the start over the skipped steps: the same numbers on the way back.
+      for (const [at, id] of [...shown.entries()].reverse().slice(1)) {
+        fireEvent.click(screen.getByRole('button', { name: t('tour.back') }));
+        const dialog = await screen.findByRole('dialog', { name: step(id) });
+        expect(progress(dialog), id).toBe(t('tour.progress', { current: at + 1, total: shown.length }));
+      }
+      expect(screen.queryByRole('button', { name: t('tour.back') })).toBeNull();
+    } finally {
+      Reflect.deleteProperty(Element.prototype, 'checkVisibility');
+    }
+  });
 });

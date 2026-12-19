@@ -32,11 +32,21 @@
 }
 
 /* A step without a target, a target out of reach, and any step on a narrow screen (320 px): the bottom of the screen. */
-.bubble[data-placement='docked'] {
-  inset-block-end: calc(var(--mish-space-2) + env(safe-area-inset-bottom, 0rem));
+.bubble[data-placement='docked'],
+.bubble[data-placement='docked-top'] {
   inset-inline: var(--mish-space-2);
   margin-inline: auto;
   max-block-size: 60vh;
+}
+
+.bubble[data-placement='docked'] {
+  inset-block-end: calc(var(--mish-space-2) + env(safe-area-inset-bottom, 0rem));
+}
+
+/* Narrow screens only: the bottom would cover the start of a target the page cannot scroll higher (a list at the end
+   of the page, #474): the top, away from it. */
+.bubble[data-placement='docked-top'] {
+  inset-block-start: calc(var(--mish-space-2) + env(safe-area-inset-top, 0rem));
 }
 
 @media (prefers-reduced-motion: no-preference) {

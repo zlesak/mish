@@ -10,8 +10,9 @@ import { startTour, tourRunning } from './state';
  * The offer of the guided tour on the overview (#456), where the first sign-in lands (R54): "Chcete si prohlédnout
  * systém?" with "Prohlédnout systém" and "Teď ne". Shown until the user starts the tour or declines it (remembered per
  * user and tour version in this browser); it never starts the tour by itself. In the flow of the page, not over it,
- * so it covers nothing. Decided in the page's first render (the seen state is read synchronously; @mish/ui/tour comes
- * with the overview's chunk): an offer inserted after the first paint would push the overview down (CLS, perf.spec).
+ * so it covers nothing; it opens the page (the notice before the h1, #474), above what the cookie bar covers on a
+ * phone. Decided in the page's first render (the seen state is read synchronously; @mish/ui/tour comes with the
+ * overview's chunk): an offer inserted after the first paint would push the overview down (CLS, perf.spec).
  */
 export function TourOfferSlot() {
   const { t } = useTranslation('shell');
