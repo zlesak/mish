@@ -151,23 +151,17 @@ describe('the collaborators of a chapter (CRS-034)', () => {
     ).toBeNull();
   });
 
-  it('after an add the keyboard is on "Přidat spolupracovníka"; after the 50th (the button off) on the new row', async () => {
-    const user = userEvent.setup();
-    collaborators = Array.from({ length: 48 }, (_, i) => ({ ...dana, userId: `t-${i}`, name: `Učitel ${i}` }));
+  // #465: the add starts with one row; after the 50th add (the button off, the keyboard on the new row) is in
+  // CollaboratorsPanel.limit.test.tsx, where the 50 rows are cheap to render.
+  it('after an add the keyboard is on "Přidat spolupracovníka"', async () => {
+    const user = userEvent.setup({ delay: null });
     panel();
     await screen.findByRole('list', { name: t('collaborators.list') });
-    await pick(user, /Eva Třetí/);
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole('button', { name: t('collaborators.add') })),
-    );
-    await pick(user, /Dana Učitelová/);
     const add = screen.getByRole('button', { name: t('collaborators.add') });
-    await waitFor(() => expect(add.hasAttribute('disabled')).toBe(true));
-    await waitFor(() =>
-      expect(document.activeElement).toBe(
-        screen.getByRole('button', { name: t('collaborators.remove.label', { name: 'Dana Učitelová' }) }),
-      ),
-    );
+    await pick(user, /Eva Třetí/);
+    await waitFor(() => expect(calls('PUT')).toHaveLength(1));
+    await waitFor(() => expect(document.activeElement).toBe(add));
+    expect(add.hasAttribute('disabled')).toBe(false);
   });
 
   it('removes after a confirmation; the keyboard goes to the next row, then to "Přidat spolupracovníka"', async () => {
