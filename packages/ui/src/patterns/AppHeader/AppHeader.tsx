@@ -51,7 +51,8 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
     if ((event.target as Element).closest('a')) setOpen(false);
   };
   return (
-    <header className={styles.header}>
+    // #456: the tour's highlight of a target in the header takes the focus colour for navy (Tour.module.css).
+    <header className={styles.header} data-tour-surface="navy">
       {/* First focusable element of the page; inside the banner landmark so no content is outside landmarks. */}
       <a href={`#${MAIN_CONTENT_ID}`} className={styles.skipLink}>
         {skipLinkLabel}
@@ -86,7 +87,7 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
         {/* display: contents on a wide header (no box of its own); the collapsible panel on a narrow one. */}
         <div id={panelId} className={styles.panel} data-open={open} onClick={onClick}>
           {navItems.length > 0 ? (
-            <nav aria-label={navigationLabel} className={styles.nav}>
+            <nav aria-label={navigationLabel} className={styles.nav} data-tour="nav">
               <ul className={styles.navList}>
                 {navItems.map((item) => (
                   <li key={item.id}>

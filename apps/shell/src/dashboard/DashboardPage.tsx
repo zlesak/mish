@@ -1,6 +1,7 @@
 import { useAuth } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
 import { ShellPage } from '../layout/ShellPage';
+import { TourOfferSlot } from '../tour/TourOfferSlot';
 import { StudentDashboard } from './StudentDashboard';
 import { TeacherActions, TeacherDashboard } from './TeacherDashboard';
 import styles from './Dashboard.module.css';
@@ -17,6 +18,7 @@ export default function DashboardPage() {
   return (
     <ShellPage title={t('greeting', { name: user?.name ?? '' })} actions={teacher ? <TeacherActions /> : undefined}>
       <p className={styles.lead}>{teacher ? t('lead.teacher') : t('lead.student')}</p>
+      <TourOfferSlot />
       {teacher ? <TeacherDashboard /> : <StudentDashboard />}
     </ShellPage>
   );

@@ -15,6 +15,7 @@ import { ShellPage } from './layout/ShellPage';
 import { ProfilePage } from './profile/ProfilePage';
 import { lazyRemotes, RemoteRoute } from './RemoteRoute';
 import { remoteList, remotes } from './remotes';
+import { TourGate } from './tour/TourGate';
 
 // The documentation is its own chunk, never part of the shell's entry (R37, 80 kB).
 const DocsRoutes = lazy(() => import('./docs/DocsRoutes'));
@@ -81,6 +82,8 @@ export function App() {
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
       <CookieNotice />
+      {/* #456: next to the routes, so the guided tour outlives the pages it walks through. */}
+      <TourGate />
     </>
   );
 }

@@ -2,7 +2,8 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NavigationFocusRequest, useFocusAfterNavigation } from './navigationFocus';
+import { MAIN_CONTENT_ID } from '@mish/ui/page';
+import { KEEP_FOCUS, NavigationFocusRequest, useFocusAfterNavigation } from './navigationFocus';
 
 // Focus after a client-side navigation to a URL fragment (#249): the element gets the focus; the page scrolls only when
 // the element is not already on screen (the reader's segment click must not move the page).
@@ -31,7 +32,7 @@ function renderAt(path: string) {
     { initialEntries: [path] },
   );
   render(<RouterProvider router={router} />);
-  return (to: string) => router.navigate(to);
+  return (to: string, state?: unknown) => router.navigate(to, { state });
 }
 
 const rect = (top: number, bottom: number) => ({ top, bottom }) as DOMRect;
@@ -75,5 +76,64 @@ describe('focus after navigation to a fragment', () => {
     await act(() => go('/info#target'));
     expect(document.activeElement).toBe(target);
     expect(target.scrollIntoView).toHaveBeenCalledWith({ block: 'start' });
+  });
+});
+
+describe('a navigation that keeps the focus (#456: the guided tour walks the pages)', () => {
+  it('leaves the focus where it is (the tour’s step) and still starts the new page at the top', async () => {
+    const go = renderAt('/dashboard');
+    const step = document.createElement('button');
+    document.body.append(step);
+    step.focus();
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    await act(() => go('/models', KEEP_FOCUS));
+    expect(document.activeElement).toBe(step);
+    expect(scroll).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' });
+    // An ordinary navigation afterwards takes the focus to the page again.
+    document.getElementById('target')!.scrollIntoView = vi.fn();
+    await act(() => go('/chapters#target'));
+    expect(document.activeElement?.id).toBe('target');
+    step.remove();
+  });
+
+  it('Back or Forward later onto an entry the tour pushed moves the focus to the page as usual (the state stays in the history)', async () => {
+    function Main() {
+      useFocusAfterNavigation(true);
+      return (
+        <main id={MAIN_CONTENT_ID} tabIndex={-1}>
+          stránka
+        </main>
+      );
+    }
+    const router = createMemoryRouter(
+      [
+        {
+          path: '*',
+          element: (
+            <>
+              <NavigationFocusRequest />
+              <Main />
+            </>
+          ),
+        },
+      ],
+      { initialEntries: ['/dashboard'] },
+    );
+    render(<RouterProvider router={router} />);
+    vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    await act(() => router.navigate('/models', { state: KEEP_FOCUS }));
+    await act(() => router.navigate('/chapters', { state: KEEP_FOCUS }));
+    // The tour is over; the user goes on by an ordinary link, then presses Back.
+    await act(() => router.navigate('/quizzes'));
+    const elsewhere = document.createElement('button');
+    document.body.append(elsewhere);
+    elsewhere.focus();
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/chapters');
+    expect(document.activeElement?.id).toBe(MAIN_CONTENT_ID);
+    elsewhere.focus();
+    await act(() => router.navigate(1));
+    expect(document.activeElement?.id).toBe(MAIN_CONTENT_ID);
+    elsewhere.remove();
   });
 });

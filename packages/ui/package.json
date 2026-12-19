@@ -39,6 +39,7 @@
     "./toggletip": "./src/entries/toggletip.ts",
     "./leave-guard": "./src/entries/leave-guard.ts",
     "./local-draft": "./src/entries/local-draft.ts",
+    "./tour": "./src/entries/tour.ts",
     "./global.css": "./src/global.css"
   },
   "scripts": {

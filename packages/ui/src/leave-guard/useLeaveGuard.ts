@@ -9,6 +9,13 @@ function inEditableArea(element: Element): boolean {
 }
 
 /**
+ * Asked on `window` by code that is about to navigate without a link (the shell's guided tour, #456): a cancelable
+ * event that every guard with unsaved changes cancels. `!window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, {
+ * cancelable: true }))` = something unsaved would be lost; the caller then does not navigate.
+ */
+export const LEAVE_GUARD_CHECK_EVENT = 'mish:leave-guard-check';
+
+/**
  * "Odejít bez uložení?" (NAV-006; boards MStavy2, KStavy, KvizStavy): while a form has unsaved changes or uploads run,
  * leaving asks first. A reload or closing the tab gets the browser's own question (`beforeunload`); a link inside the
  * app (header, footer, breadcrumbs, any `<a>` of this origin) and the form's own Zrušit get the dialog. The shell uses a
@@ -51,10 +58,15 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate) {
       event.stopPropagation();
       setPending(`${url.pathname}${url.search}${url.hash}`);
     };
+    const check = (event: Event) => {
+      if (dirtyRef.current) event.preventDefault();
+    };
     window.addEventListener('beforeunload', beforeUnload);
+    window.addEventListener(LEAVE_GUARD_CHECK_EVENT, check);
     document.addEventListener('click', click, true);
     return () => {
       window.removeEventListener('beforeunload', beforeUnload);
+      window.removeEventListener(LEAVE_GUARD_CHECK_EVENT, check);
       document.removeEventListener('click', click, true);
     };
   }, [dirty]);

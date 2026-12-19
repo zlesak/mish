@@ -10,6 +10,7 @@ export {
   Routes,
   UNSAFE_RouteContext,
   useLocation,
+  useNavigationType,
   useNavigate,
   useParams,
   useResolvedPath,

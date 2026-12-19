@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { LeaveGuardDialog } from './LeaveGuardDialog';
-import { useLeaveGuard } from './useLeaveGuard';
+import { LEAVE_GUARD_CHECK_EVENT, useLeaveGuard } from './useLeaveGuard';
 
 const navigate = vi.fn();
 let guard: ReturnType<typeof useLeaveGuard>;
@@ -35,7 +35,31 @@ function Page({ dirty }: { dirty: boolean }) {
   );
 }
 
+const somethingUnsaved = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }));
+
 describe('useLeaveGuard', () => {
+  it('#456: answers the check of a navigation without a link (the guided tour): only while it has unsaved changes', () => {
+    navigate.mockReset();
+    const { rerender, unmount } = render(<Page dirty={false} />);
+    expect(somethingUnsaved()).toBe(false);
+    rerender(<Page dirty />);
+    expect(somethingUnsaved()).toBe(true);
+    // Left on purpose (Odejít bez uložení, or a save): nothing to protect any more.
+    fireEvent.click(screen.getByText('Kapitoly'));
+    act(() => guard.leave());
+    expect(somethingUnsaved()).toBe(false);
+    unmount();
+    expect(somethingUnsaved()).toBe(false);
+  });
+
+  it('#456: a guard unmounted while still dirty (left by Back, which it does not catch) no longer answers the check', () => {
+    navigate.mockReset();
+    const { unmount } = render(<Page dirty />);
+    expect(somethingUnsaved()).toBe(true);
+    unmount();
+    expect(somethingUnsaved()).toBe(false);
+  });
+
   it('NAV-006: a clean form lets a link through', () => {
     navigate.mockReset();
     render(<Page dirty={false} />);

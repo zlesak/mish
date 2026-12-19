@@ -45,3 +45,8 @@
   border-inline-end: var(--mish-border-width-strong) solid currentcolor;
   transform: translateY(-25%) rotate(45deg);
 }
+
+/* #456: the tour's target around the trigger (the menu or its stand-in): a box of its own, as wide as the trigger. */
+.tourTarget {
+  display: inline-flex;
+}
