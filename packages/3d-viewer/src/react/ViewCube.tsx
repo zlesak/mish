@@ -345,6 +345,7 @@ export function ViewCube({ actions, orientation, ref }: ViewCubeProps) {
       aria-label={t('controls.viewCube')}
       data-tip-anchor=""
       data-scene-overlay=""
+      data-callout-obstacle=""
     >
       {/* First, so it is the group's first tooltip; positioned below the box (CSS). */}
       <span className={styles.cubeCaption} data-tooltip="" aria-hidden="true" hidden={!shown}>

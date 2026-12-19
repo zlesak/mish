@@ -6,7 +6,9 @@
  * - {@link facesCamera}: an area turned away from the camera has no callout (MOD-025).
  * - {@link layoutCallouts}: where the chips go (#302, as on the landing page's stage): a short vertical line from the
  *   point on the model, the chip right at its end – above the point or below it, to the right or to the left of it –
- *   chosen so no two chips overlap, none covers another point or line, and every chip stays inside the canvas.
+ *   chosen so no two chips overlap, none covers another point or line, and every chip stays inside the canvas. Chips keep
+ *   clear of the stage's chrome over the canvas (the rail, the view cube, the camera panel – `obstacles`) where they can
+ *   (#451).
  */
 
 export type Vec3 = readonly [number, number, number];
@@ -100,17 +102,27 @@ export interface LayoutOptions {
    * (or without an entry) the side is the one with more room.
    */
   previous?: ReadonlyMap<string, Pick<PlacedCallout, 'lift' | 'side'>>;
+  /**
+   * Boxes over the canvas the chips keep clear of where they can (#451, MOD-025), in canvas pixels: the rail, the view
+   * cube and the camera panel. Neither a chip (with the gap) nor its line goes into one, unless there is no other place
+   * for it – then it is placed as without them (the chrome is painted above it). They never cost a label: when keeping
+   * clear of them would drop one that fits without them, the layout without them is used.
+   */
+  obstacles?: readonly LayoutBox[];
 }
 
-/** How many times a chip may be moved one chip further from its point (a longer line) to find room in a crowd. */
-const STACK_LEVELS = 3;
-
-interface Box {
+/** A rectangle in canvas pixels. */
+export interface LayoutBox {
   x: number;
   y: number;
   width: number;
   height: number;
 }
+
+/** How many times a chip may be moved one chip further from its point (a longer line) to find room in a crowd. */
+const STACK_LEVELS = 3;
+
+type Box = LayoutBox;
 
 const boxesOverlap = (a: Box, b: Box, gap: number) =>
   a.x < b.x + b.width + gap && b.x < a.x + a.width + gap && a.y < b.y + b.height + gap && b.y < a.y + a.height + gap;
@@ -136,20 +148,53 @@ const REACH_TOLERANCE = 0.5;
  * when it is inside the canvas (a chip near a side edge is shifted inwards, its line stays at the point), overlaps no
  * chip already placed, has neither its line crossing a placed chip nor a placed line or point under its chip. Chips
  * first avoid the points of the items not placed yet too, so a chip of high priority does not hide a point; when
- * that leaves no room they may. An item with no free candidate is dropped – so there is never an overlap and never a
- * chip outside the canvas. A chip is at most as wide as the canvas less the margins (the layer cuts a longer text short).
- * The result keeps the input order.
+ * that leaves no room they may. Chips also keep clear of the `obstacles` (their box with the gap, their line), but less
+ * firmly than of the later points: clear of both first, then of the later points, then of the chrome, then of neither
+ * (#451); and when keeping clear of the chrome drops a label that the layout without it places, that layout is used
+ * instead. An item with no free candidate is dropped – so there is never an overlap and never a chip outside the
+ * canvas. A chip is at most as wide as the canvas less the margins (the layer cuts a longer text short). The result
+ * keeps the input order.
  */
 export function layoutCallouts(
   items: readonly LayoutItem[],
   canvas: { width: number; height: number },
   options: LayoutOptions = {},
 ): PlacedCallout[] {
+  // A box of no size (an element not shown) is no obstacle.
+  const obstacles = (options.obstacles ?? []).filter((o) => o.width > 0 && o.height > 0);
+  const plain = place(items, canvas, options, []);
+  if (!obstacles.length) return plain;
+  // The chrome is a preference only: it never costs a label. When keeping off it would drop a label that fits without
+  // it (a chip moved aside takes the room a later one needed), the layout without the chrome is used.
+  const clear = place(items, canvas, options, obstacles);
+  const kept = new Set(clear.map((p) => p.key));
+  return plain.every((p) => kept.has(p.key)) ? clear : plain;
+}
+
+function place(
+  items: readonly LayoutItem[],
+  canvas: { width: number; height: number },
+  options: LayoutOptions,
+  obstacles: readonly LayoutBox[],
+): PlacedCallout[] {
   const gap = options.gap ?? LABEL_GAP;
   const margin = options.margin ?? LABEL_MARGIN;
   const reach = options.reach ?? CALLOUT_REACH;
   const maxWidth = Math.max(0, canvas.width - 2 * margin);
   const placed: PlacedCallout[] = [];
+  // In order of preference: clear of the chrome and of the later points, clear of the later points (a chip keeping off
+  // the chrome must not cover a point of a later label and so push that label out), clear of the chrome, then none.
+  const passes = obstacles.length
+    ? [
+        { avoidChrome: true, avoidLater: true },
+        { avoidChrome: false, avoidLater: true },
+        { avoidChrome: true, avoidLater: false },
+        { avoidChrome: false, avoidLater: false },
+      ]
+    : [
+        { avoidChrome: false, avoidLater: true },
+        { avoidChrome: false, avoidLater: false },
+      ];
 
   items.forEach((item, index) => {
     const width = Math.min(item.width, maxWidth);
@@ -165,7 +210,7 @@ export function layoutCallouts(
     const limit = Math.min(canvas.width, Math.max(item.x, canvas.width - margin));
     const later = items.slice(index + 1);
 
-    const free = (candidate: PlacedCallout, avoidLater: boolean): boolean => {
+    const free = (candidate: PlacedCallout, avoidLater: boolean, avoidChrome: boolean): boolean => {
       const { box, anchor, end } = candidate;
       if (box.y < margin || box.y + height > canvas.height - margin) return false;
       // The line must reach the chip (a point outside the canvas, far from the chip, has none).
@@ -185,10 +230,15 @@ export function layoutCallouts(
         if (along(candidate, other)) return false;
       }
       if (avoidLater && later.some((l) => boxHolds(box, l.x, l.y, gap))) return false;
+      if (
+        avoidChrome &&
+        obstacles.some((o) => boxesOverlap(box, o, gap) || segmentMeets(anchor.x, anchor.y, end.y, o, 0))
+      )
+        return false;
       return true;
     };
 
-    for (const avoidLater of [true, false]) {
+    for (const { avoidChrome, avoidLater } of passes) {
       for (let level = 0; level < STACK_LEVELS; level++) {
         const line = reach + level * (height + gap);
         for (const lift of lifts) {
@@ -206,7 +256,7 @@ export function layoutCallouts(
               end: { x: item.x, y: lift === 'up' ? item.y - line : item.y + line },
               shift: x - start,
             };
-            if (free(candidate, avoidLater)) {
+            if (free(candidate, avoidLater, avoidChrome)) {
               placed.push(candidate);
               return;
             }

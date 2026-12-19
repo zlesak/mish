@@ -392,6 +392,122 @@ describe('#286 the callouts', () => {
     );
   });
 
+  it('#451 chips keep clear of the chrome: the rail, the view cube and the camera panel are measured over the canvas', async () => {
+    // jsdom has no layout: the layer covers the canvas (600 × 450) from (10, 20), the camera panel lies at its bottom right.
+    const rects = new Map<string, DOMRect>([
+      ['layer', new DOMRect(10, 20, 600, 450)],
+      ['panel', new DOMRect(10 + 440, 20 + 330, 150, 110)],
+    ]);
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.matches('[data-testid="area-callouts"]')) return rects.get('layer')!;
+      if (this.matches('[data-camera-panel]')) return rects.get('panel')!;
+      return new DOMRect(0, 0, 0, 0);
+    });
+    try {
+      await on();
+      // The chrome the layout keeps clear of is marked: the comboboxes, the appearance toggles and panel, the cube, the panel.
+      expect(document.querySelector('[data-camera-panel]')!.hasAttribute('data-callout-obstacle')).toBe(true);
+      expect(screen.getByRole('group', { name: 'Pohledy z os X, Y a Z' }).hasAttribute('data-callout-obstacle')).toBe(
+        true,
+      );
+      expect(screen.getByTestId('scene-pickers').hasAttribute('data-callout-obstacle')).toBe(true);
+      expect(document.querySelectorAll('[data-callout-obstacle]').length).toBeGreaterThanOrEqual(5);
+      const at = (x: number, y: number) =>
+        inject({ width: 600, height: 450, items: [{ key: 'mask|#ff0000', x, y, facing: 1 }] });
+      // Left of the centre the chip goes right, and keeps that side while it is free…
+      await at(200, 380);
+      expect(labels()[0]!.className).toMatch(/right/);
+      // …but to the right of (420, 380) it would lie under the camera panel: it goes to the left of its point instead.
+      await at(420, 380);
+      expect(labels()[0]!.className).toMatch(/left/);
+      expect(labels()[0]!.className).toMatch(/up/);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('#451 the chrome is measured again when it changes (the camera panel folded or unfolded), not only once', async () => {
+    let panel = new DOMRect(0, 0, 0, 0);
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.matches('[data-testid="area-callouts"]')) return new DOMRect(0, 0, 600, 450);
+      if (this.matches('[data-camera-panel]')) return panel;
+      return new DOMRect(0, 0, 0, 0);
+    });
+    try {
+      await on();
+      const at = (x: number, y: number) =>
+        inject({ width: 600, height: 450, items: [{ key: 'mask|#ff0000', x, y, facing: 1 }] });
+      await at(200, 380);
+      await at(420, 380);
+      // No panel measured yet: the chip keeps its side.
+      expect(labels()[0]!.className).toMatch(/right/);
+      // The panel is folded or unfolded (its toggle changes data-open) and now has a box over the chip's place: the chip moves.
+      panel = new DOMRect(440, 330, 150, 110);
+      await userEvent.setup().click(screen.getByRole('button', { name: /ovládání modelu/ }));
+      await waitFor(() => expect(labels()[0]!.className).toMatch(/left/));
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('#451 the chrome is not measured per camera frame (labels coming and going), and the observers stop on unmount', async () => {
+    // Only the observer of the chrome counts (the viewer has others): the one that observes the callout layer.
+    const roDisconnects = vi.fn();
+    class StubResizeObserver {
+      private chrome = false;
+      observe(element: Element) {
+        if (element.matches('[data-testid="area-callouts"]')) this.chrome = true;
+      }
+      unobserve() {}
+      disconnect() {
+        if (this.chrome) roDisconnects();
+        this.chrome = false;
+      }
+    }
+    vi.stubGlobal('ResizeObserver', StubResizeObserver);
+    const moDisconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+    let chromeMeasures = 0;
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      if (this.matches('[data-callout-obstacle]')) chromeMeasures++;
+      if (this.matches('[data-testid="area-callouts"]')) return new DOMRect(0, 0, 600, 450);
+      return new DOMRect(0, 0, 0, 0);
+    });
+    try {
+      const { unmount } = await on();
+      inject(frameOf('mask|#ff0000', 'mask|#00ff00'));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      const before = chromeMeasures;
+      expect(before).toBeGreaterThan(0);
+      // 30 camera frames, the labels moving, one of them coming and going: none of it is a reason to measure.
+      for (let i = 0; i < 30; i++) {
+        const keys = i % 2 ? ['mask|#ff0000'] : ['mask|#ff0000', 'mask|#00ff00'];
+        inject({
+          width: 600,
+          height: 450,
+          items: keys.map((key, j) => ({ key, x: 100 + i * 5 + j * 150, y: 200 + j * 40, facing: 1 })),
+        });
+      }
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(labels().length).toBeGreaterThan(0);
+      expect(chromeMeasures).toBe(before);
+      const roBefore = roDisconnects.mock.calls.length;
+      const moBefore = moDisconnect.mock.calls.length;
+      unmount();
+      expect(roDisconnects.mock.calls.length).toBeGreaterThan(roBefore);
+      expect(moDisconnect.mock.calls.length).toBeGreaterThan(moBefore);
+    } finally {
+      spy.mockRestore();
+      moDisconnect.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("switching to another texture cancels the running computation and shows the new texture's areas", async () => {
     sc.hold = true;
     const { update } = await on();
@@ -472,6 +588,31 @@ describe('#286 the layer does not get in the way of the model', () => {
   it('takes no pointer input except on the chips, so a drag beside a chip still turns the model', () => {
     expect(rule('.callouts')).toContain('pointer-events: none');
     expect(chipCss).toMatch(/\.chip\[data-interactive\] \{[^}]*pointer-events: auto/);
+  });
+
+  it('#451 is painted under the chrome: the camera panel, the rail and the view cube are above every chip, the selected one too', () => {
+    // The stage's layers, bottom to top: the callouts (their own stacking context, so the selected chip's z-index of 1
+    // counts only among the chips), the camera panel, the rail and the view cube (above the panel, VUI R2).
+    const level = (name: string) => Number(new RegExp(`--${name}: (\\d+);`).exec(rule('.stage'))?.[1]);
+    const callouts = level('callouts-layer');
+    const controls = level('controls-layer');
+    const rail = level('rail-layer');
+    expect([callouts, controls, rail].every(Number.isInteger)).toBe(true);
+    expect(callouts).toBeLessThan(controls);
+    expect(controls).toBeLessThan(rail);
+    // Positioned with a z-index: an unpositioned box paints below every positioned one, whatever the DOM order (the bug).
+    expect(rule('.callouts')).toContain('position: relative');
+    expect(rule('.callouts')).toContain('z-index: var(--callouts-layer)');
+    expect(rule('.controls')).toContain('position: relative');
+    expect(rule('.controls')).toContain('z-index: var(--controls-layer)');
+    for (const chrome of ['.rail', '.viewCube']) {
+      expect(rule(chrome)).toContain('position: relative');
+      expect(rule(chrome)).toContain('z-index: var(--rail-layer)');
+    }
+    // The selected chip is raised only among the chips.
+    expect(chipCss).toMatch(
+      /\.callout\[data-selected\] \{[^}]*--callout-layer: 1;[^}]*z-index: var\(--callout-layer\)/,
+    );
   });
 
   it('animates only without a preference for less motion', () => {

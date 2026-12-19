@@ -273,6 +273,51 @@ export const AreaCalloutsNarrow: Story = {
   },
 };
 
+/** #451: moves a callout's chip to centre on `at` (a forced worst case); what is on top there? */
+function chipOver(callout: HTMLElement, at: { x: number; y: number }) {
+  const chip = () => callout.lastElementChild!.getBoundingClientRect();
+  const [x, y] = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(callout.style.transform)!.slice(1).map(Number);
+  const before = chip();
+  callout.style.transform = `translate(${x! + at.x - (before.left + before.width / 2)}px, ${y! + at.y - (before.top + before.height / 2)}px)`;
+  const after = chip();
+  const covered = after.left <= at.x && at.x <= after.right && after.top <= at.y && at.y <= after.bottom;
+  return { covered, top: document.elementFromPoint(at.x, at.y) };
+}
+
+/**
+ * #451: the camera panel, the view cube and the rail are painted above the labels and keep their clicks. The layout
+ * keeps the chips clear of them where it can (unit and jsdom tests: this fixture's chips never come near them), so the
+ * worst cases are forced here: the selected chip (raised among the chips) moved right over "Přiblížit", another chip
+ * over the panel's own padding. The topmost element there is the panel's.
+ */
+export const AreaCalloutsUnderControls: Story = {
+  tags: ['webgl-render'],
+  beforeEach: forgetCallouts,
+  args: { ...calloutArgs, areaCallouts: true },
+  play: async ({ canvasElement }) => {
+    await switchCalloutsOn(canvasElement);
+    const page = within(canvasElement);
+    await userEvent.click(page.getByRole('button', { name: 'Zobrazit ovládání modelu' }));
+    const zoomIn = page.getByRole('button', { name: 'Přiblížit' });
+    await waitFor(() => expect(canvasElement.querySelectorAll('[data-area-key]').length).toBeGreaterThan(1), {
+      timeout: 30_000,
+    });
+    const [selected, other] = [...canvasElement.querySelectorAll<HTMLElement>('[data-area-key]')];
+    await userEvent.click(selected!.lastElementChild!);
+    await waitFor(() => expect(selected!.hasAttribute('data-selected')).toBe(true));
+    // The hit tests: the selected chip right over the button, another over the panel's padding (next to its corner).
+    const button = zoomIn.getBoundingClientRect();
+    const overButton = chipOver(selected!, { x: button.left + button.width / 2, y: button.top + button.height / 2 });
+    await expect(overButton.covered).toBe(true);
+    await expect(overButton.top !== null && zoomIn.contains(overButton.top)).toBe(true);
+    const panel = canvasElement.querySelector('[data-camera-panel]')!;
+    const corner = panel.getBoundingClientRect();
+    const overPadding = chipOver(other!, { x: corner.left + 3, y: corner.top + 3 });
+    await expect(overPadding.covered).toBe(true);
+    await expect(overPadding.top !== null && panel.contains(overPadding.top)).toBe(true);
+  },
+};
+
 /** A quiz asks for callouts and gets none – no button, no labels (MOD-024): a label would name the answer. */
 export const QuizWithoutCallouts: Story = {
   tags: ['webgl-render'],
