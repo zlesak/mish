@@ -38,6 +38,21 @@ dotazu na API). Nový druh (kapitola v M2-8) je další položka `seeders` v `se
 potřeba. **M2-14:** e2e seed zůstává (testy potřebují přesně jeho strukturu: 4 podkapitoly, model v konceptu);
 kapitola dostala obrázek se syntetickým PNG ze `scripts/seed/data.ts`. Ukázková data staging-like stacku (3 modely,
 2 kapitoly) dělá `scripts/seed/seed.ts`, viz [deploy.md](deploy.md#seed-data-d8-m2-14-m3-12-v11-11).
+**Seedovaná kapitola se jen čte (#463):** čtecí scénáře (`kapitoly-cteni.feature`: podkapitola 4 nad modelem,
+který warm-up zrušil z publikování) na ní stojí, takže test, který kapitolu ukládá, publikuje, předává nebo obnovuje,
+si vytvoří vlastní (`lib/editor.ts` `createOwnChapter`, `lib/chapters.ts` `ownChapterFixture`,
+`lib/api.ts` `createChapterViaApi`). Hlídá to `e2e/lib/seed-guard.ts` ve dvou místech. Warm-up po seedu přečte
+kapitolu a model podkapitoly 4: když už čtecím scénářům neslouží (není publikovaná, jiný název, modely podkapitol jinde
+než na 3 a 4, model podkapitoly 4 znovu publikovaný), selže hned s výzvou založit stack znovu (`stack.sh down`, `up`;
+warm-up seed použije znovu a neopraví ho); verze jiná než 2 bez takové vady je jen varování. Pak zapíše výchozí stav
+tohoto běhu do souboru svého prohlížeče, `e2e/.auth/seed-guard-baseline-<prohlížeč>.json` (warm-up jiného
+prohlížeče, který selže, tak nevypne hlídání ostatních). Teardown warm-upu, projekt `seed-guard-<prohlížeč>`
+(`e2e/setup/seed-guard.teardown.ts`), po všech projektech, které warm-up použily, porovná: jiná verze (každý verzovaný
+zápis ji zvýší) je zápis během tohoto běhu, k tomu stejné kontroly jako warm-up. Hláška začíná tím, co se změnilo, a časem
+posledního zápisu: kapitola (`updated` kapitoly), nebo při stejné verzi kapitoly jen model podkapitoly 4 (`updated`
+modelu); test, který tehdy běžel, najdeš v `test-results/results.json` (`startTime`, `duration`). Bez
+výchozího stavu tohoto běhu a prohlížeče (warm-up selhal před seedem, soubor seedu jiného stacku) se teardown přeskočí. Zapojení
+hlídá `e2e/lib/seed-guard-wiring.test.ts`, soubory výchozího stavu `e2e/lib/seed-guard-io.test.ts`.
 
 **Rozpočet nahrávání (M2-7):** nginx pouští na `/api/models/uploads` 30 požadavků/min s burstem **40** z jedné adresy
 (`infra/nginx/templates/default.conf.template`, zóna `upload`). Sada `@models` nahraje za běh kolem 40 souborů (seed

@@ -20,6 +20,7 @@ soubor, flaky testy a zátěž k6: [`docs/runbooks/e2e.md`](../docs/runbooks/e2e
 | `exit` | exit scénáře (`@exit`), jen výslovně, na staging-like stacku se seed daty |
 | `authz` | sweep matice oprávnění (`specs/authz-sweep.spec.ts`, #365): každá operace × identita × třída objektu proti `permissions.yaml` a kontraktům, ≤ 10 požadavků/s, ~7,5 min; vybírá se výslovně (`--project=authz`), běh bez `--project` proti stacku ho ale zahrne jako `exit`; potřebuje syntetické studenty k6 a `DOCKER_HOST` stacku ([docs/runbooks/e2e.md](../docs/runbooks/e2e.md)) |
 | `warm-up-<prohlížeč>` | příprava na stacku, závislost ostatních projektů |
+| `seed-guard-<prohlížeč>` | teardown warm-upu (#463): po všech projektech, které warm-up použily, porovná seedovanou kapitolu se stavem, který warm-up zapsal pro tento běh (verze, publikovaná, modely podkapitol 3 a 4, model podkapitoly 4 dál v konceptu; `lib/seed-guard.ts`); jinak selže a řekne, kdy byla zapsána |
 
 Testy se značkou `@stack` potřebují compose stack; bez něj se přeskočí.
 

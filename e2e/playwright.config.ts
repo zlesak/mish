@@ -80,7 +80,19 @@ export default defineConfig({
   projects: [
     ...browsers.flatMap(({ name, use, grep }) => [
       // In the job's own engine (DEVCR-V5 M1): a Firefox or WebKit job installs only that engine.
-      ...(stack ? [{ name: `warm-up-${name}`, testDir: '.', testMatch: /setup\/warm-up\.setup\.ts$/, use }] : []),
+      // Its teardown (#463) runs once every project that used the warm-up is done: the seeded chapter must be unchanged.
+      ...(stack
+        ? [
+            {
+              name: `warm-up-${name}`,
+              testDir: '.',
+              testMatch: /setup\/warm-up\.setup\.ts$/,
+              use,
+              teardown: `seed-guard-${name}`,
+            },
+            { name: `seed-guard-${name}`, testDir: '.', testMatch: /setup\/seed-guard\.teardown\.ts$/, use },
+          ]
+        : []),
       {
         name,
         use,
