@@ -10,7 +10,7 @@ import {
   type CalloutFrame,
   type SeenArea,
 } from './CalloutTracker';
-import { CALLOUT_LIMIT } from './calloutLayout';
+import { CALLOUT_LIMIT, layoutCallouts } from './calloutLayout';
 import type { AreaAnchor, Vec3 } from './areaFocus';
 
 // #286, #453: the camera-dependent part of the callouts – projection onto the canvas, turned-away / off-canvas /
@@ -610,5 +610,43 @@ describe('#453 CalloutTracker: the dot in the middle of the visible part', () =>
         .sort(),
     ).toEqual(['a', 'b']);
     expect(frames.at(-1)!.settled ?? false).toBe(false);
+  });
+});
+
+describe('#454 the frame brings the layout, and at rest the model’s outline from the same pass', () => {
+  it('a settled frame has the outline of the pass; while the camera moves there is none; every frame has the layout', () => {
+    const camera = new THREE.PerspectiveCamera(45, SIZE.width / SIZE.height, 0.1, 100);
+    camera.position.set(0, 0, 5);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    let clock = 0;
+    const frames: CalloutFrame[] = [];
+    const outline = { rows: () => null, cols: () => null };
+    const a = anchor('a', [0.3, 0, 0]);
+    const tracker = new CalloutTracker(
+      {
+        camera,
+        size: () => SIZE,
+        visible: () =>
+          Object.assign(new Map<string, SeenArea>([['a', { point: a.point, normal: a.surfaceNormal }]]), { outline }),
+      },
+      (frame) => frames.push(frame),
+      () => clock,
+    );
+    tracker.setAnchors([a]);
+    tracker.update();
+    expect(frames.at(-1)!.outline ?? null).toBeNull();
+    expect(frames.at(-1)!.layout).toBe(layoutCallouts);
+    clock += REST_MS;
+    tracker.update();
+    expect(frames.at(-1)!.settled).toBe(true);
+    expect(frames.at(-1)!.outline).toBe(outline);
+    camera.position.x += 0.5;
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+    tracker.update();
+    expect(frames.at(-1)!.settled).toBe(false);
+    expect(frames.at(-1)!.outline ?? null).toBeNull();
+    expect(frames.at(-1)!.layout).toBe(layoutCallouts);
   });
 });
