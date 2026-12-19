@@ -86,9 +86,7 @@
         "issues": "With broken links"
       }
     },
-    "create": "Create a chapter",
-    "groups": "Groups",
-    "joinByCode": "Join with a code"
+    "create": "Create a chapter"
   },
   "reader": {
     "title": "Chapter",

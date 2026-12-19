@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// One persona per file (@mish/auth is configured once per page). V11-8 (#120, Q14 B): an admin manages (reads) every
-// group, so the listing offers Skupiny → /chapters/groups; they cannot found a chapter and have no use for the join link.
+// One persona per file (@mish/auth is configured once per page). An admin cannot found a chapter (no Vytvořit kapitolu);
+// the group pages and "Zapsat se kódem" are in the remote courses since #457, so the listing links to neither.
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
@@ -23,13 +23,11 @@ beforeAll(async () => {
 afterEach(() => cleanup());
 
 describe('chapters listing for an admin', () => {
-  it('Skupiny → /chapters/groups and Zapsat se kódem → /chapters/join (#234); no Vytvořit kapitolu', async () => {
+  it('no Vytvořit kapitolu, and no Skupiny or Zapsat se kódem (in the remote courses since #457)', async () => {
     render(remote(i18n, '/chapters'));
-    const groups = await screen.findByRole('link', { name: i18n.t('chapters:list.groups') });
-    expect(groups.getAttribute('href')).toBe('/chapters/groups');
-    expect(screen.getByRole('link', { name: i18n.t('chapters:list.joinByCode') }).getAttribute('href')).toBe(
-      '/chapters/join',
-    );
+    await screen.findByRole('heading', { level: 2, name: i18n.t('chapters:list.empty.title') });
     expect(screen.queryByRole('link', { name: i18n.t('chapters:list.create') })).toBeNull();
+    const hrefs = screen.queryAllByRole('link').map((link) => link.getAttribute('href') ?? '');
+    expect(hrefs.filter((href) => /\/(groups|join)(\/|$)/.test(href))).toEqual([]);
   });
 });

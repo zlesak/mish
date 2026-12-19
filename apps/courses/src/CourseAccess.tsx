@@ -18,7 +18,6 @@ import { Skeleton } from '@mish/ui/skeleton';
 import { showToast } from '@mish/ui/toast';
 import { LazyDialog } from './common/LazyDialog';
 import { useProblemText } from './common/problem';
-import { CHAPTER_GROUPS_HREF } from './routes';
 import styles from './courses.module.css';
 
 // The same form as a chapter's "Přidat zpřístupnění" (@mish/access, its own chunk, loaded when first opened).
@@ -40,9 +39,12 @@ const grantLimit = (error: unknown) =>
 export function CourseAccess({
   courseId,
   chapters = [],
+  groupsHref,
   onChanged,
 }: {
   courseId: string;
+  /** "Založit skupinu" of the form (no group yet): the groups page of this remote (#457). */
+  groupsHref: string;
   /** The course's saved chapters (names of the unreached ones, and the M of "N z M"). */
   chapters?: readonly CourseChapter[];
   onChanged: () => void;
@@ -220,7 +222,7 @@ export function CourseAccess({
         <Suspense fallback={<Skeleton label={t('access.loading')} rows={2} />}>
           <AccessForm
             id="course-access-form"
-            groupsHref={CHAPTER_GROUPS_HREF}
+            groupsHref={groupsHref}
             create={(input) => createCourseAccessGrant(courseId, input)}
             describeError={(error) => {
               const limit = grantLimit(error);

@@ -99,4 +99,12 @@ describe('the course listing of a student (#449, CRS-030)', () => {
     render(remote(i18n, '/courses?q=nic'));
     expect(await screen.findByText(t('list.noMatch.title'))).toBeTruthy();
   });
+
+  // #457 (R62): a student joins a group here; no management link (it would lead to the 403 page).
+  it('Zapsat se kódem → /courses/join, and no Skupiny link (#457)', async () => {
+    render(remote(i18n, '/courses'));
+    await screen.findByRole('list', { name: t('list.mine') });
+    expect(screen.getByRole('link', { name: t('list.joinByCode') }).getAttribute('href')).toBe('/courses/join');
+    expect(screen.queryByRole('link', { name: t('list.groups') })).toBeNull();
+  });
 });

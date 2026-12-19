@@ -392,7 +392,12 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
         </form>
 
         {editing && course.id ? (
-          <CourseAccess courseId={course.id} chapters={course.chapters ?? []} onChanged={reload} />
+          <CourseAccess
+            courseId={course.id}
+            chapters={course.chapters ?? []}
+            groupsHref={hrefs.groups(basePath)}
+            onChanged={reload}
+          />
         ) : null}
 
         <p className={styles.back}>

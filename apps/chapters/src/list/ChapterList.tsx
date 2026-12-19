@@ -70,39 +70,16 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   // Teachers create chapters in the editor (M2-10); the button exists only for them, the API checks the role anyway.
   // M2-11: "Importovat z Moodle" next to it while the flag `chapters.moodle-import` is on.
   const moodleImport = useMoodleImport();
+  // Groups and "Zapsat se kódem" are in the remote courses since #457.
   const createLink = (
     <span className={styles.actions}>
       <Link className={links.primaryLink} to={hrefs.create(basePath)}>
         {t('list.create')}
       </Link>
       {moodleImport ? <ImportAction basePath={basePath} /> : null}
-      <Link className={links.quietLink} to={hrefs.groups(basePath)}>
-        {t('list.groups')}
-      </Link>
-      <Link className={links.quietLink} to={hrefs.join(basePath)}>
-        {t('list.joinByCode')}
-      </Link>
     </span>
   );
-  // V11-8 (#120): the admin manages groups too (reads all of them); a student joins with a code, and (#234) a teacher or admin may too (every role can join).
-  const manageGroups = (
-    <span className={styles.actions}>
-      <Link className={links.quietLink} to={hrefs.groups(basePath)}>
-        {t('list.groups')}
-      </Link>
-      <Link className={links.quietLink} to={hrefs.join(basePath)}>
-        {t('list.joinByCode')}
-      </Link>
-    </span>
-  );
-  const joinLink = (
-    <span className={styles.actions}>
-      <Link className={links.quietLink} to={hrefs.join(basePath)}>
-        {t('list.joinByCode')}
-      </Link>
-    </span>
-  );
-  const pageActions = teacher ? createLink : viewer.isAdmin ? manageGroups : joinLink;
+  const pageActions = teacher ? createLink : null;
 
   // #57: a teacher's Vše / Moje / Moje koncepty is remembered on the device. Applied once to a listing opened without
   // a scope in its URL, replacing the history entry (Back must not land on the unfiltered listing).

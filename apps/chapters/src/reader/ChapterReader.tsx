@@ -640,7 +640,7 @@ function Reading({
         ) : null}
         {viewer.canManage(chapter) && chapter.id ? (
           <Suspense fallback={null}>
-            <AccessPanel chapter={chapter} basePath={basePath} />
+            <AccessPanel chapter={chapter} />
             <CollaboratorsPanel chapterId={chapter.id} ownerId={chapter.ownerId ?? null} />
             <ReachPanel chapterId={chapter.id} />
           </Suspense>

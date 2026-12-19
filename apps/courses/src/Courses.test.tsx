@@ -597,7 +597,7 @@ describe('route guards of the remote courses', () => {
 });
 
 describe('the course grants (CRS-005, CRS-035)', () => {
-  it('"Založit skupinu" (no group yet) leads to the groups page of the remote chapters (#381)', async () => {
+  it('"Založit skupinu" (no group yet) leads to the groups page of this remote (#381, #457)', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/K/edit'));
     expect(await screen.findByText(new RegExp(t('access.empty.title')))).toBeTruthy();
@@ -606,7 +606,7 @@ describe('the course grants (CRS-005, CRS-035)', () => {
     await user.click(await screen.findByRole('button', { name: new RegExp(ta('add.kind')) }));
     await user.click(await screen.findByRole('option', { name: ta('add.kinds.group') }));
     const create = await screen.findByRole('link', { name: ta('add.group.create') });
-    expect(create.getAttribute('href')).toBe('/chapters/groups');
+    expect(create.getAttribute('href')).toBe('/courses/groups');
   });
 
   it('adds a grant to all signed-in users through the chapters’ access form, as a course grant', async () => {

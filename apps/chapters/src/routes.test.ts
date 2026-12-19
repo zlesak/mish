@@ -13,4 +13,8 @@ describe('the reader as the course pages link to it', () => {
   it('has no course routes of its own any more (the remote courses has them)', () => {
     expect(Object.values(routes).map((r) => r.path)).not.toContainEqual(expect.stringMatching(/^courses/));
   });
+
+  it('#457: has no group routes either (the remote courses has them, @mish/course-context links there)', () => {
+    expect(Object.values(routes).map((r) => r.path)).not.toContainEqual(expect.stringMatching(/^(groups|join)/));
+  });
 });

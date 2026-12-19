@@ -48,6 +48,18 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
       });
     case '/api/groups':
       return json({ total: 0, page: 0, elements: [] });
+    case '/api/groups/g1':
+      return json({
+        id: 'g1',
+        name: 'Seminář dany',
+        description: null,
+        version: 1,
+        source: 'manual',
+        ownerId: 'dana-sub',
+        memberCount: 0,
+        members: [],
+        joinCode: null,
+      });
     case '/api/chapters/reading-progress':
       return json({ total: 0, page: 0, elements: [] });
     default:
@@ -73,6 +85,22 @@ describe('#381 the editor’s guard admits an admin (no teacher role, D2)', () =
   it('the admin reaches the editor past the teacher guard', async () => {
     render(remote(i18n, '/courses/K/edit'));
     await screen.findByRole('list', { name: t('editor.chapters.list') });
+    expect(document.querySelector('[data-require-role]')).toBeNull();
+  });
+});
+
+// #457 (Q14 B): the group pages are in this remote now; an admin reads every group, past the same guard.
+describe('#457 the group pages admit an admin (no teacher role, D2)', () => {
+  it('the admin reaches the groups listing past the teacher guard', async () => {
+    render(remote(i18n, '/courses/groups'));
+    await screen.findByRole('heading', { level: 1, name: i18n.t('groups:list.title') });
+    expect(await screen.findByText(i18n.t('groups:list.empty.title'))).toBeTruthy();
+    expect(document.querySelector('[data-require-role]')).toBeNull();
+  });
+
+  it('the admin reaches another teacher’s group past the teacher guard', async () => {
+    render(remote(i18n, '/courses/groups/g1'));
+    await screen.findByRole('heading', { level: 1, name: 'Seminář dany' });
     expect(document.querySelector('[data-require-role]')).toBeNull();
   });
 });

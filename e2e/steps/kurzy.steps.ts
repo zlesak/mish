@@ -395,6 +395,13 @@ Then(
   },
 );
 
+// #457: the order in which a teacher builds content, the same for every role; Kurzy last.
+Then('hlavní navigace má pořadí Přehled, Modely, Kapitoly, Kvízy, Kurzy', async ({ page }) => {
+  await expect(mainNav(page).getByRole('link')).toHaveText(
+    ['dashboard', 'models', 'chapters', 'quizzes', 'courses'].map((item) => t(`shell:nav.${item}`)),
+  );
+});
+
 // #385: an own save keeps the form (and the page) mounted, so the keyboard stays on "Uložit kurz", not on <body>.
 /** Enter on the focused "Uložit kurz": resolves once its PUT answered and the course was read again after it. */
 async function saveByEnter(page: Page, courseId: string) {

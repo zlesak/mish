@@ -80,7 +80,7 @@ Role se sčítají (učitel je zároveň student, správce-učitel má obojí). 
 - **Kdo:** student, který se zapsal pozdě nebo přestoupil; zatím v žádné skupině.
 - **Cíl:** dostat se k obsahu, který mu vyučující nasdílel kódem.
 - **Data ze seedu:** není ve skupině → kapitola jen pro skupinu je pro něj **jako neexistující**.
-- **Typické cesty:** `/dashboard` (prázdný nebo skoro prázdný stav), `/chapters/join` (zadání kódu), pak znovu přehled.
+- **Typické cesty:** `/dashboard` (prázdný nebo skoro prázdný stav), `/courses/join` (zadání kódu), pak znovu přehled.
 - **Co zkoušet:**
   - přímá adresa kapitoly jen pro skupinu → `404`, ne `403`, a nikde název kapitoly (hledání, přehled, odkazy z
     kvízu, obrázky kapitoly);
@@ -96,7 +96,7 @@ Role se sčítají (učitel je zároveň student, správce-učitel má obojí). 
   vyhodnotit výsledky.
 - **Data ze seedu:** vlastní 3 modely (koule, válec, anuloid), 3 kapitoly, 2 kvízy a skupinu „1. ročník (ukázka)“.
 - **Typické cesty:** `/models/new` (nahrání, kontrola souborů, zpracování s průběhem) → `/chapters/new` (editor,
-  obrázky, odkazy na oblasti, import z Moodlu) → publikace a zpřístupnění → `/chapters/groups` (skupina, kód) →
+  obrázky, odkazy na oblasti, import z Moodlu) → publikace a zpřístupnění → `/courses/groups` (skupina, kód) →
   `/quizzes/new` → `/quizzes/:id/results` (přehled, analýza otázek, matice záměn) → dosah v detailu kapitoly,
   problémové oblasti v detailu modelu.
 - **Co zkoušet:**

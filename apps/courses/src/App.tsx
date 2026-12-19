@@ -12,6 +12,10 @@ const CourseListPage = lazy(() => import('./CourseList').then((m) => ({ default:
 const CoursePage = lazy(() => import('./CoursePage').then((m) => ({ default: m.CoursePage })));
 const CourseCreatePage = lazy(() => import('./CourseEditor').then((m) => ({ default: m.CourseCreatePage })));
 const CourseEditPage = lazy(() => import('./CourseEditor').then((m) => ({ default: m.CourseEditPage })));
+// Groups and joining with a code (V11-8; in this remote since #457) are chunks of their own as well.
+const GroupListPage = lazy(() => import('./groups/GroupList').then((m) => ({ default: m.GroupListPage })));
+const GroupDetailPage = lazy(() => import('./groups/GroupDetail').then((m) => ({ default: m.GroupDetailPage })));
+const JoinPage = lazy(() => import('./groups/JoinByCode').then((m) => ({ default: m.JoinPage })));
 
 /** While a page's chunk loads: the shell's template with a neutral title, so there is always one h1. */
 function Loading({ Page }: RemoteAppProps) {
@@ -27,9 +31,10 @@ function Loading({ Page }: RemoteAppProps) {
  * The edit route admits a teacher or an admin (permissions.yaml course.edit-own for an owner teacher, the admin
  * edits every course, D1; an admin has no teacher role, D2), and the page decides per course. Anyone else
  * (anonymous, student) meets the shell's teacher guard: sign-in or the 403 page, before the editor's code downloads.
- * Creating stays teacher-only.
+ * Creating stays teacher-only. The group pages are guarded the same way (group.read-own for the teacher,
+ * group.read-others for the admin, Q14 B); joining with a code is for every signed-in role (#234).
  */
-function EditGuard({ RequireRole, children }: RemoteAppProps & { children: ReactNode }) {
+function ManageGuard({ RequireRole, children }: RemoteAppProps & { children: ReactNode }) {
   const viewer = useViewer();
   if (viewer.status === 'signed-in' && viewer.isAdmin) return children;
   return <RequireRole role={routes.edit.role}>{children}</RequireRole>;
@@ -53,8 +58,17 @@ export default function CoursesApp(props: RemoteAppProps) {
         />
         <Route
           path={routes.edit.path}
-          element={<EditGuard {...props}>{lazyPage(<CourseEditPage {...props} />)}</EditGuard>}
+          element={<ManageGuard {...props}>{lazyPage(<CourseEditPage {...props} />)}</ManageGuard>}
         />
+        <Route
+          path={routes.groups.path}
+          element={<ManageGuard {...props}>{lazyPage(<GroupListPage {...props} />)}</ManageGuard>}
+        />
+        <Route
+          path={routes.group.path}
+          element={<ManageGuard {...props}>{lazyPage(<GroupDetailPage {...props} />)}</ManageGuard>}
+        />
+        <Route path={routes.join.path} element={lazyPage(<JoinPage {...props} />)} />
         <Route path={routes.detail.path} element={lazyPage(<CoursePage {...props} />)} />
         <Route path="*" element={<NotFound />} />
       </Routes>

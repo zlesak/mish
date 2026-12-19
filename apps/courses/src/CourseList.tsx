@@ -103,6 +103,21 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       {t('list.create')}
     </Link>
   ) : null;
+  // #457: the module's own pages next to the listing. The teacher and the admin manage groups (the admin reads all of
+  // them); every role may join a group with a code (#234).
+  const pageActions = (
+    <span className={styles.pageActions}>
+      {create}
+      {manager ? (
+        <Link className={links.quietLink} to={hrefs.groups(basePath)}>
+          {t('list.groups')}
+        </Link>
+      ) : null}
+      <Link className={links.quietLink} to={hrefs.join(basePath)}>
+        {t('list.joinByCode')}
+      </Link>
+    </span>
+  );
 
   const update = (patch: Partial<CourseFilters>, typing = false) => filters.update({ ...patch, page: '' }, { typing });
   const scopeLabel = (scope: Scope) => (scope === 'all' ? t('list.filters.scope.all') : t('list.filters.scope.mine'));
@@ -238,7 +253,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   }
 
   return (
-    <Page title={title} {...(create ? { actions: create } : {})}>
+    <Page title={title} actions={pageActions}>
       <div className={styles.page}>
         <p className={styles.intro}>{manager ? t('list.introTeacher') : t('list.introStudent')}</p>
         <FilterBar

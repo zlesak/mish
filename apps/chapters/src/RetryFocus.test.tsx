@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-// #443: a successful "Zkusit znovu" of a page whose whole content was an error (a group, the chapter editor, the reader)
-// or of a listing (the groups, the chapters) puts the keyboard on the page's h1 (the shell's PAGE_TITLE_ID, tabIndex
+// #443: a successful "Zkusit znovu" of a page whose whole content was an error (the chapter editor, the reader) or of
+// the listing puts the keyboard on the page's h1 (the shell's PAGE_TITLE_ID, tabIndex
 // -1); one that fails again on the new "Zkusit znovu"; nothing moves while the retry is pending. Real TanStack queries with held reads, so a retry passes through `pending`.
+// The group pages are in the remote courses since #457 (apps/courses/src/groups/RetryFocus.test.tsx).
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useImperativeHandle } from 'react';
@@ -38,17 +39,6 @@ const json = (body: unknown, status = 200) =>
 const unavailable = () => json({ type: 'about:blank', title: 'down', status: 503, code: 'SERVICE_UNAVAILABLE' }, 503);
 const notFound = () => json({ type: 'about:blank', title: 'nf', status: 404, code: 'NOT_FOUND' }, 404);
 
-const group = {
-  id: 'g1',
-  name: 'Anatomie 1. ročník',
-  description: null,
-  version: 1,
-  source: 'manual',
-  ownerId: 'alice-sub',
-  memberCount: 0,
-  members: [],
-  joinCode: null,
-};
 const chapter = {
   id: 'c1',
   name: 'Stehenní kost',
@@ -81,10 +71,6 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (method === 'GET' && failing.has(url.pathname)) return unavailable();
   if (method === 'GET' && gone.has(url.pathname)) return notFound();
   switch (`${method} ${url.pathname}`) {
-    case 'GET /api/groups':
-      return json({ total: 1, page: 0, elements: [{ id: 'g1', name: group.name, source: 'manual', memberCount: 0 }] });
-    case 'GET /api/groups/g1':
-      return json(group);
     case 'GET /api/chapters':
       return json({ total: 1, page: 0, elements: [{ id: 'c1', name: chapter.name, state: 'draft' }] });
     case 'GET /api/chapters/c1':
@@ -141,8 +127,6 @@ const hold = (path: string) => {
 };
 
 const places = [
-  { name: 'a group', url: '/chapters/groups/g1', api: '/api/groups/g1', loaded: () => group.name },
-  { name: 'the groups', url: '/chapters/groups', api: '/api/groups', loaded: () => i18n.t('groups:list.title') },
   { name: 'the chapter editor', url: '/chapters/c1/edit', api: '/api/chapters/c1', loaded: () => null },
   { name: 'the reader', url: '/chapters/c1', api: '/api/chapters/c1', loaded: () => chapter.name },
   { name: 'the chapters', url: '/chapters', api: '/api/chapters', loaded: () => t('page.title') },

@@ -13,10 +13,6 @@ export const routes = {
   create: { path: 'new', role: 'teacher' },
   detail: { path: ':chapterId', example: 'seed:chapter' },
   edit: { path: ':chapterId/edit', example: 'seed:chapter', role: 'teacher' },
-  // Groups (V11-8, #120): managed by the teacher (the admin too, App.tsx ManageGuard); a student joins with a code.
-  groups: { path: 'groups', role: 'teacher' },
-  group: { path: 'groups/:groupId', example: 'seed:group', role: 'teacher' },
-  join: { path: 'join' },
 } as const satisfies Record<string, RemoteRoute>;
 
 /** Query parameter of the reader that names the subchapter on screen (the id of its level-1 heading block, #50). */
@@ -40,8 +36,4 @@ export const hrefs = {
     (subchapterId ? `?${SUBCHAPTER_PARAM}=${encodeURIComponent(subchapterId)}` : ''),
   edit: (basePath: string, chapterId: string) =>
     `${basePath}/${routes.edit.path.replace(':chapterId', encodeURIComponent(chapterId))}`,
-  groups: (basePath: string) => `${basePath}/${routes.groups.path}`,
-  group: (basePath: string, groupId: string) =>
-    `${basePath}/${routes.group.path.replace(':groupId', encodeURIComponent(groupId))}`,
-  join: (basePath: string) => `${basePath}/${routes.join.path}`,
 };

@@ -38,9 +38,33 @@ describe('header navigation (R54)', () => {
     expect(links[0]!.textContent).toBe(label('nav.dashboard', { ns: 'shell' }));
     expect(links[0]!.getAttribute('href')).toBe('/dashboard');
     expect(links[0]!.getAttribute('aria-current')).toBe('page');
-    expect(links.slice(1).map((l) => l.getAttribute('href'))).toEqual(['/chapters', '/courses', '/models', '/quizzes']);
+    expect(links.slice(1).map((l) => l.getAttribute('href'))).toEqual(['/models', '/chapters', '/quizzes', '/courses']);
     for (const l of links.slice(1)) expect(l.getAttribute('aria-current')).toBeNull();
     expect(screen.getAllByRole('link', { name: 'MISH' }).map((l) => l.getAttribute('href'))).toEqual(['/']);
+  });
+
+  // #457: Přehled · Modely · Kapitoly · Kvízy · Kurzy (the order a teacher builds content in), the same for every role.
+  it.each([
+    ['a student', tokensFor('bart-sub', ['student'], 'Bart')],
+    ['a teacher', tokensFor('alice-sub', ['student', 'teacher'], 'Alice')],
+    ['an admin', tokensFor('carol-sub', ['student', 'admin'], 'Carol')],
+  ])('%s has Přehled · Modely · Kapitoly · Kvízy · Kurzy, by label and target (#457)', async (_, user) => {
+    await renderPage(user, '/courses/groups');
+    const links = within(nav()).getAllByRole('link');
+    expect(links.map((l) => l.textContent)).toEqual(
+      ['nav.dashboard', 'nav.models', 'nav.chapters', 'nav.quizzes', 'nav.courses'].map((key) =>
+        label(key, { ns: 'shell' }),
+      ),
+    );
+    expect(links.map((l) => l.getAttribute('href'))).toEqual([
+      '/dashboard',
+      '/models',
+      '/chapters',
+      '/quizzes',
+      '/courses',
+    ]);
+    // The group pages are a part of Kurzy: on them, Kurzy is the current module.
+    expect(links.map((l) => l.getAttribute('aria-current'))).toEqual([null, null, null, null, 'page']);
   });
 
   it('on another page "Přehled" is a plain link', async () => {
