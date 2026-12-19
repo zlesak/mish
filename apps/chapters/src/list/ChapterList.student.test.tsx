@@ -76,13 +76,11 @@ describe('chapters listing for a student', () => {
     expect(screen.queryByRole('button', { name: i18n.t('chapters:import.open') })).toBeNull();
   });
 
-  // V11-8 (#120, R62): a student finds the join page here, and no management link (it would lead to the 403 page).
-  it('Zapsat se kódem → /chapters/join, and no Skupiny link', async () => {
+  // #457: a student finds "Zapsat se kódem" in the remote courses now; the chapters listing has no group links.
+  it('no Zapsat se kódem and no Skupiny here (in the remote courses since #457)', async () => {
     render(remote(i18n, '/chapters'));
     await screen.findByRole('link', { name: 'Stehenní kost' });
-    expect(screen.getByRole('link', { name: i18n.t('chapters:list.joinByCode') }).getAttribute('href')).toBe(
-      '/chapters/join',
-    );
-    expect(screen.queryByRole('link', { name: i18n.t('chapters:list.groups') })).toBeNull();
+    const hrefs = screen.getAllByRole('link').map((link) => link.getAttribute('href') ?? '');
+    expect(hrefs.filter((href) => /\/(groups|join)(\/|$)/.test(href))).toEqual([]);
   });
 });

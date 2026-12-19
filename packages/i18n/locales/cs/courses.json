@@ -23,6 +23,8 @@
     "title": "Kurzy",
     "mine": "Moje kurzy",
     "create": "Nový kurz",
+    "groups": "Skupiny",
+    "joinByCode": "Zapsat se kódem",
     "introTeacher": "Kurz řadí kapitoly za sebou a čtenáři v nich nabídne „Další kapitolu“. Kurz zpřístupníte najednou, kapitoly nekopíruje.",
     "introStudent": "Kurzy s kapitolami, které můžete číst. Kapitoly čtete v pořadí kurzu.",
     "filters": {

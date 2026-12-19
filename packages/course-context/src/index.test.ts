@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   chapterInCourseHref,
   CHAPTERS_BASE_PATH,
+  COURSE_GROUPS_HREF,
   COURSE_PARAM,
   COURSE_PROGRESS_KEY,
   courseHref,
@@ -29,6 +30,10 @@ describe('links between the reader and the course pages (#381)', () => {
     expect(courseHref('a/b')).toBe('/courses/a%2Fb');
     expect(chapterInCourseHref('c1', 'K')).toBe('/chapters/c1?course=K');
     expect(chapterInCourseHref('a b', 'x/y')).toBe('/chapters/a%20b?course=x%2Fy');
+  });
+
+  it('#457: the groups page is in the remote courses', () => {
+    expect(COURSE_GROUPS_HREF).toBe('/courses/groups');
   });
 
   it('the reader key and the progress key keep their values (NAV-009, #389 CH-030)', () => {

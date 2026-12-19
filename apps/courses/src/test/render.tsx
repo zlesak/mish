@@ -18,6 +18,9 @@ await Promise.all([
   import('@mish/ui/filter-combo-box'),
   import('../CoursePage'),
   import('../CourseEditor'),
+  import('../groups/GroupList'),
+  import('../groups/GroupDetail'),
+  import('../groups/JoinByCode'),
   import('@mish/access/form'),
   import('@mish/ui/dialog'),
   import('@mish/ui/select-dialog'),
@@ -44,7 +47,7 @@ export const NotFound = () => (
 export const RequireRole = ({ role, children }: RequireRoleProps) => <div data-require-role={role}>{children}</div>;
 export const events: ShellEventBus = { emit: () => undefined, on: () => () => undefined };
 
-export const loadI18n = (): Promise<I18n> => createI18n({ namespaces: ['courses', 'access'] });
+export const loadI18n = (): Promise<I18n> => createI18n({ namespaces: ['courses', 'access', 'groups'] });
 
 function Location() {
   const location = useLocation();

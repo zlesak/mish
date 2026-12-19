@@ -68,7 +68,8 @@ Jako **alice**:
 9. *Kapitoly → Skupiny → Nová skupina*, přidat barta hledáním; v detailu publikované kapitoly odebrat *Všichni
    přihlášení* a přidat zpřístupnění skupině. Bart kapitolu čte, erik ne (404, ve výpisu chybí). *Vygenerovat nový
    kód*; erik ho zadá malými písmeny na *Zapsat se kódem* a kapitolu čte. Alice barta ze skupiny odebere: bart hned
-   dostane 404.
+   dostane 404. *#457 (19. 12. 2026): skupiny i Zapsat se kódem jsou v modulu Kurzy: Kurzy → Skupiny
+   (`/courses/groups`), Kurzy → Zapsat se kódem (`/courses/join`).*
 10. Model, který používá kvíz na texturu (bart má výsledek a druhý pokus rozepsaný): *Upravit model*, nahradit všechny
     soubory, *Uložit změny* → dialog *Uložit změny modelu?* s odkazem na kvíz → *Uložit i tak*. Bart: výsledek
     i běžící pokus ukazují scénu (soubory staré verze 200); erik starý soubor nestáhne (404).

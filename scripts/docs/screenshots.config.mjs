@@ -473,7 +473,7 @@ export const guides = {
     user: 'alice',
     themes: ['light'],
     shots: [
-      { name: 'list', steps: [{ goto: '/chapters/groups' }, { waitForText: '1\\. ročník \\(ukázka\\)' }] },
+      { name: 'list', steps: [{ goto: '/courses/groups' }, { waitForText: '1\\. ročník \\(ukázka\\)' }] },
       {
         name: 'detail',
         steps: [
@@ -495,7 +495,7 @@ export const guides = {
     shots: [
       {
         name: 'form',
-        steps: [{ goto: '/chapters/join' }, { fill: { label: '^Kód pro zápis', text: 'k7mp-3qxa' } }, { wait: 300 }],
+        steps: [{ goto: '/courses/join' }, { fill: { label: '^Kód pro zápis', text: 'k7mp-3qxa' } }, { wait: 300 }],
       },
     ],
   },

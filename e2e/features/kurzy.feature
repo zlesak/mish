@@ -5,8 +5,8 @@
 # kapitola patří skupině s "bartem", student "erik" (v žádné skupině) nevidí: v Moje kurzy chybí a stránka kurzu je 404.
 # #389: kapitola odebraná z kurzu, zatímco student má otevřenou tu předchozí („Další kapitola“ načte kurz znovu, stránka
 # chyby s `?course=` vede zpět na kurz), a „Zpět na kurz“ s právě dočtenou kapitolou (CH-030). #381: kurzy jsou samostatný
-# remote s vlastní položkou „Kurzy“ v hlavní navigaci. #430: totéž pro „Pokračovat ve čtení“ na přehledu. #385: uložení
-# kurzu z klávesnice nechá fokus na „Uložit kurz“.
+# remote s vlastní položkou „Kurzy“ v hlavní navigaci (od #457 poslední: Přehled, Modely, Kapitoly, Kvízy, Kurzy).
+# #430: totéž pro „Pokračovat ve čtení“ na přehledu. #385: uložení kurzu z klávesnice nechá fokus na „Uložit kurz“.
 # Data si každý scénář vytvoří přes API (lib/courses.ts) a po sobě je smaže. Běží proti compose stacku, chromium.
 @courses @stack
 Požadavek: Kurzy, Moje kurzy a Další kapitola
@@ -48,6 +48,7 @@ Požadavek: Kurzy, Moje kurzy a Další kapitola
     Pokud učitelka "alice" má publikovaný kurz, jehož prostřední kapitolu žádný student číst nesmí
     Když student "bart" na přehledu zvolí v hlavní navigaci Kurzy
     Pak je na výpisu kurzů, kde ten kurz má, a položka Kurzy je v hlavní navigaci aktuální
+    A hlavní navigace má pořadí Přehled, Modely, Kapitoly, Kvízy, Kurzy
 
   Scénář: Uložení kurzu z klávesnice nechá fokus na Uložit kurz
     Pokud učitelka "alice" má publikovaný kurz, jehož prostřední kapitolu žádný student číst nesmí

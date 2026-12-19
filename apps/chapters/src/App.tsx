@@ -19,10 +19,6 @@ const ChapterCreatePage = lazy(() =>
   import('./editor/ChapterEditorPage').then((m) => ({ default: m.ChapterCreatePage })),
 );
 const ChapterEditPage = lazy(() => import('./editor/ChapterEditorPage').then((m) => ({ default: m.ChapterEditPage })));
-// Groups and joining with a code (V11-8) are chunks of their own: neither the listing nor the reader downloads them.
-const GroupListPage = lazy(() => import('./groups/GroupList').then((m) => ({ default: m.GroupListPage })));
-const GroupDetailPage = lazy(() => import('./groups/GroupDetail').then((m) => ({ default: m.GroupDetailPage })));
-const JoinPage = lazy(() => import('./groups/JoinByCode').then((m) => ({ default: m.JoinPage })));
 
 /** While a page's chunk loads: the shell's template with a neutral title, so there is always one h1. */
 function Loading({ Page }: RemoteAppProps) {
@@ -38,8 +34,8 @@ function Loading({ Page }: RemoteAppProps) {
  * The edit route admits a teacher or an admin (permissions.yaml chapter.edit-own for the owner teacher,
  * chapter.edit-others for an admin, D1; an admin has no teacher role, D2; chapter.edit-collaborator for a co-author,
  * ADR 0010 R106), and the page decides per chapter (`canEdit`). Anyone else (anonymous, student) meets the shell's teacher guard: sign-in or the 403 page, before the
- * editor's code downloads. Creating stays teacher-only (admin is `deny` for chapter.create). The group pages are
- * guarded the same way (group.read-own for the teacher, group.read-others for the admin, Q14 B).
+ * editor's code downloads. Creating stays teacher-only (admin is `deny` for chapter.create). The group pages are in
+ * the remote courses since #457.
  */
 function ManageGuard({ RequireRole, children }: RemoteAppProps & { children: ReactNode }) {
   const viewer = useViewer();
@@ -76,15 +72,6 @@ export default function ChaptersApp(props: RemoteAppProps) {
           path={routes.edit.path}
           element={<ManageGuard {...props}>{lazyPage(<ChapterEditPage {...props} />)}</ManageGuard>}
         />
-        <Route
-          path={routes.groups.path}
-          element={<ManageGuard {...props}>{lazyPage(<GroupListPage {...props} />)}</ManageGuard>}
-        />
-        <Route
-          path={routes.group.path}
-          element={<ManageGuard {...props}>{lazyPage(<GroupDetailPage {...props} />)}</ManageGuard>}
-        />
-        <Route path={routes.join.path} element={lazyPage(<JoinPage {...props} />)} />
         <Route path={routes.detail.path} element={lazyPage(<ChapterReaderPage {...props} />)} />
         <Route path="*" element={<NotFound />} />
       </Routes>

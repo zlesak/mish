@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Skupina sdružuje studenty, kterým chcete zpřístupnit kapitoly najednou, třeba ročník nebo kroužek. Vidíte jen své skupiny; správce vidí všechny. Skupina sama nic nezpřístupňuje: kapitolu jí zpřístupníte v detailu kapitoly (návod <i>Zpřístupnit kapitolu</i>)."
+        "text": "Skupina sdružuje studenty, kterým chcete zpřístupnit kurzy a kapitoly najednou, třeba ročník nebo kroužek. Vidíte jen své skupiny; správce vidí všechny. Skupina sama nic nezpřístupňuje: kurz jí zpřístupníte v editoru kurzu, kapitolu v detailu kapitoly (návod <i>Zpřístupnit kapitolu</i>)."
       }
     },
     {
@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "Ve výpisu kapitol zvolte <b>Skupiny</b>. Stránka vypíše vaše skupiny s počtem členů.",
+            "content": "V hlavní navigaci zvolte <b>Kurzy</b> a ve výpisu kurzů <b>Skupiny</b>. Stránka vypíše vaše skupiny s počtem členů.",
             "meta": {},
             "items": []
           },
@@ -68,12 +68,12 @@
             "items": []
           },
           {
-            "content": "U studenta zvolte <b>Přidat</b>. Student se objeví v seznamu <b>Členové skupiny</b> a hned vidí kapitoly zpřístupněné skupině.",
+            "content": "U studenta zvolte <b>Přidat</b>. Student se objeví v seznamu <b>Členové skupiny</b> a hned vidí kurzy a kapitoly zpřístupněné skupině.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Člena odeberete tlačítkem <b>Odebrat</b> a potvrzením. Kapitoly, které měl jen přes tuto skupinu, přestane vidět okamžitě; jeho výsledky zůstanou.",
+            "content": "Člena odeberete tlačítkem <b>Odebrat</b> a potvrzením. Kurzy a kapitoly, které měl jen přes tuto skupinu, přestane vidět okamžitě; jeho výsledky zůstanou.",
             "meta": {},
             "items": []
           }
@@ -150,7 +150,7 @@
       "id": "p11",
       "type": "paragraph",
       "data": {
-        "text": "Kód sám přístup ke kapitolám nedává, jen členství ve skupině. Po deseti chybných pokusech za hodinu musí student chvíli počkat. Smazání skupiny (<b>Smazat skupinu</b>) odebere i její zpřístupnění kapitol."
+        "text": "Kód sám přístup ke kurzům ani kapitolám nedává, jen členství ve skupině. Po deseti chybných pokusech za hodinu musí student chvíli počkat. Smazání skupiny (<b>Smazat skupinu</b>) odebere i její zpřístupnění kurzů a kapitol."
       }
     }
   ]

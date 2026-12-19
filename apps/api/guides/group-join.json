@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Vyučující vám může dát kód pro zápis do skupiny. Po zápisu uvidíte kapitoly, které vyučující skupině zpřístupnil."
+        "text": "Vyučující vám může dát kód pro zápis do skupiny. Po zápisu uvidíte kurzy a kapitoly, které vyučující skupině zpřístupnil."
       }
     },
     {
@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "Ve výpisu kapitol zvolte <b>Zapsat se kódem</b>.",
+            "content": "V hlavní navigaci zvolte <b>Kurzy</b> a ve výpisu kurzů <b>Zapsat se kódem</b>.",
             "meta": {},
             "items": []
           },
@@ -31,7 +31,7 @@
             "items": []
           },
           {
-            "content": "Zvolte <b>Zapsat se</b>. Stránka potvrdí, do které skupiny jste zapsáni; tlačítko <b>Přejít na kapitoly</b> vás vrátí do výpisu, kde už kapitoly skupiny najdete.",
+            "content": "Zvolte <b>Zapsat se</b>. Stránka potvrdí, do které skupiny jste zapsáni; odkaz <b>Přejít na kurzy</b> vás vrátí do výpisu kurzů, kde už kurzy skupiny najdete; kapitoly skupiny jsou mezi kapitolami.",
             "meta": {},
             "items": []
           }

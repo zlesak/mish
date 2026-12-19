@@ -131,7 +131,7 @@ function panel(c: Chapter = chapter) {
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={testQueryClient()}>
         <MemoryRouter>
-          <AccessPanel chapter={c} basePath="/chapters" />
+          <AccessPanel chapter={c} />
         </MemoryRouter>
       </QueryClientProvider>
     </I18nextProvider>,
@@ -369,6 +369,15 @@ describe('adding', () => {
     await choose(user, t('add.kind'), t('add.kinds.group'));
     expect(await screen.findByRole('button', { name: new RegExp(t('add.group.label')) })).toBeTruthy();
     expect(screen.queryByRole('button', { name: t('add.group.button') })).toBeNull();
+  });
+
+  it('#457: no group yet: "Založit skupinu" leads to the groups page of the remote courses', async () => {
+    manyGroups = 0;
+    const user = userEvent.setup();
+    await openForm(user);
+    await choose(user, t('add.kind'), t('add.kinds.group'));
+    const create = await screen.findByRole('link', { name: t('add.group.create') });
+    expect(create.getAttribute('href')).toBe('/courses/groups');
   });
 
   it('a student is searched from 3 characters on and sent by id', async () => {

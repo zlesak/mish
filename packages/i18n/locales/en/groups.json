@@ -1,7 +1,7 @@
 {
   "list": {
     "title": "Groups",
-    "intro": "Groups of students you can grant chapters to. You only see your own groups.",
+    "intro": "Groups of students you can grant courses and chapters to. You only see your own groups.",
     "introAdmin": "As an administrator you see every group.",
     "loading": "Loading groups",
     "error": "The groups could not be loaded",
@@ -14,7 +14,7 @@
     },
     "empty": {
       "title": "You have no group yet",
-      "text": "Create a group, add students or give them a join code, then grant a chapter to the group."
+      "text": "Create a group, add students or give them a join code, then grant a course or a chapter to the group."
     },
     "create": {
       "open": "New group",
@@ -34,7 +34,7 @@
       "next": "Next",
       "page": "Page {page, number}"
     },
-    "back": "Back to chapters"
+    "back": "Back to courses"
   },
   "detail": {
     "title": "Group",
@@ -57,7 +57,7 @@
     "delete": {
       "button": "Delete group",
       "title": "Delete the group?",
-      "text": "The group {name} is deleted together with its join code. Students who had access to chapters only through this group will no longer see them. Results stay.",
+      "text": "The group {name} is deleted together with its join code. Students who had access to courses and chapters only through this group will no longer see them. Results stay.",
       "confirm": "Delete group",
       "cancel": "Keep it",
       "close": "Close",
@@ -75,7 +75,7 @@
       "removeLabel": "Remove from the group: {name}",
       "removed": "The member is removed.",
       "removeTitle": "Remove the member?",
-      "removeText": "{name} will lose access to chapters they had only through this group. Their results stay.",
+      "removeText": "{name} will lose access to courses and chapters they had only through this group. Their results stay.",
       "removeConfirm": "Remove member",
       "removeCancel": "Keep them",
       "removeClose": "Close",
@@ -100,7 +100,7 @@
     },
     "code": {
       "title": "Join code",
-      "intro": "A student joins the group with the code by themselves. The code gives no access to chapters, only membership of the group. A new code replaces the previous one.",
+      "intro": "A student joins the group with the code by themselves. The code gives no access to courses or chapters, only membership of the group. A new code replaces the previous one.",
       "none": "The group has no code now.",
       "active": "The code is valid until {to}.",
       "activeFrom": "The code is valid from {from} until {to}.",
@@ -126,15 +126,15 @@
   },
   "join": {
     "title": "Join with a code",
-    "intro": "Your teacher gave you the code. It adds you to a group whose students your teacher grants chapters to.",
+    "intro": "Your teacher gave you the code. It adds you to a group whose students your teacher grants courses and chapters to.",
     "label": "Join code",
     "help": "Upper or lower case and hyphens do not matter.",
     "required": "Enter the code.",
     "submit": "Join",
     "pending": "Joining",
     "done": "Joined the group {name}",
-    "doneText": "The chapters your teacher granted to this group are among the chapters.",
-    "toChapters": "Go to chapters",
+    "doneText": "The courses your teacher granted to this group are in Courses, the chapters among the chapters.",
+    "toCourses": "Go to courses",
     "another": "Join with another code"
   }
 }

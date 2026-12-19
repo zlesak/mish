@@ -86,9 +86,7 @@
         "issues": "S rozbitými odkazy"
       }
     },
-    "create": "Vytvořit kapitolu",
-    "groups": "Skupiny",
-    "joinByCode": "Zapsat se kódem"
+    "create": "Vytvořit kapitolu"
   },
   "reader": {
     "title": "Kapitola",

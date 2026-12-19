@@ -28,9 +28,11 @@ function Header() {
     models: t('nav.models'),
     quizzes: t('nav.quizzes'),
   };
-  // #381: courses right after the chapters they put in order.
-  const order = ['chapters', 'courses', 'models', 'quizzes'] as const satisfies readonly (typeof remoteList)[number][];
-  // #246: chapters, courses, models and quizzes are for signed-in users, so only they get the main navigation (R54:
+  // #457: the order in which a teacher builds content, the same for every role: models, the chapters that show them,
+  // the quizzes, and last the courses that put it all together (and hold the groups they are granted to). Replaces
+  // #381's courses-after-chapters.
+  const order = ['models', 'chapters', 'quizzes', 'courses'] as const satisfies readonly (typeof remoteList)[number][];
+  // #246: models, chapters, quizzes and courses are for signed-in users, so only they get the main navigation (R54:
   // "Přehled" first). A visitor (and the header during the silent restore, ~0.3 s) has the word mark, the
   // documentation, the theme and "Přihlásit"; the navigation appears after the restore without moving anything (the
   // actions are right-aligned, the header height is fixed by the word mark).

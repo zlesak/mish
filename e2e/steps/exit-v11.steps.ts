@@ -202,7 +202,7 @@ Then(
   async ({ browser, exit }, name: string, teacher: TestUser, member: string) => {
     const id = await idByName(teacher, 'groups', name);
     const page = await deviceOf(browser, exit, teacher);
-    await open(page, `/chapters/groups/${id}`);
+    await open(page, `/courses/groups/${id}`);
     await expect(h1(page)).toHaveText(name);
     await expect(page.getByRole('list', { name: t('groups:detail.members.list') })).toContainText(`login ${member}`);
   },
@@ -644,11 +644,11 @@ Given('učitelka {string} má publikovanou kapitolu pro exit skupin', async ({ b
 
 When('na stránce Skupiny založí skupinu a přidá do ní studenta {string}', async ({ exit }, login: string) => {
   const page = exit.deviceA!;
-  await open(page, '/chapters/groups');
+  await open(page, '/courses/groups');
   await page.getByRole('button', { name: t('groups:list.create.open') }).click();
   await page.getByLabel(new RegExp(t('groups:list.create.name'))).fill(exit.groupName!);
   await page.getByRole('button', { name: t('groups:list.create.submit') }).click();
-  await expect(page).toHaveURL(/\/chapters\/groups\/[A-Za-z0-9_-]+$/);
+  await expect(page).toHaveURL(/\/courses\/groups\/[A-Za-z0-9_-]+$/);
   exit.groupId = new URL(page.url()).pathname.split('/').pop()!;
   await expect(page.getByRole('heading', { level: 1, name: exit.groupName })).toBeVisible();
   await page.getByLabel(t('groups:detail.add.label')).fill(login);
@@ -723,14 +723,14 @@ When(
   'učitelka {string} vygeneruje kód pro zápis a student {string} se jím zapíše',
   async ({ browser, exit }, _teacher: string, student: TestUser) => {
     const page = exit.deviceA!;
-    await open(page, `/chapters/groups/${exit.groupId}`);
+    await open(page, `/courses/groups/${exit.groupId}`);
     await page.getByRole('button', { name: t('groups:detail.code.generate') }).click();
     const shown = page.getByLabel(t('groups:detail.code.issuedLabel'));
     await expect(shown).toBeVisible();
     exit.code = ((await shown.textContent()) ?? '').trim();
     expect(exit.code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
     const join = await deviceOf(browser, exit, student);
-    await open(join, '/chapters/join');
+    await open(join, '/courses/join');
     await join.getByLabel(new RegExp(t('groups:join.label'))).fill(exit.code.toLowerCase());
     await join.getByRole('button', { name: t('groups:join.submit') }).click();
     await expect(join.getByText(t('groups:join.done').replace('{name}', exit.groupName!))).toBeVisible();
@@ -739,7 +739,7 @@ When(
 
 When('učitelka {string} odebere ze skupiny studenta {string}', async ({ exit }, _teacher: string, login: string) => {
   const page = exit.deviceA!;
-  await open(page, `/chapters/groups/${exit.groupId}`);
+  await open(page, `/courses/groups/${exit.groupId}`);
   await page
     .getByRole('list', { name: t('groups:detail.members.list') })
     .getByRole('listitem')

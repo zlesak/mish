@@ -17,7 +17,7 @@ import { showToast } from '@mish/ui/toast';
 import { LazyDialog } from '../common/LazyDialog';
 import { useProblemText } from '../common/problem';
 import { idTail, isRemovable, needsGrantWarning } from './access-grants';
-import { hrefs } from '../routes';
+import { COURSE_GROUPS_HREF } from '@mish/course-context';
 import styles from './AccessPanel.module.css';
 
 // The form (selects, the student picker, the date fields) loads when "Přidat zpřístupnění" is first opened: the panel
@@ -32,7 +32,7 @@ const isGone = (error: unknown) => isApiError(error) && error.status === 404;
  * page is only rendered for them and the API decides anyway, CRS-019). The page holds no access logic: it shows what
  * `listChapterAccessGrants` returns and sends what the manager chose.
  */
-export default function AccessPanel({ chapter, basePath }: { chapter: Chapter; basePath: string }) {
+export default function AccessPanel({ chapter }: { chapter: Chapter }) {
   const { t } = useTranslation('access');
   const format = useFormat();
   const problemText = useProblemText();
@@ -194,7 +194,7 @@ export default function AccessPanel({ chapter, basePath }: { chapter: Chapter; b
           <AccessForm
             id="access-form"
             chapterId={chapterId}
-            groupsHref={hrefs.groups(basePath)}
+            groupsHref={COURSE_GROUPS_HREF}
             onAdded={(userId, name) => {
               if (userId && name) setNames((current) => new Map(current).set(userId, name));
               setAdding(false);

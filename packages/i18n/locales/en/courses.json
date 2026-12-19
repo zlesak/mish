@@ -23,6 +23,8 @@
     "title": "Courses",
     "mine": "My courses",
     "create": "New course",
+    "groups": "Groups",
+    "joinByCode": "Join with a code",
     "introTeacher": "A course puts chapters in order and offers readers the \"Next chapter\". You grant a course at once; it does not copy chapters.",
     "introStudent": "Courses with chapters you can read. You read the chapters in the course's order.",
     "filters": {

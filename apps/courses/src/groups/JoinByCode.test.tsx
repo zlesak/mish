@@ -34,7 +34,7 @@ const posts = () => fetchSpy.mock.calls.filter(([, init]) => init?.method === 'P
 describe('joining with a code', () => {
   it('asks for a code before sending anything', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/join'));
+    render(remote(i18n, '/courses/join'));
     await user.click(await screen.findByRole('button', { name: t('join.submit') }));
     expect(await screen.findByText(t('join.required'))).toBeTruthy();
     expect(posts()).toHaveLength(0);
@@ -42,23 +42,23 @@ describe('joining with a code', () => {
 
   it('sends the code as typed and says which group the student joined', async () => {
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/join'));
+    render(remote(i18n, '/courses/join'));
     await user.type(await screen.findByLabelText(new RegExp(t('join.label'))), ' abcd-2345 ');
     await user.click(screen.getByRole('button', { name: t('join.submit') }));
     expect(await screen.findByText(t('join.done', { name: 'Anatomie 1. ročník' }))).toBeTruthy();
     expect(JSON.parse(String(posts()[0]![1]?.body))).toEqual({ code: 'abcd-2345' });
-    expect(screen.getByRole('link', { name: t('join.toChapters') }).getAttribute('href')).toBe('/chapters');
+    expect(screen.getByRole('link', { name: t('join.toCourses') }).getAttribute('href')).toBe('/courses');
     // The form is gone: the keyboard is on the result, not lost on the page.
     await waitFor(() => {
       expect(document.activeElement).not.toBe(document.body);
-      expect(document.activeElement?.contains(screen.getByRole('link', { name: t('join.toChapters') }))).toBe(true);
+      expect(document.activeElement?.contains(screen.getByRole('link', { name: t('join.toCourses') }))).toBe(true);
     });
   });
 
   it('a wrong code gets the one text that tells nothing about the group, and the field keeps the code', async () => {
     answer = () => json({ type: 'about:blank', title: 'x', status: 422, code: 'JOIN_CODE_INVALID' }, 422);
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/join'));
+    render(remote(i18n, '/courses/join'));
     const field = await screen.findByLabelText(new RegExp(t('join.label')));
     await user.type(field, 'WRONG123');
     await user.click(screen.getByRole('button', { name: t('join.submit') }));
@@ -73,7 +73,7 @@ describe('joining with a code', () => {
         429,
       );
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/join'));
+    render(remote(i18n, '/courses/join'));
     await user.type(await screen.findByLabelText(new RegExp(t('join.label'))), 'WRONG123');
     await user.click(screen.getByRole('button', { name: t('join.submit') }));
     await waitFor(() => expect(screen.getByText(/120/)).toBeTruthy());
@@ -83,7 +83,7 @@ describe('joining with a code', () => {
     answer = () =>
       json({ type: 'about:blank', title: 'x', status: 422, code: 'GROUP_FULL', params: { maxMembers: 2000 } }, 422);
     const user = userEvent.setup();
-    render(remote(i18n, '/chapters/join'));
+    render(remote(i18n, '/courses/join'));
     await user.type(await screen.findByLabelText(new RegExp(t('join.label'))), 'ABCD2345');
     await user.click(screen.getByRole('button', { name: t('join.submit') }));
     expect(await screen.findByText(/2000/)).toBeTruthy();

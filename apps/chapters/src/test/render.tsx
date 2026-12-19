@@ -25,9 +25,6 @@ await Promise.all([
   import('../editor/History'),
   import('../editor/ConflictDiff'),
   import('@mish/access/form'),
-  import('../groups/GroupList'),
-  import('../groups/GroupDetail'),
-  import('../groups/JoinByCode'),
   import('../editor/ChapterEditorPage'),
   import('../editor/content/TiptapEditor'),
   import('../editor/content/Dialogs'),
@@ -59,8 +56,7 @@ export const NotFound = () => (
 export const RequireRole = ({ role, children }: RequireRoleProps) => <div data-require-role={role}>{children}</div>;
 export const events: ShellEventBus = { emit: () => undefined, on: () => () => undefined };
 
-export const loadI18n = (): Promise<I18n> =>
-  createI18n({ namespaces: ['chapters', 'viewer', 'access', 'groups', 'analytics'] });
+export const loadI18n = (): Promise<I18n> => createI18n({ namespaces: ['chapters', 'viewer', 'access', 'analytics'] });
 
 function Location() {
   const location = useLocation();

@@ -1,11 +1,13 @@
 // Steps of features/skupiny.feature (V11-8, #120): a published chapter and a group name per scenario (cleaned up
 // through the API), and the UI of the group pages and of the "Zpřístupnění" panel, one persona after another in one page.
+// #457: the group pages are part of the module Kurzy (/courses/groups, /courses/join), reached from the course listing.
 import { randomUUID } from 'node:crypto';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type BrowserContext, type Page } from '@playwright/test';
 import { createBdd, test as base } from 'playwright-bdd';
 import { apiAs, createChapterViaApi, deleteChapterViaApi } from '../lib/api';
-import { signInViaApi } from '../lib/groups';
+import { createPublishedCourse, deleteCourseViaApi } from '../lib/courses';
+import { grantOnlyToGroup, seedGroup, signInViaApi } from '../lib/groups';
 import type { TestUser } from '../lib/keycloak';
 import { readSeed } from '../lib/seed';
 import { settle } from '../lib/routes';
@@ -17,6 +19,9 @@ interface Scenario {
   groupName: string;
   groupId?: string;
   code?: string;
+  /** The course of the course scenario, and the empty group its chapter's own grant goes to. */
+  course?: { id: string; name: string };
+  emptyGroupId?: string;
 }
 
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'];
@@ -46,7 +51,9 @@ const test = base.extend<{ scenario: Scenario }>({
       try {
         await use(scenario);
       } finally {
+        if (scenario.course) await deleteCourseViaApi(alice, scenario.course.id).catch(() => undefined);
         if (scenario.groupId) await alice.delete(`/api/groups/${scenario.groupId}`).catch(() => undefined);
+        if (scenario.emptyGroupId) await alice.delete(`/api/groups/${scenario.emptyGroupId}`).catch(() => undefined);
         const current = (await (await alice.get(`/api/chapters/${created.id}`)).json()) as { version: number };
         await deleteChapterViaApi(alice, { id: created.id, version: current.version }).catch(() => undefined);
         await alice.dispose();
@@ -69,9 +76,10 @@ async function open(page: Page, path: string) {
   await page.goto(path);
   await settle(page);
 }
-async function choose(page: Page, label: string, option: string) {
+// `exact`: the empty group of the course scenario is named "Prázdná <group>", so a substring match finds two options.
+async function choose(page: Page, label: string, option: string, exact = false) {
   await page.getByRole('button', { name: new RegExp(label) }).click();
-  await page.getByRole('option', { name: option }).click();
+  await page.getByRole('option', { name: option, exact }).click();
 }
 async function axeClean(page: Page) {
   const { violations } = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
@@ -82,12 +90,16 @@ Given('učitel {string} má vlastní publikovanou kapitolu', async ({ context },
   await switchTo(context, user);
 });
 
-When('založí skupinu na stránce Skupiny', async ({ page, scenario }) => {
-  await open(page, '/chapters/groups');
+// #457: from the course listing (the module Kurzy), not by typing the URL.
+When('v Kurzech zvolí Skupiny a založí tam skupinu', async ({ page, scenario }) => {
+  await open(page, '/courses');
+  await page.getByRole('link', { name: t('courses:list.groups'), exact: true }).click();
+  await expect(page).toHaveURL(/\/courses\/groups$/);
+  await expect(page.getByRole('heading', { level: 1, name: t('groups:list.title') })).toBeVisible();
   await page.getByRole('button', { name: t('groups:list.create.open') }).click();
   await page.getByLabel(new RegExp(t('groups:list.create.name'))).fill(scenario.groupName);
   await page.getByRole('button', { name: t('groups:list.create.submit') }).click();
-  await expect(page).toHaveURL(/\/chapters\/groups\/[A-Za-z0-9_-]+$/);
+  await expect(page).toHaveURL(/\/courses\/groups\/[A-Za-z0-9_-]+$/);
   scenario.groupId = new URL(page.url()).pathname.split('/').pop()!;
   await expect(page.getByRole('heading', { level: 1, name: scenario.groupName })).toBeVisible();
 });
@@ -149,7 +161,7 @@ Then('student {string} kapitolu nevidí', async ({ page, context, scenario }, us
 
 When('učitel {string} vygeneruje skupině kód pro zápis', async ({ page, context, scenario }, user: TestUser) => {
   await switchTo(context, user);
-  await open(page, `/chapters/groups/${scenario.groupId}`);
+  await open(page, `/courses/groups/${scenario.groupId}`);
   await page.getByRole('button', { name: t('groups:detail.code.generate') }).click();
   const shown = page.getByLabel(t('groups:detail.code.issuedLabel'));
   await expect(shown).toBeVisible();
@@ -157,13 +169,74 @@ When('učitel {string} vygeneruje skupině kód pro zápis', async ({ page, cont
   expect(scenario.code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
 });
 
-When('student {string} se zapíše tím kódem', async ({ page, context, scenario }, user: TestUser) => {
+// #457: "Zapsat se kódem" is a link of the course listing, the page /courses/join.
+When(
+  'student {string} se v Kurzech zapíše tím kódem na stránce Zapsat se kódem',
+  async ({ page, context, scenario }, user: TestUser) => {
+    await switchTo(context, user);
+    await open(page, '/courses');
+    await page.getByRole('link', { name: t('courses:list.joinByCode'), exact: true }).click();
+    await expect(page).toHaveURL(/\/courses\/join$/);
+    // As a student types it: lower case, with the hyphen.
+    await page.getByLabel(new RegExp(t('groups:join.label'))).fill(scenario.code!.toLowerCase());
+    await page.getByRole('button', { name: t('groups:join.submit') }).click();
+    await expect(page.getByText(t('groups:join.done').replace('{name}', scenario.groupName))).toBeVisible();
+    await expect(page.getByRole('link', { name: t('groups:join.toCourses') })).toHaveAttribute('href', '/courses');
+  },
+);
+
+Given(
+  'učitel {string} má vlastní publikovaný kurz, jehož kapitolu žádný student sám číst nesmí',
+  async ({ context, scenario }, user: TestUser) => {
+    const api = await apiAs(user);
+    try {
+      // The chapter's own grant goes to an empty group: a student reads it only through the course (CRS-027).
+      const empty = await seedGroup(api, `Prázdná ${scenario.groupName}`);
+      scenario.emptyGroupId = empty.id;
+      await grantOnlyToGroup(api, scenario.chapter.id, empty.id);
+      const name = `Kurz ${scenario.groupName}`;
+      const course = await createPublishedCourse(api, name, [scenario.chapter.id]);
+      scenario.course = { id: course.id, name };
+    } finally {
+      await api.dispose();
+    }
+    await switchTo(context, user);
+  },
+);
+
+When('v editoru kurzu zpřístupní kurz té skupině', async ({ page, scenario }) => {
+  await open(page, `/courses/${scenario.course!.id}/edit`);
+  await page.getByRole('button', { name: t('courses:access.add') }).click();
+  await choose(page, t('access:add.kind'), t('access:add.kinds.group'));
+  await choose(page, t('access:add.group.label'), scenario.groupName, true);
+  await page.getByRole('button', { name: t('access:add.submit') }).click();
+  await expect(page.getByRole('list', { name: t('courses:access.list') })).toContainText(
+    t('courses:access.target.group').replace('{name}', scenario.groupName),
+  );
+});
+
+/** The student's course listing ("Moje kurzy", CRS-030) after a fresh load. */
+async function myCourses(page: Page) {
+  await open(page, '/courses');
+  const list = page.getByRole('list', { name: t('courses:list.mine') });
+  const empty = page.getByRole('heading', { name: t('courses:list.empty.studentTitle') });
+  await expect(list.or(empty).first()).toBeVisible();
+  return list;
+}
+
+Then('student {string} ten kurz v Kurzech má', async ({ page, context, scenario }, user: TestUser) => {
   await switchTo(context, user);
-  await open(page, '/chapters/join');
-  // As a student types it: lower case, with the hyphen.
-  await page.getByLabel(new RegExp(t('groups:join.label'))).fill(scenario.code!.toLowerCase());
-  await page.getByRole('button', { name: t('groups:join.submit') }).click();
-  await expect(page.getByText(t('groups:join.done').replace('{name}', scenario.groupName))).toBeVisible();
+  // The course's grant reaches its chapter through a consumer (CRS-027): visible within moments.
+  await expect(async () => {
+    const list = await myCourses(page);
+    await expect(list.getByText(scenario.course!.name, { exact: true })).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000, intervals: [500, 1_000, 2_000] });
+});
+
+Then('student {string} ten kurz v Kurzech nemá', async ({ page, context, scenario }, user: TestUser) => {
+  await switchTo(context, user);
+  await myCourses(page);
+  await expect(page.getByText(scenario.course!.name, { exact: true })).toHaveCount(0);
 });
 
 // Playwright's Firefox build crashes the page ("Page crashed") while axe-core runs on these screens (Full CI of PR #225,
@@ -173,13 +246,13 @@ Then(
   'na stránkách Skupiny, detailu skupiny a Zapsat se kódem není vážný problém přístupnosti',
   async ({ page, scenario, browserName }) => {
     if (browserName === 'firefox') return;
-    await open(page, '/chapters/groups');
+    await open(page, '/courses/groups');
     await expect(page.getByRole('list', { name: t('groups:list.listLabel') })).toBeVisible();
     await axeClean(page);
-    await open(page, `/chapters/groups/${scenario.groupId}`);
+    await open(page, `/courses/groups/${scenario.groupId}`);
     await expect(page.getByRole('heading', { level: 1, name: scenario.groupName })).toBeVisible();
     await axeClean(page);
-    await open(page, '/chapters/join');
+    await open(page, '/courses/join');
     await expect(page.getByRole('button', { name: t('groups:join.submit') })).toBeVisible();
     await axeClean(page);
   },

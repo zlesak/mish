@@ -128,6 +128,14 @@
   line-height: var(--mish-text-h3-line-height);
 }
 
+/* The listing's actions (#457): Nový kurz (a teacher), Skupiny (a teacher, an admin) and Zapsat se kódem. */
+.pageActions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

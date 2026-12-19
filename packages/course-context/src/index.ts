@@ -24,6 +24,12 @@ const id = encodeURIComponent;
 /** The course page (route `:courseId` of the remote courses). */
 export const courseHref = (courseId: string): string => `${COURSES_BASE_PATH}/${id(courseId)}`;
 
+/**
+ * The groups page (route `groups` of the remote courses, #457): "Založit skupinu" of the chapter's access form links
+ * there; apps/courses/src/routes.test.ts pins it equal to that route.
+ */
+export const COURSE_GROUPS_HREF = `${COURSES_BASE_PATH}/groups`;
+
 /** A chapter read in a course: the reader offers "Další kapitola" in that course's order (NAV-009). */
 export const chapterInCourseHref = (chapterId: string, courseId: string): string =>
   `${CHAPTERS_BASE_PATH}/${id(chapterId)}?${COURSE_PARAM}=${id(courseId)}`;
