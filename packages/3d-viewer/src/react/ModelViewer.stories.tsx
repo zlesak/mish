@@ -273,6 +273,45 @@ export const AreaCalloutsNarrow: Story = {
   },
 };
 
+/**
+ * #453: each dot sits in the middle of the visible part of its area, from any view. The same sphere with
+ * fixtures/sample_bands.png: a cap around the north pole, a ring around the equator (no single anchor faces every
+ * view) and an area split into two patches on opposite sides. The test-runner (tag `dot-inside`, .storybook/test-runner.ts)
+ * turns the model to several views and checks on a screenshot of the canvas, once the dots are those of the area-ID
+ * pass for that view (`data-settled`), that the pixels around every dot have its area's colour; the screenshots are kept
+ * in dist/dot-inside/.
+ */
+export const AreaCalloutsDotInside: Story = {
+  tags: ['webgl-render', 'dot-inside'],
+  beforeEach: forgetCallouts,
+  args: {
+    models: [
+      {
+        id: 'sample',
+        url: 'fixtures/sample_model.glb',
+        main: true,
+        textures: [{ id: 'bands', url: 'fixtures/sample_bands.png' }],
+      },
+    ],
+    activeTextureId: 'bands',
+    areas: [
+      { textureId: 'bands', color: '#d22d40', label: 'Severní čepička' },
+      { textureId: 'bands', color: '#2d6fd2', label: 'Rovník' },
+      { textureId: 'bands', color: '#2da84a', label: 'Jižní dvojice' },
+    ] satisfies ViewerArea[],
+    modelName: undefined,
+    areaCallouts: true,
+  },
+  play: async ({ canvasElement }) => {
+    await switchCalloutsOn(canvasElement);
+    await waitFor(
+      () =>
+        expect(canvasElement.querySelector('[data-testid="area-callouts"]')!.getAttribute('data-settled')).toBe('true'),
+      { timeout: 15_000 },
+    );
+  },
+};
+
 /** #451: moves a callout's chip to centre on `at` (a forced worst case); what is on top there? */
 function chipOver(callout: HTMLElement, at: { x: number; y: number }) {
   const chip = () => callout.lastElementChild!.getBoundingClientRect();

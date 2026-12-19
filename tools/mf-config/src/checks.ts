@@ -14,6 +14,12 @@ export interface ChunkInfo {
    * singleton on the page. It is emitted by whichever copy of its package is built and loaded by the one in use.
    */
   worker?: boolean;
+  /**
+   * An on-demand chunk (a dynamic `import()`, neither initial nor a worker): the files of the chunks that load it. A
+   * singleton's own on-demand chunk (#453: the viewer's area callouts) is loaded by the singleton's runtime from the app
+   * that provides it, so it is no second copy – MF-01 accepts it when only that singleton's shared chunks load it.
+   */
+  loadedFrom?: string[];
 }
 /** File (relative to the app's dist) → its contents. */
 export type ChunkMap = Record<string, ChunkInfo>;
@@ -95,6 +101,23 @@ function ownersOf(pkg: string, singletonPackages: ReadonlySet<string>): readonly
   return PRIVATE_DEPENDENCIES.find(([pattern]) => pattern.test(pkg))?.[1];
 }
 
+/**
+ * `file` is an on-demand chunk that only `owner`'s shared chunks (or its other such chunks) load: the singleton's own
+ * code split off, loaded by the copy of the singleton in use (see {@link ChunkInfo.loadedFrom}).
+ */
+function loadedOnlyBy(
+  app: AppBuild,
+  declared: ReadonlyMap<string, ReadonlySet<string>>,
+  file: string,
+  owner: string,
+  seen: Set<string> = new Set(),
+): boolean {
+  const from = app.chunkMap[file]?.loadedFrom;
+  if (!from?.length || seen.has(file)) return false;
+  seen.add(file);
+  return from.every((parent) => declared.get(parent)?.has(owner) || loadedOnlyBy(app, declared, parent, owner, seen));
+}
+
 /** File → packages it is declared a shared chunk of, from the manifest. */
 function declaredShared(app: AppBuild, singletons: CheckConfig['singletons']): Map<string, Set<string>> {
   const declared = new Map<string, Set<string>>();
@@ -128,6 +151,7 @@ export function checkSingletonPlacement(apps: readonly AppBuild[], config: Check
         const owners = ownersOf(pkg, singletonPackages);
         if (!owners) continue;
         if (owners.some((owner) => declared.get(file)?.has(owner))) continue;
+        if (owners.some((owner) => loadedOnlyBy(app, declared, file, owner))) continue;
         if (app.role === 'host' && owners.some((owner) => config.hostOnly.includes(owner))) continue;
         violations.push(
           `${app.name}: ${app.base}${file} contains ${pkg} code outside a shared chunk of ${owners.join(' or ')}`,

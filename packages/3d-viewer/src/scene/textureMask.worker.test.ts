@@ -86,5 +86,9 @@ describe('#268 mask worker messages', () => {
     expect(posted[0]).not.toHaveProperty('mainData');
     // The mesh buffers go back to the main thread by transfer, not by copy.
     expect(transfers[0]).toContain(positions.buffer);
+    // #453: the texture's area-index image comes with it, transferred too.
+    const { areaIndex } = posted[0] as { areaIndex: { data: Uint8Array; keys: string[] } };
+    expect(areaIndex.keys).toEqual(['k']);
+    expect(transfers[0]).toContain(areaIndex.data.buffer);
   });
 });

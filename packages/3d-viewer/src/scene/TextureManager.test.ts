@@ -847,6 +847,13 @@ describe('#286 area anchors through the worker', () => {
     expect(request.sampling).toEqual(model.uvSampling());
     expect(state.workers[0]!.terminate).toHaveBeenCalled();
 
+    // #453: each anchor knows its texture, and the texture's area-index image (from the same answer) is kept with them.
+    expect(first!.map((a) => a.texture)).toEqual(['oblasti']);
+    const index = manager.areaIndex(model, 'oblasti')!;
+    expect(index).toMatchObject({ width: size, height: size, channels: 1, keys: ['oblasti|#ff0000'] });
+    expect(index.data).toHaveLength(size * size);
+    expect(manager.areaIndex(model, 'druha')).toBeNull();
+
     // Again: from the cache, no new worker. Other areas of the same texture: computed anew.
     expect(await manager.computeAreaAnchors(model, 'oblasti', areas)).toBe(first);
     expect(state.started).toBe(1);

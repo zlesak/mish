@@ -199,15 +199,33 @@ pamatuje v `localStorage` (`mish.viewer.callouts`, výchozí vypnuto). Zapínaj�
 
 - **Kvíz: nikdy.** Při `areaLabels === 'letters'` nebo `highlightOn === 'shown'` se popisky nevykreslí, nepočítají se
   kotvy a přepínač se nenabídne, i když host `areaCallouts` předá (MOD-024). `apps/quizzes` prop nepředává vůbec.
-- Nejvýše 12 popisků: vybraná oblast má přednost, pak největší povrch. Kotvy odvrácené od kamery (povrchová normála
-  v kotvě · směr < 0,1) se skryjí; zakryté kotvy zjistí `DepthProbe` na GPU (model se jednou vykreslí do malého
-  hloubkového obrazu a přečte se hloubka pod každou tečkou) až po zastavení kamery, nejvýše 4× za sekundu, a skrytá
-  oblast uvolní místo další v pořadí (MOD-025). Při otáčení se nic nezkouší.
-- Každá oblast má hlavní kotvu a až 7 náhradních míst (`ALTERNATIVE_ANCHORS`, nejvzdálenější body největší části):
-  prstenec (rovník) nemá jedno přirozené místo a po převodu do GLB padá hlavní kotva klidně na odvrácenou stranu.
-  Popisek proto použije hlavní kotvu, dokud míří ke kameře (kosinus ≥ `STICKY_FACING` = 0,35), jinak nejvíce přivrácené místo; zvolené místo se drží, dokud míří aspoň tak (hystereze), takže popisek při otáčení neskáče. Popisky se ukážou podle
-  přivrácení hned, před první odpovědí testu zakrytí; čtení hloubky bez odpovědi do 1,5 s (`READ_TIMEOUT_MS`) a test
-  bez odpovědi do 3 s (`PENDING_MS`) se zahodí a zopakuje, takže porucha sondy nikdy neskryje všechno.
+- Nejvýše 12 popisků: vybraná oblast má přednost, pak největší povrch. Oblast, kterou z aktuálního pohledu není vidět
+  (odvrácená, za jiným povrchem modelu) nebo z níž je vidět jen proužek, popisek nemá a uvolní místo další v pořadí
+  (MOD-025).
+- **Bod uprostřed viditelné části oblasti (#453).** Když se kamera zastaví (po 120 ms klidu, nejvýše 4× za sekundu,
+  `REST_MS`, `PASS_INTERVAL_MS`; v klidu je i kamera, kterou tlumení OrbitControls ještě posouvá o zlomky pixelu – nic,
+  co popisky ukazují, se od posledního pohybu neposunulo o 0,1 CSS px, `REST_PX`; po puštění myši tak přijde průchod
+  za 0,55–0,72 s, ne až po 2,5 s, kdy tlumení skončí), scéna vykreslí **průchod ID oblastí** (`AreaIdPass`, viz níže): v každém pixelu číslo
+  oblasti, kterou tam povrch ukazuje, a vzdálenost povrchu od kamery. Pro každou viditelnou oblast se najde pixel
+  nejdál od okraje její viditelné části (vzdálenostní transformace, `areaRegions.ts`) a bod popisku jde tam; oblast,
+  jejíž nejhlubší pixel je blíž okraji než 4 CSS px (`MIN_REGION_RADIUS_PX`), je proužek a popisek nemá – kromě vybrané oblasti, která popisek drží, dokud je z ní vidět aspoň pixel. Z hloubky se
+  pixel převede zpět na bod povrchu modelu, takže **při otáčení bod drží své místo na povrchu** (promítá se s pohybující
+  se kamerou, neklouže) a nový výpočet přijde až v klidu; oblast, kterou průchod v klidu neviděl, zůstane při pohybu
+  skrytá, oblast tehdy odvrácená se při pohybu ukáže u své kotvy. Průchod nahradil test zakrytí jednoho bodu
+  (`DepthProbe`): co je za jiným povrchem, prostě nemá pixel. Bez něj (chybí obraz indexů, WebGL čtení selže,
+  neodpoví do 1,5 s / 3 s) rozhodují kotvy a nic se neskryje. Vrstva popisků má `data-settled="true"`, když body
+  pocházejí z průchodu právě zobrazeného pohledu.
+- **Kotvy uvnitř oblasti (#453)** platí před prvním průchodem, při pohybu pro oblasti, které průchod neviděl, a bez
+  průchodu. Trojúhelník patří oblasti své vlastní barvy (většina ze čtyř vzorků uvnitř trojúhelníku; „žádná oblast“
+  soutěží také, remízu rozhoduje těžiště), ne podle dřívějšího pravidla „dva ze čtyř rohů“, které bralo okrajové
+  trojúhelníky ležící většinou mimo oblast; oblast menší než trojúhelník dostane trojúhelníky, které ji ukazují
+  aspoň jedním vzorkem. Hlavní kotva je bod největší části nejdál od okraje oblasti (vzdálenost po povrchu od hran,
+  které má jen jeden trojúhelník části; z téměř nejhlubších ten nejblíž těžišti), ne bod nejblíž těžišti, který na
+  zakřivené nebo konkávní oblasti leží na okraji. Až 7 náhradních míst (`ALTERNATIVE_ANCHORS`) se rozprostře jen
+  po hlubokém vnitřku (aspoň polovina největší hloubky, `DEEP_SHARE`), takže prstenec i trubice mají kandidáta na
+  každé straně a žádný na okraji. Popisek použije hlavní kotvu, dokud míří ke kameře (kosinus ≥ `GOOD_FACING` = 0,35),
+  jinak nejvíce přivrácené místo – **bez hystereze**: jakmile hlavní kotva míří ke kameře znovu, popisek se na ni vrátí.
+- Popisky se ukážou podle kotev hned, před první odpovědí průchodu.
 - **Jeden vzhled s úvodní stránkou (#302).** Bod, svislá čára a štítek jsou sdílená komponenta `StageCallout`
   (`@mish/ui/stage-callout`, `packages/ui/src/patterns/StageCallout/`; v návrhovém systému, ne ve vieweru, aby ji úvodní
   stránka dostala bez `three` a vzdálené aplikace přes sdílený host-only singleton `@mish/ui`);
@@ -221,10 +239,63 @@ pamatuje v `localStorage` (`mish.viewer.callouts`, výchozí vypnuto). Zapínaj�
   a jsou uvnitř plátna; v davu se štítek posune o výšku štítku dál (delší čára, nejvýše 3×). Komu se místo nenajde,
   vypadne (nejnižší priorita; vybraná oblast a největší plochy mají přednost). Delší název se zkrátí výpustkou. Vrstva
   je `aria-hidden`, štítky nejsou ve Tab pořadí; klik na štítek vybere oblast.
-- Kotvy počítá worker (`kind: 'anchors'`, stejný bod jako `focusArea`, plus střední normála trojúhelníků kolem něj), po dvojici
-  (model, textura) se kešují, textury jednoho modelu se počítají po jedné a nezdržují první vykreslení. Bufery
-  sítě se do workeru předávají (transfer), ne kopírují. Bez WebGL2 nebo při chybě scény popisky nejsou;
+- Kotvy počítá worker (`kind: 'anchors'`, plus střední normála trojúhelníků kolem nich) a s nimi **obraz indexů oblastí**
+  textury (`buildAreaIndex`: v každém pixelu masky číslo oblasti, 1 bajt na pixel, od 255 oblastí 2; větší maska se
+  zmenší na nejvýše 4096 px na straně, `MAX_AREA_INDEX_SIDE`, takže keš drží nejvýše 16 MB, 32 MB od 255 oblastí); obojí se po
+  dvojici (model, textura) kešuje, textury jednoho modelu se počítají po jedné a nezdržují první vykreslení. Bufery
+  sítě i obraz indexů se předávají (transfer), ne kopírují. Bez WebGL2 nebo při chybě scény popisky nejsou;
   `prefers-reduced-motion` = bez animace.
+
+### Průchod ID oblastí (`AreaIdPass`, #453) – znovupoužitelné API
+
+Pro #453 a navazující #454 (popisky mimo obrys modelu) a #455 (textura částí přes hlavní texturu):
+
+- **Načítá se na požádání:** sledování bodů (`CalloutTracker`) a průchod (`AreaIdPass`, `areaRegions`) jsou v chunku
+  `scene/calloutRuntime.ts`, který scéna stáhne (`import()`) až s výpočtem kotev, tedy jen se zapnutými popisky
+  (5,5 kB gzip); kvízy a scéna bez popisků ho nestahují. Kód pro #454/#455 patří tam (nebo do dalšího chunku na
+  požádání), ne do hlavního chunku prohlížeče – řádek scény má rozpočet 250 kB (MF-01 takový chunk připouští, když ho
+  načítá jen sdílený chunk `@mish/3d-viewer`, `loadedFrom` v mapě chunků).
+
+- `new AreaIdPass(renderer, { maxPixels? })`, `setLayers([{ index: AreaIndexImage, sampling }])` – jedna vrstva na
+  texturu oblastí (GPU textura `R8`/`RG8`, nejbližší texel, stejné `flipY` a opakování jako materiál modelu; obraz
+  větší než `renderer.capabilities.maxTextureSize` se zmenší, `fitAreaIndex`, jinak by ho GPU odmítlo a celý model by
+  vyšel jako „bez oblasti“);
+  `run(camera, root, { width, height })` → `AreaIdResult | null`; `dispose()` uvolní cíl vykreslení, textury
+  i materiály (volá ho scéna při vypnutí popisků, jejich výměně a odchodu).
+- Průchod vykreslí model (jen `root`, bez pozadí) jednoduchým shaderem do `WebGLRenderTarget`: R + 256·G = číslo
+  oblasti (0 pozadí, `NO_AREA_ID` 0xFFFF povrch bez oblasti), B·256 + A = lineární hloubka mezi `near` a `far`.
+  Čtení je asynchronní (`readRenderTargetPixelsAsync`, jinak synchronní), limit 1,5 s.
+- **Meze průchodu:** materiál průchodu dostanou jen viditelné `Mesh` pod `root` (vlastní `side` zůstane, morph
+  targety a skinning se nepoužijí – modely jsou statické skeny). `Line`, `LineSegments`, `Points` a `Sprite` by se do
+  obrazu vykreslily svým vlastním materiálem (nesmyslná čísla oblastí): pod `root` nepatří, nebo je volající před
+  `run` skryje. `InstancedMesh` se vykreslí bez instancí (jen geometrie jednou, s maticí objektu). Při pohybu kamery se
+  bod viděné oblasti jen promítá a zakrytí se netestuje: do dalšího klidu může stát na části, která ho zakryla.
+- Obraz je velký jako plátno v CSS px do `MAX_PASS_PIXELS` (640 × 400 = 256 000 px), větší plátno se zmenší
+  (`passSize`); souřadnice i poloměry výsledku jsou pak v CSS px.
+- `AreaIdResult`: `layers[i].image` (`ids`, `depth`, řádky shora), `layers[i].regions` (`VisibleRegion`: počet pixelů,
+  ohraničení, nejhlubší pixel a jeho vzdálenost od okraje), `camera` (matice průchodu), `timings`.
+  Pomocníci: `visibleAreas(result, minRadius, keep)` (oblasti s bodem v CSS px, bodem na povrchu a normálou; `keep` –
+  vybraná oblast – se proužkem neskryje),
+  `covered(result, x, y)` (maska pokrytí modelem – obrys pro #454), `unproject` a `surfaceNormal` z `areaRegions.ts`
+  (pixel → bod povrchu a normála) a `distanceToEdge` (vzdálenost od okraje vlastního regionu, okraj obrazu je okraj).
+- Hlavní vlákno: dekódování a tři lineární průchody obrazem. Měřeno (`scripts/area-id-bench.mjs` nad sestaveným
+  Storybookem, příběh `Viewer/AreaIdPassCost`: koule s 200 000 trojúhelníky; medián 12 běhů, Chromium):
+
+  | plátno      | obraz      | GPU (Apple M4 Pro) | SwiftShader | z toho analýza |
+  | ----------- | ---------- | ------------------ | ----------- | -------------- |
+  | 400 × 300   | 400 × 300  | 7 ms               | 18 ms       | 2 ms           |
+  | 1280 × 720  | plný       | 18 ms              | 29 ms       | 12 ms          |
+  | 1280 × 720  | 674 × 379  | 9 ms               | 19 ms       | 3 ms           |
+  | 1920 × 1080 | plný       | 35 ms              | 45 ms       | 27 ms          |
+  | 1920 × 1080 | 674 × 379  | 9 ms               | 19 ms       | 3 ms           |
+
+  Ve vieweru (příběh `AreaCalloutsDotInside`, plátno 446 × 364 až 1886 × 1414) trvá průchod od spuštění po odpověď
+  na GPU 16–22 ms (medián). Na SwiftShaderu u plátna 1886 × 1414 čeká asynchronní čtení až za snímky hlavní scény,
+  které software kreslí přes 100 ms každý (medián 232 ms) – vlastní práce průchodu je i tam do 20 ms.
+- Ověření v prohlížeči: příběh `AreaCalloutsDotInside` (koule s `fixtures/sample_bands.png`: čepička, prstenec
+  rovníku, oblast rozdělená na dvě části) se štítkem `dot-inside`: test-runner model otočí do šesti pohledů a na
+  snímku plátna ověří, že pixely kolem každého bodu mají barvu jeho oblasti (snímky v `dist/dot-inside/`).
+
 
 ## GLB s Meshopt (R28)
 

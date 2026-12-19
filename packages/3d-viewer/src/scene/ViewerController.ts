@@ -281,7 +281,7 @@ export class ViewerController {
   }
   /** Shows callouts for `anchors` of `modelId` (#286): `onFrame` gets the visible dots whenever the camera moves. */
   setCallouts(modelId: string, anchors: readonly AreaAnchor[], onFrame: (frame: CalloutFrame) => void): void {
-    this.scene?.setCallouts(modelId, anchors, onFrame);
+    void this.scene?.setCallouts(modelId, anchors, onFrame);
   }
   clearCallouts(): void {
     this.scene?.clearCallouts();

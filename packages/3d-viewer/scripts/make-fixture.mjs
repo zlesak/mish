@@ -1,5 +1,6 @@
 // @ts-check
-// Generates fixtures/sample_areas.png (the areas mask of the callouts story, #286: three patches) and fixtures/sample_model.glb: a UV sphere with an embedded 64 × 64 PNG texture (a colour gradient with a
+// Generates fixtures/sample_areas.png (the areas mask of the callouts story, #286: three patches),
+// fixtures/sample_bands.png (#453: a cap, an equator ring and a split area, for the dot-placement story) and fixtures/sample_model.glb: a UV sphere with an embedded 64 × 64 PNG texture (a colour gradient with a
 // grid), a few tens of kB, and fixtures/sample_model_meshopt.glb: the same sphere with its geometry compressed by
 // EXT_meshopt_compression (M2-6, R28: Meshopt for geometry, the texture stays lossless PNG for the area mask). Stories and the WebGL render check use it instead of the old system's 3.7 MB scan
 // (DEVCR-V3, open point 3): the scene has only ambient light, so the colour variety the check needs comes from the
@@ -104,6 +105,32 @@ const areasPng = Buffer.concat([
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
   chunk('IHDR', ihdr),
   chunk('IDAT', deflateSync(areasRaw, { level: 9 })),
+  chunk('IEND', Buffer.alloc(0)),
+]);
+
+// ---- bands mask for the dot-placement story (#453): areas whose dot is easy to misplace ----
+// On the same sphere (glTF: row = v * height, v = 0 at the north pole): a red cap around the north pole, a blue ring
+// around the equator (no single anchor faces every view) and a green area split into two patches on opposite sides.
+const BANDS_SIZE = 128;
+const inBand = (/** @type {number} */ u, /** @type {number} */ v) => {
+  if (v < 0.28) return [0xd2, 0x2d, 0x40];
+  if (v >= 0.42 && v < 0.58) return [0x2d, 0x6f, 0xd2];
+  if (v >= 0.66 && v < 0.88 && ((u >= 0.05 && u < 0.2) || (u >= 0.55 && u < 0.7))) return [0x2d, 0xa8, 0x4a];
+  return [255, 255, 255];
+};
+const bandsRaw = Buffer.alloc(BANDS_SIZE * (BANDS_SIZE * 3 + 1));
+for (let y = 0; y < BANDS_SIZE; y++) {
+  bandsRaw[y * (BANDS_SIZE * 3 + 1)] = 0;
+  for (let x = 0; x < BANDS_SIZE; x++)
+    bandsRaw.set(inBand((x + 0.5) / BANDS_SIZE, (y + 0.5) / BANDS_SIZE), y * (BANDS_SIZE * 3 + 1) + 1 + x * 3);
+}
+const bandsIhdr = Buffer.from(ihdr);
+bandsIhdr.writeUInt32BE(BANDS_SIZE, 0);
+bandsIhdr.writeUInt32BE(BANDS_SIZE, 4);
+const bandsPng = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  chunk('IHDR', bandsIhdr),
+  chunk('IDAT', deflateSync(bandsRaw, { level: 9 })),
   chunk('IEND', Buffer.alloc(0)),
 ]);
 
@@ -233,3 +260,6 @@ for (const [file, meshopt] of /** @type {const} */ ([
 const areasOut = path.join(import.meta.dirname, '../fixtures/sample_areas.png');
 writeFileSync(areasOut, areasPng);
 console.log(`${areasOut}: ${areasPng.length} bytes (three patches)`);
+const bandsOut = path.join(import.meta.dirname, '../fixtures/sample_bands.png');
+writeFileSync(bandsOut, bandsPng);
+console.log(`${bandsOut}: ${bandsPng.length} bytes (a cap, a ring, a split area)`);

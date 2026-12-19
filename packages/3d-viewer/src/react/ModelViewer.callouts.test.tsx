@@ -335,6 +335,17 @@ describe('#286 the callouts', () => {
     expect(sc.selected.at(-1)).toBe('mask|#00ff00');
   });
 
+  it('#453: the layer says whether the dots are those of an area-ID pass of the view on screen (data-settled)', async () => {
+    await on();
+    const layer = () => document.querySelector('[data-testid="area-callouts"]')!;
+    inject(frameOf('mask|#ff0000'));
+    expect(layer().getAttribute('data-settled')).toBe('false');
+    inject({ ...frameOf('mask|#ff0000'), settled: true });
+    expect(layer().getAttribute('data-settled')).toBe('true');
+    inject({ ...frameOf(), settled: true });
+    expect(layer().getAttribute('data-settled')).toBe('true');
+  });
+
   it('chips sit at their point (a transform to it), above it, with a short line; they do not overlap, whatever the anchors', async () => {
     await on();
     inject({

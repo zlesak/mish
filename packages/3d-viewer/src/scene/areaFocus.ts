@@ -603,27 +603,31 @@ export interface AnchorArea {
 }
 
 /**
- * Where an area's callout (#286) is attached: a point on the model's surface, found like the target of the area focus
- * (the surface point of the area's largest connected part nearest its centroid). `normal` is the mean normal of that
- * part, as the focus has it; it is wrong for a ring or a tube (the normals cancel out), so what decides whether the
- * point faces the camera is `surfaceNormal`, the normal of the triangle the point lies on. `surface` is the area's
- * whole surface (every part), the callouts' priority.
+ * Where an area's callout (#286) is attached: a point on the model's surface deep inside the area's largest connected
+ * part (#453: farthest from the area's edge along the surface, not the point nearest a centroid, which lies on the
+ * edge of a curved or concave area). `normal` is the mean normal of that part, as the focus has it; it is wrong for a
+ * ring or a tube (the normals cancel out), so what decides whether the point faces the camera is `surfaceNormal`, the
+ * normal of the surface around the point. `surface` is the area's whole surface (every part), the callouts' priority.
+ * The viewer uses these points until the area-ID pass (#453, AreaIdPass) has seen the view at rest, and wherever that
+ * pass is not available.
  */
 export interface AreaAnchor {
   key: string;
   point: Vec3;
   normal: Vec3;
-  /** The normal of the model's surface at `point` (the triangle it lies on, front side). */
+  /** The normal of the model's surface at `point` (the triangles around it, front side). */
   surfaceNormal: Vec3;
   /**
-   * Other places on the same part to attach the callout, spread over it (at most {@link ALTERNATIVE_ANCHORS}). A ring
-   * or a tube has no single natural anchor, and the one above may face away from the camera: the viewer takes the
-   * first of `point` and these that faces it.
+   * Other places on the same part to attach the callout, spread over its deep inside (at most
+   * {@link ALTERNATIVE_ANCHORS}). A ring or a tube has no single natural anchor, and the one above may face away from
+   * the camera: the viewer takes `point` while it faces the camera well, else the most facing of these.
    */
   alternatives?: readonly { point: Vec3; surfaceNormal: Vec3 }[];
   surface: number;
   /** Triangles of the area (all parts). */
   triangles: number;
+  /** The texture whose areas mask the anchor comes from (set by the viewer, not by the worker). */
+  texture?: string;
 }
 
 /** RGBA pixels of a mask texture, row by row from the top. */
@@ -635,6 +639,118 @@ export interface MaskPixels {
 
 /** Most alternative anchors per area (#286). */
 export const ALTERNATIVE_ANCHORS = 7;
+/** Alternatives are taken from the triangles at least this deep, as a share of the deepest one (#453). */
+export const DEEP_SHARE = 0.5;
+/** The main anchor is the triangle nearest the centroid among those at least this share of the deepest (#453). */
+export const PLATEAU_SHARE = 0.9;
+
+/**
+ * The area (index into `areas`) whose colour the mask shows at (u, v), as the material samples it; `-1` for none or a
+ * transparent pixel. Remembered per distinct colour (a mask has few), so the lookups stay cheap.
+ */
+function areaClassifier(
+  pixels: MaskPixels,
+  sampling: UvSampling,
+  areas: readonly AnchorArea[],
+): (u: number, v: number) => number {
+  const byColour = new Map<number, number>();
+  return (u, v) => {
+    const pixel = maskPixel(pixels.width, pixels.height, sampling, u, v);
+    if (pixel < 0) return -1;
+    return areaOfPixel(pixels.data, pixel * 4, areas, byColour);
+  };
+}
+
+function areaOfPixel(
+  data: Uint8ClampedArray,
+  p: number,
+  areas: readonly AnchorArea[],
+  byColour: Map<number, number>,
+): number {
+  if ((data[p + 3] ?? 0) <= ALPHA_THRESHOLD) return -1;
+  const r = data[p] ?? 0;
+  const g = data[p + 1] ?? 0;
+  const b = data[p + 2] ?? 0;
+  const key = (r << 16) | (g << 8) | b;
+  let found = byColour.get(key);
+  if (found === undefined) {
+    found = areas.findIndex((area) => colorMatch(r, g, b, area.color.r, area.color.g, area.color.b));
+    byColour.set(key, found);
+  }
+  return found;
+}
+
+/**
+ * The area-index image of one texture (#453), built once in the worker next to the anchors: per pixel of the areas mask
+ * the number of its area – the index into `areas` plus one, `0` for no area – with the colour tolerance and alpha
+ * threshold of the highlight. Rows from the top, as the mask. One byte per pixel when there are fewer than 255 areas,
+ * else two (little-endian). The viewer uploads it as a texture for the area-ID pass (AreaIdPass).
+ */
+export interface AreaIndexImage {
+  data: Uint8Array;
+  width: number;
+  height: number;
+  /** Bytes per pixel. */
+  channels: 1 | 2;
+  /** `keys[i]` is the area of number `i + 1`. */
+  keys: string[];
+}
+
+/**
+ * The largest side of an area-index image the worker hands out (#453): a bigger mask is scaled down to it (nearest
+ * texel), which bounds the cached images (at most 16 MB, 32 MB with 255+ areas). What a texel this size loses is far
+ * below the 4 px the pass needs to show a label.
+ */
+export const MAX_AREA_INDEX_SIDE = 4096;
+
+/**
+ * The index scaled down (nearest texel) so that neither side exceeds `max`, the GPU's largest texture: three does not
+ * scale a DataTexture, and one the GPU refuses samples as 0 – every pixel would be "no area" and every label hidden.
+ */
+export function fitAreaIndex(index: AreaIndexImage, max: number): AreaIndexImage {
+  if (!(max > 0) || (index.width <= max && index.height <= max)) return index;
+  const scale = max / Math.max(index.width, index.height);
+  const width = Math.max(1, Math.floor(index.width * scale));
+  const height = Math.max(1, Math.floor(index.height * scale));
+  const c = index.channels;
+  const data = new Uint8Array(width * height * c);
+  for (let y = 0; y < height; y++) {
+    const sy = Math.min(index.height - 1, Math.floor(((y + 0.5) / height) * index.height));
+    for (let x = 0; x < width; x++) {
+      const sx = Math.min(index.width - 1, Math.floor(((x + 0.5) / width) * index.width));
+      for (let k = 0; k < c; k++) data[(y * width + x) * c + k] = index.data[(sy * index.width + sx) * c + k]!;
+    }
+  }
+  return { ...index, data, width, height };
+}
+
+/**
+ * The area-index image of a mask (see {@link AreaIndexImage}), at most {@link MAX_AREA_INDEX_SIDE} on a side: a bigger
+ * mask is read at the nearest pixel of each texel, so the full-size image is never made.
+ */
+export function buildAreaIndex(pixels: MaskPixels, areas: readonly AnchorArea[]): AreaIndexImage {
+  const { data } = pixels;
+  const scale = Math.min(1, MAX_AREA_INDEX_SIDE / Math.max(pixels.width, pixels.height));
+  const width = Math.max(1, Math.floor(pixels.width * scale));
+  const height = Math.max(1, Math.floor(pixels.height * scale));
+  const channels = areas.length < 255 ? 1 : 2;
+  const out = new Uint8Array(width * height * channels);
+  const byColour = new Map<number, number>();
+  for (let y = 0; y < height; y++) {
+    const sy = scale === 1 ? y : Math.min(pixels.height - 1, Math.floor(((y + 0.5) / height) * pixels.height));
+    for (let x = 0; x < width; x++) {
+      const sx = scale === 1 ? x : Math.min(pixels.width - 1, Math.floor(((x + 0.5) / width) * pixels.width));
+      const id = areaOfPixel(data, (sy * pixels.width + sx) * 4, areas, byColour) + 1;
+      const i = y * width + x;
+      if (channels === 1) out[i] = id;
+      else {
+        out[i * 2] = id & 255;
+        out[i * 2 + 1] = id >> 8;
+      }
+    }
+  }
+  return { data: out, width, height, channels, keys: areas.map((area) => area.key) };
+}
 
 /** A growing list of (mesh, triangle, area) triples without a JS object per entry. */
 class TriangleLog {
@@ -678,7 +794,187 @@ function unionFind(count: number) {
   };
 }
 
-/** Anchor of one area from its triangles' corners (9 floats each): same arithmetic as the focus, no allocations per triangle. */
+/** A min-heap of (distance, vertex) pairs for the interior distance (Dijkstra); stale entries are skipped by the caller. */
+class DistanceHeap {
+  private keys = new Float64Array(64);
+  private values = new Int32Array(64);
+  size = 0;
+  push(key: number, value: number): void {
+    if (this.size === this.keys.length) {
+      const keys = new Float64Array(this.size * 2);
+      keys.set(this.keys);
+      this.keys = keys;
+      const values = new Int32Array(this.size * 2);
+      values.set(this.values);
+      this.values = values;
+    }
+    let i = this.size++;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (this.keys[parent]! <= key) break;
+      this.keys[i] = this.keys[parent]!;
+      this.values[i] = this.values[parent]!;
+      i = parent;
+    }
+    this.keys[i] = key;
+    this.values[i] = value;
+  }
+  /** Removes the smallest entry; read it from {@link topKey} / {@link topValue} first. */
+  pop(): void {
+    const last = --this.size;
+    const key = this.keys[last]!;
+    const value = this.values[last]!;
+    let i = 0;
+    for (;;) {
+      let child = 2 * i + 1;
+      if (child >= last) break;
+      if (child + 1 < last && this.keys[child + 1]! < this.keys[child]!) child++;
+      if (this.keys[child]! >= key) break;
+      this.keys[i] = this.keys[child]!;
+      this.values[i] = this.values[child]!;
+      i = child;
+    }
+    this.keys[i] = key;
+    this.values[i] = value;
+  }
+  topKey = () => this.keys[0]!;
+  topValue = () => this.values[0]!;
+}
+
+/** Distance from p to the segment ab (all in one flat array: offsets of the three points). */
+function segmentDistance(px: number, py: number, pz: number, c: Float32Array, a: number, b: number): number {
+  const ax = c[a]!;
+  const ay = c[a + 1]!;
+  const az = c[a + 2]!;
+  const abx = c[b]! - ax;
+  const aby = c[b + 1]! - ay;
+  const abz = c[b + 2]! - az;
+  const ab2 = abx * abx + aby * aby + abz * abz;
+  let t = ab2 > 0 ? ((px - ax) * abx + (py - ay) * aby + (pz - az) * abz) / ab2 : 0;
+  t = Math.min(1, Math.max(0, t));
+  return Math.hypot(px - ax - t * abx, py - ay - t * aby, pz - az - t * abz);
+}
+
+/**
+ * How deep inside its area each triangle of one part lies (#453): the distance from the triangle's centre to the edge of
+ * the area, along the surface. The edge is every mesh edge that only one triangle of the part has (the border with
+ * another colour, or a hole of the mesh); UV seams do not count (the corners are welded by position). The nearest
+ * border edge is found by spreading from the border over the part's edges (Dijkstra), the distance to it is straight
+ * (a chord on a curved surface). `null` for a closed part (no border: a whole sphere).
+ */
+function interiorDepth(
+  coords: Float32Array,
+  members: Int32Array,
+  weld: Int32Array,
+  firstSlot: Int32Array,
+  vertices: number,
+): Float64Array | null {
+  const edgeKey = (a: number, b: number) => (a < b ? a * vertices + b : b * vertices + a);
+  const uses = new Map<number, number>();
+  for (const t of members)
+    for (let k = 0; k < 3; k++) {
+      const a = weld[t * 3 + k]!;
+      const b = weld[t * 3 + ((k + 1) % 3)]!;
+      if (a === b) continue;
+      const key = edgeKey(a, b);
+      uses.set(key, (uses.get(key) ?? 0) + 1);
+    }
+  // Adjacency of the part's vertices (compressed rows) and the border's vertices.
+  const degree = new Int32Array(vertices + 1);
+  const border = new Uint8Array(vertices);
+  let anyBorder = false;
+  for (const [key, count] of uses) {
+    const a = Math.floor(key / vertices);
+    const b = key - a * vertices;
+    degree[a]!++;
+    degree[b]!++;
+    if (count === 1) {
+      border[a] = 1;
+      border[b] = 1;
+      anyBorder = true;
+    }
+  }
+  if (!anyBorder) return null;
+  const startOf = new Int32Array(vertices + 1);
+  for (let v = 0; v < vertices; v++) startOf[v + 1] = startOf[v]! + degree[v]!;
+  const fill = startOf.slice(0, vertices);
+  const next = new Int32Array(startOf[vertices]!);
+  for (const key of uses.keys()) {
+    const a = Math.floor(key / vertices);
+    const b = key - a * vertices;
+    next[fill[a]!++] = b;
+    next[fill[b]!++] = a;
+  }
+  // Each vertex carries the border edge nearest to it found so far and its straight distance to that edge, handed on
+  // along the part's edges (the propagation of the nearest site): unlike summed edge lengths, a grid's staircase
+  // does not make diagonal directions deeper than straight ones.
+  const borderEdges: number[] = [];
+  for (const [key, count] of uses) if (count === 1) borderEdges.push(Math.floor(key / vertices), key % vertices);
+  const at = (v: number) => firstSlot[v]! * 3;
+  const depth = new Float64Array(vertices).fill(Infinity);
+  const site = new Int32Array(vertices).fill(-1);
+  const heap = new DistanceHeap();
+  for (let e = 0; e < borderEdges.length; e += 2)
+    for (const v of [borderEdges[e]!, borderEdges[e + 1]!])
+      if (depth[v] !== 0) {
+        depth[v] = 0;
+        site[v] = e;
+        heap.push(0, v);
+      }
+  while (heap.size) {
+    const d = heap.topKey();
+    const v = heap.topValue();
+    heap.pop();
+    if (d > depth[v]!) continue;
+    const e = site[v]!;
+    const a = at(borderEdges[e]!);
+    const b = at(borderEdges[e + 1]!);
+    for (let k = startOf[v]!; k < startOf[v + 1]!; k++) {
+      const w = next[k]!;
+      const q = at(w);
+      const nd = segmentDistance(coords[q]!, coords[q + 1]!, coords[q + 2]!, coords, a, b);
+      if (nd < depth[w]!) {
+        depth[w] = nd;
+        site[w] = e;
+        heap.push(nd, w);
+      }
+    }
+  }
+  const third = 1 / 3;
+  const out = new Float64Array(members.length);
+  members.forEach((t, m) => {
+    const o = t * 9;
+    const cx = (coords[o]! + coords[o + 3]! + coords[o + 6]!) * third;
+    const cy = (coords[o + 1]! + coords[o + 4]! + coords[o + 7]!) * third;
+    const cz = (coords[o + 2]! + coords[o + 5]! + coords[o + 8]!) * third;
+    let best = Infinity;
+    for (let k = 0; k < 3; k++) {
+      const p = o + k * 3;
+      const e = site[weld[t * 3 + k]!]!;
+      if (e >= 0) {
+        const viaCorner = segmentDistance(cx, cy, cz, coords, at(borderEdges[e]!), at(borderEdges[e + 1]!));
+        if (viaCorner < best) best = viaCorner;
+      }
+      const a = weld[t * 3 + k]!;
+      const b = weld[t * 3 + ((k + 1) % 3)]!;
+      if (a !== b && uses.get(edgeKey(a, b)) === 1) {
+        const straight = segmentDistance(cx, cy, cz, coords, p, o + ((k + 1) % 3) * 3);
+        if (straight < best) best = straight;
+      }
+    }
+    out[m] = best;
+  });
+  return out;
+}
+
+/**
+ * Anchor of one area from its triangles' corners (9 floats each), #286 and #453: the largest connected part, the point
+ * deepest inside it (farthest from the area's edge along the surface; of the nearly deepest ones the one nearest the
+ * part's centroid, so an elongated area is labelled in its middle), and alternatives spread over the deep inside of the
+ * part (farthest-point sampling among the triangles at least {@link DEEP_SHARE} as deep as the deepest), so that a ring
+ * or a tube has a candidate on every side and none of them sits on the edge. A closed part (no edge at all) falls back
+ * to the surface point nearest its centroid and alternatives spread over all of it.
+ */
 function anchorOf(coords: Float32Array, count: number) {
   const at = (t: number, k: number) => t * 9 + k * 3;
   // Surface of every triangle and of the whole area.
@@ -703,13 +999,17 @@ function anchorOf(coords: Float32Array, count: number) {
     surface += areaOf[t]!;
   }
 
-  // Connected parts: triangles sharing a vertex position (welded on a grid of a millionth of the extent).
+  // Corners welded by position (on a grid of a millionth of the extent): one vertex id per corner slot. Connected parts:
+  // triangles sharing a vertex.
   const quantum = Math.max((max - min) * 1e-6, 1e-12);
   const { find, union } = unionFind(count);
   let capacity = 16;
   while (capacity < count * 6) capacity *= 2;
   const table = new Int32Array(capacity).fill(-1);
   const mask = capacity - 1;
+  const weld = new Int32Array(count * 3);
+  const firstSlot = new Int32Array(count * 3);
+  let vertices = 0;
   for (let slot = 0; slot < count * 3; slot++) {
     const o = slot * 3;
     const qx = Math.round(coords[o]! / quantum);
@@ -720,6 +1020,8 @@ function anchorOf(coords: Float32Array, count: number) {
       const other = table[h]!;
       if (other < 0) {
         table[h] = slot;
+        weld[slot] = vertices;
+        firstSlot[vertices++] = slot;
         break;
       }
       const p = other * 3;
@@ -728,6 +1030,7 @@ function anchorOf(coords: Float32Array, count: number) {
         Math.round(coords[p + 1]! / quantum) === qy &&
         Math.round(coords[p + 2]! / quantum) === qz
       ) {
+        weld[slot] = weld[other]!;
         union(Math.floor(slot / 3), Math.floor(other / 3));
         break;
       }
@@ -789,36 +1092,75 @@ function anchorOf(coords: Float32Array, count: number) {
   if (total > 0) centroid = scale(centroid, 1 / total);
   else centroid = [coords[at(first, 0)]!, coords[at(first, 0) + 1]!, coords[at(first, 0) + 2]!];
 
-  // The surface point nearest the centroid. A triangle whose bounding sphere cannot beat the best so far is skipped
-  // without the closest-point arithmetic (it could not win: the first of equal distances is kept).
-  let target: Vec3 = [coords[at(first, 0)]!, coords[at(first, 0) + 1]!, coords[at(first, 0) + 2]!];
-  let targetTriangle = first;
-  let nearest = Infinity;
-  for (const t of members) {
-    const o = at(t, 0);
-    const mx = (coords[o]! + coords[o + 3]! + coords[o + 6]!) * third;
-    const my = (coords[o + 1]! + coords[o + 4]! + coords[o + 7]!) * third;
-    const mz = (coords[o + 2]! + coords[o + 5]! + coords[o + 8]!) * third;
-    let reach = 0;
-    for (let k = 0; k < 3; k++)
-      reach = Math.max(
-        reach,
-        Math.hypot(coords[o + k * 3]! - mx, coords[o + k * 3 + 1]! - my, coords[o + k * 3 + 2]! - mz),
-      );
-    const lowerBound = Math.hypot(mx - centroid[0], my - centroid[1], mz - centroid[2]) - reach;
-    if (lowerBound > nearest * (1 + 1e-9) + 1e-12) continue;
-    const q = closestOnTriangle(
-      centroid,
-      [coords[o]!, coords[o + 1]!, coords[o + 2]!],
-      [coords[o + 3]!, coords[o + 4]!, coords[o + 5]!],
-      [coords[o + 6]!, coords[o + 7]!, coords[o + 8]!],
-    );
-    const d = length(sub(q, centroid));
-    if (d < nearest) {
-      nearest = d;
-      target = q;
-      targetTriangle = t;
+  const centres = new Float64Array(size * 3);
+  for (let m = 0; m < size; m++) {
+    const o = at(members[m]!, 0);
+    centres[m * 3] = (coords[o]! + coords[o + 3]! + coords[o + 6]!) * third;
+    centres[m * 3 + 1] = (coords[o + 1]! + coords[o + 4]! + coords[o + 7]!) * third;
+    centres[m * 3 + 2] = (coords[o + 2]! + coords[o + 5]! + coords[o + 8]!) * third;
+  }
+  const centreOf = (m: number): Vec3 => [centres[m * 3]!, centres[m * 3 + 1]!, centres[m * 3 + 2]!];
+  const toCentroid = (m: number) =>
+    Math.hypot(centres[m * 3]! - centroid[0], centres[m * 3 + 1]! - centroid[1], centres[m * 3 + 2]! - centroid[2]);
+
+  const depth = interiorDepth(coords, members, weld, firstSlot, vertices);
+  let target: Vec3;
+  let targetTriangle: number;
+  /** Members the alternatives are chosen from: the deep inside of the part (or all of a closed part). */
+  let pool: Int32Array;
+  if (depth) {
+    let deepest = 0;
+    for (const d of depth) if (d > deepest) deepest = d;
+    // Of the triangles (nearly) as deep as the deepest, the one nearest the centroid: the middle of an elongated area.
+    let chosen = -1;
+    let nearest = Infinity;
+    for (let m = 0; m < size; m++) {
+      if (depth[m]! < PLATEAU_SHARE * deepest) continue;
+      const d = toCentroid(m);
+      if (d < nearest) {
+        nearest = d;
+        chosen = m;
+      }
     }
+    target = centreOf(chosen);
+    targetTriangle = members[chosen]!;
+    let deep = 0;
+    for (const d of depth) if (d >= DEEP_SHARE * deepest) deep++;
+    pool = new Int32Array(deep);
+    for (let m = 0, k = 0; m < size; m++) if (depth[m]! >= DEEP_SHARE * deepest) pool[k++] = m;
+  } else {
+    // A closed part: the surface point nearest the centroid. A triangle whose bounding sphere cannot beat the best so
+    // far is skipped without the closest-point arithmetic (it could not win: the first of equal distances is kept).
+    target = [coords[at(first, 0)]!, coords[at(first, 0) + 1]!, coords[at(first, 0) + 2]!];
+    targetTriangle = first;
+    let nearest = Infinity;
+    for (const t of members) {
+      const o = at(t, 0);
+      const mx = (coords[o]! + coords[o + 3]! + coords[o + 6]!) * third;
+      const my = (coords[o + 1]! + coords[o + 4]! + coords[o + 7]!) * third;
+      const mz = (coords[o + 2]! + coords[o + 5]! + coords[o + 8]!) * third;
+      let reach = 0;
+      for (let k = 0; k < 3; k++)
+        reach = Math.max(
+          reach,
+          Math.hypot(coords[o + k * 3]! - mx, coords[o + k * 3 + 1]! - my, coords[o + k * 3 + 2]! - mz),
+        );
+      const lowerBound = Math.hypot(mx - centroid[0], my - centroid[1], mz - centroid[2]) - reach;
+      if (lowerBound > nearest * (1 + 1e-9) + 1e-12) continue;
+      const q = closestOnTriangle(
+        centroid,
+        [coords[o]!, coords[o + 1]!, coords[o + 2]!],
+        [coords[o + 3]!, coords[o + 4]!, coords[o + 5]!],
+        [coords[o + 6]!, coords[o + 7]!, coords[o + 8]!],
+      );
+      const d = length(sub(q, centroid));
+      if (d < nearest) {
+        nearest = d;
+        target = q;
+        targetTriangle = t;
+      }
+    }
+    pool = Int32Array.from({ length: size }, (_v, m) => m);
   }
 
   // Like the focus: a closed area has normals that cancel out, then the normal of the surface at the target.
@@ -830,19 +1172,12 @@ function anchorOf(coords: Float32Array, count: number) {
   // scan's noisy surface tilts single triangles. All of them in one pass over the part.
   const t0 = at(targetTriangle, 0);
 
-  // More places to attach the callout (farthest-point sampling of the part's triangle centres): one anchor is
-  // arbitrary for a ring or a tube (every point of the ring is as near the centroid as any other) and may sit on the
-  // far side of the model; the viewer picks the one that faces the camera.
-  const centres = new Float64Array(size * 3);
-  for (let m = 0; m < size; m++) {
-    const o = at(members[m]!, 0);
-    centres[m * 3] = (coords[o]! + coords[o + 3]! + coords[o + 6]!) * third;
-    centres[m * 3 + 1] = (coords[o + 1]! + coords[o + 4]! + coords[o + 7]!) * third;
-    centres[m * 3 + 2] = (coords[o + 2]! + coords[o + 5]! + coords[o + 8]!) * third;
-  }
+  // More places to attach the callout (farthest-point sampling of the deep triangles' centres): one anchor is
+  // arbitrary for a ring or a tube (every point of its middle line is as deep as any other) and may sit on the far side
+  // of the model; the viewer picks one that faces the camera.
   /** The places that need a surface normal: the target first, then the alternatives. */
   const places: { tri: number; point: Vec3 }[] = [{ tri: targetTriangle, point: target }];
-  const gap = new Float64Array(size).fill(Infinity);
+  const gap = new Float64Array(pool.length).fill(Infinity);
   const minSpread = Math.max(max - min, 1e-12) * 1e-3;
   let lx = target[0];
   let ly = target[1];
@@ -850,14 +1185,15 @@ function anchorOf(coords: Float32Array, count: number) {
   for (let n = 0; n < ALTERNATIVE_ANCHORS; n++) {
     let far = -1;
     let farGap = 0;
-    for (let m = 0; m < size; m++) {
+    for (let k = 0; k < pool.length; k++) {
+      const m = pool[k]!;
       const dx = centres[m * 3]! - lx;
       const dy = centres[m * 3 + 1]! - ly;
       const dz = centres[m * 3 + 2]! - lz;
       const d = dx * dx + dy * dy + dz * dz;
-      if (d < gap[m]!) gap[m] = d;
-      if (gap[m]! > farGap) {
-        farGap = gap[m]!;
+      if (d < gap[k]!) gap[k] = d;
+      if (gap[k]! > farGap) {
+        farGap = gap[k]!;
         far = m;
       }
     }
@@ -931,10 +1267,14 @@ function anchorOf(coords: Float32Array, count: number) {
 }
 
 /**
- * The anchors of every area of one texture in one pass over the model's triangles (#286): each triangle is classified
- * by the mask colour at its corners and centroid (the rule of {@link computeAreaFocus}: two of four samples), the
- * triangles of one area are then handled exactly like the focus handles them. No occlusion – whether an anchor is
- * hidden depends on the camera and is decided on the main thread. Areas without a triangle have no anchor.
+ * The anchors of every area of one texture in one pass over the model's triangles (#286). Each triangle counts for the
+ * area of its own colour (#453): the colour most of its inside shows – four samples, the UV centroid and the points
+ * halfway between it and each corner, with "no area" as one of the candidates and the centroid deciding a tie. (The
+ * focus's rule, two of the corners and the centroid, admitted edge triangles lying mostly outside the area, and put a
+ * fifth of the alternative anchors off their own colour.) An area smaller than a triangle, which no triangle shows
+ * mostly, takes the triangles where any sample or corner shows it, so it still has an anchor. The triangles of one
+ * area then give its anchor ({@link anchorOf}). No occlusion – whether an anchor is visible depends on the camera and
+ * is decided on the main thread. Areas without a triangle have no anchor.
  */
 export function computeAreaAnchors(input: {
   meshes: readonly FocusMesh[];
@@ -945,71 +1285,78 @@ export function computeAreaAnchors(input: {
   const { meshes, pixels, sampling, areas } = input;
   if (!areas.length || !meshes.length) return [];
   const world = meshes.map(toWorld);
-
-  // Mask colour → area index, remembered per distinct colour (a mask has few) so the pixel scan stays cheap.
-  const byColour = new Map<number, number>();
-  const classify = (u: number, v: number): number => {
-    const pixel = maskPixel(pixels.width, pixels.height, sampling, u, v);
-    if (pixel < 0) return -1;
-    const p = pixel * 4;
-    if ((pixels.data[p + 3] ?? 0) <= ALPHA_THRESHOLD) return -1;
-    const r = pixels.data[p] ?? 0;
-    const g = pixels.data[p + 1] ?? 0;
-    const b = pixels.data[p + 2] ?? 0;
-    const key = (r << 16) | (g << 8) | b;
-    let found = byColour.get(key);
-    if (found === undefined) {
-      found = areas.findIndex((area) => colorMatch(r, g, b, area.color.r, area.color.g, area.color.b));
-      byColour.set(key, found);
-    }
-    return found;
-  };
+  const classify = areaClassifier(pixels, sampling, areas);
 
   const log = new TriangleLog();
   const perArea = new Uint32Array(areas.length);
-  meshes.forEach((source, m) => {
-    const uvs = source.uvs;
-    const mesh = world[m]!;
-    if (!uvs) return;
-    const p = mesh.positions;
-    for (let t = 0; t < mesh.triangles; t++) {
-      const i0 = corner(mesh, t, 0);
-      const i1 = corner(mesh, t, 1);
-      const i2 = corner(mesh, t, 2);
-      const u0 = uvs[i0 * 2]!;
-      const v0 = uvs[i0 * 2 + 1]!;
-      const u1 = uvs[i1 * 2]!;
-      const v1 = uvs[i1 * 2 + 1]!;
-      const u2 = uvs[i2 * 2]!;
-      const v2 = uvs[i2 * 2 + 1]!;
-      const c0 = classify(u0, v0);
-      const c1 = classify(u1, v1);
-      const c2 = classify(u2, v2);
-      let centre = -2;
-      let finite = -1;
-      for (let k = 0; k < 3; k++) {
-        const area = k === 0 ? c0 : k === 1 ? c1 : c2;
-        // Each distinct area once, in the order of the corners.
-        if (area < 0 || (k > 0 && area === c0) || (k > 1 && area === c1)) continue;
-        let hits = (c0 === area ? 1 : 0) + (c1 === area ? 1 : 0) + (c2 === area ? 1 : 0);
-        if (hits < 2) {
-          if (centre === -2) centre = classify((u0 + u1 + u2) / 3, (v0 + v1 + v2) / 3);
-          if (centre === area) hits++;
+  const finite = (p: Float32Array, i0: number, i1: number, i2: number) =>
+    Number.isFinite(p[i0 * 3]! + p[i0 * 3 + 1]! + p[i0 * 3 + 2]!) &&
+    Number.isFinite(p[i1 * 3]! + p[i1 * 3 + 1]! + p[i1 * 3 + 2]!) &&
+    Number.isFinite(p[i2 * 3]! + p[i2 * 3 + 1]! + p[i2 * 3 + 2]!);
+  /** Calls `visit` with each triangle's UV corners. */
+  const eachTriangle = (
+    visit: (m: number, t: number, p: Float32Array, i: [number, number, number], uv: Float64Array) => void,
+  ) => {
+    const uv = new Float64Array(6);
+    const i: [number, number, number] = [0, 0, 0];
+    meshes.forEach((source, m) => {
+      const uvs = source.uvs;
+      const mesh = world[m]!;
+      if (!uvs) return;
+      for (let t = 0; t < mesh.triangles; t++) {
+        for (let k = 0; k < 3; k++) {
+          const c = corner(mesh, t, k);
+          i[k] = c;
+          uv[k * 2] = uvs[c * 2]!;
+          uv[k * 2 + 1] = uvs[c * 2 + 1]!;
         }
-        if (hits < 2) continue;
-        if (finite < 0)
-          finite =
-            Number.isFinite(p[i0 * 3]! + p[i0 * 3 + 1]! + p[i0 * 3 + 2]!) &&
-            Number.isFinite(p[i1 * 3]! + p[i1 * 3 + 1]! + p[i1 * 3 + 2]!) &&
-            Number.isFinite(p[i2 * 3]! + p[i2 * 3 + 1]! + p[i2 * 3 + 2]!)
-              ? 1
-              : 0;
-        if (!finite) break;
-        log.add(m, t, area);
-        perArea[area]!++;
+        visit(m, t, mesh.positions, i, uv);
+      }
+    });
+  };
+  const samples = new Int32Array(4);
+  const sampleInside = (uv: Float64Array) => {
+    const cu = (uv[0]! + uv[2]! + uv[4]!) / 3;
+    const cv = (uv[1]! + uv[3]! + uv[5]!) / 3;
+    samples[0] = classify(cu, cv);
+    for (let k = 0; k < 3; k++) samples[k + 1] = classify((cu + uv[k * 2]!) / 2, (cv + uv[k * 2 + 1]!) / 2);
+  };
+  eachTriangle((m, t, p, [i0, i1, i2], uv) => {
+    sampleInside(uv);
+    // The plurality of the four samples ("no area", −1, competes too); the centroid is the first, so a tie keeps it.
+    let own = -1;
+    let votes = 0;
+    for (let k = 0; k < 4; k++) {
+      const area = samples[k]!;
+      let n = 0;
+      for (let j = 0; j < 4; j++) if (samples[j] === area) n++;
+      if (n > votes) {
+        own = area;
+        votes = n;
       }
     }
+    if (own < 0 || !finite(p, i0, i1, i2)) return;
+    log.add(m, t, own);
+    perArea[own]!++;
   });
+  if (perArea.some((n) => n === 0)) {
+    // Areas smaller than a triangle: every triangle any sample or corner of which shows them.
+    const seen = new Int32Array(8);
+    eachTriangle((m, t, p, [i0, i1, i2], uv) => {
+      sampleInside(uv);
+      for (let k = 0; k < 4; k++) seen[k] = samples[k]!;
+      for (let k = 0; k < 3; k++) seen[4 + k] = classify(uv[k * 2]!, uv[k * 2 + 1]!);
+      seen[7] = -1;
+      for (let k = 0; k < 7; k++) {
+        const area = seen[k]!;
+        if (area < 0 || perArea[area] !== 0 || seen.indexOf(area) < k) continue;
+        if (!finite(p, i0, i1, i2)) return;
+        log.add(m, t, area);
+      }
+    });
+    perArea.fill(0);
+    for (let i = 0; i < log.size; i++) perArea[log.area(i)]!++;
+  }
 
   // Group the triangles by area (counting sort over the log), then one area at a time.
   const starts = new Uint32Array(areas.length + 1);
@@ -1062,10 +1409,12 @@ export interface AnchorsRequest {
 
 /**
  * The answer carries the meshes back: the request transfers their buffers (no copy of a large model), the main thread
- * gets them back with the answer and keeps them for the next request.
+ * gets them back with the answer and keeps them for the next request. `areaIndex` is the texture's area-index image
+ * (#453), transferred too.
  */
 export type AnchorsResponse =
-  { anchors: AreaAnchor[]; meshes: FocusMesh[] } | { anchorsError: string; meshes: FocusMesh[] };
+  | { anchors: AreaAnchor[]; areaIndex: AreaIndexImage; meshes: FocusMesh[] }
+  | { anchorsError: string; meshes: FocusMesh[] };
 
 export const isAnchorsRequest = (message: unknown): message is AnchorsRequest =>
   typeof message === 'object' && message !== null && (message as { kind?: unknown }).kind === 'anchors';
@@ -1077,6 +1426,7 @@ export function handleAnchorsMessage(request: AnchorsRequest): AnchorsResponse {
     const pixels = { data: new Uint8ClampedArray(request.maskData), width: request.width, height: request.height };
     return {
       anchors: computeAreaAnchors({ meshes, pixels, sampling: request.sampling, areas: request.areas }),
+      areaIndex: buildAreaIndex(pixels, request.areas),
       meshes,
     };
   } catch (err) {

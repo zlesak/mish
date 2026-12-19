@@ -2,41 +2,45 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import {
   CalloutTracker,
-  OCCLUSION_INTERVAL_MS,
+  GOOD_FACING,
+  PASS_INTERVAL_MS,
   PENDING_MS,
-  PROBE_LIMIT,
   REST_MS,
+  REST_PX,
   type CalloutFrame,
+  type SeenArea,
 } from './CalloutTracker';
 import { CALLOUT_LIMIT } from './calloutLayout';
-import type { AreaAnchor } from './areaFocus';
+import type { AreaAnchor, Vec3 } from './areaFocus';
 
-// #286: the camera-dependent part of the callouts – projection onto the canvas, turned-away / off-canvas / hidden-by-
-// the-model anchors, the limit of 12, and doing the work only when something changed. The occlusion test (a GPU depth
-// test in the scene, a stand-in here) runs only when the camera is at rest.
+// #286, #453: the camera-dependent part of the callouts – projection onto the canvas, turned-away / off-canvas /
+// not-visible areas, the limit of 12, and doing the work only when something changed. The area-ID pass (AreaIdPass in
+// the scene, a stand-in here) runs only when the camera is at rest and gives each visible area the place of its dot.
 
 const SIZE = { width: 400, height: 300 };
 
-function setup(anchors: AreaAnchor[], options: { hiddenKeys?: string[]; hiddenAt?: string[] } = {}) {
+type Seen = ReadonlyMap<string, SeenArea>;
+
+function setup(
+  anchors: AreaAnchor[],
+  options: { hiddenKeys?: string[]; seen?: Record<string, SeenArea>; pass?: boolean } = {},
+) {
   const camera = new THREE.PerspectiveCamera(45, SIZE.width / SIZE.height, 0.1, 100);
   camera.position.set(0, 0, 5);
   camera.lookAt(0, 0, 0);
   camera.updateMatrixWorld();
   let clock = 0;
   const frames: CalloutFrame[] = [];
-  const byPoint = new Map(anchors.map((a) => [a.point.join(','), a.key]));
-  const probes: string[][] = [];
-  const hidden = vi.fn((points: readonly THREE.Vector3[]) => {
-    const keys = points.map((p) => byPoint.get([p.x, p.y, p.z].join(',')) ?? '?');
-    probes.push(keys);
-    return keys.map(
-      (key, i) =>
-        (options.hiddenKeys?.includes(key) ?? false) ||
-        (options.hiddenAt?.includes([points[i]!.x, points[i]!.y, points[i]!.z].join(',')) ?? false),
-    );
+  // The stand-in pass sees every anchor's main place except `hiddenKeys`, or the place `seen` gives.
+  const visible = vi.fn((): Seen => {
+    const map = new Map<string, SeenArea>();
+    for (const a of anchors)
+      if (!options.hiddenKeys?.includes(a.key))
+        map.set(a.key, options.seen?.[a.key] ?? { point: a.point, normal: a.surfaceNormal });
+    return map;
   });
   const tracker = new CalloutTracker(
-    { camera, size: () => SIZE, hidden },
+    { camera, size: () => SIZE, ...(options.pass === false ? {} : { visible }) },
     (frame) => frames.push(frame),
     () => clock,
   );
@@ -45,23 +49,28 @@ function setup(anchors: AreaAnchor[], options: { hiddenKeys?: string[]; hiddenAt
     camera,
     tracker,
     frames,
-    hidden,
-    probes,
+    visible,
     advance: (ms: number) => void (clock += ms),
     move(x: number, y: number, z: number) {
       camera.position.set(x, y, z);
       camera.lookAt(0, 0, 0);
       camera.updateMatrixWorld();
     },
+    keys: () => frames.at(-1)!.items.map((i) => i.key),
   };
 }
 
-const anchor = (
-  key: string,
-  point: [number, number, number],
-  normal: [number, number, number] = [0, 0, 1],
-  surface = 1,
-) => ({ key, point, normal, surfaceNormal: normal, surface, triangles: 1 }) satisfies AreaAnchor;
+const anchor = (key: string, point: Vec3, normal: Vec3 = [0, 0, 1], surface = 1) =>
+  ({ key, point, normal, surfaceNormal: normal, surface, triangles: 1 }) satisfies AreaAnchor;
+
+/** Where `point` lands on the canvas with `camera` (as the tracker rounds it). */
+function projected(camera: THREE.PerspectiveCamera, point: Vec3) {
+  const ndc = new THREE.Vector3(...point).project(camera);
+  return {
+    x: Math.round(((ndc.x + 1) / 2) * SIZE.width * 10) / 10,
+    y: Math.round(((1 - ndc.y) / 2) * SIZE.height * 10) / 10,
+  };
+}
 
 describe('#286 CalloutTracker', () => {
   it('projects an anchor to canvas pixels: the centre of the view is the centre of the canvas', () => {
@@ -94,7 +103,10 @@ describe('#286 CalloutTracker', () => {
   it('rotating the camera around the model hides what turns away and keeps the rest', () => {
     const { tracker, frames, move, advance } = setup([anchor('front', [0, 0, 0], [0, 0, 1])]);
     tracker.update();
+    advance(REST_MS);
+    tracker.update();
     expect(frames.at(-1)!.items).toHaveLength(1);
+    // The place the pass gave turns away with the model too (its normal is known).
     move(5, 0, 0.2);
     advance(1000);
     tracker.update();
@@ -111,12 +123,12 @@ describe('#286 CalloutTracker', () => {
     expect(frames[0]!.items.map((i) => i.key)).toEqual(['in']);
   });
 
-  it('an anchor hidden behind the model (the depth test says so) gets no callout once the camera rests', () => {
+  it('an area the pass does not see (behind the model, a sliver) gets no callout once the camera rests', () => {
     const { tracker, frames, advance } = setup([anchor('a', [0, 0, 0]), anchor('b', [0.5, 0, 0])], {
       hiddenKeys: ['a'],
     });
     tracker.update();
-    // The first frame is shown at once (nothing is tested while the view is new); the test follows at rest.
+    // The first frame is shown at once from the anchors (nothing is drawn while the view is new); the pass follows at rest.
     expect(
       frames
         .at(-1)!
@@ -128,11 +140,11 @@ describe('#286 CalloutTracker', () => {
     expect(frames.at(-1)!.items.map((i) => i.key)).toEqual(['b']);
   });
 
-  it('what the test hides makes room for the next area: 12 visible ones are shown while 16 face the camera', () => {
+  it('what the pass does not see makes room for the next area: 12 visible ones are shown while 16 face the camera', () => {
     const many = Array.from({ length: 16 }, (_v, i) =>
       anchor(`a${i}`, [-1.75 + (i % 8) * 0.5, -0.5 + Math.floor(i / 8) * 0.5, 0], [0, 0, 1], 100 - i),
     );
-    const { tracker, frames, advance, probes } = setup(many, { hiddenKeys: ['a0', 'a1', 'a2'] });
+    const { tracker, frames, advance } = setup(many, { hiddenKeys: ['a0', 'a1', 'a2'] });
     tracker.update();
     advance(REST_MS);
     tracker.update();
@@ -141,14 +153,12 @@ describe('#286 CalloutTracker', () => {
     expect(keys).not.toContain('a0');
     expect(keys).toContain('a14');
     expect(keys).not.toContain('a15');
-    // Bounded: no more than PROBE_LIMIT areas are tested in one go.
-    expect(probes[0]!.length).toBeLessThanOrEqual(PROBE_LIMIT);
   });
 
-  it('no occlusion test runs while the camera keeps moving; it runs once, after the camera rested', () => {
-    const { tracker, advance, camera, hidden } = setup([anchor('a', [0, 0, 0])], { hiddenKeys: [] });
+  it('no pass runs while the camera keeps moving; it runs once, after the camera rested', () => {
+    const { tracker, advance, camera, visible } = setup([anchor('a', [0, 0, 0])]);
     tracker.update();
-    // 16 ms frames for two seconds with the camera turning every frame: the test never runs.
+    // 16 ms frames for two seconds with the camera turning every frame: the pass never runs.
     for (let i = 0; i < 125; i++) {
       camera.position.x += 0.01;
       camera.lookAt(0, 0, 0);
@@ -156,29 +166,29 @@ describe('#286 CalloutTracker', () => {
       advance(16);
       tracker.update();
     }
-    expect(hidden).not.toHaveBeenCalled();
+    expect(visible).not.toHaveBeenCalled();
     // Stopped: not at once, but after the camera has rested.
     advance(REST_MS - 1);
     tracker.update();
-    expect(hidden).not.toHaveBeenCalled();
+    expect(visible).not.toHaveBeenCalled();
     advance(1);
     tracker.update();
-    expect(hidden).toHaveBeenCalledTimes(1);
+    expect(visible).toHaveBeenCalledTimes(1);
     // And no more while nothing changes.
     advance(5000);
     tracker.update();
-    expect(hidden).toHaveBeenCalledTimes(1);
+    expect(visible).toHaveBeenCalledTimes(1);
   });
 
-  it('a camera that moves, stops and moves again is tested at most every 250 ms (about 4 a second)', () => {
-    const { tracker, advance, camera, hidden } = setup([anchor('a', [0, 0, 0])], { hiddenKeys: [] });
+  it('a camera that moves, stops and moves again gets a pass at most every 250 ms (about 4 a second)', () => {
+    const { tracker, advance, camera, visible } = setup([anchor('a', [0, 0, 0])]);
     const nudge = () => {
       camera.position.x += 0.01;
       camera.lookAt(0, 0, 0);
       camera.updateMatrixWorld();
     };
     tracker.update();
-    // Short moves with a rest of 130 ms between: the interval, not the rest, limits the tests.
+    // Short moves with a rest of 130 ms between: the interval, not the rest, limits the passes.
     let elapsed = 0;
     while (elapsed < 2000) {
       nudge();
@@ -188,12 +198,13 @@ describe('#286 CalloutTracker', () => {
       tracker.update();
       elapsed += 146;
     }
-    expect(hidden.mock.calls.length).toBeGreaterThan(0);
-    expect(hidden.mock.calls.length).toBeLessThanOrEqual(Math.ceil(elapsed / OCCLUSION_INTERVAL_MS) + 1);
+    expect(PASS_INTERVAL_MS).toBe(250);
+    expect(visible.mock.calls.length).toBeGreaterThan(0);
+    expect(visible.mock.calls.length).toBeLessThanOrEqual(Math.ceil(elapsed / PASS_INTERVAL_MS) + 1);
   });
 
-  it('while the camera moves the last occlusion result is kept (no flicker), and nothing is tested anew', () => {
-    const { tracker, frames, advance, move, hidden } = setup([anchor('a', [0, 0, 0]), anchor('b', [0.5, 0, 0])], {
+  it('while the camera moves an area the pass did not see stays hidden (no flicker), and no pass runs', () => {
+    const { tracker, frames, advance, move, visible } = setup([anchor('a', [0, 0, 0]), anchor('b', [0.5, 0, 0])], {
       hiddenKeys: ['a'],
     });
     tracker.update();
@@ -204,58 +215,63 @@ describe('#286 CalloutTracker', () => {
     advance(16);
     tracker.update();
     expect(frames.at(-1)!.items.map((i) => i.key)).toEqual(['b']);
-    expect(hidden).toHaveBeenCalledTimes(1);
+    expect(visible).toHaveBeenCalledTimes(1);
   });
 
-  describe('an occlusion test that answers later (the asynchronous GPU read)', () => {
-    /** A tracker whose depth test is a promise the test settles by hand. */
+  describe('a pass that answers later (the asynchronous GPU read)', () => {
+    /** A tracker whose pass is a promise the test settles by hand. */
     function lateSetup() {
-      const base = setup([anchor('a', [0, 0, 0]), anchor('b', [0.5, 0, 0])]);
-      const answers: ((hidden: boolean[]) => void)[] = [];
+      const anchors = [anchor('a', [0, 0, 0]), anchor('b', [0.5, 0, 0])];
+      const base = setup(anchors);
+      const answers: ((seen: Seen | null) => void)[] = [];
       const camera = base.camera;
       let clock = 0;
       const frames: CalloutFrame[] = [];
-      const hidden = vi.fn(
+      const visible = vi.fn(
         () =>
-          new Promise<boolean[]>((resolve) => {
+          new Promise<Seen | null>((resolve) => {
             answers.push(resolve);
           }),
       );
       const tracker = new CalloutTracker(
-        { camera, size: () => SIZE, hidden },
+        { camera, size: () => SIZE, visible },
         (frame) => frames.push(frame),
         () => clock,
       );
-      tracker.setAnchors([anchor('a', [0, 0, 0]), anchor('b', [0.5, 0, 0])]);
+      tracker.setAnchors(anchors);
+      const only = (...keys: string[]): Seen =>
+        new Map(anchors.filter((a) => keys.includes(a.key)).map((a) => [a.key, { point: a.point, normal: null }]));
       return {
         tracker,
         frames,
-        hidden,
+        visible,
         answers,
         camera,
+        only,
         advance: (ms: number) => void (clock += ms),
         keys: () => frames.at(-1)!.items.map((i) => i.key),
         flush: () => new Promise((resolve) => setTimeout(resolve, 0)),
       };
     }
 
-    it('the frame is shown at once, the answer takes the hidden area out when it arrives, and no second test starts meanwhile', async () => {
-      const { tracker, hidden, answers, advance, keys, flush } = lateSetup();
+    it('the frame is shown at once, the answer takes the hidden area out when it arrives, and no second pass starts meanwhile', async () => {
+      const { tracker, visible, answers, advance, keys, flush, only, frames } = lateSetup();
       tracker.update();
       advance(REST_MS);
       tracker.update();
-      expect(hidden).toHaveBeenCalledTimes(1);
+      expect(visible).toHaveBeenCalledTimes(1);
       expect(keys().sort()).toEqual(['a', 'b']);
       advance(PENDING_MS - REST_MS - 1);
       tracker.update();
-      expect(hidden).toHaveBeenCalledTimes(1);
-      answers[0]!([true, false]);
+      expect(visible).toHaveBeenCalledTimes(1);
+      answers[0]!(only('b'));
       await flush();
       expect(keys()).toEqual(['b']);
+      expect(frames.at(-1)!.settled).toBe(true);
     });
 
-    it('an answer for a camera that has moved since is dropped, the view at rest is tested again', async () => {
-      const { tracker, hidden, answers, advance, keys, flush, camera } = lateSetup();
+    it('an answer for a camera that has moved since is dropped, the view at rest gets a pass again', async () => {
+      const { tracker, visible, answers, advance, keys, flush, camera, only } = lateSetup();
       tracker.update();
       advance(REST_MS);
       tracker.update();
@@ -264,7 +280,7 @@ describe('#286 CalloutTracker', () => {
       camera.updateMatrixWorld();
       advance(16);
       tracker.update();
-      answers[0]!([true, true]);
+      answers[0]!(only());
       await flush();
       expect(keys().sort()).toEqual(['a', 'b']);
       // The stale answer must not have been kept either: a further small move shows both areas again.
@@ -274,38 +290,49 @@ describe('#286 CalloutTracker', () => {
       advance(16);
       tracker.update();
       expect(keys().sort()).toEqual(['a', 'b']);
-      advance(REST_MS + OCCLUSION_INTERVAL_MS);
+      advance(REST_MS + PASS_INTERVAL_MS);
       tracker.update();
-      expect(hidden).toHaveBeenCalledTimes(2);
+      expect(visible).toHaveBeenCalledTimes(2);
     });
 
-    it('a test that never answers does not hold the labels back: they show by facing, and the test is tried again', () => {
-      const { tracker, hidden, advance, keys } = lateSetup();
+    it('a pass that never answers does not hold the labels back: they show at their anchors, and it is tried again', () => {
+      const { tracker, visible, advance, keys } = lateSetup();
       tracker.update();
       expect(keys().sort()).toEqual(['a', 'b']);
       advance(REST_MS);
       tracker.update();
-      expect(hidden).toHaveBeenCalledTimes(1);
+      expect(visible).toHaveBeenCalledTimes(1);
       advance(PENDING_MS - REST_MS);
       tracker.update();
-      expect(hidden).toHaveBeenCalledTimes(1);
+      expect(visible).toHaveBeenCalledTimes(1);
       advance(REST_MS);
       tracker.update();
       expect(keys().sort()).toEqual(['a', 'b']);
-      advance(OCCLUSION_INTERVAL_MS);
+      advance(PASS_INTERVAL_MS);
       tracker.update();
-      expect(hidden).toHaveBeenCalledTimes(2);
+      expect(visible).toHaveBeenCalledTimes(2);
     });
 
     it('cancelling (leaving, the callouts off) drops the answer', async () => {
-      const { tracker, answers, advance, keys, flush } = lateSetup();
+      const { tracker, answers, advance, keys, flush, only } = lateSetup();
       tracker.update();
       advance(REST_MS);
       tracker.update();
       tracker.cancel();
-      answers[0]!([true, true]);
+      answers[0]!(only());
       await flush();
       expect(keys().sort()).toEqual(['a', 'b']);
+    });
+
+    it('a pass that cannot tell (null: no area-index image, no WebGL read) leaves the anchors in charge', async () => {
+      const { tracker, answers, advance, keys, flush, frames } = lateSetup();
+      tracker.update();
+      advance(REST_MS);
+      tracker.update();
+      answers[0]!(null);
+      await flush();
+      expect(keys().sort()).toEqual(['a', 'b']);
+      expect(frames.at(-1)!.settled ?? false).toBe(false);
     });
   });
 
@@ -313,106 +340,37 @@ describe('#286 CalloutTracker', () => {
     const ring = {
       ...anchor('ring', [0.8, 0, -1], [0, 0, -1]),
       alternatives: [
-        { point: [-0.8, 0, 1] as [number, number, number], surfaceNormal: [0, 0, 1] as [number, number, number] },
-        { point: [0.5, 0, 1] as [number, number, number], surfaceNormal: [0.2, 0, 1] as [number, number, number] },
+        { point: [-0.8, 0, 1] as Vec3, surfaceNormal: [0, 0, 1] as Vec3 },
+        { point: [0.5, 0, 1] as Vec3, surfaceNormal: [0.2, 0, 1] as Vec3 },
       ],
     };
-    const { tracker, frames, probes } = setup([ring], { hiddenKeys: [] });
+    const { tracker, frames, visible } = setup([ring]);
     tracker.update();
     // The most facing place is chosen: the alternative on the near side (x < 0 on the screen), not the far one.
     expect(frames[0]!.items).toHaveLength(1);
     expect(frames[0]!.items[0]!.x).toBeLessThan(200);
-    expect(probes).toHaveLength(0);
+    expect(visible).not.toHaveBeenCalled();
   });
 
   it('the main anchor is kept while it faces the camera, whatever the alternatives', () => {
     const area = {
       ...anchor('a', [0.5, 0, 0], [0, 0, 1]),
-      alternatives: [
-        { point: [-0.5, 0, 0] as [number, number, number], surfaceNormal: [0, 0, 1] as [number, number, number] },
-      ],
+      alternatives: [{ point: [-0.5, 0, 0] as Vec3, surfaceNormal: [0, 0, 1] as Vec3 }],
     };
     const { tracker, frames } = setup([area]);
     tracker.update();
     expect(frames[0]!.items[0]!.x).toBeGreaterThan(200);
-  });
-
-  it('the occlusion test looks at the place the label is attached to, not at the main anchor on the far side', () => {
-    const ring = {
-      ...anchor('ring', [0.8, 0, -1], [0, 0, -1]),
-      alternatives: [
-        { point: [-0.8, 0, 1] as [number, number, number], surfaceNormal: [0, 0, 1] as [number, number, number] },
-      ],
-    };
-    // The main point is behind the model (the probe says hidden there); the alternative in front is visible.
-    const { tracker, frames, probes, advance } = setup([ring], { hiddenAt: ['0.8,0,-1'] });
-    tracker.update();
-    advance(REST_MS);
-    tracker.update();
-    // (the stand-in knows only main points: the alternative it is asked about is the unknown '?')
-    expect(probes).toEqual([['?']]);
-    expect(frames.at(-1)!.items.map((i) => i.key)).toEqual(['ring']);
-    expect(frames.at(-1)!.items[0]!.x).toBeLessThan(200);
-    // And the label of a place the probe does hide is dropped (the test really tests that place).
-    const hiddenFront = setup([ring], { hiddenAt: ['-0.8,0,1'] });
-    hiddenFront.tracker.update();
-    hiddenFront.advance(REST_MS);
-    hiddenFront.tracker.update();
-    expect(hiddenFront.frames.at(-1)!.items).toEqual([]);
   });
 
   it('the main place is taken while it faces the camera well enough, even when another one faces more', () => {
     const half = Math.SQRT1_2;
     const area = {
       ...anchor('a', [0.5, 0, 0], [half, 0, half]),
-      alternatives: [
-        { point: [-0.5, 0, 0] as [number, number, number], surfaceNormal: [0, 0, 1] as [number, number, number] },
-      ],
+      alternatives: [{ point: [-0.5, 0, 0] as Vec3, surfaceNormal: [0, 0, 1] as Vec3 }],
     };
     const { tracker, frames } = setup([area]);
     tracker.update();
     expect(frames[0]!.items[0]!.x).toBeGreaterThan(200);
-  });
-
-  it('turning the view around a ring keeps the label in place while it still faces the camera: no jumping back and forth', () => {
-    const PLACES = 8;
-    const at = (i: number) => {
-      const angle = (i / PLACES) * 2 * Math.PI;
-      return [Math.cos(angle), 0, Math.sin(angle)] as [number, number, number];
-    };
-    const ring = {
-      ...anchor('ring', at(0), at(0)),
-      alternatives: Array.from({ length: PLACES - 1 }, (_v, k) => ({ point: at(k + 1), surfaceNormal: at(k + 1) })),
-    };
-    const { tracker, move } = setup([ring]);
-    const place = () => (tracker as unknown as { places: Map<string, number> }).places.get('ring');
-    const facingOf = (i: number, theta: number) => {
-      const [x, , z] = at(i);
-      return (
-        (x * (5 * Math.cos(theta) - x) + z * (5 * Math.sin(theta) - z)) /
-        Math.hypot(5 * Math.cos(theta) - x, 5 * Math.sin(theta) - z)
-      );
-    };
-    const chosen: number[] = [];
-    for (let degrees = 0; degrees <= 360; degrees++) {
-      const theta = (degrees * Math.PI) / 180;
-      move(5 * Math.cos(theta), 0, 5 * Math.sin(theta));
-      tracker.update();
-      const now = place();
-      const before = chosen.at(-1);
-      if (now !== undefined && before !== undefined && now !== before)
-        // A switch is only allowed once the place it leaves has turned away.
-        expect(facingOf(before, theta), `switch at ${degrees} degrees`).toBeLessThan(0.35);
-      if (now !== undefined) chosen.push(now);
-    }
-    const switches = chosen.filter((c, i) => i > 0 && c !== chosen[i - 1]).length;
-    expect(switches).toBeLessThanOrEqual(PLACES);
-    // No A, B, A within a few degrees.
-    for (let i = 3; i < chosen.length; i++)
-      expect(
-        [chosen[i], chosen[i - 1], chosen[i - 2], chosen[i - 3]].filter((c, j, all) => all.indexOf(c) === j).length,
-      ).toBeLessThan(4);
-    for (let i = 2; i < chosen.length; i++) if (chosen[i] === chosen[i - 2]) expect(chosen[i - 1]).toBe(chosen[i]);
   });
 
   it("the anchor's own surface normal decides facing, not the mean normal of the area", () => {
@@ -448,23 +406,26 @@ describe('#286 CalloutTracker', () => {
     const project = vi.spyOn(THREE.Vector3.prototype, 'project');
     tracker.update();
     expect(frames).toHaveLength(1);
-    // The one occlusion test after the view has rested is part of getting started.
+    // The one pass after the view has rested is part of getting started (the frame is then settled).
     advance(REST_MS);
     tracker.update();
+    expect(frames).toHaveLength(2);
+    expect(frames[1]!.settled).toBe(true);
     const projected = project.mock.calls.length;
     for (let i = 0; i < 20; i++) {
       advance(1000);
       tracker.update();
     }
-    expect(frames).toHaveLength(1);
+    expect(frames).toHaveLength(2);
     expect(project.mock.calls.length).toBe(projected);
 
     camera.position.x += 0.5;
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld();
     tracker.update();
-    expect(frames).toHaveLength(2);
-    expect(frames[1]!.items[0]!.x).not.toBe(frames[0]!.items[0]!.x);
+    expect(frames).toHaveLength(3);
+    expect(frames[2]!.items[0]!.x).not.toBe(frames[0]!.items[0]!.x);
+    expect(frames[2]!.settled).toBe(false);
   });
 
   it('no anchors (callouts off, areas not known yet) emits one empty frame and nothing after', () => {
@@ -484,5 +445,170 @@ describe('#286 CalloutTracker', () => {
     tracker.setAnchors(null);
     tracker.update();
     expect(frames.at(-1)!.items).toEqual([]);
+  });
+});
+
+describe('#453 CalloutTracker: the dot in the middle of the visible part', () => {
+  it('no stickiness: once the main anchor faces the camera well again, the label is back on it', () => {
+    // A ring: the main place looks along +x, an alternative along +z. Turning the camera from +x towards +z moves the
+    // label to the alternative; turning back (the alternative still faces the camera well) brings it back to the main.
+    const ring = {
+      ...anchor('ring', [1, 0, 0], [1, 0, 0]),
+      alternatives: [{ point: [0, 0, 1] as Vec3, surfaceNormal: [0, 0, 1] as Vec3 }],
+    };
+    const { tracker, frames, move, camera } = setup([ring], { pass: false });
+    const at = (degrees: number) => {
+      const theta = (degrees * Math.PI) / 180;
+      move(6 * Math.cos(theta), 0, 6 * Math.sin(theta));
+      tracker.update();
+      return frames.at(-1)!.items[0]!;
+    };
+    expect(at(0)).toMatchObject(projected(camera, [1, 0, 0]));
+    expect(at(80)).toMatchObject(projected(camera, [0, 0, 1]));
+    // 30°: the main place faces the camera with cos ≈ 0.8 (≥ GOOD_FACING), the alternative with 0.5 (it used to stay).
+    const back = at(30);
+    expect(GOOD_FACING).toBe(0.35);
+    expect(back).toMatchObject(projected(camera, [1, 0, 0]));
+  });
+
+  it('at rest the dot goes where the pass puts it (the middle of the visible part), not to the anchor', () => {
+    const area = anchor('a', [0, 0, 0]);
+    const seen: SeenArea = { point: [0.6, -0.3, 0], normal: [0, 0, 1] };
+    const { tracker, frames, advance, camera } = setup([area], { seen: { a: seen } });
+    tracker.update();
+    expect(frames.at(-1)!.items[0]).toMatchObject(projected(camera, area.point));
+    expect(frames.at(-1)!.settled).toBe(false);
+    advance(REST_MS);
+    tracker.update();
+    expect(frames.at(-1)!.items[0]).toMatchObject(projected(camera, seen.point));
+    expect(frames.at(-1)!.settled).toBe(true);
+  });
+
+  it('while the camera moves the dot stays on its spot of the surface (projected), and is placed anew only at rest', () => {
+    const area = anchor('a', [0, 0, 0]);
+    const seen: SeenArea = { point: [0.6, -0.3, 0], normal: [0, 0, 1] };
+    const { tracker, frames, advance, camera, visible } = setup([area], { seen: { a: seen } });
+    tracker.update();
+    advance(REST_MS);
+    tracker.update();
+    for (let i = 1; i <= 10; i++) {
+      camera.position.x = 0.1 * i;
+      camera.lookAt(0, 0, 0);
+      camera.updateMatrixWorld();
+      advance(16);
+      tracker.update();
+      // Exactly where the spot is seen from the moving camera: no jump to the anchor, no slide.
+      expect(frames.at(-1)!.items[0]).toMatchObject(projected(camera, seen.point));
+      expect(frames.at(-1)!.settled).toBe(false);
+    }
+    expect(visible).toHaveBeenCalledTimes(1);
+    advance(REST_MS);
+    tracker.update();
+    expect(visible).toHaveBeenCalledTimes(2);
+    expect(frames.at(-1)!.settled).toBe(true);
+  });
+
+  it('a place that turns away while moving falls back to the anchors; an area turned away at rest comes in at its anchor', () => {
+    // 'front' is seen at a place facing +z; 'side' faced away (+x) at the last pass, so the pass did not see it.
+    const front = {
+      ...anchor('front', [0, 0, 1], [0, 0, 1]),
+      alternatives: [{ point: [1, 0, 0] as Vec3, surfaceNormal: [1, 0, 0] as Vec3 }],
+    };
+    const side = anchor('side', [1, 0.2, 0], [1, 0, 0]);
+    const { tracker, frames, advance, move, camera } = setup([front, side], { hiddenKeys: ['side'] });
+    tracker.update();
+    advance(REST_MS);
+    tracker.update();
+    expect(frames.at(-1)!.items.map((i) => i.key)).toEqual(['front']);
+    // Turned to look from +x: the seen place of 'front' faces away, its alternative does not; 'side' was turned away
+    // at rest (not hidden behind anything), so it shows at its anchor.
+    move(6, 0, 0.01);
+    advance(16);
+    tracker.update();
+    const items = frames.at(-1)!.items;
+    expect(items.map((i) => i.key).sort()).toEqual(['front', 'side']);
+    expect(items.find((i) => i.key === 'front')).toMatchObject(projected(camera, [1, 0, 0]));
+  });
+
+  /** Turns the camera around the y axis by `angle` (radians), looking at the origin. */
+  const orbit = (camera: THREE.PerspectiveCamera, angle: number) => {
+    camera.position.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld();
+  };
+
+  it('damping: a camera that keeps creeping by fractions of a pixel is at rest; the pass runs soon after the visible stop', () => {
+    // OrbitControls' damping after a release: every 16 ms frame the turn shrinks to 0.8 of the last one, and the
+    // matrices keep changing for about 200 frames (3.2 s) although nothing moves visibly after about 0.45 s.
+    const { tracker, advance, camera, visible, frames } = setup([
+      anchor('a', [0.5, 0, 0.5]),
+      anchor('b', [-0.5, 0, 0.5]),
+    ]);
+    tracker.update();
+    let step = 0.02; // about 7 px per frame at first
+    let passedAt = -1;
+    let left = 0;
+    for (let frame = 1; frame <= 200; frame++) {
+      orbit(camera, step);
+      step *= 0.8;
+      advance(16);
+      tracker.update();
+      if (passedAt < 0 && visible.mock.calls.length) passedAt = frame * 16;
+    }
+    for (let k = 0; k < 200; k++) left += 0.02 * 0.8 ** k;
+    expect(left).toBeGreaterThan(0); // (the camera really moved all along)
+    // The rest of the turn after frame 27 moves nothing by REST_PX: the pass comes REST_MS (+ a frame) later.
+    expect(passedAt).toBeGreaterThan(0);
+    expect(passedAt).toBeLessThanOrEqual(27 * 16 + REST_MS + 32);
+    expect(visible).toHaveBeenCalledTimes(1);
+    expect(frames.at(-1)!.settled).toBe(true);
+  });
+
+  it('a slow but steady turn adds up: it is movement, not rest – no pass runs while it lasts', () => {
+    const { tracker, advance, camera, visible, frames } = setup([anchor('a', [0.5, 0, 0.5])]);
+    tracker.update();
+    const before = frames.at(-1)!.items[0]!.x;
+    // About REST_PX / 2 per frame: never REST_PX between two frames, but 6 px in 2 s.
+    for (let frame = 0; frame < 125; frame++) {
+      orbit(camera, REST_PX / 2 / 362);
+      advance(16);
+      tracker.update();
+    }
+    expect(visible).not.toHaveBeenCalled();
+    // (it moved several times REST_PX in all, every step below it)
+    expect(Math.abs(frames.at(-1)!.items[0]!.x - before)).toBeGreaterThan(4 * REST_PX);
+    advance(REST_MS);
+    tracker.update();
+    expect(visible).toHaveBeenCalledTimes(1);
+  });
+
+  it('the main anchor is taken from GOOD_FACING up, an alternative that faces more below it', () => {
+    const area = (cosine: number) => ({
+      // On the camera's axis: the cosine to the camera is exactly `cosine`.
+      ...anchor('a', [0, 0, 0], [Math.sqrt(1 - cosine * cosine), 0, cosine]),
+      alternatives: [{ point: [-0.5, 0, 0] as Vec3, surfaceNormal: [0, 0, 1] as Vec3 }],
+    });
+    const at = (cosine: number) => {
+      const { tracker, frames } = setup([area(cosine)], { pass: false });
+      tracker.update();
+      return frames[0]!.items[0]!.x === 200 ? 'main' : 'alternative';
+    };
+    expect(at(GOOD_FACING + 0.02)).toBe('main');
+    expect(at(GOOD_FACING - 0.02)).toBe('alternative');
+    expect(at(0.2)).toBe('alternative');
+  });
+
+  it('without a pass (no WebGL read) the anchors place every dot and nothing is hidden', () => {
+    const { tracker, frames, advance } = setup([anchor('a', [0, 0, 0]), anchor('b', [0.5, 0, 0])], { pass: false });
+    tracker.update();
+    advance(REST_MS + PASS_INTERVAL_MS);
+    tracker.update();
+    expect(
+      frames
+        .at(-1)!
+        .items.map((i) => i.key)
+        .sort(),
+    ).toEqual(['a', 'b']);
+    expect(frames.at(-1)!.settled ?? false).toBe(false);
   });
 });

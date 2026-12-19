@@ -108,6 +108,40 @@ describe('MF-01 singleton placement (build stats)', () => {
     ]);
   });
 
+  it("accepts a singleton's own on-demand chunk loaded only by its shared chunks (#453: the viewer's callouts)", () => {
+    const models = goodModels();
+    models.chunkMap['static/js/async/callouts.js'] = {
+      packages: ['@mish/3d-viewer'],
+      uiEntries: [],
+      loadedFrom: ['static/js/viewer.js'],
+    };
+    // and one loaded by that on-demand chunk in turn
+    models.chunkMap['static/js/async/more.js'] = {
+      packages: ['@mish/3d-viewer'],
+      uiEntries: [],
+      loadedFrom: ['static/js/async/callouts.js'],
+    };
+    expect(checkSingletonPlacement([shell(), models], config)).toEqual([]);
+  });
+
+  it('mutant: an on-demand chunk with singleton code that app code loads (a second copy) is refused', () => {
+    const models = goodModels();
+    models.chunkMap['static/js/async/callouts.js'] = {
+      packages: ['@mish/3d-viewer'],
+      uiEntries: [],
+      loadedFrom: ['static/js/viewer.js', 'static/js/expose.js'],
+    };
+    models.chunkMap['static/js/async/three-copy.js'] = {
+      packages: ['three'],
+      uiEntries: [],
+      loadedFrom: ['static/js/viewer.js'],
+    };
+    expect(checkSingletonPlacement([shell(), models], config)).toEqual([
+      'models: /remotes/models/static/js/async/callouts.js contains @mish/3d-viewer code outside a shared chunk of @mish/3d-viewer',
+      'models: /remotes/models/static/js/async/three-copy.js contains three code outside a shared chunk of three',
+    ]);
+  });
+
   it('mutant: a remote bundles @mish/ui or React Aria (host-only)', () => {
     const models = remote('models', {
       'static/js/expose.js': { packages: ['@mish/ui', 'react-aria-components'], uiEntries: ['button'] },
