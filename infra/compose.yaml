@@ -158,10 +158,10 @@ services:
       start_period: 120s
 
   # ---------------------------------------------------------------------------------------------
-  # The application. Until apps/api has an image (W11) this is a stand-in with the real app's
+  # The application. In this file alone (the infrastructure-only stack) it is a stand-in with the real app's
   # contract: /api/health → {"status":"UP"}, 503 problem+json for the rest of /api, 404 outside it.
-  # To swap it, override this service's image (and command) in a second compose file, or point
-  # nginx elsewhere with APP_UPSTREAM; the healthcheck already targets /api/health.
+  # A deploy replaces it with the mish-app image through compose.staging.yaml (docs/runbooks/deploy.md); pointing
+  # nginx elsewhere with APP_UPSTREAM also works. The healthcheck already targets /api/health.
   app:
     image: nginx:1.30.8-alpine
     restart: unless-stopped
@@ -198,8 +198,8 @@ services:
 
   # Releases live in /srv/releases/<version>/ and nginx serves /srv/releases/current, a symlink.
   # Switching a release is replacing the symlink in one rename, so a shell never meets remotes from
-  # another build (MF-04). Until the shell exists (W8) release-init installs the placeholder page as
-  # the "placeholder" release and points current at it, but only when no release is current yet.
+  # another build (MF-04). release-init installs the placeholder page as the "placeholder" release and points
+  # current at it only while no release is current yet, i.e. until the first deploy uploads a real one.
   # The release tool of the deploy (infra/deploy/release-volume.mjs in the mish-web image) runs as uid 1000
   # (`node`), so the volume's top directory belongs to it; nginx only reads (world-readable files, :ro mount).
   release-init:

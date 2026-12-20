@@ -1,4 +1,3 @@
-# prototypes/ is a throwaway reference (zlesak/mish#5) with its own workspace and lockfile; it is not part of this one.
 packages:
   - apps/*
   - packages/*

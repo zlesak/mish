@@ -1,5 +1,5 @@
 # language: cs
-# Exit M2 (#22, docs/runbooks/m2-exit.md): celá cesta obsahu na staging-like stacku (infra/deploy/deploy.sh + seed
+# Exit M2 (#22, docs/history/m2-exit.md): celá cesta obsahu na staging-like stacku (infra/deploy/deploy.sh + seed
 # scripts/seed). Učitelka nahraje a publikuje model, napíše kapitolu s podkapitolami, modelem podkapitoly a odkazem na
 # oblast a publikuje ji; student ji najde fulltextem a oblast si odkazem zvýrazní; učitelka importuje knihu z Moodle
 # (syntetický ZIP sestavený v testu) do konceptu, který student nevidí; správkyně předá kapitolu jiné učitelce;

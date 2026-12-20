@@ -116,7 +116,7 @@ Každé rozhodnutí níže má varianty, volbu, důvod a **spouštěč** (kdy ho
 
 - **Varianty:** Rsbuild + `@module-federation/rsbuild-plugin` (`@module-federation/enhanced`);
   Vite + `@module-federation/vite`; webpack 5.
-- **Volba:** Rsbuild podle prototypu [`prototypes/mf/`](../../prototypes/mf/README.md), včetně
+- **Volba:** Rsbuild podle prototypu [`prototypes/mf/`](https://github.com/zlesak/mish/tree/46b7b01/prototypes/mf) (odstraněn v #498; odkaz vede na stav v commitu 46b7b01), včetně
   nastavení z [výsledku prototypu](0001-stack-v1.md#výsledek-prototypu) (`externalRuntime`,
   `shareStrategy: 'loaded-first'`, `chunkSplit: 'all-in-one'`). Singletony podle MF-01, mezi nimi i
   `react-router`.

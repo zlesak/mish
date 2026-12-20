@@ -153,7 +153,7 @@ a soubor se nikde nepoužije, dokud kontrolou neprojde.
   PR-01: commitlint (`@commitlint/config-conventional`). KD-05: gitleaks (historie gitu v CI). Že kontroly
   zabírají, dokazují mutanty v `tools/guards` (běží s testy v CI).
 - Nástroj Module Federation je rozhodnutý: Rsbuild + `@module-federation/enhanced` (rsbuild-plugin),
-  [ADR 0004](adr/0004-nastroje-platformy-v1.md) R5, podle prototypu `prototypes/mf/`. Tvar event busu (MF-02) určí #18.
+  [ADR 0004](adr/0004-nastroje-platformy-v1.md) R5, podle prototypu [`prototypes/mf/`](https://github.com/zlesak/mish/tree/46b7b01/prototypes/mf) (odstraněn v #498). Tvar event busu (MF-02) určí #18.
 - INP v CI (TS-06) jde měřit jen se skriptovanou interakcí; laboratorní hodnota je orientační,
   rozhoduje RUM (FE-07).
 - Práh mutačních testů 70 % (TS-04) potvrdil ADR 0004 (R24, noční běh).

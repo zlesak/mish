@@ -44,11 +44,10 @@ run() { # run <label> <trivy args…>
 
 case "${1:-}" in
   deps)
-    # prototypes/ is reference code that is never built or shipped (CONTEXT: prototypes/mf), node_modules is the
-    # installed copy of what the lockfile already lists. pnpm 12 writes pnpm-lock.yaml as two YAML documents; trivy
-    # reads the main one (the workspace's packages) but not the first, which pins pnpm itself
+    # node_modules is the installed copy of what the lockfile already lists. pnpm 12 writes pnpm-lock.yaml as two
+    # YAML documents; trivy reads the main one (the workspace's packages) but not the first, which pins pnpm itself
     # (packageManagerDependencies). pnpm is the build tool and ships in no image; Renovate keeps it current.
-    TARGET=. run "dependencies (pnpm-lock.yaml)" fs --include-dev-deps --skip-dirs '**/node_modules' --skip-dirs prototypes
+    TARGET=. run "dependencies (pnpm-lock.yaml)" fs --include-dev-deps --skip-dirs '**/node_modules'
     ;;
   image)
     shift

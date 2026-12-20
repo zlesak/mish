@@ -2,8 +2,10 @@
 
 Celá infrastruktura v1 podle [ADR 0001](../adr/0001-stack-v1.md) a [ADR 0002](../adr/0002-hosting.md) jako
 jeden `docker compose`: MongoDB (jednouzlový replica set), Keycloak 26 + PostgreSQL, nginx (TLS, `/api`,
-`/auth`, statický frontend), clamd a zatím zástupná služba `app`. Stejný soubor poběží i na VM; lokální
-a „staging-like“ prostředí se liší jen hodnotami v `infra/.env`.
+`/auth`, statický frontend), clamd a služba `app`. V samotném `compose.yaml` je `app` zástupce se stejným
+kontraktem jako `apps/api`; skutečné image `mish-app` a `mish-web` k němu přidá při nasazení
+`infra/compose.staging.yaml` ([deploy.md](deploy.md)). Stejné soubory poběží i na VM; lokální a „staging-like“
+prostředí se liší overlayem `compose.staging.yaml` a env souborem (`infra/.env` × `infra/staging.env`).
 
 ## Spuštění a zastavení
 
@@ -249,8 +251,8 @@ upstreamů při každém požadavku, takže po znovuvytvoření kontejneru `app`
 ## Vydání frontendu
 
 nginx servíruje `/srv/releases/current`, symlink na adresář s verzí ve svazku `mishv1_releases`
-(MF-04: shell a remoty jednoho buildu se přepnou najednou). Dokud shell neexistuje (W8), ukazuje
-`current` na zástupné vydání `placeholder` (stránka, hashovaný styl a falešný remote
+(MF-04: shell a remoty jednoho buildu se přepnou najednou). Dokud se nenasadí první vydání
+([deploy.md](deploy.md)), ukazuje `current` na zástupné vydání `placeholder` (stránka, hashovaný styl a falešný remote
 `remotes/placeholder/`, na kterém `smoke.sh` ověřuje pravidla níže).
 
 Aby přepnutí bylo atomické i v prohlížeči, řídí nginx cache podle tvaru jmen (Rsbuild):
@@ -272,7 +274,8 @@ docker run --rm -v mishv1_releases:/srv/releases -v "$PWD/dist:/dist:ro" nginx:1
   mv -T /srv/releases/current.next /srv/releases/current'
 ```
 
-Návrat k předchozímu vydání je totéž s jeho adresářem. Release skript s tímto postupem je W11 (#101).
+Návrat k předchozímu vydání je totéž s jeho adresářem. Při nasazení to dělá nástroj `infra/deploy/release-volume.mjs`
+v image `mish-web` ([deploy.md](deploy.md)).
 
 ## Bezpečnostní hlavičky
 
@@ -328,10 +331,10 @@ a uložení odpovědí (jeden token omezen i se schématem `bearer`, druhý toke
 - **Colima a bind mounty:** soubory připojené z `/private/tmp` (a tedy i `$TMPDIR`) se v kontejneru
   objeví prázdné. Vše, co se připojuje, musí ležet pod `/Users/…` — proto příklady výše ukládají
   certifikát do domovského adresáře.
-- **Zscaler:** žádná služba stacku se nestaví z Dockerfile, takže CA Zscaleru zatím není potřeba;
-  stahují se jen hotové image a signatury clamd (freshclam přes Zscaler na tomto stroji funguje).
-  Až bude image `apps/api` stahovat balíčky při buildu, CA se předá jako build arg / build secret
-  z neverzovaného souboru (jako `bt image` ve starém systému), nikdy se nezapéká do Dockerfile.
+- **Zscaler:** žádná služba samotného `compose.yaml` se nestaví z Dockerfile, takže CA Zscaleru tu není
+  potřeba; stahují se jen hotové image a signatury clamd (freshclam přes Zscaler na tomto stroji funguje).
+  Image `mish-app` a `mish-web` staví `infra/deploy/build-images.sh`; CA se předá jako BuildKit secret
+  (`EXTRA_CA_FILE=/cesta/ca.pem`) z neverzovaného souboru a nikdy se nezapéká do vrstvy image.
 - **Apple Silicon:** `clamav/clamav` nemá image pro arm64, proto `clamav/clamav-debian`.
 - **Realm se neaktualizuje:** změna `realm-mish.json` se do běžícího Keycloaku nepropíše (import jen
   do prázdné DB) — `down -v`.
@@ -340,7 +343,7 @@ a uložení odpovědí (jeden token omezen i se schématem `bearer`, druhý toke
 - **Zamčená `alice`:** spadne-li `smoke.sh` uprostřed, `trap` ji odemkne; jinak viz „Ochrana proti
   hrubé síle“.
 
-## Doplňky W11 (nginx)
+## Brána: veřejné sondy, komprese a SSE
 
 Zvenku je veřejná jen sonda `/api/health`; `/api/health/ready` a `/live` vrací 404 (healthcheck compose
 volá app uvnitř sítě). nginx komprimuje JS, CSS, JSON, SVG a JSON z API (ne `text/event-stream`),

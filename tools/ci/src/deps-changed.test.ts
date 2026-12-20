@@ -45,11 +45,12 @@ describe('deps-changed.sh', () => {
     'package.json',
     'apps/shell/package.json',
     'packages/ui/package.json',
+    'e2e/package.json',
   ])('true when %s changes', (file) => {
     expect(depsChanged(commitChange(file))).toBe('true');
   });
 
-  it.each(['apps/shell/src/App.tsx', 'docs/nfr.md', 'apps/shell/package.json.bak', 'prototypes/mf/package.json'])(
+  it.each(['apps/shell/src/App.tsx', 'docs/nfr.md', 'apps/shell/package.json.bak', 'apps/shell/not-package.json'])(
     'false when only %s changes',
     (file) => {
       expect(depsChanged(commitChange(file))).toBe('false');

@@ -20,7 +20,6 @@
     "@mish/flags": "workspace:*",
     "@mish/i18n": "workspace:*",
     "@mish/learning": "workspace:*",
-    "@mish/model-files": "workspace:*",
     "@mish/ui": "workspace:*",
     "@tanstack/react-query": "5.108.4",
     "@tiptap/core": "3.35.0",

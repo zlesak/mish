@@ -1,5 +1,5 @@
 // Steps of features/exit-v11.feature (V11-11, #22): the v1.1 acceptance path on the staging-like stack with the seed
-// data of scripts/seed (docs/runbooks/v11-exit.md). Every scenario makes its own data through the API (lib/*) and
+// data of scripts/seed (docs/history/v11-exit.md). Every scenario makes its own data through the API (lib/*) and
 // deletes it afterwards (`exit.cleanups`, newest first), so the scenarios do not depend on each other or on their
 // order. Every user acts in a browser context of their own through the real UI; a second context of the same user is
 // "another device" (nothing shared but the server). Texts come from the cs catalogs (lib/texts.ts); waits are on
@@ -143,7 +143,7 @@ async function idByName(user: TestUser, listing: 'chapters' | 'groups', name: st
     const found = page.elements.find((e) => e.name === name);
     expect(
       found,
-      `${name} is not in /api/${listing}: run SEED=1 deploy.sh or scripts/seed/seed.ts (v11-exit.md)`,
+      `${name} is not in /api/${listing}: run SEED=1 deploy.sh or scripts/seed/seed.ts (docs/history/v11-exit.md)`,
     ).toBeDefined();
     return found!.id;
   });

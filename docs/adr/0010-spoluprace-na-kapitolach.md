@@ -480,7 +480,7 @@ Persony: `alice`, `dana` (učitelky), `carol` (správkyně), `bart`, `erik` (stu
 - [x] BE `courses`: kontrola přidání (R101) přes port `CourseChapterDirectory` (fakta kapitol z `chapters`),
   `grantingOwnerIds`, `unreachedChapterIds`.
 - [x] UI: panel Spolupracovníci, výběr kapitoly, odznaky a texty dosahu; texty v `cs`, `en`, `cs-XA`.
-- [x] Testy podle plánu výše, e2e scénář (`kapitoly-sdileni.feature`), tabulka [acceptance-0010.md](../acceptance-0010.md).
+- [x] Testy podle plánu výše, e2e scénář (`kapitoly-sdileni.feature`), tabulka [acceptance-0010.md](../history/acceptance-0010.md).
 
 **Krok 2 – spoluautorství (`edit`)** (#394)
 
@@ -489,7 +489,7 @@ Persony: `alice`, `dana` (učitelky), `carol` (správkyně), `bart`, `erik` (stu
 - [x] BE: oprávnění úprav, importu, historie a obnovy; `savedBy` ve verzích; volba O5 při změně vlastníka.
 - [x] UI: volba „Spoluautor“, tlačítka podle práva, „Uložil(a)“ v historii.
 - [x] Testy podle plánu výše, e2e scénář (`kapitoly-sdileni.feature`), tabulka „Krok 2“ v
-  [acceptance-0010.md](../acceptance-0010.md).
+  [acceptance-0010.md](../history/acceptance-0010.md).
 
 Upřesnění při implementaci (#394): matice má jednu buňku na roli, takže místo „přidat buňku“ k existujícím akcím vznikly
 souběžné akce s podmínkou `chapter-editor` (`chapter.edit-collaborator`, `chapter.import-moodle-existing-collaborator`,

@@ -205,7 +205,7 @@ M2-5 (uložení obsahu), M2-11 (import, SVG), M2-12 (převod, CSP) v `runs-m2/` 
 Kvíz měří jen tehdy, když student nedostane klíč dřív, než pokus skončí, a když čas a hodnocení určuje server.
 Hranice proto leží mezi daty pokusu, které vidí student, a snímkem kvízu s klíčem, který zůstává na serveru
 ([ADR 0006](../adr/0006-kvizy-v1.md) R41–R48, R50, R52; PLAN-M3 §4 S1–S13). Testy ke každé hrozbě jsou v
-[acceptance-m3.md](../acceptance-m3.md#ochrana-klíče-a-podvádění-plan-m3-4--testy).
+[acceptance-m3.md](../history/acceptance-m3.md#ochrana-klíče-a-podvádění-plan-m3-4--testy).
 
 | ID | STRIDE | Hrozba | Ošetření | Vlastník | Stav |
 |---|---|---|---|---|---|
@@ -238,7 +238,7 @@ Hranice proto leží mezi daty pokusu, které vidí student, a snímkem kvízu s
 Rozšíření v1.1 ([ADR 0007](../adr/0007-rozsireni-v11.md)) přináší nový druh vstupu (soubory obrázků kapitol), přístup
 podle členství ve skupině s kódem, který koluje mimo aplikaci, data studenta a učitele uložená v prohlížeči a stažení
 souborů, které už nejsou aktuální verzí modelu. Hrozby PLAN-V11 §4 S1–S12; testy ke každé jsou v
-[acceptance-v11.md](../acceptance-v11.md#bezpečnost-plan-v11-4--testy).
+[acceptance-v11.md](../history/acceptance-v11.md#bezpečnost-plan-v11-4--testy).
 
 **B7 / B4 – obrázky kapitol (#51, R58)**
 
@@ -299,7 +299,7 @@ export nebo přístup k DB a záloze, a provozovatel s klíčem.
 | T-B11-02 (S2) | E, I | Učitel čte analytiku cizího kvízu, kapitoly nebo modelu. | Stejné podmínky jako zdroj (`quiz-owner`, `owner`; AN-025, AN-027, AN-028), správce jen čte; buňky matice generované do testů. | AN-4, AN-5 | splněno (integrační, exit-an: `dana` `403` na přehled, dosah i studium) |
 | T-B11-03 (S3) | I | Odvození jednotlivce z malé agregace (dosah podkapitoly, průměr skupiny, kohorta „Moje studium“). | Prah k ≥ 5 na serveru, ne v UI; u dosahu podkapitoly obě strany ≥ 5 (AN-026), u studia obě skupiny ≥ 5 a průměr jen jako 5bodové pásmo (AN-029, AN-033); text špatné odpovědi až od 2 studentů a 5 prvních pokusů (AN-022). | AN-4, AN-5, AN-6 | splněno (unit + mutanty, exit-an „Zatím málo dat“); zbytek T-AN-R3 |
 | T-B11-04 (S4) | S, T | Podvržené události z prohlížeče: cizí pseudonym, falešné dokončení, objekt, který volající nevidí. | Identita jen z tokenu, `learnerKey` v těle = `400` (AN-040); prohlížeč nesmí slovesa a objekty T1 (AN-041); objekt musí být čitelný volajícím, jinak zahozen a započten (AN-044); doby a gesta oříznuté (AN-045). | AN-7 | splněno (integrační); zbytek T-AN-R4 (vymyšlená doba čtení) |
-| T-B11-05 (S5) | D | Zahlcení příjmu nebo DB událostmi. | Tělo ≤ 8 kB, 1–20 událostí (AN-042), 120 událostí/min na uživatele a 6 000/min na proces před schématem (AN-043), nginx zóna `learning` 20 r/s na IP, burst 40; vypínač `analytics.collect`; sběrač posílá nejvýš dávku za 30 s. | AN-7, AN-10 | splněno (unit, k6 `learning.js`: 300 studentů z jedné IP bez `429`, [acceptance-an.md](../acceptance-an.md#exit-a-zátěž-an-10)) |
+| T-B11-05 (S5) | D | Zahlcení příjmu nebo DB událostmi. | Tělo ≤ 8 kB, 1–20 událostí (AN-042), 120 událostí/min na uživatele a 6 000/min na proces před schématem (AN-043), nginx zóna `learning` 20 r/s na IP, burst 40; vypínač `analytics.collect`; sběrač posílá nejvýš dávku za 30 s. | AN-7, AN-10 | splněno (unit, k6 `learning.js`: 300 studentů z jedné IP bez `429`, [acceptance-an.md](../history/acceptance-an.md#exit-a-zátěž-an-10)) |
 | T-B11-06 (S6) | I | Osobní data zůstanou v outboxu nebo v analytice po výmazu nebo déle, než dovolí retence. | `erase(sub)` maže záznamy, námitku a outbox `LearningEventRecorded` ve všech stavech, doručení během výmazu na něj počká nebo nic nezapíše (AN-004); předané záznamy outboxu mají TTL 7 dní nad `publishedAt`, mrtvé (`dead`) TTL `OUTBOX_DEAD_RETENTION_DAYS` (výchozí 365 dní, nejvýš 395) nad `deadAt` (#317, `relay.ts`); do té doby je provozovatel doručí nebo smaže (runbook analytiky, Co sledovat). | AN-2, #317 | splněno (integrační); routa výmazu až #110 (T-AN-R5); zbytek mrtvých záznamů T-AN-R10 |
 | T-B11-07 (S7) | I | Volný text studenta (otevřená odpověď) prozradí autora v přehledu. | Jen normalizovaný text od ≥ 2 studentů, nejvýš 5, nejvýš 100 znaků; nikdy do logu ani outboxu (AN-022, AN-013 jen tokeny `correct`/`wrong`). | AN-4 | splněno (unit + mutant) |
 | T-B11-08 (S8) | I | Doporučení „Moje studium“ prozradí klíč kvízu (správnou oblast). | Název oblasti, model a barva jen u výsledku, který smí ukázat správné odpovědi (R47, AN-032); export klíč nenese, jen zda byla odpověď správně. | AN-6, AN-9 | splněno (unit + mutant, exit-an: skrytý kvíz bez názvu oblasti) |
@@ -329,7 +329,7 @@ druh souboru, takže **nová hranice nevzniká**; nové funkce rozšiřují B3, 
 Nové je hlavně to, že zpřístupnění vzniká i nepřímo (kurz → zděděná zpřístupnění kapitol), že kapitola si pamatuje
 smazaný text (historie), že import zapisuje do kapitoly, která už existuje, a že hledání vrací kusy textu. LTI 1.3,
 Kubernetes a KTX2 zůstaly mimo (R95–R97). Hrozby PLAN-PV1 §4.2 S1–S11; u každé je skutečný test (soubor a název testu).
-Testy ke každé hrozbě na nasazeném image shrnuje [acceptance-pv1.md](../acceptance-pv1.md).
+Testy ke každé hrozbě na nasazeném image shrnuje [acceptance-pv1.md](../history/acceptance-pv1.md).
 
 **B9 – kurzy, zděděná zpřístupnění a filtr výsledků (#228, #229; R85–R87)**
 
@@ -437,7 +437,7 @@ Testy ke každé hrozbě na nasazeném image shrnuje [acceptance-pv1.md](../acce
 - **V11-7, V11-8 (#120):** T-B9-01 až T-B9-04 (skupiny, kód, přístup přes skupinu, hledání) — zbytek T-V11-R1.
 - **V11-4 (#88):** T-B9-05. **V11-9 (#42):** T-B4-12 — zbytek T-V11-R6.
 - **V11-2, V11-3 (#67, #137):** T-B10-01 až T-B10-03 — zbytky T-V11-R2, T-V11-R3.
-- **V11-11:** testy ke každé hrozbě v [acceptance-v11.md](../acceptance-v11.md), [ASVS](asvs-l2.md) řádky „(v1.1)“,
+- **V11-11:** testy ke každé hrozbě v [acceptance-v11.md](../history/acceptance-v11.md), [ASVS](asvs-l2.md) řádky „(v1.1)“,
   exit-v11 na nasazeném image (skupina, obrázek bez metadat, starší strom modelu, offline fronta).
 
 ## Co z analýzy plyne pro fázi 3 (analytika učení)
@@ -448,7 +448,7 @@ Testy ke každé hrozbě na nasazeném image shrnuje [acceptance-pv1.md](../acce
   T-AN-R3.
 - **AN-8:** T-B11-11 — námitka na serveru i v souhrnech; zbytky T-AN-R6, T-AN-R8 (rotace klíče). **AN-9:** T-B11-10 —
   export bez studentů s námitkou (#312); zbytky T-AN-R2, T-AN-R9. Mrtvé záznamy outboxu: TTL po dead-letteru (#317), zbytek T-AN-R10.
-- **AN-10:** testy ke každé hrozbě v [acceptance-an.md](../acceptance-an.md), [ASVS](asvs-l2.md) řádky „(fáze 3)“,
+- **AN-10:** testy ke každé hrozbě v [acceptance-an.md](../history/acceptance-an.md), [ASVS](asvs-l2.md) řádky „(fáze 3)“,
   exit-an na nasazeném image a k6 příjmu; provoz v [runbooku analytiky](../runbooks/analytics.md).
 - **Před zapnutím v produkci:** pověřenec (#110) rozhodne T-AN-R1, T-AN-R2 a retenci; výmaz (T-AN-R5) přinese #110.
 
@@ -472,7 +472,7 @@ Testy ke každé hrozbě na nasazeném image shrnuje [acceptance-pv1.md](../acce
 - **ADR 0010 krok 2 (#394):** T-B7-15 (nová), T-B7-12 (spoluautor čte historii) — spoluautor jen přes nové akce
   s podmínkou `chapter-editor`, rozhodnutí znovu v transakci uložení, obnovy i importu, publikování, mazání,
   zpřístupnění, dosah a výsledky beze změny; zbytek T-SPK-R2 (historie), T-PV1-R3 rozšířené.
-- **PV-15:** testy ke každé hrozbě v [acceptance-pv1.md](../acceptance-pv1.md), [ASVS](asvs-l2.md) řádky „(Po v1)“,
+- **PV-15:** testy ke každé hrozbě v [acceptance-pv1.md](../history/acceptance-pv1.md), [ASVS](asvs-l2.md) řádky „(Po v1)“,
   exit-pv1 na nasazeném image.
 
 ## Kdy analýzu aktualizovat

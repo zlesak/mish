@@ -1,4 +1,4 @@
-// `seed:pv1` (PV-15): data the exit of "Po v1" (features/exit-pv1.feature, docs/runbooks/pv1-exit.md) cannot get from
+// `seed:pv1` (PV-15): data the exit of "Po v1" (features/exit-pv1.feature, docs/history/pv1-exit.md) cannot get from
 // the two real students of the test realm. Like `seed:analytics` (lib/seed-analytics.ts) it uses the synthetic students
 // `k6-student-*` (perf/k6/create-users.sh) through the real API of the deployed release; nothing is written into the
 // database except the one move of `backdateAreaPicks` (the heatmap shows only picks before today's midnight).

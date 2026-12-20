@@ -1,5 +1,5 @@
 // `seed:analytics` (AN-10): data above the analytics thresholds for the exit of the analytics phase
-// (features/exit-an.feature, docs/runbooks/an-exit.md). The test realm has only two students (bart, erik), but chapter
+// (features/exit-an.feature, docs/history/an-exit.md). The test realm has only two students (bart, erik), but chapter
 // reach needs ≥ 5 learners (AN-026), the discrimination of a question ≥ 10 first attempts (AN-020) and "study and result"
 // ≥ 5 in both groups (AN-029). So synthetic test-realm students (`k6-student-001`.., perf/k6/create-users.sh, the same
 // users the load test signs in) produce the records and results through the real API, the way a class would: reading
@@ -74,7 +74,7 @@ export async function apiAsSynthetic(username: string): Promise<APIRequestContex
     if (!response.ok())
       throw new Error(
         `seed:analytics needs the synthetic students of the test realm (${username}: ${response.status()}): ` +
-          'run perf/k6/create-users.sh <keycloak container> first (docs/runbooks/an-exit.md)',
+          'run perf/k6/create-users.sh <keycloak container> first (docs/history/an-exit.md)',
       );
     const { access_token: token } = (await response.json()) as { access_token: string };
     return playwrightRequest.newContext({

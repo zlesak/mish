@@ -1,4 +1,4 @@
-// Steps of features/exit-an.feature (AN-10, docs/runbooks/an-exit.md). The seed above the thresholds is `seed:analytics`
+// Steps of features/exit-an.feature (AN-10, docs/history/an-exit.md). The seed above the thresholds is `seed:analytics`
 // (lib/seed-analytics.ts); every scenario that writes makes its own chapter and quizzes as alice and deletes them, also
 // when it fails. The database is only read (lib/stack-db.ts), never written. Texts by "<namespace>:<key>" of the cs
 // catalogs (lib/texts.ts).
