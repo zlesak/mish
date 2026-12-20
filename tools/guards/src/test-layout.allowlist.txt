@@ -43,6 +43,7 @@ apps/api/src/modules/chapters/images/sniff.test.ts
 apps/api/src/modules/chapters/import/conversion-failure.test.ts
 apps/api/src/modules/chapters/import/html-to-blocks.test.ts
 apps/api/src/modules/chapters/import/import-clamd.test.ts
+apps/api/src/modules/chapters/import/import-store.test.ts
 apps/api/src/modules/chapters/import/import-target.test.ts
 apps/api/src/modules/chapters/import/import.test.ts
 apps/api/src/modules/chapters/import/importer.test.ts
@@ -63,6 +64,7 @@ apps/api/src/modules/courses/course-ops.test.ts
 apps/api/src/modules/courses/courses.test.ts
 apps/api/src/modules/docs/docs.test.ts
 apps/api/src/modules/flags/flags.test.ts
+apps/api/src/modules/models/file-store.test.ts
 apps/api/src/modules/models/impact.test.ts
 apps/api/src/modules/models/models-attempts.test.ts
 apps/api/src/modules/models/models-clamd.test.ts
