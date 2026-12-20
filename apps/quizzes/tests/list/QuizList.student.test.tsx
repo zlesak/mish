@@ -1,0 +1,116 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { I18n } from '@mish/i18n';
+import { fakeAuth, tokensFor } from '../auth';
+import { loadI18n, remote } from '../render';
+
+let i18n: I18n;
+const quiz = {
+  id: 'q1',
+  name: 'Kosti stehna',
+  state: 'published',
+  ownerId: 'alice-sub',
+  chapterId: null,
+  timeLimit: 0,
+  questionCount: 6,
+  maxScore: 15,
+  showCorrectAnswers: false,
+  hasTextureQuestion: false,
+  creatorId: 'alice-sub',
+  creatorName: 'Alice Nováková',
+};
+const json = (body: unknown) =>
+  new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+  const path = new URL(String(input), 'https://app').pathname;
+  if (path === '/api/results')
+    return json({ total: 1, page: 0, elements: [{ quizId: 'q1', percentage: 86.4, id: 'r1' }] });
+  return json({ total: 1, page: 0, elements: [quiz] });
+});
+const listCalls = () =>
+  fetchSpy.mock.calls.map(([url]) => new URL(String(url), 'https://app')).filter((u) => u.pathname === '/api/quizzes');
+
+beforeAll(async () => {
+  i18n = await loadI18n();
+  await Promise.all([import('../../src/list/QuizList'), import('../../src/list/FilterFields')]);
+  await fakeAuth(tokensFor('bart-sub', ['student'], 'bart')).restore();
+  vi.stubGlobal('fetch', fetchSpy);
+});
+afterEach(() => {
+  cleanup();
+  fetchSpy.mockClear();
+});
+
+describe('quizzes listing for a student', () => {
+  it('has no scope switch, no create button, no state badge, and shows the last result', async () => {
+    render(remote(i18n, '/quizzes?scope=mine&state=draft'));
+    const link = await screen.findByRole('link', { name: 'Kosti stehna' });
+    const row = link.closest('li')!;
+    expect(await within(row).findByText(/Naposledy 86\s?%/)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: i18n.t('quizzes:list.create') })).toBeNull();
+    expect(screen.queryByText(i18n.t('quizzes:list.filters.scope.mineDrafts'))).toBeNull();
+    expect(within(row).queryByText(i18n.t('quizzes:list.state.published'))).toBeNull();
+    expect(within(row).queryByRole('link', { name: /Upravit|Otevřít/ })).toBeNull();
+    // Teacher-only parameters from a shared link are never sent (D7).
+    const p = listCalls().at(-1)!.searchParams;
+    expect([p.get('state'), p.get('ownerId')]).toEqual([null, null]);
+  });
+
+  it('M3-12: the row names the author, the same names the Autor filter offers (DEVCR-M3-7b NIT 2)', async () => {
+    render(remote(i18n, '/quizzes'));
+    const row = (await screen.findByRole('link', { name: 'Kosti stehna' })).closest('li')!;
+    expect(within(row).getByText('Alice Nováková')).toBeTruthy();
+  });
+
+  it('M3-12 (DEVCR-M3-7b NIT 7): the "Filtry" panel of a student has no Stav; Autor offers the authors of the rows', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes'));
+    await screen.findByRole('link', { name: 'Kosti stehna' });
+    await user.click(screen.getByRole('button', { name: new RegExp(i18n.t('quizzes:list.filters.panel')) }));
+    // #283: Autor is a combobox; its list offers the authors of the rows.
+    const author = await screen.findByRole(
+      'combobox',
+      { name: i18n.t('quizzes:list.filters.author') },
+      { timeout: 10_000 },
+    );
+    await user.click(author);
+    expect(within(await screen.findByRole('listbox')).getByRole('option', { name: 'Alice Nováková' })).toBeTruthy();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('group', { name: i18n.t('quizzes:list.filters.state.label') })).toBeNull();
+    // #253 compact: a student has no Upraveno od–do either.
+    expect(screen.queryByLabelText(i18n.t('quizzes:list.filters.updatedFrom'))).toBeNull();
+  });
+
+  it('an empty listing says the student text', async () => {
+    fetchSpy.mockImplementationOnce(async () => json({ total: 0, page: 0, elements: [] }));
+    render(remote(i18n, '/quizzes'));
+    expect(await screen.findByText(i18n.t('quizzes:list.empty.student'))).toBeTruthy();
+  });
+
+  it('#425: a failed load shows the error; the count says nothing, not "Počítám kvízy…"', async () => {
+    const ok = fetchSpy.getMockImplementation()!;
+    fetchSpy.mockImplementation(async (input) =>
+      new URL(String(input), 'https://app').pathname === '/api/quizzes'
+        ? new Response(
+            JSON.stringify({ type: 'about:blank', title: 'Error', status: 503, code: 'SERVICE_UNAVAILABLE' }),
+            {
+              status: 503,
+              headers: { 'Content-Type': 'application/problem+json' },
+            },
+          )
+        : ok(input),
+    );
+    try {
+      render(remote(i18n, '/quizzes'));
+      expect(await screen.findByText(i18n.t('quizzes:list.error'))).toBeTruthy();
+      expect(screen.queryByText(i18n.t('quizzes:list.counting'))).toBeNull();
+      // The count's live region stays, empty: the error notification is what is said.
+      const region = screen.getAllByRole('status').find((s) => s.closest('form'));
+      expect(region?.textContent).toBe('');
+    } finally {
+      fetchSpy.mockImplementation(ok);
+    }
+  });
+});
