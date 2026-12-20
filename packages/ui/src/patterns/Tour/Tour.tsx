@@ -12,6 +12,7 @@ import { createPortal } from 'react-dom';
 import { Dialog, Heading } from 'react-aria-components';
 import { Button } from '../../primitives/Button/Button';
 import { placeBubble, scrollAlignment } from './position';
+import { returnFocus as returnFocusAfterTour, stopReturnFocus } from './returnFocus';
 import { findTarget, targetSelector, waitForTarget } from './target';
 import styles from './Tour.module.css';
 
@@ -48,7 +49,10 @@ export interface TourProps {
   onEnd: (reason: TourEndReason) => void;
   /** Before a step is shown, e.g. to navigate to its page; the target is looked for once this settles. */
   onStep?: (step: TourStep, index: number) => void | Promise<void>;
-  /** Where the focus goes at the end when the element focused before the tour is gone (another page). */
+  /**
+   * Where the focus goes at the end when the element focused before the tour is gone (another page) or hidden; asked
+   * again when the element the focus went to is replaced right after the end (a page that was still loading, #482).
+   */
   returnFocus?: () => HTMLElement | null | undefined;
   /** How long a step waits for its target to appear (its page loading) before it is skipped. */
   targetTimeoutMs?: number;
@@ -209,13 +213,14 @@ export function Tour({
   const prepare = useEffectEvent((at: number) => onStep?.(steps[at]!, at));
   const stepAt = useEffectEvent((at: number) => steps[at]);
 
-  // The focus goes back where it was before the tour: the opener if it is still in the page, else the caller's fallback.
-  const restore = useEffectEvent(() => {
-    const back =
-      opener instanceof HTMLElement && opener.isConnected && opener !== document.body ? opener : returnFocus?.();
-    back?.focus();
-  });
-  useEffect(() => () => restore(), []);
+  // The focus goes back where it was before the tour: the opener if it is still in the page (and shown), else the
+  // caller's fallback; #482: through a remount of the page right after the end it follows to the fallback again.
+  const restore = useEffectEvent(() => returnFocusAfterTour(opener, returnFocus));
+  useEffect(() => {
+    // A new tour: the focus is its now, whatever the end of an earlier one still follows.
+    stopReturnFocus();
+    return () => restore();
+  }, []);
 
   // Each step: let the caller prepare it (navigate), then wait for its target; a missing target skips the step.
   useEffect(() => {

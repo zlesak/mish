@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { axeViolations, danglingReferences } from '../../test/a11y';
+import { RETURN_FOCUS_FOLLOW_MS, stopReturnFocus } from './returnFocus';
 import { Tour, type TourEndReason, type TourProps, type TourStep } from './Tour';
 
 const labels: TourProps['labels'] = {
@@ -75,6 +76,8 @@ afterEach(() => {
   Reflect.deleteProperty(Element.prototype, 'scrollIntoView');
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
   vi.unstubAllGlobals();
+  // #482: no follow of an ended tour reaches into the next test.
+  stopReturnFocus();
 });
 
 describe('Tour (#456)', () => {
@@ -716,5 +719,199 @@ describe('Tour (#456)', () => {
     );
     const header = readFileSync('src/patterns/AppHeader/AppHeader.tsx', 'utf8');
     expect(header).toContain('<header className={styles.header} data-tour-surface="navy">');
+  });
+  // #482: the page the tour ends on may still be loading (a lazy page's placeholder has its own header): the element
+  // the focus went back to leaves with the placeholder, and the focus follows to the one of the page that replaced it.
+  describe('where the focus goes at the end (#482)', () => {
+    /** A page whose header (with the fallback's button) remounts when the test says: a placeholder, then the page. */
+    function Page({
+      version,
+      onEnd,
+      disabled = false,
+      extra = false,
+    }: {
+      version: number;
+      onEnd: () => void;
+      /** The account button is disabled (the session is being restored). */
+      disabled?: boolean;
+      /** Something else in the page changes (a list loads). */
+      extra?: boolean;
+    }) {
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <header key={version}>
+            <a href="#kontakt">Kontakt {version}</a>
+            <button type="button" data-account disabled={disabled}>
+              Účet {version}
+            </button>
+          </header>
+          {extra ? <p>seznam</p> : null}
+          <input aria-label="Hledat" />
+          {open ? (
+            <Tour
+              steps={steps.slice(0, 1)}
+              labels={labels}
+              returnFocus={() => document.querySelector<HTMLElement>('[data-account]')}
+              onEnd={() => {
+                onEnd();
+                setOpen(false);
+              }}
+            />
+          ) : null}
+        </>
+      );
+    }
+    const account = (version: number) => screen.getByRole('button', { name: `Účet ${version}` });
+
+    /** The tour was started elsewhere (its opener is gone): it ends with Ukončit on a page that then remounts. */
+    async function endOnLoadingPage(beforeEnd: () => void = () => undefined) {
+      const opener = document.createElement('button');
+      document.body.append(opener);
+      opener.focus();
+      const view = render(<Page version={1} onEnd={() => opener.remove()} />);
+      await heading('Vítejte');
+      beforeEnd();
+      fireEvent.click(screen.getByRole('button', { name: 'Ukončit prohlídku' }));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(account(1));
+      return view;
+    }
+
+    it('the element the focus went to is replaced (the page remounts): the focus follows to the fallback again', async () => {
+      const { rerender } = await endOnLoadingPage();
+      const first = account(1);
+      rerender(<Page version={2} onEnd={() => undefined} />);
+      expect(first.isConnected).toBe(false);
+      await waitFor(() => expect(document.activeElement).toBe(account(2)));
+      // And again (loading, loaded, loading again).
+      rerender(<Page version={3} onEnd={() => undefined} />);
+      await waitFor(() => expect(document.activeElement).toBe(account(3)));
+    });
+
+    it('a blur during the removal itself (Chromium fires one) is not a move: the focus still follows', async () => {
+      const { rerender } = await endOnLoadingPage();
+      act(() => {
+        account(1).blur();
+        rerender(<Page version={2} onEnd={() => undefined} />);
+      });
+      await waitFor(() => expect(document.activeElement).toBe(account(2)));
+    });
+
+    it('focus the user moved to another element that then leaves with the page is not pulled to the new account button', async () => {
+      const { rerender } = await endOnLoadingPage();
+      screen.getByRole('link', { name: 'Kontakt 1' }).focus();
+      rerender(<Page version={2} onEnd={() => undefined} />);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(document.activeElement).not.toBe(account(2));
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('a replacement that cannot take the focus yet (disabled) is tried again on the next change of the page', async () => {
+      const { rerender } = await endOnLoadingPage();
+      rerender(<Page version={2} onEnd={() => undefined} disabled />);
+      await act(async () => undefined);
+      expect(document.activeElement).toBe(document.body);
+      rerender(<Page version={2} onEnd={() => undefined} extra />);
+      await waitFor(() => expect(document.activeElement).toBe(account(2)));
+    });
+
+    it('stopReturnFocus ends a running follow (a leftover never takes the focus after its page is gone)', async () => {
+      const { unmount } = await endOnLoadingPage();
+      unmount();
+      stopReturnFocus();
+      render(
+        <button type="button" data-account>
+          Účet 9
+        </button>,
+      );
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('the opener itself is replaced after the end: the focus goes to the fallback, not to <body>', async () => {
+      function Opener({ version }: { version: number }) {
+        const [open, setOpen] = useState(false);
+        return (
+          <>
+            <header key={version}>
+              <button type="button" data-account onClick={() => setOpen(true)}>
+                Účet {version}
+              </button>
+            </header>
+            {open ? (
+              <Tour
+                steps={steps.slice(0, 1)}
+                labels={labels}
+                returnFocus={() => document.querySelector<HTMLElement>('[data-account]')}
+                onEnd={() => setOpen(false)}
+              />
+            ) : null}
+          </>
+        );
+      }
+      const user = userEvent.setup();
+      const { rerender } = render(<Opener version={1} />);
+      await user.click(account(1));
+      await heading('Vítejte');
+      await user.keyboard('{Escape}');
+      expect(document.activeElement).toBe(account(1));
+      rerender(<Opener version={2} />);
+      await waitFor(() => expect(document.activeElement).toBe(account(2)));
+    });
+
+    it('focus the user moved elsewhere after the end is never taken back by a later remount', async () => {
+      const { rerender } = await endOnLoadingPage();
+      const search = screen.getByRole('textbox', { name: 'Hledat' });
+      search.focus();
+      rerender(<Page version={2} onEnd={() => undefined} />);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(document.activeElement).toBe(search);
+    });
+
+    it('focus that left the element without being removed (a click on plain text) is not taken back either', async () => {
+      const { rerender } = await endOnLoadingPage();
+      account(1).blur();
+      expect(document.activeElement).toBe(document.body);
+      // The page changes later, not in the same task as the click.
+      await act(async () => undefined);
+      rerender(<Page version={2} onEnd={() => undefined} />);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it('follows a remount only for a while after the end, then leaves the focus to the page', async () => {
+      try {
+        const { rerender } = await endOnLoadingPage(() => {
+          vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        });
+        act(() => vi.advanceTimersByTime(RETURN_FOCUS_FOLLOW_MS + 1));
+        rerender(<Page version={2} onEnd={() => undefined} />);
+        await act(async () => undefined);
+        expect(document.activeElement).toBe(document.body);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('an opener that is still in the page but hidden (a collapsed menu) is skipped for the fallback', async () => {
+      const user = userEvent.setup();
+      const fallback = document.createElement('button');
+      document.body.append(fallback);
+      const proto = Element.prototype as Element & { checkVisibility?: () => boolean };
+      try {
+        render(<Harness returnFocus={() => fallback} />);
+        await start(user);
+        // The page hides the opener during the tour (a narrow layout collapses the menu it is in).
+        proto.checkVisibility = function (this: Element) {
+          return this.textContent !== 'Prohlídka systému';
+        };
+        await user.keyboard('{Escape}');
+        expect(document.activeElement).toBe(fallback);
+      } finally {
+        Reflect.deleteProperty(Element.prototype, 'checkVisibility');
+        fallback.remove();
+      }
+    });
   });
 });

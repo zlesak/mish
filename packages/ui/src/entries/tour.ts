@@ -17,3 +17,4 @@ export {
   type TourVersions,
 } from '../patterns/Tour/seen';
 export { DOCK_BELOW_PX } from '../patterns/Tour/position';
+export { findTarget } from '../patterns/Tour/target';
