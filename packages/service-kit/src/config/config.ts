@@ -30,6 +30,12 @@ export const configSchema = z
     /** Timeout of every outbound call made by health checks and the JWKS fetch (AS-07), milliseconds. */
     OUTBOUND_TIMEOUT_MS: z.coerce.number().int().min(100).max(30_000).default(2_000),
     /**
+     * How long a Mongo operation waits to find the server, milliseconds; unset = OUTBOUND_TIMEOUT_MS. Tests set it
+     * generously (#497): a loaded runner must not fail a query on server selection, while their outbound calls (health
+     * checks, JWKS) keep a short timeout. Readiness stays bounded by OUTBOUND_TIMEOUT_MS through its own policy.
+     */
+    MONGO_SERVER_SELECTION_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).optional(),
+    /**
      * Background work in this process: the outbox relay, the job worker and the recurring cleanup (AS-02, AS-03,
      * AS-06). `false` only for tooling and tests that must not consume jobs.
      */
@@ -108,6 +114,10 @@ export const configSchema = z
   });
 
 export type AppConfig = z.output<typeof configSchema>;
+
+/** How long a Mongo operation waits to find the server: its own setting, else the outbound timeout (#497). */
+export const mongoServerSelectionTimeoutMs = (config: AppConfig): number =>
+  config.MONGO_SERVER_SELECTION_TIMEOUT_MS ?? config.OUTBOUND_TIMEOUT_MS;
 
 export class ConfigError extends Error {
   constructor(readonly issues: readonly string[]) {

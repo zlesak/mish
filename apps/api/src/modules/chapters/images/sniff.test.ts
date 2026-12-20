@@ -1,6 +1,6 @@
 import jpegJs from 'jpeg-js';
 import { describe, expect, it } from 'vitest';
-import { ciMs } from '@mish/service-kit/testing';
+import { ciMs, threadCpuMs } from '@mish/service-kit/testing';
 import {
   EICAR,
   exifApp1,
@@ -52,11 +52,12 @@ describe('sniffImage', () => {
 
   it('FILE-024: 60000 × 60000 declared in a tiny PNG is refused from the header, without decoding, fast', () => {
     const bomb = makePng(4, 3, { declared: [60000, 60000] });
-    const started = performance.now();
+    // CPU time of this thread, not wall-clock (#497): the wait for a core on a loaded runner does not count.
+    const started = threadCpuMs();
     expect(sniffImage(bomb)).toEqual({ ok: false, code: 'IMAGE_TOO_LARGE', width: 60000, height: 60000 });
     expect(sniffImage(makeJpeg(8, 8, { declared: [9000, 10] }))).toMatchObject({ code: 'IMAGE_TOO_LARGE' });
     expect(sniffImage(makeWebp(MAX_IMAGE_DIMENSION + 1, 1))).toMatchObject({ code: 'IMAGE_TOO_LARGE' });
-    expect(performance.now() - started).toBeLessThan(ciMs(1000));
+    expect(threadCpuMs() - started).toBeLessThan(ciMs(1000));
   });
 
   it('FILE-024: exactly 8192 × 8192 is accepted (bound included)', () => {
@@ -66,9 +67,9 @@ describe('sniffImage', () => {
   it('a 5 MB JPEG of tiny segments before its frame is walked in linear time', () => {
     const segments = Array.from({ length: 5_000_000 / 4 }, () => jpegSegment(0xfe, Buffer.alloc(0)));
     const hostile = Buffer.concat([Buffer.from([0xff, 0xd8]), ...segments]);
-    const started = performance.now();
+    const started = threadCpuMs(); // CPU time, not wall-clock (#497)
     expect(sniffImage(hostile)).toMatchObject({ ok: false, code: 'IMAGE_INVALID' });
-    expect(performance.now() - started).toBeLessThan(ciMs(1000));
+    expect(threadCpuMs() - started).toBeLessThan(ciMs(1000));
   });
 });
 

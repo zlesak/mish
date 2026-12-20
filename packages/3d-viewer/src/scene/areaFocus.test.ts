@@ -19,6 +19,7 @@ import {
   type UvSampling,
   type Vec3,
 } from './areaFocus';
+import { cpuMsOf } from '../test/cpu';
 
 // #268 "Natočení na oblast": the camera target, view direction, distance and occlusion of a highlighted area, computed
 // in the mask worker from the model's world geometry and the area mask. Synthetic geometry only (no three here: the
@@ -637,16 +638,17 @@ describe('#286 area anchors', () => {
     const big = grid('velká', sphere(), 500, 200);
     const palette = Array.from({ length: 30 }, (_v, i) => ({ r: 8 * i + 3, g: 255 - 8 * i, b: 17 * (i % 7) }));
     const pixels = pixelsOf((u, v) => palette[Math.floor(u * 6) + 5 * Math.floor(v * 5)]!, 256);
-    const started = performance.now();
-    const anchors = computeAreaAnchors({
-      meshes: [big],
-      pixels,
-      sampling: SAMPLING,
-      areas: palette.map((color, i) => ({ key: `a${i}`, color })),
-    });
-    const elapsed = performance.now() - started;
+    const { value: anchors, cpuMs } = cpuMsOf(() =>
+      computeAreaAnchors({
+        meshes: [big],
+        pixels,
+        sampling: SAMPLING,
+        areas: palette.map((color, i) => ({ key: `a${i}`, color })),
+      }),
+    );
     expect(anchors.length).toBeGreaterThan(20);
-    expect(elapsed).toBeLessThan(5000);
+    // ~0.15 s of CPU locally; CPU time, not wall-clock (#497: 5.7 s of wall-clock on the parallel CI run).
+    expect(cpuMs).toBeLessThan(5000);
   });
 
   it('the worker handler answers with the anchors, or with the error text', () => {

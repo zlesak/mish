@@ -23,7 +23,7 @@ import {
   type ScanVerdict,
   type VirusScanner,
 } from '@mish/service-kit';
-import { captureLogger, ciMs, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
+import { captureLogger, ciMs, cpuMsOf, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
 import { testDatabase, withDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { configureApp } from '../../configure-app';
 import { runMigrations } from '../../migrations/run-migrations';
@@ -36,7 +36,8 @@ import {
   previousTreesCleanup,
   type PreviousTreesJob,
 } from './cleanup';
-import { deleteFiles, storeStream } from './file-store';
+import type * as FileStore from './file-store';
+import { deleteFiles, readAll, storeStream } from './file-store';
 import {
   FILES_BUCKET,
   MODELS_COLLECTION,
@@ -74,6 +75,11 @@ import { UsageConsumer } from './usage.consumer';
 // models-clamd.test.ts.
 
 vi.setConfig({ testTimeout: 30_000 });
+// MOD-019 (#497): the impact preview's reads of whole uploads are counted; the real read still runs.
+vi.mock('./file-store', async (importOriginal) => {
+  const actual = await importOriginal<typeof FileStore>();
+  return { ...actual, readAll: vi.fn(actual.readAll) };
+});
 
 // The `operations` module's collection, read here only to wait for and inspect operations (as the HTTP detail would).
 const OPERATIONS_COLLECTION = 'operations';
@@ -2830,14 +2836,18 @@ describe('V11-9: impact preview before a replacement (MOD-019, R63)', () => {
         relatedFiles: Array.from({ length: perTexture }, (__, c) => node(csv(t, c))),
       })),
     });
-    const started = Date.now();
-    const res = await impact(
-      id,
-      tree(() => big, 64),
+    vi.mocked(readAll).mockClear();
+    const { value: res, cpuMs } = await cpuMsOf(() =>
+      impact(
+        id,
+        tree(() => big, 64),
+      ),
     );
     expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
-    // 4096 nodes of 1 MiB each were ~70 s before; one read is well under a second even on a slow runner.
-    expect(Date.now() - started).toBeLessThan(ciMs(5_000));
+    expect(vi.mocked(readAll).mock.calls.map(([, file]) => file.toHexString())).toEqual([big]);
+    // 4096 nodes of 1 MiB each were ~70 s before; the one read and parse take ~0.7 s of CPU locally. CPU time of this
+    // thread, not wall-clock (#497): on the parallel CI run the wait for a core made the wall-clock miss its bound.
+    expect(cpuMs).toBeLessThan(ciMs(5_000));
     // The work is bounded by distinct files: 65 distinct CSV ids are refused before any of them is read.
     const tooMany = await impact(
       id,

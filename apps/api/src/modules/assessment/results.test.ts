@@ -1,9 +1,19 @@
 // Results end to end (M3-5 Done): who sees which result (R49, ASM-055) with alice / dana / bart / carol, the owner
 // projection from quiz events (versions, tombstone), correct answers only under R47, the admin's audited reads (Q4),
 // filters (R46), the per-quiz overview (ASM-060), and every matrix cell of the assessment operations over HTTP.
-import { captureLogger, ciMs, createTestIssuer, testConfig } from '@mish/service-kit/testing';
+import {
+  captureLogger,
+  ciMs,
+  cpuMsOf,
+  createTestIssuer,
+  describeScaling,
+  MAX_GROWTH_4N,
+  measureScaling,
+  testConfig,
+} from '@mish/service-kit/testing';
 import { testDatabase } from '@mish/service-kit/testing/mongo';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { Collection } from 'mongodb';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import {
   cellCases,
   IDEMPOTENCY_COLLECTION,
@@ -21,6 +31,8 @@ import {
   type ResultDocument,
 } from './attempt';
 import { AssessmentPublicApi } from './index';
+import { analyseQuestions, FirstAttemptCollector, type AnalysisInput } from './item-analysis';
+import { OverviewAccumulator, withAnalysis, type OverviewInput } from './overview';
 import {
   areaNamesByTexture,
   AREA,
@@ -848,10 +860,11 @@ describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
     expect((await get('/api/results/overview?quizId=nobody-knows', alice)).status).toBe(404);
   });
 
-  it('perf: 300 students x 50 questions answer in under 300 ms (ciMs)', async () => {
-    const docs = Array.from({ length: 300 }, (_, s) => {
+  /** `students` results of `questions` questions each (choice, open text and texture), one per student. */
+  const perfDocs = (students: number, questions = 50) =>
+    Array.from({ length: students }, (_, s) => {
       n += 1;
-      const items = Array.from({ length: 50 }, (_, k) =>
+      const items = Array.from({ length: questions }, (_, k) =>
         k % 5 === 4
           ? { ...click(['A', 'B', 'C'][(s + k) % 3]!), questionId: `p${k}` }
           : k % 5 === 3
@@ -869,7 +882,7 @@ describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
         chapterId: 'ch-1',
         chapterName: 'Mozek',
         completion: s % 11 === 0 ? 'expired' : 'submitted',
-        maxScore: 50,
+        maxScore: questions,
         totalScore: 0,
         percentage: (s * 37) % 101,
         showCorrectAnswers: false,
@@ -878,14 +891,61 @@ describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
         learner: true,
       };
     });
-    await results().insertMany(docs as unknown as ResultDocument[]);
+
+  // #497: CPU time of this thread and a count of the reads, not wall-clock. Under the parallel CI run the request took
+  // 1244 ms of wall-clock against ~50 ms locally (the wait for a core); the CPU it costs (reading the cursor, the
+  // overview, the analysis, the response) does not depend on the load. Mongo's own work runs in another process and is
+  // not counted, so the reads are counted instead (on every collection): the results are streamed by one query, and
+  // nothing is read again per result.
+  it('perf: 300 students x 50 questions: one query over the results, under 300 ms of CPU (ciMs)', async () => {
+    await results().insertMany(perfDocs(300) as unknown as ResultDocument[]);
     await overview(); // warm up (connection, JIT)
-    const started = performance.now();
-    const res = await get('/api/results/overview?quizId=quiz-1', alice);
-    const took = performance.now() - started;
-    expect(res.status).toBe(200);
-    expect(res.body.questions).toHaveLength(50);
-    expect(took).toBeLessThan(ciMs(300));
+    const reads = (['find', 'findOne', 'aggregate', 'countDocuments', 'distinct'] as const).map(
+      (method) => [method, vi.spyOn(Collection.prototype, method)] as const,
+    );
+    try {
+      const { value: res, cpuMs } = await cpuMsOf(() => get('/api/results/overview?quizId=quiz-1', alice));
+      expect(res.status).toBe(200);
+      expect(res.body.questions).toHaveLength(50);
+      const queries = reads.flatMap(([method, spy]) =>
+        spy.mock.contexts.map((c) => `${(c as Collection).collectionName}.${method}`),
+      );
+      // Every read of the request, on any collection: one stream over the results and the fixed access checks on the
+      // owner projection – nothing per result, here or elsewhere.
+      expect(queries.sort()).toEqual(
+        [
+          `${RESULTS_COLLECTION}.find`,
+          `${QUIZ_OWNERS_COLLECTION}.find`,
+          `${QUIZ_OWNERS_COLLECTION}.findOne`,
+          `${QUIZ_OWNERS_COLLECTION}.aggregate`,
+          `${QUIZ_OWNERS_COLLECTION}.countDocuments`,
+        ].sort(),
+      );
+      expect(cpuMs).toBeLessThan(ciMs(300));
+    } finally {
+      for (const [, spy] of reads) spy.mockRestore();
+    }
+  });
+
+  // #497: the absolute budget above cannot see a step quadratic in the students (300² is still fast), the growth can:
+  // the overview and the analysis exactly as the service streams them, at 2000 and 8000 students. Five questions (one
+  // of each kind) keep the linear work per student small, so a quadratic step over the students stands out.
+  it('perf: the overview and the question analysis grow linearly with the students (n → 4n, CPU time)', () => {
+    const docs = new Map<number, ReturnType<typeof perfDocs>>();
+    const compute = (students: number) => {
+      const rows = docs.get(students) ?? perfDocs(students, 5);
+      docs.set(students, rows);
+      const acc = new OverviewAccumulator('quiz-1');
+      const first = new FirstAttemptCollector();
+      for (const r of rows) {
+        acc.add(r as unknown as OverviewInput);
+        first.add(r as unknown as AnalysisInput);
+      }
+      return withAnalysis(acc.result(), analyseQuestions(first));
+    };
+    expect(compute(2000).questions).toHaveLength(5);
+    const s = measureScaling(compute, 2000);
+    expect(s.growth, describeScaling('overview', 2000, s)).toBeLessThan(MAX_GROWTH_4N);
   });
 });
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEV_ANALYTICS_LEARNER_KEY } from '../learning/learner-key';
 import { OUTBOX_DEAD_RETENTION_DAYS_DEFAULT } from '../outbox/relay';
-import { ConfigError, loadConfig } from './config';
+import { ConfigError, loadConfig, mongoServerSelectionTimeoutMs } from './config';
 
 // NODE_ENV defaults to production, which requires the learner key (AN-001).
 const valid = {
@@ -98,5 +98,21 @@ describe('loadConfig (KD-05)', () => {
     expect(loadConfig({ ...valid, OUTBOX_DEAD_RETENTION_DAYS: '395' }).OUTBOX_DEAD_RETENTION_DAYS).toBe(395);
     for (const bad of ['396', '6', '0', '30.5', 'never'])
       expect(() => loadConfig({ ...valid, OUTBOX_DEAD_RETENTION_DAYS: bad })).toThrow(/OUTBOX_DEAD_RETENTION_DAYS/);
+  });
+
+  it('MONGO_SERVER_SELECTION_TIMEOUT_MS: unset = OUTBOUND_TIMEOUT_MS, else its own value, 100..60 000 ms (#497)', () => {
+    expect(loadConfig(valid).MONGO_SERVER_SELECTION_TIMEOUT_MS).toBeUndefined();
+    expect(mongoServerSelectionTimeoutMs(loadConfig(valid))).toBe(2_000);
+    expect(mongoServerSelectionTimeoutMs(loadConfig({ ...valid, OUTBOUND_TIMEOUT_MS: '300' }))).toBe(300);
+    const own = loadConfig({ ...valid, OUTBOUND_TIMEOUT_MS: '300', MONGO_SERVER_SELECTION_TIMEOUT_MS: '30000' });
+    expect(mongoServerSelectionTimeoutMs(own)).toBe(30_000);
+    for (const edge of ['100', '60000'])
+      expect(loadConfig({ ...valid, MONGO_SERVER_SELECTION_TIMEOUT_MS: edge }).MONGO_SERVER_SELECTION_TIMEOUT_MS).toBe(
+        Number(edge),
+      );
+    for (const bad of ['99', '60001', '0', '-1', '1.5', 'soon', ''])
+      expect(() => loadConfig({ ...valid, MONGO_SERVER_SELECTION_TIMEOUT_MS: bad })).toThrow(
+        /MONGO_SERVER_SELECTION_TIMEOUT_MS/,
+      );
   });
 });

@@ -1,6 +1,6 @@
 import type { Db } from 'mongodb';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
-import { captureLogger } from '../testing';
+import { captureLogger, ciMs } from '../testing';
 import { testDatabase, type TestDatabase } from '../testing/mongo';
 import { backoffMs, JOBS_COLLECTION, JobQueue, LeaseLostError, QueueWorker, type JobDocument } from './queue';
 
@@ -469,7 +469,7 @@ describe('JobQueue + QueueWorker (AS-02, R17)', () => {
     expect(await w.tick()).toBe(0);
     const t0 = Date.now();
     await w.stop(50);
-    expect(Date.now() - t0).toBeLessThan(1_500);
+    expect(Date.now() - t0).toBeLessThan(ciMs(1_500)); // #497: scaled for a loaded runner
     // Left leased to this (dying) instance: not requeued, and no longer renewed from the moment stop() resolves (an
     // in-flight renewal was awaited), so another instance takes it over when the lease runs out.
     const after = await jobs().findOne({ _id: id! });

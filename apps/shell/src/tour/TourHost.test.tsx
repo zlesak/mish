@@ -41,6 +41,7 @@ beforeEach(() => {
   Element.prototype.scrollIntoView = () => undefined;
 });
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   act(() => stopTour());
   vi.mocked(showToast).mockClear();
@@ -185,12 +186,17 @@ describe('the guided tour in the shell (#456)', () => {
   });
 
   it('the overview offers the tour after the first sign-in; "Teď ne" declines it for this user and version', async () => {
+    // #497: "later" is fake time, so it is far later however slow the runner (the offer is in the first render).
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const { unmount } = render(<App />);
-    const offer = await screen.findByRole('region', { name: t('tour.offer.title') });
+    const offer = screen.getByRole('region', { name: t('tour.offer.title') });
     // Offered, never started on its own.
     expect(screen.queryByRole('dialog')).toBeNull();
-    // Not a moment later either (an offer that started the tour by itself after loading).
-    await act(() => new Promise((resolve) => setTimeout(resolve, 200)));
+    // Not later either (an offer that started the tour by itself after loading).
+    await act(async () => {
+      vi.advanceTimersByTime(10_000);
+    });
+    vi.useRealTimers();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(tourRunning.get()).toBe(false);
     fireEvent.click(within(offer).getByRole('button', { name: t('tour.offer.dismiss') }));
@@ -250,8 +256,9 @@ describe('the guided tour in the shell (#456)', () => {
         await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
       }
       await waitFor(() => expect(path()).toBe('/chapters'));
-      // The page has rendered and done its focus handling: the focus is still in the step.
-      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      // The page has rendered and done its focus handling (effects, no timer: flushed here, #497): the focus is still in
+      // the step.
+      await act(async () => undefined);
       expect(screen.getByRole('dialog', { name: step('chapters') }).contains(document.activeElement)).toBe(true);
       expect(focused).not.toContain('main-content');
     } finally {

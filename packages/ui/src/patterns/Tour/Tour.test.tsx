@@ -393,71 +393,91 @@ describe('Tour (#456)', () => {
       );
     }
     const active = () => document.querySelector('[data-tour-active]')?.getAttribute('data-version');
-    afterEach(() => window.history.replaceState(null, '', '/'));
+    afterEach(() => {
+      vi.useRealTimers();
+      window.history.replaceState(null, '', '/');
+    });
+    /**
+     * #497: once the step is shown, the grace period runs on fake time, so "at once" and "after the grace period" are
+     * told apart exactly, however slow the runner. The detach itself is seen by a MutationObserver (a microtask).
+     */
+    const fakeTime = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const flush = () => act(async () => undefined);
+    const advance = (ms: number) =>
+      act(async () => {
+        vi.advanceTimersByTime(ms);
+      });
+    const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
     it('back within the grace period on the same page (a remount through a loading state): the step follows it', async () => {
-      const user = userEvent.setup();
       const onEnd = vi.fn();
       render(<Page onEnd={onEnd} />);
       await heading('Navigace');
       await waitFor(() => expect(active()).toBe('0'));
-      await user.click(screen.getByRole('button', { name: 'Pryč' }));
-      await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
-      await user.click(screen.getByRole('button', { name: 'Zpátky' }));
-      await waitFor(() => expect(active()).toBe('1'));
-      await act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+      fakeTime();
+      click('Pryč');
+      await advance(100);
+      expect(onEnd).not.toHaveBeenCalled();
+      click('Zpátky');
+      await flush();
+      expect(active()).toBe('1');
+      await advance(1000); // far past the grace period
       expect(onEnd).not.toHaveBeenCalled();
       expect(screen.getByRole('dialog', { name: 'Navigace' })).toBeTruthy();
     });
 
     it('a step change during the grace period cancels the wait: the stale wait never ends the next step', async () => {
-      const user = userEvent.setup();
       const onEnd = vi.fn();
       render(<Page onEnd={onEnd} />);
       await heading('Navigace');
-      await user.click(screen.getByRole('button', { name: 'Pryč' }));
-      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-      await user.click(screen.getByRole('button', { name: 'Další' }));
-      await heading('Vítejte');
-      await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
+      fakeTime();
+      click('Pryč');
+      await advance(50);
+      click('Další');
+      await flush();
+      expect(screen.getByRole('dialog', { name: 'Vítejte' })).toBeTruthy();
+      await advance(1000);
       expect(onEnd).not.toHaveBeenCalled();
       expect(screen.getByRole('dialog', { name: 'Vítejte' })).toBeTruthy();
     });
 
     it('gone for good: the tour ends after the grace period, not at once', async () => {
-      const user = userEvent.setup();
       const onEnd = vi.fn();
       render(<Page onEnd={onEnd} />);
       await heading('Navigace');
-      await user.click(screen.getByRole('button', { name: 'Pryč' }));
-      await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+      fakeTime();
+      click('Pryč');
+      await flush();
       expect(onEnd).not.toHaveBeenCalled();
-      await waitFor(() => expect(onEnd).toHaveBeenCalledWith('closed'));
+      await advance(299);
+      expect(onEnd).not.toHaveBeenCalled();
+      await advance(1);
+      expect(onEnd).toHaveBeenCalledWith('closed');
     });
 
     it('the user went to another page: the tour ends at once, even when that page has a target of the same name', async () => {
-      const user = userEvent.setup();
       const onEnd = vi.fn();
       render(<Page onEnd={onEnd} />);
       await heading('Navigace');
       await waitFor(() => expect(active()).toBe('0'));
+      fakeTime();
       // The other page renders its own `nav` in the same commit the old one goes (the listings' search on every listing).
       act(() => window.history.pushState(null, '', '/elsewhere'));
-      await user.click(screen.getByRole('button', { name: 'Překreslit' }));
-      // At once, without the grace period of a remount on the same page.
-      await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+      click('Překreslit');
+      // At once: no time passes, so the grace period of a remount on the same page cannot have run out.
+      await flush();
       expect(onEnd).toHaveBeenCalledWith('closed');
       expect(document.querySelector('[data-version="1"]')?.hasAttribute('data-tour-active')).toBe(false);
     });
 
     it('the user went to another page without the target: the tour ends at once, not after the grace period', async () => {
-      const user = userEvent.setup();
       const onEnd = vi.fn();
       render(<Page onEnd={onEnd} />);
       await heading('Navigace');
+      fakeTime();
       act(() => window.history.pushState(null, '', '/elsewhere'));
-      await user.click(screen.getByRole('button', { name: 'Pryč' }));
-      await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+      click('Pryč');
+      await flush();
       expect(onEnd).toHaveBeenCalledWith('closed');
     });
   });
@@ -802,7 +822,8 @@ describe('Tour (#456)', () => {
       const { rerender } = await endOnLoadingPage();
       screen.getByRole('link', { name: 'Kontakt 1' }).focus();
       rerender(<Page version={2} onEnd={() => undefined} />);
-      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      // The follow reacts to the page in a MutationObserver callback (a microtask): flushed here, no wait (#497).
+      await act(async () => undefined);
       expect(document.activeElement).not.toBe(account(2));
       expect(document.activeElement).toBe(document.body);
     });
@@ -825,7 +846,8 @@ describe('Tour (#456)', () => {
           Účet 9
         </button>,
       );
-      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      // The follow reacts to the page in a MutationObserver callback (a microtask): flushed here, no wait (#497).
+      await act(async () => undefined);
       expect(document.activeElement).toBe(document.body);
     });
 
@@ -865,7 +887,8 @@ describe('Tour (#456)', () => {
       const search = screen.getByRole('textbox', { name: 'Hledat' });
       search.focus();
       rerender(<Page version={2} onEnd={() => undefined} />);
-      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      // The follow reacts to the page in a MutationObserver callback (a microtask): flushed here, no wait (#497).
+      await act(async () => undefined);
       expect(document.activeElement).toBe(search);
     });
 
@@ -876,7 +899,8 @@ describe('Tour (#456)', () => {
       // The page changes later, not in the same task as the click.
       await act(async () => undefined);
       rerender(<Page version={2} onEnd={() => undefined} />);
-      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      // The follow reacts to the page in a MutationObserver callback (a microtask): flushed here, no wait (#497).
+      await act(async () => undefined);
       expect(document.activeElement).toBe(document.body);
     });
 

@@ -6,7 +6,7 @@ import {
   type Provider,
 } from '@nestjs/common';
 import { MongoClient } from 'mongodb';
-import type { AppConfig } from '../config/config';
+import { mongoServerSelectionTimeoutMs, type AppConfig } from '../config/config';
 import { DomainEventPublisher } from '../events/events';
 import { ensureIdempotencyIndexes } from '../idempotency/idempotency';
 import type { Logger } from '../logging/logger';
@@ -82,7 +82,7 @@ export function asyncKitProviders(config: AppConfig): Provider[] {
       useFactory: () =>
         new MongoClient(config.MONGO_URL, {
           maxPoolSize: config.QUEUE_POOL_SIZE,
-          serverSelectionTimeoutMS: config.OUTBOUND_TIMEOUT_MS,
+          serverSelectionTimeoutMS: mongoServerSelectionTimeoutMs(config),
         }),
     },
     {
