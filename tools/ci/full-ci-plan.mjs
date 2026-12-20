@@ -2,7 +2,7 @@
 // @ts-check
 // Which heavy checks run outside the per-PR set (variant B, docs/runbooks/ci.md). One place for the path rules, so
 // the PR filters in the workflows, the nightly run and the trivy decision of e2e.yml cannot drift apart unnoticed
-// (src/full-ci-plan.test.ts compares PR_PATHS with the `paths:` of each workflow).
+// (tests/full-ci-plan.test.ts compares PR_PATHS with the `paths:` of each workflow).
 //
 //   node tools/ci/full-ci-plan.mjs all     < files   # label `full-ci` or a manual run: every heavy check
 //   node tools/ci/full-ci-plan.mjs nightly < files   # files changed on main since the last nightly window

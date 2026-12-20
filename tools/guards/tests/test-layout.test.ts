@@ -1,31 +1,40 @@
-// #500: tests live in a tests/ folder next to src/ that mirrors it (packages/x/src/a/b.ts → packages/x/tests/a/b.test.ts).
-// This guard keeps the layout while the tests move, one workspace per PR:
-// - no *.test.ts(x) under any src/ except the allow-list (today's colocated tests; each move shrinks it, and an entry
-//   whose file is gone fails, so the list cannot go stale). Permanent exceptions: stories (not tests; Storybook reads
-//   them from src/) and packages/service-kit/src/testing (a published test-support API);
-// - every test file of a workspace (any *.test.* or *.spec.* name, Playwright's folders aside) is run by its vitest
-//   config, as vitest itself lists it, and type-checked by its tsconfig.json (`tsc --noEmit`), so a moved test cannot
-//   silently stop running or being checked. Every `test` script is plain `vitest run`, which this relies on.
-// Regenerate the allow-list after a move: pnpm --filter @mish/guards test-layout:allowlist.
-import { readFileSync } from 'node:fs';
+// #500 (TS-09): tests live only in a tests/ folder next to src/ that mirrors it (packages/x/src/a/b.ts →
+// packages/x/tests/a/b.test.ts); test-only helpers and fixtures live there too. This guard keeps it so:
+// - no test file (any *.test.* or *.spec.* name) under any src/ folder of the repository. Stories are not test files
+//   (Storybook reads them from src/), and packages/service-kit/src/testing is a published test-support API without
+//   test files of its own;
+// - every test file of a workspace (Playwright's folders aside) is run by its vitest config, as vitest itself lists it,
+//   and type-checked by its tsconfig.json (`tsc --noEmit`), so a test cannot silently stop running or being checked.
+//   Every `test` script is plain `vitest run`, which this relies on.
+import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
 import { createVitest } from 'vitest/node';
 import { describe, expect, it } from 'vitest';
-import { inRepo } from '../src/repo';
-import { glob, nextAllowList, readAllowList, TEST_FILE, testsInSrc } from '../src/test-layout';
+import { inRepo, repoRoot } from '../src/repo';
 
-const allowList = readAllowList;
+/** Every name vitest (or a careless copy) could treat as a test, so none goes unchecked. */
+const TEST_FILE = '*.{test,spec}.{ts,tsx,mts,cts,js,jsx,mjs,cjs}';
+/** Never tests of a workspace: installed and built output, and the Playwright specs of @mish/ui (their own runner). */
+const NOT_VITEST = [
+  '**/node_modules',
+  '**/node_modules/**',
+  '**/dist/**',
+  '**/.turbo/**',
+  '**/.stryker-tmp/**',
+  '**/storybook-static/**',
+  'packages/ui/visual/**',
+  'packages/ui/mf-fixture/**',
+];
 
-/** Test files under src/ that the allow-list does not name, and allow-list entries without their file. */
-function layoutProblems(
-  found: readonly string[],
-  allowed: readonly string[],
-): { unexpected: string[]; stale: string[] } {
-  return {
-    unexpected: found.filter((file) => !allowed.includes(file)),
-    stale: allowed.filter((file) => !found.includes(file)),
-  };
+/** Paths under `cwd` (POSIX, relative to it) matching `pattern`, without NOT_VITEST. */
+const glob = (pattern: string, cwd = repoRoot): string[] =>
+  globSync(pattern, { cwd, exclude: NOT_VITEST }).map((file) => file.split(path.sep).join('/'));
+
+/** Test files under any src/ folder below `cwd` (the repository), sorted. */
+function testsInSrc(cwd = repoRoot): string[] {
+  return glob(`**/src/**/${TEST_FILE}`, cwd).sort();
 }
 
 /** Workspaces with tests: every app, package and tool with a vitest config. */
@@ -66,17 +75,8 @@ function notTypeChecked(dir: string, files: readonly string[]): string[] {
 }
 
 describe('#500: tests live in tests/, mirroring src/', () => {
-  it('the allow-list is sorted and has no duplicates', () => {
-    const list = allowList();
-    expect(list).toEqual([...new Set(list)].sort());
-  });
-
-  it('no test file under src/ except the allow-list (move it to tests/, mirroring src/)', () => {
-    expect(layoutProblems(testsInSrc(), allowList()).unexpected).toEqual([]);
-  });
-
-  it('every allow-listed file still exists under src/ (remove the entry of a moved test)', () => {
-    expect(layoutProblems(testsInSrc(), allowList()).stale).toEqual([]);
+  it('no test file under any src/ folder (move it to tests/, mirroring src/)', () => {
+    expect(testsInSrc()).toEqual([]);
   });
 
   it('every workspace runs its tests with plain `vitest run` (what the coverage check below assumes)', () => {
@@ -92,6 +92,7 @@ describe('#500: tests live in tests/, mirroring src/', () => {
   it('the guard sees the workspaces and their tests', () => {
     expect(workspaces.map(({ dir }) => dir)).toEqual(expect.arrayContaining(['apps/api', 'packages/tokens']));
     expect(glob(`packages/tokens/tests/**/${TEST_FILE}`).length).toBeGreaterThan(0);
+    expect(glob(`apps/api/tests/**/${TEST_FILE}`).length).toBeGreaterThan(0);
   });
 
   it.each(workspaces)(
@@ -105,26 +106,34 @@ describe('#500: tests live in tests/, mirroring src/', () => {
 });
 
 describe('#500: the layout guard fires on mutants', () => {
-  it('regenerating the allow-list only drops entries; a new test under src/ is refused unless --allow-add', () => {
-    const current = ['packages/x/src/a.test.ts', 'packages/x/src/moved.test.ts'];
-    const found = ['packages/x/src/new.test.ts', 'packages/x/src/a.test.ts'];
-    expect(nextAllowList(current, found, false)).toEqual({
-      list: ['packages/x/src/a.test.ts'],
-      refused: ['packages/x/src/new.test.ts'],
-    });
-    expect(nextAllowList(current, found, true)).toEqual({
-      list: ['packages/x/src/a.test.ts', 'packages/x/src/new.test.ts'],
-      refused: [],
-    });
-  });
-
-  it('a new test under src/ and an entry of a moved test are reported', () => {
-    const allowed = ['packages/x/src/a.test.ts', 'packages/x/src/moved.test.ts'];
-    const found = ['packages/x/src/a.test.ts', 'packages/x/src/new.test.ts'];
-    expect(layoutProblems(found, allowed)).toEqual({
-      unexpected: ['packages/x/src/new.test.ts'],
-      stale: ['packages/x/src/moved.test.ts'],
-    });
+  it('a test file under any src/ is found (a tree of its own); stories, helpers, tests/ and node_modules are not', () => {
+    const tree = mkdtempSync(path.join(os.tmpdir(), 'test-layout-'));
+    try {
+      const files = [
+        'apps/x/src/a.test.ts',
+        'packages/y/src/deep/B.spec.tsx',
+        'tools/z/src/c.test.mjs',
+        'e2e/src/d.test.ts',
+        'packages/y/src/B.stories.tsx',
+        'packages/y/src/testing/index.ts',
+        'packages/y/src/x.fixture.ts',
+        'apps/x/tests/a.test.ts',
+        'apps/x/node_modules/dep/src/e.test.ts',
+        'apps/x/dist/src/f.test.js',
+      ];
+      for (const file of files) {
+        mkdirSync(path.join(tree, path.dirname(file)), { recursive: true });
+        writeFileSync(path.join(tree, file), '');
+      }
+      expect(testsInSrc(tree)).toEqual([
+        'apps/x/src/a.test.ts',
+        'e2e/src/d.test.ts',
+        'packages/y/src/deep/B.spec.tsx',
+        'tools/z/src/c.test.mjs',
+      ]);
+    } finally {
+      rmSync(tree, { recursive: true, force: true });
+    }
   });
 
   it('a test outside the vitest include is reported', async () => {
@@ -143,13 +152,5 @@ describe('#500: the layout guard fires on mutants', () => {
   it('a test outside the tsconfig include is reported', () => {
     const stray = 'packages/tokens/other/stray.test.ts';
     expect(notTypeChecked('packages/tokens', [stray])).toEqual([stray]);
-  });
-
-  it('a test file under src/ is found, a story and the kit testing API are not', () => {
-    const found = testsInSrc();
-    // A test not moved yet (apps/api moves last, #500); once none is left, this needs a test placed under src/.
-    expect(found).toContain('apps/api/src/app.test.ts');
-    expect(found.some((file) => file.endsWith('.stories.tsx'))).toBe(false);
-    expect(found.some((file) => file.startsWith('packages/service-kit/src/testing/'))).toBe(false);
   });
 });

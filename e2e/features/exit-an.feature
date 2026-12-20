@@ -8,7 +8,7 @@
 # `exit` (Chromium, `--grep @exit-an`), ne v běžné sadě.
 #
 # Výmaz (port `erase`, AN-004) nemá v nasazené aplikaci žádnou routu, spouští ho až operace výmazu z M4 (#110): ověřuje
-# ho integrační test apps/api/src/modules/analytics/analytics.test.ts, ne tento exit (docs/history/acceptance-an.md).
+# ho integrační test apps/api/tests/modules/analytics/analytics.test.ts, ne tento exit (docs/history/acceptance-an.md).
 @exit @exit-an @analytics @stack
 Požadavek: Exit Analytika učení
 

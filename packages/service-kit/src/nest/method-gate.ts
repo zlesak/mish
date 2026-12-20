@@ -37,7 +37,7 @@ interface RouterHost {
 export function allowedMethods(app: RouterHost, path: string): readonly string[] | undefined {
   const methods = new Set<string>();
   // Relies on router 2.x internals (`layer.matchers`, `route.methods`; Express 5). After a router upgrade the Allow
-  // sweep in apps/api/src/check-order.test.ts (every contract path) must stay green; adapt this loop if it does not.
+  // sweep in apps/api/tests/check-order.test.ts (every contract path) must stay green; adapt this loop if it does not.
   for (const layer of app.router?.stack ?? []) {
     if (layer.route === undefined || !routes(layer, path)) continue;
     for (const [method, on] of Object.entries(layer.route.methods)) {

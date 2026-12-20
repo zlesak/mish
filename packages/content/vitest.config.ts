@@ -6,5 +6,5 @@ import { withCiTimeouts } from '../../vitest.ci.js';
 // tsconfig `paths`), so `test` needs no build of this package first. *.test.tsx run in jsdom (per-file environment).
 export default defineConfig({
   resolve: { alias: { '@mish/content': path.join(import.meta.dirname, 'src/index.ts') } },
-  test: withCiTimeouts({ environment: 'node', include: ['{src,tests}/**/*.test.{ts,tsx}'] }),
+  test: withCiTimeouts({ environment: 'node', include: ['tests/**/*.test.{ts,tsx}'] }),
 });

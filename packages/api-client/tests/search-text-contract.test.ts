@@ -1,6 +1,6 @@
 // zlesak/mish#391: `searchText` of the listings is at most 200 characters (the API refuses more with 400 TOO_BIG,
 // apps/api queryText(200)); the contract says so, so the generated client knows the limit. The server side of the
-// same check is apps/api/src/query-text-contract.test.ts (#414, every query parameter).
+// same check is apps/api/tests/query-text-contract.test.ts (#414, every query parameter).
 import { describe, expect, it } from 'vitest';
 import { ListChaptersQueryParams, listChaptersQuerySearchTextMax } from '../src/generated/chapters.zod';
 import { ListModelsQueryParams } from '../src/generated/models.zod';

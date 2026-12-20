@@ -147,7 +147,7 @@ nehodí: posílá jen tolik dat, kolik dovoluje jeho vlastní konfigurace, a pak
 (`CLAMD_HOST`, výchozí `clamd`; `CLAMD_PORT` 3310; `CLAMD_TIMEOUT_MS` 120 000 na celý soubor). Nedostupný clamd
 nic nepustí dál: krok se opakuje s backoffem (10 pokusů od 5 s), soubor zůstane „kontroluje se“ a model z něj
 nejde vytvořit (`409 FILE_SCAN_PENDING`). Změřeno 29. 11. 2026 proti `clamav/clamav-debian:1.5.5` s limity
-výše (Testcontainers, `apps/api/src/modules/models/models-clamd.test.ts`, Mac s Colimou):
+výše (Testcontainers, `apps/api/tests/modules/models/models-clamd.test.ts`, Mac s Colimou):
 
 | Soubor | Velikost | Kontrola (nahrání až `clean`) | Nález |
 |---|---:|---:|---|

@@ -1,3 +1,3 @@
 import { defineConfig } from 'vitest/config';
 
-export default defineConfig({ test: { environment: 'node', include: ['{src,scripts,tests}/**/*.test.{ts,tsx}'] } });
+export default defineConfig({ test: { environment: 'node', include: ['{scripts,tests}/**/*.test.{ts,tsx}'] } });

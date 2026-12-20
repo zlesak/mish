@@ -15,7 +15,7 @@ export default defineConfig({
   ],
   test: ciTimeouts({
     environment: 'node',
-    include: ['{src,tests}/**/*.test.ts'],
+    include: ['tests/**/*.test.ts'],
     // Integration tests (outbox, queue, idempotency) need a Mongo replica set: one Testcontainers container per run.
     globalSetup: ['./src/testing/mongo.ts'],
     hookTimeout: 120_000,

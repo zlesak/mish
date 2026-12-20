@@ -41,11 +41,18 @@ function testInputs(): string[] {
   return config.tasks.test?.inputs ?? [];
 }
 
-/** Files of READ_BY_GUARDS that no repository-rooted input matches. */
-function uncovered(inputs: readonly string[]): string[] {
+/** Files (by default those of READ_BY_GUARDS) that no repository-rooted input matches. */
+function uncovered(inputs: readonly string[], files = Object.keys(READ_BY_GUARDS)): string[] {
   const rooted = inputs.filter((input) => input.startsWith(ROOT)).map((input) => input.slice(ROOT.length));
-  return Object.keys(READ_BY_GUARDS).filter((file) => !rooted.some((glob) => path.matchesGlob(file, glob)));
+  return files.filter((file) => !rooted.some((glob) => path.matchesGlob(file, glob)));
 }
+
+/** Test files the layout guard (#500) must see under any src/ folder; none exists, so they are not in READ_BY_GUARDS. */
+const STRAY_IN_SRC = [
+  'apps/api/src/modules/ping/stray.test.ts',
+  'e2e/src/stray.spec.ts',
+  'scripts/seed/src/stray.test.mjs',
+];
 
 describe('#489: the guards rerun when a file they read changes', () => {
   it('the test task keeps the package’s own files as inputs', () => {
@@ -55,6 +62,12 @@ describe('#489: the guards rerun when a file they read changes', () => {
   it('every kind of file the guards read is an input of the test task', () => {
     expect(Object.keys(READ_BY_GUARDS).filter((file) => !existsSync(inRepo(file)))).toEqual([]);
     expect(uncovered(testInputs())).toEqual([]);
+  });
+
+  it('#500: a test file under any src/ folder of the repository is an input (the layout guard fails on it)', () => {
+    expect(uncovered(testInputs(), STRAY_IN_SRC)).toEqual([]);
+    const narrowed = testInputs().filter((input) => !input.startsWith(`${ROOT}**/src/`));
+    expect(uncovered(narrowed, STRAY_IN_SRC)).toEqual(['e2e/src/stray.spec.ts', 'scripts/seed/src/stray.test.mjs']);
   });
 
   it('mutant (#500 DEVCR MAJOR-1): without the test-file globs a test outside src/ and tests/ is reported', () => {
