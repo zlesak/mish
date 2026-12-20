@@ -34,7 +34,7 @@ export function cellOpacity(rank: number, min: number, max: number): number {
  * The two lines around every cell (#387, WCAG 1.4.11): a dark edge with a thinner light line over its middle, so one of
  * them borders the texture at 3:1 whatever its colour (a fill alone vanished on a red area, ~1.24:1). Widths in screen
  * pixels (non-scaling stroke); the colours are the mode-independent tokens heat-edge and heat-halo, proved in
- * packages/tokens/src/highlight.test.ts.
+ * packages/tokens/tests/highlight.test.ts.
  */
 export const CELL_EDGE = { stroke: 'var(--mish-color-heat-edge)', strokeWidth: 3 } as const;
 export const CELL_HALO = { stroke: 'var(--mish-color-heat-halo)', strokeWidth: 1 } as const;

@@ -12,7 +12,7 @@
     "./form": "./src/AccessForm.tsx"
   },
   "scripts": {
-    "lint": "eslint . && stylelint \"src/**/*.css\" --allow-empty-input",
+    "lint": "eslint . && stylelint \"{src,tests}/**/*.css\" --allow-empty-input",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

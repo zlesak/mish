@@ -28,7 +28,7 @@ RUN --mount=type=secret,id=extra_ca,required=false \
     pnpm install --frozen-lockfile --filter "@mish/api..." \
     && pnpm --filter "@mish/api..." run build \
     && pnpm --filter @mish/api deploy --prod /out \
-    && rm -rf /out/src /out/*.test.* /out/vitest.config.* /out/tsconfig*.json
+    && rm -rf /out/src /out/tests /out/*.test.* /out/vitest.config.* /out/tsconfig*.json
 
 FROM ${NODE_IMAGE} AS runtime
 ARG RELEASE_COMMIT

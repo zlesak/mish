@@ -1393,6 +1393,9 @@ importers:
       '@mish/chapters':
         specifier: workspace:*
         version: link:../../apps/chapters
+      '@mish/ci':
+        specifier: workspace:*
+        version: link:../ci
       '@mish/courses':
         specifier: workspace:*
         version: link:../../apps/courses

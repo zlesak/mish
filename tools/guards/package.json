@@ -7,13 +7,15 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test-layout:allowlist": "node src/test-layout-allowlist.ts"
   },
   "devDependencies": {
     "@commitlint/lint": "21.2.4",
     "@commitlint/load": "21.2.4",
     "@mish/api": "workspace:*",
     "@mish/chapters": "workspace:*",
+    "@mish/ci": "workspace:*",
     "@mish/courses": "workspace:*",
     "@mish/mf-config": "workspace:*",
     "@mish/models": "workspace:*",

@@ -2,7 +2,7 @@
 // check a CSS Custom Highlight (::highlight), so the reader's colours are proved here (WCAG 1.4.3, 1.4.11).
 import { describe, expect, it } from 'vitest';
 import { tokenValues } from '../generated/tokens.ts';
-import { contrastRatio, luminance } from './wcag.ts';
+import { contrastRatio, luminance } from '../src/wcag.ts';
 
 const MODES = ['light', 'dark'] as const;
 const colour = (mode: (typeof MODES)[number], name: string) => {

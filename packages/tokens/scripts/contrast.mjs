@@ -1,7 +1,7 @@
 // @ts-check
 // WCAG 2.2 contrast over the generated token values (FE-09, #39): every pair in contrast-pairs.json must reach
 // 4.5:1 (text) or 3:1 (large text, non-text: control boundaries, focus ring) in the light and in the dark mode.
-// Run: pnpm --filter @mish/tokens contrast (prints a table, exits 1 on a failing pair). src/contrast.test.ts runs the
+// Run: pnpm --filter @mish/tokens contrast (prints a table, exits 1 on a failing pair). tests/contrast.test.ts runs the
 // same check in `turbo test`.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

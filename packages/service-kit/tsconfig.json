@@ -11,5 +11,5 @@
     "declaration": true,
     "sourceMap": true
   },
-  "include": ["src", "vitest.config.mts"]
+  "include": ["src", "tests", "vitest.config.mts"]
 }
