@@ -17,7 +17,7 @@ export default defineConfig({
   ],
   test: ciTimeouts({
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['{src,tests}/**/*.test.ts'],
     // The operations module's integration tests need a Mongo replica set (Testcontainers, one per run).
     globalSetup: [fileURLToPath(import.meta.resolve('@mish/service-kit/testing/mongo'))],
     hookTimeout: 120_000,

@@ -8,7 +8,7 @@
     "dev": "rsbuild dev",
     "build": "rsbuild build && rsbuild build -c rsbuild.prerender.config.ts && node node_modules/.cache/mish-prerender/prerender.js",
     "typecheck": "tsc --noEmit",
-    "lint": "eslint . && stylelint \"src/**/*.css\" --allow-empty-input",
+    "lint": "eslint . && stylelint \"{src,tests}/**/*.css\" --allow-empty-input",
     "test": "vitest run"
   },
   "dependencies": {

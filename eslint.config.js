@@ -30,9 +30,22 @@ const silentCatch = {
   selector: 'CatchClause > BlockStatement[body.length=0]',
   message: 'KD-01: no silent catch; log the error, convert it to a Result, or rethrow.',
 };
-const testingMessage = 'Test helpers (@mish/service-kit/testing) only in *.test.ts / *.spec.ts files.';
+const testingMessage =
+  'Test helpers (@mish/service-kit/testing) only in tests: *.test.ts / *.spec.ts files and tests/ folders.';
 const testingImportPattern = { group: ['@mish/service-kit/testing'], message: testingMessage };
-const testFiles = ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}', 'packages/service-kit/src/testing/**'];
+// #500 (TS-09): tests live in a workspace's tests/ folder next to src/, mirroring it; its helpers and fixtures are test
+// code too, whatever their file name. Only the workspace-level folder counts (a `tests` folder inside src/ is production
+// code). Colocated *.test.* files keep the same treatment until the move is done.
+const testsFolders = '{apps,packages,tools}/*/tests/**';
+const testFiles = ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}', testsFolders, 'packages/service-kit/src/testing/**'];
+const appTestFiles = ['apps/**/*.test.{ts,tsx}', 'apps/**/*.spec.{ts,tsx}', 'apps/*/tests/**'];
+// TS-09: production code never imports test code (a helper in tests/ may use the local token issuer of
+// @mish/service-kit/testing, which signs anything). Relative imports into a tests/ folder, at any depth.
+const testsFolderPattern = {
+  group: ['**/tests', '**/tests/**'],
+  message: 'TS-09: production code must not import from a tests/ folder; move what both need into src/.',
+};
+const testOnlyPatterns = [testingImportPattern, testsFolderPattern];
 // MF-01 / #19: apps import @mish/ui one component per entry point (`@mish/ui/button`), each shared separately, so a
 // route downloads only what it renders. The bare package and its internals are not entry points.
 const uiEntryMessage =
@@ -124,7 +137,7 @@ export default tseslint.config(
     files: ['**/*.{ts,tsx}'],
     ignores: testFiles,
     rules: {
-      'no-restricted-imports': ['error', { patterns: [bannedStoresPattern, testingImportPattern] }],
+      'no-restricted-imports': ['error', { patterns: [bannedStoresPattern, ...testOnlyPatterns] }],
       'no-restricted-syntax': ['error', silentCatch, testingDynamic],
     },
   },
@@ -137,7 +150,7 @@ export default tseslint.config(
         {
           patterns: [
             bannedStoresPattern,
-            testingImportPattern,
+            ...testOnlyPatterns,
             { group: ['**/testing', '**/testing/*'], message: testingMessage },
           ],
         },
@@ -152,12 +165,12 @@ export default tseslint.config(
     rules: {
       'no-restricted-imports': [
         'error',
-        { paths: uiEntryPaths, patterns: [bannedStoresPattern, testingImportPattern, uiInternalsPattern] },
+        { paths: uiEntryPaths, patterns: [bannedStoresPattern, ...testOnlyPatterns, uiInternalsPattern] },
       ],
     },
   },
   {
-    files: testFiles.filter((glob) => glob.startsWith('**')).map((glob) => `apps/${glob}`),
+    files: appTestFiles,
     rules: {
       'no-restricted-imports': ['error', { paths: uiEntryPaths, patterns: [bannedStoresPattern, uiInternalsPattern] }],
     },
@@ -172,7 +185,7 @@ export default tseslint.config(
         'error',
         {
           paths: uiEntryPaths,
-          patterns: [bannedStoresPattern, testingImportPattern, uiInternalsPattern, quizServerPattern, apiZodPattern],
+          patterns: [bannedStoresPattern, ...testOnlyPatterns, uiInternalsPattern, quizServerPattern, apiZodPattern],
         },
       ],
       'no-restricted-syntax': [
@@ -186,7 +199,7 @@ export default tseslint.config(
     },
   },
   {
-    files: testFiles.filter((glob) => glob.startsWith('**')).map((glob) => `apps/${glob}`),
+    files: appTestFiles,
     ignores: apiFiles,
     rules: {
       'no-restricted-imports': [
@@ -203,7 +216,7 @@ export default tseslint.config(
     ignores: [...testFiles, 'packages/quiz-core/**', ...backendFiles],
     languageOptions: { parserOptions: { ecmaFeatures: { jsx: true } } },
     rules: {
-      'no-restricted-imports': ['error', { patterns: [bannedStoresPattern, testingImportPattern, quizServerPattern] }],
+      'no-restricted-imports': ['error', { patterns: [bannedStoresPattern, ...testOnlyPatterns, quizServerPattern] }],
       'no-restricted-syntax': ['error', silentCatch, testingDynamic, ...quizServerDynamic],
     },
   },
@@ -218,6 +231,9 @@ export default tseslint.config(
       'boundaries/elements': [
         // A backend module = folder apps/api/src/modules/<module> (R6); its public API is its index.ts.
         { type: 'api-module', pattern: 'apps/api/src/modules/*', capture: ['module'] },
+        // #500: the tests of a backend module, apps/api/tests/modules/<module> (mirrors src/). They may reach into their
+        // own module, as colocated tests could, and only through index.ts into any other.
+        { type: 'api-module-test', pattern: 'apps/api/tests/modules/*', capture: ['module'] },
         { type: 'api', pattern: 'apps/api' },
         { type: 'shell', pattern: 'apps/shell' },
         // Every other app is a Module Federation remote (one per slice).
@@ -245,6 +261,14 @@ export default tseslint.config(
                 'AR-03: import a backend module only through its public API (apps/api/src/modules/<module>/index.ts).',
             },
             {
+              // #500: the last matching policy decides, so this narrows the AR-03 ban above for a module's own tests.
+              // Keep it right after that ban: any later policy that disallows imports into api-module overrides it.
+              from: { element: { type: 'api-module-test' } },
+              allow: {
+                to: { element: { type: 'api-module', captured: { module: '{{ from.element.captured.module }}' } } },
+              },
+            },
+            {
               from: { element: { type: 'remote' } },
               disallow: {
                 to: { element: { type: 'remote', captured: { remote: '!{{ from.element.captured.remote }}' } } },
@@ -264,17 +288,17 @@ export default tseslint.config(
             },
             {
               from: { element: { types: ['shell', 'remote', 'package'] } },
-              disallow: { to: { element: { types: ['api', 'api-module'] } } },
+              disallow: { to: { element: { types: ['api', 'api-module', 'api-module-test'] } } },
               message: 'Frontend code must not import backend code; use the API contract (docs/api).',
             },
             {
-              from: { element: { types: ['api', 'api-module'] } },
+              from: { element: { types: ['api', 'api-module', 'api-module-test'] } },
               disallow: { to: { element: { types: ['shell', 'remote'] } } },
               message: 'Backend code must not import frontend apps.',
             },
             {
               from: { element: { type: 'package' } },
-              disallow: { to: { element: { types: ['shell', 'remote', 'api', 'api-module'] } } },
+              disallow: { to: { element: { types: ['shell', 'remote', 'api', 'api-module', 'api-module-test'] } } },
               message: 'FE-01: packages are lower layers and must not import apps.',
             },
           ],
@@ -308,7 +332,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}'],
+    files: ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}', testsFolders],
     rules: { 'i18next/no-literal-string': 'off' },
   },
 );

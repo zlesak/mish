@@ -1,6 +1,6 @@
 // @ts-check
 // FE-09: one token definition (src/*.json, DTCG format) → CSS variables, TS and docs in generated/.
-// The generated files are committed so that apps and Storybook need no build step; src/generated.test.ts fails when
+// The generated files are committed so that apps and Storybook need no build step; tests/generated.test.ts fails when
 // they do not match the definition (run `pnpm --filter @mish/tokens generate` after editing src/).
 //
 // Modes: the value of a token is the light mode; a dark value lives in `$extensions.mish.dark`. A token that only

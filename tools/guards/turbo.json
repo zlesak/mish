@@ -10,7 +10,9 @@
     // change there (#489: a sticky bar's z-index removed from an app's CSS) was answered from the cache. What they read:
     // the apps' and packages' sources (tokens, sticky layers, tour targets, react-router surface, CSP of @mish/ui),
     // manifests, rsbuild configs and tsconfigs (MF singletons, ESLint's resolver for the mutants), the generated tokens,
-    // the page CSP snippet and the lockfile (the installed React Aria whose injected styles are hashed).
+    // the page CSP snippet and the lockfile (the installed React Aria whose injected styles are hashed). The test layout
+    // guard (#500) also reads every workspace's tests/ folder, vitest config, tsconfig and test script, the tools' sources,
+    // and every test or spec file anywhere in a workspace (a stray one outside src/ and tests/ must fail, not replay).
     // src/turbo-inputs.test.ts keeps this list complete.
     "test": {
       "dependsOn": ["@mish/flags#build", "@mish/content#build"],
@@ -18,14 +20,31 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/apps/*/src/**",
         "$TURBO_ROOT$/packages/*/src/**",
+        "$TURBO_ROOT$/tools/*/src/**",
+        "$TURBO_ROOT$/apps/*/tests/**",
+        "$TURBO_ROOT$/packages/*/tests/**",
+        "$TURBO_ROOT$/tools/*/tests/**",
+        "$TURBO_ROOT$/apps/*/**/*.test.*",
+        "$TURBO_ROOT$/apps/*/**/*.spec.*",
+        "$TURBO_ROOT$/packages/*/**/*.test.*",
+        "$TURBO_ROOT$/packages/*/**/*.spec.*",
+        "$TURBO_ROOT$/tools/*/**/*.test.*",
+        "$TURBO_ROOT$/tools/*/**/*.spec.*",
+        "$TURBO_ROOT$/tools/*/package.json",
+        "$TURBO_ROOT$/apps/*/vitest.config.*",
+        "$TURBO_ROOT$/packages/*/vitest.config.*",
+        "$TURBO_ROOT$/tools/*/vitest.config.*",
         "$TURBO_ROOT$/apps/*/package.json",
         "$TURBO_ROOT$/packages/*/package.json",
         "$TURBO_ROOT$/apps/*/rsbuild.config.ts",
         "$TURBO_ROOT$/apps/*/tsconfig.json",
         "$TURBO_ROOT$/packages/*/tsconfig.json",
+        "$TURBO_ROOT$/tools/*/tsconfig.json",
         "$TURBO_ROOT$/packages/tokens/generated/**",
         "$TURBO_ROOT$/infra/nginx/snippets/headers-page.conf",
-        "$TURBO_ROOT$/pnpm-lock.yaml"
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        // The test-file globs above would follow the workspace links in node_modules into every package again.
+        "!$TURBO_ROOT$/**/node_modules/**"
       ]
     }
   }

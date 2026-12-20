@@ -15,5 +15,13 @@
     // @mish/content/react); in this package's own sources that name means src/, not the built dist/.
     "paths": { "@mish/content": ["./src/index.ts"] }
   },
-  "include": ["src", ".storybook", "scripts", "vitest.config.ts", "rsbuild.config.ts", "test-runner-jest.config.js"]
+  "include": [
+    "src",
+    "tests",
+    ".storybook",
+    "scripts",
+    "vitest.config.ts",
+    "rsbuild.config.ts",
+    "test-runner-jest.config.js"
+  ]
 }

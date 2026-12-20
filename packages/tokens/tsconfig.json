@@ -9,5 +9,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["generated/*.ts", "scripts", "src/**/*.ts", "vitest.config.ts"]
+  "include": ["generated/*.ts", "scripts", "src/**/*.ts", "tests/**/*.ts", "vitest.config.ts"]
 }

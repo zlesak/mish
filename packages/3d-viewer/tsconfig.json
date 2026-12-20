@@ -10,5 +10,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src", ".storybook", "rsbuild.config.ts", "vitest.config.ts", "test-runner-jest.config.js"]
+  "include": ["src", "tests", ".storybook", "rsbuild.config.ts", "vitest.config.ts", "test-runner-jest.config.js"]
 }

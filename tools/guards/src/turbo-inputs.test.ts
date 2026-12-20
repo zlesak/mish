@@ -20,6 +20,14 @@ const READ_BY_GUARDS: Record<string, string> = {
   'apps/shell/rsbuild.config.ts': 'mf-singletons (shared singletons)',
   'apps/shell/tsconfig.json': 'eslint-mutants (the resolver of the boundaries rules)',
   'packages/ui/tsconfig.json': 'eslint-mutants (the resolver of the boundaries rules)',
+  'packages/tokens/tests/contrast.test.ts': 'test-layout (tests/ folders)',
+  'tools/ci/src/realm.test.ts': 'test-layout (tool sources)',
+  'apps/api/vitest.config.mts': 'test-layout (vitest includes)',
+  'packages/tokens/vitest.config.ts': 'test-layout (vitest includes)',
+  'tools/ci/vitest.config.ts': 'test-layout (vitest includes)',
+  'tools/ci/tsconfig.json': 'test-layout (tsconfig includes)',
+  'tools/ci/package.json': 'test-layout (the test script)',
+  'packages/i18n/scripts/pseudo.test.ts': 'test-layout (a test file outside src/ and tests/)',
   'infra/nginx/snippets/headers-page.conf': 'csp-react-aria (the page CSP)',
   'pnpm-lock.yaml': 'csp-react-aria (the installed React Aria)',
 };
@@ -46,6 +54,11 @@ describe('#489: the guards rerun when a file they read changes', () => {
   it('every kind of file the guards read is an input of the test task', () => {
     expect(Object.keys(READ_BY_GUARDS).filter((file) => !existsSync(inRepo(file)))).toEqual([]);
     expect(uncovered(testInputs())).toEqual([]);
+  });
+
+  it('mutant (#500 DEVCR MAJOR-1): without the test-file globs a test outside src/ and tests/ is reported', () => {
+    const narrowed = testInputs().filter((input) => !/\*\.(test|spec)\.\*$/.test(input));
+    expect(uncovered(narrowed)).toContain('packages/i18n/scripts/pseudo.test.ts');
   });
 
   it('mutant: without the app sources as input the app CSS is reported', () => {

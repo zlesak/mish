@@ -71,7 +71,7 @@ describe('reader layout', () => {
 });
 
 describe('search highlight colours (#387)', () => {
-  // axe cannot see a ::highlight: the rules must use the token pairs packages/tokens/src/highlight.test.ts proves
+  // axe cannot see a ::highlight: the rules must use the token pairs packages/tokens/tests/highlight.test.ts proves
   // (text 4.5:1, occurrence 3:1 against the page, current 3:1 against the others) in both modes.
   it('the other occurrences: highlight with on-highlight text', () => {
     const all = declarations(reader, '::highlight(mish-chapter-search)');

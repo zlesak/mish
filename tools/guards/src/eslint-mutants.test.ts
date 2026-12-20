@@ -343,6 +343,99 @@ const mutants: Mutant[] = [
     file: 'apps/models/src/Mutant.tsx',
     code: "import { useQuery } from '@tanstack/react-query';\nexport const useQ = () => useQuery({ queryKey: ['k'], queryFn: () => 1, retry: 2 });\n",
     expectRule: 'no-restricted-syntax',
+  }, // #500: tests move to a tests/ folder that mirrors src/. The rules that hold for colocated tests hold there too.
+  {
+    rule: 'AR-03',
+    name: "a module's tests in tests/ import another module's internals",
+    file: 'apps/api/tests/modules/other/mutant.test.ts',
+    code: "import { PingService } from '../../../src/modules/ping/ping.service';\nexport const service = PingService;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'AR-03',
+    name: "a helper in a module's tests/ folder imports another module's internals",
+    file: 'apps/api/tests/modules/other/harness.ts',
+    code: "import { PingService } from '../../../src/modules/ping/ping.service';\nexport const service = PingService;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'AR-03',
+    name: 'an app-level test in tests/ imports module internals',
+    file: 'apps/api/tests/mutant.test.ts',
+    code: "import { PingModule } from '../src/modules/ping/ping.module';\nexport const imported = PingModule;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'boundaries',
+    name: 'a frontend test in tests/ imports backend code',
+    file: 'apps/models/tests/Mutant.test.tsx',
+    code: "import { PingModule } from '../../api/src/modules/ping';\nexport const imported = PingModule;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'MF-02',
+    name: 'a remote test in tests/ imports another remote',
+    file: 'apps/chapters/tests/Mutant.test.tsx',
+    code: "import ModelsApp from '../../models/src/App';\nexport const Remote = ModelsApp;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'MF-01',
+    name: '@mish/ui root import in a test helper under tests/',
+    file: 'apps/models/tests/render.tsx',
+    code: "import { Button } from '@mish/ui';\nexport const B = Button;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'S4',
+    name: 'a remote test helper under tests/ imports quiz-core grading',
+    file: 'apps/quizzes/tests/player/fixtures.ts',
+    code: "import { grade } from '@mish/quiz-core/grading';\nexport const g = grade;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'S4',
+    name: 'a remote test under tests/ loads quiz-core grading dynamically',
+    file: 'apps/quizzes/tests/player/Mutant.test.tsx',
+    code: "export const load = () => import('@mish/quiz-core/grading');\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: 'KD-01',
+    name: 'explicit any in a test helper under tests/',
+    file: 'packages/ui/tests/setup.ts',
+    code: 'export const identity = (value: any) => value;\n',
+    expectRule: '@typescript-eslint/no-explicit-any',
+  },
+  // TS-09: production code never imports test code, in each block that sets no-restricted-imports for it.
+  ...[
+    ['apps/api/src/modules/courses/mutant.ts', '../../../tests/modules/chapters/harness'],
+    ['apps/chapters/src/reader/mutant.ts', '../../tests/render'],
+    ['apps/shell/src/Mutant.tsx', '../tests/auth'],
+    ['packages/ui/src/primitives/Button/mutant.ts', '../../../tests/a11y'],
+    ['packages/quiz-core/src/grading/mutant.ts', '../../tests/fixtures'],
+    ['packages/service-kit/src/auth/mutant.ts', '../../tests/auth/issuer'],
+    ['tools/mf-config/src/mutant.ts', '../tests'],
+  ].map(([file, from]): Mutant => ({
+    rule: 'TS-09',
+    name: `production code imports a tests/ folder (${from})`,
+    file: file ?? '',
+    code: `import { helper } from '${from ?? ''}';\nexport const h = helper;\n`,
+    expectRule: 'no-restricted-imports',
+  })),
+  {
+    rule: 'S4',
+    name: 'a production folder named tests inside src/ is not test code',
+    file: 'apps/quizzes/src/tests/Mutant.tsx',
+    code: "import { grade } from '@mish/quiz-core/grading';\nexport const g = grade;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'FE-06',
+    name: 'literal text in a production folder named tests inside src/',
+    file: 'apps/models/src/tests/Mutant.tsx',
+    code: 'export function Mutant() {\n  return <p>Modely</p>;\n}\n',
+    expectRule: 'i18next/no-literal-string',
   },
 ];
 
@@ -453,6 +546,69 @@ describe('ESLint guards accept the allowed form (controls)', () => {
     const result = await lint(
       'apps/models/src/Mutant.tsx',
       "import ModelsApp from './App';\nexport const Own = ModelsApp;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it("#500 AR-03: a module's tests in tests/ import their own module's internals, like colocated tests", async () => {
+    for (const file of ['apps/api/tests/modules/ping/mutant.test.ts', 'apps/api/tests/modules/ping/harness.ts']) {
+      const result = await lint(
+        file,
+        "import { PingService } from '../../../src/modules/ping/ping.service';\nexport const service = PingService;\n",
+      );
+      expect(result.messages).toEqual([]);
+    }
+  });
+
+  it("#500 AR-03: a module's tests in tests/ import another module through its public API", async () => {
+    const result = await lint(
+      'apps/api/tests/modules/other/mutant.test.ts',
+      "import { PingService } from '../../../src/modules/ping';\nexport const service = PingService;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('#500 TS: test helpers under tests/ (any file name) may import the service-kit test helpers', async () => {
+    for (const file of [
+      'apps/api/tests/modules/ping/harness.ts',
+      'apps/shell/tests/auth.tsx',
+      'packages/auth/tests/fake-jwt.ts',
+    ]) {
+      const result = await lint(
+        file,
+        "import { createTestIssuer } from '@mish/service-kit/testing';\nexport const issuer = createTestIssuer;\n",
+      );
+      expect(result.messages).toEqual([]);
+    }
+  });
+
+  it('#500 TS: kit tests under tests/ may import the kit testing folder relatively', async () => {
+    const result = await lint(
+      'packages/service-kit/tests/auth/mutant.test.ts',
+      "import { createTestIssuer } from '../../src/testing';\nexport const issuer = createTestIssuer;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('TS-09: tests import the code under test from src/ and helpers from tests/', async () => {
+    for (const [file, code] of [
+      [
+        'apps/chapters/tests/App.test.tsx',
+        "import App from '../src/App';\nimport { render } from './render';\nexport const both = [App, render];\n",
+      ],
+      [
+        'apps/chapters/src/reader/Mutant.test.tsx',
+        "import { render } from '../../tests/render';\nexport const r = render;\n",
+      ],
+    ] as const) {
+      expect((await lint(file, code)).messages).toEqual([]);
+    }
+  });
+
+  it('#500 FE-06: a test helper under tests/ may render literal text', async () => {
+    const result = await lint(
+      'apps/models/tests/render.tsx',
+      'export function Probe() {\n  return <p aria-label="Sonda">Modely</p>;\n}\n',
     );
     expect(result.messages).toEqual([]);
   });

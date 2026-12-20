@@ -10,5 +10,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["src", "fixture", "vitest.config.ts"]
+  "include": ["src", "tests", "fixture", "vitest.config.ts"]
 }

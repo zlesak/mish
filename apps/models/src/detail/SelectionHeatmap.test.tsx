@@ -184,7 +184,7 @@ describe('SelectionHeatmap in the model detail', () => {
       const width = (r: Element) => Number((r as SVGElement).style.getPropertyValue('stroke-width'));
       for (const [i, cell] of cellRects.entries()) {
         const halo = halos[i]!;
-        // Exactly the tokens proved at 3:1 on any texture colour (packages/tokens/src/highlight.test.ts), not just
+        // Exactly the tokens proved at 3:1 on any texture colour (packages/tokens/tests/highlight.test.ts), not just
         // any colour that happens to pass on red (DEVCR-387 MINOR-1: a red edge passed here, fails on a red-ish one).
         expect((cell as SVGElement).style.getPropertyValue('stroke')).toBe('var(--mish-color-heat-edge)');
         expect((halo as SVGElement).style.getPropertyValue('stroke')).toBe('var(--mish-color-heat-halo)');
