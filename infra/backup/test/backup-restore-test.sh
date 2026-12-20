@@ -124,12 +124,34 @@ check "the manifest records what was dumped" \
   same "$(age -d -i "$TMP/key.txt" "$DIR/manifest.json.age" | jq -c .counts)" "$SEEDED"
 check "the realm export holds the realm's users ($SEEDED_USERS)" \
   test "$(age -d -i "$TMP/key.txt" "$DIR/realm-mish.json.age" | jq '.users | length')" = "$SEEDED_USERS"
+# damage_byte <file> <offset>: inverts every bit of one byte, so the file always changes. Writing a fixed byte left
+# the file as it was when the ciphertext already held that byte there (1 backup in 256, #506).
+damage_byte() {
+  local b; b="$(od -An -tu1 -j "$2" -N1 "$1" | tr -d '[:space:]')"
+  printf %b "\\0$(printf %03o $((b ^ 255)))" | dd of="$1" bs=1 seek="$2" conv=notrunc 2>/dev/null
+}
+# The refusal checks run restore.sh with a compose command that only records its calls: "before anything is touched"
+# means no compose command at all, and the expected reason must be the one given (the running stack with data would
+# refuse a restore anyway, for another reason).
+printf '#!/bin/sh\necho "$*" >>"$SPY_LOG"\nexit 1\n' >"$TMP/compose-spy"; chmod +x "$TMP/compose-spy"
+check "the compose spy records its calls" bash -c 'SPY_LOG="$1/spy-probe" "$1/compose-spy" up; grep -qx up "$1/spy-probe"' _ "$TMP"
+# refused <age identity> <expected message> <restore.sh args…>: fails, says why, and ran no compose command.
+refused() {
+  local identity="$1" expect="$2" out rc; shift 2
+  rm -f "$TMP/compose-calls"
+  out="$(AGE_IDENTITY_FILE="$identity" SPY_LOG="$TMP/compose-calls" MISH_COMPOSE="$TMP/compose-spy" \
+    "$BACKUP/restore.sh" "$@" 2>&1)"; rc=$?
+  [ "$rc" -ne 0 ] && grep -q "$expect" <<<"$out" && [ ! -e "$TMP/compose-calls" ] && return 0
+  printf '        rc=%s, compose calls: %s, output: %s\n' "$rc" "$(cat "$TMP/compose-calls" 2>/dev/null | tr '\n' ';')" "$(tail -1 <<<"$out")"
+  return 1
+}
 DAMAGED="$TMP/damaged"; cp -R "$DIR" "$DAMAGED"
-printf 'x' | dd of="$DAMAGED/keycloak-db.pgdump.age" bs=1 seek=4000 conv=notrunc 2>/dev/null
+damage_byte "$DAMAGED/keycloak-db.pgdump.age" 4000
+check "the damaged copy differs from the backup" bash -c '! cmp -s "$1" "$2"' _ "$DIR/keycloak-db.pgdump.age" "$DAMAGED/keycloak-db.pgdump.age"
 check "a damaged backup is refused before anything is touched (SHA256SUMS)" \
-  bash -c '"$1" "$2" 2>&1 | grep -q "checksums .* do not match"' _ "$BACKUP/restore.sh" "$DAMAGED"
+  refused "$TMP/key.txt" "checksums .* do not match" "$DAMAGED"
 check "a restore with the wrong key stops before touching anything" \
-  bash -c '! AGE_IDENTITY_FILE="$1" "$2" "$3" >/dev/null 2>&1' _ "$TMP/other-key.txt" "$BACKUP/restore.sh" "$DIR"
+  refused "$TMP/other-key.txt" "cannot decrypt .* (wrong key?)" "$DIR"
 
 echo "== compose down -v"
 dc down -v >/dev/null 2>&1
@@ -188,7 +210,7 @@ echo "== full restore with only Mongo emptied"
 dc stop >/dev/null 2>&1; dc rm -f mongo >/dev/null 2>&1
 docker volume rm "${COMPOSE_PROJECT_NAME}_mongo-data" >/dev/null
 OUT_FULL="$("$BACKUP/restore.sh" "$DIR" 2>&1)"; RC=$?
-echo "$OUT_FULL" | tail -1 | sed 's/^/  /'
+echo "$OUT_FULL" | tail -1 | sed 's/^/  restore.sh said: /'
 check "a full restore into a stack whose Keycloak database has data is refused" \
   bash -c '[ "$1" -ne 0 ] && grep -q "keycloak-db" <<<"$2"' _ "$RC" "$OUT_FULL"
 
