@@ -1053,10 +1053,9 @@ describe('#392: the reading order is the visual order, also in one column', () =
     expect(follows(model(), nav())).toBe(true);
     // The bar is not in the text column's wrapper (it would come before the model there).
     expect(nav().parentElement).toBe(model().parentElement);
-    // The last focusable of the text, then Tab: the model, not "Další podkapitola".
-    within(shownText())
-      .getByRole('button', { name: /velký chocholík/ })
-      .focus();
+    // The last focusable of the text, then Tab: the model, not "Další podkapitola". The area link is a button only
+    // once the viewer has reported the model's areas (its effect, a render after "model femur"): waited for (#494).
+    (await within(shownText()).findByRole('button', { name: /velký chocholík/ })).focus();
     await userEvent.tab();
     expect(document.activeElement).toBe(screen.getByTestId('scene'));
     await userEvent.tab();
@@ -1197,9 +1196,8 @@ describe('#392 CH-030: a jump past the end of a subchapter counts like scrolling
   it('a keyboard focus past the end that scrolls nothing (the floating bar, a menu) reads nothing', async () => {
     open('/chapters/c1?subchapter=s1');
     await screen.findByText('model femur');
-    within(shownText())
-      .getByRole('button', { name: /velký chocholík/ })
-      .focus();
+    // A button once the viewer has reported the areas (a render after "model femur", #494).
+    (await within(shownText()).findByRole('button', { name: /velký chocholík/ })).focus();
     await userEvent.tab();
     await userEvent.tab();
     expect(document.activeElement).toBe(within(nav()).getByRole('link', { name: /Další podkapitola/ }));
