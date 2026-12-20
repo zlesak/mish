@@ -1,5 +1,4 @@
 import { lazy, Suspense, useState } from 'react';
-import { useTranslation } from '@mish/i18n';
 import { Navigate, Route, Routes, useNavigate } from 'react-router';
 import { RequireRole } from './auth/RequireRole';
 import { SignInPage } from './auth/SignInPage';
@@ -9,9 +8,10 @@ import { createEventBus } from './events';
 import { InfoPage } from './info/InfoPage';
 import { LandingPage } from './landing/LandingPage';
 import { NavigationFocusRequest } from './layout/navigationFocus';
+import { useRenderedLocation } from './layout/renderedLocation';
 import { useLinkNavigation } from './layout/useLinkNavigation';
 import { legacyPaths, pathRoles, paths } from './paths';
-import { ShellPage } from './layout/ShellPage';
+import { PageLoading } from './layout/PageLoading';
 import { ProfilePage } from './profile/ProfilePage';
 import { lazyRemotes, RemoteRoute } from './RemoteRoute';
 import { remoteList, remotes } from './remotes';
@@ -22,20 +22,10 @@ const DocsRoutes = lazy(() => import('./docs/DocsRoutes'));
 // So is the overview after sign-in (R54): its chunk (the API client of three modules) loads only for signed-in users.
 const DashboardPage = lazy(() => import('./dashboard/DashboardPage'));
 
-/** Placeholder of a lazy shell page while its chunk loads (the real page takes the focus, not this one). */
-function DocsLoading() {
-  const { t } = useTranslation('shell');
-  return (
-    <ShellPage title={t('remote.loading')} placeholder>
-      <p role="status">{t('remote.loading')}</p>
-    </ShellPage>
-  );
-}
-
 // Public like the "?" in the header: a guide without roles is for everyone, also before sign-in (DOC-002); the guides
 // for a role are listed only to users who have it (DOC-003).
 const docs = (
-  <Suspense fallback={<DocsLoading />}>
+  <Suspense fallback={<PageLoading />}>
     <DocsRoutes />
   </Suspense>
 );
@@ -44,6 +34,8 @@ const docs = (
 export function App() {
   const [events] = useState(createEventBus);
   useLinkNavigation(useNavigate());
+  // #483: the location this commit shows, for the e2e suite's settle() (the URL changes before the page does).
+  useRenderedLocation();
   return (
     <>
       <NavigationFocusRequest />
@@ -70,7 +62,7 @@ export function App() {
           path={paths.dashboard}
           element={
             <RequireRole role={pathRoles[paths.dashboard]}>
-              <Suspense fallback={<DocsLoading />}>
+              <Suspense fallback={<PageLoading />}>
                 <DashboardPage />
               </Suspense>
             </RequireRole>

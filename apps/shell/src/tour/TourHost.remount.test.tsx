@@ -42,7 +42,7 @@ afterEach(() => {
   act(() => stopTour());
 });
 
-/** The overview's chunk, released by the test: until then its route shows the loading page (as App's DocsLoading). */
+/** The overview's chunk, released by the test: until then its route shows the loading page (as App's PageLoading). */
 let releaseOverview: () => void = () => undefined;
 let Overview: ComponentType = () => null;
 function slowOverview() {

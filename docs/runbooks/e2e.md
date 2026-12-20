@@ -286,5 +286,13 @@ Výsledky měření (M3-11) jsou v tabulce níže; zapisuje je ten, kdo běh pro
   pouštějí v kontejneru `mcr.microsoft.com/playwright:v1.65.1-noble` (`--network host`).
 - Žádné pevné čekání: stav se čeká přes `expect`/`expect.poll` a `networkidle`. Jediné okno je 3 s v `budgets.spec.ts`
   (MF-05: skript stažený po nečinnosti sítě shodí test), převzaté z W8 a popsané v [nfr.md](../nfr.md).
+- `settle()` (`e2e/lib/routes.ts`) nejdřív čeká, až shell vykreslí aktuální adresu (`data-rendered-location` na
+  `<html>`, `apps/shell/src/layout/renderedLocation.ts`): router naviguje v přechodu (transition), adresa se změní
+  hned, ale předchozí stránka zůstane vidět, dokud nová není hotová, a `networkidle` po navigaci uvnitř aplikace
+  nečeká (Playwright sleduje stavy načtení po dokumentech). Pak čeká, až nezbude zástupce obsahu (`[data-loading]`),
+  ověří právě jeden h1 a po úplném načtení počká na `networkidle` (#483). Zástupce, který stojí místo celé stránky
+  (má vlastní h1: `PageLoading`, `AuthPending`, `Skeleton` z @mish/ui ve stránce), musí mít `data-loading`. Zástupce
+  sekce bez h1 ho mít nemusí (např. `…` u polí data v `JoinCodeSection`, načítání scény nebo sekce kvízů); 3D
+  prohlížeč, krok prohlídky a seznam při obnovování mají jen `aria-busy` a testy na ně čekají přes jejich vlastní stav.
 - Testovací uživatelé jen z realmu `infra/keycloak/realm-mish.json` (hesla se čtou odtud). Chybné heslo ve scénáři je
   záměrně jednoduchá hodnota.

@@ -2,6 +2,7 @@ import { lazy, Suspense, useMemo, type ComponentType } from 'react';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps, ShellEventBus } from '@mish/mf-config/contract';
 import { RequireRole } from './auth/RequireRole';
+import { PageLoading } from './layout/PageLoading';
 import { ShellPage } from './layout/ShellPage';
 import { NotFoundPage } from './errors/NotFoundPage';
 import { correlationIdOf, ServerErrorPage } from './errors/ServerErrorPage';
@@ -15,15 +16,6 @@ export const lazyRemotes: Record<RemoteName, ComponentType<RemoteAppProps>> = {
   quizzes: lazy(remotes.quizzes.load),
   courses: lazy(remotes.courses.load),
 };
-
-function RemoteLoading() {
-  const { t } = useTranslation('shell');
-  return (
-    <ShellPage title={t('remote.loading')} placeholder>
-      <p role="status">{t('remote.loading')}</p>
-    </ShellPage>
-  );
-}
 
 function RemoteFailed() {
   const { t } = useTranslation('shell');
@@ -60,7 +52,7 @@ export function RemoteRoute({
         return correlationId ? <ServerErrorPage correlationId={correlationId} atMountPoint /> : <RemoteFailed />;
       }}
     >
-      <Suspense fallback={<RemoteLoading />}>
+      <Suspense fallback={<PageLoading />}>
         <Remote {...props} />
       </Suspense>
     </ErrorBoundary>

@@ -1,5 +1,14 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { followLink, listedRoutes, routeOfLink, routeTemplateOf } from './routes';
+import {
+  followLink,
+  listedRoutes,
+  LOADING_SELECTOR,
+  RENDERED_LOCATION_ATTRIBUTE,
+  routeOfLink,
+  routeTemplateOf,
+} from './routes';
 
 const origin = 'https://localhost:9543';
 
@@ -111,5 +120,40 @@ describe('route list of the release', () => {
       path: '/profile',
       role: 'student',
     });
+  });
+});
+
+// #483: settle() waits until the shell has committed the URL and no element matches LOADING_SELECTOR; the shell and the
+// placeholders must render what it looks for (their own unit tests check the rendered DOM: renderedLocation.test.tsx,
+// PageLoading.test.tsx, feedback.test.tsx), or settle() stops waiting.
+describe('settle() and what the apps render for it (#483)', () => {
+  const source = (file: string) => readFileSync(path.resolve(import.meta.dirname, '../..', file), 'utf8');
+
+  it('waits for the location the shell commits: the same attribute, written by App', () => {
+    expect(source('apps/shell/src/layout/renderedLocation.ts')).toContain(
+      `export const RENDERED_LOCATION_ATTRIBUTE = '${RENDERED_LOCATION_ATTRIBUTE}';`,
+    );
+    expect(source('apps/shell/src/App.tsx')).toMatch(/^ {2}useRenderedLocation\(\);$/m);
+  });
+
+  it('looks for data-loading, which the shell’s placeholder pages and the Skeleton of @mish/ui render', () => {
+    expect(LOADING_SELECTOR).toBe('[data-loading]');
+    for (const file of [
+      'apps/shell/src/layout/PageLoading.tsx',
+      'apps/shell/src/auth/AuthPending.tsx',
+      'packages/ui/src/primitives/Skeleton/Skeleton.tsx',
+    ])
+      expect(source(file), file).toMatch(/\sdata-loading=""/);
+  });
+
+  it('every Suspense fallback of the shell’s routes is PageLoading, not a placeholder of its own', () => {
+    for (const file of ['apps/shell/src/App.tsx', 'apps/shell/src/RemoteRoute.tsx']) {
+      const text = source(file);
+      const fallbacks = text.match(/<Suspense\s+fallback=\{[\s\S]*?\}>/g) ?? [];
+      expect(fallbacks.length, file).toBeGreaterThan(0);
+      for (const fallback of fallbacks)
+        expect(fallback.replace(/\s+/g, ' '), file).toBe('<Suspense fallback={<PageLoading />}>');
+      expect(text.match(/<Suspense\b/g)?.length, `${file}: every Suspense has its fallback`).toBe(fallbacks.length);
+    }
   });
 });
