@@ -107,7 +107,7 @@ describe('information page: what the browser keeps (#474)', () => {
     const { TOUR_SEEN_PREFIX } = await import('@mish/ui/tour');
     const { LOCAL_DATABASES } = await import('@mish/auth');
     const { InfoPage } = await import('./info/InfoPage');
-    // Keys of other packages, written out (the remotes' filters.ts SCOPE_STORAGE_KEY, @mish/3d-viewer AreaCallouts,
+    // Keys of other packages, written out (the remotes' filters.ts SCOPE_STORAGE_KEY, @mish/3d-viewer AreaCallouts and partsTexture,
     // @mish/course-context): the shell does not import them.
     const kept = [
       THEME_KEY,
@@ -120,6 +120,7 @@ describe('information page: what the browser keeps (#474)', () => {
       'mish.quizzes.scope',
       'mish.courses.scope',
       'mish.viewer.callouts',
+      'mish.viewer.parts-texture',
       'mish.course-context',
       'sessionStorage',
     ];

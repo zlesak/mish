@@ -22,10 +22,11 @@ import {
 } from '../scene/CameraActions';
 import { DownloadError } from '../scene/download';
 import { ViewerController, type ViewerModel } from '../scene/ViewerController';
-import type { AreaPick, BackgroundSpec, HighlightBase, LoadPhase } from '../scene/types';
+import type { AreaPick, BackgroundSpec, HighlightBase, LoadPhase, PartsTextureMode } from '../scene/types';
 import { AppearancePanel } from './AppearancePanel';
 import { AreaCallouts, calloutsAllowed, readCalloutsPreference, writeCalloutsPreference } from './AreaCallouts';
 import { AreaList } from './AreaList';
+import { partsTextureAllowed, readPartsTexturePreference, writePartsTexturePreference } from './partsTexture';
 import { focusSelectedArea } from './focusArea';
 import { useFullscreen } from './fullscreen';
 import {
@@ -63,7 +64,8 @@ export interface ModelViewerProps {
    * Textures the user can switch between (VUI): the main one (`id: null`) and other textures, with their names. With
    * more than one, the viewer shows the texture combobox above the area combobox (in the scene, so also in
    * fullscreen); a choice calls `onTextureChange` and the host passes the new `activeTextureId`. Hosts without a
-   * texture switch (a chapter, a quiz) pass nothing.
+   * texture switch (a chapter, a quiz) pass nothing. With the main texture and an areas texture among them, "Vzhled"
+   * offers "Textura oblastí" (#455, MOD-035): an areas texture as it is, or over the main texture (never in a quiz).
    */
   textures?: readonly TextureChoice[];
   onTextureChange?: (textureId: string | null) => void;
@@ -363,6 +365,10 @@ function SelectionLegend({ shown, selected }: { shown: boolean; selected: boolea
   ) : null;
 }
 
+/** #455: one areas texture of one model with the colours of its CSV (an edited CSV is another key). */
+const partsKey = (modelId: string, textureId: string, palette: readonly string[]) =>
+  `${modelId}\n${textureId}\n${String(palette)}`;
+
 function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnStart: boolean }) {
   const {
     models,
@@ -404,6 +410,12 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   const [selected, setSelected] = useState<ViewerArea | null>(null);
   const [unmatchedPick, setUnmatchedPick] = useState(false);
   const [maskOpacity, setMaskOpacity] = useState(0.5);
+  /** #455: how areas textures are shown (MOD-035), remembered in the browser. */
+  const [partsMode, setPartsMode] = useState<PartsTextureMode>(readPartsTexturePreference);
+  /** Over the main texture could not be shown at all this time (a shader error, code not loaded): until chosen again. */
+  const [partsFailed, setPartsFailed] = useState(false);
+  /** The areas textures (model, texture) whose CSV does not describe them, found by the keying, for this visit. */
+  const [partsUnavailable, setPartsUnavailable] = useState<ReadonlySet<string>>(() => new Set());
   /** The view cube follows the camera (VUI): the scene's turns go straight to the cube, which writes its transform. */
   const cubeRef = useRef<ViewCubeHandle>(null);
   const railRef = useRef<HTMLDivElement>(null);
@@ -479,6 +491,20 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
         else setUnmatchedPick(true);
       },
       onCameraTurn: (turn) => cubeRef.current?.turn(turn),
+      // #455: every area (its CSV colours are what an areas texture is un-mixed to over the main texture).
+      getAreas: () => latestRef.current.areas ?? [],
+      // #455: over the main texture could not be shown – the choice says what the scene shows and why (the stored one
+      // stays for the next visit).
+      onPartsAsIs: () => {
+        setPartsMode('as-is');
+        setPartsFailed(true);
+      },
+      // #455: one areas texture cannot be shown over the main one – it alone shows as it is, the choice stays.
+      onPartsUnavailable: (modelId, textureId, palette) =>
+        setPartsUnavailable((known) => {
+          const key = partsKey(modelId, textureId, palette);
+          return known.has(key) ? known : new Set(known).add(key);
+        }),
       onModelRendered: (modelId) => {
         setRenderedModelId(modelId);
         latestRef.current.onModelRendered?.(modelId);
@@ -611,6 +637,30 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   useEffect(() => {
     canvasRef.current?.setAttribute('aria-keyshortcuts', canvasShortcuts(calloutsAvailable));
   }, [calloutsAvailable, controller]);
+  // #455 (MOD-035): the areas texture over the main one – offered with a texture switch, never in a quiz; where it is
+  // not offered the scene shows areas textures as they are, whatever was remembered.
+  const partsAllowed = partsTextureAllowed(props);
+  const changePartsMode = (mode: PartsTextureMode) => {
+    setPartsMode(mode);
+    setPartsFailed(false);
+    writePartsTexturePreference(mode);
+  };
+  // The shown areas texture cannot be shown over the main one: no area of it (no CSV), or its CSV does not describe it.
+  // Its choice is "as it is", the other one disabled with a note; another texture shows the remembered choice again.
+  const partsColours = areas.filter((area) => area.textureId === activeTextureId).map((area) => area.color);
+  const partsHere =
+    activeTextureId === null ||
+    (partsColours.length > 0 && !partsUnavailable.has(partsKey(activeModelId ?? '', activeTextureId, partsColours)));
+  const shownPartsMode: PartsTextureMode = partsHere ? partsMode : 'as-is';
+  const partsNote = !partsHere ? 'texture' : partsFailed ? 'failed' : null;
+  const scenePartsMode = partsAllowed ? partsMode : 'as-is';
+  // A scene starts "as-is": it hears of the mode only once it is something else (or was).
+  const partsSentRef = useRef(false);
+  useEffect(() => {
+    if (!controller || (scenePartsMode === 'as-is' && !partsSentRef.current)) return;
+    partsSentRef.current = true;
+    controller.setPartsTextureMode(scenePartsMode);
+  }, [controller, scenePartsMode]);
 
   const committedHighlightRef = useRef(highlight);
   const committedTextureRef = useRef(textureSwitch);
@@ -852,6 +902,9 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
               onMaskOpacityChange={changeOpacity}
               onBackgroundChange={changeBackground}
               {...(calloutsAvailable ? { callouts: { pressed: calloutsOn, onToggle: toggleCallouts } } : {})}
+              {...(partsAllowed && !unavailable && !failed
+                ? { partsTexture: { mode: shownPartsMode, onChange: changePartsMode, note: partsNote } }
+                : {})}
             />
           </div>
           <ViewCube ref={cubeRef} actions={actions} orientation={orientation} />

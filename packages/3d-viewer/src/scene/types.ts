@@ -112,6 +112,20 @@ export interface SceneCallbacks {
    * by the render loop on the first frame and then only when the orientation changed.
    */
   onCameraTurn?: (rotation: readonly [number, number, number, number]) => void;
+  /**
+   * Every area the host knows, of every areas texture (#455): over the main texture an areas texture is un-mixed to the
+   * colours of its areas (its CSV). None for a texture (no CSV) = it cannot be shown over the main texture.
+   */
+  getAreas?: () => readonly PickArea[];
+  /**
+   * Areas textures cannot be shown over the main texture (code or coverage not loaded, shader error): as it is (#455).
+   */
+  onPartsAsIs?: () => void;
+  /**
+   * One areas texture cannot be shown over the main texture – no area colours for it, or none of `palette` (its
+   * CSV's, as keyed) describe it (#455): it shows as it is, the mode stays for the others.
+   */
+  onPartsUnavailable?: (modelId: string, textureId: string, palette: readonly string[]) => void;
 }
 
 /**
@@ -128,6 +142,13 @@ export type BackgroundSpec = { type: 'color'; value: string | number };
  * area kept and the rest dimmed, so the question's texture stays on screen from the first frame, never switched.
  */
 export type HighlightBase = 'main' | 'shown';
+
+/**
+ * How an areas texture is shown (#455): `as-is` (default) – as it is, white between the areas; `over-main` – the
+ * empty surface between the areas lets the main texture show through, so the coloured areas sit on the real surface.
+ * Only while an areas texture is on screen; the main texture, a highlight and the file's own map are never blended.
+ */
+export type PartsTextureMode = 'as-is' | 'over-main';
 
 export interface CameraAnimation {
   active: boolean;

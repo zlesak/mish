@@ -111,7 +111,7 @@ shora“ (co je „nahoře“, záleží na tom, jak model leží v XYZ).
   kolik místa zbývá pod polem ve scéně (scéna ořezává, `--combo-room`). Kvíz (`areaList="hidden"`) nemá žádný.
   Bez WebGL 2 jsou obě pole obyčejné prvky pod hlášením. Na telefonu jsou pole nad modelem (překryla by třetinu
   čtverce).
-- **Vzhled** (průhlednost zvýraznění a pozadí: výchozí, nebo barva) má vlastní sbalený panel pod comboboxy (`AppearancePanel`, tlačítko
+- **Vzhled** (průhlednost zvýraznění, u hostitele s přepínačem textur „Textura oblastí“ – #455, a pozadí: výchozí, nebo barva) má vlastní sbalený panel pod comboboxy (`AppearancePanel`, tlačítko
   s paletou, `aria-expanded`/`aria-controls`). Je s nimi v jednom sloupci, takže je nikdy nepřekryje. Kde se levý
   sloupec a otevřený panel ovládání nevejdou vedle sebe (úzká scéna v širokém okně; od #280 je panel užší, na 640 px
   už se vejdou), sloupec končí nad
@@ -308,17 +308,18 @@ Pro #453 a navazující #454 (popisky mimo obrys modelu) a #455 (textura část�
 - Hlavní vlákno: dekódování a tři lineární průchody obrazem. Měřeno (`scripts/area-id-bench.mjs` nad sestaveným
   Storybookem, příběh `Viewer/AreaIdPassCost`: koule s 200 000 trojúhelníky; medián 12 běhů, Chromium):
 
-  | plátno      | obraz      | GPU (Apple M4 Pro) | SwiftShader | z toho analýza |
-  | ----------- | ---------- | ------------------ | ----------- | -------------- |
-  | 400 × 300   | 400 × 300  | 7 ms               | 18 ms       | 2 ms           |
-  | 1280 × 720  | plný       | 18 ms              | 29 ms       | 12 ms          |
-  | 1280 × 720  | 674 × 379  | 9 ms               | 19 ms       | 3 ms           |
-  | 1920 × 1080 | plný       | 35 ms              | 45 ms       | 27 ms          |
-  | 1920 × 1080 | 674 × 379  | 9 ms               | 19 ms       | 3 ms           |
+  | plátno      | obraz     | GPU (Apple M4 Pro) | SwiftShader | z toho analýza |
+  | ----------- | --------- | ------------------ | ----------- | -------------- |
+  | 400 × 300   | 400 × 300 | 7 ms               | 18 ms       | 2 ms           |
+  | 1280 × 720  | plný      | 18 ms              | 29 ms       | 12 ms          |
+  | 1280 × 720  | 674 × 379 | 9 ms               | 19 ms       | 3 ms           |
+  | 1920 × 1080 | plný      | 35 ms              | 45 ms       | 27 ms          |
+  | 1920 × 1080 | 674 × 379 | 9 ms               | 19 ms       | 3 ms           |
 
   Ve vieweru (příběh `AreaCalloutsDotInside`, plátno 446 × 364 až 1886 × 1414) trvá průchod od spuštění po odpověď
   na GPU 16–22 ms (medián). Na SwiftShaderu u plátna 1886 × 1414 čeká asynchronní čtení až za snímky hlavní scény,
   které software kreslí přes 100 ms každý (medián 232 ms) – vlastní práce průchodu je i tam do 20 ms.
+
 - Ověření v prohlížeči: příběh `AreaCalloutsDotInside` (koule s `fixtures/sample_bands.png`: čepička, prstenec
   rovníku, oblast rozdělená na dvě části) se štítkem `dot-inside`: test-runner model otočí do šesti pohledů a na
   snímku plátna ověří, že pixely kolem každého bodu mají barvu jeho oblasti (snímky v `dist/dot-inside/`).
@@ -330,6 +331,120 @@ Pro #453 a navazující #454 (popisky mimo obrys modelu) a #455 (textura část�
   popisků a ovládání proti snímku i bez plátna) – nic se nepředpokládá o pozadí scény. Snímky v
   `dist/callouts-outside/`, v názvu počet štítků mimo model.
 
+## Textura oblastí přes hlavní texturu (#455)
+
+Textura oblastí (částí) je malovaná na bílém: mimo barevné oblasti je model bílý. Volba **„Textura oblastí“** v panelu
+Vzhled (nativní `select` s popiskem, za posuvníkem průhlednosti) má dva režimy: **„Tak, jak je“** (výchozí,
+`as-is`) a **„Průhledná proti hlavní textuře“** (`over-main`): kde textura oblastí žádnou oblast nemá, je vidět hlavní
+textura, takže barevné oblasti leží na skutečném povrchu. Volba se pamatuje v `localStorage`
+(`mish.viewer.parts-texture`: `over-main` / `as-is`; nedostupné úložiště volbu jen nepamatuje). MOD-035.
+
+- **Kde je nabídnutá:** jen u hostitele s přepínačem textur, který má hlavní texturu i aspoň jednu texturu oblastí
+  a nějaké oblasti z CSV (detail modelu; `partsTextureAllowed` v `src/react/partsTexture.ts`). **Kvíz nikdy** (`areaLabels === 'letters'` nebo
+  `highlightOn === 'shown'`): volba se nenabídne a scéna dostane `as-is`, i když je zapamatované `over-main`. Kapitola
+  (bez přepínače textur) ji také nemá. Bez WebGL 2 není panel Vzhled vůbec.
+- **Krytí oblastí (premultiplikované):** při první volbě „Průhledná“ se zobrazená textura oblastí jednou
+  proklíčuje ve workeru zvýraznění (`kind: 'parts-cover'`, `src/scene/partsKey.ts`; obrázek tam jde jako
+  `ImageBitmap` a čte se na `OffscreenCanvas`, kde ho worker přečíst neumí, pošle se jako bajty – hlavní vlákno ho jen
+  zkopíruje) do textury RGBA: alfa = krytí oblastí (0 = bez oblasti, 1 = oblast), rgb = barva × krytí (v lineárním
+  světle, uložená v sRGB). Ta nahradí mapu materiálu a GPU z ní udělá mipmapy. Než je hotová, je textura oblastí vidět
+  tak, jak je. Shader (`onBeforeCompile`, `src/scene/partsBlend.ts`) kreslí `rgb + (1 − a) · hlavní textura`;
+  „Tak, jak je“ je mapa beze změny (uniform vypnutý), přepnutí režimu je jen změna mapy a uniformu – shader se
+  kompiluje jednou. Prolíná se jen materiál, jehož mapa je zobrazená textura oblastí; hlavní textura, zvýraznění
+  vybrané oblasti (kreslí se na hlavní texturu jako dosud, v obou režimech stejně) ani vlastní mapa souboru se
+  neprolínají. Scéna stav materiálů srovná po každé změně textury (přepnutí, zvýraznění a jeho zrušení, miniatura,
+  znovu zobrazený model). Klik na model, zvýraznění a popisky čtou dál pixely textury oblastí (#251) – ty zůstávají
+  původní; posuvník průhlednosti a zaměření oblasti fungují v obou režimech beze změny.
+- **Bez lemu při každém zvětšení i zmenšení:** filtrování (bilineární i mipmapy) premultiplikované textury míchá
+  oblast s „ničím“ (rgb 0, alfa 0), ne s bílou, a zbytek doplní hlavní textura – bílá mezi oblastmi se do okraje
+  nepřimíchá na žádné úrovni detailu. (Klíčování filtrovaného vzorku v shaderu, verze před review, nechávalo při
+  zmenšení světlou linku: mipmapa textury oblastí už bílou s barvou smíchala.)
+- **Odmíchání k barvám z CSV** (`premultiplyParts`, `PARTS_UNMIX`; QA #455: bledá linka a tečky JPEG, review r4:
+  bledé oblasti průsvitné u okraje). Textura oblastí má své CSV (`#barva;Název`), takže známe barvy oblastí; scéna
+  je bere od hostitele (`getAreas`, barvy oblastí té textury) a posílá workeru. Texel je to, co malování a JPEG
+  udělaly z barev oblastí a bílé, smíchané v sRGB (canvas i JPEG míchají tam). Každý texel zvlášť se vysvětlí
+  nejlevněji (čtverec vzdálenosti v sRGB) jako:
+  - **barva oblasti A sama** do vzdálenosti `full` = 0,2 (šum JPEG uvnitř oblasti): A s alfou 1 – uvnitř bledé oblasti
+    (`#aed8e6`, `#8e9fe7`, `#87ffc2`) tak hlavní textura nikdy neprosvítá;
+  - **směs A s bílou**, `c = t · A + (1 − t) · bílá` (`t` nejmenšími čtverci, A s nejbližší přímkou od bílé; navíc
+    `mix`² = 0,08², směs je vzácnější než oblast); do `noise` = 0,12 od A po přímce je to A;
+  - **dvě oblasti vedle sebe**, `t₁ · A₁ + t₂ · A₂` (dvě nejbližší přímky; navíc 2 · `mix`²): texel na hraně červené
+    a modré je zčásti červený a zčásti modrý, kryje celý a nikdy není třetí barvou z CSV (fialovou).
+    Přímka i rovina „sedí“ do `fit` = 0,06, nebo 0,25 × vzdálenost texelu od bílé. Méně než `min` = 0,2 oblasti je bez
+    oblasti (tečky a slabé „zvonění“ JPEG v bílé – bez hledání sousedů). Texel mimo všechny přímky (barva žádné oblasti)
+    zůstane, jak je, jen když je tmavý (nejtmavší kanál ≤ `stroke` = 0,4: čára kreslená rukou), jinak je bez oblasti
+    (na femuru jsou to jen okraje JPEG, které by byly světlé tečky). Barva z CSV blízko bílé (klíč ji bere jako bílou)
+    nemá přímku od bílé: její oblast je bez oblasti. Krytí je `t` (u dvou oblastí `t₁ + t₂`) a barva A (premultiplikovaná
+    v lineárním světle).
+    Okraj oblasti může vypadat jako jiná, bledší barva z CSV (žlutozelená smíchaná s bílou je blízko bledě žluté
+    `#e7e592`, modrá s bílou může být přesně bledě modrá `#8e9fe7`, JPEG okraj zelené `#2da84a` bledě zelená `#87ffc2`)
+    nebo jako směs tmavší (JPEG okraj bledé oblasti ztmaví a odbarví). Proto po texelech zvlášť ještě:
+  - **okraj tmavší oblasti:** nejvýš `reach` = 2 texely jedné barvy v řádku nebo sloupci mezi bílou (texel s krytím
+    pod ½) a tmavší oblastí, od které je ta barva světlejší (do dvojnásobku úhlu `angle` od její přímky; dva texely té
+    oblasti s krytím ≥ 0,9 – ne jeden JPEG ztmavený texel bledé oblasti), jsou okraj té oblasti: tolik jí, kolik
+    texel má po její přímce;
+  - **barvy kolem:** texel, který není jistě (do `sure` = 0,05) barvou oblasti, nebo jeho barvu nemá jistě žádný jiný
+    texel kolem, se vysvětlí znovu jen barvami, které mají jistě texely do `reach` = 2 texelů kolem něj;
+  - **šev s bledší barvou:** texel zčásti barvy A a zčásti bílé vedle jistých texelů bledší barvy na přímce A (bledě
+    modrá oblast vedle modré) je zčásti A a zčásti ta bledší barva, ne bílá: šev kryje celý.
+    Na femuru to ubere bloudivé texely (barva, kterou do 3 texelů nemá žádný plný texel) z 8 396 na 1 592 ze 4,3 mil.
+    (s krytím nad ½ na 233); tmavomodré tečky na okraji bledě modré oblasti a bledě fialové na okraji purpurové zmizí.
+    Barvy se kešují (2^18 položek), na texel je to O(počet barev). 4096² femur ~0,3 s, umělé nejhorší případy
+    0,3–1 s (náhodná barva v každém texelu ~1,4–1,8 s) – ve workeru, scéna mezitím ukazuje texturu tak, jak je.
+- **Bez CSV nebo s cizím CSV:** bez barev oblastí se textura neklíčuje (`no-palette`), a když paleta nevysvětlí ani
+  polovinu texelů, které bílý klíč (`PARTS_KEY`, `partsCoverage`: nejtmavší kanál < 0,82 nebo sytost ≥ 0,16) bere jako
+  oblast, CSV k textuře nepatří (`palette-mismatch`). Obojí platí jen pro tu jednu texturu oblastí (toho modelu):
+  zůstane, jak je, režim scény se nemění a jiná textura oblastí s CSV se dál prolíná (bezpečnější než hádat oblasti
+  bez barev – starý klíč bez palety nechával lem). Volba u takové textury ukazuje „Tak, jak je“, možnost „Průhledná“ je
+  zakázaná a pod ní je poznámka (`role="status"`, `aria-describedby`): „Průhledná proti hlavní textuře u této textury
+  oblastí nejde, zobrazuje se tak, jak je.“ Textura bez oblastí v CSV se pozná hned (bez klíčování), cizí CSV až po klíčování
+  (`onPartsUnavailable`; prohlížeč si to pamatuje do konce návštěvy pro model, texturu a barvy jejího CSV – upravené
+  CSV, třeba v náhledu formuláře, se klíčuje znovu, prolnutí klíčuje texturu znovu, když se její barvy změní). Zakázaná možnost místo volby, která se sama vrátí:
+  uživatel vidí předem, že u této textury nejde, a uložená volba (`over-main`) zůstane, takže jiná textura oblastí
+  nebo další návštěva ji zase použije. Volba se nenabídne vůbec, když hostitel nemá žádné oblasti.
+- **Chyby:** nenačtený kód prolnutí, nepovedené klíčování (jiné než `no-palette`, `palette-mismatch`), klíčování bez odpovědi do `PARTS_TIMEOUT_MS` (= 15 s jako
+  `MASK_TIMEOUT_MS` zvýraznění) nebo chyba kompilace našeho shaderu (`renderer.debug.onShaderError`, předchozí
+  obsluha se volá dál a vrací se při `dispose`; chyba jiného programu prolnutí nevypne; materiály se vrátí na běžný
+  shader) vrátí scénu na „Tak, jak je“ a volba to ukáže i s poznámkou „Průhlednou texturu oblastí se nepodařilo
+  zobrazit, zobrazuje se tak, jak je.“ (`onPartsAsIs`); uložená volba zůstane. Nová volba to zkusí znovu po nenačteném kódu nebo klíčování; po chybě shaderu zůstane
+  prolnutí v této scéně vypnuté a nová volba hned znovu skončí na „Tak, jak je“ s toutéž poznámkou. Výsledek klíčování, které už neplatí (režim se mezitím přepnul tam a zpět), se zahodí – platí jen poslední.
+- **Known limitations** (review r5, not fixed):
+  - With a large palette and a low JPEG quality, faint ringing 3–6 px outside a saturated edge can be explained as
+    20–50 % of a pale palette colour (the femur CSV has pale complements of its reds, blues and magentas). It is past
+    `reach`, so no sure colour corrects it, and above `min`, so it is drawn: a faint light speck over a dark main
+    texture (near-white on white, so invisible, as it is). For example, with a red disc at q60 there are 9 such texels
+    with its own colour as the palette and 128 with the femur palette; at q90 there are 0 and 12.
+  - Very pale palette colours (less than about 0.25 from white) over-snap: `noise` and `full` are absolute, so for
+    colours such as `#fafad2` or `#e0ffe0` the edge is hard and about 1 px fat, and near-white noise can give a few
+    full-coverage specks. No femur colour is that pale. Scaling `noise` and `full` with the colour's distance from white
+    (for example `min(0.12, 0.3·|A|)`) would fix it.
+- **Kdo krytí vlastní:** prolnutí. Krytí si drží své bajty (4 B na texel, 64 MB u 4096²), takže jeho GPU kopii smí
+  uvolnit kdokoli – model, když ho nahradí zvýraznění nebo hlavní textura (`isDisposableMap`), ztracený kontext WebGL
+  – a three ho při dalším kreslení z bajtů nahraje znovu, bez nového klíčování. Zahodí ho (bajty i GPU kopii) jen
+  prolnutí: jiná zvolená textura oblastí, návrat na „Tak, jak je“, odebraný nebo jiný model (scéna po odebrání i po zobrazení jiného modelu hned
+  srovná), konec scény. Během zvýraznění i hlavní textury zůstává, takže zrušení výběru ani návrat z hlavní textury
+  neklíčuje znovu a nebliká bílou.
+- **Paměť:** hlavní textura je stažená vždy (zvýraznění čte její pixely), na GPU ale jde jen tehdy, když ji materiál
+  ukazuje nebo s ní prolíná. Kód prolnutí (vlastní chunk na požádání, jako popisky) přijde až s prvním `over-main`.
+  Dokud se kreslí krytí, GPU kopie textury oblastí se uvolní (obrázek zůstává pro klik a zvýraznění) – na GPU tedy
+  režim navíc stojí jen hlavní texturu, v paměti stránky bajty krytí zvolené textury oblastí. Návrat na „Tak, jak je“
+  krytí zahodí, mapou je zase textura oblastí (GPU ji nahraje znovu) a GPU kopie hlavní textury se uvolní, pokud ji
+  žádný materiál neukazuje.
+- Ověření v prohlížeči: příběhy `Viewer/PartsTexture/PartsTextureOverMain` (koule s `fixtures/sample_bands.png` přes
+  `fixtures/sample_main.png`, tmavou šachovnici; textury 128², kreslené zvětšené) a `PartsTextureOverMainMinified`
+  (totéž 2048², `sample_*_2k.png`, kreslené zmenšené přes mipmapy), `PartsTextureOverMainJpeg` a
+  `…JpegMagnified` (pásy se žlutými, bledě modrým `#8e9fe7`, bledě zeleným `#87ffc2` a modrými terči nakreslené
+  v prohlížeči na canvas a uložené jako JPEG kvality 0,6,
+  2048² zmenšený a 256² zvětšený) se štítkem `parts-over-main`: test-runner vezme
+  plátno „tak, jak je“, „průhledná“, se samotnou hlavní texturou a znovu „tak, jak je“ a ověří, že mezi oblastmi je
+  hlavní textura, oblasti mají svou barvu, v prolnutí není jediný světlý pixel (lem) a každý pixel je směsí hlavní
+  textury s barvou některé oblasti (bledý lem ani tečka JPEG nejsou; starý klíč tu dává 621 a 5 424 px), po vybrání
+  a zrušení oblasti i po
+  hlavní textuře a zpět je prolnutí stejné jako předtím a návrat obnoví původní obraz
+  (snímky v `dist/parts-over-main/`; bledá oblast je světlá vlastní barvou i na okraji – každý kanál mezi její barvou
+  a hlavní texturou –, to lem není). Odmíchání hlídá `partsKey.test.ts`, mj. na JPEG kvality 60 (jpeg-js): uvnitř
+  bledých barev femuru žádný texel s alfou pod 0,9, chyba krytí na okraji, žádné tečky dál od oblasti, šev červené
+  a modré bez fialové, okraj modré nikdy bledě modrý, bledě modrá vedle modré kryje celá.
 
 ## GLB s Meshopt (R28)
 

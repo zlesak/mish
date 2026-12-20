@@ -520,6 +520,7 @@ const config: TestRunnerConfig = {
     if (tags.includes('cube-paint')) problems.push(...(await cubePaint(page)));
     if (tags.includes('dot-inside')) problems.push(...(await dotsInside(page, context.id)));
     if (tags.includes('callouts-outside')) problems.push(...(await calloutsOutside(page, context.id)));
+    if (tags.includes('parts-over-main')) problems.push(...(await partsOverMain(page, context.id)));
     if (tags.includes('settled')) {
       // Settled states only: the viewer reports "idle" only once the active model is on screen (or there is none), so
       // the first match is final – it used to report "idle" for a moment between the scene being ready and the first
@@ -574,3 +575,273 @@ const config: TestRunnerConfig = {
 };
 
 export default config;
+
+// ---- #455: the areas texture over the main texture (tag `parts-over-main`) ----
+
+// (relative to the package: test-storybook runs there)
+const PARTS_SHOTS = path.resolve('dist/parts-over-main');
+
+/**
+ * #455: the canvas with the areas texture as it is (A), with "Průhledná proti hlavní textuře" (B), with the main
+ * texture alone (M) and as it is again (A2), from the same view. Inside the middle of the sphere: where A shows the white
+ * between the areas, B shows M; where A shows an area, B shows the same (or the area's colour); B has no light pixel
+ * (the white of the areas texture bled into an area's edge would be one – a rim) and every pixel of B is a mix, in
+ * linear light, of M there with one of the areas' colours (a JPEG's pale fringe or speck is not; JPEG noise inside an
+ * area, drawn as A draws it away from the white, is exempt); A2 is
+ * A again (switching back restores the plain map). Over the main texture, the main texture shown and the areas texture
+ * again give B again; an area chosen and cleared (the camera turns to it) keeps the areas of "as it is" from that view
+ * and no light pixel. Screenshots go to dist/parts-over-main/.
+ */
+async function partsOverMain(page: Page, storyId: string): Promise<string[]> {
+  const problems: string[] = [];
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  mkdirSync(PARTS_SHOTS, { recursive: true });
+  const canvas = page.locator('canvas[role="application"]');
+  const box = (await canvas.boundingBox())!;
+  const clip = {
+    x: Math.ceil(box.x),
+    y: Math.ceil(box.y),
+    width: Math.floor(box.width),
+    height: Math.floor(box.height),
+  };
+  const hide = page.locator('[data-scene-overlay], [data-callout-obstacle]');
+  /**
+   * The canvas without the overlays, once two takes in a row are the same (the camera at rest, the shader compiled) and
+   * differ from `unlike` (over the main texture: the areas texture shows as it is until its coverage is keyed; that
+   * wait ends after 3 s, so a picture that stays wrong fails the checks below, not the test's timeout).
+   */
+  const shot = async (name: string, unlike?: Buffer) => {
+    await hide.evaluateAll((els) => els.forEach((el) => ((el as HTMLElement).style.opacity = '0')));
+    let previous: Buffer | null = null;
+    let png = await page.screenshot({ clip });
+    for (let i = 0; i < 40 && (!previous?.equals(png) || (i < 12 && unlike?.equals(png))); i++) {
+      await page.waitForTimeout(250);
+      previous = png;
+      png = await page.screenshot({ clip });
+    }
+    await hide.evaluateAll((els) => els.forEach((el) => ((el as HTMLElement).style.opacity = '')));
+    writeFileSync(path.join(PARTS_SHOTS, `${storyId}--${name}.png`), png);
+    return png;
+  };
+  // By keyboard, so the runner's focus checks afterwards still see keyboard focus (tooltips show on :focus-visible).
+  const mode = (value: 'as-is' | 'over-main') =>
+    page.getByRole('combobox', { name: 'Textura oblastí' }).selectOption(value);
+  /** The texture combobox: ↓ opens it on the shown texture, then `key` moves to the other one, Enter chooses. */
+  const texture = async (key: 'ArrowUp' | 'ArrowDown') => {
+    await page.getByRole('combobox', { name: 'Textura modelu' }).focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press(key);
+    await page.keyboard.press('Enter');
+  };
+
+  const asIs = await shot('as-is');
+  await page.getByRole('button', { name: 'Zobrazit vzhled' }).focus();
+  await page.keyboard.press('Enter');
+  await mode('over-main');
+  const over = await shot('over-main', asIs);
+  await texture('ArrowUp'); // Povrch, the main texture
+  const main = await shot('main');
+  await texture('ArrowDown'); // Pásy, the areas texture
+  const overAfterMain = await shot('over-after-main', main);
+  await mode('as-is');
+  const again = await shot('as-is-again');
+  // Last (choosing an area turns the camera to it): over the main texture, an area chosen in the list (the first,
+  // "Severní čepička") and the choice cleared – the areas must come back; compared with "as it is" from that view.
+  await mode('over-main');
+  await page.getByRole('combobox', { name: 'Oblasti modelu' }).focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const highlight = await shot('highlight');
+  await page.getByRole('button', { name: 'Zrušit výběr oblasti' }).focus();
+  await page.keyboard.press('Enter');
+  const overAfterHighlight = await shot('over-after-highlight', highlight);
+  await mode('as-is');
+  const asIsTurned = await shot('as-is-turned', overAfterHighlight);
+  await page.getByRole('button', { name: 'Skrýt vzhled' }).focus();
+  await page.keyboard.press('Enter');
+  // The runner's tooltip check focuses every button: one that is focused already would get no focus event.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+
+  const result = await page.evaluate(
+    async ({ shots }) => {
+      const decode = async (data: string) => {
+        const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+        const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const ctx = canvas.getContext('2d')!;
+        ctx.drawImage(bitmap, 0, 0);
+        return { w: bitmap.width, h: bitmap.height, px: ctx.getImageData(0, 0, bitmap.width, bitmap.height).data };
+      };
+      const [a, b, m, a2, bh, bm, at2] = await Promise.all(shots.map(decode));
+      const { w, h } = a!;
+      const at = (img: { px: Uint8ClampedArray }, x: number, y: number) => {
+        const i = (y * w + x) * 4;
+        return [img.px[i]!, img.px[i + 1]!, img.px[i + 2]!];
+      };
+      const light = (c: number[]) => Math.min(...c) > 140;
+      // An area: coloured, up to pale ones such as #8e9fe7 or #87ffc2 (darkest channel 142 and 135).
+      const kind = (c: number[]) =>
+        Math.min(...c) > 230
+          ? 'white'
+          : Math.max(...c) - Math.min(...c) > 60 && Math.min(...c) <= 200
+            ? 'area'
+            : 'edge';
+      const diff = (p: number[], q: number[]) => Math.max(...p.map((v, i) => Math.abs(v - q[i]!)));
+      // The middle of the sphere: its outline on the main texture's take (what differs from the corner, the
+      // background), then a square well inside it – no silhouette, no background.
+      const background = at(m!, 2, 2);
+      let [left, top, right, bottom] = [w, h, 0, 0];
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++)
+          if (diff(at(m!, x, y), background) > 30) {
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y);
+          }
+      const side = Math.floor(Math.min(right - left, bottom - top) * 0.6);
+      const x0 = Math.floor((left + right - side) / 2);
+      const y0 = Math.floor((top + bottom - side) / 2);
+      const core = (x: number, y: number, k: string) => {
+        for (let dy = -3; dy <= 3; dy++)
+          for (let dx = -3; dx <= 3; dx++) if (kind(at(a!, x + dx, y + dy)) !== k) return false;
+        return true;
+      };
+      const n = {
+        ...{ all: 0, lightA: 0, lightB: 0, white: 0, whiteMain: 0, area: 0, areaKept: 0, again: 0 },
+        afterMain: 0,
+        ...{ lightAfterHighlight: 0, areaTurned: 0, areaAfterHighlight: 0 },
+        ...{ offMix: 0, worstMix: 0, worstAt: [0, 0, 0, 0, 0] },
+      };
+      // QA of #455: the areas' colours as drawn (the frequent area colours of "as it is", 16 levels a channel); over
+      // the main texture every pixel must be a mix, in linear light, of the main texture there and one of them – a
+      // pale fringe or a JPEG speck is not (it is lighter than both).
+      const bins = new Map<number, { n: number; sum: number[] }>();
+      let areaPixels = 0;
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const c = at(a!, x, y);
+          if (kind(c) !== 'area') continue;
+          areaPixels++;
+          const k = (c[0]! >> 4) * 256 + (c[1]! >> 4) * 16 + (c[2]! >> 4);
+          const bin = bins.get(k) ?? { n: 0, sum: [0, 0, 0] };
+          bin.n++;
+          c.forEach((v, i) => (bin.sum[i]! += v));
+          bins.set(k, bin);
+        }
+      const palette = [...bins.values()]
+        .filter((bin) => bin.n >= areaPixels * 0.005)
+        .map((bin) => bin.sum.map((v) => v / bin.n));
+      /** "As it is" shows white within 6 px (an area's edge is near). */
+      const whiteA = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (kind(at(a!, x, y)) === 'white') whiteA[y * w + x] = 1;
+      const nearWhite = (x: number, y: number) => {
+        for (let v = Math.max(0, y - 6); v <= Math.min(h - 1, y + 6); v++)
+          for (let u = Math.max(0, x - 6); u <= Math.min(w - 1, x + 6); u++) if (whiteA[v * w + u]) return true;
+        return false;
+      };
+      const toLin = (v: number) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+      const toSrgb = (l: number) => 255 * (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055);
+      const paletteLin = palette.map((c) => c.map(toLin));
+      /** An area's colour as drawn: a pale area's own colour is light too. */
+      const pale = (c: number[]) => palette.some((p) => diff(c, p) <= 16);
+      /** Between the main texture there and a pale area colour, every channel: a pale area's edge, light, but no rim. */
+      const paleEdge = (c: number[], under: number[]) =>
+        palette
+          .filter(light)
+          .some((p) => c.every((v, i) => v >= Math.min(p[i]!, under[i]!) - 16 && v <= Math.max(p[i]!, under[i]!) + 16));
+      /** How far `c` is from every mix of `under` (the main texture) with a palette colour (max channel). */
+      const offMix = (c: number[], under: number[]) => {
+        const [u0, u1, u2] = under.map(toLin) as [number, number, number];
+        let best = diff(c, under);
+        for (const [p0, p1, p2] of paletteLin as [number, number, number][])
+          for (let t = 0.05; t <= 1.0001; t += 0.05) {
+            const d = Math.max(
+              Math.abs(c[0]! - toSrgb(t * p0 + (1 - t) * u0)),
+              Math.abs(c[1]! - toSrgb(t * p1 + (1 - t) * u1)),
+              Math.abs(c[2]! - toSrgb(t * p2 + (1 - t) * u2)),
+            );
+            if (d < best) best = d;
+          }
+        return best;
+      };
+      for (let y = y0; y < y0 + side; y++)
+        for (let x = x0; x < x0 + side; x++) {
+          n.all++;
+          const pa = at(a!, x, y);
+          const pb = at(b!, x, y);
+          if (light(pa)) n.lightA++;
+          // A pixel drawn as "as it is" draws it, away from the white between areas, is the area's own (JPEG noise
+          // inside an area shows in both); anything else light, or off a mix, is a rim or a speck.
+          const own = diff(pb, pa) <= 16 && !nearWhite(x, y);
+          // (A pale area's edge over a light main texture is light too: a mix of the two, not a rim.)
+          if (light(pb) && !own && !pale(pb) && !paleEdge(pb, at(m!, x, y))) n.lightB++;
+          if (diff(pa, at(a2!, x, y)) <= 6) n.again++;
+          if (diff(pb, at(bm!, x, y)) <= 6) n.afterMain++;
+          const off = own ? 0 : offMix(pb, at(m!, x, y));
+          if (off > 40) n.offMix++;
+          if (off > n.worstMix) {
+            n.worstMix = Math.round(off);
+            n.worstAt = [x, y, ...pb];
+          }
+          // After the highlight (another view): no light pixel, and where "as it is" shows an area, the same.
+          const ph = at(bh!, x, y);
+          const pt = at(at2!, x, y);
+          if (light(ph) && diff(ph, pt) > 16 && !pale(ph) && !paleEdge(ph, at(m!, x, y))) n.lightAfterHighlight++;
+          if (Math.max(...pt) - Math.min(...pt) > 60 && !light(pt)) {
+            n.areaTurned++;
+            if (diff(ph, pt) <= 16) n.areaAfterHighlight++;
+          }
+          if (core(x, y, 'white')) {
+            n.white++;
+            if (diff(pb, at(m!, x, y)) <= 16) n.whiteMain++;
+          } else if (core(x, y, 'area')) {
+            n.area++;
+            // As it is, or the area's colour (a JPEG's noisy texels near an edge are un-mixed to it).
+            if (diff(pb, pa) <= 16 || palette.some((c) => diff(pb, c) <= 16)) n.areaKept++;
+          }
+        }
+      return n;
+    },
+    {
+      shots: [asIs, over, main, again, overAfterHighlight, overAfterMain, asIsTurned].map((png) =>
+        png.toString('base64'),
+      ),
+    },
+  );
+  const share = (part: number, whole: number) => (whole ? part / whole : 0);
+  if (result.offMix > 0)
+    problems.push(
+      `[parts-over-main] ${result.offMix} px over the main texture are no mix of it with an area colour (a pale ` +
+        `fringe or speck); worst ${result.worstMix} at ${result.worstAt.join(',')}`,
+    );
+  if (share(result.lightA, result.all) < 0.05)
+    problems.push(`[parts-over-main] the areas texture as it is shows little white (${result.lightA} px): wrong view?`);
+  if (!result.white || !result.area)
+    problems.push(`[parts-over-main] no white (${result.white}) or area (${result.area}) inside`);
+  if (result.lightB > 0)
+    problems.push(`[parts-over-main] ${result.lightB} light px over the main texture (white or a rim)`);
+  if (share(result.whiteMain, result.white) < 0.98)
+    problems.push(
+      `[parts-over-main] between the areas the main texture shows in ${result.whiteMain}/${result.white} px`,
+    );
+  if (share(result.areaKept, result.area) < 0.98)
+    problems.push(`[parts-over-main] the areas keep their colour in ${result.areaKept}/${result.area} px`);
+  if (share(result.again, result.all) < 0.99)
+    problems.push(`[parts-over-main] back to "as it is": ${result.again}/${result.all} px as before`);
+  // #455 review r2: a highlight cleared, or the main texture and back, must bring the areas back over the main texture.
+  if (
+    result.lightAfterHighlight > 0 ||
+    !result.areaTurned ||
+    share(result.areaAfterHighlight, result.areaTurned) < 0.98
+  )
+    problems.push(
+      `[parts-over-main] after a highlight: ${result.lightAfterHighlight} light px, ` +
+        `${result.areaAfterHighlight}/${result.areaTurned} area px kept`,
+    );
+  if (share(result.afterMain, result.all) < 0.99)
+    problems.push(
+      `[parts-over-main] after the main texture: ${result.afterMain}/${result.all} px as over the main before`,
+    );
+  return problems;
+}
