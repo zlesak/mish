@@ -51,6 +51,7 @@ export type DocsArea = (typeof DocsArea)[keyof typeof DocsArea];
 
 export const DocsArea = {
   chapter: 'chapter',
+  course: 'course',
   model: 'model',
   quiz: 'quiz',
   account: 'account',

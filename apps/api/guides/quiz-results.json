@@ -29,12 +29,12 @@
         },
         "items": [
           {
-            "content": "V nabídce <b>Účet</b> zvolte <b>Moje výsledky</b>. U učitele se stránka jmenuje <b>Výsledky kvízů</b> a vypisuje odevzdané pokusy studentů vašich kvízů.",
+            "content": "V nabídce <b>Účet</b> zvolte <b>Moje výsledky</b>. U učitele se stránka jmenuje <b>Výsledky kvízů</b> a vypisuje odevzdané pokusy studentů vašich kvízů; hledat jde i podle názvu kvízu nebo jména studenta.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Zúžit je jde filtry <b>Kvíz</b>, <b>Kapitola</b>, <b>Student</b> a datem odeslání a řadit podle nejlepšího skóre, kvízu, studenta nebo data. U každého výsledku je skóre, procenta a poznámka, když byl odeslán po vypršení času. <b>Otevřít</b> ukáže rozpis po otázkách.",
+            "content": "U každého výsledku je student, čas odeslání, skóre, číslo pokusu a kapitola, a poznámka, když byl odeslán po vypršení času. <b>Otevřít</b> ukáže rozpis po otázkách. Řadit jde podle data, nejlepšího skóre, kvízu nebo studenta.",
             "meta": {},
             "items": []
           }
@@ -48,13 +48,43 @@
         "file": {
           "url": "/api/docs/images/quiz-results-list.webp"
         },
-        "alt": "Výpis Výsledky kvízů se studenty, skóre, procenty a odkazy Přehled kvízu a Otevřít",
+        "alt": "Výpis Výsledky kvízů s pokusy studentů v kvízech o stehenní kosti, skóre a odkazy Přehled kvízu a Otevřít",
         "caption": "Výsledky studentů vašich kvízů",
         "withBorder": true
       }
     },
     {
-      "id": "h5",
+      "id": "s5",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 3
+        },
+        "items": [
+          {
+            "content": "Tlačítko <b>Filtry</b> otevře filtry <b>Kvíz</b>, <b>Kapitola</b>, <b>Student</b>, <b>Skupina</b>, <b>Kurz</b> a <b>Odesláno od</b> a <b>do</b>. Skupina a kurz zúží výsledky na studenty vaší skupiny nebo kurzu; nabízejí se jen vaše skupiny a kurzy.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i6",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/quiz-results-filters.webp"
+        },
+        "alt": "Otevřený panel Filtry výsledků s poli Kvíz, Kapitola, Student, Skupina, Kurz a Odesláno od a do",
+        "caption": "Filtry výsledků",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h7",
       "type": "header",
       "data": {
         "text": "Přehled kvízu",
@@ -62,13 +92,13 @@
       }
     },
     {
-      "id": "s6",
+      "id": "s8",
       "type": "list",
       "data": {
         "style": "ordered",
         "meta": {
           "counterType": "numeric",
-          "start": 3
+          "start": 4
         },
         "items": [
           {
@@ -80,24 +110,36 @@
             "content": "Přehled ukazuje počet odevzdaných pokusů a studentů, průměrnou úspěšnost, rozložení výsledků po desetinách a <b>Úspěšnost po otázkách</b>: u každé otázky podíl správných a nezodpovězených odpovědí. Otázky s nízkou úspěšností jsou první kandidáti na přepsání zadání.",
             "meta": {},
             "items": []
+          },
+          {
+            "content": "Nahoře v polích <b>Skupina</b> a <b>Kurz</b> vyberete skupinu nebo kurz: počty i analýza otázek se pak počítají jen ze studentů vybrané skupiny nebo kurzu. U malé skupiny proto uvidíte <i>Zatím málo dat</i>.",
+            "meta": {},
+            "items": []
           }
         ]
       }
     },
     {
-      "id": "i7",
+      "id": "i9",
       "type": "image",
       "data": {
         "file": {
           "url": "/api/docs/images/quiz-results-overview.webp"
         },
-        "alt": "Přehled kvízu s počtem pokusů, průměrnou úspěšností, rozložením výsledků a tabulkou úspěšnosti po otázkách",
+        "alt": "Přehled kvízu Stehenní kost: procvičení s výběrem skupiny a kurzu, počtem pokusů a studentů, průměrnou úspěšností a rozložením výsledků",
         "caption": "Přehled úspěšnosti kvízu",
         "withBorder": true
       }
     },
     {
-      "id": "p8",
+      "id": "p10",
+      "type": "paragraph",
+      "data": {
+        "text": "Pod úspěšností po otázkách jsou souhrny z prvních pokusů studentů: <b>Kvalita otázek</b> (úspěšnost a rozlišovací schopnost každé otázky, nejčastější špatné odpovědi a u otázky na model, kterou oblast studenti vybírali) a <b>Studium a výsledek</b> (průměr prvního pokusu studentů, kteří kapitolu kvízu předtím dočetli, a ostatních). Popisuje je návod <i>Analytika učení pro učitele</i>."
+      }
+    },
+    {
+      "id": "p11",
       "type": "paragraph",
       "data": {
         "text": "Výsledek smazaného kvízu zůstane ve výpisu čitelný. Studenti vidí jen své vlastní výsledky (návod <i>Vykonat kvíz</i>)."

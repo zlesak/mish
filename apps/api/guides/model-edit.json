@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "Otevřete detail modelu. Vlastník vidí tlačítka <b>Upravit model</b>, <b>Publikovat</b> nebo <b>Zrušit publikování</b> a <b>Smazat</b> a pod modelem seznam kapitol, které model používají.",
+            "content": "Otevřete detail modelu. Vlastník vidí tlačítka <b>Upravit model</b>, <b>Publikovat</b> nebo <b>Zrušit publikování</b> a <b>Smazat</b>, pod modelem seznam <b>Kde se model používá</b> (kapitoly a kvízy) a souhrny učení studentů: <b>Problémové oblasti</b> a <b>Výběry studentů na textuře</b> (návod <i>Analytika učení pro učitele</i>).",
             "meta": {},
             "items": []
           }
@@ -35,7 +35,7 @@
         "file": {
           "url": "/api/docs/images/model-edit-detail.webp"
         },
-        "alt": "Detail vlastního modelu s tlačítky Upravit model, Zrušit publikování a Smazat nad 3D scénou",
+        "alt": "Detail vlastního modelu Stehenní kost (femur) s tlačítky Upravit model, Zrušit publikování a Smazat nad 3D scénou",
         "caption": "Detail modelu s akcemi vlastníka",
         "withBorder": true
       }
@@ -51,12 +51,17 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Upravit model</b>. Změňte název nebo popis pro studenty.",
+            "content": "Zvolte <b>Upravit model</b>. Změňte název, <b>Popis pro studenty</b> nebo <b>Anatomickou orientaci</b>.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Soubory měníte všechny najednou: když přetáhnete nové, nahradí současné soubory, proto přidejte i soubor modelu. Kontrola proběhne stejně jako při nahrání.",
+            "content": "Uložené soubory zůstávají a měníte je po jednom. Nový soubor přetáhněte do formuláře: zařadí se do své skupiny (textura k texturám, soubor oblastí ke své textuře). Soubor stejné role nahradíte jen výslovně: když už model soubor modelu má, nebo nahráváte soubor stejného názvu, formulář se zeptá (<i>Model už má soubor…</i>, <i>Soubor … už je nahraný</i>) a nabídne <b>Nahradit</b>, nebo <b>Ponechat stávající</b>. Soubor odeberete tlačítkem <b>Odebrat</b> u něj. Kontrola proběhne stejně jako při nahrání.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Nový soubor oblastí (CSV) se k uložené textuře přiřadí podle jejího názvu: pojmenujte ho jako texturu, například <code>Výběžky a plochy.csv</code> k textuře Výběžky a plochy. Soubor pojmenovaný jinak Kontrola označí chybou <i>k souboru oblastí chybí textura se stejným názvem</i>. Chcete-li soubor oblastí textury vyměnit, odeberte nejdřív ten uložený.",
             "meta": {},
             "items": []
           },
@@ -75,65 +80,16 @@
         "file": {
           "url": "/api/docs/images/model-edit-form.webp"
         },
-        "alt": "Formulář Upravit model se současnými soubory modelu a místem pro nové soubory",
+        "alt": "Formulář Upravit model stehenní kosti s Kontrolou bez chyb a upozornění, názvem modelu, popisem pro studenty a začátkem části Anatomická orientace",
         "caption": "Úprava modelu",
         "withBorder": true
-      }
-    },
-    {
-      "id": "h8",
-      "type": "header",
-      "data": {
-        "text": "Model, který používá kvíz",
-        "level": 2
-      }
-    },
-    {
-      "id": "s9",
-      "type": "list",
-      "data": {
-        "style": "ordered",
-        "meta": {
-          "counterType": "numeric"
-        },
-        "items": [
-          {
-            "content": "Když nahrazujete soubory modelu, který používá kvíz, nebo měníte jeho soubor oblastí, formulář před uložením zjistí dopady a ukáže dialog <i>Uložit změny modelu?</i> s otázkami kvízů a odkazy v kapitolách, které by přišly o texturu nebo oblast.",
-            "meta": {},
-            "items": []
-          },
-          {
-            "content": "Zvolte <b>Zpět k úpravám</b>, nebo <b>Uložit i tak</b>. Dotčené otázky pak ukáže Kontrola kvízu a přehled v bloku <b>Vyžaduje pozornost</b>; opravíte je v editoru kvízu.",
-            "meta": {},
-            "items": []
-          }
-        ]
-      }
-    },
-    {
-      "id": "i10",
-      "type": "image",
-      "data": {
-        "file": {
-          "url": "/api/docs/images/model-edit-impact.webp"
-        },
-        "alt": "Dialog Uložit změny modelu? s kvízem a čísly otázek, které by nové soubory rozbily",
-        "caption": "Dopady náhrady souborů",
-        "withBorder": true
-      }
-    },
-    {
-      "id": "p11",
-      "type": "paragraph",
-      "data": {
-        "text": "Běžící pokusy doběhnou se starou verzí modelu a výsledky studentů ukazují dál scénu verze, se kterou kvíz psali: staré soubory modelu, který používá kvíz, se při náhradě nemažou."
       }
     },
     {
       "id": "h6",
       "type": "header",
       "data": {
-        "text": "Publikování a jeho zrušení",
+        "text": "Dopady změny souborů",
         "level": 2
       }
     },
@@ -141,7 +97,69 @@
       "id": "p7",
       "type": "paragraph",
       "data": {
-        "text": "Koncept publikujete tlačítkem <b>Publikovat</b> v detailu. <b>Zrušit publikování</b> udělá z modelu koncept: studenti ho přestanou vidět i v kapitolách, které ho používají (dialog je vypíše). Text kapitol zůstane čitelný."
+        "text": "Když měníte soubory modelu, který používají kvízy nebo kapitoly, formulář před uložením zjistí dopady a ukáže dialog <i>Uložit změny modelu?</i>."
+      }
+    },
+    {
+      "id": "s8",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 6
+        },
+        "items": [
+          {
+            "content": "Oblasti, které mají v nových souborech pár (stejnou barvu nebo stejný název), se <b>přepojí automaticky</b>: otázky a odkazy na ně zůstanou platné. Dialog je vypíše v části <b>Přepojeno automaticky</b> s tím, co se změnilo (nová barva, nový název, nový soubor textury).",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Oblasti bez páru jsou v části <b>Odebrané oblasti</b>. Odebranou oblast můžete <b>přiřadit k</b> nové oblasti téže textury; otázky a odkazy na ni pak zůstanou platné. Bez přiřazení se oblast odebere.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Dialog vypíše i kvízy s čísly otázek a kapitoly s počtem odkazů, které by přišly o texturu nebo oblast. Zvolte <b>Zpět k úpravám</b>, nebo <b>Uložit i tak</b>. Dotčené otázky pak ukáže Kontrola kvízu a rozbité odkazy panel Kontrola v editoru kapitoly; obojí najdete i na Přehledu v bloku <b>Vyžaduje pozornost</b>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i9",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/model-edit-impact.webp"
+        },
+        "alt": "Dialog Uložit změny modelu? s kvízem Stehenní kost: procvičení, kapitolou Stehenní kost: proximální konec a odebranou oblastí caput femoris",
+        "caption": "Dopady náhrady souborů",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p10",
+      "type": "paragraph",
+      "data": {
+        "text": "Běžící pokusy doběhnou se starou verzí modelu a výsledky studentů ukazují dál scénu verze, se kterou kvíz psali: staré soubory modelu, který používá kvíz, se při náhradě nemažou. Po každé změně modelu začnou <b>Výběry studentů na textuře</b> počítat znovu."
+      }
+    },
+    {
+      "id": "h11",
+      "type": "header",
+      "data": {
+        "text": "Publikování a jeho zrušení",
+        "level": 2
+      }
+    },
+    {
+      "id": "p12",
+      "type": "paragraph",
+      "data": {
+        "text": "Koncept publikujete tlačítkem <b>Publikovat</b> v detailu. <b>Zrušit publikování</b> udělá z modelu koncept: studenti ho přestanou vidět i v kapitolách, které ho používají (dialog je vypíše), a otázky v kvízech, které ho používají, přestanou jít zodpovědět. Text kapitol zůstane čitelný."
       }
     }
   ]

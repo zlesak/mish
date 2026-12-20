@@ -21,6 +21,11 @@ export class SeedApi {
   readonly #token: string;
   readonly #pollMs: number;
 
+  /** The bearer token (the docs dataset reads the persona's `sub` from it, for the pseudonym of its records). */
+  get token(): string {
+    return this.#token;
+  }
+
   constructor(baseUrl: string, token: string, pollMs = 500) {
     this.baseUrl = baseUrl;
     this.#token = token;
@@ -49,7 +54,8 @@ export class SeedApi {
       headers['Content-Type'] = 'application/json';
       payload = JSON.stringify(body);
     }
-    if (method === 'POST') headers['Idempotency-Key'] = randomUUID();
+    // POST and the model update (updateModel) require one; other PUTs ignore it.
+    if (method === 'POST' || method === 'PUT') headers['Idempotency-Key'] = randomUUID();
     const response = await fetch(new URL(path, this.baseUrl), { method, headers, body: payload });
     if (!expected.includes(response.status))
       throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);

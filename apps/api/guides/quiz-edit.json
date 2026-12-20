@@ -147,7 +147,7 @@
         "file": {
           "url": "/api/docs/images/quiz-edit-ordering.webp"
         },
-        "alt": "Karta otázky na seřazování se třemi položkami a tlačítky Nahoru a Dolů",
+        "alt": "Karta otázky na seřazování s pěti položkami a tlačítky Nahoru a Dolů",
         "caption": "Seřazování: položky ve správném pořadí",
         "withBorder": true
       }
@@ -159,7 +159,7 @@
         "file": {
           "url": "/api/docs/images/quiz-edit-texture.webp"
         },
-        "alt": "Karta otázky na texturu s vybraným modelem Koule, texturou, správnou oblastí Rovník a 3D scénou",
+        "alt": "Karta otázky na texturu s modelem Stehenní kost (femur), texturou Výběžky a plochy, správnou oblastí caput femoris a 3D scénou s celou stehenní kostí a hlavicí v barvě",
         "caption": "Otázka na texturu: model, textura a správná oblast",
         "withBorder": true
       }
@@ -180,7 +180,7 @@
       }
     },
     {
-      "id": "p90",
+      "id": "p15",
       "type": "paragraph",
       "data": {
         "text": "Odchod z editoru s neuloženými změnami se zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo <b>Uložit jako koncept</b>. Rozepsanou verzi si editor průběžně ukládá v tomto prohlížeči a po zavření nebo pádu okna nabídne <b>Obnovit rozepsanou verzi</b>; smaže se po uložení, po odhlášení a po sedmi dnech."

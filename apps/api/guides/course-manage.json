@@ -1,0 +1,208 @@
+{
+  "id": "course-manage",
+  "title": "Vytvořit a spravovat kurz",
+  "area": "course",
+  "roles": ["teacher", "admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Kurz řadí kapitoly za sebou a čtenáři v nich nabídne „Další kapitolu“. Kapitoly se do kurzu nekopírují: úprava kapitoly se projeví ve všech kurzech, které ji obsahují. Kurz zpřístupníte studentům najednou."
+      }
+    },
+    {
+      "id": "h2",
+      "type": "header",
+      "data": {
+        "text": "Výpis kurzů",
+        "level": 2
+      }
+    },
+    {
+      "id": "s3",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "V hlavní navigaci vyberte <b>Kurzy</b>. Výpis ukáže <b>Moje kurzy</b>, nebo <b>Všechny kurzy</b>; zúžit ho jde hledáním a filtry. Ze stránky vedou odkazy <b>Skupiny</b> (návod <i>Skupiny studentů</i>) a <b>Zapsat se kódem</b>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i4",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/course-manage-list.webp"
+        },
+        "alt": "Výpis Kurzy učitelky s tlačítkem Nový kurz, odkazem Skupiny, přepínačem Moje kurzy a Všechny kurzy a kartou publikovaného kurzu s odkazem Upravit",
+        "caption": "Výpis kurzů",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s5",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 2
+        },
+        "items": [
+          {
+            "content": "Zvolte <b>Nový kurz</b>, vyplňte <b>Název</b> a <b>Popis</b> a zvolte <b>Založit kurz</b>. Nový kurz je koncept; publikovat ho můžete po uložení. Existující kurz otevřete odkazem <b>Upravit</b> u jeho karty.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "h6",
+      "type": "header",
+      "data": {
+        "text": "Kapitoly kurzu",
+        "level": 2
+      }
+    },
+    {
+      "id": "s7",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 3
+        },
+        "items": [
+          {
+            "content": "V editoru kurzu zvolte <b>Přidat kapitolu</b> a vyberte ji podle názvu. Nabízejí se vaše kapitoly a kapitoly, které vám nasdíleli; kapitolu jiného učitele přidáte, až vám ji nasdílí (panel <b>Spolupracovníci</b> v detailu kapitoly).",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Pořadí kapitol změníte přetažením, tlačítky <b>Nahoru</b> a <b>Dolů</b>, nebo klávesami Alt+šipka nahoru a Alt+šipka dolů. <b>Odebrat</b> kapitolu z kurzu jen vyjme, nesmaže ji. Koncept kapitoly je označený a studenti ho v kurzu neuvidí.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "V poli <b>Stav</b> zvolte <b>Publikováno</b>: publikovaný kurz uvidí studenti, kteří smějí číst aspoň jednu jeho kapitolu. Změny uložte tlačítkem <b>Uložit kurz</b>; <b>Zobrazit kurz</b> ukáže kurz tak, jak ho vidí studenti.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i8",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/course-manage-editor.webp"
+        },
+        "alt": "Editor kurzu Kosti dolní končetiny: stehenní kost s poli Název, Popis a Stav a seznamem tří kapitol kurzu s tlačítky Nahoru, Dolů a Odebrat",
+        "caption": "Editor kurzu",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h9",
+      "type": "header",
+      "data": {
+        "text": "Vlastníci",
+        "level": 2
+      }
+    },
+    {
+      "id": "s10",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 6
+        },
+        "items": [
+          {
+            "content": "V části <b>Vlastníci</b> zvolte <b>Přidat spoluvlastníka</b> a vyberte učitele. Vlastníci kurz upravují a zpřístupňují. Spoluvlastník spravuje kurz; jeho zpřístupnění platí jen pro kapitoly, ke kterým má právo, vaše kapitoly mu tím nesdílíte. Kurz musí mít aspoň jednoho vlastníka, posledního proto odebrat nejde.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i11",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/course-manage-owners.webp"
+        },
+        "alt": "Část Vlastníci se dvěma vlastníky kurzu, tlačítky Odebrat a tlačítkem Přidat spoluvlastníka",
+        "caption": "Vlastníci kurzu",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h12",
+      "type": "header",
+      "data": {
+        "text": "Zpřístupnění kurzu",
+        "level": 2
+      }
+    },
+    {
+      "id": "s13",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 7
+        },
+        "items": [
+          {
+            "content": "V části <b>Zpřístupnění kurzu</b> zvolte <b>Přidat zpřístupnění</b> a vyberte, komu: skupině, jednomu studentovi, nebo všem přihlášeným, volitelně jen na období <b>Od</b> a <b>Do</b>. Odeberete ho tlačítkem <b>Odebrat</b>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i14",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/course-manage-access.webp"
+        },
+        "alt": "Část Zpřístupnění kurzu se zpřístupněním skupině 1. ročník VL – kruh 3 bez omezení a tlačítkem Přidat zpřístupnění",
+        "caption": "Zpřístupnění kurzu",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p15",
+      "type": "paragraph",
+      "data": {
+        "text": "Zpřístupnění kurzu se propíše do kapitol, které vlastníte nebo které vám vlastník nasdílel, i do těch přidaných později; ostatní kapitoly zpřístupňuje jejich vlastník. Zpřístupnění, které založí správce, platí pro všechny kapitoly kurzu. Změna se v kapitolách projeví do několika sekund; v panelu Zpřístupnění kapitoly je pak označená <i>Z kurzu</i> (návod <i>Zpřístupnit kapitolu</i>)."
+      }
+    },
+    {
+      "id": "p16",
+      "type": "paragraph",
+      "data": {
+        "text": "Kurz smažete tlačítkem <b>Smazat kurz</b> v editoru. Kurz se smaže i se svými zpřístupněními; kapitoly zůstanou."
+      }
+    }
+  ]
+}

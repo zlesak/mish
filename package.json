@@ -17,6 +17,7 @@
     "check": "turbo run lint typecheck test build",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "docs:screenshots": "node scripts/docs/capture-screenshots.mjs",
     "commitlint": "commitlint"
   },
   "devDependencies": {

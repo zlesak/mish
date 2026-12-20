@@ -89,6 +89,7 @@ type T = (key: string) => string;
 
 export function areaLabel(t: T, area: DocsArea): string {
   if (area === 'chapter') return t('area.chapter');
+  if (area === 'course') return t('area.course');
   if (area === 'model') return t('area.model');
   return area === 'quiz' ? t('area.quiz') : t('area.account');
 }

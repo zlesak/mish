@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Smazat jde jen model, který nepoužívá žádná kapitola. Smazání nejde vrátit."
+        "text": "Smazat jde jen model, který nepoužívá žádná kapitola ani kvíz. Smazání nejde vrátit."
       }
     },
     {
@@ -26,7 +26,7 @@
             "items": []
           },
           {
-            "content": "Dialog se zeptá, jestli model opravdu chcete smazat. Používá-li model některá kapitola, vypíše ji a smazat ho nejde.",
+            "content": "Dialog se zeptá, jestli model opravdu chcete smazat. Používají-li model kapitoly nebo kvízy s otázkou na model, vypíše je a smazat ho nejde.",
             "meta": {},
             "items": []
           }
@@ -40,8 +40,8 @@
         "file": {
           "url": "/api/docs/images/model-delete-dialog.webp"
         },
-        "alt": "Dialog Smazat model s otázkou, zda model opravdu smazat, a seznamem kapitoly Základní tvary, která model používá",
-        "caption": "Model používaný kapitolou nejde smazat",
+        "alt": "Dialog Smazat model se seznamem tří kapitol a dvou kvízů o stehenní kosti, které model používají",
+        "caption": "Používaný model nejde smazat",
         "withBorder": true
       }
     },
@@ -56,7 +56,7 @@
         },
         "items": [
           {
-            "content": "Model nejdřív odeberte z vypsaných kapitol (v editoru kapitoly vyberte jiný model) a pak ho smažte tlačítkem <b>Smazat model</b>.",
+            "content": "Model nejdřív odeberte z vypsaných kapitol (v editoru kapitoly vyberte jiný model) a z kvízů (otázku na model odeberte nebo jí vyberte jiný model) a pak ho smažte tlačítkem <b>Smazat model</b>.",
             "meta": {},
             "items": []
           }
@@ -67,7 +67,7 @@
       "id": "p5",
       "type": "paragraph",
       "data": {
-        "text": "Kde se model používá, vidíte i v detailu modelu pod scénou. Model, který nechcete ukazovat, ale kapitola ho potřebuje, raději jen <i>zrušte publikování</i>."
+        "text": "Kde se model používá, vidíte i v detailu modelu pod scénou v části <b>Kde se model používá</b>. Model, který nechcete ukazovat, ale kapitola nebo kvíz ho potřebuje, raději jen <i>zrušte publikování</i>."
       }
     }
   ]

@@ -88,7 +88,7 @@
         "file": {
           "url": "/api/docs/images/quiz-create-basics.webp"
         },
-        "alt": "Formulář Nový kvíz se začátkem části Základní údaje: název, popis a časový limit 15 minut",
+        "alt": "Část Základní údaje formuláře Nový kvíz: název Kosti dolní končetiny: opakování, popis, časový limit 15 minut, prázdný nejvyšší počet pokusů, spjatá kapitola a volba Ukázat studentům správné odpovědi",
         "caption": "Základní údaje kvízu",
         "withBorder": true
       }
@@ -131,7 +131,7 @@
         "file": {
           "url": "/api/docs/images/quiz-create-question.webp"
         },
-        "alt": "Karta Otázka 1 s textem otázky, dvěma možnostmi a označenou správnou odpovědí",
+        "alt": "Karta Otázka 1 s otázkou na nejdelší kost v těle, dvěma možnostmi a označenou správnou odpovědí Stehenní kost (femur)",
         "caption": "Otázka s jednou správnou odpovědí",
         "withBorder": true
       }

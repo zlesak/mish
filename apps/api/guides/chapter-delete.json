@@ -26,12 +26,12 @@
             "items": []
           },
           {
-            "content": "Vpravo nahoře zvolte <b>Smazat kapitolu</b>.",
+            "content": "Nahoře v editoru zvolte <b>Smazat kapitolu</b>.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Potvrďte v dialogu <b>Smazat kapitolu</b>.",
+            "content": "Dialog vypíše kvízy navázané na kapitolu. Potvrďte <b>Smazat kapitolu</b>.",
             "meta": {},
             "items": []
           }
@@ -45,7 +45,7 @@
         "file": {
           "url": "/api/docs/images/chapter-delete-dialog.webp"
         },
-        "alt": "Dialog Smazat kapitolu s otázkou, zda kapitolu Základní tvary opravdu smazat, a poznámkou, že modely zůstávají v knihovně",
+        "alt": "Dialog Smazat kapitolu s otázkou, zda kapitolu Stehenní kost: proximální konec opravdu smazat, navázaným kvízem a poznámkami o modelech a historii verzí",
         "caption": "Potvrzení smazání",
         "withBorder": true
       }
@@ -54,7 +54,7 @@
       "id": "p4",
       "type": "paragraph",
       "data": {
-        "text": "Kapitola zmizí z výpisu a odkaz na ni ukáže, že kapitolu nejde načíst. Modely, které používala, zůstávají v knihovně modelů a jde je dál použít nebo smazat. Kapitolu, kterou jen nechcete ukazovat, nechte jako koncept."
+        "text": "Kapitola zmizí z výpisu a odkaz na ni ukáže, že kapitolu nejde načíst. Smaže se i její historie verzí. Navázané kvízy se od kapitoly odpojí, ale zůstanou v knihovně kvízů. Modely, které používala, zůstávají v knihovně modelů a jde je dál použít nebo smazat. Kapitolu, kterou jen nechcete ukazovat, nechte jako koncept."
       }
     }
   ]

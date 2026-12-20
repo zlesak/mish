@@ -6,8 +6,9 @@ import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
+import { areaLabel } from './DocsOverviewPage';
 import DocsRoutes from './DocsRoutes';
-import type { DocsEntry, DocsGuide } from './guide';
+import { docsAreas, type DocsEntry, type DocsGuide } from './guide';
 
 /** null = anonymous (no user, never calls the API). */
 let roles: string[] | null = ['student'];
@@ -196,6 +197,15 @@ describe('overview', () => {
     fireEvent.click(models);
     expect(models.getAttribute('aria-pressed')).toBe('true');
     expect(cards()).toEqual(['Zobrazit model']);
+  });
+});
+
+describe('areas', () => {
+  it('#488: every docs area has its own label, the course area "Kurzy"', () => {
+    const labels = docsAreas.map((area) => areaLabel(t, area));
+    expect(new Set(labels).size).toBe(docsAreas.length);
+    expect(areaLabel(t, 'course')).toBe(t('area.course'));
+    expect(t('area.course')).toBe('Kurzy');
   });
 });
 

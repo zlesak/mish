@@ -9,7 +9,7 @@ import { inspectObj } from '../../packages/model-files/src/obj.ts';
 import { checkQuizForPublish, parseQuiz, type QuizInput } from '../../packages/quiz-core/src/index.ts';
 import { FIND_MAX_PAGES, FIND_PAGE_SIZE, SeedApi } from './api.ts';
 import { SEED_CHAPTERS, SEED_IMAGE, SEED_MODELS, SEED_QUIZZES, type SeedFile } from './data.ts';
-import { seed } from './seed.ts';
+import { docsStackProblem, mainDocs, seed } from './seed.ts';
 import { gradientTexture, hex, png } from './synthetic.ts';
 
 /** Decodes a PNG made by `png` (filter 0 rows, RGB) back to its size and pixels. */
@@ -177,6 +177,85 @@ describe('SeedApi.findByName (DEVCR-M3-3 NIT-5: the exact name past the first 50
       /more than/,
     );
     expect(many.urls).toHaveLength(FIND_MAX_PAGES);
+  });
+});
+
+describe('the docs dataset runs only on the docs slot (#488)', () => {
+  const docsEnv = { COMPOSE_PROJECT_NAME: 'mishv1-e2e2', STATE_DIR: 'e2e/.stack2' };
+  const envFile = (url: string) => () => `KEYCLOAK_ADMIN=admin\nEXTERNAL_BASE_URL=${url}\n`;
+  const base = 'https://localhost:9443';
+
+  it('accepts the slot named explicitly, with its own URL in its env file', async () => {
+    expect(await docsStackProblem(base, docsEnv, envFile(base))).toBeNull();
+    expect(await docsStackProblem(`${base}/`, docsEnv, envFile(`${base}/`))).toBeNull();
+  });
+
+  it('refuses the default slot, another slot, another port and an env file of another stack', async () => {
+    const cases: [Record<string, string | undefined>, string, string, RegExp][] = [
+      [{}, base, base, /COMPOSE_PROJECT_NAME must be mishv1-e2e2.*unset/],
+      [{ ...docsEnv, COMPOSE_PROJECT_NAME: 'mishv1-e2e' }, base, base, /COMPOSE_PROJECT_NAME/],
+      [{ ...docsEnv, COMPOSE_PROJECT_NAME: 'mishv1-e2e3' }, base, base, /COMPOSE_PROJECT_NAME/],
+      [{ COMPOSE_PROJECT_NAME: 'mishv1-e2e2' }, base, base, /STATE_DIR must be e2e\/\.stack2.*unset/],
+      [{ ...docsEnv, STATE_DIR: 'e2e/.stack' }, base, base, /STATE_DIR/],
+      [docsEnv, 'https://localhost:9543', 'https://localhost:9543', /--base-url must be https:\/\/localhost:9443/],
+      [docsEnv, 'https://staging.example.org', 'https://staging.example.org', /--base-url/],
+      [docsEnv, base, 'https://localhost:9543', /is not the stack of/],
+      [docsEnv, 'not a url', base, /is not a URL/],
+    ];
+    for (const [env, url, external, problem] of cases)
+      expect(await docsStackProblem(url, env, envFile(external)), JSON.stringify([env, url])).toMatch(problem);
+    const missing = await docsStackProblem(base, docsEnv, () => {
+      throw new Error('ENOENT');
+    });
+    expect(missing).toMatch(/has no env file/);
+  });
+
+  it('mainDocs refuses before it reads assets, passwords or the network', async () => {
+    const realFetch = globalThis.fetch;
+    let fetched = 0;
+    globalThis.fetch = (async () => {
+      fetched += 1;
+      return new Response('{}');
+    }) as typeof fetch;
+    try {
+      for (const env of [{}, { COMPOSE_PROJECT_NAME: 'mishv1-e2e', STATE_DIR: 'e2e/.stack' }])
+        await expect(mainDocs(base, { ...env, MISH_DOCS_ASSETS: '/nonexistent', DOCS_PASSWORD: 'x' })).rejects.toThrow(
+          /runs only on its own stack: COMPOSE_PROJECT_NAME/,
+        );
+      await expect(mainDocs('https://localhost:9543', docsEnv)).rejects.toThrow(
+        /runs only on its own stack: --base-url/,
+      );
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect(fetched).toBe(0);
+  });
+});
+
+describe('SeedApi.call: writes carry an Idempotency-Key (#488: the docs seed updates chapters and models with PUT)', () => {
+  it('POST and PUT send a fresh key each, GET and DELETE none', async () => {
+    const seen: { method: string; key: string | null }[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (_input: string | URL, init?: RequestInit) => {
+      seen.push({ method: init?.method ?? 'GET', key: new Headers(init?.headers).get('Idempotency-Key') });
+      return new Response('{}', { status: 200 });
+    }) as typeof fetch;
+    try {
+      const api = new SeedApi('https://seed.test', 'test-token-1');
+      await api.call('GET', '/api/chapters/c1');
+      await api.call('POST', '/api/chapters', { name: 'x' });
+      await api.call('PUT', '/api/chapters/c1', { name: 'x', version: 1 });
+      await api.call('PUT', '/api/models/m1', { name: 'y', version: 2 });
+      await api.call('DELETE', '/api/chapters/c1', undefined, [200]);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect(seen.map((s) => s.method)).toEqual(['GET', 'POST', 'PUT', 'PUT', 'DELETE']);
+    const keys = seen.map((s) => s.key);
+    expect(keys[0]).toBeNull();
+    expect(keys[4]).toBeNull();
+    for (const key of keys.slice(1, 4)) expect(key).toMatch(/^[0-9a-f-]{36}$/);
+    expect(new Set(keys.slice(1, 4)).size).toBe(3);
   });
 });
 
