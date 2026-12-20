@@ -38,6 +38,12 @@ describe('Skeleton', () => {
     expect(screen.getByRole('status').textContent).toBe('Načítání modelů');
     expect(container.querySelector('[aria-hidden="true"]')?.children).toHaveLength(2);
   });
+
+  it('is marked data-loading: the e2e suite’s settle() waits until no placeholder is left (#483)', () => {
+    const { container } = render(<Skeleton label="Načítání modelů" />);
+    expect(container.firstElementChild?.hasAttribute('data-loading')).toBe(true);
+    expect(container.querySelectorAll('[data-loading]')).toHaveLength(1);
+  });
 });
 
 describe('StatusBadge', () => {

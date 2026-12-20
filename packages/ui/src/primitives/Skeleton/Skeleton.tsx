@@ -13,7 +13,8 @@ export interface SkeletonProps {
 
 /**
  * Loading placeholder for listings (#66). The container is `aria-busy` and the shapes are hidden from assistive
- * technology; only the label is announced. The pulse stops under prefers-reduced-motion.
+ * technology; only the label is announced. The pulse stops under prefers-reduced-motion. `data-loading` marks content
+ * that is not there yet for the e2e suite's `settle()` (#483), as the shell's loading page does.
  */
 export function Skeleton({ label, rows = 3, variant = 'row' }: SkeletonProps) {
   const shapes: ReactNode[] = Array.from({ length: rows }, (_, i) =>
@@ -27,7 +28,7 @@ export function Skeleton({ label, rows = 3, variant = 'row' }: SkeletonProps) {
     ),
   );
   return (
-    <div aria-busy="true" className={styles.skeleton}>
+    <div aria-busy="true" data-loading="" className={styles.skeleton}>
       <VisuallyHidden role="status">{label}</VisuallyHidden>
       <div aria-hidden="true" className={styles.shapes}>
         {shapes}

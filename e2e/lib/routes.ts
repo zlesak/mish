@@ -93,9 +93,64 @@ export function routeOfLink(href: string, origin: string): string | null {
   return NOT_A_PAGE.test(path) ? null : path;
 }
 
-/** Waits until the route has rendered its page: exactly one h1 and no pending network (lazy remote, auth restore). */
+/**
+ * Content that is not there yet (#483): placeholders that stand in for a page and have a real h1 – the shell's
+ * `PageLoading` (a lazy page or remote) and `AuthPending` (the session restore) – and @mish/ui's Skeleton (a page's or
+ * a section's data). They render `data-loading`. Deliberately not `[aria-busy="true"]`: the 3D viewer is busy while
+ * its model loads (tests wait for `data-viewer-state` with their own timeout), a tour step while its target appears, a
+ * list while it refetches over the rows it shows – none of them stands in for the page.
+ */
+export const LOADING_SELECTOR = '[data-loading]';
+
+/**
+ * Attribute on `<html>` with the location the shell last committed (apps/shell/src/layout/renderedLocation.ts). The
+ * router navigates in a transition: the URL changes at once, the previous page stays on screen until the new one is
+ * ready (within one remote without any placeholder), so the URL alone says nothing about what is shown.
+ */
+export const RENDERED_LOCATION_ATTRIBUTE = 'data-rendered-location';
+
+/** Whether the shell has committed the page of the current URL (false while the document is being replaced). */
+async function showsCurrentLocation(page: Page): Promise<boolean> {
+  try {
+    return await page.evaluate(
+      (name) => document.documentElement.getAttribute(name) === `${location.pathname}${location.search}`,
+      RENDERED_LOCATION_ATTRIBUTE,
+    );
+  } catch {
+    return false; // a full navigation destroyed the context between two polls
+  }
+}
+
+/**
+ * Waits until the route has rendered its page, not a placeholder of it and not the previous page, and then checks it
+ * has exactly one h1.
+ *
+ * 1. The shell has committed the current URL (`data-rendered-location`, compared in the page at every poll, so a
+ *    redirect is followed). After a client-side navigation this is what waits: neither the old page (an h1, no
+ *    placeholder) nor `networkidle` (Playwright's load states are per document) says the new page is there.
+ * 2. Something is rendered (an h1). A placeholder renders its h1 and its `data-loading` in one commit, so from here a
+ *    page that is still loading is marked.
+ * 3. No placeholder is left.
+ * 4. Exactly one h1, the real page's.
+ * 5. `networkidle`, which only waits after a full load (`goto`, reload): code that loads without a placeholder (e.g. the
+ *    dashboard's offer of the tour). After a client-side navigation it is a no-op.
+ *
+ * Only for pages the shell's App renders: on the last-resort AppError (App not mounted) step 1 times out.
+ */
 export async function settle(page: Page): Promise<void> {
-  await expect(page.locator('h1'), `${new URL(page.url()).pathname}: exactly one h1`).toHaveCount(1);
+  const path = () => {
+    const url = new URL(page.url());
+    return `${url.pathname}${url.search}`;
+  };
+  await expect
+    .poll(() => showsCurrentLocation(page), {
+      message: `${path()}: the shell shows the current URL`,
+      intervals: [20, 50, 100, 250],
+    })
+    .toBe(true);
+  await expect(page.locator('h1'), `${path()}: a page is rendered`).not.toHaveCount(0);
+  await expect(page.locator(LOADING_SELECTOR), `${path()}: no loading placeholder is left`).toHaveCount(0);
+  await expect(page.locator('h1'), `${path()}: exactly one h1`).toHaveCount(1);
   await page.waitForLoadState('networkidle');
 }
 
