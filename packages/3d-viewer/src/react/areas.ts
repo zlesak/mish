@@ -1,4 +1,4 @@
-import { colorMatch } from '../scene/textureMask';
+import { hexColorMatch } from '../scene/textureMask';
 
 /** A named part of a texture identified by its colour in that texture (glossary: oblast / area). */
 export interface ViewerArea {
@@ -39,11 +39,6 @@ export const offeredAreas = (
 ): readonly ViewerArea[] =>
   activeTextureId === undefined ? areas : areas.filter((area) => area.textureId === activeTextureId);
 
-const rgb = (hex: string) => {
-  const n = Number.parseInt(hex.replace('#', ''), 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255] as const;
-};
-
 /**
  * The area a picked colour belongs to: same texture, colour within the mask tolerance (painted masks have noisy
  * edges, the worker uses the same tolerance).
@@ -53,12 +48,7 @@ export function findArea(
   textureId: string | null,
   color: string,
 ): ViewerArea | undefined {
-  const [r, g, b] = rgb(color);
-  return areas.find((area) => {
-    if (area.textureId !== textureId) return false;
-    const [ar, ag, ab] = rgb(area.color);
-    return colorMatch(r, g, b, ar, ag, ab);
-  });
+  return areas.find((area) => area.textureId === textureId && hexColorMatch(color, area.color));
 }
 
 /** Identity of an area on the scene (#286): its texture and colour, the same colour in any letter case. */

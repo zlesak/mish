@@ -466,6 +466,11 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
           setProgress(null);
         }
       },
+      // #480: what a click on the main texture may pick – the areas offered (a chapter: all; the detail: none).
+      getPickAreas: () => {
+        const { areas: hostAreas = [], areaLabels: mode = 'names', activeTextureId: shown } = latestRef.current;
+        return offeredAreas(visibleAreas(hostAreas, mode), shown).map(({ textureId, color }) => ({ textureId, color }));
+      },
       onAreaPicked: (pick) => {
         const { areas: hostAreas = [], areaLabels: mode = 'names' } = latestRef.current;
         const area = findArea(visibleAreas(hostAreas, mode), pick.textureId, pick.color);

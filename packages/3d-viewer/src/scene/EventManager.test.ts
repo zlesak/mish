@@ -378,4 +378,279 @@ describe('EventManager', () => {
 
     expect(onAreaPicked).toHaveBeenCalledWith(expect.objectContaining({ textureId: 'texture-1', color: '#00ff00' }));
   });
+  describe('#480: the main texture is shown and the host offers areas (the chapter reader)', () => {
+    type Kind = 'main' | 'parts1' | 'parts2';
+    /**
+     * The main texture on screen (no areas texture shown yet, `lastSelectedTextureId` null), the model with two areas
+     * textures. Each image reads its own colour under the pointer, so the test sees which texture a pick came from.
+     */
+    function readerScene(colors: Partial<Record<Kind, readonly [number, number, number]>> = {}) {
+      const canvas = document.createElement('canvas');
+      Object.defineProperty(canvas, 'getBoundingClientRect', {
+        value: () => ({ left: 0, top: 0, width: 100, height: 100 }),
+        configurable: true,
+      });
+      const onAreaPicked = vi.fn();
+      const scene = new THREE.Scene();
+      const renderer = { domElement: canvas } as unknown as THREE.WebGLRenderer;
+      const manager = new EventManager(new THREE.PerspectiveCamera(), scene, renderer, canvas, onAreaPicked);
+      const image = (kind: Kind) => {
+        const texture = new THREE.Texture();
+        texture.image = { width: 2, height: 2, kind } as never;
+        return texture;
+      };
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1, 1, 1),
+        new THREE.MeshStandardMaterial({ map: image('main') }),
+      );
+      scene.add(mesh);
+      const model = new Model('model-1', '/model.glb');
+      model.addOtherTexture('parts1', image('parts1'));
+      model.addOtherTexture('parts2', image('parts2'));
+      vi.spyOn(THREE.Raycaster.prototype, 'setFromCamera').mockImplementation(() => undefined);
+      const intersect = vi
+        .spyOn(THREE.Raycaster.prototype, 'intersectObjects')
+        .mockReturnValue([{ uv: new THREE.Vector2(0.5, 0.5), object: mesh } as never]);
+      const read = { main: [10, 20, 30], parts1: [255, 0, 0], parts2: [0, 0, 255], ...colors };
+      const drawn: Kind[] = [];
+      /** Every read: the canvas size, the `drawImage` arguments after the image, the `getImageData` arguments. */
+      const reads: { size: [number, number]; draw: number[]; get: number[] }[] = [];
+      const originalCreateElement = document.createElement.bind(document);
+      vi.spyOn(document, 'createElement').mockImplementation(((tagName: string) => {
+        if (tagName !== 'canvas') return originalCreateElement(tagName);
+        let kind: Kind | null = null;
+        const target = { width: 0, height: 0 };
+        return Object.assign(target, {
+          getContext: () => ({
+            imageSmoothingEnabled: false,
+            drawImage: (img: { kind: Kind }, ...args: number[]) => {
+              kind = img.kind;
+              drawn.push(img.kind);
+              reads.push({ size: [target.width, target.height], draw: args, get: [] });
+            },
+            getImageData: (...args: number[]) => {
+              reads.at(-1)!.get = args;
+              return { data: Uint8ClampedArray.from([...(kind ? read[kind] : [0, 0, 0]), 255]) };
+            },
+          }),
+        }) as never;
+      }) as typeof document.createElement);
+      const press = (x: number, y: number) =>
+        canvas.dispatchEvent(new MouseEvent('pointerdown', { clientX: x, clientY: y, bubbles: true }));
+      const click = (x: number, y: number) =>
+        canvas.dispatchEvent(new MouseEvent('click', { clientX: x, clientY: y, bubbles: true }));
+      return { manager, model, mesh, onAreaPicked, press, click, drawn, reads, intersect };
+    }
+
+    const offered = [
+      { textureId: 'parts1', color: '#ff0000' },
+      { textureId: 'parts2', color: '#0000ff' },
+    ];
+
+    it('a first click picks the area under the pointer from the offered areas texture, not from the screen', () => {
+      const { manager, model, onAreaPicked, click } = readerScene();
+      manager.registerClickHandler(
+        () => model,
+        () => null,
+        () => offered,
+      );
+      click(50, 50);
+      expect(onAreaPicked).toHaveBeenCalledTimes(1);
+      expect(onAreaPicked).toHaveBeenCalledWith({
+        modelId: 'model-1',
+        textureId: 'parts1',
+        color: '#ff0000',
+        questionId: null,
+        uv: [0.5, 0.5],
+      });
+    });
+
+    it('reads the next offered areas texture when the first has no offered area there', () => {
+      const { manager, model, onAreaPicked, click } = readerScene({ parts1: [255, 255, 255] });
+      manager.registerClickHandler(
+        () => model,
+        () => null,
+        () => offered,
+      );
+      click(50, 50);
+      expect(onAreaPicked).toHaveBeenCalledTimes(1);
+      expect(onAreaPicked).toHaveBeenCalledWith(expect.objectContaining({ textureId: 'parts2', color: '#0000ff' }));
+    });
+
+    it('a spot with no offered area still reports the colour of the first offered texture (the host says "no area here")', () => {
+      const { manager, model, onAreaPicked, click } = readerScene({ parts1: [255, 255, 255], parts2: [255, 255, 255] });
+      manager.registerClickHandler(
+        () => model,
+        () => null,
+        () => offered,
+      );
+      click(50, 50);
+      expect(onAreaPicked).toHaveBeenCalledTimes(1);
+      expect(onAreaPicked).toHaveBeenCalledWith(expect.objectContaining({ textureId: 'parts1', color: '#ffffff' }));
+    });
+
+    it('only textures of offered areas are read: areas of one texture never pick from another', () => {
+      const { manager, model, onAreaPicked, click, drawn } = readerScene({ parts1: [0, 0, 255] });
+      manager.registerClickHandler(
+        () => model,
+        () => null,
+        () => [offered[1]!],
+      );
+      click(50, 50);
+      expect(drawn).toEqual(['parts2']);
+      expect(onAreaPicked).toHaveBeenCalledWith(expect.objectContaining({ textureId: 'parts2', color: '#0000ff' }));
+    });
+
+    it('after a selection is cleared (the main texture shown again) a click still picks', () => {
+      const { manager, model, onAreaPicked, click } = readerScene();
+      let shown: string | null = null;
+      manager.registerClickHandler(
+        () => model,
+        () => shown,
+        () => offered,
+      );
+      click(50, 50);
+      shown = 'parts1'; // an area selected: its highlight sets the areas texture
+      click(50, 50);
+      shown = null; // the selection cleared: the main texture again
+      click(50, 50);
+      expect(onAreaPicked).toHaveBeenCalledTimes(3);
+      for (const [pick] of onAreaPicked.mock.calls) {
+        expect(pick).toEqual(expect.objectContaining({ textureId: 'parts1', color: '#ff0000' }));
+      }
+    });
+
+    it('#242: a drag never selects', () => {
+      const { manager, model, onAreaPicked, press, click, intersect } = readerScene();
+      manager.registerClickHandler(
+        () => model,
+        () => null,
+        () => offered,
+      );
+      press(10, 10);
+      click(10 + CLICK_DRAG_THRESHOLD_PX + 1, 10);
+      expect(onAreaPicked).not.toHaveBeenCalled();
+      expect(intersect).not.toHaveBeenCalled();
+    });
+
+    it('with no areas offered (the models detail on its main texture) a click picks nothing', () => {
+      const { manager, model, onAreaPicked, click, intersect } = readerScene();
+      manager.registerClickHandler(
+        () => model,
+        () => null,
+        () => [],
+      );
+      click(50, 50);
+      expect(onAreaPicked).not.toHaveBeenCalled();
+      expect(intersect).not.toHaveBeenCalled();
+    });
+
+    it('offered areas of a texture the model does not have pick nothing', () => {
+      const { manager, model, onAreaPicked, click } = readerScene();
+      manager.registerClickHandler(
+        () => model,
+        () => null,
+        () => [{ textureId: 'elsewhere', color: '#ff0000' }],
+      );
+      click(50, 50);
+      expect(onAreaPicked).not.toHaveBeenCalled();
+    });
+
+    it('a quiz question keeps reading the texture on screen, whatever areas are offered', () => {
+      const { manager, model, onAreaPicked, click, drawn } = readerScene();
+      model.question = 'question-1';
+      manager.registerClickHandler(
+        () => model,
+        () => null,
+        () => offered,
+      );
+      click(50, 50);
+      expect(drawn).toEqual(['main']);
+      expect(onAreaPicked).toHaveBeenCalledWith(
+        expect.objectContaining({ textureId: null, color: '#0a141e', questionId: 'question-1' }),
+      );
+    });
+
+    it('after a selection on one texture, a click on an area of another texture still picks it (same as before it)', () => {
+      const { manager, model, onAreaPicked, click } = readerScene({ parts1: [255, 255, 255] });
+      let shown: string | null = null;
+      manager.registerClickHandler(
+        () => model,
+        () => shown,
+        () => offered,
+      );
+      click(50, 50);
+      shown = 'parts1'; // an area of parts1 selected: its highlight sets parts1
+      click(50, 50);
+      expect(onAreaPicked.mock.calls.map(([pick]) => [pick.textureId, pick.color])).toEqual([
+        ['parts2', '#0000ff'],
+        ['parts2', '#0000ff'],
+      ]);
+    });
+
+    it('the texture of the current selection is read first, so it wins where two textures have an area', () => {
+      const { manager, model, onAreaPicked, click, drawn } = readerScene();
+      let shown: string | null = null;
+      manager.registerClickHandler(
+        () => model,
+        () => shown,
+        () => offered,
+      );
+      click(50, 50);
+      shown = 'parts2';
+      click(50, 50);
+      expect(drawn).toEqual(['parts1', 'parts2']);
+      expect(onAreaPicked.mock.calls.map(([pick]) => pick.textureId)).toEqual(['parts1', 'parts2']);
+    });
+
+    it('a texel a few units off the area colour (a noisy painted edge) still picks that area', () => {
+      const { manager, model, onAreaPicked, click } = readerScene({ parts1: [250, 3, 5] });
+      manager.registerClickHandler(
+        () => model,
+        () => null,
+        () => offered,
+      );
+      click(50, 50);
+      expect(onAreaPicked).toHaveBeenCalledWith(expect.objectContaining({ textureId: 'parts1', color: '#fa0305' }));
+    });
+
+    it('reads only the texel under the pointer, copied to a 1 × 1 canvas', () => {
+      const { manager, model, mesh, click, reads, intersect } = readerScene();
+      intersect.mockReturnValue([{ uv: new THREE.Vector2(0.6, 0.3), object: mesh } as never]);
+      manager.registerClickHandler(
+        () => model,
+        () => null,
+        () => offered,
+      );
+      click(50, 50);
+      // The images are 2 × 2: u 0.6 → column 1; v 0.3 → row floor((1 - 0.3) × 2) = 1 (rows run top-down).
+      expect(reads[0]).toEqual({ size: [1, 1], draw: [1, 1, 1, 1, 0, 0, 1, 1], get: [0, 0, 1, 1] });
+    });
+
+    it('without the offered-areas getter: the shown areas texture is read, the main texture picks nothing', () => {
+      const { manager, model, onAreaPicked, drawn } = readerScene();
+      const click = (shown: string | null) =>
+        manager.createClickHandler(
+          () => model,
+          () => shown,
+        )({ clientX: 50, clientY: 50 } as MouseEvent);
+      click(null);
+      expect(onAreaPicked).not.toHaveBeenCalled();
+      click('parts2');
+      expect(drawn).toEqual(['parts2']);
+      expect(onAreaPicked).toHaveBeenCalledWith(expect.objectContaining({ textureId: 'parts2', color: '#0000ff' }));
+    });
+
+    it('an areas texture on screen is read as before, the offered areas do not change it', () => {
+      const { manager, model, onAreaPicked, click, drawn } = readerScene();
+      manager.registerClickHandler(
+        () => model,
+        () => 'parts2',
+        () => offered,
+      );
+      click(50, 50);
+      expect(drawn).toEqual(['parts2']);
+      expect(onAreaPicked).toHaveBeenCalledWith(expect.objectContaining({ textureId: 'parts2', color: '#0000ff' }));
+    });
+  });
 });

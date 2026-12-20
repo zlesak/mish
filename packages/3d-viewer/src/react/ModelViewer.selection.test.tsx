@@ -453,3 +453,67 @@ describe('#476 another model drops the selection of the previous model', () => {
     expect(document.activeElement).toBe(bare);
   });
 });
+
+describe('#480 a click picks the offered areas while the main texture is shown', () => {
+  const pickAreas = () => scene.callbacks!.getPickAreas!();
+
+  it('a host without a texture switch (the chapter reader) offers every area for picking', async () => {
+    await viewer({ activeTextureId: undefined });
+    expect(pickAreas()).toEqual(areas.map(({ textureId, color }) => ({ textureId, color })));
+  });
+
+  it('the first click in the reader selects the picked area, and a click after a clear selects again', async () => {
+    const user = userEvent.setup();
+    const onAreaSelect = vi.fn();
+    await viewer({ activeTextureId: undefined, onAreaSelect });
+
+    act(() => scene.callbacks!.onAreaPicked!(pick('#0000ff', 'parts2')));
+    expect(onAreaSelect).toHaveBeenLastCalledWith(areas[3], pick('#0000ff', 'parts2'));
+    expect(lastHighlight()).toEqual({ textureId: 'parts2', color: '#0000ff' });
+
+    await user.click(screen.getByRole('button', { name: 'Zrušit výběr oblasti' }));
+    expect(lastHighlight()).toBeNull();
+    expect(pickAreas()).toHaveLength(areas.length);
+    act(() => scene.callbacks!.onAreaPicked!(pick('#ff0000', 'parts1')));
+    expect(onAreaSelect).toHaveBeenLastCalledWith(areas[0], pick('#ff0000', 'parts1'));
+  });
+
+  it('the models detail on its main texture offers no area, so a click there picks none', async () => {
+    await viewer({ activeTextureId: null });
+    expect(pickAreas()).toEqual([]);
+  });
+
+  it('with an areas texture shown only its areas are offered', async () => {
+    await viewer({ activeTextureId: 'parts2' });
+    expect(pickAreas()).toEqual([
+      { textureId: 'parts2', color: '#ff0000' },
+      { textureId: 'parts2', color: '#0000ff' },
+    ]);
+  });
+
+  it('in letters mode only the areas with a letter are offered', async () => {
+    const lettered = [{ ...areas[0]!, letter: 'A' }, areas[1]!];
+    await viewer({ activeTextureId: undefined, areas: lettered, areaLabels: 'letters' });
+    expect(pickAreas()).toEqual([{ textureId: 'parts1', color: '#ff0000' }]);
+  });
+
+  it('follows the areas the host passes now', async () => {
+    const user = userEvent.setup();
+    function Host() {
+      const [shown, setShown] = useState<readonly ViewerArea[]>([areas[0]!]);
+      return (
+        <>
+          <button type="button" onClick={() => setShown(areas)}>
+            all
+          </button>
+          <ModelViewer models={[femur]} activeModelId="femur" areas={shown} detectWebGL2={() => true} />
+        </>
+      );
+    }
+    await renderWithI18n(<Host />);
+    await waitFor(() => expect(scene.callbacks).not.toBeNull());
+    expect(pickAreas()).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'all' }));
+    expect(pickAreas()).toHaveLength(areas.length);
+  });
+});
