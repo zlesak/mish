@@ -6,6 +6,27 @@
     "typecheck": { "dependsOn": [] },
     // Except the singleton packages served from dist/ (@mish/flags, @mish/content): resolving the shell's shared
     // entries needs them built (DEVCR-V5 MAJOR 3; checked by src/mf-singletons.test.ts).
-    "test": { "dependsOn": ["@mish/flags#build", "@mish/content#build"] }
+    // The guards read files of other workspaces, which are not part of this package's hash: without them as inputs a
+    // change there (#489: a sticky bar's z-index removed from an app's CSS) was answered from the cache. What they read:
+    // the apps' and packages' sources (tokens, sticky layers, tour targets, react-router surface, CSP of @mish/ui),
+    // manifests, rsbuild configs and tsconfigs (MF singletons, ESLint's resolver for the mutants), the generated tokens,
+    // the page CSP snippet and the lockfile (the installed React Aria whose injected styles are hashed).
+    // src/turbo-inputs.test.ts keeps this list complete.
+    "test": {
+      "dependsOn": ["@mish/flags#build", "@mish/content#build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/apps/*/src/**",
+        "$TURBO_ROOT$/packages/*/src/**",
+        "$TURBO_ROOT$/apps/*/package.json",
+        "$TURBO_ROOT$/packages/*/package.json",
+        "$TURBO_ROOT$/apps/*/rsbuild.config.ts",
+        "$TURBO_ROOT$/apps/*/tsconfig.json",
+        "$TURBO_ROOT$/packages/*/tsconfig.json",
+        "$TURBO_ROOT$/packages/tokens/generated/**",
+        "$TURBO_ROOT$/infra/nginx/snippets/headers-page.conf",
+        "$TURBO_ROOT$/pnpm-lock.yaml"
+      ]
+    }
   }
 }
