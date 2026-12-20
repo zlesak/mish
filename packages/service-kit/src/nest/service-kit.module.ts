@@ -17,7 +17,7 @@ import { remoteKeys } from '../auth/jwks';
 import { bearerToken, TokenVerifier } from '../auth/token-verifier';
 import type { Role } from '../auth/principal';
 import { loadMatrix, type PermissionMatrix } from '../authz/matrix';
-import type { AppConfig } from '../config/config';
+import { mongoServerSelectionTimeoutMs, type AppConfig } from '../config/config';
 import {
   healthPolicies,
   keycloakCheck,
@@ -139,7 +139,10 @@ export class ServiceKitModule {
       {
         provide: KIT_MONGO,
         // The driver connects lazily on first use, so a missing Mongo does not stop startup; readiness reports it.
-        useFactory: () => new MongoClient(config.MONGO_URL, { serverSelectionTimeoutMS: config.OUTBOUND_TIMEOUT_MS }),
+        useFactory: () =>
+          new MongoClient(config.MONGO_URL, {
+            serverSelectionTimeoutMS: mongoServerSelectionTimeoutMs(config),
+          }),
       },
       {
         provide: KIT_HEALTH_CHECKS,

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { cpuMsOf } from '../test/cpu';
 import { computeAreaAnchors, type FocusMesh } from './areaFocus';
 
 // #286: the anchors of the callouts on the viewer's own fixture – the largest model there is (fixtures/sample_model.glb,
@@ -69,9 +70,9 @@ describe('#286 anchors on the fixture model', () => {
     const mesh = sphereFromGlb();
     const pixels = areasMask();
     expect(mesh.index!.length / 3).toBe(1024);
-    const started = performance.now();
-    const anchors = computeAreaAnchors({ meshes: [mesh], pixels, sampling: SAMPLING, areas: AREAS });
-    const elapsed = performance.now() - started;
+    const { value: anchors, cpuMs } = cpuMsOf(() =>
+      computeAreaAnchors({ meshes: [mesh], pixels, sampling: SAMPLING, areas: AREAS }),
+    );
     expect(anchors.map((a) => a.key)).toEqual(['left', 'middle', 'right']);
     for (const a of anchors) {
       // On the unit sphere (chords of the tessellation lie a little inside), the normal points away from the centre
@@ -80,7 +81,8 @@ describe('#286 anchors on the fixture model', () => {
       expect(Math.hypot(...a.point)).toBeLessThanOrEqual(1.0001);
       expect(cosine(a.surfaceNormal, a.point, CAMERA)).toBeGreaterThan(0.1);
     }
-    expect(elapsed).toBeLessThan(1000);
+    // CPU time, not wall-clock (#497): the wait for a core on a loaded runner does not count.
+    expect(cpuMs).toBeLessThan(1000);
   });
 
   it('an equator band (a ring): the surface normal at its anchor is horizontal and outward, not the cancelled mean normal', () => {

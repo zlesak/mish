@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ciMs } from '../testing';
 import { BrokenCircuitError, ClientError, createBreakerPolicy, TaskCancelledError } from './resilience';
 
 describe('breaker policy (AS-07)', () => {
@@ -12,7 +13,8 @@ describe('breaker policy (AS-07)', () => {
     };
     await expect(policy.execute(hanging)).rejects.toBeInstanceOf(TaskCancelledError);
     expect(aborted).toBe(true);
-    expect(Date.now() - started).toBeLessThan(1_000);
+    // A hanging call never settles: the bound only has to be far above the 50 ms timeout (#497: scaled for CI).
+    expect(Date.now() - started).toBeLessThan(ciMs(1_000));
   });
 
   it('opens after consecutive failures and refuses calls without making them', async () => {

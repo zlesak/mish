@@ -35,8 +35,12 @@ const page = (path: string, targets: string[]) => (
   </main>
 );
 // A remote's page loads lazily: under the router's transition the old page stays on screen until the new one is ready.
+// #497: the test itself says when a page has loaded (no timer), so the old page is still there for as long as the test
+// looks, however slow the runner.
 const loaded = new Set<string>();
 const pending = new Map<string, Promise<void>>();
+/** Loads the page that is waiting (one at a time). */
+const loads: (() => void)[] = [];
 function SlowModels() {
   const { key } = useLocation();
   if (!loaded.has(key)) {
@@ -44,15 +48,22 @@ function SlowModels() {
       pending.set(
         key,
         new Promise<void>((r) =>
-          setTimeout(() => {
+          loads.push(() => {
             loaded.add(key);
             r();
-          }, 300),
+          }),
         ),
       );
     throw pending.get(key)!;
   }
   return page('/models', ['models-create', 'search']);
+}
+/** Waits until /models is loading, checks the step does not show meanwhile, then lets the page load. */
+async function loadModels(waiting: string) {
+  await waitFor(() => expect(loads).toHaveLength(1));
+  await act(async () => undefined);
+  expect(screen.queryByRole('dialog', { name: t(`tour.steps.${waiting}.title`) })).toBeNull();
+  act(() => loads.shift()!());
 }
 it('a step on a lazily loaded page waits for the router: during the transition the old page with the same target stays (#456)', async () => {
   render(
@@ -73,12 +84,14 @@ it('a step on a lazily loaded page waits for the router: during the transition t
   await screen.findByRole('dialog', { name: t('tour.steps.welcome.title') });
   for (const id of ['nav', 'account', 'models', 'search', 'chapters']) {
     fireEvent.click(screen.getByRole('button', { name: t('tour.next') }));
-    await screen.findByRole('dialog', { name: t(`tour.steps.${id}.title`) }, { timeout: 7000 });
+    if (id === 'models') await loadModels(id);
+    await screen.findByRole('dialog', { name: t(`tour.steps.${id}.title`) });
   }
   // Back to "search" on /models: a new history entry, so its page loads again while /chapters (also with a search) stays.
   fireEvent.click(screen.getByRole('button', { name: t('tour.back') }));
-  await screen.findByRole('dialog', { name: t('tour.steps.search.title') }, { timeout: 7000 });
+  await loadModels('search');
+  await screen.findByRole('dialog', { name: t('tour.steps.search.title') });
   const active = document.querySelector('[data-tour-active]');
   await waitFor(() => expect(active?.isConnected).toBe(true));
   expect(active?.closest('main')?.getAttribute('data-page')).toBe('/models');
-}, 30000);
+});

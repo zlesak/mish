@@ -11,7 +11,7 @@ export {
   type ProblemCode,
   type ProblemFieldError,
 } from './result/problem';
-export { ConfigError, configSchema, loadConfig, type AppConfig } from './config/config';
+export { ConfigError, configSchema, loadConfig, mongoServerSelectionTimeoutMs, type AppConfig } from './config/config';
 export { correlationId, currentContext, requestContext, type RequestContext } from './logging/context';
 export { createLogger, ECS_VERSION, type Logger, type LoggerOptions } from './logging/logger';
 export { REQUEST_ID_HEADER, requestContextMiddleware } from './logging/http';

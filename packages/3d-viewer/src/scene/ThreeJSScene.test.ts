@@ -611,6 +611,8 @@ describe('#268 camera to the area', () => {
 
   it('a selected area: the worker gets the view, the camera flies to the focus and marks its arrival', async () => {
     const { subject, currentModel, textureManager } = createSubject();
+    // #497: no frame of the flight runs before finishFlight, however slow the runner (no arrival mark too early).
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
     const onAreaFocus = vi.fn();
     Object.assign(internals(subject), { callbacks: { onAreaFocus } });
     const camera = field<THREE.PerspectiveCamera>(subject, 'camera');
@@ -1022,6 +1024,14 @@ describe('#268 camera to the area', () => {
         return { model: model2, lastSelectedTextureId: null };
       });
       const target = field<{ target: THREE.Vector3 }>(subject, 'controls').target.toArray();
+      // #497: the render loop never runs a frame here, so what the controls show is exactly what the change and the
+      // late focus did (on a loaded runner a real frame of the view reset's animation moved the target by 1e-10).
+      // A wait for the next frame (a switch to another model) still resolves.
+      const animate = field<FrameRequestCallback>(subject, 'animate');
+      vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
+        if (cb !== animate) setTimeout(() => cb(0), 0);
+        return 1;
+      });
 
       await change(subject);
       resolveA(focusAt([0, -5, 0]));

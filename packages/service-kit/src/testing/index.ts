@@ -26,6 +26,10 @@ export function testConfig(overrides: Readonly<Record<string, string>> = {}): Ap
     OIDC_JWKS_URI: 'http://127.0.0.1:9/realms/mish/protocol/openid-connect/certs',
     MONGO_URL: 'mongodb://127.0.0.1:9/mish',
     OUTBOUND_TIMEOUT_MS: '300',
+    // #497: with a real Mongo (the caller's MONGO_URL), server selection gets its own generous timeout; the 300 ms above
+    // failed queries on a loaded runner. Without one (nothing on the default port) it stays short, so a test that needs
+    // no database does not wait for it.
+    ...(overrides['MONGO_URL'] === undefined ? {} : { MONGO_SERVER_SELECTION_TIMEOUT_MS: String(ciMs(10_000)) }),
     ...overrides,
   });
 }
@@ -118,6 +122,16 @@ export const CI_FACTOR = process.env['CI'] ? 3 : 1;
 
 /** An absolute bound or timeout in ms, scaled by CI_FACTOR. */
 export const ciMs = (ms: number): number => ms * CI_FACTOR;
+
+export {
+  cpuMsOf,
+  describeScaling,
+  MAX_GROWTH_4N,
+  MIN_BATCH_MS,
+  measureScaling,
+  threadCpuMs,
+  type Scaling,
+} from './scaling';
 
 /**
  * Tests of a ResourceLoader called directly (without the guard): what the guard would have set as the route's

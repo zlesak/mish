@@ -1,6 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { ciMs } from '@mish/service-kit/testing';
 import { withDatabase } from '@mish/service-kit/testing/mongo';
 import { MongoClient } from 'mongodb';
 import { afterAll, beforeAll, describe, expect, inject, it } from 'vitest';
@@ -114,8 +115,9 @@ describe('runMigrations (the lock)', () => {
     await runMigrations({ url });
     await hold(name, new Date(Date.now() + 60_000));
     const started = Date.now();
-    expect(await runMigrations({ url, lockWaitMs: 5_000 })).toEqual([]);
-    expect(Date.now() - started).toBeLessThan(2_000);
+    // #497: waiting for the lock would take the whole minute, far past any bound a loaded runner needs.
+    expect(await runMigrations({ url, lockWaitMs: 60_000 })).toEqual([]);
+    expect(Date.now() - started).toBeLessThan(ciMs(2_000));
     expect(await lockOf(name).findOne({})).toMatchObject({ owner: 'other-host:1' });
   });
 

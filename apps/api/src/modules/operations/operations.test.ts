@@ -377,7 +377,8 @@ describe('sample operation: 202 + Location, SSE, polling (OPS-001, OPS-005)', ()
     await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('running');
     const t0 = Date.now();
     const stream = await readSse(`${baseUrl}/api/operations/${id}/events`, await auth('alice', ['teacher'], 2));
-    expect(Date.now() - t0).toBeLessThan(4_000);
+    // The token lives 2 s; an open stream would hang until the test times out (#497: scaled for a loaded runner).
+    expect(Date.now() - t0).toBeLessThan(ciMs(4_000));
     expect(states(stream.events.filter((e) => e.event === 'operation'))).toEqual(['running']);
     // The last event says why (decision m6): the client reconnects with a fresh token.
     expect(stream.events.at(-1)).toEqual({ event: 'closed', data: '{"reason":"expired"}' });

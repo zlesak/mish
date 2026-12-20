@@ -6,7 +6,7 @@ import jpeg from 'jpeg-js';
 import { MeshoptDecoder } from 'meshoptimizer';
 import { describe, expect, it, vi } from 'vitest';
 import { parseAreasCsv } from '@mish/model-files';
-import { ciMs } from '@mish/service-kit/testing';
+import { ciMs, threadCpuMs } from '@mish/service-kit/testing';
 import { InvalidModelError, MemoryBudget, MemoryBudgetError, ObjGeometryBuilder } from './obj-geometry';
 import { ConversionRunner, workerFile, type RunResult } from './runner';
 import type { SourceKind } from './session';
@@ -712,10 +712,10 @@ describe('hostile OBJ: high valence, degenerate and duplicate triangles stay lin
     for (let i = 0; i < n; i++) lines.push(`vt ${i / n} 0`);
     for (let i = 1; i <= n; i++) lines.push(`f 1/${i} ${i + 1}/1 ${i + 2}/1`);
     const builder = new ObjGeometryBuilder(new MemoryBudget(512 * 1024 * 1024));
-    const started = Date.now();
+    const started = threadCpuMs(); // CPU time, not wall-clock (#497): the wait for a core does not count
     builder.feed(`${lines.join('\n')}\n`);
     const g = builder.finish();
-    expect(Date.now() - started).toBeLessThan(ciMs(3_000));
+    expect(threadCpuMs() - started).toBeLessThan(ciMs(3_000));
     expect(g.triangleCount).toBe(n);
   });
 
