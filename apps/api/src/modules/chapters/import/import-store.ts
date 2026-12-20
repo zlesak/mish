@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Readable, Transform, type TransformCallback } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { GridFSBucket, ObjectId, type Db } from 'mongodb';
+import { pipeToUpload } from '../../../shared/gridfs-upload';
 import type { ZipSource } from './zip';
 
 // Storage of uploaded Moodle archives: the GridFS bucket of the `chapters` module (AR-02 prefix) and the import
@@ -62,8 +62,9 @@ export async function storeArchive(
   const counter = new Counter(limit);
   const upload = importBucket(db).openUploadStreamWithId(id, meta.fileName, { metadata: meta });
   try {
-    await pipeline(source, counter, upload);
+    await pipeToUpload(upload, source, [counter]);
   } catch (e) {
+    // No chunk insert is in flight any more (pipeToUpload, #502): the delete removes every chunk.
     await deleteArchive(db, id);
     throw e;
   }
