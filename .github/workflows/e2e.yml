@@ -5,8 +5,9 @@ run-name: ${{ inputs.full_ci_id && format('{0} [full-ci {1}]', github.workflow, 
 # deployed by infra/deploy/deploy.sh (the W11 procedure, incl. verify.sh) on infra/compose.yaml + compose.staging.yaml.
 # Which engines run when: docs/runbooks/ci.md (variant B).
 # - images:   mish-app and mish-web built **once per run** exactly as infra/deploy/build-images.sh builds them, checked
-#             (non-root, commit label, no package manager, release.json, config refusal; formerly images.yml) and handed
-#             to the other jobs as an artifact, so nothing builds them a second time for this commit.
+#             (non-root, commit label, no package manager, no test files in the app, release.json, config refusal;
+#             formerly images.yml) and handed to the other jobs as an artifact, so nothing builds them a second time
+#             for this commit.
 # - e2e:      every engine on its own stack, in parallel (#336). A PR runs chromium: the whole suite (BDD sign-in and
 #             roles, sweeps over every route: axe, title/h1, security headers; MF-01 network checks, route budgets) in
 #             three shards `E2E (chromium 1/3)` … `3/3`, perf (LCP/CLS on the reference network) in two halves alone
@@ -170,6 +171,8 @@ jobs:
               echo "mish-$image contains a package manager"; exit 1
             fi
           done
+      - name: The app image carries no test files (#505)
+        run: infra/docker/check-app-contents.sh "mish-app:$VERSION"
       - name: The web image holds release.json of this commit with every remote
         run: |
           set -euo pipefail

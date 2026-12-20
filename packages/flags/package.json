@@ -4,6 +4,9 @@
   "private": true,
   "description": "Feature flags (D4, PR-02, ADR 0004 R22): typed flag list, OpenFeature server provider from configuration (FEATURE_FLAGS), web provider fed by GET /api/flags and the useFlag hook.",
   "type": "module",
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

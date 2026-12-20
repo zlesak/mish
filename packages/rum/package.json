@@ -5,6 +5,9 @@
   "description": "RUM for the shell (FE-07, VO-05, ADR 0004 R23): web-vitals and browser errors as small batches via navigator.sendBeacon to POST /api/rum, without personal data or cookies. Wired into the shell by W13.",
   "type": "module",
   "sideEffects": false,
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

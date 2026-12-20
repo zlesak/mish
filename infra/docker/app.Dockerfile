@@ -20,6 +20,9 @@ WORKDIR /repo
 COPY . .
 # Downloads go through BuildKit cache mounts (pnpm store and metadata), so a rebuild does not fetch again and the
 # runtime stage never contains them. The proxy CA, if any, is a secret mount only for this step.
+# pnpm deploy copies each @mish/* dependency as its package.json `files` lists it (dist only, #505), but the deployed
+# project itself whole, so the rm drops apps/api's sources, tests and configs. infra/docker/check-app-contents.sh
+# (run by e2e.yml on every built image) fails if a test file or test-only folder gets in again.
 RUN --mount=type=secret,id=extra_ca,required=false \
     --mount=type=cache,id=pnpm-store,target=/pnpm/store \
     --mount=type=cache,id=pnpm-cache,target=/root/.cache/pnpm \
