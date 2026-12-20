@@ -6,9 +6,13 @@
   gap: var(--mish-space-4);
 }
 
+/* The action bar, kept in view while scrolling through a long quiz. Above what scrolls under it (#489, as the chapter
+   editor's in #247: the question cards' move arrows and other positioned parts are later in the DOM and would paint
+   over a sticky bar without a z-index). */
 .actionBar {
   position: sticky;
   inset-block-start: 0;
+  z-index: var(--mish-z-header);
   display: flex;
   flex-wrap: wrap;
   gap: var(--mish-space-2) var(--mish-space-4);
