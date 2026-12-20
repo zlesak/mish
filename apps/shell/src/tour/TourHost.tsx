@@ -31,9 +31,13 @@ export const LEAVE_GUARD_CHECK = 'mish:leave-guard-check';
  */
 const unsavedChanges = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK, { cancelable: true }));
 
-/** Where the focus goes at the end when the element focused before the tour left with its page. */
-const focusFallback = () =>
-  document.querySelector<HTMLElement>('[data-tour="account"] button') ?? document.getElementById(MAIN_CONTENT_ID);
+/**
+ * Where the focus goes at the end when the element focused before the tour left with its page: the account menu of the
+ * page shown now, looked up again each time (#482: the tour asks again when a still-loading page is replaced right
+ * after the end), and only when it is shown; on a phone it is in the collapsed menu, so the main content takes it.
+ */
+const focusFallback = (module: TourModule) => () =>
+  module.findTarget('account')?.querySelector<HTMLElement>('button') ?? document.getElementById(MAIN_CONTENT_ID);
 
 /**
  * The guided tour (#456), orchestrated by the shell because its steps live in different remotes: each step first
@@ -129,7 +133,7 @@ export function TourHost() {
         module.markTourSeen(user.id, tour.versions);
         stopTour();
       }}
-      returnFocus={focusFallback}
+      returnFocus={focusFallback(module)}
     />
   );
 }
