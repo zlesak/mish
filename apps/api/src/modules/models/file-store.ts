@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Transform, type Readable, type TransformCallback } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { GridFSBucket, ObjectId, type Db, type GridFSFile } from 'mongodb';
+import { pipeToUpload } from '../../shared/gridfs-upload';
 import { FILES_BUCKET } from './model';
 
 /** Metadata stored with each GridFS file. */
@@ -50,8 +50,9 @@ export async function storeStream(
   const counter = new HashingCounter(limit);
   const upload = bucket(db).openUploadStreamWithId(id, meta.fileName, { metadata: meta });
   try {
-    await pipeline(source, counter, upload);
+    await pipeToUpload(upload, source, [counter]);
   } catch (e) {
+    // No chunk insert is in flight any more (pipeToUpload, #502): the delete removes every chunk.
     await deleteFile(db, id);
     throw e;
   }

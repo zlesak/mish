@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { createHmac } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { INestApplication } from '@nestjs/common';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
@@ -22,6 +23,7 @@ import { captureLogger, ciMs, createTestIssuer, testConfig } from '@mish/service
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { configureApp, createExpress } from '../../../configure-app';
 import { runMigrations } from '../../../migrations/run-migrations';
+import { holdChunkInsert } from '../../../shared/gridfs-hold.fixture';
 import { OperationsModule, OperationsService } from '../../operations';
 import { PREFERENCES_COLLECTION, STATEMENTS_COLLECTION } from '../statements';
 import { EXPORT_CLEANUP, exportCleanupTask } from './cleanup';
@@ -591,6 +593,36 @@ describe('cancel, failure and retry (OPS-004, DEVCR-AN-9 MAJOR-4)', () => {
       .set(await carol());
     expect(cancel.status).toBe(202);
     expect(await finished(started.body.id as string)).toBe('cancelled');
+    expect(await fileCounts()).toEqual([0, 0]);
+  });
+
+  it('#502: a cancel while a chunk insert is in flight leaves no chunk (the delete waits for the insert)', async () => {
+    await seedMany(1_300);
+    const signals: AbortSignal[] = [];
+    const any = AbortSignal.any.bind(AbortSignal);
+    vi.spyOn(AbortSignal, 'any').mockImplementation((list) => {
+      const signal = any(list);
+      signals.push(signal);
+      return signal;
+    });
+    // The insert of chunk 1 is held until the run's delete has completed (the late chunk would then land after it), or,
+    // when the run waits for the insert first, until a while after the cancel reached the run.
+    const { held, landed } = holdChunkInsert(EXPORTS_BUCKET, {
+      n: 1,
+      release: async () => {
+        await expect.poll(() => signals.some((s) => s.aborted), { timeout: ciMs(10_000), interval: 10 }).toBe(true);
+        await sleep(ciMs(500));
+      },
+    });
+    const started = await startExport();
+    expect(started.status).toBe(202);
+    await held;
+    const cancel = await http()
+      .post(`/api/operations/${started.body.id as string}/cancel`)
+      .set(await carol());
+    expect(cancel.status).toBe(202);
+    expect(await finished(started.body.id as string)).toBe('cancelled');
+    await landed;
     expect(await fileCounts()).toEqual([0, 0]);
   });
 

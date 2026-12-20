@@ -1,8 +1,8 @@
 import { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { ObjectId, type MongoClient } from 'mongodb';
 import { AuditLog, KIT_AUDIT, KIT_CONFIG, KIT_MONGO, type AppConfig, type LearningStatement } from '@mish/service-kit';
+import { pipeToUpload } from '../../../shared/gridfs-upload';
 import { OperationsService, type OperationContext, type OperationView } from '../../operations';
 import { objectors } from '../exclusions';
 import { STATEMENTS_COLLECTION } from '../statements';
@@ -131,9 +131,10 @@ export class LearningExportService implements OnModuleInit {
       }
     }
     try {
-      await pipeline(Readable.from(lines()), upload, { signal: ctx.signal });
+      await pipeToUpload(upload, Readable.from(lines()), [], { signal: ctx.signal });
     } catch (e) {
-      // A cancelled, timed-out or failed run leaves no file (and a retry starts over with a new key).
+      // A cancelled, timed-out or failed run leaves no file (and a retry starts over with a new key). pipeToUpload
+      // settles the chunk insert in flight first, so the delete removes every chunk (#502).
       await deleteExportFile(ctx.db, fileId);
       throw e;
     }
