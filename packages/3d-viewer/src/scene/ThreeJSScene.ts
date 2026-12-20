@@ -12,7 +12,7 @@ import { ModelManager } from './ModelManager';
 import { orbitPoint } from './orbitPath';
 import { SceneSetup } from './SceneSetup';
 import { createStageControl, type StageControl } from './StageControl';
-import { TextureManager } from './TextureManager';
+import { createMaskWorker, TextureManager } from './TextureManager';
 import type {
   AreaFocusInfo,
   AuthHeaders,
@@ -20,6 +20,7 @@ import type {
   CameraAnimation,
   HighlightBase,
   ModelSwitchResult,
+  PartsTextureMode,
   ProgressCallback,
   SceneCallbacks,
 } from './types';
@@ -117,6 +118,13 @@ export class ThreeJSScene {
     });
     return this.calloutCode;
   }
+
+  /** #455: how an areas texture is shown; `over-main` blends it over the main texture in the shader. */
+  private partsMode: PartsTextureMode = 'as-is';
+  /** The blend (./partsBlend.ts), made when `over-main` is first asked for; `null` before. */
+  private partsBlend: import('./partsBlend').PartsBlend | null = null;
+  /** Loads the blend's code (a chunk of its own); replaceable in tests. */
+  private importPartsBlend = () => import('./partsBlend');
 
   private animationId: number | null = null;
   private isAnimating = false;
@@ -609,6 +617,7 @@ export class ThreeJSScene {
       this.dropPendingAreaFocus();
       await this.modelManager.removeModel(modelId, (obj) => this.disposalManager.disposeObject(obj));
       this.modelManager.forgetModel(modelId);
+      this.partsBlend?.sync();
       this.render();
     });
   }
@@ -625,6 +634,7 @@ export class ThreeJSScene {
 
     if (currentModel && currentModel.id === modelId && attached) {
       await this.textureManager.switchToMainTexture(currentModel);
+      this.partsBlend?.sync();
       await this.fitCameraToModel(currentModel.id);
       return { model: currentModel, lastSelectedTextureId: this.lastSelectedTextureId };
     }
@@ -636,6 +646,7 @@ export class ThreeJSScene {
       );
       this.callbacks.onProgress?.(100, 'done');
       this.lastSelectedTextureId = result.lastSelectedTextureId;
+      this.partsBlend?.sync();
       this.render();
 
       const shown = result.model;
@@ -705,6 +716,7 @@ export class ThreeJSScene {
         this.lastSelectedTextureId = (
           await this.textureManager.switchOtherTexture(textureId, model)
         ).lastSelectedTextureId;
+        this.partsBlend?.sync();
       }
       this.render();
     });
@@ -717,6 +729,7 @@ export class ThreeJSScene {
       const model = this.modelManager.getCurrentModel();
       if (model && (model.loadedMainTexture || model.mainTexture)) {
         this.lastSelectedTextureId = (await this.textureManager.switchToMainTexture(model)).lastSelectedTextureId;
+        this.partsBlend?.sync();
       }
       this.render();
     });
@@ -761,6 +774,7 @@ export class ThreeJSScene {
       );
       if (!result) return;
       this.lastSelectedTextureId = result.lastSelectedTextureId;
+      this.partsBlend?.sync();
       if (!this.disposed) performance.mark(AREA_HIGHLIGHTED_MARK, { detail: { modelId, textureId, color: maskColor } });
       if (!selected || !result.focus) return;
       const key = { modelId, textureId, color: maskColor };
@@ -779,6 +793,52 @@ export class ThreeJSScene {
         () => undefined,
       );
     });
+  }
+
+  /**
+   * How an areas texture is shown (#455). `over-main` loads the blend's code the first time (a chunk of its own,
+   * ./partsBlend.ts), which builds the shown areas texture's premultiplied coverage in the worker once; back to `as-is`
+   * frees what the mode held. When it cannot be shown, the scene goes back to `as-is` and says so
+   * (`onPartsAsIs`).
+   */
+  async setPartsTextureMode(mode: PartsTextureMode): Promise<void> {
+    if (mode === this.partsMode) return;
+    this.partsMode = mode;
+    if (mode === 'over-main' && !this.partsBlend) return this.loadPartsBlend();
+    this.partsBlend?.sync(mode === 'as-is');
+    this.render();
+  }
+
+  /** Over the main texture cannot be shown (the blend has put the materials back already). */
+  private partsAsIs = (): void => {
+    this.partsMode = 'as-is';
+    this.callbacks.onPartsAsIs?.();
+  };
+
+  private loadPartsBlend(): Promise<void> {
+    return this.importPartsBlend().then(
+      (code) => {
+        if (this.disposed || this.partsBlend) return;
+        this.partsBlend = code.createPartsBlend({
+          state: () => ({
+            model: this.modelManager.getCurrentModel(),
+            over: this.partsMode === 'over-main',
+            partsId: this.lastSelectedTextureId,
+          }),
+          renderer: () => this.renderer,
+          render: this.render,
+          fallback: this.partsAsIs,
+          startWorker: createMaskWorker,
+          areas: this.callbacks.getAreas,
+          unavailable: (modelId, textureId, palette) =>
+            this.callbacks.onPartsUnavailable?.(modelId, textureId, palette),
+        });
+        this.partsBlend.sync();
+        this.render();
+      },
+      // (offline, a new release replaced the chunk) As it is; the next choice tries again.
+      this.partsAsIs,
+    );
   }
 
   /**
@@ -848,6 +908,7 @@ export class ThreeJSScene {
       if (model.loadedMainTexture) {
         await this.textureManager.switchToMainTexture(model);
         this.lastSelectedTextureId = null;
+        this.partsBlend?.sync();
       }
       this.renderer.setSize(width, height, false);
       this.camera.aspect = width / height;
@@ -869,6 +930,7 @@ export class ThreeJSScene {
           await this.textureManager.switchToMainTexture(model);
         }
       }
+      this.partsBlend?.sync();
       this.render();
     }
   }
@@ -889,6 +951,7 @@ export class ThreeJSScene {
       }
       await this.modelManager.removeModel(modelId, (obj) => this.disposalManager.disposeObject(obj));
       this.modelManager.removeFromList(modelId);
+      this.partsBlend?.sync();
       this.render();
     });
   }
@@ -910,6 +973,7 @@ export class ThreeJSScene {
     this.callouts?.tracker.cancel();
     this.callouts?.pass?.dispose();
     this.callouts = null;
+    this.partsBlend?.dispose();
     this.abort.abort();
     this.stopAnimation();
     this.stage?.dispose();

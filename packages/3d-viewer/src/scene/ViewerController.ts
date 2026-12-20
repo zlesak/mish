@@ -2,7 +2,7 @@ import type { AreaAnchor } from './areaFocus';
 import type { CalloutFrame } from './CalloutTracker';
 import { isAbortError, linkSignals } from './download';
 import { ThreeJSScene } from './ThreeJSScene';
-import type { HighlightBase, BackgroundSpec, SceneCallbacks } from './types';
+import type { HighlightBase, BackgroundSpec, PartsTextureMode, SceneCallbacks } from './types';
 
 /** A texture of a model as the host describes it. */
 export interface ViewerTexture {
@@ -97,6 +97,8 @@ export class ViewerController {
   private pendingLoads = new Map<string, number>();
   /** Area highlight strength 0–1 (the old `window.THREEJS_MASK_OPACITY`). */
   maskOpacity = 0.5;
+  /** How an areas texture is shown (#455); kept for a scene made by a later {@link init}. */
+  private partsMode: PartsTextureMode = 'as-is';
 
   constructor(
     private readonly callbacks: SceneCallbacks & {
@@ -115,6 +117,7 @@ export class ViewerController {
     this.generation = new AbortController();
     this.modelAborts.clear();
     this.pendingLoads.clear();
+    if (this.partsMode !== 'as-is') void scene.setPartsTextureMode(this.partsMode);
     return this.enqueue(() => scene.init(canvas));
   }
 
@@ -294,6 +297,15 @@ export class ViewerController {
   setMaskOpacity(opacity: number, current: { modelId: string; textureId: string; color: string } | null): void {
     this.maskOpacity = opacity;
     if (current) void this.applyMaskToMainTexture(current.modelId, current.textureId, current.color);
+  }
+  /**
+   * How an areas texture is shown (#455): `over-main` lets the main texture show between its areas. Not queued: it is
+   * a uniform of the materials on screen (no texture work), and every texture switch applies it again, so it never
+   * waits for a download.
+   */
+  setPartsTextureMode(mode: PartsTextureMode): void {
+    this.partsMode = mode;
+    void this.scene?.setPartsTextureMode(mode);
   }
   setBackground(spec: BackgroundSpec) {
     return this.run((s) => s.setBackground(spec));

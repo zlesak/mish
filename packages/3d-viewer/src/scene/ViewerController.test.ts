@@ -31,6 +31,7 @@ function sceneMock() {
     setCallouts: vi.fn(),
     clearCallouts: vi.fn(),
     setCalloutSelected: vi.fn(),
+    setPartsTextureMode: vi.fn(async (_mode: string) => undefined),
   };
 }
 type SceneMock = ReturnType<typeof sceneMock>;
@@ -411,5 +412,23 @@ describe('#286 ViewerController callouts', () => {
     expect(scene.setCallouts).toHaveBeenCalledWith('m', [], onFrame);
     expect(scene.setCalloutSelected).toHaveBeenCalledWith('a');
     expect(scene.clearCallouts).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('#455 the areas texture mode', () => {
+  it('goes to the scene at once, not behind queued downloads, and a scene made by a later init gets it too', async () => {
+    const { controller, instances } = controllerWithMocks();
+    const canvas = document.createElement('canvas');
+    await controller.init(canvas);
+    // A download that never ends holds the queue.
+    instances[0]!.showModelById.mockImplementation(() => new Promise(() => undefined));
+    controller.sync([{ id: 'm1', url: '/m1.glb' }], { activeModelId: 'm1' });
+    controller.setPartsTextureMode('over-main');
+    expect(instances[0]!.setPartsTextureMode).toHaveBeenCalledWith('over-main');
+
+    void controller.init(canvas);
+    expect(instances[1]!.setPartsTextureMode).toHaveBeenCalledWith('over-main');
+    controller.dispose();
+    expect(() => controller.setPartsTextureMode('as-is')).not.toThrow();
   });
 });

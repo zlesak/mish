@@ -1,6 +1,7 @@
 // @ts-check
 // Generates fixtures/sample_areas.png (the areas mask of the callouts story, #286: three patches),
-// fixtures/sample_bands.png (#453: a cap, an equator ring and a split area, for the dot-placement story) and fixtures/sample_model.glb: a UV sphere with an embedded 64 × 64 PNG texture (a colour gradient with a
+// fixtures/sample_bands.png (#453: a cap, an equator ring and a split area, for the dot-placement story),
+// fixtures/sample_main.png (#455: a dark checker as the main texture under sample_bands.png) and fixtures/sample_model.glb: a UV sphere with an embedded 64 × 64 PNG texture (a colour gradient with a
 // grid), a few tens of kB, and fixtures/sample_model_meshopt.glb: the same sphere with its geometry compressed by
 // EXT_meshopt_compression (M2-6, R28: Meshopt for geometry, the texture stays lossless PNG for the area mask). Stories and the WebGL render check use it instead of the old system's 3.7 MB scan
 // (DEVCR-V3, open point 3): the scene has only ambient light, so the colour variety the check needs comes from the
@@ -134,6 +135,36 @@ const bandsPng = Buffer.concat([
   chunk('IEND', Buffer.alloc(0)),
 ]);
 
+// ---- main texture under the bands (#455): a dark two-colour checker, never white and never as light as an area's rim ----
+// The story PartsTextureOverMain shows sample_bands.png over it: between the bands this checker must show, and no pixel
+// may be light (the white of the bands texture bleeding into an area's edge would be).
+/** An RGB PNG of `size`² from a colour per texel centre (u, v in 0–1, rows from the top). */
+const rgbPng = (/** @type {number} */ size, /** @type {(u: number, v: number) => number[]} */ colourAt) => {
+  const raw = Buffer.alloc(size * (size * 3 + 1));
+  for (let y = 0; y < size; y++) {
+    raw[y * (size * 3 + 1)] = 0;
+    for (let x = 0; x < size; x++)
+      raw.set(colourAt((x + 0.5) / size, (y + 0.5) / size), y * (size * 3 + 1) + 1 + x * 3);
+  }
+  const header = Buffer.from(ihdr);
+  header.writeUInt32BE(size, 0);
+  header.writeUInt32BE(size, 4);
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(raw, { level: 9 })),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+};
+/** 16 × 16 cells whatever the size. */
+const checker = (/** @type {number} */ u, /** @type {number} */ v) =>
+  (Math.floor(u * 16) + Math.floor(v * 16)) % 2 ? [0x6e, 0x40, 0x2a] : [0x2a, 0x50, 0x6e];
+const mainPng = rgbPng(128, checker);
+// The same bands and checker at 2048² (#455 review): on the story's sphere they are sampled *minified* (mipmaps), as a
+// real 4096² areas texture is on a real canvas – where the white of the bands would bleed into the edges through the mips.
+const bands2kPng = rgbPng(2048, inBand);
+const main2kPng = rgbPng(2048, checker);
+
 // ---- GLB container ----
 const pad4 = (/** @type {Buffer} */ b) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4)]);
 const count = positions.length / 3;
@@ -263,3 +294,14 @@ console.log(`${areasOut}: ${areasPng.length} bytes (three patches)`);
 const bandsOut = path.join(import.meta.dirname, '../fixtures/sample_bands.png');
 writeFileSync(bandsOut, bandsPng);
 console.log(`${bandsOut}: ${bandsPng.length} bytes (a cap, a ring, a split area)`);
+const mainOut = path.join(import.meta.dirname, '../fixtures/sample_main.png');
+writeFileSync(mainOut, mainPng);
+console.log(`${mainOut}: ${mainPng.length} bytes (a dark checker, the main texture under the bands)`);
+for (const [name, bytes] of [
+  ['sample_bands_2k.png', bands2kPng],
+  ['sample_main_2k.png', main2kPng],
+]) {
+  const out = path.join(import.meta.dirname, '../fixtures', /** @type {string} */ (name));
+  writeFileSync(out, bytes);
+  console.log(`${out}: ${bytes.length} bytes (2048², sampled minified)`);
+}

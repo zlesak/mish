@@ -1,6 +1,6 @@
 import { useId, useState, type ChangeEvent } from 'react';
 import { useTranslation } from '@mish/i18n';
-import type { BackgroundSpec } from '../scene/types';
+import type { BackgroundSpec, PartsTextureMode } from '../scene/types';
 import { IconButton, PadIcon } from './ViewerControls';
 import styles from './ModelViewer.module.css';
 
@@ -15,6 +15,19 @@ export interface AppearancePanelProps {
    * quiz). `aria-pressed`, key L.
    */
   callouts?: { pressed: boolean; onToggle: () => void };
+  /**
+   * "Textura oblastí" (#455): an areas texture as it is, or with the main texture showing between its areas; absent =
+   * not offered (no texture switch, any quiz, no WebGL 2).
+   */
+  partsTexture?: {
+    mode: PartsTextureMode;
+    onChange: (mode: PartsTextureMode) => void;
+    /**
+     * Why areas textures show as they are: `texture` = the shown one cannot be shown over the main texture (no CSV for
+     * it, or one that does not describe it; the option is disabled), `failed` = it could not be shown this time.
+     */
+    note?: 'texture' | 'failed' | null;
+  };
 }
 
 type BackgroundKind = 'default' | 'color';
@@ -30,6 +43,7 @@ export function AppearancePanel({
   onMaskOpacityChange,
   onBackgroundChange,
   callouts,
+  partsTexture,
 }: AppearancePanelProps) {
   const { t } = useTranslation('viewer');
   const id = useId();
@@ -43,6 +57,8 @@ export function AppearancePanel({
     opacity: `${id}-opacity`,
     background: `${id}-background`,
     color: `${id}-color`,
+    parts: `${id}-parts`,
+    partsNote: `${id}-parts-note`,
   };
 
   const changeBackground = (event: ChangeEvent<HTMLSelectElement>) => {
@@ -106,6 +122,36 @@ export function AppearancePanel({
             {t('appearance.opacityValue', { value: transparency })}
           </output>
         </div>
+
+        {partsTexture ? (
+          <>
+            <label htmlFor={ids.parts} className={styles.label}>
+              {t('appearance.partsTexture')}
+            </label>
+            <div>
+              <select
+                id={ids.parts}
+                className={styles.field}
+                value={partsTexture.mode}
+                aria-describedby={partsTexture.note ? ids.partsNote : undefined}
+                onChange={(e) => partsTexture.onChange(e.target.value as PartsTextureMode)}
+              >
+                <option value="as-is">{t('appearance.partsAsIs')}</option>
+                <option value="over-main" disabled={partsTexture.note === 'texture'}>
+                  {t('appearance.partsOverMain')}
+                </option>
+              </select>
+              {/* Always there (a polite status is announced when its text changes), empty without a note. */}
+              <p id={ids.partsNote} className={styles.hint} role="status">
+                {partsTexture.note === 'texture'
+                  ? t('appearance.partsNotHere')
+                  : partsTexture.note === 'failed'
+                    ? t('appearance.partsFailed')
+                    : null}
+              </p>
+            </div>
+          </>
+        ) : null}
 
         <label htmlFor={ids.background} className={styles.label}>
           {t('appearance.background')}
