@@ -6,7 +6,7 @@
 export default {
   extends: ['stylelint-config-standard'],
   plugins: ['stylelint-declaration-strict-value'],
-  ignoreFiles: ['**/dist/**', '**/node_modules/**', 'prototypes/**', 'docs/**'],
+  ignoreFiles: ['**/dist/**', '**/node_modules/**', 'docs/**'],
   rules: {
     // CSS Modules class names are camelCase (styles.cardTitle).
     'selector-class-pattern': null,

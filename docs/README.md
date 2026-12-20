@@ -7,7 +7,7 @@ jako celek, kontrakty a katalogy jsou strojově kontrolované a runbooky se měn
 
 | Co | Kde |
 |---|---|
-| Architektonická rozhodnutí a proč (ADR 0001–0007, rozhodnutí M0 D1–D8) | [`adr/`](adr/README.md) |
+| Architektonická rozhodnutí a proč (ADR 0001–0010, rozhodnutí M0 D1–D8) | [`adr/`](adr/README.md) |
 | Vývojové zásady (identifikátory pravidel AR, KD, MF, TS, PR, …) | [`development-guidelines.md`](development-guidelines.md) |
 | Slovník pojmů cs ↔ en | [`glossary.md`](glossary.md) |
 | Katalog doménových pravidel | [`domain-rules.md`](domain-rules.md) |
@@ -25,7 +25,6 @@ jako celek, kontrakty a katalogy jsou strojově kontrolované a runbooky se měn
 | Texty, překlady a formáty | [`i18n.md`](i18n.md) |
 | Matice oprávnění, analýza hrozeb, ASVS L2 | [`security/`](security/README.md) |
 | Persony pro exploratorní testování | [`testing/personas.md`](testing/personas.md) |
-| Snímky obrazovek původního systému (reference) | [`current-ui/`](current-ui) |
 
 ## Runbooky ([`runbooks/`](runbooks))
 
@@ -35,11 +34,11 @@ Postupy pro provoz a vývoj: [lokální stack](runbooks/local-stack.md), [nasaze
 
 ## Záznamy o uzavření milníků
 
-Historické záznamy, co se při uzavření ověřilo a jak (neměnit zpětně, jen opravovat odkazy):
+Historické záznamy v [`history/`](history/README.md), co se při uzavření ověřilo a jak (neměnit zpětně, jen opravovat odkazy):
 
-- exit runbooky: [M2](runbooks/m2-exit.md), [M3](runbooks/m3-exit.md), [v1.1](runbooks/v11-exit.md), [analytika učení](runbooks/an-exit.md), [Po v1](runbooks/pv1-exit.md) (ruční kontrolní
+- exit runbooky: [M2](history/m2-exit.md), [M3](history/m3-exit.md), [v1.1](history/v11-exit.md), [analytika učení](history/an-exit.md), [Po v1](history/pv1-exit.md) (ruční kontrolní
   seznam; automatizují ho `exit-*.feature` v [`e2e/features`](../e2e/features));
-- pokrytí pravidel a scénářů: [M2](acceptance-m2.md), [M3](acceptance-m3.md), [v1.1](acceptance-v11.md), [analytika učení](acceptance-an.md), [Po v1](acceptance-pv1.md) (každé
+- pokrytí pravidel a scénářů: [M2](history/acceptance-m2.md), [M3](history/acceptance-m3.md), [v1.1](history/acceptance-v11.md), [analytika učení](history/acceptance-an.md), [Po v1](history/acceptance-pv1.md), [ADR 0010](history/acceptance-0010.md) (každé
   issue a pravidlo → kde je ověřené).
 
 Další rozcestníky: [kořenové README](../README.md), [`packages/`](../packages/README.md),

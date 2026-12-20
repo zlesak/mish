@@ -110,11 +110,11 @@ bez role učitele); realm
 **Stav po M3 (1. 12. 2026):** sloupec „Stav“ dál popisuje vztah ke starému systému (ne stav testu). V novém systému
 má test každé pravidlo QZ (46) a ASM (61) kromě zrušeného ASM-016; dotčená pravidla AUTH-012…015, AUTH-025, SRC-009,
 MOD-010 a CRS-007 také, CRS-010 čeká na kurzy (v1.1). Tabulka pravidlo → test je v
-[acceptance-m3.md](acceptance-m3.md) (M1–M2 domény v [acceptance-m2.md](acceptance-m2.md)).
+[acceptance-m3.md](history/acceptance-m3.md) (M1–M2 domény v [acceptance-m2.md](history/acceptance-m2.md)).
 
 **v1.1 (1. 12. 2026):** [ADR 0007](adr/0007-rozsireni-v11.md) přidává 32 pravidel se stavem `nové ve v1.1`
 (MOD-019…021, FILE-023…028, CH-030…035, QZ-047, ASM-062…065, AUTH-026, CRS-014…020, NAV-005…007; DATA-005 od #234 T4 zrušeno); ve sloupci
-Zdroj je u každého položka v1.1, která ho testuje. Tabulka pravidlo → test je v [acceptance-v11.md](acceptance-v11.md)
+Zdroj je u každého položka v1.1, která ho testuje. Tabulka pravidlo → test je v [acceptance-v11.md](history/acceptance-v11.md)
 (V11-11): všech 32 má test, 24 i v e2e na nasazeném image.
 
 **Fáze 3 (2. 12. 2026):** [ADR 0008](adr/0008-analytika-uceni.md) přidává 43 pravidel se stavem `nové ve fázi 3`
@@ -130,7 +130,7 @@ Počty v tabulce výše jsou přepočítané z katalogu (dřívější součet 3
 **Spolupráce na kapitolách (18. 12. 2026):** [ADR 0010](adr/0010-spoluprace-na-kapitolach.md) krok 1 (#393) přidává 8 pravidel se stavem `nové
 v ADR 0010` (CRS-034…039, SRC-026, AUD-012), ruší CRS-026 (nahrazuje ho CRS-035) a upřesňuje CRS-005, CRS-027 a
 CRS-029. CRS-033 mezitím dostala #431, proto pravidla ADR 0010 začínají CRS-034. Tabulka pravidlo → test je
-v [acceptance-0010.md](acceptance-0010.md). Krok 2 (#394, spoluautor s právem `edit`, R106 a O1–O6) přidává 4 pravidla
+v [acceptance-0010.md](history/acceptance-0010.md). Krok 2 (#394, spoluautor s právem `edit`, R106 a O1–O6) přidává 4 pravidla
 se stavem `nové v ADR 0010` (CH-046…049) a upřesňuje CH-040, CH-044 a CRS-034; tabulka pravidlo → test je ve stejném
 souboru.
 

@@ -99,7 +99,6 @@ export default tseslint.config(
       // Stryker sandbox (R53, local runs only)
       '**/.stryker-tmp/**',
       '**/node_modules/**',
-      'prototypes/**',
       'docs/**',
       'infra/**',
     ],

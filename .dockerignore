@@ -9,7 +9,6 @@
 **/playwright-report
 **/storybook-static
 release
-prototypes
 **/.env
 **/.env.*
 !**/.env.example

@@ -1,5 +1,5 @@
 # language: cs
-# Exit fáze Analytika učení (#29, PLAN-AN „Exit fáze“, docs/runbooks/an-exit.md): na staging-like stacku se seed daty
+# Exit fáze Analytika učení (#29, PLAN-AN „Exit fáze“, docs/history/an-exit.md): na staging-like stacku se seed daty
 # (scripts/seed) a se sběrem zapnutým (e2e/scripts/stack.sh zapíná `analytics.collect` i `analytics.client`). Prahy
 # k ≥ 5 a ≥ 10 dá `seed:analytics` (e2e/lib/seed-analytics.ts): syntetičtí studenti testovacího realmu
 # (perf/k6/create-users.sh) čtou kapitolu a vyplní kvíz přes skutečné API. Co API záměrně neukáže (pseudonym v databázi
@@ -8,7 +8,7 @@
 # `exit` (Chromium, `--grep @exit-an`), ne v běžné sadě.
 #
 # Výmaz (port `erase`, AN-004) nemá v nasazené aplikaci žádnou routu, spouští ho až operace výmazu z M4 (#110): ověřuje
-# ho integrační test apps/api/src/modules/analytics/analytics.test.ts, ne tento exit (docs/acceptance-an.md).
+# ho integrační test apps/api/src/modules/analytics/analytics.test.ts, ne tento exit (docs/history/acceptance-an.md).
 @exit @exit-an @analytics @stack
 Požadavek: Exit Analytika učení
 

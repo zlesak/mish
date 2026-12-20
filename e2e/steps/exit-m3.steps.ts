@@ -1,5 +1,5 @@
 // Steps of features/exit-m3.feature (M3-13, #22): the M3 acceptance path on the staging-like stack with the seed data of
-// scripts/seed. One scenario, in order, as docs/runbooks/m3-exit.md describes it; every user acts in a browser context of
+// scripts/seed. One scenario, in order, as docs/history/m3-exit.md describes it; every user acts in a browser context of
 // their own, through the real UI. Texts come from the cs catalogs (lib/texts.ts). The quiz the path creates is deleted
 // at the end (by the scenario itself, and again here if it stopped halfway); the students' results stay (they outlive a
 // quiz, ASM-043), which is why nothing asserts exact counts of the seed quiz's results. The one-minute attempt is real:
@@ -112,7 +112,7 @@ async function findByName(
     const found = elements.find((e) => e.name === name);
     expect(
       found,
-      `${name} is not in ${resource}: run SEED=1 deploy.sh or node scripts/seed/seed.ts (m3-exit.md)`,
+      `${name} is not in ${resource}: run SEED=1 deploy.sh or node scripts/seed/seed.ts (docs/history/m3-exit.md)`,
     ).toBeDefined();
     return found!;
   } finally {

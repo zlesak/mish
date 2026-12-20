@@ -1,4 +1,4 @@
-// Steps of features/exit-pv1.feature (PV-15, PLAN-PV1 §5.1, docs/runbooks/pv1-exit.md). The exit reuses the steps of the
+// Steps of features/exit-pv1.feature (PV-15, PLAN-PV1 §5.1, docs/history/pv1-exit.md). The exit reuses the steps of the
 // item features where they already say what §5.1 asks (search, import, history, results filters, heatmap section,
 // orientation): `test` merges their fixtures, so one scenario may use steps of several files. What is new here makes
 // its data through the API as the persona who owns it and deletes it afterwards, also when the scenario fails; the

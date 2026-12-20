@@ -4,7 +4,7 @@
   "timezone": "Europe/Prague",
   "schedule": ["before 6am on monday"],
   "minimumReleaseAge": "7 days",
-  "ignorePaths": ["**/node_modules/**", "prototypes/**"],
+  "ignorePaths": ["**/node_modules/**"],
   "lockFileMaintenance": { "enabled": true, "schedule": ["before 6am on monday"] },
   "packageRules": [
     {

@@ -113,7 +113,7 @@ export default defineConfig({
       },
     ]),
     {
-      // M2, M3, v1.1, analytics and "Po v1" exit (docs/runbooks/m2-exit.md, m3-exit.md, v11-exit.md, an-exit.md,
+      // M2, M3, v1.1, analytics and "Po v1" exit (docs/history/m2-exit.md, m3-exit.md, v11-exit.md, an-exit.md,
       // pv1-exit.md): features/exit-m2.feature, exit-m3.feature, exit-v11.feature, exit-an.feature and exit-pv1.feature
       // on the staging-like stack with the seed of scripts/seed (exit-an and exit-pv1 also need the k6 students and read
       // the stack's Mongo), selected explicitly (`--project=exit`, add `--grep @exit-v11` for one of them), never part

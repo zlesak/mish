@@ -1,5 +1,5 @@
 # language: cs
-# Exit M3 (#22, docs/runbooks/m3-exit.md): celá cesta kvízů na staging-like stacku (infra/deploy/deploy.sh + seed
+# Exit M3 (#22, docs/history/m3-exit.md): celá cesta kvízů na staging-like stacku (infra/deploy/deploy.sh + seed
 # scripts/seed, kterým vznikají i seed kvízy). Učitelka napíše kvíz se všemi šesti typy otázek včetně kliknutí do oblasti
 # modelu, naváže ho na kapitolu a publikuje; student ho najde ve výpisu i v kapitole, vyplní po jedné otázce, zavře okno
 # a pokračuje, otázku na model zodpoví klávesnicí a odešle s jednou nezodpovězenou; správné odpovědi uvidí až po

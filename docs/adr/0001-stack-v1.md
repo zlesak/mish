@@ -202,11 +202,11 @@ blokoval obsluhu ostatních požadavků. Dlouhé operace mají ve v1 jeden vzor 
 ## Výsledek prototypu
 
 Prototyp shellu + remotů `models` a `chapters` se sdíleným `@mish/3d-viewer` (28. 11. 2026, #5):
-[`prototypes/mf/`](../../prototypes/mf/README.md). Je jednorázový (monorepo řeší #13) a **bez
+[`prototypes/mf/`](https://github.com/zlesak/mish/tree/46b7b01/prototypes/mf) (z repozitáře odstraněn v #498; odkaz vede na stav v commitu 46b7b01, který ho ještě obsahuje). Je jednorázový (monorepo řeší #13) a **bez
 backendu**: data jsou statické JSON, modely jsou testovací soubory starého systému (GLB 3,9 MB;
 OBJ + JPG 12,9 MB). Čísla jsou z jednoho běhu `pnpm build && npx playwright test` v
 `prototypes/mf` (Chromium 1208, Apple Silicon Mac, server na localhostu, síť emulovaná přes CDP,
-bez škrcení CPU, 5 běhů se studenou cache, p75); surová data v `prototypes/mf/results/`.
+bez škrcení CPU, 5 běhů se studenou cache, p75); surová data v [`prototypes/mf/results/`](https://github.com/zlesak/mish/tree/46b7b01/prototypes/mf/results).
 
 **Nástroj:** Rsbuild 2.3 (Rspack) + `@module-federation/rsbuild-plugin` 2.9.4
 (`@module-federation/enhanced`). Referenční implementace MF 2 s manifestem, `shareStrategy` a externím
@@ -250,7 +250,7 @@ runtime; `@module-federation/vite` emuluje sdílení nad Rollupem a nebyl zkouš
 - Kontrola jen nad soubory, které manifest MF označí jako sdílené, kopii `three` mimo ně nevidí.
   Review (DEVCR) to ukázalo dvěma mutanty: remote bez sdílení `three` (vlastní kopie 154,9 kB) a
   hluboký import `three/src/math/*` do kódu remotu (7,7 kB) prošly. Proto plugin
-  `prototypes/mf/scripts/module-map.mjs` zapisuje ze stats buildu, kód kterých balíčků každý soubor
+  [`prototypes/mf/scripts/module-map.mjs`](https://github.com/zlesak/mish/blob/46b7b01/prototypes/mf/scripts/module-map.mjs) (dnes `tools/mf-config/src/package-of.ts`) zapisuje ze stats buildu, kód kterých balíčků každý soubor
   obsahuje (včetně modulů spojených scope hoistingem), a test kontroluje každý stažený soubor. Oba
   mutanty teď test shodí („kód jádra `three` ve 2 souborech“); z toho má vzniknout kontrola MF-01 v CI (#13).
 
@@ -335,5 +335,5 @@ nepokrývá.
 | 2026-11-27 | Přijato: modulární monolit, **jedna React SPA**, outbox bez Kafky, synchronní clamd, bez analytiky, compose na jednom VM. | validace roadmapy F01, F19, F22, sekce 5 |
 | 2026-11-27 | **Frontend změněn** (rozhodnutí uživatele v #5): místo jedné SPA **Module Federation hned** — shell + remote za řez, sdílené singletony, stavěné a nasazované společně, jedna verze. Původní varianta je teď A2. Backend beze změny. | ověřit architekturu MF už ve v1 bez režie nezávislých verzí |
 | 2026-11-28 | **Antivirus upřesněn** (rozhodnutí uživatele [D3](README.md#rozhodnutí-m0)): clamd přímým voláním jako krok `VIRUS_SCAN` asynchronní operace zpracování modelu, ne uvnitř HTTP požadavku nahrání. Původní znění je varianta E2. | jeden vzor pro dlouhé operace (#123, #117); 150MB soubor nesmí držet HTTP požadavek |
-| 2026-11-28 | **Výsledek prototypu MF** doplněn: nástroj Rsbuild + `@module-federation/enhanced`, Three.js a React se stahují jednou, rozpočty LCP, CLS a velikostí rout drženy, `remoteEntry` 14,2 kB nad rozpočtem 10 kB (návrh 15 kB); rozhodnutí platí. | prototyp v `prototypes/mf/` (#5) |
+| 2026-11-28 | **Výsledek prototypu MF** doplněn: nástroj Rsbuild + `@module-federation/enhanced`, Three.js a React se stahují jednou, rozpočty LCP, CLS a velikostí rout drženy, `remoteEntry` 14,2 kB nad rozpočtem 10 kB (návrh 15 kB); rozhodnutí platí. | prototyp v [`prototypes/mf/`](https://github.com/zlesak/mish/tree/46b7b01/prototypes/mf) (#5) |
 | 2026-12-02 | **Analytiku učení nahrazuje [ADR 0008](0008-analytika-uceni.md)** (rozhodnutí uživatele R69, fáze 3): řádek „Analytika učení: učební události se ve v1 nesbírají“ (F04), přijaté riziko „data z pilotu a prvního semestru se nezachytí“ a spouštěč Kafky „začne se sbírat analytika učení“ už neplatí; analytika je modul v monolitu nad stávajícím outboxem (R70), spouštěče Kafky a ClickHouse jsou v ADR 0008 R82. Text výše se nepřepisuje. | aplikace nemá data (D8), analytika má sbírat od prvního dne pilotu |

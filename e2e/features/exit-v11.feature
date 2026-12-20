@@ -1,5 +1,5 @@
 # language: cs
-# Exit v1.1 (#22, PLAN-V11 „Exit v1.1“, docs/runbooks/v11-exit.md): rozšíření v1.1 na staging-like stacku se seed daty
+# Exit v1.1 (#22, PLAN-V11 „Exit v1.1“, docs/history/v11-exit.md): rozšíření v1.1 na staging-like stacku se seed daty
 # (infra/deploy/deploy.sh SEED=1 nebo scripts/seed/seed.ts). Seed dává skupinu „1. ročník (ukázka)“ s bartem, kapitolu
 # jen pro ni a obrázek kapitoly uložený jako soubor. Student vyplňuje kvíz bez sítě, zavře okno a po návratu sítě se nic
 # neztratí; na jiném zařízení (druhý kontext prohlížeče) mu přehled nabídne kapitolu, kde skončil, rozepsaný kvíz

@@ -2,7 +2,9 @@
 // links only to areas the model has, a class plan above the analytics thresholds), the femur is only read from
 // MISH_DOCS_ASSETS, and the seed against a fake API builds everything once (a second run creates nothing).
 // No file of the femur is used here: the asset folder is replaced by synthetic CSVs with the dataset's area names.
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -35,7 +37,7 @@ import {
   type PartsKey,
 } from './docs-data.ts';
 import { personaImport } from './docs-personas.ts';
-import { backdateDays, interiorPoint, seedDocs, type DocsSeedDeps } from './docs-seed.ts';
+import { backdateDays, interiorPoint, jpegAreaUv, seedDocs, type DocsSeedDeps } from './docs-seed.ts';
 
 /** The names the dataset links, plus one it does not: synthetic CSVs never list only what the dataset needs. */
 const NAMES: Record<PartsKey, string[]> = (() => {
@@ -686,5 +688,38 @@ describe('interiorPoint: where a heatmap pick lands inside its area', () => {
 
   it('no cell of the area: an error', () => {
     expect(() => interiorPoint(10, 10, () => false)).toThrow(/no cell/);
+  });
+});
+
+// jpegAreaUv loads jpeg-js through e2e/package.json (createRequire, not an import), so no dependency tool sees the use:
+// this keeps the dependency from being removed as unused while `seed.ts --dataset docs` still needs it.
+describe('jpegAreaUv (jpeg-js from the e2e package)', () => {
+  const e2eManifest = path.resolve(import.meta.dirname, '../../e2e/package.json');
+
+  // A plain Node without NODE_PATH, as the seed runs: pnpm's bin shims put .pnpm/node_modules on NODE_PATH, where
+  // jpeg-js would still be found after it left e2e/package.json.
+  it('plain Node resolves jpeg-js from e2e/package.json, as the seed does', () => {
+    const script = `require('node:module').createRequire(process.argv[1]).resolve('jpeg-js')`;
+    const env = { ...process.env, NODE_PATH: '' };
+    expect(() => execFileSync(process.execPath, ['-e', script, e2eManifest], { env, stdio: 'pipe' })).not.toThrow();
+  });
+
+  const jpeg = createRequire(e2eManifest)('jpeg-js') as {
+    encode: (img: { width: number; height: number; data: Uint8Array }, quality: number) => { data: Buffer };
+  };
+
+  it('decodes a real JPEG and finds a point inside the area of the colour', () => {
+    const [width, height] = [32, 32];
+    const data = new Uint8Array(width * height * 4);
+    for (let i = 0; i < width * height; i++) {
+      const right = i % width >= width / 2;
+      data.set(right ? [0, 0, 255, 255] : [255, 0, 0, 255], i * 4);
+    }
+    const bytes = jpeg.encode({ width, height, data }, 100).data;
+    const [u, v] = jpegAreaUv({ name: 'mask.jpg', type: 'image/jpeg', bytes }, '#0000ff');
+    expect(u).toBeGreaterThan(0.5);
+    expect(u).toBeLessThan(1);
+    expect(v).toBeGreaterThan(0);
+    expect(v).toBeLessThan(1);
   });
 });

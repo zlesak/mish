@@ -12,11 +12,11 @@ zapsané jako [katalog pravidel](docs/domain-rules.md), ne jeho data ani kód.
 ## Stav a milníky
 
 - **M0, M1, M2 (modely a kapitoly), M3 (kvízy) i v1.1 (přehled, skupiny, obrázky kapitol, offline odpovědi) jsou
-  hotové.** Doklady: [`docs/acceptance-m2.md`](docs/acceptance-m2.md),
-  [`docs/acceptance-m3.md`](docs/acceptance-m3.md), [`docs/acceptance-v11.md`](docs/acceptance-v11.md) a exit runbooky
-  ([M2](docs/runbooks/m2-exit.md), [M3](docs/runbooks/m3-exit.md), [v1.1](docs/runbooks/v11-exit.md)).
+  hotové.** Doklady: [`docs/history/acceptance-m2.md`](docs/history/acceptance-m2.md),
+  [`docs/history/acceptance-m3.md`](docs/history/acceptance-m3.md), [`docs/history/acceptance-v11.md`](docs/history/acceptance-v11.md) a exit runbooky
+  ([M2](docs/history/m2-exit.md), [M3](docs/history/m3-exit.md), [v1.1](docs/history/v11-exit.md)).
 - **Analytika učení (fáze 3) je hotová** podle [ADR 0008](docs/adr/0008-analytika-uceni.md): sběr, přehledy, námitka a
-  export v Mongu, bez nových komponent. Doklad: [`docs/acceptance-an.md`](docs/acceptance-an.md). V produkci se sbírá až
+  export v Mongu, bez nových komponent. Doklad: [`docs/history/acceptance-an.md`](docs/history/acceptance-an.md). V produkci se sbírá až
   po schválení pověřencem (příznaky výchozí vypnuté).
 - **Dál:** M4 Pilot, potom první ostré spuštění, **„Spuštění v1“**.
 
@@ -55,7 +55,6 @@ perf/            k6 scénáře s prahy z docs/nfr.md a ruční test nahrání 15
 scripts/         seed (ukázková data, scripts/seed/README.md), api (Spectral), security (matice oprávnění),
                    docs (snímky obrazovek pro návody)
 docs/            ADR, kontrakty API, bezpečnost, katalog pravidel, runbooky (rozcestník docs/README.md)
-prototypes/      prototyp Module Federation (#5), jen jako reference; mimo workspace
 ```
 
 ## Vývoj

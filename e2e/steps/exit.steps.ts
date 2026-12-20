@@ -1,5 +1,5 @@
 // Steps of features/exit-m2.feature (M2-14c, #22): the M2 acceptance path on the staging-like stack with the seed data
-// of scripts/seed. One scenario, in order, as the exit runbook describes it (docs/runbooks/m2-exit.md); every user acts
+// of scripts/seed. One scenario, in order, as the exit runbook describes it (docs/history/m2-exit.md); every user acts
 // in a browser context of their own. Texts from the cs catalogs (lib/texts.ts); what the path creates is removed by
 // the administrator at the end, so the scenario can run again on the same stack.
 import { expect, type Browser, type Page } from '@playwright/test';
@@ -93,7 +93,7 @@ Given('staging-like stack má seed data', async () => {
     const { elements } = (await response.json()) as { elements: { name: string }[] };
     expect(
       elements.map((c) => c.name),
-      'seed data missing: run SEED=1 infra/deploy/deploy.sh or node scripts/seed/seed.ts (docs/runbooks/m2-exit.md)',
+      'seed data missing: run SEED=1 infra/deploy/deploy.sh or node scripts/seed/seed.ts (docs/history/m2-exit.md)',
     ).toContain(SEED_CHAPTER);
   } finally {
     await bart.dispose();

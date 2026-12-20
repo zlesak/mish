@@ -1,5 +1,5 @@
 // @ts-check
-// Module Federation settings for the shell and every remote, taken from the prototype (prototypes/mf, zlesak/mish#5).
+// Module Federation settings for the shell and every remote, taken from the Module Federation prototype (zlesak/mish#5, removed in #498).
 // One object for all apps, so a singleton cannot be shared in one app and bundled in another (MF-01).
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';

@@ -1,5 +1,5 @@
 # language: cs
-# Exit milníku „Po v1“ (PLAN-PV1 §5.1 kroky 2–9, docs/runbooks/pv1-exit.md, docs/acceptance-pv1.md) na staging-like
+# Exit milníku „Po v1“ (PLAN-PV1 §5.1 kroky 2–9, docs/history/pv1-exit.md, docs/history/acceptance-pv1.md) na staging-like
 # stacku se seed daty (scripts/seed) a se sběrem analytiky zapnutým (e2e/scripts/stack.sh). Krok 1 (seed): teacher
 # alice, skupina „Skupina (e2e)“ s bartem a seedovaný model dá warm-up (lib/seeding.ts); co realm se dvěma studenty dát
 # nemůže, dá `seed:pv1` (e2e/lib/seed-pv1.ts): model s buňkou heatmapy, kterou vybralo 5 syntetických studentů

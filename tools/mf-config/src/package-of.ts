@@ -1,5 +1,5 @@
 // Which package a bundled module belongs to, from its path (Rspack stats `name` / `nameForCondition` / identifier).
-// Taken from the prototype (prototypes/mf/scripts/module-map.mjs) and extended to pnpm's store layout.
+// Taken from the Module Federation prototype's module map (zlesak/mish#5, removed in #498) and extended to pnpm's store layout.
 
 const NODE_MODULES = /node_modules[\\/]/g;
 

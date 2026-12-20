@@ -10,7 +10,7 @@ Nástroje monorepa, které nejsou součástí vydání.
   nepřepíše, `current` přepne jedním přejmenováním; metadata buildu do `release/meta/<verze>/`, ne do servírovaného
   adresáře – a spustí MF-01); statický server vydání
   s produkční CSP pro e2e (`src/serve.ts`). Test na fixture se `three` dokazuje, že MF-01 shodí oba mutanty
-  z prototypu. Převzato a rozšířeno z `prototypes/mf/`.
+  z prototypu. Převzato a rozšířeno z prototypu [`prototypes/mf/`](https://github.com/zlesak/mish/tree/46b7b01/prototypes/mf) (odstraněn v #498).
 - `guards/` (`@mish/guards`): mutanty, které dokazují, že kontroly v CI opravdu zabírají. Testy lintují virtuální
   soubory na skutečných cestách stromu (na disku neexistují) a čekají konkrétní pravidlo: hranice modulů a remotů
   (AR-03, MF-02, MF-03), texty natvrdo (FE-06), `any` a tichý `catch` (KD-01), `dangerouslySetInnerHTML` (VO-04),

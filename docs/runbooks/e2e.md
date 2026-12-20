@@ -13,7 +13,7 @@ stack (W11). Bez stacku běží proti lokálnímu statickému serveru vydání s
 | `features/modely.feature`, `specs/models-*.spec.ts` | modely (M2-7): nahrání OBJ+JPG+CSV a publikování, student vybere oblast, koncept student nevidí, cizí model (server 403), EICAR zablokován s auditem, vypršení přihlášení při nahrávání, konflikty souborů, filtry v URL, smazání s výčtem kapitol, LCP výpisu učitelky | feature, EICAR, přihlášení a konflikty všechny tři; ostatní Chromium |
 | `features/prihlaseni.feature` | přihlášení a role (alice učitel, bart student), 403, obnovení relace po reloadu, odhlášení, chybné jméno nebo heslo = chyba přihlášení (ne timeout; zkouší se na neexistujícím jménu, aby Keycloak nezamkl alici ani barta), tokeny mimo Web Storage | všechny tři |
 | `specs/sweep.spec.ts` | **všechny routy ze seznamů aplikací** (`apps/shell/src/paths.ts` + `apps/<remote>/src/routes.ts`, sestavené v `e2e/lib/route-list.ts`) pro anonyma, alici a barta; odkazy stránek a menu účtu jako doplněk. Selže, když routa ze seznamu nebyla navštívená, nebo když odkaz vede na routu, kterou žádný seznam nezná. Na každé stránce: jeden `h1`, titulek „`h1` – MISH“ unikátní (kromě sdílených stránek 404 a 403), axe 0 serious/critical, každý obrázek obsahu (`main figure img`) s neprázdným `alt` (axe bere `alt=""` jako dekoraci; seed kapitola obrázek má, M2-14), 0 porušení CSP, scéna vykreslená **s texturou**. Bezpečnostní hlavičky všech odpovědí aplikace (CSP, `frame-ancestors 'none'` kromě `/auth-callback.*`, XFO, HSTS, nosniff, Referrer-Policy, Permissions-Policy) | Chromium |
-| `specs/perf.spec.ts` | LCP < 2,5 s a CLS ≤ 0,1 (p75 ze 4 studených načtení) na každé routě, referenční síť 10 Mbit/s a 40 ms RTT ([nfr.md](../nfr.md)); **M2-14:** všechny routy M2 přihlášeně nad seed daty (alice každou včetně úprav, bart výpisy a detaily), **M3-12:** všechny routy kvízů přihlášeně (alice nad seed kvízem, bart výpis, detail, Moje výsledky, start pokusu a výsledek nad kvízem a pokusem vytvořeným pro běh) a první zobrazení seed modelu (otevření detailu → scéna s texturou) < 5 s p75 na síti 50 Mbit/s a 20 ms; LCP se čte až po nahlášení záznamu (`readVitals`, viz Flaky testy) | Chromium (projekt `perf` = poloviny `perf-a` a `perf-b`; lokálně po projektu `chromium` a poloviny po sobě, `perf-b` až po `perf-a`, takže měří vždy jeden test; v CI ve dvou jobech `E2E (perf 1/2)` a `2/2`, každý s vlastním stackem, #336) |
+| `specs/perf.spec.ts` | LCP < 2,5 s a CLS ≤ 0,1 (p75 ze 4 studených načtení) na každé routě, referenční síť 10 Mbit/s a 40 ms RTT ([nfr.md](../nfr.md)); **M2-14:** všechny routy M2 přihlášeně nad seed daty (alice každou včetně úprav, bart výpisy a detaily), **M3-12:** všechny routy kvízů přihlášeně (alice nad seed kvízem, bart výpis, detail, Moje výsledky, start pokusu a výsledek nad kvízem a pokusem vytvořeným pro běh) a první zobrazení seed modelu (otevření detailu → scéna s texturou) < 5 s p75 na síti 50 Mbit/s a 20 ms; LCP se čte až po nahlášení záznamu (`readVitals`, postup čekání popisuje `e2e/lib/vitals.ts`) | Chromium (projekt `perf` = poloviny `perf-a` a `perf-b`; lokálně po projektu `chromium` a poloviny po sobě, `perf-b` až po `perf-a`, takže měří vždy jeden test; v CI ve dvou jobech `E2E (perf 1/2)` a `2/2`, každý s vlastním stackem, #336) |
 | `specs/scene.spec.ts` | `three` a prohlížeč scény stažené jednou i při přechodu mezi scénami obou remotů (MF-01 v síťovém logu); scéna v každém prohlížeči (bez WebGL 2 náhradní hláška) | Chromium; scéna všechny tři |
 | `specs/budgets.spec.ts` | rozpočty MF-05 po routách (z map chunků vydání) | Chromium |
 | `specs/shell.spec.ts`, `navigation.spec.ts` | navigace, MF-06, líné menu, toasty, písma, CSP hashe React Aria, 404 | Chromium; navigace, MF-06, menu všechny tři |
@@ -24,7 +24,7 @@ stack (W11). Bez stacku běží proti lokálnímu statickému serveru vydání s
 | `specs/gateway-auth-admin.spec.ts` | **#375, blokace správy identit na živé bráně (#369):** `/auth/admin`, `/auth/admin/`, `/auth/admin;x`, `/auth/ADMIN`, `/auth/admin/master/console/`, `//auth//admin`, `/auth/%61dmin`, `/auth%2Fadmin`, `/auth/admin%3Bx/master/console/`, `/auth/realms/master` a jeho certs dostanou 404 od nginx samotného (jeho stránka s `<center>nginx</center>`, 404 Keycloaku je JSON); zápisy s `./` a `..` jen v `smoke.sh` (Playwright je vyřeší před odesláním); kontrolně discovery a certs realmu `mish` 200 a `/auth/administrator` dojde do Keycloaku (404 JSON). Bez přihlášení, ≤ 10 požadavků/s | Chromium, jen `@stack` |
 | `perf/smoke.js` | k6 smoke (3 VU, 30 s): shell, `remoteEntry`, `/api/health`, discovery Keycloaku; prahy jen „vše prošlo“ | – |
 | `perf/k6/{exam,zones,bulkhead,search-cap}.js` | **M3-11 (#130), ručně a exkluzivně:** zkouškové (300 VU), kalibrace zón nginx, bulkhead proti 150 MB, měření nestránkovaného hledání; prahy z [nfr.md](../nfr.md) – viz „Zátěž k6“ níže | – |
-| `perf/k6/learning.js` | **AN-10, ručně, souběžně s `exam.js`:** příjem učebních událostí 300 studentů z jedné IP; objem `perf/k6/seed-learning-volume.sh`; postup a prahy v [an-exit.md](an-exit.md) a [nfr.md](../nfr.md) | – |
+| `perf/k6/learning.js` | **AN-10, ručně, souběžně s `exam.js`:** příjem učebních událostí 300 studentů z jedné IP; objem `perf/k6/seed-learning-volume.sh`; postup a prahy v [an-exit.md](../history/an-exit.md) a [nfr.md](../nfr.md) | – |
 
 **Seed dat pro routy s id ze serveru (M2-7):** routa, jejíž parametr je id vytvořené serverem (`/models/:modelId`),
 má v `routes.ts` příklad `seed:<druh>` (dnes `seed:model`). Projekt `warm-up-<prohlížeč>` na stacku v **jednom**
@@ -170,47 +170,13 @@ workflow zapne). Gate se pouští jen s přiděleným slotem, nikdy naslepo znov
 - **Token z předchozího stacku**: cache tokenů (`e2e/.auth/token-*`) přežije `stack.sh down`/`up` a warm-up pak
   dostane `401`; po novém stacku soubory smazat (follow-up: klíčovat cache i podle vydání).
 - **Exit v1.1** (`exit-v11.feature`, projekt `exit`): mimo běžnou sadu, běží ručně podle
-  [v11-exit.md](v11-exit.md) nad seedem.
+  [v11-exit.md](../history/v11-exit.md) nad seedem.
 - **Exit analytiky učení** (`exit-an.feature`, projekt `exit`, `--grep @exit-an`): mimo běžnou sadu, běží ručně podle
-  [an-exit.md](an-exit.md) nad seedem, se syntetickými studenty k6 (`seed:analytics`) a s `DOCKER_HOST` na Docker
+  [an-exit.md](../history/an-exit.md) nad seedem, se syntetickými studenty k6 (`seed:analytics`) a s `DOCKER_HOST` na Docker
   stacku (čte Mongo stacku jen pro čtení, `e2e/lib/stack-db.ts`).
 - **Exit Po v1** (`exit-pv1.feature`, projekty `exit`, `exit-webkit`, `exit-firefox`, `--grep @exit-pv1`; projekty
-  jiných enginů jen s `E2E_EXIT_ENGINES=1`, všechny tři po jednom workeru z konfigurace): mimo běžnou sadu, běží ručně podle [pv1-exit.md](pv1-exit.md) nad seedem a `seed:pv1`
+  jiných enginů jen s `E2E_EXIT_ENGINES=1`, všechny tři po jednom workeru z konfigurace): mimo běžnou sadu, běží ručně podle [pv1-exit.md](../history/pv1-exit.md) nad seedem a `seed:pv1`
   (`e2e/lib/seed-pv1.ts`, syntetičtí studenti 031–044) s `DOCKER_HOST` na Docker stacku.
-
-## Flaky testy v M3 (opravené)
-
-Všechny měly stejnou příčinu: GitHub runner je 2–3× pomalejší než Mac a test čekal na čas, ne na stav (PLAN-M3 §8).
-
-- **Líné chunky a první vykreslení** (`ChapterEditor.test`, `ModelForm.test`, routing testy remotu `quizzes`, M3-7,
-  #192, #195): studené první vykreslení (React Aria, i18next, líný chunk) padalo do výchozího `findBy` 1 s nebo
-  `testTimeout` 5 s. Oprava: warm-up v `beforeAll` s vlastním `asyncUtilTimeout` 30 s a hookem 60 s, chunky
-  přednačtené v testu (`await import(...)`).
-- **Škálovací testy** (`svg.test` linearita, #197): měření pod 1 ms CPU; teď poměr časů nad většími vstupy a vlastní
-  timeout 120 s.
-- **`QuizEditor.test`** (#205): timeouty 5 s a navazující selhání sdíleného stavu; rychlejší vstup (`fireEvent.change`),
-  izolace stavu mezi testy, testy celého kvízu s vlastním limitem 60 s.
-- **i18n `catalog-check` mutanty** (#205): `describe` s timeoutem 60 s.
-- **gitleaks kanárek** (M3-7): náhodný klíč občas obsahoval stopword pravidla `generic-api-key`; skript losuje až 8
-  klíčů.
-- **M3-12 `QuizPlayerPage.test` R2-3**: test resynchronizace závisel na `performance.now()` > 5 s (pořadí testů); hodiny
-  stránky teď připíná `playerClock`.
-- **Ne flaky, artefakt lokálního image:** RUM test `shell-screens.spec.ts:141` padá na image s neverzovým jménem
-  (`m39a`, `m314`), protože RUM se u takového vydání vypíná; na GitHubu a na image s verzí prochází.
-
-## Flaky testy (opravené v M2-14b)
-
-- **`tools/mf-config` „release-layout probe“** (`current never disappears…`): pod zátěží gate přetékal časový limit;
-  30 celých sestavení vydání (po 400 kB) běželo proti vláknu, které ve smyčce volá `existsSync`, a na vytíženém macOS
-  trvalo jedno malé sestavení 0,6–7,6 s. Vlastnost je o přepnutí `current`, takže test teď sleduje jen tento krok
-  (`pointCurrentAt`, který `assembleRelease` volá) mezi dvěma sestavenými verzemi, 20×, a vlákno nejdřív ohlásí, že
-  opravdu sonduje (přepnutí před jeho startem by nic nedokázala). Mutant „smazat `current` a vytvořit znovu“ test
-  shodí 5/5; pod umělou zátěží 12 jader 6 s místo 18–50 s, v klidu 0,2 s.
-- **perf LCP „no largest-contentful-paint entry“ (např. `/info`)**: Chromium hlásí záznam LCP až po vykreslení
-  snímku a pozorovatelům ho doručí v úloze s nízkou prioritou; čtení hned po `networkidle` to na vytíženém stroji
-  předběhlo. `readVitals` (`e2e/lib/vitals.ts`) teď na záznam čeká (`waitForFunction`, při každém pokusu
-  `takeRecords()` pozorovatelů) a `null` zapíše jen stránka, která ho nenahlásí ani za 15 s; jiná chyba než timeout
-  test shodí. Sdílí ho `perf.spec.ts`, `models-listing.spec.ts` a `chapters-reader.spec.ts` (dřív tři kopie).
 
 ## Test nahrání 150 MB (ruční)
 
@@ -294,5 +260,8 @@ Výsledky měření (M3-11) jsou v tabulce níže; zapisuje je ten, kdo běh pro
   (má vlastní h1: `PageLoading`, `AuthPending`, `Skeleton` z @mish/ui ve stránce), musí mít `data-loading`. Zástupce
   sekce bez h1 ho mít nemusí (např. `…` u polí data v `JoinCodeSection`, načítání scény nebo sekce kvízů); 3D
   prohlížeč, krok prohlídky a seznam při obnovování mají jen `aria-busy` a testy na ně čekají přes jejich vlastní stav.
+- RUM test `shell-screens.spec.ts` padá na image, jehož jméno není verze vydání (např. `m39a`): RUM se bez platné
+  verze (`isRelease`, `@mish/rum`) vypíná. Lokální image proto pojmenovat jako vydání, např.
+  `YYYY.MM.DD-<sha7>[-dirty.NNNNNN]` (výstup `pnpm build:release`).
 - Testovací uživatelé jen z realmu `infra/keycloak/realm-mish.json` (hesla se čtou odtud). Chybné heslo ve scénáři je
   záměrně jednoduchá hodnota.
