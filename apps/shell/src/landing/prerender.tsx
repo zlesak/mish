@@ -9,6 +9,7 @@ import { renderToString } from 'react-dom/server';
 import { StaticRouter } from 'react-router';
 import { configureAuth, type OidcPort } from '@mish/auth';
 import { createI18n, I18nextProvider } from '@mish/i18n';
+import { AppLocaleProvider } from '@mish/ui/locale';
 import { authSettings } from '../auth/config';
 import { inlineCode, injectLanding, pickStylesheets, unknownClasses } from './inject';
 import { LandingPage } from './LandingPage';
@@ -34,9 +35,12 @@ configureAuth(authSettings('https://prerender.invalid'), {
 const i18n = await createI18n({ language: 'cs', namespaces: ['shell'] });
 const markup = renderToString(
   <I18nextProvider i18n={i18n}>
-    <StaticRouter location="/">
-      <LandingPage />
-    </StaticRouter>
+    {/* As in Root (#491); on the server React Aria would fall back to en-US. */}
+    <AppLocaleProvider>
+      <StaticRouter location="/">
+        <LandingPage />
+      </StaticRouter>
+    </AppLocaleProvider>
   </I18nextProvider>,
 );
 

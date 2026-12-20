@@ -1,4 +1,5 @@
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
+import { AppLocaleProvider } from '@mish/ui/locale';
 import { render, type RenderResult } from '@testing-library/react';
 import { Suspense, type ReactElement } from 'react';
 
@@ -10,7 +11,9 @@ export async function renderWithI18n(ui: ReactElement): Promise<RenderResult> {
   const i18n = await instance;
   return render(
     <I18nextProvider i18n={i18n}>
-      <Suspense fallback={null}>{ui}</Suspense>
+      <AppLocaleProvider>
+        <Suspense fallback={null}>{ui}</Suspense>
+      </AppLocaleProvider>
     </I18nextProvider>,
   );
 }

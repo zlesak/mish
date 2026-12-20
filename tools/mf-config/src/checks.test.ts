@@ -410,6 +410,8 @@ describe('MF-05 route budgets', () => {
 describe('listing first load (M2-3, nfr.md 270 kB)', () => {
   it('allows the measured listing entries and flags anything loaded eagerly besides them', () => {
     expect(unexpectedListingUiEntries(['page', 'filter-bar', 'pagination', 'toast'])).toEqual([]);
+    // #491: the shell's Root renders React Aria's locale provider on every route, a listing included.
+    expect(unexpectedListingUiEntries(['page', 'locale', 'app-header', 'app-footer'])).toEqual([]);
     // Mutant: the filter panel's date field imported statically on a listing.
     expect(unexpectedListingUiEntries(['page', 'filter-bar', 'date-field', 'menu', 'date-field'])).toEqual([
       'date-field',

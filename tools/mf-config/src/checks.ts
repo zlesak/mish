@@ -271,6 +271,9 @@ export const listingFirstLoadUiEntries: readonly string[] = Object.freeze([
   'landing-art',
   // The stage's callouts (#302); HeroStage imports it eagerly like the pictures, so every route downloads the entry.
   'stage-callout',
+  // React Aria's locale (#491): the shell's Root wraps every route in AppLocaleProvider, so every route downloads the
+  // entry (~1.4 kB gzip: React Aria's I18nProvider and the language mapping).
+  'locale',
   'button',
   'toast',
   'notification',

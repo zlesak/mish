@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { queryDefaults } from '@mish/api-client';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
+import { AppLocaleProvider } from '@mish/ui/locale';
 import type { RemotePageProps, RequireRoleProps, ShellEventBus } from '@mish/mf-config/contract';
 import { PAGE_TITLE_ID } from '@mish/ui/page';
 import QuizzesApp from '../App';
@@ -62,25 +63,28 @@ export const shellQueryClient = () =>
 export function remote(i18n: I18n, path: string, queryClient = testQueryClient()): ReactNode {
   return (
     <I18nextProvider i18n={i18n}>
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={[path]}>
-          <Routes>
-            <Route
-              path="/quizzes/*"
-              element={
-                <QuizzesApp
-                  basePath="/quizzes"
-                  Page={Page}
-                  NotFound={NotFound}
-                  RequireRole={RequireRole}
-                  events={events}
-                />
-              }
-            />
-          </Routes>
-          <Location />
-        </MemoryRouter>
-      </QueryClientProvider>
+      {/* As in the shell's Root (#491): React Aria speaks the app language, not jsdom's en-US. */}
+      <AppLocaleProvider>
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={[path]}>
+            <Routes>
+              <Route
+                path="/quizzes/*"
+                element={
+                  <QuizzesApp
+                    basePath="/quizzes"
+                    Page={Page}
+                    NotFound={NotFound}
+                    RequireRole={RequireRole}
+                    events={events}
+                  />
+                }
+              />
+            </Routes>
+            <Location />
+          </MemoryRouter>
+        </QueryClientProvider>
+      </AppLocaleProvider>
     </I18nextProvider>
   );
 }

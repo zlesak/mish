@@ -274,3 +274,28 @@ test.describe('courses (student, no panel)', () => {
     );
   }
 });
+
+// #491: React Aria's own texts follow the app language, not the browser's. In an English browser (en-US) the Czech
+// results page names the filter combobox's button "Zobrazit doporučení Kvíz", not "Show suggestions Kvíz".
+test.describe('results (teacher) in an en-US browser', () => {
+  test.use({ locale: 'en-US' });
+  test.beforeEach(async ({ context }) => {
+    await useSession(context, 'alice');
+  });
+
+  test(
+    '#491: the Czech UI names the combobox button in Czech whatever the browser language',
+    { tag: ['@listing-filters', '@stack'] },
+    async ({ page }) => {
+      const results = listings.find((listing) => listing.param === 'quiz')!;
+      await open(page, results);
+      expect(await page.evaluate(() => navigator.language)).toBe('en-US');
+      await page.getByRole('button', { name: new RegExp(`^${results.panel}`) }).click();
+      await expect(fieldOf(page, results)).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: `Zobrazit doporučení ${results.group}`, exact: true }),
+      ).toBeVisible();
+      await expect(page.getByRole('button', { name: /Show suggestions/ })).toHaveCount(0);
+    },
+  );
+});

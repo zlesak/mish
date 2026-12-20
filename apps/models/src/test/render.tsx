@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { queryDefaults } from '@mish/api-client';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
+import { AppLocaleProvider } from '@mish/ui/locale';
 import type { RemotePageProps, RequireRoleProps, ShellEventBus } from '@mish/mf-config/contract';
 import { PAGE_TITLE_ID } from '@mish/ui/page';
 import ModelsApp from '../App';
@@ -70,25 +71,28 @@ export const loadI18n = (): Promise<I18n> => createI18n({ namespaces: ['models',
 export function remote(i18n: I18n, path: string, queryClient = new QueryClient()): ReactNode {
   return (
     <I18nextProvider i18n={i18n}>
-      <QueryClientProvider client={queryClient}>
-        <MemoryRouter initialEntries={[path]}>
-          <Where />
-          <Routes>
-            <Route
-              path="/models/*"
-              element={
-                <ModelsApp
-                  basePath="/models"
-                  Page={Page}
-                  NotFound={NotFound}
-                  RequireRole={RequireRole}
-                  events={events}
-                />
-              }
-            />
-          </Routes>
-        </MemoryRouter>
-      </QueryClientProvider>
+      {/* As in the shell's Root (#491): React Aria speaks the app language, not jsdom's en-US. */}
+      <AppLocaleProvider>
+        <QueryClientProvider client={queryClient}>
+          <MemoryRouter initialEntries={[path]}>
+            <Where />
+            <Routes>
+              <Route
+                path="/models/*"
+                element={
+                  <ModelsApp
+                    basePath="/models"
+                    Page={Page}
+                    NotFound={NotFound}
+                    RequireRole={RequireRole}
+                    events={events}
+                  />
+                }
+              />
+            </Routes>
+          </MemoryRouter>
+        </QueryClientProvider>
+      </AppLocaleProvider>
     </I18nextProvider>
   );
 }
