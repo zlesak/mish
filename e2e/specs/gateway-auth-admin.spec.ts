@@ -1,7 +1,7 @@
 // The identity-admin block of the gateway (zlesak/mish#369, #375), checked through the real nginx: the admin console
 // and REST API of Keycloak (`/auth/admin…`) and the `master` realm get nginx's own 404, in several spellings nginx
 // normalises onto them, while the app realm's discovery and keys still pass through. The regexes of the template are
-// checked by tools/ci/src/gateway-auth-admin.test.ts, more spellings by infra/scripts/smoke.sh; this spec runs on
+// checked by tools/ci/tests/gateway-auth-admin.test.ts, more spellings by infra/scripts/smoke.sh; this spec runs on
 // every PR that runs the e2e suite (all but docs-only ones).
 // The signal is the one of smoke.sh: nginx's own error page ends with `<center>nginx</center>`, a 404 of Keycloak is
 // JSON (`/auth/administrator` below is one). No sign-in, a dozen GETs at most 10 a second.

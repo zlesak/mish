@@ -1,7 +1,7 @@
 # Accepted trivy findings (W15, .github/workflows/security-scan.yml). The scan fails on every CRITICAL finding that is
 # not listed here, and this list is not a place to park findings: each entry names one CVE in one place, says why it
 # is not reachable or what limits it, and expires after at most ~90 days, after which the scan fails again and the
-# finding has to be looked at anew (tools/ci/src/hardening-config.test.ts enforces id, statement, paths and
+# finding has to be looked at anew (tools/ci/tests/hardening-config.test.ts enforces id, statement, paths and
 # expired_at ≤ 92 days ahead of the day it was last reviewed). Fix by upgrading whenever a fixed image exists.
 vulnerabilities:
   # Go standard library compiled into gosu of the mongo and postgres images (both put it at usr/local/bin/gosu).

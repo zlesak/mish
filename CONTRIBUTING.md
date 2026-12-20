@@ -42,8 +42,9 @@ PR (`commitlint.config.js`).
   souboru; runnery GitHubu jsou pomalé, proto žádné časové závody.
 - Komponenta má story se všemi stavy, axe ve světlém i tmavém režimu a vizuální regresi (FE-04, TS-07).
 - **TS-09:** testy patří do `tests/` vedle `src/` se stejnou strukturou (`src/scene/partsKey.ts` →
-  `tests/scene/partsKey.test.ts`), i s pomocnými soubory a fixtures jen pro testy. Stories zůstávají v `src/` vedle
-  komponent. Produkční kód z `tests/` nic neimportuje. Guard `tools/guards/src/test-layout.test.ts` hlídá allow-list testů,
+  `tests/scene/partsKey.test.ts`), i s pomocnými soubory a fixtures jen pro testy. `tests/` zrcadlí `src/`; pomocné
+  soubory ze `src/test/` leží v kořeni `tests/` (`src/test/fake-jwt.ts` → `tests/fake-jwt.ts`). Stories zůstávají
+  v `src/` vedle komponent. Produkční kód z `tests/` nic neimportuje. Guard `tools/guards/tests/test-layout.test.ts` hlídá allow-list testů,
   které ještě čekají na přesun; po přesunu ho přegeneruj `pnpm --filter @mish/guards test-layout:allowlist` (jen ubírá; nový test
   v `src/` odmítne, #500).
 

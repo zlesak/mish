@@ -16,7 +16,7 @@ repozitáře omezený počet):
   (`ci-alert.yml`).
 
 Pravidla cest jsou na jednom místě: `tools/ci/full-ci-plan.mjs`; `tools/ci/expected-checks.mjs` z nich (a z
-`paths:` a názvů jobů ve workflow) odvodí kontroly, které musí PR hlásit zelené. Testy v `tools/ci/src/` hlídají, že
+`paths:` a názvů jobů ve workflow) odvodí kontroly, které musí PR hlásit zelené. Testy v `tools/ci/tests/` hlídají, že
 filtry ve workflow sedí s modulem, že se na `main` nic těžkého neopakuje a že image staví jen `e2e.yml`.
 
 ## Co běží kdy
@@ -174,7 +174,7 @@ se 3 shardy ~2,6 / ~3,2 / ~3,6 min sady (bez zpomalení stacku); nejdelší job 
 
 - **Fork PR**: Settings → Actions → General → „Require approval for all outside collaborators“ (workflow z forku
   se spustí až po schválení správcem). Žádný workflow nepoužívá `pull_request_target` ani `secrets.*` (test v
-  `tools/ci/src/full-ci-plan.test.ts`), takže kód z forku nedostane tajemství ani token se zápisem.
+  `tools/ci/tests/full-ci-plan.test.ts`), takže kód z forku nedostane tajemství ani token se zápisem.
 - **Výchozí `GITHUB_TOKEN` jen pro čtení**: Settings → Actions → General → Workflow permissions → „Read repository
   contents and packages permissions“. Každý workflow si zápis žádá sám (`release.yml` contents/pull-requests,
   `full-ci.yml` job `dispatch` actions: write, job `result` jen actions: read, `audit-nightly.yml` a `ci-alert.yml` issues). „Allow GitHub Actions to create

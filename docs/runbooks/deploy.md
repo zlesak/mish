@@ -280,7 +280,7 @@ zopakovat. První nasazení po této změně kontejner `clamd` znovu vytvoří (
 - `.glb` jako `model/gltf-binary`.
 - App důvěřuje `X-Forwarded-For` jen jednoho skoku (`trust proxy` = 1); nginx hlavičku přepisuje.
 - `stop_grace_period: 15s` > `QUEUE_SHUTDOWN_GRACE_MS` (7 s) + rezerva; měnit obojí společně
-  (`tools/ci/src/release-config.test.ts` vztah hlídá).
+  (`tools/ci/tests/release-config.test.ts` vztah hlídá).
 
 Vše ověřuje `infra/scripts/smoke.sh` na vývojovém stacku (SSE se skutečnou šablonou nginx před
 `infra/scripts/sse-probe.mjs`).

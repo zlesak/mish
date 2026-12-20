@@ -155,8 +155,8 @@ workflow zapne). Gate se pouští jen s přiděleným slotem, nikdy naslepo znov
 
 ## Flaky testy v v1.1
 
-- **`svg.test` „time is linear in the input“** (timeout 120 s na GitHubu, #217, #223): `packages/content/src/test/
-  scaling.ts` kalibroval dávku podle jednoho běhu měřeného časem CPU vlákna; Linux runnery ho čtou v tikách plánovače
+- **`svg.test` „time is linear in the input“** (timeout 120 s na GitHubu, #217, #223): `packages/content/tests/scaling.ts`
+  kalibroval dávku podle jednoho běhu měřeného časem CPU vlákna; Linux runnery ho čtou v tikách plánovače
   (4–10 ms), běh pod tik dal 0 ms a dávka měla 2000 běhů (minuty CPU). Oprava V11-11: dávka se zdvojuje, dokud
   nepřečte ≥ 30 ms CPU; `scaling.test.ts` to ověřuje falešnými hrubými hodinami (mutant stará kalibrace → 2000 běhů).
 - **Firefox „Page crashed“ při axe** na obrazovkách skupin a přehledu (Full CI #225): chyba Firefoxu z Playwrightu;

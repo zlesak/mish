@@ -106,7 +106,7 @@ limit_req_zone $submit_limit_key zone=submit:10m rate=20r/s;
 # answers 401. nginx core has no hash function (ADR 0006 R52 says "hash"), so the key is that part of the signature
 # itself: it lives only in this zone's shared memory and is never logged (no access_log format here references it;
 # the default `combined` format does not either). The app caps an attempt at 2000 accepted saves (R52). Rates were
-# confirmed by the k6 zone calibration (M3-11, docs/runbooks/e2e.md). tools/ci/src/attempt-write.test.ts pins it.
+# confirmed by the k6 zone calibration (M3-11, docs/runbooks/e2e.md). tools/ci/tests/attempt-write.test.ts pins it.
 map $http_authorization $attempt_token {
     "~*^\s*bearer\s+[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.(?<attempt_sig>[A-Za-z0-9_-]+)[A-Za-z0-9_-]\s*$"  $attempt_sig;
     default                                                                                         "";
@@ -121,7 +121,7 @@ limit_req_zone $attempt_write_key zone=attempt-write:32m rate=5r/s;
 # CPU in the worst case, DEVCR-V11-9 round 2). The form asks once per save of replaced files, so 10 a minute per
 # caller with a burst of 5 never touches a teacher and caps what one token can make the app read. Keyed like
 # attempt-write by the caller's token (one bucket per signed-in session), never by address (a school NAT). No
-# token = empty key = not counted; the app answers 401. tools/ci/src/gateway-234.test.ts pins it (#234).
+# token = empty key = not counted; the app answers 401. tools/ci/tests/gateway-234.test.ts pins it (#234).
 limit_req_zone $attempt_token zone=impact:10m rate=10r/m;
 
 # nginx runs unprivileged (uid 101, compose.yaml, W15): no process of the container is root, so it cannot bind
@@ -386,7 +386,7 @@ server {
     # app like a model upload (no request buffering, upload-sized timeouts, 413 as problem+json). Its own location, so
     # neither the 2m chapter location below nor the 1m default applies; a request without Authorization is refused
     # before nginx reads a body (the app reads the archive only after verifying a teacher token).
-    # Its own rate zone `import` (#356), not the uploads' `upload`. tools/ci/src/moodle-import-config.test.ts pins it.
+    # Its own rate zone `import` (#356), not the uploads' `upload`. tools/ci/tests/moodle-import-config.test.ts pins it.
     location ~ ^/api/chapters/imports/moodle/?$ {
         limit_req zone=api burst=500 nodelay;
         limit_req zone=import burst=5 nodelay;
@@ -411,7 +411,7 @@ server {
     # (no streaming needed at 6 MiB). Teacher-only write that costs a clamd scan: the `upload` zone, like model files.
     # Before the chapter location below (whose pattern /api/chapters/{id} would match it with 2m): first regex wins.
     # GET /api/chapters/images/{id} is two levels down and takes the general /api/ location (no body).
-    # tools/ci/src/chapter-body-limit.test.ts pins it.
+    # tools/ci/tests/chapter-body-limit.test.ts pins it.
     location ~ ^/api/chapters/images/?$ {
         limit_req zone=api burst=500 nodelay;
         limit_req zone=upload burst=40 nodelay;
@@ -434,7 +434,7 @@ server {
     # MAJOR-1). The app's Nest limit for /api/chapters is the same (apps/api configure-app.ts, CHAPTER_BODY_LIMIT). Only the chapter
     # itself and its sub-resources one level down match; the Moodle import (/api/chapters/imports/moodle, a ZIP up to
     # 150 MB) is not matched here: it has its own location above (M2-11).
-    # tools/ci/src/chapter-body-limit.test.ts pins both.
+    # tools/ci/tests/chapter-body-limit.test.ts pins both.
     # Every chapter route needs a token, so a request without Authorization is refused here, before nginx reads a body
     # (the `return` runs in the rewrite phase, the body limit only when the body is read): defence in depth for
     # DEVCR-M2-5 MAJOR-1. The app itself reads a large body only after verifying a teacher/admin token (bodyLimits
@@ -456,7 +456,7 @@ server {
         include /etc/nginx/snippets/headers-page.conf;
     }
 
-    # maxMegabytes = client_max_body_size above (tools/ci/src/chapter-body-limit.test.ts compares them).
+    # maxMegabytes = client_max_body_size above (tools/ci/tests/chapter-body-limit.test.ts compares them).
     location @chapter_too_large {
         include /etc/nginx/snippets/headers-common.conf;
         default_type application/problem+json;
@@ -484,7 +484,7 @@ server {
     # here; `;` ends the segment too (path parameters). Keycloak routes case-sensitively and refuses `;` and
     # non-normalised paths itself, but the block does not rely on that: ~* covers every letter case, and no path the
     # SPA or the realm uses starts with these. Regexes, ahead of the login location below (the first matching regex
-    # wins). Quoted: an unquoted `;` would end the directive. tools/ci/src/gateway-auth-admin.test.ts and smoke.sh
+    # wins). Quoted: an unquoted `;` would end the directive. tools/ci/tests/gateway-auth-admin.test.ts and smoke.sh
     # check the spellings.
     location ~* "^/auth/admin(?:[/;]|$)" {
         return 404;

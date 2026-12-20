@@ -6,7 +6,7 @@
   "vitest": {
     "configFile": "vitest.config.ts"
   },
-  "mutate": ["src/grading/**/*.ts", "src/attempt/**/*.ts", "src/result/**/*.ts", "!src/**/*.test.ts"],
+  "mutate": ["src/grading/**/*.ts", "src/attempt/**/*.ts", "src/result/**/*.ts"],
   "reporters": ["clear-text", "progress", "json"],
   "jsonReporter": {
     "fileName": "reports/mutation/mutation.json"
