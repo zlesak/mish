@@ -7,6 +7,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { disposeReading, readingFixture, type ReadingFixture } from '../lib/chapters';
 import { createResultsFixture } from '../lib/quiz-results';
 import { AREAS } from '../lib/models';
+import { expectTexturedModel, sceneCanvas } from '../lib/scene';
 import { SEED_AREA, SEED_AREA_LINK_TEXT } from '../lib/seed-chapter';
 import { checkRouteBudget } from '@mish/mf-config/checks';
 import { measure, recordJs } from '../lib/release';
@@ -122,6 +123,46 @@ test(
       text('viewer:areas.selected').replace('{name}', AREA_NAME),
     );
     await expect(page.getByRole('combobox', { name: text('viewer:areas.label') })).toHaveValue(AREA_NAME);
+  },
+);
+
+// #480: the reader shows the main texture until an area is selected, yet it offers the areas (combobox, labels, area
+// links), so the very first click on the model picks the area under the pointer – and so does a click after the
+// selection was cleared. In the default view the middle of the seeded sphere is "Rovník" (scene.spec #268).
+// Read-only over the seeded chapter.
+test(
+  'the first click on the model selects the area under the pointer, and so does a click after clearing it',
+  { tag: ['@chapters', '@stack'] },
+  async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await read(page);
+    const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+    test.skip(!webgl2, 'no WebGL 2 here: the fallback has no model to click');
+    await expectTexturedModel(page);
+    const box = page.getByRole('combobox', { name: text('viewer:areas.label') });
+    await expect(box).toHaveValue('');
+    const area = AREAS[1];
+    const selectedLine = text('viewer:areas.selected').replace('{name}', area);
+    // Idle = the scene's queue is empty: the areas texture is loaded (it arrives beside the main one) and a clear has
+    // switched back to the main texture, so a click is never ignored for a texture still on its way.
+    const viewer = page.locator('[data-viewer-state]');
+    const clickMiddle = async () => {
+      await expect(viewer).toHaveAttribute('data-viewer-state', 'idle', { timeout: 30_000 });
+      await sceneCanvas(page).scrollIntoViewIfNeeded();
+      const canvas = (await sceneCanvas(page).boundingBox())!;
+      await page.mouse.click(canvas.x + canvas.width / 2, canvas.y + canvas.height / 2);
+    };
+
+    await clickMiddle();
+    await expect(box).toHaveValue(area);
+    await expect(page.getByRole('status').filter({ hasText: selectedLine })).toHaveCount(1);
+
+    await page.getByRole('button', { name: text('viewer:areas.clear') }).click();
+    await expect(box).toHaveValue('');
+    await expect(page.getByRole('status').filter({ hasText: selectedLine })).toHaveCount(0);
+    await clickMiddle();
+    await expect(box).toHaveValue(area);
+    await expect(page.getByRole('status').filter({ hasText: selectedLine })).toHaveCount(1);
   },
 );
 

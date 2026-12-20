@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Model } from './Model';
-import type { AreaPick } from './types';
+import { hexColorMatch } from './textureMask';
+import type { AreaPick, PickArea } from './types';
 
 type PickableImage = CanvasImageSource & { width: number; height: number };
 
@@ -59,13 +60,21 @@ export class EventManager {
   }
 
   /**
-   * Click → raycast → UV → colour of that texel; a click that ends a drag (#242) is ignored. Reported only when a
-   * texture with areas is shown or the model belongs to a quiz question (otherwise a click on the plain model means
-   * nothing).
+   * Click → raycast → UV → colour of that texel; a click that ends a drag (#242) is ignored. The colour is read from
+   * an areas texture's own pixels (#251), never from the screen:
+   * - the host offers areas (`getPickAreas`, #480 – the chapter reader offers those of every areas texture, before and
+   *   after a selection): from the textures those areas belong to. Order: the texture of the current selection (the
+   *   one shown) first, then the order of the offered areas, which is the model's `otherTextures` order. The first
+   *   texture whose texel is an offered area wins; with none, the first texture's colour is reported, so the host can
+   *   say "no area here";
+   * - nothing offered, an areas texture shown (or highlighted over the main one): from that texture;
+   * - the model belongs to a quiz question: from the texture on screen, as before (offered areas are not read).
+   * With nothing offered and the main texture shown (the models detail: no area list, no labels) a click picks nothing.
    */
   createClickHandler(
     getCurrentModel: () => Model | null,
     getLastTextureId: () => string | null,
+    getPickAreas: () => readonly PickArea[] = () => [],
   ): (event: MouseEvent) => void {
     return (event) => {
       const pressed = this.pressedAt;
@@ -74,7 +83,10 @@ export class EventManager {
       const currentModel = getCurrentModel();
       const lastSelectedTextureId = getLastTextureId();
       if (!currentModel) return;
-      if (lastSelectedTextureId === null && currentModel.question === null) return;
+      // #480: the areas textures of what the host offers (only those the model has), the selected one first.
+      const offered =
+        currentModel.question === null ? offeredTextures(currentModel, getPickAreas(), lastSelectedTextureId) : [];
+      if (lastSelectedTextureId === null && currentModel.question === null && offered.length === 0) return;
 
       const rect = this.renderer.domElement.getBoundingClientRect();
       const pointer = new THREE.Vector2(
@@ -85,39 +97,48 @@ export class EventManager {
       raycaster.setFromCamera(pointer, this.camera);
       const [hit] = raycaster.intersectObjects(this.scene.children, true);
       if (!hit?.uv) return;
+      const uv = hit.uv;
+      const report = (textureId: string | null, color: string) =>
+        this.onAreaPicked?.({
+          modelId: currentModel.id,
+          textureId,
+          color,
+          questionId: currentModel.question,
+          uv: [uv.x, uv.y],
+        });
+
+      if (offered.length > 0) {
+        let first: { textureId: string; color: string } | null = null;
+        for (const { textureId, texture, colors } of offered) {
+          const image = textureImage(texture);
+          const color = image ? readColor(image, uv) : null;
+          if (!color) continue;
+          if (colors.some((areaColor) => hexColorMatch(color, areaColor))) {
+            report(textureId, color);
+            return;
+          }
+          first ??= { textureId, color };
+        }
+        if (first) report(first.textureId, first.color);
+        return;
+      }
 
       // #251: the colour comes from the areas texture itself – what is on screen may be the main texture (or the
       // areas texture) with a highlight drawn in, whose colours belong to no area. Same UV square, any resolution.
       const areasTexture = lastSelectedTextureId ? currentModel.getOtherTexture(lastSelectedTextureId) : undefined;
       const material = (hit.object as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       const image = textureImage(areasTexture?.texture ?? null) ?? textureImage(material?.map ?? null);
-      if (!image) return;
-
-      const canvas = document.createElement('canvas');
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb', alpha: false });
-      if (!ctx) return;
-      ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(image, 0, 0);
-
-      const x = Math.max(0, Math.min(image.width - 1, Math.floor(hit.uv.x * image.width)));
-      const y = Math.max(0, Math.min(image.height - 1, Math.floor((1 - hit.uv.y) * image.height)));
-      const [r = 0, g = 0, b = 0] = ctx.getImageData(x, y, 1, 1).data;
-      const color = '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
-
-      this.onAreaPicked?.({
-        modelId: currentModel.id,
-        textureId: lastSelectedTextureId,
-        color,
-        questionId: currentModel.question,
-        uv: [hit.uv.x, hit.uv.y],
-      });
+      const color = image ? readColor(image, uv) : null;
+      if (color) report(lastSelectedTextureId, color);
     };
   }
 
-  registerClickHandler(getCurrentModel: () => Model | null, getLastTextureId: () => string | null): void {
-    this.clickHandler = this.createClickHandler(getCurrentModel, getLastTextureId);
+  registerClickHandler(
+    getCurrentModel: () => Model | null,
+    getLastTextureId: () => string | null,
+    getPickAreas?: () => readonly PickArea[],
+  ): void {
+    this.clickHandler = this.createClickHandler(getCurrentModel, getLastTextureId, getPickAreas);
     this.pressHandler = (event) => {
       this.pressedAt = { x: event.clientX, y: event.clientY };
     };
@@ -144,4 +165,44 @@ function textureImage(texture: THREE.Texture | null): PickableImage | null {
   if (!texture) return null;
   const image = (texture.image ?? (texture as { source?: { data?: unknown } }).source?.data) as PickableImage | null;
   return image && typeof image.width === 'number' ? image : null;
+}
+
+/**
+ * `#rrggbb` of the texel under `uv` (`null` when no 2D context is available). Only that texel is copied, to a 1 × 1
+ * canvas: a full copy of a 4096² mask costs ~10 ms and 64 MiB per texture and click.
+ */
+function readColor(image: PickableImage, uv: THREE.Vector2): string | null {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1;
+  canvas.height = 1;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb', alpha: false });
+  if (!ctx) return null;
+  ctx.imageSmoothingEnabled = false;
+  const x = Math.max(0, Math.min(image.width - 1, Math.floor(uv.x * image.width)));
+  const y = Math.max(0, Math.min(image.height - 1, Math.floor((1 - uv.y) * image.height)));
+  ctx.drawImage(image, x, y, 1, 1, 0, 0, 1, 1);
+  const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data;
+  return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);
+}
+
+/**
+ * The model's areas textures of the offered areas, each with its areas' colours: `selected` first, then in the order
+ * the areas come.
+ */
+function offeredTextures(
+  model: Model,
+  areas: readonly PickArea[],
+  selected: string | null,
+): { textureId: string; texture: THREE.Texture; colors: string[] }[] {
+  const textures: { textureId: string; texture: THREE.Texture; colors: string[] }[] = [];
+  for (const { textureId, color } of areas) {
+    const known = textures.find((t) => t.textureId === textureId);
+    if (known) {
+      known.colors.push(color);
+      continue;
+    }
+    const entry = model.getOtherTexture(textureId);
+    if (entry) textures.push({ textureId, texture: entry.texture, colors: [color] });
+  }
+  return textures.sort((a, b) => Number(b.textureId === selected) - Number(a.textureId === selected));
 }

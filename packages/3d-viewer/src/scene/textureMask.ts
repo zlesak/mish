@@ -45,6 +45,13 @@ export function colorMatch(r1: number, g1: number, b1: number, r2: number, g2: n
   );
 }
 
+/** {@link colorMatch} of two `#rrggbb` colours (a picked texel and an area; the `#` optional). */
+export function hexColorMatch(a: string, b: string): boolean {
+  const x = Number.parseInt(a.replace('#', ''), 16);
+  const y = Number.parseInt(b.replace('#', ''), 16);
+  return colorMatch(x >> 16, (x >> 8) & 255, x & 255, y >> 16, (y >> 8) & 255, y & 255);
+}
+
 /**
  * Blends the area colour over the main texture wherever the mask has that colour (RGBA, row by row). Pure, so it runs
  * in the worker and in unit tests alike.

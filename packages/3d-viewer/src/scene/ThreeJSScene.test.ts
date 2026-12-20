@@ -442,6 +442,27 @@ describe('ThreeJSScene', () => {
     expect(controls.update).toHaveBeenCalled();
   });
 
+  it('#480 the click handler asks the host for the offered areas, none without the callback', async () => {
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 101);
+    const offered = [{ textureId: 'parts1', color: '#ff0000' }];
+    const subject = new ThreeJSScene({ getPickAreas: () => offered });
+    await subject.init(document.createElement('canvas'));
+    const register = field<{ registerClickHandler: ReturnType<typeof vi.fn> }>(
+      subject,
+      'eventManager',
+    ).registerClickHandler;
+    const getPickAreas = register.mock.calls[0]![2] as () => unknown;
+    expect(getPickAreas()).toBe(offered);
+
+    const bare = new ThreeJSScene({});
+    await bare.init(document.createElement('canvas'));
+    const bareRegister = field<{ registerClickHandler: ReturnType<typeof vi.fn> }>(
+      bare,
+      'eventManager',
+    ).registerClickHandler;
+    expect((bareRegister.mock.calls[0]![2] as () => unknown)()).toEqual([]);
+  });
+
   it('runs wrapper operations, busy notifications and thumbnail restore flow', async () => {
     const { subject, host, currentModel, modelManager, textureManager } = createSubject();
     vi.spyOn(internals(subject) as { waitForSceneSettle: () => Promise<void> }, 'waitForSceneSettle').mockResolvedValue(

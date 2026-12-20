@@ -75,6 +75,13 @@ export interface AreaPick {
   uv?: readonly [number, number];
 }
 
+/** An area the host offers for picking (#480): the areas texture it belongs to and its colour there. */
+export interface PickArea {
+  textureId: string;
+  /** `#rrggbb` */
+  color: string;
+}
+
 /**
  * How the scene reports to its host. Replaces the Vaadin `$server` callbacks of the old system (`getToken`,
  * `doingActions`/`finishedActions`, `loadingProgress`, `onColorPicked`).
@@ -91,6 +98,11 @@ export interface SceneCallbacks {
   onBusyChange?: (description: string | null) => void;
   onProgress?: ProgressCallback;
   onAreaPicked?: (pick: AreaPick) => void;
+  /**
+   * The areas the host offers now (#480). While the main texture is shown, a click reads the colour from their areas
+   * textures (the chapter reader offers areas before any is selected); none = a click on the main texture picks nothing.
+   */
+  getPickAreas?: () => readonly PickArea[];
   /** The model was added to the scene and its first frame drawn (perf mark `mish:model-rendered` is set too). */
   onModelRendered?: (modelId: string) => void;
   /** The camera started towards a highlighted area (#268), with what hides it, if anything. */

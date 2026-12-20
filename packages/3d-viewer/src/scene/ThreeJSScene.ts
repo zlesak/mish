@@ -210,6 +210,7 @@ export class ThreeJSScene {
       this.eventManager.registerClickHandler(
         () => this.modelManager.getCurrentModel(),
         () => this.lastSelectedTextureId,
+        () => this.callbacks.getPickAreas?.() ?? [],
       );
     });
   }
