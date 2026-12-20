@@ -23,7 +23,7 @@ export const CHAPTER_BODY_LIMIT_PATH = '/api/chapters';
 export const CHAPTER_WRITE_OPERATIONS = ['createChapter', 'updateChapter'] as const;
 /**
  * The answer to a chapter write over the limit (CH-033, #234): what nginx answers for its own 413 too (`@chapter_too_large`
- * in the gateway template, tools/ci/src/chapter-body-limit.test.ts), so a client never sees the generic file text.
+ * in the gateway template, tools/ci/tests/chapter-body-limit.test.ts), so a client never sees the generic file text.
  */
 export const CHAPTER_TOO_LARGE: AppError = {
   code: 'CHAPTER_TOO_LARGE',

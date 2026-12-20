@@ -2,7 +2,7 @@
 // menu, toasts from a remote in the shell's region (W6 fixture e2e ported to the real apps), fonts under the CSP.
 // One h1, unique title and axe on every route: specs/sweep.spec.ts (it replaced the three-route test of W8).
 import { expect, test, type Page } from '@playwright/test';
-import { reactAriaStyleHashes } from '../../tools/guards/src/react-aria-styles';
+import { reactAriaStyleHashes } from '../../tools/guards/tests/react-aria-styles';
 import { apps, recordJs, texts, uiEntriesIn } from '../lib/release';
 import { expectSignedIn, useSession } from '../lib/session';
 

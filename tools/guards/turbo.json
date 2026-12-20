@@ -5,7 +5,7 @@
   "tasks": {
     "typecheck": { "dependsOn": [] },
     // Except the singleton packages served from dist/ (@mish/flags, @mish/content): resolving the shell's shared
-    // entries needs them built (DEVCR-V5 MAJOR 3; checked by src/mf-singletons.test.ts).
+    // entries needs them built (DEVCR-V5 MAJOR 3; checked by tests/mf-singletons.test.ts).
     // The guards read files of other workspaces, which are not part of this package's hash: without them as inputs a
     // change there (#489: a sticky bar's z-index removed from an app's CSS) was answered from the cache. What they read:
     // the apps' and packages' sources (tokens, sticky layers, tour targets, react-router surface, CSP of @mish/ui),
@@ -13,7 +13,7 @@
     // the page CSP snippet and the lockfile (the installed React Aria whose injected styles are hashed). The test layout
     // guard (#500) also reads every workspace's tests/ folder, vitest config, tsconfig and test script, the tools' sources,
     // and every test or spec file anywhere in a workspace (a stray one outside src/ and tests/ must fail, not replay).
-    // src/turbo-inputs.test.ts keeps this list complete.
+    // tests/turbo-inputs.test.ts keeps this list complete.
     "test": {
       "dependsOn": ["@mish/flags#build", "@mish/content#build"],
       "inputs": [

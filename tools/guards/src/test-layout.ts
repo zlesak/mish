@@ -1,4 +1,4 @@
-// #500: the file sets of the test layout guard (test-layout.test.ts), shared with the script that regenerates its
+// #500: the file sets of the test layout guard (tests/test-layout.test.ts), shared with the script that regenerates its
 // allow-list (test-layout-allowlist.ts). Imports carry `.ts`, so Node runs the script without a build.
 import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -35,7 +35,7 @@ export const ALLOW_LIST_HEADER = [
   '# #500: test files still under src/, allowed until their workspace moves its tests to tests/ (mirroring src/).',
   '# Regenerate after a move: pnpm --filter @mish/guards test-layout:allowlist. It only drops entries: a test under src/',
   '# that is not listed makes it fail and name the file (move the test to tests/ instead); --allow-add lets it grow.',
-  '# tools/guards/src/test-layout.test.ts fails on a test under src/ that is not listed and on an entry whose file is',
+  '# tools/guards/tests/test-layout.test.ts fails on a test under src/ that is not listed and on an entry whose file is',
   '# gone.',
 ];
 

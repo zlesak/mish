@@ -102,7 +102,7 @@ nginx dostupné: brána odpoví 404 sama, bez předání Keycloaku, a to v každ
 normalizuje na tuto cestu (bez koncového lomítka, s dotazem, se zdvojeným lomítkem, s `./..`, s `%XX`,
 s `;` i v jiné velikosti písmen; #369). Jiné zápisy, např. `/auth/admin.`, dojdou do Keycloaku a ten je
 za správu nepovažuje (400/404). Brána tak nenabízí přihlášení správce. Varianty hlídá
-`tools/ci/src/gateway-auth-admin.test.ts`, `infra/scripts/smoke.sh` a přes živou bránu
+`tools/ci/tests/gateway-auth-admin.test.ts`, `infra/scripts/smoke.sh` a přes živou bránu
 `e2e/specs/gateway-auth-admin.spec.ts` (#375). Správa jde přes `kcadm.sh`
 v kontejneru (viz výše; heslo je `KEYCLOAK_ADMIN_PASSWORD` z `infra/.env`). Kdo lokálně potřebuje
 konzoli, může si dočasně vystavit port Keycloaku jen na `127.0.0.1` v neverzovaném override souboru.
@@ -285,7 +285,7 @@ mají navíc (`headers-page.conf`) CSP bez `'unsafe-inline'` a `'unsafe-eval'` s
 `frame-ancestors 'none'` (VO-04, threat model T-B1-02) a `X-Frame-Options: DENY` (T-B1-03). HTML dokumenty
 (`location /`: `index.html` a všechny routy shellu) dostávají `headers-document.conf`, tedy stejnou politiku
 s jediným zdrojem navíc, `script-src 'wasm-unsafe-eval'` (M2-12): dekodér Meshopt převedených modelů ve 3D
-prohlížeči kompiluje WebAssembly. Skripty, styly, remoty a `/api` ho nemají; `tools/ci/src/csp-wasm.test.ts`
+prohlížeči kompiluje WebAssembly. Skripty, styly, remoty a `/api` ho nemají; `tools/ci/tests/csp-wasm.test.ts`
 hlídá, že se obě politiky jinak neliší. Textové odpovědi mají `charset=utf-8`.
 
 Stránky Keycloaku (`/auth/`) posílají vlastní CSP a `X-Frame-Options: SAMEORIGIN`: přihlašovací

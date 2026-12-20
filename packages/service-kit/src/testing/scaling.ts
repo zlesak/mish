@@ -2,7 +2,7 @@
 // parallel on one runner: wall-clock time there was ~25× the local time (an overview request took 48 ms locally and
 // 1244 ms on CI), because it counts the time a thread waits for a core. CPU time of this thread does not, so a budget
 // in CPU time holds under load, and a growth ratio n → 4n in CPU time catches a quadratic step on any machine.
-// The same gate as packages/content/src/test/scaling.ts (that package does not depend on the service kit).
+// The same gate as packages/content/tests/scaling.ts (that package does not depend on the service kit).
 
 /** CPU time of this thread in ms (Node ≥ 23.9: process.threadCpuUsage; else the whole process). */
 export const threadCpuMs = (): number => {

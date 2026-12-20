@@ -1,0 +1,623 @@
+// Each mutant is a virtual file placed at a real path in the monorepo and linted with the root eslint.config.js.
+// The file never exists on disk, so `eslint .` stays green, while this test fails if a rule stops firing
+// (deleted, renamed, mis-scoped by a glob, or the boundaries element patterns drift from the folder layout).
+import { ESLint } from 'eslint';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { inRepo, repoRoot } from '../src/repo';
+
+let eslint: ESLint;
+beforeAll(() => {
+  eslint = new ESLint({ cwd: repoRoot });
+});
+
+async function lint(relativePath: string, code: string): Promise<ESLint.LintResult> {
+  const [result] = await eslint.lintText(code, { filePath: inRepo(relativePath) });
+  if (!result) throw new Error(`no lint result for ${relativePath}`);
+  // A parse error would also produce an error; make sure the mutant is valid code and the rule is what fires.
+  expect(result.messages.filter((m) => m.fatal)).toEqual([]);
+  return result;
+}
+
+const ruleIds = (result: ESLint.LintResult): (string | null)[] => result.messages.map((m) => m.ruleId);
+
+interface Mutant {
+  rule: string;
+  name: string;
+  file: string;
+  code: string;
+  expectRule: string;
+}
+
+const mutants: Mutant[] = [
+  {
+    rule: 'AR-03',
+    name: 'backend module imports another module internals',
+    file: 'apps/api/src/modules/other/other.service.ts',
+    code: "import { PingService } from '../ping/ping.service';\nexport const service = PingService;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'AR-03',
+    name: 'app root imports a module file other than index.ts',
+    file: 'apps/api/src/other.module.ts',
+    code: "import { PingModule } from './modules/ping/ping.module';\nexport const imported = PingModule;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'MF-02',
+    name: 'remote imports another remote',
+    file: 'apps/chapters/src/App.tsx',
+    code: "import ModelsApp from '../../models/src/App';\nexport const Remote = ModelsApp;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'MF-02',
+    name: 'remote imports from the shell',
+    file: 'apps/models/src/Mutant.tsx',
+    code: "import { remotes } from '../../shell/src/remotes';\nexport const all = remotes;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'MF-03',
+    name: 'shell imports a remote by path instead of Module Federation',
+    file: 'apps/shell/src/Mutant.tsx',
+    code: "import ModelsApp from '../../models/src/App';\nexport const Remote = ModelsApp;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'boundaries',
+    name: 'frontend imports backend code',
+    file: 'apps/models/src/Mutant.tsx',
+    code: "import { PingModule } from '../../api/src/modules/ping';\nexport const imported = PingModule;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'FE-06',
+    name: 'literal text in JSX',
+    file: 'apps/models/src/Mutant.tsx',
+    code: 'export function Mutant() {\n  return <p>Modely</p>;\n}\n',
+    expectRule: 'i18next/no-literal-string',
+  },
+  {
+    rule: 'FE-06',
+    name: 'literal user-visible attribute in JSX',
+    file: 'apps/shell/src/Mutant.tsx',
+    code: 'export function Mutant() {\n  return <button type="button" aria-label="Zavřít" />;\n}\n',
+    expectRule: 'i18next/no-literal-string',
+  },
+  {
+    rule: 'KD-01',
+    name: 'explicit any',
+    file: 'apps/api/src/modules/ping/mutant.ts',
+    code: 'export const identity = (value: any) => value;\n',
+    expectRule: '@typescript-eslint/no-explicit-any',
+  },
+  {
+    rule: 'KD-01',
+    name: 'empty catch',
+    file: 'apps/api/src/modules/ping/mutant.ts',
+    code: 'export function swallow(run: () => void): void {\n  try {\n    run();\n  } catch {}\n}\n',
+    expectRule: 'no-empty',
+  },
+  {
+    rule: 'KD-01',
+    name: 'catch with only a comment',
+    file: 'apps/shell/src/mutant.ts',
+    code: 'export function swallow(run: () => void): void {\n  try {\n    run();\n  } catch {\n    // ignore\n  }\n}\n',
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: 'VO-04',
+    name: 'dangerouslySetInnerHTML',
+    file: 'apps/models/src/Mutant.tsx',
+    code: 'export function Mutant({ html }: { html: string }) {\n  return <div dangerouslySetInnerHTML={{ __html: html }} />;\n}\n',
+    expectRule: '@eslint-react/dom-no-dangerously-set-innerhtml',
+  },
+  {
+    rule: 'DS-01',
+    name: 'Redux import',
+    file: 'apps/models/src/store.ts',
+    code: "import { configureStore } from '@reduxjs/toolkit';\nexport const store = configureStore;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'TS',
+    name: 'production code imports the service-kit test helpers (local token issuer)',
+    file: 'apps/api/src/modules/ping/mutant.ts',
+    code: "import { createTestIssuer } from '@mish/service-kit/testing';\nexport const issuer = createTestIssuer;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'TS',
+    name: 'production code imports the service-kit test helpers dynamically',
+    file: 'apps/api/src/modules/ping/mutant.ts',
+    code: "export const load = () => import('@mish/service-kit/testing');\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: 'TS',
+    name: 'kit source imports its own testing folder relatively',
+    file: 'packages/service-kit/src/auth/mutant.ts',
+    code: "import { createTestIssuer } from '../testing';\nexport const issuer = createTestIssuer;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'KD-01',
+    name: 'catch with only a comment, in a file that also has the test-helper syntax rule',
+    file: 'apps/api/src/modules/ping/mutant.ts',
+    code: 'export function swallow(run: () => void): void {\n  try {\n    run();\n  } catch {\n    // ignore\n  }\n}\n',
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: 'DS-01',
+    name: 'Redux import is still refused next to the test-helper restriction',
+    file: 'apps/api/src/modules/ping/mutant.ts',
+    code: "import { configureStore } from '@reduxjs/toolkit';\nexport const store = configureStore;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'MF-01',
+    name: '@mish/ui root import (would share the whole design system as one chunk)',
+    file: 'apps/models/src/Mutant.tsx',
+    code: "import { Button } from '@mish/ui';\nexport const B = Button;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'MF-01',
+    name: '@mish/ui internals import',
+    file: 'apps/shell/src/Mutant.tsx',
+    code: "import { Button } from '@mish/ui/src/primitives/Button/Button';\nexport const B = Button;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'MF-01',
+    name: '@mish/ui root import in an app test file',
+    file: 'apps/models/src/Mutant.test.tsx',
+    code: "import { Button } from '@mish/ui';\nexport const B = Button;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'TS',
+    name: 'app production code imports the service-kit test helpers next to the @mish/ui rule',
+    file: 'apps/shell/src/Mutant.tsx',
+    code: "import { createTestIssuer } from '@mish/service-kit/testing';\nexport const issuer = createTestIssuer;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'DS-01',
+    name: 'Redux import still banned in apps next to the @mish/ui rule',
+    file: 'apps/shell/src/store.ts',
+    code: "import { createStore } from 'redux';\nexport const store = createStore;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'S4',
+    name: 'remote imports the server-only grading entry of @mish/quiz-core',
+    file: 'apps/quizzes/src/player/Mutant.tsx',
+    code: "import { grade } from '@mish/quiz-core/grading';\nexport const g = grade;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'S4',
+    name: 'remote imports the server-only attempt entry of @mish/quiz-core',
+    file: 'apps/quizzes/src/player/Mutant.tsx',
+    code: "import { createAttemptPlan } from '@mish/quiz-core/attempt';\nexport const p = createAttemptPlan;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'S4',
+    name: 'remote imports quiz-core grading sources by path',
+    file: 'apps/quizzes/src/result/Mutant.tsx',
+    code: "import { grade } from '../../../../packages/quiz-core/src/grading/grade.js';\nexport const g = grade;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'S4',
+    name: 'remote loads quiz-core grading dynamically',
+    file: 'apps/quizzes/src/player/Mutant.tsx',
+    code: "export const load = () => import('@mish/quiz-core/grading');\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: 'S4',
+    name: 'the shell imports quiz-core grading',
+    file: 'apps/shell/src/Mutant.tsx',
+    code: "import { resultView } from '@mish/quiz-core/grading';\nexport const r = resultView;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'S4',
+    name: 'a remote test imports quiz-core grading',
+    file: 'apps/quizzes/src/player/Mutant.test.tsx',
+    code: "import { grade } from '@mish/quiz-core/grading';\nexport const g = grade;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'S4',
+    name: 'remote loads quiz-core grading through a template literal (DEVCR-M3-2 NIT-1)',
+    file: 'apps/quizzes/src/player/Mutant.tsx',
+    code: 'export const load = () => import(`@mish/quiz-core/grading`);\n',
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: 'S4',
+    name: 'remote splices the server entry into a template literal',
+    file: 'apps/quizzes/src/player/Mutant.tsx',
+    code: "const entry = 'grading';\nexport const load = () => import(`@mish/quiz-core/${entry}`);\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: 'S4',
+    name: 'remote concatenates the quiz-core specifier',
+    file: 'apps/quizzes/src/player/Mutant.tsx',
+    code: "export const load = () => import('@mish/quiz-core/' + 'grading');\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: 'S4',
+    name: 'a shared frontend package imports quiz-core grading (it would ship inside a remote)',
+    file: 'packages/ui/src/Mutant.tsx',
+    code: "import { grade } from '@mish/quiz-core/grading';\nexport const g = grade;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'S4',
+    name: 'the viewer package loads quiz-core attempt dynamically',
+    file: 'packages/3d-viewer/src/scene/mutant.ts',
+    code: "export const load = () => import('@mish/quiz-core/attempt');\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: 'S4',
+    name: 'a plain JavaScript file in a remote imports quiz-core grading',
+    file: 'apps/quizzes/src/player/mutant.js',
+    code: "import { grade } from '@mish/quiz-core/grading';\nexport const g = grade;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'S4',
+    name: 'a JSX file in a remote imports quiz-core grading',
+    file: 'apps/quizzes/src/player/Mutant.jsx',
+    code: "import { grade } from '@mish/quiz-core/grading';\nexport const G = () => <p>{String(grade)}</p>;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'TS',
+    name: 'a shared package still may not import the service-kit test helpers next to the S4 rule',
+    file: 'packages/ui/src/Mutant.tsx',
+    code: "import { createTestIssuer } from '@mish/service-kit/testing';\nexport const issuer = createTestIssuer;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'TS',
+    name: 'remote code still may not import the service-kit test helpers next to the S4 rule',
+    file: 'apps/quizzes/src/player/Mutant.tsx',
+    code: "import { createTestIssuer } from '@mish/service-kit/testing';\nexport const issuer = createTestIssuer;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'KD-01',
+    name: 'catch with only a comment in a remote next to the S4 syntax rule',
+    file: 'apps/quizzes/src/player/mutant.ts',
+    code: 'export function swallow(run: () => void): void {\n  try {\n    run();\n  } catch {\n    // ignore\n  }\n}\n',
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: '#410',
+    name: 'a page rule for retry of a generated query hook (a function)',
+    file: 'apps/chapters/src/reader/Mutant.tsx',
+    code: "declare const useGetChapter: (id: string, o: object) => unknown;\nexport const useQ = () =>\n  useGetChapter('c1', { query: { retry: (count: number) => count < 2 } });\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: '#410',
+    name: 'a page rule for retry passed by name (shorthand)',
+    file: 'apps/quizzes/src/detail/Mutant.tsx',
+    code: "declare const useGetQuiz: (id: string, o: object) => unknown;\nconst retry = (count: number) => count < 2;\nexport const useQ = () => useGetQuiz('q1', { query: { enabled: true, retry } });\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: '#414',
+    name: 'remote imports a generated zod entry of @mish/api-client for a contract limit',
+    file: 'apps/courses/src/Mutant.tsx',
+    code: "import { searchTeachersQueryQMax } from '@mish/api-client/users/zod';\nexport const max = searchTeachersQueryQMax;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: '#414',
+    name: 'shell imports a generated zod entry of @mish/api-client',
+    file: 'apps/shell/src/Mutant.tsx',
+    code: "import * as schemas from '@mish/api-client/chapters/zod';\nexport const all = schemas;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: '#414',
+    name: 'remote imports a generated zod entry of @mish/api-client dynamically',
+    file: 'apps/courses/src/Mutant.tsx',
+    code: "export const load = () => import('@mish/api-client/users/zod');\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: '#410',
+    name: 'a retry count on useQuery',
+    file: 'apps/models/src/Mutant.tsx',
+    code: "import { useQuery } from '@tanstack/react-query';\nexport const useQ = () => useQuery({ queryKey: ['k'], queryFn: () => 1, retry: 2 });\n",
+    expectRule: 'no-restricted-syntax',
+  }, // #500: tests move to a tests/ folder that mirrors src/. The rules that hold for colocated tests hold there too.
+  {
+    rule: 'AR-03',
+    name: "a module's tests in tests/ import another module's internals",
+    file: 'apps/api/tests/modules/other/mutant.test.ts',
+    code: "import { PingService } from '../../../src/modules/ping/ping.service';\nexport const service = PingService;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'AR-03',
+    name: "a helper in a module's tests/ folder imports another module's internals",
+    file: 'apps/api/tests/modules/other/harness.ts',
+    code: "import { PingService } from '../../../src/modules/ping/ping.service';\nexport const service = PingService;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'AR-03',
+    name: 'an app-level test in tests/ imports module internals',
+    file: 'apps/api/tests/mutant.test.ts',
+    code: "import { PingModule } from '../src/modules/ping/ping.module';\nexport const imported = PingModule;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'boundaries',
+    name: 'a frontend test in tests/ imports backend code',
+    file: 'apps/models/tests/Mutant.test.tsx',
+    code: "import { PingModule } from '../../api/src/modules/ping';\nexport const imported = PingModule;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'MF-02',
+    name: 'a remote test in tests/ imports another remote',
+    file: 'apps/chapters/tests/Mutant.test.tsx',
+    code: "import ModelsApp from '../../models/src/App';\nexport const Remote = ModelsApp;\n",
+    expectRule: 'boundaries/dependencies',
+  },
+  {
+    rule: 'MF-01',
+    name: '@mish/ui root import in a test helper under tests/',
+    file: 'apps/models/tests/render.tsx',
+    code: "import { Button } from '@mish/ui';\nexport const B = Button;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'S4',
+    name: 'a remote test helper under tests/ imports quiz-core grading',
+    file: 'apps/quizzes/tests/player/fixtures.ts',
+    code: "import { grade } from '@mish/quiz-core/grading';\nexport const g = grade;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'S4',
+    name: 'a remote test under tests/ loads quiz-core grading dynamically',
+    file: 'apps/quizzes/tests/player/Mutant.test.tsx',
+    code: "export const load = () => import('@mish/quiz-core/grading');\n",
+    expectRule: 'no-restricted-syntax',
+  },
+  {
+    rule: 'KD-01',
+    name: 'explicit any in a test helper under tests/',
+    file: 'packages/ui/tests/setup.ts',
+    code: 'export const identity = (value: any) => value;\n',
+    expectRule: '@typescript-eslint/no-explicit-any',
+  },
+  // TS-09: production code never imports test code, in each block that sets no-restricted-imports for it.
+  ...[
+    ['apps/api/src/modules/courses/mutant.ts', '../../../tests/modules/chapters/harness'],
+    ['apps/chapters/src/reader/mutant.ts', '../../tests/render'],
+    ['apps/shell/src/Mutant.tsx', '../tests/auth'],
+    ['packages/ui/src/primitives/Button/mutant.ts', '../../../tests/a11y'],
+    ['packages/quiz-core/src/grading/mutant.ts', '../../tests/fixtures'],
+    ['packages/service-kit/src/auth/mutant.ts', '../../tests/auth/issuer'],
+    ['tools/mf-config/src/mutant.ts', '../tests'],
+  ].map(([file, from]): Mutant => ({
+    rule: 'TS-09',
+    name: `production code imports a tests/ folder (${from})`,
+    file: file ?? '',
+    code: `import { helper } from '${from ?? ''}';\nexport const h = helper;\n`,
+    expectRule: 'no-restricted-imports',
+  })),
+  {
+    rule: 'S4',
+    name: 'a production folder named tests inside src/ is not test code',
+    file: 'apps/quizzes/src/tests/Mutant.tsx',
+    code: "import { grade } from '@mish/quiz-core/grading';\nexport const g = grade;\n",
+    expectRule: 'no-restricted-imports',
+  },
+  {
+    rule: 'FE-06',
+    name: 'literal text in a production folder named tests inside src/',
+    file: 'apps/models/src/tests/Mutant.tsx',
+    code: 'export function Mutant() {\n  return <p>Modely</p>;\n}\n',
+    expectRule: 'i18next/no-literal-string',
+  },
+];
+
+describe('ESLint guards fire on mutants', () => {
+  it.each(mutants)('$rule: $name ($file)', async ({ file, code, expectRule }) => {
+    const result = await lint(file, code);
+    expect(ruleIds(result)).toContain(expectRule);
+  });
+});
+
+describe('ESLint guards accept the allowed form (controls)', () => {
+  it('AR-03: import through the module public API', async () => {
+    const result = await lint(
+      'apps/api/src/modules/other/other.service.ts',
+      "import { PingService } from '../ping';\nexport const service = PingService;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('TS: a test file may import the service-kit test helpers', async () => {
+    const result = await lint(
+      'apps/api/src/modules/ping/mutant.test.ts',
+      "import { createTestIssuer } from '@mish/service-kit/testing';\nexport const issuer = createTestIssuer;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('TS: a kit test may import its testing folder relatively', async () => {
+    const result = await lint(
+      'packages/service-kit/src/auth/mutant.test.ts',
+      "import { createTestIssuer } from '../testing';\nexport const issuer = createTestIssuer;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('TS + MF-01: an app test may import the service-kit test helpers next to the @mish/ui rule', async () => {
+    const result = await lint(
+      'apps/api/src/modules/ping/mutant.test.ts',
+      "import { createTestIssuer } from '@mish/service-kit/testing';\nexport const issuer = createTestIssuer;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('S4: the API grades with @mish/quiz-core/grading and /attempt', async () => {
+    const result = await lint(
+      'apps/api/src/modules/assessment/mutant.ts',
+      "import { grade } from '@mish/quiz-core/grading';\nimport { createAttemptPlan } from '@mish/quiz-core/attempt';\nexport const g = [grade, createAttemptPlan];\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('S4: a remote uses the shared validation of @mish/quiz-core', async () => {
+    const result = await lint(
+      'apps/quizzes/src/editor/Mutant.tsx',
+      "import { validateQuiz } from '@mish/quiz-core';\nexport const v = validateQuiz;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('S4: quiz-core itself may import its grading entry (outside the frontend S4 scope)', async () => {
+    const result = await lint(
+      'packages/quiz-core/src/result/mutant.ts',
+      "import { grade } from '../grading/index.js';\nexport const g = grade;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('S4: a template-literal import of something else stays allowed in a remote and a package', async () => {
+    for (const file of ['apps/quizzes/src/player/Mutant.tsx', 'packages/ui/src/Mutant.tsx']) {
+      const result = await lint(
+        file,
+        "const lang = 'cs';\nexport const load = () => import(`./locales/${lang}.json`);\n",
+      );
+      expect(result.messages).toEqual([]);
+    }
+  });
+
+  it('#414: a remote takes the limit from @mish/api-client and its hooks from the module entry; a test may use zod', async () => {
+    const result = await lint(
+      'apps/courses/src/Mutant.tsx',
+      "import { MAX_USER_QUERY } from '@mish/api-client';\nimport { useSearchTeachers } from '@mish/api-client/users';\nexport const both = [MAX_USER_QUERY, useSearchTeachers];\n",
+    );
+    expect(result.messages).toEqual([]);
+    const test = await lint(
+      'apps/courses/src/Mutant.test.tsx',
+      "import { searchTeachersQueryQMax } from '@mish/api-client/users/zod';\nexport const max = searchTeachersQueryQMax;\n",
+    );
+    expect(test.messages).toEqual([]);
+  });
+
+  it('MF-01: a component from its @mish/ui entry point', async () => {
+    const result = await lint(
+      'apps/models/src/Mutant.tsx',
+      "import { Button } from '@mish/ui/button';\nexport const B = Button;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('#410: a page may switch retries off; a retry action that is not a query option is not concerned', async () => {
+    const result = await lint(
+      'apps/chapters/src/reader/Mutant.tsx',
+      "declare const useGetChapter: (id: string, o: object) => unknown;\nexport const useQ = () => useGetChapter('c1', { query: { retry: false } });\nexport const block = { status: 'error', retry: () => undefined };\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('MF-02: a remote imports its own files', async () => {
+    const result = await lint(
+      'apps/models/src/Mutant.tsx',
+      "import ModelsApp from './App';\nexport const Own = ModelsApp;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it("#500 AR-03: a module's tests in tests/ import their own module's internals, like colocated tests", async () => {
+    for (const file of ['apps/api/tests/modules/ping/mutant.test.ts', 'apps/api/tests/modules/ping/harness.ts']) {
+      const result = await lint(
+        file,
+        "import { PingService } from '../../../src/modules/ping/ping.service';\nexport const service = PingService;\n",
+      );
+      expect(result.messages).toEqual([]);
+    }
+  });
+
+  it("#500 AR-03: a module's tests in tests/ import another module through its public API", async () => {
+    const result = await lint(
+      'apps/api/tests/modules/other/mutant.test.ts',
+      "import { PingService } from '../../../src/modules/ping';\nexport const service = PingService;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('#500 TS: test helpers under tests/ (any file name) may import the service-kit test helpers', async () => {
+    for (const file of [
+      'apps/api/tests/modules/ping/harness.ts',
+      'apps/shell/tests/auth.tsx',
+      'packages/auth/tests/fake-jwt.ts',
+    ]) {
+      const result = await lint(
+        file,
+        "import { createTestIssuer } from '@mish/service-kit/testing';\nexport const issuer = createTestIssuer;\n",
+      );
+      expect(result.messages).toEqual([]);
+    }
+  });
+
+  it('#500 TS: kit tests under tests/ may import the kit testing folder relatively', async () => {
+    const result = await lint(
+      'packages/service-kit/tests/auth/mutant.test.ts',
+      "import { createTestIssuer } from '../../src/testing';\nexport const issuer = createTestIssuer;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('TS-09: tests import the code under test from src/ and helpers from tests/', async () => {
+    for (const [file, code] of [
+      [
+        'apps/chapters/tests/App.test.tsx',
+        "import App from '../src/App';\nimport { render } from './render';\nexport const both = [App, render];\n",
+      ],
+      [
+        'apps/chapters/src/reader/Mutant.test.tsx',
+        "import { render } from '../../tests/render';\nexport const r = render;\n",
+      ],
+    ] as const) {
+      expect((await lint(file, code)).messages).toEqual([]);
+    }
+  });
+
+  it('#500 FE-06: a test helper under tests/ may render literal text', async () => {
+    const result = await lint(
+      'apps/models/tests/render.tsx',
+      'export function Probe() {\n  return <p aria-label="Sonda">Modely</p>;\n}\n',
+    );
+    expect(result.messages).toEqual([]);
+  });
+
+  it('FE-06: text from a message catalogue, not a literal', async () => {
+    const result = await lint(
+      'apps/models/src/Mutant.tsx',
+      'const t = (key: string) => key;\nexport function Mutant() {\n  return <p className="x">{t(\'models.title\')}</p>;\n}\n',
+    );
+    expect(result.messages).toEqual([]);
+  });
+});
