@@ -10,6 +10,11 @@ const browser = process.env['STORYBOOK_BROWSER'] ?? 'chromium';
 
 export default {
   ...base,
+  // #486: one test is the play plus postVisit (.storybook/test-runner.ts), so its waits add up: the longest single
+  // wait is 30 s (the WebGL render under SwiftShader), and AreaCalloutsDotInside chains the render, its settle waits
+  // and six views of settle checks and screenshots. On a loaded CI runner it went past Jest's default 15 s, which cut
+  // it off mid-wait. 60 s is twice the longest single wait and still stops a real hang.
+  testTimeout: 60_000,
   testEnvironmentOptions: {
     ...base.testEnvironmentOptions,
     'jest-playwright': {
