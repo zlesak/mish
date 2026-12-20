@@ -1,0 +1,344 @@
+import * as THREE from 'three';
+import { describe, expect, it, vi } from 'vitest';
+import { Model } from '../../src/scene/Model';
+import { partsBlendState } from '../../src/scene/partsBlend';
+import { ThreeJSScene } from '../../src/scene/ThreeJSScene';
+import { TextureManager } from '../../src/scene/TextureManager';
+import { fakePartsWorker, partsTexture, settle } from '../partsWorker';
+
+// The mask worker that keys an areas texture: the real handler without a worker.
+const workers = vi.hoisted(() => ({ start: null as null | (() => Worker) }));
+vi.mock('../../src/scene/TextureManager', async (original) => ({
+  ...(await original<typeof import('../../src/scene/TextureManager')>()),
+  createMaskWorker: () => workers.start!(),
+}));
+
+// #455: the scene keeps the materials of the model on screen in the mode the user chose – after a texture switch, a
+// highlight (and its removal), a thumbnail, the same model shown again – and loads the blend's code lazily, once. No
+// WebGL here: rendering is a stand-in, the model and its textures are real objects, the worker the real handler.
+
+type Bag = Record<string, unknown>;
+
+function setup(csv: Record<string, string[]> = { parts: ['#d22d40'], 'parts-2': ['#2d6fd2'] }) {
+  const onPartsAsIs = vi.fn();
+  const onPartsUnavailable = vi.fn();
+  // The CSVs: a red area on white, a blue area on white.
+  const areas = Object.entries(csv).flatMap(([textureId, colors]) => colors.map((color) => ({ textureId, color })));
+  const subject = new ThreeJSScene({ onPartsAsIs, onPartsUnavailable, getAreas: () => areas });
+  const model = new Model('m1', '/m1.glb');
+  const materials = [new THREE.MeshStandardMaterial(), new THREE.MeshStandardMaterial()];
+  const root = new THREE.Group();
+  for (const material of materials) root.add(new THREE.Mesh(new THREE.BufferGeometry(), material));
+  model.modelLoader = root;
+  const main = new THREE.Texture();
+  model.setMainTexture('/main.png', main);
+  model.addOtherTexture(
+    'parts',
+    partsTexture([
+      [210, 45, 64],
+      [255, 255, 255],
+    ]),
+  );
+  model.addOtherTexture(
+    'parts-2',
+    partsTexture([
+      [45, 111, 210],
+      [255, 255, 255],
+    ]),
+  );
+  const parts = model.getOtherTexture('parts')!.texture;
+  const internals = subject as unknown as Bag;
+  const scene = new THREE.Scene();
+  scene.add(root);
+  internals['scene'] = scene;
+  internals['modelManager'] = {
+    getCurrentModel: () => model,
+    findModel: (id: string) => (id === 'm1' ? model : null),
+    clear: vi.fn(),
+  };
+  const textureManager = new TextureManager(() => {
+    throw new Error('no mask worker in this test');
+  });
+  internals['textureManager'] = textureManager;
+  const worker = fakePartsWorker();
+  workers.start = worker.start;
+  const importPartsBlend = vi.fn(() => import('../../src/scene/partsBlend'));
+  internals['importPartsBlend'] = importPartsBlend;
+  /** A highlight as the worker would draw it: a canvas texture of the main one with the area in. */
+  const highlight = vi.spyOn(textureManager, 'applyMaskToMainTexture').mockImplementation(async (m) => {
+    m.applyTexture(new THREE.CanvasTexture(document.createElement('canvas')));
+    return { model: m, lastSelectedTextureId: 'parts', focus: null };
+  });
+  const meshMaterials = () => {
+    const found: THREE.MeshStandardMaterial[] = [];
+    root.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) found.push((child as THREE.Mesh).material as THREE.MeshStandardMaterial);
+    });
+    return found;
+  };
+  const states = () => meshMaterials().map((m) => partsBlendState(m));
+  const blending = () => states().every((s) => s?.blend === true && s.main === main);
+  const plain = () => states().every((s) => s === null || (!s.blend && s.main === null));
+  const usesMain = () => meshMaterials().some((m) => m.map === main || partsBlendState(m)?.main === main);
+  const over = async () => {
+    await subject.setPartsTextureMode('over-main');
+    await settle();
+  };
+  return {
+    subject,
+    internals,
+    model,
+    main,
+    parts,
+    worker,
+    importPartsBlend,
+    highlight,
+    meshMaterials,
+    states,
+    blending,
+    plain,
+    usesMain,
+    over,
+    onPartsAsIs,
+    onPartsUnavailable,
+  };
+}
+
+describe('#455 the scene in each mode', () => {
+  it('"as-is" (default): an areas texture is the plain map, the blend code is never loaded, the main texture never bound', async () => {
+    const t = setup();
+    await t.subject.switchOtherTexture('m1', 'parts');
+    expect(t.meshMaterials().every((m) => m.map === t.parts)).toBe(true);
+    expect(t.states()).toEqual([null, null]);
+    expect(t.importPartsBlend).not.toHaveBeenCalled();
+    expect(t.usesMain()).toBe(false);
+  });
+
+  it('"over-main": the areas texture blends over the main one; the main texture shown or back to "as-is" restores the plain map', async () => {
+    const t = setup();
+    await t.subject.switchOtherTexture('m1', 'parts');
+    await t.over();
+    expect(t.blending()).toBe(true);
+    expect(t.meshMaterials().every((m) => m.map instanceof THREE.DataTexture)).toBe(true);
+
+    await t.subject.switchToMainTexture('m1');
+    expect(t.meshMaterials().every((m) => m.map === t.main)).toBe(true);
+    expect(t.plain()).toBe(true);
+
+    await t.subject.switchOtherTexture('m1', 'parts-2');
+    await settle();
+    expect(t.blending()).toBe(true);
+
+    await t.subject.setPartsTextureMode('as-is');
+    expect(t.plain()).toBe(true);
+    expect(t.meshMaterials().every((m) => m.map === t.model.getOtherTexture('parts-2')!.texture)).toBe(true);
+  });
+
+  it('lazily, once: nothing is loaded or bound before "over-main"; the code loads once however often the mode changes', async () => {
+    const t = setup();
+    await t.subject.switchOtherTexture('m1', 'parts');
+    expect(t.usesMain()).toBe(false);
+    await t.over();
+    expect(t.usesMain()).toBe(true);
+    for (let i = 0; i < 3; i++) {
+      await t.subject.setPartsTextureMode('as-is');
+      await t.over();
+    }
+    await t.subject.switchOtherTexture('m1', 'parts-2');
+    expect(t.importPartsBlend).toHaveBeenCalledTimes(1);
+  });
+
+  it('back to "as-is" frees the GPU copy of the main texture only when nothing shows it', async () => {
+    const t = setup();
+    const dispose = vi.spyOn(t.main, 'dispose');
+    await t.subject.switchOtherTexture('m1', 'parts');
+    await t.over();
+    await t.subject.setPartsTextureMode('as-is');
+    expect(dispose).toHaveBeenCalledTimes(1);
+
+    await t.subject.switchToMainTexture('m1');
+    await t.over();
+    await t.subject.setPartsTextureMode('as-is');
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['as-is', 'over-main'] as const)(
+    '%s: selecting an area draws the highlight (never blended); clearing it brings back the areas texture in the mode',
+    async (mode) => {
+      const t = setup();
+      if (mode === 'over-main') await t.over();
+      await t.subject.switchOtherTexture('m1', 'parts');
+      await settle();
+      await t.subject.applyMaskToMainTexture('m1', 'parts', '#ff0000', 0.4);
+      expect(t.highlight).toHaveBeenCalledTimes(1);
+      expect(t.highlight.mock.calls[0]!.slice(1, 3)).toEqual(['parts', '#ff0000']);
+      expect(t.meshMaterials()[0]!.map).toBeInstanceOf(THREE.CanvasTexture);
+      expect(t.plain()).toBe(true);
+
+      await t.subject.applyMaskToMainTexture('m1', null, null);
+      if (mode === 'over-main') {
+        // The coverage Model freed for the highlight is drawn again from its bytes – the areas stay (review r2).
+        expect(t.blending()).toBe(true);
+        const cover = t.meshMaterials()[0]!.map as THREE.DataTexture;
+        expect(cover).toBeInstanceOf(THREE.DataTexture);
+        expect([...(cover.image.data as Uint8Array).slice(0, 4)]).toEqual([210, 45, 64, 255]);
+        expect(t.worker.requests).toHaveLength(1);
+      } else {
+        expect(t.meshMaterials().every((m) => m.map === t.parts)).toBe(true);
+        expect(t.states()).toEqual([null, null]);
+      }
+    },
+  );
+
+  it('a thumbnail is drawn with the plain main texture, and the areas texture comes back over the main one', async () => {
+    const t = setup();
+    await t.subject.switchOtherTexture('m1', 'parts');
+    await t.over();
+    const during: boolean[] = [];
+    const renderer = {
+      debug: { onShaderError: null },
+      getSize: (v: THREE.Vector2) => v.set(400, 300),
+      setSize: vi.fn(),
+      render: vi.fn(),
+      // What the picture is taken of.
+      domElement: {
+        toDataURL: () => {
+          during.push(t.plain() && t.meshMaterials().every((m) => m.map === t.main));
+          return 'data:image/jpeg;base64,';
+        },
+      },
+    };
+    Object.assign(t.internals, {
+      renderer,
+      camera: new THREE.PerspectiveCamera(),
+      controls: { target: new THREE.Vector3(), update: vi.fn() },
+    });
+    vi.spyOn(t.subject, 'fitCameraToModel').mockResolvedValue(undefined);
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
+      setTimeout(() => cb(0));
+      return 1;
+    });
+    await t.subject.getThumbnail('m1', 64, 64);
+    expect(during).toEqual([true]);
+    await settle();
+    expect(t.blending()).toBe(true);
+    expect(t.meshMaterials().every((m) => m.map instanceof THREE.DataTexture)).toBe(true);
+  });
+
+  it('the main texture and back to the areas texture: the same coverage again, keyed once', async () => {
+    const t = setup();
+    await t.subject.switchOtherTexture('m1', 'parts');
+    await t.over();
+    const cover = t.meshMaterials()[0]!.map;
+    await t.subject.switchToMainTexture('m1');
+    await t.subject.switchOtherTexture('m1', 'parts');
+    expect(t.meshMaterials().every((m) => m.map === cover)).toBe(true);
+    expect(t.blending()).toBe(true);
+    expect(t.worker.requests).toHaveLength(1);
+  });
+
+  it('a removed model: its coverage is freed with it', async () => {
+    const t = setup();
+    await t.subject.switchOtherTexture('m1', 'parts');
+    await t.over();
+    const freed = vi.spyOn(t.meshMaterials()[0]!.map!, 'dispose');
+    let current: Model | null = t.model;
+    Object.assign(t.internals['modelManager'] as object, {
+      getCurrentModel: () => current,
+      removeModel: vi.fn(async () => {
+        current = null;
+      }),
+      forgetModel: vi.fn(),
+    });
+    freed.mockClear();
+    await t.subject.removeModel('m1');
+    expect(freed).toHaveBeenCalled();
+  });
+
+  it('a cleared model (its question unlinked, forced): its coverage is freed with it', async () => {
+    const t = setup();
+    await t.subject.switchOtherTexture('m1', 'parts');
+    await t.over();
+    const freed = vi.spyOn(t.meshMaterials()[0]!.map!, 'dispose');
+    let current: Model | null = t.model;
+    Object.assign(t.internals['modelManager'] as object, {
+      getCurrentModel: () => current,
+      removeQuestionId: vi.fn(async () => undefined),
+      removeModel: vi.fn(async () => {
+        current = null;
+      }),
+      removeFromList: vi.fn(),
+    });
+    vi.spyOn(t.internals['textureManager'] as TextureManager, 'removeMainTexture').mockResolvedValue(null);
+    vi.spyOn(t.internals['textureManager'] as TextureManager, 'removeOtherTextures').mockResolvedValue(undefined);
+    freed.mockClear();
+    await t.subject.clearModel('m1', 'q1', true);
+    expect(freed).toHaveBeenCalled();
+  });
+
+  it('another model shown: the old model’s coverage is freed at once, bytes too', async () => {
+    const t = setup();
+    await t.subject.switchOtherTexture('m1', 'parts');
+    await t.over();
+    const cover = t.meshMaterials()[0]!.map as THREE.DataTexture;
+    const other = new Model('m2', '/m2.glb');
+    let current: Model = t.model;
+    Object.assign(t.internals['modelManager'] as object, {
+      getCurrentModel: () => current,
+      showModelById: vi.fn(async () => {
+        current = other;
+        return { model: other, lastSelectedTextureId: null };
+      }),
+    });
+    vi.spyOn(t.subject as unknown as { getAuthHeaders: () => Promise<unknown> }, 'getAuthHeaders').mockResolvedValue(
+      {},
+    );
+    await t.subject.showModelById('m2');
+    expect(cover.image.data).toBeNull();
+  });
+
+  it('the same model shown again (its main texture back) stops blending', async () => {
+    const t = setup();
+    await t.subject.switchOtherTexture('m1', 'parts');
+    await t.over();
+    vi.spyOn(t.subject, 'fitCameraToModel').mockResolvedValue(undefined);
+    await t.subject.showModelById('m1');
+    expect(t.meshMaterials().every((m) => m.map === t.main)).toBe(true);
+    expect(t.plain()).toBe(true);
+  });
+
+  it('a mode chosen before the model is there applies once its areas texture is shown', async () => {
+    const t = setup();
+    await t.over();
+    expect(t.states()).toEqual([null, null]);
+    await t.subject.switchOtherTexture('m1', 'parts');
+    await settle();
+    expect(t.blending()).toBe(true);
+  });
+
+  it('an areas texture without a CSV: it alone shows as it is (the scene says which), the next one is blended', async () => {
+    const t = setup({ 'parts-2': ['#2d6fd2'] });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await t.subject.switchOtherTexture('m1', 'parts');
+    await t.over();
+    expect(t.plain()).toBe(true);
+    expect(t.onPartsUnavailable).toHaveBeenCalledExactlyOnceWith('m1', 'parts', []);
+    expect(t.onPartsAsIs).not.toHaveBeenCalled();
+    await t.subject.switchOtherTexture('m1', 'parts-2');
+    await settle();
+    expect(t.blending()).toBe(true);
+    warn.mockRestore();
+  });
+
+  it('a failed load of the code: the scene says it shows "as-is", and the next choice tries again', async () => {
+    const t = setup();
+    t.importPartsBlend.mockRejectedValueOnce(new Error('chunk gone'));
+    await t.subject.switchOtherTexture('m1', 'parts');
+    await t.over();
+    expect(t.states()).toEqual([null, null]);
+    expect(t.onPartsAsIs).toHaveBeenCalledTimes(1);
+    await t.over();
+    expect(t.importPartsBlend).toHaveBeenCalledTimes(2);
+    expect(t.blending()).toBe(true);
+  });
+});
