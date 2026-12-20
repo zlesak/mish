@@ -26,7 +26,7 @@ export const courseHref = (courseId: string): string => `${COURSES_BASE_PATH}/${
 
 /**
  * The groups page (route `groups` of the remote courses, #457): "Založit skupinu" of the chapter's access form links
- * there; apps/courses/src/routes.test.ts pins it equal to that route.
+ * there; apps/courses/tests/routes.test.ts pins it equal to that route.
  */
 export const COURSE_GROUPS_HREF = `${COURSES_BASE_PATH}/groups`;
 

@@ -1,0 +1,292 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { I18n } from '@mish/i18n';
+import { fakeAuth, tokensFor } from '../auth';
+import { currentLocation, loadI18n, remote } from '../render';
+
+let i18n: I18n;
+let quiz: Record<string, unknown>;
+const base = {
+  id: 'q1',
+  name: 'Kosti stehna',
+  state: 'draft',
+  ownerId: 'alice-sub',
+  creatorName: 'alice',
+  timeLimit: 0,
+  questionCount: 2,
+  maxScore: 4,
+  showCorrectAnswers: false,
+  hasTextureQuestion: true,
+  version: 4,
+  questions: [],
+  issues: [],
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+let reply: (key: string) => Response | undefined;
+let attempts: unknown = { quizId: 'q1', attemptsUsed: 0, running: null };
+const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const { pathname, search } = new URL(String(input), 'https://app');
+  const key = `${init?.method ?? 'GET'} ${pathname}${search}`;
+  const custom = reply(key);
+  if (custom) return custom;
+  if (key === 'GET /api/quizzes/q1') return json(quiz);
+  if (key === 'GET /api/attempts?quizId=q1') return json(attempts);
+  return json({ type: 'about:blank', title: 'x', status: 404, code: 'NOT_FOUND' }, 404);
+});
+const writes = () =>
+  fetchSpy.mock.calls
+    .filter(([, init]) => init?.method && init.method !== 'GET')
+    .map(([u, init]) => `${init!.method} ${u} ${String(init!.body ?? '')}`);
+
+beforeAll(async () => {
+  i18n = await loadI18n();
+  await Promise.all([import('../../src/detail/QuizDetail'), import('@mish/ui/dialog')]);
+  await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
+  vi.stubGlobal('fetch', fetchSpy);
+});
+afterEach(() => {
+  cleanup();
+  fetchSpy.mockClear();
+  attempts = { quizId: 'q1', attemptsUsed: 0, running: null };
+});
+const attemptReads = () =>
+  fetchSpy.mock.calls.filter(([u]) => new URL(String(u), 'https://app').pathname === '/api/attempts');
+const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`quizzes:${key}`, options);
+
+describe('quiz detail for the owner teacher', () => {
+  it('a draft: state, Upravit, Publikovat; no start button; reads the quiz with findings (getQuiz)', async () => {
+    quiz = { ...base };
+    reply = () => undefined;
+    render(remote(i18n, '/quizzes/q1'));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Kosti stehna' })).toBeTruthy();
+    expect(screen.getByText(t('detail.teacher.state.draft'))).toBeTruthy();
+    expect(screen.getByRole('link', { name: t('detail.teacher.edit') }).getAttribute('href')).toBe('/quizzes/q1/edit');
+    expect(screen.getByRole('link', { name: t('detail.teacher.results') }).getAttribute('href')).toBe(
+      '/quizzes/q1/results',
+    );
+    expect(screen.getByRole('button', { name: t('detail.teacher.publish') })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
+    expect(screen.queryByRole('button', { name: t('detail.owner.button') })).toBeNull();
+    // A draft cannot be taken by anyone (quiz.take): no attempt state is asked for either.
+    expect(attemptReads()).toEqual([]);
+    // Nor a start block waiting for a state that is never asked for.
+    expect(screen.queryByText(t('common.loading'))).toBeNull();
+  });
+
+  it('Publikovat sends the version seen and reloads', async () => {
+    quiz = { ...base };
+    reply = (key) => {
+      if (key === 'POST /api/quizzes/q1/publish') {
+        quiz = { ...base, state: 'published', version: 5 };
+        return json(quiz);
+      }
+      return undefined;
+    };
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1'));
+    await user.click(await screen.findByRole('button', { name: t('detail.teacher.publish') }));
+    expect(await screen.findByRole('button', { name: t('detail.teacher.unpublish') })).toBeTruthy();
+    expect(writes()).toEqual(['POST /api/quizzes/q1/publish {"version":4}']);
+  });
+
+  it('unpublished models block publishing: their names are listed', async () => {
+    quiz = { ...base };
+    reply = (key) =>
+      key === 'POST /api/quizzes/q1/publish'
+        ? json(
+            {
+              type: 'x',
+              title: 'x',
+              status: 422,
+              code: 'MODEL_NOT_PUBLISHED',
+              params: { models: [{ id: 'm1', name: 'Femur' }] },
+            },
+            422,
+          )
+        : undefined;
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1'));
+    await user.click(await screen.findByRole('button', { name: t('detail.teacher.publish') }));
+    expect(await screen.findByText(t('detail.teacher.modelNotPublished.title'))).toBeTruthy();
+    expect(screen.getByText(t('detail.teacher.modelNotPublished.models', { names: 'Femur' }))).toBeTruthy();
+  });
+
+  it('a version conflict on publish shows the problem and reloads the quiz', async () => {
+    quiz = { ...base };
+    reply = (key) => {
+      if (key !== 'POST /api/quizzes/q1/publish') return undefined;
+      quiz = { ...base, name: 'Přejmenovaný', version: 7 };
+      return json({ type: 'x', title: 'x', status: 409, code: 'VERSION_CONFLICT', params: { currentVersion: 7 } }, 409);
+    };
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1'));
+    await user.click(await screen.findByRole('button', { name: t('detail.teacher.publish') }));
+    expect(await screen.findByText(t('detail.teacher.reloaded'))).toBeTruthy();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Přejmenovaný' })).toBeTruthy();
+  });
+
+  it('Zrušit publikování asks first (writers finish), then sends the version', async () => {
+    quiz = { ...base, state: 'published' };
+    reply = (key) => {
+      if (key === 'POST /api/quizzes/q1/unpublish') {
+        quiz = { ...base, version: 5 };
+        return json(quiz);
+      }
+      return undefined;
+    };
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1'));
+    await user.click(await screen.findByRole('button', { name: t('detail.teacher.unpublish') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('detail.teacher.unpublishDialog.title') });
+    expect(within(dialog).getByText(t('detail.teacher.unpublishDialog.text', { name: 'Kosti stehna' }))).toBeTruthy();
+    expect(writes()).toEqual([]);
+    await user.click(within(dialog).getByRole('button', { name: t('detail.teacher.unpublish') }));
+    expect(await screen.findByRole('button', { name: t('detail.teacher.publish') })).toBeTruthy();
+    expect(writes()).toEqual(['POST /api/quizzes/q1/unpublish {"version":4}']);
+  });
+
+  it('Smazat confirms, deletes with ?version and goes to the listing', async () => {
+    quiz = { ...base };
+    reply = (key) => (key === 'DELETE /api/quizzes/q1?version=4' ? new Response(null, { status: 204 }) : undefined);
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1'));
+    await user.click(await screen.findByRole('button', { name: t('detail.teacher.delete') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('detail.teacher.deleteDialog.title') });
+    await user.click(within(dialog).getByRole('button', { name: t('detail.teacher.delete') }));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes'));
+    expect(writes()).toEqual(['DELETE /api/quizzes/q1?version=4 ']);
+  });
+
+  it('QUIZ_NEEDS_REPAIR: a published quiz with findings shows the warning with the question numbers', async () => {
+    quiz = {
+      ...base,
+      state: 'published',
+      issues: [{ pointer: '/questions/1/modelId', code: 'MODEL_NOT_PUBLISHED' }],
+    };
+    reply = () => undefined;
+    render(remote(i18n, '/quizzes/q1'));
+    expect(await screen.findByText(t('detail.teacher.repair.titlePublished'))).toBeTruthy();
+    expect(
+      screen.getByText(
+        t('detail.teacher.repair.item', { number: 2, problem: t('detail.teacher.repair.modelNotPublished') }),
+      ),
+    ).toBeTruthy();
+  });
+
+  it("Změnit vlastníka is the admin's: the owner teacher of a published quiz does not have it", async () => {
+    quiz = { ...base, state: 'published' };
+    reply = () => undefined;
+    render(remote(i18n, '/quizzes/q1'));
+    await screen.findByRole('button', { name: t('detail.teacher.unpublish') });
+    expect(screen.queryByRole('button', { name: t('detail.owner.button') })).toBeNull();
+  });
+
+  it("another teacher's quiz has no management buttons", async () => {
+    quiz = { ...base, ownerId: 'dana-sub', state: 'published' };
+    reply = () => undefined;
+    render(remote(i18n, '/quizzes/q1'));
+    await screen.findByRole('heading', { level: 1, name: 'Kosti stehna' });
+    expect(screen.queryByRole('button', { name: t('detail.teacher.unpublish') })).toBeNull();
+    expect(screen.queryByRole('button', { name: t('detail.teacher.delete') })).toBeNull();
+    expect(screen.queryByRole('link', { name: t('detail.teacher.edit') })).toBeNull();
+    expect(screen.queryByRole('button', { name: t('detail.owner.button') })).toBeNull();
+  });
+});
+
+describe('quiz detail: a teacher may take a published quiz too (quiz.take, #382)', () => {
+  it('the owner: Spustit kvíz to the player and the used attempts, next to the management actions', async () => {
+    quiz = { ...base, state: 'published', maxAttempts: 3, timeLimit: 15 };
+    attempts = { quizId: 'q1', attemptsUsed: 1, maxAttempts: 3, running: null };
+    reply = () => undefined;
+    render(remote(i18n, '/quizzes/q1'));
+    const start = await screen.findByRole('link', { name: t('detail.start.button') });
+    expect(start.getAttribute('href')).toBe('/quizzes/q1/attempt');
+    expect(screen.getByText(t('detail.start.hint', { minutes: 15 }))).toBeTruthy();
+    expect(screen.getByText(new RegExp(t('detail.params.attemptsUsed', { used: 1, max: 3 })))).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('detail.teacher.unpublish') })).toBeTruthy();
+    expect(screen.getByRole('link', { name: t('detail.teacher.edit') })).toBeTruthy();
+  });
+
+  it("another teacher's published quiz: no management, but Spustit kvíz", async () => {
+    quiz = { ...base, ownerId: 'dana-sub', state: 'published' };
+    reply = () => undefined;
+    render(remote(i18n, '/quizzes/q1'));
+    const start = await screen.findByRole('link', { name: t('detail.start.button') });
+    expect(start.getAttribute('href')).toBe('/quizzes/q1/attempt');
+    expect(screen.getByText(new RegExp(t('detail.params.attemptsUsedOnly', { used: 0 })))).toBeTruthy();
+    expect(screen.queryByRole('link', { name: t('detail.teacher.edit') })).toBeNull();
+  });
+
+  it('a running attempt offers Pokračovat with its progress', async () => {
+    quiz = { ...base, state: 'published' };
+    attempts = { quizId: 'q1', attemptsUsed: 1, running: { attemptId: 'a1', answeredCount: 1, questionCount: 2 } };
+    reply = () => undefined;
+    render(remote(i18n, '/quizzes/q1'));
+    const resume = await screen.findByRole('link', { name: t('detail.start.resume') });
+    expect(resume.getAttribute('href')).toBe('/quizzes/q1/attempt');
+    expect(screen.getByText(t('detail.start.resumeInfo', { answered: 1, total: 2 }))).toBeTruthy();
+    expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
+  });
+
+  it('all attempts used: no start, the limit is said', async () => {
+    quiz = { ...base, state: 'published', maxAttempts: 2 };
+    attempts = { quizId: 'q1', attemptsUsed: 2, maxAttempts: 2, running: null };
+    reply = () => undefined;
+    render(remote(i18n, '/quizzes/q1'));
+    expect(await screen.findByText(t('detail.start.limitReached'))).toBeTruthy();
+    expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
+  });
+
+  it('a quiz that needs repair (R43): the warning, but no Spustit kvíz the server would refuse', async () => {
+    quiz = { ...base, state: 'published', issues: [{ pointer: '/questions/0/modelId', code: 'MODEL_NOT_PUBLISHED' }] };
+    reply = () => undefined;
+    render(remote(i18n, '/quizzes/q1'));
+    expect(await screen.findByText(t('detail.teacher.repair.titlePublished'))).toBeTruthy();
+    await waitFor(() => expect(attemptReads()).toHaveLength(1));
+    await waitFor(() => expect(screen.queryByText(t('common.loading'))).toBeNull());
+    expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
+    expect(screen.getByText(new RegExp(t('detail.params.attemptsUsedOnly', { used: 0 })))).toBeTruthy();
+  });
+
+  it('a quiz that needs repair still offers Pokračovat for a running attempt (the server resumes it first)', async () => {
+    quiz = { ...base, state: 'published', issues: [{ pointer: '/questions/0/modelId', code: 'MODEL_NOT_PUBLISHED' }] };
+    attempts = { quizId: 'q1', attemptsUsed: 1, running: { attemptId: 'a1', answeredCount: 1, questionCount: 2 } };
+    reply = () => undefined;
+    render(remote(i18n, '/quizzes/q1'));
+    const resume = await screen.findByRole('link', { name: t('detail.start.resume') });
+    expect(resume.getAttribute('href')).toBe('/quizzes/q1/attempt');
+    expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
+  });
+
+  it('while the attempt state loads: a labelled placeholder, the actions are there', async () => {
+    quiz = { ...base, state: 'published' };
+    let release: () => void = () => undefined;
+    reply = (key) => {
+      if (key !== 'GET /api/attempts?quizId=q1') return undefined;
+      return new Promise<Response>((resolve) => {
+        release = () => resolve(json(attempts));
+      }) as unknown as Response;
+    };
+    render(remote(i18n, '/quizzes/q1'));
+    expect(await screen.findByText(t('common.loading'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('detail.teacher.unpublish') })).toBeTruthy();
+    release();
+    expect(await screen.findByRole('link', { name: t('detail.start.button') })).toBeTruthy();
+  });
+
+  it('a failed attempt state: a warning instead of the start, the actions stay', async () => {
+    quiz = { ...base, state: 'published' };
+    reply = (key) =>
+      key === 'GET /api/attempts?quizId=q1'
+        ? json({ type: 'x', title: 'x', status: 500, code: 'INTERNAL' }, 500)
+        : undefined;
+    render(remote(i18n, '/quizzes/q1'));
+    expect(await screen.findByText(t('detail.attemptsState.error'), {}, { timeout: 10_000 })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
+    expect(screen.getByRole('button', { name: t('detail.teacher.unpublish') })).toBeTruthy();
+    expect(screen.getByRole('link', { name: t('detail.teacher.edit') })).toBeTruthy();
+  });
+});

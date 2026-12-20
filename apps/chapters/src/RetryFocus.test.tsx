@@ -2,7 +2,7 @@
 // #443: a successful "Zkusit znovu" of a page whose whole content was an error (the chapter editor, the reader) or of
 // the listing puts the keyboard on the page's h1 (the shell's PAGE_TITLE_ID, tabIndex
 // -1); one that fails again on the new "Zkusit znovu"; nothing moves while the retry is pending. Real TanStack queries with held reads, so a retry passes through `pending`.
-// The group pages are in the remote courses since #457 (apps/courses/src/groups/RetryFocus.test.tsx).
+// The group pages are in the remote courses since #457 (apps/courses/tests/groups/RetryFocus.test.tsx).
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useImperativeHandle } from 'react';
