@@ -1,0 +1,108 @@
+import { render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AppFooter, type AppFooterProps } from '../../../src/patterns/AppFooter/AppFooter';
+import { AppHeader } from '../../../src/patterns/AppHeader/AppHeader';
+import { PAGE_TITLE_ID } from '../../../src/patterns/Page/ids';
+import { Page } from '../../../src/patterns/Page/Page';
+
+const footer: AppFooterProps = {
+  navigationLabel: 'Povinné informace',
+  operator: 'Provozovatel',
+  contact: { label: 'Kontakt', href: 'mailto:x@example.invalid' },
+  links: {
+    accessibility: { label: 'Prohlášení o přístupnosti', href: '/accessibility' },
+    privacy: { label: 'Ochrana osobních údajů', href: '/privacy' },
+    cookies: { label: 'Cookies', href: '/cookies' },
+    licences: { label: 'Licence a autorství', href: '/licences' },
+  },
+};
+
+const renderPage = (title: string, content: React.ReactNode = null) =>
+  render(
+    <Page
+      title={title}
+      siteName="MISH"
+      header={
+        <AppHeader
+          brand={{ label: 'MISH', href: '/' }}
+          navigationLabel="Hlavní navigace"
+          skipLinkLabel="Přeskočit na obsah"
+          navItems={[{ id: 'm', label: 'Modely', href: '/models', isCurrent: true }]}
+        />
+      }
+      footer={<AppFooter {...footer} />}
+    >
+      {content}
+    </Page>,
+  );
+
+afterEach(() => vi.restoreAllMocks());
+
+describe('Page template (#39)', () => {
+  it('sets a unique document title "page – site"', () => {
+    renderPage('Modely');
+    expect(document.title).toBe('MISH – Modely');
+  });
+
+  it('renders exactly one h1 with the title and all landmarks', () => {
+    renderPage('Modely');
+    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual(['Modely']);
+    for (const role of ['banner', 'main', 'contentinfo']) expect(screen.getByRole(role)).toBeTruthy();
+    expect(screen.getByRole('navigation', { name: 'Hlavní navigace' })).toBeTruthy();
+  });
+
+  it('renders a notice at the top of main, before the h1 (an offer the fixed cookie bar must not cover, #474)', () => {
+    render(
+      <Page title="Přehled" siteName="MISH" header={null} footer={null} notice={<p>Nabídka</p>}>
+        <p>Obsah</p>
+      </Page>,
+    );
+    const main = screen.getByRole('main');
+    const notice = screen.getByText('Nabídka');
+    expect(main.firstElementChild).toBe(notice);
+    const h1 = screen.getByRole('heading', { level: 1 });
+    expect(notice.compareDocumentPosition(h1) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('makes the skip link the first focusable element and points it at main', () => {
+    const { container } = renderPage('Modely');
+    const first = container.querySelector('a, button, input, [tabindex]:not([tabindex="-1"])');
+    expect(first?.textContent).toBe('Přeskočit na obsah');
+    expect(document.querySelector(first?.getAttribute('href') ?? '')).toBe(screen.getByRole('main'));
+  });
+
+  it('marks the current navigation item', () => {
+    renderPage('Modely');
+    expect(screen.getByRole('link', { name: 'Modely' }).getAttribute('aria-current')).toBe('page');
+  });
+
+  it('refuses an empty title', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(() => renderPage('  ')).toThrow(/title must not be empty/);
+  });
+
+  it('#443 the h1 is a focus target for script, out of the tab order (a successful retry of the page lands there)', () => {
+    renderPage('Modely');
+    const h1 = screen.getByRole('heading', { level: 1 });
+    expect(h1.id).toBe(PAGE_TITLE_ID);
+    expect(h1.getAttribute('tabindex')).toBe('-1');
+    h1.focus();
+    expect(document.activeElement).toBe(h1);
+  });
+
+  it('reports a second h1 from the content', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    renderPage('Modely', <h1>Druhý</h1>);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('expected exactly one h1, found 2'));
+  });
+});
+
+describe('AppFooter (#39 mandatory links)', () => {
+  it('links the four mandatory pages and the operator contact', () => {
+    render(<AppFooter {...footer} />);
+    const nav = screen.getByRole('navigation', { name: 'Povinné informace' });
+    const hrefs = [...nav.querySelectorAll('a')].map((a) => a.getAttribute('href'));
+    expect(hrefs).toEqual(['/accessibility', '/privacy', '/cookies', '/licences']);
+    expect(screen.getByRole('link', { name: 'Kontakt' }).getAttribute('href')).toBe('mailto:x@example.invalid');
+  });
+});
