@@ -1,5 +1,6 @@
 import type { Decorator, Preview } from '@storybook/react';
 import '../src/global.css';
+import { LocaleProvider } from '../src/primitives/Locale/Locale';
 
 type Theme = 'system' | 'light' | 'dark';
 
@@ -9,8 +10,14 @@ const withTheme: Decorator = (Story, context) => {
   const theme = (context.globals['theme'] as Theme | undefined) ?? 'system';
   if (theme === 'system') delete document.documentElement.dataset['theme'];
   else document.documentElement.dataset['theme'] = theme;
-  document.documentElement.lang = context.globals['locale'] === 'pseudo' ? 'en-XA' : 'cs';
-  return <Story />;
+  const pseudo = context.globals['locale'] === 'pseudo';
+  document.documentElement.lang = pseudo ? 'en-XA' : 'cs';
+  // React Aria's own texts ("Zobrazit doporučení", "Odstranit") in Czech, whatever the browser's language (#491).
+  return (
+    <LocaleProvider language={pseudo ? 'cs-XA' : 'cs'}>
+      <Story />
+    </LocaleProvider>
+  );
 };
 
 const preview: Preview = {

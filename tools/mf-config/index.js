@@ -73,6 +73,8 @@ export const singletons = Object.freeze({
   '@mish/ui/local-draft': '@mish/ui',
   // The guided tour (#456): the shell only, loaded on the overview (the offer) or when the tour starts.
   '@mish/ui/tour': '@mish/ui',
+  // React Aria's locale (#491): the shell's root wraps the page in it, so it loads with the shell's first render.
+  '@mish/ui/locale': '@mish/ui',
 });
 
 /**

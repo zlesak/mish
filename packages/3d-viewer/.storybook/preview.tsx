@@ -1,5 +1,6 @@
 import type { Decorator, Loader, Preview } from '@storybook/react';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
+import { AppLocaleProvider } from '@mish/ui/locale';
 import { Suspense } from 'react';
 import '@mish/ui/global.css';
 
@@ -16,9 +17,12 @@ const withProviders: Decorator = (Story, context) => {
   else document.documentElement.dataset['theme'] = theme;
   return (
     <I18nextProvider i18n={context.loaded['i18n'] as I18n}>
-      <Suspense fallback={null}>
-        <Story />
-      </Suspense>
+      {/* React Aria's texts in the catalog's language, not the browser's (#491), as the shell does. */}
+      <AppLocaleProvider>
+        <Suspense fallback={null}>
+          <Story />
+        </Suspense>
+      </AppLocaleProvider>
     </I18nextProvider>
   );
 };

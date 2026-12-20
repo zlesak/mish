@@ -40,6 +40,7 @@
     "./leave-guard": "./src/entries/leave-guard.ts",
     "./local-draft": "./src/entries/local-draft.ts",
     "./tour": "./src/entries/tour.ts",
+    "./locale": "./src/entries/locale.ts",
     "./global.css": "./src/global.css"
   },
   "scripts": {
