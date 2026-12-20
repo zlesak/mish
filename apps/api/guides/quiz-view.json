@@ -43,7 +43,7 @@
         "file": {
           "url": "/api/docs/images/quiz-view-list.webp"
         },
-        "alt": "Výpis kvízů s hledáním, filtry a kartou kvízu Kvíz: základní tvary s tlačítkem Otevřít",
+        "alt": "Výpis kvízů s hledáním, filtry a kartami kvízů Stehenní kost: procvičení a Stehenní kost: zápočtový test",
         "caption": "Výpis kvízů",
         "withBorder": true
       }
@@ -55,7 +55,7 @@
         "file": {
           "url": "/api/docs/images/quiz-view-chapter.webp"
         },
-        "alt": "Sekce Ověřte si znalosti pod textem kapitoly s kvízem, počtem otázek, časovým limitem a posledním výsledkem",
+        "alt": "Sekce Ověřte si znalosti pod textem kapitoly s kvízem Stehenní kost: procvičení, počtem otázek, časovým limitem a posledním výsledkem 36 %, 4 z 11 bodů",
         "caption": "Kvíz pod textem kapitoly",
         "withBorder": true
       }
@@ -85,7 +85,7 @@
         "file": {
           "url": "/api/docs/images/quiz-view-detail.webp"
         },
-        "alt": "Detail kvízu s údaji o kvízu a odkazem Spustit kvíz",
+        "alt": "Detail kvízu s údaji o kvízu, tlačítkem Spustit kvíz a posledním výsledkem 4 z 11 bodů, 36 %",
         "caption": "Detail kvízu před spuštěním",
         "withBorder": true
       }
@@ -182,13 +182,13 @@
         "file": {
           "url": "/api/docs/images/quiz-view-texture.webp"
         },
-        "alt": "Otázka na označení oblasti na 3D modelu koule se zvýrazněnou oblastí a volbou oblasti podle písmene",
+        "alt": "Otázka 6 z 6 Označte na modelu hlavici stehenní kosti: celá stehenní kost ve výchozím pohledu s hlavicí v barvě a ostatními oblastmi ztlumenými, pod scénou vybrané písmeno v řadě písmen A až T a stav Uloženo",
         "caption": "Otázka na model: klik do scény nebo volba písmena",
         "withBorder": true
       }
     },
     {
-      "id": "h22",
+      "id": "h14",
       "type": "header",
       "data": {
         "text": "Bez připojení",
@@ -196,7 +196,7 @@
       }
     },
     {
-      "id": "s23",
+      "id": "s15",
       "type": "list",
       "data": {
         "style": "ordered",
@@ -223,7 +223,7 @@
       }
     },
     {
-      "id": "i24",
+      "id": "i16",
       "type": "image",
       "data": {
         "file": {
@@ -235,14 +235,14 @@
       }
     },
     {
-      "id": "p25",
+      "id": "p17",
       "type": "paragraph",
       "data": {
         "text": "Čas běží dál podle serveru. Odpověď, která na server nedorazí do konce limitu a 15 sekund tolerance, se nezapočítá; kvíz vám po návratu sítě řekne, které otázky to jsou. Odpovědi čekající v prohlížeči se smažou po odeslání kvízu, po jeho uzavření a při odhlášení; na sdíleném počítači se proto vždy odhlaste."
       }
     },
     {
-      "id": "h14",
+      "id": "h18",
       "type": "header",
       "data": {
         "text": "Časový limit",
@@ -250,14 +250,14 @@
       }
     },
     {
-      "id": "p15",
+      "id": "p19",
       "type": "paragraph",
       "data": {
         "text": "Zbývající čas je stále vidět nad otázkami. Minutu před koncem se objeví upozornění. Po vypršení limitu se kvíz odešle sám včetně odpovědí, které jste měli rozepsané, a ukáže se výsledek s poznámkou <i>Odesláno po vypršení času</i>. Čas řídí server, takže ho nejde prodloužit zavřením okna ani přehráním hodin v počítači."
       }
     },
     {
-      "id": "h16",
+      "id": "h20",
       "type": "header",
       "data": {
         "text": "Odeslat a výsledek",
@@ -265,7 +265,7 @@
       }
     },
     {
-      "id": "s17",
+      "id": "s21",
       "type": "list",
       "data": {
         "style": "ordered",
@@ -275,12 +275,12 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Odeslat kvíz</b> nad otázkami, nebo značku ✓ (<i>Shrnutí před odesláním</i>) v pruhu otázek. Shrnutí vypíše otázky, které zbývá zodpovědět; kvíz jde odeslat i s nimi, počítají se za 0 bodů.",
+            "content": "Zvolte <b>Odeslat kvíz</b> nad otázkami, nebo značku ✓ (<i>Shrnutí před odesláním</i>) v pruhu otázek. Shrnutí řekne, jestli jsou zodpovězené všechny otázky, nebo vypíše ty, které zbývá zodpovědět; kvíz jde odeslat i s nimi, počítají se za 0 bodů.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Zvolte <b>Opravdu odeslat</b>. Po odeslání už odpovědi změnit nejdou.",
+            "content": "Pod shrnutím zvolte <b>Odeslat kvíz</b>; když některé otázky zbývá zodpovědět, tlačítko se jmenuje <b>Opravdu odeslat</b>. Po odeslání už odpovědi změnit nejdou.",
             "meta": {},
             "items": []
           }
@@ -288,19 +288,19 @@
       }
     },
     {
-      "id": "i18",
+      "id": "i22",
       "type": "image",
       "data": {
         "file": {
           "url": "/api/docs/images/quiz-view-summary.webp"
         },
-        "alt": "Shrnutí před odesláním s hlášením, kolik otázek zbývá zodpovědět, a tlačítkem Opravdu odeslat",
+        "alt": "Shrnutí před odesláním s hlášením Všech 6 otázek je zodpovězeno a tlačítkem Odeslat kvíz",
         "caption": "Shrnutí před odesláním",
         "withBorder": true
       }
     },
     {
-      "id": "s19",
+      "id": "s23",
       "type": "list",
       "data": {
         "style": "ordered",
@@ -323,19 +323,19 @@
       }
     },
     {
-      "id": "i20",
+      "id": "i24",
       "type": "image",
       "data": {
         "file": {
           "url": "/api/docs/images/quiz-view-result.webp"
         },
-        "alt": "Výsledek kvízu s celkovým skóre, počtem správných odpovědí a začátkem rozpisu po otázkách",
+        "alt": "Výsledek kvízu se skóre 81 %, 9 z 11 bodů a 5 z 6 otázek správně, druhým pokusem, otázkou 5 k procvičení a tlačítky Zkusit znovu a Zpět na kvíz",
         "caption": "Výsledek s rozpisem po otázkách",
         "withBorder": true
       }
     },
     {
-      "id": "p21",
+      "id": "p25",
       "type": "paragraph",
       "data": {
         "text": "Kvíz, který autor zrušil z publikování, nejde nově spustit; kdo ho právě píše, ho dopíše. Učitelé a správci kvízy vyplňují stejně, aby viděli, co vidí studenti."

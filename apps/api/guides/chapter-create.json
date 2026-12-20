@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Kapitolu napíšete v editoru, nebo ji importujete z knihy v Moodle. Nová kapitola je nejdřív koncept, který vidí jen učitelé a správci."
+        "text": "Kapitolu napíšete v editoru, nebo ji importujete z knihy v Moodle. Nová kapitola je nejdřív koncept: studenti ji neuvidí, dokud ji nepublikujete."
       }
     },
     {
@@ -31,7 +31,7 @@
             "items": []
           },
           {
-            "content": "V části <b>Obsah</b> pište text. Každý <b>Nadpis 1 (podkapitola)</b> začíná novou podkapitolu; nadpisy 2 až 4 člení podkapitolu uvnitř. Typ bloku vyberete vlevo v liště formátování, kde jsou i tučné písmo, odkazy, seznamy, citace, tabulky a obrázky.",
+            "content": "V části <b>Obsah</b> pište text. Každý <b>Nadpis 1 (podkapitola)</b> začíná novou podkapitolu; nadpisy 2 až 4 člení podkapitolu uvnitř. Typ bloku vyberete vlevo v liště formátování. V liště je dál tučné písmo, kurzíva, podtržení, přeškrtnutí, kód, <b>Odkaz</b>, odrážky a číslování; nabídka <b>Vložit</b> přidá tabulku, obrázek, blok kódu, citaci a odkaz na oblast modelu. Na úzkém displeji jsou méně časté nástroje v nabídce <b>Další</b>.",
             "meta": {},
             "items": []
           },
@@ -50,8 +50,8 @@
         "file": {
           "url": "/api/docs/images/chapter-create-content.webp"
         },
-        "alt": "Editor obsahu kapitoly s lištou formátování a textem dvou podkapitol Koule a Válec, obrázkem a odkazem na oblast",
-        "caption": "Obsah kapitoly v editoru",
+        "alt": "Editor nové kapitoly s názvem Kyčelní kloub, panelem Kontrola, lištou formátování a první větou textu",
+        "caption": "Nová kapitola v editoru",
         "withBorder": true
       }
     },
@@ -93,7 +93,7 @@
         "file": {
           "url": "/api/docs/images/chapter-create-models.webp"
         },
-        "alt": "Panel Modely podkapitol: výchozí model Koule, podkapitola Koule bez vlastního modelu a podkapitola Válec s modelem Válec",
+        "alt": "Panel Modely podkapitol: výchozí model Stehenní kost (femur) a tři podkapitoly, každá s vybraným modelem",
         "caption": "Modely podkapitol",
         "withBorder": true
       }
@@ -117,7 +117,7 @@
         },
         "items": [
           {
-            "content": "Označte v textu slovo, které má oblast ukázat, a zvolte v liště <b>Oblast modelu</b> (nebo Ctrl+Shift+A).",
+            "content": "Označte v textu slovo, které má oblast ukázat, a zvolte v liště <b>Vložit → Oblast modelu</b> (nebo Ctrl+Shift+A).",
             "meta": {},
             "items": []
           },
@@ -136,7 +136,7 @@
         "file": {
           "url": "/api/docs/images/chapter-create-area.webp"
         },
-        "alt": "Dialog Propojit text s oblastí modelu s výběrem modelu, textury a oblasti",
+        "alt": "Dialog Propojit text s oblastí modelu s poli Model, Textura a Oblast a tlačítkem Propojit",
         "caption": "Propojení textu s oblastí",
         "withBorder": true
       }
@@ -182,7 +182,7 @@
             "items": []
           },
           {
-            "content": "Ve výpisu kapitol zvolte <b>Importovat z Moodle</b>.",
+            "content": "Ve výpisu kapitol zvolte <b>Importovat z Moodle</b>. Do existující kapitoly importujete stejným tlačítkem v jejím editoru (návod <i>Upravit kapitolu</i>).",
             "meta": {},
             "items": []
           },

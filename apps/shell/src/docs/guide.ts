@@ -3,8 +3,11 @@
 // under `/docs/img/` with a required `alt`; a data URL is not part of the format. Roles follow the DOC rules.
 import type { ContentBlock } from '@mish/content';
 
-/** `account` (M2-14c): the profile, the roles and the owner change, which belong to no content area. */
-export const docsAreas = ['chapter', 'model', 'quiz', 'account'] as const;
+/**
+ * `account` (M2-14c): the profile, the roles and the owner change, which belong to no content area. `course` (#488):
+ * courses, groups and joining with a code.
+ */
+export const docsAreas = ['chapter', 'course', 'model', 'quiz', 'account'] as const;
 export type DocsArea = (typeof docsAreas)[number];
 export const docsRoles = ['student', 'teacher', 'admin'] as const;
 export type DocsRole = (typeof docsRoles)[number];

@@ -14,7 +14,14 @@ const load = async <T>(file: string) =>
   (await import(/* @vite-ignore */ pathToFileURL(path.join(scripts, file)).href)) as T;
 
 interface Config {
-  guides: Record<string, { user: string; themes?: string[]; shots: { name: string; steps: object[] }[] }>;
+  guides: Record<
+    string,
+    {
+      user: string;
+      themes?: string[];
+      shots: { name: string; steps: object[]; region?: { selector: string; padding?: number; until?: string } }[];
+    }
+  >;
 }
 interface Script {
   stepProblems: (step: unknown) => string[];
@@ -28,6 +35,12 @@ interface Script {
   imageDir: (id: string, manifests?: { public: { id: string }[]; role: { id: string }[] }) => string;
   PUBLIC_IMG: string;
   ROLE_IMG: string;
+  areaColor: (csv: string, area: string) => string;
+  letterFor: (attempt: unknown, color: string) => string;
+  clipAround: (
+    rect: { x: number; y: number; w: number; h: number; pw: number; ph: number },
+    padding: number,
+  ) => { x: number; y: number; width: number; height: number };
 }
 const publicDir = path.resolve(import.meta.dirname, '../../public/docs');
 const storeDir = path.resolve(import.meta.dirname, '../../../api/guides');
@@ -111,6 +124,59 @@ describe('docs screenshots', () => {
     expect(stepProblems({ signInAs: '../x' })).toEqual([expect.stringContaining('signInAs')]);
     expect(stepProblems({ offline: true })).toEqual([]);
     expect(stepProblems({ offline: 'yes' })).toEqual([expect.stringContaining('offline')]);
+    // #488: the letter of an area in a texture question.
+    expect(stepProblems({ chooseLetter: { area: 'caput femoris', csv: 'femur.1001-parts1.csv' } })).toEqual([]);
+    expect(stepProblems({ chooseLetter: { area: 'caput femoris' } })).toEqual([expect.stringContaining('chooseLetter')]);
+    expect(stepProblems({ chooseLetter: { area: 'x', csv: '../x.csv' } })).toEqual([
+      expect.stringContaining('chooseLetter'),
+    ]);
+  });
+
+  it('#488: a padded region keeps a margin of the page around the part, within the page', async () => {
+    const { clipAround } = await load<Script>('capture-screenshots.mjs');
+    // A part at the page's left edge, taller than the window: the clip starts at 0 and keeps its whole height.
+    expect(clipAround({ x: 0, y: 900.4, w: 1152, h: 815, pw: 1280, ph: 3000 }, 16)).toEqual({
+      x: 0,
+      y: 884,
+      width: 1168,
+      height: 848,
+    });
+    // At the page's bottom right corner the clip ends there.
+    expect(clipAround({ x: 1200, y: 2950, w: 80, h: 50, pw: 1280, ph: 3000 }, 16)).toEqual({
+      x: 1184,
+      y: 2934,
+      width: 96,
+      height: 66,
+    });
+    const { guides } = await load<Config>('screenshots.config.mjs');
+    const paddings = Object.values(guides).flatMap((g) => g.shots.flatMap((s) => s.region?.padding ?? []));
+    expect(paddings.length).toBeGreaterThan(0);
+    expect(paddings.every((p) => Number.isInteger(p) && p > 0 && p <= 48)).toBe(true);
+  });
+
+  it('#488: chooseLetter takes the letter whose colour the area has in the CSV, from the attempt the page loaded', async () => {
+    const { areaColor, letterFor } = await load<Script>('capture-screenshots.mjs');
+    const csv = '#FF0000;caput femoris\r\n#00ff00;collum femoris\n';
+    expect(areaColor(csv, 'caput femoris')).toBe('#ff0000');
+    expect(areaColor(csv, 'collum femoris')).toBe('#00ff00');
+    expect(() => areaColor(csv, 'caput')).toThrow(/no area caput/);
+    const attempt = {
+      questions: [
+        { type: 'SINGLE_CHOICE', options: [] },
+        {
+          type: 'TEXTURE_CLICK',
+          letters: [
+            { letter: 'A', color: '#00FF00' },
+            { letter: 'B', color: '#0000ff' },
+            { letter: 'C', color: '#ff0000' },
+          ],
+        },
+      ],
+    };
+    expect(letterFor(attempt, '#ff0000')).toBe('C');
+    expect(letterFor(attempt, '#00ff00')).toBe('A');
+    expect(() => letterFor(attempt, '#123456')).toThrow(/0 letters/);
+    expect(() => letterFor(undefined, '#ff0000')).toThrow(/0 letters/);
   });
 
   it('M2-14c: an upload step gives the page repository files and inline text files with their types', async () => {

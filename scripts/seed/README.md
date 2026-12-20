@@ -26,3 +26,11 @@ Volby `--user`, `SEED_PASSWORD` a `SEED_STUDENT_PASSWORDS` (výchozí hesla jsou
 v hlavičce `seed.ts`. Proti produkci seed selže už na přihlášení (realm klienta `mish-e2e` nemá). Podrobnosti, mazání
 seed dat a vztah k seedu e2e: [`docs/runbooks/deploy.md`](../../docs/runbooks/deploy.md) (oddíl Seed data). Test:
 `seed.test.ts`.
+
+## Docs dataset (#488)
+
+`node scripts/seed/seed.ts --dataset docs --base-url <url>` builds the dataset of the guide screenshots (personas,
+a real femur model from the folder in `MISH_DOCS_ASSETS`, a course, quizzes and a class's learning records) on the
+dedicated docs slot only (`COMPOSE_PROJECT_NAME=mishv1-e2e2`, `STATE_DIR=e2e/.stack2`, `https://localhost:9443`;
+anything else is refused): `docs-data.ts`, `docs-seed.ts`, personas `docs-personas.sh`, test `docs-seed.test.ts`. Runbook:
+[`docs/runbooks/guide-screenshots.md`](../../docs/runbooks/guide-screenshots.md).

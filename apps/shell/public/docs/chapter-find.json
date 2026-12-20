@@ -5,39 +5,10 @@
   "roles": [],
   "blocks": [
     {
-      "id": "intro",
+      "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Kapitoly jsou výukové texty s 3D modelem. Tento návod ukazuje, jak najít tu, kterou potřebujete, a otevřít ji."
-      }
-    },
-    {
-      "id": "s1",
-      "type": "list",
-      "data": {
-        "style": "ordered",
-        "meta": {
-          "counterType": "numeric"
-        },
-        "items": [
-          {
-            "content": "V hlavní navigační liště vyberte <b>Kapitoly</b>. Uvidíte seznam kapitol, které můžete číst.",
-            "meta": {},
-            "items": []
-          }
-        ]
-      }
-    },
-    {
-      "id": "i1",
-      "type": "image",
-      "data": {
-        "file": {
-          "url": "/docs/img/chapter-find-list.webp"
-        },
-        "alt": "Seznam kapitol s políčkem pro hledání a kartami kapitol",
-        "caption": "Výpis kapitol",
-        "withBorder": true
+        "text": "Kapitoly jsou výukové texty s 3D modelem. Tento návod ukazuje, jak najít tu, kterou potřebujete, a otevřít ji. Kapitoly, které vyučující seřadil za sebou, najdete i v <b>Kurzech</b> (návod <i>Kurzy</i>)."
       }
     },
     {
@@ -46,42 +17,11 @@
       "data": {
         "style": "ordered",
         "meta": {
-          "counterType": "numeric",
-          "start": 2
+          "counterType": "numeric"
         },
         "items": [
           {
-            "content": "Do pole hledání (<b>Název nebo text</b>) napište slovo z názvu nebo z textu kapitoly. Seznam se zúží na kapitoly, které ho mají v názvu nebo v textu; velikost písmen ani diakritika nehrají roli. Filtry a řazení platí dál.",
-            "meta": {},
-            "items": []
-          }
-        ]
-      }
-    },
-    {
-      "id": "i2",
-      "type": "image",
-      "data": {
-        "file": {
-          "url": "/docs/img/chapter-find-search.webp"
-        },
-        "alt": "Výpis kapitol zúžený na kapitolu, jejíž název obsahuje hledané slovo",
-        "caption": "Hledání v názvu i textu kapitol",
-        "withBorder": true
-      }
-    },
-    {
-      "id": "s3",
-      "type": "list",
-      "data": {
-        "style": "ordered",
-        "meta": {
-          "counterType": "numeric",
-          "start": 3
-        },
-        "items": [
-          {
-            "content": "Kapitolu otevřete kliknutím na její název.",
+            "content": "V hlavní navigační liště vyberte <b>Kapitoly</b>. Uvidíte seznam kapitol, které můžete číst, s popisem, počtem modelů, autorem a datem poslední úpravy.",
             "meta": {},
             "items": []
           }
@@ -93,18 +33,108 @@
       "type": "image",
       "data": {
         "file": {
+          "url": "/docs/img/chapter-find-list.webp"
+        },
+        "alt": "Výpis kapitol s polem Hledat kapitoly, řazením a kartami dvou kapitol o stehenní kosti",
+        "caption": "Výpis kapitol",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s4",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 2
+        },
+        "items": [
+          {
+            "content": "Do pole <b>Hledat kapitoly</b> napište slovo z názvu nebo z textu kapitoly. Seznam se zúží na kapitoly, které ho mají v názvu nebo v textu; velikost písmen ani diakritika nehrají roli. Hledané slovo se ukáže nad výpisem a zrušíte ho křížkem nebo odkazem <b>Zrušit všechny filtry</b>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i5",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/docs/img/chapter-find-search.webp"
+        },
+        "alt": "Výpis kapitol zúžený hledáním slova aspera, které je jen v textu kapitoly Stehenní kost: tělo, na tuto jednu kapitolu, nad výpisem štítek Hledá se „aspera“",
+        "caption": "Hledání v názvu i textu kapitol",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s6",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 3
+        },
+        "items": [
+          {
+            "content": "Tlačítko <b>Filtry</b> otevře další filtry: <b>Autor</b> a <b>Obsahuje model</b> (kapitoly s vybraným 3D modelem). V poli <b>Řadit</b> zvolíte řazení podle názvu, naposledy upravené nebo nejnovější. Učitel má navíc přepínač <b>Vše</b>, <b>Moje</b> a <b>Moje koncepty</b> a filtry <b>Stav</b> a <b>Upraveno od</b> a <b>do</b>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i7",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/docs/img/chapter-find-filters.webp"
+        },
+        "alt": "Výpis kapitol s otevřeným panelem Filtry s poli Autor a Obsahuje model",
+        "caption": "Filtry výpisu kapitol",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s8",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 4
+        },
+        "items": [
+          {
+            "content": "Kapitolu otevřete kliknutím na její název.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i9",
+      "type": "image",
+      "data": {
+        "file": {
           "url": "/docs/img/chapter-find-reader.webp"
         },
-        "alt": "Otevřená kapitola s obsahem, podkapitolami a modelem",
+        "alt": "Otevřená kapitola Stehenní kost: proximální konec s pruhem podkapitol, textem a 3D modelem stehenní kosti",
         "caption": "Otevřená kapitola",
         "withBorder": true
       }
     },
     {
-      "id": "outro",
+      "id": "p10",
       "type": "paragraph",
       "data": {
-        "text": "Uvnitř kapitoly se mezi podkapitolami přepínáte tlačítky dole nebo přes <i>Obsah kapitoly</i>, kde lze hledat i v textu."
+        "text": "Uvnitř kapitoly se mezi podkapitolami přepínáte tlačítky dole nebo přes <i>Obsah kapitoly</i>, kde lze hledat i v textu kapitoly (návod <i>Zobrazit kapitolu</i>)."
       }
     }
   ]

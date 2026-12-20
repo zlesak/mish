@@ -4,7 +4,7 @@
     "title": "Jak najít kapitolu",
     "area": "chapter",
     "roles": [],
-    "summary": "Výpis kapitol, hledání v názvu i textu a otevření kapitoly.",
+    "summary": "Výpis kapitol, hledání v názvu i textu, filtry, řazení a otevření kapitoly.",
     "status": "ready"
   },
   {
@@ -12,7 +12,7 @@
     "title": "Profil a nastavení",
     "area": "account",
     "roles": [],
-    "summary": "Přihlášení, stránka Můj profil (jméno, vzhled, jazyk, odhlášení) a co smí student, učitel a správce.",
+    "summary": "Přihlášení, stránka Můj profil (jméno, Moje studium, vzhled, jazyk, odhlášení) a co smí student, učitel a správce.",
     "status": "ready"
   }
 ]

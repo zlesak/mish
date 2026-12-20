@@ -1,0 +1,135 @@
+{
+  "id": "my-study",
+  "title": "Moje studium a data o mém učení",
+  "area": "account",
+  "roles": ["student"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "Na svém profilu (nabídka <b>Účet</b> → <b>Můj profil</b>) najdete přehled <b>Moje studium</b>, který vidíte jen vy, a část <b>Data o mém učení</b> o tom, co se o vás zaznamenává."
+      }
+    },
+    {
+      "id": "h2",
+      "type": "header",
+      "data": {
+        "text": "Moje studium",
+        "level": 2
+      }
+    },
+    {
+      "id": "s3",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "<b>Čtení</b> ukazuje, kolik kapitol máte rozečtených a kolik dočtených.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Co si zopakovat</b> nabídne tipy podle vašeho posledního výsledku v každém kvízu: kapitolu, kterou si zopakovat, a oblast modelu, kterou si prohlédnout. Tlačítka <b>Otevřít kapitolu</b> a <b>Otevřít model</b> vás tam zavedou. Berte je jako pomůcku, ne jako hodnocení.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Kvízy, ke kterým se vyplatí vrátit</b> vypíše kvízy s posledním výsledkem pod 60 % a oblasti k procvičení. Počítá se vždy poslední výsledek, takže další pokus to může změnit.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Moje výsledky v kvízech</b> ukazuje váš poslední výsledek v každém kvízu a průměr kvízu. Průměr se ukáže, až má kvíz výsledky aspoň pěti studentů, a je zaokrouhlený na pětibodové pásmo. Pořadí ani srovnání s jednotlivými spolužáky tu nikdy nebude.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i4",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/my-study-study.webp"
+        },
+        "alt": "Část Moje studium s počty rozečtených a dočtených kapitol, zprávou, že ve všech kvízech je poslední výsledek aspoň 60 % a není co zopakovat, a tabulkou výsledků: procvičení 81 %, průměr kvízu v pásmu 60 až pod 65 %",
+        "caption": "Moje studium",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p5",
+      "type": "paragraph",
+      "data": {
+        "text": "Krátký výtah z Mého studia je i na Přehledu v bloku <b>Moje studium</b>."
+      }
+    },
+    {
+      "id": "h6",
+      "type": "header",
+      "data": {
+        "text": "Data o mém učení",
+        "level": 2
+      }
+    },
+    {
+      "id": "s7",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 5
+        },
+        "items": [
+          {
+            "content": "MISH zaznamenává, jak aplikaci při učení používáte, aby učitelé mohli zlepšovat kvízy a studijní texty a abyste vy viděli, co si zopakovat. Záznamy místo jména nesou jen pseudonym. Učitelé vidí jen souhrny za skupinu aspoň pěti studentů, nikdy záznamy o tom, co jste četli nebo prohlíželi; výsledky svých kvízů vidí jako dosud.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Tabulka <b>Co se o mně zaznamenalo</b> vypíše vaše záznamy podle druhu (například otevření kapitoly, doba čtení podkapitoly, prohlížení modelu), odkud pocházejí (server, nebo prohlížeč) a kolik jich je. Každý záznam se po 395 dnech od vzniku sám smaže. Podrobnosti jsou na stránce Informace.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i8",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/my-study-data.webp"
+        },
+        "alt": "Část Data o mém učení s vysvětlením, tabulkou Co se o mně zaznamenalo podle druhu záznamu a zaškrtávacím polem Námitka proti sběru",
+        "caption": "Data o mém učení",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "s9",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 7
+        },
+        "items": [
+          {
+            "content": "Se sběrem nesouhlasíte? Zaškrtněte <b>Nesouhlasím se sběrem dat o mém používání (námitka)</b>. Váš prohlížeč pak přestane posílat údaje o čtení a prohlížení modelů a do souhrnů pro učitele se nezapočítáte, ani se staršími záznamy. Kvízy, jejich výsledky a Moje studium fungují dál. Námitku můžete kdykoli vzít zpět.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    }
+  ]
+}

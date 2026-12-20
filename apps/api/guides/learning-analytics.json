@@ -1,0 +1,221 @@
+{
+  "id": "learning-analytics",
+  "title": "Analytika učení pro učitele",
+  "area": "quiz",
+  "roles": ["teacher", "admin"],
+  "blocks": [
+    {
+      "id": "p1",
+      "type": "paragraph",
+      "data": {
+        "text": "MISH zaznamenává, jak studenti aplikaci při učení používají (záznamy nesou místo jména jen pseudonym), a vlastníkovi obsahu z toho ukazuje souhrny. Souhrny ukazují trend skupiny, ne hodnocení studenta: počítají se až od 5 studentů a menší počty se nezobrazí, aby nešlo poznat jednotlivce. Do souhrnů se nezapočítá student, který podal námitku proti sběru (návod <i>Moje studium a data o mém učení</i>)."
+      }
+    },
+    {
+      "id": "h2",
+      "type": "header",
+      "data": {
+        "text": "Dosah kapitoly",
+        "level": 2
+      }
+    },
+    {
+      "id": "s3",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric"
+        },
+        "items": [
+          {
+            "content": "Otevřete svou publikovanou kapitolu. Pod textem je panel <b>Dosah kapitoly</b>: kolik studentů kapitolu otevřelo a u každé podkapitoly kolik ji otevřelo, kolik dočetlo a medián doby čtení. Doba čtení neříká, kolik se student naučil. Dokud kapitolu neotevře aspoň 5 studentů, panel ukáže <i>Zatím málo dat</i>.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i4",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/learning-analytics-reach.webp"
+        },
+        "alt": "Panel Dosah kapitoly s textem Kapitolu otevřelo 12 studentů a tabulkou tří podkapitol s počty otevření, dočtení a mediánem doby čtení",
+        "caption": "Dosah kapitoly",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h5",
+      "type": "header",
+      "data": {
+        "text": "Problémové oblasti modelu",
+        "level": 2
+      }
+    },
+    {
+      "id": "s6",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 2
+        },
+        "items": [
+          {
+            "content": "Otevřete detail svého modelu. Část <b>Problémové oblasti</b> vypíše oblasti textury, ve kterých studenti chybují nejčastěji: počet odpovědí a podíl chyb, z odpovědí v kvízech, které vlastníte.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i7",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/learning-analytics-problems.webp"
+        },
+        "alt": "Část Problémové oblasti modelu stehenní kosti: ze 2 kvízů, oblasti caput femoris a trochanter major s počtem odpovědí a podílem chyb",
+        "caption": "Problémové oblasti modelu",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h8",
+      "type": "header",
+      "data": {
+        "text": "Výběry studentů na textuře",
+        "level": 2
+      }
+    },
+    {
+      "id": "s9",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 3
+        },
+        "items": [
+          {
+            "content": "Pod problémovými oblastmi zvolte <b>Zobrazit výběry studentů</b> a vyberte texturu. Mapa ukáže, kam studenti v detailu modelu klikali, po buňkách mřížky 32 × 32: sytější barva znamená více studentů. Všechny buňky jsou i v tabulce pod mapou s oblastí a počtem studentů.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Buňka se ukáže jen při aspoň 5 studentech a počty jsou jen v pásmech (5–9, 10–19, 20–49, 50+). Počítají se výběry do včerejška a jen na aktuální verzi modelu: po změně modelu se počítá znovu.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i10",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/learning-analytics-heatmap.webp"
+        },
+        "alt": "Mapa výběrů studentů na textuře Výběžky a plochy stehenní kosti s barevnými buňkami a tabulkou buněk s pozicí, oblastí a počtem studentů",
+        "caption": "Výběry studentů na textuře",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h11",
+      "type": "header",
+      "data": {
+        "text": "Kvalita otázek",
+        "level": 2
+      }
+    },
+    {
+      "id": "s12",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 5
+        },
+        "items": [
+          {
+            "content": "Otevřete přehled svého kvízu (v detailu kvízu <b>Výsledky studentů</b>). Část <b>Kvalita otázek</b> rozebírá první pokus každého studenta: u každé otázky <b>Úspěšnost</b>, <b>Rozlišovací schopnost</b> (jak dobře otázka odliší silnější studenty od slabších), kolik studentů ji nechalo <b>Nezodpovězenou</b> a kolika <b>Došel čas</b>.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "Zvolte <b>Podrobnosti</b> u otázky: uvidíte nejčastější špatné odpovědi a u otázky na model, <b>kterou oblast studenti vybírali</b>. Otázka se slabou nebo zápornou rozlišovací schopností, nebo s jednou častou špatnou odpovědí, je kandidát na přepsání zadání.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i13",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/learning-analytics-quality.webp"
+        },
+        "alt": "Část Kvalita otázek s tabulkou otázek, úspěšností a rozlišovací schopností a rozbalenými podrobnostmi otázky na model se seznamem vybíraných oblastí",
+        "caption": "Kvalita otázek",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "h14",
+      "type": "header",
+      "data": {
+        "text": "Studium a výsledek",
+        "level": 2
+      }
+    },
+    {
+      "id": "s15",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 7
+        },
+        "items": [
+          {
+            "content": "Pod kvalitou otázek je část <b>Studium a výsledek</b>: průměr prvního pokusu studentů, kteří před ním dočetli aspoň 80 % podkapitol kapitoly kvízu, a všech ostatních. Platí vždy pro celý kvíz, bez ohledu na vybranou skupinu nebo kurz, a ukáže se, až bude v obou skupinách aspoň 5 studentů.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i16",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/learning-analytics-study.webp"
+        },
+        "alt": "Část Studium a výsledek s průměrem prvního pokusu studentů, kteří kapitolu dočetli, a ostatních",
+        "caption": "Studium a výsledek",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p17",
+      "type": "paragraph",
+      "data": {
+        "text": "Kvalitu otázek i ostatní části přehledu kvízu zúžíte na skupinu nebo kurz v polích <b>Skupina</b> a <b>Kurz</b> nahoře na stránce výsledků (návod <i>Výsledky studentů</i>)."
+      }
+    }
+  ]
+}

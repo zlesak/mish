@@ -1,7 +1,7 @@
 {
   "id": "groups",
   "title": "Skupiny studentů",
-  "area": "chapter",
+  "area": "course",
   "roles": ["teacher", "admin"],
   "blocks": [
     {
@@ -40,7 +40,7 @@
         "file": {
           "url": "/api/docs/images/groups-list.webp"
         },
-        "alt": "Stránka Skupiny se seznamem skupin učitelky a tlačítkem Nová skupina",
+        "alt": "Stránka Skupiny se skupinou 1. ročník VL – kruh 3, počtem členů a tlačítkem Nová skupina",
         "caption": "Vaše skupiny",
         "withBorder": true
       }
@@ -87,7 +87,7 @@
         "file": {
           "url": "/api/docs/images/groups-detail.webp"
         },
-        "alt": "Detail skupiny se seznamem členů, hledáním studentů a částí Kód pro zápis",
+        "alt": "Detail skupiny 1. ročník VL – kruh 3 s poli Název skupiny a Popis, tlačítky Uložit a Smazat skupinu a začátkem seznamu 12 členů",
         "caption": "Detail skupiny",
         "withBorder": true
       }

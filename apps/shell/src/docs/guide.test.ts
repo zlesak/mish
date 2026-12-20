@@ -3,7 +3,9 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { DocsArea } from '@mish/api-client/docs';
 import {
+  docsAreas,
   fold,
   guideProblems,
   isDocsImage,
@@ -140,19 +142,21 @@ describe('schema check', () => {
 
 /** The role guides added in v1.1 (V11-11): the overview, groups, joining a group by code, access to a chapter. */
 const V11_GUIDES = ['dashboard', 'groups', 'group-join', 'chapter-access'];
+/** The guides of #488: courses, learning analytics and the student's own study overview. */
+const DOCS_488_GUIDES = ['course-view', 'course-manage', 'learning-analytics', 'my-study'];
 
 describe('the shipped documentation', () => {
   const manifest = readJson<DocsEntry[]>('docs/index.json');
   const store = readStore<DocsEntry[]>('index.json');
 
-  it('the public manifest and the role store are valid and together list the 12 topics of the old documentation, the quiz results and the v1.1 guides', () => {
+  it('the public manifest and the role store are valid and together list the 12 topics of the old documentation, the quiz results, the v1.1 and the #488 guides', () => {
     expect(manifestProblems(manifest)).toEqual([]);
     expect(manifestProblems(store)).toEqual([]);
     expect(manifestProblems([...manifest, ...store])).toEqual([]); // no id in both
     // The 12 topics of the old documentation are all for signed-in roles, so all of them live in the store, next to
     // the admin guide `owner-change` (M2-14c), the teacher guide `quiz-results` (M3-13, new in M3) and the four
-    // guides of v1.1 (V11-11).
-    const added = ['owner-change', 'quiz-results', ...V11_GUIDES];
+    // guides of v1.1 (V11-11) and of #488.
+    const added = ['owner-change', 'quiz-results', ...V11_GUIDES, ...DOCS_488_GUIDES];
     expect(store.filter((e) => !added.includes(e.id))).toHaveLength(12);
     expect(manifest.filter((e) => e.status === 'ready').length).toBeGreaterThan(0);
   });
@@ -162,6 +166,7 @@ describe('the shipped documentation', () => {
     const written = ['chapter-find', 'chapter-view', 'chapter-create', 'chapter-edit', 'chapter-delete'];
     written.push('model-view', 'model-create', 'model-edit', 'model-delete', 'profile-roles', 'owner-change');
     written.push('quiz-view', 'quiz-create', 'quiz-edit', 'quiz-delete', 'quiz-results', ...V11_GUIDES);
+    written.push(...DOCS_488_GUIDES);
     for (const id of written) expect(status[id], id).toBe('ready');
     expect([...manifest, ...store].filter((e) => e.status !== 'ready').map((e) => e.id)).toEqual([]);
   });
@@ -195,6 +200,36 @@ describe('the shipped documentation', () => {
       expect.arrayContaining(['dashboard', 'group-join']),
     );
     expect(visibleEntries(store, ['teacher']).map((e) => e.id)).not.toContain('group-join');
+  });
+
+  it('#488: every area the shell knows and every guide uses is in the API contract (DocsArea of docs/api/docs.yaml)', () => {
+    const contract = Object.values(DocsArea);
+    expect([...docsAreas].sort()).toEqual([...contract].sort());
+    const entries = [...manifest, ...store];
+    for (const e of entries) expect(contract, e.id).toContain(e.area);
+    const guides = [
+      ...manifest.map((e) => readJson<DocsGuide>(`docs/${e.id}.json`)),
+      ...store.map((e) => readStore<DocsGuide>(`${e.id}.json`)),
+    ];
+    for (const g of guides) expect(contract, g.id).toContain(g.area);
+  });
+
+  it('#488: the course and study guides are for students, course management and learning analytics for teachers', () => {
+    const entry = (id: string) => store.find((e) => e.id === id);
+    expect(entry('course-view')).toMatchObject({ area: 'course', roles: ['student'] });
+    expect(entry('course-manage')).toMatchObject({ area: 'course', roles: ['teacher', 'admin'] });
+    expect(entry('my-study')).toMatchObject({ area: 'account', roles: ['student'] });
+    expect(entry('learning-analytics')?.roles).toEqual(['teacher', 'admin']);
+    // Groups and joining with a code live under Kurzy in the navigation, so they belong to the course area.
+    expect(entry('groups')?.area).toBe('course');
+    expect(entry('group-join')?.area).toBe('course');
+    const student = visibleEntries(store, ['student']).map((e) => e.id);
+    expect(student).toEqual(expect.arrayContaining(['course-view', 'my-study']));
+    expect(student).not.toContain('course-manage');
+    expect(student).not.toContain('learning-analytics');
+    const teacher = visibleEntries(store, ['teacher']).map((e) => e.id);
+    expect(teacher).toEqual(expect.arrayContaining(['course-manage', 'learning-analytics']));
+    expect(teacher).not.toContain('course-view');
   });
 
   it('M2-14c: account guides: the profile is public, the owner change only for administrators', () => {

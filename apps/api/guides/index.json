@@ -4,7 +4,15 @@
     "title": "Přehled po přihlášení",
     "area": "account",
     "roles": ["student", "teacher", "admin"],
-    "summary": "Co ukazuje Přehled studentovi (rozečtené kapitoly, kvízy, výsledky) a učiteli (koncepty, odevzdané kvízy, co opravit) a jak spustit prohlídku systému.",
+    "summary": "Co ukazuje Přehled studentovi (rozečtené kapitoly, kurzy, kvízy, výsledky, Moje studium) a učiteli (koncepty, odevzdané kvízy, co opravit, kurzy) a jak spustit prohlídku systému.",
+    "status": "ready"
+  },
+  {
+    "id": "my-study",
+    "title": "Moje studium a data o mém učení",
+    "area": "account",
+    "roles": ["student"],
+    "summary": "Co si zopakovat podle posledních výsledků, výsledky v kvízech a co se o vás zaznamenává, včetně námitky proti sběru.",
     "status": "ready"
   },
   {
@@ -12,7 +20,7 @@
     "title": "Zobrazit kapitolu",
     "area": "chapter",
     "roles": ["student", "teacher", "admin"],
-    "summary": "Jak číst kapitolu: podkapitoly, obsah, hledání v textu a odkazy, které zvýrazní oblast modelu.",
+    "summary": "Jak číst kapitolu: podkapitoly, obsah, hledání v textu, odkazy, které zvýrazní oblast modelu, a navigace v kurzu.",
     "status": "ready"
   },
   {
@@ -28,7 +36,7 @@
     "title": "Upravit kapitolu",
     "area": "chapter",
     "roles": ["teacher", "admin"],
-    "summary": "Úprava kapitoly, obrázky, vložený obsah, odkazy v aplikaci, náhled, rozepsaná verze a publikování.",
+    "summary": "Úprava kapitoly, obrázky, vložený obsah, odkazy v aplikaci, náhled, publikování s volbou komu, historie verzí a import z Moodle do kapitoly.",
     "status": "ready"
   },
   {
@@ -36,23 +44,7 @@
     "title": "Smazat kapitolu",
     "area": "chapter",
     "roles": ["teacher", "admin"],
-    "summary": "Smazání kapitoly z editoru a co se s ní stane.",
-    "status": "ready"
-  },
-  {
-    "id": "group-join",
-    "title": "Zapsat se do skupiny kódem",
-    "area": "chapter",
-    "roles": ["student"],
-    "summary": "Zápis do skupiny kódem od vyučujícího, po kterém uvidíte kurzy a kapitoly skupiny.",
-    "status": "ready"
-  },
-  {
-    "id": "groups",
-    "title": "Skupiny studentů",
-    "area": "chapter",
-    "roles": ["teacher", "admin"],
-    "summary": "Založení skupiny, přidání a odebrání členů a kód, kterým se studenti zapíší sami.",
+    "summary": "Smazání kapitoly z editoru a co se stane s kvízy, modely a historií verzí.",
     "status": "ready"
   },
   {
@@ -60,7 +52,39 @@
     "title": "Zpřístupnit kapitolu",
     "area": "chapter",
     "roles": ["teacher", "admin"],
-    "summary": "Kdo smí kapitolu číst: všichni přihlášení, skupina nebo jeden student, i jen v určitém období.",
+    "summary": "Komu kapitolu zpřístupnit při publikování i později: skupině, studentovi nebo všem, na období, a zpřístupnění zděděné z kurzu.",
+    "status": "ready"
+  },
+  {
+    "id": "course-view",
+    "title": "Kurzy",
+    "area": "course",
+    "roles": ["student"],
+    "summary": "Moje kurzy, stránka kurzu s postupem čtení a čtení kapitol v pořadí kurzu.",
+    "status": "ready"
+  },
+  {
+    "id": "course-manage",
+    "title": "Vytvořit a spravovat kurz",
+    "area": "course",
+    "roles": ["teacher", "admin"],
+    "summary": "Nový kurz, kapitoly a jejich pořadí, spoluvlastníci a zpřístupnění kurzu.",
+    "status": "ready"
+  },
+  {
+    "id": "group-join",
+    "title": "Zapsat se do skupiny kódem",
+    "area": "course",
+    "roles": ["student"],
+    "summary": "Zápis do skupiny kódem od vyučujícího, po kterém uvidíte kurzy a kapitoly skupiny.",
+    "status": "ready"
+  },
+  {
+    "id": "groups",
+    "title": "Skupiny studentů",
+    "area": "course",
+    "roles": ["teacher", "admin"],
+    "summary": "Založení skupiny, přidání a odebrání členů a kód, kterým se studenti zapíší sami.",
     "status": "ready"
   },
   {
@@ -68,7 +92,7 @@
     "title": "Zobrazit model",
     "area": "model",
     "roles": ["student", "teacher", "admin"],
-    "summary": "Prohlížení 3D modelu: otáčení, přiblížení, vzhled a zvýraznění pojmenovaných oblastí.",
+    "summary": "Jak prohlížet 3D model: textury, oblasti, ovládání scény a kostka pohledů s anatomickými názvy.",
     "status": "ready"
   },
   {
@@ -76,7 +100,7 @@
     "title": "Nahrát model",
     "area": "model",
     "roles": ["teacher", "admin"],
-    "summary": "Nahrání souborů modelu, textur a souborů oblastí, Kontrola s barevnými upozorněními a publikování.",
+    "summary": "Nahrání modelu: soubory, názvy textur a hlavní textura, kontrola, anatomická orientace a publikování.",
     "status": "ready"
   },
   {
@@ -84,7 +108,7 @@
     "title": "Upravit model",
     "area": "model",
     "roles": ["teacher", "admin"],
-    "summary": "Změna souborů a údajů modelu, dopady na kvízy a kapitoly, publikování a zrušení publikování.",
+    "summary": "Úprava modelu: soubory po jednom, soubor oblastí podle názvu textury, dopady na kvízy a kapitoly a zrušení publikování.",
     "status": "ready"
   },
   {
@@ -92,7 +116,7 @@
     "title": "Smazat model",
     "area": "model",
     "roles": ["teacher", "admin"],
-    "summary": "Smazání modelu, který nepoužívá žádná kapitola.",
+    "summary": "Smazání modelu, který nepoužívá žádná kapitola ani kvíz.",
     "status": "ready"
   },
   {
@@ -132,7 +156,15 @@
     "title": "Výsledky studentů",
     "area": "quiz",
     "roles": ["teacher", "admin"],
-    "summary": "Výpis výsledků studentů, filtry a přehled úspěšnosti kvízu po otázkách.",
+    "summary": "Výsledky studentů vašich kvízů, filtry podle skupiny a kurzu, přehled kvízu a úspěšnost po otázkách.",
+    "status": "ready"
+  },
+  {
+    "id": "learning-analytics",
+    "title": "Analytika učení pro učitele",
+    "area": "quiz",
+    "roles": ["teacher", "admin"],
+    "summary": "Dosah kapitoly, problémové oblasti a výběry studentů na modelu, kvalita otázek a vztah studia k výsledku.",
     "status": "ready"
   },
   {
@@ -140,7 +172,7 @@
     "title": "Změnit vlastníka",
     "area": "account",
     "roles": ["admin"],
-    "summary": "Předání modelu nebo kapitoly jinému učiteli (jen správce).",
+    "summary": "Jak správce předá model, kapitolu nebo kvíz jinému učiteli.",
     "status": "ready"
   }
 ]

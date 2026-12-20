@@ -800,6 +800,9 @@ importers:
       '@types/node':
         specifier: 24.19.4
         version: 24.19.4
+      jpeg-js:
+        specifier: 0.4.4
+        version: 0.4.4
       playwright-bdd:
         specifier: 9.2.1
         version: 9.2.1(@playwright/test@1.65.1)

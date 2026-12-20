@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "V hlavní navigaci vyberte <b>Modely</b> a otevřete model kliknutím na jeho název. Stránka ukáže počet textur a pojmenovaných oblastí a pod nimi 3D scénu.",
+            "content": "V hlavní navigaci vyberte <b>Modely</b>. Výpis jde zúžit hledáním podle názvu a filtry; model otevřete kliknutím na jeho název. Stránka ukáže počet textur a pojmenovaných oblastí a pod nimi 3D scénu.",
             "meta": {},
             "items": []
           },
@@ -40,7 +40,7 @@
         "file": {
           "url": "/api/docs/images/model-view-detail.webp"
         },
-        "alt": "Detail modelu Koule: název, počet textur a oblastí, přepínač textur a 3D scéna s tlačítky ovládání",
+        "alt": "Detail modelu Stehenní kost (femur): počet textur a oblastí, pole Textura modelu a 3D scéna s kostí a tlačítky ovládání",
         "caption": "Detail modelu",
         "withBorder": true
       }
@@ -85,13 +85,58 @@
         "file": {
           "url": "/api/docs/images/model-view-area.webp"
         },
-        "alt": "3D scéna se zeleně zvýrazněnou oblastí Rovník a pod ní seznam oblastí s vybraným tlačítkem Rovník",
+        "alt": "3D scéna s texturou Výběžky a plochy a zeleně zvýrazněnou hlavicí stehenní kosti, v poli Oblasti modelu vybraná oblast caput femoris",
         "caption": "Zvýrazněná oblast",
         "withBorder": true
       }
     },
     {
-      "id": "p6",
+      "id": "h6",
+      "type": "header",
+      "data": {
+        "text": "Anatomická orientace",
+        "level": 2
+      }
+    },
+    {
+      "id": "p7",
+      "type": "paragraph",
+      "data": {
+        "text": "Když vyučující u modelu nastavil anatomickou orientaci (která osa míří dopředu a která nahoru), kostka pohledů pojmenuje stěny anatomicky: Anterior a Posterior, Cranialis a Caudalis, Dexter a Sinister (zkratky Ant, Post, Cran, Caud, Dex, Sin). Bez orientace ukazuje jen osy ±X, ±Y a ±Z."
+      }
+    },
+    {
+      "id": "s8",
+      "type": "list",
+      "data": {
+        "style": "ordered",
+        "meta": {
+          "counterType": "numeric",
+          "start": 7
+        },
+        "items": [
+          {
+            "content": "Rozbalte kostku vpravo nahoře ve scéně (<b>Zobrazit kostku pohledů</b>) a klikněte na stěnu, například <b>Ant</b>: model se otočí tak, že ho vidíte zepředu.",
+            "meta": {},
+            "items": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "i9",
+      "type": "image",
+      "data": {
+        "file": {
+          "url": "/api/docs/images/model-view-orientation.webp"
+        },
+        "alt": "Detail modelu stehenní kosti s rozbalenou kostkou pohledů vpravo nahoře, na přední stěně kostky zkratka Ant",
+        "caption": "Kostka pohledů s anatomickými názvy",
+        "withBorder": true
+      }
+    },
+    {
+      "id": "p10",
       "type": "paragraph",
       "data": {
         "text": "Když prohlížeč 3D scénu neumí (chybí WebGL 2), stránka to napíše a oblasti jde dál vybírat v seznamu. Popis modelu pro studenty je pod scénou."

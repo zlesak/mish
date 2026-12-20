@@ -2,8 +2,9 @@
 // what the API never shows by design (R73) – that `analytics_statements` and the outbox carry only the pseudonym – can
 // only be checked where it is stored. Runs `mongosh` inside the stack's mongo container (`docker exec`, the container's
 // own application credentials, nothing on this command line) and reads one JSON value back. Exit runs only (they run on
-// the machine that hosts the stack); the ordinary suite and CI never call it. One write, `backdateAreaPicks` (PV-9): the
-// heatmap counts only picks stored before today's midnight, and a test cannot wait for tomorrow.
+// the machine that hosts the stack); the ordinary suite and CI never call it. Two writes, `backdateAreaPicks` (PV-9): the
+// heatmap counts only picks stored before today's midnight, and a test cannot wait for tomorrow; and `backdateLearners`
+// for the docs dataset of the guide screenshots (#488, scripts/seed/docs-seed.ts), for the same reason.
 //
 // Which stack: COMPOSE_PROJECT_NAME, STATE_DIR and ENV_FILE as for e2e/scripts/stack.sh (lib/stack-env.ts), so the
 // second Docker slot reads its own containers and its own ANALYTICS_LEARNER_KEY (to compute a pseudonym), never the
@@ -11,7 +12,8 @@
 import { createHmac } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { stackContainer, stackEnvFile } from './stack-env';
+// With its extension: the docs dataset (scripts/seed/docs-seed.ts) loads this file in plain Node too.
+import { stackContainer, stackEnvFile } from './stack-env.ts';
 
 /**
  * Evaluates `script` (mongosh JavaScript whose last expression is the value) in the stack's database and returns the
@@ -70,4 +72,40 @@ export function backdateAreaPicks(modelId: string): number {
       `return db.analytics_statements.updateMany({ 'o.t': 'model-area', 'o.p': '${modelId}' }, ` +
       `{ $set: { stored: back, ts: back } }).modifiedCount;`,
   );
+}
+
+/** A pseudonym as pseudonymOf makes it (base64url of 16 bytes). */
+const PSEUDONYM = /^[A-Za-z0-9_-]{22}$/;
+
+/** The most days `backdateLearners` moves a learner's records back. */
+export const BACKDATE_MAX_DAYS = 30;
+
+/**
+ * The mongosh script of `backdateLearners` (pure, so lib/stack-db.test.ts runs it against a fake `db`): checks every
+ * learner first (a pseudonym as pseudonymOf makes it, whole days 1..BACKDATE_MAX_DAYS) and moves only records stored in
+ * the last day.
+ */
+export function backdateLearnersScript(learners: readonly { pseudonym: string; days: number }[]): string {
+  for (const { pseudonym, days } of learners)
+    if (!PSEUDONYM.test(pseudonym) || !Number.isInteger(days) || days < 1 || days > BACKDATE_MAX_DAYS)
+      throw new Error(`bad backdate ${pseudonym} by ${days} days`);
+  const shifts = JSON.stringify(learners.map((l) => [l.pseudonym, l.days]));
+  return (
+    `const since = new Date(Date.now() - 86400000); let moved = 0; ` +
+    `for (const [k, days] of ${shifts}) { ` +
+    `const back = (field) => ({ $dateSubtract: { startDate: field, unit: 'day', amount: days } }); ` +
+    `moved += db.analytics_statements.updateMany({ k, stored: { $gte: since } }, ` +
+    `[{ $set: { stored: back('$stored'), ts: back('$ts') } }]).modifiedCount; } ` +
+    `return moved;`
+  );
+}
+
+/**
+ * The docs dataset (#488): moves every learning record of each learner stored in the last day back by that learner's
+ * `days`, `stored` and `ts` alike, so the order of one learner's records stays (reading before the attempt, AN-029)
+ * and the heatmap's daily cut-off has passed. Records older than a day are left alone, so a second run moves only what
+ * it added (the run is idempotent). Returns how many records moved.
+ */
+export function backdateLearners(learners: readonly { pseudonym: string; days: number }[]): number {
+  return mongoEval<number>(backdateLearnersScript(learners));
 }

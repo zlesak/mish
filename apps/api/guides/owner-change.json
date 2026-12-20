@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Model nebo kapitolu upravuje jen její vlastník. Když vlastník odejde nebo obsah přebírá kolega, správce ho předá jinému učiteli."
+        "text": "Model, kapitolu nebo kvíz upravuje jen jeho vlastník (u kapitoly i kolega, kterému ji vlastník nasdílel k úpravám). Když vlastník odejde nebo obsah přebírá kolega, správce ho předá jinému učiteli. Kurzy vlastníka nemění: kurz má spoluvlastníky, které přidávají sami vlastníci kurzu (návod <i>Vytvořit a spravovat kurz</i>)."
       }
     },
     {
@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "Jako správce otevřete detail modelu nebo kapitolu a zvolte <b>Změnit vlastníka</b>.",
+            "content": "Jako správce otevřete detail modelu, kapitolu nebo detail kvízu a zvolte <b>Změnit vlastníka</b>.",
             "meta": {},
             "items": []
           },
@@ -40,7 +40,7 @@
         "file": {
           "url": "/api/docs/images/owner-change-pick.webp"
         },
-        "alt": "Dialog Předat model Koule jinému učiteli s polem pro hledání a seznamem učitelů, vybraná Dana Učitelka",
+        "alt": "Dialog předání modelu Stehenní kost (femur) jinému učiteli s polem pro hledání a seznamem učitelů, vybraný doc. MUDr. Petr Svoboda, Ph.D.",
         "caption": "Výběr nového vlastníka",
         "withBorder": true
       }
@@ -70,7 +70,7 @@
         "file": {
           "url": "/api/docs/images/owner-change-confirm.webp"
         },
-        "alt": "Dialog Změnit vlastníka? s textem, že model bude patřit učitelce Dana Učitelka a původní vlastník ho dál uvidí, ale nebude ho moci upravovat",
+        "alt": "Dialog Změnit vlastníka? s textem, že model bude patřit učiteli doc. MUDr. Petr Svoboda, Ph.D., a původní vlastnice ho dál uvidí, ale nebude ho moci upravovat",
         "caption": "Potvrzení změny vlastníka",
         "withBorder": true
       }
