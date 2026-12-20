@@ -24,13 +24,13 @@ jako celek, kontrakty a katalogy jsou strojově kontrolované a runbooky se měn
 | Příznaky funkcí | [`feature-flags.md`](feature-flags.md) |
 | Texty, překlady a formáty | [`i18n.md`](i18n.md) |
 | Matice oprávnění, analýza hrozeb, ASVS L2 | [`security/`](security/README.md) |
-| Persony pro exploratorní testování | [`testing/personas.md`](testing/personas.md) |
+| Persony uživatelů pro ruční testování | [`testing/personas.md`](testing/personas.md) |
 
 ## Runbooky ([`runbooks/`](runbooks))
 
 Postupy pro provoz a vývoj: [lokální stack](runbooks/local-stack.md), [nasazení](runbooks/deploy.md),
 [záloha a obnova](runbooks/backup-restore.md), [e2e](runbooks/e2e.md), [CI](runbooks/ci.md),
-[analytika učení](runbooks/analytics.md).
+[analytika učení](runbooks/analytics.md), [snímky návodů](runbooks/guide-screenshots.md).
 
 ## Záznamy o uzavření milníků
 
