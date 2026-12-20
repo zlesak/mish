@@ -15,7 +15,7 @@ import { texts } from '../lib/texts';
 
 const t = texts.chapters.editor;
 const WORD = readFileSync(
-  path.resolve(import.meta.dirname, '../../apps/chapters/src/editor/content/fixtures/paste/word-document.html'),
+  path.resolve(import.meta.dirname, '../../apps/chapters/tests/editor/content/fixtures/paste/word-document.html'),
   'utf8',
 );
 

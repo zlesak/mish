@@ -1,4 +1,4 @@
-// A controllable @mish/auth for component tests (as apps/shell/src/test/auth.ts and apps/models): the real session logic with a fake
+// A controllable @mish/auth for component tests (as apps/shell/tests/auth.ts and apps/models): the real session logic with a fake
 // Keycloak port, so the remote sees exactly the states the shell produces (restoring, anonymous, signed in).
 import { vi } from 'vitest';
 import { configureAuth, getAuthClient, type OidcPort, type TokenSet } from '@mish/auth';

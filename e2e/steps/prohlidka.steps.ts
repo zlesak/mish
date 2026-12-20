@@ -153,7 +153,7 @@ Then('prohlídka začne uvítáním na přehledu a uvítání je bez porušení 
   // or, the router navigating in a transition, while the previous page is still shown. First the overview's greeting,
   // then settle() (#483: the shell shows this URL and no placeholder is left, the blocks' Skeletons included), so axe
   // checks the welcome over the loaded overview. Ending the tour on the loading page is covered by
-  // apps/shell/src/tour/TourHost.remount.test.tsx.
+  // apps/shell/tests/tour/TourHost.remount.test.tsx.
   const greeting = texts.dashboard.greeting.split('{name}')[0]!;
   await expect(page.getByRole('heading', { level: 1 })).toContainText(greeting);
   await settle(page);

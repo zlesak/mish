@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 import { withCiTimeouts } from '../../vitest.ci.js';
 
-const stub = fileURLToPath(new URL('./src/test/remote-stub.tsx', import.meta.url));
+const stub = fileURLToPath(new URL('./tests/remote-stub.tsx', import.meta.url));
 
 export default defineConfig({
   // Remotes resolve only through Module Federation at runtime; unit tests get a stub instead.
