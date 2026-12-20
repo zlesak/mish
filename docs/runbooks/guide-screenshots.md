@@ -78,7 +78,7 @@ What the dataset holds (`scripts/seed/docs-data.ts`):
    makes the run exit 1.
 
 5. **Check and copy.** Look at the pictures (femur shown, real names, no empty states), then capture again without
-   `--out`, or copy them into the image directories. `apps/shell/src/docs/screenshots.test.ts` checks that every image
+   `--out`, or copy them into the image directories. `apps/shell/tests/docs/screenshots.test.ts` checks that every image
    a guide names has a shot and every shot an image.
 
 ## When a shot breaks
