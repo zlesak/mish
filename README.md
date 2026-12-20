@@ -1,132 +1,192 @@
 # MISH
 
-MISH je webová aplikace pro výuku s 3D modely: učitel nahraje model, napíše k němu kapitolu a kvíz, student čte,
-vybírá oblasti na modelu a odpovídá. Tento repozitář je **nový systém v JS/TS**: JS/TS monorepo, ve v1 modulární
-monolit v NestJS a mikrofrontendy (React, Module Federation) stavěné a nasazované společně.
+**MISH je webová aplikace pro výuku anatomie a podobných oborů nad 3D modely preparátů.** Vzniká pro Lékařskou
+fakultu v Hradci Králové Univerzity Karlovy a Fakultu informatiky a managementu Univerzity Hradec Králové.
 
-Starý Java + Vaadin systém ([zlesak/mishappfrontend](https://github.com/zlesak/mishappfrontend)) nikdy neběžel
-v produkci, takže se **nic nemigruje** a nový systém začíná s prázdnou databází (rozhodnutí D8,
-[`docs/data-migration.md`](docs/data-migration.md)). Ze starého systému se přebírá doménová logika a ověřené chování,
-zapsané jako [katalog pravidel](docs/domain-rules.md), ne jeho data ani kód.
+Učitel nahraje 3D model s texturami a **pojmenovanými oblastmi**, napíše **kapitoly**, jejichž text odkazuje na oblasti
+modelu, připraví **kvízy** (i otázky „označte na modelu“) a poskládá z kapitol **kurzy** pro své skupiny. Student
+čte, prohlíží si model, vyplňuje kvízy a vidí, kde ve studiu je.
 
-## Stav a milníky
+Tento repozitář je nový systém v JS/TS. Starý systém v Javě a Vaadinu ([zlesak/mishappfrontend](https://github.com/zlesak/mishappfrontend))
+nikdy neběžel v produkci, takže se **nic nemigruje** a nový systém začíná s prázdnou databází (rozhodnutí D8,
+[`docs/data-migration.md`](docs/data-migration.md)). Převzala se jen doménová logika, zapsaná jako
+[katalog pravidel](docs/domain-rules.md).
 
-- **M0, M1, M2 (modely a kapitoly), M3 (kvízy) i v1.1 (přehled, skupiny, obrázky kapitol, offline odpovědi) jsou
-  hotové.** Doklady: [`docs/history/acceptance-m2.md`](docs/history/acceptance-m2.md),
-  [`docs/history/acceptance-m3.md`](docs/history/acceptance-m3.md), [`docs/history/acceptance-v11.md`](docs/history/acceptance-v11.md) a exit runbooky
-  ([M2](docs/history/m2-exit.md), [M3](docs/history/m3-exit.md), [v1.1](docs/history/v11-exit.md)).
-- **Analytika učení (fáze 3) je hotová** podle [ADR 0008](docs/adr/0008-analytika-uceni.md): sběr, přehledy, námitka a
-  export v Mongu, bez nových komponent. Doklad: [`docs/history/acceptance-an.md`](docs/history/acceptance-an.md). V produkci se sbírá až
-  po schválení pověřencem (příznaky výchozí vypnuté).
-- **Dál:** M4 Pilot, potom první ostré spuštění, **„Spuštění v1“**.
+<p align="center">
+  <img src="apps/api/guides/img/dashboard-teacher.webp" width="820"
+    alt="Přehled učitelky: rozpracované koncepty, nově odevzdané kvízy s průměrem a nejhorší otázkou, upozornění na rozbitý odkaz na oblast modelu a její kurzy">
+</p>
 
-## Architektura v1
+## Role
 
-Ve v1 běží šest nasaditelných komponent na jednom VM přes docker compose: aplikace (NestJS), frontend
-(shell a remoty z jednoho buildu), MongoDB, Keycloak + PostgreSQL, nginx a clamd. Doménové hranice jsou stejné jako v cílové architektuře,
-jen je hlídá lint místo sítě. Proč, a co by rozhodnutí změnilo, je v ADR:
+Role čte MISH z tokenu Keycloaku; jediný zdroj pravdy o tom, kdo co smí, je
+[matice oprávnění](docs/security/permissions.yaml) ([vykreslená tabulka](docs/security/README.md)).
 
-- [ADR 0001 – Stack a architektura v1](docs/adr/0001-stack-v1.md)
-- [ADR 0002 – Hosting v1](docs/adr/0002-hosting.md)
-- [Nefunkční požadavky v1](docs/nfr.md) (výkon, kapacita, dostupnost, prohlížeče)
-- [Vývojové zásady](docs/development-guidelines.md) a [slovník pojmů](docs/glossary.md) (schváleno, #123)
-- [Texty, překlady a formáty](docs/i18n.md) (`@mish/i18n`: jak přidat text, chybu z API, číslo nebo datum)
+| Role | Kdo ji má | Co dělá |
+| --- | --- | --- |
+| `student` | každý přihlášený (výchozí role realmu) | čte zpřístupněné kapitoly a kurzy, prohlíží modely, vyplňuje kvízy, vidí své studium |
+| `teacher` | členové skupiny Keycloaku `MISH-ucitele` | tvoří modely, kapitoly, kvízy, kurzy a skupiny, zpřístupňuje je, vidí výsledky a analytiku |
+| `admin` | členové skupiny `MISH-spravci` | spravuje cizí obsah a skupiny, export dat; učitelské akce sám nedává (D2) |
+| `anonymous` | kdo není přihlášený (není to role Keycloaku) | vidí úvodní stránku a veřejné návody, žádnou akci z matice |
 
-## Struktura (v1)
+## Co umí
 
-Monorepo: pnpm workspaces + Turborepo, Node 24 LTS (`.nvmrc`).
+### Modely
 
+Nahrání modelu (OBJ nebo GLB) s texturami a CSV oblastí, které hlídá přísný parser (`@mish/model-files`), kontrola
+souborů antivirem (clamd), orientace modelu, publikování a náhled dopadů změny na kapitoly a kvízy. Prohlížeč
+(`@mish/3d-viewer`, Three.js) má výběr textury a oblasti s hledáním, ovládání kamery z klávesnice, celou obrazovku,
+průhledné zobrazení textury oblastí přes hlavní texturu a náhradní zobrazení bez WebGL.
+
+### Kapitoly
+
+Editor (Tiptap) s průběžnou kontrolou odkazů na oblasti, historie verzí s obnovou, obrázky, import z Moodle (ZIP),
+náhled pro studenty a zpřístupnění kapitoly studentům, skupinám nebo všem přihlášeným. Na kapitole můžou
+spolupracovat další učitelé a vlastník ji může předat ([ADR 0010](docs/adr/0010-spoluprace-na-kapitolach.md)).
+Student čte kapitolu s obsahem a průběhem čtení; klik na odkaz v textu ukáže oblast na modelu.
+
+| Model s vybranou oblastí | Kapitola s modelem |
+| --- | --- |
+| <img src="apps/api/guides/img/model-view-area.webp" width="400" alt="Detail modelu stehenní kosti: vybraná textura a oblast caput femoris zvýrazněná zeleně, ovládání prohlížeče"> | <img src="apps/api/guides/img/chapter-view-area.webp" width="400" alt="Čtení kapitoly: vložený model stehenní kosti s vybranou oblastí caput femoris"> |
+
+<p align="center">
+  <img src="apps/api/guides/img/chapter-edit-editor.webp" width="820"
+    alt="Editor kapitoly: průběžná kontrola odkazů na oblasti, historie verzí, import z Moodle, náhled pro studenty a nástrojová lišta editoru">
+</p>
+
+### Kvízy
+
+Editor kvízů se šesti typy otázek (jedna a více správných odpovědí, otevřená odpověď, přiřazování, řazení a označení
+oblasti na modelu), kvízy na čas, uložení odpovědí i při výpadku sítě, výsledky a statistiky otázek pro učitele.
+Hodnotí se jen na serveru a student klíč nikdy nedostane (`@mish/quiz-core`).
+
+### Kurzy a skupiny
+
+Kurz seskupuje kapitoly a ukazuje studentovi, kde skončil. Učitel kurz sestaví, sdílí se spoluvlastníky a zpřístupní
+skupinám; student se do skupiny přidá kódem.
+
+| Otázka „označte na modelu“ | Stránka kurzu |
+| --- | --- |
+| <img src="apps/api/guides/img/quiz-view-texture.webp" width="400" alt="Otázka kvízu označení na modelu: odpočet času, navigace mezi otázkami, barevné oblasti a výběr oblasti písmenem bez myši"> | <img src="apps/api/guides/img/course-view-page.webp" width="400" alt="Stránka kurzu pro studentku: popis kurzu, tlačítko Pokračovat a seznam kapitol s průběhem čtení"> |
+
+### Přehled
+
+Úvodní stránka po přihlášení, zvlášť pro učitele (koncepty, nově odevzdané kvízy, co vyžaduje pozornost, kurzy) a pro
+studenty (pokračovat ve čtení, kurzy, kvízy k vyplnění, poslední výsledky).
+
+### Analytika učení
+
+Pro učitele dosah kapitol, kvalita otázek vlastních kvízů (z výsledků kvízů), problémové oblasti modelu a mapa výběrů
+studentů na textuře; nikdy ne aktivita jednotlivého studenta. Mapa výběrů a dosah se ukážou jen při aspoň pěti
+studentech, počty v mapě výběrů jsou jen v pásmech; přesná pravidla jsou v [`docs/analytics.md`](docs/analytics.md). Pro studenty
+„Moje studium“ s možností námitky, pro správce export (xAPI). Běží v MongoDB a příznaky funkcí ji drží vypnutou, dokud
+sběr neschválí pověřenec pro ochranu osobních údajů ([ADR 0008](docs/adr/0008-analytika-uceni.md),
+[runbook](docs/runbooks/analytics.md)).
+
+### Nápověda a prohlídka
+
+Návody podle role přímo v aplikaci (servíruje je API z [`apps/api/guides`](apps/api/guides), veřejné jsou v
+`apps/shell/public/docs`) a prohlídka aplikace, která novému uživateli ukáže navigaci a hlavní části podle jeho rolí.
+
+| Mapa výběrů studentů | Prohlídka aplikace |
+| --- | --- |
+| <img src="apps/api/guides/img/learning-analytics-heatmap.webp" width="400" alt="Analytika učení: mapa výběrů studentů na textuře v mřížce, počty studentů jen v pásmech, tabulka buněk s oblastmi"> | <img src="apps/api/guides/img/dashboard-tour.webp" width="400" alt="Přehled studentky s prohlídkou aplikace: krok 2 z 8 popisuje hlavní navigaci"> |
+
+### Napříč aplikací
+
+Fulltextové hledání v kapitolách, čeština a angličtina (a pseudo-locale pro kontrolu překladů), světlý a tmavý režim,
+přístupnost podle WCAG (axe ve Storybooku i v e2e), příznaky funkcí (OpenFeature), měření výkonu z prohlížeče bez
+osobních údajů a průběh dlouhých operací přes SSE.
+
+## Architektura
+
+Ve v1 je backend **modulární monolit v NestJS** a frontend **mikrofrontendy** (React, Module Federation), které se
+stavějí a vydávají společně jednou verzí. Vše běží na jednom VM v `docker compose`.
+
+```mermaid
+flowchart LR
+  B[Prohlížeč] -->|HTTPS| N[nginx<br/>TLS, statický frontend]
+  N -.->|/ statické soubory| W[(vydání frontendu<br/>shell + remoty)]
+  N -->|/api| A[app: NestJS<br/>modulární monolit]
+  N -->|/auth| K[Keycloak 26]
+  K --> P[(PostgreSQL)]
+  A --> M[(MongoDB<br/>replica set, outbox)]
+  A --> C[clamd]
 ```
-apps/api/        NestJS modulární monolit (README v apps/api); moduly v src/modules/<modul>: models, chapters
-                   (podsložky reading a images), quizzes, assessment, search, docs, courses (ve v1.1 skupiny,
-                   ADR 0003 a 0007), users, flags, rum, operations a ukázkový ping; mezi sebou jen přes index.ts
-                   (AR-03); všechny cesty pod /api
-apps/shell/      host MF (React, Rsbuild): layout, routing, přihlášení (OIDC PKCE), lišta cookies, příznaky a RUM
-apps/models/     remote MF modelů; dále apps/chapters/ (kapitoly, editor Tiptap, čtení, skupiny), apps/quizzes/
-apps/chapters/     (kvízy jsou jeden remote) a apps/courses/ (výpis, stránka a editor kurzů, #381); remoty se
-apps/quizzes/      stavějí a nasazují se shellem, jedna verze (MF-04)
-apps/courses/
-packages/        sdílené: ui, tokens, i18n, auth, api-client, 3d-viewer, content, model-files, quiz-core, flags,
-                   rum, learning, access, course-context, service-kit (přehled a konvence v packages/README.md)
-tools/           mf-config (MF společné aplikacím), guards (mutanty kontrol CI), ci (plán a kontroly workflow)
-infra/           docker compose, Keycloak, nginx, Mongo, clamd, zálohy, skripty nasazení (README v infra)
-e2e/             Playwright a BDD scénáře, axe, perf (README v e2e)
-perf/            k6 scénáře s prahy z docs/nfr.md a ruční test nahrání 150 MB
-scripts/         seed (ukázková data, scripts/seed/README.md), api (Spectral), security (matice oprávnění),
-                   docs (snímky obrazovek pro návody)
-docs/            ADR, kontrakty API, bezpečnost, katalog pravidel, runbooky (rozcestník docs/README.md)
-```
 
-## Vývoj
+- **`apps/api`**: moduly `models`, `chapters`, `quizzes`, `assessment`, `courses` (i skupiny), `summary`, `analytics`,
+  `search`, `docs`, `users`, `flags`, `rum`, `operations` a `ping`. Mezi sebou mluví jen přes svůj `index.ts` (AR-03),
+  události jdou přes outbox v MongoDB. Podrobnosti v [`apps/api/README.md`](apps/api/README.md).
+- **`apps/shell`** je hostitel Module Federation (Rsbuild, React, přihlášení OIDC PKCE), remoty jsou `apps/models`,
+  `apps/chapters` (kapitoly a skupiny), `apps/quizzes` a `apps/courses`.
+- **`packages/`**: 15 sdílených balíčků (UI, tokeny, i18n, auth, 3D prohlížeč, jádro kvízů, …), popsané v
+  [`packages/README.md`](packages/README.md). Klient API `@mish/api-client` se generuje z OpenAPI kontraktů v
+  [`docs/api`](docs/api/README.md).
+- **Další složky:** `infra/` (compose, Keycloak, nginx, zálohy, nasazení), `e2e/` (Playwright a BDD), `perf/` (k6),
+  `scripts/` (seed, snímky návodů), `tools/` (sdílená konfigurace MF a kontroly CI).
+
+Proč je to takhle: [ADR 0001 – Stack a architektura v1](docs/adr/0001-stack-v1.md) a
+[ADR 0002 – Hosting v1](docs/adr/0002-hosting.md); kdy se přejde na samostatně vydávané remoty a služby, říkají
+spouštěče v ADR 0001.
+
+## Rychlý start
+
+Potřebujete Node 24 (`.nvmrc`) a pnpm ve verzi z `package.json` (přes corepack); pro celý stack Docker.
 
 ```sh
-nvm use                       # Node 24 podle .nvmrc
-corepack enable               # pnpm ve verzi z package.json (packageManager)
-pnpm install
-pnpm turbo run lint typecheck test build
+nvm use && corepack enable && pnpm install
+pnpm check                    # lint, typecheck, testy a build (Turborepo)
 pnpm format:check
 ```
 
-Lokální běh: API na portu 3100, shell na 3000 (realm Keycloaku počítá s `http://localhost:3000/*`; když je port
-obsazený, dev server skončí chybou místo přesunu na 3001) a `/api` z něj jde proxy na API, stejně jako v nginx.
+**Vývoj frontendu.** Shell běží na portu 3000 (pevně, realm Keycloaku počítá s `http://localhost:3000/*`) a
+požadavky na `/api` přeposílá na API na portu 3100, stejně jako nginx. API ke startu potřebuje proměnné `MONGO_URL` a
+`OIDC_ISSUER` (bez výchozích hodnot, `packages/service-kit/src/config/config.ts`) a běžící MongoDB (replica set) a
+Keycloak; žádný runbook zatím nepopisuje, jak je napojit na lokální stack. Na vyzkoušení celé aplikace je proto
+jednodušší stack níže.
 
 ```sh
-pnpm --filter @mish/api build && pnpm --filter @mish/api start   # http://localhost:3100/api/health
-pnpm --filter @mish/shell dev                                    # http://localhost:3000, /api → :3100
+pnpm --filter @mish/api build
+MONGO_URL=… OIDC_ISSUER=… pnpm --filter @mish/api start   # http://localhost:3100/api/health
+pnpm --filter @mish/shell dev                            # http://localhost:3000
 ```
 
-## Celý lokální stack se seed daty
-
-Pro práci na frontendu stačí `pnpm --filter @mish/shell dev` výše. Celý systém (Mongo, Keycloak, nginx, clamd,
-app a web z vydání) běží z `docker compose` a naplní se ukázkovými daty (3 syntetické modely, kapitoly, kvízy a
-skupina):
+**Celý stack se seed daty.** Potřebuje Docker (na Macu např. Colima). Postaví image z commitnutého stromu, nasadí je na
+<https://localhost:9543> (self-signed certifikát, prohlížeč ho jednou odsouhlasí) a naplní ukázkovými daty: 3 syntetické
+modely, kapitoly, kvízy a skupina, učitelka `alice` a student `bart` z testovacího realmu. Zdrojem pravdy je
+[`docs/runbooks/deploy.md`](docs/runbooks/deploy.md) (oddíl První spuštění).
 
 ```sh
-infra/deploy/build-images.sh                       # vypíše verzi; strom musí být commitnutý
-SEED=1 infra/deploy/deploy.sh <verze>              # nasadí a naplní seed daty (https://localhost:9543)
-node scripts/seed/seed.ts --base-url https://localhost:9543   # nebo seed zvlášť, kdykoli po nasazení
+cp infra/staging.env.example infra/staging.env                 # jen poprvé
+infra/deploy/ensure-keys.sh                                    # jen poprvé: vygeneruje ANALYTICS_LEARNER_KEY
+infra/deploy/build-images.sh                                   # vypíše verzi; za TLS proxy s EXTRA_CA_FILE=/cesta/ca.pem
+SEED=1 infra/deploy/deploy.sh <verze>                          # nasadí a naplní
+node scripts/seed/seed.ts --base-url https://localhost:9543    # seed znovu, kdykoli (idempotentní)
 ```
 
-Postupy a porty: [`docs/runbooks/local-stack.md`](docs/runbooks/local-stack.md) (jen infrastruktura),
-[`docs/runbooks/deploy.md`](docs/runbooks/deploy.md) (vydání a seed), [`scripts/seed`](scripts/seed/README.md) a
-`e2e/scripts/stack.sh` (jednorázový stack pro e2e, [`docs/runbooks/e2e.md`](docs/runbooks/e2e.md)).
+**Docs dataset.** Ukázková třída studentů nad skutečným modelem stehenní kosti, ze které jsou snímky návodů i v tomto
+README. Staví se jen na vyhrazeném slotu `mishv1-e2e2` (port 9443, neběží souběžně s vývojovým stackem `mishv1`, který
+používá stejný port). Model se bere ze složky, kterou určuje proměnná `MISH_DOCS_ASSETS`; ta složka v repozitáři
+**není a nesmí být**. Postup: [`docs/runbooks/guide-screenshots.md`](docs/runbooks/guide-screenshots.md).
 
-## CI
+Další postupy a porty: [lokální stack](docs/runbooks/local-stack.md), [nasazení a seed](docs/runbooks/deploy.md),
+[e2e](docs/runbooks/e2e.md), [`scripts/seed`](scripts/seed/README.md).
 
-Varianta B ([`docs/runbooks/ci.md`](docs/runbooks/ci.md)): repozitář je veřejný, CI běží na GitHub Actions a drží
-rychlý PR, těžké kontroly se spouští jen při změně příslušných cest, v noci a na požádání.
+## Kam dál
 
-- `ci.yml` (každý PR a push na `main`): lint, typecheck, testy a build (na PR jen dotčené balíčky, `--affected`, na
-  `main` vše), formát, commitlint (Conventional Commits, PR-01), gitleaks a kontrola závislostí (`pnpm audit` blokuje jen
-  PR, který mění závislosti; ostatní hlásí noční `audit-nightly.yml` do issue se štítkem `security`).
-- `e2e.yml`: Chromium na každém PR s kódem; Firefox a WebKit, image a trivy v noci, týdně a se štítkem.
-- `full-ci.yml`: celou sadu (všechny prohlížeče, Storybooky, image, trivy, záloha a obnova) spustí štítek **`full-ci`**
-  na PR (kontrola `Full CI result`), v noci po změně `main` a ručně. Rizikové PR dostávají i `needs-human-review`.
-- Další workflow se spouštějí podle změněných cest (MF checks, API lint, Security matrix, Security scan, Storybooky,
-  Backup and restore); `release.yml` je release-please; `ci-alert.yml` otevře issue, když selže noční, týdenní nebo ruční
-  běh, který nepatří žádnému PR.
-- Ruleset `protect-main`: PR povinný, jen squash merge, povinné kontroly `Lint, typecheck, test, build`,
-  `Secret scan (KD-05)` a `Dependency review`, žádný force-push. Zbytek kontrol podle změněných souborů odvozuje
-  `tools/ci/expected-checks.mjs`.
+- [`docs/README.md`](docs/README.md): rozcestník celé dokumentace.
+- [Runbooky](docs/runbooks): [lokální stack](docs/runbooks/local-stack.md), [nasazení](docs/runbooks/deploy.md),
+  [e2e](docs/runbooks/e2e.md), [CI](docs/runbooks/ci.md), [záloha a obnova](docs/runbooks/backup-restore.md),
+  [analytika učení](docs/runbooks/analytics.md), [snímky návodů](docs/runbooks/guide-screenshots.md).
+- [ADR 0001–0010](docs/adr/README.md): architektonická rozhodnutí a proč, včetně rozhodnutí M0 (D1–D8).
+- [Bezpečnost](docs/security/README.md), [kontrakty API](docs/api/README.md), [nefunkční požadavky](docs/nfr.md),
+  [vývojové zásady](docs/development-guidelines.md), [slovník pojmů](docs/glossary.md) a [texty a překlady](docs/i18n.md).
+- [`docs/history/`](docs/history/README.md): záznamy o uzavření milníků (co se ověřilo a jak).
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): postup, formát commitů, PR a pravidla testů; CI popisuje
+  [`docs/runbooks/ci.md`](docs/runbooks/ci.md).
+- [`packages/README.md`](packages/README.md): sdílené balíčky a jejich konvence.
 
-Moduly backendu ani remoty na sebe nesahají jinak než přes veřejné API; události mezi moduly
-jdou přes outbox v Mongu.
-
-## Dokumentace a runbooky
-
-Rozcestník s popisem všech složek je [`docs/README.md`](docs/README.md). Nejčastěji potřebné:
-
-- runbooky: [lokální stack](docs/runbooks/local-stack.md), [nasazení](docs/runbooks/deploy.md),
-  [e2e](docs/runbooks/e2e.md), [záloha a obnova](docs/runbooks/backup-restore.md), [CI](docs/runbooks/ci.md);
-- kontrakty a pravidla: [`docs/api`](docs/api/README.md) (OpenAPI), [`docs/security`](docs/security/README.md)
-  (matice oprávnění, analýza hrozeb, ASVS), [`docs/domain-rules.md`](docs/domain-rules.md) (katalog pravidel),
-  [`docs/adr`](docs/adr/README.md) (rozhodnutí a proč).
-
-## Přispívání
-
-Postup, formát commitů, šablona PR, štítky a pravidla testů jsou v [`CONTRIBUTING.md`](CONTRIBUTING.md).
-
-## Licence
+## Autoři a licence
 
 MIT, viz [`LICENSE`](LICENSE).
 
@@ -135,9 +195,5 @@ vygenerovala umělá inteligence (potvrdil autor projektu 2. 12. 2026, #254); or
 ze starého systému. Má ji právo používat autor projektu a je součástí repozitáře pod licencí MIT; velikosti 192 a 512 px
 jsou zvětšením originálu. Případná změna loga je jen výměna těchto souborů.
 
-## Po v1
-
-Cílem zůstává architektura z epicu: remoty vydávané nezávisle a mikroslužby podle domén. Zavádí se až
-s konkrétním důvodem (druhý tým, zátěž); spouštěče jsou v [ADR 0001](docs/adr/0001-stack-v1.md). Kafka a ClickHouse
-přijdou jen při spouštěči [ADR 0008 R82](docs/adr/0008-analytika-uceni.md#r82--kdy-kafka-a-clickhouse) (objem dat,
-druhá škola, přepočet historie nebo proudové napojení skladu, #16); analytika učení dnes běží v Mongu.
+**Loga fakult** na úvodní stránce (`apps/shell/public/img`, viz [`IMAGES.md`](apps/shell/src/landing/IMAGES.md)) se
+nesmí upravovat; oprávnění k užití podle manuálů vizuálního stylu obou fakult se ověřuje v #107.

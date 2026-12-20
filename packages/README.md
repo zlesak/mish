@@ -66,6 +66,11 @@ Sdílené knihovny monorepa.
   vydání, třída chyby – a čištění textu chyby; sdílí ho i app). Načítá se na každé routě, proto test hlídá
   velikost (≤ 5 000 B gzip, dnes 4 601 B).
   Shell ho spouští v `apps/shell/src/observability/rum.ts`; zda sbírá, řídí příznak funkce (`@mish/flags`).
+- `learning/` (`@mish/learning`, ADR 0008 R78, AN-046): sběrač učebních událostí v prohlížeči – čas v podkapitolách,
+  zobrazení modelů a výběry oblastí sbírá v paměti a posílá nejvýš jednou za 30 s a při skrytí stránky (`fetch` s
+  `keepalive` a tokenem) na `POST /api/learning-events`. Sběrač je líný chunk, který se načte jen se zapnutým příznakem
+  `analytics.client` a bez námitky studenta; shell importuje jen malý vstup `@mish/learning/signal` (oznámení námitky).
+  Přibalí si ho remoty `chapters`, `models` a `quizzes` (není sdílený modul MF); test hlídá velikost sběrače (≤ 3 000 B gzip).
 - `model-files/` (`@mish/model-files`, #23, #43, #44, #46, ADR 0005 R30): soubory modelu jako data – typ souboru podle
   obsahu, pravidla stromu souborů (FILE-001…005, FILE-013, MOD-001), **přísný parser CSV oblastí** (FILE-010; chybné
   řádky hlásí s číslem), přiřazení CSV k textuře (FILE-012), textury a oblasti modelu, kontrola OBJ a bezpečná jména
