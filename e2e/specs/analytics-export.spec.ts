@@ -2,7 +2,7 @@
 // administrator) starts an export of the last month, follows the operation and downloads NDJSON xAPI 1.0.3; alice
 // (teacher) and bart (student) get 403 for both routes. Two exports of the same period share no actor name and no
 // statement id (AN-061, AN-062). "Another admin gets 403" needs a second admin persona the realm does not have: it is
-// covered by the integration test (apps/api/src/modules/analytics/export/export.test.ts).
+// covered by the integration test (apps/api/tests/modules/analytics/export/export.test.ts).
 import { randomUUID } from 'node:crypto';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { apiAs, settle } from '../lib/api';

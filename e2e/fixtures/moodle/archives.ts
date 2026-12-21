@@ -1,7 +1,7 @@
 // Moodle archives of the import e2e (M2-11), generated at run time from the API's test builders (zip.fixture.ts), so no
 // archive (and no user content) is ever committed: a small book with an image, a hostile SVG, a video and an H5P iframe,
 // and a refused archive with a path that leaves the archive (zip slip).
-import { bookArchive, buildZip, manifest } from '../../../apps/api/src/modules/chapters/import/zip.fixture';
+import { bookArchive, buildZip, manifest } from '../../../apps/api/tests/modules/chapters/import/zip.fixture';
 
 export interface ArchiveFile {
   name: string;

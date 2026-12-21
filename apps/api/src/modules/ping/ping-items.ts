@@ -18,7 +18,7 @@ import {
 
 /**
  * Sample "ping items": shows how a module uses the kit (loader → matrix → body validation → domain rule as Result).
- * Its operations exist only in the test fixture ping-matrix.fixture.yaml, so the app mounts it only through
+ * Its operations exist only in the test fixture tests/modules/ping/ping-matrix.fixture.yaml, so the app mounts it only through
  * PingModule.withSampleItems() in tests; the startup route check would refuse it against the real matrix.
  */
 export interface PingItem {

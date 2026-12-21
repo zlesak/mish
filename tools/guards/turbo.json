@@ -12,7 +12,8 @@
     // manifests, rsbuild configs and tsconfigs (MF singletons, ESLint's resolver for the mutants), the generated tokens,
     // the page CSP snippet and the lockfile (the installed React Aria whose injected styles are hashed). The test layout
     // guard (#500) also reads every workspace's tests/ folder, vitest config, tsconfig and test script, the tools' sources,
-    // and every test or spec file anywhere in a workspace (a stray one outside src/ and tests/ must fail, not replay).
+    // every test or spec file anywhere in a workspace (a stray one outside src/ and tests/ must fail, not replay) and
+    // every test or spec file under any src/ folder of the repository (none may be there).
     // tests/turbo-inputs.test.ts keeps this list complete.
     "test": {
       "dependsOn": ["@mish/flags#build", "@mish/content#build"],
@@ -30,6 +31,8 @@
         "$TURBO_ROOT$/packages/*/**/*.spec.*",
         "$TURBO_ROOT$/tools/*/**/*.test.*",
         "$TURBO_ROOT$/tools/*/**/*.spec.*",
+        "$TURBO_ROOT$/**/src/**/*.test.*",
+        "$TURBO_ROOT$/**/src/**/*.spec.*",
         "$TURBO_ROOT$/tools/*/package.json",
         "$TURBO_ROOT$/apps/*/vitest.config.*",
         "$TURBO_ROOT$/packages/*/vitest.config.*",

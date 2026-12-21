@@ -61,7 +61,7 @@ test(
     // Where the runner has none (the CI gate runs Playwright without it, user decision 29. 11. 2026), the check is
     // reported as not verified – a visible annotation and a warning, never a pass. The audit content and the deletion
     // of the infected file from GridFS are proven against a real clamd by M2-4's integration test
-    // (apps/api/src/modules/models/models-clamd.test.ts, "EICAR → failed MALWARE_DETECTED, the file is not in GridFS,
+    // (apps/api/tests/modules/models/models-clamd.test.ts, "EICAR → failed MALWARE_DETECTED, the file is not in GridFS,
     // the audit record has the sha256").
     const app = stackContainer('app');
     let logs: string;

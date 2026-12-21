@@ -35,9 +35,16 @@ const testingMessage =
 const testingImportPattern = { group: ['@mish/service-kit/testing'], message: testingMessage };
 // #500 (TS-09): tests live in a workspace's tests/ folder next to src/, mirroring it; its helpers and fixtures are test
 // code too, whatever their file name. Only the workspace-level folder counts (a `tests` folder inside src/ is production
-// code). Colocated *.test.* files keep the same treatment until the move is done.
+// code). *.test.* and *.spec.* files outside tests/ (scripts/, e2e/lib) and the whole e2e suite (its fixtures reuse the
+// API's test fixtures) are test code as well.
 const testsFolders = '{apps,packages,tools}/*/tests/**';
-const testFiles = ['**/*.test.{ts,tsx}', '**/*.spec.{ts,tsx}', testsFolders, 'packages/service-kit/src/testing/**'];
+const testFiles = [
+  '**/*.test.{ts,tsx}',
+  '**/*.spec.{ts,tsx}',
+  testsFolders,
+  'e2e/**',
+  'packages/service-kit/src/testing/**',
+];
 const appTestFiles = ['apps/**/*.test.{ts,tsx}', 'apps/**/*.spec.{ts,tsx}', 'apps/*/tests/**'];
 // TS-09: production code never imports test code (a helper in tests/ may use the local token issuer of
 // @mish/service-kit/testing, which signs anything). Relative imports into a tests/ folder, at any depth.

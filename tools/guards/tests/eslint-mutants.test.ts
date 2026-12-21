@@ -582,6 +582,14 @@ describe('ESLint guards accept the allowed form (controls)', () => {
     }
   });
 
+  it('#500 TS-09: the e2e suite is test code; it may reuse a test fixture of the API from its tests/ folder', async () => {
+    const result = await lint(
+      'e2e/fixtures/moodle/mutant.ts',
+      "import { buildZip } from '../../../apps/api/tests/modules/chapters/import/zip.fixture';\nexport const zip = buildZip;\n",
+    );
+    expect(result.messages).toEqual([]);
+  });
+
   it('#500 TS: kit tests under tests/ may import the kit testing folder relatively', async () => {
     const result = await lint(
       'packages/service-kit/tests/auth/mutant.test.ts',
