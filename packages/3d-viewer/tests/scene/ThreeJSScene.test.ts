@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AreaIdPass, type AreaIdResult } from '../../src/scene/AreaIdPass';
 import { decodeAreaIdImage, visibleRegions } from '../../src/scene/areaRegions';
 import { AREA_ID_FIXTURE, fixtureRgba } from '../areaIdFixture';
@@ -601,6 +601,13 @@ describe('ThreeJSScene', () => {
 // #268: the camera flies to the focus the worker computed (target on the surface, distance by the area's size),
 // jumps with reduced motion, stops when the user takes over, and "Zaměřit oblast" flies back to it.
 describe('#268 camera to the area', () => {
+  // A model fit as the mock module defines it: restoreAllMocks keeps a return value a test set, so no test here sees
+  // another test's model.
+  beforeEach(() => {
+    vi.mocked(SceneSetup.fitCameraToBox)
+      .mockReset()
+      .mockImplementation(() => ({ center: new THREE.Vector3(), targetPos: new THREE.Vector3(1, 1, 1), radius: 1 }));
+  });
   type Animation = { active: boolean; targetPos: THREE.Vector3 | null; controlsTargetTarget: THREE.Vector3 | null };
   const animation = (subject: ThreeJSScene) => field<Animation>(subject, 'cameraAnimation');
   /** Runs the render loop once with the flight finished. */
@@ -1001,16 +1008,21 @@ describe('#268 camera to the area', () => {
     expect(animation(subject).active).toBe(false);
   });
 
+  // `fits`: the change flies the camera to the whole model (a view reset), so the target ends at the model's centre.
   it.each([
-    ['showModelById (another model)', (s: ThreeJSScene) => s.showModelById('model-2')],
-    ['showModelById (the same model: view reset)', (s: ThreeJSScene) => s.showModelById('model-1')],
-    ['removeModel', (s: ThreeJSScene) => s.removeModel('model-1')],
-    ['clearModel', (s: ThreeJSScene) => s.clearModel('model-1', 'q-1', true)],
-    ['clear', (s: ThreeJSScene) => s.clear()],
-    ['switchOtherTexture (deselect back to a texture)', (s: ThreeJSScene) => s.switchOtherTexture('model-1', 'mask-1')],
-  ])(
+    ['showModelById (another model)', (s: ThreeJSScene) => s.showModelById('model-2'), false],
+    ['showModelById (the same model: view reset)', (s: ThreeJSScene) => s.showModelById('model-1'), true],
+    ['removeModel', (s: ThreeJSScene) => s.removeModel('model-1'), false],
+    ['clearModel', (s: ThreeJSScene) => s.clearModel('model-1', 'q-1', true), false],
+    ['clear', (s: ThreeJSScene) => s.clear(), false],
+    [
+      'switchOtherTexture (deselect back to a texture)',
+      (s: ThreeJSScene) => s.switchOtherTexture('model-1', 'mask-1'),
+      false,
+    ],
+  ] as const)(
     'a pending focus never flies after %s: no flight, no onAreaFocus, its worker is cancelled (DEVCR-268 R2)',
-    async (_name, change) => {
+    async (_name, change, fits) => {
       reducedMotion(false);
       const { subject, currentModel, modelManager, textureManager } = createSubject();
       const onAreaFocus = vi.fn();
@@ -1028,10 +1040,21 @@ describe('#268 camera to the area', () => {
         modelManager.getCurrentModel.mockReturnValue(model2);
         return { model: model2, lastSelectedTextureId: null };
       });
-      const target = field<{ target: THREE.Vector3 }>(subject, 'controls').target.toArray();
-      // #497: the render loop never runs a frame here, so what the controls show is exactly what the change and the
-      // late focus did (on a loaded runner a real frame of the view reset's animation moved the target by 1e-10).
-      // A wait for the next frame (a switch to another model) still resolves.
+      const controls = field<{ target: THREE.Vector3 }>(subject, 'controls');
+      const camera = field<THREE.PerspectiveCamera>(subject, 'camera');
+      const target = controls.target.toArray();
+      const position = camera.position.toArray();
+      // A view reset flies the target from the origin to the model's centre.
+      vi.mocked(SceneSetup.fitCameraToBox).mockReturnValue({
+        radius: 1,
+        center: new THREE.Vector3(0, 0.5, 0),
+        targetPos: new THREE.Vector3(0, 0.5, -5),
+      });
+      // #517: the clock stands still. A frame takes the flight's progress from Date.now(), and the first frame runs at
+      // once when the flight starts: a clock that ticked between the two put the view reset's target 1 ms along its
+      // flight (5.9e-10). #497: the render loop runs no further frame on its own; a wait for the next frame (a switch
+      // to another model) still resolves.
+      vi.spyOn(Date, 'now').mockReturnValue(1_000);
       const animate = field<FrameRequestCallback>(subject, 'animate');
       vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {
         if (cb !== animate) setTimeout(() => cb(0), 0);
@@ -1046,8 +1069,13 @@ describe('#268 camera to the area', () => {
       expect(onAreaFocus).not.toHaveBeenCalled();
       // No flight to the area (a view reset may fit the model).
       expect(animation(subject).controlsTargetTarget?.toArray()).not.toEqual([0, -5, 0]);
-      expect(field<{ target: THREE.Vector3 }>(subject, 'controls').target.toArray()).toEqual(target);
+      expect(controls.target.toArray()).toEqual(target);
+      expect(camera.position.toArray()).toEqual(position);
       expect(textureManager.cancelPendingFocus).toHaveBeenCalled();
+      // Flown to the end, the camera looks where the change put it, not at the area.
+      finishFlight(subject);
+      expect(controls.target.toArray()).toEqual(fits ? [0, 0.5, 0] : target);
+      expect(camera.position.toArray()).toEqual(fits ? [0, 0.5, -5] : position);
     },
   );
 
