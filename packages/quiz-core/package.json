@@ -5,6 +5,9 @@
   "description": "Quiz domain core (#26, #27, ADR 0006 R40-R45, R50): types, limits R42, normalizeQuiz (questionId/itemId, QZ-022 tidy), validateQuiz with pointer findings (QZ-011), publish and reference checks (R43), maxScore (QZ-032). Server-only entries: @mish/quiz-core/attempt (snapshot, shuffle plan, letters, student shape without the key, answer check) and @mish/quiz-core/grading (grade, resultView with a field whitelist, R47). Remotes must never import the server entries (guard in tools/guards). Pure TypeScript, no I/O; time and randomness are parameters (AR-05).",
   "type": "module",
   "sideEffects": false,
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

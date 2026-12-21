@@ -5,6 +5,9 @@
   "description": "Model files as data (#23, #43, #44, #46, ADR 0005 R30): file type by content, the file tree rules (FILE-001..005, FILE-013, MOD-001), the areas CSV parser (FILE-010), CSV-to-texture assignment (FILE-012), textures and areas of a model (MOD-002/003/005/015, FILE-011), OBJ checks and safe file names. Pure TypeScript for the browser and the server.",
   "type": "module",
   "sideEffects": false,
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
