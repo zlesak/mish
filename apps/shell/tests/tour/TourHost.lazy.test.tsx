@@ -5,6 +5,8 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterEach, beforeAll, expect, it } from 'vitest';
 import { configureAuth, getAuthClient } from '@mish/auth';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
+// Loaded with the file, not in beforeAll: on a loaded machine this import alone can outlast the hook's time limit.
+import '@mish/ui/tour';
 import { fakeKeycloak, tokensFor } from '../auth';
 import { startTour, stopTour } from '../../src/tour/state';
 import { TourGate } from '../../src/tour/TourGate';
@@ -18,7 +20,6 @@ beforeAll(async () => {
     fakeKeycloak(tokensFor('a', ['student', 'teacher'], 'A')).environment,
   );
   await getAuthClient().restore();
-  await import('@mish/ui/tour');
   Element.prototype.scrollIntoView = () => undefined;
 });
 afterEach(() => {
@@ -91,7 +92,8 @@ it('a step on a lazily loaded page waits for the router: during the transition t
   fireEvent.click(screen.getByRole('button', { name: t('tour.back') }));
   await loadModels('search');
   await screen.findByRole('dialog', { name: t('tour.steps.search.title') });
-  const active = document.querySelector('[data-tour-active]');
-  await waitFor(() => expect(active?.isConnected).toBe(true));
-  expect(active?.closest('main')?.getAttribute('data-page')).toBe('/models');
+  // The highlight comes in an effect, after the dialog: look for it again on every try (#573).
+  await waitFor(() =>
+    expect(document.querySelector('[data-tour-active]')?.closest('main')?.getAttribute('data-page')).toBe('/models'),
+  );
 });

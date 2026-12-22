@@ -110,7 +110,7 @@ describe('Tour (#456)', () => {
     await heading('Navigace');
     expect(screen.getByText('Krok 2 z 3')).toBeTruthy();
     // Every new step takes the focus, so a screen reader announces it.
-    expect(document.activeElement).toBe(dialog());
+    await waitFor(() => expect(document.activeElement).toBe(dialog()));
     await user.click(screen.getByRole('button', { name: 'Zpět' }));
     await heading('Vítejte');
     await user.click(screen.getByRole('button', { name: 'Další' }));
@@ -129,11 +129,13 @@ describe('Tour (#456)', () => {
     await user.click(screen.getByRole('button', { name: 'Další' }));
     await heading('Navigace');
     const nav = document.querySelector('[data-tour="nav"]')!;
-    expect(nav.hasAttribute('data-tour-active')).toBe(true);
+    // The highlight comes in an effect, after the heading: every read of it waits (#573).
+    await waitFor(() => expect(nav.hasAttribute('data-tour-active')).toBe(true));
     await user.click(screen.getByRole('button', { name: 'Další' }));
     await heading('Modely');
+    const create = document.querySelector('[data-tour="models-create"]')!;
+    await waitFor(() => expect(create.hasAttribute('data-tour-active')).toBe(true));
     expect(nav.hasAttribute('data-tour-active')).toBe(false);
-    expect(document.querySelector('[data-tour="models-create"]')!.hasAttribute('data-tour-active')).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Ukončit prohlídku' }));
     expect(document.querySelectorAll('[data-tour-active]')).toHaveLength(0);
   });
@@ -347,7 +349,9 @@ describe('Tour (#456)', () => {
     await start(user);
     await user.click(screen.getByRole('button', { name: 'Další' }));
     await heading('Navigace');
-    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'start', inline: 'nearest', behavior: 'smooth' });
+    await waitFor(() =>
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'start', inline: 'nearest', behavior: 'smooth' }),
+    );
   });
 
   describe('a target that leaves the page while its step is shown', () => {
@@ -407,13 +411,17 @@ describe('Tour (#456)', () => {
       act(async () => {
         vi.advanceTimersByTime(ms);
       });
+    /** The heading comes before the step's effects (highlight, watch for a target that leaves): wait for them (#573). */
+    const shownStep = async () => {
+      await heading('Navigace');
+      await waitFor(() => expect(active()).toBe('0'));
+    };
     const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
     it('back within the grace period on the same page (a remount through a loading state): the step follows it', async () => {
       const onEnd = vi.fn();
       render(<Page onEnd={onEnd} />);
-      await heading('Navigace');
-      await waitFor(() => expect(active()).toBe('0'));
+      await shownStep();
       fakeTime();
       click('Pryč');
       await advance(100);
@@ -429,7 +437,7 @@ describe('Tour (#456)', () => {
     it('a step change during the grace period cancels the wait: the stale wait never ends the next step', async () => {
       const onEnd = vi.fn();
       render(<Page onEnd={onEnd} />);
-      await heading('Navigace');
+      await shownStep();
       fakeTime();
       click('Pryč');
       await advance(50);
@@ -444,7 +452,7 @@ describe('Tour (#456)', () => {
     it('gone for good: the tour ends after the grace period, not at once', async () => {
       const onEnd = vi.fn();
       render(<Page onEnd={onEnd} />);
-      await heading('Navigace');
+      await shownStep();
       fakeTime();
       click('Pryč');
       await flush();
@@ -458,8 +466,7 @@ describe('Tour (#456)', () => {
     it('the user went to another page: the tour ends at once, even when that page has a target of the same name', async () => {
       const onEnd = vi.fn();
       render(<Page onEnd={onEnd} />);
-      await heading('Navigace');
-      await waitFor(() => expect(active()).toBe('0'));
+      await shownStep();
       fakeTime();
       // The other page renders its own `nav` in the same commit the old one goes (the listings' search on every listing).
       act(() => window.history.pushState(null, '', '/elsewhere'));
@@ -473,7 +480,7 @@ describe('Tour (#456)', () => {
     it('the user went to another page without the target: the tour ends at once, not after the grace period', async () => {
       const onEnd = vi.fn();
       render(<Page onEnd={onEnd} />);
-      await heading('Navigace');
+      await shownStep();
       fakeTime();
       act(() => window.history.pushState(null, '', '/elsewhere'));
       click('Pryč');
@@ -568,6 +575,7 @@ describe('Tour (#456)', () => {
       await start(user);
       await user.click(screen.getByRole('button', { name: 'Další' }));
       await heading('Navigace');
+      await waitFor(() => expect(document.activeElement).toBe(dialog()));
       await user.tab();
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Zpět' }));
       await user.tab();
@@ -683,14 +691,18 @@ describe('Tour (#456)', () => {
     await start(user);
     await user.click(screen.getByRole('button', { name: 'Další' }));
     await heading('Navigace');
-    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'center', inline: 'nearest', behavior: 'auto' });
+    await waitFor(() =>
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'center', inline: 'nearest', behavior: 'auto' }),
+    );
     unmount();
     vi.stubGlobal('matchMedia', matchMedia(false));
     render(<Harness />);
     await start(user);
     await user.click(screen.getByRole('button', { name: 'Další' }));
     await heading('Navigace');
-    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'center', inline: 'nearest', behavior: 'smooth' });
+    await waitFor(() =>
+      expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'center', inline: 'nearest', behavior: 'smooth' }),
+    );
   });
 
   it('at 320 px the bubble is docked to the bottom of the screen', async () => {
