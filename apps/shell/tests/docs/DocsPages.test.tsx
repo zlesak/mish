@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 // The documentation pages (#60, M2-13): overview with search, area filter and cards by role; a guide with numbered
 // steps and figures; what a student does not get (DOC). The manifest and guides are served from memory.
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+// #531: an image of a role guide that does not load, the life of the `blob:` URLs, and what an earlier answer may show.
+import { onlineManager, QueryClientProvider, type QueryClient } from '@tanstack/react-query';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -9,12 +11,14 @@ import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { areaLabel } from '../../src/docs/DocsOverviewPage';
 import DocsRoutes from '../../src/docs/DocsRoutes';
 import { docsAreas, type DocsEntry, type DocsGuide } from '../../src/docs/guide';
+import { createQueryClient } from '../../src/queryClient';
 
 /** null = anonymous (no user, never calls the API). */
 let roles: string[] | null = ['student'];
+let userId = 'u';
 vi.mock('@mish/auth', async (original) => ({
   ...(await original<typeof import('@mish/auth')>()),
-  useAuth: () => ({ user: roles ? { id: 'u', name: 'U', roles } : undefined }),
+  useAuth: () => ({ user: roles ? { id: userId, name: 'U', roles } : undefined }),
   authFetch: (url: string, init?: RequestInit) => fetch(url, init),
 }));
 vi.mock('../../src/layout/ShellPage', () => ({
@@ -83,6 +87,11 @@ const roleGuides: Record<string, DocsGuide> = {
         type: 'image',
         data: { file: { url: '/api/docs/images/chapter-edit-form.webp' }, alt: 'Editor kapitoly', caption: 'Editor' },
       },
+      {
+        id: 'c',
+        type: 'image',
+        data: { file: { url: '/api/docs/images/chapter-edit-save.webp' }, alt: 'Uložení <změn>', caption: 'Uložit' },
+      },
     ],
   },
 };
@@ -98,18 +107,38 @@ const problem = (status: number) =>
 let listFails = false;
 /** A broken server that ignores the roles (the page must still not show a guide of another role). */
 let leak = false;
-const fetchMock = vi.fn(async (input: string | URL) => {
+/** Images that do not load: the request fails, the server refuses it, or it never answers (until aborted). */
+let broken: Record<string, 'rejects' | 'refused' | 'hangs'> = {};
+/** The status the API answers a guide request with instead of the guide. */
+let guideFails: 404 | 503 | null = null;
+/** Requests matching this wait until `release()`. */
+let held: RegExp | null = null;
+let waiting: (() => void)[] = [];
+const release = () => {
+  held = null;
+  waiting.splice(0).forEach((resume) => resume());
+};
+const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
   const url = String(input);
+  if (held?.test(url)) await new Promise<void>((resume) => waiting.push(resume));
   if (url.startsWith('/api/')) {
     if (roles === null) return problem(401);
     if (url === '/api/docs/guides')
       return listFails ? problem(503) : Response.json(leak ? roleManifest : roleManifest.filter(readable));
     const guide = /^\/api\/docs\/guides\/(.+)$/.exec(url)?.[1];
     if (guide !== undefined) {
+      if (guideFails !== null) return problem(guideFails);
       const g = roleGuides[guide];
       return g && (leak || readable(g)) ? Response.json(g) : problem(404);
     }
     const image = /^\/api\/docs\/images\/(.+)$/.exec(url)?.[1];
+    const how = broken[image!];
+    if (how === 'rejects') throw new TypeError('network');
+    if (how === 'refused') return problem(403);
+    if (how === 'hangs')
+      return new Promise<Response>((_, reject) =>
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))),
+      );
     const owner = Object.values(roleGuides).find((g) => JSON.stringify(g.blocks).includes(`/api/docs/images/${image}`));
     return owner && readable(owner) ? new Response(new Blob(['webp'], { type: 'image/webp' })) : problem(404);
   }
@@ -131,24 +160,40 @@ afterEach(() => {
   fetchMock.mockClear();
   listFails = false;
   leak = false;
+  broken = {};
+  guideFails = null;
+  held = null;
+  waiting = [];
+  userId = 'u';
+  onlineManager.setOnline(true);
+  vi.mocked(URL.createObjectURL).mockClear();
+  vi.mocked(URL.revokeObjectURL).mockClear();
 });
+
+const created = () => vi.mocked(URL.createObjectURL).mock.results.map((r) => r.value as string);
+const revoked = () => vi.mocked(URL.revokeObjectURL).mock.calls.map(([url]) => url);
 
 const t = (key: string, options?: Record<string, unknown>) => i18n.t(key, { ns: 'docs', ...options });
 
 // DocsRoutes is imported statically: its code (renderer, text field) loads while the file is collected, not inside the
 // first test's 5 s.
-async function page(path: string, as: string[] | null = ['student']) {
+async function page(path: string, as: string[] | null = ['student'], client: QueryClient = createQueryClient()) {
   roles = as;
-  return render(
-    <I18nextProvider i18n={i18n}>
-      <MemoryRouter initialEntries={[path]}>
-        <Routes>
-          <Route path="/help" element={<DocsRoutes />} />
-          <Route path="/help/:guideId" element={<DocsRoutes />} />
-        </Routes>
-      </MemoryRouter>
-    </I18nextProvider>,
+  const tree = () => (
+    <QueryClientProvider client={client}>
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={[path]}>
+          <Routes>
+            <Route path="/help" element={<DocsRoutes />} />
+            <Route path="/help/:guideId" element={<DocsRoutes />} />
+          </Routes>
+        </MemoryRouter>
+      </I18nextProvider>
+    </QueryClientProvider>
   );
+  const view = render(tree());
+  /** Renders again, so that a change of the signed-in user is seen. */
+  return { ...view, again: () => view.rerender(tree()) };
 }
 
 const cards = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
@@ -274,5 +319,189 @@ describe('role guides through the API (M2-14a)', () => {
     await page('/help', ['teacher']);
     await screen.findByText(t('roleFailed'));
     expect(cards()).toEqual(['Jak najít kapitolu', 'Zobrazit model']);
+  });
+});
+
+describe('images of a role guide (#531)', () => {
+  it.each(['rejects', 'refused'] as const)(
+    'a request that %s leaves out only that image; its alternative text and caption are shown instead',
+    async (how) => {
+      broken = { 'chapter-edit-save.webp': how };
+      await page('/help/chapter-edit', ['teacher']);
+      const image = await screen.findByRole('img', { name: 'Editor kapitoly' });
+      expect(image.getAttribute('src')).toMatch(/^blob:docs\//);
+      expect(screen.getByText('Postup úprav')).toBeTruthy();
+      expect(screen.getByText('Obrázek se nepodařilo načíst: Uložení <změn>')).toBeTruthy();
+      expect(screen.getByText('Uložit').tagName).toBe('FIGCAPTION');
+      expect(screen.getAllByRole('img')).toHaveLength(1);
+    },
+  );
+
+  it('leaving while an image is still loading leaves no blob: URL behind', async () => {
+    broken = { 'chapter-edit-save.webp': 'hangs' };
+    const view = await page('/help/chapter-edit', ['teacher']);
+    await waitFor(() => expect(apiCalls()).toContain('/api/docs/images/chapter-edit-save.webp'));
+    // The other image has arrived by now.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    view.unmount();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(revoked()).toEqual(created());
+  });
+
+  it('shown URLs are alive; another guide and leaving revoke them; a return makes new ones', async () => {
+    const client = createQueryClient();
+    const view = await page('/help/chapter-edit', ['teacher'], client);
+    await screen.findByRole('img', { name: 'Editor kapitoly' });
+    const shown = screen.getAllByRole('img').map((img) => img.getAttribute('src'));
+    expect(shown).toHaveLength(2);
+    expect(revoked().filter((url) => shown.includes(url))).toEqual([]);
+    fireEvent.click(screen.getAllByRole('link', { name: /Vytvořit kapitolu/ })[0]!);
+    await screen.findByRole('heading', { level: 1, name: 'Vytvořit kapitolu' });
+    expect(revoked()).toEqual(created());
+    fireEvent.click(screen.getAllByRole('link', { name: /Upravit kapitolu/ })[0]!);
+    await screen.findByRole('img', { name: 'Editor kapitoly' });
+    const again = screen.getAllByRole('img').map((img) => img.getAttribute('src'));
+    expect(again.filter((url) => shown.includes(url))).toEqual([]);
+    expect(revoked().filter((url) => again.includes(url))).toEqual([]);
+    view.unmount();
+    expect(revoked()).toEqual(created());
+  });
+});
+
+/** Lets the requests that are not held answer and the page follow. */
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+const loading = () => screen.queryByText(t('loading'));
+const imageSources = () => screen.queryAllByRole('img').map((img) => img.getAttribute('src'));
+
+describe('answers of an earlier visit (#531)', () => {
+  it.each([404, 503] as const)(
+    'a %s wins over the cached guide; on the next visit it is not shown while the guide is asked again',
+    async (status) => {
+      const client = createQueryClient();
+      const visit = () => page('/help/chapter-edit', ['teacher'], client);
+      const problemShown = () =>
+        status === 404 ? screen.queryByRole('heading', { name: '404' }) : screen.queryByRole('alert');
+      let view = await visit();
+      await screen.findByText('Postup úprav');
+      view.unmount();
+
+      guideFails = status;
+      view = await visit();
+      await waitFor(() => expect(problemShown()).toBeTruthy());
+      expect(screen.queryByText('Postup úprav')).toBeNull();
+      view.unmount();
+
+      guideFails = null;
+      held = /guides\/chapter-edit$/;
+      await visit();
+      await settle();
+      expect(loading()).toBeTruthy();
+      expect(problemShown()).toBeNull();
+      release();
+      await screen.findByText('Postup úprav');
+    },
+  );
+
+  it('the failed notice of the list is not shown while the list is asked again', async () => {
+    const client = createQueryClient();
+    listFails = true;
+    const view = await page('/help', ['teacher'], client);
+    await screen.findByText(t('roleFailed'));
+    view.unmount();
+
+    listFails = false;
+    held = /\/api\/docs\/guides$/;
+    await page('/help', ['teacher'], client);
+    await settle();
+    expect(loading()).toBeTruthy();
+    expect(screen.queryByText(t('roleFailed'))).toBeNull();
+    release();
+    await screen.findByText(t('count', { count: 4 }));
+  });
+
+  it.each([
+    ['another user', () => (userId = 'v')],
+    ['other roles', () => (roles = ['teacher', 'admin'])],
+  ])('%s: neither the list nor an open guide is taken from the earlier answer', async (_, change) => {
+    for (const [path, request, earlier] of [
+      ['/help', /\/api\/docs\/guides$/, 'Upravit kapitolu'],
+      ['/help/chapter-edit', /guides\/chapter-edit$/, 'Postup úprav'],
+    ] as const) {
+      userId = 'u';
+      const view = await page(path, ['teacher']);
+      await screen.findByText(earlier);
+      held = request;
+      change();
+      view.again();
+      await settle();
+      expect(loading()).toBeTruthy();
+      expect(screen.queryByText(earlier)).toBeNull();
+      release();
+      await screen.findByText(earlier);
+      view.unmount();
+    }
+  });
+
+  it('another user whose guide is already cached gets their own files, never the ones on screen', async () => {
+    const client = createQueryClient();
+    const visit = () => page('/help/chapter-edit', ['teacher'], client);
+    userId = 'v';
+    let view = await visit();
+    await screen.findByRole('img', { name: 'Editor kapitoly' });
+    view.unmount();
+    await settle();
+
+    userId = 'u';
+    view = await visit();
+    await screen.findByRole('img', { name: 'Editor kapitoly' });
+    const others = imageSources();
+    held = /images/;
+    fetchMock.mockClear();
+    userId = 'v';
+    view.again();
+    await settle();
+    expect(loading()).toBeTruthy();
+    expect(imageSources()).toEqual([]);
+    release();
+    await screen.findByRole('img', { name: 'Editor kapitoly' });
+    expect(imageSources().filter((src) => others.includes(src))).toEqual([]);
+    expect(apiCalls().filter((url) => url.includes('/images/'))).toHaveLength(2);
+  });
+
+  it('images are not kept after leaving: a return waits for them', async () => {
+    const client = createQueryClient();
+    const view = await page('/help/chapter-edit', ['teacher'], client);
+    await screen.findByRole('img', { name: 'Editor kapitoly' });
+    view.unmount();
+    await settle();
+    held = /images/;
+    await page('/help/chapter-edit', ['teacher'], client);
+    await settle();
+    expect(loading()).toBeTruthy();
+    expect(imageSources()).toEqual([]);
+    release();
+    await screen.findByRole('img', { name: 'Editor kapitoly' });
+  });
+
+  it('back on a guide already seen, nothing is drawn with the URLs of before while its images load', async () => {
+    await page('/help/chapter-edit', ['teacher']);
+    await screen.findByRole('img', { name: 'Editor kapitoly' });
+    fireEvent.click(screen.getAllByRole('link', { name: /Vytvořit kapitolu/ })[0]!);
+    await screen.findByText('Postup tvorby');
+    held = /images/;
+    fireEvent.click(screen.getAllByRole('link', { name: /Upravit kapitolu/ })[0]!);
+    await settle();
+    expect(loading()).toBeTruthy();
+    expect(screen.queryByText(/Obrázek se nepodařilo načíst/)).toBeNull();
+    expect(imageSources()).toEqual([]);
+    release();
+    await screen.findByRole('img', { name: 'Editor kapitoly' });
+  });
+
+  it('offline: the notice comes at once, the query does not wait for the network', async () => {
+    onlineManager.setOnline(false);
+    listFails = true;
+    await page('/help', ['teacher']);
+    await screen.findByText(t('roleFailed'));
   });
 });

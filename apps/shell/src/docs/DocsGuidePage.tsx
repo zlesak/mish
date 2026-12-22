@@ -76,6 +76,8 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
         <ContentView
           content={{ blocks: images.data.blocks }}
           isImageAllowed={(url) => images.data.allowed.has(url)}
+          // Only an image that did not load is left as one "by id" (useGuideImages).
+          renderImage={({ alt }) => <span>{t('imageFailed', { alt })}</span>}
           className={styles.guide}
         />
       ) : null}
