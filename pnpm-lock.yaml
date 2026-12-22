@@ -809,6 +809,9 @@ importers:
       '@mish/i18n':
         specifier: workspace:*
         version: link:../i18n
+      '@mish/rum':
+        specifier: workspace:*
+        version: link:../rum
       '@mish/ui':
         specifier: workspace:*
         version: link:../ui

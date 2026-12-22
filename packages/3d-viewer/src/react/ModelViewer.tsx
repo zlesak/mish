@@ -44,6 +44,7 @@ import { ViewCube, type ViewCubeHandle } from './ViewCube';
 import { ViewerControls } from './ViewerControls';
 import { ViewerErrorBoundary } from './ViewerErrorBoundary';
 import { useRailRoom } from './railRoom';
+import { reportLoadFailure, reportViewerFailure, watchContextLoss } from './reportFailure';
 import { isWebGL2Available } from './webgl';
 import styles from './ModelViewer.module.css';
 
@@ -215,6 +216,12 @@ export function ModelViewer(props: ModelViewerProps) {
   const [webgl2] = useState(() => detectWebGL2());
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  const noWebglReportedRef = useRef(false);
+  useEffect(() => {
+    if (webgl2 || noWebglReportedRef.current) return;
+    noWebglReportedRef.current = true;
+    reportViewerFailure('webgl-unavailable');
+  }, [webgl2]);
 
   if (!webgl2) return <ViewerFallback {...props} />;
   return (
@@ -463,6 +470,17 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     host.append(canvas);
     canvasRef.current = canvas;
     if (latestRef.current.focusOnStart) canvas.focus();
+    const unwatchContext = watchContextLoss(canvas);
+    // One failure, one report: the first of each model (`entryKey`); a failure of the whole scene (`''`) covers all
+    // that follows. The late failure of a cancelled load (`stale`: that model or version is not shown any more) covers
+    // nothing. Nothing once the viewer is disposed. A retry is a new run of this effect.
+    const reported = new Set<string>();
+    let disposed = false;
+    const report = (error: unknown, entry: string, stale?: boolean) => {
+      if (disposed || reported.has('') || reported.has(entry)) return;
+      if (!stale) reported.add(entry);
+      reportLoadFailure(error);
+    };
     const instance = new ViewerController({
       getToken: () => latestRef.current.getToken?.() ?? null,
       onProgress: (percent, phase) => {
@@ -509,10 +527,15 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
         setRenderedModelId(modelId);
         latestRef.current.onModelRendered?.(modelId);
       },
-      onError: (error, { modelId }) => {
+      onError: (error, { modelId, stale }) => {
         setProgress(null);
         const unavailable = isModelUnavailable(error);
-        if (!unavailable) latestRef.current.onError?.(error);
+        if (!unavailable) {
+          // A model no longer in `models` has no entry: its id stands in, `''` would mean the whole scene.
+          const entry = modelId ? entryKey(latestRef.current.models.find((m) => m.id === modelId)) || modelId : '';
+          report(error, entry, stale);
+          latestRef.current.onError?.(error);
+        }
         if (!modelId) {
           setStatus('error');
           return;
@@ -538,6 +561,8 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
       },
     );
     return () => {
+      disposed = true;
+      unwatchContext();
       instance.dispose();
       canvas.remove();
       if (canvasRef.current === canvas) canvasRef.current = null;

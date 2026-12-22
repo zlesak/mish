@@ -66,6 +66,8 @@ Sdílené knihovny monorepa.
   vydání, třída chyby – a čištění textu chyby; sdílí ho i app). Načítá se na každé routě, proto test hlídá
   velikost (≤ 5 000 B gzip, dnes 4 601 B).
   Shell ho spouští v `apps/shell/src/observability/rum.ts`; zda sbírá, řídí příznak funkce (`@mish/flags`).
+  `@mish/rum/viewer`: událost na `window`, kterou `@mish/3d-viewer` hlásí svá selhání shellu (jen druh, třída
+  chyby a HTTP status).
 - `learning/` (`@mish/learning`, ADR 0008 R78, AN-046): sběrač učebních událostí v prohlížeči – čas v podkapitolách,
   zobrazení modelů a výběry oblastí sbírá v paměti a posílá nejvýš jednou za 30 s a při skrytí stránky (`fetch` s
   `keepalive` a tokenem) na `POST /api/learning-events`. Sběrač je líný chunk, který se načte jen se zapnutým příznakem

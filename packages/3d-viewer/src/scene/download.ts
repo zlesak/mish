@@ -15,12 +15,33 @@ export class DownloadError extends Error {
 export const isAbortError = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError';
 
+/** Errors other than an HTTP status that stopped a download (a lost network). */
+const brokenDownloads = new WeakSet();
+
+/** `error` is why a file did not arrive (for the failure report: a download, not a broken file). */
+export const isDownloadFailure = (error: unknown): boolean =>
+  error instanceof DownloadError || (typeof error === 'object' && error !== null && brokenDownloads.has(error));
+
 /**
  * Downloads a file with `fetch`, the token in the `Authorization` header (R16: never in the URL, where nginx would log
  * it) and an `AbortSignal`, so leaving the page cancels the download. `onBytes(loaded, total)` reports progress;
  * `total` is `NaN` when the server sends no `Content-Length`.
  */
 export async function download(
+  url: string,
+  headers: AuthHeaders,
+  signal: AbortSignal | undefined,
+  onBytes?: (loaded: number, total: number) => void,
+): Promise<ArrayBuffer> {
+  try {
+    return await transfer(url, headers, signal, onBytes);
+  } catch (error) {
+    if (typeof error === 'object' && error !== null) brokenDownloads.add(error);
+    throw error;
+  }
+}
+
+async function transfer(
   url: string,
   headers: AuthHeaders,
   signal: AbortSignal | undefined,

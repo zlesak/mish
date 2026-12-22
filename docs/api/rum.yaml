@@ -10,6 +10,23 @@ info:
     schématem a každou událost zapíše jako jeden ECS řádek s `event.dataset: mish.rum`; nic se
     neukládá do databáze.
 
+    **Selhání 3D prohlížeče.** Prohlížeč běží v remotech, ty shell importovat nesmějí, proto selhání
+    hlásí událostí `mish:viewer-failure` na `window` (`@mish/rum/viewer`) a shell ji pošle jako
+    chybu se `source: boundary`: `name` je třída chyby, `message` jen `3D viewer: <druh>` (u odmítnutého
+    stažení i HTTP status), druh je `render`, `webgl-unavailable`, `webgl-lost`, `download` nebo `load`.
+    Text původní chyby, jméno modelu ani adresa souboru se neposílají. Nehlásí se zrušené stahování,
+    zavření 3D prohlížeče ani nedostupný model (404/410) v detailu modelu, kapitole a kvízu. Soubor scény
+    úvodní stránky 404/410 hlásí: patří k aplikaci, není to model od učitele.
+    Prohlížeč hlásí první selhání každého modelu (víc prohlížečů na stránce každý zvlášť), každou ztrátu
+    WebGL kontextu ale zvlášť (i po jeho obnovení). Stránka za jedno načtení pošle nejvýš 20 chybových
+    událostí všech druhů dohromady, další `@mish/rum` zahodí.
+    **Odchod ze stránky** přeruší stahování, a to se hlásit nemá. Protože to prohlížeč neřekne předem,
+    selhání, které mohl způsobit (`download` bez HTTP statusu, `load`, `webgl-lost`), čeká 3 s a při
+    `pagehide` se zahodí; dokud neuplyne 30 s od posledního `beforeunload`, čeká dál (celkem až asi
+    30 s). Ztratí se tak i skutečné selhání, po kterém uživatel do té doby odejde. Pomalý odchod ve
+    WebKitu přesto může poslat falešnou událost, nejvýš jednu na model a prohlížeč. Zdrženou událost
+    nese routa zobrazená v okamžiku odeslání, ne v okamžiku selhání.
+
     **Bez tokenu.** `sendBeacon` neumí poslat hlavičku `Authorization` a chyby vznikají i před
     přihlášením, proto je operace veřejná (`x-mish-public: true`, seznam `public` v
     [matici](../security/permissions.yaml)); role `anonymous` přitom žádnou buňku nemá. Ochrany
@@ -144,7 +161,7 @@ components:
         source:
           type: string
           enum: [error, unhandledrejection, boundary]
-          description: '`window.onerror`, `unhandledrejection`, nebo error boundary (VO-03, MF-06).'
+          description: '`window.onerror`, `unhandledrejection`, nebo error boundary a selhání 3D prohlížeče (VO-03, MF-06).'
         name:
           type: string
           description: |
