@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { MongoServerError, type ClientSession, type Db, type MongoClient } from 'mongodb';
+import { abortableSleep } from '../async/abortable-sleep';
 import type { Logger } from '../logging/logger';
 import { requestContext } from '../logging/context';
 import { OUTBOX_COLLECTION, type EventEnvelope, type OutboxDocument } from '../events/events';
@@ -71,13 +72,6 @@ const hasCode = (e: unknown, code: number) => e instanceof MongoServerError && e
 export function isDuplicateKey(e: unknown): boolean {
   return e instanceof MongoServerError && e.code === 11000;
 }
-
-const sleep = (ms: number, signal: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    if (signal.aborted) return resolve();
-    const t = setTimeout(resolve, ms);
-    signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
-  });
 
 /**
  * The in-process relay of the transactional outbox (ADR 0001, AS-03): takes pending events in order, delivers each to
@@ -211,7 +205,7 @@ export class OutboxRelay {
         } catch (e) {
           this.logger.warn({ 'event.dataset': 'mish.outbox', err: e }, 'outbox relay poll failed');
         }
-        if (!worked) await sleep(this.pollMs, stopping.signal);
+        if (!worked) await abortableSleep(this.pollMs, stopping.signal);
       }
     })();
   }
