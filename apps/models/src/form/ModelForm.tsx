@@ -61,6 +61,12 @@ const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
 
 type Saving = null | { publish: boolean; operation?: Operation };
 
+/** A failure that does not tell whether the server did the request: no answer, or only a server's or gateway's error. */
+const unansweredRequest = (error: unknown) => !isApiError(error) || error.status >= 500 || error.status === 408;
+/** Published by a publish of `version` (which adds one), or already published at that version. */
+const publishedAt = (model: Model, version: number) =>
+  model.state === 'published' && (model.version === version || model.version === version + 1);
+
 /** `/models/new` (teacher, guarded in App): upload a new model (#23, #44, #86, boards MNahrani, MAntivir, MStavy2). */
 export function ModelCreatePage(props: RemoteAppProps) {
   return <ModelForm {...props} />;
@@ -140,8 +146,8 @@ function ModelForm({
   const format = useFormat();
   const problemText = useProblemText();
   const baseId = useId();
-  // #525: the model as the server holds it, as far as this form knows: as opened, then with the edit this form stored
-  // before its publish failed. The version and "changed" are judged against it; the fields stay the teacher's.
+  // #525: the model as the server holds it, as far as this form knows: as opened, then with the edit the server accepted
+  // from this form. The version and "changed" are judged against it; the fields stay the teacher's.
   const [model, setModel] = useState(opened);
   const editing = model !== undefined;
   /** Arrived here after the create succeeded and its publish failed (MAJOR 4). */
@@ -173,13 +179,18 @@ function ModelForm({
   const createKey = useIdempotencyKey();
   /** The model is saved and only publishing it failed (#525), with the error when it happened on this page. */
   const [publishError, setPublishError] = useState<{ error?: unknown } | null>(publishFailed ? {} : null);
+  /** #563: a publish of the author's `version` that had no answer; `known` = the model could be read after it. */
+  const [unanswered, setUnanswered] = useState<{ version: number; known: boolean } | null>(null);
+  const publishUnknown = unanswered?.known === false;
+  /** #563: files were sent and how their processing ended is not known, so the next save sends them again. */
+  const [filesUnknown, setFilesUnknown] = useState(false);
   const [askPublish, setAskPublish] = useState(false);
   const [conflictOpen, setConflictOpen] = useState(false);
   const [impact, setImpact] = useState<PendingImpact | null>(null);
   const [checkingImpact, setCheckingImpact] = useState(false);
   const { tree: built, unplaced } = buildTree(entries, mode, mainKey);
   /** The files differ from the stored tree (#244): only then the save replaces files (MOD-008, MOD-019 preview). */
-  const filesChanged = editing ? !sameAsStored(built, model.model) : entries.length > 0;
+  const filesChanged = editing ? filesUnknown || !sameAsStored(built, model.model) : entries.length > 0;
 
   const dirtyForm =
     filesChanged ||
@@ -189,6 +200,12 @@ function ModelForm({
   const dirty = saving === null && dirtyForm;
   // #525: also a file that is not (yet) part of the tree, so that "everything is saved" is not said about it.
   const allSaved = !dirtyForm && unplaced.length === 0 && entries.every((e) => e.status === 'clean');
+  /** What the fields hold now, for a save that ends after the teacher went on typing. */
+  const fields = [name, description, orientation, entries, mainChoice];
+  const fieldsRef = useRef(fields);
+  useEffect(() => {
+    fieldsRef.current = fields;
+  });
   const navigate = useNavigate();
   const guard = useLeaveGuard(dirty || entries.some((e) => e.status === 'uploading'), navigate);
 
@@ -280,7 +297,17 @@ function ModelForm({
       if (needsDialog(found)) setImpact({ publish, impact: found, promotes: promotesOtherTexture(built, model.model) });
       else await save(publish);
     } catch (error) {
-      setSaveError(error);
+      // #563: a new file sent again while its earlier processing still runs is refused as an unknown upload.
+      if (
+        filesUnknown &&
+        isApiError(error) &&
+        error.errors?.some((e) => e.code === 'UPLOAD_UNKNOWN') &&
+        (await getModel(model.id!).catch(() => undefined))?.processingState === 'processing'
+      )
+        setSaveError({ code: 'MODEL_PROCESSING' });
+      // Nothing was sent: an unanswered preview does not replace "the result of publishing is not known".
+      else if (publishUnknown && unansweredRequest(error)) setPublishError({ error });
+      else setSaveError(error);
     } finally {
       setCheckingImpact(false);
     }
@@ -303,24 +330,81 @@ function ModelForm({
     const tree = built && (!editing || filesChanged) ? toApiTree(built) : null;
     const studentDescription = description.trim() === '' ? null : description.trim();
     let created: string | null = null;
+    /** The server took the edit (and raised the version), however its processing ends. */
+    let accepted = false;
     /** The model is on the server as edited: what fails from here on is only its publishing. */
     let saved = false;
+    /** #563: after a publish without an answer the model turned out to be changed by someone else. */
+    let changedByOthers = false;
+    let stored = model;
+    /**
+     * publishModel of the version `sent`; `own` is the version the author's content is at. Without an answer (#563) the
+     * model is read again: it is returned when the publish is stored, else the publish's failure is thrown.
+     */
+    const sendPublish = async (modelId: string, sent: number, own: number): Promise<Model | undefined> => {
+      try {
+        await publishModel(modelId, { version: sent });
+        return undefined;
+      } catch (error) {
+        if (!unansweredRequest(error)) throw error;
+        const found = await getModel(modelId).catch(() => undefined);
+        // An edit leaves a published model published: there one version more can be someone else's save.
+        const wasPublished = stored?.state === 'published';
+        if (found && publishedAt(found, own) && (!wasPublished || found.version === own)) return found;
+        // Still at the author's version: not published (yet). Any other version is not of this publish.
+        changedByOthers = found !== undefined && found.version !== own;
+        // Never for a published model: the read before the next save takes one version more as this publish.
+        if (!wasPublished) setUnanswered({ version: own, known: found !== undefined });
+        throw error;
+      }
+    };
+    /** The end of a publish that was found stored: what was typed meanwhile stays in the form, as unsaved. */
+    const finishFound = (modelId: string, found: Model) => {
+      const typed = fieldsRef.current.some((value, i) => value !== fields[i]);
+      if (!editing || !typed) return finish(modelId, true);
+      setModel(found);
+      setSaving(null);
+      events.emit('content:changed', { kind: 'model', id: modelId });
+      showToast({ tone: 'success', title: t('form.savedPublished') });
+    };
     try {
+      // #563: an earlier publish without an answer may have been stored (also later than the read after it).
+      if (stored && unanswered) {
+        let found: Model;
+        try {
+          found = await getModel(stored.id!);
+        } catch (error) {
+          // Nothing was sent, so this is not "could not be saved": the result of the publish is still not known.
+          setSaving(null);
+          setUnanswered({ version: unanswered.version, known: false });
+          setPublishError({ error });
+          return;
+        }
+        if (publishedAt(found, unanswered.version)) {
+          stored = { ...stored, state: found.state, version: found.version };
+          setModel(stored);
+        }
+        setUnanswered(null);
+      }
       // Publishing an unchanged draft (e.g. after a failed publish) is only the publish: nothing to save first.
       if (editing && publish && !dirtyForm) {
-        saved = model.state !== 'published';
-        await publishModel(model.id!, { version: model.version ?? 1 });
-        finish(model.id!, true);
+        saved = stored!.state !== 'published';
+        const version = stored!.version ?? 1;
+        const found = await sendPublish(stored!.id!, version, version);
+        if (found) finishFound(found.id!, found);
+        else finish(stored!.id!, true);
         return;
       }
+      // updateModel adds exactly one version (the processing none), so any other change still meets VERSION_CONFLICT.
+      const version = (stored?.version ?? 1) + 1;
       let operation = editing
         ? await updateModel(
-            model.id!,
+            stored!.id!,
             {
               name: name.trim(),
               studentDescription,
               orientation,
-              version: model.version ?? 1,
+              version: stored!.version ?? 1,
               ...(tree ? { files: tree } : {}),
               // MOD-031: the dialog's assignment of removed areas, only with the files it was made for.
               ...(tree && areaMapping.length > 0 ? { areaMapping } : {}),
@@ -328,6 +412,13 @@ function ModelForm({
             { headers: { 'Idempotency-Key': crypto.randomUUID() } },
           )
         : await create({ name: name.trim(), studentDescription, orientation, files: tree! });
+      if (stored) {
+        accepted = true;
+        // #563: the form goes on from the raised version whatever happens next; the files change only when processed.
+        stored = { ...stored, name: name.trim(), studentDescription, orientation, version };
+        setModel(stored);
+        if (tree) setFilesUnknown(true);
+      }
       setSaving({ publish, operation });
       if (!TERMINAL.has(operation.state)) {
         const end = await followOperation(operation.id, {
@@ -338,29 +429,28 @@ function ModelForm({
       // #524: the key lasts until the create's outcome is known, not only until it is accepted: after a failed
       // processing the same key would be answered with the failed operation.
       if (!editing && TERMINAL.has(operation.state)) createKey.done();
+      // A failed processing leaves the files as they were before this save.
+      if (operation.state === 'failed') setFilesUnknown(filesUnknown);
       if (operation.state !== 'succeeded') throw operation.error ?? new Error('model-processing did not succeed');
-      const modelId = operation.resource?.id ?? model?.id ?? '';
-      // updateModel adds exactly one version (the processing none), so any other change still meets VERSION_CONFLICT.
-      const version = (model?.version ?? 1) + 1;
-      if (!editing) created = modelId;
+      const modelId = operation.resource?.id ?? stored?.id ?? '';
+      if (!stored) created = modelId;
       else {
         saved = true;
         // A later save names the sent files as stored ones and sends them again only when they change once more.
-        setModel({
-          ...model,
-          name: name.trim(),
-          studentDescription,
-          orientation,
-          version,
-          ...(tree ? { model: toStoredTree(tree) } : {}),
-        });
+        if (tree) {
+          stored = { ...stored, model: toStoredTree(tree) };
+          setModel(stored);
+          setFilesUnknown(false);
+        }
       }
       // A published model stays published after an update: nothing more to do.
-      if (publish && model?.state !== 'published') {
+      if (publish && stored?.state !== 'published') {
         const current = await getModel(modelId);
         // The server's copy has the textures and areas of the new files; not taken if someone else changed it since.
         if (saved && current.version === version) setModel(current);
-        await publishModel(modelId, { version: current.version ?? 1 });
+        const sent = current.version ?? 1;
+        const found = await sendPublish(modelId, sent, editing ? version : sent);
+        if (found) return finishFound(modelId, found);
       }
       finish(modelId, publish);
     } catch (error) {
@@ -371,11 +461,12 @@ function ModelForm({
         // refused. Its edit page tells what happened and publishes only (MAJOR 4).
         events.emit('content:changed', { kind: 'model', id: created });
         guard.release(hrefs.edit(basePath, created), { publishFailed: true });
-      } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') setConflictOpen(true);
-      else if (saved) {
-        events.emit('content:changed', { kind: 'model', id: model!.id! });
-        setPublishError({ error });
-      } else setSaveError(error);
+      } else if (changedByOthers || (isApiError(error) && error.code === 'VERSION_CONFLICT')) setConflictOpen(true);
+      else {
+        if (accepted || saved) events.emit('content:changed', { kind: 'model', id: model!.id! });
+        if (saved) setPublishError({ error });
+        else setSaveError(error);
+      }
     }
   }
 
@@ -497,7 +588,13 @@ function ModelForm({
         <div className={styles.barInfo}>
           <StatusBadge
             tone={model?.state === 'published' ? 'success' : 'neutral'}
-            label={model?.state === 'published' ? t('state.published') : t('state.draft')}
+            label={
+              model?.state === 'published'
+                ? t('state.published')
+                : publishUnknown
+                  ? t('state.unknown')
+                  : t('state.draft')
+            }
           />
           <span>{t('form.files', { count: entries.length, size: sizeText(totalSize) })}</span>
           <span className={errors.length ? styles.barErrors : warnings.length ? styles.barWarnings : undefined}>
@@ -546,10 +643,13 @@ function ModelForm({
         />
       ) : null}
       {/* Not next to "could not be saved": the two titles would contradict each other. */}
-      {publishError && !saveError ? (
-        <Notification tone="warning" title={t('form.publishFailed.title')}>
+      {publishError && !saveError && model?.state !== 'published' ? (
+        <Notification
+          tone="warning"
+          title={publishUnknown ? t('form.publishUnknown.title') : t('form.publishFailed.title')}
+        >
           {publishError.error ? <p>{problemText(publishError.error)}</p> : null}
-          {allSaved ? t('form.publishFailed.text') : null}
+          {allSaved ? (publishUnknown ? t('form.publishUnknown.text') : t('form.publishFailed.text')) : null}
         </Notification>
       ) : null}
       {saveError ? (
