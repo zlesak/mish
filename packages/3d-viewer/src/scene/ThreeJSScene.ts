@@ -177,7 +177,10 @@ export class ThreeJSScene {
    * loop. Models may be registered before.
    */
   async init(canvas: HTMLCanvasElement): Promise<void> {
+    if (this.disposed) return;
     await this.runWithAction('init', async () => {
+      // (#528) The host's `onBusyChange` above may have disposed the scene.
+      if (this.disposed) return;
       this.camera = SceneSetup.createCamera();
       this.scene = SceneSetup.createScene();
       this.renderer = SceneSetup.createRenderer(canvas);
@@ -211,10 +214,12 @@ export class ThreeJSScene {
       this.keyboardUnbind = bindKeyboardControls(canvas, this.cameraActions);
       this.bindFlightInterrupts(canvas);
 
-      if (this.pendingBackgroundSpec) await this.setBackground(this.pendingBackgroundSpec);
+      // Not awaited (#528): a pause here would let a dispose in; only a host callback can, and that is checked.
+      if (this.pendingBackgroundSpec) void this.setBackground(this.pendingBackgroundSpec);
 
       resizeHandler();
       this.startAnimation();
+      if (this.disposed) return; // by the first frame's `onCameraTurn`
       this.eventManager.registerClickHandler(
         () => this.modelManager.getCurrentModel(),
         () => this.lastSelectedTextureId,
@@ -978,6 +983,7 @@ export class ThreeJSScene {
     this.stopAnimation();
     this.stage?.dispose();
     this.stage = null;
+    this.controls?.dispose?.();
     this.disposalManager.disposeRenderer(this.renderer);
     this.disposalManager.disposeSceneMaterials(this.scene);
     if (this.windowResizeHandler) {

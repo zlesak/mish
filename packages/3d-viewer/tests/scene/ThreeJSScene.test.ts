@@ -419,6 +419,99 @@ describe('ThreeJSScene', () => {
     expect(call<number | null>(subject, 'modelRadius')).toBeNull();
   });
 
+  it('creates nothing when it is initialised after dispose (#528)', async () => {
+    const onBusyChange = vi.fn();
+    const subject = new ThreeJSScene({ onBusyChange });
+    const animationFrame = vi.spyOn(globalThis, 'requestAnimationFrame');
+    vi.mocked(SceneSetup.createRenderer).mockClear();
+
+    subject.dispose();
+    await subject.init(document.createElement('canvas'));
+
+    expect(SceneSetup.createRenderer).not.toHaveBeenCalled();
+    expect(animationFrame).not.toHaveBeenCalled();
+    expect(onBusyChange).not.toHaveBeenCalled();
+  });
+
+  it('creates nothing when the host disposes it as init reports busy (#528)', async () => {
+    const subject: ThreeJSScene = new ThreeJSScene({
+      onBusyChange: (description) => {
+        if (description === 'init') subject.dispose();
+      },
+    });
+    const animationFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(1);
+    vi.mocked(SceneSetup.createRenderer).mockClear();
+
+    await subject.init(document.createElement('canvas'));
+
+    expect(SceneSetup.createRenderer).not.toHaveBeenCalled();
+    expect(animationFrame).not.toHaveBeenCalled();
+  });
+
+  it('adds no click handler when the host disposes it from the first frame (#528)', async () => {
+    const onCameraTurn = vi.fn(() => subject.dispose());
+    const subject: ThreeJSScene = new ThreeJSScene({ onCameraTurn });
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(1);
+
+    await subject.init(document.createElement('canvas'));
+
+    expect(onCameraTurn).toHaveBeenCalledTimes(1);
+    expect(field<boolean>(subject, 'isAnimating')).toBe(false);
+    expect(
+      field<{ registerClickHandler: ReturnType<typeof vi.fn> }>(subject, 'eventManager').registerClickHandler,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('leaves no listener on the document or the canvas, also when disposed twice (#528)', async () => {
+    const actual = await vi.importActual<typeof import('../../src/scene/SceneSetup')>('../../src/scene/SceneSetup');
+    vi.mocked(SceneSetup.createControls).mockImplementationOnce(actual.SceneSetup.createControls);
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(1);
+    const canvas = document.createElement('canvas');
+    const left = [canvas, document].map((target) => {
+      const listeners = new Map<unknown, string>();
+      const add = target.addEventListener.bind(target);
+      const remove = target.removeEventListener.bind(target);
+      vi.spyOn(target, 'addEventListener').mockImplementation((type: string, listener, options) => {
+        listeners.set(listener, type);
+        add(type, listener, options);
+      });
+      vi.spyOn(target, 'removeEventListener').mockImplementation((type: string, listener, options) => {
+        if (listeners.get(listener) === type) listeners.delete(listener);
+        remove(type, listener, options);
+      });
+      return listeners;
+    });
+    const subject = new ThreeJSScene();
+
+    await subject.init(canvas);
+    expect(left.map((listeners) => listeners.size > 0)).toEqual([true, true]);
+    subject.dispose();
+    subject.dispose();
+
+    expect(left.map((listeners) => [...listeners.values()])).toEqual([[], []]);
+  });
+
+  it('starts nothing after a dispose that follows init in the same task, with a background waiting (#528)', async () => {
+    const subject = new ThreeJSScene();
+    const animationFrame = vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(1);
+    await subject.setBackground({ type: 'color', value: '#123456' });
+
+    const running = subject.init(document.createElement('canvas'));
+    subject.dispose();
+    const framesAtDispose = animationFrame.mock.calls.length;
+    await running;
+
+    expect(animationFrame).toHaveBeenCalledTimes(framesAtDispose);
+    expect(field<boolean>(subject, 'isAnimating')).toBe(false);
+    const events = field<{ registerClickHandler: ReturnType<typeof vi.fn>; dispose: ReturnType<typeof vi.fn> }>(
+      subject,
+      'eventManager',
+    );
+    expect(events.registerClickHandler.mock.invocationCallOrder[0]).toBeLessThan(
+      events.dispose.mock.invocationCallOrder[0]!,
+    );
+  });
+
   it('initializes scene subsystems, registers handlers, binds the keyboard and starts animation', async () => {
     const subject = new ThreeJSScene({ onBusyChange: vi.fn() });
     const addEventListener = vi.spyOn(window, 'addEventListener');
