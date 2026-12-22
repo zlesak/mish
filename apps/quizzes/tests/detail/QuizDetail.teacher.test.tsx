@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
-import { currentLocation, loadI18n, remote } from '../render';
+import { currentLocation, goTo, loadI18n, remote } from '../render';
 
 let i18n: I18n;
 let quiz: Record<string, unknown>;
@@ -158,6 +158,33 @@ describe('quiz detail for the owner teacher', () => {
     await user.click(within(dialog).getByRole('button', { name: t('detail.teacher.delete') }));
     await waitFor(() => expect(currentLocation()).toBe('/quizzes'));
     expect(writes()).toEqual(['DELETE /api/quizzes/q1?version=4 ']);
+  });
+
+  it('#584: a delete that ends after the teacher left moves nobody', async () => {
+    quiz = { ...base };
+    let release!: (response: Response) => void;
+    reply = (key) => {
+      if (key === 'GET /api/quizzes/q2') return json({ ...base, id: 'q2', name: 'Lebka' });
+      return key === 'DELETE /api/quizzes/q1?version=4'
+        ? (new Promise<Response>((resolve) => (release = resolve)) as unknown as Response)
+        : undefined;
+    };
+    const user = userEvent.setup();
+    // Both details were read before: going to the other one shows it at once, on the same page component.
+    render(remote(i18n, '/quizzes/q2'));
+    await screen.findByRole('heading', { level: 1, name: 'Lebka' });
+    await act(async () => void (await goTo('/quizzes/q1')));
+    await screen.findByRole('heading', { level: 1, name: 'Kosti stehna' });
+    await user.click(await screen.findByRole('button', { name: t('detail.teacher.delete') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('detail.teacher.deleteDialog.title') });
+    await user.click(within(dialog).getByRole('button', { name: t('detail.teacher.delete') }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    await act(async () => void (await goTo('/quizzes/q2')));
+    await act(async () => {
+      release(new Response(null, { status: 204 }));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(currentLocation()).toBe('/quizzes/q2');
   });
 
   it('QUIZ_NEEDS_REPAIR: a published quiz with findings shows the warning with the question numbers', async () => {

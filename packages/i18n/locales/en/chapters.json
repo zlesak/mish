@@ -524,6 +524,13 @@
       "cancel": "Cancel",
       "restored": "Version {version} is restored",
       "failed": "The version could not be restored. {reason}"
+    },
+    "left": {
+      "notSaved": "The chapter was not saved",
+      "saveConflict": "The chapter was not saved: someone else changed it",
+      "saveUnknown": "We could not tell whether the chapter was saved",
+      "draft": "{name}. The version you were writing stays in this browser: it is offered when you open the same form again.",
+      "restoredOpen": "{name}. The editor you have open still shows the text from before the restore; saving it will say that the chapter changed."
     }
   },
   "owner": {

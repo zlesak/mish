@@ -1656,3 +1656,77 @@ describe('a save or publish that ends after the author left the editor (#574)', 
     LONG,
   );
 });
+
+describe('a save that fails after the author left the editor (#584)', () => {
+  const lost = (): Response => {
+    throw new TypeError('Failed to fetch');
+  };
+  const record = () => drafts.store!.data.get('alice-sub:quiz:q1')?.body as { name: string } | undefined;
+
+  async function saveAndLeave(reply: () => Response) {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    replies.update = () => gate.then(reply) as unknown as Response;
+    await openStored();
+    enter(field(t('basics.name')), ' nově');
+    await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
+    await act(async () => void (await goTo('/quizzes/new')));
+    await screen.findByRole('heading', { level: 1, name: t('create.title') });
+    vi.mocked(showToast).mockClear();
+    return async () => {
+      await act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+    };
+  }
+
+  it.each([
+    { what: 'refused', reply: () => problem(422, 'X'), title: 'left.notSaved' },
+    { what: 'met by someone else’s change', reply: () => problem(409, 'VERSION_CONFLICT'), title: 'left.saveConflict' },
+    { what: 'without an answer', reply: lost, title: 'left.saveUnknown' },
+    { what: 'met by an outage', reply: () => problem(503, 'SERVICE_UNAVAILABLE'), title: 'left.saveUnknown' },
+    { what: 'timed out', reply: () => problem(408, 'REQUEST_TIMEOUT'), title: 'left.saveUnknown' },
+  ])(
+    'a save $what: a warning names the quiz, and its draft is offered again',
+    async ({ reply, title }) => {
+      const open = await saveAndLeave(reply);
+      await open();
+      await waitFor(() =>
+        expect(vi.mocked(showToast).mock.calls).toStrictEqual([
+          [{ tone: 'warning', title: t(title), description: t('left.draft', { name: 'Kosti stehna nově' }) }],
+        ]),
+      );
+      expect(currentLocation()).toBe('/quizzes/new');
+      expect(record()?.name).toBe('Kosti stehna nově');
+      await act(async () => void (await goTo('/quizzes/q1/edit')));
+      await user().click(await screen.findByRole('button', { name: t('localDraft.restore') }));
+      expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Kosti stehna nově');
+    },
+    LONG,
+  );
+
+  it('the offer in the quiz opened meanwhile goes away once the save has worked', async () => {
+    const open = await saveAndLeave(() => json({ ...(stored as object), version: 4 }));
+    await act(async () => void (await goTo('/quizzes/q1/edit')));
+    await screen.findByRole('button', { name: t('localDraft.restore') });
+    await open();
+    await waitFor(() => expect(screen.queryByRole('button', { name: t('localDraft.restore') })).toBeNull());
+  });
+
+  it('no draft is promised when it could not be stored', async () => {
+    const put = vi.spyOn(drafts.store!, 'put').mockRejectedValue(new Error('QuotaExceededError'));
+    try {
+      const open = await saveAndLeave(() => problem(422, 'X'));
+      await open();
+      await waitFor(() =>
+        expect(vi.mocked(showToast).mock.calls).toStrictEqual([
+          [{ tone: 'warning', title: t('left.notSaved'), description: 'Kosti stehna nově' }],
+        ]),
+      );
+    } finally {
+      put.mockRestore();
+    }
+  });
+});

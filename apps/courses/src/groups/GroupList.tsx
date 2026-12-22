@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import { useIdempotencyKey } from '@mish/api-client/idempotency';
 import { createGroup, getListGroupsQueryKey, useListGroups } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
+import { useIsOpen } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
@@ -15,6 +16,7 @@ import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
+import { unanswered } from '../common/unanswered';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import links from '../common/links.module.css';
@@ -38,6 +40,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const viewer = useViewer();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const isOpen = useIsOpen();
   const [page, setPage] = useState(1);
   const groups = useListGroups({ page: page - 1, size: PAGE_SIZE }, { query: { placeholderData: keepPreviousData } });
   // #443: the h1 names the listing: after a pressed "Zkusit znovu" that brought the groups, the keyboard goes there (one
@@ -63,11 +66,17 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       const input = { name: trimmed, ...(description.trim() ? { description: description.trim() } : {}) };
       const group = await createGroup(input, { headers: { 'Idempotency-Key': createKey.keyFor(input) } });
       createKey.done();
-      showToast({ tone: 'success', title: t('list.create.done') });
+      // #584: after leaving, the author stays where they are and the message names the group.
+      const named = isOpen() ? null : { description: trimmed };
+      showToast({ tone: 'success', title: t('list.create.done'), ...named });
       await queryClient.invalidateQueries({ queryKey: getListGroupsQueryKey().slice(0, 1) });
-      void navigate(hrefs.group(basePath, group.id ?? ''));
+      if (isOpen()) void navigate(hrefs.group(basePath, group.id ?? ''));
     } catch (error) {
       createKey.failed(error);
+      if (!isOpen()) {
+        const title = unanswered(error) ? t('left.createUnknown') : t('left.notCreated');
+        showToast({ tone: 'warning', title, description: trimmed });
+      }
       setFailure(problemText(error));
     } finally {
       setBusy(false);

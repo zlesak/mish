@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 // The detail as its owner sees it (DEVCR-M2-7 MAJOR 3): actions, the version-conflict dialog and unpublishing with
 // its impact, against a fake API (fetch). The 3D viewer is replaced: it is @mish/3d-viewer's own business.
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
-import { loadI18n, remote } from '../render';
+import { goTo, loadI18n, remote } from '../render';
 import { fakeApi, json } from '../fakeApi';
 
 vi.mock('@mish/3d-viewer', () => ({ ModelViewer: () => null, fromModelDetail: () => null }));
@@ -159,5 +159,37 @@ describe('model detail for its owner', () => {
     const dialog = await screen.findByRole('alertdialog', { name: t('detail.deleteDialog.title') });
     expect(within(dialog).getByText(t('detail.deleteDialog.usedQuizzes', { count: 2 }))).toBeTruthy();
     expect(within(dialog).getByText(t('detail.usage.unnamedQuiz', { id: 'q2' }))).toBeTruthy();
+  });
+});
+
+describe('#584: a delete that ends after the teacher left', () => {
+  it('moves nobody', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const real = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) => {
+      if (init?.method !== 'DELETE') return real(input, init);
+      await gate;
+      return new Response(null, { status: 204 });
+    });
+    try {
+      const user = userEvent.setup();
+      // Both details were read before: going to the other one shows it at once, on the same page component.
+      render(remote(i18n, '/models/m2'));
+      await screen.findByRole('link', { name: 'Mozek' });
+      await act(async () => void (await goTo('/models/m1')));
+      await screen.findByRole('heading', { level: 1, name: 'Koule' });
+      await user.click(await screen.findByRole('button', { name: t('detail.delete') }));
+      const dialog = await screen.findByRole('alertdialog', { name: t('detail.deleteDialog.title') });
+      await user.click(within(dialog).getByRole('button', { name: t('detail.deleteDialog.confirm') }));
+      await act(async () => void (await goTo('/models/m2')));
+      await act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(screen.getByTestId('where').textContent).toBe('/models/m2');
+    } finally {
+      api.mockImplementation(real);
+    }
   });
 });

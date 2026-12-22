@@ -119,7 +119,8 @@
       "failedTitle": "Chyba při odesílání kvízu",
       "failedText": "Odpovědi zůstaly vyplněné. Zkontrolujte připojení a odešlete znovu.",
       "again": "Odeslat znovu",
-      "retrying": "Odpovědi zůstaly vyplněné a kvíz se odešle sám, jakmile se spojení obnoví. Stránku nezavírejte."
+      "retrying": "Odpovědi zůstaly vyplněné a kvíz se odešle sám, jakmile se spojení obnoví. Stránku nezavírejte.",
+      "done": "Kvíz byl odevzdán"
     },
     "expired": {
       "title": "Čas vypršel",

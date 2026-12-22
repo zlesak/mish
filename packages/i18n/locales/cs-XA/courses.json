@@ -251,5 +251,14 @@
       "count": "⟦Plááťí přóó {reached} ž {total,plural,one{# káápíťóólý} few{# káápíťóól} other{# káápíťóól}}⟧",
       "unreached": "⟦Ňěěpláťíí přó: {names}⟧"
     }
+  },
+  "left": {
+    "notCreated": "⟦Kůůřž ňěbýýl žálóóžěň⟧",
+    "createUnknown": "⟦Ňěěpóďáářílóó šě žjííšťíť, jěěšťlí býýl kůřž žáálóžěěň⟧",
+    "notSaved": "⟦Kůůřž ňěbýýl ůlóóžěň⟧",
+    "saveConflict": "⟦Kůůřž ňěbýýl ůlóóžěň: měěžíťíím hó žměěňíl ňěěkďó jííňý⟧",
+    "saveUnknown": "⟦Ňěěpóďáářílóó šě žjííšťíť, jěěšťlí býýl kůřž ůůlóžěěň⟧",
+    "notDeleted": "⟦Kůůřž ňěbýýl šmážááň⟧",
+    "deleteUnknown": "⟦Ňěěpóďáářílóó šě žjííšťíť, jěěšťlí býýl kůřž šmáážáň⟧"
   }
 }

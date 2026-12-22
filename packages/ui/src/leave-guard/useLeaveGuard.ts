@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useIsOpen } from './useIsOpen';
 
 export type LeaveNavigate = (to: string, options?: { state?: unknown; replace?: boolean }) => void | Promise<void>;
 
@@ -31,14 +32,7 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate) {
   /** Where "Uložit jako koncept" takes the user once the save has worked (instead of the entity's page). */
   const afterSaveRef = useRef<string | null>(null);
   /** The editor is still on screen. A save can outlive it: its end must not move the author away (#574). */
-  const openRef = useRef(true);
-  useEffect(() => {
-    // Set in the effect too: StrictMode runs effect, cleanup, effect.
-    openRef.current = true;
-    return () => {
-      openRef.current = false;
-    };
-  }, []);
+  const isOpen = useIsOpen();
   useEffect(() => {
     navigateRef.current = navigate;
     dirtyRef.current = dirty && !releasedRef.current;
@@ -109,13 +103,13 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate) {
     /** Navigation the page starts itself (Zrušit): asks when dirty. */
     go: (to: string) => (dirtyRef.current ? setPending(to) : go(to)),
     /** False once the editor was left: the caller then says in a message what its save did (#574). */
-    isOpen: () => openRef.current,
+    isOpen,
     /**
      * Navigation after a successful save: never asks, and does nothing once the editor was left (#574). `replace` swaps
      * the history entry (a retry page).
      */
     release: (to: string, state?: unknown, replace = false) => {
-      if (!openRef.current) return;
+      if (!isOpen()) return;
       releasedRef.current = true;
       dirtyRef.current = false;
       // A plain successful save goes where the user was heading; a save with something left to do (state) goes to its page.

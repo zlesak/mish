@@ -107,7 +107,9 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
     <Page
       title={name}
       actions={
-        staff ? <TeacherActions quiz={quiz} basePath={basePath} onChanged={onChanged} onError={onError} /> : undefined
+        staff ? (
+          <TeacherActions key={id} quiz={quiz} basePath={basePath} onChanged={onChanged} onError={onError} />
+        ) : undefined
       }
     >
       <div className={styles.detail}>

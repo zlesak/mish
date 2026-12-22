@@ -51,9 +51,18 @@ export interface LocalDraft {
    * after the editor was left keeps a record written since then: it is a newer editor's (#574).
    */
   clear: () => void;
+  /**
+   * After a save that failed and whose editor was left (#584): stamps the record anew, so that it is offered even when
+   * the server's copy changed meanwhile. False when this editor's text is not stored (nothing unsaved, storage failed,
+   * the record was deleted or holds a newer text): the message then must not promise it, and nothing is written back.
+   */
+  keep: () => Promise<boolean>;
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Told the key of every deleted record: another editor may still be offering it (#584). */
+const removed = new Set<(key: string) => void>();
 
 /**
  * The editors' local draft (R57, NAV-007): purges old records at start, offers a newer stored version, and writes the
@@ -122,12 +131,31 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     }
   }, [store, key]);
 
+  // The offer is gone, so writes go on. What was typed while it was open is due now, not at the next key stroke.
+  const resume = useCallback(() => {
+    if (!waitingRef.current) return;
+    waitingRef.current = false;
+    if (latestRef.current.dirty && !closedRef.current) timerRef.current ??= setTimeout(() => void write(), debounceMs);
+  }, [write, debounceMs]);
+
+  // A save that was still running when this editor opened has worked: its text is no longer on offer.
+  useEffect(() => {
+    const gone = (deleted: string) => {
+      if (deleted !== key) return;
+      resume();
+      setOffered(null);
+    };
+    removed.add(gone);
+    return () => void removed.delete(gone);
+  }, [key, resume]);
+
   const remove = useCallback(
     async (notAfter?: number) => {
       if (!store || !key) return;
       try {
         if (notAfter !== undefined && ((await store.get(key))?.savedAt ?? 0) > notAfter) return;
         await store.delete(key);
+        for (const told of removed) told(key);
       } catch (error) {
         logDraftFailure('delete', error);
       }
@@ -193,7 +221,7 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
       latestRef.current.onRestore(offered.record.body as T);
     },
     discard: () => {
-      waitingRef.current = false;
+      resume();
       setOffered(null);
       void remove();
     },
@@ -202,6 +230,20 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
       if (timerRef.current !== undefined) clearTimeout(timerRef.current);
       timerRef.current = undefined;
       void remove(leftAtRef.current);
+    },
+    keep: async () => {
+      const { dirty: unsaved, now } = latestRef.current;
+      if (!store || !key || closedRef.current || !unsaved) return false;
+      try {
+        const held = await store.get(key);
+        // Gone means deleted on purpose (discarded, saved since, signed out): it stays gone.
+        if (!held || !same(held.body, bodyRef.current)) return false;
+        await store.put(key, { ...held, savedAt: now?.() ?? Date.now() });
+        return true;
+      } catch (error) {
+        logDraftFailure('write', error);
+        return false;
+      }
     },
   };
 }

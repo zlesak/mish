@@ -305,5 +305,11 @@
     "rowAdded": "Řádek přidán.",
     "rowRemoved": "Řádek odstraněn.",
     "rowMoved": "Řádek přesunut na pozici {n, number} z {total, number}."
+  },
+  "left": {
+    "notSaved": "Kvíz nebyl uložen",
+    "saveConflict": "Kvíz nebyl uložen: mezitím ho změnil někdo jiný",
+    "saveUnknown": "Nepodařilo se zjistit, jestli byl kvíz uložen",
+    "draft": "{name}. Rozepsaná verze zůstala v tomto prohlížeči: nabídneme ji, až formulář znovu otevřete."
   }
 }

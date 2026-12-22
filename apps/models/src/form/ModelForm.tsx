@@ -295,8 +295,11 @@ function ModelForm({
     setCheckingImpact(true);
     try {
       const found = await previewModelImpact(model.id!, { files: toApiTree(built) });
-      if (needsDialog(found)) setImpact({ publish, impact: found, promotes: promotesOtherTexture(built, model.model) });
-      else await save(publish);
+      // #584: the question cannot be asked once the form was left, so nothing is sent.
+      if (!needsDialog(found)) await save(publish);
+      else if (guard.isOpen())
+        setImpact({ publish, impact: found, promotes: promotesOtherTexture(built, model.model) });
+      else toastLeft(t('form.left.notSaved'));
     } catch (error) {
       // #563: a new file sent again while its earlier processing still runs is refused as an unknown upload.
       if (
@@ -306,6 +309,8 @@ function ModelForm({
         (await getModel(model.id!).catch(() => undefined))?.processingState === 'processing'
       )
         setSaveError({ code: 'MODEL_PROCESSING' });
+      // Nothing was sent, so after leaving (#584) it is certain that nothing was saved.
+      else if (!guard.isOpen()) toastLeft(t('form.left.notSaved'));
       // Nothing was sent: an unanswered preview does not replace "the result of publishing is not known".
       else if (publishUnknown && unansweredRequest(error)) setPublishError({ error });
       else setSaveError(error);
@@ -335,6 +340,17 @@ function ModelForm({
       description: name.trim(),
     });
 
+  /** #584: the form was left and the save did not end well; nothing on screen shows it any more. */
+  const toastLeft = (title: string) => showToast({ tone: 'warning', title, description: name.trim() });
+  const warnNotSaved = (error: unknown) =>
+    toastLeft(
+      isApiError(error) && error.code === 'VERSION_CONFLICT'
+        ? t('form.left.saveConflict')
+        : unansweredRequest(error)
+          ? t('form.left.saveUnknown')
+          : t('form.left.notSaved'),
+    );
+
   /** #574: a success that arrives after the form was left names the model. */
   const successToast = (title: string) =>
     showToast({ tone: 'success', title, ...(guard.isOpen() ? null : { description: name.trim() }) });
@@ -351,6 +367,8 @@ function ModelForm({
     let created: string | null = null;
     /** The server took the edit (and raised the version), however its processing ends. */
     let accepted = false;
+    /** How the processing ended, as far as it is known. */
+    let processing: string | undefined;
     /** The model is on the server as edited: what fails from here on is only its publishing. */
     let saved = false;
     /** #563: after a publish without an answer the model turned out to be changed by someone else. */
@@ -397,7 +415,10 @@ function ModelForm({
           setSaving(null);
           setUnanswered({ version: unanswered.version, known: false });
           setPublishError({ error });
-          if (publish && !dirtyForm && !guard.isOpen()) warnLeft(undefined); // the read failed: nothing refused
+          if (!guard.isOpen()) {
+            if (dirtyForm) toastLeft(t('form.left.notSaved'));
+            else if (publish) warnLeft(undefined); // the read failed: nothing refused
+          }
           return;
         }
         if (publishedAt(found, unanswered.version)) {
@@ -432,6 +453,7 @@ function ModelForm({
             { headers: { 'Idempotency-Key': crypto.randomUUID() } },
           )
         : await create({ name: name.trim(), studentDescription, orientation, files: tree! });
+      processing = operation.state;
       if (stored) {
         accepted = true;
         // #563: the form goes on from the raised version whatever happens next; the files change only when processed.
@@ -446,6 +468,7 @@ function ModelForm({
         });
         if (end.operation) operation = end.operation;
       }
+      processing = operation.state;
       // #524: the key lasts until the create's outcome is known, not only until it is accepted: after a failed
       // processing the same key would be answered with the failed operation.
       if (!editing && TERMINAL.has(operation.state)) createKey.done();
@@ -472,9 +495,19 @@ function ModelForm({
     } catch (error) {
       createKey.failed(error);
       setSaving(null);
-      // A save that stored nothing is not this message's (#584).
-      if (!guard.isOpen() && (created !== null || saved || (publish && !dirtyForm && model?.state !== 'published')))
-        warnLeft(error);
+      if (!guard.isOpen()) {
+        // The model is on the server, or only its publishing was asked for: the message is about publishing.
+        if (created !== null || saved || (publish && !dirtyForm && model?.state !== 'published')) warnLeft(error);
+        // Publishing alone of an already published model: there was nothing to save.
+        else if (publish && !dirtyForm) return;
+        // #584: the edit was taken, so the details are saved; the new files are another matter.
+        else if (accepted)
+          toastLeft(processing === 'failed' ? t('form.left.filesFailed') : t('form.left.filesUnknown'));
+        // A new model whose processing failed is removed again; while it runs, nothing is known.
+        else if (processing === 'failed') toastLeft(t('form.left.notSaved'));
+        else if (processing !== undefined) toastLeft(t('form.left.saveUnknown'));
+        else warnNotSaved(error);
+      }
       const changed = changedByOthers || (isApiError(error) && error.code === 'VERSION_CONFLICT');
       if (created !== null) {
         // The model exists (a draft holding the uploads): a second "Publikovat" here would create it again and be

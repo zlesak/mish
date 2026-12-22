@@ -4,6 +4,7 @@ import { isApiError } from '@mish/api-client';
 import { deleteModel, publishModel, unpublishModel, type Model, type ModelUsage } from '@mish/api-client/models';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
+import { useIsOpen } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
 import links from '../common/links.module.css';
 import { LazyDialog } from '../common/LazyDialog';
@@ -49,6 +50,7 @@ export function DetailActions({
 }) {
   const { t } = useTranslation('models');
   const navigate = useNavigate();
+  const isOpen = useIsOpen();
   const problemText = useProblemText();
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
@@ -95,7 +97,8 @@ export function DetailActions({
       setOpen(null);
       showToast({ tone: 'success', title: t('detail.deleted', { name }) });
       onChanged(null);
-      void navigate(hrefs.list(basePath));
+      // #584: the author who left meanwhile stays where they are; the message above names the model.
+      if (isOpen()) void navigate(hrefs.list(basePath));
     });
 
   const chapters = usage?.chapters ?? [];

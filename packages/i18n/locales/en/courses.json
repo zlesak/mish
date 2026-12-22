@@ -251,5 +251,14 @@
       "count": "Applies to {reached} of {total, plural, one {# chapter} other {# chapters}}",
       "unreached": "Does not apply to: {names}"
     }
+  },
+  "left": {
+    "notCreated": "The course was not created",
+    "createUnknown": "We could not tell whether the course was created",
+    "notSaved": "The course was not saved",
+    "saveConflict": "The course was not saved: someone else changed it",
+    "saveUnknown": "We could not tell whether the course was saved",
+    "notDeleted": "The course was not deleted",
+    "deleteUnknown": "We could not tell whether the course was deleted"
   }
 }

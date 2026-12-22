@@ -119,7 +119,8 @@
       "failedTitle": "The quiz could not be submitted",
       "failedText": "Your answers are still filled in. Check the connection and submit again.",
       "again": "Submit again",
-      "retrying": "Your answers are kept and the quiz is submitted by itself once the connection is back. Do not close the page."
+      "retrying": "Your answers are kept and the quiz is submitted by itself once the connection is back. Do not close the page.",
+      "done": "The quiz was submitted"
     },
     "expired": {
       "title": "Time is up",

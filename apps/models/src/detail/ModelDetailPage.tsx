@@ -220,7 +220,7 @@ function ModelActions({
 }) {
   const owner = <ChangeOwner model={model} isAdmin={isAdmin} onChanged={() => onChanged(model)} />;
   return manage ? (
-    <DetailActions model={model} basePath={basePath} usage={usage} onChanged={onChanged} extra={owner} />
+    <DetailActions key={model.id} model={model} basePath={basePath} usage={usage} onChanged={onChanged} extra={owner} />
   ) : (
     <div className={styles.actions}>{owner}</div>
   );

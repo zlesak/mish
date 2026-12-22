@@ -1647,4 +1647,164 @@ describe('a save that ends after the author left the form (#574)', () => {
     expect(where()).toBe('/models');
     expect(toasts()).toStrictEqual(warning(title, 'Koule'));
   });
+
+  describe('a save that fails (#584)', () => {
+    const conflict = status(409, 'VERSION_CONFLICT');
+    const answers: [string, () => Promise<Response>, string][] = [
+      ['refused', status(422, 'VALIDATION_FAILED'), 'form.left.notSaved'],
+      ['met by someone else’s change', conflict, 'form.left.saveConflict'],
+      ['lost', lost, 'form.left.saveUnknown'],
+      ['met by an outage', status(503), 'form.left.saveUnknown'],
+    ];
+    /** Holds the next `method path`, which then ends with `answer`. */
+    const holding = (method: string, path: string, answer: () => Promise<Response>) => {
+      const request = held();
+      api.mockImplementation((input, init) =>
+        (init?.method ?? 'GET') === method && new URL(String(input), 'https://app').pathname === path
+          ? request.then(answer)()
+          : real(input, init),
+      );
+      return request.open;
+    };
+
+    it.each(answers)('an edit %s: a warning names the model', async (_, answer, title) => {
+      const open = holding('PUT', '/api/models/m9', answer);
+      const user = await openStored();
+      await user.type(await nameField(), '!');
+      await press(user, 'form.save');
+      await waitFor(() => expect(calls('PUT', '/api/models/m9')).toBe(1));
+      await leaveAndFinish(user, open);
+      expect(toasts()).toStrictEqual(warning(title, 'Koule!'));
+    });
+
+    /** Fills the form of a new model, presses `key` and leaves for the listing before `open()`. */
+    const createAndLeave = async (open: () => void, sent: () => void, beforeSaving?: () => void) => {
+      window.history.replaceState(null, '', '/models/new');
+      const user = await fillForm(objWithUv());
+      beforeSaving?.();
+      await press(user, 'form.saveDraft');
+      await waitFor(sent);
+      await act(async () => void (await goTo('/models')));
+      vi.mocked(showToast).mockClear();
+      await act(async () => {
+        open();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(where()).toBe('/models');
+    };
+
+    it.each(answers.filter(([what]) => !what.includes('change')))(
+      'a create %s: a warning names the model',
+      async (_, answer, title) => {
+        const open = holding('POST', '/api/models', answer);
+        await createAndLeave(open, () => expect(calls('POST', '/api/models')).toBe(1));
+        expect(toasts()).toStrictEqual(warning(title, 'Koule'));
+      },
+    );
+
+    type Outcome = 'failed' | 'superseded' | 'broken';
+    /** The accepted processing ends like this once `open()` is called. */
+    const processing = (outcome: Outcome) => {
+      const request = held();
+      vi.mocked(followOperation).mockImplementationOnce(async (id) => {
+        await request.then(async () => new Response())();
+        if (outcome === 'broken') throw new TypeError('Failed to fetch');
+        if (outcome === 'superseded') return { reason: 'superseded', operation: undefined };
+        return { reason: 'finished', operation: { id, kind: 'model-processing', state: 'failed', created: 'x' } };
+      });
+      return request.open;
+    };
+
+    it.each<[Outcome, string]>([
+      ['failed', 'form.left.filesFailed'],
+      ['superseded', 'form.left.filesUnknown'],
+      ['broken', 'form.left.filesUnknown'],
+    ])('an accepted edit whose processing is %s: the warning says what is saved', async (outcome, title) => {
+      api.mockImplementation(async (input, init) => {
+        if (init?.method !== 'PUT') return real(input, init);
+        return json({ id: 'proc', kind: 'model-processing', state: 'queued', created: 'x' }, 202);
+      });
+      const open = processing(outcome);
+      const user = await openStored();
+      await user.type(await nameField(), '!');
+      await press(user, 'form.save');
+      await waitFor(() => expect(followOperation).toHaveBeenLastCalledWith('proc', expect.anything()));
+      await leaveAndFinish(user, open);
+      expect(toasts()).toStrictEqual(warning(title, 'Koule!'));
+    });
+
+    it.each<[Outcome, string]>([
+      ['failed', 'form.left.notSaved'],
+      ['superseded', 'form.left.saveUnknown'],
+      ['broken', 'form.left.saveUnknown'],
+    ])('a create whose processing is %s: the warning says what is known', async (outcome, title) => {
+      processingState = 'queued';
+      let open!: () => void;
+      await createAndLeave(
+        () => open(),
+        () => expect(calls('POST', '/api/models')).toBe(1),
+        // After the file's own check, which is followed the same way.
+        () => (open = processing(outcome)),
+      );
+      expect(toasts()).toStrictEqual(warning(title, 'Koule'));
+    });
+
+    const addImage = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, png('prvni.png'));
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: t('form.save') })).toHaveProperty('disabled', false),
+      );
+    };
+    const impact = () =>
+      Promise.resolve(
+        json({
+          quizzes: [],
+          chapters: [],
+          relinked: [],
+          removed: [{ textureId: 'tx1', areaId: 'a1', name: 'Hlavice' }],
+          added: [],
+        }),
+      );
+
+    it.each<[string, () => Promise<Response>]>([
+      ['gets no answer', lost],
+      ['finds something to ask about', impact],
+    ])('the preview of new files %s: nothing is sent, and the warning says so', async (_, answer) => {
+      const open = holding('POST', '/api/models/m9/impact', answer);
+      const user = await openStored();
+      await addImage(user);
+      await press(user, 'form.save');
+      await waitFor(() => expect(calls('POST', '/api/models/m9/impact')).toBe(1));
+      await leaveAndFinish(user, open);
+      expect(calls('PUT', '/api/models/m9')).toBe(0);
+      expect(toasts()).toStrictEqual(warning('form.left.notSaved', 'Koule'));
+    });
+
+    it('the read before a save after a lost publish gets no answer: the edit is not saved', async () => {
+      const request = held();
+      let reads: 'lost' | 'held' | 'ok' = 'ok';
+      api.mockImplementation((input, init) => {
+        const read =
+          (init?.method ?? 'GET') === 'GET' && new URL(String(input), 'https://app').pathname === '/api/models/m9';
+        if (read && reads === 'lost') return lost();
+        if (read && reads === 'held') return request.then(lost)();
+        return real(input, init);
+      });
+      publishAnswers = [
+        () => {
+          reads = 'lost';
+          return lost();
+        },
+      ];
+      const user = await openStored();
+      await press(user, 'form.publish');
+      await screen.findByText(t('form.publishUnknown.title'));
+      reads = 'held';
+      await user.type(await nameField(), '!');
+      await press(user, 'form.save');
+      await leaveAndFinish(user, request.open);
+      expect(calls('PUT', '/api/models/m9')).toBe(0);
+      expect(toasts()).toStrictEqual(warning('form.left.notSaved', 'Koule!'));
+    });
+  });
 });

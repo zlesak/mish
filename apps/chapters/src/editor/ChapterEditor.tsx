@@ -287,13 +287,13 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
   const warnings = findings.filter((f) => f.severity === 'warning');
   const sentence = (f: EditorFinding) => findingText(t, f, nameOf);
 
-  const dirty =
-    saving === null &&
-    (contentChanged ||
-      name !== (chapter?.name ?? '') ||
-      description !== (chapter?.description ?? '') ||
-      mainModelId !== (chapter?.mainModelId ?? null) ||
-      !sameModels(subModels, initialModels));
+  const changed =
+    contentChanged ||
+    name !== (chapter?.name ?? '') ||
+    description !== (chapter?.description ?? '') ||
+    mainModelId !== (chapter?.mainModelId ?? null) ||
+    !sameModels(subModels, initialModels);
+  const dirty = saving === null && changed;
   const guard = useLeaveGuard(dirty, navigate);
 
   // The local draft (R57, NAV-007): written every five seconds while there are unsaved changes, offered on the next start.
@@ -320,7 +320,8 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
       : undefined,
     start: startBody,
     current: draftBody,
-    dirty,
+    // Kept while the save runs: the author may leave, and the save may fail (#584).
+    dirty: changed,
     offerEnabled: restored === undefined,
     onRestore,
   });
@@ -478,6 +479,17 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
           publishProblem: publishRefusalText(error),
           publishChoice: access ? choice : null,
         });
+      } else if (!guard.isOpen()) {
+        // #584: nothing on screen shows the failure any more. Without an answer the chapter may be saved all the same.
+        const title =
+          !isApiError(error) || error.status >= 500 || error.status === 408
+            ? t('editor.left.saveUnknown')
+            : error.code === 'VERSION_CONFLICT'
+              ? t('editor.left.saveConflict')
+              : t('editor.left.notSaved');
+        const kept = await localDraft.keep();
+        const text = kept ? t('editor.left.draft', { name: body.name }) : body.name;
+        showToast({ tone: 'warning', title, description: text });
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') openConflict();
       else if (isApiError(error) && error.status === 422 && error.errors?.length) {
         setRefused(serverFindings(error.errors, content));
@@ -532,16 +544,26 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
   function onVersionRestored(next: Chapter, restoredVersion: number) {
     setOpen(null);
     localDraft.clear();
+    let note: string | undefined;
     if (next.id) {
       const pageKey = getGetChapterQueryKey(next.id);
       queryClient.setQueryData(pageKey, next);
       // Only an open editor: written after it was left, the copy would stay and start the next editor without a read.
+      // And only this one's: a copy read since belongs to another editor, which would start again and lose its text
+      // (#584). The message tells its author instead.
       const editorKey = editorQueryKey(pageKey);
-      if (queryClient.getQueryState(editorKey)) queryClient.setQueryData(editorKey, next);
+      const copy = queryClient.getQueryData<Chapter>(editorKey);
+      if (guard.isOpen()) {
+        if (queryClient.getQueryState(editorKey)) queryClient.setQueryData(editorKey, next);
+      } else {
+        const older = copy !== undefined && (copy.version ?? 1) < (next.version ?? 1);
+        note = older ? t('editor.left.restoredOpen', { name: next.name ?? '' }) : (next.name ?? '');
+      }
       void queryClient.invalidateQueries({ queryKey: getListChaptersQueryKey() });
       events.emit('content:changed', { kind: 'chapter', id: next.id });
     }
-    showToast({ tone: 'success', title: t('editor.history.restored', { version: restoredVersion }) });
+    const title = t('editor.history.restored', { version: restoredVersion });
+    showToast({ tone: 'success', title, ...(note ? { description: note } : null) });
   }
 
   const invalidate = (id: string) =>

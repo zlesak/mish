@@ -524,6 +524,13 @@
       "cancel": "Zrušit",
       "restored": "Verze {version} je obnovená",
       "failed": "Verzi se nepodařilo obnovit. {reason}"
+    },
+    "left": {
+      "notSaved": "Kapitola nebyla uložena",
+      "saveConflict": "Kapitola nebyla uložena: mezitím ji změnil někdo jiný",
+      "saveUnknown": "Nepodařilo se zjistit, jestli byla kapitola uložena",
+      "draft": "{name}. Rozepsaná verze zůstala v tomto prohlížeči: nabídneme ji, až formulář znovu otevřete.",
+      "restoredOpen": "{name}. Otevřený editor dál ukazuje text z doby před obnovením; při jeho uložení se dozvíte, že se kapitola změnila."
     }
   },
   "owner": {

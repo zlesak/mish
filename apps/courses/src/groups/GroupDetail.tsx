@@ -11,6 +11,7 @@ import {
   type Group,
 } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
+import { useIsOpen } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { Notification, usePageRetryFocus } from '@mish/ui/notification';
@@ -20,6 +21,7 @@ import { showToast } from '@mish/ui/toast';
 import { LazyDialog } from '../common/LazyDialog';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
+import { unanswered } from '../common/unanswered';
 import { hrefs } from '../routes';
 import { JoinCodeSection } from './JoinCodeSection';
 import { MembersSection } from './MembersSection';
@@ -79,7 +81,8 @@ function Loader(props: RemoteAppProps) {
       </Page>
     );
   }
-  return <Detail {...props} group={query.data} />;
+  // Keyed: another group gets its own form, and a request of this one does not move its reader (#584).
+  return <Detail key={query.data.id} {...props} group={query.data} />;
 }
 
 function Detail({ Page, basePath, group }: RemoteAppProps & { group: Group }) {
@@ -87,6 +90,8 @@ function Detail({ Page, basePath, group }: RemoteAppProps & { group: Group }) {
   const problemText = useProblemText();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  // #584: a request can outlive the page. Its end then moves nobody, and a message with the group's name says it.
+  const isOpen = useIsOpen();
   const groupId = group.id ?? '';
   // A group synchronised from Moodle (#121) is not changed by hand: the API says 409 GROUP_SYNCED; nothing is offered.
   const manual = group.source !== 'moodle';
@@ -112,10 +117,17 @@ function Detail({ Page, basePath, group }: RemoteAppProps & { group: Group }) {
         description: description.trim() || null,
         version: group.version ?? 1,
       });
-      showToast({ tone: 'success', title: t('detail.edit.done') });
+      showToast({ tone: 'success', title: t('detail.edit.done'), ...(isOpen() ? null : { description: trimmed }) });
       await reload();
     } catch (error) {
-      if (isApiError(error) && error.code === 'VERSION_CONFLICT') {
+      if (!isOpen()) {
+        const title = unanswered(error)
+          ? t('left.saveUnknown')
+          : isApiError(error) && error.code === 'VERSION_CONFLICT'
+            ? t('left.saveConflict')
+            : t('left.notSaved');
+        showToast({ tone: 'warning', title, description: trimmed });
+      } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') {
         setFailure(t('detail.edit.conflict'));
         // The fields show what the other editor saved (and the new version is the one a re-save sends), so saving again
         // cannot silently overwrite their change.
@@ -139,10 +151,15 @@ function Detail({ Page, basePath, group }: RemoteAppProps & { group: Group }) {
     setDeleteError('');
     try {
       await deleteGroup(groupId);
-      showToast({ tone: 'success', title: t('detail.delete.done') });
+      const named = isOpen() ? null : { description: group.name ?? '' };
+      showToast({ tone: 'success', title: t('detail.delete.done'), ...named });
       await queryClient.invalidateQueries({ queryKey: ['/api/groups'] });
-      void navigate(hrefs.groups(basePath));
+      if (isOpen()) void navigate(hrefs.groups(basePath));
     } catch (error) {
+      if (!isOpen()) {
+        const title = unanswered(error) ? t('left.deleteUnknown') : t('left.notDeleted');
+        showToast({ tone: 'warning', title, description: group.name ?? '' });
+      }
       setDeleteError(problemText(error));
     } finally {
       setBusy(false);
