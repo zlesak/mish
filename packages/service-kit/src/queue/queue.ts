@@ -46,6 +46,8 @@ export interface JobDocument<P = unknown> {
 }
 
 export interface EnqueueInput<P> {
+  /** The job's id, for a caller that has to find the job of its own document later; default a random UUID. */
+  readonly id?: string;
   readonly kind: string;
   readonly payload: P;
   readonly runAt?: Date;
@@ -67,7 +69,7 @@ export class JobQueue {
   async enqueue<P>(input: EnqueueInput<P>, options: { readonly session?: ClientSession } = {}): Promise<string | null> {
     const now = new Date();
     const doc: JobDocument<P> = {
-      _id: randomUUID(),
+      _id: input.id ?? randomUUID(),
       kind: input.kind,
       payload: input.payload,
       state: 'queued',

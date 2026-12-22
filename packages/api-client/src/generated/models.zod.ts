@@ -738,7 +738,7 @@ export const CreateModelResponse = zod
               .string()
               .default(createModelResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`,\n`/problems/operation-timed-out`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -786,6 +786,7 @@ export const CreateModelResponse = zod
                 'CHAPTER_TOO_LARGE',
                 'ARCHIVE_REJECTED',
                 'MODEL_CONVERSION_FAILED',
+                'OPERATION_TIMED_OUT',
                 'INTERNAL_ERROR',
                 'SERVICE_UNAVAILABLE',
               ])
@@ -1104,7 +1105,7 @@ export const UploadModelFileResponse = zod
               .string()
               .default(uploadModelFileResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`,\n`/problems/operation-timed-out`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -1152,6 +1153,7 @@ export const UploadModelFileResponse = zod
                 'CHAPTER_TOO_LARGE',
                 'ARCHIVE_REJECTED',
                 'MODEL_CONVERSION_FAILED',
+                'OPERATION_TIMED_OUT',
                 'INTERNAL_ERROR',
                 'SERVICE_UNAVAILABLE',
               ])
@@ -2329,7 +2331,7 @@ export const UpdateModelResponse = zod
               .string()
               .default(updateModelResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`,\n`/problems/operation-timed-out`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -2377,6 +2379,7 @@ export const UpdateModelResponse = zod
                 'CHAPTER_TOO_LARGE',
                 'ARCHIVE_REJECTED',
                 'MODEL_CONVERSION_FAILED',
+                'OPERATION_TIMED_OUT',
                 'INTERNAL_ERROR',
                 'SERVICE_UNAVAILABLE',
               ])

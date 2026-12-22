@@ -835,6 +835,7 @@ export const ProblemCode = {
   CHAPTER_TOO_LARGE: 'CHAPTER_TOO_LARGE',
   ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
   MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
+  OPERATION_TIMED_OUT: 'OPERATION_TIMED_OUT',
   INTERNAL_ERROR: 'INTERNAL_ERROR',
   SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
 } as const;
@@ -890,7 +891,8 @@ export interface Problem {
    * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
    * `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,
    * `/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,
-   * `/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`.
+   * `/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`,
+   * `/problems/operation-timed-out`.
    * Význam a `params` nových kódů
    * v `docs/api/README.md` (tabulka Chyby).
    */

@@ -185,6 +185,41 @@ výsledky studentů. Co dál: zjistit, proč se model tak často nahrazuje (vlas
 otevřít R89 b (strop počtu stromů) – výsledky by pak přišly o scénu. Úloha, která selže 3×, skončí ve stavu `dead`
 s alertem v logu jako ostatní úlohy fronty; další běh přijde s restartem app nebo za 24 h.
 
+### Nedokončené operace (#522)
+
+Operace, jejíž úloha skončila ve stavu `dead`, nejdřív uklidí po sobě (model opustí „zpracovává se“, nezkontrolovaný
+soubor a nepovedený archiv importu se smažou) a pak přejde do `failed`: s `OPERATION_TIMED_OUT`, když poslední pokus
+překročil časový limit, jinak s `INTERNAL_ERROR`. Co už je zapsané (vyměněné soubory modelu, importovaná kapitola),
+zůstává. Když úklid selže nebo proces mezitím skončí, operace zůstane nedokončená a úloha fronty
+`operations.failed-cleanup` (po startu app a pak každou minutu, nejvýš 100 operací na běh, nejdéle nekontrolované
+první) ho zopakuje; stejně uklidí operaci, jejíž úloha ve frontě chybí. Opakované selhání úklidu:
+
+```bash
+infra/deploy/compose.sh logs app | grep '"event.action":"operation-cleanup-failed"'
+# mish.operation.id, mish.operation.kind, err
+```
+
+Řádek `error` se opakuje, dokud úklid neprojde. Nejčastější příčina je nedostupné Mongo: po jeho obnovení se operace
+dokončí sama při dalším běhu.
+
+**Opakuje se každou minutu pro stejné `mish.operation.id`, i když Mongo běží** (`/api/health/ready` je v pořádku):
+sám se nespraví a restart app nepomůže, úklid naráží na chybu v datech nebo v kódu.
+
+1. Uložit řádek logu (`mish.operation.id`, `mish.operation.kind`, `err`) a nahlásit ho vývojářům jako chybu. Po nasazení
+   opravy operaci dokončí další běh sám.
+2. Než se opraví, podle `mish.operation.kind`:
+   - `file-check`: učitel nahraje soubor znovu.
+   - `model-processing`, náhrada souborů u modelu, který už soubory má: model **nemazat** – smazání odstraní i jeho
+     fungující dosavadní soubory. Ty dál slouží; nové soubory nahraje učitel znovu, až operace skončí (do té doby je
+     náhrada odmítnutá s `MODEL_PROCESSING`).
+   - `model-processing`, nový model bez souborů: učitel založí nový model; ten zaseknutý může smazat (jde to jen u
+     nepoužitého modelu). Po smazání už úklid nemá co dělat a operace přejde do `failed`; když dál hází chybu, platí
+     bod 1.
+   - `chapter-import-moodle`: **nejdřív zkontrolovat, jestli kapitola už nevznikla** (nová kapitola v seznamu kapitol
+     učitele; u importu do existující kapitoly její obsah). Kapitola se zapisuje před dokončením operace, takže opakovaný
+     import by založil druhou, v režimu přidání by obsah přidal podruhé. Import opakovat, jen když tam obsah není.
+3. V databázi nic ručně nepřepisovat ani nemazat: stav operace, modelu a souborů musí zůstat spolu v souladu.
+
 ## Seed data (D8, M2-14, M3-12, V11-11)
 
 Nový systém startuje bez dat starého systému (D8), staging-like stack proto dostane **ukázková seed data**: 3 modely

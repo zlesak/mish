@@ -8,6 +8,7 @@ import {
   ObjectId,
   type ClientSession,
   type Collection,
+  type Db,
   type MongoClient,
 } from 'mongodb';
 import {
@@ -174,6 +175,8 @@ export class MoodleImportService implements OnModuleInit {
       backoffBaseMs: 5_000,
       timeoutMs: this.options.CLAMD_TIMEOUT_MS + this.options.MOODLE_IMPORT_TIMEOUT_MS,
       run: (ctx) => this.run(ctx),
+      // The archive of an import that could not be done; a chapter already written stays.
+      onFailed: ({ payload, db }) => this.finish(db, new ObjectId(payload.importId)),
     });
   }
 
@@ -424,23 +427,25 @@ export class MoodleImportService implements OnModuleInit {
     }
   }
 
-  /** The job. A final failure deletes the archive; a retryable one (clamd down) keeps it for the next attempt. */
+  /**
+   * The job. A final failure deletes the archive; a retryable one (clamd down) keeps it for the next attempt, and after
+   * the last one onFailed deletes it.
+   */
   private async run(ctx: OperationContext<ImportPayload>) {
     const id = new ObjectId(ctx.payload.importId);
     try {
       const outcome = await this.convert(ctx, id);
-      await this.finish(ctx, id);
+      await this.finish(ctx.db, id);
       return outcome;
     } catch (e) {
-      const last = ctx.attempt >= this.attempts && !ctx.signal.aborted;
-      if (e instanceof OperationFailedError || last) await this.finish(ctx, id);
+      if (e instanceof OperationFailedError) await this.finish(ctx.db, id);
       throw e;
     }
   }
 
-  private async finish(ctx: OperationContext<ImportPayload>, id: ObjectId): Promise<void> {
-    await deleteArchive(ctx.db, id);
-    await ctx.db.collection<ImportDocument>(IMPORTS_COLLECTION).updateOne({ _id: id }, { $set: { state: 'done' } });
+  private async finish(db: Db, id: ObjectId): Promise<void> {
+    await deleteArchive(db, id);
+    await db.collection<ImportDocument>(IMPORTS_COLLECTION).updateOne({ _id: id }, { $set: { state: 'done' } });
   }
 
   private async convert(ctx: OperationContext<ImportPayload>, id: ObjectId) {

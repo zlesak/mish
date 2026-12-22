@@ -422,14 +422,18 @@ describe('the export file (NDJSON xAPI 1.0.3)', () => {
     for (const id of [first.id, second.id]) {
       const op = await t.db.collection('operations').findOne({ _id: id as never });
       expect((op?.['progress'] as { params?: unknown } | null)?.params).toBeUndefined();
+      // `input` is the scope the job was started with, `checkedAt` its place in the periodic clean-up (#522).
+      expect(Object.keys(op?.['input'] as object).sort()).toEqual(['from', 'to']);
       expect(Object.keys(op ?? {}).sort()).toEqual(
         [
           '_id',
           'cancelRequested',
+          'checkedAt',
           'created',
           'error',
           'finished',
           'initiatorId',
+          'input',
           'kind',
           'kindCancellable',
           'progress',

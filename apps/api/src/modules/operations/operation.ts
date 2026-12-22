@@ -48,6 +48,16 @@ export interface OperationDocument {
   kindCancellable: boolean;
   cancelRequested: boolean;
   initiatorId: string;
+  /**
+   * What the job was started with, for the clean-up of a failed operation whose job is gone (#522); ids only, never
+   * served. Absent on an operation finished when created.
+   */
+  input?: unknown;
+  /**
+   * The unfinished operation's place in the periodic clean-up (#522): when it last looked at it, at first when the
+   * operation was started. Absent on an operation finished when created.
+   */
+  checkedAt?: Date;
   created: Date;
   updated: Date | null;
   finished: Date | null;

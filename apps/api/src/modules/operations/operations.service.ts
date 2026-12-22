@@ -1,19 +1,22 @@
 import { EventEmitter } from 'node:events';
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, type OnApplicationBootstrap, type OnModuleInit } from '@nestjs/common';
 import type { ClientSession, Collection, Db, Filter, MongoClient } from 'mongodb';
 import {
   err,
   JobQueue,
+  JobTimeoutError,
   KIT_CONFIG,
   KIT_LOGGER,
   KIT_MONGO,
+  KIT_WORKER_MONGO,
   ok,
   QueueWorker,
   toProblem,
   type AppConfig,
   type AppError,
   type JobContext,
+  type JobDocument,
   type Logger,
   type PendingFilter,
   type Principal,
@@ -31,6 +34,7 @@ import {
   type OperationView,
 } from './operation';
 import { watchCancel } from './cancel-watcher';
+import { FAILED_OPERATIONS_EVERY_MS, FAILED_OPERATIONS_JOB, findAbandoned } from './failed-operations';
 
 /** What a kind's job sees: the operation, progress reporting, and a signal that fires on cancel, timeout or shutdown. */
 export interface OperationContext<P> {
@@ -57,16 +61,39 @@ export interface OperationOutcome {
   readonly result: unknown;
 }
 
+/** Whether the last failure a dead job recorded was its timeout (the queue writes `<name>: <message>`). */
+const timedOut = (job: JobDocument | undefined): boolean =>
+  job?.failures.at(-1)?.error.startsWith(`${new JobTimeoutError(0).name}:`) === true;
+
 const isOutcome = (value: OperationResource | OperationOutcome): value is OperationOutcome => 'result' in value;
+
+/** A failed operation whose attempts are over, as the kind's clean-up sees it (#522). */
+export interface OperationFailure<P> {
+  readonly operationId: string;
+  /** The input the operation was started with. */
+  readonly payload: P;
+  /** The worker's own pool (bulkhead). */
+  readonly client: MongoClient;
+  readonly db: Db;
+}
 
 export interface OperationKindDefinition<P> {
   /**
    * Does the work. Return the resulting resource (or nothing); throw OperationFailedError for a final failure the
    * user sees (`failed` with error code); any other error is retried by the queue with backoff and, when attempts run
-   * out, ends the operation as failed INTERNAL_ERROR. On cancel the signal aborts: clean up what was written
+   * out, ends the operation as failed (OPERATION_TIMED_OUT when the last attempt timed out, else INTERNAL_ERROR; see
+   * onFailed). On cancel the signal aborts: clean up what was written
    * (compensation, OPS-004) and throw.
    */
   run(context: OperationContext<P>): Promise<OperationResource | OperationOutcome | void>;
+  /**
+   * The clean-up of an operation that no attempt will finish: its job is dead (errors, timeouts, lost leases) or gone.
+   * Called before the operation becomes `failed`; while it throws, the operation stays unfinished and the periodic
+   * check calls it again. It runs without a lease, possibly twice and in two processes at once, late, and while a stale
+   * attempt still runs: every write must be conditional on the data still belonging to this operation, and what an
+   * attempt has committed stays. A final failure thrown by `run` (OperationFailedError) does not come here.
+   */
+  onFailed?(failure: OperationFailure<P>): Promise<void>;
   /** The kind allows cancelling (OPS-004). */
   readonly cancellable: boolean;
   readonly concurrency?: number;
@@ -116,7 +143,7 @@ const CANCEL_CHECK_TIMEOUT_MS = 5_000;
  * any race (worker finish vs. cancel) and a terminal state never changes (OPS-002).
  */
 @Injectable()
-export class OperationsService implements OnModuleInit {
+export class OperationsService implements OnModuleInit, OnApplicationBootstrap {
   private readonly changes = new EventEmitter().setMaxListeners(0);
   private readonly kinds = new Map<OperationKind, OperationKindDefinition<unknown>>();
 
@@ -124,6 +151,7 @@ export class OperationsService implements OnModuleInit {
     @Inject(KIT_MONGO) private readonly mongo: MongoClient,
     @Inject(KIT_LOGGER) private readonly logger: Logger,
     @Inject(KIT_CONFIG) private readonly config: AppConfig,
+    @Inject(KIT_WORKER_MONGO) private readonly workerMongo: MongoClient,
     private readonly queue: JobQueue,
     private readonly worker: QueueWorker,
   ) {}
@@ -135,10 +163,25 @@ export class OperationsService implements OnModuleInit {
   async onModuleInit(): Promise<void> {
     // Index creation must not block startup when Mongo is down (readiness reports it); the list query works without.
     void this.collection
-      .createIndexes([{ key: { initiatorId: 1, created: -1 } }, { key: { created: -1 } }])
+      .createIndexes([
+        { key: { initiatorId: 1, created: -1 } },
+        { key: { created: -1 } },
+        // The unfinished operations of the periodic clean-up (failed-operations.ts).
+        { key: { state: 1, checkedAt: 1 } },
+      ])
       .catch((e: unknown) =>
         this.logger.warn({ 'event.dataset': 'mish.operations', err: e }, 'operation indexes not created'),
       );
+    this.worker.register(FAILED_OPERATIONS_JOB, (job) => this.cleanUpAbandoned(job), {
+      concurrency: 1,
+      maxAttempts: 3,
+      timeoutMs: 5 * 60_000,
+      backoffBaseMs: 10_000,
+    });
+  }
+
+  onApplicationBootstrap(): void {
+    if (this.config.WORKERS_ENABLED) this.worker.every(this.queue, FAILED_OPERATIONS_JOB, FAILED_OPERATIONS_EVERY_MS);
   }
 
   /** Called by a module in its onModuleInit. */
@@ -152,19 +195,25 @@ export class OperationsService implements OnModuleInit {
       ...(definition.maxAttempts === undefined ? {} : { maxAttempts: definition.maxAttempts }),
       ...(definition.timeoutMs === undefined ? {} : { timeoutMs: definition.timeoutMs }),
       ...(definition.backoffBaseMs === undefined ? {} : { backoffBaseMs: definition.backoffBaseMs }),
-      onDead: async (job) => {
+      onDead: async (job, error) => {
         const { operationId } = job.payload as OperationJobPayload;
-        await this.finish(operationId, 'failed', { error: toProblem({ code: 'INTERNAL_ERROR' }) });
+        const operation = await this.collection.findOne({ _id: operationId, state: { $in: ['queued', 'running'] } });
+        if (operation === null) return;
+        await this.abandon(operation, error instanceof JobTimeoutError, {
+          client: this.workerMongo,
+          db: this.workerMongo.db(),
+        });
       },
     });
   }
 
   /**
-   * OPS-001: creates the operation (`queued`) and its job. Pass the module's transaction session, so the operation,
-   * the job and the module's data commit together; the HTTP route then answers 202 + Location.
+   * OPS-001: creates the operation (`queued`) and its job. Call it in the module's transaction and pass its session, so
+   * the operation, the job and the module's data commit together (the periodic clean-up takes an operation without a
+   * job for abandoned, #522); the HTTP route then answers 202 + Location.
    */
   async start<P>(
-    session: ClientSession | undefined,
+    session: ClientSession,
     input: {
       readonly kind: OperationKind;
       readonly initiatorId: string;
@@ -174,6 +223,7 @@ export class OperationsService implements OnModuleInit {
   ): Promise<OperationView> {
     const definition = this.kinds.get(input.kind);
     if (definition === undefined) throw new Error(`operation kind ${input.kind} has no registered job`);
+    const now = new Date();
     const doc: OperationDocument = {
       _id: randomUUID(),
       kind: input.kind,
@@ -184,16 +234,19 @@ export class OperationsService implements OnModuleInit {
       kindCancellable: definition.cancellable,
       cancelRequested: false,
       initiatorId: input.initiatorId,
-      created: new Date(),
+      input: input.input,
+      // A new operation queues behind those waiting for the clean-up's look, never ahead of them.
+      checkedAt: now,
+      created: now,
       updated: null,
       finished: null,
       seq: 1,
     };
-    const options = session === undefined ? {} : { session };
-    await this.collection.insertOne(doc, options);
+    await this.collection.insertOne(doc, { session });
     await this.queue.enqueue<OperationJobPayload>(
-      { kind: operationJobKind(input.kind), payload: { operationId: doc._id, input: input.input } },
-      options,
+      // The job has the operation's id: the periodic clean-up finds it without another index.
+      { id: doc._id, kind: operationJobKind(input.kind), payload: { operationId: doc._id, input: input.input } },
+      { session },
     );
     return toView(doc);
   }
@@ -361,6 +414,51 @@ export class OperationsService implements OnModuleInit {
     return modified === 1;
   }
 
+  /**
+   * An unfinished operation that no attempt will finish (#522): the kind cleans up, then the operation fails. The order
+   * matters: a clean-up that throws leaves the operation unfinished, where the periodic check finds it again. Both steps
+   * are safe to repeat and to run at once in two processes.
+   */
+  private async abandon(
+    operation: OperationDocument,
+    timedOut: boolean,
+    pool: { readonly client: MongoClient; readonly db: Db },
+  ): Promise<void> {
+    const definition = this.kinds.get(operation.kind);
+    if (definition === undefined) return; // a kind this process does not run: one that does will end it
+    const error = toProblem({ code: timedOut ? 'OPERATION_TIMED_OUT' : 'INTERNAL_ERROR' });
+    await definition.onFailed?.({
+      operationId: operation._id,
+      payload: operation.input,
+      ...pool,
+    });
+    await this.finish(operation._id, 'failed', { error });
+  }
+
+  /** The periodic check: what a dead-letter could not end (its clean-up failed, or the process ended before it). */
+  private async cleanUpAbandoned(job: JobContext): Promise<void> {
+    const operations = job.db.collection<OperationDocument>(OPERATIONS_COLLECTION);
+    for (const { operation, job: dead } of await findAbandoned(job.db, operations)) {
+      if (job.signal.aborted) return;
+      try {
+        // Not `job` itself: the clean-up gets the pool, never this job's lease or payload.
+        await this.abandon(operation, timedOut(dead), { client: job.client, db: job.db });
+      } catch (e) {
+        // One operation's clean-up never holds up the others; a later run tries it again.
+        this.logger.error(
+          {
+            'event.dataset': 'mish.operations',
+            'event.action': 'operation-cleanup-failed',
+            'mish.operation.id': operation._id,
+            'mish.operation.kind': operation.kind,
+            err: e,
+          },
+          'clean-up of a failed operation failed',
+        );
+      }
+    }
+  }
+
   private async runJob(kind: OperationKind, job: JobContext<OperationJobPayload>): Promise<void> {
     const definition = this.kinds.get(kind);
     if (definition === undefined) throw new Error(`operation kind ${kind} is not registered`);
@@ -421,7 +519,7 @@ export class OperationsService implements OnModuleInit {
         await this.finish(id, 'cancelled', {}, job);
         return;
       }
-      throw e; // retried by the queue; dead-letter ends the operation as failed (onDead)
+      throw e; // retried by the queue; dead-letter cleans up and ends the operation as failed (abandon)
     } finally {
       stopCancelWatch?.();
     }

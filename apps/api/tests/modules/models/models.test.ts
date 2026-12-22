@@ -14,10 +14,12 @@ import { parse } from 'yaml';
 import {
   cellCases,
   DomainEventPublisher,
+  JobQueue,
   JOBS_COLLECTION,
   KIT_MONGO,
   loadMatrix,
   OUTBOX_COLLECTION,
+  QueueWorker,
   ServiceKitModule,
   type CellCase,
   type ScanVerdict,
@@ -27,7 +29,12 @@ import { captureLogger, ciMs, cpuMsOf, createTestIssuer, testConfig, type TestIs
 import { testDatabase, withDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { configureApp } from '../../../src/configure-app';
 import { runMigrations } from '../../../src/migrations/run-migrations';
-import { OperationsModule, type OperationResource, type OperationState } from '../../../src/modules/operations';
+import {
+  OperationsModule,
+  OperationsService,
+  type OperationResource,
+  type OperationState,
+} from '../../../src/modules/operations';
 import { UsersPublicApi } from '../../../src/modules/users';
 import {
   orphanCleanupTask,
@@ -2139,9 +2146,9 @@ describe('MINOR-4: guards without a test (DEVCR P8, K2, K10, K5)', () => {
     const id = new ObjectId(res.body.resource.id);
     await uploads().updateOne({ _id: id }, { $set: { state: 'checking' } });
     const client = appClient();
-    const service = app.get(UploadsService) as unknown as { check(ctx: unknown): Promise<unknown> };
+    const service = app.get(UploadsService) as unknown as { inspect(ctx: unknown): Promise<unknown> };
     await expect(
-      service.check({
+      service.inspect({
         operationId: 'op-stale',
         payload: { uploadId: id.toHexString() },
         attempt: 1,
@@ -2161,22 +2168,18 @@ describe('MINOR-4: guards without a test (DEVCR P8, K2, K10, K5)', () => {
 describe('NITs', () => {
   it('NIT 1: the last file-check attempt with clamd still down marks the upload failed (not checking for 24 h)', async () => {
     scanner.mode = 'unavailable';
-    const res = await upload('alice-sub', 'organ.glb', glb(), key());
-    const id = new ObjectId(res.body.resource.id);
-    const client = appClient();
-    const service = app.get(UploadsService) as unknown as { check(ctx: unknown): Promise<unknown>; attempts: number };
-    await expect(
-      service.check({
-        operationId: 'op-last',
-        payload: { uploadId: id.toHexString() },
-        attempt: service.attempts,
-        signal: new AbortController().signal,
-        client,
-        db: client.db(),
-        progress: async () => undefined,
-        fence: async () => undefined,
-      }),
-    ).rejects.toThrow(/unavailable/);
+    const { kinds } = app.get(QueueWorker) as unknown as { kinds: Map<string, { backoffBaseMs: number }> };
+    const registration = kinds.get('operation:file-check')!;
+    const { backoffBaseMs } = registration;
+    registration.backoffBaseMs = 1;
+    let id: ObjectId;
+    try {
+      const res = await upload('alice-sub', 'organ.glb', glb(), key());
+      id = new ObjectId(res.body.resource.id);
+      expect((await settle(res.body.id, ciMs(20_000))).state).toBe('failed');
+    } finally {
+      registration.backoffBaseMs = backoffBaseMs;
+    }
     expect((await uploads().findOne({ _id: id }))?.state).toBe('failed');
     const create = await http()
       .post('/api/models')
@@ -3737,3 +3740,255 @@ describe('PV-14: the anatomical orientation of a model (MOD-034, R94, #296)', ()
     expect(await models().findOne({ _id: m._id })).toMatchObject({ name: 'Seed', version: 1 });
   });
 });
+
+// ----------------------------------------------------------------------------------------- failed processing (#522)
+
+describe(
+  'a processing that ends without its handler cleaning up never leaves the model processing (#522)',
+  { timeout: 120_000 },
+  () => {
+    interface Registration {
+      timeoutMs: number;
+      backoffBaseMs: number;
+      concurrency: number;
+    }
+    const registration = (kind: string) =>
+      (app.get(QueueWorker) as unknown as { kinds: Map<string, Registration> }).kinds.get(kind)!;
+    let saved: Registration;
+    /** Lets a hanging attempt go, also when the test failed before it did so itself. */
+    let release: () => void = () => undefined;
+    beforeEach(() => {
+      const { timeoutMs, backoffBaseMs, concurrency } = registration('operation:model-processing');
+      saved = { timeoutMs, backoffBaseMs, concurrency };
+      registration('operation:model-processing').backoffBaseMs = 10;
+    });
+    afterEach(async () => {
+      release();
+      Object.assign(registration('operation:model-processing'), saved);
+      vi.restoreAllMocks();
+      await app.get(QueueWorker).idle();
+    });
+
+    const jobs = () => t.db.collection<{ state: string; attempts: number; kind: string }>(JOBS_COLLECTION);
+    const processingJob = () => jobs().findOne({ kind: 'operation:model-processing', state: { $ne: 'succeeded' } });
+    const sweep = () => app.get(JobQueue).enqueue({ kind: 'operations.failed-cleanup', payload: {} });
+    const conversion = () => vi.spyOn(app.get(ModelConversion), 'convert');
+    const converted = { viewerFileId: null, warning: null };
+
+    const newFile = (version = 1) => cleanUpload('alice-sub', 'new.glb', glb(96 + version * 4));
+    async function replace(id: string, version: number, upload?: string) {
+      const file = upload ?? (await newFile(version));
+      const res = await http()
+        .put(`/api/models/${id}`)
+        .set(await auth('alice-sub'))
+        .set('Idempotency-Key', key())
+        .send({ name: 'Lebka', version, files: { uploadId: file, fileSenseType: 'MODEL' } });
+      return { res, file };
+    }
+    const modelOf = async (id: string) => (await models().findOne({ _id: new ObjectId(id) }))!;
+
+    /** The model left `processing` with its old files and takes another replacement. */
+    async function expectUsableAgain(id: string, oldFiles: readonly string[], failedUpload: string) {
+      const after = await modelOf(id);
+      expect(after).toMatchObject({ pending: null, processingState: 'ready', fileIds: oldFiles });
+      expect((await uploads().findOne({ _id: new ObjectId(failedUpload) }))?.modelId).toBeNull();
+      vi.restoreAllMocks();
+      const next = await replace(id, after.version);
+      expect(next.res.status, JSON.stringify(next.res.body)).toBe(202);
+      expect((await settle(next.res.body.id)).state).toBe('succeeded');
+    }
+
+    it('a timeout on the last attempt: failed with the timeout as the reason, the model accepts new files', async () => {
+      const { id, doc } = await createModel();
+      registration('operation:model-processing').timeoutMs = 150;
+      conversion().mockImplementation(
+        (ctx) =>
+          new Promise((_, reject) => ctx.signal.addEventListener('abort', () => reject(ctx.signal.reason as Error))),
+      );
+      const { res, file } = await replace(id, doc.version);
+      expect(res.status).toBe(202);
+      const op = await settle(res.body.id);
+      expect(op.state).toBe('failed');
+      expect(op.error).toMatchObject({ code: 'OPERATION_TIMED_OUT' });
+      // The next replacement is a normal one, with the normal limit.
+      registration('operation:model-processing').timeoutMs = saved.timeoutMs;
+      await expectUsableAgain(id, doc.fileIds, file);
+    });
+
+    it('attempts used up by lost leases: the model accepts new files and the stale attempt commits nothing', async () => {
+      const { id, doc } = await createModel();
+      const gate = new Promise<void>((r) => (release = r));
+      conversion().mockImplementation(async () => {
+        await gate;
+        return converted;
+      });
+      // A second slot, so the take-over runs while the stale handler still holds the first one.
+      registration('operation:model-processing').concurrency = 2;
+      const { res, file } = await replace(id, doc.version);
+      await expect.poll(() => vi.mocked(app.get(ModelConversion).convert).mock.calls.length).toBe(1);
+      await jobs().updateOne(
+        { kind: 'operation:model-processing', state: 'running' },
+        { $set: { attempts: 3, leaseOwner: 'dead-worker', leaseUntil: new Date(Date.now() - 1) } },
+      );
+      const op = await settle(res.body.id);
+      expect(op.state).toBe('failed');
+      expect(op.error).toMatchObject({ code: 'INTERNAL_ERROR' });
+      expect(await modelOf(id)).toMatchObject({ pending: null, processingState: 'ready' });
+      release();
+      await app.get(QueueWorker).idle();
+      await expectUsableAgain(id, doc.fileIds, file);
+    });
+
+    it('a clean-up that fails the first time is run again by the periodic check', async () => {
+      const { id, doc } = await createModel();
+      conversion().mockRejectedValue(new Error('boom'));
+      const service = app.get(ModelsService) as unknown as { failProcessing(...args: unknown[]): Promise<void> };
+      const cleanUp = vi.spyOn(service, 'failProcessing').mockRejectedValueOnce(new Error('mongo is down'));
+      const { res, file } = await replace(id, doc.version);
+      await expect.poll(async () => (await processingJob())?.state, { timeout: ciMs(10_000) }).toBe('dead');
+      await expect.poll(() => cleanUp.mock.calls.length).toBeGreaterThan(0);
+      await app.get(QueueWorker).idle();
+      await sweep();
+      const op = await settle(res.body.id);
+      expect(op.state).toBe('failed');
+      expect(op.error).toMatchObject({ code: 'INTERNAL_ERROR' });
+      await expectUsableAgain(id, doc.fileIds, file);
+    });
+
+    it('a switched model stays as it is when its operation ends failed', async () => {
+      const { id, doc } = await createModel();
+      const service = app.get(OperationsService) as unknown as { finish(...args: unknown[]): Promise<boolean> };
+      const finish = service.finish.bind(app.get(OperationsService));
+      const upload = await newFile();
+      // Every final write of an attempt fails; only the dead-letter path (no job) gets through.
+      vi.spyOn(service, 'finish').mockImplementation(async (...args) => {
+        if (args[3] !== undefined) throw new Error('mongo is down');
+        return finish(...args);
+      });
+      const { res, file } = await replace(id, doc.version, upload);
+      const op = await settle(res.body.id);
+      expect(op.state).toBe('failed');
+      expect(await modelOf(id)).toMatchObject({ pending: null, processingState: 'ready', fileIds: [file] });
+      expect((await uploads().findOne({ _id: new ObjectId(file) }))?.modelId).toBe(id);
+      expect(await gridFiles().countDocuments({ _id: new ObjectId(file) })).toBe(1);
+    });
+
+    /** The kind's clean-up, called as the operations module calls it. */
+    const onFailed = (operationId: string, modelId: string, mode: 'create' | 'replace') => {
+      const service = app.get(OperationsService) as unknown as {
+        kinds: Map<string, { onFailed(failure: unknown): Promise<void> }>;
+      };
+      const client = appClient();
+      return service.kinds
+        .get('model-processing')!
+        .onFailed({ operationId, payload: { modelId, mode }, client, db: client.db() });
+    };
+
+    it('a late clean-up of an older operation leaves a newer replacement alone', async () => {
+      const { id, doc } = await createModel();
+      const gate = new Promise<void>((r) => (release = r));
+      conversion().mockImplementation(async () => {
+        await gate;
+        return converted;
+      });
+      const { res, file } = await replace(id, doc.version);
+      const before = await modelOf(id);
+
+      await Promise.all([onFailed('older-operation', id, 'replace'), onFailed('older-operation', id, 'create')]);
+
+      expect(await modelOf(id)).toEqual(before);
+      expect((await uploads().findOne({ _id: new ObjectId(file) }))?.modelId).toBe(id);
+      release();
+      expect((await settle(res.body.id)).state).toBe('succeeded');
+      expect(await modelOf(id)).toMatchObject({ processingState: 'ready', fileIds: [file] });
+    });
+
+    it.each(['create', 'replace'] as const)(
+      'the clean-up of a %s run twice at once, and again, changes the model once',
+      async (mode) => {
+        const uploaded = await cleanUpload('alice-sub', 'organ.glb');
+        const doc = await seedModel({
+          processingState: 'processing',
+          ...(mode === 'create' ? { files: null, fileIds: [] } : {}),
+          pending: { files: { uploadId: uploaded, fileSenseType: 'MODEL' }, operationId: 'op-twice' },
+        });
+        const id = doc._id.toHexString();
+        await uploads().updateOne({ _id: new ObjectId(uploaded) }, { $set: { modelId: id } });
+
+        await Promise.all([onFailed('op-twice', id, mode), onFailed('op-twice', id, mode)]);
+        const once = await models().findOne({ _id: doc._id });
+        await onFailed('op-twice', id, mode);
+
+        expect(await models().findOne({ _id: doc._id })).toEqual(once);
+        if (mode === 'create') expect(once).toBeNull();
+        else expect(once).toMatchObject({ pending: null, processingState: 'ready', version: doc.version });
+        expect(await outbox().countDocuments({ type: 'ModelDeleted' })).toBe(mode === 'create' ? 1 : 0);
+        expect((await uploads().findOne({ _id: new ObjectId(uploaded) }))?.modelId).toBeNull();
+      },
+    );
+
+    it('a job that is gone: the periodic check releases the model, the attempt still running commits nothing', async () => {
+      const { id, doc } = await createModel();
+      const gate = new Promise<void>((r) => (release = r));
+      conversion().mockImplementation(async () => {
+        await gate;
+        return converted;
+      });
+      const { res, file } = await replace(id, doc.version);
+      await expect.poll(() => vi.mocked(app.get(ModelConversion).convert).mock.calls.length).toBe(1);
+      await jobs().deleteOne({ kind: 'operation:model-processing', state: 'running' });
+      await sweep();
+      expect((await settle(res.body.id)).state).toBe('failed');
+      release();
+      await app.get(QueueWorker).idle();
+      await expectUsableAgain(id, doc.fileIds, file);
+    });
+
+    describe('file-check', () => {
+      let fileCheck: Registration;
+      beforeEach(() => {
+        const { timeoutMs, backoffBaseMs, concurrency } = registration('operation:file-check');
+        fileCheck = { timeoutMs, backoffBaseMs, concurrency };
+        registration('operation:file-check').backoffBaseMs = 1;
+      });
+      afterEach(() => {
+        Object.assign(registration('operation:file-check'), fileCheck);
+      });
+
+      it('attempts that all time out give the file up, with the timeout as the reason', async () => {
+        registration('operation:file-check').timeoutMs = 100;
+        vi.spyOn(scanner, 'scan').mockImplementation(
+          () => new Promise((_, reject) => setTimeout(() => reject(new Error('clamd too slow')), 300)),
+        );
+        const res = await upload('alice-sub', 'organ.glb', FILES['organ.glb']);
+        const op = await settle(res.body.id, ciMs(60_000));
+        expect(op.error).toMatchObject({ code: 'OPERATION_TIMED_OUT' });
+        expect((await uploads().findOne({ _id: new ObjectId(op.resource!.id) }))?.state).toBe('failed');
+        expect(await gridFiles().countDocuments()).toBe(0);
+      });
+
+      it('attempts used up by lost leases give the file up; a checked file is never deleted', async () => {
+        const checked = await cleanUpload('alice-sub', 'organ.glb');
+        scanner.mode = 'unavailable';
+        registration('operation:file-check').backoffBaseMs = 600_000;
+        const res = await upload('alice-sub', 'main.jpg', FILES['main.jpg']);
+        const queued = { kind: 'operation:file-check', state: 'queued', attempts: 1 };
+        await expect.poll(async () => await jobs().countDocuments(queued)).toBe(1);
+        await jobs().updateOne(queued, {
+          $set: { state: 'running', attempts: 10, leaseOwner: 'dead-worker', leaseUntil: new Date(Date.now() - 1) },
+        });
+        const op = await settle(res.body.id);
+        expect(op.error).toMatchObject({ code: 'INTERNAL_ERROR' });
+        expect((await uploads().findOne({ _id: new ObjectId(op.resource!.id) }))?.state).toBe('failed');
+        expect(await gridFiles().countDocuments()).toBe(1);
+
+        const service = app.get(OperationsService) as unknown as {
+          kinds: Map<string, { onFailed(failure: unknown): Promise<void> }>;
+        };
+        await service.kinds.get('file-check')!.onFailed({ payload: { uploadId: checked }, db: t.db });
+        expect((await uploads().findOne({ _id: new ObjectId(checked) }))?.state).toBe('clean');
+        expect(await gridFiles().countDocuments({ _id: new ObjectId(checked) })).toBe(1);
+      });
+    });
+  },
+);
