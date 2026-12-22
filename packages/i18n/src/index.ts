@@ -1,5 +1,6 @@
 // Public API of @mish/i18n (MF singleton, MF-01). Texts: i18next + ICU (ADR 0004 R12); formats: Intl (R11).
-export { I18nextProvider, Trans, useTranslation } from 'react-i18next';
+// No `Trans`: nothing uses it, and as a shared module it would come with every page (4 kB).
+export { I18nextProvider, useTranslation } from 'react-i18next';
 export type { i18n as I18n, TFunction } from 'i18next';
 export { createI18n, platformNamespaces, type CreateI18nOptions } from './i18n';
 export { loadCatalog } from './catalog';
