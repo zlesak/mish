@@ -2,13 +2,15 @@
 // The upload form as the teacher uses it (DEVCR-M2-7 MAJOR 3/4): the real form, @mish/auth with a fake Keycloak and
 // the real generated client over a fake API (fetch). Only the upload transport is replaced: uploadFile (XHR) answers
 // with a file-check operation and its stream ends clean at once.
-import { cleanup, configure, getConfig, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, configure, getConfig, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { focusManager, onlineManager } from '@tanstack/react-query';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getGetModelQueryKey, getGetModelQueryOptions } from '@mish/api-client/models';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
 import { handleAreaColorRequest, type AreaColorRequest } from '../../src/form/areaColors.core';
-import { loadI18n, remote } from '../render';
+import { loadI18n, remote, shellQueryClient } from '../render';
 
 vi.mock('@mish/api-client', async (original) => {
   const actual = await original<typeof import('@mish/api-client')>();
@@ -38,6 +40,8 @@ const model = {
   model: { id: 'f1', name: 'koule.obj', senseType: 'MODEL', relatedFiles: [] },
 };
 let publishAnswers: Response[] = [];
+/** What the server holds now: a test changes it as another user would; a save with an older version meets the 409. */
+let server: typeof model & { studentDescription?: string } = model;
 const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const method = init?.method ?? 'GET';
@@ -46,7 +50,13 @@ const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       { id: 'proc', kind: 'model-processing', state: 'succeeded', created: 'x', resource: { type: 'model', id: 'm9' } },
       202,
     );
-  if (method === 'GET' && url.pathname === '/api/models/m9') return json(model);
+  if (method === 'GET' && url.pathname === '/api/models/m9') return json(server);
+  if (method === 'PUT' && url.pathname === '/api/models/m9') {
+    const { version, ...body } = JSON.parse(String(init?.body)) as { version: number; name: string };
+    if (version !== server.version) return json({ type: 'x', title: 'x', status: 409, code: 'VERSION_CONFLICT' }, 409);
+    server = { ...server, name: body.name, version: version + 1 };
+    return json({ id: 'proc', kind: 'model-processing', state: 'succeeded', created: 'x' }, 202);
+  }
   if (method === 'POST' && url.pathname === '/api/models/m9/publish')
     return publishAnswers.shift() ?? json({ ...model, state: 'published' });
   return json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404);
@@ -65,6 +75,7 @@ beforeAll(async () => {
 beforeEach(() => {
   api.mockClear();
   publishAnswers = [];
+  server = model;
 });
 afterEach(() => cleanup());
 
@@ -236,5 +247,81 @@ describe('"Odejít ze stránky?" (board MStavy2)', () => {
     await screen.findByRole('textbox', { name: t('form.name') });
     await user.click(screen.getByRole('link', { name: 'Informace' }));
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+describe('the edited model is read once (#523)', () => {
+  const nameField = () => screen.findByRole<HTMLInputElement>('textbox', { name: t('form.name') });
+  const putVersions = () =>
+    api.mock.calls
+      .filter(([, init]) => init?.method === 'PUT')
+      .map(([, init]) => (JSON.parse(String(init?.body)) as { version: number }).version);
+  beforeEach(() => window.history.replaceState(null, '', '/models/m9/edit'));
+  afterEach(() => {
+    focusManager.setFocused(undefined);
+    onlineManager.setOnline(true);
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('focus, reconnect or another read of the model keeps unsaved work; saving shows the 409 dialog, which loads the current version', async () => {
+    const user = userEvent.setup();
+    const queryClient = shellQueryClient();
+    render(remote(i18n, '/models/m9/edit', queryClient));
+    const field = await nameField();
+    await user.clear(field);
+    await user.type(field, 'Moje koule');
+    await user.type(screen.getByRole('textbox', { name: t('form.description') }), 'Můj popis');
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, png('moje.png'));
+    await screen.findByText(t('file.status.clean'));
+
+    server = { ...model, name: 'Koule od Dany', version: 2 };
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+      onlineManager.setOnline(false);
+      onlineManager.setOnline(true);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(await nameField()).toHaveProperty('value', 'Moje koule');
+    // Another component reads the same model (the detail's query): its answer does not reach the form either.
+    await act(() => queryClient.fetchQuery(getGetModelQueryOptions('m9')));
+    expect(await nameField()).toHaveProperty('value', 'Moje koule');
+    expect(screen.getByRole('textbox', { name: t('form.description') })).toHaveProperty('value', 'Můj popis');
+    expect(document.body.textContent).toContain('moje.png');
+
+    // Without the new file: its impact preview is not under test here.
+    await user.click(screen.getByRole('button', { name: /moje\.png/ }));
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    expect(putVersions()).toEqual([1]);
+    await user.click(screen.getByRole('button', { name: t('conflict.reload') }));
+    await waitFor(async () => expect(await nameField()).toHaveProperty('value', 'Koule od Dany'));
+
+    await user.type(await nameField(), ' a moje');
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
+    expect(putVersions()).toEqual([1, 2]);
+  });
+
+  it('opening the form reads the model again, whatever the detail or an earlier edit left in the cache', async () => {
+    const user = userEvent.setup();
+    const queryClient = shellQueryClient();
+    // The detail page the teacher came from has the model cached; someone saved a newer version since.
+    queryClient.setQueryData(getGetModelQueryKey('m9'), model);
+    server = { ...model, name: 'Koule 2', version: 2 };
+    render(remote(i18n, '/models/m9/edit', queryClient));
+    // The first form shown is the current one: an old one would take the first keystrokes and then be replaced.
+    expect(await nameField()).toHaveProperty('value', 'Koule 2');
+
+    // The form's own save makes version 3, and the next form starts from it.
+    await user.type(await nameField(), '!');
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
+    cleanup();
+    render(remote(i18n, '/models/m9/edit', queryClient));
+    expect(await nameField()).toHaveProperty('value', 'Koule 2!');
+    await user.type(await nameField(), '!');
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(putVersions()).toEqual([2, 3]));
   });
 });

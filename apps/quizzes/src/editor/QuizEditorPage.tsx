@@ -1,7 +1,7 @@
 import { useState, type ComponentType } from 'react';
 import { Link, useLocation, useParams, useResolvedPath } from 'react-router';
-import { isApiError } from '@mish/api-client';
-import { useGetQuizWithAnswers } from '@mish/api-client/quizzes';
+import { editorQuery, isApiError } from '@mish/api-client';
+import { getGetQuizWithAnswersQueryKey, useGetQuizWithAnswers } from '@mish/api-client/quizzes';
 import { useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
@@ -34,17 +34,9 @@ export function QuizEditPage({ Page }: PageProps) {
   const basePath = useBasePath();
   const quizId = useParams()['quizId'] ?? '';
   const state = useLocation().state as { publishFailed?: boolean; findings?: EditorFinding[] } | null;
-  const query = useGetQuizWithAnswers(quizId, {
-    query: {
-      // The form is the author's: the quiz is read once and changes only by "Načíst aktuální verzi" or a stored save, never
-      // by a background refetch (a focus or reconnect refetch would remount the editor and drop unsaved edits; a change
-      // by someone else surfaces as the 409 dialog on save). The key is not kept in the cache once the editor is left.
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      staleTime: Infinity,
-      gcTime: 0,
-    },
-  });
+  // Only this editor reads the quiz with its answer key, so the query's own key is the editor's. The answers leave the
+  // cache with the editor, except after a refused publish: the copy QuizEditor stores then keeps the default gcTime.
+  const query = useGetQuizWithAnswers(quizId, { query: editorQuery(getGetQuizWithAnswersQueryKey(quizId)) });
   // The version "Načíst aktuální verzi" read (#432): the editor it starts says so and takes the focus, as the button that
   // had it is gone with the old editor.
   const [reloadedVersion, setReloadedVersion] = useState<number | null>(null);

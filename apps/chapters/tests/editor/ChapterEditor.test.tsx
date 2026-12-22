@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { focusManager, onlineManager } from '@tanstack/react-query';
 import { useImperativeHandle } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { editorQueryKey } from '@mish/api-client';
+import { getGetChapterQueryKey, getGetChapterQueryOptions } from '@mish/api-client/chapters';
 import type { ChapterContent } from '@mish/content';
 import type { I18n } from '@mish/i18n';
 import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
 import { fakeAuth, tokensFor } from '../auth';
-import { currentLocation, loadI18n, remote } from '../render';
+import { currentLocation, loadI18n, remote, shellQueryClient, testQueryClient } from '../render';
 import type { ContentEditorProps } from '../../src/editor/adapter';
 
 // The chapter editor page over a fake API and a fake rich-text editor (the adapter of adapter.ts): the test plays the
@@ -105,6 +108,8 @@ let publishCode: string;
 let publishErrors: unknown[] | undefined;
 // PV-13: the version history, the restore's answer and the quizzes linked to the chapter.
 let restoreStatus: number;
+// #523: the restore answers only when the test opens this gate (a slow request).
+let restoreGate: Promise<void> | null;
 let linkedQuizzes: { id: string; name: string }[];
 let quizTotal: number | undefined;
 // #426: the model names' lookup answers only when the test opens this gate (a slow request).
@@ -187,6 +192,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     return json({ total: 1, page: 0, elements: [{ ...savedVersion2, content: undefined }] });
   if (url.pathname === '/api/chapters/c1/versions/2') return json(savedVersion2);
   if (url.pathname === '/api/chapters/c1/versions/2/restore' && method === 'POST') {
+    if (restoreGate) await restoreGate;
     if (restoreStatus !== 200) return problem(restoreStatus, 'VERSION_CONFLICT');
     stored = { ...stored, version: 4, name: savedVersion2.name, content: savedVersion2.content };
     return json(stored);
@@ -226,6 +232,7 @@ beforeEach(() => {
   publishCode = 'MODEL_NOT_PUBLISHED';
   publishErrors = undefined;
   restoreStatus = 200;
+  restoreGate = null;
   linkedQuizzes = [];
   quizTotal = undefined;
   batchGate = null;
@@ -270,7 +277,7 @@ async function openNew() {
   await waitFor(() => expect(editor.props).toBeDefined());
 }
 
-async function openStored(chapter: Record<string, unknown> = {}) {
+async function openStored(chapter: Record<string, unknown> = {}, queryClient = testQueryClient()) {
   stored = {
     id: 'c1',
     name: 'Stehenní kost',
@@ -285,7 +292,7 @@ async function openStored(chapter: Record<string, unknown> = {}) {
     ...chapter,
   };
   editor.current = stored['content'] as ChapterContent;
-  render(remote(i18n, '/chapters/c1/edit'));
+  render(remote(i18n, '/chapters/c1/edit', queryClient));
   await screen.findByRole('heading', { level: 1, name: t('editor.title.edit') });
   await waitFor(() => expect(editor.props).toBeDefined());
 }
@@ -1244,5 +1251,129 @@ describe('ADR 0010 R106, O1, O3 (#394): the co-author in the editor', () => {
       t('editor.history.item', { version: 2, when: '', who: 'Alice Nováková' }).split(' · ').at(-1),
     );
     expect(list.textContent).not.toContain('alice-sub');
+  });
+});
+
+describe('the edited chapter is read once (#523)', () => {
+  const nameField = () => screen.findByRole<HTMLInputElement>('textbox', { name: new RegExp(t('editor.basics.name')) });
+  const saveDraft = async () => user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+  afterEach(() => {
+    focusManager.setFocused(undefined);
+    onlineManager.setOnline(true);
+  });
+
+  it('focus, reconnect or another read of the chapter keeps unsaved work; saving shows the 409 dialog, which loads the current version', async () => {
+    const queryClient = shellQueryClient();
+    await openStored({}, queryClient);
+    const u = user();
+    await u.type(await nameField(), ' moje');
+    const mine = threeSubchapters();
+    mine.blocks[3] = p('p2', 'Tělo je rovné.');
+    await type(mine);
+    const started = editor.props!.initial;
+
+    stored = { ...stored, name: 'Kost od Dany', version: 4 };
+    await act(async () => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+      onlineManager.setOnline(false);
+      onlineManager.setOnline(true);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    });
+    expect(await nameField()).toHaveProperty('value', 'Stehenní kost moje');
+    // Another component reads the same chapter (the reader's query): its answer does not reach the form either.
+    await act(() => queryClient.fetchQuery(getGetChapterQueryOptions('c1')));
+    expect(await nameField()).toHaveProperty('value', 'Stehenní kost moje');
+    // The rich-text editor was not started again, so it still holds the unsaved text.
+    expect(editor.props!.initial).toBe(started);
+    expect(screen.getByText(`· ${t('editor.status.dirty')}`)).toBeTruthy();
+
+    updateStatus = 409;
+    await saveDraft();
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    expect(sent('PUT', '/api/chapters/c1')[0]!.body).toMatchObject({ version: 3, content: mine });
+    await u.click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
+    await waitFor(async () => expect(await nameField()).toHaveProperty('value', 'Kost od Dany'));
+    updateStatus = 200;
+    editor.current = threeSubchapters();
+    await saveDraft();
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(2));
+    expect(sent('PUT', '/api/chapters/c1')[1]!.body).toMatchObject({ version: 4 });
+  });
+
+  it('opening the editor reads the chapter again, whatever the reader or an earlier edit left in the cache', async () => {
+    const queryClient = shellQueryClient();
+    // The reader the teacher came from has the chapter cached; someone saved a newer version since.
+    queryClient.setQueryData(getGetChapterQueryKey('c1'), {
+      id: 'c1',
+      name: 'Stará kost',
+      state: 'draft',
+      ownerId: 'alice-sub',
+      version: 2,
+      content: { blocks: [] },
+    } as never);
+    const opened = openStored({}, queryClient);
+    // The first form shown is the current one: an old one would take the first keystrokes and then be replaced.
+    expect(await nameField()).toHaveProperty('value', 'Stehenní kost');
+    await opened;
+    cleanup();
+    // Leaving drops the editor's copy in the next task, long before a person could open the editor again.
+    await waitFor(() => expect(queryClient.getQueryData(editorQueryKey(getGetChapterQueryKey('c1')))).toBeUndefined());
+    const reopened = openStored({ name: 'Kost od Dany', version: 4 }, queryClient);
+    expect(await nameField()).toHaveProperty('value', 'Kost od Dany');
+    await reopened;
+  });
+
+  it('a save whose publish was refused moves the form to the version it stored', async () => {
+    await openStored();
+    publishStatus = 422;
+    const u = user();
+    await u.type(await nameField(), '!');
+    await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.title') });
+    stored = { ...stored, name: 'Stehenní kost!', version: 4 };
+    await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirm') }));
+    await screen.findByText(t('editor.publishFailed.title'));
+    await waitFor(() => expect(screen.queryByText(`· ${t('editor.status.dirty')}`)).toBeNull());
+    await saveDraft();
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(2));
+    expect(sent('PUT', '/api/chapters/c1').map((c) => (c.body as { version: number }).version)).toEqual([3, 4]);
+  });
+
+  const restoreVersion2 = async () => {
+    const u = user();
+    await u.click(screen.getByRole('button', { name: t('editor.actions.history') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
+    await u.click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
+    await u.click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    await u.click(within(dialog).getByRole('button', { name: t('editor.history.confirm') }));
+    await waitFor(() => expect(sent('POST', '/api/chapters/c1/versions/2/restore')).toHaveLength(1));
+  };
+
+  it('a restored version replaces the reader’s cached copy as well as the form', async () => {
+    const queryClient = shellQueryClient();
+    const pageKey = getGetChapterQueryKey('c1');
+    queryClient.setQueryData(pageKey, { id: 'c1', name: 'Stehenní kost', version: 3 } as never);
+    await openStored({}, queryClient);
+    await restoreVersion2();
+    await waitFor(async () => expect(await nameField()).toHaveProperty('value', savedVersion2.name));
+    expect(queryClient.getQueryData(pageKey)).toMatchObject({ name: savedVersion2.name, version: 4 });
+  });
+
+  it('a restore answered after the editor was left does not start the next editor: it reads the chapter again', async () => {
+    const queryClient = shellQueryClient();
+    const pageKey = getGetChapterQueryKey('c1');
+    await openStored({}, queryClient);
+    let answer = () => {};
+    restoreGate = new Promise((resolve) => (answer = resolve));
+    await restoreVersion2();
+    cleanup();
+    await waitFor(() => expect(queryClient.getQueryState(editorQueryKey(pageKey))).toBeUndefined());
+    answer();
+    // The late answer was taken: the reader's copy has it.
+    await waitFor(() => expect(queryClient.getQueryData(pageKey)).toMatchObject({ version: 4 }));
+    const reopened = openStored({ name: 'Kost od Dany', version: 9 }, queryClient);
+    expect(await nameField()).toHaveProperty('value', 'Kost od Dany');
+    await reopened;
   });
 });

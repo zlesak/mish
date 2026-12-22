@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
-import { isApiError, MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
+import { editorQuery, editorQueryKey, isApiError, MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
   createCourse,
@@ -61,17 +61,7 @@ function EditLoader(props: RemoteAppProps) {
   const { t } = useTranslation('courses');
   const problemText = useProblemText();
   const { courseId = '' } = useParams();
-  const query = useGetCourse(courseId, {
-    query: {
-      // The form is the editor's (as QuizEditPage): the course is read once and changes only by a save, a grant or the
-      // conflict's reload, never by a background refetch – the fields keep the editor's state either way, and a
-      // co-owner's change surfaces as the 409 on save.
-      refetchOnWindowFocus: false,
-      refetchOnReconnect: false,
-      staleTime: Infinity,
-      gcTime: 0,
-    },
-  });
+  const query = useGetCourse(courseId, { query: editorQuery(editorQueryKey(getGetCourseQueryKey(courseId))) });
   const canManage = useCourseManager();
   // #443: after a pressed "Zkusit znovu" that brought the course, the keyboard goes to the page's h1 (one that failed
   // again: to the new button), not to <body>.

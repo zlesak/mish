@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
-import { isApiError } from '@mish/api-client';
-import { useGetChapter } from '@mish/api-client/chapters';
+import { editorQuery, editorQueryKey, isApiError } from '@mish/api-client';
+import { getGetChapterQueryKey, useGetChapter } from '@mish/api-client/chapters';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
@@ -38,7 +38,9 @@ export function ChapterEditPage(props: RemoteAppProps) {
     () => (failed ? { problem: publishProblem, choice: publishChoice } : undefined),
     [failed, publishProblem, publishChoice],
   );
-  const query = useGetChapter(chapterId);
+  const query = useGetChapter(chapterId, {
+    query: editorQuery(editorQueryKey(getGetChapterQueryKey(chapterId))),
+  });
   // #443: after a pressed "Zkusit znovu" that brought the data, the keyboard goes to the page's h1 (one that failed
   // again: to the new button), not to <body>.
   const retryFocus = usePageRetryFocus(query.data !== undefined, query.isError && query.data === undefined);
