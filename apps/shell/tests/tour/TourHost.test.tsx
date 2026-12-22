@@ -243,16 +243,23 @@ describe('the guided tour in the shell (#456)', () => {
   });
 
   it('the focus stays in the step while the tour goes to another page (the page does not take it, not even for a moment)', async () => {
+    const blurred = vi.spyOn(HTMLElement.prototype, 'blur');
     render(<App />);
     act(() => startTour());
-    await screen.findByRole('dialog', { name: step('welcome') });
+    const welcome = await screen.findByRole('dialog', { name: step('welcome') });
+    // React Aria blurs and focuses a new dialog again 500 ms after it appears, once (its VoiceOver workaround).
+    await waitFor(() => expect(blurred).toHaveBeenCalled());
+    await waitFor(() => expect(welcome.contains(document.activeElement)).toBe(true));
+    blurred.mockRestore();
     const focused: string[] = [];
     const record = (event: FocusEvent) =>
       focused.push((event.target as HTMLElement).id || (event.target as HTMLElement).tagName);
     document.addEventListener('focusin', record);
     try {
       for (const id of ['nav', 'account', 'models', 'search', 'chapters']) {
-        fireEvent.click(screen.getByRole('button', { name: t('tour.next') }));
+        const next = screen.getByRole('button', { name: t('tour.next') });
+        next.focus();
+        fireEvent.click(next);
         const dialog = await screen.findByRole('dialog', { name: step(id) });
         await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
       }
