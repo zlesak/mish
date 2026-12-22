@@ -83,9 +83,18 @@ Každý workflow má i vlastní soubor workflow ve svém filtru cest, takže zm�
 2. Workflow **Full CI** (`.github/workflows/full-ci.yml`) spustí na větvi PR: e2e ve Firefoxu a WebKitu + trivy a SBOM,
    tři Storybooky, Security scan a Backup and restore. **Běhy spuštěné přes `workflow_dispatch` se mezi kontrolami
    PR neukážou** (GitHub je do `statusCheckRollup` ani `gh pr checks` nezapočítá, i když běží na head commitu; zjištěno
-   na PR #191). Proto job **`Full CI result`** počká na každý dispatchnutý běh (stejný workflow, větev a head SHA PR,
-   vytvořený po dispatchi; nejvýš 70 min) a v PR je jedna kontrola: zelená, jen když všechny běhy skončily `success`.
-   Červená vypíše, který běh selhal, byl zrušen, vypršel nebo se vůbec nenašel (odkazy jsou v souhrnu jobu).
+   na PR #191). Proto job **`Full CI result`** počká na každý dispatchnutý běh (nejvýš 70 min) a v PR je jedna
+   kontrola: zelená, jen když všechny běhy skončily `success`. Job `dispatch` spouští workflow přes REST
+   (`return_run_details`) a z odpovědi si vezme **id běhu**; když id nepřijde, dispatch selže. `result` pak čte přímo
+   tyto běhy (REST `actions/runs/<id>`), takže najde i běh, který ještě čeká na runner a `gh run list` ho zatím neukazuje
+   (to dřív dávalo „no run found“, #518). Lhůta 70 min je pro doběhnutí všech běhů (nejdelší naměřený dispatch 37 min,
+   z toho až 32 min fronta na runner). Červená vypíše u každého běhu skutečný stav s odkazem: `failure`/`cancelled`/…,
+   `still queued after 70 min` (čeká na runner), `still in_progress after 70 min`, `still unknown …` (API neodpovídá,
+   s důvodem), běh z jiného dispatche nebo jiného SHA, případně `no run id from the dispatch job`.
+   **Znovu spuštění:** „Re-run failed jobs“ na Full CI spustí jen `result`; výstupy `dispatch` zůstanou, takže čeká na
+   stejné běhy a čte jejich poslední pokus (např. po ručním re-runu selhaného dispatchnutého běhu). Běh, který jen
+   čekal nebo byl pomalý, tak stačí po doběhnutí znovu vyhodnotit. „Re-run all jobs“ dispatchne vše znovu s novým
+   korelačním id.
 3. Každý další push do PR se štítkem je spustí znovu (starší běhy téže větve se zruší). Jiný štítek nic nespouští
    a běžící plné CI nezruší (vlastní skupina concurrency). PR z forku plné CI nespustí (větev forku nejde
    dispatchnout): správce ji pushne do repozitáře a štítek dá na ten PR.
@@ -98,9 +107,10 @@ vůči `main` (rebase nebo merge) a teprve potom čekej na zelené `full-ci`.
 ## Noční a týdenní běhy
 
 Spuštěné běhy dispečer páruje podle **korelačního id** (`full_ci_id` = `<run_id>-<attempt>` běhu Full CI): předá ho
-jako vstup každému workflow a ten ho má na konci `run-name` (`<workflow> [full-ci <id>]`). Job `result` hledá běh
-podle `displayTitle` (a head SHA PR, větve) místo času, takže dvě noci, ruční běh a běh po push na stejném SHA se
-nezaměnitelně rozliší. Nové workflow v plánu musí mít vstup `full_ci_id` a `run-name` (hlídá test).
+jako vstup každému workflow a ten ho má na konci `run-name` (`<workflow> [full-ci <id>]`). Job `result` čeká na běhy
+podle id, která vrátil dispatch, a u každého ověří workflow, korelační id v `displayTitle` (a na PR head SHA), takže
+dvě noci, ruční běh a běh po push na stejném SHA se nezaměnitelně rozliší. Nové workflow v plánu musí mít vstup
+`full_ci_id` a `run-name` (hlídá test).
 
 - **Noc 02:17 UTC** (`full-ci.yml`): `git diff` mezi `main` před 25 hodinami a teď (hodina překryvu kvůli zpoždění
   plánovače; na rozdíl od `git log --since` vidí i soubory merge commitů). Žádná změna nebo jen dokumentace = nic se

@@ -86,31 +86,51 @@ jobs:
       actions: write
     outputs:
       id: ${{ steps.dispatch.outputs.id }}
+      runs: ${{ steps.dispatch.outputs.runs }}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       REF: ${{ github.head_ref || github.ref_name }}
       PLAN: ${{ needs.plan.outputs.plan }}
     steps:
+      # Tested in tools/ci/tests/full-ci-wait.test.ts (the test runs this script with a fake gh).
       - name: Dispatch
         id: dispatch
         run: |
           set -euo pipefail
           # Correlation id: unique per attempt of this run, passed to every dispatched workflow as input `full_ci_id`
-          # (its run-name ends with `[full-ci <id>]`), so `result` finds exactly the runs started here, never those of
-          # another nightly, a manual run or a later push on the same branch and SHA.
+          # (its run-name ends with `[full-ci <id>]`); `result` checks it on every run it waits for.
           id="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           echo "id=$id" >> "$GITHUB_OUTPUT"
-          jq -c '.[]' <<<"$PLAN" | while read -r run; do
+          plan_runs="$(jq -ces 'select(length == 1) | .[0] | select(type == "array" and length > 0) | .[]' <<<"$PLAN")" ||
+            { echo "::error::unreadable plan: $PLAN"; exit 1; }
+          # The run id of each dispatch comes straight from the API (return_run_details), so `result` waits for exactly
+          # these runs, also while one still waits for a runner and `gh run list` does not list it yet.
+          runs='{}'
+          while IFS= read -r run; do
             workflow="$(jq -r .workflow <<<"$run")"
             # Only the heavy workflows of the plan; the plan job runs repository code, this job trusts no more than that.
             case "$workflow" in
               e2e.yml | storybook.yml | viewer-storybook.yml | content-storybook.yml | security-scan.yml | backup-restore.yml) ;;
-              *) echo "refusing to dispatch $workflow"; exit 1 ;;
+              *) echo "::error::refusing to dispatch $workflow"; exit 1 ;;
             esac
-            mapfile -t fields < <(jq -r '.inputs // {} | to_entries[] | "-f", "\(.key)=\(.value)"' <<<"$run")
-            gh workflow run "$workflow" --ref "$REF" "${fields[@]}" -f "full_ci_id=$id"
-          done
+            if jq -e --arg w "$workflow" 'has($w)' <<<"$runs" >/dev/null; then
+              echo "::error::$workflow is in the plan twice"
+              exit 1
+            fi
+            body="$(jq -c --arg ref "$REF" --arg id "$id" \
+              '{ref: $ref, inputs: ((.inputs // {} | map_values(tostring)) + {full_ci_id: $id}), return_run_details: true}' \
+              <<<"$run")"
+            reply="$(gh api -X POST "repos/$GH_REPO/actions/workflows/$workflow/dispatches" --input - <<<"$body")" ||
+              { echo "::error::dispatch of $workflow failed"; exit 1; }
+            run_id="$(jq -ers 'select(length == 1) | .[0] | select(type == "object") | .workflow_run_id
+              | select(type == "number" and . > 0 and . == floor)' <<<"$reply" 2>/dev/null)" || run_id=""
+            [[ "$run_id" =~ ^[1-9][0-9]*$ ]] ||
+              { echo "::error::dispatch of $workflow returned no run id: $reply"; exit 1; }
+            echo "$workflow: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$run_id"
+            runs="$(jq -c --arg w "$workflow" --argjson r "$run_id" '. + {($w): $r}' <<<"$runs")"
+          done <<<"$plan_runs"
+          echo "runs=$runs" >> "$GITHUB_OUTPUT"
 
   result:
     name: Full CI result
@@ -118,8 +138,15 @@ jobs:
     # Also when the dispatch failed, so the PR check is red, not skipped; skipped with the plan (no label, fork PR).
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.plan != '[]' }}
     runs-on: ubuntu-latest
-    # The longest dispatched run is e2e: images (20 min timeout), then the engines and the authorization sweep in
-    # parallel on their own stacks (firefox/webkit ~4 min, `E2E (authz)` ~10 min; 30 min timeout per job).
+    # One deadline (WAIT_MINUTES) for every dispatched run to complete. Measured on 152 full-ci dispatches
+    # (1.–21.12.2026), dispatch → last run completed: p50 13 min, p95 31 min, max 37 min. Per workflow, creation →
+    # completion: e2e p50 13 min, max 37 min; the others p50 1–4 min, max 21–35 min, the tail of it waiting for a
+    # runner (up to 32 min before the first job, 50677122089). 70 min leaves one more such wait above the max.
+    # The runs come by id from the dispatch job: a run that waits for a runner is not listed by `gh run list` until
+    # it starts, which once made this check report "no run found" for runs that existed.
+    # Re-running only this job ("Re-run failed jobs") keeps the dispatch outputs, so it waits for the same runs and
+    # reads the latest attempt of each (e.g. after re-running a failed dispatched run). Re-running all jobs
+    # dispatches anew, with a new correlation id.
     timeout-minutes: 75
     permissions:
       actions: read
@@ -129,50 +156,84 @@ jobs:
       REF: ${{ github.head_ref || github.ref_name }}
       PLAN: ${{ needs.plan.outputs.plan }}
       FULL_CI_ID: ${{ needs.dispatch.outputs.id }}
+      RUNS: ${{ needs.dispatch.outputs.runs }}
       # On a PR the runs must have tested its head (the check attests to it); nightly and by hand the branch may move on.
       SHA: ${{ github.event.pull_request.head.sha }}
       DISPATCH: ${{ needs.dispatch.result }}
+      WAIT_MINUTES: 70
     steps:
+      # Tested in tools/ci/tests/full-ci-wait.test.ts (the test runs this script with a fake gh and clock).
       - name: Wait for the dispatched runs
         run: |
           set -euo pipefail
           if [ "$DISPATCH" != success ]; then echo "::error::Dispatch full CI: $DISPATCH"; exit 1; fi
           [ -n "$FULL_CI_ID" ] || { echo "::error::no correlation id from the dispatch job"; exit 1; }
-          deadline=$(($(date +%s) + 70 * 60))
-          mapfile -t workflows < <(jq -r '.[].workflow' <<<"$PLAN")
-          # Fail closed: an unreadable plan must not report green.
-          [ "${#workflows[@]}" -gt 0 ] || { echo "::error::no workflows in the plan: $PLAN"; exit 1; }
+          [[ "$WAIT_MINUTES" =~ ^[1-9][0-9]*$ ]] || { echo "::error::WAIT_MINUTES is not a number: $WAIT_MINUTES"; exit 1; }
+          # Fail closed: an unreadable plan (also a partly readable one) or run map must not report green.
+          plan_workflows="$(jq -ers 'select(length == 1) | .[0] | select(type == "array" and length > 0)
+            | if all(.[]; (.workflow | type) == "string") then .[].workflow else error("entry without workflow") end' \
+            <<<"$PLAN")" || { echo "::error::unreadable plan: $PLAN"; exit 1; }
+          jq -e 'type == "object"' <<<"$RUNS" >/dev/null 2>&1 ||
+            { echo "::error::no run ids from the dispatch job: $RUNS"; exit 1; }
+          jq -e '[.[]] | length == (unique | length)' <<<"$RUNS" >/dev/null ||
+            { echo "::error::run ids from the dispatch job are not unique: $RUNS"; exit 1; }
+          deadline=$(($(date +%s) + WAIT_MINUTES * 60))
           failed=()
           echo "### Full CI result on \`$REF\`" >> "$GITHUB_STEP_SUMMARY"
-          for workflow in "${workflows[@]}"; do
-            # The run shows up a few seconds after the dispatch.
-            id=""
-            for _ in $(seq 36); do
-              # A failed API call (rate limit, 5xx) is retried like a run that is not there yet.
-              id="$( (gh run list --workflow "$workflow" --branch "$REF" --event workflow_dispatch --limit 20 \
-                --json databaseId,displayTitle,createdAt,headSha || echo '[]') |
-                jq -r --arg id "$FULL_CI_ID" --arg sha "$SHA" \
-                  '[.[] | select((.displayTitle | endswith(" [full-ci " + $id + "]")) and ($sha == "" or .headSha == $sha))]
-                   | sort_by(.createdAt) | last | .databaseId // empty')"
-              [ -n "$id" ] && break
-              sleep 5
-            done
+          while IFS= read -r workflow; do
+            id="$(jq -r --arg w "$workflow" '.[$w] // empty | numbers' <<<"$RUNS")"
             if [ -z "$id" ]; then
-              failed+=("$workflow: no run found")
-              echo "- $workflow: no run found" >> "$GITHUB_STEP_SUMMARY"
+              echo "- $workflow: no run id from the dispatch job" | tee -a "$GITHUB_STEP_SUMMARY"
+              failed+=("$workflow: no run id from the dispatch job")
               continue
             fi
+            url="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$id"
+            # Poll until the run completes or the deadline passes; once it has passed, each remaining run gets one look.
+            # A failed API call or a reply that is not JSON counts as "unknown" and is retried. GET /runs/{id} gives the
+            # latest attempt of the run.
             while :; do
-              line="$(gh run view "$id" --json status,conclusion,url \
-                --jq '"\(.status) \(if (.conclusion // "") == "" then "-" else .conclusion end) \(.url)"' || true)"
-              read -r status conclusion url <<<"${line:-unknown - -}"
+              why="" mismatch=""
+              if ! reply="$(gh api "repos/$GH_REPO/actions/runs/$id" 2>&1)"; then
+                why="run API failed: ${reply:0:200}"
+              elif ! jq -e 'type == "object" and (.status | type) == "string"' <<<"$reply" >/dev/null 2>&1; then
+                why="run API gave no JSON: ${reply:0:200}"
+              fi
+              if [ -n "$why" ]; then
+                status=unknown
+              else
+                # Unit separator, not a tab: a tab is whitespace to read, so an empty conclusion would shift the fields.
+                IFS=$'\x1f' read -r status conclusion head title path < <(jq -r \
+                  '[.status, (.conclusion // ""), (.head_sha // ""), (.display_title // ""), (.path // "")] | join("\u001f")' \
+                  <<<"$reply")
+                # The run must be the planned workflow's, from this dispatch and, on a PR, have tested its head. Checked
+                # on every look, final only once the run completed or the deadline passed.
+                if [ "$path" != ".github/workflows/$workflow" ]; then
+                  mismatch="run is of another workflow ($path)"
+                elif [[ "$title" != *" [full-ci $FULL_CI_ID]" ]]; then
+                  mismatch="run is not from this dispatch (title: $title)"
+                elif [ -n "$SHA" ] && [ "$head" != "$SHA" ]; then
+                  mismatch="run tested $head, not the PR head $SHA"
+                fi
+              fi
               [ "$status" = completed ] && break
-              if [ "$(date +%s)" -ge "$deadline" ]; then conclusion=timed_out; break; fi
+              [ "$(date +%s)" -lt "$deadline" ] || break
               sleep 30
             done
-            echo "- $workflow: $conclusion $url" | tee -a "$GITHUB_STEP_SUMMARY"
-            [ "$conclusion" = success ] || failed+=("$workflow: $conclusion $url")
-          done
+            # The real state: a mismatch, the conclusion, or past the deadline queued (waits for a runner), in_progress,
+            # waiting or unknown (with the reason).
+            if [ -n "$mismatch" ]; then
+              state="$mismatch"
+              [ "$status" = completed ] || state="$state, still $status after $WAIT_MINUTES min"
+            else
+              case "$status" in
+                completed) state="${conclusion:-no conclusion}" ;;
+                unknown) state="still unknown after $WAIT_MINUTES min ($why)" ;;
+                *) state="still $status after $WAIT_MINUTES min" ;;
+              esac
+            fi
+            echo "- $workflow: $state $url" | tee -a "$GITHUB_STEP_SUMMARY"
+            [ "$state" = success ] || failed+=("$workflow: $state $url")
+          done <<<"$plan_workflows"
           if [ "${#failed[@]}" -gt 0 ]; then
             printf '::error::%s\n' "${failed[@]}"
             exit 1
