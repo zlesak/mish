@@ -465,7 +465,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
         if (!guard.isOpen()) {
           // A lost answer or an outage: the publish may have happened, only the save is certain.
           const refused = isApiError(error) && error.status < 500 && error.status !== 408;
-          const title = t(refused ? 'editor.publishFailed.title' : 'editor.toast.saved');
+          const title = refused ? t('editor.publishFailed.title') : t('editor.toast.saved');
           return showToast({ tone: 'warning', title, description: body.name });
         }
         guard.release(hrefs.edit(basePath, id), {
