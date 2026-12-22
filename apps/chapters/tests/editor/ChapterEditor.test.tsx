@@ -101,6 +101,8 @@ let stored: Record<string, unknown> | null;
 let updateStatus: number;
 // #394: the answers of createChapter and deleteChapter (200/204 unless a test refuses them).
 let createStatus: number;
+// #524: this many creates are committed but their answers are lost.
+let lostCreates: number;
 let deleteStatus: number;
 let publishStatus: number;
 let grants: unknown[];
@@ -145,6 +147,10 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     return json({ elements: [femur, tibia], page: 0, size: 50, totalElements: 2, totalPages: 1 });
   if (url.pathname === '/api/chapters' && method === 'POST' && createStatus !== 201)
     return problem(createStatus, 'NOT_PERMITTED');
+  if (url.pathname === '/api/chapters' && method === 'POST' && lostCreates > 0) {
+    lostCreates--;
+    throw new TypeError('Failed to fetch');
+  }
   if (url.pathname === '/api/chapters' && method === 'POST')
     return json({ id: 'new1', version: 1, name: (body as { name: string }).name, state: 'draft' }, 201);
   if (url.pathname === '/api/chapters/c1/publish')
@@ -226,6 +232,7 @@ beforeEach(() => {
   stored = null;
   updateStatus = 200;
   createStatus = 201;
+  lostCreates = 0;
   deleteStatus = 204;
   publishStatus = 200;
   grants = [];
@@ -339,6 +346,37 @@ describe('creating a chapter (#25, #50)', () => {
     expect(sent('POST', '/api/chapters/new1/publish')).toHaveLength(0);
     await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
   });
+
+  it('#524: one Idempotency-Key per logical create: kept after a lost answer, new for a changed or a next one', async () => {
+    const fill = async () => {
+      await openNew();
+      await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), 'Femur');
+      await type(threeSubchapters());
+      await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    };
+    const save = async (count: number) => {
+      await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+      await waitFor(() => expect(sent('POST', '/api/chapters')).toHaveLength(count));
+    };
+    const keys = () => sent('POST', '/api/chapters').map((c) => c.headers.get('Idempotency-Key'));
+    lostCreates = 2;
+    await fill();
+    await save(1);
+    await screen.findByRole('alert');
+    await save(2);
+    expect(keys()[1]).toBe(keys()[0]);
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' 2');
+    await save(3);
+    expect(keys()[2]).not.toBe(keys()[1]);
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
+    cleanup();
+    drafts.store!.data.clear();
+    await fill();
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' 2');
+    await save(4);
+    expect(sent('POST', '/api/chapters')[3]!.body).toEqual(sent('POST', '/api/chapters')[2]!.body);
+    expect(keys()[3]).not.toBe(keys()[2]);
+  }, 30_000);
 
   it('empty name, empty content and a link to a missing area block saving: nothing is sent (mishappfrontend#79)', async () => {
     await openNew();

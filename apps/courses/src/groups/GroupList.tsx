@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
+import { useIdempotencyKey } from '@mish/api-client/idempotency';
 import { createGroup, getListGroupsQueryKey, useListGroups } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
@@ -48,6 +49,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const [nameError, setNameError] = useState('');
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
+  const createKey = useIdempotencyKey();
 
   // Founding is for teachers (group.create; the admin has none, the API refuses anyway).
   const canCreate = viewer.isTeacher;
@@ -58,14 +60,14 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     if (!trimmed) return setNameError(t('list.create.required'));
     setBusy(true);
     try {
-      const group = await createGroup({
-        name: trimmed,
-        ...(description.trim() ? { description: description.trim() } : {}),
-      });
+      const input = { name: trimmed, ...(description.trim() ? { description: description.trim() } : {}) };
+      const group = await createGroup(input, { headers: { 'Idempotency-Key': createKey.keyFor(input) } });
+      createKey.done();
       showToast({ tone: 'success', title: t('list.create.done') });
       await queryClient.invalidateQueries({ queryKey: getListGroupsQueryKey().slice(0, 1) });
       void navigate(hrefs.group(basePath, group.id ?? ''));
     } catch (error) {
+      createKey.failed(error);
       setFailure(problemText(error));
     } finally {
       setBusy(false);

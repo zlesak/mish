@@ -7,6 +7,7 @@
   "sideEffects": false,
   "exports": {
     ".": "./src/index.ts",
+    "./idempotency": "./src/idempotency.ts",
     "./models": "./src/generated/models.ts",
     "./models/zod": "./src/generated/models.zod.ts",
     "./chapters": "./src/generated/chapters.ts",

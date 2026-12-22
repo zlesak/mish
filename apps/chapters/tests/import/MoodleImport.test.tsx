@@ -2,6 +2,7 @@
 import { cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UploadInterruptedError } from '@mish/api-client';
 import type { Operation } from '@mish/api-client/operations';
 import type { I18n } from '@mish/i18n';
 import { showToast } from '@mish/ui/toast';
@@ -331,8 +332,67 @@ describe('the Moodle import from the chapter listing', () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 
+  it('#524: one key per file, target and mode: kept after a lost answer, new after an answer or for another file', async () => {
+    const lost = async () => {
+      throw new UploadInterruptedError();
+    };
+    upload.answer = lost;
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    const chooseFile = (name: string) =>
+      user.upload(
+        dialog.querySelector('input[type="file"]') as HTMLInputElement,
+        new File(['PK'], name, { type: 'application/zip', lastModified: 1 }),
+      );
+    const start = () => user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    const again = async () => user.click(await within(dialog).findByRole('button', { name: tx('failed.again') }));
+    await chooseFile('kniha.zip');
+    await start();
+    await again();
+    await chooseFile('kniha.zip'); // the same file chosen again
+    await start();
+    await again();
+    expect(upload.calls[1]!.key).toBe(upload.calls[0]!.key);
+    await chooseFile('jina.zip');
+    await start();
+    await again();
+    expect(upload.calls[2]!.key).not.toBe(upload.calls[1]!.key);
+    // Answered: the import was accepted and then failed. The same file chosen again is a new import.
+    upload.answer = async () => queued();
+    stream.final = { ...queued(), state: 'failed', error: { code: 'INTERNAL_ERROR' } };
+    await chooseFile('jina.zip');
+    await start();
+    await again();
+    expect(upload.calls[3]!.key).toBe(upload.calls[2]!.key);
+    await chooseFile('jina.zip');
+    await start();
+    await again();
+    expect(upload.calls[4]!.key).not.toBe(upload.calls[3]!.key);
+  });
+
+  it('#524: a file of the same name with another size or modified time is another import', async () => {
+    upload.answer = async () => {
+      throw new UploadInterruptedError();
+    };
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    const attempt = async (content: string, lastModified: number) => {
+      await user.upload(
+        dialog.querySelector('input[type="file"]') as HTMLInputElement,
+        new File([content], 'kniha.zip', { type: 'application/zip', lastModified }),
+      );
+      await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+      await user.click(await within(dialog).findByRole('button', { name: tx('failed.again') }));
+    };
+    await attempt('PK', 1);
+    await attempt('PKPK', 1); // another size
+    await attempt('PKPK', 2); // another modified time
+    const keys = upload.calls.map((c) => c.key);
+    expect(keys[1]).not.toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[1]);
+  });
+
   it('M3-3: an interrupted upload says so, instead of the generic "something went wrong"', async () => {
-    const { UploadInterruptedError } = await import('@mish/api-client');
     upload.answer = async () => {
       throw new UploadInterruptedError();
     };

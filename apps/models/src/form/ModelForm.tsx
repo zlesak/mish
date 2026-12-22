@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { useIdempotencyKey } from '@mish/api-client/idempotency';
 import { editorQuery, editorQueryKey, followOperation, isApiError } from '@mish/api-client';
 import {
   createModel,
@@ -169,6 +170,7 @@ function ModelForm({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [saving, setSaving] = useState<Saving>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
+  const createKey = useIdempotencyKey();
   /** The model is saved and only publishing it failed (#525), with the error when it happened on this page. */
   const [publishError, setPublishError] = useState<{ error?: unknown } | null>(publishFailed ? {} : null);
   const [askPublish, setAskPublish] = useState(false);
@@ -288,6 +290,9 @@ function ModelForm({
   const recheckImpact = (areaMapping: AreaMapping[]) =>
     previewModelImpact(model!.id!, { files: toApiTree(built!), ...(areaMapping.length > 0 ? { areaMapping } : {}) });
 
+  const create = (body: Parameters<typeof createModel>[0]) =>
+    createModel(body, { headers: { 'Idempotency-Key': createKey.keyFor(body) } });
+
   async function save(publish: boolean, areaMapping: AreaMapping[] = []) {
     setAskPublish(false);
     setImpact(null);
@@ -296,7 +301,6 @@ function ModelForm({
     setSaving({ publish });
     // An edit sends the tree only when the files changed (#244): kept stored files are named by their ids (MOD-022).
     const tree = built && (!editing || filesChanged) ? toApiTree(built) : null;
-    const headers = { 'Idempotency-Key': crypto.randomUUID() };
     const studentDescription = description.trim() === '' ? null : description.trim();
     let created: string | null = null;
     /** The model is on the server as edited: what fails from here on is only its publishing. */
@@ -321,9 +325,9 @@ function ModelForm({
               // MOD-031: the dialog's assignment of removed areas, only with the files it was made for.
               ...(tree && areaMapping.length > 0 ? { areaMapping } : {}),
             },
-            { headers },
+            { headers: { 'Idempotency-Key': crypto.randomUUID() } },
           )
-        : await createModel({ name: name.trim(), studentDescription, orientation, files: tree! }, { headers });
+        : await create({ name: name.trim(), studentDescription, orientation, files: tree! });
       setSaving({ publish, operation });
       if (!TERMINAL.has(operation.state)) {
         const end = await followOperation(operation.id, {
@@ -331,6 +335,9 @@ function ModelForm({
         });
         if (end.operation) operation = end.operation;
       }
+      // #524: the key lasts until the create's outcome is known, not only until it is accepted: after a failed
+      // processing the same key would be answered with the failed operation.
+      if (!editing && TERMINAL.has(operation.state)) createKey.done();
       if (operation.state !== 'succeeded') throw operation.error ?? new Error('model-processing did not succeed');
       const modelId = operation.resource?.id ?? model?.id ?? '';
       // updateModel adds exactly one version (the processing none), so any other change still meets VERSION_CONFLICT.
@@ -357,6 +364,7 @@ function ModelForm({
       }
       finish(modelId, publish);
     } catch (error) {
+      createKey.failed(error);
       setSaving(null);
       if (created !== null) {
         // The model exists (a draft holding the uploads): a second "Publikovat" here would create it again and be

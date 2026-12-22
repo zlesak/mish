@@ -50,6 +50,7 @@ let putAnswer: (body: Record<string, unknown>) => Response;
 let grants: { id: string; [key: string]: unknown }[];
 let grantsFail: boolean;
 let deleteGrantAnswer: (id: string) => Response;
+let lostCreates = 0;
 let teachersFail: boolean;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
@@ -60,6 +61,11 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     case 'GET /api/courses':
       return json({ total: listed.length, page: 0, elements: listed });
     case 'POST /api/courses':
+      // #524: committed, but the answer is lost.
+      if (lostCreates > 0) {
+        lostCreates--;
+        throw new TypeError('Failed to fetch');
+      }
       return json({ ...baseCourse(), id: 'NEW', version: 1, state: 'draft', ...body }, 201);
     case 'GET /api/courses/K':
       return json(serverCourse);
@@ -131,6 +137,7 @@ beforeEach(() => {
     return new Response(null, { status: 204 });
   };
   teachersFail = false;
+  lostCreates = 0;
   putAnswer = (body) => {
     serverCourse = { ...serverCourse, ...body, version: Number(serverCourse['version']) + 1 };
     return json(serverCourse);
@@ -207,6 +214,37 @@ describe('founding a course', () => {
     await waitFor(() => expect(calls('POST', '/api/courses')).toHaveLength(1));
     expect(sent('POST', '/api/courses')).toEqual({ name: 'Hlava', description: null, chapterIds: ['c9', 'c1'] });
     await waitFor(() => expect(currentLocation()).toBe('/courses/NEW/edit'));
+  });
+});
+
+describe('#524 createCourse and its Idempotency-Key', () => {
+  it('kept after a lost answer, new for a changed body and for the next create', async () => {
+    const user = userEvent.setup();
+    const fill = async (name: string) => {
+      render(remote(i18n, '/courses/new'));
+      await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), name);
+    };
+    const submit = async (count: number) => {
+      await user.click(await screen.findByRole('button', { name: t('editor.create') }));
+      await waitFor(() => expect(calls('POST', '/api/courses')).toHaveLength(count));
+    };
+    const keys = () => calls('POST', '/api/courses').map(([, i]) => new Headers(i?.headers).get('Idempotency-Key'));
+    lostCreates = 2;
+    await fill('Hlava');
+    await submit(1);
+    await screen.findByRole('alert');
+    await submit(2);
+    expect(keys()[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keys()[1]).toBe(keys()[0]);
+    await user.type(screen.getByLabelText(new RegExp(t('editor.name'))), ' 2');
+    await submit(3);
+    expect(keys()[2]).not.toBe(keys()[1]);
+    await waitFor(() => expect(currentLocation()).toBe('/courses/NEW/edit'));
+    cleanup();
+    await fill('Hlava 2');
+    await submit(4);
+    expect(sent('POST', '/api/courses', 3)).toEqual(sent('POST', '/api/courses', 2));
+    expect(keys()[3]).not.toBe(keys()[2]);
   });
 });
 

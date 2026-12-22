@@ -22,6 +22,8 @@ interface Member {
 let members: Member[];
 let joinCode: null | { validFrom: string | null; validTo: string; active: boolean; created: string };
 let listStatus = 200;
+/** #524: this many creates are committed but their answers are lost. */
+let lostCreates = 0;
 let removeFails = false;
 let searchResults: Member[] | null = null;
 let groupStatus = 200;
@@ -53,6 +55,10 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     return listStatus === 200
       ? json({ total: listed.length, page: 0, elements: listed })
       : problem(listStatus, 'INTERNAL_ERROR');
+  if (key === 'POST /api/groups' && lostCreates > 0) {
+    lostCreates--;
+    throw new TypeError('Failed to fetch');
+  }
   if (key === 'POST /api/groups')
     return json({ id: 'g1', ...JSON.parse(String(init?.body)), version: 1, source: 'manual' }, 201);
   if (key === 'GET /api/groups/g1' && groupGate) await groupGate;
@@ -102,6 +108,7 @@ beforeEach(() => {
   serverVersion = 3;
   joinCode = null;
   listStatus = 200;
+  lostCreates = 0;
   removeFails = false;
   searchResults = null;
   groupStatus = 200;
@@ -158,6 +165,36 @@ describe('the listing', () => {
     await waitFor(() => expect(calls('POST', '/api/groups')).toHaveLength(1));
     expect(JSON.parse(String(calls('POST')[0]![1]?.body))).toEqual({ name: 'Kroužek' });
     await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
+  });
+
+  it('#524: one Idempotency-Key per logical create: kept after a lost answer, new for a changed or a next one', async () => {
+    const user = userEvent.setup();
+    const fill = async (name: string) => {
+      render(remote(i18n, '/courses/groups'));
+      await user.click(await screen.findByRole('button', { name: t('list.create.open') }));
+      await user.type(screen.getByLabelText(new RegExp(t('list.create.name'))), name);
+    };
+    const submit = async (count: number) => {
+      await user.click(await screen.findByRole('button', { name: t('list.create.submit') }));
+      await waitFor(() => expect(calls('POST', '/api/groups')).toHaveLength(count));
+    };
+    const keys = () => calls('POST', '/api/groups').map(([, i]) => new Headers(i?.headers).get('Idempotency-Key'));
+    lostCreates = 2;
+    await fill('Kroužek');
+    await submit(1);
+    await screen.findByRole('alert');
+    await submit(2);
+    expect(keys()[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keys()[1]).toBe(keys()[0]);
+    await user.type(screen.getByLabelText(new RegExp(t('list.create.name'))), ' B');
+    await submit(3);
+    expect(keys()[2]).not.toBe(keys()[1]);
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
+    cleanup();
+    // The same name on purpose: a second group, so a new key.
+    await fill('Kroužek B');
+    await submit(4);
+    expect(keys()[3]).not.toBe(keys()[2]);
   });
 });
 

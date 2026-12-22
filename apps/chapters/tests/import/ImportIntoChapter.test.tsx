@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import { userEvent } from '@testing-library/user-event';
 import { useImperativeHandle } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { UploadInterruptedError } from '@mish/api-client';
 import type { Operation } from '@mish/api-client/operations';
 import type { ChapterContent } from '@mish/content';
 import type { I18n } from '@mish/i18n';
@@ -42,11 +43,16 @@ vi.mock('@mish/ui/local-draft', async (importOriginal) => {
   return { ...actual, useLocalDraft: (o: object) => actual.useLocalDraft({ ...o, store: drafts.store! } as never) };
 });
 
-const upload = vi.hoisted(() => ({ calls: [] as { into: unknown; fileName: string }[], refuse: null as unknown }));
+const upload = vi.hoisted(() => ({
+  calls: [] as { into: unknown; fileName: string }[],
+  keys: [] as string[],
+  refuse: null as unknown,
+}));
 vi.mock('../../src/import/startImport', () => ({
   IMPORT_URL: '/api/chapters/imports/moodle',
-  startImport: vi.fn(async (args: { file: File; into: unknown }) => {
+  startImport: vi.fn(async (args: { file: File; into: unknown; idempotencyKey: string }) => {
     upload.calls.push({ into: args.into, fileName: args.file.name });
+    upload.keys.push(args.idempotencyKey);
     if (upload.refuse) throw upload.refuse;
     return { id: 'op-1', kind: 'chapter-import-moodle', state: 'queued', created: '2026-12-14T10:00:00Z' };
   }),
@@ -219,6 +225,20 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     // The editor starts again from version 4 (the page keys the form on the version).
     await waitFor(() => expect(screen.queryByRole('dialog', { name: t('import.done.title') })).toBeNull());
     await waitFor(() => expect(editor.props!.initial).toEqual(stored['content']));
+  });
+
+  it('#524: the mode is part of the key: the same file over a lost answer keeps it only for the same mode', async () => {
+    upload.keys = [];
+    upload.refuse = new UploadInterruptedError();
+    const { user, dialog } = await openImport();
+    for (const mode of ['append', 'append', 'replace']) {
+      const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+      await user.upload(input, new File(['PK'], 'kniha.zip', { type: 'application/zip', lastModified: 1 }));
+      await user.click(within(dialog).getByRole('button', { name: t(`import.target.${mode}`) }));
+      await user.click(await within(dialog).findByRole('button', { name: t('import.failed.again') }));
+    }
+    expect(upload.keys[1]).toBe(upload.keys[0]);
+    expect(upload.keys[2]).not.toBe(upload.keys[1]);
   });
 
   it('"Nahradit obsah" sends replace; its summary says what stayed of the subchapter models', async () => {
