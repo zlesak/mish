@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { followOperation, isApiError } from '@mish/api-client';
+import { editorQuery, editorQueryKey, followOperation, isApiError } from '@mish/api-client';
 import {
   createModel,
+  getGetModelQueryKey,
   getModel,
   previewModelImpact,
   publishModel,
@@ -70,7 +71,7 @@ export function ModelEditPage(props: RemoteAppProps) {
   const viewer = useViewer();
   const problemText = useProblemText();
   const modelId = useParams().modelId ?? '';
-  const query = useGetModel(modelId);
+  const query = useGetModel(modelId, { query: editorQuery(editorQueryKey(getGetModelQueryKey(modelId))) });
   if (query.isError && isApiError(query.error) && [400, 404].includes(query.error.status)) return <NotFound />;
   const model = query.data;
   if (!model)

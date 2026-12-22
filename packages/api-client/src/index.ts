@@ -3,6 +3,7 @@
 // own module's functions, hooks and schemas, and nothing of it is on the shell's first load.
 export { apiFetch } from './fetcher';
 export { ApiError, isApiError, toApiError, type ProblemBody } from './problem';
+export { editorQuery, editorQueryKey } from './editor-query';
 export { queryDefaults, retryUnlessRefused } from './retry';
 export { MAX_CONTENT_QUERY, MAX_SEARCH_TEXT, MAX_USER_QUERY, shortenQuery, type ShortenedQuery } from './query-length';
 export { followOperation, readEvents, type FollowOptions, type StreamEnd } from './operation-stream';

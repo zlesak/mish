@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { focusManager } from '@tanstack/react-query';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getGetCourseQueryKey } from '@mish/api-client/courses';
 import { COURSE_PROGRESS_KEY } from '@mish/course-context';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from './auth';
@@ -539,6 +540,15 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     expect(calls('GET', '/api/courses/K')).toHaveLength(reads);
     expect(field().value).toBe('Moje neuložená změna');
     focusManager.setFocused(undefined);
+  });
+
+  it('#523: opening the editor reads the course again, not the copy the course page left in the cache', async () => {
+    const queryClient = testQueryClient();
+    queryClient.setQueryData(getGetCourseQueryKey('K'), baseCourse() as never);
+    serverCourse = { ...baseCourse(), name: 'Mozek (Dana)', version: 5 };
+    render(remote(i18n, '/courses/K/edit', queryClient));
+    await orderList();
+    expect(screen.getByLabelText(new RegExp(t('editor.name')))).toHaveProperty('value', 'Mozek (Dana)');
   });
 
   it('each page has its own title (a unique document title per route): the editor is not the course page', async () => {

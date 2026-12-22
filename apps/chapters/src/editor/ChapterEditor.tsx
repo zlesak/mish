@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
-import { isApiError } from '@mish/api-client';
+import { editorQueryKey, isApiError } from '@mish/api-client';
 import {
   createChapter,
   deleteChapter,
@@ -517,7 +517,11 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
     setOpen(null);
     localDraft.clear();
     if (next.id) {
-      queryClient.setQueryData(getGetChapterQueryKey(next.id), next);
+      const pageKey = getGetChapterQueryKey(next.id);
+      queryClient.setQueryData(pageKey, next);
+      // Only an open editor: written after it was left, the copy would stay and start the next editor without a read.
+      const editorKey = editorQueryKey(pageKey);
+      if (queryClient.getQueryState(editorKey)) queryClient.setQueryData(editorKey, next);
       void queryClient.invalidateQueries({ queryKey: getListChaptersQueryKey() });
       events.emit('content:changed', { kind: 'chapter', id: next.id });
     }
