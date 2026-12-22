@@ -185,7 +185,8 @@ function ModelForm({
   /** #563: files were sent and how their processing ended is not known, so the next save sends them again. */
   const [filesUnknown, setFilesUnknown] = useState(false);
   const [askPublish, setAskPublish] = useState(false);
-  const [conflictOpen, setConflictOpen] = useState(false);
+  /** Someone else changed the model: `saved` = after this save's edit; `created` = a model this form created. */
+  const [conflict, setConflict] = useState<{ saved: boolean; created?: { id: string; name: string } } | null>(null);
   const [impact, setImpact] = useState<PendingImpact | null>(null);
   const [checkingImpact, setCheckingImpact] = useState(false);
   const { tree: built, unplaced } = buildTree(entries, mode, mainKey);
@@ -356,12 +357,12 @@ function ModelForm({
     let changedByOthers = false;
     let stored = model;
     /**
-     * publishModel of the version `sent`; `own` is the version the author's content is at. Without an answer (#563) the
-     * model is read again: it is returned when the publish is stored, else the publish's failure is thrown.
+     * publishModel of `own`, the version the author's content is at. Without an answer (#563) the model is read again:
+     * it is returned when the publish is stored, else the publish's failure is thrown.
      */
-    const sendPublish = async (modelId: string, sent: number, own: number): Promise<Model | undefined> => {
+    const sendPublish = async (modelId: string, own: number): Promise<Model | undefined> => {
       try {
-        await publishModel(modelId, { version: sent });
+        await publishModel(modelId, { version: own });
         return undefined;
       } catch (error) {
         if (!unansweredRequest(error)) throw error;
@@ -408,14 +409,14 @@ function ModelForm({
       // Publishing an unchanged draft (e.g. after a failed publish) is only the publish: nothing to save first.
       if (editing && publish && !dirtyForm) {
         saved = stored!.state !== 'published';
-        const version = stored!.version ?? 1;
-        const found = await sendPublish(stored!.id!, version, version);
+        const found = await sendPublish(stored!.id!, stored!.version ?? 1);
         if (found) finishFound(found.id!, found);
         else finish(stored!.id!, true);
         return;
       }
-      // updateModel adds exactly one version (the processing none), so any other change still meets VERSION_CONFLICT.
-      const version = (stored?.version ?? 1) + 1;
+      // The version of the author's content (#564): a created model starts at 1, updateModel adds exactly one and the
+      // processing none. Publishing it meets VERSION_CONFLICT after any other change.
+      const version = stored ? (stored.version ?? 1) + 1 : 1;
       let operation = editing
         ? await updateModel(
             stored!.id!,
@@ -464,11 +465,7 @@ function ModelForm({
       }
       // A published model stays published after an update: nothing more to do.
       if (publish && stored?.state !== 'published') {
-        const current = await getModel(modelId);
-        // The server's copy has the textures and areas of the new files; not taken if someone else changed it since.
-        if (saved && current.version === version) setModel(current);
-        const sent = current.version ?? 1;
-        const found = await sendPublish(modelId, sent, editing ? version : sent);
+        const found = await sendPublish(modelId, version);
         if (found) return finishFound(modelId, found);
       }
       finish(modelId, publish);
@@ -478,18 +475,32 @@ function ModelForm({
       // A save that stored nothing is not this message's (#584).
       if (!guard.isOpen() && (created !== null || saved || (publish && !dirtyForm && model?.state !== 'published')))
         warnLeft(error);
+      const changed = changedByOthers || (isApiError(error) && error.code === 'VERSION_CONFLICT');
       if (created !== null) {
         // The model exists (a draft holding the uploads): a second "Publikovat" here would create it again and be
-        // refused. Its edit page tells what happened and publishes only (MAJOR 4).
+        // refused. Its edit page tells what happened and publishes only (MAJOR 4). After someone else's change the
+        // dialog says so first, and leads there as well.
         events.emit('content:changed', { kind: 'model', id: created });
-        guard.release(hrefs.edit(basePath, created), { publishFailed: true });
-      } else if (changedByOthers || (isApiError(error) && error.code === 'VERSION_CONFLICT')) setConflictOpen(true);
-      else {
+        if (changed) setConflict({ saved: true, created: { id: created, name: name.trim() } });
+        else guard.release(hrefs.edit(basePath, created), { publishFailed: true });
+      } else {
         if (accepted || saved) events.emit('content:changed', { kind: 'model', id: model!.id! });
-        if (saved) setPublishError({ error });
-        else setSaveError(error);
+        if (changed) setConflict({ saved: accepted });
+        else if (saved) {
+          setPublishError({ error });
+          if (accepted && guard.isOpen()) void readPublishTarget(model!.id!);
+        } else setSaveError(error);
       }
     }
+  }
+
+  /**
+   * After a failed publish of a saved edit the form stays: the server's copy has the textures and areas of the new
+   * files. Not awaited, and taken only while the form is still at that version; without it the form keeps what it sent.
+   */
+  async function readPublishTarget(modelId: string) {
+    const current = await getModel(modelId).catch(() => undefined);
+    if (current) setModel((held) => (held?.version === current.version ? current : held));
   }
 
   function finish(modelId: string, published: boolean) {
@@ -497,6 +508,11 @@ function ModelForm({
     successToast(published ? t('form.savedPublished') : editing ? t('form.saved') : t('form.created'));
     guard.release(hrefs.detail(basePath, modelId));
   }
+
+  const closeConflict = () => {
+    if (conflict?.created) guard.release(hrefs.edit(basePath, conflict.created.id));
+    setConflict(null);
+  };
 
   const tryPublish = () => (warnings.length > 0 ? setAskPublish(true) : void requestSave(true));
   const totalSize = entries.reduce((sum, e) => sum + e.file.size, 0);
@@ -893,19 +909,22 @@ function ModelForm({
       </LazyDialog>
 
       <LazyDialog
-        isOpen={conflictOpen}
-        onOpenChange={(open) => !open && setConflictOpen(false)}
+        isOpen={conflict !== null}
+        onOpenChange={(open) => !open && closeConflict()}
         role="alertdialog"
         title={t('conflict.title')}
         closeLabel={t('common.close')}
         actions={(close) => (
           <>
-            <Button variant="secondary" onPress={close}>
-              {t('conflict.back')}
-            </Button>
+            {conflict?.created ? null : (
+              <Button variant="secondary" onPress={close}>
+                {t('conflict.back')}
+              </Button>
+            )}
             <Button
               onPress={() => {
-                setConflictOpen(false);
+                if (conflict?.created) return closeConflict();
+                setConflict(null);
                 guard.release(window.location.pathname);
                 reload?.();
               }}
@@ -915,7 +934,11 @@ function ModelForm({
           </>
         )}
       >
-        <p>{t('conflict.text', { name: model?.name ?? '' })}</p>
+        <p>
+          {conflict?.saved
+            ? t('conflict.savedText', { name: conflict.created?.name ?? model?.name ?? '' })
+            : t('conflict.text', { name: model?.name ?? '' })}
+        </p>
       </LazyDialog>
     </Page>
   );
