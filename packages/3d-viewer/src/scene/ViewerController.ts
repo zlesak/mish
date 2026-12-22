@@ -118,7 +118,8 @@ export class ViewerController {
     this.modelAborts.clear();
     this.pendingLoads.clear();
     if (this.partsMode !== 'as-is') void scene.setPartsTextureMode(this.partsMode);
-    return this.enqueue(() => scene.init(canvas));
+    // (#528) Disposed or replaced before its turn: the scene is not initialised at all.
+    return this.enqueue(async () => this.scene === scene && scene.init(canvas));
   }
 
   /** Leaving the page: cancels downloads, frees the GPU; queued operations then do nothing. */

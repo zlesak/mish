@@ -64,6 +64,29 @@ describe('ViewerController (old three-javascript bridge)', () => {
     expect(controller.getDebugState().hasInstance).toBe(false);
   });
 
+  it('does not initialise a scene disposed or replaced before its turn (#528)', async () => {
+    const onError = vi.fn();
+    const instances: SceneMock[] = [];
+    const controller = new ViewerController({ onError }, () => {
+      const scene = sceneMock();
+      instances.push(scene);
+      return scene as unknown as ThreeJSScene;
+    });
+    const canvas = document.createElement('canvas');
+
+    const disposed = controller.init(canvas);
+    controller.dispose();
+    await expect(disposed).resolves.toBeUndefined();
+    expect(instances[0]!.init).not.toHaveBeenCalled();
+
+    const replaced = controller.init(canvas);
+    const current = controller.init(canvas);
+    await Promise.all([replaced, current]);
+    expect(instances[1]!.init).not.toHaveBeenCalled();
+    expect(instances[2]!.init).toHaveBeenCalledExactlyOnceWith(canvas);
+    expect(onError).not.toHaveBeenCalled();
+  });
+
   it('forwards public operations to the scene in order and uses the mask opacity setting', async () => {
     const { controller, instances } = controllerWithMocks();
     await controller.init(document.createElement('canvas'));

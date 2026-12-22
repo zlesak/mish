@@ -1,6 +1,6 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { Activity, Suspense } from 'react';
+import { Activity, StrictMode, Suspense } from 'react';
 import { act, render } from '@testing-library/react';
 import { createI18n, I18nextProvider } from '@mish/i18n';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -171,6 +171,30 @@ describe('ModelViewer', () => {
     await chooseArea(userEvent.setup(), 'Hlavice');
     expect(onAreaSelect).toHaveBeenCalledWith(areas[0]);
     expect(screen.getByText('Vybraná oblast: Hlavice')).toBeTruthy();
+  });
+});
+
+describe('#528 StrictMode', () => {
+  it('leaves exactly one live scene', async () => {
+    const requests = network();
+    rendererLog.length = 0;
+    const onError = vi.fn();
+    const i18n = await createI18n({ language: 'cs', namespaces: ['viewer'] });
+    // StrictMode at the root, as in an app: React then mounts, cleans up and mounts the effect again.
+    render(
+      <StrictMode>
+        <I18nextProvider i18n={i18n}>
+          <Suspense fallback={null}>{viewer({ onError })}</Suspense>
+        </I18nextProvider>
+      </StrictMode>,
+    );
+    await waitFor(() => expect(requests).toHaveLength(1));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+
+    const created = rendererLog.filter((e) => e.event === 'create').map((e) => e.canvas);
+    const lost = rendererLog.filter((e) => e.event === 'lost').map((e) => e.canvas);
+    expect(created.filter((canvas) => !lost.includes(canvas))).toEqual([screen.getByRole('application')]);
+    expect(onError).not.toHaveBeenCalled();
   });
 });
 
