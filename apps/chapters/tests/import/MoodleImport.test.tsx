@@ -39,8 +39,8 @@ vi.mock('../../src/import/startImport', () => ({
   ),
 }));
 
-// #403: the new chapter's name is read after the summary is shown; a test can hold it back.
-const chapterName = { gate: null as null | Promise<void> };
+// #403: the new chapter's name is read after the summary is shown; a test can hold it back or refuse it.
+const chapterName = { gate: null as null | Promise<void>, status: 200 };
 
 const stream = vi.hoisted(() => ({ final: null as unknown, hang: false, gate: null as null | Promise<void> }));
 vi.mock('@mish/api-client', async (importOriginal) => ({
@@ -73,7 +73,7 @@ beforeAll(async () => {
       if (url.includes('/api/models')) return json(MODELS);
       if (/\/api\/chapters\/ch-new\/summary/.test(url)) {
         if (chapterName.gate) await chapterName.gate; // the name arrives when the test opens the gate
-        return json({ id: 'ch-new', name: 'Koncový mozek' });
+        return json({ id: 'ch-new', name: 'Koncový mozek' }, chapterName.status);
       }
       return json({ total: 0, page: 0, elements: [] });
     }),
@@ -86,6 +86,7 @@ beforeEach(async () => {
   stream.hang = false;
   stream.gate = null;
   chapterName.gate = null;
+  chapterName.status = 200;
   await fakeAuth(tokensFor('alice-sub', ['teacher'], 'alice')).restore();
 });
 afterEach(() => cleanup());
@@ -197,9 +198,9 @@ describe('the Moodle import from the chapter listing', () => {
     const open = within(done).getByRole('button', { name: tx('done.openEditor') });
     open.focus();
     nameArrives();
-    await waitFor(() => expect(done.textContent).toContain('„Koncový mozek“'));
+    await waitFor(() => expect(done.textContent).toContain(tx('done.name', { name: 'Koncový mozek' })));
     expect(document.activeElement).toBe(open);
-    expect(done.textContent).toContain(tx('done.created', { name: '„Koncový mozek“', subchapters: 7, images: 16 }));
+    expect(done.textContent).toContain(tx('done.created', { subchapters: 7, images: 16 }));
     // SVG_SANITIZED is converted (cleaned), so 3 items are "not converted"; texts from the catalogue, no raw ICU.
     expect(within(done).getByText(tx('done.skipped', { count: 3 }))).toBeTruthy();
     const items = within(done)
@@ -665,5 +666,61 @@ describe('#571: the import dialog does not hide that an import succeeded', () =>
     upload.percent = 40;
     await user.click(within(dialog).getByRole('button', { name: tx('start') }));
     await focusedOutcome(dialog, { name: tx('failed.interruptedTitle') });
+  });
+});
+
+describe('#601: what a screen reader gets from the import dialog', () => {
+  const startAnImport = async () => {
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    return dialog;
+  };
+  const description = (outcome: HTMLElement) =>
+    document.getElementById(outcome.getAttribute('aria-describedby') ?? '')?.textContent ?? '';
+  /** A missing name leaves two spaces, empty quotes or a placeholder. */
+  const gap = / {2}|„“|“”|[{}]/;
+
+  it.each([
+    ['is still on the way', 200],
+    ['is refused', 500],
+  ])('the summary takes the focus with a whole sentence while the name %s', async (_case, status) => {
+    upload.answer = async () => queued();
+    stream.final = succeededNew();
+    let nameArrives!: () => void;
+    chapterName.gate = new Promise<void>((resolve) => (nameArrives = resolve));
+    chapterName.status = status;
+    await startAnImport();
+    const done = await screen.findByRole('dialog', { name: tx('done.title') });
+    const outcome = await focusedOutcome(done);
+    expect(description(outcome)).not.toMatch(gap);
+    expect(description(outcome)).toContain(tx('done.created', { subchapters: 1, images: 0 }));
+    await act(async () => {
+      nameArrives();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    const named = tx('done.name', { name: 'Koncový mozek' });
+    if (status === 200) await waitFor(() => expect(description(outcome)).toContain(named));
+    else expect(description(outcome)).not.toContain('Koncový mozek');
+    expect(description(outcome)).not.toMatch(gap);
+    expect(document.activeElement).toBe(outcome);
+  });
+
+  it('the live regions of a running import have no aria-busy around them', async () => {
+    let answer!: (operation: Operation) => void;
+    upload.answer = () => new Promise((resolve) => (answer = resolve));
+    upload.percent = 40;
+    stream.hang = true;
+    const dialog = await startAnImport();
+    const silenced = () => {
+      const regions = within(dialog).getAllByRole('status');
+      // The percent and the step.
+      expect(regions).toHaveLength(2);
+      return regions.filter((region) => region.closest('[aria-busy="true"]'));
+    };
+    expect(silenced()).toEqual([]);
+    await act(async () => answer(queued()));
+    await within(dialog).findByRole('button', { name: tx('background.close') });
+    expect(silenced()).toEqual([]);
   });
 });
