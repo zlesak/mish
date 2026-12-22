@@ -1,6 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
+import { useIdempotencyKey } from '@mish/api-client/idempotency';
 import { editorQuery, editorQueryKey, isApiError, MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
@@ -185,6 +186,7 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
   const [failures, setFailures] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState(false);
+  const createKey = useIdempotencyKey();
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const ownerName = (id: string) => names.get(id) ?? serverNames.get(id) ?? t('owners.unknown', { tail: id.slice(-6) });
@@ -221,7 +223,8 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
     setBusy(true);
     try {
       if (!course?.id) {
-        const created = await createCourse(input);
+        const created = await createCourse(input, { headers: { 'Idempotency-Key': createKey.keyFor(input) } });
+        createKey.done();
         showToast({ tone: 'success', title: t('editor.created') });
         await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
         void navigate(hrefs.edit(basePath, created.id ?? ''));
@@ -242,6 +245,7 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
       await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
       await reload();
     } catch (error) {
+      createKey.failed(error);
       if (isApiError(error) && error.code === 'VERSION_CONFLICT' && course?.id) {
         setFailures([t('editor.conflict')]);
         // The fields show what the other editor saved; the next save sends their version, never a silent overwrite.

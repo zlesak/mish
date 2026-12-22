@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { useIdempotencyKey } from '@mish/api-client/idempotency';
 import { followOperation, isApiError, UploadInterruptedError } from '@mish/api-client';
 import { getChapterSummary } from '@mish/api-client/chapters';
 import type { MoodleImportSummary, Operation, Problem } from '@mish/api-client/operations';
@@ -72,6 +73,7 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
   const [phase, setPhase] = useState<Phase>({ kind: 'form' });
   const [operationStart, setOperationStart] = useState<Operation | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const createKey = useIdempotencyKey();
   useEffect(() => () => abortRef.current?.abort(), []);
   // #403: the summary and the failure replace the progress and its focused button ("Pokračovat na pozadí", "Zrušit");
   // removing a focused element moves the focus to <body> (no blur in jsdom, nor per the HTML spec), so React Aria's
@@ -122,15 +124,19 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
     startImport({
       file,
       into,
-      idempotencyKey: crypto.randomUUID(),
+      // #524: the same file, target and mode after a lost answer is the same import.
+      idempotencyKey: createKey.keyFor({ into, name: file.name, size: file.size, modified: file.lastModified }),
       onProgress: (percent) => setPhase({ kind: 'uploading', percent }),
       signal: controller.signal,
     }).then(
       (started) => {
+        // Answered: whatever becomes of the operation, choosing the file again is a new import.
+        createKey.done();
         setPhase({ kind: 'processing', operation: started });
         setOperationStart(started);
       },
       (error: unknown) => {
+        createKey.failed(error);
         if (controller.signal.aborted) return;
         if (error instanceof UploadInterruptedError) {
           // The connection dropped while the file was going up: nothing was imported, uploading again is the fix.

@@ -1131,6 +1131,45 @@ describe('the form belongs to the author (DEVCR M3-8)', () => {
   );
 });
 
+describe('the Idempotency-Key after a lost answer (#524)', () => {
+  it(
+    'kept when the answer is lost, new for the next create of the same quiz',
+    async () => {
+      let attempts = 0;
+      replies.create = () => {
+        if (++attempts === 1) throw new TypeError('Failed to fetch');
+        return json(createdQuiz('new1', {}), 201);
+      };
+      const u = user();
+      const fill = async () => {
+        await openNew();
+        enter(field(t('basics.name')), 'N');
+        enter(field(t('basics.description')), 'P');
+        enter(screen.getByRole('textbox', { name: t('card.text') }), 'Q?');
+        enter(screen.getByRole('textbox', { name: t('choice.option', { n: 1 }) }), 'a');
+        enter(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }), 'b');
+        await u.click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 1 }) }));
+      };
+      const save = async (count: number) => {
+        await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+        await waitFor(() => expect(sent('POST', '/api/quizzes')).toHaveLength(count));
+      };
+      const keys = () => sent('POST', '/api/quizzes').map((c) => c.headers.get('Idempotency-Key'));
+      await fill();
+      await save(1);
+      await screen.findByRole('alert');
+      await save(2);
+      expect(keys()[1]).toBe(keys()[0]);
+      cleanup();
+      drafts.store!.data.clear();
+      await fill();
+      await save(3);
+      expect(keys()[2]).not.toBe(keys()[1]);
+    },
+    LONG,
+  );
+});
+
 describe('plain text (QZ-036, R42, S12)', () => {
   it(
     'texts that look like HTML stay text: the corpus of @mish/content renders no element and no handler',

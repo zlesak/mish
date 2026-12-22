@@ -334,6 +334,23 @@ describe('create and read (CH-006, CH-011, CH-013, CH-014, CH-017, CH-021)', () 
 
 // ------------------------------------------------------------------------------------------------- validation rules
 
+describe('createChapter with Idempotency-Key (#524)', () => {
+  it('a repeat returns the first chapter and creates no second one', async () => {
+    const send = async () =>
+      http()
+        .post('/api/chapters')
+        .set(await alice())
+        .set('Idempotency-Key', 'chapter-key-1')
+        .send(input());
+    const first = await send();
+    const again = await send();
+    expect([first.status, again.status]).toEqual([201, 201]);
+    expect(again.headers['idempotent-replay']).toBe('true');
+    expect(again.body).toEqual(first.body);
+    expect(await chapters().countDocuments()).toBe(1);
+  });
+});
+
 describe('validation on save (CH-001, CH-003, CH-004, CH-005, CH-015, CH-018, CH-029, T-B7-05)', () => {
   const codes = (body: { errors?: { code: string; pointer?: string }[] }) => (body.errors ?? []).map((e) => e.code);
 

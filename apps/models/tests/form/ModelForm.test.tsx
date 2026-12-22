@@ -52,12 +52,25 @@ const storedFile = (f: SentFile): object => ({
   senseType: f.fileSenseType,
   relatedFiles: (f.relatedFiles ?? []).map(storedFile),
 });
+/** #524: this many creates are committed but their answers are lost; the state the accepted operation reports. */
+let lostCreates = 0;
+let processingState = 'succeeded';
 const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const method = init?.method ?? 'GET';
+  if (method === 'POST' && url.pathname === '/api/models' && lostCreates > 0) {
+    lostCreates--;
+    throw new TypeError('Failed to fetch');
+  }
   if (method === 'POST' && url.pathname === '/api/models')
     return json(
-      { id: 'proc', kind: 'model-processing', state: 'succeeded', created: 'x', resource: { type: 'model', id: 'm9' } },
+      {
+        id: 'proc',
+        kind: 'model-processing',
+        state: processingState,
+        created: 'x',
+        resource: { type: 'model', id: 'm9' },
+      },
       202,
     );
   if (method === 'GET' && url.pathname === '/api/models/m9') return json(server);
@@ -100,6 +113,8 @@ beforeEach(() => {
   api.mockClear();
   publishAnswers = [];
   server = model;
+  lostCreates = 0;
+  processingState = 'succeeded';
 });
 afterEach(() => cleanup());
 
@@ -159,6 +174,61 @@ describe('publishing with warnings (#46): "Publikovat model s upozorněními?"',
     await user.click(await screen.findByRole('button', { name: t('form.warningsDialog.publish') }));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
     expect(calls('POST', '/api/models/m9/publish')).toBe(1);
+  });
+});
+
+describe('the Idempotency-Key of createModel (#524)', () => {
+  const keys = () =>
+    api.mock.calls
+      .filter(([u, i]) => i?.method === 'POST' && new URL(String(u), 'https://app').pathname === '/api/models')
+      .map(([, i]) => new Headers(i?.headers).get('Idempotency-Key'));
+  const save = async (user: ReturnType<typeof userEvent.setup>, count: number) => {
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: t('form.saveDraft') })).toHaveProperty('disabled', false),
+    );
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
+    await waitFor(() => expect(keys()).toHaveLength(count));
+  };
+  const name = () => screen.getByRole('textbox', { name: t('form.name') });
+
+  it('kept after a lost answer, new for a changed body and for the next create', async () => {
+    lostCreates = 2;
+    let user = await fillForm(objWithUv());
+    await save(user, 1);
+    await screen.findByRole('alert');
+    await save(user, 2);
+    expect(keys()[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(keys()[1]).toBe(keys()[0]);
+    await screen.findByRole('alert');
+    await user.type(name(), ' 2');
+    await save(user, 3);
+    expect(keys()[2]).not.toBe(keys()[1]);
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
+    cleanup();
+    user = await fillForm(objWithUv());
+    await user.type(name(), ' 2');
+    await save(user, 4);
+    expect(keys()[3]).not.toBe(keys()[2]);
+  });
+
+  it('kept while the accepted processing has no outcome: the create is accepted, then following it breaks off', async () => {
+    processingState = 'queued';
+    const user = await fillForm(objWithUv());
+    const brokenOff = { reason: 'superseded' as const, operation: undefined };
+    vi.mocked(followOperation).mockResolvedValueOnce(brokenOff).mockResolvedValueOnce(brokenOff);
+    await save(user, 1);
+    await screen.findByRole('alert');
+    await save(user, 2);
+    expect(keys()[1]).toBe(keys()[0]);
+  });
+
+  it('new after the processing failed: a retry is not answered with the failed operation', async () => {
+    processingState = 'failed';
+    const user = await fillForm(objWithUv());
+    await save(user, 1);
+    await screen.findByRole('alert');
+    await save(user, 2);
+    expect(keys()[1]).not.toBe(keys()[0]);
   });
 });
 

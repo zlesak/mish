@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
+import { useIdempotencyKey } from '@mish/api-client/idempotency';
 import { isApiError } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
@@ -165,14 +166,8 @@ function QuizEditorForm({
   const [focus, setFocus] = useState<Focus | null>(null);
   // Counts the refusals that still owe the alert the focus (a state, so it is served after the render that mounts it).
   const [alertFocus, setAlertFocus] = useState(0);
-  // One key per logical save: sending the same body again (a retry after a lost answer) reuses it, so the server cannot
-  // create the quiz twice; a changed body is a new save and gets a new key.
-  const keyRef = useRef<{ body: string; key: string } | null>(null);
-  const idempotencyKey = (body: unknown) => {
-    const json = JSON.stringify(body);
-    if (keyRef.current?.body !== json) keyRef.current = { body: json, key: crypto.randomUUID() };
-    return keyRef.current.key;
-  };
+  // One key per logical save: a retry after a lost answer cannot create the quiz twice.
+  const createKey = useIdempotencyKey();
   const rootRef = useRef<HTMLDivElement>(null);
   const blockedRef = useRef<HTMLDivElement>(null);
   const publishFailedRef = useRef<HTMLDivElement>(null);
@@ -400,9 +395,11 @@ function QuizEditorForm({
     let stored: QuizWithAnswers | undefined;
     try {
       // The answer carries the ids the server assigned (R41, QZ-037): the editor starts from it, never from its own ids.
-      stored = editing
-        ? await updateQuiz(quiz.id!, { ...body, version: quiz.version ?? 1 })
-        : await createQuiz(body, { headers: { 'Idempotency-Key': idempotencyKey(body) } });
+      if (editing) stored = await updateQuiz(quiz.id!, { ...body, version: quiz.version ?? 1 });
+      else {
+        stored = await createQuiz(body, { headers: { 'Idempotency-Key': createKey.keyFor(body) } });
+        createKey.done();
+      }
       const id = stored.id ?? '';
       if (intent === 'publish' && !published) await publishQuiz(id, { version: stored.version ?? 1 });
       void invalidate(id);
@@ -413,6 +410,7 @@ function QuizEditorForm({
       localDraft.clear();
       guard.release(hrefs.detail(base, id));
     } catch (error) {
+      createKey.failed(error);
       setSaving(null);
       if (stored?.id) {
         // Stored, only publishing failed (or was refused): the edit page starts from the stored version with the server's

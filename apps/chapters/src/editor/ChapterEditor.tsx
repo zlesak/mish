@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
+import { useIdempotencyKey } from '@mish/api-client/idempotency';
 import { editorQueryKey, isApiError } from '@mish/api-client';
 import {
   createChapter,
@@ -192,6 +193,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
   const [blocked, setBlocked] = useState(false);
   const [refused, setRefused] = useState<EditorFinding[]>([]);
   const [saveError, setSaveError] = useState<unknown>(null);
+  const createKey = useIdempotencyKey();
   // Which request `saveError` came from: only a refused save of the content gets the "no right to edit" sentence
   // (#394); a refused delete keeps the problem's own text.
   const [failedDelete, setFailedDelete] = useState(false);
@@ -442,7 +444,8 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
         const updated = await updateChapter(id, { ...body, version: chapter.version ?? 1 });
         version = updated.version ?? 1;
       } else {
-        const created = await createChapter(body, { headers: { 'Idempotency-Key': crypto.randomUUID() } });
+        const created = await createChapter(body, { headers: { 'Idempotency-Key': createKey.keyFor(body) } });
+        createKey.done();
         id = created.id ?? '';
         version = created.version ?? 1;
       }
@@ -451,6 +454,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
       if (intent === 'publish' && !published) await publishChapter(id, { version, ...(access ? { access } : {}) });
       finish(id, intent === 'publish' ? 'published' : editing ? 'saved' : 'created');
     } catch (error) {
+      createKey.failed(error);
       setSaving(null);
       if (saved) {
         // The chapter is stored (a new version or a new draft), only publishing failed: its edit page starts from
