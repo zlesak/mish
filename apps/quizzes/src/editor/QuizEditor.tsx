@@ -425,7 +425,12 @@ function QuizEditorForm({
         if (!guard.isOpen()) {
           // A lost answer or an outage: the publish may have happened, only the save is certain.
           const refused = isApiError(error) && error.status < 500 && error.status !== 408;
-          const title = refused ? t('publishFailed.title') : t('toast.saved');
+          // After someone else's change its state is not known either.
+          const title = !refused
+            ? t('toast.saved')
+            : error.code === 'VERSION_CONFLICT'
+              ? t('publishConflict.title')
+              : t('publishFailed.title');
           return showToast({ tone: 'warning', title, description: body.name });
         }
         // #558: the copy with the key is the open editor's only. With gcTime 0 it leaves the cache with that editor;

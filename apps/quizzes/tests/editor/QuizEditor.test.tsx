@@ -1536,6 +1536,11 @@ describe('a save or publish that ends after the author left the editor (#574)', 
 
   it.each([
     { what: 'a refused publish', answer: refusal, toast: { tone: 'warning', title: 'publishFailed.title' } },
+    {
+      what: "a publish after someone else's change",
+      answer: () => problem(409, 'VERSION_CONFLICT'),
+      toast: { tone: 'warning', title: 'publishConflict.title' },
+    },
     { what: 'a publish whose answer is lost', answer: lost, toast: { tone: 'warning', title: 'toast.saved' } },
     {
       what: 'a publish met by an outage',

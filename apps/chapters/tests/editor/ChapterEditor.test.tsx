@@ -1470,13 +1470,22 @@ describe('a save or publish that ends after the author left the editor (#574)', 
     { what: 'a save', publish: false, status: 200, tone: 'success', title: 'editor.toast.saved' },
     { what: 'a publish', publish: true, status: 200, tone: 'success', title: 'editor.toast.published' },
     { what: 'a refused publish', publish: true, status: 409, tone: 'warning', title: 'editor.publishFailed.title' },
+    {
+      what: "a publish after someone else's change",
+      publish: true,
+      status: 409,
+      code: 'VERSION_CONFLICT',
+      tone: 'warning',
+      title: 'editor.publishConflict.title',
+    },
     { what: 'a publish whose answer is lost', publish: true, status: 0, tone: 'warning', title: 'editor.toast.saved' },
     { what: 'a publish met by an outage', publish: true, status: 503, tone: 'warning', title: 'editor.toast.saved' },
     { what: 'a publish that timed out', publish: true, status: 408, tone: 'warning', title: 'editor.toast.saved' },
   ])(
     '$what: the author stays in the other editor with the typed text, and a message says what happened',
-    async ({ publish, status, tone, title }) => {
+    async ({ publish, status, code, tone, title }) => {
       publishStatus = status;
+      if (code) publishCode = code;
       const open = await startAndHold(publish);
       editor.current = { blocks: [] };
       await act(async () => void (await goTo('/chapters/new')));

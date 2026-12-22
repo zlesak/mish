@@ -256,6 +256,9 @@
     },
     "saveFailed": "Kapitolu se nepodařilo uložit",
     "saveForbidden": "Kapitolu už upravovat nesmíte: právo upravovat vám mezitím někdo odebral, nebo kapitola změnila vlastníka. Vaše neuložené změny zůstávají v editoru.",
+    "publishConflict": {
+      "title": "Kapitola je uložená, publikování neproběhlo: mezitím ji změnil někdo jiný"
+    },
     "publishFailed": {
       "title": "Kapitola je uložená jako koncept, ale publikovat ji nešlo",
       "text": "Zkontrolujte chyby a zkuste ji publikovat znovu."

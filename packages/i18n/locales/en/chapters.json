@@ -256,6 +256,9 @@
     },
     "saveFailed": "The chapter could not be saved",
     "saveForbidden": "You may no longer edit this chapter: the right to edit was taken away from you meanwhile, or the chapter changed owners. Your unsaved changes stay in the editor.",
+    "publishConflict": {
+      "title": "The chapter was saved but not published: someone else changed it"
+    },
     "publishFailed": {
       "title": "The chapter is saved as a draft, but it could not be published",
       "text": "Check the errors and try publishing again."

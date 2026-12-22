@@ -57,6 +57,9 @@
     "text": "Opravte označené položky v kontrole a zkuste to znovu."
   },
   "saveFailed": "Kvíz se nepodařilo uložit",
+  "publishConflict": {
+    "title": "Kvíz je uložený, publikování neproběhlo: mezitím ho změnil někdo jiný"
+  },
   "publishFailed": {
     "title": "Kvíz je uložený, ale nepublikovaný",
     "text": "Změny jsou uložené jako koncept. Opravte, co brání publikování, a zkuste to znovu."

@@ -325,7 +325,12 @@ function ModelForm({
     showToast({
       tone: 'warning',
       // "Publishing failed" only after a refusal; without an answer the publish may have happened.
-      title: unansweredRequest(error) ? t('form.saved') : t('form.publishFailed.title'),
+      title:
+        isApiError(error) && error.code === 'VERSION_CONFLICT'
+          ? t('form.publishConflict.title')
+          : unansweredRequest(error)
+            ? t('form.saved')
+            : t('form.publishFailed.title'),
       description: name.trim(),
     });
 

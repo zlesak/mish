@@ -1387,7 +1387,7 @@ describe('a save that ends after the author left the form (#574)', () => {
 
   it.each([
     ['refused (422)', status(422, 'VALIDATION_FAILED'), 'form.publishFailed.title'],
-    ['refused (409)', status(409, 'VERSION_CONFLICT'), 'form.publishFailed.title'],
+    ['refused (409)', status(409, 'VERSION_CONFLICT'), 'form.publishConflict.title'],
     ['met by an outage (503)', status(503), 'form.saved'],
     ['timed out (408)', status(408), 'form.saved'],
     ['lost, not stored', lost, 'form.saved'],
