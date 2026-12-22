@@ -19,27 +19,29 @@ import styles from './Docs.module.css';
  * `/help/:guideId`: numbered steps and figures with captions (the reader of @mish/content), related,
  * previous/next. A public guide (no roles) is a static file; any other id is asked from the API (M2-14a), which
  * answers 404 for a guide of another role, so the page shows the same "not found" as for an unknown id (DOC-007).
- * A list or guide that did not load is an error with a retry, the same for every id.
+ * A list or guide that did not load is an error with a retry, the same for every id. A public guide does not wait for
+ * the role list: its previous/next and related links, which depend on that list, are added below when it answers.
  */
 export function DocsGuidePage({ guideId }: { guideId: string }) {
   const { t } = useTranslation('docs');
   const { user } = useAuth();
   const entries = useVisibleEntries();
   const unsafeId = !/^[a-z][a-z0-9-]*$/.test(guideId);
-  const known = entries.status === 'ready' ? entries.data.all.find((entry) => entry.id === guideId) : undefined;
+  const listed = entries.status === 'ready' ? entries.data.all : entries.publicEntries;
+  const known = listed.find((entry) => entry.id === guideId);
   const isPublic = !!known && (known.roles ?? []).length === 0;
   const publicGuide = useDocsJson<DocsGuide>(unsafeId || !isPublic ? null : `${DOCS_BASE}/${guideId}.json`);
   // Without the lists nothing is known to be missing; a public guide does not depend on the role list.
-  const listFailed = entries.status !== 'ready' || (!isPublic && entries.data.roleFailed);
+  const listFailed = !isPublic && (entries.status !== 'ready' || entries.data.roleFailed);
   const roleGuide = useRoleGuide(unsafeId || isPublic || listFailed ? null : guideId);
   const images = useGuideImages(roleGuide.status === 'ready' ? roleGuide.data : null);
   const guide = isPublic ? publicGuide : roleGuide;
 
   const loading =
-    entries.status === 'loading' ||
+    (!isPublic && entries.status === 'loading') ||
     (!unsafeId && guide.status === 'loading') ||
     (!isPublic && roleGuide.status === 'ready' && images.status === 'loading');
-  const visible = entries.status === 'ready' ? entries.data.visible : [];
+  const visible = entries.status === 'ready' ? entries.data.visible : entries.publicEntries;
   const allowed = visible.some((entry) => entry.id === guideId);
   // DOC-007: an unknown, unwritten or not permitted guide is "not found", not an error.
   const notFound = unsafeId || (!listFailed && (guide.status === 'missing' || !allowed));
@@ -77,7 +79,7 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
               type="button"
               className={`${actions.button} ${actions.secondary}`}
               id={retryFocus.retryId}
-              onClick={(event) => retryFocus.arm(event.currentTarget, listFailed ? entries.retry() : guide.retry())}
+              onClick={(event) => retryFocus.arm(event.currentTarget, listFailed ? entries.retry(guideId) : guide.retry())}
             >
               {t('error.retry', { ns: 'shell' })}
             </button>
@@ -86,7 +88,8 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
       </ShellPage>
     );
 
-  const { previous, next, related } = neighbours(visible, guideId);
+  // No links until the whole list is known: they would change under the reader.
+  const links = entries.status === 'ready' ? neighbours(visible, guideId) : undefined;
   return (
     <ShellPage title={guide.data.title}>
       <nav aria-label={t('breadcrumb')} className={styles.crumbs}>
@@ -107,11 +110,11 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
           className={styles.guide}
         />
       ) : null}
-      {related.length > 0 ? (
+      {links && links.related.length > 0 ? (
         <section aria-labelledby="docs-related" className={styles.related}>
           <h2 id="docs-related">{t('related')}</h2>
           <ul>
-            {related.map((entry) => (
+            {links.related.map((entry) => (
               <li key={entry.id}>
                 <Link to={docsHref(entry.id)}>{entry.title}</Link>
               </li>
@@ -119,22 +122,24 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
           </ul>
         </section>
       ) : null}
-      <nav className={styles.nextPrev} aria-label={t('nav.label')}>
-        {previous ? (
-          <Link className={styles.prev} to={docsHref(previous.id)}>
-            <small>{t('nav.previous')}</small>
-            <b>{previous.title}</b>
-          </Link>
-        ) : (
-          <span />
-        )}
-        {next ? (
-          <Link className={styles.next} to={docsHref(next.id)}>
-            <small>{t('nav.next')}</small>
-            <b>{next.title}</b>
-          </Link>
-        ) : null}
-      </nav>
+      {links ? (
+        <nav className={styles.nextPrev} aria-label={t('nav.label')}>
+          {links.previous ? (
+            <Link className={styles.prev} to={docsHref(links.previous.id)}>
+              <small>{t('nav.previous')}</small>
+              <b>{links.previous.title}</b>
+            </Link>
+          ) : (
+            <span />
+          )}
+          {links.next ? (
+            <Link className={styles.next} to={docsHref(links.next.id)}>
+              <small>{t('nav.next')}</small>
+              <b>{links.next.title}</b>
+            </Link>
+          ) : null}
+        </nav>
+      ) : null}
     </ShellPage>
   );
 }
