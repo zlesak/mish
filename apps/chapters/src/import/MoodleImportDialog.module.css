@@ -45,8 +45,9 @@
 }
 
 /* #403: the summary or failure the focus moves to (a group named by the dialog's title). As the global rule for
-   tabindex=-1 targets (#253, which leaves out elements with a role): no ring around the whole content, only a
+   tabindex=-1 targets (#253, which leaves out elements with a role; also the progress of a running import): no ring around the whole content, only a
    transparent outline, so forced-colors mode still shows where the focus went. */
-.outcome:focus-visible {
+.outcome:focus-visible,
+.body:focus-visible {
   outline-color: transparent;
 }

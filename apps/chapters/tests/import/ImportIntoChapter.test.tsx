@@ -3,6 +3,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import { userEvent } from '@testing-library/user-event';
 import { useImperativeHandle } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { showToast } from '@mish/ui/toast';
 import { UploadInterruptedError } from '@mish/api-client';
 import type { Operation } from '@mish/api-client/operations';
 import type { ChapterContent } from '@mish/content';
@@ -47,15 +48,26 @@ const upload = vi.hoisted(() => ({
   calls: [] as { into: unknown; fileName: string }[],
   keys: [] as string[],
   refuse: null as unknown,
+  /** The upload is never answered. */
+  hang: false,
 }));
 vi.mock('../../src/import/startImport', () => ({
   IMPORT_URL: '/api/chapters/imports/moodle',
-  startImport: vi.fn(async (args: { file: File; into: unknown; idempotencyKey: string }) => {
-    upload.calls.push({ into: args.into, fileName: args.file.name });
-    upload.keys.push(args.idempotencyKey);
-    if (upload.refuse) throw upload.refuse;
-    return { id: 'op-1', kind: 'chapter-import-moodle', state: 'queued', created: '2026-12-14T10:00:00Z' };
-  }),
+  startImport: vi.fn(
+    async (args: { file: File; into: unknown; idempotencyKey: string; onProgress?: (p: number) => void }) => {
+      args.onProgress?.(100);
+      upload.calls.push({ into: args.into, fileName: args.file.name });
+      upload.keys.push(args.idempotencyKey);
+      if (upload.hang) return new Promise(() => undefined);
+      if (upload.refuse) throw upload.refuse;
+      return { id: 'op-1', kind: 'chapter-import-moodle', state: 'queued', created: '2026-12-14T10:00:00Z' };
+    },
+  ),
+}));
+
+vi.mock('@mish/ui/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mish/ui/toast')>()),
+  showToast: vi.fn(),
 }));
 
 // `gate`: the operation finishes only when the test opens it (the import still runs when the dialog is closed).
@@ -116,6 +128,7 @@ beforeEach(async () => {
   flags.on = true;
   upload.calls = [];
   upload.refuse = null;
+  upload.hang = false;
   stream.gate = null;
   names.gate = null;
   drafts.store!.data.clear();
@@ -241,6 +254,41 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     expect(upload.keys[2]).not.toBe(upload.keys[1]);
   });
 
+  it('#571: a lost answer says that the chapter may have the content; a retry refused as changed adds nothing', async () => {
+    upload.refuse = new UploadInterruptedError();
+    const { user, dialog } = await openImport();
+    const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, new File(['PK'], 'kniha.zip', { type: 'application/zip' }));
+    await user.click(within(dialog).getByRole('button', { name: t('import.target.append') }));
+    const lost = await focusedOutcome(dialog, { name: t('import.failed.unknownTitle') });
+    expect(lost.textContent).toContain(t('import.target.unknown'));
+    upload.refuse = new ApiError({
+      type: '/problems/stale-update',
+      title: 'x',
+      status: 409,
+      code: 'VERSION_CONFLICT',
+    });
+    await user.click(within(dialog).getByRole('button', { name: t('import.failed.retry') }));
+    expect(upload.calls[1]).toEqual(upload.calls[0]);
+    const refused = await focusedOutcome(dialog, { name: t('import.target.failedTitle') });
+    expect(refused.textContent).toContain(t('import.target.conflict'));
+    expect(refused.textContent).not.toContain(i18n.t('errors:VERSION_CONFLICT'));
+    expect(within(dialog).queryByRole('button', { name: t('import.failed.retry') })).toBeNull();
+  });
+
+  it('#571: closed once the whole file is sent: check the chapter before uploading again', async () => {
+    upload.hang = true;
+    vi.mocked(showToast).mockClear();
+    const { user, dialog } = await openImport();
+    const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, new File(['PK'], 'kniha.zip', { type: 'application/zip' }));
+    await user.click(within(dialog).getByRole('button', { name: t('import.target.append') }));
+    await user.keyboard('{Escape}');
+    expect(showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: t('import.failed.unknownTitle'), description: t('import.target.sentText') }),
+    );
+  });
+
   it('"Nahradit obsah" sends replace; its summary says what stayed of the subchapter models', async () => {
     stream.final = succeeded('replace');
     const { user, dialog } = await openImport();
@@ -320,6 +368,8 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     await user.click(within(dialog).getByRole('button', { name: t('import.target.append') }));
     const alert = await focusedOutcome(dialog, { name: t('import.target.failedTitle') });
     expect(alert.textContent).toContain(t('import.target.conflict'));
+    // Not the general advice to make the change again: the first import may be what changed the chapter.
+    expect(alert.textContent).not.toContain(i18n.t('errors:VERSION_CONFLICT'));
     expect(alert.textContent).not.toContain(t('import.failed.guide'));
   });
 
@@ -351,6 +401,7 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     stream.gate = new Promise<void>((resolve) => (finish = resolve));
     const { user, emit } = await importWithDraft();
     const running = await screen.findByRole('dialog', { name: t('import.progress.title') });
+    await new Promise((resolve) => setTimeout(resolve, 550)); // past a double click
     await user.click(within(running).getByRole('button', { name: t('import.background.close') }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: t('import.progress.title') })).toBeNull());
     // Not yet: the editor keeps the teacher's text while the server works.
@@ -370,6 +421,7 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
       error: { type: '/problems/stale-update', title: 'x', status: 409, code: 'VERSION_CONFLICT' },
     });
     const running = await screen.findByRole('dialog', { name: t('import.progress.title') });
+    await new Promise((resolve) => setTimeout(resolve, 550)); // past a double click
     await user.click(within(running).getByRole('button', { name: t('import.background.close') }));
     await act(async () => finish());
     await new Promise((resolve) => setTimeout(resolve, 100));
