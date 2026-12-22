@@ -60,6 +60,8 @@ type SceneFactory = (callbacks: SceneCallbacks) => ThreeJSScene;
  */
 export interface OperationContext {
   modelId: string | null;
+  /** The operation had been cancelled (its model removed or replaced, loading stopped) when it failed. */
+  stale?: boolean | undefined;
 }
 type SceneInternals = {
   modelManager?: { getCurrentModel?: () => { id: string; modelLoader: unknown } | null };
@@ -164,17 +166,21 @@ export class ViewerController {
   private load(modelId: string, operation: (scene: ThreeJSScene, signal: AbortSignal) => Promise<unknown>) {
     const { signal, release } = this.loadSignal(modelId);
     this.pendingLoads.set(modelId, (this.pendingLoads.get(modelId) ?? 0) + 1);
-    return this.enqueue(async () => {
-      try {
-        const scene = this.scene;
-        if (scene && !signal.aborted) await operation(scene, signal);
-      } finally {
-        release();
-        const left = (this.pendingLoads.get(modelId) ?? 1) - 1;
-        if (left > 0) this.pendingLoads.set(modelId, left);
-        else this.pendingLoads.delete(modelId);
-      }
-    }, modelId);
+    return this.enqueue(
+      async () => {
+        try {
+          const scene = this.scene;
+          if (scene && !signal.aborted) await operation(scene, signal);
+        } finally {
+          release();
+          const left = (this.pendingLoads.get(modelId) ?? 1) - 1;
+          if (left > 0) this.pendingLoads.set(modelId, left);
+          else this.pendingLoads.delete(modelId);
+        }
+      },
+      modelId,
+      signal,
+    );
   }
 
   /** The landing page stage's extra controls (#295); `null` before {@link init}. */
@@ -457,14 +463,18 @@ export class ViewerController {
     }, modelId);
   }
 
-  private enqueue(operation: () => Promise<unknown>, modelId: string | null = null): Promise<void> {
+  private enqueue(
+    operation: () => Promise<unknown>,
+    modelId: string | null = null,
+    signal?: AbortSignal,
+  ): Promise<void> {
     const next = this.queue.then(operation).then(
       () => undefined,
       (error: unknown) => {
         if (isAbortError(error)) return;
         if (this.callbacks.quietErrors) console.debug('3D viewer operation failed:', error);
         else console.error('3D viewer operation failed:', error);
-        this.callbacks.onError?.(error, { modelId });
+        this.callbacks.onError?.(error, { modelId, stale: signal?.aborted || undefined });
       },
     );
     this.queue = next;

@@ -3,6 +3,7 @@ import { FLIGHT_MS } from '../scene/CameraActions';
 import { prefersReducedMotion } from '../scene/ThreeJSScene';
 import { ViewerController } from '../scene/ViewerController';
 import type { StageAnchor, StageProjection } from '../scene/StageControl';
+import { reportLoadFailure, reportViewerFailure, watchContextLoss } from './reportFailure';
 import styles from './StageViewer.module.css';
 import { isWebGL2Available } from './webgl';
 
@@ -44,11 +45,15 @@ export function StageViewer(props: StageViewerProps) {
     latestRef.current = props;
   });
 
+  const noWebglReportedRef = useRef(false);
+
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
     const { detectWebGL2 = isWebGL2Available } = latestRef.current;
     if (!detectWebGL2()) {
+      if (!noWebglReportedRef.current) reportViewerFailure('webgl-unavailable');
+      noWebglReportedRef.current = true;
       latestRef.current.onError?.(new Error('WebGL 2 is not available'));
       return;
     }
@@ -57,10 +62,12 @@ export function StageViewer(props: StageViewerProps) {
     const canvas = document.createElement('canvas');
     canvas.className = styles.canvas ?? '';
     host.append(canvas);
+    const unwatchContext = watchContextLoss(canvas);
     const controller = new ViewerController({
       // The host shows its poster on a failure, so the failed operation is logged at debug level only.
       quietErrors: true,
       onError: (error) => {
+        if (live && !failed) reportLoadFailure(error);
         failed = true;
         latestRef.current.onError?.(error);
       },
@@ -84,7 +91,11 @@ export function StageViewer(props: StageViewerProps) {
       const state = controller.getDebugState();
       const stage = controller.getStage();
       if (!live || failed || !stage || !state.sceneContainsCurrentModelLoader) {
-        if (live && !failed) latestRef.current.onError?.(new Error('the stage model was not drawn'));
+        if (live && !failed) {
+          const error = new Error('the stage model was not drawn');
+          reportLoadFailure(error);
+          latestRef.current.onError?.(error);
+        }
         return;
       }
       // The camera flies to its framing after the model is shown (a jump with reduced motion): the poster is swapped for
@@ -121,6 +132,7 @@ export function StageViewer(props: StageViewerProps) {
       clearTimeout(flight);
       stopFrames();
       observer?.disconnect();
+      unwatchContext();
       controller.dispose();
       canvas.remove();
       host.classList.remove(styles.ready ?? '');

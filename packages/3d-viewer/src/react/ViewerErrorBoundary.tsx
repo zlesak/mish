@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { reportViewerFailure } from './reportFailure';
 
 export interface ViewerErrorBoundaryProps {
   children: ReactNode;
@@ -20,6 +21,7 @@ export class ViewerErrorBoundary extends Component<ViewerErrorBoundaryProps, { f
 
   override componentDidCatch(error: unknown, info: ErrorInfo): void {
     console.error('3D viewer crashed:', error, info.componentStack);
+    reportViewerFailure('render', error);
     this.props.onError?.(error);
   }
 

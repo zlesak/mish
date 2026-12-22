@@ -1,5 +1,6 @@
 import { flagValue } from '@mish/flags/web';
 import { isRelease, observeWebVitals, startRum, type Rum, type RumOptions } from '@mish/rum';
+import { VIEWER_FAILURE_EVENT, VIEWER_FAILURE_KINDS, type ViewerFailureDetail } from '@mish/rum/viewer';
 import { currentRumRoute, enqueueVital, settleRumRoute, whenRouteKnown } from './route-template';
 
 let rum: Rum | undefined;
@@ -26,6 +27,22 @@ async function loadRelease(fetchImpl: typeof fetch): Promise<string | undefined>
 }
 
 /**
+ * A failure of the 3D viewer (a remote cannot call {@link reportBoundaryError}). Anyone can dispatch the event, so only
+ * the closed fields are read; the text sent is built here.
+ */
+function onViewerFailure(event: Event): void {
+  const detail = (event as CustomEvent<Partial<ViewerFailureDetail> | null | undefined>).detail;
+  const kind = VIEWER_FAILURE_KINDS.find((known) => known === detail?.kind);
+  if (!kind) return;
+  const status = detail?.status;
+  const http = typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599;
+  const error = new Error(`3D viewer: ${kind}${http ? ` ${status}` : ''}`);
+  // The collector sends anything but a plain identifier as `Other`.
+  error.name = String(detail?.errorName);
+  reportBoundaryError(error);
+}
+
+/**
  * RUM of the shell (FE-07, VO-05, R23): web-vitals and browser errors of every route, with the route template from
  * the router (never the path) and the `rum` feature flag as the kill switch, read before every send. Started once at
  * start-up, after the release version is known (web-vitals reads buffered entries, so LCP and FCP are not lost).
@@ -34,6 +51,8 @@ async function loadRelease(fetchImpl: typeof fetch): Promise<string | undefined>
 export async function startShellRum(
   options: { fetch?: typeof fetch } & Partial<Pick<RumOptions, 'send' | 'observeVitals'>> = {},
 ): Promise<Rum | undefined> {
+  // Before the first await, so a viewer that fails while release.json loads is kept like any early error.
+  window.addEventListener(VIEWER_FAILURE_EVENT, onViewerFailure);
   const release = await loadRelease(options.fetch ?? fetch);
   if (release === undefined) {
     console.warn('RUM off: no release version (release.json)');
