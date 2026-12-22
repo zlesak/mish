@@ -17,9 +17,9 @@ import { Test } from '@nestjs/testing';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
 import type { Response } from 'express';
-import type { MongoClient } from 'mongodb';
+import { Collection, type MongoClient } from 'mongodb';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import { z } from 'zod';
 import {
@@ -87,6 +87,11 @@ class SampleKind implements OnModuleInit {
         this.runs++;
         return this.script(ctx);
       },
+    });
+    // A kind that cannot be cancelled, running the same script.
+    this.operations.registerKind<{ name: string }>('search-reindex', {
+      cancellable: false,
+      run: (ctx) => this.script(ctx),
     });
   }
 }
@@ -946,5 +951,96 @@ describe('operations: every matrix cell over HTTP (generated)', () => {
       ),
     );
     expect(cases.filter((c) => !c.expected.allowed && c.expected.status === 409).length).toBeGreaterThan(0);
+  });
+});
+
+describe('cancel check of a running operation (#520)', () => {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown): void => void unhandled.push(reason);
+  /** Cancel check queries so far; while `failing` they reject, as during a Mongo outage. */
+  let checks = 0;
+  let failing = false;
+  const warnings = () => log.lines().filter((l) => l['message'] === 'cancel check failed').length;
+
+  beforeEach(() => {
+    unhandled.length = 0;
+    checks = 0;
+    failing = false;
+    process.on('unhandledRejection', onUnhandled);
+    const findOne = Collection.prototype.findOne;
+    vi.spyOn(Collection.prototype, 'findOne').mockImplementation(function (this: Collection, ...args: unknown[]) {
+      const options = args[1] as { projection?: Record<string, unknown> } | undefined;
+      if (options?.projection?.['cancelRequested'] !== undefined) {
+        checks++;
+        if (failing) return Promise.reject(new Error('mongo is down'));
+      }
+      return Reflect.apply(findOne, this, args) as Promise<never>;
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    process.off('unhandledRejection', onUnhandled);
+  });
+
+  /** Starts an operation whose job holds until `done` or the abort of its signal. */
+  const startHeld = async (kindName: 'model-processing' | 'search-reindex' = 'model-processing') => {
+    const done = gate();
+    let context: OperationContext<{ name: string }> | undefined;
+    kind.script = async (ctx) => {
+      context = ctx;
+      await Promise.race([done.opened, new Promise((r) => ctx.signal.addEventListener('abort', r))]);
+      ctx.signal.throwIfAborted();
+    };
+    const view = await app
+      .get(OperationsService)
+      .start(undefined, { kind: kindName, initiatorId: 'alice', input: { name: 'held' } });
+    await expect.poll(() => context, { timeout: ciMs(5_000) }).toBeDefined();
+    return { id: view.id, done, context: context! };
+  };
+  /** Longer than one poll interval. */
+  const pollPasses = () => new Promise((r) => setTimeout(r, 1_300));
+  /** A cancel request made by another process: no in-process notification, only the poll can see it. */
+  const cancelElsewhere = (id: string) => ops().updateOne({ _id: id }, { $set: { cancelRequested: true } });
+
+  it('a failing query is logged, not left unhandled, and the operation finishes', async () => {
+    failing = true;
+    const before = warnings();
+    const { id, done, context } = await startHeld();
+    await context.progress(10); // the subscription's check
+    await pollPasses(); // the poll's check
+    done.open();
+    await expect.poll(() => stateOf(id), { timeout: ciMs(5_000) }).toBe('succeeded');
+    expect(unhandled).toEqual([]);
+    expect(warnings() - before).toBeGreaterThanOrEqual(2);
+  });
+
+  it('a later successful check still cancels after failed ones', async () => {
+    failing = true;
+    const { id } = await startHeld();
+    await cancelElsewhere(id);
+    await pollPasses();
+    expect(checks).toBeGreaterThanOrEqual(1);
+    expect(await stateOf(id)).toBe('running');
+    failing = false;
+    await expect.poll(() => stateOf(id), { timeout: ciMs(5_000) }).toBe('cancelled');
+    expect(unhandled).toEqual([]);
+  });
+
+  it('a request made by another process is found by the poll, and the checks stop with the operation', async () => {
+    const { id } = await startHeld();
+    await cancelElsewhere(id);
+    await expect.poll(() => stateOf(id), { timeout: ciMs(5_000) }).toBe('cancelled');
+    const after = checks;
+    await pollPasses();
+    expect(checks).toBe(after);
+  });
+
+  it('a kind that cannot be cancelled is never checked', async () => {
+    const { id, done, context } = await startHeld('search-reindex');
+    await context.progress(10);
+    await pollPasses();
+    done.open();
+    await expect.poll(() => stateOf(id), { timeout: ciMs(5_000) }).toBe('succeeded');
+    expect(checks).toBe(0);
   });
 });
