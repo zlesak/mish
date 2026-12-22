@@ -2,8 +2,7 @@ import { useId, useRef, useState } from 'react';
 import type { AreaMapping, Model, ModelImpact } from '@mish/api-client/models';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { Notification } from '@mish/ui/notification';
-import { LazyDialog } from '../common/LazyDialog';
+import { Notification, LazyDialog } from '@mish/ui/notification';
 import { areaNames, splitRelinked, targetsOf, toAreaMapping } from './impact';
 import styles from './ModelForm.module.css';
 

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { isApiError } from '@mish/api-client';
 import {
@@ -10,11 +10,10 @@ import {
 } from '@mish/api-client/chapters';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { Notification, useRetryFocus } from '@mish/ui/notification';
+import { Notification, useRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { showToast } from '@mish/ui/toast';
-import { LazyDialog } from '../common/LazyDialog';
 import { useProblemText } from '../common/problem';
 import { idTail, isRemovable, needsGrantWarning } from './access-grants';
 import { COURSE_GROUPS_HREF } from '@mish/course-context';
@@ -22,7 +21,7 @@ import styles from './AccessPanel.module.css';
 
 // The form (selects, the student picker, the date fields) loads when "Přidat zpřístupnění" is first opened: the panel
 // itself is a chunk that only a manager of the chapter downloads, and the form is not needed to read the list.
-const AccessForm = lazy(() => import('@mish/access/form'));
+const AccessForm = lazyRetry(() => import('@mish/access/form'));
 
 const isInherited = (error: unknown) => isApiError(error) && error.status === 409 && error.code === 'GRANT_INHERITED';
 const isGone = (error: unknown) => isApiError(error) && error.status === 404;
@@ -190,7 +189,7 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
         </Button>
       </div>
       {adding ? (
-        <Suspense fallback={<Skeleton label={t('loading')} rows={2} />}>
+        <LazySection fallback={<Skeleton label={t('loading')} rows={2} />}>
           <AccessForm
             id="access-form"
             chapterId={chapterId}
@@ -202,7 +201,7 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
               void reload();
             }}
           />
-        </Suspense>
+        </LazySection>
       ) : null}
 
       <LazyDialog

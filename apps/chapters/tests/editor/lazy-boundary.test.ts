@@ -96,7 +96,7 @@ describe('the editor loads lazily', () => {
 
   it('#234 mutant: a static import of the student preview into the editor page is reported', () => {
     const page = path.join('editor', 'ChapterEditor.tsx');
-    expect(read(page)).toMatch(/lazy\(\(\) => import\('\.\/StudentPreview'\)/);
+    expect(read(page)).toMatch(/lazyRetry\(\(\) =>\s*import\('\.\/StudentPreview'\)/);
     const mutated = (f: string) =>
       f === page ? `import { StudentPreview } from './StudentPreview';\n${read(f)}` : read(f);
     expect(boundaryProblems(mutated)).toEqual([
@@ -107,9 +107,9 @@ describe('the editor loads lazily', () => {
   it('PV-13 mutants: a static import of the history into the editor or of Unavailable into App.tsx is reported', () => {
     const page = path.join('editor', 'ChapterEditor.tsx');
     const reader = path.join('reader', 'ChapterReader.tsx');
-    expect(read(page)).toMatch(/lazy\(\(\) => import\('\.\/History'\)/);
+    expect(read(page)).toMatch(/lazyRetry\(\(\) => import\('\.\/History'\)/);
     expect(read(page)).toMatch(
-      /lazy\(\(\) =>\s*import\('\.\/History'\)\.then\(\(module\) => \(\{ default: module\.ConflictDiff \}\)\)/,
+      /lazyRetry\(\(\) =>\s*import\('\.\/History'\)\.then\(\(module\) => \(\{ default: module\.ConflictDiff \}\)\)/,
     );
     expect(read(reader)).toMatch(/import Unavailable from '\.\/Unavailable'/);
     expect(read('App.tsx')).toMatch(/lazy\(\(\) => import\('\.\/reader\/ChapterReader'\)/);

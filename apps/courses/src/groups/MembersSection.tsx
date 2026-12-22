@@ -4,10 +4,9 @@ import { addGroupMembers, removeGroupMember, type Group } from '@mish/api-client
 import type { StudentSummary } from '@mish/api-client/users';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { Notification } from '@mish/ui/notification';
+import { Notification, LazyDialog } from '@mish/ui/notification';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
-import { LazyDialog } from '../common/LazyDialog';
 import { useProblemText } from '../common/problem';
 import { useStudentSearch } from '@mish/access';
 import styles from './groups.module.css';

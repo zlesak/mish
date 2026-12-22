@@ -1,6 +1,6 @@
 import { flagValue } from '@mish/flags/web';
 import { isRelease, observeWebVitals, startRum, type Rum, type RumOptions } from '@mish/rum';
-import { VIEWER_FAILURE_EVENT, VIEWER_FAILURE_KINDS, type ViewerFailureDetail } from '@mish/rum/viewer';
+import { FAILURE_EVENT, FAILURE_KINDS, type FailureDetail } from '@mish/rum/failure';
 import { currentRumRoute, enqueueVital, settleRumRoute, whenRouteKnown } from './route-template';
 
 let rum: Rum | undefined;
@@ -27,16 +27,18 @@ async function loadRelease(fetchImpl: typeof fetch): Promise<string | undefined>
 }
 
 /**
- * A failure of the 3D viewer (a remote cannot call {@link reportBoundaryError}). Anyone can dispatch the event, so only
- * the closed fields are read; the text sent is built here.
+ * A failure inside a remote or a package, which cannot call {@link reportBoundaryError}: the 3D viewer, or a lazy
+ * section whose code did not arrive. Anyone can dispatch the event, so only the closed fields are read; the text sent is
+ * built here.
  */
-function onViewerFailure(event: Event): void {
-  const detail = (event as CustomEvent<Partial<ViewerFailureDetail> | null | undefined>).detail;
-  const kind = VIEWER_FAILURE_KINDS.find((known) => known === detail?.kind);
+function onPartFailure(event: Event): void {
+  const detail = (event as CustomEvent<Partial<FailureDetail> | null | undefined>).detail;
+  const kind = FAILURE_KINDS.find((known) => known === detail?.kind);
   if (!kind) return;
   const status = detail?.status;
   const http = typeof status === 'number' && Number.isInteger(status) && status >= 100 && status <= 599;
-  const error = new Error(`3D viewer: ${kind}${http ? ` ${status}` : ''}`);
+  const part = kind === 'chunk' ? 'lazy section' : '3D viewer';
+  const error = new Error(`${part}: ${kind}${http ? ` ${status}` : ''}`);
   // The collector sends anything but a plain identifier as `Other`.
   error.name = String(detail?.errorName);
   reportBoundaryError(error);
@@ -51,8 +53,8 @@ function onViewerFailure(event: Event): void {
 export async function startShellRum(
   options: { fetch?: typeof fetch } & Partial<Pick<RumOptions, 'send' | 'observeVitals'>> = {},
 ): Promise<Rum | undefined> {
-  // Before the first await, so a viewer that fails while release.json loads is kept like any early error.
-  window.addEventListener(VIEWER_FAILURE_EVENT, onViewerFailure);
+  // Before the first await, so a part that fails while release.json loads is kept like any early error.
+  window.addEventListener(FAILURE_EVENT, onPartFailure);
   const release = await loadRelease(options.fetch ?? fetch);
   if (release === undefined) {
     console.warn('RUM off: no release version (release.json)');

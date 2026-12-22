@@ -72,12 +72,20 @@ describe('3D viewer failures in RUM', () => {
     let arrive: () => void = () => undefined;
     const release = new Promise<void>((resolve) => (arrive = resolve));
     const { sent } = await start(release);
-    window.dispatchEvent(
-      new CustomEvent('mish:viewer-failure', { detail: { kind: 'render', errorName: 'TypeError' } }),
-    );
+    window.dispatchEvent(new CustomEvent('mish:failure', { detail: { kind: 'render', errorName: 'TypeError' } }));
     arrive();
     expect(await sent()).toEqual([
       { type: 'error', source: 'boundary', name: 'TypeError', message: '3D viewer: render' },
+    ]);
+  });
+
+  // #527: a lazy part of a remote whose code did not arrive comes the same way.
+  it('names a lazy section that did not load', async () => {
+    const { sent, started } = await start();
+    await started;
+    window.dispatchEvent(new CustomEvent('mish:failure', { detail: { kind: 'chunk', errorName: 'ChunkLoadError' } }));
+    expect(await sent()).toEqual([
+      { type: 'error', source: 'boundary', name: 'ChunkLoadError', message: 'lazy section: chunk' },
     ]);
   });
 
@@ -86,7 +94,7 @@ describe('3D viewer failures in RUM', () => {
     await started;
     for (const status of [42, 99, 600, 503.5, Number.NaN, 100, 599]) {
       window.dispatchEvent(
-        new CustomEvent('mish:viewer-failure', { detail: { kind: 'download', errorName: 'Error', status } }),
+        new CustomEvent('mish:failure', { detail: { kind: 'download', errorName: 'Error', status } }),
       );
     }
     expect((await sent()).map((event) => (event as { message: string }).message)).toEqual([
@@ -99,7 +107,7 @@ describe('3D viewer failures in RUM', () => {
   it('takes only the closed fields of the event, whoever dispatched it', async () => {
     const { sent, started } = await start();
     await started;
-    const dispatch = (detail: unknown) => window.dispatchEvent(new CustomEvent('mish:viewer-failure', { detail }));
+    const dispatch = (detail: unknown) => window.dispatchEvent(new CustomEvent('mish:failure', { detail }));
     dispatch(null);
     dispatch({ kind: 'jan.novak@example.com', errorName: 'Error' });
     dispatch({ kind: 'download', errorName: 'https://example.com/a', status: '403', message: 'femur.glb' });

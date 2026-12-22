@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import type { AreaRef } from '@mish/content';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { LazyDialog } from '../common/LazyDialog';
+import { LazyDialog } from '@mish/ui/notification';
 import type { AreaChoice } from './adapter';
 import styles from './Editor.module.css';
 

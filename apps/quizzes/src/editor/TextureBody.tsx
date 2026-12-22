@@ -1,7 +1,7 @@
-import { Component, lazy, Suspense, useEffect, useId, type ReactNode } from 'react';
+import { Component, useEffect, useId, type ReactNode } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { Notification, useRetryFocus } from '@mish/ui/notification';
+import { Notification, useRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
 import type { DraftQuestion } from './draft';
 import { Field, FIELD_ATTRIBUTE, NativeSelect } from './fields';
 import { textureAreas, type LoadedModel } from './useModels';
@@ -9,9 +9,9 @@ import styles from './Editor.module.css';
 
 // The viewer (three, the scene) is a chunk of its own, fetched only when the author asks for the model (#46); the
 // editor route stays within its budget without it and with it within the scene budget (nfr.md).
-const TextureScene = lazy(() => import('./TextureScene'));
+const TextureScene = lazyRetry(() => import('./TextureScene'));
 
-/** A chunk that fails to load (offline, a new release under an old page) must not take the editor down. */
+/** A render error of the viewer must not take the editor down; what did not load is LazySection's. */
 class SceneBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
   static getDerivedStateFromError() {
@@ -148,7 +148,7 @@ export function TextureBody({
           {sceneOpen ? (
             <section aria-label={t('texture.sceneLabel')}>
               <SceneBoundary fallback={<Notification tone="warning" title={t('texture.sceneFailed')} />}>
-                <Suspense
+                <LazySection
                   fallback={
                     <div className={styles.sceneSlot}>
                       <p role="status">{t('texture.sceneLoading')}</p>
@@ -173,7 +173,7 @@ export function TextureBody({
                       );
                     }}
                   />
-                </Suspense>
+                </LazySection>
               </SceneBoundary>
             </section>
           ) : null}

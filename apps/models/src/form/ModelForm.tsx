@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useIdempotencyKey } from '@mish/api-client/idempotency';
 import { editorQuery, editorQueryKey, followOperation, isApiError } from '@mish/api-client';
@@ -22,13 +22,12 @@ import { useLeaveGuard } from '@mish/ui/leave-guard';
 import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
 import { DropZone, FileGroup } from '@mish/ui/drop-zone';
 import { FileList, FileRow, type FileStatus } from '@mish/ui/file-list';
-import { Notification } from '@mish/ui/notification';
+import { Notification, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { Progress } from '@mish/ui/progress';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
-import { LazyDialog } from '../common/LazyDialog';
 import { useProblemText } from '../common/problem';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
@@ -109,7 +108,7 @@ export function ModelEditPage(props: RemoteAppProps) {
 }
 
 /** The model preview of the form (#241): its own chunk with the viewer, loaded only when the teacher opens it. */
-const FormPreview = lazy(() => import('./FormPreview'));
+const FormPreview = lazyRetry(() => import('./FormPreview'));
 
 /** How long a row a Kontrola link led to stays marked (#241). */
 export const HIGHLIGHT_MS = 4000;
@@ -844,7 +843,7 @@ function ModelForm({
               {previewOpen ? t('form.preview.hide') : t('form.preview.show')}
             </Button>
             {previewOpen ? (
-              <Suspense fallback={<Skeleton label={t('form.preview.loading')} rows={3} />}>
+              <LazySection fallback={<Skeleton label={t('form.preview.loading')} rows={3} />}>
                 <FormPreview
                   entries={entries}
                   mode={mode}
@@ -853,7 +852,7 @@ function ModelForm({
                   name={name}
                   orientation={orientation}
                 />
-              </Suspense>
+              </LazySection>
             ) : null}
           </>
         ) : (

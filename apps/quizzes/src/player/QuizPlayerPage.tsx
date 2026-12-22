@@ -6,11 +6,11 @@
 // attempt that closed meanwhile the page says which of them were not counted (ASM-063) instead of starting a new one.
 // #384: the resume question (ResumeView) already sends them and counts the time down; an attempt that ended while it
 // was shown ends with the same dialog as in the player, not with a silent jump to the result.
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useAuth } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
-import { Notification } from '@mish/ui/notification';
+import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
 import { useIsOpen } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
 import { Skeleton } from '@mish/ui/skeleton';
@@ -77,7 +77,7 @@ function focusGoesWithResume(): boolean {
 const OUTCOME_ID = 'player-outcome';
 
 // The end dialog has its own chunk (as in AttemptView): the attempt route's first load does not carry the dialog stack.
-const EndingDialog = lazy(() => import('./EndingDialog'));
+const EndingDialog = lazyRetry(() => import('./EndingDialog'));
 
 /** Question numbers of the given question ids, in the attempt's order. */
 export const questionNumbers = (attempt: Pick<Attempt, 'questions'>, questionIds: readonly string[]) =>
@@ -290,12 +290,12 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
               {t('common.backToQuiz')}
             </Link>
           </div>
-          <Suspense fallback={null}>
+          <LazySection floating fallback={null}>
             <EndingDialog
               ending={phase.ending}
               onResult={(resultId) => void navigate(resultPath(resultId), { relative: 'path', replace: true })}
             />
-          </Suspense>
+          </LazySection>
         </Page>
       );
     case 'lost':

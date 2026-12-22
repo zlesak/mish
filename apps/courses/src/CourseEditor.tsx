@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { useState } from 'react';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import { useIdempotencyKey } from '@mish/api-client/idempotency';
@@ -17,12 +17,11 @@ import { useTranslation } from '@mish/i18n';
 import { useIsOpen } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
-import { usePageRetryFocus } from '@mish/ui/notification';
+import { usePageRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { Select } from '@mish/ui/select';
 import { Skeleton } from '@mish/ui/skeleton';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
-import { LazyDialog } from './common/LazyDialog';
 import { useProblemText } from './common/problem';
 import { SignedIn } from './common/SignedIn';
 import { unanswered } from './common/unanswered';
@@ -37,7 +36,7 @@ import { OwnersSection } from './OwnersSection';
 import styles from './courses.module.css';
 
 // The search dialog (React Aria overlay) loads when the teacher first opens it, never with the page.
-const SelectDialog = lazy(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
+const SelectDialog = lazyRetry(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
 
 /** `/courses/new`: a new course (always a draft, published later in its editor; createCourse, PV-3). */
 export function CourseCreatePage(props: RemoteAppProps) {
@@ -511,7 +510,7 @@ function ChapterPicker({
     ...(describe(c) ? { secondary: describe(c) } : {}),
   }));
   return (
-    <Suspense fallback={null}>
+    <LazySection onClose={onClose} fallback={null}>
       <SelectDialog
         isOpen
         onOpenChange={(open) => (open ? undefined : onClose())}
@@ -545,6 +544,6 @@ function ChapterPicker({
         }
         hint={t('picker.hint')}
       />
-    </Suspense>
+    </LazySection>
   );
 }

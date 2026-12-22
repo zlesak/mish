@@ -21,7 +21,7 @@ import { Button } from '@mish/ui/button';
 import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
 import { LeaveGuardDialog, useLeaveGuard } from '@mish/ui/leave-guard';
 import { LocalDraftOffer, useLocalDraft } from '@mish/ui/local-draft';
-import { Notification } from '@mish/ui/notification';
+import { Notification, LazyDialog } from '@mish/ui/notification';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { showToast } from '@mish/ui/toast';
 import { hrefs } from '../routes';
@@ -40,7 +40,6 @@ import {
 } from './draft';
 import { Field, focusField, NativeSelect } from './fields';
 import { findingText, typeLabel } from './findingText';
-import { LazyDialog } from './LazyDialog';
 import { ModelDialog } from './ModelDialog';
 import { useProblemText } from '../common/problem';
 import { useViewer } from '../common/viewer';

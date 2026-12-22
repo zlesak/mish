@@ -7,7 +7,7 @@ import { Button } from '@mish/ui/button';
 import { Progress } from '@mish/ui/progress';
 import { Tab, TabList, TabPanel, Tabs } from '@mish/ui/tabs';
 import { TextField } from '@mish/ui/text-field';
-import { LazyDialog } from '../../common/LazyDialog';
+import { LazyDialog } from '@mish/ui/notification';
 import { InternalLinkPicker, type ChosenTarget } from '../InternalLinkPicker';
 import { escapeText } from './convert';
 import { describeFailure, storeImage, UPLOAD_TYPES, type ImageFailure, type UploadedImage } from './images';

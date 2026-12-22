@@ -35,7 +35,7 @@ const collect = (event: Event) => reported.push((event as CustomEvent).detail);
 
 beforeEach(() => {
   reported.length = 0;
-  window.addEventListener('mish:viewer-failure', collect);
+  window.addEventListener('mish:failure', collect);
   const [realSetTimeout, realClearTimeout] = [setTimeout, clearTimeout];
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => realSetTimeout(() => cb(performance.now()), 0));
   vi.stubGlobal('cancelAnimationFrame', (id: ReturnType<typeof setTimeout>) => realClearTimeout(id));
@@ -43,7 +43,7 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
 });
-afterEach(() => window.removeEventListener('mish:viewer-failure', collect));
+afterEach(() => window.removeEventListener('mish:failure', collect));
 
 const encode = (text: string) => new TextEncoder().encode(text);
 

@@ -12,7 +12,7 @@ import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { useIsOpen } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
-import { LazyDialog } from '../common/LazyDialog';
+import { LazyDialog } from '@mish/ui/notification';
 import { hrefs } from '../routes';
 import { useViewer } from '../common/viewer';
 import { ChangeOwner } from './ChangeOwner';

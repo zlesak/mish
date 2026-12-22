@@ -1,4 +1,4 @@
-import { VIEWER_FAILURE_EVENT, type ViewerFailureDetail } from '@mish/rum/viewer';
+import { FAILURE_EVENT, type FailureDetail } from '@mish/rum/failure';
 import { DownloadError, isDownloadFailure } from '../scene/download';
 
 // Leaving a page breaks its own downloads, and no order of events tells it in time: Chromium can deliver the failure
@@ -38,17 +38,17 @@ function hold(send: () => void): void {
   }, HOLD_MS);
 }
 
-function dispatch(kind: ViewerFailureDetail['kind'], error?: unknown): void {
+function dispatch(kind: FailureDetail['kind'], error?: unknown): void {
   if (leaving) return;
   const status = error instanceof DownloadError ? error.status : undefined;
   const send = () => {
     try {
-      const detail: ViewerFailureDetail = {
+      const detail: FailureDetail = {
         kind,
         errorName: error === undefined || error instanceof Error ? (error?.name ?? 'Error') : 'NonError',
         status,
       };
-      window.dispatchEvent(new CustomEvent(VIEWER_FAILURE_EVENT, { detail }));
+      window.dispatchEvent(new CustomEvent(FAILURE_EVENT, { detail }));
     } catch (reportingError) {
       // Reporting must never break the viewer.
       console.warn('@mish/3d-viewer: the failure could not be reported', reportingError);

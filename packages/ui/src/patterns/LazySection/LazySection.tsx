@@ -1,0 +1,165 @@
+import { Component, Suspense, type ReactNode } from 'react';
+import { useTranslation } from '@mish/i18n';
+import type { FAILURE_EVENT, FailureDetail } from '@mish/rum/failure';
+import { Notification } from '../../primitives/Notification/Notification';
+import { hasLoadFailed, LoadFailure } from './lazyRetry';
+import styles from './LazySection.module.css';
+
+// Typed by @mish/rum, not imported: the module's code would come with every editor for one constant.
+const failureEvent: typeof FAILURE_EVENT = 'mish:failure';
+
+export interface LazySectionProps {
+  /** Lazy parts made by `lazyRetry`. */
+  children: ReactNode;
+  /** While the code loads. */
+  fallback?: ReactNode;
+  /**
+   * For a part that is a dialog: the failure is shown over the page with the focus on its retry, and the author can
+   * close it (this callback closes the dialog). Without it, the message stands where the part would be.
+   */
+  onClose?: (() => void) | undefined;
+  /** Shown over the page like a dialog's, for a dialog that cannot be closed. */
+  floating?: boolean;
+}
+
+/** A load that failed, or anything thrown once one has (see {@link hasLoadFailed}). */
+const isKept = (error: unknown): boolean => error instanceof LoadFailure || hasLoadFailed();
+
+interface State {
+  failure?: { error: unknown } | undefined;
+  /** Failed retries of this failure. */
+  tries: number;
+  pending?: boolean;
+  /** The keyboard was on the retry that brought the part: it goes to the part. */
+  refocus?: boolean;
+}
+
+class Boundary extends Component<LazySectionProps & { t: (key: string) => string }, State> {
+  override state: State = { tries: 0 };
+  private part: HTMLDivElement | null = null;
+  /** What had the keyboard before the message of a dialog took it: what opened the dialog. */
+  private opener: Element | null = null;
+
+  static getDerivedStateFromError(error: unknown): Partial<State> {
+    return { failure: { error } };
+  }
+
+  override componentDidCatch(error: unknown): void {
+    if (!isKept(error)) return;
+    if (error instanceof LoadFailure) error.renew();
+    const cause = error instanceof LoadFailure ? error.cause : error;
+    // The error class only: its message may name an address.
+    const errorName = cause instanceof Error ? cause.name : 'NonError';
+    const detail: FailureDetail = { kind: 'chunk', errorName };
+    window.dispatchEvent(new CustomEvent(failureEvent, { detail }));
+  }
+
+  override componentDidUpdate(_: LazySectionProps, previous: State): void {
+    if (previous.failure && !this.state.failure && this.state.refocus) this.part?.focus();
+  }
+
+  private get floats(): boolean {
+    return this.props.floating === true || this.props.onClose !== undefined;
+  }
+
+  private readonly holdFocus = (retry: HTMLButtonElement | null): void => {
+    if (!retry || document.activeElement === retry) return;
+    if (this.floats) this.opener = document.activeElement;
+    // In the page: only back to where the keyboard was, when the part failed again right after a retry.
+    else if (!this.state.refocus || document.activeElement !== document.body) return;
+    retry.focus();
+  };
+
+  /** So that the dialog (or closing the message) returns the keyboard to what opened it. */
+  private back(): void {
+    (this.opener as HTMLElement | null)?.focus();
+  }
+
+  private retry(error: unknown, pressed: Element): void {
+    if (this.state.pending) return;
+    this.setState({ pending: true });
+    // An error that was not a load has nothing to fetch: the part is only rendered again.
+    Promise.resolve(error instanceof LoadFailure ? error.retry() : undefined).then(
+      () => {
+        const held = document.activeElement === pressed;
+        if (this.floats && held) this.back();
+        this.setState(({ tries }) => ({
+          pending: false,
+          failure: undefined,
+          tries: tries + 1,
+          refocus: !this.floats && held,
+        }));
+      },
+      () => this.setState(({ tries }) => ({ pending: false, tries: tries + 1 })),
+    );
+  }
+
+  override render(): ReactNode {
+    const { failure, tries, pending, refocus } = this.state;
+    const { children, fallback, onClose, t } = this.props;
+    if (!failure) {
+      const content = <Suspense fallback={fallback}>{children}</Suspense>;
+      // A focusable wrapper only for the keyboard of a retry: nothing changes around a part otherwise.
+      return !refocus ? (
+        content
+      ) : (
+        <div
+          ref={(node) => {
+            this.part = node;
+          }}
+          tabIndex={-1}
+          className={styles.part}
+        >
+          {content}
+        </div>
+      );
+    }
+    const { error } = failure;
+    if (!isKept(error)) throw error;
+    return (
+      <div className={this.floats ? styles.floating : undefined}>
+        <Notification
+          tone="warning"
+          title={t('lazyFailed.title')}
+          // Plain buttons: the Button component here would ship React Aria's button a second time with every editor.
+          action={
+            <div className={styles.actions}>
+              <button
+                type="button"
+                ref={this.holdFocus}
+                aria-disabled={pending}
+                onClick={(event) => this.retry(error, event.currentTarget)}
+              >
+                {t('lazyFailed.retry')}
+              </button>
+              {onClose ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    this.back();
+                    onClose();
+                  }}
+                >
+                  {t('lazyFailed.close')}
+                </button>
+              ) : null}
+            </div>
+          }
+        >
+          {/* Once a retry did not help, or nothing was left to fetch. A new node each time: announced again. */}
+          {tries > 0 || !(error instanceof LoadFailure) ? <span key={tries}>{t('lazyFailed.text')}</span> : null}
+        </Notification>
+      </div>
+    );
+  }
+}
+
+/**
+ * Suspense with a boundary for code that does not arrive (#527): the page and its input stay, a message with a retry
+ * stands for the part. Before the first failed load any other error goes to the next boundary, as without this one;
+ * after it the section keeps every error.
+ */
+export function LazySection(props: LazySectionProps) {
+  const { t } = useTranslation('common');
+  return <Boundary {...props} t={t as (key: string) => string} />;
+}

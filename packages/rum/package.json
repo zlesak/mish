@@ -17,7 +17,7 @@
       "types": "./dist/privacy.d.ts",
       "default": "./dist/privacy.js"
     },
-    "./viewer": "./src/viewer.ts",
+    "./failure": "./src/failure.ts",
     "./package.json": "./package.json"
   },
   "scripts": {

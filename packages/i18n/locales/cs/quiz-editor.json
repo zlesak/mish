@@ -207,7 +207,7 @@
     "hideScene": "Skrýt model",
     "sceneLabel": "3D model pro výběr správné oblasti",
     "sceneLoading": "Načítám 3D prohlížeč",
-    "sceneFailed": "3D prohlížeč se nepodařilo načíst. Oblast vyberte ze seznamu."
+    "sceneFailed": "3D prohlížeč se nepodařilo zobrazit. Oblast vyberte ze seznamu."
   },
   "picker": {
     "title": "Vybrat model pro otázku",

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { useIdempotencyKey } from '@mish/api-client/idempotency';
@@ -23,12 +23,11 @@ import { Button } from '@mish/ui/button';
 import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
 import { LeaveGuardDialog, useLeaveGuard } from '@mish/ui/leave-guard';
 import { LocalDraftOffer, useLocalDraft } from '@mish/ui/local-draft';
-import { Notification } from '@mish/ui/notification';
+import { Notification, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
-import { LazyDialog } from '../common/LazyDialog';
 import { useProblemText } from '../common/problem';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
@@ -63,14 +62,16 @@ import styles from './Editor.module.css';
 
 // The student preview (content renderer, reading steps, the scene) is downloaded when the teacher first asks for it, not
 // with the editor (#234: @mish/content/react is shared JavaScript on the route's first load).
-const StudentPreview = lazy(() => import('./StudentPreview').then((module) => ({ default: module.StudentPreview })));
+const StudentPreview = lazyRetry(() =>
+  import('./StudentPreview').then((module) => ({ default: module.StudentPreview })),
+);
 // "Komu kapitolu zpřístupnit" (#248): the pickers and date fields load with the publish dialog of a draft.
-const PublishAccess = lazy(() => import('../access/PublishAccess'));
+const PublishAccess = lazyRetry(() => import('../access/PublishAccess'));
 // PV-13 (#54): the version history and the conflict's differences load when the teacher asks for them, as ONE chunk
 // (History.tsx re-exports ConflictDiff): every chunk costs the chapters remoteEntry a hash entry, and it has ~160 B left.
 // Neither the editor's first load nor the entry grows.
-const History = lazy(() => import('./History').then((module) => ({ default: module.History })));
-const ConflictDiff = lazy(() => import('./History').then((module) => ({ default: module.ConflictDiff })));
+const History = lazyRetry(() => import('./History').then((module) => ({ default: module.History })));
+const ConflictDiff = lazyRetry(() => import('./History').then((module) => ({ default: module.ConflictDiff })));
 /** The delete dialog names at most this many linked quizzes, then "a N dalších". */
 const QUIZZES_NAMED = 10;
 
@@ -186,7 +187,8 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
     if (publishFailed?.problem) setRefusal(publishFailed.problem);
   }
   // "Selected" while a direct "all signed-in" grant exists would be refused (409): not confirmable (PublishAccess says why).
-  const [choiceBlocked, setChoiceBlocked] = useState(false);
+  // Until the form of readers is there and says otherwise: nothing is published that was not shown (#527).
+  const [choiceBlocked, setChoiceBlocked] = useState(true);
   const [picker, setPicker] = useState<(PickerTarget & { headingId: string | null }) | null>(null);
   const [areaRequest, setAreaRequest] = useState<{ current: AreaRef | null } | undefined>(undefined);
   const [saving, setSaving] = useState<Intent | 'delete' | null>(null);
@@ -746,7 +748,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
 
         {mode === 'preview' ? (
           check.content ? (
-            <Suspense fallback={<Skeleton label={t('editor.preview.loading')} rows={6} variant="text" />}>
+            <LazySection fallback={<Skeleton label={t('editor.preview.loading')} rows={6} variant="text" />}>
               <StudentPreview
                 name={name}
                 description={description}
@@ -755,7 +757,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
                 subchapterModels={subModels}
                 models={loadedModels}
               />
-            </Suspense>
+            </LazySection>
           ) : (
             <Notification tone="warning" title={t('editor.preview.invalid')} />
           )
@@ -798,7 +800,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
                 {t('editor.content.failed.text')}
               </Notification>
             ) : (
-              <Suspense fallback={<Skeleton label={t('editor.content.loading')} rows={6} variant="text" />}>
+              <LazySection fallback={<Skeleton label={t('editor.content.loading')} rows={6} variant="text" />}>
                 {/* R58: the editor starts once the stored images are loaded (it reads its start once). */}
                 {initialImages.ready ? (
                   <ContentEditor
@@ -813,7 +815,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
                 ) : (
                   <Skeleton label={t('editor.content.loading')} rows={6} variant="text" />
                 )}
-              </Suspense>
+              </LazySection>
             )}
           </section>
 
@@ -894,7 +896,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
         ) : null}
         <p>{t('editor.publishDialog.published')}</p>
         {published ? null : (
-          <Suspense fallback={<Skeleton label={t('editor.publishDialog.titlePlain')} rows={3} />}>
+          <LazySection fallback={<Skeleton label={t('editor.publishDialog.titlePlain')} rows={3} />}>
             {refusal ? (
               <p role="alert" className={styles.refusal}>
                 {refusal}
@@ -911,7 +913,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
               problem={choiceProblem}
               onBlockedChange={setChoiceBlocked}
             />
-          </Suspense>
+          </LazySection>
         )}
       </LazyDialog>
 
@@ -949,9 +951,9 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
           </div>
         ) : null}
         {showDiff && chapter?.id ? (
-          <Suspense fallback={<Skeleton label={t('editor.conflict.diff.loading')} rows={3} variant="text" />}>
+          <LazySection fallback={<Skeleton label={t('editor.conflict.diff.loading')} rows={3} variant="text" />}>
             <ConflictDiff chapterId={chapter.id} mine={raw} />
-          </Suspense>
+          </LazySection>
         ) : null}
       </LazyDialog>
 
@@ -962,7 +964,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
           title={t('editor.history.title')}
           closeLabel={t('editor.history.close')}
         >
-          <Suspense fallback={<Skeleton label={t('editor.history.loading')} rows={4} />}>
+          <LazySection fallback={<Skeleton label={t('editor.history.loading')} rows={4} />}>
             <History
               chapterId={chapter.id}
               version={chapter.version ?? 1}
@@ -971,12 +973,12 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
               onConflict={openConflict}
               subchapterModels={savedSubchapterModels}
             />
-          </Suspense>
+          </LazySection>
         </LazyDialog>
       ) : null}
 
       {open === 'import' && chapter?.id ? (
-        <Suspense fallback={null}>
+        <LazySection onClose={() => setOpen(null)} fallback={null}>
           <MoodleImportDialog
             target={{ chapterId: chapter.id, version: chapter.version ?? 1, name: chapter.name ?? '', dirty }}
             onClose={() => setOpen(null)}
@@ -986,7 +988,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
               onImported(id);
             }}
           />
-        </Suspense>
+        </LazySection>
       ) : null}
 
       <LazyDialog
