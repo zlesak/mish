@@ -276,7 +276,8 @@ export class ThreeJSScene {
   }
 
   private render = (): void => {
-    if (this.renderer && this.scene && this.camera) this.renderer.render(this.scene, this.camera);
+    // Nothing is drawn after a dispose (#577): it has freed the geometries of what is still in the scene.
+    if (!this.disposed && this.renderer && this.scene && this.camera) this.renderer.render(this.scene, this.camera);
   };
 
   private waitForNextFrame(): Promise<void> {
