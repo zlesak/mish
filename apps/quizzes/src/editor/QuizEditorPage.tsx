@@ -35,7 +35,7 @@ export function QuizEditPage({ Page }: PageProps) {
   const quizId = useParams()['quizId'] ?? '';
   const state = useLocation().state as { publishFailed?: boolean; findings?: EditorFinding[] } | null;
   // Only this editor reads the quiz with its answer key, so the query's own key is the editor's. The answers leave the
-  // cache with the editor, except after a refused publish: the copy QuizEditor stores then keeps the default gcTime.
+  // cache with the editor, also the copy QuizEditor stores after a failed publish (#558).
   const query = useGetQuizWithAnswers(quizId, { query: editorQuery(getGetQuizWithAnswersQueryKey(quizId)) });
   // The version "Načíst aktuální verzi" read (#432): the editor it starts says so and takes the focus, as the button that
   // had it is gone with the old editor.
