@@ -2,10 +2,11 @@
   "title": "Dokumentace",
   "intro": "Návody k práci s MISH. Vidíte ty, které jsou určené pro vaši roli.",
   "loading": "Načítám návody…",
-  "failed": "Návody se nepodařilo načíst. Zkuste stránku obnovit.",
+  "failed": "Návody se nepodařilo načíst.",
   "guideFailed": "Návod se nepodařilo načíst.",
   "imageFailed": "Obrázek se nepodařilo načíst: {alt}",
-  "roleFailed": "Návody pro vaši roli se nepodařilo načíst, ukazujeme jen návody pro všechny. Zkuste stránku obnovit.",
+  "roleFailed": "Návody pro vaši roli se nepodařilo načíst, ukazujeme jen návody pro všechny.",
+  "roleRetryFailed": "Ani teď se je nepodařilo načíst.",
   "search": {
     "label": "Hledat v návodech",
     "placeholder": "např. kapitola"

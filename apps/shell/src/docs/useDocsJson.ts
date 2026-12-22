@@ -6,7 +6,7 @@ export type Loaded<T> =
   { status: 'loading' } | { status: 'missing' } | { status: 'failed' } | { status: 'ready'; data: T };
 
 /** A load with a way to ask again after it failed. */
-export type Retryable<T> = Loaded<T> & { readonly retry: () => Promise<RetryOutcome> };
+export type Retryable<T> = Loaded<T> & { readonly retry: () => Promise<RetryOutcome & { readonly data?: unknown }> };
 
 /**
  * Asked when the page is opened: no retry and no waiting for the network (the notice comes at once), no reload behind

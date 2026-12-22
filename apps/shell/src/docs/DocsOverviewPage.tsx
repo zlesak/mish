@@ -3,29 +3,75 @@ import { Link } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import { EmptyState } from '@mish/ui/empty-state';
 import { TextField } from '@mish/ui/text-field';
+import { Button } from '@mish/ui/button';
+import { MAIN_CONTENT_ID } from '@mish/ui/page';
+import { Notification, useRetryFocus } from '@mish/ui/notification';
 import { docsHref } from '../paths';
 import { ShellPage } from '../layout/ShellPage';
 import { docsAreas, matchesQuery, normalizeRole, type DocsArea } from './guide';
 import { useVisibleEntries } from './useVisibleEntries';
 import styles from './Docs.module.css';
 
-/** `/help`: the guides the user may read as cards, with search and an area filter (#60). */
+/**
+ * `/help`: the guides the user may read as cards, with search and an area filter (#60). A list that did not load has a
+ * retry. While only the role list is asked again, the public guides stay with the notice and its busy button.
+ */
 export function DocsOverviewPage() {
   const { t } = useTranslation('docs');
   const entries = useVisibleEntries();
   const [query, setQuery] = useState('');
   const [area, setArea] = useState<DocsArea | null>(null);
   const statusId = useId();
+  // A retry pressed in the role notice: the list it was pressed in stays on the screen until the answer.
+  const [roleRetried, setRoleRetried] = useState(false);
+  const roleFailed = entries.status === 'ready' && entries.data.roleFailed;
+  const busy = roleRetried && entries.status === 'loading';
+  // After a pressed retry the keyboard goes to the page, or back to the button when it failed again (#441).
+  const retryFocus = useRetryFocus(
+    entries.status === 'ready',
+    entries.status === 'ready' ? roleFailed : entries.status !== 'loading',
+    () => document.getElementById(MAIN_CONTENT_ID),
+  );
+  const retry = (pressed: EventTarget) => {
+    const asked = entries.retry();
+    retryFocus.arm(pressed, asked);
+    if (!roleFailed) return;
+    setRoleRetried(true);
+    void asked.then(({ isError }) => setRoleRetried(isError));
+  };
+  const retryButton = (
+    <Button
+      variant="secondary"
+      id={retryFocus.retryId}
+      isPending={busy}
+      pendingLabel={t('loading')}
+      onPress={(event) => retry(event.target)}
+    >
+      {t('error.retry', { ns: 'shell' })}
+    </Button>
+  );
+  const list =
+    entries.status === 'ready'
+      ? entries.data
+      : busy
+        ? { visible: entries.publicEntries, roleFailed: true }
+        : undefined;
+  // A changed text makes the notice speak again; without one a second failure would pass in silence.
+  const retryState = busy ? t('loading') : roleRetried && roleFailed ? t('roleRetryFailed') : null;
 
   const body = (() => {
-    if (entries.status === 'loading') return <p role="status">{t('loading')}</p>;
-    if (entries.status !== 'ready') return <p role="alert">{t('failed')}</p>;
-    const { visible, roleFailed } = entries.data;
+    if (!list && entries.status === 'loading') return <p role="status">{t('loading')}</p>;
+    if (!list) return <Notification tone="danger" title={t('failed')} action={retryButton} />;
+    const { visible, roleFailed } = list;
     const shown = visible.filter((entry) => (!area || entry.area === area) && matchesQuery(entry, query));
     const areas = docsAreas.filter((a) => visible.some((entry) => entry.area === a));
     return (
       <>
-        {roleFailed ? <p role="alert">{t('roleFailed')}</p> : null}
+        {roleFailed ? (
+          <Notification tone="warning" title={t('roleFailed')} action={retryButton}>
+            {retryState}
+          </Notification>
+        ) : null}
         <div className={styles.tools}>
           <TextField
             type="search"

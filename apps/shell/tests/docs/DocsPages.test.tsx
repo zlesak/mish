@@ -752,3 +752,262 @@ describe('a guide that could not be loaded (#576)', () => {
     expect(fetchMock.mock.calls.filter(([url]) => String(url) === '/docs/index.json')).toHaveLength(1);
   });
 });
+
+/** The list of role guides does not answer until `release()`. */
+const ROLE_LIST = /\/api\/docs\/guides$/;
+const title = (name: string) => screen.queryByRole('heading', { level: 1, name });
+const previousNext = () => screen.queryByRole('navigation', { name: t('nav.label') });
+
+describe('an overview that could not be loaded (#592)', () => {
+  /** Presses the retry, lets the page show that it asks, and only then lets the answer come. */
+  const retryAndWait = async () => {
+    held = /./;
+    retry();
+    await settle();
+    expect(loading()).toBeTruthy();
+  };
+  const answer = async () => {
+    release();
+    await settle();
+  };
+
+  it('the manifest: the retry shows all the guides and leaves the keyboard on the page', async () => {
+    staticFails = { '/docs/index.json': 503 };
+    await page('/help', ['teacher']);
+    expect(within(await screen.findByRole('alert')).getByText(t('failed'))).toBeTruthy();
+    staticFails = {};
+    await retryAndWait();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await answer();
+    await screen.findByText(t('count', { count: 4 }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')));
+  });
+
+  it('the manifest: a retry that fails again leaves the keyboard on the new button', async () => {
+    staticFails = { '/docs/index.json': 503 };
+    await page('/help', ['teacher']);
+    await screen.findByText(t('failed'));
+    await retryAndWait();
+    await answer();
+    await screen.findByText(t('failed'));
+    await waitFor(() => expect(document.activeElement).toBe(retryButton()));
+  });
+
+  it('the role list: what is read stays while it is asked again; a second press asks nothing', async () => {
+    listFails = true;
+    await page('/help', ['teacher']);
+    await screen.findByText(t('roleFailed'));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'model' } });
+    const models = screen.getByRole('button', { name: t('area.model') });
+    fireEvent.click(models);
+    const card = screen.getByRole('heading', { level: 2, name: 'Zobrazit model' });
+    const button = retryButton();
+    await retryAndWait();
+    expect(screen.getByRole('alert').textContent).toContain(t('roleFailed'));
+    expect(screen.getByRole('heading', { level: 2 })).toBe(card);
+    expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('model');
+    expect(models.getAttribute('aria-pressed')).toBe('true');
+    expect(document.activeElement).toBe(button);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(button);
+    await settle();
+    expect(apiCalls()).toHaveLength(2);
+    await answer();
+  });
+
+  it('the role list: each failed retry is said again, with the keyboard still on the button', async () => {
+    listFails = true;
+    await page('/help', ['teacher']);
+    await screen.findByText(t('roleFailed'));
+    expect(screen.queryByText(t('roleRetryFailed'))).toBeNull();
+    const button = retryButton();
+    for (const attempt of [2, 3]) {
+      await retryAndWait();
+      expect(screen.queryByText(t('roleRetryFailed'))).toBeNull();
+      await answer();
+      expect(within(screen.getByRole('alert')).getByText(t('roleRetryFailed'))).toBeTruthy();
+      expect(loading()).toBeNull();
+      expect(button.getAttribute('aria-disabled')).toBeNull();
+      expect(document.activeElement).toBe(button);
+      expect(apiCalls()).toHaveLength(attempt);
+    }
+  });
+
+  it.each([true, false])(
+    'the role list: after a retry that succeeded the role guides are added (answer held: %s)',
+    async (hold) => {
+      listFails = true;
+      await page('/help', ['teacher']);
+      await screen.findByText(t('roleFailed'));
+      listFails = false;
+      if (hold) {
+        await retryAndWait();
+        await answer();
+      } else retry();
+      await screen.findByText(t('count', { count: 4 }));
+      expect(screen.queryByRole('alert')).toBeNull();
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')));
+    },
+  );
+
+  it('the role list: a retry that succeeded leaves nothing behind for the next load of the list', async () => {
+    listFails = true;
+    const view = await page('/help', ['teacher']);
+    await screen.findByText(t('roleFailed'));
+    listFails = false;
+    retry();
+    await screen.findByText(t('count', { count: 4 }));
+    // Another user's list is a first load again, and its failure a first failure.
+    listFails = true;
+    held = ROLE_LIST;
+    userId = 'v';
+    view.again();
+    await settle();
+    expect(loading()).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    release();
+    await screen.findByText(t('roleFailed'));
+    expect(screen.queryByText(t('roleRetryFailed'))).toBeNull();
+  });
+
+  it('the role list: the public guides keep their order while it is asked again', async () => {
+    const original = [...manifest];
+    manifest.reverse();
+    try {
+      listFails = true;
+      await page('/help', ['teacher']);
+      await screen.findByText(t('roleFailed'));
+      const before = cards();
+      await retryAndWait();
+      expect(cards()).toEqual(before);
+      await answer();
+    } finally {
+      manifest.splice(0, manifest.length, ...original);
+    }
+  });
+
+  it('a retry of the manifest that finds the role list failing ends on the button of the notice', async () => {
+    listFails = true;
+    staticFails = { '/docs/index.json': 503 };
+    await page('/help', ['teacher']);
+    await screen.findByText(t('failed'));
+    staticFails = {};
+    await retryAndWait();
+    await answer();
+    await screen.findByText(t('roleFailed'));
+    expect(screen.queryByText(t('roleRetryFailed'))).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(retryButton()));
+  });
+});
+
+describe('a public guide and the role list (#592)', () => {
+  it('is shown while the list has not answered; the links come with it and nothing moves', async () => {
+    held = ROLE_LIST;
+    await page('/help/chapter-find', ['teacher']);
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Jak najít kapitolu' });
+    const step = screen.getByText('dva');
+    expect(loading()).toBeNull();
+    // Nothing of the list is guessed: no links that would change under the reader.
+    expect(previousNext()).toBeNull();
+    expect(screen.queryByRole('heading', { name: t('related') })).toBeNull();
+    const link = screen.getByRole('link', { name: t('title') });
+    link.focus();
+    release();
+    await screen.findByText(t('nav.next'));
+    expect(within(previousNext()!).getByRole('link', { name: /Vytvořit kapitolu/ })).toBeTruthy();
+    expect(title('Jak najít kapitolu')).toBe(heading);
+    expect(screen.getByText('dva')).toBe(step);
+    expect(document.activeElement).toBe(link);
+    expect(step.compareDocumentPosition(previousNext()!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
+  it('stays when the list then fails, with the links among the public guides', async () => {
+    listFails = true;
+    held = ROLE_LIST;
+    await page('/help/chapter-find', ['teacher']);
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Jak najít kapitolu' });
+    release();
+    await screen.findByText(t('nav.next'));
+    expect(title('Jak najít kapitolu')).toBe(heading);
+    expect(screen.getByRole('link', { name: /Zobrazit model/ })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a file that fails is an error at once; its retry does not wait for the list', async () => {
+    staticFails = { '/docs/chapter-find.json': 503 };
+    held = ROLE_LIST;
+    await page('/help/chapter-find', ['teacher']);
+    await loadError();
+    staticFails = {};
+    retry();
+    await screen.findByRole('heading', { level: 1, name: 'Jak najít kapitolu' });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')));
+  });
+
+  it('a retry of the manifest and the list moves the keyboard when the guide is shown, not when the list answers', async () => {
+    listFails = true;
+    staticFails = { '/docs/index.json': 503 };
+    await page('/help/chapter-find', ['teacher']);
+    await loadError();
+    listFails = false;
+    staticFails = {};
+    held = ROLE_LIST;
+    retry();
+    await screen.findByRole('heading', { level: 1, name: 'Jak najít kapitolu' });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')));
+    // The reader goes on reading; the late list takes the keyboard nowhere.
+    screen.getByRole('main').blur();
+    release();
+    await screen.findByText(t('nav.next'));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('a retry that finds the manifest still failing gives the button the keyboard without the list', async () => {
+    listFails = true;
+    staticFails = { '/docs/index.json': 503 };
+    await page('/help/chapter-find', ['teacher']);
+    await loadError();
+    held = /./;
+    retry();
+    await settle();
+    expect(loading()).toBeTruthy();
+    // Only the manifest answers, and it fails again; the list stays silent.
+    held = ROLE_LIST;
+    waiting.shift()!();
+    await loadError();
+    await waitFor(() => expect(document.activeElement).toBe(retryButton()));
+    release();
+  });
+
+  it('a retry on an address that is no public guide waits for the list: its failure gets the keyboard', async () => {
+    listFails = true;
+    staticFails = { '/docs/index.json': 503 };
+    await page('/help/chapter-edit', ['teacher']);
+    await loadError();
+    staticFails = {};
+    held = ROLE_LIST;
+    retry();
+    await settle();
+    expect(loading()).toBeTruthy();
+    release();
+    await loadError();
+    await waitFor(() => expect(document.activeElement).toBe(retryButton()));
+  });
+
+  it.each(['chapter-create', 'nope', 'model-edit'])(
+    'an address that is no public guide (%s) still waits for the list, and nothing of it is asked for',
+    async (id) => {
+      held = ROLE_LIST;
+      await page(`/help/${id}`, ['teacher']);
+      await settle();
+      expect(loading()).toBeTruthy();
+      expect(notFoundShown()).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(fetchMock.mock.calls.map(([url]) => String(url))).toEqual(['/docs/index.json', '/api/docs/guides']);
+      release();
+      if (id === 'chapter-create') await screen.findByRole('heading', { level: 1, name: 'Vytvořit kapitolu' });
+      else await screen.findByRole('heading', { name: '404' });
+    },
+  );
+});
