@@ -5,7 +5,9 @@
     "eslint.config.js",
     "stylelint.config.js",
     "commitlint.config.js",
-    ".nvmrc"
+    ".nvmrc",
+    "vitest.ci.ts",
+    "vitest.ci.setup.ts"
   ],
   "tasks": {
     // The app bundles depend on the directory of the checkout (#514): Rspack's Module Federation names modules by
@@ -38,10 +40,22 @@
     // contract operation without a sweep row must fail, not be served from the cache.
     // The shell's link-navigation test checks every nginx location against the SPA's server paths (#369 quoted a
     // regex location and the cached run hid it): a gateway change must rerun it.
+    // `--affected` does not look at these inputs outside a package (#597): ci.yml runs such tasks in a step of their
+    // own (tools/ci/tests/outside-inputs.test.ts).
     "@mish/shell#test": {
       "dependsOn": ["^build"],
       "env": ["CI"],
-      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/infra/nginx/templates/default.conf.template"]
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/infra/nginx/templates/default.conf.template",
+        "$TURBO_ROOT$/apps/api/guides/**",
+        "$TURBO_ROOT$/apps/*/src/routes.ts",
+        "$TURBO_ROOT$/apps/*/src/list/filters.ts",
+        "$TURBO_ROOT$/scripts/docs/**",
+        "$TURBO_ROOT$/scripts/seed/docs-data.ts",
+        "$TURBO_ROOT$/scripts/seed/synthetic.ts",
+        "$TURBO_ROOT$/e2e/fixtures/models/**"
+      ]
     },
     "@mish/e2e#test": {
       "dependsOn": ["^build"],
@@ -50,7 +64,31 @@
         "$TURBO_DEFAULT$",
         "$TURBO_ROOT$/docs/api/**",
         "$TURBO_ROOT$/docs/security/permissions.yaml",
-        "$TURBO_ROOT$/apps/api/guides/**"
+        "$TURBO_ROOT$/apps/api/guides/**",
+        "$TURBO_ROOT$/apps/*/src/**",
+        "$TURBO_ROOT$/packages/*/src/**",
+        "$TURBO_ROOT$/packages/i18n/locales/**",
+        "$TURBO_ROOT$/scripts/seed/**",
+        "$TURBO_ROOT$/perf/**",
+        "$TURBO_ROOT$/infra/keycloak/realm-mish.json"
+      ]
+    },
+    // The e2e package also lints and typechecks the seed and k6 scripts, which import app and package sources.
+    "@mish/e2e#lint": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/scripts/seed/**", "$TURBO_ROOT$/perf/**"]
+    },
+    "@mish/e2e#typecheck": {
+      "dependsOn": ["^build"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/scripts/seed/**",
+        "$TURBO_ROOT$/perf/**",
+        "$TURBO_ROOT$/apps/*/src/**",
+        "$TURBO_ROOT$/packages/*/src/**",
+        "$TURBO_ROOT$/packages/i18n/locales/**",
+        "$TURBO_ROOT$/apps/api/tests/modules/chapters/import/zip.fixture.ts",
+        "$TURBO_ROOT$/tools/guards/src/repo.ts",
+        "$TURBO_ROOT$/tools/guards/tests/react-aria-styles.ts"
       ]
     },
     "@mish/ci#test": {
@@ -62,7 +100,20 @@
         "$TURBO_ROOT$/.trivyignore.yaml",
         "$TURBO_ROOT$/docs/api/**",
         "$TURBO_ROOT$/docs/events.md",
-        "$TURBO_ROOT$/docs/domain-rules.md"
+        "$TURBO_ROOT$/docs/domain-rules.md",
+        "$TURBO_ROOT$/docs/runbooks/ci.md",
+        "$TURBO_ROOT$/.gitignore",
+        "$TURBO_ROOT$/apps/api/src/modules/*/body-limit.ts",
+        "$TURBO_ROOT$/packages/content/src/schema/index.ts",
+        "$TURBO_ROOT$/packages/3d-viewer/src/scene/textureMask.ts",
+        "$TURBO_ROOT$/packages/model-files/src/colors.ts",
+        "$TURBO_ROOT$/turbo.json",
+        "$TURBO_ROOT$/{apps,packages,tools}/*/package.json",
+        "$TURBO_ROOT$/e2e/package.json",
+        "$TURBO_ROOT$/apps/*/turbo.json",
+        "$TURBO_ROOT$/packages/*/turbo.json",
+        "$TURBO_ROOT$/tools/*/turbo.json",
+        "$TURBO_ROOT$/e2e/turbo.json"
       ]
     }
   }

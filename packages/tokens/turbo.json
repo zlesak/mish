@@ -1,0 +1,10 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  // The token build formats its output with the repository's Prettier config, and a test compares the result (#597).
+  "tasks": {
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.prettierrc.json"]
+    }
+  }
+}

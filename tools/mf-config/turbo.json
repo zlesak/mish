@@ -1,0 +1,10 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  // The release server takes its headers from the nginx config, and its tests read it (#597).
+  "tasks": {
+    "test": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/infra/nginx/snippets/**", "$TURBO_ROOT$/infra/nginx/templates/**"]
+    }
+  }
+}

@@ -45,11 +45,32 @@ jobs:
         run: pnpm commitlint --from "${{ github.event.pull_request.base.sha }}" --to "${{ github.event.pull_request.head.sha }}" --verbose
       - name: Formatting (KD-01)
         run: pnpm format:check
+      # Reads the sources of every app, but no app change makes @mish/i18n affected (#597): run it directly, uncached.
+      - name: Translation check
+        run: pnpm --filter @mish/i18n run check:i18n
       - name: Lint, typecheck, test (affected)
         if: github.event_name == 'pull_request'
         run: pnpm turbo run lint typecheck test --affected
         env:
           TURBO_SCM_BASE: ${{ github.event.pull_request.base.sha }}
+      # These read files outside their package, which --affected does not see (#597). Their turbo inputs list those
+      # files, so a task whose files did not change is answered from the cache.
+      - name: Tasks that read other packages
+        if: github.event_name == 'pull_request'
+        run: >-
+          pnpm turbo run
+          @mish/api#test
+          @mish/api-client#lint
+          @mish/ci#test
+          @mish/e2e#lint
+          @mish/e2e#typecheck
+          @mish/e2e#test
+          @mish/guards#typecheck
+          @mish/guards#test
+          @mish/mf-config#test
+          @mish/service-kit#test
+          @mish/shell#test
+          @mish/tokens#test
       - name: Lint, typecheck, test (all)
         if: github.event_name != 'pull_request'
         run: pnpm turbo run lint typecheck test
