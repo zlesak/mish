@@ -43,6 +43,7 @@ export const PROBLEM_CODES = [
   'CHAPTER_TOO_LARGE',
   'ARCHIVE_REJECTED',
   'MODEL_CONVERSION_FAILED',
+  'OPERATION_TIMED_OUT',
   'INTERNAL_ERROR',
   'SERVICE_UNAVAILABLE',
 ] as const;
@@ -145,6 +146,8 @@ const KINDS: Readonly<Record<ProblemCode, ProblemKind>> = {
     type: '/problems/model-conversion-failed',
     title: 'Model conversion failed',
   },
+  // Only ever the error of a failed operation (#522), never an HTTP response; the row keeps the table total.
+  OPERATION_TIMED_OUT: { status: 500, type: '/problems/operation-timed-out', title: 'Operation timed out' },
   INTERNAL_ERROR: { status: 500, type: 'about:blank', title: 'Internal server error' },
   // A dependency is down (Keycloak's keys): not the user's fault and not a bug, so the UI says "try again shortly".
   SERVICE_UNAVAILABLE: { status: 503, type: 'about:blank', title: 'Service unavailable' },

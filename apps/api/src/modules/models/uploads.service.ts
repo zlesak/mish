@@ -88,7 +88,7 @@ export class UploadsService implements OnModuleInit {
     return db.collection<UploadDocument>(UPLOADS_COLLECTION);
   }
 
-  /** file-check attempts: clamd down = retry with backoff (AS-07); the last one gives the file up (NIT 1). */
+  /** file-check attempts: clamd down = retry with backoff (AS-07). */
   readonly attempts = 10;
 
   onModuleInit(): void {
@@ -99,7 +99,8 @@ export class UploadsService implements OnModuleInit {
       maxAttempts: this.attempts,
       backoffBaseMs: 5_000,
       timeoutMs: this.options.CLAMD_TIMEOUT_MS + 60_000,
-      run: (ctx) => this.check(ctx),
+      run: (ctx) => this.inspect(ctx),
+      onFailed: ({ payload, db }) => this.giveUp(db, new ObjectId(payload.uploadId)),
     });
   }
 
@@ -236,25 +237,19 @@ export class UploadsService implements OnModuleInit {
     }
   }
 
-  /** The file-check job: type by content, antivirus, fail closed. */
   /**
-   * The file-check job. When the last attempt fails unexpectedly (clamd down the whole time), the file is given up:
-   * deleted and `failed`, so createModel answers UPLOAD_UNKNOWN instead of FILE_SCAN_PENDING for 24 h (DEVCR NIT 1);
-   * the queue then ends the operation as failed INTERNAL_ERROR.
+   * A file-check that could not be done (clamd down the whole time): the file is given up, deleted and `failed`, so
+   * createModel answers UPLOAD_UNKNOWN instead of FILE_SCAN_PENDING for 24 h (DEVCR NIT 1). A file already checked
+   * stays.
    */
-  private async check(ctx: OperationContext<FileCheckPayload>) {
-    try {
-      return await this.inspect(ctx);
-    } catch (e) {
-      if (!(e instanceof OperationFailedError) && ctx.attempt >= this.attempts && !ctx.signal.aborted) {
-        const id = new ObjectId(ctx.payload.uploadId);
-        await this.uploads(ctx.db).updateOne({ _id: id, state: 'checking' }, { $set: { state: 'failed' } });
-        await deleteFile(ctx.db, id);
-      }
-      throw e;
-    }
+  private async giveUp(db: Db, id: ObjectId): Promise<void> {
+    await this.uploads(db).updateOne({ _id: id, state: 'checking' }, { $set: { state: 'failed' } });
+    // `failed` also from an earlier call whose file delete did not get through.
+    if ((await this.uploads(db).countDocuments({ _id: id, state: 'failed' }, { limit: 1 })) > 0)
+      await deleteFile(db, id);
   }
 
+  /** The file-check job: type by content, antivirus, fail closed. */
   private async inspect(ctx: OperationContext<FileCheckPayload>) {
     const id = new ObjectId(ctx.payload.uploadId);
     const uploads = this.uploads(ctx.db);

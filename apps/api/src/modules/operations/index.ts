@@ -6,6 +6,7 @@ export {
   OperationFailedError,
   OperationsService,
   type OperationContext,
+  type OperationFailure,
   type OperationKindDefinition,
   type OperationOutcome,
 } from './operations.service';

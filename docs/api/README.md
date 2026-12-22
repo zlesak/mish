@@ -154,6 +154,7 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | (nové, v1.1 R61, R62) skupina by měla víc než 2000 členů (`addGroupMembers`, `joinGroup`) | 422 | `/problems/group-full` | `GROUP_FULL` | `maxMembers` |
 | (nové, v1.1 R62) víc než 10 neúspěšných pokusů o zápis kódem za hodinu (hlavička `Retry-After`) | 429 | `/problems/too-many-attempts` | `TOO_MANY_ATTEMPTS` | `retryAfterSeconds` |
 | (nové) zrušení operace v koncovém stavu | 409 | `/problems/operation-finished` | `OPERATION_FINISHED` | – |
+| (nové, #522) operace skončila, protože poslední pokus překročil časový limit; jen chyba operace (`Operation.error`), ne HTTP odpověď | 500 | `/problems/operation-timed-out` | `OPERATION_TIMED_OUT` | – |
 | (nové) stejný `Idempotency-Key` s jiným tělem | 422 | `/problems/idempotency-key-mismatch` | `IDEMPOTENCY_KEY_MISMATCH` | – |
 | (nové, R31) nahraný soubor obsahuje malware; soubor je smazaný (chyba operace `file-check` nebo importu) | 422 | `/problems/malware-detected` | `MALWARE_DETECTED` | `fileName` |
 | (nové) soubor nad limit 150 MB (synchronně při nahrání, nebo chyba operace) | 413 | `/problems/file-too-large` | `FILE_TOO_LARGE` | `fileName`, `maxMegabytes` |

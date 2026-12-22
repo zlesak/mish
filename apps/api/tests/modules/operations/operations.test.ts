@@ -27,10 +27,12 @@ import {
   cellCases,
   CurrentPrincipal,
   defaultMatrixPath,
+  JobQueue,
   JOBS_COLLECTION,
   KIT_MONGO,
   Operation,
   parseMatrix,
+  QueueWorker,
   ServiceKitModule,
   ZodBody,
   type CellCase,
@@ -44,7 +46,13 @@ import {
   OperationsService,
   operationLocation,
   type OperationContext,
+  type OperationFailure,
 } from '../../../src/modules/operations/index';
+import {
+  FAILED_OPERATIONS_BATCH,
+  FAILED_OPERATIONS_JOB,
+  unfinishedOperations,
+} from '../../../src/modules/operations/failed-operations';
 import { OPERATIONS_COLLECTION, type OperationDocument } from '../../../src/modules/operations/operation';
 import { OperationEvents } from '../../../src/modules/operations/operation-events';
 
@@ -77,6 +85,7 @@ type Script = (ctx: OperationContext<{ name: string }>) => Promise<{ type: 'mode
 class SampleKind implements OnModuleInit {
   script: Script = async () => undefined;
   runs = 0;
+  onFailed: (failure: OperationFailure<{ name: string }>) => Promise<void> = async () => undefined;
   constructor(private readonly operations: OperationsService) {}
   onModuleInit(): void {
     this.operations.registerKind<{ name: string }>('model-processing', {
@@ -87,6 +96,7 @@ class SampleKind implements OnModuleInit {
         this.runs++;
         return this.script(ctx);
       },
+      onFailed: (failure) => this.onFailed(failure),
     });
     // A kind that cannot be cancelled, running the same script.
     this.operations.registerKind<{ name: string }>('search-reindex', {
@@ -183,6 +193,7 @@ afterAll(async () => {
 beforeEach(async () => {
   kind.script = async () => undefined;
   kind.runs = 0;
+  kind.onFailed = async () => undefined;
   for (const c of [OPERATIONS_COLLECTION, JOBS_COLLECTION, 'models_sample', 'kit_idempotency'])
     await t.db.collection(c).deleteMany({});
 });
@@ -199,6 +210,18 @@ const startSample = async (sub = 'alice', name = `n${++keyN}`) =>
     .set('Idempotency-Key', `sample-key-${keyN}-${name}`)
     .send({ name });
 const ops = () => t.db.collection<OperationDocument>(OPERATIONS_COLLECTION);
+const SAMPLE_JOB = 'operation:model-processing';
+/** `OperationsService.start` as a module calls it: in a transaction. */
+const startInTransaction = async (kindName: 'model-processing' | 'search-reindex', name: string) => {
+  const session = app.get<MongoClient>(KIT_MONGO).startSession();
+  try {
+    return await session.withTransaction(() =>
+      app.get(OperationsService).start(session, { kind: kindName, initiatorId: 'alice', input: { name } }),
+    );
+  } finally {
+    await session.endSession();
+  }
+};
 const stateOf = async (id: string) => (await ops().findOne({ _id: id }))?.state;
 const gate = () => {
   let open!: () => void;
@@ -479,7 +502,7 @@ describe('sample operation: 202 + Location, SSE, polling (OPS-001, OPS-005)', ()
     await expect.poll(() => stateOf(id), { timeout: 5_000 }).toBe('failed');
     expect(kind.runs).toBe(2);
     expect((await ops().findOne({ _id: id }))?.error).toMatchObject({ code: 'INTERNAL_ERROR' });
-    expect((await t.db.collection(JOBS_COLLECTION).findOne({}))?.state).toBe('dead');
+    expect((await t.db.collection(JOBS_COLLECTION).findOne({ kind: SAMPLE_JOB }))?.state).toBe('dead');
   });
 
   it('progress percent never decreases (OPS-002), step and params are kept', async () => {
@@ -574,6 +597,14 @@ describe('sample operation: 202 + Location, SSE, polling (OPS-001, OPS-005)', ()
     expect((await ops().findOne({ _id: crashed }))?.progress).toEqual({ percent: 60, step: 'TEXTURES' });
   });
 
+  it('start needs the module’s session: an operation and its job cannot be written apart (#522)', () => {
+    // Checked by `typecheck`, never run.
+    const withoutSession = (operations: OperationsService) =>
+      // @ts-expect-error the session is required
+      operations.start(undefined, { kind: 'model-processing', initiatorId: 'alice', input: {} });
+    expect(withoutSession).toBeTypeOf('function');
+  });
+
   it('the operation and its job commit with the module’s data: a rolled-back start leaves neither', async () => {
     const operations = app.get(OperationsService);
     const mongo = app.get<MongoClient>(KIT_MONGO);
@@ -586,7 +617,7 @@ describe('sample operation: 202 + Location, SSE, polling (OPS-001, OPS-005)', ()
     ).rejects.toThrow('module rule failed');
     await session.endSession();
     expect(await ops().countDocuments()).toBe(0);
-    expect(await t.db.collection(JOBS_COLLECTION).countDocuments()).toBe(0);
+    expect(await t.db.collection(JOBS_COLLECTION).countDocuments({ kind: SAMPLE_JOB })).toBe(0);
   });
 
   it('the same Idempotency-Key starts the operation once (OPS-006)', async () => {
@@ -991,9 +1022,7 @@ describe('cancel check of a running operation (#520)', () => {
       await Promise.race([done.opened, new Promise((r) => ctx.signal.addEventListener('abort', r))]);
       ctx.signal.throwIfAborted();
     };
-    const view = await app
-      .get(OperationsService)
-      .start(undefined, { kind: kindName, initiatorId: 'alice', input: { name: 'held' } });
+    const view = await startInTransaction(kindName, 'held');
     await expect.poll(() => context, { timeout: ciMs(5_000) }).toBeDefined();
     return { id: view.id, done, context: context! };
   };
@@ -1042,5 +1071,204 @@ describe('cancel check of a running operation (#520)', () => {
     done.open();
     await expect.poll(() => stateOf(id), { timeout: ciMs(5_000) }).toBe('succeeded');
     expect(checks).toBe(0);
+  });
+});
+
+/** A queued operation written directly, without a job. */
+const operationDocument = (id: string): OperationDocument => ({
+  _id: id,
+  kind: 'model-processing',
+  state: 'queued',
+  progress: null,
+  resource: null,
+  error: null,
+  kindCancellable: true,
+  cancelRequested: false,
+  initiatorId: 'alice',
+  created: new Date(),
+  updated: null,
+  finished: null,
+  seq: 1,
+});
+
+// Each test starts an app of its own: more than the default 5 s on a loaded machine.
+describe('the periodic check is scheduled at startup (#522)', { timeout: 60_000 }, () => {
+  /** A second app of the sample module on its own database, with one operation whose job is gone. */
+  async function startApp(workers: 'true' | 'false') {
+    const database = await testDatabase(inject('mongoUrl'));
+    await database.db.collection<OperationDocument>(OPERATIONS_COLLECTION).insertOne(operationDocument('left-behind'));
+    const ref = await Test.createTestingModule({
+      imports: [
+        ServiceKitModule.forRoot({
+          config: testConfig({ MONGO_URL: database.url, QUEUE_POLL_MS: '20', WORKERS_ENABLED: workers }),
+          matrix,
+          logger: captureLogger().logger,
+          keys: issuer.keys,
+        }),
+        OperationsModule,
+        SampleModule,
+      ],
+    }).compile();
+    const second = ref.createNestApplication({ logger: false });
+    await second.init();
+    return {
+      db: database.db,
+      close: async () => {
+        await second.close();
+        await database.close();
+      },
+    };
+  }
+
+  it('with workers on, an abandoned operation ends without anyone asking for the check', async () => {
+    const started = await startApp('true');
+    try {
+      await expect
+        .poll(
+          async () =>
+            (await started.db.collection<OperationDocument>(OPERATIONS_COLLECTION).findOne({ _id: 'left-behind' }))
+              ?.state,
+          { timeout: ciMs(10_000) },
+        )
+        .toBe('failed');
+    } finally {
+      await started.close();
+    }
+  });
+
+  it('with workers off, nothing is scheduled', async () => {
+    const every = vi.spyOn(QueueWorker.prototype, 'every');
+    const started = await startApp('false');
+    try {
+      expect(every).not.toHaveBeenCalled();
+    } finally {
+      every.mockRestore();
+      await started.close();
+    }
+  });
+});
+
+describe('operations no attempt will finish (#522)', () => {
+  const jobs = () => t.db.collection<{ _id: string; kind: string; state: string }>(JOBS_COLLECTION);
+  const sweep = () => app.get(JobQueue).enqueue({ kind: FAILED_OPERATIONS_JOB, payload: {} });
+  const swept = () =>
+    expect
+      .poll(() => jobs().countDocuments({ kind: FAILED_OPERATIONS_JOB, state: { $ne: 'succeeded' } }), {
+        timeout: ciMs(10_000),
+      })
+      .toBe(0);
+  const crash = () => {
+    kind.script = async () => {
+      throw new Error('boom');
+    };
+  };
+  const start = async () => (await startSample()).body.id as string;
+  const jobIsDead = (id: string) =>
+    expect.poll(async () => (await jobs().findOne({ _id: id }))?.state, { timeout: ciMs(10_000) }).toBe('dead');
+
+  it('the dead-letter runs the kind’s clean-up with the operation and its input, before failed', async () => {
+    const seen: (OperationFailure<{ name: string }> & { stateThen: string | undefined })[] = [];
+    kind.onFailed = async (failure) => {
+      seen.push({ ...failure, stateThen: await stateOf(failure.operationId) });
+    };
+    crash();
+    const id = (await startSample('alice', 'hook')).body.id as string;
+    await expect.poll(() => stateOf(id), { timeout: ciMs(5_000) }).toBe('failed');
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({
+      operationId: id,
+      payload: { name: 'hook' },
+      stateThen: 'running',
+    });
+  });
+
+  it('a clean-up that fails leaves the operation unfinished; the check repeats it until it passes', async () => {
+    let failing = true;
+    let calls = 0;
+    kind.onFailed = async () => {
+      calls++;
+      if (failing) throw new Error('mongo is down');
+    };
+    crash();
+    const id = await start();
+    await jobIsDead(id);
+    await sweep();
+    await swept();
+    expect(calls).toBe(2);
+    expect(await stateOf(id)).toBe('running');
+    expect(log.lines().some((l) => l['event.action'] === 'operation-cleanup-failed')).toBe(true);
+    failing = false;
+    await sweep();
+    await expect.poll(() => stateOf(id), { timeout: ciMs(10_000) }).toBe('failed');
+    expect(calls).toBe(3);
+  });
+
+  it('the check ends a dead job’s operation with the reason the job recorded (a timeout)', async () => {
+    kind.onFailed = async () => {
+      throw new Error('mongo is down');
+    };
+    crash();
+    const id = await start();
+    await jobIsDead(id);
+    await t.db
+      .collection(JOBS_COLLECTION)
+      .updateOne(
+        { _id: id as never },
+        { $set: { failures: [{ attempt: 2, at: new Date(), error: 'JobTimeoutError: job attempt exceeded 5 ms' }] } },
+      );
+    kind.onFailed = async () => undefined;
+    // Two processes at once.
+    await Promise.all([sweep(), sweep()]);
+    await expect.poll(() => stateOf(id), { timeout: ciMs(10_000) }).toBe('failed');
+    expect((await ops().findOne({ _id: id }))?.error).toMatchObject({ code: 'OPERATION_TIMED_OUT' });
+  });
+
+  it('a live job’s operation is left alone, and a long queue of them does not hide an abandoned one', async () => {
+    const live = Array.from({ length: FAILED_OPERATIONS_BATCH + 5 }, (_, n) => `live-${n}`);
+    // The abandoned one is looked at last: behind a whole batch of live ones.
+    await ops().insertMany([...live.map(operationDocument), operationDocument('gone')]);
+    await t.db.collection(JOBS_COLLECTION).insertMany(
+      live.map((id) => ({
+        _id: id as never,
+        kind: 'operation:not-run-here',
+        state: 'queued',
+        failures: [],
+      })),
+    );
+    await sweep();
+    await swept();
+    await sweep();
+    await swept();
+    expect(await stateOf('gone')).toBe('failed');
+    expect(await ops().countDocuments({ state: 'queued' })).toBe(live.length);
+  });
+
+  it('new operations never keep one that waits for another look out of the batch', async () => {
+    const hold = gate();
+    kind.script = () => hold.opened;
+    try {
+      // Only the run asked for below may look: no further periodic ones, and the one of the startup is over (the kind
+      // runs one at a time, so this run ends after it).
+      (app.get(QueueWorker) as unknown as { timers: Set<NodeJS.Timeout> }).timers.forEach(clearInterval);
+      await sweep();
+      await swept();
+      // Abandoned (no job), looked at a minute ago; then a whole batch of new operations arrives.
+      await ops().insertOne({ ...operationDocument('waiting'), checkedAt: new Date(Date.now() - 60_000) });
+      for (let n = 0; n < FAILED_OPERATIONS_BATCH; n++) await startInTransaction('model-processing', `new-${n}`);
+      await sweep();
+      await swept();
+      expect(await stateOf('waiting')).toBe('failed');
+    } finally {
+      hold.open();
+      await expect
+        .poll(() => ops().countDocuments({ state: { $in: ['queued', 'running'] } }), { timeout: ciMs(60_000) })
+        .toBe(0);
+    }
+  }, 120_000);
+
+  it('the check reads the unfinished operations from the index, without sorting in memory', async () => {
+    const plan = JSON.stringify((await unfinishedOperations(ops()).explain('queryPlanner')).queryPlanner.winningPlan);
+    expect(plan).toContain('state_1_checkedAt_1');
+    expect(plan).not.toMatch(/"stage":"(SORT|COLLSCAN)"/);
   });
 });

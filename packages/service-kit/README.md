@@ -73,6 +73,10 @@ nese i číslo pokusu, takže zastaralý pokus téhož workeru nic nezapíše an
 **Operace.** Zdroj `/operations` (stav, SSE, zrušení) je modul `apps/api/src/modules/operations`; modul,
 který operaci spouští, zavolá `OperationsService.start(session, …)` ve své transakci a vrátí `202` +
 `Location`. Co druh operace dělá, registruje `OperationsService.registerKind(kind, { run, cancellable, … })`.
+**Úklid po neúspěchu** patří do háčku `onFailed`, ne do handleru podle čísla pokusu: volá se, když operaci už žádný
+pokus nedokončí (úloha `dead` po chybách, timeoutech i ztracených lhůtách, nebo úloha chybí), před přechodem do
+`failed`. Dokud hází výjimku, operace zůstane nedokončená a periodická kontrola `operations.failed-cleanup` ho volá
+znovu. Běží bez lhůty, i dvakrát a souběžně: každý zápis podmíní tím, že data pořád patří této operaci.
 
 **`Idempotency-Key`.** `@Operation(op, { idempotency: 'required' | 'optional' })` podle kontraktu
 (`IdempotencyKeyRequired` / `IdempotencyKey`). Interceptor běží po guardu, takže oprávnění je první

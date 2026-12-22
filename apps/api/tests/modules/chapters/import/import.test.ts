@@ -5,13 +5,14 @@ import { ExpressAdapter } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { ObjectId, type GridFSFile } from 'mongodb';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { defaultFlagValues } from '@mish/flags';
 import {
   CleanupRegistry,
   JOBS_COLLECTION,
   loadMatrix,
   OUTBOX_COLLECTION,
+  QueueWorker,
   ServiceKitModule,
   type ScanVerdict,
   type VirusScanner,
@@ -64,12 +65,13 @@ interface OperationDocument {
 }
 
 class FakeScanner implements VirusScanner {
-  mode: 'clean' | 'infected' | 'size-limit' = 'clean';
+  mode: 'clean' | 'infected' | 'size-limit' | 'unavailable' = 'clean';
   async scan(content: Readable | Buffer): Promise<ScanVerdict> {
     if (!Buffer.isBuffer(content)) for await (const _ of content); // read it all, like clamd
     if (this.mode === 'infected') return { verdict: 'infected', signature: 'Eicar-Test-Signature' };
     if (this.mode === 'size-limit')
       return { verdict: 'error', reason: 'size-limit', detail: 'Heuristics.Limits.Exceeded' };
+    if (this.mode === 'unavailable') return { verdict: 'error', reason: 'unavailable', detail: 'connect ECONNREFUSED' };
     return { verdict: 'clean' };
   }
 }
@@ -430,6 +432,49 @@ describe('save path: no other SVG than the whitelisted one can be stored (D2)', 
       expect.objectContaining({ pointer: '/content/blocks/1/data/file/url', params: { reason: 'image-unsafe-svg' } }),
     );
   });
+});
+
+describe('an import no attempt will finish (#522)', () => {
+  const jobs = () => t.db.collection<{ kind: string; state: string; attempts: number }>(JOBS_COLLECTION);
+  afterEach(() => vi.restoreAllMocks());
+
+  it('attempts used up by lost leases: the operation fails and the archive is deleted', async () => {
+    scanner.mode = 'unavailable';
+    const res = await importZip(bookArchive());
+    const waiting = { kind: 'operation:chapter-import-moodle', state: 'queued', attempts: 1 };
+    await expect.poll(async () => await jobs().countDocuments(waiting)).toBe(1);
+    await jobs().updateOne(waiting, {
+      $set: { state: 'running', attempts: 10, leaseOwner: 'dead-worker', leaseUntil: new Date(0) },
+    });
+    const op = await settle(res.body.id);
+    expect(op.state).toBe('failed');
+    expect(await archives().countDocuments()).toBe(0);
+    expect((await t.db.collection<ImportDocument>(IMPORTS_COLLECTION).findOne({}))?.state).toBe('done');
+    expect(await chapters().countDocuments()).toBe(0);
+  });
+
+  it('a chapter already written stays when the operation ends failed', async () => {
+    const service = app.get(OperationsService) as unknown as { finish(...args: unknown[]): Promise<boolean> };
+    const finish = service.finish.bind(app.get(OperationsService));
+    // Every final write of an attempt fails; only the dead-letter path (no job) gets through.
+    vi.spyOn(service, 'finish').mockImplementation(async (...args) => {
+      if (args[3] !== undefined) throw new Error('mongo is down');
+      return finish(...args);
+    });
+    const kinds = (app.get(QueueWorker) as unknown as { kinds: Map<string, { backoffBaseMs: number }> }).kinds;
+    const registration = kinds.get('operation:chapter-import-moodle')!;
+    const { backoffBaseMs } = registration;
+    registration.backoffBaseMs = 1;
+    try {
+      const res = await importZip(bookArchive());
+      const op = await settle(res.body.id, ciMs(60_000));
+      expect(op.state).toBe('failed');
+      expect(await chapters().countDocuments({ _id: op.resource!.id, version: 1 })).toBe(1);
+      expect(await chapters().countDocuments()).toBe(1);
+    } finally {
+      registration.backoffBaseMs = backoffBaseMs;
+    }
+  }, 120_000);
 });
 
 describe('cleanup of archives (AS-06)', () => {

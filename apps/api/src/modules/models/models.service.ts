@@ -117,7 +117,8 @@ export class ModelsService implements OnModuleInit {
     this.operations.registerKind<ProcessingPayload>('model-processing', {
       cancellable: false,
       maxAttempts: PROCESSING_ATTEMPTS,
-      run: (ctx) => this.processWithCompensation(ctx),
+      run: (ctx) => this.process(ctx),
+      onFailed: (failed) => this.failProcessing(failed),
     });
   }
 
@@ -546,20 +547,6 @@ export class ModelsService implements OnModuleInit {
 
   // ------------------------------------------------------------------------------------------------- processing
 
-  /** The last attempt that fails unexpectedly compensates first, so the model is not left `processing` forever. */
-  private async processWithCompensation(ctx: OperationContext<ProcessingPayload>) {
-    try {
-      return await this.process(ctx);
-    } catch (e) {
-      if (!(e instanceof OperationFailedError) && ctx.attempt >= PROCESSING_ATTEMPTS && !ctx.signal.aborted) {
-        const model = await this.models(ctx.db).findOne({ _id: new ObjectId(ctx.payload.modelId) });
-        if (model !== null && model.pending?.operationId === ctx.operationId)
-          await this.failProcessing(ctx, model, ctx.payload.mode).catch(() => undefined);
-      }
-      throw e;
-    }
-  }
-
   /**
    * model-processing (MOD-002, FILE-010, MOD-008): read the CSVs, refuse bad rows with their line numbers, derive the
    * textures and areas once, then switch the model to the new tree in ONE fenced transaction (W7: a stale attempt
@@ -590,7 +577,7 @@ export class ModelsService implements OnModuleInit {
     await ctx.progress(10, 'CSV');
     const csv = await readCsvs(tree, files, (id) => readAll(ctx.db, new ObjectId(id)));
     if (!csv.ok) {
-      await this.failProcessing(ctx, model, mode);
+      await this.failProcessing(ctx);
       throw new OperationFailedError(csv.error);
     }
     const csvText = csv.value;
@@ -754,17 +741,27 @@ export class ModelsService implements OnModuleInit {
     await this.uploads(db).updateMany({ modelId }, { $set: { modelId: null } });
   }
 
-  /** Compensation of a failed processing (OPS-004): a new model disappears, a replacement keeps the old files. */
-  private async failProcessing(
-    ctx: OperationContext<ProcessingPayload>,
-    model: ModelDocument,
-    mode: 'create' | 'replace',
-  ) {
-    const modelId = model._id.toHexString();
-    const models = this.models(ctx.db);
-    const uploads = this.uploads(ctx.db);
+  /**
+   * Compensation of a failed processing (OPS-004): a new model disappears, a replacement keeps the old files. Called by
+   * the attempt that refuses its input (with its lease fence) and as the kind's onFailed (#522: without one, late or
+   * twice). The model is read inside the transaction and touched only while it still waits for this operation: nothing
+   * happens to a model already switched, compensated or given a newer replacement.
+   */
+  private async failProcessing(failed: {
+    readonly operationId: string;
+    readonly payload: ProcessingPayload;
+    readonly client: MongoClient;
+    readonly db: Db;
+    fence?(session: ClientSession): Promise<void>;
+  }) {
+    const { operationId } = failed;
+    const { modelId, mode } = failed.payload;
+    const models = this.models(failed.db);
+    const uploads = this.uploads(failed.db);
     await this.inTransaction(async (session) => {
-      await ctx.fence(session);
+      await failed.fence?.(session);
+      const model = await models.findOne({ _id: new ObjectId(modelId) }, { session });
+      if (model === null || model.pending?.operationId !== operationId) return;
       // The current tree and the older trees (MOD-020) stay the model's; only the replacement's uploads go back.
       const keep = keptIds(model).map((i) => new ObjectId(i));
       await uploads.updateMany({ modelId, _id: { $nin: keep } }, { $set: { modelId: null } }, { session });
@@ -773,11 +770,11 @@ export class ModelsService implements OnModuleInit {
         // chapter may already name it. Otherwise it stays as a failed draft without files: `processing` with the
         // failed operation, so it cannot be published, may get new files or be deleted once unused (DEVCR MINOR-3).
         const gone = await models.findOneAndDelete(
-          { _id: model._id, 'pending.operationId': ctx.operationId, ...NOT_IN_USE },
+          { _id: model._id, 'pending.operationId': operationId, ...NOT_IN_USE },
           { session },
         );
         if (gone !== null)
-          await new DomainEventPublisher(ctx.db).publish(session, {
+          await new DomainEventPublisher(failed.db).publish(session, {
             type: 'ModelDeleted',
             version: 1,
             aggregate: { type: 'model', id: modelId },
@@ -785,24 +782,24 @@ export class ModelsService implements OnModuleInit {
           });
         else
           await models.updateOne(
-            { _id: model._id, 'pending.operationId': ctx.operationId },
-            { $set: { pending: null, processingOperationId: ctx.operationId } },
+            { _id: model._id, 'pending.operationId': operationId },
+            { $set: { pending: null, processingOperationId: operationId } },
             { session },
           );
       } else
         // A replacement leaves the previous files. A failed draft has none: it stays failed (`processing` with the
         // failed operation) and never becomes `ready` without files (DEVCR R2-MINOR-1).
         await models.updateOne(
-          { _id: model._id, 'pending.operationId': ctx.operationId },
+          { _id: model._id, 'pending.operationId': operationId },
           {
             $set:
               model.files === null
-                ? { pending: null, processingOperationId: ctx.operationId }
+                ? { pending: null, processingOperationId: operationId }
                 : { pending: null, processingState: 'ready', processingOperationId: null },
           },
           { session },
         );
-    }, ctx.client);
+    }, failed.client);
   }
 
   // ------------------------------------------------------------------------------------- publication and owner
