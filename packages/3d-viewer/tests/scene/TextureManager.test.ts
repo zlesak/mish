@@ -972,4 +972,50 @@ describe('#286 area anchors through the worker', () => {
     expect(await failing.computeAreaAnchors(model, 'oblasti', areas)).toBeNull();
     expect(warn).toHaveBeenCalledWith('Area callouts failed:', 'boom');
   });
+
+  it('stops a highlight at once when the signal aborts, and leaves no listener on it (#577)', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+      putImageData: vi.fn(),
+      getImageData: () => ({ data: new Uint8ClampedArray(4) }),
+    } as never);
+    const model = new Model('model-1', '/model.glb');
+    const main = new THREE.Texture();
+    const mask = new THREE.Texture();
+    main.image = { width: 1, height: 1 } as never;
+    mask.image = { width: 1, height: 1 } as never;
+    model.setMainTexture('/textures/main.png', main);
+    model.addOtherTexture('mask-1', mask);
+    const worker = {
+      onmessage: null as ((event: MessageEvent) => void) | null,
+      onerror: null,
+      answers: false,
+      postMessage(payload: { mainData: ArrayBuffer }) {
+        if (this.answers) this.onmessage?.({ data: { mainData: payload.mainData } } as MessageEvent);
+      },
+      terminate: vi.fn(),
+    };
+    const start = vi.fn(() => worker as unknown as Worker);
+    const manager = new TextureManager(start);
+    const scene = new AbortController();
+    const added = vi.spyOn(scene.signal, 'addEventListener');
+    const removed = vi.spyOn(scene.signal, 'removeEventListener');
+    const highlight = () =>
+      manager.applyMaskToMainTexture(model, 'mask-1', '#ff0000', vi.fn(), 0.5, null, 'main', null, scene.signal);
+
+    worker.answers = true;
+    await highlight();
+    expect(added).toHaveBeenCalledTimes(1);
+    expect(removed.mock.calls[0]?.[1]).toBe(added.mock.calls[0]?.[1]);
+
+    // Not answered: only the abort ends the wait, long before the worker's time limit (the test's own is shorter).
+    worker.answers = false;
+    const stopped = highlight();
+    scene.abort();
+    await expect(stopped).rejects.toMatchObject({ name: 'AbortError' });
+    expect(worker.terminate).toHaveBeenCalledTimes(2);
+
+    await expect(highlight()).rejects.toMatchObject({ name: 'AbortError' });
+    expect(start).toHaveBeenCalledTimes(2);
+  });
 });

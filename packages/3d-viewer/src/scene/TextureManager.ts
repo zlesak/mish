@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Model } from './Model';
-import { download, linkSignals } from './download';
+import { download, isAbortError, linkSignals } from './download';
 import type {
   AnchorArea,
   AnchorsRequest,
@@ -89,8 +89,11 @@ export class TextureManager {
         onProgress?.(Number.isFinite(total) ? Math.round((loaded / total) * 100) : -1, 'downloading-texture'),
       );
     } catch (error) {
-      if (this.quiet) console.debug('Error loading texture:', error);
-      else console.error('Error loading texture:', error);
+      // A cancelled download (#577) is no failure.
+      if (!isAbortError(error)) {
+        if (this.quiet) console.debug('Error loading texture:', error);
+        else console.error('Error loading texture:', error);
+      }
       throw error;
     }
 
@@ -189,7 +192,8 @@ export class TextureManager {
    * target on the surface, mean normal, distance, occlusion) – over every mesh of the model, off the main thread.
    * The result resolves once the highlight is drawn; `focus` is a promise that settles later, so the next highlight
    * never waits for this one's focus. A new highlight or the `signal` (the scene's, aborted by dispose) cancels a
-   * pending focus: its worker is terminated and the promise resolves to `null`.
+   * pending focus: its worker is terminated and the promise resolves to `null`. The `signal` also stops a highlight
+   * not drawn yet: the worker is terminated and the call rejects with an `AbortError` (#577).
    */
   async applyMaskToMainTexture(
     model: Model,
@@ -256,9 +260,12 @@ export class TextureManager {
     const meshes = view && maskColor !== null ? this.focusMeshes(model) : [];
     if (view && meshes.length) request.focus = { meshes, sampling: model.uvSampling(), view };
 
+    signal?.throwIfAborted();
     const worker = this.startWorker();
     const inbox = workerInbox(worker);
     let focus: Promise<AreaFocus | null> | null = null;
+    const cancel = () => inbox.cancel();
+    signal?.addEventListener('abort', cancel);
     try {
       inbox.post(request, [request.mainData, request.maskData, ...(correctRequest ? [correctRequest.maskData] : [])]);
       const highlight = await inbox.next(this.maskTimeoutMs);
@@ -279,6 +286,7 @@ export class TextureManager {
       // answers, times out or is cancelled.
       if (request.focus) focus = this.receiveFocus(inbox, worker, signal);
     } finally {
+      signal?.removeEventListener('abort', cancel);
       if (!focus) {
         inbox.close();
         worker.terminate();
@@ -551,9 +559,9 @@ function workerInbox(worker: Worker) {
         };
       });
     },
-    /** Fails the running wait (a cancelled focus). */
+    /** Fails the running wait (a cancelled highlight or focus). */
     cancel() {
-      waiting?.reject(new DOMException('Area focus cancelled', 'AbortError'));
+      waiting?.reject(new DOMException('Cancelled', 'AbortError'));
     },
     close() {
       worker.onmessage = null;
