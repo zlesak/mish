@@ -1,8 +1,11 @@
 import { Link } from 'react-router';
 import { ContentView } from '@mish/content/react';
 import { useTranslation } from '@mish/i18n';
+import { MAIN_CONTENT_ID } from '@mish/ui/page';
+import { Notification, useRetryFocus } from '@mish/ui/notification';
 import { docsHref, paths } from '../paths';
 import { ShellPage } from '../layout/ShellPage';
+import actions from '../layout/actions.module.css';
 import { NotFoundPage } from '../errors/NotFoundPage';
 import { areaLabel, audience } from './DocsOverviewPage';
 import { DOCS_BASE, guideProblems, isDocsImage, isRoleDocsImage, mayRead, neighbours, type DocsGuide } from './guide';
@@ -16,6 +19,7 @@ import styles from './Docs.module.css';
  * `/help/:guideId`: numbered steps and figures with captions (the reader of @mish/content), related,
  * previous/next. A public guide (no roles) is a static file; any other id is asked from the API (M2-14a), which
  * answers 404 for a guide of another role, so the page shows the same "not found" as for an unknown id (DOC-007).
+ * A list or guide that did not load is an error with a retry, the same for every id.
  */
 export function DocsGuidePage({ guideId }: { guideId: string }) {
   const { t } = useTranslation('docs');
@@ -24,10 +28,10 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
   const unsafeId = !/^[a-z][a-z0-9-]*$/.test(guideId);
   const known = entries.status === 'ready' ? entries.data.all.find((entry) => entry.id === guideId) : undefined;
   const isPublic = !!known && (known.roles ?? []).length === 0;
-  const publicGuide = useDocsJson<DocsGuide>(
-    unsafeId || !isPublic ? `${DOCS_BASE}/none.json` : `${DOCS_BASE}/${guideId}.json`,
-  );
-  const roleGuide = useRoleGuide(unsafeId || isPublic || entries.status !== 'ready' ? null : guideId);
+  const publicGuide = useDocsJson<DocsGuide>(unsafeId || !isPublic ? null : `${DOCS_BASE}/${guideId}.json`);
+  // Without the lists nothing is known to be missing; a public guide does not depend on the role list.
+  const listFailed = entries.status !== 'ready' || (!isPublic && entries.data.roleFailed);
+  const roleGuide = useRoleGuide(unsafeId || isPublic || listFailed ? null : guideId);
   const images = useGuideImages(roleGuide.status === 'ready' ? roleGuide.data : null);
   const guide = isPublic ? publicGuide : roleGuide;
 
@@ -35,6 +39,23 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
     entries.status === 'loading' ||
     (!unsafeId && guide.status === 'loading') ||
     (!isPublic && roleGuide.status === 'ready' && images.status === 'loading');
+  const visible = entries.status === 'ready' ? entries.data.visible : [];
+  const allowed = visible.some((entry) => entry.id === guideId);
+  // DOC-007: an unknown, unwritten or not permitted guide is "not found", not an error.
+  const notFound = unsafeId || (!listFailed && (guide.status === 'missing' || !allowed));
+  const failed =
+    !loading &&
+    !notFound &&
+    (listFailed ||
+      guide.status !== 'ready' ||
+      guideProblems(guide.data, isPublic ? isDocsImage : isRoleDocsImage).length > 0 ||
+      !mayRead(guide.data.roles, user?.roles ?? []));
+  // After a pressed retry the keyboard goes to the page, or back to the button when it failed again (#441).
+  // A retry may also end on the 404 page, which has no button: the keyboard goes to that page.
+  const retryFocus = useRetryFocus(!loading, failed || (!loading && notFound), () => document.getElementById(MAIN_CONTENT_ID), {
+    fallbackToTarget: true,
+  });
+
   if (loading)
     return (
       <ShellPage title={t('title')}>
@@ -44,19 +65,24 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
         </div>
       </ShellPage>
     );
-  const visible = entries.status === 'ready' ? entries.data.visible : [];
-  // DOC-007: an unknown, unwritten or not permitted guide is "not found", not an error.
-  const allowed = visible.some((entry) => entry.id === guideId);
-  if (unsafeId || guide.status === 'missing' || (entries.status === 'ready' && !allowed)) return <NotFoundPage />;
-  if (
-    guide.status !== 'ready' ||
-    entries.status !== 'ready' ||
-    guideProblems(guide.data, isPublic ? isDocsImage : isRoleDocsImage).length > 0 ||
-    !mayRead(guide.data.roles, user?.roles ?? [])
-  )
+  if (notFound) return <NotFoundPage />;
+  if (failed || guide.status !== 'ready')
     return (
       <ShellPage title={t('title')}>
-        <p role="alert">{t('failed')}</p>
+        <Notification
+          tone="danger"
+          title={t('guideFailed')}
+          action={
+            <button
+              type="button"
+              className={`${actions.button} ${actions.secondary}`}
+              id={retryFocus.retryId}
+              onClick={(event) => retryFocus.arm(event.currentTarget, listFailed ? entries.retry() : guide.retry())}
+            >
+              {t('error.retry', { ns: 'shell' })}
+            </button>
+          }
+        />
       </ShellPage>
     );
 
