@@ -36,6 +36,15 @@ const resourcePath = (url: string): string => {
   return cut.slice(0, cut.lastIndexOf('/') + 1);
 };
 
+// What is not glTF is read as OBJ only when it begins with a statement, as the upload check requires: a page or random
+// bytes would be read as an empty model, or as one of a few broken points.
+const OBJ_START = /^\s*(#[^\n]*\n\s*)*[a-z_]+\s/;
+
+/** A file without any geometry is a broken file, not an empty model. */
+function assertGeometry(object: THREE.Object3D): void {
+  if (new THREE.Box3().setFromObject(object).isEmpty()) throw new Error('No geometry');
+}
+
 /**
  * Model registry and display (ported from the old `core/ModelManager.ts`). Models are registered as lightweight
  * {@link Model}s and downloaded only when shown; one model is in the scene at a time; GLB, glTF and OBJ are told apart
@@ -202,7 +211,10 @@ export class ModelManager {
   ): Promise<THREE.Object3D> {
     onProgress?.(50, 'parsing-model');
     try {
-      const obj = (this.createObjLoader(auth) as ObjParser).parse(new TextDecoder().decode(source.data));
+      // A lone CR ends a line for the upload check, but not for OBJLoader.
+      const text = new TextDecoder().decode(source.data).replace(/\r\n?/g, '\n');
+      const obj = (this.createObjLoader(auth) as ObjParser).parse(OBJ_START.test(text) ? text : '');
+      assertGeometry(obj);
       this.applyMainTexture(model, obj);
       onProgress?.(100, 'model-loaded');
       return obj;
@@ -257,6 +269,7 @@ export class ModelManager {
         this.logError('Error centering GLTF geometry:', e);
       }
     }
+    assertGeometry(gltf.scene);
     this.applyMainTexture(model, gltf.scene);
     onProgress?.(100, 'model-loaded');
     return gltf.scene;
