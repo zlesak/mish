@@ -300,12 +300,29 @@ export class QueueWorker {
           break;
         }
         started++;
-        const run = this.execute(job, reg).finally(() => {
-          reg.running--;
-          this.running--;
-          this.active.delete(run);
-          this.wake?.();
-        });
+        // A run rejects when its outcome cannot be written (a Mongo outage). Nobody else awaits it, and an unhandled
+        // rejection would end the process (#557). The job stays `running` and is claimed again when its lease ends:
+        // delivery is at least once, so a handler has to bear a second run.
+        const run = this.execute(job, reg)
+          .catch((e: unknown) =>
+            this.logger.warn(
+              {
+                'event.dataset': 'mish.queue',
+                'event.action': 'job-outcome-unrecorded',
+                'mish.job.id': job._id,
+                'mish.job.kind': job.kind,
+                'mish.attempts': job.attempts,
+                err: e,
+              },
+              'job outcome not written; the job is left to its lease',
+            ),
+          )
+          .finally(() => {
+            reg.running--;
+            this.running--;
+            this.active.delete(run);
+            this.wake?.();
+          });
         this.active.add(run);
       }
     }

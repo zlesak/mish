@@ -56,6 +56,9 @@ nespustí dvakrát souběžně a limity souběhu platí i pro handler, který si
 je chyba, log ho hlásí). Úlohu, kterou mezitím převzal jiný worker, původní worker už nezapíše jako selhanou ani
 `dead` (DEVCR m1). **Fencing:** finální zápisy handleru patří do transakce s `job.fence(session)`; ta selže,
 když lhůtu drží někdo jiný, takže zastaralý pokus nic nepotvrdí (operace to dělají pro svůj koncový stav).
+**Výsledek, který nejde zapsat** (výpadek Monga): worker zapíše `warn` s `event.action: job-outcome-unrecorded`,
+uvolní slot a pokračuje; úloha zůstane `running` a po vypršení lhůty ji někdo převezme (pokus se počítá, po
+posledním jde rovnou do `dead`). Doručení je tedy „alespoň jednou“: handler musí snést druhé spuštění.
 **Zaseknutý handler** (ignoruje signál a nikdy neskončí – porušení AS-07, každé externí volání má mít timeout):
 po `timeoutMs` + `stuckGraceMs` (výchozí 2 × `timeoutMs`) zapíše worker jednou řádek `error` s
 `event.action: job-stuck` (podklad pro alert, #96). Slot zůstane obsazený: uvolnit ho by znamenalo spustit další

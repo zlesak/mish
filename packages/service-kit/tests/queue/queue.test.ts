@@ -1,5 +1,5 @@
 import { getEventListeners } from 'node:events';
-import type { Db } from 'mongodb';
+import { MongoServerSelectionError, type Db } from 'mongodb';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { captureLogger, ciMs } from '../../src/testing';
 import { testDatabase, type TestDatabase } from '../../src/testing/mongo';
@@ -588,5 +588,143 @@ describe('QueueWorker idle wait (#521)', () => {
     await expect.poll(() => stopped !== undefined).toBe(true);
     await stopped;
     expect(abortListeners(w)).toBe(0);
+  });
+});
+
+/** The same database, but while `down` every update of a document fails, as in a Mongo outage. Claims still work. */
+function outage(db: Db): { db: Db; down: boolean; refused: number } {
+  const state = { db, down: true, refused: 0 };
+  state.db = new Proxy(db, {
+    get(target, prop, receiver) {
+      if (prop !== 'collection') return Reflect.get(target, prop, receiver) as unknown;
+      return (name: string) =>
+        new Proxy(target.collection(name), {
+          get(c, p, r) {
+            const value = Reflect.get(c, p, r) as unknown;
+            if (p !== 'updateOne' || typeof value !== 'function') return value;
+            return (...args: unknown[]) => {
+              if (!state.down) return (value as (...a: unknown[]) => unknown).apply(c, args);
+              state.refused++;
+              return Promise.reject(new MongoServerSelectionError('connect ECONNREFUSED', {} as never));
+            };
+          },
+        });
+    },
+  });
+  return state;
+}
+
+describe('QueueWorker when the outcome of a job cannot be written (#557)', () => {
+  const unhandled: unknown[] = [];
+  const onUnhandled = (reason: unknown) => void unhandled.push(reason);
+  beforeEach(() => {
+    unhandled.length = 0;
+    process.on('unhandledRejection', onUnhandled);
+  });
+  afterEach(() => void process.off('unhandledRejection', onUnhandled));
+
+  // Long enough that "not before the lease ends" can be asserted on a loaded runner.
+  const leaseMs = ciMs(600);
+  const unrecorded = (log: ReturnType<typeof captureLogger>) =>
+    log.lines().filter((l) => l['event.action'] === 'job-outcome-unrecorded');
+  const fail = () => Promise.reject(new Error('boom'));
+  const succeed = () => Promise.resolve();
+
+  it.each([
+    { outcome: 'success', first: succeed, maxAttempts: 3, state: 'succeeded', runs: 2, onDeadCalls: 0 },
+    { outcome: 'requeue after a failure', first: fail, maxAttempts: 3, state: 'succeeded', runs: 2, onDeadCalls: 0 },
+    // The last attempt is used up: the next claim dead-letters the job without running it again.
+    { outcome: 'dead-letter', first: fail, maxAttempts: 1, state: 'dead', runs: 1, onDeadCalls: 1 },
+    { outcome: 'success on the last attempt', first: succeed, maxAttempts: 1, state: 'dead', runs: 1, onDeadCalls: 1 },
+  ])('$outcome: warns, frees the slot and leaves the job to its lease', async (c) => {
+    const log = captureLogger();
+    const mongo = outage(t.db);
+    const w = new QueueWorker(t.client, mongo.db, log.logger, { pollMs: 10, leaseMs, maxConcurrency: 1 });
+    workers.push(w);
+    let runs = 0;
+    let dead = 0;
+    let others = 0;
+    const id = await queue.enqueue({
+      kind: 'k',
+      payload: { secret: 'do-not-log' },
+      maxAttempts: c.maxAttempts,
+      dedupeKey: 'one',
+    });
+    w.register('k', () => (++runs === 1 ? c.first() : succeed()), { onDead: async () => void dead++ });
+    w.register('other', async () => void others++);
+
+    expect(await w.tick()).toBe(1);
+    await w.idle();
+    expect(unrecorded(log)).toEqual([
+      expect.objectContaining({
+        'log.level': 'warn',
+        'event.dataset': 'mish.queue',
+        'mish.job.id': id,
+        'mish.job.kind': 'k',
+        err: {
+          type: 'MongoServerSelectionError',
+          message: 'connect ECONNREFUSED',
+          stack_trace: expect.stringContaining('queue.test.ts') as unknown,
+        },
+      }),
+    ]);
+    expect(log.raw()).not.toContain('do-not-log');
+    expect(await jobs().findOne({ _id: id! })).toMatchObject({ state: 'running', attempts: 1, leaseOwner: w.owner });
+
+    // Mongo is back. The only slot is free, and the lease still protects the job.
+    mongo.down = false;
+    await queue.enqueue({ kind: 'other', payload: {} });
+    await w.drain();
+    expect(others).toBe(1);
+    expect(runs).toBe(1);
+
+    w.start(queue);
+    await expect.poll(async () => (await jobs().findOne({ _id: id! }))?.state, { timeout: ciMs(5_000) }).toBe(c.state);
+    await w.idle();
+    expect(runs).toBe(c.runs);
+    expect(dead).toBe(c.onDeadCalls);
+    const doc = await jobs().findOne({ _id: id! });
+    expect(doc).toMatchObject({ attempts: 2, leaseOwner: null, leaseUntil: null });
+    expect(doc).not.toHaveProperty('dedupeKey');
+    expect(unhandled).toEqual([]);
+  });
+
+  it.each(['idle', 'drain', 'stop'] as const)('%s() waits for the running job and resolves', async (method) => {
+    const log = captureLogger();
+    const mongo = outage(t.db);
+    const w = new QueueWorker(t.client, mongo.db, log.logger, { pollMs: 10 });
+    workers.push(w);
+    let release = () => undefined as void;
+    let done = false;
+    w.register('k', () => new Promise<void>((r) => (release = r)));
+    await queue.enqueue({ kind: 'k', payload: {} });
+    await w.tick();
+    const waiting = w[method]().then(() => (done = true));
+    await sleep(30);
+    expect(done).toBe(false);
+    release();
+    await waiting;
+    expect(unrecorded(log)).toHaveLength(1);
+    expect(unhandled).toEqual([]);
+  });
+
+  it('stop() resolves when the write that hands an aborted job back fails, and so do failing lease renewals', async () => {
+    const log = captureLogger();
+    const mongo = outage(t.db);
+    const w = new QueueWorker(t.client, mongo.db, log.logger, { pollMs: 10, leaseMs: 30 });
+    workers.push(w);
+    w.register(
+      'k',
+      (job) =>
+        new Promise<void>((_, reject) =>
+          job.signal.addEventListener('abort', () => reject(job.signal.reason), { once: true }),
+        ),
+    );
+    await queue.enqueue({ kind: 'k', payload: {} });
+    await w.tick();
+    await expect.poll(() => mongo.refused).toBeGreaterThan(1); // renewals
+    await w.stop(10);
+    expect(unrecorded(log)).toHaveLength(1);
+    expect(unhandled).toEqual([]);
   });
 });
