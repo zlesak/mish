@@ -4,8 +4,7 @@
 // have the public guides. Images of a role guide come with the token and are shown as `blob:` URLs: the query cache
 // holds the files, the URLs belong to the page that shows them.
 import { useEffect, useMemo, useState } from 'react';
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { isApiError } from '@mish/api-client';
+import { useQuery } from '@tanstack/react-query';
 import {
   getDocsGuide,
   getGetDocsGuideQueryKey,
@@ -16,31 +15,10 @@ import {
 import { authFetch, useAuth } from '@mish/auth';
 import type { ContentBlock } from '@mish/content';
 import { ROLE_IMAGE_BASE, type DocsEntry, type DocsGuide } from './guide';
-import type { Loaded } from './useDocsJson';
-
-/**
- * Asked when the page is opened: no retry and no waiting for the network (the notice comes at once), no reload behind
- * the reader's back.
- */
-const onOpen = {
-  retry: false,
-  networkMode: 'always',
-  refetchOnWindowFocus: false,
-  refetchOnReconnect: false,
-} as const;
-
-const notFound = (error: unknown) => isApiError(error) && (error.status === 404 || error.status === 401);
-
-/** An error wins over an answer cached from an earlier visit: the guide may no longer be the reader's. */
-function loaded<T>(query: UseQueryResult<T>): Loaded<T> {
-  // An error of an earlier visit says nothing while the server is being asked again.
-  if (query.isError && query.isFetching) return { status: 'loading' };
-  if (query.isError) return notFound(query.error) ? { status: 'missing' } : { status: 'failed' };
-  return query.data === undefined ? { status: 'loading' } : { status: 'ready', data: query.data };
-}
+import { loaded, onOpen, type Loaded, type Retryable } from './useDocsJson';
 
 /** The role guides the signed-in user may read (the server filters); none for an anonymous visitor. */
-export function useRoleEntries(): Loaded<DocsEntry[]> {
+export function useRoleEntries(): Retryable<DocsEntry[]> {
   const { user } = useAuth();
   const query = useQuery({
     queryKey: [...getListDocsGuidesQueryKey(), user?.id, user?.roles],
@@ -48,11 +26,12 @@ export function useRoleEntries(): Loaded<DocsEntry[]> {
     enabled: !!user,
     ...onOpen,
   });
-  return user ? loaded(query) : { status: 'ready', data: [] };
+  const result = loaded(query);
+  return user ? result : { status: 'ready', data: [], retry: result.retry };
 }
 
 /** One role guide; 404 (another role, unknown, planned) is "missing", as DOC-007 says. `null` = not a role guide. */
-export function useRoleGuide(id: string | null): Loaded<DocsGuide> {
+export function useRoleGuide(id: string | null): Retryable<DocsGuide> {
   const { user } = useAuth();
   const enabled = !!user && !!id;
   const query = useQuery({
@@ -61,7 +40,8 @@ export function useRoleGuide(id: string | null): Loaded<DocsGuide> {
     enabled,
     ...onOpen,
   });
-  return enabled ? loaded(query) : { status: 'missing' };
+  const result = loaded(query);
+  return enabled ? result : { status: 'missing', retry: result.retry };
 }
 
 /** The image files of a role guide by their API address; one that does not load is left out. */

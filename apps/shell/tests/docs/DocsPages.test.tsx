@@ -23,13 +23,19 @@ vi.mock('@mish/auth', async (original) => ({
 }));
 vi.mock('../../src/layout/ShellPage', () => ({
   ShellPage: ({ title, children }: { title: string; children: ReactNode }) => (
-    <main>
+    <main id="main-content" tabIndex={-1}>
       <h1>{title}</h1>
       {children}
     </main>
   ),
 }));
-vi.mock('../../src/errors/NotFoundPage', () => ({ NotFoundPage: () => <h1>404</h1> }));
+vi.mock('../../src/errors/NotFoundPage', () => ({
+  NotFoundPage: () => (
+    <main id="main-content" tabIndex={-1}>
+      <h1>404</h1>
+    </main>
+  ),
+}));
 
 const entry = (id: string, title: string, over: Partial<DocsEntry> = {}): DocsEntry => ({
   id,
@@ -105,12 +111,17 @@ const problem = (status: number) =>
     },
   );
 let listFails = false;
+/** Every request is rejected, as in a browser without a network. */
+let offline = false;
+/** Statuses answered instead of the static manifest or a static guide. */
+let staticFails: Record<string, 404 | 503> = {};
 /** A broken server that ignores the roles (the page must still not show a guide of another role). */
 let leak = false;
 /** Images that do not load: the request fails, the server refuses it, or it never answers (until aborted). */
 let broken: Record<string, 'rejects' | 'refused' | 'hangs'> = {};
 /** The status the API answers a guide request with instead of the guide. */
-let guideFails: 404 | 503 | null = null;
+let guideFails: 401 | 404 | 503 | null = null;
+let listExpired = false;
 /** Requests matching this wait until `release()`. */
 let held: RegExp | null = null;
 let waiting: (() => void)[] = [];
@@ -121,8 +132,11 @@ const release = () => {
 const fetchMock = vi.fn(async (input: string | URL, init?: RequestInit) => {
   const url = String(input);
   if (held?.test(url)) await new Promise<void>((resume) => waiting.push(resume));
+  if (offline) throw new TypeError('Failed to fetch');
+  if (staticFails[url]) return new Response('', { status: staticFails[url] });
   if (url.startsWith('/api/')) {
     if (roles === null) return problem(401);
+    if (url === '/api/docs/guides' && listExpired) return problem(401);
     if (url === '/api/docs/guides')
       return listFails ? problem(503) : Response.json(leak ? roleManifest : roleManifest.filter(readable));
     const guide = /^\/api\/docs\/guides\/(.+)$/.exec(url)?.[1];
@@ -149,7 +163,7 @@ const apiCalls = () => fetchMock.mock.calls.map(([u]) => String(u)).filter((u) =
 
 let i18n: I18n;
 beforeAll(async () => {
-  i18n = await createI18n({ namespaces: ['docs'] });
+  i18n = await createI18n({ namespaces: ['docs', 'shell'] });
   vi.stubGlobal('fetch', fetchMock);
   let n = 0;
   URL.createObjectURL = vi.fn(() => `blob:docs/${++n}`);
@@ -159,6 +173,9 @@ afterEach(() => {
   cleanup();
   fetchMock.mockClear();
   listFails = false;
+  listExpired = false;
+  offline = false;
+  staticFails = {};
   leak = false;
   broken = {};
   guideFails = null;
@@ -503,5 +520,235 @@ describe('answers of an earlier visit (#531)', () => {
     listFails = true;
     await page('/help', ['teacher']);
     await screen.findByText(t('roleFailed'));
+  });
+});
+
+const retryName = () => i18n.t('error.retry', { ns: 'shell' });
+const retryButton = () => screen.getByRole('button', { name: retryName() });
+const notFoundShown = () => screen.queryByRole('heading', { name: '404' });
+const loadError = async () => {
+  const alert = await screen.findByRole('alert');
+  expect(within(alert).getByText(t('guideFailed'))).toBeTruthy();
+  expect(notFoundShown()).toBeNull();
+  return alert;
+};
+/** Presses the retry with the keyboard on it, as `useRetryFocus` needs. */
+const retry = () => {
+  retryButton().focus();
+  fireEvent.click(retryButton());
+};
+
+describe('a guide that could not be loaded (#576)', () => {
+  const failures = {
+    offline: [() => (offline = true), () => (offline = false)],
+    'a 503 of the list': [() => (listFails = true), () => (listFails = false)],
+    'a 503 of the guide': [() => (guideFails = 503), () => (guideFails = null)],
+    'a 503 of the manifest': [() => (staticFails = { '/docs/index.json': 503 }), () => (staticFails = {})],
+    'a 404 of the manifest': [() => (staticFails = { '/docs/index.json': 404 }), () => (staticFails = {})],
+    'a 401 of the list': [() => (listExpired = true), () => (listExpired = false)],
+    'a 401 of the guide': [() => (guideFails = 401), () => (guideFails = null)],
+  } as const;
+
+  it.each(Object.keys(failures) as (keyof typeof failures)[])(
+    '%s shows the load error, not the 404 page; the retry shows the guide',
+    async (name) => {
+      const [fail, mend] = failures[name];
+      fail();
+      await page('/help/chapter-edit', ['teacher']);
+      await loadError();
+      mend();
+      held = /./;
+      retry();
+      await settle();
+      expect(loading()).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(notFoundShown()).toBeNull();
+      release();
+      await screen.findByText('Postup úprav');
+      expect(screen.queryByRole('alert')).toBeNull();
+    },
+  );
+
+  it.each(Object.keys(failures) as (keyof typeof failures)[])(
+    '%s: a retry that fails again shows the error again, with the keyboard on the new button',
+    async (name) => {
+      failures[name][0]();
+      await page('/help/chapter-edit', ['teacher']);
+      await loadError();
+      const before = fetchMock.mock.calls.length;
+      retry();
+      await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(before));
+      await loadError();
+      await waitFor(() => expect(document.activeElement).toBe(retryButton()));
+    },
+  );
+
+  it('while the guide is being loaded, neither the 404 page nor the error flashes', async () => {
+    held = /./;
+    await page('/help/chapter-edit', ['teacher']);
+    for (const next of [/guides/, /images/, /images/]) {
+      await settle();
+      expect(loading()).toBeTruthy();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(notFoundShown()).toBeNull();
+      held = next;
+      waiting.splice(0).forEach((resume) => resume());
+    }
+    release();
+    await screen.findByText('Postup úprav');
+  });
+
+  it.each(['a 503 of the list', 'a 503 of the guide'] as const)(
+    '%s: after a retry that succeeded the keyboard is on the page, not lost',
+    async (name) => {
+      failures[name][0]();
+      await page('/help/chapter-edit', ['teacher']);
+      await loadError();
+      failures[name][1]();
+      retry();
+      await screen.findByText('Postup úprav');
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')));
+    },
+  );
+
+  it('a failed list and manifest are both asked again by one retry', async () => {
+    listFails = true;
+    staticFails = { '/docs/index.json': 503 };
+    await page('/help/chapter-edit', ['teacher']);
+    await loadError();
+    listFails = false;
+    staticFails = {};
+    retry();
+    await screen.findByText('Postup úprav');
+  });
+
+  it('a public guide whose file is missing is the 404 page', async () => {
+    staticFails = { '/docs/chapter-find.json': 404 };
+    await page('/help/chapter-find');
+    await screen.findByRole('heading', { name: '404' });
+  });
+
+  it('a guide loaded earlier is not shown when the list fails now', async () => {
+    const client = createQueryClient();
+    const view = await page('/help/chapter-edit', ['teacher'], client);
+    await screen.findByText('Postup úprav');
+    view.unmount();
+    await client.invalidateQueries();
+    listFails = true;
+    await page('/help/chapter-edit', ['teacher'], client);
+    await loadError();
+    expect(screen.queryByText('Postup úprav')).toBeNull();
+  });
+
+  it('a public guide is shown when only the role list fails, and offers a retry when its own file fails', async () => {
+    listFails = true;
+    const view = await page('/help/chapter-find', ['teacher']);
+    await screen.findByRole('heading', { level: 1, name: 'Jak najít kapitolu' });
+    view.unmount();
+    staticFails = { '/docs/chapter-find.json': 503 };
+    await page('/help/chapter-find', ['teacher']);
+    await loadError();
+    staticFails = {};
+    retry();
+    await screen.findByRole('heading', { level: 1, name: 'Jak najít kapitolu' });
+  });
+
+  it('offline, an anonymous visitor gets the load error and the retry never calls the API', async () => {
+    offline = true;
+    await page('/help/chapter-find', null);
+    await loadError();
+    offline = false;
+    retry();
+    await screen.findByRole('heading', { level: 1, name: 'Jak najít kapitolu' });
+    expect(apiCalls()).toEqual([]);
+  });
+
+  it.each(['chapter-create', 'nope'])(
+    'the error on a guide the user may not read (%s) says nothing about it; a retry ends on the 404 page',
+    async (id) => {
+      listFails = true;
+      await page(`/help/${id}`, ['student']);
+      const alert = await loadError();
+      expect(alert.textContent).toBe(`${t('guideFailed')}${retryName()}`);
+      expect(apiCalls()).toEqual(['/api/docs/guides']);
+      listFails = false;
+      retry();
+      await screen.findByRole('heading', { name: '404' });
+    },
+  );
+
+  it('a guide the list does not give stays a 404 page when its request fails', async () => {
+    guideFails = 503;
+    await page('/help/chapter-create', ['student']);
+    await screen.findByRole('heading', { name: '404' });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('a listed guide the server answers 404 for is the 404 page', async () => {
+    guideFails = 404;
+    await page('/help/chapter-edit', ['teacher']);
+    await screen.findByRole('heading', { name: '404' });
+  });
+
+  it('after a change of user, the error of the earlier one is gone and their answers are asked again', async () => {
+    listFails = true;
+    const view = await page('/help/chapter-edit', ['teacher']);
+    await loadError();
+    listFails = false;
+    held = /api/;
+    userId = 'v';
+    view.again();
+    await settle();
+    expect(loading()).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    release();
+    await screen.findByText('Postup úprav');
+  });
+
+  it.each(['a 503 of the list', 'a 503 of the guide'] as const)(
+    '%s: a retry that ends on the 404 page leaves the keyboard on that page',
+    async (name) => {
+      failures[name][0]();
+      // A guide that is gone by the time of the retry.
+      await page('/help/chapter-edit', ['teacher']);
+      await loadError();
+      failures[name][1]();
+      guideFails = 404;
+      retry();
+      await screen.findByRole('heading', { name: '404' });
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')));
+    },
+  );
+
+  const revisits = [
+    ['/help/chapter-find', '/docs/index.json', 'Krok'],
+    ['/help/chapter-find', '/docs/chapter-find.json', 'Krok'],
+    ['/help', '/docs/index.json', 'Zobrazit model'],
+  ] as const;
+  it.each(revisits)('a return to %s when %s fails now never shows the old page', async (path, file, text) => {
+    const client = createQueryClient();
+    const view = await page(path, ['student'], client);
+    await screen.findAllByText(text, { exact: false });
+    view.unmount();
+    await settle();
+    staticFails = { [file]: 503 };
+    held = /\.json/;
+    await page(path, ['student'], client);
+    await settle();
+    expect(loading()).toBeTruthy();
+    expect(screen.queryAllByText(text, { exact: false })).toEqual([]);
+    release();
+    await screen.findByRole('alert');
+  });
+
+  it('from the overview to a guide the manifest is not asked again, so nothing shown is taken away', async () => {
+    await page('/help');
+    const link = await screen.findByRole('link', { name: 'Jak najít kapitolu' });
+    staticFails = { '/docs/index.json': 503 };
+    fireEvent.click(link);
+    await screen.findByRole('heading', { level: 1, name: 'Jak najít kapitolu' });
+    await settle();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(fetchMock.mock.calls.filter(([url]) => String(url) === '/docs/index.json')).toHaveLength(1);
   });
 });
