@@ -8,6 +8,14 @@
     ".nvmrc"
   ],
   "tasks": {
+    // The app bundles depend on the directory of the checkout (#514): Rspack's Module Federation names modules by
+    // absolute paths (the runtime's data: module, the shared fallbacks), and the module and chunk ids are hashed from
+    // those names. The cache key has no such input, and turbo shares one cache between all git worktrees of a
+    // repository (the main checkout's .turbo/cache), so a hit could return a build made in another worktree.
+    // `pnpm build:release` therefore builds with a cache of its own checkout (--cache-dir=.turbo/release-cache), never
+    // with a remote cache, should one be configured (--cache=local:rw: the same holds for other machines), and
+    // removes the app dists first, because a hit restores the cached files over the old ones and deletes nothing
+    // (tools/guards/tests/release-build.test.ts).
     "build": {
       "dependsOn": ["^build"],
       "outputs": ["dist/**"]

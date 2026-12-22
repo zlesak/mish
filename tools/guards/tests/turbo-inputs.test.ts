@@ -31,6 +31,7 @@ const READ_BY_GUARDS: Record<string, string> = {
   'packages/i18n/scripts/pseudo.test.ts': 'test-layout (a test file outside src/ and tests/)',
   'infra/nginx/snippets/headers-page.conf': 'csp-react-aria (the page CSP)',
   'pnpm-lock.yaml': 'csp-react-aria (the installed React Aria)',
+  'package.json': 'release-build (the build:release script, #514)',
 };
 
 const ROOT = '$TURBO_ROOT$/';

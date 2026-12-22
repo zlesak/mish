@@ -1,6 +1,7 @@
 // MF-01 at the source level: every frontend app pins the same exact version of each shared singleton, so the
 // shared config built from each app's package.json agrees. The build-manifest check (mf-manifest.json) comes in #18.
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
+import path from 'node:path';
 import { remoteNames, sharedSingletons, singletons } from '@mish/mf-config';
 import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
@@ -27,11 +28,44 @@ function sharedSingletonsRoles(source: string): (string | undefined)[] {
   return roles;
 }
 
+/**
+ * The `import` of the object assigned to `shared['react-router']` in a config source: the string literal, or undefined
+ * when it is computed (a path built at build time is absolute, the checkout's directory, #514) or missing.
+ */
+function routerOverrideImport(source: string): string | undefined {
+  const file = ts.createSourceFile('config.ts', source, ts.ScriptTarget.Latest, true);
+  let found: string | undefined;
+  const visit = (node: ts.Node): void => {
+    if (
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      ts.isElementAccessExpression(node.left) &&
+      ts.isStringLiteral(node.left.argumentExpression) &&
+      node.left.argumentExpression.text === 'react-router'
+    ) {
+      let value: ts.Expression = node.right;
+      while (ts.isAsExpression(value) || ts.isParenthesizedExpression(value)) value = value.expression;
+      if (ts.isObjectLiteralExpression(value)) {
+        const prop = value.properties.find(
+          (p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText(file) === 'import',
+        );
+        if (prop && ts.isStringLiteral(prop.initializer)) found = prop.initializer.text;
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+}
+
 interface PackageJson {
   name: string;
   dependencies?: Record<string, string>;
   devDependencies?: Record<string, string>;
 }
+
+/** The shell's directory: its build context, which the entries it provides are relative to (#514). */
+const shellRoot = inRepo('apps/shell');
 
 const frontendApps = readdirSync(inRepo('apps'))
   .filter((dir) => existsSync(inRepo(`apps/${dir}/rsbuild.config.ts`)))
@@ -57,7 +91,9 @@ describe('MF-01 shared singletons', () => {
   });
 
   it.each(frontendApps.map((p) => [p.name, p] as const))('%s pins every singleton exactly', (_name, pkg) => {
-    expect(() => sharedSingletons(pkg, { role: pkg.name === '@mish/shell' ? 'host' : 'remote' })).not.toThrow();
+    const options =
+      pkg.name === '@mish/shell' ? { role: 'host' as const, root: shellRoot } : { role: 'remote' as const };
+    expect(() => sharedSingletons(pkg, options)).not.toThrow();
   });
 
   it('all frontend apps share identical singleton versions', () => {
@@ -68,9 +104,9 @@ describe('MF-01 shared singletons', () => {
   });
 
   it('rejects an app that does not pin a singleton', () => {
-    expect(() => sharedSingletons({ name: 'mutant', dependencies: { react: '^19.2.0' } }, { role: 'host' })).toThrow(
-      /exact dependency/,
-    );
+    expect(() =>
+      sharedSingletons({ name: 'mutant', dependencies: { react: '^19.2.0' } }, { role: 'host', root: shellRoot }),
+    ).toThrow(/exact dependency/);
   });
 
   // Workspace packages (@mish/*) are shared without a version check, but an app that does not declare one would bundle
@@ -78,17 +114,20 @@ describe('MF-01 shared singletons', () => {
   it('rejects an app that does not declare an internal singleton', () => {
     const shell = frontendApps.find((p) => p.name === '@mish/shell')!;
     const { '@mish/i18n': _dropped, ...rest } = shell.dependencies ?? {};
-    expect(() => sharedSingletons({ name: 'mutant', dependencies: rest }, { role: 'host' })).toThrow(
+    expect(() => sharedSingletons({ name: 'mutant', dependencies: rest }, { role: 'host', root: shellRoot })).toThrow(
       /@mish\/i18n .*workspace:\*/,
     );
     expect(() =>
-      sharedSingletons({ name: 'mutant', dependencies: { ...rest, '@mish/i18n': '^0.0.0' } }, { role: 'host' }),
+      sharedSingletons(
+        { name: 'mutant', dependencies: { ...rest, '@mish/i18n': '^0.0.0' } },
+        { role: 'host', root: shellRoot },
+      ),
     ).toThrow(/@mish\/i18n/);
   });
 
   it('shares an internal singleton declared as workspace:* without a version check', () => {
     const shell = frontendApps.find((p) => p.name === '@mish/shell')!;
-    expect(sharedSingletons(shell, { role: 'host' })['@mish/i18n']).toEqual({
+    expect(sharedSingletons(shell, { role: 'host', root: shellRoot })['@mish/i18n']).toEqual({
       singleton: true,
       requiredVersion: false,
     });
@@ -133,14 +172,51 @@ describe('MF-01 @mish/ui entry points', () => {
   it('the shell provides every entry by path, remotes only consume them', () => {
     const shell = frontendApps.find((p) => p.name === '@mish/shell')!;
     const models = frontendApps.find((p) => p.name === '@mish/models')!;
-    const host = sharedSingletons(shell, { role: 'host' });
+    const host = sharedSingletons(shell, { role: 'host', root: shellRoot });
     const remote = sharedSingletons(models, { role: 'remote' });
     for (const entry of entriesOf(uiExports)) {
       expect(host[entry]).toMatchObject({ singleton: true, requiredVersion: false, version: uiVersion });
       const file = (host[entry] as { import?: string }).import ?? '';
-      expect(existsSync(file), `${entry} → ${file}`).toBe(true);
+      expect(existsSync(path.resolve(shellRoot, file)), `${entry} → ${file}`).toBe(true);
       expect(remote[entry]).toEqual({ singleton: true, requiredVersion: false, import: false });
     }
+  });
+
+  // #514: the bundle carries each provided entry's `import` as written. An absolute path put the checkout's directory
+  // into the shell's code, so a turbo cache hit from another git worktree returned a bundle a build here does not make.
+  it('the shell provides every entry by a path relative to its directory, never an absolute one', () => {
+    const shell = frontendApps.find((p) => p.name === '@mish/shell')!;
+    const imports = Object.values(sharedSingletons(shell, { role: 'host', root: shellRoot }))
+      .map((config) => (config as { import?: false | string }).import)
+      .filter((value): value is string => typeof value === 'string');
+    expect(imports.length).toBeGreaterThan(0);
+    expect(imports.filter((value) => !value.startsWith('./') && !value.startsWith('../'))).toEqual([]);
+    expect(imports.filter((value) => value.includes(path.dirname(path.dirname(shellRoot))))).toEqual([]);
+  });
+
+  it('the shell’s react-router override is provided by a relative path to its file', () => {
+    const value = routerOverrideImport(readFileSync(inRepo('apps/shell/rsbuild.config.ts'), 'utf8'));
+    expect(value).toMatch(/^\.\.?\//);
+    expect(existsSync(path.resolve(shellRoot, value!)), value).toBe(true);
+  });
+
+  it('mutants: an override computed at build time (an absolute path) or pointing nowhere is reported', () => {
+    const config = (value: string) => `shared['react-router'] = { ...sharedRouter, import: ${value} } as never;`;
+    expect(
+      routerOverrideImport(config("fileURLToPath(new URL('./src/shared/react-router.ts', import.meta.url))")),
+    ).toBe(undefined);
+    expect(routerOverrideImport(config("path.join(import.meta.dirname, 'src/shared/react-router.ts')"))).toBe(
+      undefined,
+    );
+    expect(routerOverrideImport(config("'/abs/apps/shell/src/shared/react-router.ts'"))).not.toMatch(/^\.\.?\//);
+    expect(existsSync(path.resolve(shellRoot, routerOverrideImport(config("'./src/shared/router.ts'"))!))).toBe(false);
+  });
+
+  it('the host must name its directory (mutant: no root)', () => {
+    const shell = frontendApps.find((p) => p.name === '@mish/shell')!;
+    const untyped = sharedSingletons as unknown as (pkg: PackageJson, options: object) => unknown;
+    expect(() => untyped(shell, { role: 'host' })).toThrow(/root/);
+    expect(() => untyped(shell, { role: 'host', root: 'apps/shell' })).toThrow(/root/);
   });
 
   it('every app config calls sharedSingletons with its role: shell = host, every other app = remote', () => {

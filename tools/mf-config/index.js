@@ -92,13 +92,18 @@ export const hostOnly = Object.freeze(['@mish/ui', '@mish/auth', '@mish/flags'])
  * Our own packages (`@mish/*`) are `workspace:*` dependencies built in the same release (MF-04), so they are shared
  * without a version check (`requiredVersion: false`); every frontend app still declares them like any singleton.
  * @param {{ name: string, dependencies?: Record<string, string> }} appPackage the app's package.json
- * @param {{ role: 'host' | 'remote' }} options required: the shell is the host and provides the `hostOnly` packages; a
- *   remote consumes them. No default, so a remote cannot silently become a second provider.
+ * @param {{ role: 'host' | 'remote', root?: string }} options required: the shell is the host and provides the
+ *   `hostOnly` packages; a remote consumes them. No default, so a remote cannot silently become a second provider. The
+ *   host also gives `root`, its app directory (the build context), which its provided entries are relative to.
  */
 export function sharedSingletons(appPackage, options) {
   const role = options?.role;
   if (role !== 'host' && role !== 'remote') {
     throw new Error(`${appPackage.name}: sharedSingletons needs { role: 'host' | 'remote' } (got ${String(role)})`);
+  }
+  const root = options.root;
+  if (role === 'host' && (typeof root !== 'string' || !path.isAbsolute(root))) {
+    throw new Error(`${appPackage.name}: the host needs { root } = its app directory (got ${String(root)})`);
   }
   /** @type {Record<string, import('./index.d.ts').SharedSingleton>} */
   const shared = {};
@@ -106,11 +111,11 @@ export function sharedSingletons(appPackage, options) {
     const version = appPackage.dependencies?.[pkg];
     if (pkg.startsWith('@mish/') && version === 'workspace:*') {
       if (!hostOnly.includes(pkg)) shared[entry] = { singleton: true, requiredVersion: false };
-      // Remote: consume only. Host: provide by absolute path, because MF provides a module given by a bare name only
-      // when the host's own code imports it, and the shell does not render every component that a remote may need.
+      // Remote: consume only. Host: provide by path, because MF provides a module given by a bare name only when the
+      // host's own code imports it, and the shell does not render every component that a remote may need.
       // Version from the workspace package (one release, MF-04); consumers accept any version.
       else if (role === 'remote') shared[entry] = { singleton: true, requiredVersion: false, import: false };
-      else shared[entry] = { singleton: true, requiredVersion: false, ...resolveWorkspaceEntry(entry) };
+      else shared[entry] = { singleton: true, requiredVersion: false, ...resolveWorkspaceEntry(entry, String(root)) };
       continue;
     }
     if (!version || !/^\d+\.\d+\.\d+$/.test(version)) {
@@ -136,17 +141,22 @@ export const federationDefaults = Object.freeze({
 });
 
 /**
- * Absolute path and version of a workspace entry point (`@mish/ui/button` → packages/ui/src/entries/button.ts and the
- * version in packages/ui/package.json), resolved through the package's own `exports` (self-reference), so it does not
- * depend on the directory the build runs in.
+ * Path and version of a workspace entry point (`@mish/ui/button` → ../../packages/ui/src/entries/button.ts and the
+ * version in packages/ui/package.json), resolved through the package's own `exports` (self-reference).
+ * The path is relative to the app directory `root` (Rspack resolves a relative shared `import` against the build
+ * context): the bundle carries the `import` string as written, so an absolute one would put the checkout's directory
+ * into the served code, and a turbo cache hit from another git worktree would return a bundle that a build here does
+ * not produce (#514).
  * @param {string} entry
+ * @param {string} root
  * @returns {{ import: string, version: string }}
  */
-function resolveWorkspaceEntry(entry) {
+function resolveWorkspaceEntry(entry, root) {
   const name = entry.split('/')[1] ?? '';
   const packageJson = path.resolve(import.meta.dirname, '../../packages', name, 'package.json');
   const { version } = JSON.parse(readFileSync(packageJson, 'utf8'));
-  return { import: createRequire(packageJson).resolve(entry), version };
+  const relative = path.relative(root, createRequire(packageJson).resolve(entry)).split(path.sep).join('/');
+  return { import: relative.startsWith('.') ? relative : `./${relative}`, version };
 }
 
 /**

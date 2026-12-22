@@ -48,6 +48,22 @@ export const metaDirOf = (releaseDir: string): string => {
 };
 
 /**
+ * Removes apps/shell/dist and apps/<remote>/dist before `pnpm build:release` builds them (#514). A turbo cache hit
+ * restores the cached files over whatever the directory holds and deletes nothing, so without this the files of an
+ * earlier build of another commit stay next to the restored ones and the release copies them too. A fresh build cleans
+ * its own dist (rsbuild), which is why only a cache hit showed the difference.
+ * @returns the removed directories
+ */
+export function cleanAppDists({
+  root = repoRoot,
+  remotes = remoteNames,
+}: { root?: string; remotes?: readonly string[] } = {}): string[] {
+  const dists = ['shell', ...remotes].map((app) => path.join(root, 'apps', app, 'dist'));
+  for (const dist of dists) rmSync(dist, { recursive: true, force: true });
+  return dists;
+}
+
+/**
  * Copies apps/shell/dist and apps/<remote>/dist into <outDir>/<version> (build metadata into <outDir>/meta/<version>),
  * writes release.json and points `current` at it. Never touches the live release: an existing version is refused, the
  * new one is assembled in a temporary directory and renamed into place, and `current` is replaced by renaming a new

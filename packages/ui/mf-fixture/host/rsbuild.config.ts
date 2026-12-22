@@ -14,7 +14,7 @@ export default defineConfig({
     pluginModuleFederation({
       name: 'fixture_host',
       remotes: { fixture_remote: 'fixture_remote@/remote/remoteEntry.js' },
-      shared: fixtureShared('host'),
+      shared: fixtureShared('host', import.meta.dirname),
       ...federationDefaults,
       experiments: hostExperiments,
     }),
