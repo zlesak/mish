@@ -261,10 +261,11 @@ describe('workflows (variant B)', () => {
     expect(result.if).toMatch(/!cancelled\(\) && needs\.plan\.result == 'success'/);
     expect(result.env.FULL_CI_ID).toBe('${{ needs.dispatch.outputs.id }}');
     const run = result.steps.map((step) => step.run ?? '').join('\n');
-    expect(run).toMatch(/gh run list --workflow "\$workflow" --branch "\$REF" --event workflow_dispatch/);
-    expect(run).toMatch(/endswith\(" \[full-ci " \+ \$id \+ "\]"\)/);
-    expect(run).toMatch(/\[ "\$conclusion" = success \] \|\| failed\+=/);
-    expect(run).toMatch(/\[ "\$\{#workflows\[@\]\}" -gt 0 \]/);
+    // Behaviour (run ids, deadline, states, fail-closed) is tested by running the steps: full-ci-wait.test.ts.
+    expect(run).toMatch(/gh api "repos\/\$GH_REPO\/actions\/runs\/\$id"/);
+    expect(run).not.toMatch(/gh run list/);
+    expect(run).toMatch(/\[ "\$state" = success \] \|\| failed\+=/);
+    expect(run).toMatch(/\|\| \{ echo "::error::unreadable plan: \$PLAN"; exit 1; \}/);
     expect(run).toMatch(/\[ "\$DISPATCH" != success \]/);
     expect(result['timeout-minutes']).toBeGreaterThanOrEqual(30);
   });
