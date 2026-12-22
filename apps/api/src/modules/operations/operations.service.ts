@@ -30,6 +30,7 @@ import {
   type OperationResource,
   type OperationView,
 } from './operation';
+import { watchCancel } from './cancel-watcher';
 
 /** What a kind's job sees: the operation, progress reporting, and a signal that fires on cancel, timeout or shutdown. */
 export interface OperationContext<P> {
@@ -105,6 +106,8 @@ const SUCCEEDED_PROGRESS: OperationProgress = { percent: 100 };
 
 /** How often a running job looks for a cancel request made by another process (in-process requests are immediate). */
 const CANCEL_POLL_MS = 1_000;
+/** A cancel check unanswered this long (a half-dead connection) no longer holds up the next one. */
+const CANCEL_CHECK_TIMEOUT_MS = 5_000;
 
 /**
  * The operations module's core (AS-01, OPS-001..006): modules start an operation in their transaction (the operation
@@ -388,16 +391,7 @@ export class OperationsService implements OnModuleInit {
     const requestCancel = () => {
       if (!cancel.signal.aborted) cancel.abort(new OperationCancelledError());
     };
-    const unsubscribe = this.onChange(id, () => {
-      void this.collection.findOne({ _id: id }, { projection: { cancelRequested: 1 } }).then((d) => {
-        if (d?.cancelRequested === true) requestCancel();
-      });
-    });
-    const poll = setInterval(() => {
-      void this.collection.findOne({ _id: id }, { projection: { cancelRequested: 1 } }).then((d) => {
-        if (d?.cancelRequested === true) requestCancel();
-      });
-    }, CANCEL_POLL_MS);
+    const stopCancelWatch = op.kindCancellable ? this.watchCancelRequest(id, job.signal, requestCancel) : undefined;
 
     try {
       const outcome = await definition.run({
@@ -429,9 +423,27 @@ export class OperationsService implements OnModuleInit {
       }
       throw e; // retried by the queue; dead-letter ends the operation as failed (onDead)
     } finally {
-      clearInterval(poll);
-      unsubscribe();
+      stopCancelWatch?.();
     }
+  }
+
+  private watchCancelRequest(id: string, signal: AbortSignal, onRequested: () => void): () => void {
+    return watchCancel({
+      subscribe: (listener) => this.onChange(id, listener),
+      isRequested: async () => {
+        const doc = await this.collection.findOne({ _id: id }, { projection: { cancelRequested: 1 } });
+        return doc?.cancelRequested === true;
+      },
+      onRequested,
+      onError: (e) =>
+        this.logger.warn(
+          { 'event.dataset': 'mish.operations', 'mish.operation.id': id, err: e },
+          'cancel check failed',
+        ),
+      pollMs: CANCEL_POLL_MS,
+      timeoutMs: CANCEL_CHECK_TIMEOUT_MS,
+      signal,
+    });
   }
 
   private async progress(
