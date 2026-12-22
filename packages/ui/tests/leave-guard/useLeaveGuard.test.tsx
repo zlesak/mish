@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { useEffect } from 'react';
+import { StrictMode, useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { LeaveGuardDialog } from '../../src/leave-guard/LeaveGuardDialog';
 import { LEAVE_GUARD_CHECK_EVENT, useLeaveGuard } from '../../src/leave-guard/useLeaveGuard';
@@ -100,6 +100,28 @@ describe('useLeaveGuard', () => {
     render(<Page dirty />);
     act(() => guard.release('/e', { publishFailed: true }, true));
     expect(navigate).toHaveBeenCalledWith('/e', { state: { publishFailed: true }, replace: true });
+  });
+
+  it('#574: a save that ends after the editor was left does not navigate', () => {
+    navigate.mockReset();
+    const { unmount } = render(<Page dirty />);
+    expect(guard.isOpen()).toBe(true);
+    unmount();
+    expect(guard.isOpen()).toBe(false);
+    guard.release('/e', { publishFailed: true }, true);
+    guard.release('/d');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
+  it('#574: an editor mounted twice by StrictMode is open and navigates', () => {
+    navigate.mockReset();
+    render(
+      <StrictMode>
+        <Page dirty />
+      </StrictMode>,
+    );
+    act(() => guard.release('/d'));
+    expect(navigate).toHaveBeenCalledWith('/d', {});
   });
 
   it('go asks when dirty and navigates when clean', () => {

@@ -279,6 +279,9 @@
       "leave": "Odejít",
       "stay": "Zůstat"
     },
+    "publishConflict": {
+      "title": "Model je uložený, publikování neproběhlo: mezitím ho změnil někdo jiný"
+    },
     "publishFailed": {
       "title": "Model je uložený jako koncept, publikování se nepodařilo",
       "text": "Zkuste ho publikovat znovu tlačítkem Publikovat. Soubory i údaje jsou uložené, nahrávat je znovu nemusíte."

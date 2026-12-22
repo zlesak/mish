@@ -57,6 +57,9 @@
     "text": "Fix the items marked in the check and try again."
   },
   "saveFailed": "The quiz could not be saved",
+  "publishConflict": {
+    "title": "The quiz was saved but not published: someone else changed it"
+  },
   "publishFailed": {
     "title": "The quiz is saved but not published",
     "text": "Your changes are saved as a draft. Fix what prevents publishing and try again."

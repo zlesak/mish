@@ -320,6 +320,24 @@ function ModelForm({
   const create = (body: Parameters<typeof createModel>[0]) =>
     createModel(body, { headers: { 'Idempotency-Key': createKey.keyFor(body) } });
 
+  /** #574: the form was left, the model is on the server and its publishing did not end well: only this says so. */
+  const warnLeft = (error: unknown) =>
+    showToast({
+      tone: 'warning',
+      // "Publishing failed" only after a refusal; without an answer the publish may have happened.
+      title:
+        isApiError(error) && error.code === 'VERSION_CONFLICT'
+          ? t('form.publishConflict.title')
+          : unansweredRequest(error)
+            ? t('form.saved')
+            : t('form.publishFailed.title'),
+      description: name.trim(),
+    });
+
+  /** #574: a success that arrives after the form was left names the model. */
+  const successToast = (title: string) =>
+    showToast({ tone: 'success', title, ...(guard.isOpen() ? null : { description: name.trim() }) });
+
   async function save(publish: boolean, areaMapping: AreaMapping[] = []) {
     setAskPublish(false);
     setImpact(null);
@@ -365,7 +383,7 @@ function ModelForm({
       setModel(found);
       setSaving(null);
       events.emit('content:changed', { kind: 'model', id: modelId });
-      showToast({ tone: 'success', title: t('form.savedPublished') });
+      successToast(t('form.savedPublished'));
     };
     try {
       // #563: an earlier publish without an answer may have been stored (also later than the read after it).
@@ -378,6 +396,7 @@ function ModelForm({
           setSaving(null);
           setUnanswered({ version: unanswered.version, known: false });
           setPublishError({ error });
+          if (publish && !dirtyForm && !guard.isOpen()) warnLeft(undefined); // the read failed: nothing refused
           return;
         }
         if (publishedAt(found, unanswered.version)) {
@@ -456,6 +475,9 @@ function ModelForm({
     } catch (error) {
       createKey.failed(error);
       setSaving(null);
+      // A save that stored nothing is not this message's (#584).
+      if (!guard.isOpen() && (created !== null || saved || (publish && !dirtyForm && model?.state !== 'published')))
+        warnLeft(error);
       if (created !== null) {
         // The model exists (a draft holding the uploads): a second "Publikovat" here would create it again and be
         // refused. Its edit page tells what happened and publishes only (MAJOR 4).
@@ -472,10 +494,7 @@ function ModelForm({
 
   function finish(modelId: string, published: boolean) {
     events.emit('content:changed', { kind: 'model', id: modelId });
-    showToast({
-      tone: 'success',
-      title: published ? t('form.savedPublished') : editing ? t('form.saved') : t('form.created'),
-    });
+    successToast(published ? t('form.savedPublished') : editing ? t('form.saved') : t('form.created'));
     guard.release(hrefs.detail(basePath, modelId));
   }
 

@@ -10,9 +10,10 @@ import { getGetModelQueryKey, getGetModelQueryOptions } from '@mish/api-client/m
 import { followOperation } from '@mish/api-client';
 import { problemMessage, type I18n } from '@mish/i18n';
 import { LEAVE_GUARD_CHECK_EVENT } from '@mish/ui/leave-guard';
+import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../auth';
 import { handleAreaColorRequest, type AreaColorRequest } from '../../src/form/areaColors.core';
-import { events, loadI18n, remote, shellQueryClient } from '../render';
+import { events, goTo, loadI18n, remote, shellQueryClient } from '../render';
 
 vi.mock('@mish/api-client', async (original) => {
   const actual = await original<typeof import('@mish/api-client')>();
@@ -26,6 +27,12 @@ vi.mock('@mish/api-client', async (original) => {
     })),
   };
 });
+
+// #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
+vi.mock('@mish/ui/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mish/ui/toast')>()),
+  showToast: vi.fn(),
+}));
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -1282,5 +1289,218 @@ describe('a failed publish after a saved edit (#525)', () => {
       await done();
       expect(calls('POST', '/api/models')).toBe(1);
     });
+  });
+});
+
+describe('a save that ends after the author left the form (#574)', () => {
+  const nameField = () => screen.findByRole<HTMLInputElement>('textbox', { name: t('form.name') });
+  const press = (user: ReturnType<typeof userEvent.setup>, key: string) =>
+    user.click(screen.getByRole('button', { name: t(key) }));
+  const where = () => screen.getByTestId('where').textContent;
+  const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+  const status =
+    (code: number, name = 'X') =>
+    () =>
+      Promise.resolve(json({ type: 'x', title: 'x', status: code, code: name }, code));
+  const warning = (title: string, description: string) => [[{ tone: 'warning', title: t(title), description }]];
+  const success = (title: string, description: string) => [[{ tone: 'success', title: t(title), description }]];
+  const toasts = () => vi.mocked(showToast).mock.calls;
+  let real: typeof api extends { getMockImplementation: () => infer F } ? NonNullable<F> : never;
+  beforeEach(() => {
+    real = api.getMockImplementation()!;
+    window.history.replaceState(null, '', '/models/m9/edit');
+  });
+  afterEach(() => {
+    api.mockImplementation(real);
+    window.history.replaceState(null, '', '/');
+  });
+
+  /** A request that waits: `open()` lets it go on to `then`. */
+  const held = () => {
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    return { open, then: (then: () => Promise<Response>) => () => gate.then(then) };
+  };
+  /** Leaves for the form of a new model, types there, lets the held request go and checks the author stays. */
+  const leaveAndFinish = async (user: ReturnType<typeof userEvent.setup>, open: () => void) => {
+    await act(async () => void (await goTo('/models/new')));
+    await screen.findByRole('heading', { level: 1, name: t('create.title') });
+    await user.type(await nameField(), 'Jiný model');
+    vi.mocked(showToast).mockClear();
+    await act(async () => {
+      open();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(where()).toBe('/models/new');
+    expect(await nameField()).toHaveProperty('value', 'Jiný model');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  };
+  const openStored = async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit', shellQueryClient()));
+    await nameField();
+    return user;
+  };
+  const publishes = () => calls('POST', '/api/models/m9/publish');
+  /** Renames m9 and publishes it; the publish is held. */
+  const publishRenamed = async (then: () => Promise<Response>) => {
+    const request = held();
+    publishAnswers = [request.then(then)];
+    const user = await openStored();
+    await user.type(await nameField(), '!');
+    await press(user, 'form.publish');
+    await waitFor(() => expect(publishes()).toBe(1));
+    return { user, open: request.open };
+  };
+  const storedThenLost = () => {
+    server = { ...server, state: 'published', version: server.version + 1 };
+    return lost();
+  };
+  const changedThenLost = () => {
+    server = { ...server, version: server.version + 1 };
+    return lost();
+  };
+
+  it('a save: the message names the model', async () => {
+    const request = held();
+    api.mockImplementation(async (input, init) => {
+      if (init?.method === 'PUT') await request.then(() => Promise.resolve(json({})))();
+      return real(input, init);
+    });
+    const user = await openStored();
+    await user.type(await nameField(), '!');
+    await press(user, 'form.save');
+    await waitFor(() => expect(calls('PUT', '/api/models/m9')).toBe(1));
+    await leaveAndFinish(user, request.open);
+    expect(server.name).toBe('Koule!');
+    expect(toasts()).toStrictEqual(success('form.saved', 'Koule!'));
+  });
+
+  it('with the form open the success message is as before, without the name', async () => {
+    const user = await openStored();
+    await user.type(await nameField(), '!');
+    vi.mocked(showToast).mockClear();
+    await press(user, 'form.save');
+    await waitFor(() => expect(where()).toBe('/models/m9'));
+    expect(toasts()).toStrictEqual([[{ tone: 'success', title: t('form.saved') }]]);
+  });
+
+  it.each([
+    ['refused (422)', status(422, 'VALIDATION_FAILED'), 'form.publishFailed.title'],
+    ['refused (409)', status(409, 'VERSION_CONFLICT'), 'form.publishConflict.title'],
+    ['met by an outage (503)', status(503), 'form.saved'],
+    ['timed out (408)', status(408), 'form.saved'],
+    ['lost, not stored', lost, 'form.saved'],
+    ['lost, someone else saved meanwhile', changedThenLost, 'form.saved'],
+  ])('publish of an edited model %s: one warning with the name', async (_, answer, title) => {
+    const { user, open } = await publishRenamed(answer);
+    await leaveAndFinish(user, open);
+    expect(toasts()).toStrictEqual(warning(title, 'Koule!'));
+  });
+
+  it('publish stored but its answer lost: the success message names the model', async () => {
+    const { user, open } = await publishRenamed(storedThenLost);
+    await leaveAndFinish(user, open);
+    expect(toasts()).toStrictEqual(success('form.savedPublished', 'Koule!'));
+  });
+
+  it('the same after more was typed before leaving: the success message names the model', async () => {
+    const { user, open } = await publishRenamed(storedThenLost);
+    await user.type(await nameField(), '?');
+    await leaveAndFinish(user, open);
+    expect(toasts()).toStrictEqual(success('form.savedPublished', 'Koule!'));
+  });
+
+  it('publish alone (nothing to save) refused: the warning', async () => {
+    const request = held();
+    publishAnswers = [request.then(status(422, 'VALIDATION_FAILED'))];
+    const user = await openStored();
+    await press(user, 'form.publish');
+    await waitFor(() => expect(publishes()).toBe(1));
+    await leaveAndFinish(user, request.open);
+    expect(toasts()).toStrictEqual(warning('form.publishFailed.title', 'Koule'));
+  });
+
+  it('publish of an unchanged published model refused: it is not called a draft', async () => {
+    server = { ...model, state: 'published' };
+    const request = held();
+    publishAnswers = [request.then(status(409, 'VERSION_CONFLICT'))];
+    const user = await openStored();
+    await press(user, 'form.publish');
+    await waitFor(() => expect(publishes()).toBe(1));
+    await leaveAndFinish(user, request.open);
+    expect(toasts()).toStrictEqual([]);
+  });
+
+  it('the read before the next publish gets no answer: the warning does not claim a failure', async () => {
+    const request = held();
+    let reads: 'ok' | 'lost' | 'held' = 'ok';
+    api.mockImplementation((input, init) => {
+      const get = (init?.method ?? 'GET') === 'GET' && String(input).endsWith('/api/models/m9');
+      if (!get || reads === 'ok') return real(input, init);
+      return reads === 'lost' ? lost() : request.then(lost)();
+    });
+    publishAnswers = [
+      () => {
+        reads = 'lost';
+        return lost();
+      },
+    ];
+    const user = await openStored();
+    await press(user, 'form.publish');
+    await screen.findByText(t('form.publishUnknown.title'));
+    reads = 'held';
+    const before = calls('GET', '/api/models/m9');
+    await press(user, 'form.publish');
+    await waitFor(() => expect(calls('GET', '/api/models/m9')).toBe(before + 1));
+    await leaveAndFinish(user, request.open);
+    expect(toasts()).toStrictEqual(warning('form.saved', 'Koule'));
+  });
+
+  it('a model found published before the next publish, which then gets no answer: still a warning', async () => {
+    const request = held();
+    let lose = false;
+    api.mockImplementation((input, init) => {
+      const get = (init?.method ?? 'GET') === 'GET' && String(input).endsWith('/api/models/m9');
+      return get && lose ? lost() : real(input, init);
+    });
+    publishAnswers = [
+      () => {
+        lose = true;
+        return storedThenLost();
+      },
+      request.then(() => {
+        lose = true;
+        return lost();
+      }),
+    ];
+    const user = await openStored();
+    await press(user, 'form.publish');
+    await screen.findByText(t('form.publishUnknown.title'));
+    lose = false;
+    await press(user, 'form.publish');
+    await waitFor(() => expect(publishes()).toBe(2));
+    await leaveAndFinish(user, request.open);
+    expect(toasts()).toStrictEqual(warning('form.saved', 'Koule'));
+  });
+
+  it.each([
+    ['refused', status(422, 'VALIDATION_FAILED'), 'form.publishFailed.title'],
+    ['lost', lost, 'form.saved'],
+  ])('publish of a new model %s: one warning with the name', async (_, answer, title) => {
+    const request = held();
+    publishAnswers = [request.then(answer)];
+    window.history.replaceState(null, '', '/models/new');
+    const user = await fillForm(objWithUv());
+    await press(user, 'form.publish');
+    await waitFor(() => expect(publishes()).toBe(1));
+    await act(async () => void (await goTo('/models')));
+    vi.mocked(showToast).mockClear();
+    await act(async () => {
+      request.open();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(where()).toBe('/models');
+    expect(toasts()).toStrictEqual(warning(title, 'Koule'));
   });
 });

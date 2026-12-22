@@ -1,9 +1,9 @@
 // Renders the remote like the shell does: under its base path, with the shell's page template, 404 page and role guard
 // replaced by minimal stand-ins, one QueryClient and the real i18n catalogue. The current location is shown in a
 // `data-location` element, so tests can read the URL the remote navigated to.
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router';
 import { queryDefaults } from '@mish/api-client';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { AppLocaleProvider } from '@mish/ui/locale';
@@ -59,8 +59,15 @@ export const events: ShellEventBus = { emit: () => undefined, on: () => () => un
 
 export const loadI18n = (): Promise<I18n> => createI18n({ namespaces: ['chapters', 'viewer', 'access', 'analytics'] });
 
+/** The router's `navigate`: a test leaves the page the way a link or Back of the shell would. */
+export let goTo: NavigateFunction;
+
 function Location() {
   const location = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    goTo = navigate;
+  });
   return <output data-location={`${location.pathname}${location.search}${location.hash}`} />;
 }
 

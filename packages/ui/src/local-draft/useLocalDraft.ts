@@ -46,7 +46,10 @@ export interface LocalDraft {
   offer: LocalDraftOffer | null;
   restore: () => void;
   discard: () => void;
-  /** After a successful save: deletes the record and stops writing for the rest of this editor's life. */
+  /**
+   * After a successful save: deletes the record and stops writing for the rest of this editor's life. A save that ends
+   * after the editor was left keeps a record written since then: it is a newer editor's (#574).
+   */
   clear: () => void;
 }
 
@@ -119,14 +122,18 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     }
   }, [store, key]);
 
-  const remove = useCallback(async () => {
-    if (!store || !key) return;
-    try {
-      await store.delete(key);
-    } catch (error) {
-      logDraftFailure('delete', error);
-    }
-  }, [store, key]);
+  const remove = useCallback(
+    async (notAfter?: number) => {
+      if (!store || !key) return;
+      try {
+        if (notAfter !== undefined && ((await store.get(key))?.savedAt ?? 0) > notAfter) return;
+        await store.delete(key);
+      } catch (error) {
+        logDraftFailure('delete', error);
+      }
+    },
+    [store, key],
+  );
 
   useEffect(() => {
     bodyRef.current = current;
@@ -166,6 +173,16 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     };
   }, [write]);
 
+  /** When the editor was left; undefined while it is open. */
+  const leftAtRef = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    // Set in the effect too: StrictMode runs effect, cleanup, effect.
+    leftAtRef.current = undefined;
+    return () => {
+      leftAtRef.current = latestRef.current.now?.() ?? Date.now();
+    };
+  }, []);
+
   return {
     offer: offered ? { savedAt: offered.record.savedAt, outdated: offered.outdated } : null,
     restore: () => {
@@ -184,7 +201,7 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
       closedRef.current = true;
       if (timerRef.current !== undefined) clearTimeout(timerRef.current);
       timerRef.current = undefined;
-      void remove();
+      void remove(leftAtRef.current);
     },
   };
 }

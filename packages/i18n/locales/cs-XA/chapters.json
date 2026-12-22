@@ -256,6 +256,9 @@
     },
     "saveFailed": "⟦Káápíťóólů šěě ňěpóóďářííló ůůlóžííť⟧",
     "saveForbidden": "⟦Káápíťóólů ůůž ůpřáávóvááť ňěšmííťě: přáávó ůůpřávóóváť váám měžííťím ňěěkďó óóďěbřáál, ňěbóó kápííťóláá žměňíílá vláášťňíkáá. Vášěě ňěůůlóžěěňé žměěňý žůůšťáváájí v ěěďíťóóřů.⟧",
+    "publishConflict": {
+      "title": "⟦Káápíťóólá jěě ůlóóžěňáá, půblííkóvááňí ňěěpřóběěhló: měěžíťíím jí žměěňíl ňěěkďó jííňý⟧"
+    },
     "publishFailed": {
       "title": "⟦Káápíťóólá jěě ůlóóžěňáá jákóó kóňčěěpť, álěě půblííkóvááť jí ňěěšló⟧",
       "text": "⟦Žkóóňťřólůůjťě čhýýbý áá žkůšťěě jí půůblíkóóváť žňóóvů.⟧"

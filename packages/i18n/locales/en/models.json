@@ -279,6 +279,9 @@
       "leave": "Leave",
       "stay": "Stay"
     },
+    "publishConflict": {
+      "title": "The model was saved but not published: someone else changed it"
+    },
     "publishFailed": {
       "title": "The model is saved as a draft; publishing failed",
       "text": "Try to publish it again with Publish. The files and details are saved; there is no need to upload them again."
