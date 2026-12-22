@@ -157,9 +157,10 @@ describe('the guided tour in the shell (#456)', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: t('tour.back') }));
     await screen.findByRole('dialog', { name: step('search') });
-    const active = document.querySelector('[data-tour-active]');
-    expect(active?.isConnected).toBe(true);
-    expect(active?.closest('main')?.getAttribute('data-page')).toBe('/models');
+    // The highlight comes in an effect, after the dialog: look for it again on every try (#573).
+    await waitFor(() =>
+      expect(document.querySelector('[data-tour-active]')?.closest('main')?.getAttribute('data-page')).toBe('/models'),
+    );
   });
 
   it('the "Zkusit" link of a step opens the real form and ends the tour', async () => {
