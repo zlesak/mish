@@ -8,6 +8,7 @@ import {
   type InputFileDesc,
   type UnplacedReason,
 } from '@mish/model-files';
+import type { ModelFile } from '@mish/api-client/models';
 import type { LocalCheck, PickedFile } from './checks';
 
 export type EntryStatus =
@@ -279,6 +280,14 @@ export const toApiTree = (node: InputFileDesc): ApiFileNode => ({
   ...(node.name === undefined ? {} : { name: node.name }),
   fileSenseType: node.fileSenseType,
   relatedFiles: (node.relatedFiles ?? []).map(toApiTree),
+});
+
+/** A sent tree as the model holds it once stored: a file keeps its upload's id (#525). */
+export const toStoredTree = (node: ApiFileNode): ModelFile => ({
+  id: node.uploadId,
+  name: node.name ?? null,
+  senseType: node.fileSenseType,
+  relatedFiles: (node.relatedFiles ?? []).map(toStoredTree),
 });
 
 /** One line of the Kontrola panel: a finding with the file it is about (for "Přejít na soubor"). */
