@@ -16,7 +16,8 @@
   },
   "state": {
     "draft": "Koncept",
-    "published": "Publikováno"
+    "published": "Publikováno",
+    "unknown": "Neznámý stav"
   },
   "filters": {
     "label": "Hledat a filtrovat modely",
@@ -281,6 +282,10 @@
     "publishFailed": {
       "title": "Model je uložený jako koncept, publikování se nepodařilo",
       "text": "Zkuste ho publikovat znovu tlačítkem Publikovat. Soubory i údaje jsou uložené, nahrávat je znovu nemusíte."
+    },
+    "publishUnknown": {
+      "title": "Nepodařilo se zjistit, zda se model publikoval",
+      "text": "Změny jsou uložené, nahrávat je znovu nemusíte. Zkuste to znovu tlačítkem Publikovat."
     },
     "editFilesHint": "Stávající soubory modelu zůstávají. Nový soubor se přidá do své skupiny; soubor stejné role (druhý soubor modelu, soubor stejného názvu) nahradíte jen výslovně. Soubor odeberete tlačítkem Odebrat u něj.",
     "preview": {

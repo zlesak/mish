@@ -859,4 +859,428 @@ describe('a failed publish after a saved edit (#525)', () => {
     expect(puts().map((p) => p.version)).toEqual([1]);
     expect(publishVersions()).toEqual([]);
   });
+
+  const conflict = () => screen.queryByRole('alertdialog', { name: t('conflict.title') });
+  const done = () => waitFor(() => expect(where()).toBe('/models/m9'));
+
+  describe('processing that did not finish after an accepted update (#563)', () => {
+    const fake = api.getMockImplementation()!;
+    afterEach(() => void api.mockImplementation(fake));
+    type Outcome = 'failed' | 'superseded' | 'broken';
+    const outcomes: Outcome[] = ['failed', 'superseded', 'broken'];
+    /** The next save with files is accepted (a version more, the files as before) and its processing ends like this. */
+    const processingEnds = (outcome: Outcome) => {
+      const restore = around((method) => {
+        if (method !== 'PUT') return undefined;
+        restore();
+        server = { ...server, version: server.version + 1 };
+        const operation = { id: 'proc', kind: 'model-processing', state: 'queued', created: 'x' };
+        if (outcome === 'failed')
+          vi.mocked(followOperation).mockResolvedValueOnce({
+            reason: 'finished',
+            operation: { ...operation, kind: 'model-processing', state: 'failed' },
+          });
+        else if (outcome === 'superseded')
+          vi.mocked(followOperation).mockResolvedValueOnce({ reason: 'superseded', operation: undefined });
+        else vi.mocked(followOperation).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+        return Promise.resolve(json(operation, 202));
+      });
+    };
+    const failedSave = async (outcome: Outcome) => {
+      const user = await open();
+      await addImage(user, 'prvni.png');
+      processingEnds(outcome);
+      await press(user, 'form.save');
+      expect(await screen.findByText(t('form.saveFailed'))).toBeTruthy();
+      return user;
+    };
+    const removeImage = (user: User) => user.click(screen.getByRole('button', { name: /prvni\.png/ }));
+
+    it.each(outcomes)('%s: the next save goes on from the raised version, without a conflict', async (outcome) => {
+      const user = await failedSave(outcome);
+      await press(user, 'form.save');
+      await done();
+      expect(conflict()).toBeNull();
+      expect(puts().map((p) => p.version)).toEqual([1, 2]);
+      expect(puts()[1]!.files!.relatedFiles).toHaveLength(1);
+    });
+
+    it.each(outcomes)('%s: a change by someone else still opens the conflict dialog', async (outcome) => {
+      const user = await failedSave(outcome);
+      server = { ...server, name: 'Koule od Dany', version: 3 };
+      await press(user, 'form.save');
+      await screen.findByRole('alertdialog', { name: t('conflict.title') });
+      expect(server.name).toBe('Koule od Dany');
+    });
+
+    it('failed: the files are still the old ones, so taking the new one away leaves only publishing', async () => {
+      const user = await failedSave('failed');
+      await removeImage(user);
+      await press(user, 'form.publish');
+      await done();
+      expect(puts()).toHaveLength(1);
+      expect(publishVersions()).toEqual([2]);
+    });
+
+    it('not known stays not known when the next processing fails', async () => {
+      const user = await failedSave('superseded');
+      processingEnds('failed');
+      await press(user, 'form.save');
+      await waitFor(() => expect(puts()).toHaveLength(2));
+      expect(await screen.findByText(t('form.saveFailed'))).toBeTruthy();
+      await removeImage(user);
+      await press(user, 'form.save');
+      await done();
+      expect(puts()[2]).toHaveProperty('files');
+    });
+
+    it('the accepted edit is announced as changed although its processing failed', async () => {
+      const emit = vi.spyOn(events, 'emit');
+      try {
+        await failedSave('failed');
+        expect(emit.mock.calls).toEqual([['content:changed', { kind: 'model', id: 'm9' }]]);
+      } finally {
+        emit.mockRestore();
+      }
+    });
+
+    it.each([
+      ['processing', true],
+      ['ready', false],
+    ])('a new file refused as unknown, the model is %s: says so only while it runs', async (state, running) => {
+      const user = await failedSave('superseded');
+      server = { ...server, processingState: state };
+      const errors = [{ pointer: '/files', code: 'UPLOAD_UNKNOWN' }];
+      // The server's answer while the earlier processing holds the upload.
+      const restore = around((_, path) =>
+        path === '/api/models/m9/impact'
+          ? Promise.resolve(json({ type: 'x', title: 'x', status: 422, code: 'VALIDATION_FAILED', errors }, 422))
+          : undefined,
+      );
+      await press(user, 'form.save');
+      const text = (code: string) => screen.queryByText(problemMessage(i18n, { code }), { exact: false });
+      await waitFor(() => expect(text(running ? 'MODEL_PROCESSING' : 'VALIDATION_FAILED')).toBeTruthy());
+      expect(text(running ? 'VALIDATION_FAILED' : 'MODEL_PROCESSING')).toBeNull();
+      expect(puts()).toHaveLength(1);
+      restore();
+    });
+
+    it('not known: the files are sent again, also when they look like the old ones', async () => {
+      const user = await failedSave('superseded');
+      await removeImage(user);
+      await press(user, 'form.save');
+      await done();
+      expect(puts().map((p) => p.version)).toEqual([1, 2]);
+      expect(puts()[1]!.files!.relatedFiles).toEqual([]);
+    });
+  });
+
+  describe('a publish without an answer (#563)', () => {
+    const network = () => Promise.reject(new TypeError('Failed to fetch'));
+    const gateway = () => Promise.resolve(json({ type: 'x', title: 'x', status: 504, code: 'INTERNAL_ERROR' }, 504));
+    const publishIt = () => (server = { ...server, state: 'published', version: server.version + 1 });
+    /** The publish is stored, its answer does not arrive. */
+    const storedButLost =
+      (answer: () => Promise<Response> = network) =>
+      () => {
+        publishIt();
+        return answer();
+      };
+    /** Reading the model fails from the first publish on (the read between a save and its publish still works). */
+    const failReads = () =>
+      around((method, path) =>
+        method === 'GET' && path === '/api/models/m9' && publishVersions().length > 0 ? lost() : undefined,
+      );
+    const fake = api.getMockImplementation()!;
+    afterEach(() => void api.mockImplementation(fake));
+    const badge = (key: string) => screen.queryAllByText(t(key), { exact: true }).length > 0;
+    const unknownShown = async () => {
+      expect(await screen.findByText(t('form.publishUnknown.title'))).toBeTruthy();
+      expect(badge('state.unknown')).toBe(true);
+      expect(badge('state.draft')).toBe(false);
+      expect(notice()).toBeNull();
+    };
+
+    const status = (code: number) => () =>
+      Promise.resolve(json({ type: 'x', title: 'x', status: code, code: 'INTERNAL_ERROR' }, code));
+    it.each([
+      ['lost on the network', network],
+      ['answered by the gateway', gateway],
+      ['answered 500', status(500)],
+      ['timed out (408)', status(408)],
+    ])('stored, %s: the form finds it out and finishes', async (_, answer) => {
+      publishAnswers = [storedButLost(answer)];
+      const user = await open();
+      await rename(user, 'Nová koule');
+      await press(user, 'form.publish');
+      await done();
+      expect(puts().map((p) => p.version)).toEqual([1]);
+      expect(publishVersions()).toEqual([2]);
+    });
+
+    it('stored, publishing an unchanged draft: finishes as well', async () => {
+      publishAnswers = [storedButLost()];
+      const user = await open();
+      await press(user, 'form.publish');
+      await done();
+      expect(puts()).toEqual([]);
+    });
+
+    it('stored, text typed meanwhile: it stays unsaved and the next save takes the published version', async () => {
+      let drop!: () => void;
+      publishAnswers = [
+        () =>
+          new Promise<Response>((_, reject) => {
+            publishIt();
+            drop = () => reject(new TypeError('Failed to fetch'));
+          }),
+      ];
+      const user = await open();
+      await rename(user, 'Nová koule');
+      await press(user, 'form.publish');
+      await waitFor(() => expect(publishVersions()).toEqual([2]));
+      await user.type(await nameField(), ' 2');
+      await act(async () => drop());
+      await waitFor(() => expect(badge('state.published')).toBe(true));
+      expect(where()).toBe('/models/m9/edit');
+      expect(await nameField()).toHaveProperty('value', 'Nová koule 2');
+      expect(window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }))).toBe(false);
+      expect(notice()).toBeNull();
+
+      await press(user, 'form.save');
+      await done();
+      expect(conflict()).toBeNull();
+      expect(puts().map((p) => [p.version, p.name])).toEqual([
+        [1, 'Nová koule'],
+        [3, 'Nová koule 2'],
+      ]);
+    });
+
+    it.each([
+      ['publishing again', 'form.publish'],
+      ['saving', 'form.save'],
+    ])('stored, the model cannot be read: the result is not known; %s goes through', async (_, button) => {
+      publishAnswers = [storedButLost()];
+      const user = await open();
+      await rename(user, 'Nová koule');
+      const restore = failReads();
+      await press(user, 'form.publish');
+      await unknownShown();
+      expect(screen.getByText(t('form.publishUnknown.text'), { exact: false })).toBeTruthy();
+      expect(conflict()).toBeNull();
+      expect(await nameField()).toHaveProperty('value', 'Nová koule');
+      restore();
+
+      if (button === 'form.save') await rename(user, 'Koule 2');
+      await press(user, button);
+      await done();
+      expect(conflict()).toBeNull();
+      expect(puts().map((p) => p.version)).toEqual(button === 'form.save' ? [1, 3] : [1]);
+    });
+
+    it('still not readable at the next try: nothing is claimed and nothing typed is lost', async () => {
+      publishAnswers = [storedButLost()];
+      const user = await open();
+      await rename(user, 'Nová koule');
+      const restore = failReads();
+      await press(user, 'form.publish');
+      await unknownShown();
+      await rename(user, 'Koule 2');
+      const reads = () => calls('GET', '/api/models/m9');
+      const before = reads();
+      await press(user, 'form.save');
+      await waitFor(() => expect(reads()).toBe(before + 1));
+      await unknownShown();
+      expect(screen.queryByText(t('form.saveFailed'))).toBeNull();
+      expect(await nameField()).toHaveProperty('value', 'Koule 2');
+      expect(puts()).toHaveLength(1);
+      restore();
+    });
+
+    it('not published when read, not readable at the next try: the result is not known again', async () => {
+      publishAnswers = [network];
+      const user = await open();
+      await rename(user, 'Nová koule');
+      await press(user, 'form.publish');
+      await failureShown();
+      around((method, path) => (method === 'GET' && path === '/api/models/m9' ? lost() : undefined));
+      await press(user, 'form.publish');
+      await unknownShown();
+      expect(screen.queryByText(t('form.saveFailed'))).toBeNull();
+      expect(publishVersions()).toEqual([2]);
+    });
+
+    it('an unanswered preview of new files keeps saying that the result is not known', async () => {
+      publishAnswers = [network];
+      const user = await open();
+      await rename(user, 'Nová koule');
+      const restore = failReads();
+      await press(user, 'form.publish');
+      await unknownShown();
+      restore();
+      around((_, path) => (path === '/api/models/m9/impact' ? lost() : undefined));
+      await addImage(user, 'prvni.png');
+      await press(user, 'form.save');
+      await waitFor(() => expect(calls('POST', '/api/models/m9/impact')).toBe(1));
+      await unknownShown();
+      expect(screen.queryByText(t('form.saveFailed'))).toBeNull();
+    });
+
+    it('once the model was read, a refused publish leaves it a draft again', async () => {
+      publishAnswers = [network, refused()];
+      const user = await open();
+      await rename(user, 'Nová koule');
+      const restore = failReads();
+      await press(user, 'form.publish');
+      await unknownShown();
+      restore();
+      await press(user, 'form.publish');
+      await failureShown();
+      expect(badge('state.draft')).toBe(true);
+      expect(badge('state.unknown')).toBe(false);
+    });
+
+    it('a published model, its publish stored without an answer: finishes', async () => {
+      server = { ...model, state: 'published' };
+      publishAnswers = [network];
+      const user = await open();
+      await press(user, 'form.publish');
+      await done();
+      expect(publishVersions()).toEqual([1]);
+    });
+
+    it('a published model: someone else’s save during an unanswered publish is not taken over', async () => {
+      server = { ...model, state: 'published' };
+      let drop!: () => void;
+      publishAnswers = [
+        () =>
+          new Promise<Response>((_, reject) => {
+            server = { ...server, name: 'Koule od Dany', version: 2 };
+            drop = () => reject(new TypeError('Failed to fetch'));
+          }),
+      ];
+      const user = await open();
+      await press(user, 'form.publish');
+      await waitFor(() => expect(publishVersions()).toEqual([1]));
+      await user.type(await nameField(), ' moje');
+      await act(async () => drop());
+      await screen.findByRole('alertdialog', { name: t('conflict.title') });
+      await press(user, 'conflict.back');
+      await press(user, 'form.save');
+      await screen.findByRole('alertdialog', { name: t('conflict.title') });
+      expect(server.name).toBe('Koule od Dany');
+    });
+
+    it('a published model that could not be read: someone else’s save still conflicts at the next save', async () => {
+      server = { ...model, state: 'published' };
+      publishAnswers = [network];
+      const user = await open();
+      const restore = failReads();
+      await press(user, 'form.publish');
+      expect(await screen.findByText(t('form.saveFailed'))).toBeTruthy();
+      restore();
+      server = { ...server, name: 'Koule od Dany', version: 2 };
+      await rename(user, 'Koule moje');
+      await press(user, 'form.save');
+      await screen.findByRole('alertdialog', { name: t('conflict.title') });
+      expect(server.name).toBe('Koule od Dany');
+    });
+
+    it('not stored, the model cannot be read: publishing again publishes it', async () => {
+      publishAnswers = [network];
+      const user = await open();
+      await rename(user, 'Nová koule');
+      const restore = failReads();
+      await press(user, 'form.publish');
+      await unknownShown();
+      restore();
+      await press(user, 'form.publish');
+      await done();
+      expect(publishVersions()).toEqual([2, 2]);
+    });
+
+    it('stored only after the model was read: the next publish still knows its own', async () => {
+      publishAnswers = [network];
+      const user = await open();
+      await rename(user, 'Nová koule');
+      await press(user, 'form.publish');
+      await failureShown();
+      publishIt();
+      await press(user, 'form.publish');
+      await done();
+      expect(conflict()).toBeNull();
+    });
+
+    it.each([
+      ['edited the draft', { name: 'Koule od Dany', version: 3 }],
+      ['published it and edited it', { name: 'Koule od Dany', state: 'published', version: 4 }],
+    ])('someone else %s: the conflict dialog opens at once', async (_, change) => {
+      publishAnswers = [
+        () => {
+          server = { ...server, ...change };
+          return network();
+        },
+      ];
+      const user = await open();
+      await rename(user, 'Nová koule');
+      await press(user, 'form.publish');
+      await screen.findByRole('alertdialog', { name: t('conflict.title') });
+      expect(where()).toBe('/models/m9/edit');
+      expect(server.name).toBe('Koule od Dany');
+    });
+
+    it('someone else published their edit while the result was not known: the conflict dialog opens', async () => {
+      publishAnswers = [network];
+      const user = await open();
+      await rename(user, 'Nová koule');
+      const restore = failReads();
+      await press(user, 'form.publish');
+      await unknownShown();
+      restore();
+      server = { ...server, name: 'Koule od Dany', state: 'published', version: 4 };
+      await rename(user, 'Moje koule');
+      await press(user, 'form.save');
+      await screen.findByRole('alertdialog', { name: t('conflict.title') });
+      expect(server.name).toBe('Koule od Dany');
+    });
+
+    it('someone else’s version that this publish sent out is not taken as the author’s own', async () => {
+      publishAnswers = [storedButLost()];
+      const user = await open();
+      // Saved by someone else between this form's save and its read of the model.
+      const restore = around((method, path) => {
+        if (method === 'GET' && path === '/api/models/m9' && server.version === 2)
+          server = { ...server, name: 'Koule od Dany', version: 3 };
+        return undefined;
+      });
+      await rename(user, 'Nová koule');
+      await press(user, 'form.publish');
+      await screen.findByRole('alertdialog', { name: t('conflict.title') });
+      expect(where()).toBe('/models/m9/edit');
+      restore();
+    });
+
+    it('a new model whose publish could not be checked: its edit page does not call it a draft', async () => {
+      publishAnswers = [storedButLost()];
+      const user = await fillForm(objWithUv());
+      let failed = false;
+      around((method, path) => {
+        if (failed || method !== 'GET' || path !== '/api/models/m9' || publishVersions().length === 0) return undefined;
+        failed = true;
+        return lost();
+      });
+      await user.click(screen.getByRole('button', { name: t('form.publish') }));
+      await waitFor(() => expect(where()).toBe('/models/m9/edit'));
+      await waitFor(() => expect(badge('state.published')).toBe(true));
+      expect(notice()).toBeNull();
+    });
+
+    it('a new model: its publish is found stored and the create finishes', async () => {
+      publishAnswers = [storedButLost()];
+      const user = await fillForm(objWithUv());
+      await user.click(screen.getByRole('button', { name: t('form.publish') }));
+      await done();
+      expect(calls('POST', '/api/models')).toBe(1);
+    });
+  });
 });

@@ -16,7 +16,8 @@
   },
   "state": {
     "draft": "Draft",
-    "published": "Published"
+    "published": "Published",
+    "unknown": "State unknown"
   },
   "filters": {
     "label": "Search and filter models",
@@ -281,6 +282,10 @@
     "publishFailed": {
       "title": "The model is saved as a draft; publishing failed",
       "text": "Try to publish it again with Publish. The files and details are saved; there is no need to upload them again."
+    },
+    "publishUnknown": {
+      "title": "We could not tell whether the model was published",
+      "text": "Your changes are saved, you do not need to upload them again. Try again with Publish."
     },
     "editFilesHint": "The model keeps its current files. A new file joins its group; a file of the same role (a second model file, a file of the same name) is replaced only when you say so. Remove a file with its Remove button.",
     "preview": {
