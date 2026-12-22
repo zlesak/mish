@@ -43,6 +43,7 @@ import {
   storedEntries,
   storedMode,
   toApiTree,
+  toStoredTree,
   type FileEntry,
   type FormFinding,
   type GlbTextureMode,
@@ -127,20 +128,29 @@ const statusOf: Record<FileEntry['status'], FileStatus> = {
   interrupted: 'unverified',
 };
 
-function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & { model?: Model; reload?: () => void }) {
+function ModelForm({
+  Page,
+  basePath,
+  events,
+  model: opened,
+  reload,
+}: RemoteAppProps & { model?: Model; reload?: () => void }) {
   const { t } = useTranslation('models');
   const format = useFormat();
   const problemText = useProblemText();
   const baseId = useId();
+  // #525: the model as the server holds it, as far as this form knows: as opened, then with the edit this form stored
+  // before its publish failed. The version and "changed" are judged against it; the fields stay the teacher's.
+  const [model, setModel] = useState(opened);
   const editing = model !== undefined;
   /** Arrived here after the create succeeded and its publish failed (MAJOR 4). */
   const publishFailed = (useLocation().state as { publishFailed?: boolean } | null)?.publishFailed === true;
-  const [name, setName] = useState(model?.name ?? '');
-  const [description, setDescription] = useState(model?.studentDescription ?? '');
-  const [orientation, setOrientation] = useState<ModelOrientation | null>(model?.orientation ?? null); // PV-14
+  const [name, setName] = useState(opened?.name ?? '');
+  const [description, setDescription] = useState(opened?.studentDescription ?? '');
+  const [orientation, setOrientation] = useState<ModelOrientation | null>(opened?.orientation ?? null); // PV-14
   // #244: the edited model's files are entries from the start, in their groups, like uploads.
-  const initial = useMemo(() => storedEntries(model?.model, storedAreas(model)), [model]);
-  const uploads = useUploads(undefined, initial, storedMode(model?.model));
+  const initial = useMemo(() => storedEntries(opened?.model, storedAreas(opened)), [opened]);
+  const uploads = useUploads(undefined, initial, storedMode(opened?.model));
   const { entries } = uploads;
   // The GLB keeps its own texture: every image is an other texture, there is no main one to choose (NIT-1).
   // #262: judged by the current model file, like files.ts buildTree: `additional` set for a GLB means nothing once the
@@ -159,20 +169,24 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [saving, setSaving] = useState<Saving>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
+  /** The model is saved and only publishing it failed (#525), with the error when it happened on this page. */
+  const [publishError, setPublishError] = useState<{ error?: unknown } | null>(publishFailed ? {} : null);
   const [askPublish, setAskPublish] = useState(false);
   const [conflictOpen, setConflictOpen] = useState(false);
   const [impact, setImpact] = useState<PendingImpact | null>(null);
   const [checkingImpact, setCheckingImpact] = useState(false);
-  const built = buildTree(entries, mode, mainKey).tree;
+  const { tree: built, unplaced } = buildTree(entries, mode, mainKey);
   /** The files differ from the stored tree (#244): only then the save replaces files (MOD-008, MOD-019 preview). */
   const filesChanged = editing ? !sameAsStored(built, model.model) : entries.length > 0;
 
   const dirtyForm =
     filesChanged ||
-    name !== (model?.name ?? '') ||
-    description !== (model?.studentDescription ?? '') ||
+    name.trim() !== (model?.name ?? '').trim() ||
+    description.trim() !== (model?.studentDescription ?? '').trim() ||
     !sameOrientation(orientation, model?.orientation ?? null);
   const dirty = saving === null && dirtyForm;
+  // #525: also a file that is not (yet) part of the tree, so that "everything is saved" is not said about it.
+  const allSaved = !dirtyForm && unplaced.length === 0 && entries.every((e) => e.status === 'clean');
   const navigate = useNavigate();
   const guard = useLeaveGuard(dirty || entries.some((e) => e.status === 'uploading'), navigate);
 
@@ -278,15 +292,19 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
     setAskPublish(false);
     setImpact(null);
     setSaveError(null);
+    setPublishError(null);
     setSaving({ publish });
     // An edit sends the tree only when the files changed (#244): kept stored files are named by their ids (MOD-022).
     const tree = built && (!editing || filesChanged) ? toApiTree(built) : null;
     const headers = { 'Idempotency-Key': crypto.randomUUID() };
     const studentDescription = description.trim() === '' ? null : description.trim();
     let created: string | null = null;
+    /** The model is on the server as edited: what fails from here on is only its publishing. */
+    let saved = false;
     try {
       // Publishing an unchanged draft (e.g. after a failed publish) is only the publish: nothing to save first.
       if (editing && publish && !dirtyForm) {
+        saved = model.state !== 'published';
         await publishModel(model.id!, { version: model.version ?? 1 });
         finish(model.id!, true);
         return;
@@ -315,9 +333,26 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
       }
       if (operation.state !== 'succeeded') throw operation.error ?? new Error('model-processing did not succeed');
       const modelId = operation.resource?.id ?? model?.id ?? '';
+      // updateModel adds exactly one version (the processing none), so any other change still meets VERSION_CONFLICT.
+      const version = (model?.version ?? 1) + 1;
       if (!editing) created = modelId;
-      if (publish) {
+      else {
+        saved = true;
+        // A later save names the sent files as stored ones and sends them again only when they change once more.
+        setModel({
+          ...model,
+          name: name.trim(),
+          studentDescription,
+          orientation,
+          version,
+          ...(tree ? { model: toStoredTree(tree) } : {}),
+        });
+      }
+      // A published model stays published after an update: nothing more to do.
+      if (publish && model?.state !== 'published') {
         const current = await getModel(modelId);
+        // The server's copy has the textures and areas of the new files; not taken if someone else changed it since.
+        if (saved && current.version === version) setModel(current);
         await publishModel(modelId, { version: current.version ?? 1 });
       }
       finish(modelId, publish);
@@ -329,7 +364,10 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
         events.emit('content:changed', { kind: 'model', id: created });
         guard.release(hrefs.edit(basePath, created), { publishFailed: true });
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') setConflictOpen(true);
-      else setSaveError(error);
+      else if (saved) {
+        events.emit('content:changed', { kind: 'model', id: model!.id! });
+        setPublishError({ error });
+      } else setSaveError(error);
     }
   }
 
@@ -499,9 +537,11 @@ function ModelForm({ Page, basePath, events, model, reload }: RemoteAppProps & {
           announcement={(percent) => t('form.processingAnnounce', { percent })}
         />
       ) : null}
-      {publishFailed && !saveError ? (
+      {/* Not next to "could not be saved": the two titles would contradict each other. */}
+      {publishError && !saveError ? (
         <Notification tone="warning" title={t('form.publishFailed.title')}>
-          {t('form.publishFailed.text')}
+          {publishError.error ? <p>{problemText(publishError.error)}</p> : null}
+          {allSaved ? t('form.publishFailed.text') : null}
         </Notification>
       ) : null}
       {saveError ? (

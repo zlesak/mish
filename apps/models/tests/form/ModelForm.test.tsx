@@ -7,10 +7,12 @@ import userEvent from '@testing-library/user-event';
 import { focusManager, onlineManager } from '@tanstack/react-query';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getGetModelQueryKey, getGetModelQueryOptions } from '@mish/api-client/models';
-import type { I18n } from '@mish/i18n';
+import { followOperation } from '@mish/api-client';
+import { problemMessage, type I18n } from '@mish/i18n';
+import { LEAVE_GUARD_CHECK_EVENT } from '@mish/ui/leave-guard';
 import { fakeAuth, tokensFor } from '../auth';
 import { handleAreaColorRequest, type AreaColorRequest } from '../../src/form/areaColors.core';
-import { loadI18n, remote, shellQueryClient } from '../render';
+import { events, loadI18n, remote, shellQueryClient } from '../render';
 
 vi.mock('@mish/api-client', async (original) => {
   const actual = await original<typeof import('@mish/api-client')>();
@@ -39,9 +41,17 @@ const model = {
   version: 1,
   model: { id: 'f1', name: 'koule.obj', senseType: 'MODEL', relatedFiles: [] },
 };
-let publishAnswers: Response[] = [];
+/** Answers of the publish that are not the server's: a refusal, or (a function) a lost or slow request. */
+let publishAnswers: (Response | (() => Promise<Response>))[] = [];
 /** What the server holds now: a test changes it as another user would; a save with an older version meets the 409. */
-let server: typeof model & { studentDescription?: string } = model;
+let server: typeof model & { studentDescription?: string | null } = model;
+type SentFile = { uploadId: string; name?: string; fileSenseType: string; relatedFiles?: SentFile[] };
+const storedFile = (f: SentFile): object => ({
+  id: f.uploadId,
+  name: f.name,
+  senseType: f.fileSenseType,
+  relatedFiles: (f.relatedFiles ?? []).map(storedFile),
+});
 const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const method = init?.method ?? 'GET';
@@ -52,15 +62,29 @@ const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     );
   if (method === 'GET' && url.pathname === '/api/models/m9') return json(server);
   if (method === 'PUT' && url.pathname === '/api/models/m9') {
-    const { version, ...body } = JSON.parse(String(init?.body)) as { version: number; name: string };
-    if (version !== server.version) return json({ type: 'x', title: 'x', status: 409, code: 'VERSION_CONFLICT' }, 409);
+    const { version, files, ...body } = JSON.parse(String(init?.body)) as {
+      version: number;
+      name: string;
+      files?: SentFile;
+    };
+    if (version !== server.version) return versionConflict();
     server = { ...server, name: body.name, version: version + 1 };
+    if (files) server = { ...server, model: storedFile(files) as typeof model.model };
     return json({ id: 'proc', kind: 'model-processing', state: 'succeeded', created: 'x' }, 202);
   }
-  if (method === 'POST' && url.pathname === '/api/models/m9/publish')
-    return publishAnswers.shift() ?? json({ ...model, state: 'published' });
+  if (method === 'POST' && url.pathname === '/api/models/m9/publish') {
+    const answer = publishAnswers.shift();
+    if (answer) return typeof answer === 'function' ? answer() : answer;
+    const { version } = JSON.parse(String(init?.body)) as { version: number };
+    if (version !== server.version) return versionConflict();
+    if (server.state !== 'published') server = { ...server, state: 'published', version: version + 1 };
+    return json(server);
+  }
+  if (method === 'POST' && url.pathname === '/api/models/m9/impact')
+    return json({ quizzes: [], chapters: [], relinked: [], removed: [], added: [] });
   return json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404);
 });
+const versionConflict = () => json({ type: 'x', title: 'x', status: 409, code: 'VERSION_CONFLICT' }, 409);
 const calls = (method: string, path: string) =>
   api.mock.calls.filter(
     ([u, init]) => (init?.method ?? 'GET') === method && new URL(String(u), 'https://app').pathname === path,
@@ -222,6 +246,22 @@ describe('a failed publish after a successful create (MAJOR 4)', () => {
     expect(calls('POST', '/api/models')).toBe(1);
     expect(calls('PUT', '/api/models/m9')).toBe(0);
   });
+
+  it('the edit page says "everything is saved" only while there is nothing unsaved', async () => {
+    publishAnswers = [json({ type: 'x', title: 'x', status: 503, code: 'SERVICE_UNAVAILABLE' }, 503)];
+    const user = await fillForm(objWithUv());
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9/edit'));
+    expect(await screen.findByText(t('form.publishFailed.title'))).toBeTruthy();
+    const sentence = () => screen.queryByText(t('form.publishFailed.text'), { exact: false });
+    expect(sentence()).toBeTruthy();
+
+    await user.type(screen.getByRole('textbox', { name: t('form.name') }), '!');
+    expect(screen.getByText(t('form.publishFailed.title'))).toBeTruthy();
+    expect(sentence()).toBeNull();
+    await user.type(screen.getByRole('textbox', { name: t('form.name') }), '{Backspace}');
+    expect(sentence()).toBeTruthy();
+  });
 });
 
 describe('"Odejít ze stránky?" (board MStavy2)', () => {
@@ -323,5 +363,430 @@ describe('the edited model is read once (#523)', () => {
     await user.type(await nameField(), '!');
     await user.click(screen.getByRole('button', { name: t('form.save') }));
     await waitFor(() => expect(putVersions()).toEqual([2, 3]));
+  });
+});
+
+describe('a failed publish after a saved edit (#525)', () => {
+  const nameField = () => screen.findByRole<HTMLInputElement>('textbox', { name: t('form.name') });
+  const press = (user: ReturnType<typeof userEvent.setup>, key: string) =>
+    user.click(screen.getByRole('button', { name: t(key) }));
+  const where = () => screen.getByTestId('where').textContent;
+  const sent = <T,>(method: string, path: string) =>
+    api.mock.calls
+      .filter(([u, init]) => (init?.method ?? 'GET') === method && new URL(String(u), 'https://app').pathname === path)
+      .map(([, init]) => JSON.parse(String(init?.body)) as T);
+  const puts = () => sent<{ version: number; name: string; files?: SentFile }>('PUT', '/api/models/m9');
+  const publishVersions = () => sent<{ version: number }>('POST', '/api/models/m9/publish').map((b) => b.version);
+  const refused = () => json({ type: 'x', title: 'x', status: 422, code: 'VALIDATION_FAILED' }, 422);
+  const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+  const sentence = () => screen.queryByText(t('form.publishFailed.text'), { exact: false });
+  /** `unsaved`: the form holds something the server does not, so "everything is saved" is not said. */
+  const failureShown = async ({ unsaved = false } = {}) => {
+    expect(await screen.findByText(t('form.publishFailed.title'))).toBeTruthy();
+    expect(sentence() === null).toBe(unsaved);
+    expect(screen.queryByText(t('form.saveFailed'))).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(where()).toBe('/models/m9/edit');
+  };
+  const open = async (queryClient = shellQueryClient()) => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit', queryClient));
+    await nameField();
+    return user;
+  };
+  const rename = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    await user.clear(await nameField());
+    await user.type(await nameField(), name);
+  };
+  const addImage = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, png(name));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: t('form.publish') })).toHaveProperty('disabled', false),
+    );
+    await waitFor(() => expect(document.body.textContent).toContain(name));
+  };
+  beforeEach(() => window.history.replaceState(null, '', '/models/m9/edit'));
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it.each([
+    ['refused (422)', () => refused()],
+    ['lost on the network', () => lost],
+  ])('publish %s: says the model is saved; publishing again needs no save and no conflict', async (_, answer) => {
+    publishAnswers = [answer()];
+    const user = await open();
+    await rename(user, 'Nová koule');
+    await press(user, 'form.publish');
+    await failureShown();
+
+    await press(user, 'form.publish');
+    await waitFor(() => expect(where()).toBe('/models/m9'));
+    expect(puts().map((p) => p.version)).toEqual([1]);
+    expect(publishVersions()).toEqual([2, 2]);
+  });
+
+  it('keeps what was typed while the requests ran and saves it over the stored version', async () => {
+    let fail!: (response: Response) => void;
+    publishAnswers = [() => new Promise<Response>((resolve) => (fail = resolve))];
+    const user = await open();
+    await rename(user, 'Nová koule');
+    await press(user, 'form.publish');
+    await waitFor(() => expect(publishVersions()).toEqual([2]));
+    await user.type(await nameField(), ' 2');
+    await act(async () => fail(refused()));
+    await failureShown({ unsaved: true });
+    const reason = problemMessage(i18n, { code: 'VALIDATION_FAILED' });
+    expect(screen.getByText(reason)).toBeTruthy();
+
+    // The next keystroke loses neither the typed text nor the notice, and leaves the announced region as it is.
+    const announced: MutationRecord[] = [];
+    const observer = new MutationObserver((records) => announced.push(...records));
+    observer.observe(screen.getByText(reason).closest('[role="alert"]')!, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+    });
+    await user.type(await nameField(), '3');
+    announced.push(...observer.takeRecords());
+    observer.disconnect();
+    expect(announced).toEqual([]);
+    expect(screen.getByText(t('form.publishFailed.title'))).toBeTruthy();
+    expect(screen.getByText(reason)).toBeTruthy();
+    expect(sentence()).toBeNull();
+    expect(await nameField()).toHaveProperty('value', 'Nová koule 23');
+
+    await press(user, 'form.save');
+    await waitFor(() => expect(where()).toBe('/models/m9'));
+    expect(puts().map((p) => [p.version, p.name])).toEqual([
+      [1, 'Nová koule'],
+      [2, 'Nová koule 23'],
+    ]);
+  });
+
+  it('does not send files already stored again; a later change of files sends the new tree', async () => {
+    publishAnswers = [refused(), refused()];
+    const user = await open();
+    await addImage(user, 'prvni.png');
+    await press(user, 'form.publish');
+    await failureShown();
+    const first = puts()[0]!.files!;
+    expect(first.relatedFiles).toHaveLength(1);
+
+    await rename(user, 'Jiná koule');
+    await press(user, 'form.publish');
+    await waitFor(() => expect(publishVersions()).toEqual([2, 3]));
+    await failureShown();
+    expect(puts()[1]).not.toHaveProperty('files');
+
+    await addImage(user, 'druhy.png');
+    await press(user, 'form.save');
+    await waitFor(() => expect(where()).toBe('/models/m9'));
+    expect(puts().map((p) => p.version)).toEqual([1, 2, 3]);
+    expect(puts()[2]!.files!.relatedFiles).toHaveLength(2);
+    expect(puts()[2]!.files!.relatedFiles![0]).toEqual(first.relatedFiles![0]);
+  });
+
+  it('the stored model cannot be read back: the edit is still remembered', async () => {
+    const user = await open();
+    const answer = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) => {
+      if ((init?.method ?? 'GET') === 'PUT') {
+        const response = await answer(input, init);
+        api.mockImplementationOnce(lost);
+        return response;
+      }
+      return answer(input, init);
+    });
+    try {
+      await addImage(user, 'prvni.png');
+      await press(user, 'form.publish');
+      await failureShown();
+      expect(publishVersions()).toEqual([]);
+
+      await press(user, 'form.publish');
+      await waitFor(() => expect(where()).toBe('/models/m9'));
+      expect(puts().map((p) => p.version)).toEqual([1]);
+      expect(publishVersions()).toEqual([2]);
+    } finally {
+      api.mockImplementation(answer);
+    }
+  });
+
+  it('someone else’s change after the failed publish still opens the conflict dialog', async () => {
+    publishAnswers = [refused()];
+    const user = await open();
+    await rename(user, 'Nová koule');
+    await press(user, 'form.publish');
+    await failureShown();
+
+    server = { ...server, name: 'Koule od Dany', version: 3 };
+    await rename(user, 'Moje koule');
+    await press(user, 'form.save');
+    await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    expect(server.name).toBe('Koule od Dany');
+    await press(user, 'conflict.reload');
+    await waitFor(async () => expect(await nameField()).toHaveProperty('value', 'Koule od Dany'));
+    expect(screen.queryByText(t('form.publishFailed.title'))).toBeNull();
+  });
+
+  it('after leaving, the form reads the current version', async () => {
+    publishAnswers = [refused()];
+    const queryClient = shellQueryClient();
+    const user = await open(queryClient);
+    await rename(user, 'Nová koule');
+    await press(user, 'form.publish');
+    await failureShown();
+    await press(user, 'common.cancel');
+    await waitFor(() => expect(where()).toBe('/models/m9'));
+    cleanup();
+
+    server = { ...server, name: 'Koule od Dany', version: 3 };
+    const again = await open(queryClient);
+    expect(await nameField()).toHaveProperty('value', 'Koule od Dany');
+    await rename(again, 'Koule 4');
+    await press(again, 'form.save');
+    await waitFor(() => expect(where()).toBe('/models/m9'));
+    expect(puts().map((p) => p.version)).toEqual([1, 3]);
+  });
+
+  /** Changes what the fake server does around one request, for the rest of the test. */
+  const around = (
+    change: (method: string, path: string, next: () => Promise<Response>) => Promise<Response> | undefined,
+  ) => {
+    const real = api.getMockImplementation()!;
+    api.mockImplementation((input, init) => {
+      const next = () => real(input, init);
+      return change(init?.method ?? 'GET', new URL(String(input), 'https://app').pathname, next) ?? next();
+    });
+    return () => api.mockImplementation(real);
+  };
+  const notice = () => screen.queryByText(t('form.publishFailed.title'));
+
+  it('someone else saves before the stored model is read back: their change is not overwritten', async () => {
+    publishAnswers = [refused()];
+    const user = await open();
+    const restore = around((method, path) => {
+      if (method === 'GET' && path === '/api/models/m9' && server.version === 2)
+        server = { ...server, name: 'Koule od Dany', version: 3 };
+      return undefined;
+    });
+    try {
+      await rename(user, 'Moje koule');
+      await press(user, 'form.publish');
+      await failureShown();
+
+      await press(user, 'form.save');
+      await screen.findByRole('alertdialog', { name: t('conflict.title') });
+      expect(puts().map((p) => p.version)).toEqual([1, 2]);
+      expect(server.name).toBe('Koule od Dany');
+    } finally {
+      restore();
+    }
+  });
+
+  it('takes the stored model from the server: the next impact preview knows the textures of the new files', async () => {
+    publishAnswers = [refused()];
+    const user = await open();
+    const restore = around((method, path, next) => {
+      if (method === 'PUT')
+        return next().then((response) => {
+          const texture = { id: 'tx1', textureFileId: 'tx1', name: 'Kůže', areas: [] };
+          server = { ...server, otherTextures: [texture] } as typeof server;
+          return response;
+        });
+      if (path === '/api/models/m9/impact' && server.version > 1)
+        return Promise.resolve(
+          json({
+            quizzes: [],
+            chapters: [],
+            relinked: [],
+            removed: [{ textureId: 'tx1', areaId: 'a1', name: 'Hlavice' }],
+            added: [],
+          }),
+        );
+      return undefined;
+    });
+    try {
+      await addImage(user, 'prvni.png');
+      await press(user, 'form.publish');
+      await failureShown();
+
+      await addImage(user, 'druhy.png');
+      await press(user, 'form.save');
+      const dialog = await screen.findByRole('alertdialog', { name: t('form.impact.title') });
+      expect(dialog.textContent).toContain(t('form.impact.removed.area', { name: 'Hlavice', texture: 'Kůže' }));
+    } finally {
+      restore();
+    }
+  });
+
+  it('outer whitespace, stored or typed, is not a change', async () => {
+    server = { ...model, name: ' Koule ', studentDescription: 'Popis\n' };
+    const user = await open();
+    await user.type(await nameField(), '  ');
+    await user.type(screen.getByRole('textbox', { name: t('form.description') }), '  ');
+    await press(user, 'form.publish');
+    await waitFor(() => expect(where()).toBe('/models/m9'));
+    expect(puts()).toEqual([]);
+    cleanup();
+
+    server = { ...model, name: ' Koule ', studentDescription: 'Popis\n' };
+    const again = await open();
+    // The leave guard's own question: false = something unsaved would be lost.
+    const nothingToLose = () => window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }));
+    expect(nothingToLose()).toBe(true);
+    await again.type(await nameField(), '  ');
+    await again.type(screen.getByRole('textbox', { name: t('form.description') }), '  ');
+    expect(nothingToLose()).toBe(true);
+    await again.type(await nameField(), 'x');
+    expect(nothingToLose()).toBe(false);
+  });
+
+  it('a publish that fails again still says the model is saved, with the reason', async () => {
+    publishAnswers = [refused(), refused()];
+    const emit = vi.spyOn(events, 'emit');
+    try {
+      const user = await open();
+      await rename(user, 'Nová koule');
+      await press(user, 'form.publish');
+      await failureShown();
+      expect(emit.mock.calls).toEqual([['content:changed', { kind: 'model', id: 'm9' }]]);
+      expect(screen.getByText(problemMessage(i18n, { code: 'VALIDATION_FAILED' }))).toBeTruthy();
+
+      await press(user, 'form.publish');
+      await waitFor(() => expect(publishVersions()).toEqual([2, 2]));
+      await failureShown();
+    } finally {
+      emit.mockRestore();
+    }
+  });
+
+  it('the description and the orientation belong to the stored model', async () => {
+    const user = await open();
+    // The model cannot be read back, so what the form remembers is what it sent.
+    const restore = around((method, _, next) => {
+      if (method !== 'PUT') return undefined;
+      return next().then((response) => {
+        api.mockImplementationOnce(lost);
+        return response;
+      });
+    });
+    try {
+      await user.type(screen.getByRole('textbox', { name: t('form.description') }), 'Můj popis');
+      await press(user, 'form.orientation.set');
+      await press(user, 'form.publish');
+      await failureShown();
+
+      await press(user, 'form.publish');
+      await waitFor(() => expect(where()).toBe('/models/m9'));
+      expect(puts()).toHaveLength(1);
+    } finally {
+      restore();
+    }
+  });
+
+  type User = ReturnType<typeof userEvent.setup>;
+  const refusedPublish = async () => {
+    publishAnswers = [refused()];
+    const user = await open();
+    await rename(user, 'Nová koule');
+    await press(user, 'form.publish');
+    await failureShown();
+    return user;
+  };
+  const description = () => screen.getByRole('textbox', { name: t('form.description') });
+
+  it.each<[string, (user: User) => Promise<unknown>, (user: User) => Promise<unknown>]>([
+    ['the name', async (u) => u.type(await nameField(), '!'), async (u) => u.type(await nameField(), '{Backspace}')],
+    ['the description', (u) => u.type(description(), '!'), (u) => u.type(description(), '{Backspace}')],
+    ['the orientation', (u) => press(u, 'form.orientation.set'), (u) => press(u, 'form.orientation.clear')],
+    ['the files', (u) => addImage(u, 'prvni.png'), (u) => u.click(screen.getByRole('button', { name: /prvni\.png/ }))],
+  ])('a change of %s hides "everything is saved", undoing it brings it back', async (_, change, undo) => {
+    const user = await refusedPublish();
+
+    await change(user);
+    expect(notice()).toBeTruthy();
+    expect(sentence()).toBeNull();
+    await undo(user);
+    expect(notice()).toBeTruthy();
+    expect(sentence()).toBeTruthy();
+  });
+
+  it('a file still being checked is not "saved"', async () => {
+    const user = await refusedPublish();
+    vi.mocked(followOperation).mockImplementationOnce(() => new Promise(() => {}));
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, png('pomaly.png'));
+    await screen.findByText(t('file.status.checking'));
+    expect(notice()).toBeTruthy();
+    expect(sentence()).toBeNull();
+  });
+
+  it('a file no save would take is not "saved"', async () => {
+    const user = await refusedPublish();
+    const csv = new File(['#00ff00;Tělo\n'], 'bez-textury.csv');
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, csv);
+    await waitFor(() => expect(screen.getAllByText(t('file.status.clean'))).toHaveLength(1));
+    expect(notice()).toBeTruthy();
+    expect(sentence()).toBeNull();
+  });
+
+  it('the notice is not next to "could not be saved"; it is back when that is gone', async () => {
+    const user = await refusedPublish();
+    const restore = around((_, path) => (path === '/api/models/m9/impact' ? lost() : undefined));
+    try {
+      await addImage(user, 'prvni.png');
+      await press(user, 'form.save');
+      expect(await screen.findByText(t('form.saveFailed'))).toBeTruthy();
+      expect(notice()).toBeNull();
+    } finally {
+      restore();
+    }
+
+    // The preview works now and asks; going back saves nothing, so publishing has still failed.
+    const asks = around((_, path) =>
+      path === '/api/models/m9/impact'
+        ? Promise.resolve(
+            json({
+              quizzes: [],
+              chapters: [],
+              relinked: [],
+              removed: [{ textureId: 'tx', areaId: 'a', name: 'Hlavice' }],
+              added: [],
+            }),
+          )
+        : undefined,
+    );
+    try {
+      await press(user, 'form.save');
+      await press(user, 'form.impact.back');
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(screen.queryByText(t('form.saveFailed'))).toBeNull();
+      expect(notice()).toBeTruthy();
+    } finally {
+      asks();
+    }
+  });
+
+  it('publishing again drops the earlier notice: a conflict is all that is said', async () => {
+    publishAnswers = [refused()];
+    const user = await open();
+    await rename(user, 'Nová koule');
+    await press(user, 'form.publish');
+    await failureShown();
+
+    server = { ...server, version: 3 };
+    await press(user, 'form.publish');
+    await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    expect(notice()).toBeNull();
+  });
+
+  it('an edit of a published model is only saved: there is nothing left to publish', async () => {
+    server = { ...model, state: 'published' };
+    const user = await open();
+    await rename(user, 'Nová koule');
+    await press(user, 'form.publish');
+    await waitFor(() => expect(where()).toBe('/models/m9'));
+    expect(puts().map((p) => p.version)).toEqual([1]);
+    expect(publishVersions()).toEqual([]);
   });
 });
