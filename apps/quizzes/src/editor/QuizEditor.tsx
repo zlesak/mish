@@ -416,7 +416,13 @@ function QuizEditorForm({
         // Stored, only publishing failed (or was refused): the edit page starts from the stored version with the server's
         // findings at the questions; a second save here would meet VERSION_CONFLICT or a duplicate quiz.
         void invalidate(stored.id);
-        queryClient.setQueryData(getGetQuizWithAnswersQueryKey(stored.id), stored);
+        // #558: the copy with the key is the open editor's only. With gcTime 0 it leaves the cache with that editor;
+        // destroy() stops the removal timer, which would otherwise run before the edit page (a new quiz) reads it.
+        const copy = queryClient
+          .getQueryCache()
+          .build(queryClient, { queryKey: getGetQuizWithAnswersQueryKey(stored.id), gcTime: 0 });
+        copy.setData(stored);
+        copy.destroy();
         const failures = isApiError(error) && error.errors?.length ? serverFindings(error.errors, error.code) : [];
         localDraft.clear();
         guard.release(hrefs.edit(base, stored.id), { publishFailed: true, findings: failures }, true);

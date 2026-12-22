@@ -112,8 +112,9 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (path === '/api/quizzes' && method === 'POST')
     return json(createdQuiz('new1', body as Record<string, unknown>), 201);
   if (path === '/api/quizzes/new1/publish') return replies.publish();
-  if (path === '/api/quizzes/new1/with-answers') return json(createdQuiz('new1', {}));
+  if (path === '/api/quizzes/new1/with-answers') return json(stored ?? createdQuiz('new1', {}));
   if (path === '/api/quizzes/q1' && method === 'PUT') return replies.update();
+  if (path === '/api/quizzes/new1' && method === 'PUT') return replies.update();
   if (path === '/api/quizzes/q1/publish') return replies.publish();
   if (path === '/api/quizzes/q1/with-answers' && readStatus) return problem(readStatus, 'INTERNAL_ERROR');
   if (path === '/api/quizzes/q1/with-answers')
@@ -1126,6 +1127,101 @@ describe('the form belongs to the author (DEVCR M3-8)', () => {
       const keys = sent('POST', '/api/quizzes').map((c) => c.headers.get('Idempotency-Key'));
       expect(keys[1]).toBe(keys[0]);
       expect(keys[2]).not.toBe(keys[0]);
+    },
+    LONG,
+  );
+});
+
+describe('the stored copy after a failed publish (#558)', () => {
+  const failures = {
+    'a refused publish': () =>
+      problem(422, 'MODEL_NOT_PUBLISHED', [{ pointer: '/questions/0/options/0/text', code: 'OPTION_TEXT_EMPTY' }]),
+    'a lost connection': (): Response => {
+      throw new TypeError('Failed to fetch');
+    },
+  };
+  const cases = (['new', 'existing'] as const).flatMap((kind) =>
+    (Object.keys(failures) as (keyof typeof failures)[]).map((failure) => ({ kind, failure })),
+  );
+
+  it.each(cases)(
+    '$kind quiz, $failure: the open editor goes on from the stored version, and once left the quiz is read again',
+    async ({ kind, failure }) => {
+      const id = kind === 'new' ? 'new1' : 'q1';
+      const readPath = `/api/quizzes/${id}/with-answers`;
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const version = kind === 'new' ? 1 : 4;
+      replies.publish = failures[failure];
+      replies.update = () => json({ ...(stored as object), version });
+      const u = user();
+      if (kind === 'new') {
+        render(remote(i18n, '/quizzes/new', queryClient));
+        await screen.findByRole('heading', { level: 1, name: t('create.title') });
+        enter(field(t('basics.name')), 'N');
+        enter(field(t('basics.description')), 'P');
+        enter(screen.getByRole('textbox', { name: t('card.text') }), 'Q?');
+        enter(screen.getByRole('textbox', { name: t('choice.option', { n: 1 }) }), 'a');
+        enter(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }), 'b');
+        await u.click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 1 }) }));
+      } else {
+        stored = storedQuiz([single]);
+        render(remote(i18n, '/quizzes/q1/edit', queryClient));
+        await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
+      }
+      const reads = sent('GET', readPath).length;
+
+      await u.click(screen.getByRole('button', { name: t('bar.publish') }));
+      expect(await screen.findByText(t('publishFailed.title'))).toBeTruthy();
+      expect(currentLocation()).toBe(`/quizzes/${id}/edit`);
+      // The stored answer is the editor's copy: it needs no read (the connection may be gone).
+      expect(sent('GET', readPath)).toHaveLength(reads);
+
+      // A second save goes from the stored version: no conflict.
+      stored = storedQuiz([single], { id, version });
+      replies.update = () => json({ ...(stored as object), version: version + 1 });
+      await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+      await waitFor(() => expect(currentLocation()).toBe(`/quizzes/${id}`));
+      expect((sent('PUT', `/api/quizzes/${id}`).at(-1)!.body as { version: number }).version).toBe(version);
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      cleanup();
+    },
+    LONG,
+  );
+
+  it.each(cases)(
+    '$kind quiz, $failure: leaving the editor drops the copy, and the next opening reads the current version',
+    async ({ kind, failure }) => {
+      const id = kind === 'new' ? 'new1' : 'q1';
+      const key = [`/api/quizzes/${id}/with-answers`];
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      replies.publish = failures[failure];
+      const u = user();
+      if (kind === 'new') {
+        render(remote(i18n, '/quizzes/new', queryClient));
+        await screen.findByRole('heading', { level: 1, name: t('create.title') });
+        enter(field(t('basics.name')), 'N');
+        enter(field(t('basics.description')), 'P');
+        enter(screen.getByRole('textbox', { name: t('card.text') }), 'Q?');
+        enter(screen.getByRole('textbox', { name: t('choice.option', { n: 1 }) }), 'a');
+        enter(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }), 'b');
+        await u.click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 1 }) }));
+      } else {
+        stored = storedQuiz([single]);
+        render(remote(i18n, '/quizzes/q1/edit', queryClient));
+        await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
+      }
+      await u.click(screen.getByRole('button', { name: t('bar.publish') }));
+      expect(await screen.findByText(t('publishFailed.title'))).toBeTruthy();
+      expect(queryClient.getQueryData(key)).toBeTruthy();
+
+      await u.click(screen.getByRole('button', { name: t('bar.cancel') }));
+      await waitFor(() => expect(currentLocation()).toBe(`/quizzes/${id}`));
+      await waitFor(() => expect(queryClient.getQueryData(key)).toBeUndefined());
+      cleanup();
+
+      stored = storedQuiz([single], { id, name: 'Jiné okno', version: 9 });
+      render(remote(i18n, `/quizzes/${id}/edit`, queryClient));
+      await waitFor(() => expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Jiné okno'));
     },
     LONG,
   );
