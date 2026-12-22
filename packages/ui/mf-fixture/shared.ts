@@ -21,7 +21,9 @@ const relevant = (entry: string) =>
   entry === '@mish/i18n' ||
   entry.startsWith('@mish/ui/');
 
-export function fixtureShared(role: 'host' | 'remote') {
-  const all = sharedSingletons({ name: `mf-fixture-${role}`, dependencies: pins }, { role });
+/** `root`: the host's directory (its build context), which the entries it provides are relative to (#514). */
+export function fixtureShared(role: 'host' | 'remote', root?: string) {
+  const options = role === 'host' ? { role, root: root ?? '' } : { role };
+  const all = sharedSingletons({ name: `mf-fixture-${role}`, dependencies: pins }, options);
   return Object.fromEntries(Object.entries(all).filter(([entry]) => relevant(entry)));
 }

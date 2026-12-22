@@ -10,7 +10,8 @@
     // change there (#489: a sticky bar's z-index removed from an app's CSS) was answered from the cache. What they read:
     // the apps' and packages' sources (tokens, sticky layers, tour targets, react-router surface, CSP of @mish/ui),
     // manifests, rsbuild configs and tsconfigs (MF singletons, ESLint's resolver for the mutants), the generated tokens,
-    // the page CSP snippet and the lockfile (the installed React Aria whose injected styles are hashed). The test layout
+    // the page CSP snippet, the lockfile (the installed React Aria whose injected styles are hashed) and the root
+    // manifest (#514: build:release removes the app dists before the turbo build). The test layout
     // guard (#500) also reads every workspace's tests/ folder, vitest config, tsconfig and test script, the tools' sources,
     // every test or spec file anywhere in a workspace (a stray one outside src/ and tests/ must fail, not replay) and
     // every test or spec file under any src/ folder of the repository (none may be there).
@@ -46,6 +47,7 @@
         "$TURBO_ROOT$/packages/tokens/generated/**",
         "$TURBO_ROOT$/infra/nginx/snippets/headers-page.conf",
         "$TURBO_ROOT$/pnpm-lock.yaml",
+        "$TURBO_ROOT$/package.json",
         // The test-file globs above would follow the workspace links in node_modules into every package again.
         "!$TURBO_ROOT$/**/node_modules/**"
       ]

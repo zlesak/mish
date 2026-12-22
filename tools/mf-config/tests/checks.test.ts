@@ -4,6 +4,7 @@ import {
   unexpectedListingUiEntries,
   budgets,
   checkRouteBudget,
+  checkNoBuildPathServed,
   checkNoTypeScriptServed,
   checkSingletonPlacement,
   checkSingletonVersions,
@@ -465,5 +466,37 @@ describe('no TypeScript served as is', () => {
     expect(checkNoTypeScriptServed(['remotes/models/static/assets/textureMask.worker.c40e8117a8.ts'])).toEqual([
       expect.stringMatching(/^\/remotes\/models\/static\/assets\/textureMask\.worker\.c40e8117a8\.ts is TypeScript/),
     ]);
+  });
+});
+
+// #514: the shell bundle carried the absolute path of every @mish/ui entry it provides, so two checkouts of one commit
+// built different bundles and a turbo cache hit from another git worktree served the other one's. Any checkout's path
+// is caught, not only the one running the check (another worktree, a CI runner, the web image's /repo).
+describe('no served file names a build directory', () => {
+  const leaks: [string, string][] = [
+    ['another worktree', 'import:"/Users/me/repos/mish/wt/i-1/packages/ui/src/entries/app-header.ts"'],
+    ['a CI runner', "fallback:'/home/runner/work/mish/mish/apps/shell/src/shared/react-router.ts'"],
+    ['the web image', 'e.exports=require("/repo/packages/flags/dist/web.js")'],
+    ['installed packages', '[/repo/node_modules/.pnpm/three@0.187.0/node_modules/three/build/three.module.js]'],
+    ['a line start', '/srv/build/tools/mf-config/src/serve.ts'],
+  ];
+
+  it.each(leaks)('reports a path of %s', (_where, text) => {
+    expect(checkNoBuildPathServed(new Map([['static/js/index.abc.js', text]]))).toEqual([
+      expect.stringMatching(/^\/static\/js\/index\.abc\.js contains the build path \/\S+\/: a served file/),
+    ]);
+  });
+
+  it('accepts relative module paths, routes, URLs and prose', () => {
+    const files = new Map([
+      [
+        'static/js/index.abc.js',
+        'import:"../../packages/ui/src/entries/app-header.ts",url:"/apps/models/",r:"/remotes/models/static/js/a.js"',
+      ],
+      ['index.html', '<a href="https://github.com/zlesak/mish/tree/main/packages/ui/src/entries/">ui</a>'],
+      ['docs/index.json', '{"text":"The shell lives in apps/shell/src/ and the packages in packages/*/src/."}'],
+      ['static/js/b.js', 'fetch("http://localhost:3000/node_modules/x.js");s="//cdn.example/a/node_modules/b"'],
+    ]);
+    expect(checkNoBuildPathServed(files)).toEqual([]);
   });
 });

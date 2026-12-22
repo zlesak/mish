@@ -223,6 +223,30 @@ export function checkNoTypeScriptServed(paths: readonly string[]): string[] {
     .map((file) => `/${file} is TypeScript served as is; a worker file needs pluginIsolatedWorkers in that app`);
 }
 
+/**
+ * An absolute filesystem path into a workspace (`/<dirs>/packages/ui/src/…`, `/<dirs>/apps/shell/dist/…`) or into
+ * installed packages (`/<dirs>/node_modules/…`), whichever checkout, CI runner (`/home/runner/work/mish/mish`) or image
+ * (`/repo`) built it. It starts at a delimiter (quote, bracket, space, `=`, `,`, line start), so the path part of a URL
+ * (`https://github.com/…/packages/ui/`) never matches, and it needs a directory above the workspace folder and a
+ * `src`, `dist` or `node_modules` below the package, so a route like `/apps/models/` does not either.
+ */
+const BUILD_PATH =
+  /(?<![^\s"'`([{=,:;])\/(?:[\w.@+-]+\/)+?(?:(?:apps|packages|tools)\/[\w.@+-]+\/(?:src|dist|node_modules)\/|node_modules\/)/;
+
+/**
+ * #514: no served file names a directory it was built in. A bundle that does differs between checkouts of the same
+ * commit (and publishes the build machine's paths); turbo, whose cache key has no checkout path, could serve one git
+ * worktree the build of another. `files`: served path → text.
+ */
+export function checkNoBuildPathServed(files: ReadonlyMap<string, string>): string[] {
+  const violations: string[] = [];
+  for (const [file, text] of files) {
+    const found = BUILD_PATH.exec(text)?.[0];
+    if (found) violations.push(`/${file} contains the build path ${found}: a served file must not depend on it`);
+  }
+  return violations;
+}
+
 /** Budget rows of docs/nfr.md (gzip JavaScript, 1 kB = 1000 B). */
 export const budgets = Object.freeze({
   /** Shell own code, without shared singletons (incl. the MF runtime it provides). */

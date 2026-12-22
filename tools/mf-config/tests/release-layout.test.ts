@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { afterEach, describe, expect, it } from 'vitest';
-import { assembleRelease, metaDirOf, pointCurrentAt, releaseVersion } from '../src/release-layout.ts';
+import { assembleRelease, cleanAppDists, metaDirOf, pointCurrentAt, releaseVersion } from '../src/release-layout.ts';
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -40,6 +40,32 @@ function fakeRoot(bigBytes = 200_000): string {
   return root;
 }
 const assemble = (root: string, version: string) => assembleRelease({ version, root, remotes: ['models'] });
+
+// #514: a turbo cache hit restores the cached dist over the old one and deletes nothing; a file of an earlier build of
+// another commit (a chunk with another hash) stayed and was released with the restored ones.
+describe('app dists before a release build', () => {
+  it('removes the shell and every remote dist, nothing else', () => {
+    const root = fakeRoot();
+    for (const other of ['apps/api/dist', 'packages/flags/dist']) {
+      mkdirSync(path.join(root, other), { recursive: true });
+      writeFileSync(path.join(root, other, 'index.js'), 'kept\n');
+    }
+    const removed = cleanAppDists({ root, remotes: ['models'] });
+    expect(removed.map((dist) => path.relative(root, dist))).toEqual(['apps/shell/dist', 'apps/models/dist']);
+    expect(existsSync(path.join(root, 'apps/shell/dist'))).toBe(false);
+    expect(existsSync(path.join(root, 'apps/models/dist'))).toBe(false);
+    expect(existsSync(path.join(root, 'apps/api/dist/index.js'))).toBe(true);
+    expect(existsSync(path.join(root, 'packages/flags/dist/index.js'))).toBe(true);
+    // A second run (nothing to remove) is no error.
+    expect(() => cleanAppDists({ root, remotes: ['models'] })).not.toThrow();
+  });
+
+  it('mutant: without the cleanup a stale chunk of an earlier build is released', () => {
+    const root = fakeRoot();
+    writeFileSync(path.join(root, 'apps/models/dist/static/stale.0ld.js'), 'earlier build\n');
+    expect(existsSync(path.join(assemble(root, 'v1'), 'remotes/models/static/stale.0ld.js'))).toBe(true);
+  });
+});
 
 describe('release assembly', () => {
   it('lays out shell and remotes, keeps build metadata out of the served directory, points current at it', () => {
