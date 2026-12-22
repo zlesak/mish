@@ -607,12 +607,16 @@
       "interruptedTitle": "The upload was interrupted",
       "interrupted": "The connection dropped while the file was uploading, and nothing was imported. Please upload the file again.",
       "busyTitle": "The server is busy right now",
-      "busy": "The file was not accepted and nothing was imported. Please try again in a moment."
+      "busy": "The file was not accepted and nothing was imported. Please try again in a moment.",
+      "unknownTitle": "We could not find out whether the import went through",
+      "unknown": "The server did not answer with a result, so the chapter may have been created. Try again: the Try again button does not create a second chapter. If you close this window, look in the chapter list under My drafts before you import again.",
+      "retry": "Try again"
     },
     "background": {
       "title": "The import continues in the background",
       "text": "The server keeps processing the file. You will find the finished draft in the chapter list under the filter My drafts.",
-      "close": "Close and let it run"
+      "close": "Close and let it run",
+      "sentText": "The whole file had been sent, so the server may have accepted it. Before you upload it again, look in the chapter list under the filter My drafts."
     },
     "skipped": {
       "MISSING_HTML": "A chapter of the book without a page",
@@ -645,13 +649,15 @@
       "progress": "Saving the content into the chapter…",
       "backgroundText": "The server keeps processing the file. When it is done, the change appears in the chapter and the previous content in the version history.",
       "failedTitle": "The import into the chapter failed",
-      "conflict": "Someone saved the chapter in the meantime. Close the dialog, load the chapter again and start the import once more.",
+      "conflict": "The chapter has changed in the meantime: someone saved it, or an earlier import already wrote into it. Close the dialog, load the chapter again and check it. Start the import only if the content from Moodle is missing.",
       "done": {
         "append": "{subchapters, plural, one {# subchapter was} other {# subchapters were}} added at the end of the chapter, {images, plural, =0 {no image} one {# image} other {# images}}. The previous version is in the history.",
         "replace": "The import replaced the chapter's content: {subchapters, plural, one {# subchapter} other {# subchapters}}, {images, plural, =0 {no image} one {# image} other {# images}}. The previous content is in the version history."
       },
       "modelsHint": "Subchapters with the same name as before kept their model; choose a model for the others in the editor.",
-      "show": "Show in the editor"
+      "show": "Show in the editor",
+      "unknown": "The server did not answer with a result, so the content may have been written into the chapter. Try again: the Try again button does not write the content twice. If you close this window, load the chapter again and check its content before you import again.",
+      "sentText": "The whole file had been sent, so the server may have accepted it. Before you upload it again, load the chapter and check its content."
     }
   }
 }

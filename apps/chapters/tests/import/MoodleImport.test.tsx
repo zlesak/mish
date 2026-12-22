@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { UploadInterruptedError } from '@mish/api-client';
@@ -25,13 +25,15 @@ vi.mock('@mish/ui/toast', async (importOriginal) => {
 const upload = vi.hoisted(() => ({
   calls: [] as { into: unknown; fileName: string; key: string }[],
   answer: null as null | (() => Promise<unknown>),
+  /** How much of the file is reported as sent. */
+  percent: 100,
 }));
 vi.mock('../../src/import/startImport', () => ({
   IMPORT_URL: '/api/chapters/imports/moodle',
   startImport: vi.fn(
     async (args: { file: File; into: unknown; idempotencyKey: string; onProgress?: (p: number) => void }) => {
       upload.calls.push({ into: args.into, fileName: args.file.name, key: args.idempotencyKey });
-      args.onProgress?.(100);
+      args.onProgress?.(upload.percent);
       return upload.answer!();
     },
   ),
@@ -80,6 +82,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   flags.on = true;
   upload.calls = [];
+  upload.percent = 100;
   stream.hang = false;
   stream.gate = null;
   chapterName.gate = null;
@@ -121,6 +124,17 @@ async function chooseModelAndFile(dialog: HTMLElement, fileName = 'kniha.zip') {
   await user.upload(input, new File(['PK'], fileName, { type: 'application/zip' }));
   return user;
 }
+
+/** The footer ignores a pointer for this long after the start: the second click of a double click. */
+const pastDoubleClick = () => new Promise((resolve) => setTimeout(resolve, 550));
+/** The element behind the dialog: a press on it dismisses the modal. */
+const backdrop = (dialog: HTMLElement) => dialog.parentElement!.parentElement!;
+const succeededNew = () => ({
+  ...queued(),
+  state: 'succeeded',
+  resource: { type: 'chapter', id: 'ch-new', location: '/api/chapters/ch-new' },
+  result: { chapterId: 'ch-new', subchapters: 1, images: 0, skipped: [] },
+});
 
 // The first render and the first open dialogs (React Aria, jsdom) are cold code: hundreds of ms on a fast machine,
 // seconds on a 2-core CI runner. Done once here (own hook timeout 60 s), so the first test's timeout measures the page.
@@ -316,7 +330,9 @@ describe('the Moodle import from the chapter listing', () => {
     const dialog = await openDialog();
     const user = await chooseModelAndFile(dialog);
     await user.click(within(dialog).getByRole('button', { name: tx('start') }));
-    await user.click(await within(dialog).findByRole('button', { name: tx('background.close') }));
+    const background = await within(dialog).findByRole('button', { name: tx('background.close') });
+    await pastDoubleClick();
+    await user.click(background);
     expect(showToast).toHaveBeenCalledWith(
       expect.objectContaining({ title: tx('background.title'), description: tx('background.text') }),
     );
@@ -324,11 +340,15 @@ describe('the Moodle import from the chapter listing', () => {
 
   it('M3-3: closing before the upload finishes shows no background notice (nothing runs on the server)', async () => {
     upload.answer = () => new Promise(() => undefined);
+    upload.percent = 40;
     vi.mocked(showToast).mockClear();
     const dialog = await openDialog();
     const user = await chooseModelAndFile(dialog);
     await user.click(within(dialog).getByRole('button', { name: tx('start') }));
-    await user.click(await within(dialog).findByRole('button', { name: tx('cancel') }));
+    const cancel = await within(dialog).findByRole('button', { name: tx('cancel') });
+    await pastDoubleClick();
+    await user.click(cancel);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(showToast).not.toHaveBeenCalled();
   });
 
@@ -391,16 +411,259 @@ describe('the Moodle import from the chapter listing', () => {
     expect(keys[1]).not.toBe(keys[0]);
     expect(keys[2]).not.toBe(keys[1]);
   });
+});
 
-  it('M3-3: an interrupted upload says so, instead of the generic "something went wrong"', async () => {
-    upload.answer = async () => {
-      throw new UploadInterruptedError();
-    };
+describe('#571: the import dialog does not hide that an import succeeded', () => {
+  const startAnImport = async () => {
     const dialog = await openDialog();
     const user = await chooseModelAndFile(dialog);
     await user.click(within(dialog).getByRole('button', { name: tx('start') }));
-    const alert = await focusedOutcome(dialog, { name: tx('failed.interruptedTitle') });
-    expect(alert.textContent).toContain(tx('failed.interrupted'));
-    expect(alert.textContent).not.toContain(i18n.t('errors:INTERNAL_ERROR'));
+    return { dialog, user };
+  };
+
+  it('the second click of a double click on the backdrop (the shorter dialog left it there) closes nothing', async () => {
+    let answer!: (operation: Operation) => void;
+    upload.answer = () => new Promise((resolve) => (answer = resolve));
+    upload.percent = 40;
+    stream.final = succeededNew();
+    const { dialog, user } = await startAnImport();
+    await user.click(backdrop(dialog));
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    // Nor does a later one: a running import is not cancelled from outside.
+    await pastDoubleClick();
+    await user.click(backdrop(dialog));
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    await act(async () => answer(queued()));
+    expect(await screen.findByRole('dialog', { name: tx('done.title') })).toBeTruthy();
+  });
+
+  it('the second click on "Zrušit" (a short window keeps the footer in place) closes nothing', async () => {
+    let answer!: (operation: Operation) => void;
+    upload.answer = () => new Promise((resolve) => (answer = resolve));
+    upload.percent = 40;
+    stream.final = succeededNew();
+    const { dialog, user } = await startAnImport();
+    await user.click(within(dialog).getByRole('button', { name: tx('cancel') }));
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    await act(async () => answer(queued()));
+    expect(await screen.findByRole('dialog', { name: tx('done.title') })).toBeTruthy();
+  });
+
+  it('a second click that finds "Zavřít a nechat běžet" (a quick upload) closes nothing', async () => {
+    upload.answer = async () => queued();
+    stream.hang = true;
+    const { dialog, user } = await startAnImport();
+    await user.click(await within(dialog).findByRole('button', { name: tx('background.close') }));
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+  });
+
+  it.each([
+    ['Enter', '{Enter}'],
+    ['the space bar', ' '],
+  ])('%s on "Zrušit" cancels the upload at once', async (_name, key) => {
+    upload.answer = () => new Promise(() => undefined);
+    upload.percent = 40;
+    const { dialog, user } = await startAnImport();
+    within(dialog)
+      .getByRole('button', { name: tx('cancel') })
+      .focus();
+    await user.keyboard(key);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('Escape cancels the upload at once', async () => {
+    upload.answer = () => new Promise(() => undefined);
+    upload.percent = 40;
+    const { user } = await startAnImport();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('closed once the whole file is sent: the teacher is told that the result is not known', async () => {
+    upload.answer = () => new Promise(() => undefined);
+    vi.mocked(showToast).mockClear();
+    const { dialog, user } = await startAnImport();
+    await pastDoubleClick();
+    await user.click(within(dialog).getByRole('button', { name: tx('cancel') }));
+    expect(showToast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: tx('failed.unknownTitle'), description: tx('background.sentText') }),
+    );
+  });
+
+  const lostAnswers = async () => {
+    const { ApiError } = await import('@mish/api-client');
+    const answered = (status: number) =>
+      new ApiError({ type: 'about:blank', title: 'x', status, code: 'INTERNAL_ERROR' });
+    return [new UploadInterruptedError(), answered(408), answered(500), answered(504), new SyntaxError('cut off')];
+  };
+
+  it('a lost answer (no response, 408, 5xx, a broken body): not known; the retry repeats the same import', async () => {
+    for (const lost of await lostAnswers()) {
+      upload.calls = [];
+      upload.answer = async () => {
+        throw lost;
+      };
+      const { dialog, user } = await startAnImport();
+      const notice = await focusedOutcome(dialog, { name: tx('failed.unknownTitle') });
+      expect(notice.textContent).toContain(tx('failed.unknown'));
+      expect(notice.textContent).not.toContain(tx('failed.title'));
+      expect(notice.textContent).not.toContain(i18n.t('errors:INTERNAL_ERROR'));
+      upload.answer = async () => queued();
+      stream.final = succeededNew();
+      await user.click(within(dialog).getByRole('button', { name: tx('failed.retry') }));
+      expect(await screen.findByRole('dialog', { name: tx('done.title') })).toBeTruthy();
+      expect(upload.calls).toHaveLength(2);
+      expect(upload.calls[1]).toEqual(upload.calls[0]);
+      cleanup();
+    }
+  }, 30_000);
+
+  it('a refusal keeps its message and offers no retry of the same file', async () => {
+    const { ApiError } = await import('@mish/api-client');
+    upload.answer = async () => {
+      throw new ApiError({ type: 'about:blank', title: 'x', status: 413, code: 'FILE_TOO_LARGE' });
+    };
+    const { dialog } = await startAnImport();
+    const notice = await focusedOutcome(dialog, { name: tx('failed.title') });
+    expect(notice.textContent).not.toContain(tx('failed.unknown'));
+    expect(within(dialog).queryByRole('button', { name: tx('failed.retry') })).toBeNull();
+  });
+
+  const running = (dialog: HTMLElement) => within(dialog).getByRole('group', { name: tx('progress.label') });
+  const cutOff = async () => {
+    throw new UploadInterruptedError();
+  };
+  const refusal = async (status: number, code: string) => {
+    const { ApiError } = await import('@mish/api-client');
+    return async () => {
+      throw new ApiError({ type: 'about:blank', title: 'x', status, code });
+    };
+  };
+  const retry = (user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement) =>
+    user.click(within(dialog).getByRole('button', { name: tx('failed.retry') }));
+
+  it('Enter, Enter does not cancel: the start moves the focus to the progress; Tab and Enter cancel', async () => {
+    upload.answer = () => new Promise(() => undefined);
+    upload.percent = 40;
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    within(dialog)
+      .getByRole('button', { name: tx('start') })
+      .focus();
+    await user.keyboard('{Enter}');
+    expect(document.activeElement).toBe(running(dialog));
+    await user.keyboard('{Enter} ');
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    await user.tab();
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: tx('cancel') }));
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('the X cancels the upload at once', async () => {
+    upload.answer = () => new Promise(() => undefined);
+    upload.percent = 40;
+    const { dialog, user } = await startAnImport();
+    await user.click(within(dialog).getAllByRole('button', { name: tx('close') })[0]!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('a screen reader click on "Zrušit" cancels the upload at once', async () => {
+    upload.answer = () => new Promise(() => undefined);
+    upload.percent = 40;
+    const { dialog } = await startAnImport();
+    // No pointer events and detail 0: what assistive technology sends.
+    fireEvent.click(within(dialog).getByRole('button', { name: tx('cancel') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('a click outside closes the form, and a failure after a moment; not the second click of a double click', async () => {
+    const first = await openDialog();
+    const user = userEvent.setup();
+    await user.click(backdrop(first));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    cleanup();
+    upload.answer = cutOff; // at once, as when offline
+    const { dialog } = await startAnImport();
+    await focusedOutcome(dialog, { name: tx('failed.unknownTitle') });
+    await user.click(backdrop(dialog));
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    await pastDoubleClick();
+    await user.click(backdrop(dialog));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('a double click on "Zkusit znovu" is ignored like the first one', async () => {
+    upload.answer = cutOff;
+    upload.percent = 100;
+    const { dialog, user } = await startAnImport();
+    await within(dialog).findByRole('button', { name: tx('failed.retry') });
+    await pastDoubleClick();
+    upload.answer = () => new Promise(() => undefined);
+    upload.percent = 40;
+    await retry(user, dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('cancel') }));
+    await user.click(backdrop(dialog));
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+  });
+
+  it('cut off before the whole file was sent (also 408, 5xx): nothing was imported', async () => {
+    upload.percent = 99;
+    for (const lost of await lostAnswers()) {
+      upload.answer = async () => {
+        throw lost;
+      };
+      const { dialog } = await startAnImport();
+      const notice = await focusedOutcome(dialog, { name: tx('failed.interruptedTitle') });
+      expect(notice.textContent).toContain(tx('failed.interrupted'));
+      expect(within(dialog).queryByRole('button', { name: tx('failed.retry') })).toBeNull();
+      cleanup();
+    }
+  }, 30_000);
+
+  it('once sent whole without a result, a later try that is cut or refused does not settle it', async () => {
+    upload.answer = cutOff;
+    const { dialog, user } = await startAnImport();
+    await focusedOutcome(dialog, { name: tx('failed.unknownTitle') });
+    for (const [percent, answer] of [
+      [40, cutOff],
+      [0, await refusal(429, 'RATE_LIMITED')],
+      [100, await refusal(403, 'NOT_PERMITTED')],
+    ] as const) {
+      upload.percent = percent;
+      upload.answer = answer;
+      await retry(user, dialog);
+      const notice = await focusedOutcome(dialog, { name: tx('failed.unknownTitle') });
+      expect(notice.textContent).toContain(tx('failed.unknown'));
+    }
+    expect(upload.calls).toHaveLength(4);
+    expect(new Set(upload.calls.map((c) => c.key)).size).toBe(1);
+  });
+
+  it('another file is another import: cut off early, nothing was imported', async () => {
+    upload.answer = cutOff;
+    const { dialog, user } = await startAnImport();
+    await user.click(await within(dialog).findByRole('button', { name: tx('failed.again') }));
+    await user.upload(
+      dialog.querySelector('input[type="file"]') as HTMLInputElement,
+      new File(['PK'], 'jina.zip', { type: 'application/zip' }),
+    );
+    upload.percent = 40;
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    await focusedOutcome(dialog, { name: tx('failed.interruptedTitle') });
+  });
+
+  it('a refusal of a file sent whole is a result: a later cut off try imported nothing', async () => {
+    upload.answer = await refusal(413, 'FILE_TOO_LARGE');
+    const { dialog, user } = await startAnImport();
+    await user.click(await within(dialog).findByRole('button', { name: tx('failed.again') }));
+    await user.upload(
+      dialog.querySelector('input[type="file"]') as HTMLInputElement,
+      new File(['PK'], 'kniha.zip', { type: 'application/zip' }),
+    );
+    upload.answer = cutOff;
+    upload.percent = 40;
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    await focusedOutcome(dialog, { name: tx('failed.interruptedTitle') });
   });
 });

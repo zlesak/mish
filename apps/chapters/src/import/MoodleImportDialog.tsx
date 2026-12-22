@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
 import { useIdempotencyKey } from '@mish/api-client/idempotency';
-import { followOperation, isApiError, UploadInterruptedError } from '@mish/api-client';
+import { followOperation, isApiError } from '@mish/api-client';
 import { getChapterSummary } from '@mish/api-client/chapters';
 import type { MoodleImportSummary, Operation, Problem } from '@mish/api-client/operations';
 import { problemMessage, useTranslation } from '@mish/i18n';
@@ -25,9 +25,11 @@ type Phase =
   | {
       kind: 'failed';
       problem: Problem | { code: string; params?: Record<string, unknown> };
-      /** A text of its own instead of the problem's (an interrupted upload names what happened). */
+      /** A text of its own instead of the problem's (a lost answer, a busy server). */
       text?: string;
       title?: string;
+      /** The result is not known: the server may have the import; this is the mode to repeat it with. */
+      unknown?: { mode: ImportTarget['mode'] | undefined };
     };
 
 export interface MoodleImportDialogProps {
@@ -56,6 +58,9 @@ const CHAPTER_PROBLEMS = new Set([
   'CONTENT_INVALID',
 ]);
 
+/** How long a pointer is ignored after the start: it is the second click of a double click (#571). */
+const DOUBLE_CLICK_MS = 500;
+
 /** Share of the bar the upload takes; the operation's own percent fills the rest. */
 const UPLOAD_SHARE = 30;
 
@@ -74,6 +79,12 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
   const [operationStart, setOperationStart] = useState<Operation | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const createKey = useIdempotencyKey();
+  const startedAtRef = useRef(0);
+  const justStarted = () => performance.now() - startedAtRef.current < DOUBLE_CLICK_MS;
+  // The key of an import that was sent whole and got no result: until the key changes, no later try can tell that
+  // nothing was imported.
+  const unsureKeyRef = useRef<string | null>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => () => abortRef.current?.abort(), []);
   // #403: the summary and the failure replace the progress and its focused button ("Pokračovat na pozadí", "Zrušit");
   // removing a focused element moves the focus to <body> (no blur in jsdom, nor per the HTML spec), so React Aria's
@@ -121,12 +132,17 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
     const controller = new AbortController();
     abortRef.current = controller;
     setPhase({ kind: 'uploading', percent: 0 });
+    // #524: the same file, target and mode after a lost answer is the same import.
+    const key = createKey.keyFor({ into, name: file.name, size: file.size, modified: file.lastModified });
+    let sent = false;
     startImport({
       file,
       into,
-      // #524: the same file, target and mode after a lost answer is the same import.
-      idempotencyKey: createKey.keyFor({ into, name: file.name, size: file.size, modified: file.lastModified }),
-      onProgress: (percent) => setPhase({ kind: 'uploading', percent }),
+      idempotencyKey: key,
+      onProgress: (percent) => {
+        sent ||= percent >= 100;
+        setPhase({ kind: 'uploading', percent });
+      },
       signal: controller.signal,
     }).then(
       (started) => {
@@ -138,17 +154,19 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
       (error: unknown) => {
         createKey.failed(error);
         if (controller.signal.aborted) return;
-        if (error instanceof UploadInterruptedError) {
-          // The connection dropped while the file was going up: nothing was imported, uploading again is the fix.
+        // A 4xx is a refusal; no response, 408, 5xx or a cut-off body say nothing about an import that was sent whole.
+        const refused = isApiError(error) && error.status < 500 && error.status !== 408;
+        if (!refused && sent) unsureKeyRef.current = key;
+        // A changed target has its own advice, which holds whether or not an earlier try was what changed it.
+        if (unsureKeyRef.current === key && !(isApiError(error) && error.code === 'VERSION_CONFLICT')) {
           setPhase({
             kind: 'failed',
             problem: { code: 'INTERNAL_ERROR' },
-            title: t('import.failed.interruptedTitle'),
-            text: t('import.failed.interrupted'),
+            title: t('import.failed.unknownTitle'),
+            text: target ? t('import.target.unknown') : t('import.failed.unknown'),
+            unknown: { mode },
           });
-          return;
-        }
-        if (isApiError(error) && error.status === 429) {
+        } else if (isApiError(error) && error.status === 429) {
           // The gateway's upload limit (shared with model uploads): nothing was sent on, trying later is the fix.
           setPhase({
             kind: 'failed',
@@ -156,9 +174,17 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
             title: t('import.failed.busyTitle'),
             text: t('import.failed.busy'),
           });
-          return;
+        } else if (refused) {
+          setPhase({ kind: 'failed', problem: error });
+        } else {
+          // The server starts nothing without the whole file: uploading again is the fix.
+          setPhase({
+            kind: 'failed',
+            problem: { code: 'INTERNAL_ERROR' },
+            title: t('import.failed.interruptedTitle'),
+            text: t('import.failed.interrupted'),
+          });
         }
-        setPhase({ kind: 'failed', problem: isApiError(error) ? error : { code: 'INTERNAL_ERROR' } });
       },
     );
   };
@@ -189,10 +215,30 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
         title: t('import.background.title'),
         description: target ? t('import.target.backgroundText') : t('import.background.text'),
       });
+    // The whole file is sent: the server may take the import on although the answer is no longer awaited.
+    if (phase.kind === 'uploading' && phase.percent >= 100)
+      showToast({
+        tone: 'info',
+        title: t('import.failed.unknownTitle'),
+        description: target ? t('import.target.sentText') : t('import.background.sentText'),
+      });
     onClose();
   };
 
+  // The footer of a running import: the double click may land on the button that replaced the pressed one.
+  const closeRunning = (event: { pointerType: string }) => {
+    const pointer = event.pointerType !== 'keyboard' && event.pointerType !== 'virtual';
+    if (pointer && justStarted()) return;
+    close();
+  };
+
   const busy = phase.kind === 'uploading' || phase.kind === 'processing';
+  useEffect(() => {
+    if (!busy) return;
+    startedAtRef.current = performance.now();
+    // Not left to the dialog, which puts it on X: a second Enter would cancel the import.
+    bodyRef.current?.focus();
+  }, [busy]);
   const title =
     phase.kind === 'done'
       ? notConverted(phase.summary.skipped).length > 0
@@ -213,6 +259,9 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
       <Dialog
         isOpen
         onOpenChange={(open) => (open ? undefined : close())}
+        // #571: what follows the form is shorter, so the second click of a double click hits the backdrop – also when
+        // the import has already ended by then.
+        shouldCloseOnInteractOutside={() => !busy && !justStarted()}
         title={title}
         closeLabel={t('import.close')}
         // #355: every phase's buttons have the phase's key, so each phase mounts its own. Without it React kept the first
@@ -246,13 +295,13 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
             );
           if (phase.kind === 'processing')
             return (
-              <Button key="processing" variant="quiet" onPress={close}>
+              <Button key="processing" variant="quiet" onPress={closeRunning}>
                 {t('import.background.close')}
               </Button>
             );
           if (phase.kind === 'uploading')
             return (
-              <Button key="uploading" variant="quiet" onPress={close}>
+              <Button key="uploading" variant="quiet" onPress={closeRunning}>
                 {t('import.cancel')}
               </Button>
             );
@@ -268,13 +317,26 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
                 <Button variant="quiet" onPress={close}>
                   {t('import.close')}
                 </Button>
-                <Button onPress={reset}>{t('import.failed.again')}</Button>
+                <Button variant={phase.unknown ? 'secondary' : 'primary'} onPress={reset}>
+                  {t('import.failed.again')}
+                </Button>
+                {phase.unknown && (
+                  // The same file, target and mode: the server answers with the import it may already have (#524).
+                  <Button onPress={() => start(phase.unknown?.mode)}>{t('import.failed.retry')}</Button>
+                )}
               </Fragment>
             );
           return null;
         }}
       >
-        <div className={styles['body']} aria-busy={busy}>
+        <div
+          ref={bodyRef}
+          className={styles['body']}
+          aria-busy={busy}
+          tabIndex={busy ? -1 : undefined}
+          role={busy ? 'group' : undefined}
+          aria-label={busy ? t('import.progress.label') : undefined}
+        >
           {phase.kind === 'form' && target && (
             <>
               <p className={styles['text']}>{t('import.target.intro', { name: target.name })}</p>
@@ -371,10 +433,12 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
             >
               <Notification tone="danger" live="off" title={phase.title ?? failedTitle}>
                 <div id={outcomeTextId}>
-                  <p className={styles['text']}>{phase.text ?? problemMessage(i18n, phase.problem)}</p>
-                  {target && phase.problem.code === 'VERSION_CONFLICT' && (
-                    <p className={styles['text']}>{t('import.target.conflict')}</p>
-                  )}
+                  <p className={styles['text']}>
+                    {target && phase.problem.code === 'VERSION_CONFLICT'
+                      ? // Not the catalogue's "make your changes again": an earlier attempt may be what changed it.
+                        t('import.target.conflict')
+                      : (phase.text ?? problemMessage(i18n, phase.problem))}
+                  </p>
                   {phase.problem.code === 'ARCHIVE_REJECTED' && (
                     <p className={styles['text']}>{t('import.failed.guide')}</p>
                   )}

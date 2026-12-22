@@ -607,12 +607,16 @@
       "interruptedTitle": "Nahrávání se přerušilo",
       "interrupted": "Spojení se během nahrávání souboru přerušilo, nic se neimportovalo. Zkuste soubor nahrát znovu.",
       "busyTitle": "Server je teď vytížený",
-      "busy": "Soubor jsme teď nepřevzali, nic se neimportovalo. Zkuste to prosím za chvíli znovu."
+      "busy": "Soubor jsme teď nepřevzali, nic se neimportovalo. Zkuste to prosím za chvíli znovu.",
+      "unknownTitle": "Nepodařilo se zjistit, zda import proběhl",
+      "unknown": "Od serveru nepřišla odpověď o výsledku, takže kapitola mohla vzniknout. Zkuste to znovu: tlačítko Zkusit znovu druhou kapitolu nevytvoří. Pokud okno zavřete, před dalším importem se podívejte do seznamu kapitol pod filtr Moje koncepty.",
+      "retry": "Zkusit znovu"
     },
     "background": {
       "title": "Import pokračuje na pozadí",
       "text": "Server soubor dál zpracovává. Hotový koncept najdete v seznamu kapitol pod filtrem Moje koncepty.",
-      "close": "Zavřít a nechat běžet"
+      "close": "Zavřít a nechat běžet",
+      "sentText": "Soubor už byl celý odeslaný, takže ho server mohl převzít. Než ho nahrajete znovu, podívejte se do seznamu kapitol pod filtr Moje koncepty."
     },
     "skipped": {
       "MISSING_HTML": "Kapitola knihy bez stránky",
@@ -645,13 +649,15 @@
       "progress": "Ukládáme obsah do kapitoly…",
       "backgroundText": "Server soubor dál zpracovává. Po dokončení se změna objeví v kapitole a předchozí obsah v historii verzí.",
       "failedTitle": "Import do kapitoly se nepodařil",
-      "conflict": "Kapitolu mezitím někdo uložil. Zavřete dialog, načtěte kapitolu znovu a import spusťte ještě jednou.",
+      "conflict": "Kapitola se mezitím změnila: někdo ji uložil, nebo do ní zapsal už dřívější import. Zavřete dialog, načtěte kapitolu znovu a zkontrolujte ji. Import spusťte jen tehdy, když v ní obsah z Moodle chybí.",
       "done": {
         "append": "Na konec kapitoly {subchapters, plural, one {přibyla # podkapitola} few {přibyly # podkapitoly} other {přibylo # podkapitol}}, {images, plural, =0 {žádný obrázek} one {# obrázek} few {# obrázky} other {# obrázků}}. Předchozí verze je v historii.",
         "replace": "Obsah kapitoly nahradil import: {subchapters, plural, one {# podkapitola} few {# podkapitoly} other {# podkapitol}}, {images, plural, =0 {žádný obrázek} one {# obrázek} few {# obrázky} other {# obrázků}}. Předchozí obsah je v historii verzí."
       },
       "modelsHint": "Podkapitoly se stejným názvem jako dřív si nechaly svůj model; ostatním vyberte model v editoru.",
-      "show": "Zobrazit v editoru"
+      "show": "Zobrazit v editoru",
+      "unknown": "Od serveru nepřišla odpověď o výsledku, takže se obsah do kapitoly mohl zapsat. Zkuste to znovu: tlačítko Zkusit znovu obsah podruhé nezapíše. Pokud okno zavřete, před dalším importem načtěte kapitolu znovu a zkontrolujte její obsah.",
+      "sentText": "Soubor už byl celý odeslaný, takže ho server mohl převzít. Než ho nahrajete znovu, načtěte kapitolu a zkontrolujte její obsah."
     }
   }
 }
