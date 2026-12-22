@@ -593,7 +593,8 @@
     "done": {
       "title": "Import finished",
       "titleWarnings": "Import finished with warnings",
-      "created": "The chapter {name} was created as a draft: {subchapters, plural, one {# subchapter} other {# subchapters}}, {images, plural, =0 {no image} one {# image} other {# images}}.",
+      "created": "A chapter was created as a draft: {subchapters, plural, one {# subchapter} other {# subchapters}}, {images, plural, =0 {no image} one {# image} other {# images}}.",
+      "name": "Chapter name: “{name}”",
       "draft": "Draft",
       "converted": "Converted",
       "convertedText": "text, headings (the book's chapters became subchapters), lists, tables and images, including those the book only linked to",

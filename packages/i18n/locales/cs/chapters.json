@@ -593,7 +593,8 @@
     "done": {
       "title": "Import dokončen",
       "titleWarnings": "Import dokončen s upozorněními",
-      "created": "Vznikla kapitola {name} jako koncept: {subchapters, plural, one {# podkapitola} few {# podkapitoly} other {# podkapitol}}, {images, plural, =0 {žádný obrázek} one {# obrázek} few {# obrázky} other {# obrázků}}.",
+      "created": "Vznikla kapitola jako koncept: {subchapters, plural, one {# podkapitola} few {# podkapitoly} other {# podkapitol}}, {images, plural, =0 {žádný obrázek} one {# obrázek} few {# obrázky} other {# obrázků}}.",
+      "name": "Název kapitoly: „{name}“",
       "draft": "Koncept",
       "converted": "Převedeno",
       "convertedText": "text, nadpisy (z kapitol knihy se staly podkapitoly), seznamy, tabulky a obrázky, i ty, na které kniha jen odkazovala",

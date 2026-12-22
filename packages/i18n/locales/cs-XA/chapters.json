@@ -593,7 +593,8 @@
     "done": {
       "title": "⟦ÍÍmpóřť ďóókóňčěěň⟧",
       "titleWarnings": "⟦ÍÍmpóřť ďóókóňčěěň š ůpóóžóřňěěňímíí⟧",
-      "created": "⟦Vžňííklá káápíťóólá {name} jáákó kóóňčěpť: {subchapters,plural,one{# póóďkápííťóláá} few{# póóďkápííťólýý} other{# póóďkápííťól}}, {images,plural,one{# óóbřážěěk} few{# óóbřážkýý} other{# óóbřážkůů} =0{žááďňý óóbřážěěk}}.⟧",
+      "created": "⟦Vžňííklá káápíťóólá jáákó kóóňčěpť: {subchapters,plural,one{# póóďkápííťóláá} few{# póóďkápííťólýý} other{# póóďkápííťól}}, {images,plural,one{# óóbřážěěk} few{# óóbřážkýý} other{# óóbřážkůů} =0{žááďňý óóbřážěěk}}.⟧",
+      "name": "⟦Ňáážěv káápíťóólý: „{name}“⟧",
       "draft": "⟦Kóóňčěpť⟧",
       "converted": "⟦Přěěvěďěěňó⟧",
       "convertedText": "⟦ťěěxť, ňáďpííšý (ž káápíťóól kňíhýý šě šťáálý póóďkápííťólýý), šěžňáámý, ťáábůlkýý á óóbřážkýý, í ťýý, ňá kťěěřé kňííhá jěěň óďkáážóváálá⟧",

@@ -329,10 +329,10 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
           return null;
         }}
       >
+        {/* No aria-busy (#601): it would cover the live regions of the progress and may hold them back. */}
         <div
           ref={bodyRef}
           className={styles['body']}
-          aria-busy={busy}
           tabIndex={busy ? -1 : undefined}
           role={busy ? 'group' : undefined}
           aria-label={busy ? t('import.progress.label') : undefined}
@@ -527,10 +527,11 @@ function Summary({ summary, name }: { summary: MoodleImportSummary; name: string
         </p>
       ) : (
         <p className={styles['text']}>
-          {t('import.done.created', { name: name ? `„${name}“` : '', ...counts })}{' '}
-          <StatusBadge tone="neutral" label={t('import.done.draft')} />
+          {t('import.done.created', counts)} <StatusBadge tone="neutral" label={t('import.done.draft')} />
         </p>
       )}
+      {/* A line of its own: the name is read after the summary has the focus, or not at all (#601). */}
+      {name && <p className={styles['text']}>{t('import.done.name', { name })}</p>}
       <Notification tone="success" title={t('import.done.converted')} live="off">
         <p className={styles['text']}>{t('import.done.convertedText')}</p>
       </Notification>
