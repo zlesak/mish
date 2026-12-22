@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useEffect } from 'react';
+import { StrictMode, useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalDraftOffer } from '../../src/local-draft/LocalDraftOffer';
 import { createMemoryStore, MAX_DRAFT_AGE_MS, type DraftStore } from '../../src/local-draft/store';
@@ -88,6 +88,32 @@ describe('useLocalDraft', () => {
     rerender(<Harness store={store} current={{ text: 'a' }} dirty />);
     act(() => api.clear());
     await act(() => vi.advanceTimersByTimeAsync(10000));
+    expect(store.data.size).toBe(0);
+  });
+
+  it('#574: clear() of an editor that was left keeps a record written since, and deletes its own', async () => {
+    const store = createMemoryStore();
+    const record = (savedAt: number) => ({ baseVersion: null, savedAt, body: { text: 'x' } });
+    const { unmount } = render(<Harness store={store} current={START} dirty={false} />);
+    const left = api;
+    unmount();
+    await store.put('u1:chapter:new', record(NOW + 5000));
+    await act(async () => left.clear());
+    expect(store.data.has('u1:chapter:new')).toBe(true);
+    await store.put('u1:chapter:new', record(NOW));
+    await act(async () => left.clear());
+    expect(store.data.size).toBe(0);
+  });
+
+  it('#574: an editor mounted twice by StrictMode is open: clear() deletes whatever is stored', async () => {
+    const store = createMemoryStore();
+    await store.put('u1:chapter:new', { baseVersion: null, savedAt: NOW + 5000, body: { text: 'x' } });
+    render(
+      <StrictMode>
+        <Harness store={store} current={START} dirty={false} />
+      </StrictMode>,
+    );
+    await act(async () => api.clear());
     expect(store.data.size).toBe(0);
   });
 

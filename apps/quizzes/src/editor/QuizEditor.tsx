@@ -361,7 +361,9 @@ function QuizEditorForm({
   // ---- saving ----
   // The author's copy (with the key) is dropped, not refetched: the next editor reads it afresh.
   const invalidate = (id: string) => {
-    queryClient.removeQueries({ queryKey: getGetQuizWithAnswersQueryKey(id) });
+    // #574: once this editor was left, a copy in use is another open editor's: it stays, or that form starts again.
+    const type = guard.isOpen() ? 'all' : 'inactive';
+    queryClient.removeQueries({ queryKey: getGetQuizWithAnswersQueryKey(id), type });
     return Promise.all([
       queryClient.invalidateQueries({ queryKey: getGetQuizQueryKey(id) }),
       queryClient.invalidateQueries({ queryKey: getGetQuizSummaryQueryKey(id) }),
@@ -406,6 +408,8 @@ function QuizEditorForm({
       showToast({
         tone: 'success',
         title: intent === 'publish' ? t('toast.published') : editing ? t('toast.saved') : t('toast.created'),
+        // #574: a save that ends after the editor was left names the quiz.
+        ...(guard.isOpen() ? null : { description: body.name }),
       });
       localDraft.clear();
       guard.release(hrefs.detail(base, id));
@@ -416,6 +420,14 @@ function QuizEditorForm({
         // Stored, only publishing failed (or was refused): the edit page starts from the stored version with the server's
         // findings at the questions; a second save here would meet VERSION_CONFLICT or a duplicate quiz.
         void invalidate(stored.id);
+        localDraft.clear();
+        // #574: the editor was left meanwhile. The author stays where they are, and no copy with the key is stored.
+        if (!guard.isOpen()) {
+          // A lost answer or an outage: the publish may have happened, only the save is certain.
+          const refused = isApiError(error) && error.status < 500 && error.status !== 408;
+          const title = t(refused ? 'publishFailed.title' : 'toast.saved');
+          return showToast({ tone: 'warning', title, description: body.name });
+        }
         // #558: the copy with the key is the open editor's only. With gcTime 0 it leaves the cache with that editor;
         // destroy() stops the removal timer, which would otherwise run before the edit page (a new quiz) reads it.
         const copy = queryClient
@@ -424,7 +436,6 @@ function QuizEditorForm({
         copy.setData(stored);
         copy.destroy();
         const failures = isApiError(error) && error.errors?.length ? serverFindings(error.errors, error.code) : [];
-        localDraft.clear();
         guard.release(hrefs.edit(base, stored.id), { publishFailed: true, findings: failures }, true);
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT')
         setConflict(intent === 'save' && !published ? 'draft' : 'main');

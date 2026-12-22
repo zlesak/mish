@@ -9,8 +9,9 @@ import { getGetChapterQueryKey, getGetChapterQueryOptions } from '@mish/api-clie
 import type { ChapterContent } from '@mish/content';
 import type { I18n } from '@mish/i18n';
 import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
+import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../auth';
-import { currentLocation, loadI18n, remote, shellQueryClient, testQueryClient } from '../render';
+import { currentLocation, goTo, loadI18n, remote, shellQueryClient, testQueryClient } from '../render';
 import type { ContentEditorProps } from '../../src/editor/adapter';
 
 // The chapter editor page over a fake API and a fake rich-text editor (the adapter of adapter.ts): the test plays the
@@ -28,6 +29,12 @@ const editor: {
   focused: [],
   focusedLinks: [],
 };
+// #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
+vi.mock('@mish/ui/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mish/ui/toast')>()),
+  showToast: vi.fn(),
+}));
+
 vi.mock('../../src/editor/content', () => ({
   ContentEditor: function FakeEditor(props: ContentEditorProps) {
     editor.props = props;
@@ -105,6 +112,8 @@ let createStatus: number;
 let lostCreates: number;
 let deleteStatus: number;
 let publishStatus: number;
+// #574: a save (PUT) or publish of c1 answers only when the test opens this gate.
+let writeGate: Promise<void> | null;
 let grants: unknown[];
 let publishCode: string;
 let publishErrors: unknown[] | undefined;
@@ -153,6 +162,9 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (url.pathname === '/api/chapters' && method === 'POST')
     return json({ id: 'new1', version: 1, name: (body as { name: string }).name, state: 'draft' }, 201);
+  if (writeGate && url.pathname.startsWith('/api/chapters/c1') && (method === 'PUT' || method === 'POST'))
+    await writeGate;
+  if (url.pathname === '/api/chapters/c1/publish' && publishStatus === 0) throw new TypeError('Failed to fetch');
   if (url.pathname === '/api/chapters/c1/publish')
     return publishStatus === 200
       ? json({ chapter: stored, warnings: [] })
@@ -235,6 +247,7 @@ beforeEach(() => {
   lostCreates = 0;
   deleteStatus = 204;
   publishStatus = 200;
+  writeGate = null;
   grants = [];
   publishCode = 'MODEL_NOT_PUBLISHED';
   publishErrors = undefined;
@@ -1414,4 +1427,127 @@ describe('the edited chapter is read once (#523)', () => {
     expect(await nameField()).toHaveProperty('value', 'Kost od Dany');
     await reopened;
   });
+});
+
+describe('a save or publish that ends after the author left the editor (#574)', () => {
+  const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: new RegExp(t('editor.basics.name')) });
+  // As in the #248 tests: the publish dialog needs frames that take a real turn.
+  beforeEach(() => {
+    vi.stubGlobal(
+      'requestAnimationFrame',
+      (cb: FrameRequestCallback) => setTimeout(() => cb(0), 0) as unknown as number,
+    );
+    vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+  });
+  afterEach(() => {
+    vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => (cb(0), 0));
+  });
+
+  /** Opens c1, saves or publishes it and holds the answer; returns what lets it through. */
+  async function startAndHold(publish: boolean) {
+    let open!: () => void;
+    writeGate = new Promise<void>((resolve) => (open = resolve));
+    await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
+    // A record the next editor's purge leaves alone: only the end of the save takes it away.
+    await drafts.store!.put('alice-sub:chapter:c1', { baseVersion: 3, savedAt: Date.now(), body: {} });
+    // The models' names are read: a save before that is refused as not checked yet.
+    await screen.findByText(t('editor.check.areasOk'));
+    await user().click(
+      screen.getByRole('button', { name: t(publish ? 'editor.actions.publish' : 'editor.actions.saveDraft') }),
+    );
+    if (publish) {
+      const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
+      // The dialog's chunk and the grants are loaded: only then does its button publish.
+      await within(dialog).findByText(i18n.t('access:publish.quizzes'));
+      await user().click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
+    }
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+
+    return open;
+  }
+
+  it.each([
+    { what: 'a save', publish: false, status: 200, tone: 'success', title: 'editor.toast.saved' },
+    { what: 'a publish', publish: true, status: 200, tone: 'success', title: 'editor.toast.published' },
+    { what: 'a refused publish', publish: true, status: 409, tone: 'warning', title: 'editor.publishFailed.title' },
+    { what: 'a publish whose answer is lost', publish: true, status: 0, tone: 'warning', title: 'editor.toast.saved' },
+    { what: 'a publish met by an outage', publish: true, status: 503, tone: 'warning', title: 'editor.toast.saved' },
+    { what: 'a publish that timed out', publish: true, status: 408, tone: 'warning', title: 'editor.toast.saved' },
+  ])(
+    '$what: the author stays in the other editor with the typed text, and a message says what happened',
+    async ({ publish, status, tone, title }) => {
+      publishStatus = status;
+      const open = await startAndHold(publish);
+      editor.current = { blocks: [] };
+      await act(async () => void (await goTo('/chapters/new')));
+      await screen.findByRole('heading', { level: 1, name: t('editor.title.create') });
+      await user().type(nameField(), 'Jiná');
+      vi.mocked(showToast).mockClear();
+      await act(async () => open());
+
+      await waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ tone, title: t(title) })));
+      expect(vi.mocked(showToast).mock.calls.at(-1)![0].description).toBe('Stehenní kost');
+      expect(currentLocation()).toBe('/chapters/new');
+      expect(nameField().value).toBe('Jiná');
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      await waitFor(() => expect(drafts.store!.data.has('alice-sub:chapter:c1')).toBe(false));
+    },
+  );
+
+  it('with the editor open the success message is as before, without the name', async () => {
+    await openStored();
+    vi.mocked(showToast).mockClear();
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(vi.mocked(showToast).mock.calls).toStrictEqual([[{ tone: 'success', title: t('editor.toast.saved') }]]);
+  });
+
+  it.each([
+    { what: 'a save', publish: false, status: 200 },
+    { what: 'a publish', publish: true, status: 200 },
+    { what: 'a refused publish', publish: true, status: 409 },
+  ])(
+    '$what, the same chapter opened again meanwhile: the typed text stays, and saving it meets the 409',
+    async ({ publish, status }) => {
+      publishStatus = status;
+      const answer = fetchSpy.getMockImplementation()!;
+      // The server's version check: a write moves the version on, a save from an older one is refused.
+      fetchSpy.mockImplementation(async (input, init) => {
+        const path = new URL(String(input), 'https://app').pathname;
+        const method = init?.method ?? 'GET';
+        if (method === 'GET' || !path.startsWith('/api/chapters/c1')) return answer(input, init);
+        const body = JSON.parse(String(init!.body)) as { version: number; name?: string };
+        calls.push({ method, url: new URL(path, 'https://app'), body, headers: new Headers() });
+        await writeGate;
+        if (body.version !== stored!['version']) return problem(409, 'VERSION_CONFLICT');
+        if (path.endsWith('/publish') && publishStatus !== 200) return problem(publishStatus, publishCode);
+        stored = { ...stored, ...(body.name ? { name: body.name } : {}), version: body.version + 1 };
+        return json(path.endsWith('/publish') ? { chapter: stored, warnings: [] } : stored);
+      });
+      try {
+        const open = await startAndHold(publish);
+        await act(async () => void (await goTo('/chapters/new')));
+        await screen.findByRole('heading', { level: 1, name: t('editor.title.create') });
+        editor.current = stored!['content'] as ChapterContent;
+        await act(async () => void (await goTo('/chapters/c1/edit')));
+        await screen.findByRole('heading', { level: 1, name: t('editor.title.edit') });
+        await user().type(await screen.findByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' moje');
+        vi.mocked(showToast).mockClear();
+        await act(async () => open());
+        await waitFor(() => expect(showToast).toHaveBeenCalled());
+        // Long enough for a read that the end of the save would have started.
+        await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+        expect(nameField().value).toBe('Stehenní kost moje');
+
+        const saved = stored!['version'];
+        await screen.findByText(t('editor.check.areasOk'));
+        await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+        expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
+        expect(sent('PUT', '/api/chapters/c1').at(-1)!.body).toMatchObject({ version: 3 });
+        expect(stored).toMatchObject({ name: 'Stehenní kost', version: saved });
+      } finally {
+        fetchSpy.mockImplementation(answer);
+      }
+    },
+  );
 });

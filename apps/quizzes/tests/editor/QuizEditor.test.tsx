@@ -5,9 +5,10 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
+import { showToast } from '@mish/ui/toast';
 import { XSS_CORPUS } from '../../../../packages/content/src/test/xss-corpus';
 import { fakeAuth, tokensFor } from '../auth';
-import { currentLocation, loadI18n, remote } from '../render';
+import { currentLocation, goTo, loadI18n, remote } from '../render';
 import { fromQuiz } from '../../src/editor/draft';
 
 // The editor over a fake API: what the teacher types, what is sent, what the server answers. The 3D scene is not under
@@ -19,6 +20,12 @@ vi.mock('@mish/ui/local-draft', async (importOriginal) => {
   drafts.store = actual.createMemoryStore();
   return { ...actual, useLocalDraft: (o: object) => actual.useLocalDraft({ ...o, store: drafts.store! } as never) };
 });
+
+// #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
+vi.mock('@mish/ui/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mish/ui/toast')>()),
+  showToast: vi.fn(),
+}));
 
 vi.mock('../../src/editor/TextureScene', () => ({
   default: (props: { onSelect: (area: { textureId: string; color: string } | null) => void }) => (
@@ -1516,4 +1523,131 @@ describe('#443 "Zkusit znovu" of the model of a texture question', () => {
     expect(await screen.findByText(t('texture.noAreas'))).toBeTruthy();
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('texture.change') })));
   });
+});
+
+describe('a save or publish that ends after the author left the editor (#574)', () => {
+  const refusal = () =>
+    problem(422, 'MODEL_NOT_PUBLISHED', [{ pointer: '/questions/0/options/0/text', code: 'OPTION_TEXT_EMPTY' }]);
+  const published = () => json({ id: 'q1', state: 'published', version: 5 });
+
+  const lost = (): Response => {
+    throw new TypeError('Failed to fetch');
+  };
+
+  it.each([
+    { what: 'a refused publish', answer: refusal, toast: { tone: 'warning', title: 'publishFailed.title' } },
+    { what: 'a publish whose answer is lost', answer: lost, toast: { tone: 'warning', title: 'toast.saved' } },
+    {
+      what: 'a publish met by an outage',
+      answer: () => problem(503, 'SERVICE_UNAVAILABLE'),
+      toast: { tone: 'warning', title: 'toast.saved' },
+    },
+    {
+      what: 'a publish that timed out',
+      answer: () => problem(408, 'REQUEST_TIMEOUT'),
+      toast: { tone: 'warning', title: 'toast.saved' },
+    },
+    { what: 'a publish', answer: published, toast: { tone: 'success', title: 'toast.published' } },
+  ])(
+    '$what: the author stays in the other quiz with the typed text, and a message says what happened',
+    async ({ answer, toast }) => {
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      replies.publish = () => gate.then(answer) as unknown as Response;
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      stored = storedQuiz([single]);
+      render(remote(i18n, '/quizzes/q1/edit', queryClient));
+      await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
+      // A record the purge and the next editor leave alone: only the end of the save takes it away.
+      await drafts.store!.put('alice-sub:quiz:q1', {
+        baseVersion: 3,
+        savedAt: Date.now(),
+        body: fromQuiz(stored as never),
+      });
+      await user().click(screen.getByRole('button', { name: t('bar.publish') }));
+      await waitFor(() => expect(sent('POST', '/api/quizzes/q1/publish')).toHaveLength(1));
+
+      await act(async () => void (await goTo('/quizzes/new')));
+      await screen.findByRole('heading', { level: 1, name: t('create.title') });
+      enter(field(t('basics.name')), 'Jiný kvíz');
+      vi.mocked(showToast).mockClear();
+      await act(async () => release());
+
+      await waitFor(() =>
+        expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ tone: toast.tone, title: t(toast.title) })),
+      );
+      expect(vi.mocked(showToast).mock.calls.at(-1)![0].description).toBe('Kosti stehna');
+      expect(currentLocation()).toBe('/quizzes/new');
+      expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Jiný kvíz');
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      // Neither the copy with the answers (#558) nor the local draft of the saved quiz stays behind.
+      expect(queryClient.getQueryData(['/api/quizzes/q1/with-answers'])).toBeUndefined();
+      await waitFor(() => expect(drafts.store!.data.has('alice-sub:quiz:q1')).toBe(false));
+      // Back returns to where the author came from: the history entry was not overwritten.
+      await act(async () => void (await goTo(-1)));
+      expect(currentLocation()).toBe('/quizzes/q1/edit');
+    },
+    LONG,
+  );
+
+  it('with the editor open the success message is as before, without the name', async () => {
+    await openStored();
+    vi.mocked(showToast).mockClear();
+    await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    expect(vi.mocked(showToast).mock.calls).toStrictEqual([[{ tone: 'success', title: t('toast.saved') }]]);
+  });
+
+  it(
+    'a new quiz, a refused publish: the copy with the answers is not stored (#558)',
+    async () => {
+      let release!: (response: Response) => void;
+      replies.publish = () => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response;
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      render(remote(i18n, '/quizzes/new', queryClient));
+      await screen.findByRole('heading', { level: 1, name: t('create.title') });
+      enter(field(t('basics.name')), 'Nový');
+      enter(field(t('basics.description')), 'P');
+      enter(screen.getByRole('textbox', { name: t('card.text') }), 'Q?');
+      enter(screen.getByRole('textbox', { name: t('choice.option', { n: 1 }) }), 'a');
+      enter(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }), 'b');
+      await user().click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 1 }) }));
+      await user().click(screen.getByRole('button', { name: t('bar.publish') }));
+      await waitFor(() => expect(sent('POST', '/api/quizzes/new1/publish')).toHaveLength(1));
+      await act(async () => void (await goTo('/quizzes')));
+      vi.mocked(showToast).mockClear();
+      await act(async () => release(refusal()));
+
+      await waitFor(() =>
+        expect(showToast).toHaveBeenCalledWith({
+          tone: 'warning',
+          title: t('publishFailed.title'),
+          description: 'Nový',
+        }),
+      );
+      expect(currentLocation()).toBe('/quizzes');
+      expect(queryClient.getQueryData(['/api/quizzes/new1/with-answers'])).toBeUndefined();
+    },
+    LONG,
+  );
+
+  it(
+    'the same quiz opened again meanwhile keeps what is typed there',
+    async () => {
+      let release!: (response: Response) => void;
+      replies.publish = () => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response;
+      await openStored();
+      await user().click(screen.getByRole('button', { name: t('bar.publish') }));
+      await waitFor(() => expect(sent('POST', '/api/quizzes/q1/publish')).toHaveLength(1));
+      await act(async () => void (await goTo('/quizzes/new')));
+      await screen.findByRole('heading', { level: 1, name: t('create.title') });
+      await act(async () => void (await goTo('/quizzes/q1/edit')));
+      enter(await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) }), ' moje');
+      await act(async () => release(refusal()));
+      // Anything that renders the edit page again (here a fragment in the address, as a skip link sets).
+      await act(async () => void (await goTo('/quizzes/q1/edit#main')));
+      expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Kosti stehna moje');
+    },
+    LONG,
+  );
 });

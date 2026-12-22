@@ -1,8 +1,8 @@
 // Renders the remote like the shell does: under its base path, with the shell's page template, 404 page and role guard
 // replaced by minimal stand-ins, one QueryClient and the real i18n catalogue.
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
+import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router';
 import { queryDefaults } from '@mish/api-client';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { AppLocaleProvider } from '@mish/ui/locale';
@@ -39,9 +39,16 @@ export const Page = ({ title, actions, children }: RemotePageProps) => (
   </>
 );
 
+/** The router's `navigate`: a test leaves the page the way a link or Back of the shell would. */
+export let goTo: NavigateFunction;
+
 /** Where the router is now (`screen.getByTestId('where')`). */
 function Where() {
   const location = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    goTo = navigate;
+  });
   return (
     <div data-testid="where" data-search={location.search}>
       {location.pathname}

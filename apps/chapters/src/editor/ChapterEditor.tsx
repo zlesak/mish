@@ -461,6 +461,13 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
         // the stored version and says what is left (a second save here would hit VERSION_CONFLICT or a duplicate).
         void invalidate(id);
         localDraft.clear();
+        // #574: the editor was left meanwhile; the author stays where they are.
+        if (!guard.isOpen()) {
+          // A lost answer or an outage: the publish may have happened, only the save is certain.
+          const refused = isApiError(error) && error.status < 500 && error.status !== 408;
+          const title = t(refused ? 'editor.publishFailed.title' : 'editor.toast.saved');
+          return showToast({ tone: 'warning', title, description: body.name });
+        }
         guard.release(hrefs.edit(basePath, id), {
           publishFailed: true,
           publishProblem: publishRefusalText(error),
@@ -534,7 +541,9 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
 
   const invalidate = (id: string) =>
     Promise.all([
-      queryClient.invalidateQueries({ queryKey: getGetChapterQueryKey(id) }),
+      // #574: once this editor was left, the editor's copy (under the page's key) is another open form's: reading it
+      // again would start that form again and drop what is typed there.
+      queryClient.invalidateQueries({ queryKey: getGetChapterQueryKey(id), exact: !guard.isOpen() }),
       queryClient.invalidateQueries({ queryKey: getListChaptersQueryKey() }),
     ]);
 
@@ -546,7 +555,8 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
       saved: t('editor.toast.saved'),
       published: t('editor.toast.published'),
     }[what];
-    showToast({ tone: 'success', title: toast });
+    // #574: a save that ends after the editor was left names the chapter.
+    showToast({ tone: 'success', title: toast, ...(guard.isOpen() ? null : { description: name.trim() }) });
     localDraft.clear();
     guard.release(hrefs.detail(basePath, id));
   }
