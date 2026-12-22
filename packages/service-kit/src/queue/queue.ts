@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ClientSession, Db, MongoClient } from 'mongodb';
+import { abortableSleep } from '../async/abortable-sleep';
 import { currentContext, requestContext } from '../logging/context';
 import type { Logger } from '../logging/logger';
 import { isDuplicateKey } from '../outbox/relay';
@@ -336,11 +337,7 @@ export class QueueWorker {
         } catch (e) {
           this.logger.warn({ 'event.dataset': 'mish.queue', err: e }, 'queue poll failed');
         }
-        await new Promise<void>((resolve) => {
-          const t = setTimeout(resolve, this.pollMs);
-          this.wake = () => (clearTimeout(t), resolve());
-          signal.addEventListener('abort', () => (clearTimeout(t), resolve()), { once: true });
-        });
+        await abortableSleep(this.pollMs, signal, (wake) => (this.wake = wake));
         this.wake = undefined;
       }
     })();

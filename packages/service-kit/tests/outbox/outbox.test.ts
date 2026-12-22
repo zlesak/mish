@@ -1,4 +1,5 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { getEventListeners } from 'node:events';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { MongoClient, type ClientSession, type Db } from 'mongodb';
 import {
   DomainEventPublisher,
@@ -504,5 +505,34 @@ describe('dead-letter retention (#317, T-AN-R10, T-B3-06)', () => {
     expect(() => relay(0)).toThrow(/deadRetentionDays/);
     expect(() => relay(1.5)).toThrow(/deadRetentionDays/);
     expect(() => relay(395)).not.toThrow();
+  });
+});
+
+describe('OutboxRelay idle wait (#521)', () => {
+  const abortListeners = (r: OutboxRelay) => getEventListeners(r['stopping']!.signal, 'abort').length;
+
+  it('many idle waits keep no abort listener behind', async () => {
+    const relay = new OutboxRelay(t.client, t.db, captureLogger().logger, { pollMs: 2 });
+    const atPoll: number[] = [];
+    const runOnce = relay.runOnce.bind(relay);
+    vi.spyOn(relay, 'runOnce').mockImplementation(() => {
+      atPoll.push(abortListeners(relay));
+      return runOnce();
+    });
+    relay.start();
+    try {
+      await expect.poll(() => atPoll.length, { timeout: 10_000 }).toBeGreaterThan(30);
+      expect(new Set(atPoll)).toEqual(new Set([0]));
+    } finally {
+      await relay.stop();
+    }
+  });
+
+  it('stop() ends a wait at once and leaves no listener', async () => {
+    const relay = new OutboxRelay(t.client, t.db, captureLogger().logger, { pollMs: 600_000 });
+    relay.start();
+    await expect.poll(() => abortListeners(relay), { interval: 5 }).toBe(1);
+    await relay.stop();
+    expect(abortListeners(relay)).toBe(0);
   });
 });

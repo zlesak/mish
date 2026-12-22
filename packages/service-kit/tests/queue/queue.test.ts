@@ -1,5 +1,6 @@
+import { getEventListeners } from 'node:events';
 import type { Db } from 'mongodb';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { captureLogger, ciMs } from '../../src/testing';
 import { testDatabase, type TestDatabase } from '../../src/testing/mongo';
 import {
@@ -529,5 +530,63 @@ describe('JobQueue + QueueWorker (AS-02, R17)', () => {
     release.fresh();
     await w.idle();
     expect((await jobs().findOne({ _id: id! }))?.state).toBe('succeeded');
+  });
+});
+
+describe('QueueWorker idle wait (#521)', () => {
+  const abortListeners = (w: QueueWorker) => getEventListeners(w['shutdown'].signal, 'abort').length;
+  const waiting = (w: QueueWorker) => expect.poll(() => abortListeners(w), { interval: 5 }).toBe(1);
+
+  it('many idle waits keep no abort listener behind', async () => {
+    const w = worker({ pollMs: 2 });
+    w.register('search-reindex', async () => undefined);
+    const atPoll: number[] = [];
+    const tick = w.tick.bind(w);
+    vi.spyOn(w, 'tick').mockImplementation(() => {
+      atPoll.push(abortListeners(w));
+      return tick();
+    });
+    w.start(queue);
+    await expect.poll(() => atPoll.length, { timeout: ciMs(10_000) }).toBeGreaterThan(30);
+    expect(new Set(atPoll)).toEqual(new Set([0]));
+  });
+
+  it('an enqueue ends the wait early, and the woken wait keeps no listener behind', async () => {
+    const w = worker({ pollMs: 600_000 });
+    let runs = 0;
+    w.register('search-reindex', async () => void runs++);
+    w.start(queue);
+    for (let i = 1; i <= 5; i++) {
+      await waiting(w);
+      await queue.enqueue({ kind: 'search-reindex', payload: {} });
+      await expect.poll(() => runs, { timeout: ciMs(5_000) }).toBe(i);
+      // The finished job wakes the loop too: an enqueue during that poll would wait for the next one.
+      await w.idle();
+    }
+    await waiting(w);
+  });
+
+  it('stop() ends a wait at once and leaves no listener', async () => {
+    const w = worker({ pollMs: 600_000 });
+    w.start(queue);
+    await waiting(w);
+    await w.stop();
+    expect(abortListeners(w)).toBe(0);
+  });
+
+  it('a stop() that lands during a poll does not start a wait', async () => {
+    // Short enough that a wait started by mistake still ends inside the teardown's limit.
+    const w = worker({ pollMs: 30_000 });
+    let stopped: Promise<void> | undefined;
+    vi.spyOn(w, 'tick').mockImplementationOnce(async () => {
+      // start() runs the first poll before it has stored the loop that stop() waits for.
+      await Promise.resolve();
+      stopped = w.stop();
+      return 0;
+    });
+    w.start(queue);
+    await expect.poll(() => stopped !== undefined).toBe(true);
+    await stopped;
+    expect(abortListeners(w)).toBe(0);
   });
 });
