@@ -4,7 +4,8 @@
 import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import http2 from 'node:http2';
-import type { AddressInfo } from 'node:net';
+import net, { type AddressInfo } from 'node:net';
+import https from 'node:https';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -16,6 +17,17 @@ let cert = '';
 let otherCert = '';
 let server: http2.Http2SecureServer;
 let port = 0;
+let own = { key: '', cert: '' };
+
+/** Runs `work` against `stub` listening on a free port of the loopback, then closes it. */
+async function listening<T>(stub: net.Server, work: (port: number) => Promise<T>): Promise<T> {
+  await new Promise<void>((resolve) => stub.listen(0, '127.0.0.1', resolve));
+  try {
+    return await work((stub.address() as AddressInfo).port);
+  } finally {
+    stub.close();
+  }
+}
 
 /** A self-signed certificate like the one cert-init makes. */
 function certificate(name: string, host: string): { key: string; cert: string } {
@@ -36,7 +48,7 @@ function certificate(name: string, host: string): { key: string; cert: string } 
 }
 
 beforeAll(async () => {
-  const own = certificate('own', 'localhost');
+  own = certificate('own', 'localhost');
   cert = own.cert;
   otherCert = certificate('other', 'localhost').cert;
   // Answers every request 429: enough for the rate-limit probe to finish, its limit checks left to smoke.sh.
@@ -99,10 +111,83 @@ describe('rate-limit-probe.mjs with a certificate it verifies', () => {
   });
 });
 
+// Once something was answered the gateway is reached: a later refusal is a result of the probe, not "no connection".
+describe('rate-limit-probe.mjs when the server ends the connection', () => {
+  const against = (stub: http2.Http2SecureServer) =>
+    listening(stub, (at) => probes['rate-limit-probe.mjs'](`https://127.0.0.1:${at}`, 'localhost', cert));
+
+  it('GOAWAY after answers, without any 429: it measures on and reports, exit 0', async () => {
+    const stub = http2.createSecureServer(own);
+    let answered = 0;
+    stub.on('stream', (stream) => {
+      stream.respond({ ':status': 401 });
+      stream.end();
+      if (++answered === 50) stream.session!.close();
+    });
+    const result = await against(stub);
+    expect(result.stderr).not.toContain('error:');
+    expect(result.code).toBe(0);
+    const measured = JSON.parse(result.stdout) as { first429: unknown; variants: Record<string, number> };
+    expect(measured).toMatchObject({ under429: 0, first429: null });
+    expect(Object.values(measured.variants)).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it.each([
+    ['GOAWAY at once', (session: http2.ServerHttp2Session) => session.close()],
+    ['the connection dropped at once', (session: http2.ServerHttp2Session) => session.destroy()],
+  ])('%s: a connection error, exit 3', async (_what, refuse) => {
+    const stub = http2.createSecureServer(own);
+    stub.on('session', refuse);
+    const result = await against(stub);
+    expect(result.stderr).toMatch(/^connection error: /m);
+    expect(result.code).toBe(3);
+  });
+});
+
+describe('sse-probe.mjs after an answer', () => {
+  /** Answers /api/probe.json; `events` handles the request after it. */
+  const against = (events: (res: import('node:http').ServerResponse) => void) =>
+    listening(
+      https.createServer(own, (req, res) => (req.url === '/api/probe.json' ? res.end('{}') : events(res))),
+      (at) => probes['sse-probe.mjs'](`https://127.0.0.1:${at}`, 'localhost', cert),
+    );
+
+  it('a second request that gets none is a failure, not "no connection"', async () => {
+    const result = await against((res) => res.socket!.destroy());
+    expect(result.stderr).not.toContain('connection error:');
+    expect(result.code).toBe(1);
+  });
+
+  it('a cut stream is reported as measured, exit 0', async () => {
+    const result = await against((res) => {
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write('event: first\ndata: {}\n\n', () => setTimeout(() => res.socket!.destroy(), 100));
+    });
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout)).toMatchObject({ status: 200, events: ['first'], secondMs: null });
+  });
+});
+
 describe('clamd-instream.pl', () => {
+  const instream = (host: string, at: number) =>
+    run('perl', [path.join(scripts, 'clamd-instream.pl'), host, String(at), '-'], 'x');
+
   it('names a refused connection as a connection error, exit 3', async () => {
-    const result = await run('perl', [path.join(scripts, 'clamd-instream.pl'), '127.0.0.1', '1', '-'], 'x');
-    expect(result.stderr).toMatch(/^connection error: clamd 127\.0\.0\.1:1: /m);
+    const result = await instream('127.0.0.1', 1);
+    expect(result.stderr).toMatch(/^connection error: clamd 127\.0\.0\.1:1: .*refused/m);
+    expect(result.code).toBe(3);
+  });
+
+  it('names the reason when the host does not resolve (a stopped clamd), exit 3', async () => {
+    const result = await instream('clamd.invalid', 3310);
+    expect(result.stderr).toMatch(/^connection error: clamd clamd\.invalid:3310: .*hostname/im);
+    expect(result.code).toBe(3);
+  });
+
+  it('a connection closed without a reply is exit 3', async () => {
+    const stub = net.createServer((socket) => socket.once('data', () => socket.end()));
+    const result = await listening(stub, (at) => instream('127.0.0.1', at));
+    expect(result.stderr).toMatch(/^connection error: clamd .*: closed without a reply/m);
     expect(result.code).toBe(3);
   });
 });

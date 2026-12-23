@@ -22,7 +22,7 @@ sub no_connection {
 }
 
 my $sock = IO::Socket::INET->new(PeerAddr => $host, PeerPort => $port, Proto => 'tcp')
-  or no_connection($! || $@);
+  or no_connection($@ || $!); # $@ holds the reason; $! alone says "Invalid argument" for an unknown host
 binmode $sock;
 print {$sock} "zINSTREAM\0" or die "write: $!\n";
 

@@ -7,8 +7,8 @@
 //   NODE_EXTRA_CA_CERTS=<state folder>/ca.pem node perf/upload-150mb.ts [--base-url https://localhost:9543]
 //                     [--user alice] [--limit-s 60]    ca.pem: see scripts/seed/seed.ts
 //
-// Exit codes: 0 within the limit; 1 failed or over the limit; 2 usage; 3 no connection, or a certificate that does not
-// verify (nothing was measured), as the probes in infra/scripts.
+// Exit codes: 0 within the limit; 1 failed or over the limit; 2 usage; 3 the sign-in, the first request, got no answer: no
+// connection, or a certificate that does not verify (nothing was measured), as the probes in infra/scripts.
 import { parseArgs } from 'node:util';
 import { certificateHint, SeedApi } from '../scripts/seed/api.ts';
 import { testRealmPassword } from '../scripts/seed/seed.ts';
@@ -53,11 +53,15 @@ async function main(): Promise<number> {
     return 2;
   }
   const baseUrl = values['base-url'];
-  const api = await SeedApi.signIn(
-    baseUrl,
-    values.user,
-    process.env['SEED_PASSWORD'] ?? testRealmPassword(values.user),
-  );
+  let api: SeedApi;
+  try {
+    api = await SeedApi.signIn(baseUrl, values.user, process.env['SEED_PASSWORD'] ?? testRealmPassword(values.user));
+  } catch (error) {
+    const unreached = noConnection(error);
+    if (!unreached) throw error;
+    console.error(`upload test failed: ${unreached}`);
+    return 3;
+  }
   const bytes = largeObj(SIZE);
   const started = Date.now();
   const uploadId = await api.upload({ name: 'velky-model.obj', type: 'model/obj', bytes }, 300_000);
@@ -80,9 +84,9 @@ if (import.meta.main) {
   main().then(
     (code) => process.exit(code),
     (error: unknown) => {
-      const unreached = noConnection(error);
-      console.error(`upload test failed: ${unreached ?? (error instanceof Error ? error.message : String(error))}`);
-      process.exit(unreached ? 3 : 1);
+      const reason = noConnection(error) ?? (error instanceof Error ? error.message : String(error));
+      console.error(`upload test failed: ${reason}`);
+      process.exit(1);
     },
   );
 }

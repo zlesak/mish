@@ -26,7 +26,8 @@
 # Usage: docker compose -f infra/compose.yaml up -d --wait && infra/scripts/smoke.sh
 # Needs: docker compose, curl, jq, python3. Reads infra/.env. Exit code = number of failed checks.
 # A probe that could not connect (or verify the certificate) is one failed check naming that error; the checks it would
-# have measured are not run.
+# have measured are not run. The checks of the files only the placeholder release has are skipped once a release is
+# deployed (infra/deploy/verify.sh checks a release).
 set -euo pipefail
 
 INFRA="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -225,30 +226,34 @@ check "/api is proxied to the app upstream" test "$(jq -r .status <<<"$API")" = 
 
 # Release assets. The placeholder release carries a hashed stylesheet and a fake remote
 # (remotes/placeholder/) so these rules are exercised before the real shell exists.
-CSS_PATH="$("${CURL[@]}" "$BASE/" | grep -o '/static/css/[^"]*\.css' | head -1)"
-EXPOSE_PATH="/remotes/placeholder/static/js/$(dc exec -T nginx ls /srv/releases/current/remotes/placeholder/static/js | head -1 | tr -d '\r')"
-IMMUTABLE="public, max-age=31536000, immutable"
-for path in "$CSS_PATH" "$EXPOSE_PATH"; do
-  H="$(headers "$BASE$path")"
-  echo "  $path -> $(head -1 <<<"$H") | $(hval Content-Type "$H") | $(hval Cache-Control "$H")"
-  check "$path: 200, immutable" bash -c '[[ "$1" == "HTTP/2 200"* ]] && [ "$2" = "$3" ]' _ "$(head -1 <<<"$H")" "$(hval Cache-Control "$H")" "$IMMUTABLE"
-  security_headers "$path" "$H" page
-done
-for path in /remotes/placeholder/remoteEntry.js /remotes/placeholder/mf-manifest.json; do
-  H="$(headers "$BASE$path")"
-  echo "  $path -> $(head -1 <<<"$H") | $(hval Content-Type "$H") | $(hval Cache-Control "$H")"
-  check "$path: 200, no-cache (fixed name, must follow a release switch)" \
-    bash -c '[[ "$1" == "HTTP/2 200"* ]] && [ "$2" = no-cache ]' _ "$(head -1 <<<"$H")" "$(hval Cache-Control "$H")"
-  security_headers "$path" "$H" page
-done
-check "remoteEntry.js is served as JavaScript" bash -c '[[ "$1" == *javascript* ]]' _ "$(hval Content-Type "$(headers "$BASE/remotes/placeholder/remoteEntry.js")")"
+if [ "$CURRENT_RELEASE" = placeholder ]; then
+  CSS_PATH="$("${CURL[@]}" "$BASE/" | grep -o '/static/css/[^"]*\.css' | head -1 || true)"
+  EXPOSE_PATH="/remotes/placeholder/static/js/$(dc exec -T nginx ls /srv/releases/current/remotes/placeholder/static/js | head -1 | tr -d '\r')"
+  IMMUTABLE="public, max-age=31536000, immutable"
+  for path in "$CSS_PATH" "$EXPOSE_PATH"; do
+    H="$(headers "$BASE$path")"
+    echo "  $path -> $(head -1 <<<"$H") | $(hval Content-Type "$H") | $(hval Cache-Control "$H")"
+    check "$path: 200, immutable" bash -c '[[ "$1" == "HTTP/2 200"* ]] && [ "$2" = "$3" ]' _ "$(head -1 <<<"$H")" "$(hval Cache-Control "$H")" "$IMMUTABLE"
+    security_headers "$path" "$H" page
+  done
+  for path in /remotes/placeholder/remoteEntry.js /remotes/placeholder/mf-manifest.json; do
+    H="$(headers "$BASE$path")"
+    echo "  $path -> $(head -1 <<<"$H") | $(hval Content-Type "$H") | $(hval Cache-Control "$H")"
+    check "$path: 200, no-cache (fixed name, must follow a release switch)" \
+      bash -c '[[ "$1" == "HTTP/2 200"* ]] && [ "$2" = no-cache ]' _ "$(head -1 <<<"$H")" "$(hval Cache-Control "$H")"
+    security_headers "$path" "$H" page
+  done
+  check "remoteEntry.js is served as JavaScript" bash -c '[[ "$1" == *javascript* ]]' _ "$(hval Content-Type "$(headers "$BASE/remotes/placeholder/remoteEntry.js")")"
+else
+  echo "  (skip the checks of the placeholder's own files: current is $CURRENT_RELEASE)"
+fi
 for path in /static/js/missing.0000.js /remotes/placeholder/static/js/missing.0000.js /remotes/nope/remoteEntry.js; do
   check "missing asset $path -> 404, not the shell's index.html" test "$(status "$BASE$path")" = 404
   check "missing asset $path: the 404 is not marked immutable" \
     bash -c '! grep -qi "^cache-control:.*immutable" <<<"$1"' _ "$(headers "$BASE$path")"
 done
 check "unknown client route falls back to the shell's index.html" \
-  bash -c 'grep -q "<title>MISH</title>" <<<"$1"' _ "$("${CURL[@]}" "$BASE/some/client/route")"
+  bash -c 'grep -q "<title>MISH" <<<"$1"' _ "$("${CURL[@]}" "$BASE/some/client/route")"
 # W10: the silent-renew callback page is the only thing the shell may frame (frame-ancestors 'self',
 # X-Frame-Options SAMEORIGIN); every other page keeps 'none' / DENY. The placeholder release carries both files.
 for path in /auth-callback.html /auth-callback.js; do
@@ -288,17 +293,19 @@ check "HTTP redirects to the public HTTPS URL ($REDIRECT)" test "$REDIRECT" = "3
 
 # --------------------------------------------------------------------------------------------------
 echo "== nginx: compression, MIME types, health probes, SSE (W11)"
-# The placeholder release carries static/probe/probe.0000w11.* (each over gzip_min_length).
-gz() { "${CURL[@]}" -o /dev/null -D - -H 'Accept-Encoding: gzip' "$1" | tr -d '\r'; }
-for ext in js css json svg; do
-  H="$(gz "$BASE/static/probe/probe.0000w11.$ext")"
-  echo "  probe.$ext -> $(hval Content-Type "$H") | Content-Encoding: $(hval Content-Encoding "$H")"
-  check "static .$ext is sent gzip-compressed" test "$(hval Content-Encoding "$H")" = gzip
-done
-check "static .js keeps its JavaScript type (the MIME map is still the image's)" \
-  bash -c '[[ "$1" == application/javascript* ]]' _ "$(hval Content-Type "$(headers "$BASE/static/probe/probe.0000w11.js")")"
-check "static .glb is model/gltf-binary" \
-  test "$(hval Content-Type "$(headers "$BASE/static/probe/probe.0000w11.glb")")" = model/gltf-binary
+if [ "$CURRENT_RELEASE" = placeholder ]; then
+  # The placeholder release carries static/probe/probe.0000w11.* (each over gzip_min_length).
+  gz() { "${CURL[@]}" -o /dev/null -D - -H 'Accept-Encoding: gzip' "$1" | tr -d '\r'; }
+  for ext in js css json svg; do
+    H="$(gz "$BASE/static/probe/probe.0000w11.$ext")"
+    echo "  probe.$ext -> $(hval Content-Type "$H") | Content-Encoding: $(hval Content-Encoding "$H")"
+    check "static .$ext is sent gzip-compressed" test "$(hval Content-Encoding "$H")" = gzip
+  done
+  check "static .js keeps its JavaScript type (the MIME map is still the image's)" \
+    bash -c '[[ "$1" == application/javascript* ]]' _ "$(hval Content-Type "$(headers "$BASE/static/probe/probe.0000w11.js")")"
+  check "static .glb is model/gltf-binary" \
+    test "$(hval Content-Type "$(headers "$BASE/static/probe/probe.0000w11.glb")")" = model/gltf-binary
+fi
 
 check "/api/health answers from outside (200)" test "$(status "$BASE/api/health")" = 200
 for path in /api/health/ready /api/health/live /api/health/ /api/health/%72eady "/api/health/ready?x=1" \

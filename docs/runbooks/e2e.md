@@ -192,8 +192,8 @@ NODE_EXTRA_CA_CERTS=e2e/.stack/ca.pem node perf/upload-150mb.ts --base-url https
 e2e/scripts/stack.sh down
 ```
 
-Kód 1 znamená nepovedenou nebo pomalou nahrávku, kód 3, že se test nepřipojil nebo neověřil certifikát (hláška
-`connection error:` / `certificate error:`).
+Kód 1 znamená nepovedenou nebo pomalou nahrávku (i spojení přerušené během ní), kód 3, že už přihlášení nedostalo
+odpověď: test se nepřipojil nebo neověřil certifikát (hláška `connection error:` / `certificate error:`).
 
 Nahrávací zóna nginx pouští 30 požadavků/min; test pošle jeden, takže běh hned po e2e sadě nevadí.
 

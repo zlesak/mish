@@ -17,9 +17,12 @@ infra/scripts/smoke.sh                    # ověří Mongo, Keycloak, hlavičky,
 
 Na čerstvém stacku servíruje nginx zástupné vydání (`current` → `placeholder`), které nemá `page-init.js` ani
 `mf-manifest.json`: `smoke.sh` to napíše a kontrolu hlaviček těchto dvou souborů přeskočí. U každého jiného vydání
-musí oba soubory existovat, jinak je to chyba. Když se některá sonda (`rate-limit-probe.mjs`, `sse-probe.mjs`,
-`clamd-instream.pl`) nepřipojí nebo neověří certifikát, skončí kódem 3 a `smoke.sh` ohlásí jednu chybu s hláškou
-`connection error:` / `certificate error:` místo kontrol, které na ní závisí (nejde o selhání limitu).
+musí oba soubory existovat, jinak je to chyba; kontroly souborů, které má jen zástupné vydání (`/static/probe/*`,
+`/remotes/placeholder/*`), se u něj přeskočí (vydání kontroluje `infra/deploy/verify.sh`). Když některá sonda
+(`rate-limit-probe.mjs`, `sse-probe.mjs`, `clamd-instream.pl`) nedostane žádnou odpověď (nepřipojí se nebo neověří
+certifikát), skončí kódem 3 a `smoke.sh` ohlásí jednu chybu s hláškou `connection error:` / `certificate error:`
+místo kontrol, které na ní závisí: nic se nezměřilo. Spojení, které brána ukončí až po první odpovědi, taková chyba
+není; sonda výsledek změří a selžou jednotlivé kontroly (např. přihlášení bez jediné `429`).
 
 ```bash
 docker compose -f infra/compose.yaml down        # zastaví, data zůstanou

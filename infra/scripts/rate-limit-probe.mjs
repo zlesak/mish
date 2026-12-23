@@ -12,7 +12,9 @@
 //      endpoint (trailing slash, letter case, the password form post): each must hit the same zone, so nearly all
 //      are 429. A spelling the login location does not cover goes to Keycloak unlimited and gets no 429 at all.
 // Prints one JSON line. HTTP/2, one connection: the volley arrives within a few milliseconds.
-// No connection, or a certificate that does not verify: the error on stderr and exit 3 (probe-error.mjs).
+// No connection, or a certificate that does not verify: the error on stderr and exit 3 (probe-error.mjs). Only while no
+// request has been answered: a connection the gateway ends later (nginx does after 1000 requests, keepalive_requests,
+// which a login limit that never answers 429 reaches) leaves the rest unanswered, and the measurement says so.
 import http2 from 'node:http2';
 import { rootCertificates } from 'node:tls';
 import { noConnection } from './probe-error.mjs';
@@ -37,26 +39,41 @@ Object.assign(result, { rate: `${zone[1]}r/${zone[2]}`, burst, nodelay: Boolean(
 // PROBE_CA = the gateway's certificate (PEM): the connection is verified against it, for <hostname>.
 const ca = [...rootCertificates, process.env.PROBE_CA].filter(Boolean);
 const client = http2.connect(base, { servername: host, ca });
-client.on('error', noConnection);
+let answered = false;
+const failed = (error) => {
+  if (!answered) noConnection(error);
+};
+client.on('error', failed);
 let xff = 0;
 const post = (path) =>
   new Promise((resolve) => {
     xff += 1;
-    const req = client.request({
-      ':method': 'POST',
-      ':path': path,
-      ':authority': host,
-      'content-type': 'application/x-www-form-urlencoded',
-      'x-forwarded-for': `198.51.${Math.floor(xff / 250) % 250}.${(xff % 250) + 1}`,
-    });
+    const unanswered = (error) => {
+      failed(error);
+      resolve(0);
+    };
+    let req;
+    try {
+      req = client.request({
+        ':method': 'POST',
+        ':path': path,
+        ':authority': host,
+        'content-type': 'application/x-www-form-urlencoded',
+        'x-forwarded-for': `198.51.${Math.floor(xff / 250) % 250}.${(xff % 250) + 1}`,
+      });
+    } catch (error) {
+      unanswered(error); // the session is closed or destroyed
+      return;
+    }
     req.end('grant_type=password&client_id=smoke-none&username=nobody&password=x');
     let status = 0;
     req.on('response', (h) => {
       status = h[':status'];
+      answered = true;
       req.resume();
       req.on('end', () => resolve(status));
     });
-    req.on('error', (error) => (status ? resolve(status) : noConnection(error)));
+    req.on('error', (error) => (status ? resolve(status) : unanswered(error)));
   });
 
 const token = `/auth/realms/${realm}/protocol/openid-connect/token`;

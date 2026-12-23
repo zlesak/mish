@@ -10,7 +10,8 @@
 //   node sse-probe.mjs client https://<nginx> <hostname>
 //     PROBE_CA = the gateway's certificate (PEM): the connection is verified against it, for <hostname>.
 //     prints one JSON line: {status, contentType, contentEncoding, firstMs, secondMs, events, jsonEncoding}
-//     no connection, or a certificate that does not verify: the error on stderr and exit 3 (probe-error.mjs).
+//     no connection, or a certificate that does not verify: the error on stderr and exit 3 (probe-error.mjs). Only for
+//     the first request: after its answer the gateway is reached, and what fails is a failure (exit 1).
 import http from 'node:http';
 import https from 'node:https';
 import { rootCertificates } from 'node:tls';
@@ -53,7 +54,7 @@ if (role === 'serve') {
   const json = await get('/api/probe.json').catch(noConnection);
   json.resume();
   const start = Date.now();
-  const res = await get('/api/operations/op-1/events').catch(noConnection);
+  const res = await get('/api/operations/op-1/events');
   const result = {
     status: res.statusCode,
     contentType: res.headers['content-type'] ?? null,

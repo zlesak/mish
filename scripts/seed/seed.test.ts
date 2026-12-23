@@ -3,6 +3,7 @@
 // Runs in the e2e package's Vitest (e2e/vitest.config.ts); the real run against a stack is in docs/runbooks/deploy.md.
 import { execFile, execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import type { RequestListener } from 'node:http';
 import https from 'node:https';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -474,7 +475,14 @@ describe('nightly 150 MB upload file (perf/upload-150mb.ts)', () => {
 // given the certificate in NODE_EXTRA_CA_CERTS.
 describe('a stack with a self-signed certificate', () => {
   /** A server with a certificate like the one cert-init makes, and the child processes that call it. */
-  const withStack = async (work: (base: string, cert: string, seen: string[]) => Promise<void>) => {
+  const withStack = async (
+    work: (base: string, cert: string, seen: string[]) => Promise<void>,
+    handler: RequestListener = (req, res) => {
+      req.resume();
+      res.writeHead(401, { 'content-type': 'text/plain' });
+      res.end('no such user');
+    },
+  ) => {
     const dir = mkdtempSync(path.join(tmpdir(), 'seed-tls-'));
     const seen: string[] = [];
     let server: https.Server | undefined;
@@ -489,9 +497,7 @@ describe('a stack with a self-signed certificate', () => {
       );
       server = https.createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
         seen.push(`${req.method} ${req.url}`);
-        req.resume();
-        res.writeHead(401, { 'content-type': 'text/plain' });
-        res.end('no such user');
+        handler(req, res);
       });
       await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
       await work(`https://127.0.0.1:${(server.address() as AddressInfo).port}`, cert, seen);
@@ -560,6 +566,35 @@ describe('a stack with a self-signed certificate', () => {
         expect(result.stderr).toMatch(message);
         expect(result.code).toBe(3);
       });
+    },
+    60_000,
+  );
+
+  // The sign-in was answered, so the stack was reached: what breaks after it is a failure of what is measured.
+  it.each([
+    ['in the middle of the upload', 'POST /api/models/uploads'],
+    ['while its operation is polled', 'GET /api/operations/op-1'],
+  ])(
+    'upload-150mb.ts fails (1), naming the error, when the connection is cut %s',
+    async (_when, cut) => {
+      await withStack(
+        async (base, cert, seen) => {
+          const result = await run('../../perf/upload-150mb.ts', base, cert);
+          expect(seen).toContain(cut);
+          expect(result.stderr).toMatch(/upload test failed: connection error: [A-Z_]+/);
+          expect(result.code).toBe(1);
+        },
+        (req, res) => {
+          if (`${req.method} ${req.url}` === cut) {
+            req.once('data', () => req.socket.destroy());
+            if (req.method === 'GET') req.socket.destroy();
+            return;
+          }
+          req.resume();
+          if (req.url?.endsWith('/token')) res.end(JSON.stringify({ access_token: 'token' }));
+          else res.writeHead(202).end(JSON.stringify({ id: 'op-1', state: 'running' }));
+        },
+      );
     },
     60_000,
   );
