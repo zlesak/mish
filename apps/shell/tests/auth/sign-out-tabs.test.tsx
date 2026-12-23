@@ -64,6 +64,13 @@ describe('AUTH-027: signing out and the other tabs', () => {
     expect(other.heard).toEqual(['alice']);
   });
 
+  it('an address that starts with two slashes loses the mark too and starts the page', async () => {
+    window.history.replaceState(null, '', `${window.location.origin}//x/y?state=signed-out`);
+    const page = await setup();
+    expect(window.location.href).toBe(`${window.location.origin}//x/y`);
+    expect(page.client.getState().status).toBe('signed-in');
+  });
+
   it('a sign-in on its way back keeps its own answer', async () => {
     window.history.replaceState(null, '', '/sign-in?state=signed-out#code=c&state=s');
     const page = await freshAuth(tokensFor('alice', ['teacher']));

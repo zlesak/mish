@@ -89,7 +89,8 @@ export async function startAuth(): Promise<void> {
   if (url.searchParams.get('state') === SIGNED_OUT_STATE) {
     const clean = new URL(url);
     clean.searchParams.delete('state');
-    window.history.replaceState(null, '', `${clean.pathname}${clean.search}${clean.hash}`);
+    // The whole address: a path that starts with two slashes alone would be another host.
+    window.history.replaceState(null, '', clean.href);
   }
   if (!isSigninCallback(url)) return auth.restore();
   const returnTo = await auth.completeSignIn(url.href);
