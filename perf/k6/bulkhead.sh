@@ -5,17 +5,17 @@
 # (loaded p95 <= 100 ms). Exit 0 = within the limit, 1 = not, 2 = the run itself failed or the load did not happen
 # (fewer than 2 uploads succeeded: the "loaded" phase would be a second quiet period).
 #
-#   perf/k6/bulkhead.sh [https://localhost:9543]       needs the seed (alice, bart) and a free upload zone (30 r/m)
+#   STATE_DIR=e2e/.stack perf/k6/bulkhead.sh [https://localhost:9543]       needs the seed (alice, bart) and a free upload zone (30 r/m)
 #
 # The uploads verify the stack's certificate: ca.pem of STATE_DIR (default infra/.deploy; e2e/.stack* for an e2e
-# stack), or the file named by NODE_EXTRA_CA_CERTS.
+# stack), whatever NODE_EXTRA_CA_CERTS says before.
 #
 # Needs Docker (k6 image grafana/k6:1.0.0) and Node 24. Output files go to a fresh directory under perf/k6/.out/ (git-ignored).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BASE_URL="${1:-https://localhost:9543}"
 LOADED_S="${LOADED_S:-150}"
-export NODE_EXTRA_CA_CERTS="${NODE_EXTRA_CA_CERTS:-${STATE_DIR:-$ROOT/infra/.deploy}/ca.pem}"
+export NODE_EXTRA_CA_CERTS="${STATE_DIR:-$ROOT/infra/.deploy}/ca.pem"
 OUT="$ROOT/perf/k6/.out/bulkhead-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT"
 echo "== output in $OUT"

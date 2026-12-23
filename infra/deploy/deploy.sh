@@ -199,7 +199,7 @@ step "release $VERSION is live${DEPLOY_STARTED:+ (took $(( $(date +%s) - DEPLOY_
 # The gateway's certificate (public), for tools on this machine that verify the stack's self-signed one
 # (NODE_EXTRA_CA_CERTS for scripts/seed and perf/upload-150mb.ts). The release is live whether this works or not.
 CA_FILE="$STATE_DIR/ca.pem"
-if dc exec -T nginx cat /etc/nginx/ssl/fullchain.pem </dev/null >"$CA_FILE.tmp" 2>/dev/null; then
+if dc exec -T nginx cat /etc/nginx/ssl/fullchain.pem </dev/null >"$CA_FILE.tmp" 2>/dev/null && [ -s "$CA_FILE.tmp" ]; then
   mv -f "$CA_FILE.tmp" "$CA_FILE"
 else
   rm -f "$CA_FILE.tmp"
@@ -214,7 +214,7 @@ if [ "${SEED:-}" = 1 ] && [ "$MODE" = deploy ]; then
   base_url="$(sed -n 's/^EXTERNAL_BASE_URL=//p' "$ENV_FILE" | tail -1)"
   step "seeding $base_url (scripts/seed/seed.ts)"
   if ! NODE_EXTRA_CA_CERTS="$CA_FILE" node "$INFRA/../scripts/seed/seed.ts" --base-url "$base_url"; then
-    step "seed FAILED; release $VERSION is live. Run it again: NODE_EXTRA_CA_CERTS=$CA_FILE node scripts/seed/seed.ts --base-url $base_url"
+    step "seed FAILED; release $VERSION is live. Run it again: NODE_EXTRA_CA_CERTS='$CA_FILE' node scripts/seed/seed.ts --base-url $base_url"
     exit 4
   fi
   step "seed done"
