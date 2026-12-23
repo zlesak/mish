@@ -18,6 +18,8 @@ const SOURCES = ['apps/*/src/**/*.css', 'packages/*/src/**/*.css'];
 const NO_LAYER_NEEDED: Record<string, string> = {
   'apps/chapters/src/reader/Reader.module.css @media (width >= 75rem) > .model':
     'the model column beside the text (wide layout): the text never scrolls under it, it scrolls itself',
+  'apps/quizzes/src/overview/Overview.module.css .detailGrid':
+    'the details of a question stick sideways only and are alone in their row: nothing scrolls under them',
 };
 
 interface Rule {

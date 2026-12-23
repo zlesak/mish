@@ -112,8 +112,12 @@ export function useUploads(
       drop(key);
       const back = removed?.status === 'clean' ? undefined : removed?.replaced;
       if (!back) return;
+      if (removed?.replacedMode) {
+        modeRef.current = removed.replacedMode;
+        setMode(removed.replacedMode);
+      }
       setEntries((all) => {
-        const next = all.toSpliced(at, 0, back).map((e) => (e.csvOf === key ? { ...e, csvOf: back.key } : e));
+        const next = all.toSpliced(at, 0, back);
         entriesRef.current = next;
         return next;
       });
@@ -218,11 +222,12 @@ export function useUploads(
         at = entriesRef.current.findIndex((e) => e.key === existing.key);
         const type = candidate.check.type;
         const stored = existing.stored ? existing : existing.replaced;
-        if (found.kind === 'duplicate' && stored) candidate = { ...candidate, replaced: stored };
+        if (stored) candidate = { ...candidate, replaced: stored };
+        if (found.kind === 'second-model')
+          candidate = { ...candidate, replacedMode: existing.replacedMode ?? modeRef.current };
         if (type === 'png' || type === 'jpeg') {
-          // The replacement keeps the name for students and the areas file of the picture it takes the place of.
+          // The replacement keeps the name for students; the areas file follows it (`replaced`).
           candidate = { ...candidate, label: existing.label };
-          for (const e of entriesRef.current) if (textureOf(e) === existing.key) patch(e.key, { csvOf: candidate.key });
         } else if (type === 'csv') {
           const texture = textureOf(existing);
           if (texture) candidate = { ...candidate, csvOf: texture };
