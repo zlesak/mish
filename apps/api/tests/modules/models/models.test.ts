@@ -4270,3 +4270,32 @@ describe('writes of a model are refused over another version than the one the gu
     },
   );
 });
+
+describe('writes of a model deleted after the guard’s load', () => {
+  it.each([
+    ['update', 'draft'],
+    ['publish', 'draft'],
+    ['unpublish', 'published'],
+  ] as const)(
+    '%s over a newer version of the deleted model is 404, not a version conflict',
+    async (operation, state) => {
+      const doc = await seedModel({ ownerId: 'alice-sub', state });
+      const id = doc._id.toHexString();
+      const owner = await auth('alice-sub');
+      afterNextRead(app.get(ModelsService), async () => {
+        const deleted = await http().delete(`/api/models/${id}?version=${doc.version}`).set(owner);
+        expect(deleted.status, JSON.stringify(deleted.body)).toBe(204);
+      });
+      const version = doc.version + 1;
+      const res =
+        operation === 'update'
+          ? await http()
+              .put(`/api/models/${id}`)
+              .set(owner)
+              .set('Idempotency-Key', key())
+              .send({ name: 'Přejmenovaný', version })
+          : await http().post(`/api/models/${id}/${operation}`).set(owner).send({ version });
+      expect([res.status, res.body.code], JSON.stringify(res.body)).toEqual([404, 'NOT_FOUND']);
+    },
+  );
+});

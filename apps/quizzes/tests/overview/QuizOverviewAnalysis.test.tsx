@@ -170,7 +170,9 @@ describe('"Kvalita otázek"', () => {
     const row = within(table)
       .getByText(/Nová otázka/)
       .closest('tr')!;
-    expect(within(row).getAllByText('–')).toHaveLength(3);
+    // success, discrimination (12 students), unanswered and time ran out
+    expect(within(row).getAllByText(t('overview.quality.notEnough'))).toHaveLength(4);
+    expect(within(row).queryByText('–')).toBeNull();
     expect(within(row).queryByText(/%/)).toBeNull();
   });
 

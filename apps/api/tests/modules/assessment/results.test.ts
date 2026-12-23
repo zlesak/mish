@@ -783,6 +783,16 @@ describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
     expect(q(o, 'qo').wrongAnswers).toEqual([]);
   });
 
+  it('AN-024: the shares of a question are over the first attempts that contain it, not over all students', async () => {
+    await seed('s0', 50, [typed('x'), choice('correct', 'ok')]);
+    await seed('s1', 50, [typed('x'), choice('unanswered', null)]);
+    await seed('s2', 50, [typed('x')]);
+    await seed('s3', 50, [typed('x')]);
+    const o = await overview();
+    expect(o.studentCount).toBe(4);
+    expect(q(o, 'qc')).toMatchObject({ firstCorrectShare: 0.5, firstUnansweredShare: 0.5 });
+  });
+
   it('AN-021: timed-out share = expired first results with the question unanswered; given even for 4 students', async () => {
     await seed('a1', 50, [choice('unanswered', null)], { completion: 'expired' });
     await seed('a2', 60, [choice('correct', 'ok')], { completion: 'expired' });
