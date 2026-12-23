@@ -119,7 +119,7 @@ test('mobile menu: at 320 px navigation and account are behind "Menu" with aria-
   await expect(nav).toBeVisible();
 });
 
-test('pre-rendered landing (VO-06): "/" has its content without JavaScript; another path never exposes it', async ({
+test('pre-rendered landing (VO-06): "/" has its content without the app's scripts; another path never exposes it', async ({
   page,
 }) => {
   await page.route('**/static/js/**', (route) => route.abort());
@@ -134,8 +134,10 @@ test('pre-rendered landing (VO-06): "/" has its content without JavaScript; anot
   await expect(page.getByRole('contentinfo')).toBeVisible();
   for (const other of ['/info', '/models', '/does-not-exist']) {
     await page.goto(other);
-    // display: none, so it is not in the accessibility tree either (not only visually hidden).
-    await expect(page.getByRole('heading')).toHaveCount(0);
+    // The app never comes: page-init.js says so in place of the landing markup (#647).
+    await expect(page.getByRole('alert')).toBeVisible();
+    await expect(page.getByRole('heading')).toHaveText('Stránku se nepodařilo načíst.');
+    await expect(page.getByRole('button', { name: 'Obnovit stránku' })).toBeVisible();
     await expect(page.getByRole('link')).toHaveCount(0);
     const tree = await page.locator('body').ariaSnapshot();
     expect(tree, other).not.toContain(shell.home.title);
