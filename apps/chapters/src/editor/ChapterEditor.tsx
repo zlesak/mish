@@ -433,9 +433,10 @@ function ChapterEditorForm(props: FormProps) {
   /**
    * "Vrátit zpět": takes back the changes of model that cost the listed areas, and nothing else. A model chosen for a
    * subchapter since then stays. A subchapter that had no model of its own gets its area back through the default one,
-   * which goes back to what it was at the first such drop. An area this cannot bring back stays listed.
+   * which goes back to what it was at the first such drop. An area this cannot bring back stays listed; `back` is the
+   * first row it does bring back, and none means there is nothing to offer.
    */
-  function undoDrop() {
+  function undoPlan() {
     // A Map: a heading id may be the name of an object member (`__proto__`).
     const own = new Map(Object.entries(subModels));
     const untouched = droppedAreas.filter(({ key, dropped }) => own.get(key) === dropped.to);
@@ -445,7 +446,8 @@ function ChapterEditorForm(props: FormProps) {
       if (dropped.own) own.set(key, dropped.modelId);
       else if (dropped.modelId === main) own.delete(key);
     }
-    changeModels(main, Object.fromEntries(own));
+    const back = droppedAreas.find(({ key, dropped }) => (own.get(key) ?? main) === dropped.modelId)?.key;
+    return back === undefined ? undefined : { back, run: () => changeModels(main, Object.fromEntries(own)) };
   }
 
   function changeArea(key: string, area: AreaRef | null) {
@@ -1311,7 +1313,7 @@ function ChapterEditorForm(props: FormProps) {
             areasReady={areasReady}
             intro={buildOutline(lastGood).introBlockIds.length > 0 || Object.hasOwn(mainAreas, '')}
             dropped={droppedAreas.map(({ key, dropped }) => ({ key, row: rowName(key), area: dropped.name }))}
-            onUndoDrop={undoDrop}
+            undo={undoPlan()}
             onChooseArea={(key, row, modelId) => setAreaPick({ key, row, modelId })}
             onRemoveArea={(key) => changeArea(key, null)}
             loadError={models.isError ? problemText(models.error) : null}

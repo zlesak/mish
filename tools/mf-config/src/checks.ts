@@ -330,9 +330,13 @@ export function classifyFile(
   if (!app) return undefined;
   const file = urlPath.slice(app.base.length);
   const info = app.chunkMap[file];
-  // An isolated worker is an asset of its own, in no chunk map (./isolated-worker.ts). The only one is the viewer's
-  // mask worker, which a highlight starts: the reader's first load, too, when a subchapter opens on an area (#615).
-  if (!info && isJs(file) && file.startsWith(WORKER_DIR)) return { app: app.name, kind: 'scene' };
+  // An isolated worker is an asset of its own, in no chunk map (./isolated-worker.ts). The viewer's mask worker
+  // counts with the scene: a highlight starts it, on the reader's first load too when a subchapter opens on an area
+  // (#615). Any other (the model form's area colours) is its app's own code.
+  if (!info && isJs(file) && file.startsWith(WORKER_DIR)) {
+    const own = app.role === 'host' ? 'shell' : 'remote';
+    return { app: app.name, kind: file.startsWith(`${WORKER_DIR}textureMask.worker.`) ? 'scene' : own };
+  }
   // A hand-written script copied from the shell's public/ to the release root (the sign-in callback page's script,
   // W10) is not in the build stats; it is the shell's own code.
   if (!info && app.role === 'host' && isJs(file) && !file.includes('/')) return { app: app.name, kind: 'shell' };

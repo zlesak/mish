@@ -27,6 +27,7 @@ function sceneMock() {
     focusArea: vi.fn((_modelId: string, _textureId: string, _color: string) => true),
     getLastAreaFocus: vi.fn(() => null),
     areaFocusSettled: vi.fn(async () => undefined),
+    holdView: vi.fn((): (() => boolean) => () => true),
     computeAreaAnchors: vi.fn(async () => [] as unknown[] | null),
     setCallouts: vi.fn(),
     clearCallouts: vi.fn(),
@@ -62,6 +63,29 @@ describe('ViewerController (old three-javascript bridge)', () => {
     controller.dispose();
     expect(instances[1]!.dispose).toHaveBeenCalledTimes(1);
     expect(controller.getDebugState().hasInstance).toBe(false);
+  });
+
+  it('#615 notes the request for a highlight and a focus when it is asked for, not when its turn comes', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    const model = { id: 'm1', url: '/m1', textures: [{ id: 't1', url: '/t1' }] };
+    const selection = { activeModelId: 'm1', textureId: 't1', highlight: { textureId: 't1', color: '#ff0000' } };
+    controller.sync([model], selection);
+    expect(scene.holdView).toHaveBeenCalledTimes(1);
+    await controller.idle();
+    // Drawn again with another strength is no new request.
+    controller.setMaskOpacity(0.5, { modelId: 'm1', textureId: 't1', color: '#ff0000' });
+    expect(scene.holdView).toHaveBeenCalledTimes(1);
+    await controller.idle();
+
+    // The user takes the camera while the focus is still being computed: nothing flies.
+    let still = true;
+    scene.holdView.mockReturnValueOnce(() => still);
+    const focused = controller.focusSelectedArea();
+    still = false;
+    expect(await focused).toBe(false);
+    expect(scene.focusArea).not.toHaveBeenCalled();
   });
 
   it('does not initialise a scene disposed or replaced before its turn (#528)', async () => {

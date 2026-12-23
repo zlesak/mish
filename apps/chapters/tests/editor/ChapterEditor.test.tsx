@@ -3379,6 +3379,8 @@ describe('main area of a subchapter (#615, CH-050)', () => {
     await choose(rowName(3, 'Distální konec'), 'Holenní kost');
     await user().click(notice()!);
     expect(listed(rowName(3, 'Distální konec'))).toBeTruthy();
+    // Nothing more can be taken back: no button that does nothing, the row stays listed.
+    expect(notice()).toBeNull();
     const saved = await saveDraft();
     expect([saved.subchapterModels, saved.mainAreas]).toEqual([
       [{ headingBlockId: 's3', modelId: 'tibia' }],
@@ -3394,6 +3396,16 @@ describe('main area of a subchapter (#615, CH-050)', () => {
     expect(listed(rowName(2, 'Distální konec'))).toBeTruthy();
     await type({ blocks: blocks.slice(2, 4) }); // both gone
     expect(notice()).toBeNull();
+  }, 30_000);
+
+  it('a dropped area whose heading is then deleted is announced like any other of a deleted one', async () => {
+    await openStored({ subchapterModels: [], mainAreas: [{ headingBlockId: 's1', ...choch }] });
+    await waitFor(() => expect(within(panelRow('s1')).getByText(value())).toBeTruthy());
+    await change(main(), 'Holenní kost');
+    await type({ blocks: threeSubchapters().blocks.slice(2) });
+    const warning = t('editor.findings.SUBCHAPTER_MAIN_AREA_ORPHANED', { title: 'Hlavice', area: 'Velký chocholík' });
+    await waitFor(() => expect(screen.getAllByText(new RegExp(warning.slice(0, 30))).length).toBeGreaterThan(0));
+    expect(screen.queryByText(new RegExp(t('editor.mainArea.unknown')))).toBeNull();
   }, 30_000);
 
   it('undo gives a model of its own back to a heading with the id __proto__', async () => {

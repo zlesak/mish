@@ -796,6 +796,53 @@ describe('the area a subchapter opens on (#615, CH-053)', () => {
     await waitFor(() => expect(highlighted).toHaveBeenCalledTimes(2));
   });
 
+  it('with neither, the whole model also after the reader cleared the selection', async () => {
+    await openWith([main('s1')]);
+    await waitFor(() => expect(highlighted).toHaveBeenCalledTimes(1));
+    act(() => chooseInViewer(null));
+    await next('Tělo kosti');
+    await waitFor(() => expect(whole).toHaveBeenCalledTimes(1));
+  });
+
+  it('where no area was ever shown, a camera the reader turned stays', async () => {
+    chapterContent = { blocks: [h1('s1', 'Hlavice a krček'), p('p1', 'x'), h1('s2', 'Tělo kosti'), p('p2', 'y')] };
+    await openWith([]);
+    await next('Tělo kosti');
+    expect([highlighted.mock.calls, whole.mock.calls]).toEqual([[], []]);
+  });
+
+  it('from an area on one model to another model: its own area, the drop is not a cleared choice', async () => {
+    const tibia = { ...femurAreas, id: 'tibia', name: 'Holenní kost', model: { id: 'f2' } };
+    chapterExtra = { mainAreas: [main('s2'), main('s3', 'a-choch')] };
+    open('/chapters/c1?subchapter=s2');
+    models = [femurAreas, tibia];
+    await waitFor(() => expect(highlighted).toHaveBeenCalledWith('femur', 'mask', green));
+    await next('Distální konec');
+    await waitFor(() => expect(highlighted.mock.calls.at(-1)).toEqual(['tibia', 'mask', red]));
+  });
+
+  it('new data about the models does not move the model again', async () => {
+    const queryClient = testQueryClient();
+    chapterExtra = { mainAreas: [main('s1')] };
+    open('/chapters/c1', queryClient);
+    models = [femurAreas, models[1]!];
+    await waitFor(() => expect(highlighted).toHaveBeenCalledTimes(1));
+    models = [{ ...femurAreas, name: 'Femur' }, models[1]!];
+    await act(() => queryClient.invalidateQueries());
+    await waitFor(() => expect(screen.getByText(new RegExp('Femur'))).toBeTruthy());
+    expect(highlighted).toHaveBeenCalledTimes(1);
+  });
+
+  it('a link to an area of a model that is not on screen is plain text, so nothing waits for that model', async () => {
+    const other = area('jinde').replace('data-model-id="femur"', 'data-model-id="tibia"');
+    chapterContent = { blocks: [h1('s1', 'Hlavice a krček'), p('p1', `${area('tady')} ${other}`)] };
+    await openWith([]);
+    // The link of the model on screen has become a button by now; the other one stays text.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'tady' })).toBeTruthy());
+    expect(screen.getByText('jinde')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'jinde' })).toBeNull();
+  });
+
   it('is not an area the reader selected: nothing is collected for the heatmap', async () => {
     await openWith([main('s1')]);
     await waitFor(() => expect(highlighted).toHaveBeenCalledTimes(1));

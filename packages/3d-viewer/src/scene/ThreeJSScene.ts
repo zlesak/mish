@@ -142,6 +142,8 @@ export class ThreeJSScene {
   /** Bumped by any user camera input and by a preset or the default view: a focus computed before it is kept but no
    * longer flies (#268). */
   private viewGeneration = 0;
+  /** {@link viewGeneration} when the last highlight or focus was asked for ({@link holdView}). */
+  private requestedView: number | null = null;
   /** How the running flight moves: straight (model load, area) or around the target (preset and default views, #268). */
   private flightPath: 'line' | 'orbit' = 'line';
   /** The camera orientation last reported through `onCameraTurn` (VUI); `null` = none yet. */
@@ -538,6 +540,17 @@ export class ThreeJSScene {
     this.viewGeneration++;
   }
 
+  /**
+   * A highlight or "Zaměřit oblast" is asked for now, and may run only later (behind the model's download, or an area
+   * focus still being computed): camera input from here on wins over its flight (#615).
+   *
+   * @returns whether the user has left the camera alone since
+   */
+  holdView(): () => boolean {
+    const view = (this.requestedView = this.viewGeneration);
+    return () => view === this.viewGeneration;
+  }
+
   /** Stops a running camera flight where it is (the user took over). */
   private cancelCameraAnimation(): void {
     this.cameraAnimation.active = false;
@@ -774,7 +787,7 @@ export class ThreeJSScene {
 
     await this.runWithAction('apply-mask', async () => {
       const generation = ++this.focusGeneration;
-      const view = this.viewGeneration;
+      const view = this.requestedView ?? this.viewGeneration;
       const model = this.modelManager.getCurrentModel();
       if (!model) return;
       const result = await this.textureManager.applyMaskToMainTexture(

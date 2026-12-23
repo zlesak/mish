@@ -139,17 +139,32 @@ export function checkEditor(input: EditorCheckInput): EditorCheck {
       data: { text: escapeHtml(title), level: 1 },
     })),
   };
+  // A deleted heading takes its area with it, also one a change of model was keeping out: announced the same way, with
+  // the name the area had when it was taken out, as its model may not be read any more (CH-050).
+  const headings = new Set(buildOutline(parsed.content).subchapters.map((s) => s.id));
+  const orphaned = new Map(
+    Object.entries(input.mainAreas ?? {}).flatMap(([key, { textureId, areaId, dropped }]) =>
+      key && dropped && !headings.has(key)
+        ? [[key, { headingBlockId: key, textureId, areaId, name: dropped.name }] as const]
+        : [],
+    ),
+  );
   for (const finding of checkChapter(parsed.content, {
     title: input.title,
     areas: input.areas,
     subchapterModels: input.subchapterModels,
     mainModelId: input.mainModelId ?? undefined,
-    mainAreas: mainAreaList(input.mainAreas ?? {}),
+    mainAreas: [
+      ...mainAreaList(input.mainAreas ?? {}),
+      ...[...orphaned.values()].map(({ headingBlockId, textureId, areaId }) => ({ headingBlockId, textureId, areaId })),
+    ],
     previous,
     ...(input.missingTargets ? { missingTargets: input.missingTargets } : {}),
   })) {
     if ((finding.code === 'AREA_LINK_MISSING' || finding.code === 'MAIN_AREA_MISSING') && !input.areasReady) continue;
-    findings.push(finding);
+    const name =
+      finding.code === 'SUBCHAPTER_MAIN_AREA_ORPHANED' ? orphaned.get(finding.blockId ?? '')?.name : undefined;
+    findings.push(name ? { ...finding, params: { ...finding.params, area: name } } : finding);
   }
   return { content: parsed.content, findings };
 }

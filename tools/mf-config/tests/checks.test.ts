@@ -215,6 +215,13 @@ describe('MF-01 singleton placement (build stats)', () => {
       app: 'models',
       kind: 'scene',
     });
+    // The other isolated worker (the model form's area colours) is its app's own code, not the viewer's.
+    const other = 'static/js/worker/areaColors.worker.0123456789.js';
+    expect(classifyFile(`/remotes/models/${other}`, [shell(), goodModels()], config)).toEqual({
+      app: 'models',
+      kind: 'remote',
+    });
+    expect(classifyFile(`/${other}`, [shell(), goodModels()], config)).toEqual({ app: 'shell', kind: 'shell' });
   });
 
   it('M2-6: the on-demand Meshopt decoder chunk (no three in it) is no misplaced singleton and counts with the scene', () => {

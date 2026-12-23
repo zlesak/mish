@@ -270,6 +270,8 @@ export class ViewerController {
     // Without a main texture there is nothing to draw over: the areas texture itself, the other areas dimmed (#617).
     const model = this.known.get(modelId);
     const base = model && !model.mainTextureUrl ? 'shown' : this.highlightOn;
+    // The same area drawn again is no new request: it must not forget input since the one still waiting.
+    if (!keepView) this.scene?.holdView();
     return this.run(
       (s) =>
         // The fifth (sixth) argument only when there is a correct area (another base), so the call of every other
@@ -294,9 +296,12 @@ export class ViewerController {
     const highlight = this.shown.highlight;
     if (!modelId || !highlight) return Promise.resolve(false);
     let focused = false;
+    const untouched = this.scene?.holdView();
     return this.run(async (s) => {
       // The focus settles after its highlight operation (DEVCR-268 m1): wait for it, not for a timer.
       await s.areaFocusSettled();
+      // The user took the camera while it was waited for: it stays theirs (#615).
+      if (!untouched?.()) return;
       focused = s.focusArea(modelId, highlight.textureId, highlight.color);
     }, modelId).then(() => focused);
   }

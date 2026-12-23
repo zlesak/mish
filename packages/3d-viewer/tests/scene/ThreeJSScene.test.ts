@@ -1007,6 +1007,35 @@ describe('#268 camera to the area', () => {
     expect(field<{ target: THREE.Vector3 }>(subject, 'controls').target.toArray()).toEqual([0, 0.5, 0]);
   });
 
+  it('#615 a press after the highlight was asked for, before it is applied (model downloading), keeps the view', async () => {
+    reducedMotion(false);
+    const { currentModel, textureManager, modelManager } = createSubject();
+    const subject = new ThreeJSScene();
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+    const canvas = document.createElement('canvas');
+    await subject.init(canvas);
+    Object.assign(internals(subject), { modelManager, textureManager });
+    textureManager.applyMaskToMainTexture.mockResolvedValue({
+      model: currentModel,
+      lastSelectedTextureId: 'mask-1',
+      focus: Promise.resolve(focusAt([0, -5, 0])),
+    });
+
+    subject.holdView(); // the request
+    canvas.dispatchEvent(new Event('pointerdown'));
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
+    await subject.areaFocusSettled();
+    expect(animation(subject).active).toBe(false);
+    expect(subject.getLastAreaFocus()).toMatchObject({ color: '#ff0000' });
+
+    // The next request is its own: with no input since, it flies.
+    subject.holdView();
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
+    await subject.areaFocusSettled();
+    expect(animation(subject).active).toBe(true);
+    subject.dispose();
+  });
+
   it.each([
     ['a camera operation (panel button)', (s: ThreeJSScene) => s.getCameraActions()!.rotateLeft()],
     [
@@ -1059,7 +1088,9 @@ describe('#268 camera to the area', () => {
       });
       await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
 
+      const still = subject.holdView();
       input(subject, canvas, controls);
+      expect(still()).toBe(false);
       resolve(focusAt([0, -5, 0]));
       await subject.areaFocusSettled();
       await new Promise((r) => setTimeout(r, 0));
