@@ -33,7 +33,11 @@ export function QuizEditPage({ Page }: PageProps) {
   const problemText = useProblemText('quiz-editor');
   const basePath = useBasePath();
   const quizId = useParams()['quizId'] ?? '';
-  const state = useLocation().state as { publishFailed?: boolean; findings?: EditorFinding[] } | null;
+  const state = useLocation().state as {
+    publishFailed?: boolean;
+    version?: number;
+    findings?: EditorFinding[];
+  } | null;
   // Only this editor reads the quiz with its answer key, so the query's own key is the editor's. The answers leave the
   // cache with the editor, also the copy QuizEditor stores after a failed publish (#558).
   const query = useGetQuizWithAnswers(quizId, { query: editorQuery(getGetQuizWithAnswersQueryKey(quizId)) });
@@ -80,8 +84,9 @@ export function QuizEditPage({ Page }: PageProps) {
   if (!(viewer.isAdmin || (own && viewer.isTeacher)))
     return <NotOwner Page={Page} to={hrefs.detail(basePath, quizId)} />;
   // A new version (after a conflict reload, or a save whose publish failed) starts the editor again from the server's data.
-  // A later save that is stored gets a new version, so the notice of the reload belongs only to the version it read; and
-  // after the reload, what a failed publish left (its notice and findings) is no longer the form's.
+  // A later save that is stored gets a new version, so the notice of the reload belongs only to the version it read. What a
+  // failed publish left (its notice and findings) belongs to the version it refused (#575).
+  const left = state?.version === quiz.version ? state : null;
   const reloaded = reloadedVersion !== null && reloadedVersion === quiz.version;
   return (
     <QuizEditor
@@ -89,8 +94,8 @@ export function QuizEditPage({ Page }: PageProps) {
       Page={Page}
       quiz={quiz}
       basePath={basePath}
-      publishFailed={!reloaded && state?.publishFailed === true}
-      initialFindings={reloaded ? [] : (state?.findings ?? [])}
+      publishFailed={left?.publishFailed === true}
+      initialFindings={left?.findings ?? []}
       reloaded={reloaded}
       reload={(): Promise<ReloadResult> =>
         query.refetch().then((result) => {

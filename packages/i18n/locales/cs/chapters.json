@@ -257,7 +257,8 @@
     "saveFailed": "Kapitolu se nepodařilo uložit",
     "saveForbidden": "Kapitolu už upravovat nesmíte: právo upravovat vám mezitím někdo odebral, nebo kapitola změnila vlastníka. Vaše neuložené změny zůstávají v editoru.",
     "publishConflict": {
-      "title": "Kapitola je uložená, publikování neproběhlo: mezitím ji změnil někdo jiný"
+      "title": "Kapitola je uložená, publikování neproběhlo: mezitím ji změnil někdo jiný",
+      "text": "Kapitola je uložená, ale mezitím ji změnil někdo jiný. Načtěte aktuální verzi a zkontrolujte ji."
     },
     "publishFailed": {
       "title": "Kapitola je uložená jako koncept, ale publikovat ji nešlo",
@@ -332,7 +333,7 @@
       "title": "Kapitola se mezitím změnila",
       "text": "Někdo kapitolu uložil, zatímco jste ji upravovali. Vaše uložení by jeho změny přepsalo.",
       "reload": "Načíst aktuální verzi",
-      "reloadNote": "Načtením aktuální verze se vaše neuložené změny ztratí.",
+      "reloadNote": "Načtením aktuální verze se vrátíte k uložené kapitole. Své neuložené změny pak můžete obnovit.",
       "back": "Zpět k úpravám",
       "close": "Zavřít",
       "showDiff": "Zobrazit rozdíly",
@@ -346,7 +347,9 @@
         "added": "Jen v uložené verzi",
         "removed": "Jen ve vašem textu",
         "legend": "− jen ve vašem textu, + jen v uložené verzi"
-      }
+      },
+      "lostNote": "Načtením aktuální verze se vaše neuložené změny ztratí.",
+      "movedText": "Kapitola byla mezitím publikována nebo upravena, proto se nic neprovedlo. Načtěte aktuální verzi."
     },
     "leave": {
       "title": "Odejít bez uložení?",
@@ -531,6 +534,14 @@
       "saveUnknown": "Nepodařilo se zjistit, jestli byla kapitola uložena",
       "draft": "{name}. Rozepsaná verze zůstala v tomto prohlížeči: nabídneme ji, až formulář znovu otevřete.",
       "restoredOpen": "{name}. Otevřený editor dál ukazuje text z doby před obnovením; při jeho uložení se dozvíte, že se kapitola změnila."
+    },
+    "publishUnknown": {
+      "title": "Nepodařilo se zjistit, jestli byla kapitola publikována",
+      "text": "Načtěte aktuální verzi a zkontrolujte, jestli je publikovaná."
+    },
+    "restored": {
+      "title": "Obnoveny neuložené změny",
+      "text": "Formulář ukazuje vaši rozepsanou verzi. Uložená ještě není."
     }
   },
   "owner": {

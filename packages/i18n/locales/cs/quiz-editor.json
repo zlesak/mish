@@ -58,7 +58,8 @@
   },
   "saveFailed": "Kvíz se nepodařilo uložit",
   "publishConflict": {
-    "title": "Kvíz je uložený, publikování neproběhlo: mezitím ho změnil někdo jiný"
+    "title": "Kvíz je uložený, publikování neproběhlo: mezitím ho změnil někdo jiný",
+    "text": "Kvíz je uložený, ale mezitím ho změnil někdo jiný. Načtěte aktuální verzi a zkontrolujte ji."
   },
   "publishFailed": {
     "title": "Kvíz je uložený, ale nepublikovaný",
@@ -277,9 +278,11 @@
     "title": "Kvíz se mezitím změnil",
     "close": "Zavřít upozornění",
     "text": "Někdo jiný kvíz uložil dřív než vy. Vaše uložení se neprovedlo, aby se jeho změny nepřepsaly.",
-    "reloadNote": "Načtením aktuální verze o své neuložené změny přijdete.",
+    "reloadNote": "Načtením aktuální verze se vrátíte k uloženému kvízu. Své neuložené změny pak můžete obnovit.",
     "back": "Zůstat v editoru",
-    "reload": "Načíst aktuální verzi"
+    "reload": "Načíst aktuální verzi",
+    "lostNote": "Načtením aktuální verze o své neuložené změny přijdete.",
+    "movedText": "Kvíz byl mezitím publikován nebo upraven, proto se nic neuložilo. Načtěte aktuální verzi."
   },
   "leave": {
     "title": "Odejít bez uložení?",
@@ -311,5 +314,9 @@
     "saveConflict": "Kvíz nebyl uložen: mezitím ho změnil někdo jiný",
     "saveUnknown": "Nepodařilo se zjistit, jestli byl kvíz uložen",
     "draft": "{name}. Rozepsaná verze zůstala v tomto prohlížeči: nabídneme ji, až formulář znovu otevřete."
+  },
+  "publishUnknown": {
+    "title": "Nepodařilo se zjistit, jestli byl kvíz publikován",
+    "text": "Načtěte aktuální verzi a zkontrolujte, jestli je publikovaný."
   }
 }

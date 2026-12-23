@@ -18,6 +18,8 @@ export interface DraftRecord<T = unknown> {
   /** Epoch milliseconds of the write. */
   savedAt: number;
   body: T;
+  /** Written when the author was told the text stays: offered whatever the two clocks say, until the next write. */
+  kept?: true;
 }
 
 /** The storage behind the hook; IndexedDB in the browser, memory in tests. */
@@ -137,7 +139,7 @@ export interface OfferInput {
  */
 export function shouldOffer({ record, server, sameAsStart }: OfferInput): boolean {
   if (sameAsStart) return false;
-  if (!server) return true;
+  if (record.kept || !server) return true;
   // The server did not say when it last changed: nothing proves the local version old, and losing work is worse.
   if (server.updated === null || record.savedAt > server.updated) return true;
   return record.baseVersion === server.version;

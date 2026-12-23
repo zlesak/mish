@@ -27,20 +27,23 @@ export function ChapterEditPage(props: RemoteAppProps) {
   const chapterId = useParams().chapterId ?? '';
   const state = useLocation().state as {
     publishFailed?: boolean;
+    version?: number;
     publishProblem?: string | null;
     publishChoice?: PublishChoice | null;
   } | null;
-  // One object per navigation (the form compares it to notice a new refusal).
-  const failed = state?.publishFailed === true;
   const publishProblem = state?.publishProblem ?? null;
   const publishChoice = state?.publishChoice ?? null;
-  const publishFailed = useMemo<PublishFailure | undefined>(
-    () => (failed ? { problem: publishProblem, choice: publishChoice } : undefined),
-    [failed, publishProblem, publishChoice],
-  );
   const query = useGetChapter(chapterId, {
     query: editorQuery(editorQueryKey(getGetChapterQueryKey(chapterId))),
   });
+  // What a refused publish left belongs to the version it refused, not to a later one (#575). Until that version is read,
+  // the form still shows the one before.
+  const failed = state?.publishFailed === true && (query.data?.version ?? 0) <= (state.version ?? 0);
+  // One object per navigation (the form compares it to notice a new refusal).
+  const publishFailed = useMemo<PublishFailure | undefined>(
+    () => (failed ? { problem: publishProblem } : undefined),
+    [failed, publishProblem],
+  );
   // #443: after a pressed "Zkusit znovu" that brought the data, the keyboard goes to the page's h1 (one that failed
   // again: to the new button), not to <body>.
   const retryFocus = usePageRetryFocus(query.data !== undefined, query.isError && query.data === undefined);
@@ -86,6 +89,7 @@ export function ChapterEditPage(props: RemoteAppProps) {
       {...props}
       chapter={chapter}
       publishFailed={publishFailed}
+      choice={publishChoice}
       reload={() => void query.refetch()}
     />
   );

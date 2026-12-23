@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import { focusManager, QueryClient } from '@tanstack/react-query';
+import { focusManager, QueryClient, QueryObserver } from '@tanstack/react-query';
 import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getGetModelQueryOptions } from '@mish/api-client/models';
 import type { I18n } from '@mish/i18n';
 import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
 import { showToast } from '@mish/ui/toast';
 import { XSS_CORPUS } from '../../../../packages/content/src/test/xss-corpus';
 import { fakeAuth, tokensFor } from '../auth';
-import { currentLocation, goTo, loadI18n, remote } from '../render';
+import { currentLocation, goTo, loadI18n, remote, testQueryClient } from '../render';
 import { fromQuiz } from '../../src/editor/draft';
 
 // The editor over a fake API: what the teacher types, what is sent, what the server answers. The 3D scene is not under
@@ -112,7 +113,8 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (path === '/api/models/m1' && modelGate) await modelGate;
   if (path === '/api/models/m1' && modelStatus !== 200) return problem(modelStatus, 'SERVICE_UNAVAILABLE');
   if (path === '/api/models/m1') return json(modelBare ? { ...sphere, otherTextures: [] } : sphere);
-  if (path === '/api/models/m2') return json(draftSphere);
+  if (path === '/api/models/m2' && modelGate) await modelGate;
+  if (path === '/api/models/m2') return json(m2State ? { ...draftSphere, state: m2State } : draftSphere);
   if (path === '/api/chapters')
     return json({ elements: [{ id: 'c1', name: 'Dolní končetina' }], page: 0, size: 100, total: 1 });
   if (path === '/api/quizzes' && method === 'POST' && replies.create) return replies.create();
@@ -130,6 +132,9 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       : problem(404, 'NOT_FOUND');
   return problem(404, 'NOT_FOUND');
 });
+
+/** The state the model m2 has meanwhile got elsewhere (#580). */
+let m2State: string | null = null;
 
 let i18n: I18n;
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`quiz-editor:${key}`, options);
@@ -183,6 +188,7 @@ beforeEach(() => {
   readStatus = 0;
   modelStatus = 200;
   modelGate = null;
+  m2State = null;
   modelBare = false;
   drafts.store!.data.clear();
   replies = {
@@ -1159,7 +1165,10 @@ describe('the stored copy after a failed publish (#558)', () => {
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       const version = kind === 'new' ? 1 : 4;
       replies.publish = failures[failure];
-      replies.update = () => json({ ...(stored as object), version });
+      replies.update = () => {
+        stored = { ...stored, version };
+        return json(stored);
+      };
       const u = user();
       if (kind === 'new') {
         render(remote(i18n, '/quizzes/new', queryClient));
@@ -1180,8 +1189,9 @@ describe('the stored copy after a failed publish (#558)', () => {
       await u.click(screen.getByRole('button', { name: t('bar.publish') }));
       expect(await screen.findByText(t('publishFailed.title'))).toBeTruthy();
       expect(currentLocation()).toBe(`/quizzes/${id}/edit`);
-      // The stored answer is the editor's copy: it needs no read (the connection may be gone).
-      expect(sent('GET', readPath)).toHaveLength(reads);
+      // The stored answer is the editor's copy: it needs no read (the connection may be gone). Only a publish without an
+      // answer reads the quiz once, to find out how it ended (#582).
+      expect(sent('GET', readPath)).toHaveLength(reads + (failure === 'a lost connection' ? 1 : 0));
 
       // A second save goes from the stored version: no conflict.
       stored = storedQuiz([single], { id, version });
@@ -1202,6 +1212,10 @@ describe('the stored copy after a failed publish (#558)', () => {
       const key = [`/api/quizzes/${id}/with-answers`];
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       replies.publish = failures[failure];
+      replies.update = () => {
+        stored = { ...stored, version: 4 };
+        return json(stored);
+      };
       const u = user();
       if (kind === 'new') {
         render(remote(i18n, '/quizzes/new', queryClient));
@@ -1541,24 +1555,41 @@ describe('a save or publish that ends after the author left the editor (#574)', 
       answer: () => problem(409, 'VERSION_CONFLICT'),
       toast: { tone: 'warning', title: 'publishConflict.title' },
     },
-    { what: 'a publish whose answer is lost', answer: lost, toast: { tone: 'warning', title: 'toast.saved' } },
+    {
+      what: 'a publish whose answer is lost and that was not stored',
+      answer: lost,
+      toast: { tone: 'warning', title: 'publishFailed.title' },
+    },
+    {
+      what: 'a publish whose answer is lost',
+      answer: lost,
+      read: 500,
+      toast: { tone: 'warning', title: 'publishUnknown.title' },
+    },
     {
       what: 'a publish met by an outage',
       answer: () => problem(503, 'SERVICE_UNAVAILABLE'),
-      toast: { tone: 'warning', title: 'toast.saved' },
+      read: 500,
+      toast: { tone: 'warning', title: 'publishUnknown.title' },
     },
     {
       what: 'a publish that timed out',
       answer: () => problem(408, 'REQUEST_TIMEOUT'),
-      toast: { tone: 'warning', title: 'toast.saved' },
+      read: 500,
+      toast: { tone: 'warning', title: 'publishUnknown.title' },
     },
     { what: 'a publish', answer: published, toast: { tone: 'success', title: 'toast.published' } },
   ])(
     '$what: the author stays in the other quiz with the typed text, and a message says what happened',
-    async ({ answer, toast }) => {
+    async ({ answer, toast, read }) => {
       let release!: () => void;
       const gate = new Promise<void>((resolve) => (release = resolve));
       replies.publish = () => gate.then(answer) as unknown as Response;
+      // The save raises the version; the server holds it unless a publish went through.
+      replies.update = () => {
+        stored = { ...stored, version: 4 };
+        return json(stored);
+      };
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
       stored = storedQuiz([single]);
       render(remote(i18n, '/quizzes/q1/edit', queryClient));
@@ -1576,6 +1607,7 @@ describe('a save or publish that ends after the author left the editor (#574)', 
       await screen.findByRole('heading', { level: 1, name: t('create.title') });
       enter(field(t('basics.name')), 'Jiný kvíz');
       vi.mocked(showToast).mockClear();
+      readStatus = read ?? 0;
       await act(async () => release());
 
       await waitFor(() =>
@@ -1729,4 +1761,466 @@ describe('a save that fails after the author left the editor (#584)', () => {
       put.mockRestore();
     }
   });
+});
+
+describe('what the editor says after a publish that did not end well', () => {
+  const refused = () =>
+    problem(422, 'MODEL_NOT_PUBLISHED', [{ pointer: '/questions/0/options/0/text', code: 'OPTION_TEXT_EMPTY' }]);
+  const lost = (): Response => {
+    throw new TypeError('Failed to fetch');
+  };
+  /** The save is stored as version 4; `after` is what the server holds once the publish has been tried. */
+  function publishEndsWith(answer: () => Response, after: Record<string, unknown> = { version: 4 }) {
+    replies.update = () => {
+      stored = { ...stored, version: 4 };
+      return json(stored);
+    };
+    replies.publish = () => {
+      stored = { ...stored, ...after };
+      return answer();
+    };
+  }
+  const publish = () => user().click(screen.getByRole('button', { name: t('bar.publish') }));
+  const saveDraft = () => user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+  const name = () => (field(t('basics.name')) as HTMLInputElement).value;
+
+  it(
+    '#575: the notice and findings of a refused publish do not come back over a changed version',
+    async () => {
+      publishEndsWith(refused);
+      await openStored();
+      await publish();
+      expect(await screen.findByText(t('publishFailed.title'))).toBeTruthy();
+      expect(
+        screen.getAllByText(new RegExp(t('findings.OPTION_TEXT_EMPTY', { question: 1, n: 1 }))).length,
+      ).toBeGreaterThan(0);
+      await act(async () => void (await goTo('/quizzes/new')));
+      await screen.findByRole('heading', { level: 1, name: t('create.title') });
+      stored = { ...stored, name: 'Změněný', version: 9 };
+      await act(async () => void (await goTo(-1)));
+      await waitFor(() => expect(name()).toBe('Změněný'));
+      expect(screen.queryByText(t('publishFailed.title'))).toBeNull();
+      expect(screen.queryByText(t('blocked.titlePublish'))).toBeNull();
+    },
+    LONG,
+  );
+
+  it.each(['the next press', 'the return to the tab'])(
+    '#580: a model published elsewhere is read again on %s, and the publish goes through',
+    async (when) => {
+      replies.publish = () => json({ id: 'q1', state: 'published', version: 5 });
+      await openStored(
+        storedQuiz([
+          {
+            questionId: 'k9',
+            type: 'TEXTURE_CLICK',
+            questionText: 'Kde?',
+            points: 1,
+            modelId: 'm2',
+            textureId: 't1',
+            key: { type: 'TEXTURE_CLICK', areaId: 'a-pol' },
+          },
+        ]),
+      );
+      const finding = new RegExp(t('findings.MODEL_NOT_PUBLISHED', { question: 1 }).slice(0, 30));
+      await waitFor(() => expect(screen.getAllByText(finding).length).toBeGreaterThan(0));
+      await publish();
+      expect(await screen.findByText(t('blocked.titlePublish'))).toBeTruthy();
+      expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(0);
+      m2State = 'published';
+      if (when === 'the return to the tab') {
+        act(() => focusManager.setFocused(false));
+        act(() => focusManager.setFocused(true));
+        await waitFor(() => expect(screen.queryByText(finding)).toBeNull());
+      }
+      await publish();
+      await waitFor(() => expect(sent('POST', '/api/quizzes/q1/publish')).toHaveLength(1));
+      expect(screen.queryByText(t('blocked.titlePublish'))).toBeNull();
+    },
+    LONG,
+  );
+
+  it(
+    '#582: a publish whose answer is lost but which is stored ends as published',
+    async () => {
+      publishEndsWith(lost, { version: 5, state: 'published' });
+      await openStored();
+      vi.mocked(showToast).mockClear();
+      await publish();
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+      expect(vi.mocked(showToast).mock.calls).toStrictEqual([[{ tone: 'success', title: t('toast.published') }]]);
+    },
+    LONG,
+  );
+
+  it(
+    '#582: a publish that was not stored is reported as not published, and the next save goes through',
+    async () => {
+      publishEndsWith(lost);
+      await openStored();
+      await publish();
+      expect(await screen.findByText(t('publishFailed.title'))).toBeTruthy();
+      replies.update = () => json({ ...stored, version: 5 });
+      await saveDraft();
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+      expect((sent('PUT', '/api/quizzes/q1').at(-1)!.body as { version: number }).version).toBe(4);
+    },
+    LONG,
+  );
+
+  it.each([
+    { what: '#599: a publish refused for a version conflict', answer: () => problem(409, 'VERSION_CONFLICT') },
+    { what: '#582: a lost publish followed by a change of someone else', answer: lost },
+  ])(
+    '$what: the quiz is saved and changed since, the current version is offered',
+    async ({ answer }) => {
+      publishEndsWith(answer, { version: 6, name: 'Cizí', state: 'published' });
+      await openStored();
+      enter(field(t('basics.name')), ' moje');
+      await publish();
+      const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+      expect(dialog.textContent).toContain(t('publishConflict.text'));
+      expect(screen.queryByText(t('publishFailed.title'))).toBeNull();
+      await user().click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+      await waitFor(() => expect(name()).toBe('Cizí'));
+      expect(screen.getByText(t('reloaded.title'))).toBeTruthy();
+      expect(screen.queryByText(t('publishFailed.title'))).toBeNull();
+    },
+    LONG,
+  );
+
+  it(
+    '#582: when the quiz cannot be read after a lost publish, the result is called unknown',
+    async () => {
+      publishEndsWith(() => {
+        readStatus = 500;
+        return lost();
+      });
+      await openStored();
+      await publish();
+      const dialog = await screen.findByRole('alertdialog', { name: t('publishUnknown.title') });
+      expect(dialog.textContent).toContain(t('publishUnknown.text'));
+      expect(screen.queryByText(t('publishFailed.title'))).toBeNull();
+      // The same dialog's text does not stay for a later conflict of a save.
+      await user().click(within(dialog).getByRole('button', { name: t('conflict.back') }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      readStatus = 0;
+      replies.update = () => problem(409, 'VERSION_CONFLICT');
+      await saveDraft();
+      expect((await screen.findByRole('alertdialog', { name: t('conflict.title') })).textContent).toContain(
+        t('conflict.text'),
+      );
+    },
+    LONG,
+  );
+
+  it(
+    '#599: a new quiz changed before its publish leads to its edit page, without a second create',
+    async () => {
+      replies.publish = () => {
+        stored = storedQuiz([single], { id: 'new1', name: 'Cizí', version: 3 });
+        return problem(409, 'VERSION_CONFLICT');
+      };
+      await openNew();
+      const u = user();
+      enter(field(t('basics.name')), 'N');
+      enter(field(t('basics.description')), 'P');
+      enter(screen.getByRole('textbox', { name: t('card.text') }), 'Q?');
+      enter(screen.getByRole('textbox', { name: t('choice.option', { n: 1 }) }), 'a');
+      enter(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }), 'b');
+      await u.click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 1 }) }));
+      await publish();
+      const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+      expect(within(dialog).queryByRole('button', { name: t('conflict.back') })).toBeNull();
+      await u.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
+      await waitFor(() => expect(name()).toBe('Cizí'));
+      expect(screen.queryByText(t('publishFailed.title'))).toBeNull();
+      expect(sent('POST', '/api/quizzes')).toHaveLength(1);
+    },
+    LONG,
+  );
+
+  const textureQuestion = {
+    questionId: 'k9',
+    type: 'TEXTURE_CLICK',
+    questionText: 'Kde?',
+    points: 1,
+    modelId: 'm2',
+    textureId: 't1',
+    key: { type: 'TEXTURE_CLICK', areaId: 'a-pol' },
+  };
+  const restoreOffer = () => screen.queryByRole('button', { name: t('localDraft.restore') });
+  const now = () => new Date(Date.now() - 5).toISOString();
+  /** The text is typed and already stored locally, some time before anybody else saves. */
+  async function typeAndStore() {
+    enter(field(t('basics.name')), ' moje');
+    act(() => void window.dispatchEvent(new Event('pagehide')));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  }
+  const someoneElse = () => (stored = { ...stored, name: 'Cizí', version: 9, updated: now() });
+
+  it.each(['a save', 'a publish changed since', 'a publish of unknown result'])(
+    'B1: after %s the typed text is offered again over the current version',
+    async (what) => {
+      if (what === 'a save')
+        replies.update = () => {
+          someoneElse();
+          return problem(409, 'VERSION_CONFLICT');
+        };
+      else
+        publishEndsWith(() => {
+          someoneElse();
+          if (what === 'a publish changed since') return problem(409, 'VERSION_CONFLICT');
+          readStatus = 500;
+          return lost();
+        });
+      await openStored();
+      await typeAndStore();
+      if (what === 'a save') await saveDraft();
+      else await publish();
+      const dialog = await screen.findByRole('alertdialog');
+      if (what === 'a save') expect(dialog.textContent).toContain(t('conflict.reloadNote'));
+      readStatus = 0;
+      await user().click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+      await waitFor(() => expect(name()).toBe('Cizí'));
+      await user().click(await screen.findByRole('button', { name: t('localDraft.restore') }));
+      await waitFor(() => expect(name()).toBe('Kosti stehna moje'));
+    },
+    LONG,
+  );
+
+  it(
+    'B1: when the text cannot be stored, the conflict dialog says it will be lost',
+    async () => {
+      const put = vi.spyOn(drafts.store!, 'put').mockRejectedValue(new Error('quota'));
+      replies.update = () => problem(409, 'VERSION_CONFLICT');
+      await openStored();
+      enter(field(t('basics.name')), ' moje');
+      await saveDraft();
+      const dialog = await screen.findByRole('alertdialog');
+      expect(dialog.textContent).toContain(t('conflict.lostNote'));
+      expect(dialog.textContent).not.toContain(t('conflict.reloadNote'));
+      put.mockRestore();
+    },
+    LONG,
+  );
+
+  it(
+    'm6: with nothing unsaved the conflict dialog says nothing about unsaved changes',
+    async () => {
+      replies.update = () => problem(409, 'VERSION_CONFLICT');
+      await openStored();
+      await saveDraft();
+      const dialog = await screen.findByRole('alertdialog');
+      expect(dialog.textContent).not.toContain(t('conflict.lostNote'));
+      expect(dialog.textContent).not.toContain(t('conflict.reloadNote'));
+      expect(restoreOffer()).toBeNull();
+    },
+    LONG,
+  );
+
+  /** A publish whose result cannot be learnt, after which the author stays and the connection comes back. */
+  async function stayAfterUnknown(after: Record<string, unknown>) {
+    publishEndsWith(() => {
+      readStatus = 500;
+      return lost();
+    }, after);
+    await openStored();
+    enter(field(t('basics.name')), ' moje');
+    await publish();
+    const dialog = await screen.findByRole('alertdialog', { name: t('publishUnknown.title') });
+    await user().click(within(dialog).getByRole('button', { name: t('conflict.back') }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    readStatus = 0;
+    // The server's version check.
+    replies.update = () => {
+      const { version } = sent('PUT', '/api/quizzes/q1').at(-1)!.body as { version: number };
+      return version === stored!['version']
+        ? json({ ...stored, version: version + 1 })
+        : problem(409, 'VERSION_CONFLICT');
+    };
+  }
+
+  const saveDraftPuts = () => sent('PUT', '/api/quizzes/q1').length;
+
+  it(
+    'M2: unknown, then staying, where the publish did not happen: the next save goes through',
+    async () => {
+      await stayAfterUnknown({ version: 4 });
+      // m5: the editor's copy stayed, so another render of the page keeps the form.
+      await act(async () => void (await goTo('/quizzes/q1/edit#main')));
+      expect(name()).toBe('Kosti stehna moje');
+      await saveDraft();
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+      expect((sent('PUT', '/api/quizzes/q1').at(-1)!.body as { version: number }).version).toBe(4);
+    },
+    LONG,
+  );
+
+  it.each([
+    { what: 'the publish happened', after: { version: 5, state: 'published' } },
+    { what: 'someone else saved', after: { version: 9 } },
+    { what: 'someone else published and unpublished', after: { version: 6 } },
+  ])(
+    'unknown, then staying, where $what: nothing is written, the current version is offered and the text on it',
+    async ({ after }) => {
+      await stayAfterUnknown(after);
+      const written = saveDraftPuts();
+      enter(field(t('basics.name')), ' dál');
+      await saveDraft();
+      const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+      expect(dialog.textContent).toContain(t('conflict.movedText'));
+      expect(dialog.textContent).toContain(t('conflict.reloadNote'));
+      expect(saveDraftPuts()).toBe(written);
+      expect(stored).toMatchObject({ name: 'Kosti stehna', ...after });
+      await user().click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+      await waitFor(() => expect(name()).toBe('Kosti stehna'));
+      if (after.state === 'published') {
+        expect(screen.queryByRole('button', { name: t('bar.saveDraft') })).toBeNull();
+        expect(screen.getByRole('button', { name: t('bar.savePublished') })).toBeTruthy();
+      }
+      await user().click(await screen.findByRole('button', { name: t('localDraft.restore') }));
+      await waitFor(() => expect(name()).toBe('Kosti stehna moje dál'));
+      expect(saveDraftPuts()).toBe(written);
+    },
+    LONG,
+  );
+
+  it.each(['open', 'left'])(
+    'm3: unknown, then staying: when the read before the next save fails, nothing was saved (editor %s)',
+    async (editor) => {
+      await stayAfterUnknown({ version: 4 });
+      const written = saveDraftPuts();
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const usual = fetchSpy.getMockImplementation()!;
+      fetchSpy.mockImplementation(async (input, init) => {
+        if (String(input).includes('/q1/with-answers')) {
+          await gate;
+          return lost();
+        }
+        return usual(input, init);
+      });
+      try {
+        vi.mocked(showToast).mockClear();
+        await saveDraft();
+        if (editor === 'left') await act(async () => void (await goTo('/quizzes/new')));
+        await act(async () => release());
+        if (editor === 'left')
+          await waitFor(() =>
+            expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: t('left.notSaved') })),
+          );
+        else expect(await screen.findByText(t('saveFailed'))).toBeTruthy();
+        expect(saveDraftPuts()).toBe(written);
+      } finally {
+        fetchSpy.mockImplementation(usual);
+      }
+    },
+    LONG,
+  );
+
+  it(
+    'm1: the restore is offered also when the client clock is behind the server',
+    async () => {
+      replies.update = () => {
+        stored = { ...stored, name: 'Cizí', version: 9, updated: new Date(Date.now() + 60_000).toISOString() };
+        return problem(409, 'VERSION_CONFLICT');
+      };
+      await openStored();
+      await typeAndStore();
+      await saveDraft();
+      const dialog = await screen.findByRole('alertdialog');
+      await user().click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+      await waitFor(() => expect(name()).toBe('Cizí'));
+      expect(await screen.findByRole('button', { name: t('localDraft.restore') })).toBeTruthy();
+    },
+    LONG,
+  );
+
+  it(
+    'm4: "Uložit jako koncept" of the leave dialog during the read of the models saves once, without the publish',
+    async () => {
+      await openStored(storedQuiz([textureQuestion]));
+      const finding = new RegExp(t('findings.MODEL_NOT_PUBLISHED', { question: 1 }).slice(0, 30));
+      await waitFor(() => expect(screen.getAllByText(finding).length).toBeGreaterThan(0));
+      let release!: () => void;
+      modelGate = new Promise<void>((resolve) => (release = resolve));
+      m2State = 'published';
+      enter(field(t('basics.name')), ' psáno');
+      // The save is held, so the editor stays while the read of the models ends.
+      let answer!: (response: Response) => void;
+      replies.update = () => new Promise<Response>((resolve) => (answer = resolve)) as unknown as Response;
+      await publish();
+      await user().click(screen.getByRole('button', { name: t('bar.cancel') }));
+      const dialog = await screen.findByRole('alertdialog', { name: t('leave.title') });
+      await user().click(within(dialog).getByRole('button', { name: t('leave.saveDraft') }));
+      await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
+      await act(async () => release());
+      await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+      expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1);
+      await act(async () => answer(json({ ...stored, version: 4 })));
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+      expect(sent('POST', '/api/quizzes/q1/publish')).toHaveLength(0);
+    },
+    LONG,
+  );
+
+  it.each(['changed', 'unknown'])(
+    'M3: a later publish that ends as %s takes the notice of the refused one away',
+    async (outcome) => {
+      publishEndsWith(refused);
+      await openStored();
+      await publish();
+      expect(await screen.findByText(t('publishFailed.title'))).toBeTruthy();
+      replies.update = () => json({ ...stored, version: 5 });
+      replies.publish = () => {
+        if (outcome === 'changed') return problem(409, 'VERSION_CONFLICT');
+        readStatus = 500;
+        return lost();
+      };
+      await publish();
+      const dialog = await screen.findByRole('alertdialog');
+      await user().click(within(dialog).getByRole('button', { name: t('conflict.back') }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(screen.queryByText(t('publishFailed.title'))).toBeNull();
+      expect(screen.queryByText(t('blocked.titlePublish'))).toBeNull();
+    },
+    LONG,
+  );
+
+  it.each(['stays', 'leaves'])(
+    'm1: the author types while the models are read again and %s',
+    async (what) => {
+      replies.publish = () => json({ id: 'q1', state: 'published', version: 5 });
+      // Something else on the page holds the model too: its read is then not cancelled with the editor.
+      const queryClient = testQueryClient();
+      stored = storedQuiz([textureQuestion]);
+      render(remote(i18n, '/quizzes/q1/edit', queryClient));
+      await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
+      const unsubscribe = new QueryObserver(queryClient, getGetModelQueryOptions('m2')).subscribe(() => {});
+      const finding = new RegExp(t('findings.MODEL_NOT_PUBLISHED', { question: 1 }).slice(0, 30));
+      await waitFor(() => expect(screen.getAllByText(finding).length).toBeGreaterThan(0));
+      let release!: () => void;
+      modelGate = new Promise<void>((resolve) => (release = resolve));
+      m2State = 'published';
+      await publish();
+      enter(field(t('basics.name')), ' psáno');
+      const unload = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(unload);
+      expect(unload.defaultPrevented).toBe(true);
+      expect(screen.getByRole('button', { name: t('bar.saveDraft') })).toHaveProperty('disabled', true);
+      if (what === 'leaves') await act(async () => void (await goTo('/quizzes/new')));
+      await act(async () => release());
+      if (what === 'leaves') {
+        await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+        expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(0);
+      } else {
+        await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
+        expect(sent('PUT', '/api/quizzes/q1')[0]!.body).toMatchObject({ name: 'Kosti stehna psáno' });
+      }
+      unsubscribe();
+    },
+    LONG,
+  );
 });

@@ -146,7 +146,7 @@
   },
   "conflict": {
     "title": "Someone else changed the model meanwhile",
-    "text": "Model {name} changed after you opened this page. Saving would overwrite those changes.",
+    "text": "The model {name} has changed since you opened this page. Load the current version, so that those changes are not overwritten.",
     "savedText": "Model {name} was saved, but someone else has changed it since. Load the current version and check it before you publish.",
     "reload": "Load the current version and continue",
     "back": "Back to editing",

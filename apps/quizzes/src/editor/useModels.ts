@@ -11,7 +11,7 @@ export interface LoadedModel {
   status: 'loading' | 'unknown' | 'missing' | 'ready';
   model?: Model;
   /** Reads the model again; resolves with how it ended (#443: the retry's focus follows it). */
-  refetch?: () => Promise<{ isError: boolean }>;
+  refetch?: () => Promise<{ isError: boolean; data?: Model | undefined }>;
 }
 
 export interface TextureAreas {
