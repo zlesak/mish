@@ -367,7 +367,7 @@ function EditorForm({
           }
           onCreated(same ? current : made);
           // The shell leaves the focus and the scroll where the author has them (they may be typing).
-          void navigate(hrefs.edit(basePath, id), { replace: true, state: SAME_PAGE_STATE });
+          guard.replace(hrefs.edit(basePath, id), SAME_PAGE_STATE);
         }
         if (same) return;
         target = found = made;

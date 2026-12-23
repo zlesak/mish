@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { noteEntry, resumeStep, watchHistory, whenBack } from './historyGuard';
 import { useIsOpen } from './useIsOpen';
 
 export type LeaveNavigate = (to: string, options?: { state?: unknown; replace?: boolean }) => void | Promise<void>;
@@ -19,23 +20,26 @@ export const LEAVE_GUARD_CHECK_EVENT = 'mish:leave-guard-check';
 /**
  * "Odejít bez uložení?" (NAV-006; boards MStavy2, KStavy, KvizStavy): while a form has unsaved changes or uploads run,
  * leaving asks first. A reload or closing the tab gets the browser's own question (`beforeunload`); a link inside the
- * app (header, footer, breadcrumbs, any `<a>` of this origin) and the form's own Zrušit get the dialog. The shell uses a
- * BrowserRouter, which has no navigation blocker, so links are caught in the capture phase before the router sees them.
+ * app (header, footer, breadcrumbs, any `<a>` of this origin), Back and Forward (historyGuard.ts) and the form's own
+ * Zrušit get the dialog. The shell uses a BrowserRouter, which has no navigation blocker, so links are caught in the
+ * capture phase before the router sees them.
  * One copy for the chapter, quiz and model forms; `@mish/ui` does not depend on the router, so the app passes `navigate`.
  */
 export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate) {
-  const [pending, setPending] = useState<string | null>(null);
+  /** An address, or a number of history entries (Back, Forward). */
+  const [pending, setPending] = useState<string | number | null>(null);
   const dirtyRef = useRef(dirty);
   const navigateRef = useRef(navigate);
   /** Left on purpose (after a save or "Odejít"): a render before the page unmounts must not arm the guard again. */
   const releasedRef = useRef(false);
   /** Where "Uložit jako koncept" takes the user once the save has worked (instead of the entity's page). */
-  const afterSaveRef = useRef<string | null>(null);
+  const afterSaveRef = useRef<string | number | null>(null);
   /** The editor is still on screen. A save can outlive it: its end must not move the author away (#574). */
   const isOpen = useIsOpen();
   useEffect(() => {
     navigateRef.current = navigate;
     dirtyRef.current = dirty && !releasedRef.current;
+    noteEntry();
   });
 
   useEffect(() => {
@@ -64,17 +68,25 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate) {
     const check = (event: Event) => {
       if (dirtyRef.current) event.preventDefault();
     };
+    const unwatch = watchHistory({ armed: () => dirtyRef.current, ask: setPending });
     window.addEventListener('beforeunload', beforeUnload);
     window.addEventListener(LEAVE_GUARD_CHECK_EVENT, check);
     document.addEventListener('click', click, true);
     return () => {
+      unwatch();
       window.removeEventListener('beforeunload', beforeUnload);
       window.removeEventListener(LEAVE_GUARD_CHECK_EVENT, check);
       document.removeEventListener('click', click, true);
     };
   }, [dirty]);
 
-  const go = (to: string, options?: Parameters<LeaveNavigate>[1]) => void navigateRef.current(to, options);
+  const go = (to: string | number, options?: Parameters<LeaveNavigate>[1]) =>
+    whenBack(() => {
+      // Held back by a step, it may find the form gone.
+      if (!isOpen()) return;
+      if (typeof to === 'number') resumeStep(to);
+      else void navigateRef.current(to, options);
+    });
 
   return {
     /** Where the user wanted to go; the dialog is open while set. */
@@ -87,6 +99,8 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate) {
       setPending(null);
       if (to !== null) go(to);
     },
+    /** The form goes on under another address (a new entity's edit page). */
+    replace: (to: string, state?: unknown) => go(to, { replace: true, state }),
     /**
      * "Uložit jako koncept": closes the dialog, runs the save (which ends in `release`), and takes the user where they
      * wanted to go. When the save does not work the user stays and the destination is forgotten.

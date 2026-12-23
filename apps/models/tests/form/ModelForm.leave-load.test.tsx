@@ -1,16 +1,18 @@
 // @vitest-environment jsdom
 // The model form's leave question whose code does not arrive: asked in a plain message, so the author can still leave.
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeAll, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import { fakeAuth, tokensFor } from '../auth';
-import { loadI18n, remote } from '../render';
+import { browserRemote, browserStep, goTo, loadI18n, remote } from '../render';
 
 vi.mock('../../../../packages/ui/src/primitives/Dialog/Dialog', () => ({
   get Dialog(): never {
     throw Object.assign(new Error('Loading chunk 3 failed.'), { name: 'ChunkLoadError' });
   },
 }));
+
+afterEach(cleanup);
 
 beforeAll(async () => {
   await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
@@ -36,4 +38,23 @@ it('asks in the message; staying keeps the form, leaving leaves', async () => {
   await user.click(screen.getByRole('link', { name: 'Informace' }));
   await user.click(await screen.findByRole('button', { name: t('form.leave.leave') }));
   await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/info'));
+});
+
+it('asked about Back, leaving from the message takes the step', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ elements: [], total: 0, page: 0 })),
+  );
+  const i18n = await loadI18n();
+  const t = (key: string) => i18n.t(`models:${key}`);
+  const user = userEvent.setup();
+  render(browserRemote(i18n, '/models'));
+  await act(async () => void (await goTo('/models/new')));
+  await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Rozepsaný');
+  await browserStep(-1);
+  await user.click(await screen.findByRole('button', { name: t('form.leave.leave') }));
+  // The address changes first, the page follows with a later render.
+  await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models'));
+  expect(window.location.pathname).toBe('/models');
 });

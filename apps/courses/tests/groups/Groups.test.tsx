@@ -8,7 +8,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { I18n } from '@mish/i18n';
 import { LEAVE_GUARD_CHECK_EVENT } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
-import { currentLocation, goTo, loadI18n, remote, testQueryClient } from '../render';
+import { currentLocation, goTo, loadI18n, remote, testQueryClient, browserRemote, browserStep } from '../render';
 import { fakeAuth, tokensFor } from '../auth';
 
 // #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
@@ -1510,5 +1510,28 @@ describe('the heading after a save', () => {
     await user.type(field, 'Fyziologie');
     await user.click(screen.getByRole('button', { name: t('detail.edit.submit') }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Fyziologie' })).toBeTruthy();
+  });
+});
+
+describe('the browser’s Back leaving the group form', () => {
+  it('asks; staying keeps the form, leaving goes back', async () => {
+    const user = userEvent.setup();
+    render(browserRemote(i18n, '/courses/groups'));
+    await act(async () => void (await goTo('/courses/groups/g1')));
+    await screen.findByRole('list', { name: t('detail.members.list') });
+    const description = screen.getByLabelText<HTMLInputElement>(t('detail.edit.description'));
+    await user.type(description, 'Popis');
+    const before = description.value;
+    const dialog = () => screen.findByRole('alertdialog');
+    await browserStep(-1);
+    await user.click(within(await dialog()).getByRole('button', { name: t('detail.leave.stay') }));
+    expect(currentLocation()).toBe('/courses/groups/g1');
+    expect(window.location.pathname).toBe('/courses/groups/g1');
+    expect(description.value).toBe(before);
+
+    await browserStep(-1);
+    await user.click(within(await dialog()).getByRole('button', { name: t('detail.leave.leave') }));
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups'));
+    expect(window.location.pathname).toBe('/courses/groups');
   });
 });

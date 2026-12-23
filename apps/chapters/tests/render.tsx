@@ -16,7 +16,7 @@ import { queryDefaults } from '@mish/api-client';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { AppLocaleProvider } from '@mish/ui/locale';
 import type { RemotePageProps, RequireRoleProps, ShellEventBus } from '@mish/mf-config/contract';
-import { PAGE_TITLE_ID } from '@mish/ui/page';
+import { PAGE_TITLE_ID, watchHistorySteps } from '@mish/ui/page';
 import ChaptersApp from '../src/App';
 
 // Every lazily loaded part a test can render, imported once when the test file is collected: React.lazy then resolves
@@ -125,6 +125,8 @@ export const currentLocation = (): string =>
 
 /** The same under the shell's router: the address bar, fragment links and history are the browser's own. */
 export function browserRemote(i18n: I18n, path: string): ReactNode {
+  // As the shell does before its router mounts: the leave guard is asked about Back and Forward.
+  watchHistorySteps();
   // The state an in-app link leaves: its key is what a fragment link loses.
   window.history.pushState({ usr: null, key: 'in-app', idx: 1 }, '', path);
   return remote(i18n, path, undefined, BrowserRouter);
@@ -139,4 +141,12 @@ export async function followFragment(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
   link.remove();
+}
+
+/** Back (-1) or Forward (1) of the browser; jsdom's traversal is asynchronous, the guard's own step comes after it. */
+export async function browserStep(delta: number): Promise<void> {
+  await act(async () => {
+    window.history.go(delta);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  });
 }

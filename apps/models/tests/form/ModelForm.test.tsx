@@ -15,7 +15,16 @@ import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../auth';
 import { handleAreaColorRequest, type AreaColorRequest } from '../../src/form/areaColors.core';
-import { events, goTo, loadI18n, remote, shellQueryClient, browserRemote, followFragment } from '../render';
+import {
+  events,
+  goTo,
+  loadI18n,
+  remote,
+  shellQueryClient,
+  browserRemote,
+  followFragment,
+  browserStep,
+} from '../render';
 
 vi.mock('@mish/api-client', async (original) => {
   const actual = await original<typeof import('@mish/api-client')>();
@@ -2367,5 +2376,26 @@ describe('what is said and compared after a model save (#590, #583)', () => {
     await press(user, 'form.save');
     expect(await screen.findByText(t('form.left.filesFailed'))).toBeTruthy();
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+describe('the browser’s Back leaving the model form', () => {
+  it('asks; staying keeps the form, leaving goes back', async () => {
+    const user = userEvent.setup();
+    render(browserRemote(i18n, '/models'));
+    await act(async () => void (await goTo('/models/new')));
+    const name = await screen.findByRole('textbox', { name: t('form.name') });
+    await user.type(name, 'Rozepsaný');
+    await browserStep(-1);
+    await screen.findByRole('alertdialog', { name: t('form.leave.title') });
+    await user.click(screen.getByRole('button', { name: t('form.leave.stay') }));
+    expect(screen.getByTestId('where').textContent).toBe('/models/new');
+    expect(window.location.pathname).toBe('/models/new');
+    expect(name).toHaveProperty('value', 'Rozepsaný');
+
+    await browserStep(-1);
+    await user.click(await screen.findByRole('button', { name: t('form.leave.leave') }));
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models'));
+    expect(window.location.pathname).toBe('/models');
   });
 });
