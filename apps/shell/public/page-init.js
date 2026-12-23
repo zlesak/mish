@@ -46,6 +46,7 @@
     var message = document.createElement('div');
     message.className = 'unstarted';
     message.setAttribute('role', 'alert');
+    message.lang = english ? 'en' : 'cs';
     var title = document.createElement('h1');
     title.textContent = english ? 'The page could not be loaded.' : 'Stránku se nepodařilo načíst.';
     var button = document.createElement('button');

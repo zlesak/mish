@@ -40,7 +40,6 @@ export function watchCatalogs(instance: i18n): void {
         wanted.map(([lng]) => lng),
         wanted.map(([, ns]) => ns),
       );
-      changed();
     },
   });
 }

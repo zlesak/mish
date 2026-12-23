@@ -134,6 +134,7 @@ describe('page-init.js', () => {
       page();
       startFails();
       expect(said()).toContain('The page could not be loaded.');
+      expect(document.querySelector('[role="alert"]')!.getAttribute('lang')).toBe('en');
     });
 
     // The app may start all the same: whether it did is what 'mish:unstarted' answers.
