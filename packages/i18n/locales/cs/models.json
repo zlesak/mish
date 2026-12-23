@@ -159,9 +159,9 @@
     "processingTextReader": "Zpracováváme soubory modelu (oblasti a textury)."
   },
   "conflict": {
-    "title": "Model mezitím upravil někdo jiný",
-    "text": "Model {name} se po otevření této stránky změnil. Aby se jeho změny nepřepsaly, načtěte aktuální verzi.",
-    "savedText": "Model {name} je uložený, ale mezitím ho změnil někdo jiný. Načtěte aktuální verzi a před publikováním ji zkontrolujte.",
+    "title": "Model se mezitím změnil",
+    "text": "Model {name} se po otevření této stránky změnil. Aby se tyto změny nepřepsaly, načtěte aktuální verzi.",
+    "savedText": "Model {name} je uložený, ale mezitím se znovu změnil. Načtěte aktuální verzi a před publikováním ji zkontrolujte.",
     "reload": "Načíst aktuální verzi a pokračovat",
     "back": "Zpět k úpravám",
     "keep": "Ponechat stávající",

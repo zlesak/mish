@@ -293,6 +293,17 @@ describe('DropZone', () => {
     expect(click).toHaveBeenCalledOnce();
   });
 
+  it('has the focus when it opens the chooser or takes a drop, so a dialog about the files can return it', () => {
+    render(<DropZone buttonLabel="Vybrat soubory" onFiles={() => {}} />);
+    const button = screen.getByRole('button', { name: 'Vybrat soubory' });
+    // WebKit does not focus a button that is clicked with the mouse.
+    fireEvent.click(button);
+    expect(document.activeElement).toBe(button);
+    button.blur();
+    fireEvent.drop(button.parentElement!, { dataTransfer: { files: [new File(['a'], 'a.obj')], types: ['Files'] } });
+    expect(document.activeElement).toBe(button);
+  });
+
   it('chosen and dropped files reach onFiles', () => {
     const onFiles = vi.fn();
     render(<DropZone title="Přetáhněte sem soubory" buttonLabel="Vybrat soubory" onFiles={onFiles} />);
