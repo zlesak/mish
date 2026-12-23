@@ -66,17 +66,24 @@ describe('joining with a code', () => {
     expect((field as HTMLInputElement).value).toBe('WRONG123');
   });
 
-  it('after too many failures the 429 text with the wait is shown', async () => {
+  it.each([
+    [1, '1 sekundu'],
+    [59, '59 sekund'],
+    [60, '1 minutu'],
+    [61, '2 minuty'],
+    [241, '5 minut'],
+    [3600, '60 minut'],
+  ])('after too many failures the 429 text says the wait: %i s is %s', async (retryAfterSeconds, wait) => {
     answer = () =>
       json(
-        { type: 'about:blank', title: 'x', status: 429, code: 'TOO_MANY_ATTEMPTS', params: { retryAfterSeconds: 120 } },
+        { type: 'about:blank', title: 'x', status: 429, code: 'TOO_MANY_ATTEMPTS', params: { retryAfterSeconds } },
         429,
       );
     const user = userEvent.setup();
     render(remote(i18n, '/courses/join'));
     await user.type(await screen.findByLabelText(new RegExp(t('join.label'))), 'WRONG123');
     await user.click(screen.getByRole('button', { name: t('join.submit') }));
-    await waitFor(() => expect(screen.getByText(/120/)).toBeTruthy());
+    expect(await screen.findByText(`Příliš mnoho neúspěšných pokusů. Zkuste to znovu za ${wait}.`)).toBeTruthy();
   });
 
   it('a full group (GROUP_FULL) is told as it is', async () => {

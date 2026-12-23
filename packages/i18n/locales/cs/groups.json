@@ -144,6 +144,7 @@
     "intro": "Kód vám dal vyučující. Zapíše vás do skupiny, jejímž studentům vyučující zpřístupňuje kurzy a kapitoly.",
     "label": "Kód pro zápis",
     "help": "Velká a malá písmena ani pomlčky nehrají roli.",
+    "waitMinutes": "Příliš mnoho neúspěšných pokusů. Zkuste to znovu za {minutes, plural, one {# minutu} few {# minuty} other {# minut}}.",
     "required": "Zadejte kód.",
     "submit": "Zapsat se",
     "pending": "Zapisuji",

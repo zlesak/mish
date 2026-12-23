@@ -77,6 +77,8 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       return json({ ...baseCourse(), id: 'NEW', version: 1, state: 'draft', ...body }, 201);
     case 'GET /api/courses/K':
       return json(serverCourse);
+    case 'GET /api/courses/NEW':
+      return json({ ...baseCourse(), id: 'NEW', name: 'Hlava', version: 1 });
     case 'PUT /api/courses/K':
       return putAnswer(body);
     case 'DELETE /api/courses/K':
@@ -1397,11 +1399,30 @@ describe('the course editor: what counts as unsaved', () => {
     await user.click(screen.getByRole('button', { name: t('editor.save') }));
     expect(wouldAsk()).toBe(false);
     await user.type(name(), '3');
+    // Only what was typed since the save was sent would be lost.
+    expect(wouldAsk()).toBe(true);
+    await user.type(name(), '{Backspace}');
+    expect(wouldAsk()).toBe(false);
+    await user.type(name(), '3');
     await act(async () => answer());
     await waitFor(() => expect(wouldAsk()).toBe(true));
     expect(name().value).toBe('Mozek 23');
     await user.click(backToList());
     expect(leaveDialog()).toBeTruthy();
+  });
+
+  it('does not ask after a conflict has put the stored course into the fields', async () => {
+    putAnswer = () => {
+      serverCourse = { ...baseCourse(), name: 'Mozeček a kmen', version: 9 };
+      return problem(409, 'VERSION_CONFLICT');
+    };
+    const client = testQueryClient();
+    const user = await openEditor(client);
+    await user.type(name(), ' 2');
+    vi.spyOn(client, 'invalidateQueries').mockReturnValue(new Promise<void>(() => undefined));
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await waitFor(() => expect(name().value).toBe('Mozeček a kmen'));
+    expect(wouldAsk()).toBe(false);
   });
 
   it('asks again after a failed save', async () => {
@@ -1433,5 +1454,166 @@ describe('the course editor: what counts as unsaved', () => {
     await user.click(await screen.findByRole('button', { name: t('editor.delete.confirm') }));
     await waitFor(() => expect(client.invalidateQueries).toHaveBeenCalled());
     expect(wouldAsk()).toBe(false);
+  });
+});
+
+describe('the course editor: what is typed while the course is created', () => {
+  const name = () => screen.getByLabelText<HTMLInputElement>(new RegExp(t('editor.name')));
+  const description = () => screen.getByLabelText<HTMLInputElement>(t('editor.description'));
+  const heading = () => screen.getByRole('heading', { level: 1 }).textContent;
+  const wouldAsk = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }));
+  const created = () => screen.findByRole('button', { name: t('editor.save') });
+  const go = (to: string | number) => act(async () => void (await goTo(to as string)));
+  const real = fetchSpy.getMockImplementation()!;
+  afterEach(() => void fetchSpy.mockImplementation(real));
+
+  /** `/courses/new` with "Hlava" sent and the answer held until the returned function is called. */
+  async function creating(path = '/courses/new') {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (init?.method === 'POST') await gate;
+      return real(input, init);
+    });
+    const user = userEvent.setup();
+    render(remote(i18n, path));
+    if (path !== '/courses/new') await user.click(await screen.findByRole('link', { name: t('list.create') }));
+    await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava');
+    await user.click(screen.getByRole('button', { name: t('editor.create') }));
+    await waitFor(() => expect(calls('POST', '/api/courses')).toHaveLength(1));
+    return { user, answer: () => act(async () => release()) };
+  }
+
+  it('stays as an unsaved change of the created course, in the same form', async () => {
+    const { user, answer } = await creating();
+    const field = name();
+    await user.type(field, ' a krk');
+    await user.type(description(), 'Popis');
+    await answer();
+    await created();
+    expect(currentLocation()).toBe('/courses/NEW/edit');
+    expect(heading()).toBe(t('editor.editNamed', { name: 'Hlava' }));
+    expect(name()).toBe(field);
+    expect(name().value).toBe('Hlava a krk');
+    expect(description().value).toBe('Popis');
+    expect(wouldAsk()).toBe(true);
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await waitFor(() => expect(calls('PUT', '/api/courses/NEW')).toHaveLength(1));
+    expect(sent('PUT', '/api/courses/NEW')).toMatchObject({ name: 'Hlava a krk', description: 'Popis', version: 1 });
+    expect(calls('POST', '/api/courses')).toHaveLength(1);
+  });
+
+  it('without typing the created course has nothing unsaved, and Back skips the empty form', async () => {
+    const { answer } = await creating('/courses');
+    await answer();
+    await created();
+    expect(name().value).toBe('Hlava');
+    expect(wouldAsk()).toBe(false);
+    await go(-1);
+    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+    await go(1);
+    await created();
+    expect(currentLocation()).toBe('/courses/NEW/edit');
+    expect(name().value).toBe('Hlava');
+  });
+
+  it('a link to a fragment of the page keeps the form', async () => {
+    const { user, answer } = await creating();
+    await user.type(name(), ' 2');
+    await go('/courses/new#main-content');
+    expect(name().value).toBe('Hlava 2');
+    await answer();
+    await created();
+    await user.type(name(), '3');
+    await go('/courses/NEW/edit#main-content');
+    expect(name().value).toBe('Hlava 23');
+  });
+
+  it('"New course" gives an empty form, another course its own, Back the created one', async () => {
+    const { answer } = await creating();
+    await answer();
+    await created();
+    await go('/courses/new');
+    await screen.findByRole('button', { name: t('editor.create') });
+    expect(name().value).toBe('');
+    expect(heading()).toBe(t('editor.createTitle'));
+    await go('/courses/K/edit');
+    await waitFor(() => expect(name().value).toBe('Mozek'));
+    await go('/courses/new');
+    await screen.findByRole('button', { name: t('editor.create') });
+    expect(name().value).toBe('');
+    await go(-1);
+    await waitFor(() => expect(name().value).toBe('Mozek'));
+  });
+
+  it('another course opened while the create runs is not replaced by its answer', async () => {
+    const { answer } = await creating();
+    await go('/courses/K/edit');
+    await waitFor(() => expect(name().value).toBe('Mozek'));
+    await answer();
+    await waitFor(() => expect(vi.mocked(showToast)).toHaveBeenCalled());
+    expect(currentLocation()).toBe('/courses/K/edit');
+    expect(name().value).toBe('Mozek');
+  });
+});
+
+describe('the course editor: a second submit and leaving while the create runs', () => {
+  const name = () => screen.getByLabelText<HTMLInputElement>(new RegExp(t('editor.name')));
+  const cancel = () => screen.getByRole('link', { name: t('editor.cancel') });
+  const leaveDialog = () => screen.queryByRole('alertdialog', { name: t('editor.leave.title') });
+  const real = fetchSpy.getMockImplementation()!;
+  afterEach(() => void fetchSpy.mockImplementation(real));
+
+  /** `/courses/new` with "Hlava" sent and the answer held until the returned function is called. */
+  async function creating() {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (init?.method === 'POST') await gate;
+      return real(input, init);
+    });
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/new'));
+    await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava ');
+    await user.click(screen.getByRole('button', { name: t('editor.create') }));
+    await waitFor(() => expect(calls('POST', '/api/courses')).toHaveLength(1));
+    return { user, answer: () => act(async () => release()), release };
+  }
+
+  it('a submit as soon as the create has ended does not create a second course', async () => {
+    const { release } = await creating();
+    const form = name().closest('form')!;
+    const button = form.querySelector('[data-pending]')!;
+    // The first moment the form no longer says the create runs.
+    const observer = new MutationObserver(() => {
+      if (button.textContent?.includes(t('editor.pending'))) return;
+      observer.disconnect();
+      fireEvent.submit(form);
+    });
+    observer.observe(form, { subtree: true, childList: true, characterData: true, attributes: true });
+    release();
+    await screen.findByRole('button', { name: t('editor.save') });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls('POST', '/api/courses')).toHaveLength(1);
+  });
+
+  it('asks before what was typed after sending is left, and staying keeps it', async () => {
+    const { user, answer } = await creating();
+    await user.type(name(), 'a krk');
+    await user.click(cancel());
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    await user.click(within(dialog).getByRole('button', { name: t('editor.leave.stay') }));
+    expect(currentLocation()).toBe('/courses/new');
+    await answer();
+    await screen.findByRole('button', { name: t('editor.save') });
+    expect(name().value).toBe('Hlava a krk');
+  });
+
+  it('does not ask while the create runs when nothing was typed since it was sent', async () => {
+    const { user, answer } = await creating();
+    await user.click(cancel());
+    expect(leaveDialog()).toBeNull();
+    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+    await answer();
   });
 });

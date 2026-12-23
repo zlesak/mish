@@ -22,7 +22,7 @@ import { useLeaveGuard } from '@mish/ui/leave-guard';
 import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
 import { DropZone, FileGroup } from '@mish/ui/drop-zone';
 import { FileList, FileRow, type FileStatus } from '@mish/ui/file-list';
-import { Notification, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { Progress } from '@mish/ui/progress';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -77,13 +77,29 @@ export function ModelEditPage(props: RemoteAppProps) {
   const problemText = useProblemText();
   const modelId = useParams().modelId ?? '';
   const query = useGetModel(modelId, { query: editorQuery(editorQueryKey(getGetModelQueryKey(modelId))) });
-  if (query.isError && isApiError(query.error) && [400, 404].includes(query.error.status)) return <NotFound />;
   const model = query.data;
+  // #443: after a pressed "Zkusit znovu" the keyboard goes to the page's h1, or back to the button when it fails again.
+  const retryFocus = usePageRetryFocus(model !== undefined, query.isError && !model);
+  if (query.isError && isApiError(query.error) && [400, 404].includes(query.error.status)) return <NotFound />;
   if (!model)
     return (
       <Page title={t('edit.title')}>
         {query.isError ? (
-          <Notification tone="danger" title={t('detail.error')}>
+          <Notification
+            tone="danger"
+            title={t('detail.error')}
+            action={
+              isApiError(query.error) && query.error.status === 403 ? undefined : (
+                <Button
+                  variant="secondary"
+                  id={retryFocus.retryId}
+                  onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+                >
+                  {t('common.retry')}
+                </Button>
+              )
+            }
+          >
             {problemText(query.error)}
           </Notification>
         ) : (

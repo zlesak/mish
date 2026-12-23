@@ -144,6 +144,7 @@
     "intro": "Your teacher gave you the code. It adds you to a group whose students your teacher grants courses and chapters to.",
     "label": "Join code",
     "help": "Upper or lower case and hyphens do not matter.",
+    "waitMinutes": "Too many failed attempts. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
     "required": "Enter the code.",
     "submit": "Join",
     "pending": "Joining",

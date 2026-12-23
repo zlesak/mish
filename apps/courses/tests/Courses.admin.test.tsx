@@ -87,6 +87,12 @@ describe('#381 the editor’s guard admits an admin (no teacher role, D2)', () =
     await screen.findByRole('list', { name: t('editor.chapters.list') });
     expect(document.querySelector('[data-require-role]')).toBeNull();
   });
+
+  it('a new course stays behind the teacher guard: the admin meets it', async () => {
+    render(remote(i18n, '/courses/new'));
+    const name = await screen.findByLabelText(new RegExp(t('editor.name')));
+    expect(name.closest('[data-require-role="teacher"]')).not.toBeNull();
+  });
 });
 
 // #457 (Q14 B): the group pages are in this remote now; an admin reads every group, past the same guard.

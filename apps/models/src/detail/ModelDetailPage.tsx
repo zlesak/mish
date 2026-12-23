@@ -5,7 +5,8 @@ import { useGetModel, useGetModelUsage, type Model, type ModelUsage } from '@mis
 import { parseAreasCsv } from '@mish/model-files';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { Notification } from '@mish/ui/notification';
+import { Button } from '@mish/ui/button';
+import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { useProblemText } from '../common/problem';
@@ -49,12 +50,29 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
   const processingId = model?.processingState === 'processing' ? model.processingOperationId : null;
   const processing = useOperation(processingId, () => void query.refetch());
 
+  // #443: after a pressed "Zkusit znovu" the keyboard goes to the page's h1, or back to the button when it fails again.
+  const retryFocus = usePageRetryFocus(model !== undefined, query.isError && !model);
+
   if (query.isError && isNotFound(query.error)) return <NotFound />;
   if (!model) {
     return (
       <Page title={t('detail.title')}>
         {query.isError ? (
-          <Notification tone="danger" title={t('detail.error')}>
+          <Notification
+            tone="danger"
+            title={t('detail.error')}
+            action={
+              isApiError(query.error) && query.error.status === 403 ? undefined : (
+                <Button
+                  variant="secondary"
+                  id={retryFocus.retryId}
+                  onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+                >
+                  {t('common.retry')}
+                </Button>
+              )
+            }
+          >
             {problemText(query.error)}
           </Notification>
         ) : (

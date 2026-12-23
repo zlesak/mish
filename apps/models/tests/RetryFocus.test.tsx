@@ -42,12 +42,20 @@ const unavailable = () => json({ type: 'about:blank', title: 'down', status: 503
 
 let failing: boolean;
 let held: Promise<void> | null;
+/** A refusal of the model's detail (403, 404). */
+let refused: number;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   if ((init?.method ?? 'GET') === 'GET' && url.pathname === '/api/models') {
     if (held) await held;
     if (failing) return unavailable();
     return json({ total: 1, page: 0, elements: [{ id: 'm1', name: 'Stehenní kost', state: 'draft' }] });
+  }
+  if ((init?.method ?? 'GET') === 'GET' && url.pathname === '/api/models/m1') {
+    if (held) await held;
+    if (refused) return json({ type: 'about:blank', title: 'no', status: refused, code: 'FORBIDDEN' }, refused);
+    if (failing) return unavailable();
+    return json({ id: 'm1', name: 'Stehenní kost', state: 'draft', ownerId: 'alice-sub', version: 1 });
   }
   return json({ type: 'about:blank', title: 'nf', status: 404, code: 'NOT_FOUND' }, 404);
 });
@@ -66,6 +74,7 @@ beforeAll(async () => {
 beforeEach(() => {
   failing = false;
   held = null;
+  refused = 0;
   uploads.answers.length = 0;
 });
 afterEach(() => {
@@ -117,6 +126,56 @@ describe('#443 "Zkusit znovu" of the models listing', () => {
     release();
     await waitFor(() => expect(listReads()).toBe(before + 1));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: RETRY })));
+  });
+});
+
+describe.each([
+  ['detail', '/models/m1'],
+  ['edit page', '/models/m1/edit'],
+])('"Zkusit znovu" of a model %s that did not load', (_, path) => {
+  const title = () => document.getElementById(PAGE_TITLE_ID)!;
+
+  it('loads the model and puts the keyboard on the page h1', async () => {
+    failing = true;
+    render(remote(i18n, path, queryClient()));
+    const retry = await screen.findByRole('button', { name: RETRY });
+    expect(screen.getByText(t('detail.error'))).toBeTruthy();
+    failing = false;
+    const release = hold();
+    await pressFocused(retry);
+    expect(await screen.findByText(t('detail.loading'))).toBeTruthy();
+    release();
+    await waitFor(() => expect(title().textContent).toContain('Stehenní kost'));
+    await waitFor(() => expect(document.activeElement).toBe(title()));
+  });
+
+  it('a retry that fails again puts the keyboard on the new "Zkusit znovu"', async () => {
+    failing = true;
+    render(remote(i18n, path, queryClient()));
+    const retry = await screen.findByRole('button', { name: RETRY });
+    const release = hold();
+    await pressFocused(retry);
+    expect(await screen.findByText(t('detail.loading'))).toBeTruthy();
+    release();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: RETRY })));
+  });
+
+  it('a model gone by the retry is the 404 page, with the keyboard on its h1', async () => {
+    failing = true;
+    render(remote(i18n, path, queryClient()));
+    const retry = await screen.findByRole('button', { name: RETRY });
+    refused = 404;
+    await pressFocused(retry);
+    await waitFor(() => expect(title().textContent).toBe('not found'));
+    await waitFor(() => expect(document.activeElement).toBe(title()));
+    expect(screen.queryByRole('button', { name: RETRY })).toBeNull();
+  });
+
+  it('a 403 offers no retry', async () => {
+    refused = 403;
+    render(remote(i18n, path, queryClient()));
+    expect(await screen.findByText(t('detail.error'))).toBeTruthy();
+    expect(screen.queryByRole('button', { name: RETRY })).toBeNull();
   });
 });
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { isApiError } from '@mish/api-client';
 import { joinGroup, type GroupJoinResult } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
@@ -15,7 +16,8 @@ import styles from './groups.module.css';
 /**
  * `/courses/join`: "Zapsat se kódem" (R62, student and teacher alike). The code the teacher gave is sent as typed (the
  * server ignores case, spaces and hyphens). Wrong, off, expired: one text that tells nothing about the group
- * (JOIN_CODE_INVALID); after 10 failures an hour the server answers 429, shown with its own wait (TOO_MANY_ATTEMPTS).
+ * (JOIN_CODE_INVALID); after 10 failures an hour the server answers 429, shown with its own wait (TOO_MANY_ATTEMPTS),
+ * from a minute up in whole minutes.
  * Joining gives membership only: what the group may read is the teacher's grant.
  */
 export function JoinPage(props: RemoteAppProps) {
@@ -40,6 +42,13 @@ function Join({ Page, basePath }: RemoteAppProps) {
     if (joined) resultRef.current?.focus();
   }, [joined]);
 
+  /** The text of a failed join. The catalogue's TOO_MANY_ATTEMPTS counts seconds; a longer wait is told in minutes. */
+  const failureText = (failure: unknown) => {
+    const wait =
+      isApiError(failure) && failure.code === 'TOO_MANY_ATTEMPTS' ? Number(failure.params?.['retryAfterSeconds']) : 0;
+    return wait >= 60 ? t('join.waitMinutes', { minutes: Math.ceil(wait / 60) }) : problemText(failure);
+  };
+
   const submit = async () => {
     setError('');
     if (!code.trim()) return setError(t('join.required'));
@@ -48,7 +57,7 @@ function Join({ Page, basePath }: RemoteAppProps) {
       setJoined(await joinGroup({ code: code.trim() }));
       setCode('');
     } catch (failure) {
-      setError(problemText(failure));
+      setError(failureText(failure));
     } finally {
       setBusy(false);
     }

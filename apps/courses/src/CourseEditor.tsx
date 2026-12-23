@@ -38,43 +38,56 @@ import styles from './courses.module.css';
 // The search dialog (React Aria overlay) loads when the teacher first opens it, never with the page.
 const SelectDialog = lazyRetry(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
 
-/** `/courses/new`: a new course (always a draft, published later in its editor; createCourse, PV-3). */
-export function CourseCreatePage(props: RemoteAppProps) {
+/**
+ * `/courses/new` (a new course, always a draft, published later in its editor; createCourse, PV-3) and
+ * `/courses/:courseId/edit` (name, description, state, ordered chapters, co-owners, access, deleting). One page for
+ * both, so that a create moves to the edit address with the form, and what is typed in it, still in place.
+ */
+export function CourseEditorPage(props: RemoteAppProps) {
   const { t } = useTranslation('courses');
+  const { courseId } = useParams();
   return (
-    <SignedIn Page={props.Page} title={t('editor.createTitle')}>
-      <EditorForm {...props} course={null} />
+    <SignedIn Page={props.Page} title={courseId === undefined ? t('editor.createTitle') : t('editor.editTitle')}>
+      <EditorLoader {...props} />
     </SignedIn>
   );
 }
 
-/** `/courses/:courseId/edit`: name, description, state, ordered chapters, co-owners, access, deleting. */
-export function CourseEditPage(props: RemoteAppProps) {
-  const { t } = useTranslation('courses');
-  return (
-    <SignedIn Page={props.Page} title={t('editor.editTitle')}>
-      <EditLoader {...props} />
-    </SignedIn>
-  );
-}
-
-function EditLoader(props: RemoteAppProps) {
+function EditorLoader(props: RemoteAppProps) {
   const { Page, basePath } = props;
   const { t } = useTranslation('courses');
   const problemText = useProblemText();
-  const { courseId = '' } = useParams();
-  const query = useGetCourse(courseId, { query: editorQuery(editorQueryKey(getGetCourseQueryKey(courseId))) });
+  const { courseId } = useParams();
+  // `form` keys the form: the same one when the course it created takes its edit address, a new one for any other
+  // change of the address's course.
+  const [shown, setShown] = useState<{ courseId: string | undefined; form: number; created: Course | null }>({
+    courseId,
+    form: 0,
+    created: null,
+  });
+  if (shown.courseId !== courseId) {
+    const own = shown.courseId === undefined && shown.created?.id === courseId;
+    setShown({ courseId, form: own ? shown.form : shown.form + 1, created: own ? shown.created : null });
+  }
+  const query = useGetCourse(courseId ?? '', {
+    query: {
+      ...editorQuery(editorQueryKey(getGetCourseQueryKey(courseId ?? ''))),
+      enabled: courseId !== undefined,
+      // createCourse answers as getCourse does: nothing is read again, and no skeleton takes the form's place.
+      initialData: shown.created?.id === courseId ? (shown.created ?? undefined) : undefined,
+    },
+  });
   const canManage = useCourseManager();
   // #443: after a pressed "Zkusit znovu" that brought the course, the keyboard goes to the page's h1 (one that failed
   // again: to the new button), not to <body>.
-  const retryFocus = usePageRetryFocus(query.isSuccess, query.isError);
-  if (query.isPending)
+  const retryFocus = usePageRetryFocus(courseId !== undefined && query.isSuccess, query.isError);
+  if (courseId !== undefined && query.isPending)
     return (
       <Page title={t('editor.editTitle')}>
         <Skeleton label={t('page.loading')} rows={6} />
       </Page>
     );
-  if (query.isError || !canManage(query.data)) {
+  if (courseId !== undefined && (query.isError || !canManage(query.data!))) {
     const missing = query.isError ? isCourseMissing(query.error) : false;
     return (
       <Page title={t('page.errorTitle')}>
@@ -98,10 +111,17 @@ function EditLoader(props: RemoteAppProps) {
       </Page>
     );
   }
-  // #385: keyed by the course only, never by its version: an own save must not remount the form (and the page with
+  // #385: never keyed by the course's version: an own save must not remount the form (and the page with
   // it), or the focus falls from "Uložit kurz" to <body> and the names of co-owners picked here are lost. The form
   // takes the server's state itself – from the save's answer, or from the conflict's read (never a silent overwrite).
-  return <EditorForm key={query.data.id} {...props} course={query.data} />;
+  return (
+    <EditorForm
+      key={shown.form}
+      {...props}
+      course={courseId === undefined ? null : query.data!}
+      onCreated={(created) => setShown((now) => ({ ...now, created }))}
+    />
+  );
 }
 
 /**
@@ -128,6 +148,23 @@ const sameIds = (a: readonly string[], b: readonly string[]) =>
 /** The owners are a set: their order says nothing (the API compares them so too). */
 const sameOwners = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((id) => b.includes(id));
+
+/** What a save sends, or what the server holds: the fields are unsaved when they differ from it. */
+interface Values {
+  name: string;
+  description: string;
+  state: 'draft' | 'published';
+  chapterIds: readonly string[];
+  ownerIds: readonly string[];
+}
+
+const valuesOf = (course: Course | null): Values => ({
+  name: course?.name ?? '',
+  description: course?.description ?? '',
+  state: course?.state ?? 'draft',
+  chapterIds: toItems(course).map((c) => c.chapterId),
+  ownerIds: course?.ownerIds ?? [],
+});
 
 /** Field errors of a refused save (422 `errors[]`, 400 on `/ownerIds`) as the user's sentences. */
 function useSaveErrors() {
@@ -166,7 +203,12 @@ function useSaveErrors() {
   };
 }
 
-function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Course | null }) {
+function EditorForm({
+  Page,
+  basePath,
+  course,
+  onCreated,
+}: RemoteAppProps & { course: Course | null; onCreated: (created: Course) => void }) {
   const { t } = useTranslation('courses');
   const problemText = useProblemText();
   const saveErrors = useSaveErrors();
@@ -196,6 +238,8 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
   const [nameError, setNameError] = useState('');
   const [failures, setFailures] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  // What the running create or save has sent.
+  const [sent, setSent] = useState<Values | null>(null);
   const [picking, setPicking] = useState(false);
   const createKey = useIdempotencyKey();
   const [deleting, setDeleting] = useState(false);
@@ -205,17 +249,19 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
   // is marked; a teacher's grants reach the chapters she owns or has a right to.
   const reachesAll = viewer.isAdmin;
 
-  const dirty =
-    name.trim() !== (stored?.name ?? '').trim() ||
-    description.trim() !== (stored?.description ?? '').trim() ||
-    state !== (stored?.state ?? 'draft') ||
+  const differs = (from: Values) =>
+    name.trim() !== from.name.trim() ||
+    description.trim() !== from.description.trim() ||
+    state !== from.state ||
     !sameIds(
       chapters.map((c) => c.chapterId),
-      toItems(stored).map((c) => c.chapterId),
+      from.chapterIds,
     ) ||
-    !sameOwners(ownerIds, stored?.ownerIds ?? []);
-  // Not while a request runs, nor before the redirect after a create or a delete.
-  const guard = useLeaveGuard(!busy && dirty, navigate);
+    !sameOwners(ownerIds, from.ownerIds);
+  // While a create or a save runs, only what was typed since it was sent would be lost. A delete loses nothing more.
+  const unsaved = busy ? sent !== null && differs(sent) : differs(valuesOf(stored));
+  // Not before the redirect after a delete either.
+  const guard = useLeaveGuard(unsaved, navigate);
 
   const reload = async () => {
     if (!course?.id) return;
@@ -223,8 +269,8 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
   };
 
   /**
-   * The server's state of the course into the fields (after a save, or the other editor's after a conflict). After a
-   * save (`keepTyped`), a field changed while the request ran stays as it is.
+   * The server's state of the course into the fields (after a create or a save, or the other editor's after a
+   * conflict). After a create or a save (`keepTyped`), a field changed while the request ran stays as it is.
    */
   const take = (fresh: Course, fallbackVersion: number, keepTyped = false) => {
     // `sent` = the field as this render had it, which is what the save sent.
@@ -246,6 +292,8 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
     showToast({ tone: 'success', title, ...(isOpen() ? null : { description: course }) });
 
   const save = async () => {
+    // Already created: only the page has not taken the course's address yet.
+    if (!course && stored) return;
     const trimmed = name.trim();
     setNameError('');
     setFailures([]);
@@ -256,13 +304,18 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
       chapterIds: chapters.map((c) => c.chapterId),
     };
     setBusy(true);
+    setSent({ name: trimmed, description: description.trim(), state, chapterIds: input.chapterIds, ownerIds });
     try {
       if (!course?.id) {
         const created = await createCourse(input, { headers: { 'Idempotency-Key': createKey.keyFor(input) } });
         createKey.done();
         done(t('editor.created'), trimmed);
         await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
-        if (isOpen()) void navigate(hrefs.edit(basePath, created.id ?? ''));
+        if (!isOpen()) return;
+        take(created, 1, true);
+        onCreated(created);
+        // The shell's focus handling leaves the focus where the author has it (they may be typing).
+        void navigate(hrefs.edit(basePath, created.id ?? ''), { replace: true, state: { keepFocus: true } });
         return;
       }
       const ownersChanged = !sameOwners(ownerIds, course.ownerIds);
@@ -294,6 +347,8 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
         showToast({ tone: 'warning', title, description: trimmed });
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT' && course?.id) {
         setFailures([t('editor.conflict')]);
+        // The fields are about to show the other editor's course: nothing typed is waiting for this save any more.
+        setSent(null);
         // The fields show what the other editor saved; the next save sends their version, never a silent overwrite.
         try {
           // Never a guessed version after a conflict: without one the next save meets the 409 again.
@@ -306,6 +361,7 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
         }
       } else setFailures(saveErrors(error, chapters, ownerIds, ownerName));
     } finally {
+      setSent(null);
       setBusy(false);
     }
   };
