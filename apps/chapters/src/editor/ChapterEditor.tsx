@@ -289,7 +289,8 @@ function ChapterEditorForm(props: FormProps) {
     const to = openerRef?.current;
     if (!to) return;
     openerRef.current = undefined;
-    setReturnFocus({ to });
+    // Not from something in use: an import finished in the background may start the editor again at any time.
+    if (document.activeElement === document.body) setReturnFocus({ to });
   }, [openerRef]);
   // #638: after a save that failed, back to the pressed button (the content's `data-opens`).
   useFailureFocus(saveError, () => document.querySelector<HTMLElement>(`[data-opens="${conflictFromRef.current}"]`));
@@ -779,7 +780,11 @@ function ChapterEditorForm(props: FormProps) {
    */
   function onImported(id: string) {
     localDraft.clear();
-    void invalidate(id);
+    void invalidate(id).then(() => {
+      // A read that failed starts no editor: a later one, for another reason, must not take the request up.
+      const key = editorQueryKey(getGetChapterQueryKey(id));
+      if (openerRef && queryClient.getQueryState(key)?.error) openerRef.current = undefined;
+    });
     events.emit('content:changed', { kind: 'chapter', id });
     // The page of a chapter this form has just created reads nothing by itself; after `reload` the notice of the new
     // editor takes the keyboard.

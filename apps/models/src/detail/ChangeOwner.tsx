@@ -43,6 +43,9 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
   useEffect(() => {
     if (closed) document.querySelector<HTMLElement>('[data-opens="owner"]')?.focus();
   }, [closed]);
+  /** The model as this dialog has read it, while the page behind may still show an older one. */
+  const [read, setRead] = useState<Model>();
+  const now = read && (read.version ?? 1) > (model.version ?? 1) ? read : model;
 
   useEffect(() => {
     // #415: listUsers `q` is at most 100 characters (a longer one is a 400); cut silently at a word, the box keeps all.
@@ -75,21 +78,23 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
       return setUnsure(t('owner.offline'));
     }
     // The page shows another version than the lost tries were sent over: they are over.
-    if (lostRef.current[0] && lostRef.current[0].version !== (model.version ?? 1)) lostRef.current = [];
+    if (lostRef.current[0] && lostRef.current[0].version !== (now.version ?? 1)) lostRef.current = [];
     const done = () => {
       lostRef.current = [];
       showToast({ tone: 'success', title: t('owner.done', { name, owner: picked.name }) });
       close();
       onChanged();
     };
-    const asked = { ownerId: picked.id, name: picked.name, version: model.version ?? 1 };
+    const asked = { ownerId: picked.id, name: picked.name, version: now.version ?? 1 };
+    let seen: Model | undefined;
     // Read back: which try is stored (its owner, one version on); undefined = it cannot be read.
     const stored = async (tries: readonly (typeof asked)[]) => {
       const found = await getModel(model.id ?? '').catch(() => undefined);
+      seen = found;
       return found && (tries.find((o) => found.ownerId === o.ownerId && found.version === o.version + 1) ?? false);
     };
     try {
-      await changeModelOwner(model.id ?? '', { ownerId: picked.id, version: model.version ?? 1 });
+      await changeModelOwner(model.id ?? '', { ownerId: picked.id, version: now.version ?? 1 });
       done();
     } catch (failure) {
       const unanswered = failureOutcome(failure) === 'unanswered';
@@ -101,6 +106,7 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
         if (found.ownerId === asked.ownerId) return done();
         // An earlier try made somebody else the owner: the page reads that, and the next press goes on from there.
         lostRef.current = [];
+        setRead(seen);
         setUnsure(t('owner.earlier', { owner: found.name }));
         return onChanged();
       }
@@ -113,9 +119,12 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
       if (found === false) lostRef.current = [];
       // Somebody else's change: the detail loads the current model, so a next press sends its version.
       if (isApiError(failure) && failure.status === 409) {
-        const current = await getModel(model.id ?? '').catch(() => undefined);
+        const current = seen ?? (await getModel(model.id ?? '').catch(() => undefined));
         onChanged();
-        if (current) return setUnsure(t('owner.conflict'));
+        if (current) {
+          setRead(current);
+          return setUnsure(t('owner.conflict'));
+        }
       }
       setError(failure);
     } finally {
@@ -147,7 +156,7 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
             closeLabel={t('common.close')}
             searchLabel={t('owner.search')}
             items={items}
-            {...(model.ownerId ? { selectedId: model.ownerId } : {})}
+            {...(now.ownerId ? { selectedId: now.ownerId } : {})}
             onSelect={(id) => {
               const user = users.data?.elements.find((u) => u.id === id);
               setPicked({ id, name: user?.name ?? id });

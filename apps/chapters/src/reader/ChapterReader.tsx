@@ -1,4 +1,14 @@
-import { Fragment, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type RefObject,
+} from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetChapter, useGetChapterReadingProgress, type Chapter } from '@mish/api-client/chapters';
@@ -111,6 +121,7 @@ function Loader(props: RemoteAppProps) {
   useDropGone(query.queryKey, gone);
   const [openedId, setOpenedId] = useState('');
   if (query.data !== undefined && openedId !== chapterId) setOpenedId(chapterId);
+  const chapter = useVersionAfterDialog(query.data);
 
   if (query.isPending)
     return (
@@ -154,12 +165,13 @@ function Loader(props: RemoteAppProps) {
       </Page>
     );
   }
+  const shown = chapter ?? query.data;
   // Another chapter or a new version remounts the reader (its search ranges point into the rendered text).
   return (
     <Resume
-      key={`${query.data.id}:${query.data.version}`}
+      key={`${shown.id}:${shown.version}`}
       {...props}
-      chapter={query.data}
+      chapter={shown}
       visitStart={visitStart}
       onChanged={() => void query.refetch()}
       onGone={onGone}
@@ -167,6 +179,30 @@ function Loader(props: RemoteAppProps) {
       ownerFocusRef={ownerFocusRef}
     />
   );
+}
+
+/** A modal dialog; a toast is an `alertdialog` too, and says it is not modal. */
+const OPEN_DIALOG = ':is([role="dialog"], [role="alertdialog"]):not([aria-modal="false"])';
+
+/**
+ * The chapter the reader shows. A new version starts the reader again, and an open dialog of its page would be gone with
+ * what it says (a refetch on focus or reconnect brings one at any time): it waits until the dialog is closed.
+ */
+function useVersionAfterDialog(fresh: Chapter | undefined): Chapter | undefined {
+  const [shown, setShown] = useState(fresh);
+  const waits = Boolean(fresh && shown && fresh.id === shown.id && fresh.version !== shown.version);
+  if (!waits && shown !== fresh) setShown(fresh);
+  useEffect(() => {
+    if (!waits) return undefined;
+    const take = () => {
+      if (!document.querySelector(OPEN_DIALOG)) setShown(fresh);
+    };
+    const observer = new MutationObserver(take);
+    observer.observe(document.body, { childList: true, subtree: true });
+    queueMicrotask(take);
+    return () => observer.disconnect();
+  }, [waits, fresh]);
+  return waits ? shown : fresh;
 }
 
 /** The reading steps of a chapter (name, content, models → introduction + one step per level-1 heading). */

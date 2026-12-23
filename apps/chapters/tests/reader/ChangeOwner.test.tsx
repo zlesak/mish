@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // "Změnit vlastníka" of a chapter (#113, M2-13): the administrator's button in the reader, the picker of known teachers,
 // the confirmation, the request (ownerId + version) and the refusal of a non-teacher.
-import { cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { I18nextProvider, type I18n } from '@mish/i18n';
@@ -9,7 +9,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Chapter } from '@mish/api-client/chapters';
 import { ChangeOwner } from '../../src/reader/ChangeOwner';
 import { fakeAuth, tokensFor } from '../auth';
-import { loadI18n, remote } from '../render';
+import { loadI18n, remote, testQueryClient } from '../render';
 
 const chapter = {
   id: 'c1',
@@ -35,6 +35,8 @@ const json = (body: unknown, status = 200) =>
 /** The server's chapter where a test changes it; `down`: nothing answers but the teachers. */
 let stored: typeof chapter | undefined;
 let down = false;
+/** Holds the reads of the chapter until the test lets them go. */
+let held: Promise<void> | undefined;
 let refuse = false;
 let keepRefused: string | null = null;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -42,7 +44,10 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const key = `${init?.method ?? 'GET'} ${url.pathname}`;
   if (stored) {
     if (down && url.pathname !== '/api/users') return json({ status: 503, code: 'SERVICE_UNAVAILABLE' }, 503);
-    if (key === 'GET /api/chapters/c1') return json(stored);
+    if (key === 'GET /api/chapters/c1') {
+      await held;
+      return json(stored);
+    }
     if (key === 'PUT /api/chapters/c1/owner') {
       const body = JSON.parse(String(init?.body)) as { ownerId: string; version: number };
       if (body.version !== stored.version)
@@ -96,8 +101,8 @@ afterEach(() => cleanup());
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`chapters:${key}`, options);
 const puts = () => fetchSpy.mock.calls.filter(([, init]) => init?.method === 'PUT');
 
-async function pickDana(user: ReturnType<typeof userEvent.setup>) {
-  render(remote(i18n, '/chapters/c1'));
+async function pickDana(user: ReturnType<typeof userEvent.setup>, client?: QueryClient) {
+  render(remote(i18n, '/chapters/c1', client));
   await user.click(await screen.findByRole('button', { name: t('owner.button') }));
   const picker = await screen.findByRole('dialog', { name: t('owner.title', { name: 'Stehenní kost' }) });
   await user.click(await within(picker).findByRole('button', { name: /Dana Svobodová/ }));
@@ -245,6 +250,7 @@ describe('the reader starts again from a new version of the chapter', () => {
   afterEach(() => {
     stored = undefined;
     down = false;
+    held = undefined;
   });
   const versions = () => puts().map(([, init]) => (JSON.parse(String(init?.body)) as { version: number }).version);
   const button = () => screen.getByRole('button', { name: t('owner.button') });
@@ -288,6 +294,50 @@ describe('the reader starts again from a new version of the chapter', () => {
     await waitFor(() => expect(reads()).toBeGreaterThan(read));
     await waitFor(() => expect(before.isConnected).toBe(false));
     await waitFor(() => expect(document.activeElement).toBe(button()));
+  });
+});
+
+describe('the reader and its open dialogs', () => {
+  afterEach(() => {
+    stored = undefined;
+    held = undefined;
+    document.querySelector('[data-outside]')?.remove();
+  });
+
+  it('a field in use keeps the keyboard when the page starts again', async () => {
+    stored = chapter;
+    const user = userEvent.setup();
+    const confirm = await pickDana(user);
+    stored = { ...chapter, version: 7 };
+    await user.click(within(confirm).getByRole('button', { name: t('owner.confirm.button') }));
+    await within(confirm).findByRole('alert');
+    let arrive!: () => void;
+    held = new Promise<void>((resolve) => (arrive = resolve));
+    const before = screen.getByRole('button', { name: t('owner.button') });
+    await user.keyboard('{Escape}');
+    const field = Object.assign(document.createElement('input'), { type: 'text' });
+    field.dataset['outside'] = '';
+    document.body.append(field);
+    field.focus();
+    arrive();
+    await waitFor(() => expect(before.isConnected).toBe(false));
+    // The new page shows the skeleton first: its button is there a moment later.
+    await screen.findByRole('button', { name: t('owner.button') });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('a new version read while a dialog is open waits for the dialog to close', async () => {
+    stored = chapter;
+    const client = testQueryClient();
+    const user = userEvent.setup();
+    const confirm = await pickDana(user, client);
+    stored = { ...chapter, version: 6, name: 'Holenní kost' };
+    await act(() => client.invalidateQueries());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(confirm.isConnected).toBe(true);
+    await user.keyboard('{Escape}');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Holenní kost' })).toBeTruthy();
   });
 });
 

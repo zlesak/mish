@@ -13,13 +13,15 @@ import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
 import type { ContentEditorProps } from '../../src/editor/adapter';
 import { fakeAuth, tokensFor } from '../auth';
 import { focusedOutcome } from '../focus';
-import { events, loadI18n, remote } from '../render';
+import { events, loadI18n, remote, testQueryClient } from '../render';
 
 // PV-12 (#52, R93, CH-040): "Importovat z Moodle" in the editor of an existing chapter. The listing's dialog with the
 // chapter as the target: no model to choose, "Přidat na konec" / "Nahradit obsah" over the version the editor shows,
 // the result described as a change of this chapter, and the editor starting again from the new version.
 
 const flags = vi.hoisted(() => ({ on: true }));
+/** The chapter cannot be read. */
+const reading = { fails: false };
 vi.mock('@mish/flags/web', () => ({ useFlag: () => flags.on }));
 
 const editor: { props?: ContentEditorProps; current: ChapterContent } = { current: { blocks: [] } };
@@ -103,7 +105,8 @@ beforeAll(async () => {
     'fetch',
     vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input), 'https://app');
-      if (url.pathname === '/api/chapters/c1') return json(stored);
+      if (url.pathname === '/api/chapters/c1')
+        return reading.fails ? json({ status: 503, code: 'SERVICE_UNAVAILABLE' }, 503) : json(stored);
       if (url.pathname === '/api/chapters/c1/access-grants') return json([]);
       if (url.pathname === '/api/models/batch') {
         if (names.gate) await names.gate;
@@ -131,6 +134,7 @@ beforeEach(async () => {
   upload.hang = false;
   stream.gate = null;
   names.gate = null;
+  reading.fails = false;
   drafts.store!.data.clear();
   editor.props = undefined;
   stored = {
@@ -169,7 +173,11 @@ const c1Draft = () => [...drafts.store!.data.keys()].filter((key) => key.endsWit
  * A local draft of version 3 (unsaved text), then the import dialog over version 3; the server's chapter
  * becomes version 4 with the imported subchapter.
  */
-async function importWithDraft(mode: 'append' | 'replace' = 'append', final: Operation = succeeded(mode)) {
+async function importWithDraft(
+  mode: 'append' | 'replace' = 'append',
+  final: Operation = succeeded(mode),
+  client = testQueryClient(),
+) {
   stream.final = final;
   // The teacher's text of version 3, kept locally (the editor writes it 5 s after typing; here it is already there).
   await drafts.store!.put('alice-sub:chapter:c1', {
@@ -184,7 +192,7 @@ async function importWithDraft(mode: 'append' | 'replace' = 'append', final: Ope
     },
   });
   const user = userEvent.setup();
-  render(remote(i18n, '/chapters/c1/edit'));
+  render(remote(i18n, '/chapters/c1/edit', client));
   await screen.findByRole('heading', { level: 1, name: t('editor.title.edit') });
   await waitFor(() => expect(editor.props).toBeDefined());
   expect(c1Draft()).toHaveLength(1);
@@ -457,6 +465,43 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     expect(emit).not.toHaveBeenCalledWith('content:changed', { kind: 'chapter', id: 'c1' });
     await act(async () => finish());
     await expectReloaded(emit);
+  });
+
+  it('finished in the background, it takes the keyboard from nothing that is in use', async () => {
+    let finish!: () => void;
+    stream.gate = new Promise<void>((resolve) => (finish = resolve));
+    const { user, emit } = await importWithDraft();
+    const running = await screen.findByRole('dialog', { name: t('import.progress.title') });
+    await new Promise((resolve) => setTimeout(resolve, 550)); // past a double click
+    await user.click(within(running).getByRole('button', { name: t('import.background.close') }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: t('import.progress.title') })).toBeNull());
+    // Something outside the editor, which starts again, is in use (the header's search).
+    const field = document.body.appendChild(document.createElement('input'));
+    try {
+      field.focus();
+      await act(async () => finish());
+      await expectReloaded(emit);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+      expect(document.activeElement).toBe(field);
+    } finally {
+      field.remove();
+    }
+  });
+
+  it('a read that failed after the import leaves no request for the keyboard behind', async () => {
+    const client = testQueryClient();
+    const { user } = await importWithDraft('append', succeeded('append'), client);
+    const done = await screen.findByRole('dialog', { name: t('import.done.title') });
+    reading.fails = true;
+    await user.click(within(done).getByRole('button', { name: t('import.close') }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    // Much later the editor starts again for another reason: the keyboard is not sent to "Import".
+    (document.activeElement as HTMLElement).blur();
+    reading.fails = false;
+    await act(() => client.refetchQueries());
+    await waitFor(() => expect(editor.props!.initial).toEqual(stored['content']));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('sent to the background and then failed: nothing was written, so nothing reloads and the draft stays', async () => {

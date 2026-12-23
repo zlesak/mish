@@ -263,6 +263,16 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     await press();
     await doneForEva();
   });
+  it('right after "the earlier try", the next press goes over the version already read', async () => {
+    const { dialog, user } = await confirm(() => (mode = 'unread'));
+    expect(await said(dialog)).toBe(unknown());
+    mode = 'ok';
+    // The page behind has not read the object again (slow, or the read failed): it still shows the old version.
+    const { again, press } = await other(user);
+    await waitFor(async () => expect(await said(again)).toBe(earlier()));
+    await press();
+    await doneForEva();
+  });
   it('another person after a lost try that changed nothing is simply made the owner', async () => {
     const { dialog, user } = await confirm(() => (mode = 'outage'));
     expect(await said(dialog)).toBe(unknown());

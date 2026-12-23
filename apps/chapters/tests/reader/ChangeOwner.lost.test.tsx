@@ -268,6 +268,50 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     await press();
     await doneForEva();
   });
+  it.each([
+    ['somebody else’s change', false],
+    ['the earlier try', true],
+  ])('"keep" is cleared after %s: the previous owner is another person now', async (_, lost) => {
+    const { dialog, user } = await confirm(
+      () => (mode = lost ? 'unread' : 'ok'),
+      async (u, d) => {
+        if (!lost) stored = { ...object, version: 7 };
+        if (!lost) await u.click(within(d).getByRole('checkbox'));
+      },
+    );
+    let shown = dialog;
+    if (lost) {
+      expect(await said(dialog)).toBe(unknown());
+      mode = 'ok';
+      await user.click(within(dialog).getByRole('button', { name: t('confirm.back') }));
+      shown = await pick(user, /Eva/);
+      await user.click(within(shown).getByRole('checkbox'));
+      await user.click(within(shown).getByRole('button', { name: t('confirm.button') }));
+    }
+    await waitFor(async () => expect(await said(shown)).toBe(lost ? earlier() : conflict()));
+    expect(within(shown).getByRole<HTMLInputElement>('checkbox').checked).toBe(false);
+  });
+  it('one read after "the earlier try" is enough', async () => {
+    const { dialog, user } = await confirm(() => (mode = 'unread'));
+    expect(await said(dialog)).toBe(unknown());
+    mode = 'ok';
+    fetchSpy.mockClear();
+    const { again } = await other(user);
+    await waitFor(async () => expect(await said(again)).toBe(earlier()));
+    expect(
+      fetchSpy.mock.calls.filter(([u, init]) => String(u).endsWith('/api/chapters/x1') && !init?.body),
+    ).toHaveLength(1);
+  });
+  it('right after "the earlier try", the next press goes over the version already read', async () => {
+    const { dialog, user } = await confirm(() => (mode = 'unread'));
+    expect(await said(dialog)).toBe(unknown());
+    mode = 'ok';
+    // The page behind has not read the object again (slow, or the read failed): it still shows the old version.
+    const { again, press } = await other(user);
+    await waitFor(async () => expect(await said(again)).toBe(earlier()));
+    await press();
+    await doneForEva();
+  });
   it('another person after a lost try that changed nothing is simply made the owner', async () => {
     const { dialog, user } = await confirm(() => (mode = 'outage'));
     expect(await said(dialog)).toBe(unknown());

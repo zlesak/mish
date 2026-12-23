@@ -144,7 +144,7 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     await user.click(within(picker).getByRole('button', { name: t('pick') }));
     return screen.findByRole('alertdialog');
   }
-  const conflict = () => i18n.t('errors:VERSION_CONFLICT');
+  const conflict = () => t('conflict');
   // A 409 reloads the detail all the same (`onChanged`); only the claim of a change counts here.
   const notDone = () => expect(vi.mocked(showToast)).not.toHaveBeenCalled();
 
@@ -263,12 +263,29 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     await press();
     await doneForEva();
   });
+  it('right after "the earlier try", the next press goes over the version already read', async () => {
+    const { dialog, user } = await confirm(() => (mode = 'unread'));
+    expect(await said(dialog)).toBe(unknown());
+    mode = 'ok';
+    // The page behind has not read the object again (slow, or the read failed): it still shows the old version.
+    const { again, press } = await other(user);
+    await waitFor(async () => expect(await said(again)).toBe(earlier()));
+    await press();
+    await doneForEva();
+  });
   it('another person after a lost try that changed nothing is simply made the owner', async () => {
     const { dialog, user } = await confirm(() => (mode = 'outage'));
     expect(await said(dialog)).toBe(unknown());
     mode = 'ok';
     await other(user);
     await doneForEva();
+  });
+  it('somebody else’s change that cannot be read keeps the problem text', async () => {
+    const { dialog } = await confirm(() => {
+      mode = 'blind';
+      stored = { ...object, version: 7 };
+    });
+    expect(await said(dialog)).toBe(i18n.t('errors:VERSION_CONFLICT'));
   });
   it('a refusal for want of the right offers no other try', async () => {
     const { dialog } = await confirm(() => (mode = 'refused'));

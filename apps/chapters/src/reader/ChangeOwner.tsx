@@ -131,8 +131,9 @@ export function ChangeOwner({
       close();
       reread();
     };
+    let seen: Chapter | undefined;
     const readAgain = async () => {
-      const found = await getChapter(chapter.id ?? '').catch(() => undefined);
+      const found = seen ?? (await getChapter(chapter.id ?? '').catch(() => undefined));
       if (found) setRead(found);
       staleRef.current = true;
       setKeep(false);
@@ -148,6 +149,7 @@ export function ChangeOwner({
     const stored = async (tries: readonly (typeof asked)[]) => {
       try {
         const found = await getChapter(chapter.id ?? '');
+        seen = found;
         const owned = tries.filter((o) => found.ownerId === o.ownerId && found.version === o.version + 1);
         if (owned.some((o) => o.keep !== null)) {
           const { elements } = await listChapterCollaborators(chapter.id ?? '');
