@@ -189,15 +189,15 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     await done();
   });
   it('a refused try is forgotten', async () => {
-    const { dialog, press } = await confirm(() => (mode = 'outage'));
+    const { dialog, press, user } = await confirm(() => (mode = 'outage'));
     expect(await said(dialog)).toBe(unknown());
     mode = 'refused';
     await press();
     await waitFor(async () => expect(await said(dialog)).toContain(i18n.t('errors:NOT_PERMITTED')));
     mode = 'ok';
     stored = { ...object, ownerId: 'dana-sub', version: 6 };
-    await press();
-    await waitFor(async () => expect(await said(dialog)).toContain(conflict()));
+    const again = await reopen(user);
+    await waitFor(async () => expect(await said(again)).toContain(conflict()));
     notDone();
   });
   it('another version on the page forgets the lost try', async () => {
@@ -210,7 +210,7 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     await waitFor(async () => expect(await said(dialog)).toContain(conflict()));
     notDone();
   });
-  it('another pick forgets the lost try', async () => {
+  it('a pick that was not sent leaves the lost try remembered', async () => {
     const { dialog, user } = await confirm(() => (mode = 'outage'));
     expect(await said(dialog)).toBe(unknown());
     mode = 'ok';
@@ -220,7 +220,83 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     await user.click(within(other).getByRole('button', { name: t('confirm.back') }));
     const again = await pick(user, /Dana/);
     await user.click(within(again).getByRole('button', { name: t('confirm.button') }));
-    await waitFor(async () => expect(await said(again)).toContain(conflict()));
-    notDone();
+    await done();
+  });
+
+  /** The dialog closed, another person picked and confirmed. */
+  async function other(user: ReturnType<typeof userEvent.setup>) {
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await user.click(screen.getByRole('button', { name: t('button') }));
+    const again = await pick(user, /Eva/);
+    const press = () => user.click(within(again).getByRole('button', { name: t('confirm.button') }));
+    await press();
+    return { again, press };
+  }
+  const earlier = () => t('earlier', { owner: 'Dana Svobodová' });
+  const doneForEva = async () => {
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(vi.mocked(showToast)).toHaveBeenCalledWith({
+      tone: 'success',
+      title: t('done', { name: object.name, owner: 'Eva Třetí' }),
+    });
+    expect(stored.ownerId).toBe('eva-sub');
+  };
+  it.each([
+    ['', 'ok'],
+    [', also when its own answer got lost first', 'outage'],
+  ] as const)('another person after a lost but stored change: the earlier try is said%s', async (_, next) => {
+    const { dialog, user, show } = await confirm(() => (mode = 'unread'));
+    expect(await said(dialog)).toBe(unknown());
+    mode = next;
+    const { again, press } = await other(user);
+    if (next === 'outage') {
+      expect(await said(again)).toBe(unknown());
+      mode = 'ok';
+      await press();
+    }
+    await waitFor(async () => expect(await said(again)).toBe(earlier()));
+    expect(changed).toHaveBeenCalled();
+    expect(vi.mocked(showToast)).not.toHaveBeenCalled();
+    // The page has read the object again: the next press goes on.
+    show(stored);
+    await press();
+    await doneForEva();
+  });
+  it('another person after a lost try that changed nothing is simply made the owner', async () => {
+    const { dialog, user } = await confirm(() => (mode = 'outage'));
+    expect(await said(dialog)).toBe(unknown());
+    mode = 'ok';
+    await other(user);
+    await doneForEva();
+  });
+  it('a refusal for want of the right offers no other try', async () => {
+    const { dialog } = await confirm(() => (mode = 'refused'));
+    await said(dialog);
+    expect(within(dialog).queryByRole('button', { name: t('confirm.button') })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: t('confirm.back') })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(dialog)
+          .getAllByRole('button', { name: t('close') })
+          .at(-1),
+      ),
+    );
+  });
+  it('the keyboard goes back to the button after the change, also in a dialog opened again', async () => {
+    const { user } = await confirm(() => (mode = 'refused'));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    mode = 'ok';
+    await user.click(screen.getByRole('button', { name: t('button') }));
+    const again = await pick(user, /Dana/);
+    await user.click(within(again).getByRole('button', { name: t('confirm.button') }));
+    await done();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('button') })));
+  });
+  it('the keyboard goes back to the button after the change', async () => {
+    await confirm(() => (mode = 'ok'));
+    await done();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('button') })));
   });
 });

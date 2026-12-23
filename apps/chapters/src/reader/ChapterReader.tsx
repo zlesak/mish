@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetChapter, useGetChapterReadingProgress, type Chapter } from '@mish/api-client/chapters';
@@ -98,6 +98,7 @@ function Loader(props: RemoteAppProps) {
   // again: to the new button), not to <body>. Not on the skeleton Resume may show first (it is a page of its own, gone
   // with its h1 once the reading starts): `reading` says the reading page is on screen.
   const [reading, setReading] = useState(false);
+  const ownerFocusRef = useRef(false);
   const retryFocus = usePageRetryFocus(reading, query.isError);
   // #389: read in a course (`?course=`): the pages below lead back to it. Only the URL's course (the one the reader
   // came from); whether the chapter exists is never told (D7): the same text for a chapter removed, withdrawn or
@@ -163,6 +164,7 @@ function Loader(props: RemoteAppProps) {
       onChanged={() => void query.refetch()}
       onGone={onGone}
       onReading={setReading}
+      ownerFocusRef={ownerFocusRef}
     />
   );
 }
@@ -198,6 +200,7 @@ function Resume({
   visitStart: number;
   onChanged: () => void;
   onGone: () => void;
+  ownerFocusRef: RefObject<boolean>;
   /** #443: the reading page is on screen (true) or no longer (false). */
   onReading: (reading: boolean) => void;
 }) {
@@ -250,7 +253,13 @@ function Reading({
   chapter,
   onChanged,
   onGone,
-}: RemoteAppProps & { chapter: Chapter; onChanged: () => void; onGone: () => void }) {
+  ownerFocusRef,
+}: RemoteAppProps & {
+  chapter: Chapter;
+  onChanged: () => void;
+  onGone: () => void;
+  ownerFocusRef: RefObject<boolean>;
+}) {
   const { t } = useTranslation('chapters');
   const tocId = useId();
   const problemText = useProblemText();
@@ -406,7 +415,9 @@ function Reading({
                 {t('reader.edit')}
               </Link>
             ) : null}
-            {viewer.isAdmin ? <ChangeOwner chapter={chapter} isAdmin={viewer.isAdmin} onChanged={onChanged} /> : null}
+            {viewer.isAdmin ? (
+              <ChangeOwner chapter={chapter} isAdmin={viewer.isAdmin} onChanged={onChanged} openerRef={ownerFocusRef} />
+            ) : null}
           </>
         ) : undefined
       }

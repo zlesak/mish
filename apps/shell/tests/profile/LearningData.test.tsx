@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { LEARNING_PREFERENCES_EVENT } from '@mish/learning/signal';
 import { json, problem, studySummary } from '../dashboard/fake-api';
@@ -274,6 +274,25 @@ describe.each(['cs', 'en'])('#679: the objection without an answer, %s', (langua
     expect(await screen.findByText(t('objection.saved'))).toBeTruthy();
     expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(true);
     expect(announced).toEqual([true]);
+  });
+
+  it('offline says that nothing was sent, sends nothing also later and shows what is stored', async () => {
+    await renderProfile();
+    const box = await screen.findByRole<HTMLInputElement>('checkbox');
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('offline')));
+    // React Query keeps what the page last heard: the next test is online again, however this one ends.
+    onTestFinished(() => void window.dispatchEvent(new Event('online')));
+    fireEvent.click(box);
+    expect(await screen.findByText(t('objection.offline'))).toBeTruthy();
+    expect(box.checked).toBe(false);
+    onLine.mockRestore();
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(requests(PREFS, 'PUT')).toHaveLength(0);
+    expect(announced).toEqual([]);
   });
 
   it('a press while the lost change is still being read sends nothing', async () => {

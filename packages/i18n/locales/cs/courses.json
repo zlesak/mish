@@ -272,7 +272,8 @@
       "confirm": "Odebrat",
       "pending": "Odebírám",
       "done": "Zpřístupnění je odebrané",
-      "unknown": "Nepodařilo se zjistit, jestli bylo zpřístupnění odebráno"
+      "unknown": "Nepodařilo se zjistit, jestli bylo zpřístupnění odebráno",
+      "gone": "Zpřístupnění už neexistuje, seznam je znovu načtený."
     },
     "reach": {
       "count": "Platí pro {reached} z {total, plural, one {# kapitoly} few {# kapitol} other {# kapitol}}",

@@ -33,8 +33,16 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
   const [error, setError] = useState<unknown>(null);
   /** #679: what is said when there is no answer about the change, or nothing could be sent. */
   const [unsure, setUnsure] = useState('');
-  /** What a try without an answer asked for: the server may hold that change, whatever the next one is told. */
-  const lostRef = useRef<{ ownerId: string; version: number }>(undefined);
+  /**
+   * What the tries without an answer asked for. All were sent over one version, so the server holds at most one of them,
+   * whatever a later try is told or asks for.
+   */
+  const lostRef = useRef<{ ownerId: string; name: string; version: number }[]>([]);
+  // The dialog opens from the picker, which is gone by then: it has nothing to give the keyboard back to.
+  const [closed, setClosed] = useState<object>();
+  useEffect(() => {
+    if (closed) document.querySelector<HTMLElement>('[data-opens="owner"]')?.focus();
+  }, [closed]);
 
   useEffect(() => {
     // #415: listUsers `q` is at most 100 characters (a longer one is a 400); cut silently at a word, the box keeps all.
@@ -54,6 +62,7 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
     setPicked(null);
     setError(null);
     setUnsure('');
+    setClosed({});
   };
   const confirm = async () => {
     if (!picked) return;
@@ -65,37 +74,49 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
       setBusy(false);
       return setUnsure(t('owner.offline'));
     }
-    // The page shows another version than the lost try was read in: that try is over.
-    if (lostRef.current && lostRef.current.version !== (model.version ?? 1)) lostRef.current = undefined;
+    // The page shows another version than the lost tries were sent over: they are over.
+    if (lostRef.current[0] && lostRef.current[0].version !== (model.version ?? 1)) lostRef.current = [];
     const done = () => {
-      lostRef.current = undefined;
+      lostRef.current = [];
       showToast({ tone: 'success', title: t('owner.done', { name, owner: picked.name }) });
       close();
       onChanged();
     };
-    const asked = { ownerId: picked.id, version: model.version ?? 1 };
-    // Read back: the owner chosen, one version on; undefined = it cannot be read.
-    const stored = async (lost: typeof asked) => {
+    const asked = { ownerId: picked.id, name: picked.name, version: model.version ?? 1 };
+    // Read back: which try is stored (its owner, one version on); undefined = it cannot be read.
+    const stored = async (tries: readonly (typeof asked)[]) => {
       const found = await getModel(model.id ?? '').catch(() => undefined);
-      return found && found.ownerId === lost.ownerId && found.version === lost.version + 1;
+      return found && (tries.find((o) => found.ownerId === o.ownerId && found.version === o.version + 1) ?? false);
     };
     try {
       await changeModelOwner(model.id ?? '', { ownerId: picked.id, version: model.version ?? 1 });
       done();
     } catch (failure) {
       const unanswered = failureOutcome(failure) === 'unanswered';
-      // A refusal of a later try may be of the version that the lost one has already moved.
-      if (unanswered) lostRef.current = asked;
-      const lost = lostRef.current;
-      const found = lost && (await stored(lost));
-      if (found) return done();
-      // Without an answer, or a conflict that may be with the lost try itself and nothing can be read.
-      if (unanswered || (lost && found === undefined && isApiError(failure) && failure.status === 409)) {
+      // A refusal of a later try may be of the version that a lost one has already moved.
+      if (unanswered) lostRef.current = [...lostRef.current, asked];
+      const tries = lostRef.current;
+      const found = tries.length > 0 ? await stored(tries) : undefined;
+      if (found) {
+        if (found.ownerId === asked.ownerId) return done();
+        // An earlier try made somebody else the owner: the page reads that, and the next press goes on from there.
+        lostRef.current = [];
+        setUnsure(t('owner.earlier', { owner: found.name }));
+        return onChanged();
+      }
+      // Without an answer, or a conflict that may be with a lost try itself and nothing can be read.
+      if (unanswered || (tries.length > 0 && found === undefined && isApiError(failure) && failure.status === 409)) {
         setUnsure(`${t('owner.unknown')}. ${t('detail.checkState')}`);
         return;
       }
-      // Refused, and what is there is not what the lost try asked for: that try is over.
-      if (found === false) lostRef.current = undefined;
+      // Refused, and what is there is not what a lost try asked for: those are over.
+      if (found === false) lostRef.current = [];
+      // Somebody else's change: the detail loads the current model, so a next press sends its version.
+      if (isApiError(failure) && failure.status === 409) {
+        const current = await getModel(model.id ?? '').catch(() => undefined);
+        onChanged();
+        if (current) return setUnsure(t('owner.conflict'));
+      }
       setError(failure);
     } finally {
       setBusy(false);
@@ -106,6 +127,7 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
     <>
       <Button
         variant="secondary"
+        data-opens="owner"
         onPress={() => {
           setSearch('');
           setPicked(null);
@@ -127,8 +149,6 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
             items={items}
             {...(model.ownerId ? { selectedId: model.ownerId } : {})}
             onSelect={(id) => {
-              // Another person: the lost try is not what is asked any more.
-              if (lostRef.current && lostRef.current.ownerId !== id) lostRef.current = undefined;
               const user = users.data?.elements.find((u) => u.id === id);
               setPicked({ id, name: user?.name ?? id });
               setUnsure('');
@@ -154,16 +174,23 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
         role="alertdialog"
         title={t('owner.confirm.title')}
         closeLabel={t('common.close')}
-        actions={() => (
-          <>
-            <Button variant="secondary" onPress={() => setStep('pick')}>
-              {t('owner.confirm.back')}
+        actions={() =>
+          // Refused for want of the right: there is nothing to try.
+          isApiError(error) && error.status === 403 ? (
+            <Button key="close" variant="secondary" autoFocus onPress={close}>
+              {t('common.close')}
             </Button>
-            <Button isPending={busy} pendingLabel={t('owner.changing')} onPress={() => void confirm()}>
-              {t('owner.confirm.button')}
-            </Button>
-          </>
-        )}
+          ) : (
+            <>
+              <Button variant="secondary" onPress={() => setStep('pick')}>
+                {t('owner.confirm.back')}
+              </Button>
+              <Button isPending={busy} pendingLabel={t('owner.changing')} onPress={() => void confirm()}>
+                {t('owner.confirm.button')}
+              </Button>
+            </>
+          )
+        }
       >
         <p>{t('owner.confirm.text', { name, owner: picked?.name ?? '' })}</p>
         {unsure ? <p role="alert">{unsure}</p> : null}

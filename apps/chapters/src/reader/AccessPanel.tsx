@@ -92,6 +92,8 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
   };
 
   const closeRemove = () => {
+    // The row left the list while the dialog was open: its button cannot take the keyboard back.
+    if (removing && (grants.isError || !grants.data?.some((g) => g.id === removing.id))) askFocus('heading');
     setRemoving(null);
     setRemoveError(null);
   };
@@ -100,9 +102,11 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
     setRemoveError(null);
     if (!navigator.onLine) return setRemoveError(t('offline'));
     setBusy(true);
-    const removed = async () => {
-      showToast({ tone: 'success', title: t('remove.done') });
-      closeRemove();
+    /** `gone`: the server holds no such grant and did not say that this press removed it. */
+    const removed = async (gone = false) => {
+      showToast(gone ? { tone: 'info', title: t('remove.gone') } : { tone: 'success', title: t('remove.done') });
+      setRemoving(null);
+      setRemoveError(null);
       await reload();
       askFocus('heading');
     };
@@ -110,17 +114,18 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
       await deleteChapterAccessGrant(chapterId, removing.id);
       await removed();
     } catch (failure) {
-      // An inherited grant is never offered, but a stale list may still ask: the server's word wins (CRS-016…019).
-      if (failureOutcome(failure) === 'unanswered') {
+      // A 404 is also the answer to whoever may no longer see the chapter: the list tells which it is.
+      const gone = isGone(failure);
+      if (gone || failureOutcome(failure) === 'unanswered') {
         // #679: the list is read again; without the grant there, it was removed.
         const found = await listChapterAccessGrants(chapterId).catch(() => undefined);
-        if (found && !found.some((g) => g.id === removing.id)) return await removed();
+        if (found && !found.some((g) => g.id === removing.id)) return await removed(gone);
+        if (gone) return setRemoveError(problemText(failure));
         setRemoveError(`${t('remove.unknown')}. ${t('retrySafe')}`);
         void reload();
-      } else if (isInherited(failure)) setRemoveError(t('remove.inherited'));
-      else if (isGone(failure)) {
-        setRemoveError(t('remove.gone'));
-        await reload();
+      } else if (isInherited(failure)) {
+        // An inherited grant is never offered, but a stale list may still ask: the server's word wins (CRS-016…019).
+        setRemoveError(t('remove.inherited'));
       } else setRemoveError(problemText(failure));
     } finally {
       setBusy(false);

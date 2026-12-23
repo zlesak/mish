@@ -160,6 +160,8 @@ function Objection({ state }: { state: LearningDataBody['objection'] }) {
   const readingRef = useRef(false);
   const change = (objection: boolean) => {
     if (mutation.isPending || readingRef.current) return;
+    // Offline before anything is sent: React Query would hold the change and send it on its own later.
+    if (!navigator.onLine) return setStatus(t('profile.data.objection.offline'));
     setStatus(t('profile.data.objection.saving'));
     const done = (saved: LearningDataBody['objection']) => {
       queryClient.setQueryData<LearningDataBody>(getGetMyLearningDataQueryKey(), (old) =>

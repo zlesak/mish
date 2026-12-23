@@ -1142,6 +1142,20 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     expect(editor.props!.initial).toEqual(savedVersion2.content);
   });
 
+  it('after a restored version the keyboard is on "Historie verzí" of the editor started again', async () => {
+    await openStored();
+    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
+    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
+    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    await user().click(within(dialog).getByRole('button', { name: t('editor.history.confirm') }));
+    await waitFor(() => expect(editor.props!.initial).toEqual(savedVersion2.content));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: t('editor.history.title') })).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: t('editor.actions.history') })),
+    );
+  });
+
   it('a co-author stays in the editor after restoring: the answer of a write leaves myRight out', async () => {
     const usual = fetchSpy.getMockImplementation()!;
     onTestFinished(() => void fetchSpy.mockImplementation(usual));

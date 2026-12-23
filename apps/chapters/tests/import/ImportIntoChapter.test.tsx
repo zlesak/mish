@@ -432,6 +432,8 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     await user.click(within(done).getByRole('button', { name: t('import.close') }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: t('import.done.title') })).toBeNull());
     await expectReloaded(emit);
+    // The editor started again with a new button of the import: the keyboard is on it, not at the start of the page.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('import.open') })));
   });
 
   it('the summary closed with Escape: the same reload (MINOR-1)', async () => {

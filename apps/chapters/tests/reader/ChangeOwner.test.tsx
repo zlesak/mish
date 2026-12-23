@@ -32,11 +32,25 @@ const teachers = {
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+/** The server's chapter where a test changes it; `down`: nothing answers but the teachers. */
+let stored: typeof chapter | undefined;
+let down = false;
 let refuse = false;
 let keepRefused: string | null = null;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const key = `${init?.method ?? 'GET'} ${url.pathname}`;
+  if (stored) {
+    if (down && url.pathname !== '/api/users') return json({ status: 503, code: 'SERVICE_UNAVAILABLE' }, 503);
+    if (key === 'GET /api/chapters/c1') return json(stored);
+    if (key === 'PUT /api/chapters/c1/owner') {
+      const body = JSON.parse(String(init?.body)) as { ownerId: string; version: number };
+      if (body.version !== stored.version)
+        return json({ type: 'about:blank', title: 'x', status: 409, code: 'VERSION_CONFLICT' }, 409);
+      stored = { ...stored, ownerId: body.ownerId, version: stored.version + 1 };
+      return json(stored);
+    }
+  }
   if (key === 'GET /api/chapters/c1') return json(chapter);
   if (key === 'GET /api/users')
     // users.yaml `q` maxLength 100 (apps/api queryText(100)): a longer one is refused.
@@ -224,6 +238,56 @@ describe('#415 the teacher search keeps within 100 characters', () => {
     expect(box.value).toBe(`${nineWords} abcdefghijklmn`);
     expect(await within(picker).findByRole('button', { name: /Dana Svobodová/ })).toBeTruthy();
     expect(screen.queryByText(i18n.t('common:searchNotice.shortened', { max: 100 }))).toBeNull();
+  });
+});
+
+describe('the reader starts again from a new version of the chapter', () => {
+  afterEach(() => {
+    stored = undefined;
+    down = false;
+  });
+  const versions = () => puts().map(([, init]) => (JSON.parse(String(init?.body)) as { version: number }).version);
+  const button = () => screen.getByRole('button', { name: t('owner.button') });
+  const reads = () =>
+    fetchSpy.mock.calls.filter(([u, init]) => String(u).endsWith('/api/chapters/c1') && !init?.body).length;
+
+  it('after the change the keyboard is on the button of the page read again', async () => {
+    stored = chapter;
+    const user = userEvent.setup();
+    const confirm = await pickDana(user);
+    const before = button();
+    await user.click(within(confirm).getByRole('button', { name: t('owner.confirm.button') }));
+    await waitFor(() => expect(before.isConnected).toBe(false));
+    await waitFor(() => expect(document.activeElement).toBe(button()));
+  });
+
+  it('somebody else’s change is said in the dialog, and the next press goes on from the new version', async () => {
+    stored = chapter;
+    fetchSpy.mockClear();
+    const user = userEvent.setup();
+    const confirm = await pickDana(user);
+    stored = { ...chapter, version: 7 };
+    const press = () => user.click(within(confirm).getByRole('button', { name: t('owner.confirm.button') }));
+    await press();
+    expect((await within(confirm).findByRole('alert')).textContent).toBe(t('owner.conflict'));
+    await press();
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(versions()).toEqual([5, 7]);
+  });
+
+  it('closed after such a change, the page reads the chapter and the keyboard stays on the button', async () => {
+    stored = chapter;
+    const user = userEvent.setup();
+    const confirm = await pickDana(user);
+    stored = { ...chapter, version: 7 };
+    await user.click(within(confirm).getByRole('button', { name: t('owner.confirm.button') }));
+    await within(confirm).findByRole('alert');
+    const before = button();
+    const read = reads();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(reads()).toBeGreaterThan(read));
+    await waitFor(() => expect(before.isConnected).toBe(false));
+    await waitFor(() => expect(document.activeElement).toBe(button()));
   });
 });
 
