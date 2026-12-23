@@ -104,7 +104,7 @@ Učitelé a správci (role `teacher`, `admin`) se nezaznamenávají vůbec (AN-0
 | Správce | všechny agregace, export pro výzkum | export auditovaný, překlíčovaný (pseudonymy i id statementů), jen správce, který ho spustil, ho stáhne |
 | Nikdo | aktivita konkrétního studenta (co četl, jak dlouho) | taková operace v aplikaci neexistuje (zbytková rizika agregací viz Rizika) |
 
-Studenti s námitkou se do žádné agregace nezapočítají a **export pro výzkum** neobsahuje žádný jejich záznam (AN-052). Dotazy nad surovými záznamy je vynechají při každém volání;
+Studenti s námitkou se do žádné agregace analytiky učení nezapočítají a **export pro výzkum** neobsahuje žádný jejich záznam (AN-052). Dotazy nad surovými záznamy je vynechají při každém volání;
 uložené měsíční souhrny se po podané námitce přepočítají (námitka zařadí běh souhrnu do fronty workeru, nikdy ne
 v požadavku, a sdílí ho s denním během – v celém clusteru běží nebo čeká nejvýš jeden; každý běh přepočítá uzavřený
 měsíc, jehož souhrn ještě neviděl nejnovější platnou námitku). Přepočítat jde

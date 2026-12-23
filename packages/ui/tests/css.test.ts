@@ -30,6 +30,11 @@ describe('@mish/ui CSS', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('#657: a scroll region contains what is positioned in it, so a hidden header does not widen the page', () => {
+    const region = readFileSync(path.join(src, 'patterns/ScrollRegion/ScrollRegion.module.css'), 'utf8');
+    expect(/\.scroll\s*\{[^}]*position: relative;/.test(region)).toBe(true);
+  });
+
   it('#253: programmatic focus targets (tabindex=-1 without a role) draw no ring; :focus-visible keeps it for controls', () => {
     const global = readFileSync(path.join(src, 'global.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     expect(global).toMatch(/:focus-visible\s*\{\s*outline: var\(--mish-focus-width\)/);

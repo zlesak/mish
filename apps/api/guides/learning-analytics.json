@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "MISH zaznamenává, jak studenti aplikaci při učení používají (záznamy nesou místo jména jen pseudonym), a vlastníkovi obsahu z toho ukazuje souhrny. Souhrny ukazují trend skupiny, ne hodnocení studenta: počítají se až od 5 studentů a menší počty se nezobrazí, aby nešlo poznat jednotlivce. Do souhrnů se nezapočítá student, který podal námitku proti sběru (návod <i>Moje studium a data o mém učení</i>)."
+        "text": "MISH zaznamenává, jak studenti aplikaci při učení používají (záznamy nesou místo jména jen pseudonym), a vlastníkovi obsahu z toho ukazuje souhrny. Souhrny ukazují trend skupiny, ne hodnocení studenta: počítají se až od 5 studentů a menší počty se nezobrazí, aby nešlo poznat jednotlivce. Student, který podal námitku proti sběru (návod <i>Moje studium a data o mém učení</i>), se nezapočítá do dosahu kapitoly, problémových oblastí, výběrů na textuře ani do části <b>Studium a výsledek</b>. Výsledků kvízů se námitka netýká: jako vlastník kvízu je vidíte dál a v ostatních částech přehledu kvízu, včetně <b>Kvality otázek</b>, se počítají."
       }
     },
     {

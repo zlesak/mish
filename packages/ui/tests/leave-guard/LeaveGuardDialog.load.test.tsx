@@ -11,10 +11,10 @@ vi.mock('../../src/primitives/Dialog/Dialog', () => ({
   },
 }));
 
-async function view() {
+async function view(saveLabel?: string) {
   vi.spyOn(console, 'error').mockImplementation(() => undefined); // React logs every caught error.
   const i18n = await createI18n({ language: 'cs' });
-  const answers = { onStay: vi.fn(), onLeave: vi.fn() };
+  const answers = { onStay: vi.fn(), onLeave: vi.fn(), onSave: vi.fn() };
   render(
     <I18nextProvider i18n={i18n}>
       <input defaultValue="my text" />
@@ -25,6 +25,7 @@ async function view() {
         closeLabel="Close"
         stayLabel="Stay"
         leaveLabel="Leave"
+        saveLabel={saveLabel}
         {...answers}
       />
     </I18nextProvider>,
@@ -53,4 +54,17 @@ it.each([
   const { answers } = await view();
   await userEvent.setup().click(screen.getByRole('button', { name }));
   expect(answers[answer]).toHaveBeenCalledOnce();
+});
+
+it('offers to save where the dialog would', async () => {
+  const { answers } = await view('Save draft');
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Save draft' }));
+  expect(answers.onSave).toHaveBeenCalledOnce();
+});
+
+it('takes Escape as staying, as the dialog does', async () => {
+  const { answers } = await view();
+  await userEvent.setup().keyboard('{Escape}');
+  expect(answers.onStay).toHaveBeenCalledOnce();
+  expect(answers.onLeave).not.toHaveBeenCalled();
 });

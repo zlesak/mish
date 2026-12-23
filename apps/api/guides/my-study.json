@@ -124,7 +124,7 @@
         },
         "items": [
           {
-            "content": "Se sběrem nesouhlasíte? Zaškrtněte <b>Nesouhlasím se sběrem dat o mém používání (námitka)</b>. Váš prohlížeč pak přestane posílat údaje o čtení a prohlížení modelů a do souhrnů pro učitele se nezapočítáte, ani se staršími záznamy. Kvízy, jejich výsledky a Moje studium fungují dál. Námitku můžete kdykoli vzít zpět.",
+            "content": "Se sběrem nesouhlasíte? Zaškrtněte <b>Nesouhlasím se sběrem dat o mém používání (námitka)</b>. Váš prohlížeč pak přestane posílat údaje o čtení a prohlížení modelů a do souhrnů o tom, jak se aplikace při učení používá, ani do exportu pro výzkum se nezapočítáte, a to ani se staršími záznamy. Výsledků kvízů se to netýká: jsou to studijní záznamy, vyučující, kterému kvíz patří, a správce je uvidí dál a započítají se do přehledu kvízu (úspěšnost a kvalita otázek). Kvízy a Moje studium fungují dál. Námitku můžete kdykoli vzít zpět.",
             "meta": {},
             "items": []
           }

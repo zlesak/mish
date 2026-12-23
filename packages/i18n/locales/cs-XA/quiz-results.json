@@ -145,11 +145,11 @@
       "correct": "⟦Špřáávňě⟧",
       "unanswered": "⟦Ňěěžóďpóóvěžěěňó⟧",
       "types": {
-        "SINGLE_CHOICE": "⟦Jěěďňá špřáávňá⟧",
-        "MULTIPLE_CHOICE": "⟦Vííčě špřáávňýčh⟧",
+        "SINGLE_CHOICE": "⟦Jěěďňá špřáávňá óóďpóvěěď⟧",
+        "MULTIPLE_CHOICE": "⟦Vííčě špřáávňýčh óóďpóvěěďí⟧",
         "OPEN_TEXT": "⟦ÓÓťěvřěěňá óóďpóvěěď⟧",
         "MATCHING": "⟦Příířážóóváňíí⟧",
-        "ORDERING": "⟦Řáážěňíí⟧",
+        "ORDERING": "⟦Šěěřážóóváňíí⟧",
         "TEXTURE_CLICK": "⟦ÓÓžňáčěěňí ňáá móďěělů⟧"
       }
     },

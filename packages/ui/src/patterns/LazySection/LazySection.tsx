@@ -1,4 +1,12 @@
-import { Component, Suspense, useEffect, useState, type ReactNode } from 'react';
+import {
+  Component,
+  Suspense,
+  useEffect,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from '@mish/i18n';
 import type { FAILURE_EVENT, FailureDetail } from '@mish/rum/failure';
 import { Notification } from '../../primitives/Notification/Notification';
@@ -18,6 +26,9 @@ export interface LazyQuestion {
   stayLabel: string;
   leaveLabel: string;
   onLeave: () => void;
+  /** A third answer, offered when both are given. */
+  saveLabel?: string | undefined;
+  onSave?: (() => void) | undefined;
 }
 
 export interface LazySectionProps {
@@ -50,6 +61,23 @@ interface State {
 }
 
 /**
+ * The message of a dialog, at the start of the body in React Aria's top layer: another open dialog does not make it
+ * inert, however late it appears, and a click in it is not a click outside that dialog.
+ */
+function overPage(message: ReactNode): ReactNode {
+  if (typeof document === 'undefined') return message;
+  let layer = document.querySelector<HTMLElement>('[data-mish-top-layer]');
+  if (!layer) {
+    layer = document.createElement('div');
+    layer.dataset['mishTopLayer'] = '';
+    layer.dataset['reactAriaTopLayer'] = 'true';
+    // At the start: the toasts anchor to the messages, which have to precede them.
+    document.body.prepend(layer);
+  }
+  return createPortal(message, layer);
+}
+
+/**
  * Stands for a dialog on its way, said only once that takes long: until then it is neither seen nor anchored (the toasts
  * stack over what is), and the region is there to be filled, so that it is read out. Escape gives the dialog up.
  */
@@ -69,10 +97,10 @@ function Waiting({ onClose, text }: { onClose?: (() => void) | undefined; text: 
     window.addEventListener('keydown', escape, true);
     return () => window.removeEventListener('keydown', escape, true);
   }, [onClose]);
-  return (
+  return overPage(
     <div className={late ? `${styles.floating} ${styles.waiting}` : styles.unseen} role="status">
       {late ? text : null}
-    </div>
+    </div>,
   );
 }
 
@@ -122,6 +150,12 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
     (this.opener as HTMLElement | null)?.focus();
   }
 
+  /** Closing the message answers as closing the dialog would. */
+  private dismiss(onClose: () => void): void {
+    this.back();
+    onClose();
+  }
+
   private retry(error: unknown, pressed: Element): void {
     if (this.state.pending) return;
     this.setState({ pending: true });
@@ -167,8 +201,14 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
     }
     const { error } = failure;
     if (!this.keeps(error)) throw error;
-    return (
-      <div className={this.floats ? styles.floating : styles.part}>
+    // As Escape closes the dialog this stands for; a dialog under it stays open.
+    const escape = (event: ReactKeyboardEvent) => {
+      if (event.key !== 'Escape' || !onClose) return;
+      event.stopPropagation();
+      this.dismiss(onClose);
+    };
+    const message = (
+      <div className={this.floats ? styles.floating : styles.part} onKeyDown={escape}>
         <Notification
           tone="warning"
           title={question?.title ?? t('lazyFailed.title')}
@@ -189,20 +229,18 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
                 {t('lazyFailed.retry')}
               </button>
               {onClose ? (
-                <button
-                  type="button"
-                  ref={question && this.holdFocus}
-                  onClick={() => {
-                    this.back();
-                    onClose();
-                  }}
-                >
+                <button type="button" ref={question && this.holdFocus} onClick={() => this.dismiss(onClose)}>
                   {question?.stayLabel ?? t('lazyFailed.close')}
                 </button>
               ) : null}
               {question ? (
                 <button type="button" onClick={question.onLeave}>
                   {question.leaveLabel}
+                </button>
+              ) : null}
+              {question?.saveLabel && question.onSave ? (
+                <button type="button" onClick={question.onSave}>
+                  {question.saveLabel}
                 </button>
               ) : null}
             </div>
@@ -214,6 +252,7 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
         </Notification>
       </div>
     );
+    return this.floats ? overPage(message) : message;
   }
 }
 

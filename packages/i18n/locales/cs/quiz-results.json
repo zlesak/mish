@@ -145,11 +145,11 @@
       "correct": "Správně",
       "unanswered": "Nezodpovězeno",
       "types": {
-        "SINGLE_CHOICE": "Jedna správná",
-        "MULTIPLE_CHOICE": "Více správných",
+        "SINGLE_CHOICE": "Jedna správná odpověď",
+        "MULTIPLE_CHOICE": "Více správných odpovědí",
         "OPEN_TEXT": "Otevřená odpověď",
         "MATCHING": "Přiřazování",
-        "ORDERING": "Řazení",
+        "ORDERING": "Seřazování",
         "TEXTURE_CLICK": "Označení na modelu"
       }
     },

@@ -50,6 +50,7 @@ export function BasicsPanel({ draft, onChange, messages, chapters, chaptersFaile
         label={t('basics.description')}
         description={t('basics.descriptionHint')}
         value={draft.description}
+        isRequired
         maxLength={QUIZ_LIMITS.descriptionMax}
         errorMessage={messages.get('/description')}
         onChange={(description) => onChange({ description })}

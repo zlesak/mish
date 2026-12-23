@@ -42,14 +42,14 @@
     "hint": "While there are errors the quiz cannot be saved. What only prevents publishing does not prevent saving a draft.",
     "goTo": "Show",
     "ok": "The quiz is filled in correctly.",
-    "checkingModels": "Checking the models of texture questions…",
+    "checkingModels": "Checking the models of questions with an area on the model…",
     "publishOnly": "Cannot be published: {text}",
     "severity": {
       "error": "Error:",
       "warning": "Warning:",
       "ok": "OK:"
     },
-    "modelsUnknown": "The models of texture questions could not be checked yet; the server checks them on save."
+    "modelsUnknown": "The models of questions with an area on the model could not be checked yet; the server checks them on save."
   },
   "blocked": {
     "titleSave": "The quiz cannot be saved",
@@ -101,7 +101,7 @@
     "show": {
       "legend": "After the quiz is submitted",
       "label": "Show students the correct answers",
-      "hint": "Off by default: the student sees only their own answer and whether it was right. Turn it on when the quiz is for practice, not for an exam. A student who has submitted can pass the correct answers on to classmates. It also applies to area names in texture questions."
+      "hint": "Off by default: the student sees only their own answer and whether it was right. Turn it on when the quiz is for practice, not for an exam. A student who has submitted can pass the correct answers on to classmates. It also applies to area names in questions with an area on the model."
     }
   },
   "questions": {
@@ -116,7 +116,7 @@
       "OPEN_TEXT": "Open answer",
       "MATCHING": "Matching",
       "ORDERING": "Ordering",
-      "TEXTURE_CLICK": "Click on a texture"
+      "TEXTURE_CLICK": "Area on the model"
     },
     "empty": "The quiz has no questions yet. Add the first one."
   },

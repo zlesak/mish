@@ -140,7 +140,7 @@
     "title": "Upravit kvíz a druhy otázek",
     "area": "quiz",
     "roles": ["teacher", "admin"],
-    "summary": "Úprava kvízu a všech šest druhů otázek včetně otázky na texturu modelu.",
+    "summary": "Úprava kvízu a všech šest druhů otázek včetně otázky s označením na modelu.",
     "status": "ready"
   },
   {
