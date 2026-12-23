@@ -18,6 +18,13 @@
   transform: none;
 }
 
+/* A fixed box is printed on every page, over the content of the one before (#710). */
+@media print {
+  .skipLink {
+    display: none;
+  }
+}
+
 :root {
   /* The height of the one row: a target and its padding. */
   --header-row: calc(var(--mish-size-target-min) + 2 * var(--mish-space-2));

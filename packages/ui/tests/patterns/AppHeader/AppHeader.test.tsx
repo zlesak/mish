@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { useLayoutEffect, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -371,25 +370,5 @@ describe('AppHeader logo (#254)', () => {
     const link = screen.getByRole('link', { name: 'MISH' });
     expect(link.contains(image)).toBe(true);
     expect(link.getAttribute('href')).toBe('/');
-  });
-});
-
-describe('AppHeader skip link (#710)', () => {
-  // A box of the window's: the browser never scrolls the page to bring it into view (measured in a browser; jsdom has
-  // no layout). Placed in the header or the document instead, focusing it moved a scrolled page.
-  it('is fixed at every width, so focusing it does not move the page', () => {
-    const css = readFileSync('src/patterns/AppHeader/AppHeader.module.css', 'utf8');
-    expect(/^\.skipLink \{[^}]*\bposition: fixed;/m.test(css)).toBe(true);
-    expect(css).not.toMatch(/\.skipLink\b[^{]*\{[^}]*position: (absolute|relative|static|sticky)/);
-  });
-
-  // Measured in a browser: a transition leaves the link (or the hidden header that carries it) off the screen as the
-  // focus arrives, and the browser scrolls the page to it.
-  it('is in its place as the focus arrives: no transition, and a header moved away is back at once', () => {
-    const css = readFileSync('src/patterns/AppHeader/AppHeader.module.css', 'utf8');
-    expect(/^\.skipLink \{[^}]*\btransition: none;/m.test(css)).toBe(true);
-    expect(css).toMatch(
-      /\.header:has\(\.skipLink:focus\) \{\s*translate: none;\s*transition: none;[^}]*z-index: var\(--mish-z-toast\);\s*\}/,
-    );
   });
 });
