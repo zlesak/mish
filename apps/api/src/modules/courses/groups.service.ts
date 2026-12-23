@@ -227,6 +227,15 @@ export class GroupsService {
   }
 
   /**
+   * CRS-020 for a course grant: writes the group's document in the grant's transaction, so that transaction and
+   * deleteGroup conflict and whichever comes second sees the first. False = the group is gone.
+   */
+  async holdForGrant(id: string, session: ClientSession): Promise<boolean> {
+    const res = await this.collection.updateOne({ _id: id }, { $inc: { grantWrites: 1 } }, { session });
+    return res.matchedCount === 1;
+  }
+
+  /**
    * addGroupMembers (CRS-015): only known users (USER_UNKNOWN per unknown `sub`, nothing added); members already there
    * are skipped; the whole request is refused when the group would exceed MAX_MEMBERS (GROUP_FULL). One conditional
    * update, so two concurrent additions cannot pass the bound together.

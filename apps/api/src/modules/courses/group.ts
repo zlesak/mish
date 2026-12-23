@@ -57,6 +57,8 @@ export interface GroupDocument {
   /** `sub` of the members, ≤ MAX_MEMBERS, each once. Indexed: CoursesPublicApi.groupIdsOf reads it per request. */
   memberIds: string[];
   joinCode: JoinCodeDocument | null;
+  /** Bumped by every course grant to the group, so the grant and deleteGroup conflict (CRS-020). Never shown. */
+  grantWrites?: number;
 }
 
 // ------------------------------------------------------------------------------------------------------------ views

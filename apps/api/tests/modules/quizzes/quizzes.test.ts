@@ -37,9 +37,10 @@ import { QuizModelChangedConsumer } from '../../../src/modules/quizzes/model-cha
 import { QuizzesModule, QuizzesPublicApi } from '../../../src/modules/quizzes/index';
 import { QuizOwnerDirectory } from '../../../src/modules/quizzes/ports';
 import { CHAPTER_GUARDS_COLLECTION, QUIZZES_COLLECTION, type QuizDocument } from '../../../src/modules/quizzes/quiz';
-import { makeItemId } from '../../../src/modules/quizzes/quizzes.service';
+import { makeItemId, QuizzesService } from '../../../src/modules/quizzes/quizzes.service';
 import { gateAreas, settledWithin } from '../../shared/areas-gate.fixture';
 import { areaIdOf, modelAreas } from '../../shared/areas.fixture';
+import { afterNextRead } from '../../shared/write-races';
 
 // The quizzes module end to end on a Testcontainers Mongo replica set (M3-4 Done): QZ rules of the service layer, the
 // key only for owner and admin (AUTH-013, S1, S2/QZ-045), read access by the matrix in detail and list (D7, R49),
@@ -1612,5 +1613,22 @@ describe('index migration of the quizzes collections', () => {
     } finally {
       await db.close();
     }
+  });
+});
+
+describe('deleteQuiz is refused over another version than the one the guard decided on (R105)', () => {
+  it('the owner changes after the load → the previous owner’s delete over the new version is 409, the quiz stays', async () => {
+    const q = await createQuiz();
+    const admin = await carol();
+    afterNextRead(app.get(QuizzesService), async () => {
+      const moved = await http().put(`/api/quizzes/${q.id}/owner`).set(admin).send({ ownerId: 'dana', version: 1 });
+      expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    });
+    const res = await http()
+      .delete(`/api/quizzes/${q.id}?version=2`)
+      .set(await alice());
+    expect([res.status, res.body.code, res.body.params]).toEqual([409, 'VERSION_CONFLICT', { currentVersion: 2 }]);
+    expect(await quizzes().findOne({ _id: q.id })).toMatchObject({ ownerId: 'dana' });
+    expect((await eventsOf(q.id)).map((e) => e.type)).not.toContain('QuizDeleted');
   });
 });

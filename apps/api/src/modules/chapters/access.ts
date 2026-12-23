@@ -1,6 +1,8 @@
 import type { Filter } from 'mongodb';
 import {
+  decide,
   ROLES,
+  type AppError,
   type PendingFilter,
   type PermissionMatrix,
   type Principal,
@@ -98,7 +100,7 @@ export function isEditor(doc: Pick<ChapterDocument, 'collaborators'>, sub: strin
 
 /** The matrix facts of a loaded chapter (checkOrder step "load"). */
 export function chapterFacts(
-  doc: ChapterDocument,
+  doc: ChapterAccessFields,
   principal: Principal,
   groupIds: readonly string[],
   now: Date,
@@ -117,6 +119,22 @@ export function chapterFacts(
     },
     audit: { type: 'chapter', id: doc._id, name: doc.name },
   };
+}
+
+/** What the permission on a chapter is decided on: a write that only decides leaves the content in the database. */
+export type ChapterAccessFields = Omit<ChapterDocument, 'content'>;
+export type AccessCheck = (doc: ChapterAccessFields) => AppError | null;
+
+/**
+ * The guard's decision repeated on the chapter as a write's transaction reads it: for writes that are not versioned
+ * (collaborators, T-B9-10; access grants), where an owner change between the guard and the write would otherwise let
+ * the previous owner still hand out or take away access (R105). No condition used here depends on the caller's groups.
+ */
+export function permissionCheck(matrix: PermissionMatrix, action: string, principal: Principal): AccessCheck {
+  return (doc) =>
+    decide(matrix, [action], principal, chapterFacts(doc, principal, [], new Date())).ok
+      ? null
+      : { code: 'NOT_PERMITTED' };
 }
 
 /**

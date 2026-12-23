@@ -1,5 +1,12 @@
 import type { Filter } from 'mongodb';
-import type { PendingFilter, Principal, ResourceFacts } from '@mish/service-kit';
+import {
+  decide,
+  type AppError,
+  type PendingFilter,
+  type PermissionMatrix,
+  type Principal,
+  type ResourceFacts,
+} from '@mish/service-kit';
 import type { CourseDocument } from './course';
 import type { GroupDocument } from './group';
 
@@ -73,6 +80,19 @@ export function courseFacts(doc: CourseDocument, principal: Principal, visible: 
     },
     audit: { type: 'course', id: doc._id, name: doc.name },
   };
+}
+
+/** A course write's permission, decided again on the course the write's transaction reads. */
+export type CourseWriteCheck = (doc: CourseDocument) => AppError | null;
+
+/** No cell of these actions depends on `course-visible`, so it is not computed. */
+export function coursePermissionCheck(
+  matrix: PermissionMatrix,
+  action: 'course.grant-access' | 'course.delete',
+  principal: Principal,
+): CourseWriteCheck {
+  return (doc) =>
+    decide(matrix, [action], principal, courseFacts(doc, principal, false)).ok ? null : { code: 'NOT_PERMITTED' };
 }
 
 /** Whether the pending filter of a list uses `condition` (so the module must compute it). */

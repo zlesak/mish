@@ -1,7 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Put } from '@nestjs/common';
 import {
   CurrentPrincipal,
-  decide,
   KIT_MATRIX,
   LoadedResource,
   Operation,
@@ -12,23 +11,14 @@ import {
   type Principal,
   type ResourceFacts,
 } from '@mish/service-kit';
-import { chapterFacts } from './access';
+import { permissionCheck, type AccessCheck } from './access';
 import { collaboratorIdSchema, collaboratorInputSchema, type ChapterDocument, type CollaboratorInput } from './chapter';
 import { ChapterLoader } from './chapter.loader';
-import { ChaptersService, type ChapterCollaboratorView, type WriteCheck } from './chapters.service';
+import { ChaptersService, type ChapterCollaboratorView } from './chapters.service';
 
-const ACTIONS = ['chapter.manage-collaborators'] as const;
-
-/**
- * The guard's decision repeated on the chapter as the write's transaction reads it (T-B9-10, as the Moodle import's S9
- * check): the collaborator writes are not versioned, so an owner change between the guard and the write would otherwise
- * let the previous owner hand out a right on the new owner's chapter, or take one away (R105).
- */
-export function collaboratorCheck(matrix: PermissionMatrix, principal: Principal): WriteCheck {
-  return (doc) =>
-    decide(matrix, ACTIONS, principal, chapterFacts(doc, principal, [], new Date())).ok
-      ? null
-      : { code: 'NOT_PERMITTED' };
+/** The permission of the collaborator writes, decided again in the write's transaction (T-B9-10). */
+export function collaboratorCheck(matrix: PermissionMatrix, principal: Principal): AccessCheck {
+  return permissionCheck(matrix, 'chapter.manage-collaborators', principal);
 }
 
 const chapterOf = (resource: ResourceFacts) => resource.entity as ChapterDocument;
@@ -53,7 +43,7 @@ export class ChapterCollaboratorsController {
     @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
   ) {}
 
-  private check(principal: Principal): WriteCheck {
+  private check(principal: Principal): AccessCheck {
     return collaboratorCheck(this.matrix, principal);
   }
 

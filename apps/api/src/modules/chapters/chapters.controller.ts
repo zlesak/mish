@@ -40,7 +40,7 @@ import {
   type QuickChapterView,
   type PublishInput,
 } from './chapter';
-import { readableChapterFilter } from './access';
+import { permissionCheck, readableChapterFilter, type AccessCheck } from './access';
 import { ChapterLoader } from './chapter.loader';
 import { ChaptersService, type ChapterPublication, type Shareable } from './chapters.service';
 
@@ -193,7 +193,7 @@ export class ChaptersController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<AccessGrantView> {
     const doc = chapterOf(resource);
-    const grant = unwrap(await this.chapters.createGrant(doc, body, principal));
+    const grant = unwrap(await this.chapters.createGrant(doc, body, principal, this.grantCheck(principal)));
     res.setHeader('Location', grantLocation(doc._id, grant.id));
     return grant;
   }
@@ -201,11 +201,19 @@ export class ChaptersController {
   @Delete(':chapterId/access-grants/:grantId')
   @HttpCode(204)
   @Operation('deleteChapterAccessGrant', { load: ChapterLoader, audit: { action: 'delete', entity: 'access-grant' } })
-  async deleteGrant(@LoadedResource() resource: ResourceFacts, @Param('grantId') grantId: string): Promise<void> {
+  async deleteGrant(
+    @LoadedResource() resource: ResourceFacts,
+    @Param('grantId') grantId: string,
+    @CurrentPrincipal() principal: Principal,
+  ): Promise<void> {
     const id = idSchema.safeParse(grantId);
     if (!id.success) {
       throw new ProblemException({ code: 'REQUEST_INVALID', errors: [{ parameter: 'grantId', code: 'PATTERN' }] });
     }
-    unwrap(await this.chapters.deleteGrant(chapterOf(resource), id.data));
+    unwrap(await this.chapters.deleteGrant(chapterOf(resource), id.data, this.grantCheck(principal)));
+  }
+
+  private grantCheck(principal: Principal): AccessCheck {
+    return permissionCheck(this.matrix, 'access-grant.manage', principal);
   }
 }
