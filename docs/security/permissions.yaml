@@ -47,7 +47,7 @@
 #     (model.preview-impact) a starší stromy souborů (model.read-previous-tree).
 #   - ADR 0008 „Analytika učení“ (docs/adr/0008-analytika-uceni.md, rozhodnutí uživatele 2. 12. 2026):
 #     R77 učitel jen agregace vlastních kapitol (chapter.read-reach, owner), modelů (model.read-problem-areas, owner)
-#     a kvízů (quiz.read-study-impact, quiz-owner) s k ≥ 5, nikdy aktivitu jednotlivce; student jen sám sebe
+#     a kvízů (quiz.read-study-impact, quiz-owner) s k ≥ 5 (problémové oblasti práh nemají, AN-028), nikdy aktivitu jednotlivce; student jen sám sebe
 #     (analytics.read-own, analytics.preferences-own, self = pseudonym z tokenu); příjem událostí z prohlížeče
 #     s tokenem (learning-event.ingest, R78); export jen správce, stažení jen iniciátor (analytics.export*, R80);
 #     cizí obsah i cizí export je 403, ne 404 (dnešní chování, výklad „jako dnes“ v ADR 0008 R77).

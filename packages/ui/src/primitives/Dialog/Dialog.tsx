@@ -45,14 +45,15 @@ function wrapAltTab(event: KeyboardEvent<HTMLElement>) {
 let paragraphs = 0;
 
 /**
- * Tells the ids of the paragraphs a body starts with, which explain an alert's choice, and tells them again when they
- * change. Lists and fields after them are read where the reader goes to them, not all of them on opening.
+ * Tells the ids of a body's own paragraphs, which explain an alert's choice, and tells them again when they change.
+ * Lists and fields among them are read where the reader goes to them, not all of them on opening.
  */
-function watchOpening(body: HTMLElement, tell: (ids: string | undefined) => void) {
+function watchParagraphs(body: HTMLElement, tell: (ids: string | undefined) => void) {
   const describe = () => {
     const ids: string[] = [];
     for (const child of body.children) {
-      if (child.tagName !== 'P') break;
+      // One with a role of its own (an alert) is read by itself.
+      if (child.tagName !== 'P' || child.hasAttribute('role')) continue;
       child.id ||= `mish-alert-text-${++paragraphs}`;
       ids.push(child.id);
     }
@@ -72,7 +73,7 @@ export function Dialog({ title, closeLabel, children, actions, role = 'dialog', 
   const dismissable = role === 'dialog';
   const [description, setDescription] = useState<string>();
   const body = useCallback(
-    (node: HTMLDivElement | null) => (node ? watchOpening(node, setDescription) : undefined),
+    (node: HTMLDivElement | null) => (node ? watchParagraphs(node, setDescription) : undefined),
     [],
   );
   return (

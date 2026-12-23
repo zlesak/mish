@@ -37,7 +37,7 @@ const Alert = ({ first }: { first?: string }) => (
   </Dialog>
 );
 
-it('describes it by the paragraphs it starts with, not by the list after them', () => {
+it('describes it by its paragraphs, not by a list or an alert among them', () => {
   render(
     <Dialog title="Delete?" closeLabel="Close" role="alertdialog" isOpen>
       <p>Two quizzes use it.</p>
@@ -46,16 +46,17 @@ it('describes it by the paragraphs it starts with, not by the list after them', 
         <li>One of many</li>
       </ul>
       <p>After the list.</p>
+      <p role="alert">It failed.</p>
     </Dialog>,
   );
-  expect(description('alertdialog')).toBe('Two quizzes use it. It cannot be undone.');
+  expect(description('alertdialog')).toBe('Two quizzes use it. It cannot be undone. After the list.');
 });
 
-it('follows a paragraph that comes later to the start of the body', async () => {
+it('follows a paragraph that comes later', async () => {
   const { rerender } = render(<Alert />);
-  expect(description('alertdialog')).toBeNull();
+  expect(description('alertdialog')).toBe('After the list.');
   rerender(<Alert first="Checked again." />);
-  await waitFor(() => expect(description('alertdialog')).toBe('Checked again.'));
+  await waitFor(() => expect(description('alertdialog')).toBe('Checked again. After the list.'));
 });
 
 it('keeps Alt+Shift+Tab from the dialog itself in the dialog', async () => {

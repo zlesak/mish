@@ -160,8 +160,7 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
       const { onClose, question } = this.props;
       if (event.key !== 'Escape' || !onClose) return;
       const inside = message.contains(document.activeElement);
-      // In another message: the key is that one's.
-      if (!inside && document.activeElement?.closest('[data-mish-top-layer]')) return;
+      if (!inside && this.isElsewhere(document.activeElement)) return;
       event.stopImmediatePropagation();
       if (inside) this.dismiss(onClose);
       else message.querySelectorAll('button')[question ? 1 : 0]?.focus();
@@ -170,13 +169,22 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
     return () => window.removeEventListener('keydown', escape, true);
   };
 
+  /** In what has the key for itself: another message, or a menu, a list or a dialog opened over this one's page. */
+  private isElsewhere(at: Element | null): boolean {
+    if (!at || at === document.body) return false;
+    const layers = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+    const opened = '[aria-haspopup][aria-expanded="true"], [role="combobox"][aria-expanded="true"]';
+    if (at.closest('[data-mish-top-layer]') || at.matches(opened)) return true;
+    return at.closest(layers) !== (this.opener?.closest(layers) ?? null);
+  }
+
   /** Past an end of the message the keyboard goes on from what opened the dialog, not from the start of the body. */
   private readonly leave = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const buttons = event.currentTarget.querySelectorAll('button');
     if (event.key !== 'Tab' || event.target !== buttons[event.shiftKey ? 0 : buttons.length - 1]) return;
     this.back();
-    // Forwards the browser's own step follows, from there.
-    if (!event.shiftKey) return;
+    // Forwards the browser's own step follows, from there; also backwards when nothing took the focus.
+    if (!event.shiftKey || document.activeElement === event.target) return;
     event.preventDefault();
     event.stopPropagation();
   };

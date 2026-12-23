@@ -116,9 +116,44 @@ function Page() {
   );
 }
 
+describe('Escape with the message open and the keyboard in something else', () => {
+  /** Whether the key got through to `at`, which stands beside the message. */
+  const reaches = async (html: string) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    render(
+      <I18nextProvider i18n={i18n}>
+        <Page />
+      </I18nextProvider>,
+    );
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Choose a model' }));
+    const message = await screen.findByRole('alert');
+    const box = document.createElement('div');
+    box.innerHTML = html;
+    document.body.append(box);
+    const at = box.querySelector('button')!;
+    at.focus();
+    const heard = vi.fn();
+    at.addEventListener('keydown', heard);
+    fireEvent.keyDown(at, { key: 'Escape' });
+    const kept = document.activeElement === at && document.contains(message);
+    box.remove();
+    return heard.mock.calls.length === 1 && kept;
+  };
+
+  it.each([
+    ['a menu', '<div role="menu"><button role="menuitem">One</button></div>'],
+    ['a list', '<div role="listbox"><button role="option">One</button></div>'],
+    ['another dialog', '<div role="alertdialog"><button>Yes</button></div>'],
+    ['an open combobox', '<button role="combobox" aria-expanded="true">One</button>'],
+    ['another message', '<div data-mish-top-layer><button>Again</button></div>'],
+  ])('%s has it for itself', async (_what, html) => {
+    expect(await reaches(html)).toBe(true);
+  });
+});
+
 describe('Tab at an end of the message', () => {
   // The browser's own step follows the focus moved on the key: from what opened the dialog, not from the body's start.
-  const press = async (button: 'retry' | 'close', shiftKey: boolean) => {
+  const press = async (button: 'retry' | 'close', shiftKey: boolean, gone = false) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     render(
       <I18nextProvider i18n={i18n}>
@@ -130,6 +165,7 @@ describe('Tab at an end of the message', () => {
     const message = await screen.findByRole('alert');
     const target = within(message).getByRole('button', { name: i18n.t(`common:lazyFailed.${button}`) });
     target.focus();
+    if (gone) opener.setAttribute('disabled', '');
     const kept = fireEvent.keyDown(target, { key: 'Tab', shiftKey });
     return { kept, target, opener };
   };
@@ -144,6 +180,11 @@ describe('Tab at an end of the message', () => {
     const { kept, opener } = await press('retry', true);
     expect(document.activeElement).toBe(opener);
     expect(kept).toBe(false);
+  });
+
+  it('goes back with the browser when what opened the dialog takes no focus any more', async () => {
+    const { kept } = await press('retry', true, true);
+    expect(kept).toBe(true);
   });
 
   it('stays with the browser between the buttons', async () => {
