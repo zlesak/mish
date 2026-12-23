@@ -4,7 +4,14 @@ export { classifyText, decodeText, detectFileType, SNIFF_BYTES, TYPES_FOR_ROLE, 
 export { inspectObj, ObjInspector } from './obj.js';
 export { baseName, extensionOf, MAX_NAME_LENGTH, safeFileName } from './names.js';
 export { parseAreasCsv, type Area, type CsvLineError, type ParsedCsv } from './csv.js';
-export { checkFileTree, checkMainTexture, uploadIdsOf, type UploadFacts } from './tree.js';
+export {
+  checkFileTree,
+  checkMainTexture,
+  checkReplacements,
+  replacedFiles,
+  uploadIdsOf,
+  type UploadFacts,
+} from './tree.js';
 export { assembleFileTree, type Assembly, type CheckedFile, type UnplacedReason } from './assemble.js';
 export {
   allTextures,

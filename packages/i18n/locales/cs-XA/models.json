@@ -195,6 +195,15 @@
     "backToDetail": "⟦Žpěěť ňá ďěěťáííl móďěělů⟧"
   },
   "form": {
+    "fileGone": {
+      "text": "⟦{files}: ťěěňťó šóóůbóóř ůž ňěějďě póóůžííť. Óďěěběřťěě hó áá ňáhřáájťě žňóóvů.⟧",
+      "unnamed": "⟦Ňěěkťěřýý ž ňóvýýčh šóůůbóřůů ůž ňěějďě póóůžííť. Óďěěběřťěě ňóvéé šóůůbóřýý á ňááhřájťěě jě žňóóvů.⟧"
+    },
+    "removedSaved": {
+      "title": "⟦Žkóóňťřólůůjťě šóóůbóóřý⟧",
+      "released": "⟦Móóďěl póó ůlóóžěňíí ňěmáá: {files}. Ďóó fóřmůůlářěě šě ňěěvřáťíí.⟧",
+      "removed": "⟦Ž fóóřmůláářě óóďěbřááňó: {files}. V móóďělůů žáťíím žůšťáává, ďáálší ůůlóžěěňí ťóó óďěěběřěě.⟧"
+    },
     "bar": "⟦Šťááv móďěělů áá ákčěě⟧",
     "files": "⟦{count,plural,one{# šóóůbóóř} few{# šóóůbóóřý} other{# šóóůbóóřů}} · {size}⟧",
     "sizeMb": "⟦{size} MB⟧",
@@ -393,6 +402,7 @@
     "FILE_EXTENSION_MISMATCH": "⟦{file}: šóóůbóóř jě věě škůťěěčňóšťíí {actual}, příípóňáá ňěóóďpóvííďá óóbšáhůů. Ůlóóžťě hóó šě špřáávňóůů přípóóňóůů.⟧",
     "FILE_CORRUPTED": "⟦{file}: šóóůbóóř jě póóškóžěěňý ňěěbó ňěěóbšááhůjěě žáďňóóů gěěóměěťřííí.⟧",
     "FILE_UNREADABLE": "⟦{file}: šóóůbóóř ňějďěě přěčííšť.⟧",
+    "IMAGE_BROKEN": "⟦{file}: óóbřážěěk jě póóškóžěěňý áá ňějďěě žóbřáážíť. ŮŮlóžťěě hó žňóóvů áá ňáhřáájťě.⟧",
     "GLB_COMPRESSION_UNSUPPORTED": "⟦{file}: 3Ď přóóhlížěěč ňěůůmí {compression,select,DRACO{kóómpřěšíí Ďřáčóó} KTX2{ťěěxťůřýý KŤX2} other{kóómpřěšíí Ďřáčóó áňíí ťěxťůůřý KŤX2}}. ĚĚxpóřťůůjťě móóďěl žňóóvů {compression,select,DRACO{běěž kómpřěěšě Ďřááčó} KTX2{běěž ťěxťůůř KŤX2} other{běěž kómpřěěšě Ďřááčó áá běž ťěěxťůř KŤX2}}.⟧",
     "OBJ_EXTERNAL_REFERENCE": "⟦{file}: řááďěk {line} óóďkážůůjě ňáá šóůůbóř míímó ňááhřáňéé šóůůbóřýý. Óďěěběřťěě óďkááž á ůůlóžťěě móďěěl žňóvůů.⟧",
     "OBJ_MATERIAL_IGNORED": "⟦{file}: kňííhóvňáá máťěěříáálů (řááďěk {line}) šěě ňěpóóůžííjě, vžhlěěď ďá ťěěxťůřáá.⟧",

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { UploadedFileType } from '@mish/model-files';
 import type { LocalCheck } from '../../src/form/checks';
 import {
+  afterSave,
   buildTree,
   conflictFor,
   defaultLabel,
@@ -10,6 +11,9 @@ import {
   mainKeyFor,
   sameAsStored,
   storedEntries,
+  toApiTree,
+  toStoredTree,
+  withReplacements,
   storedMode,
   type EntryStatus,
   type FileEntry,
@@ -67,6 +71,21 @@ describe('conflicts of a dropped file (board MStavy2)', () => {
       expect(conflictFor(stored, entry(name, 'png'), 'undecided')).toMatchObject({
         existing: { key: 'stored-s-parts1' },
       });
+  });
+
+  it('a picture named like the uploaded file of a renamed stored texture asks too', () => {
+    const tree = storedFemur();
+    tree.relatedFiles[1]!.name = 'Svaly';
+    const names = (id: string) => (id === 's-parts1' ? 'Oblasti.png' : undefined);
+    const stored = storedEntries(tree, undefined, names);
+    expect(conflictFor(stored, entry('oblasti.jpg', 'jpeg'), 'undecided')).toMatchObject({
+      kind: 'duplicate',
+      existing: { key: 'stored-s-parts1' },
+    });
+    expect(conflictFor(stored, entry('oblasti.csv', 'csv'), 'undecided')).toBeUndefined();
+    // Two pictures uploaded under one name: neither is the obvious one, so nothing is offered.
+    const twins = storedEntries(tree, undefined, () => 'oblasti.png');
+    expect(conflictFor(twins, entry('oblasti.png', 'png'), 'undecided')).toBeUndefined();
   });
 
   it('an image next to a GLB with its own texture asks once what to do', () => {
@@ -379,6 +398,89 @@ describe('#244 stored files in the edit form', () => {
       'stored-s-parts1',
     ).tree;
     expect(swapped?.relatedFiles?.[0]).toMatchObject({ uploadId: 's-parts1', fileSenseType: 'MAIN_TEXTURE' });
+  });
+});
+
+describe('the tree says which stored picture a new one replaces (replacesUploadId)', () => {
+  const tree = (entries: readonly FileEntry[]) =>
+    withReplacements(buildTree(entries, 'undecided', 'stored-s-main').tree!, entries, storedFemur());
+  const replacing = (entries: readonly FileEntry[]) =>
+    (tree(entries).relatedFiles ?? []).flatMap((n) => (n.replacesUploadId ? [[n.uploadId, n.replacesUploadId]] : []));
+  const without = () => storedEntries(storedFemur()).filter((e) => e.key !== 'stored-s-parts1');
+
+  it('names the stored texture, also through a picture that was never saved', () => {
+    const one = entry('svaly.jpg', 'jpeg', { standsFor: ['s-parts1'] });
+    expect(replacing([...without(), one])).toEqual([['u-svaly.jpg', 's-parts1']]);
+    const two = entry('kosti.jpg', 'jpeg', { standsFor: ['u-svaly.jpg', 's-parts1'] });
+    expect(replacing([...without(), two])).toEqual([['u-kosti.jpg', 's-parts1']]);
+    expect(toApiTree(tree([...without(), one])).relatedFiles?.[1]).toMatchObject({ replacesUploadId: 's-parts1' });
+  });
+
+  it('names nothing that the model no longer has, the tree keeps, or another picture already replaces', () => {
+    expect(replacing([...without(), entry('svaly.jpg', 'jpeg', { standsFor: ['s-gone', 's-obj'] })])).toEqual([]);
+    const kept = entry('svaly.jpg', 'jpeg', { standsFor: ['s-parts1'] });
+    expect(replacing([...storedEntries(storedFemur()), kept])).toEqual([]);
+    const both = [kept, entry('kosti.jpg', 'jpeg', { standsFor: ['s-parts1'] })];
+    expect(replacing([...without(), ...both])).toEqual([['u-svaly.jpg', 's-parts1']]);
+  });
+});
+
+describe('the entries after a save the form stays on (afterSave)', () => {
+  const opened = () => storedEntries(storedFemur());
+  const without = () => opened().filter((e) => e.key !== 'stored-s-parts1');
+  const first = entry('svaly.jpg', 'jpeg', { standsFor: ['s-parts1'], replaced: opened()[2]! });
+  /** What was sent: the picture s-parts1 replaced by `first`. */
+  const sentEntries = [...without(), first];
+  const sentTree = buildTree(sentEntries, 'undecided', 'stored-s-main').tree!;
+
+  it('what was sent is stored, with nothing left to come back', () => {
+    const after = afterSave(sentEntries, sentEntries, sentTree);
+    expect(after.every((e) => e.stored)).toBe(true);
+    const saved = after.find((e) => e.uploadId === 'u-svaly.jpg')!;
+    expect(saved).toMatchObject({ key: first.key, stored: { role: 'OTHER_TEXTURE', fileName: 'svaly.jpg' } });
+    expect(saved.replaced).toBeUndefined();
+    expect(saved.standsFor).toBeUndefined();
+    expect(sameAsStored(buildTree(after, 'undecided', 'stored-s-main').tree, toStoredTree(toApiTree(sentTree)))).toBe(
+      true,
+    );
+  });
+
+  it('a picture replaced again while the save ran comes back to the saved one', () => {
+    const second = entry('kosti.jpg', 'jpeg', { standsFor: ['u-svaly.jpg', 's-parts1'], replaced: opened()[2]! });
+    const [now] = afterSave([...without(), second], sentEntries, sentTree).filter((e) => e.key === second.key);
+    expect(now!.replaced).toMatchObject({ uploadId: 'u-svaly.jpg', key: first.key });
+  });
+
+  it('a replacement undone while the save ran stays removed: the released picture does not come back', () => {
+    const after = afterSave(opened(), sentEntries, sentTree);
+    expect(after.map((e) => e.uploadId)).toEqual(['s-obj', 's-main', 's-csv1']);
+  });
+
+  it('an areas file replaced while the save ran stays with the picture that took the old one’s place', () => {
+    const tree = storedFemur();
+    tree.relatedFiles[1]!.name = 'Svaly';
+    const stored = storedEntries(tree);
+    const picture = entry('nova.png', 'png', { label: 'Svaly', standsFor: ['s-parts1'], replaced: stored[2]! });
+    const sent = stored.map((e) => (e.uploadId === 's-parts1' ? picture : e));
+    const areas = entry('jine.csv', 'csv', { replaced: stored[3]!, standsFor: ['s-csv1'], csvOf: stored[2]!.key });
+    const during = sent.map((e) => (e.uploadId === 's-csv1' ? areas : e));
+    const after = afterSave(during, sent, buildTree(sent, 'undecided', 'stored-s-main').tree!);
+    expect(buildTree(after, 'undecided', 'stored-s-main').unplaced).toEqual([]);
+  });
+
+  it('a name typed while the save ran stays, and a file added then knows what it stands for', () => {
+    const second = entry('kosti.jpg', 'jpeg', { standsFor: ['s-parts1'], replaced: opened()[2]! });
+    const renamed = sentEntries.map((e) => (e.key === first.key ? { ...e, label: 'Kosti' } : e));
+    expect(afterSave(renamed, sentEntries, sentTree).find((e) => e.key === first.key)!.label).toBe('Kosti');
+    const added = afterSave([...without(), second], sentEntries, sentTree).find((e) => e.key === second.key)!;
+    expect(added.standsFor).toEqual(['u-svaly.jpg', 's-parts1']);
+  });
+
+  it('a sent file is still in the browser after the next save too', () => {
+    const once = afterSave(sentEntries, sentEntries, sentTree);
+    const twice = afterSave(once, once, sentTree);
+    expect(twice.find((e) => e.key === first.key)!.stored).toMatchObject({ local: true, fileName: 'svaly.jpg' });
+    expect(twice.find((e) => e.uploadId === 's-main')!.stored).not.toHaveProperty('local');
   });
 });
 

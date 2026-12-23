@@ -70,6 +70,8 @@ import {
   storedMode,
   toApiTree,
   toStoredTree,
+  withReplacements,
+  type ApiFileNode,
   type FileEntry,
   type FormFinding,
   type GlbTextureMode,
@@ -90,6 +92,18 @@ type Saving = null | { publish: boolean; operation?: Operation };
 /** Published by a publish of `version` (which adds one), or already published at that version. */
 const publishedAt = (model: Model, version: number) =>
   model.state === 'published' && (model.version === version || model.version === version + 1);
+
+/** A refusal of one file of the tree: it is unknown to the server, or the file it replaces is not current. */
+const isFileGone = (e: { code: string; params?: object }) =>
+  e.code === 'UPLOAD_UNKNOWN' ||
+  (e.code === 'REPLACES_UPLOAD_INVALID' && (e.params as { reason?: string })?.reason === 'NOT_CURRENT_TEXTURE');
+
+/** The upload of the node a field error's pointer leads to (`/files/relatedFiles/1/uploadId`); `/files` names none. */
+function uploadAt(tree: ApiFileNode, pointer: string): string | undefined {
+  if (!pointer.endsWith('UploadId') && !pointer.endsWith('/uploadId')) return undefined;
+  const steps = [...pointer.matchAll(/\/relatedFiles\/(\d+)/g)];
+  return steps.reduce<ApiFileNode | undefined>((node, step) => node?.relatedFiles?.[Number(step[1])], tree)?.uploadId;
+}
 
 /**
  * `/models/new` (teacher, guarded in App): upload a new model (#23, #44, #86, boards MNahrani, MAntivir, MStavy2).
@@ -188,6 +202,12 @@ function storedAreas(model: Model | undefined): (csvId: string) => number | unde
   return (csvId) => counts.get(csvId);
 }
 
+/** The name each stored texture was uploaded with (by its file id); the detail has it for who may edit the model. */
+function storedNames(model: Model | undefined): (textureFileId: string) => string | undefined {
+  const textures = [...(model?.mainTexture ? [model.mainTexture] : []), ...(model?.otherTextures ?? [])];
+  return (fileId) => textures.find((t) => t.textureFileId === fileId)?.fileName;
+}
+
 const statusOf: Record<FileEntry['status'], FileStatus> = {
   invalid: 'blocked',
   uploading: 'uploading',
@@ -227,7 +247,7 @@ function ModelForm({
   const [description, setDescription] = useState(opened?.studentDescription ?? '');
   const [orientation, setOrientation] = useState<ModelOrientation | null>(opened?.orientation ?? null); // PV-14
   // #244: the edited model's files are entries from the start, in their groups, like uploads.
-  const initial = useMemo(() => storedEntries(opened?.model, storedAreas(opened)), [opened]);
+  const initial = useMemo(() => storedEntries(opened?.model, storedAreas(opened), storedNames(opened)), [opened]);
   const uploads = useUploads(undefined, initial, storedMode(opened?.model));
   const { entries } = uploads;
   // The GLB keeps its own texture: every image is an other texture, there is no main one to choose (NIT-1).
@@ -253,6 +273,10 @@ function ModelForm({
   const createRef = useRef<OpenCreate<ModelInput>>(undefined);
   /** A save without an answer: the next one first reads whether it was stored. */
   const lostRef = useRef<LostSave<Model>>(undefined);
+  /** New files sent with a save whose end is not known: what was sent, to take over once the server holds it. */
+  const unsettledRef = useRef<{ sent: readonly FileEntry[]; tree: ApiFileNode }>(undefined);
+  /** A press that goes on once the form has taken over what the server holds. */
+  const resumeRef = useRef<{ publish: boolean }>(undefined);
   /** The model is saved and only publishing it failed (#525), with the error when it happened on this page. */
   /** `edited`: the same press stored the author's changes before its publish failed. */
   const [publishError, setPublishError] = useState<{ error?: unknown; edited?: boolean } | null>(null);
@@ -396,20 +420,51 @@ function ModelForm({
     };
   }
 
+  /** The files to send over the model `held` on the server, naming the pictures the new ones replace. */
+  const filesOver = (held: Model['model']) => toApiTree(withReplacements(built!, entries, held));
+  /** The stored tree to send over. After a processing whose end is not known it is read, the form's may be old. */
+  const storedTreeOf = async (held: Model) =>
+    (filesUnknown ? await getModel(held.id!).catch(() => undefined) : undefined)?.model ?? held.model;
+
   /**
    * MOD-019 (R63): before a file replacement of an existing model is saved, ask the server what it would break. The
    * preview reads the checked uploads directly, so it answers before anything is processed. An impact (broken
    * questions or links, removed areas, or areas relinked by more than a new texture file – MOD-032, S5) opens the
    * dialog; none saves straight away. A failed preview saves nothing (the teacher retries).
    */
+  /**
+   * A save or its preview refused because a file it names is not the model's any more (#695). A newer version on the
+   * server than `held` is somebody else's change: the conflict. Else the files are named. False for another refusal.
+   */
+  async function fileGone(error: unknown, held: Model, tree: ApiFileNode | null) {
+    const gone = isApiError(error) ? (error.errors ?? []).filter(isFileGone) : [];
+    if (gone.length === 0) return false;
+    const found = await getModel(held.id!).catch(() => undefined);
+    if (!guard.isOpen()) return false;
+    // A save of this form without an answer may have raised the version.
+    const own =
+      found &&
+      ((lostRef.current && isStored(found, lostRef.current)) || (unanswered && publishedAt(found, unanswered.version)));
+    if (found && !own && (found.version ?? 1) > (held.version ?? 1)) setConflict({ saved: false });
+    else {
+      const ids = tree ? gone.map((e) => uploadAt(tree, e.pointer ?? '')) : [];
+      const files = entries.filter((e) => e.uploadId && ids.includes(e.uploadId)).map((e) => e.file.name);
+      setSaveError({ code: 'FILE_GONE', files: files.join(', ') });
+    }
+    return true;
+  }
+
   async function requestSave(publish: boolean) {
     pressedButtonRef.current = publish ? 'main' : 'draft';
     setAskPublish(false);
+    if (editing && unsettledRef.current && (await settle(unsettledRef.current, publish))) return;
     if (!editing || !built || !filesChanged) return save(publish);
     setSaveError(null);
     setCheckingImpact(true);
+    let tree: ApiFileNode | null = null;
     try {
-      const found = await previewModelImpact(model.id!, { files: toApiTree(built) });
+      tree = filesOver(await storedTreeOf(model));
+      const found = await previewModelImpact(model.id!, { files: tree });
       // #584: the question cannot be asked once the form was left, so nothing is sent.
       if (!needsDialog(found)) await save(publish);
       else if (guard.isOpen())
@@ -424,6 +479,7 @@ function ModelForm({
         (await getModel(model.id!).catch(() => undefined))?.processingState === 'processing'
       )
         setSaveError({ code: 'MODEL_PROCESSING' });
+      else if (await fileGone(error, model, tree)) return;
       // Nothing was sent, so after leaving (#584) it is certain that nothing was saved.
       else if (!guard.isOpen()) toastLeft(t('form.left.notSaved'));
       // Nothing was sent: an unanswered preview does not replace "the result of publishing is not known".
@@ -434,9 +490,50 @@ function ModelForm({
     }
   }
 
+  /**
+   * Reads whether the server holds the files of a save whose end was not known and takes them over. True when this
+   * press is done with: it goes on by itself after the next render, or waits because a file left the form.
+   */
+  async function settle({ sent, tree }: NonNullable<typeof unsettledRef.current>, publish: boolean) {
+    setCheckingImpact(true);
+    const found = await getModel(model!.id!).catch(() => undefined);
+    setCheckingImpact(false);
+    if (
+      !found ||
+      found.processingState === 'processing' ||
+      !sameStoredFiles(found.model, toStoredTree(tree)) ||
+      !guard.isOpen()
+    )
+      return false;
+    unsettledRef.current = undefined;
+    setFilesUnknown(false);
+    // It is known now.
+    setSaveError(null);
+    const { model: files, mainTexture, otherTextures } = found;
+    setModel((held) => held && { ...held, model: files, mainTexture, otherTextures });
+    if (!takeOver(sent, tree)) resumeRef.current = { publish };
+    return true;
+  }
+
+  /** The entries become what a finished save stored; says so when a file the author sees leaves with it. */
+  function takeOver(sent: readonly FileEntry[], tree: ApiFileNode) {
+    const { released, removed } = uploads.saved(sent, tree);
+    const names = (files: readonly FileEntry[]) => files.map((e) => e.file.name).join(', ');
+    const said = [
+      ...(released.length > 0 ? [t('form.removedSaved.released', { files: names(released) })] : []),
+      ...(removed.length > 0 ? [t('form.removedSaved.removed', { files: names(removed) })] : []),
+    ];
+    if (said.length > 0)
+      showToast({ tone: 'warning', title: t('form.removedSaved.title'), description: said.join(' ') });
+    return said.length > 0;
+  }
+
   /** MOD-031 (PV-7): the dialog's preview again with the teacher's manual assignment of removed areas. */
-  const recheckImpact = (areaMapping: AreaMapping[]) =>
-    previewModelImpact(model!.id!, { files: toApiTree(built!), ...(areaMapping.length > 0 ? { areaMapping } : {}) });
+  const recheckImpact = async (areaMapping: AreaMapping[]) =>
+    previewModelImpact(model!.id!, {
+      files: filesOver(await storedTreeOf(model!)),
+      ...(areaMapping.length > 0 ? { areaMapping } : {}),
+    });
 
   const create = (body: ModelInput) =>
     sendCreate((input, key) => createModel(input, { headers: { 'Idempotency-Key': key } }), body, createRef);
@@ -499,6 +596,8 @@ function ModelForm({
     let processing: string | undefined;
     /** The model is on the server as edited: what fails from here on is only its publishing. */
     let saved = false;
+    /** The entries take over what the server holds; called only when the form stays on. */
+    let keepStored: (() => void) | undefined;
     /** #563: after a publish without an answer the model turned out to be changed by someone else. */
     let changedByOthers = false;
     let stored = model;
@@ -523,7 +622,7 @@ function ModelForm({
       const found = await createdItem(createRef, () => getModel(operation.resource!.id!));
       // Over the version the create made: a later change by someone else is a conflict.
       stored = { ...found, version: 1 };
-      tree = built && !sameAsStored(built, found.model) ? toApiTree(built) : null;
+      tree = built && !sameAsStored(built, found.model) ? filesOver(found.model) : null;
       if (!guard.isOpen()) return;
       setModel(stored);
       onCreated(stored.id!);
@@ -571,6 +670,7 @@ function ModelForm({
     };
     /** The form stays: what was typed meanwhile is unsaved. A new model takes the address of its edit page. */
     const stay = (held: Model, keepFocus = true) => {
+      keepStored?.();
       dropCopies(held.id);
       setModel(held);
       setSaving(null);
@@ -644,6 +744,9 @@ function ModelForm({
       // The version of the author's content (#564): a created model starts at 1, updateModel adds exactly one and the
       // processing none. Publishing it meets VERSION_CONFLICT after any other change.
       const version = stored ? (stored.version ?? 1) + 1 : 1;
+      if (stored && tree) tree = filesOver(await storedTreeOf(stored));
+      const earlier = unsettledRef.current;
+      if (stored && tree) unsettledRef.current = { sent: entries, tree };
       const send = () =>
         updateModel(
           stored!.id!,
@@ -657,7 +760,11 @@ function ModelForm({
             ...(tree && areaMapping.length > 0 ? { areaMapping } : {}),
           },
           { headers: { 'Idempotency-Key': crypto.randomUUID() } },
-        );
+        ).catch((error: unknown) => {
+          // A refused save stored nothing: what an earlier one left to look for stays.
+          if (!isUnanswered(error)) unsettledRef.current = earlier;
+          throw error;
+        });
       /** #583: an edit without an answer that turned out to be stored counts as the finished operation. */
       const edit = async (modelId: string, over: number): Promise<Operation> => {
         const sent = { version: over, state: stored!.state, holds };
@@ -686,9 +793,12 @@ function ModelForm({
       // #524: the key lasts until the create's outcome is known, not only until it is accepted: after a failed
       // processing the same key would be answered with the failed operation.
       if (!stored && TERMINAL.has(operation.state)) createRef.current = undefined;
+      if (TERMINAL.has(operation.state)) unsettledRef.current = undefined;
       // A failed processing leaves the files as they were before this save.
       if (operation.state === 'failed') setFilesUnknown(filesUnknown);
       if (operation.state !== 'succeeded') throw operation.error ?? new Error('model-processing did not succeed');
+      const sentTree = tree;
+      if (sentTree) keepStored = () => void takeOver(entries, sentTree);
       const modelId = operation.resource?.id ?? stored?.id ?? '';
       if (!stored) created = modelId;
       else {
@@ -742,11 +852,12 @@ function ModelForm({
         }
       } else {
         if (accepted || saved) events.emit('content:changed', { kind: 'model', id: stored!.id! });
+        if (guard.isOpen()) keepStored?.();
         if (changed) setConflict({ saved: accepted });
         else if (saved) {
           setPublishError({ error, edited: accepted });
           if (accepted && guard.isOpen()) void readPublishTarget(stored!.id!, stored!.version!);
-        } else setSaveError(error);
+        } else if (!stored || !(await fileGone(error, stored, tree))) setSaveError(error);
       }
     }
   }
@@ -791,6 +902,7 @@ function ModelForm({
     setReloadFailed(error ? { error } : undefined);
   }
 
+  const goneFiles = (saveError as { files?: string } | null)?.files;
   const saveCode = isApiError(saveError) ? saveError.code : '';
   const saveUnknown = saveCode === 'SAVE_UNKNOWN';
   const createProblem =
@@ -903,6 +1015,14 @@ function ModelForm({
   const title = editing ? t('edit.titleOf', { name: model.name ?? t('common.unnamed') }) : t('create.title');
   const processing = saving?.operation?.progress;
 
+  // The render after the take-over: the press goes on with the form as it is now.
+  useEffect(() => {
+    const resume = resumeRef.current;
+    if (!resume) return;
+    resumeRef.current = undefined;
+    // The author may have changed something while the server was read.
+    if (!blocked) void requestSave(resume.publish);
+  });
   return (
     <Page title={title}>
       <nav aria-label={t('detail.breadcrumb')} className={styles.crumbs}>
@@ -1006,11 +1126,15 @@ function ModelForm({
         >
           {createProblem
             ? createProblem
-            : saveUnknown
-              ? t('form.saveUnknown.text')
-              : isApiError(saveError) && saveError.code === 'NOT_SAVED'
-                ? t('form.notSaved.text')
-                : problemText(saveError)}
+            : goneFiles !== undefined
+              ? goneFiles
+                ? t('form.fileGone.text', { files: goneFiles })
+                : t('form.fileGone.unnamed')
+              : saveUnknown
+                ? t('form.saveUnknown.text')
+                : isApiError(saveError) && saveError.code === 'NOT_SAVED'
+                  ? t('form.notSaved.text')
+                  : problemText(saveError)}
         </Notification>
       ) : null}
 

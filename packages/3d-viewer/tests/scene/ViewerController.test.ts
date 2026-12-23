@@ -406,6 +406,16 @@ describe('ViewerController.sync (React props → operations)', () => {
     expect(controller.getLastAreaFocus()).toBeNull();
   });
 
+  it('"Zaměřit oblast" of a result without an answer flies to the correct area', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    const correctArea = { textureId: 't1', color: '#00ff00' };
+    controller.sync([model], { activeModelId: 'm1', textureId: 't1', correctArea });
+    expect(await controller.focusSelectedArea()).toBe(true);
+    expect(scene.focusArea).toHaveBeenCalledWith('m1', 't1', '#00ff00');
+  });
+
   it('M3-6: outlines the correct area of a result, with or without a selected area, and drops it again', async () => {
     const { controller, instances } = controllerWithMocks();
     await controller.init(document.createElement('canvas'));

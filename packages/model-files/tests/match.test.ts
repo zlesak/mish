@@ -171,6 +171,52 @@ describe('matchTextures (MOD-029)', () => {
   });
 });
 
+describe('matchTextures: a replaced file (replacesFileId)', () => {
+  const old = (id: string, fileId: string, name: string, isPrimary = false) => ({
+    id,
+    textureFileId: fileId,
+    name,
+    fileName: `${name}.png`,
+    isPrimary,
+  });
+  const next = (fileId: string, name: string, replacesFileId?: string, isPrimary = false) => ({
+    textureFileId: fileId,
+    name,
+    isPrimary,
+    ...(replacesFileId === undefined ? {} : { replacesFileId }),
+  });
+
+  it('pairs before the file name and the label', () => {
+    const current = [old('t-a', 'f-a', 'oblasti'), old('t-b', 'f-b', 'kosti')];
+    expect(matchTextures(current, [next('g1', 'kosti', 'f-a'), next('g2', 'Svaly')])).toEqual(['t-a', null]);
+    // Two pictures that swap names: each follows the file it replaces.
+    expect(matchTextures(current, [next('g1', 'kosti', 'f-a'), next('g2', 'oblasti', 'f-b')])).toEqual(['t-a', 't-b']);
+  });
+
+  it('the main texture still pairs with the main one', () => {
+    const current = [old('t-main', 'f-main', 'povrch', true), old('t-a', 'f-a', 'oblasti')];
+    expect(matchTextures(current, [next('g1', 'nova', 'f-a', true)])).toEqual(['t-main']);
+  });
+
+  it('carries the id across main and other when no main texture is on the other side', () => {
+    expect(matchTextures([old('t-main', 'f-main', 'povrch', true)], [next('g1', 'Svaly', 'f-main')])).toEqual([
+      't-main',
+    ]);
+    expect(matchTextures([old('t-a', 'f-a', 'oblasti')], [next('g1', 'Svaly', 'f-a', true)])).toEqual(['t-a']);
+  });
+
+  it('one new file used in two nodes takes the replaced id once', () => {
+    expect(matchTextures([old('t-a', 'f-a', 'oblasti')], [next('g1', 'x', 'f-a'), next('g1', 'y', 'f-a')])).toEqual([
+      't-a',
+      null,
+    ]);
+  });
+
+  it('a file that is no longer current pairs nothing', () => {
+    expect(matchTextures([old('t-a', 'f-a', 'oblasti')], [next('g1', 'Svaly', 'f-gone')])).toEqual([null]);
+  });
+});
+
 describe('matchAreas (MOD-030)', () => {
   const old = [area('a-1', '#ff0000', 'Lalok'), area('a-2', '#00ff00', 'Mozeček')];
   it('same colour keeps the id (rename)', () => {

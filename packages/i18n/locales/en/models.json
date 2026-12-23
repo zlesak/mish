@@ -195,6 +195,15 @@
     "backToDetail": "Back to the model"
   },
   "form": {
+    "fileGone": {
+      "text": "{files}: this file can no longer be used. Remove it and upload it again.",
+      "unnamed": "One of the new files can no longer be used. Remove the new files and upload them again."
+    },
+    "removedSaved": {
+      "title": "Check the files",
+      "released": "The saved model no longer has: {files}. It does not come back to the form.",
+      "removed": "Removed from the form: {files}. The model still has it; the next save removes it."
+    },
     "bar": "Model state and actions",
     "files": "{count, plural, one {# file} other {# files}} · {size}",
     "sizeMb": "{size} MB",
@@ -393,6 +402,7 @@
     "FILE_EXTENSION_MISMATCH": "{file}: the file is really {actual}; its extension does not match. Save it with the right extension.",
     "FILE_CORRUPTED": "{file}: the file is damaged or has no geometry.",
     "FILE_UNREADABLE": "{file}: the file cannot be read.",
+    "IMAGE_BROKEN": "{file}: the picture is damaged and cannot be shown. Save it again and upload it.",
     "GLB_COMPRESSION_UNSUPPORTED": "{file}: the 3D viewer does not support {compression, select, DRACO {Draco compression} KTX2 {KTX2 textures} other {Draco compression or KTX2 textures}}. Export the model again {compression, select, DRACO {without Draco compression} KTX2 {without KTX2 textures} other {without Draco compression and without KTX2 textures}}.",
     "OBJ_EXTERNAL_REFERENCE": "{file}: line {line} refers to a file outside the uploaded files. Remove the reference and save the model again.",
     "OBJ_MATERIAL_IGNORED": "{file}: the material library (line {line}) is not used; the texture gives the look.",

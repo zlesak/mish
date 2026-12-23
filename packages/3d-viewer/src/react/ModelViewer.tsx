@@ -901,8 +901,10 @@ function ViewerScene(
   ]);
 
   // #268 "Zaměřit oblast": through the one adapter, so the camera part of #268 can swap the path behind it.
-  const canFocusArea = !!controller && !!activeModelId && !!highlight;
-  const focusArea = () => focusSelectedArea(controller, activeModelId, highlight ?? null);
+  // A result without an answer has the correct area only; it is here only when the answers may be shown.
+  const focusable = highlight ?? correctArea ?? null;
+  const canFocusArea = !!controller && !!activeModelId && !!focusable;
+  const focusArea = () => focusSelectedArea(controller, activeModelId, focusable);
 
   // #268 (DEVCR m1): the keys work wherever focus is in the stage – the canvas and every panel button that names its
   // key – except in fields with keys of their own. A key the scene already handled on the canvas (camera operations,

@@ -2,7 +2,8 @@
 // first upload; a file replacement pairs the new textures and areas with the current ones and keeps their ids, so quiz
 // questions (`key.areaId`) and chapter area links (`data-area-id`) survive a recolour, a rename or a new texture file.
 //
-// - Texture: main ↔ main. Another texture, in this order, among the ones still unpaired on both sides: (1) the same
+// - Texture: main ↔ main. Then a new file that says which current file it replaces (`replacesFileId`) takes that
+//   texture, main or not. Another texture, in this order, among the ones still unpaired on both sides: (1) the same
 //   stored file (`textureFileId`, a kept file whose label may have changed); (2) the same normalized file name of the
 //   uploaded or stored file (without the extension); (3) the same normalized label, as a fallback. Each step only when
 //   exactly one current and exactly one new texture have the key; otherwise it is new.
@@ -49,6 +50,8 @@ export interface TextureKeys {
   readonly textureFileId?: string;
   /** The uploaded file's name (absent or null: step 2 does not apply). */
   readonly fileName?: string | null;
+  /** Of a new texture: the current texture file it stands in for. */
+  readonly replacesFileId?: string;
 }
 
 /** For each new texture the id of the current texture it pairs with (MOD-029), or null = a new texture. */
@@ -62,8 +65,20 @@ export function matchTextures(
   next.forEach((t, i) => {
     if (t.isPrimary && currentMain.length === 1 && nextMain.length === 1) out[i] = currentMain[0]!.id;
   });
+  // What the author said: a replaced file, among whatever main ↔ main left unpaired.
+  const taken = new Set<string>(out.filter((id): id is string => id !== null));
+  const byFile = unique(
+    current.filter((t) => !taken.has(t.id)),
+    (t) => t.textureFileId ?? null,
+  );
+  next.forEach((t, i) => {
+    const old = out[i] !== null || t.replacesFileId === undefined ? undefined : byFile.get(t.replacesFileId);
+    if (old !== undefined && !taken.has(old.id)) {
+      out[i] = old.id;
+      taken.add(old.id);
+    }
+  });
   // Other textures: kept file, then file name, then label; each step over what is still unpaired on both sides.
-  const taken = new Set<string>();
   const steps: ((t: TextureKeys) => string | null)[] = [
     (t) => t.textureFileId ?? null,
     (t) => textureKey(t.fileName ?? null),

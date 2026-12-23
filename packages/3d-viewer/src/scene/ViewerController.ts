@@ -353,11 +353,12 @@ export class ViewerController {
   /**
    * "Zaměřit oblast" (#268): flies the camera back to the highlighted area – the same focus a selection, a chapter's
    * area link or a quiz texture question flies to (target on the area's surface, mean normal, distance by its size,
-   * occlusion checked). Resolves `false` when nothing is highlighted or the area has no focus.
+   * occlusion checked); in a result without an answer the correct area. Resolves `false` when nothing is highlighted
+   * or the area has no focus.
    */
   focusSelectedArea(): Promise<boolean> {
     const modelId = this.shown.activeModelId;
-    const highlight = this.shown.highlight;
+    const highlight = this.shown.highlight ?? this.shown.correctArea;
     if (!modelId || !highlight) return Promise.resolve(false);
     let focused = false;
     const untouched = this.scene?.holdView();

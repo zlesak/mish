@@ -226,6 +226,7 @@ const inputFileDesc = (depth: number): z.ZodType<InputFileDesc> =>
     uploadId: idSchema,
     name: z.string().max(200).nullable().optional(),
     fileSenseType,
+    replacesUploadId: idSchema.optional(),
     relatedFiles:
       depth >= MAX_PARSE_DEPTH
         ? z.array(z.never()).max(0).optional()
@@ -319,9 +320,13 @@ const quickTexture = (t: StoredTexture): QuickTextureView => ({
   modelId: t.modelId,
   isPrimary: t.isPrimary,
 });
-/** model.yaml `Texture`: the CSV for the viewer and the areas with their stable ids (R88, MOD-030). */
-const fullTexture = (t: StoredTexture) => ({
+/**
+ * model.yaml `Texture`: the CSV for the viewer and the areas with their stable ids (R88, MOD-030). The uploaded file's
+ * name (the form offers a replacement by it) only for who may edit the model.
+ */
+const fullTexture = (t: StoredTexture, editor: boolean) => ({
   ...quickTexture(t),
+  ...(editor && t.fileName != null ? { fileName: t.fileName } : {}),
   csvContent: t.csvContent,
   areas: (t.areas ?? []).map((a) => ({ areaId: a.areaId, color: a.color, name: a.name })),
 });
@@ -335,6 +340,10 @@ export type ViewReader = { readonly sub: string; readonly roles: ReadonlySet<str
 const seesConversionWarning = (reader: ViewReader): boolean =>
   reader?.roles.has('teacher') === true || reader?.roles.has('admin') === true;
 
+/** model.edit-own / model.edit-others (permissions.yaml). */
+const mayEdit = (doc: ModelDocument, reader: ViewReader): boolean =>
+  reader?.roles.has(doc.ownerId === reader.sub ? 'teacher' : 'admin') ?? false;
+
 /**
  * MOD-037: why the last replacement failed, for whoever may replace the files (model.edit-own / -others: the teacher who
  * owns the model, or an administrator for someone else's). Its `params` and `errors` (file names, lines) only for those
@@ -342,7 +351,7 @@ const seesConversionWarning = (reader: ViewReader): boolean =>
  */
 function replacementError(doc: ModelDocument, reader: ViewReader): Problem | null {
   const failed = doc.failedReplacement;
-  if (!failed || !reader?.roles.has(doc.ownerId === reader.sub ? 'teacher' : 'admin')) return null;
+  if (!failed || !reader || !mayEdit(doc, reader)) return null;
   if (reader.roles.has('admin') || reader.sub === failed.initiatorId) return failed.error;
   const { type, title, status, code } = failed.error;
   return { type, title, status, code };
@@ -375,8 +384,8 @@ function baseView(doc: ModelDocument, reader: ViewReader) {
 export const toModelView = (doc: ModelDocument, reader: ViewReader) => ({
   ...baseView(doc, reader),
   replacementError: replacementError(doc, reader),
-  mainTexture: doc.mainTexture === null ? null : fullTexture(doc.mainTexture),
-  otherTextures: doc.otherTextures.map(fullTexture),
+  mainTexture: doc.mainTexture === null ? null : fullTexture(doc.mainTexture, mayEdit(doc, reader)),
+  otherTextures: doc.otherTextures.map((t) => fullTexture(t, mayEdit(doc, reader))),
 });
 
 /** model.yaml `QuickModel`: no csvContent (R38). */

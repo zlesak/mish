@@ -2,9 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isApiError, uploadFile } from '@mish/api-client';
 import type { Operation } from '@mish/api-client/operations';
 import type { FileCheckResult } from '@mish/api-client/models';
+import { uploadIdsOf, type InputFileDesc } from '@mish/model-files';
 import { checkFollower, type CheckFollower } from './checkFollower';
 import { checkPickedFile } from './checks';
-import { conflictFor, defaultLabel, textureOf, type Conflict, type FileEntry, type GlbTextureMode } from './files';
+import {
+  afterSave,
+  conflictFor,
+  defaultLabel,
+  textureOf,
+  type Conflict,
+  type FileEntry,
+  type GlbTextureMode,
+} from './files';
 
 export const UPLOAD_URL = '/api/models/uploads';
 
@@ -222,7 +231,9 @@ export function useUploads(
         at = entriesRef.current.findIndex((e) => e.key === existing.key);
         const type = candidate.check.type;
         const stored = existing.stored ? existing : existing.replaced;
+        const { uploadId, standsFor = [] } = existing;
         if (stored) candidate = { ...candidate, replaced: stored };
+        candidate = { ...candidate, standsFor: uploadId ? [uploadId, ...standsFor] : standsFor };
         if (found.kind === 'second-model')
           candidate = { ...candidate, replacedMode: existing.replacedMode ?? modeRef.current };
         if (type === 'png' || type === 'jpeg') {
@@ -269,5 +280,28 @@ export function useUploads(
     for (const entry of entriesRef.current) if (entry.status === 'clean' && entry.uploadId) retry(entry.key);
   };
 
-  return { entries, mode, conflict, add, remove, retry, setLabel, sendAgain };
+  /**
+   * The form stays after a save that stored `tree`, built from `sent` (files.ts afterSave). Returns what the author
+   * has to hear about: stored files the save did not keep, which leave the form, and sent files removed from the form
+   * meanwhile, which the next save removes from the model.
+   */
+  const saved = useCallback((sent: readonly FileEntry[], tree: InputFileDesc) => {
+    const kept = new Set(uploadIdsOf(tree));
+    const held = entriesRef.current;
+    const released = held.filter((e) => e.stored && !kept.has(e.uploadId!));
+    const removed = sent.filter(
+      (e) =>
+        !e.stored &&
+        kept.has(e.uploadId!) &&
+        !held.some((h) => h.uploadId === e.uploadId || h.standsFor?.includes(e.uploadId!)),
+    );
+    setEntries((all) => {
+      const next = afterSave(all, sent, tree);
+      entriesRef.current = next;
+      return next;
+    });
+    return { released, removed };
+  }, []);
+
+  return { entries, mode, conflict, add, remove, retry, setLabel, sendAgain, saved };
 }

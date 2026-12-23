@@ -1218,8 +1218,11 @@ describe('a failed publish after a saved edit (#525)', () => {
       );
       await press(user, 'form.save');
       const text = (code: string) => screen.queryByText(problemMessage(i18n, { code }), { exact: false });
-      await waitFor(() => expect(text(running ? 'MODEL_PROCESSING' : 'VALIDATION_FAILED')).toBeTruthy());
-      expect(text(running ? 'VALIDATION_FAILED' : 'MODEL_PROCESSING')).toBeNull();
+      const gone = () => screen.queryByText(t('form.fileGone.unnamed'));
+      await waitFor(() => expect(running ? text('MODEL_PROCESSING') : gone()).toBeTruthy());
+      expect(running ? gone() : text('MODEL_PROCESSING')).toBeNull();
+      // #695: never "marked fields" with nothing marked.
+      expect(text('VALIDATION_FAILED')).toBeNull();
       expect(puts()).toHaveLength(1);
       restore();
     });

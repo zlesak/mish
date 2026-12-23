@@ -782,6 +782,11 @@ components:
         - $ref: '#/components/schemas/QuickTexture'
         - type: object
           properties:
+            fileName:
+              type: string
+              description: |
+                Název nahraného souboru textury (`name` je název pro studenty, který jde přejmenovat). Jen pro toho, kdo
+                smí model upravit (vlastník s rolí učitele nebo správce); jinak chybí.
             csvContent:
               type: [string, 'null']
               description: Obsah CSV oblastí textury (barva → název oblasti, FILE-010), nebo `null`.
@@ -1006,6 +1011,15 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/InputFileDesc'
+        replacesUploadId:
+          $ref: './common.yaml#/components/schemas/Id'
+          description: |
+            Jen u `updateModel` a `previewModelImpact` (MOD-029): nová textura nahrazuje tento soubor. Párování nejdřív
+            spojí hlavní texturu s hlavní; z textur, které tím nezůstaly spárované, pak novou spojí s texturou
+            nahrazovaného souboru. Jen u nové textury, jen soubor textury současného stromu, který nový
+            strom nejmenuje, a každý nejvýš jednou; jinak `422 VALIDATION_FAILED` (`errors[].code`
+            `REPLACES_UPLOAD_INVALID`, `params.reason` `NOT_TEXTURE`, `NOT_NEW`, `NOT_CURRENT_TEXTURE`,
+            `STILL_IN_TREE` nebo `REPEATED`).
 
     ModelInput:
       type: object

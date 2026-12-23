@@ -12,6 +12,7 @@ import {
   type FileFinding,
   type FileSenseType,
   type InputFileDesc,
+  type ModelFileNode,
   type UploadedFileType,
 } from './types.js';
 
@@ -87,4 +88,66 @@ export function checkMainTexture(tree: InputFileDesc, basePointer = '/files'): F
   return mains > 1
     ? [{ code: 'MAIN_TEXTURE_COUNT', severity: 'error', pointer: basePointer, params: { count: mains } }]
     : [];
+}
+
+const isTexture = (role: FileSenseType) => role === 'MAIN_TEXTURE' || role === 'OTHER_TEXTURE';
+
+/** New file → the current file it stands in for (`replacesUploadId`), as the texture pairing reads it. */
+export function replacedFiles(tree: InputFileDesc): Map<string, string> {
+  const replaced = new Map<string, string>();
+  for (const node of tree.relatedFiles ?? [])
+    if (node.replacesUploadId !== undefined) replaced.set(node.uploadId, node.replacesUploadId);
+  return replaced;
+}
+
+/**
+ * `replacesUploadId` (MOD-029): only on a new texture, only naming a texture of the current tree that the new one does
+ * not keep, each file at most once. `current` null = a model without files. The reason is in the finding's params.
+ */
+export function checkReplacements(
+  tree: InputFileDesc,
+  current: ModelFileNode | null,
+  basePointer = '/files',
+): FileFinding[] {
+  const findings: FileFinding[] = [];
+  const currentFiles = new Set<string>();
+  const currentTextures = new Set<string>();
+  const collect = (node: ModelFileNode) => {
+    currentFiles.add(node.id);
+    if (isTexture(node.senseType)) currentTextures.add(node.id);
+    node.relatedFiles.forEach(collect);
+  };
+  if (current !== null) collect(current);
+  const sent = new Set(uploadIdsOf(tree));
+  const used = new Set<string>();
+  const replacing = new Set<string>();
+  const walk = (node: InputFileDesc, pointer: string, depth: number) => {
+    const target = node.replacesUploadId;
+    if (target !== undefined) {
+      const reason = !isTexture(node.fileSenseType)
+        ? 'NOT_TEXTURE'
+        : currentFiles.has(node.uploadId)
+          ? 'NOT_NEW'
+          : !currentTextures.has(target)
+            ? 'NOT_CURRENT_TEXTURE'
+            : sent.has(target)
+              ? 'STILL_IN_TREE'
+              : used.has(target) || replacing.has(node.uploadId)
+                ? 'REPEATED'
+                : null;
+      used.add(target);
+      replacing.add(node.uploadId);
+      if (reason !== null)
+        findings.push({
+          code: 'REPLACES_UPLOAD_INVALID',
+          severity: 'error',
+          pointer: `${pointer}/replacesUploadId`,
+          params: { reason },
+        });
+    }
+    if (depth > MAX_TREE_DEPTH) return;
+    (node.relatedFiles ?? []).forEach((child, i) => walk(child, `${pointer}/relatedFiles/${i}`, depth + 1));
+  };
+  walk(tree, basePointer, 0);
+  return findings;
 }

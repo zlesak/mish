@@ -58,6 +58,8 @@ const TYPE_OF_EXTENSION: Readonly<Record<string, UploadedFileType>> = {
 /** A texture larger than this on either side slows phones down (board MStavy2 "Velké rozlišení zpomalí mobil"). */
 export const LARGE_TEXTURE_PX = 8192;
 const MB = 1024 * 1024;
+/** How long an <img> may take to say whether it draws a picture. */
+export const IMAGE_TIMEOUT_MS = 10_000;
 
 const readBytes = async (file: PickedFile, start: number, end: number) =>
   new Uint8Array(await file.slice(start, end).arrayBuffer());
@@ -108,6 +110,60 @@ export function csvFindings(errors: readonly CsvLineError[]): FileFinding[] {
     severity: 'error' as const,
     params: { lines: lines.slice(0, 10).join(', '), count: lines.length },
   }));
+}
+
+/** Whether an <img> draws it; no answer in time is not a refusal. */
+const drawsAsImage = (blob: Blob) =>
+  new Promise<boolean>((resolve) => {
+    const url = URL.createObjectURL(blob);
+    const image = new Image();
+    const done = (drawn: boolean) => {
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      resolve(drawn);
+    };
+    const timer = setTimeout(() => done(true), IMAGE_TIMEOUT_MS);
+    image.onload = () => done(true);
+    image.onerror = () => done(false);
+    image.src = url;
+  });
+
+/**
+ * Whether the chunks of a PNG lead from its header over some data to IEND: a cut file does not, and not every browser
+ * refuses to decode it. Only the 8 bytes in front of each chunk are read.
+ */
+async function pngChunksComplete(file: PickedFile): Promise<boolean> {
+  let data = false;
+  for (let at = 8; at + 8 <= file.size;) {
+    const head = await readBytes(file, at, at + 8);
+    const type = String.fromCharCode(...head.subarray(4));
+    if (type === 'IEND') return data;
+    data ||= type === 'IDAT';
+    at += 12 + new DataView(head.buffer).getUint32(0);
+  }
+  return false;
+}
+
+/**
+ * Whether the browser can draw the picture: a sound header says nothing about the data behind it. Only up to
+ * LARGE_TEXTURE_PX a side (the decoding bound of the colour check) and where the browser can decode off the page.
+ */
+async function decodes(
+  file: PickedFile,
+  type: 'png' | 'jpeg',
+  size: { width: number; height: number } | undefined,
+): Promise<boolean> {
+  if (typeof createImageBitmap === 'undefined') return true;
+  if (type === 'png' && !(await pngChunksComplete(file))) return false;
+  if (size && Math.max(size.width, size.height) > LARGE_TEXTURE_PX) return true;
+  try {
+    (await createImageBitmap(file.slice(), { resizeWidth: 1, resizeHeight: 1 })).close();
+    return true;
+  } catch {
+    // Stricter than what is drawn: a JPEG without its end marker is refused here and still shown. An <img> "loads" a
+    // broken PNG too, so it is asked about JPEG only.
+    return type === 'jpeg' && drawsAsImage(file.slice());
+  }
 }
 
 /** All checks of one picked file. Never throws: an unreadable file is FILE_UNREADABLE. */
@@ -176,6 +232,8 @@ export async function checkPickedFile(file: PickedFile): Promise<LocalCheck> {
       default: {
         const dimensions = imageDimensions(head, type);
         const large = dimensions && Math.max(dimensions.width, dimensions.height) > LARGE_TEXTURE_PX;
+        if (!(await decodes(file, type, dimensions)))
+          return { type, errors: [{ code: 'IMAGE_BROKEN', severity: 'error' }], warnings };
         return {
           type,
           errors: [],
