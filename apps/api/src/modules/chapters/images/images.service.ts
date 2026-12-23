@@ -25,6 +25,7 @@ import {
   type Result,
   type VirusScanner,
 } from '@mish/service-kit';
+import { onRequestLost, RequestLostError } from '../../../shared/request-lost';
 import { filterNeedsGroups, pendingFilterFor, readableChapterFilter, readFilter } from '../access';
 import { GroupDirectory } from '../ports';
 import { CHAPTERS_COLLECTION, type ChapterDocument } from '../chapter';
@@ -193,6 +194,9 @@ export class ImagesService {
       return err({ code: 'REQUEST_INVALID', errors: [{ parameter: 'Idempotency-Key', code: 'PATTERN' }] });
     if (!/^multipart\/form-data/i.test(request.headers['content-type'] ?? ''))
       return err({ code: 'REQUEST_INVALID', errors: [{ pointer: '', code: 'MULTIPART_REQUIRED' }] });
+    // The part is read before the whole body: the connection may still close while the picture is being stored.
+    let lost = false;
+    onRequestLost(request, () => (lost = true));
     const body = await readFilePart(request, MAX_UPLOAD_BYTES);
     if (!body.ok) return body;
     if (key !== undefined) {
@@ -200,9 +204,17 @@ export class ImagesService {
       if (earlier !== null) return this.replay(earlier, body.value);
     }
     try {
-      const stored = await this.ingest(body.value, { uploaderId, policy: 'upload', origin: 'upload', key });
+      const stored = await this.ingest(body.value, {
+        uploaderId,
+        policy: 'upload',
+        origin: 'upload',
+        key,
+        lost: () => lost,
+      });
       return stored.ok ? ok({ image: toView(stored.value), replay: false }) : stored;
     } catch (e) {
+      if (e instanceof RequestLostError)
+        return err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] });
       // Two concurrent uploads with one key: the unique index lets one in; the other answers like a repeat.
       if (!isDuplicateKey(e) || key === undefined) throw e;
       const first = await imagesCollection(this.db).findOne({ uploaderId, key });
@@ -237,6 +249,8 @@ export class ImagesService {
       key?: string | undefined;
       db?: Db;
       signal?: AbortSignal;
+      /** Asked before the record of the user's own upload is written (storeImageWithinQuota). */
+      lost?: () => boolean;
     },
   ): Promise<Result<ChapterImageDocument, AppError>> {
     // FILE-029: the quota of the user's own uploads (the import is a job with its own bounds).
@@ -278,7 +292,14 @@ export class ImagesService {
       ...(options.key === undefined ? {} : { key: options.key }),
     };
     if (!quota) return ok(await storeImage(db, prepared.image, meta));
-    const doc = await storeImageWithinQuota(this.mongo, db, prepared.image, meta, MAX_UNUSED_IMAGES_PER_UPLOADER);
+    const doc = await storeImageWithinQuota(
+      this.mongo,
+      db,
+      prepared.image,
+      meta,
+      MAX_UNUSED_IMAGES_PER_UPLOADER,
+      options.lost,
+    );
     return doc === null ? err(IMAGE_QUOTA_EXCEEDED) : ok(doc);
   }
 
@@ -385,6 +406,8 @@ function readFilePart(request: Request, max: number): Promise<Result<Buffer, App
       resolve(r);
     };
     bb.on('file', (field, stream) => {
+      // First: a body that ends early fails this stream on every path below, also the ones that only drain it.
+      stream.on('error', () => undefined);
       if (field !== 'file' || done) {
         stream.resume();
         return settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'REQUIRED' }] }));
@@ -426,10 +449,9 @@ function readFilePart(request: Request, max: number): Promise<Result<Buffer, App
       request.unpipe(bb);
       request.pause();
     });
-    request.on('close', () => {
-      if (!request.complete)
-        settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] }));
-    });
+    onRequestLost(request, () =>
+      settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] })),
+    );
     request.pipe(bb);
   });
 }

@@ -40,6 +40,7 @@ import {
   type OperationView,
 } from '../../operations';
 import { ModelsPublicApi } from '../../models';
+import { onRequestLost, RequestLostError } from '../../../shared/request-lost';
 import { chapterFacts } from '../access';
 import { chapterLocation, idSchema, type ChapterDocument } from '../chapter';
 import { ChaptersService, type WriteCheck } from '../chapters.service';
@@ -270,6 +271,8 @@ export class MoodleImportService implements OnModuleInit {
       mainModelId: string | null;
       target: ImportTarget | null;
     };
+    // The part can be stored before the whole body is read: the connection may still close until the record is written.
+    let lost = false;
     const stored = await new Promise<Result<Stored, AppError>>((resolve, reject) => {
       let bb: busboy.Busboy;
       try {
@@ -308,6 +311,8 @@ export class MoodleImportService implements OnModuleInit {
         fields[field] ??= value;
       });
       bb.on('file', (field, stream, info) => {
+        // First: a body that ends early fails this stream on every path below, also the ones that only drain it.
+        stream.on('error', () => undefined);
         if (field !== 'file' || handled) {
           stream.resume();
           return settle(invalid('/file', 'REQUIRED'));
@@ -334,6 +339,9 @@ export class MoodleImportService implements OnModuleInit {
             if (handled) return;
             try {
               const r = await storeArchive(this.mongo.db(), stream, { ownerId, fileName }, max);
+              // Refused or interrupted after the part ended: nobody will use what was just stored.
+              if (handled)
+                return await deleteArchive(this.mongo.db(), r.id).catch((e: unknown) => this.leftForCleanup(e));
               settle(ok({ ...r, fileName, mainModelId: mainModelId ?? null, target: target.value }));
             } catch (e) {
               settle(
@@ -365,8 +373,9 @@ export class MoodleImportService implements OnModuleInit {
           );
         }
       });
-      request.on('close', () => {
-        if (!request.complete) abort('UPLOAD_INTERRUPTED');
+      onRequestLost(request, () => {
+        lost = true;
+        abort('UPLOAD_INTERRUPTED');
       });
       request.pipe(bb);
     });
@@ -397,6 +406,7 @@ export class MoodleImportService implements OnModuleInit {
           input: { importId: file.id.toHexString() } satisfies ImportPayload,
           resource: { type: 'chapter', id: chapterId },
         });
+        if (lost) throw new RequestLostError();
         await this.imports().insertOne(
           {
             _id: file.id,
@@ -420,6 +430,7 @@ export class MoodleImportService implements OnModuleInit {
       return ok({ operation, replay: false });
     } catch (e) {
       await deleteArchive(db, file.id);
+      if (e instanceof RequestLostError) return invalid('/file', 'UPLOAD_INTERRUPTED');
       if (!isDuplicateKey(e)) throw e;
       const first = await this.imports().findOne({ ownerId, key });
       if (first === null) throw e;
@@ -437,6 +448,13 @@ export class MoodleImportService implements OnModuleInit {
     } finally {
       await session.endSession();
     }
+  }
+
+  private leftForCleanup(error: unknown): void {
+    this.logger.warn(
+      { 'event.dataset': 'mish.chapters', 'event.action': 'upload-delete-failed', err: error },
+      'archive of an unfinished upload not deleted: left for the cleanup',
+    );
   }
 
   private async finish(db: Db, id: ObjectId): Promise<void> {
