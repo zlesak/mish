@@ -1215,36 +1215,100 @@ describe('a file the save names is not the model’s any more', () => {
     return () => release();
   }
 
-  it('a form opened while a replacement was processed: the next press reads the stored files', async () => {
-    const picture = stored.model.relatedFiles[1]!;
-    const now = {
-      ...stored,
-      model: { ...stored.model, relatedFiles: [stored.model.relatedFiles[0]!, { ...picture, id: 's-other' }] },
-    };
-    let finished = false;
+  /**
+   * The form is opened while another save is processed: it gets the raised version with the files from before it.
+   * `ends` finishes that processing with the files the server has then.
+   */
+  async function openWhileProcessing() {
+    const [main, picture] = stored.model.relatedFiles;
+    const added = { ...picture!, id: 's-added', name: 'Přidaný', relatedFiles: [] };
+    const state = { processing: true, offline: false, files: stored.model.relatedFiles as unknown[] };
     const previous = api.getMockImplementation()!;
     api.mockImplementation(async (input, init) => {
       const url = String(input);
-      if (url.endsWith('/api/models/m9') && (init?.method ?? 'GET') === 'GET')
-        return json(finished ? now : { ...stored, processingState: 'processing' });
-      if (url.endsWith('/impact') && !String(init!.body).includes('"replacesUploadId":"s-parts1"'))
-        return json({ quizzes: [], chapters: [], relinked: [], removed: [], added: [] });
-      if (init?.method === 'PUT') return json({ ...now, version: 4 });
+      if (url.endsWith('/api/models/m9') && (init?.method ?? 'GET') === 'GET') {
+        if (state.offline) throw new TypeError('Failed to fetch');
+        return json({
+          ...stored,
+          processingState: state.processing ? 'processing' : 'ready',
+          model: { ...stored.model, relatedFiles: state.files },
+        });
+      }
       return previous(input, init);
     });
-    server.refuse = 'NOT_CURRENT_TEXTURE';
     const user = userEvent.setup();
     render(remote(i18n, '/models/m9/edit'));
     await screen.findByRole('textbox', { name: t('form.name') });
-    finished = true;
     await user.upload(fileInput(), jpg('oblasti.jpg'));
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
     await allClean(1);
+    return {
+      user,
+      state,
+      files: {
+        /** The other save replaced the picture of areas and added one. */
+        replaced: [main, { ...picture!, id: 's-other' }, added],
+        added: [main, picture, added],
+      },
+    };
+  }
+  const sends = () =>
+    api.mock.calls.filter(([url, init]) => String(url).endsWith('/impact') || init?.method === 'PUT').length;
+  const puts = () => api.mock.calls.filter(([, init]) => init?.method === 'PUT').length;
+
+  it.each(['replaced', 'added'] as const)(
+    'opened while a save that %s pictures was processed: the conflict, nothing is sent',
+    async (what) => {
+      const { user, state, files } = await openWhileProcessing();
+      Object.assign(state, { processing: false, files: files[what] });
+      await press(user);
+      await conflictShown();
+      expect(sends()).toBe(0);
+    },
+  );
+
+  it('"Načíst aktuální verzi" then shows what the server holds, also at the same version', async () => {
+    const { user, state, files } = await openWhileProcessing();
+    Object.assign(state, { processing: false, files: files.added });
     await press(user);
-    await waitFor(() => expect(gone()).toBeTruthy());
+    await user.click(within(await conflictShown()).getByRole('button', { name: t('conflict.reload') }));
+    await screen.findByText(t('form.reloaded.title'));
+    expect(screen.getAllByText('Přidaný').length).toBeGreaterThan(0);
+    expect(screen.queryAllByText('oblasti.jpg')).toEqual([]);
+    await user.type(screen.getByRole('textbox', { name: t('form.name') }), ' 2');
     await press(user);
-    await waitFor(() => expect(api.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(true));
-    expect(gone()).toBeNull();
+    await waitFor(() => expect(puts()).toBe(1));
+  });
+
+  it('opened while processing, which left the files as they were: saved without a question', async () => {
+    const { user, state } = await openWhileProcessing();
+    state.processing = false;
+    await press(user);
+    await waitFor(() => expect(puts()).toBe(1));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it.each(['processing', 'offline'] as const)('opened while processing: nothing is sent while %s', async (why) => {
+    const { user, state } = await openWhileProcessing();
+    state.processing = why === 'processing';
+    state.offline = why === 'offline';
+    await press(user);
+    await screen.findByText(t('form.saveFailed'));
+    if (why === 'processing')
+      expect(screen.getByText(problemMessage(i18n, { code: 'MODEL_PROCESSING' }), { exact: false })).toBeTruthy();
+    expect(sends()).toBe(0);
+  });
+
+  it('opened while processing that ends between the preview and "Uložit i tak": the conflict, no save', async () => {
+    const { user, state, files } = await openWhileProcessing();
+    state.processing = false;
+    server.dialog = true;
+    await press(user);
+    const save = await screen.findByRole('button', { name: t('form.impact.save') });
+    state.files = files.added;
+    await user.click(save);
+    await conflictShown();
+    expect(puts()).toBe(0);
   });
 
   it('a stored file of the form that is not the model’s any more is the conflict: nothing to upload again', async () => {

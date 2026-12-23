@@ -99,6 +99,10 @@ interface Unsettled {
   tree: ApiFileNode;
 }
 
+/** The refusal the server would give, met before anything is sent. */
+const refused = (code: 'MODEL_PROCESSING' | 'VERSION_CONFLICT') =>
+  new ApiError({ type: 'about:blank', title: code, status: 409, code });
+
 /** A refusal of one file of the tree: it is unknown to the server, or the file it replaces is not current. */
 const isFileGone = (e: { code: string; params?: object }) =>
   e.code === 'UPLOAD_UNKNOWN' ||
@@ -129,10 +133,11 @@ export function ModelFormPage(props: RemoteAppProps) {
     query: { ...editorQuery(editorQueryKey(getGetModelQueryKey(modelId))), enabled: id !== undefined && !form.own },
   });
   // The version "Načíst aktuální verzi" read (#638): the form it starts says so and takes the focus.
-  const [reloadedVersion, setReloadedVersion] = useState<number>();
+  // Counted: the version read may be the one the form has, when only the files under it changed (#703).
+  const [reloaded, setReloaded] = useState<{ version: number | undefined; count: number }>();
   const reload = () =>
     query.refetch().then((result) => {
-      if (result.isSuccess) setReloadedVersion(result.data.version);
+      if (result.isSuccess) setReloaded((last) => ({ version: result.data.version, count: (last?.count ?? 0) + 1 }));
       return result.error;
     });
   const model = query.data;
@@ -178,13 +183,13 @@ export function ModelFormPage(props: RemoteAppProps) {
         </Notification>
       </Page>
     );
-  // A new version (after a conflict reload) starts the form again from the server's data.
+  // A new version, and a conflict reload, start the form again from the server's data.
   return (
     <ModelForm
-      key={`${model.id}-${model.version}`}
+      key={`${model.id}-${model.version}-${reloaded?.count ?? 0}`}
       {...props}
       model={model}
-      reloaded={reloadedVersion !== undefined && reloadedVersion === model.version}
+      reloaded={reloaded !== undefined && reloaded.version === model.version}
       onCreated={form.setCreated}
       reload={reload}
     />
@@ -299,6 +304,7 @@ function ModelForm({
   const [conflict, setConflict] = useState<{ saved: boolean } | null>(null);
   const [impact, setImpact] = useState<PendingImpact | null>(null);
   const [checkingImpact, setCheckingImpact] = useState(false);
+  const [openedProcessing] = useState(model?.processingState === 'processing');
   // The focus (WCAG 2.4.3): the button a save was started with, and the notices about the current version.
   const barRef = useRef<HTMLDivElement>(null);
   const pressedButtonRef = useRef<'draft' | 'main'>('main');
@@ -431,9 +437,21 @@ function ModelForm({
 
   /** The files to send over the model `held` on the server, naming the pictures the new ones replace. */
   const filesOver = (held: Model['model']) => toApiTree(withReplacements(built!, entries, held));
-  /** The stored tree to send over. After a processing whose end is not known it is read, the form's may be old. */
-  const storedTreeOf = async (held: Model) =>
-    (filesUnknown ? await getModel(held.id!).catch(() => undefined) : undefined)?.model ?? held.model;
+  /**
+   * The stored tree to send over. After a processing whose end is not known it is read, the form's may be old. A form
+   * opened while a save was processed (#703) has the raised version and maybe the files from before it, which the
+   * version check of a save cannot tell: it is read, and nothing is sent over files the form neither started from nor
+   * saved itself, nor before they are known.
+   */
+  const storedTreeOf = async (held: Model) => {
+    if (!openedProcessing)
+      return (filesUnknown ? await getModel(held.id!).catch(() => undefined) : undefined)?.model ?? held.model;
+    const found = await getModel(held.id!);
+    if (found.processingState === 'processing') throw refused('MODEL_PROCESSING');
+    const own = unsettledRef.current.some(({ tree }) => sameStoredFiles(found.model, toStoredTree(tree)));
+    if (!own && !sameStoredFiles(found.model, held.model)) throw refused('VERSION_CONFLICT');
+    return found.model;
+  };
 
   /**
    * MOD-019 (R63): before a file replacement of an existing model is saved, ask the server what it would break. The
@@ -443,9 +461,8 @@ function ModelForm({
    */
   /**
    * A save or its preview refused because a file it names is not the model's any more (#695). A newer version on the
-   * server than `held` is somebody else's change: the conflict. Else the files are named and the next press reads the
-   * stored ones (#703), unless a stored file of the form is gone: only the current version helps there. False for
-   * another refusal.
+   * server than `held` is somebody else's change: the conflict, as when a stored file of the form is gone, which only
+   * the current version helps with. Else the files are named. False for another refusal.
    */
   async function fileGone(error: unknown, held: Model, tree: ApiFileNode | null) {
     const gone = isApiError(error) ? (error.errors ?? []).filter(isFileGone) : [];
@@ -472,11 +489,7 @@ function ModelForm({
     const named = entries.filter((e) => e.uploadId && ids.includes(e.uploadId));
     if (!own && ((found.version ?? 1) > (held.version ?? 1) || named.some((e) => e.stored)))
       setConflict({ saved: false });
-    else {
-      // The form may have been opened while another save was processed, with the files from before it.
-      setFilesUnknown(true);
-      setSaveError({ code: 'FILE_GONE', files: named.map((e) => e.file.name).join(', ') });
-    }
+    else setSaveError({ code: 'FILE_GONE', files: named.map((e) => e.file.name).join(', ') });
     return true;
   }
 
@@ -506,6 +519,7 @@ function ModelForm({
       )
         setSaveError({ code: 'MODEL_PROCESSING' });
       else if (await fileGone(error, model, tree)) return;
+      else if (isApiError(error) && error.code === 'VERSION_CONFLICT' && guard.isOpen()) setConflict({ saved: false });
       // Nothing was sent, so after leaving (#584) it is certain that nothing was saved.
       else if (!guard.isOpen()) toastLeft(t('form.left.notSaved'));
       // Nothing was sent: an unanswered preview does not replace "the result of publishing is not known".
@@ -525,7 +539,8 @@ function ModelForm({
     const found = await getModel(model!.id!).catch(() => undefined);
     setCheckingImpact(false);
     if (!found || found.processingState === 'processing' || !guard.isOpen()) return false;
-    const held = unsettledRef.current.findLast(({ tree }) => sameStoredFiles(found.model, toStoredTree(tree)));
+    // Records with the same tree hold the same files: either will do.
+    const held = unsettledRef.current.find(({ tree }) => sameStoredFiles(found.model, toStoredTree(tree)));
     if (!held) return false;
     const { sent, tree } = held;
     unsettledRef.current = [];

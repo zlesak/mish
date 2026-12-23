@@ -42,7 +42,10 @@ const KINDS = [
   ...([8, 16] as const).flatMap((d) => [[d, 2, 3] as const, [d, 4, 2] as const, [d, 6, 4] as const]),
 ];
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe('the picture data of a PNG', () => {
   it.each([0, 1])('has the length its header demands (interlace %i), at every depth and colour type', async (i) => {
@@ -95,9 +98,40 @@ describe('the picture data of a PNG', () => {
   });
 
   it('passes when unpacking takes too long', async () => {
-    let now = 0;
-    vi.spyOn(performance, 'now').mockImplementation(() => (now += UNPACK_MS / 2));
-    expect(await broken(png(head, chunk('IDAT', deflateSync(Buffer.alloc(3)))))).toBe(false);
+    let clock = 0;
+    let chunks = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => clock);
+    // Data that never reach their length, each piece after the whole time: only the time limit ends it in time.
+    vi.stubGlobal(
+      'DecompressionStream',
+      class {
+        readable = new ReadableStream<Uint8Array>({
+          pull: (controller) => {
+            clock += UNPACK_MS;
+            if (++chunks > 100) controller.close();
+            else controller.enqueue(new Uint8Array(0));
+          },
+        });
+        writable = new WritableStream();
+      },
+    );
+    expect(await broken(png(head, chunk('IDAT', raw)))).toBe(false);
+    vi.unstubAllGlobals();
+  });
+
+  // Chromium: bytes after the end of the zlib data are an error, which drops what is still queued.
+  it('passes when the error says that the data had ended', async () => {
+    vi.stubGlobal(
+      'DecompressionStream',
+      class {
+        readable = new ReadableStream({
+          start: (controller) => controller.error(new TypeError('Junk found after end of compressed data.')),
+        });
+        writable = new WritableStream();
+      },
+    );
+    expect(await broken(png(head, chunk('IDAT', raw)))).toBe(false);
+    vi.unstubAllGlobals();
   });
 });
 

@@ -85,8 +85,10 @@ async function unpacks(data: Blob, length: number): Promise<boolean> {
     }
     return true;
   } catch (error) {
-    // The file could not be read (a DOMException): that says nothing about its data.
-    return error instanceof DOMException;
+    // The file could not be read (a DOMException): that says nothing about its data. Bytes after the end of the data
+    // are an error to Chromium, which also drops what is still queued, and no damage: libpng only warns (the decoder
+    // still judges the picture).
+    return error instanceof DOMException || (error instanceof Error && /junk|after the end/i.test(error.message));
   } finally {
     // Not awaited: the rest is not wanted.
     void reader.cancel().catch(() => undefined);
