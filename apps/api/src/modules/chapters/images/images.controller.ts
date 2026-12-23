@@ -10,6 +10,7 @@ import {
   type ResourceFacts,
 } from '@mish/service-kit';
 import { imageLocation, type ChapterImageDocument, type ChapterImageView } from './image';
+import { sendDownload } from '../../../shared/send-download';
 import { ImageLoader } from './image.loader';
 import { ImagesService } from './images.service';
 
@@ -61,8 +62,6 @@ export class ImagesController {
     res.setHeader('ETag', `"${image.sha256}"`);
     res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
     if (image.contentType === 'image/svg+xml') res.setHeader('Content-Security-Policy', SVG_CSP);
-    const stream = this.images.openDownload(image._id);
-    stream.on('error', () => res.destroy());
-    stream.pipe(res);
+    sendDownload(this.images.openDownload(image._id), res);
   }
 }

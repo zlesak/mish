@@ -32,6 +32,7 @@ import { LearningExportService } from '../../../../src/modules/analytics/export/
 import { LearningExportModule } from '../../../../src/modules/analytics/export/export.module';
 import { EXPORTS_BUCKET, exportsBucket } from '../../../../src/modules/analytics/export/export-store';
 import { xapiStatementSchema, type XapiStatement } from '../../../../src/modules/analytics/export/xapi-schema';
+import { leaveDownload, stalledDownload } from '../../../shared/download.fixture';
 
 // AN-9 (ADR 0008 R80; AN-060…AN-063, AUD-010, S1, S10): the research export end to end on a Testcontainers replica set –
 // real guard and matrix, real operations module and queue worker, real migrations (the cursor uses the `ts` index),
@@ -113,7 +114,7 @@ beforeAll(async () => {
     ],
   }).compile();
   app = configureApp(ref.createNestApplication(new ExpressAdapter(createExpress()), { logger: false }));
-  await app.init();
+  await app.listen(0, '127.0.0.1');
 });
 afterEach(() => {
   vi.restoreAllMocks();
@@ -686,6 +687,13 @@ describe('a repeated export job (#566)', () => {
 });
 
 describe('downloadLearningExport', () => {
+  it('a client gone in the middle of a download: the source is closed', async () => {
+    await seedOctober();
+    const { id } = await exportOf();
+    const source = stalledDownload();
+    await leaveDownload(app, `/api/analytics/exports/${id}/file`, await carol(), source);
+  });
+
   it('AN-063 / S10: only the initiator downloads; another admin 403 NOT_PERMITTED, teacher and student 403 ROLE_REQUIRED', async () => {
     await seedOctober();
     const { id } = await exportOf();
