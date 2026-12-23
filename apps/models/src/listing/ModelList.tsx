@@ -295,14 +295,15 @@ function ModelRow({ model, basePath, teacher }: { model: QuickModel; basePath: s
   return (
     <EntityRow
       title={<Link to={hrefs.detail(basePath, id)}>{name}</Link>}
-      badges={
+      badges={[
         teacher ? (
           <StatusBadge
+            key="state"
             tone={model.state === 'published' ? 'success' : 'neutral'}
             label={model.state === 'published' ? t('state.published') : t('state.draft')}
           />
-        ) : undefined
-      }
+        ) : null,
+      ]}
       meta={[
         { label: t('list.meta.textures'), value: format.number(textures) },
         model.creatorName ? { label: t('list.meta.author'), value: model.creatorName } : null,

@@ -349,23 +349,25 @@ function QuizRow({
   return (
     <EntityRow
       title={<Link to={hrefs.detail(basePath, id)}>{name}</Link>}
-      badges={
-        <>
-          {staff ? (
-            <StatusBadge
-              tone={quiz.state === 'published' ? 'success' : 'neutral'}
-              label={quiz.state === 'published' ? t('list.state.published') : t('list.state.draft')}
-            />
-          ) : null}
-          {quiz.timeLimit > 0 ? <StatusBadge tone="info" label={t('list.timed', { minutes: quiz.timeLimit })} /> : null}
-          {!staff && lastPercent !== undefined ? (
-            <StatusBadge
-              tone="success"
-              label={t('list.lastResult', { percent: format.percentage(lastPercent, { wholeDown: true }) })}
-            />
-          ) : null}
-        </>
-      }
+      badges={[
+        staff ? (
+          <StatusBadge
+            key="state"
+            tone={quiz.state === 'published' ? 'success' : 'neutral'}
+            label={quiz.state === 'published' ? t('list.state.published') : t('list.state.draft')}
+          />
+        ) : null,
+        quiz.timeLimit > 0 ? (
+          <StatusBadge key="time" tone="info" label={t('list.timed', { minutes: quiz.timeLimit })} />
+        ) : null,
+        !staff && lastPercent !== undefined ? (
+          <StatusBadge
+            key="result"
+            tone="success"
+            label={t('list.lastResult', { percent: format.percentage(lastPercent, { wholeDown: true }) })}
+          />
+        ) : null,
+      ]}
       meta={[
         {
           label: t('list.meta.chapter'),

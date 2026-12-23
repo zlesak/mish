@@ -42,12 +42,10 @@ const meta = {
         <EntityRow
           key={row.id}
           title={<a href={`#item-${row.id}`}>{row.title}</a>}
-          badges={
-            <>
-              <StatusBadge tone={index ? 'neutral' : 'success'} label={index ? t.draft : t.published} />
-              {index ? <StatusBadge tone="info" label={t.timed} /> : null}
-            </>
-          }
+          badges={[
+            <StatusBadge key="state" tone={index ? 'neutral' : 'success'} label={index ? t.draft : t.published} />,
+            index ? <StatusBadge key="time" tone="info" label={t.timed} /> : null,
+          ]}
           description={index ? undefined : t.description}
           meta={[
             { label: t.models, value: 2 },

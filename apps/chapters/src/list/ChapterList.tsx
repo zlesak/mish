@@ -335,14 +335,15 @@ function ChapterRow({ chapter, basePath, teacher }: { chapter: QuickChapter; bas
   return (
     <EntityRow
       title={<Link to={hrefs.detail(basePath, chapter.id ?? '')}>{name}</Link>}
-      badges={
+      badges={[
         teacher ? (
           <StatusBadge
+            key="state"
             tone={chapter.state === 'published' ? 'success' : 'neutral'}
             label={chapter.state === 'published' ? t('list.state.published') : t('list.state.draft')}
           />
-        ) : undefined
-      }
+        ) : null,
+      ]}
       description={chapter.description}
       meta={[
         { label: t('list.meta.models'), value: format.number(chapter.modelIds?.length ?? 0) },

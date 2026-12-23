@@ -12,7 +12,7 @@ describe('EntityRow (#659)', () => {
       <EntityList busy data-tour="chapters-list">
         <EntityRow
           title={<a href="#femur">Femur</a>}
-          badges={<span>Koncept</span>}
+          badges={[<span key="state">Koncept</span>, null]}
           description="Stehenní kost"
           meta={[{ label: 'Modely', value: 2 }, null, { label: 'Autor', value: 'alice' }]}
         />
@@ -32,6 +32,11 @@ describe('EntityRow (#659)', () => {
     const row = screen.getByRole('listitem');
     expect(row.children).toHaveLength(1);
     expect(row.querySelector('p')).toBeNull();
+  });
+
+  it('has no box for badges when none of them applies', () => {
+    render(<EntityRow title="Femur" meta={[]} badges={[null, null]} />);
+    expect(screen.getByRole('heading', { level: 2 }).parentElement!.children).toHaveLength(1);
   });
 
   it('puts the picture before the text', () => {

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import styles from './EntityRow.module.css';
 
 export interface EntityListProps {
@@ -27,8 +27,8 @@ export interface EntityMeta {
 export interface EntityRowProps {
   /** The name of the item, usually a link to it: the content of the row's `h2`. */
   title: ReactNode;
-  /** `StatusBadge`s at the end of the title's line. */
-  badges?: ReactNode;
+  /** `StatusBadge`s (with a `key`) at the end of the title's line; a `null` is left out. */
+  badges?: readonly (ReactElement | null)[];
   /** Plain text under the title. */
   description?: ReactNode;
   /** "Label value" pairs in one wrapping line; a `null` is left out. */
@@ -42,13 +42,14 @@ export interface EntityRowProps {
 
 /** One item of a listing (models, chapters, quizzes; #659). */
 export function EntityRow({ title, badges, description, meta, picture }: EntityRowProps) {
+  const shown = badges?.filter((badge) => badge !== null);
   return (
     <li className={styles.row}>
       {picture ? <div className={styles.picture}>{picture}</div> : null}
       <div className={styles.main}>
         <div className={styles.titleRow}>
           <h2 className={styles.title}>{title}</h2>
-          {badges ? <div className={styles.badges}>{badges}</div> : null}
+          {shown?.length ? <div className={styles.badges}>{shown}</div> : null}
         </div>
         {description ? <p className={styles.description}>{description}</p> : null}
         <dl className={styles.meta}>
