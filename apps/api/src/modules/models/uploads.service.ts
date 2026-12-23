@@ -40,6 +40,7 @@ import {
   toView,
   type OperationView,
 } from '../operations';
+import { onRequestLost } from '../../shared/request-lost';
 import { deleteFile, FileTooLargeError, openDownload, readHead, storeStream } from './file-store';
 import { UPLOADS_COLLECTION, type UploadDocument } from './model';
 import { MODELS_OPTIONS, VIRUS_SCANNER, type ModelsOptions } from './options';
@@ -176,9 +177,7 @@ export class UploadsService implements OnModuleInit {
       bb.on('close', () => {
         if (!fileSeen) settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'REQUIRED' }] }));
       });
-      request.on('close', () => {
-        if (!request.complete) abort('UPLOAD_INTERRUPTED');
-      });
+      onRequestLost(request, () => abort('UPLOAD_INTERRUPTED'));
       request.pipe(bb);
     });
     if (!stored.ok) {

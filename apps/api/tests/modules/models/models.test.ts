@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import fs from 'node:fs';
-import path from 'node:path';
 import http_ from 'node:http';
+import path from 'node:path';
 import { Readable } from 'node:stream';
 import { Global, Module, type INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -77,6 +77,16 @@ import {
   type ModelQuizUse,
   type SnapshotTransaction,
 } from '../../../src/modules/models/index';
+import {
+  loseBeforeRead,
+  loseUnreadBody,
+  openMultipart,
+  over,
+  PART_END,
+  partHead,
+  stopReading,
+  watchUpload,
+} from '../../shared/lost-connection';
 import { failFinalWrite } from '../../shared/final-write';
 import { uploadDeadlineMs, UploadsService } from '../../../src/modules/models/uploads.service';
 import { UsageConsumer } from '../../../src/modules/models/usage.consumer';
@@ -1854,57 +1864,68 @@ const looseChunks = async () =>
   chunks().countDocuments({ files_id: { $nin: (await gridFiles().find().toArray()).map((f) => f._id) } });
 const port = () => (app.getHttpServer().address() as { port: number }).port;
 
-/** A multipart upload that declares 4 MiB, sends `send` bytes, then destroys the socket (closed tab, lost network). */
-function abortedUpload(headers: Record<string, string>, send: number): Promise<void> {
-  return new Promise((resolve) => {
-    const boundary = 'abortboundary';
-    const pre = Buffer.from(
-      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="a.glb"\r\nContent-Type: application/octet-stream\r\n\r\n`,
-    );
-    const req = http_.request({
-      host: '127.0.0.1',
-      port: port(),
-      method: 'POST',
-      path: '/api/models/uploads',
-      headers: {
-        ...headers,
-        'Content-Type': `multipart/form-data; boundary=${boundary}`,
-        'Content-Length': String(pre.length + 4 * 1024 * 1024),
-      },
-    });
-    req.on('error', () => resolve());
-    req.write(pre);
-    let left = send;
-    const block = Buffer.alloc(64 * 1024, 7);
-    const pump = (): void => {
-      while (left > 0) {
-        left -= block.length;
-        if (!req.write(block)) return void req.once('drain', pump);
-      }
-      // Give the server time to store some chunks, then cut the connection.
-      void expect
-        .poll(looseChunks, { timeout: 5_000 })
-        .toBeGreaterThan(0)
-        .finally(() => {
-          req.destroy();
-          resolve();
-        });
-    };
-    pump();
-  });
+const PART_HEAD = partHead('a.glb');
+
+/** An upload of a.glb that declares a body of `length` bytes and has sent the part head only. */
+async function openUpload(length: number): Promise<ReturnType<typeof openMultipart>> {
+  const headers = { ...(await auth('alice-sub')), 'Idempotency-Key': key() };
+  const client = openMultipart(app, '/api/models/uploads', headers, length);
+  client.write(PART_HEAD);
+  return client;
+}
+
+/** Nothing of the cut upload is left, and the server is not stuck: the next upload works. */
+async function expectNothingLeft(): Promise<void> {
+  await expect.poll(looseChunks, { timeout: ciMs(10_000) }).toBe(0);
+  expect(await gridFiles().countDocuments({ filename: 'a.glb' })).toBe(0);
+  expect(await uploads().countDocuments()).toBe(0);
+  vi.restoreAllMocks();
+  await cleanUpload('alice-sub', 'organ.glb');
 }
 
 describe('MAJOR-1: an aborted upload leaves no chunks (DEVCR P2, AS-06, T-B4-04)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const watch = (hooks?: Parameters<typeof watchUpload>[2]) => watchUpload(app.get(UploadsService), 'receive', hooks);
+
   it(
     'a client that aborts mid-upload: the partial file is deleted at once, no chunk stays',
     { timeout: ciMs(20_000) },
     async () => {
-      await abortedUpload({ ...(await auth('alice-sub')), 'Idempotency-Key': key() }, MAX_BYTES - 64 * 1024);
-      await expect.poll(looseChunks, { timeout: ciMs(10_000) }).toBe(0);
-      expect(await gridFiles().countDocuments({ filename: 'a.glb' })).toBe(0);
-      expect(await uploads().countDocuments()).toBe(0);
-      // The server is not stuck: the next upload works.
-      await cleanUpload('alice-sub', 'organ.glb');
+      const server = watch();
+      // 1 MiB of a body of 4 MiB: the client is cut while the server waits for the rest.
+      const client = await openUpload(4 * 1024 * 1024);
+      client.write(Buffer.alloc(1024 * 1024, 7));
+      await expect.poll(looseChunks, { timeout: ciMs(5_000) }).toBeGreaterThan(0);
+      client.destroy();
+      await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(1);
+      await expectNothingLeft();
+    },
+  );
+
+  it(
+    '#696: the connection closes when the whole body has arrived and is not yet read: the handler ends, no chunk stays',
+    { timeout: ciMs(20_000) },
+    async () => {
+      const server = watch();
+      const sent = Buffer.alloc(300 * 1024, 7);
+      const client = await openUpload(PART_HEAD.length + sent.length + PART_END.length);
+      client.write(sent);
+      await expect.poll(looseChunks, { timeout: ciMs(5_000) }).toBeGreaterThan(0);
+      // Part of the file is stored; the rest of the body arrives while the server does not read.
+      stopReading(server.request()!);
+      await loseUnreadBody(client, server, PART_END);
+      await expectNothingLeft();
+    },
+  );
+
+  it(
+    '#696: the connection closes before the handler reads the body: the handler ends, no chunk stays',
+    { timeout: ciMs(20_000) },
+    async () => {
+      const server = watch({ before: over });
+      await loseBeforeRead(await openUpload(4 * 1024 * 1024), server, Buffer.alloc(1024, 7));
+      await expectNothingLeft();
     },
   );
 

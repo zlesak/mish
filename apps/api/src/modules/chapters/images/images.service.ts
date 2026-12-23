@@ -25,6 +25,7 @@ import {
   type Result,
   type VirusScanner,
 } from '@mish/service-kit';
+import { onRequestLost } from '../../../shared/request-lost';
 import { filterNeedsGroups, pendingFilterFor, readableChapterFilter, readFilter } from '../access';
 import { GroupDirectory } from '../ports';
 import { CHAPTERS_COLLECTION, type ChapterDocument } from '../chapter';
@@ -426,10 +427,9 @@ function readFilePart(request: Request, max: number): Promise<Result<Buffer, App
       request.unpipe(bb);
       request.pause();
     });
-    request.on('close', () => {
-      if (!request.complete)
-        settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] }));
-    });
+    onRequestLost(request, () =>
+      settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] })),
+    );
     request.pipe(bb);
   });
 }

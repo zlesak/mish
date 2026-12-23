@@ -40,6 +40,7 @@ import {
   type OperationView,
 } from '../../operations';
 import { ModelsPublicApi } from '../../models';
+import { onRequestLost } from '../../../shared/request-lost';
 import { chapterFacts } from '../access';
 import { chapterLocation, idSchema, type ChapterDocument } from '../chapter';
 import { ChaptersService, type WriteCheck } from '../chapters.service';
@@ -325,6 +326,8 @@ export class MoodleImportService implements OnModuleInit {
           if (!idSchema.safeParse(mainModelId).success) return refuse(invalid('/mainModelId', 'PATTERN'));
         }
         current = stream;
+        // Until the archive is stored nothing else listens: an abort while the right is being decided would throw.
+        stream.on('error', () => undefined);
         const fileName = safeName(info.filename);
         // PV-12: decided before a byte is stored (the stream waits meanwhile).
         this.authorize(principal, target.value, key)
@@ -364,9 +367,7 @@ export class MoodleImportService implements OnModuleInit {
           );
         }
       });
-      request.on('close', () => {
-        if (!request.complete) abort('UPLOAD_INTERRUPTED');
-      });
+      onRequestLost(request, () => abort('UPLOAD_INTERRUPTED'));
       request.pipe(bb);
     });
     if (!stored.ok) {

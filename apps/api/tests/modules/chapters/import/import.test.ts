@@ -48,6 +48,16 @@ import {
 } from '../../../../src/modules/chapters/import/options';
 import { failFinalWrite } from '../../../shared/final-write';
 import { bookArchive, buildZip, manifest, type FixtureEntry } from './zip.fixture';
+import {
+  loseBeforeRead,
+  loseUnreadBody,
+  openMultipart,
+  over,
+  PART_END,
+  partHead,
+  stopReading,
+  watchUpload,
+} from '../../../shared/lost-connection';
 
 // importChapterFromMoodle end to end on a Testcontainers Mongo replica set (M2-11): upload with the model first, the
 // operation with VIRUS_SCAN (fake scanner here; real clamd with EICAR in import-clamd.test.ts), the bounded import,
@@ -332,6 +342,53 @@ describe('the request is refused before an operation exists', () => {
       .field('mainModelId', 'm-pub')
       .attach('file', bookArchive(), 'kniha.zip');
     expect(anon.status).toBe(401);
+  });
+});
+
+describe('#696: the connection closes before the archive is read', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const HEAD = partHead('kniha.zip', { mainModelId: 'm-pub' });
+  const open = async (length: number) =>
+    openMultipart(app, '/api/chapters/imports/moodle', { ...(await auth('alice')), 'Idempotency-Key': key() }, length);
+  const watch = (hooks?: Parameters<typeof watchUpload>[2]) =>
+    watchUpload(app.get(MoodleImportService), 'receive', hooks);
+  const expectNothingStored = async () => {
+    const chunks = t.db.collection(`${IMPORT_FILES_BUCKET}.chunks`);
+    await expect.poll(() => chunks.countDocuments(), { timeout: ciMs(5_000) }).toBe(0);
+    expect(await archives().countDocuments()).toBe(0);
+    expect(await ops().countDocuments()).toBe(0);
+  };
+
+  it('the whole body has arrived and is not yet read: the handler ends, nothing is stored', async () => {
+    const server = watch({ started: stopReading });
+    const body = Buffer.concat([HEAD, Buffer.alloc(1024, 7), PART_END]);
+    await loseUnreadBody(await open(body.length), server, body);
+    await expectNothingStored();
+  });
+
+  it('before the handler reads the body: the handler ends, nothing is stored', async () => {
+    const server = watch({ before: over });
+    await loseBeforeRead(await open(MAX_BYTES), server, HEAD);
+    await expectNothingStored();
+  });
+
+  it('while the right to import is being decided: the handler ends, nothing is stored', async () => {
+    const server = watch();
+    const service = app.get(MoodleImportService) as unknown as { authorize: (...args: unknown[]) => Promise<unknown> };
+    const authorize = service.authorize.bind(service);
+    let asked = false;
+    vi.spyOn(service, 'authorize').mockImplementation(async (...args: unknown[]) => {
+      asked = true;
+      await over(server.request()!);
+      return authorize(...args);
+    });
+    const client = await open(MAX_BYTES);
+    client.write(Buffer.concat([HEAD, Buffer.alloc(1024, 7)]));
+    await expect.poll(() => asked, { timeout: ciMs(5_000) }).toBe(true);
+    client.destroy();
+    await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(1);
+    await expectNothingStored();
   });
 });
 
