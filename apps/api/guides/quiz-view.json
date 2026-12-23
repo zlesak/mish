@@ -29,7 +29,7 @@
         },
         "items": [
           {
-            "content": "Otevřete <b>Kvízy</b> v hlavní nabídce. Výpis jde zúžit hledáním podle názvu a filtry (kapitola, autor, datum). Kvíz ke kapitole najdete i přímo pod jejím textem v sekci <b>Ověřte si znalosti</b>, kde vidíte i svůj poslední výsledek.",
+            "content": "Otevřete <b>Kvízy</b> v hlavní nabídce. Výpis jde zúžit hledáním podle názvu a filtry (autor, kapitola). Kvíz ke kapitole najdete i přímo pod jejím textem v sekci <b>Ověřte si znalosti</b>, kde vidíte i svůj poslední výsledek.",
             "meta": {},
             "items": []
           }
@@ -71,7 +71,7 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Otevřít</b>. Detail kvízu ukáže počet otázek a bodů, časový limit, počet povolených pokusů a to, jestli po odeslání uvidíte správné odpovědi.",
+            "content": "Klikněte na název kvízu. Detail kvízu ukáže počet otázek a bodů, časový limit, počet povolených pokusů a to, jestli po odeslání uvidíte správné odpovědi.",
             "meta": {},
             "items": []
           }

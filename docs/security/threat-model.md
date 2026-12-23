@@ -288,7 +288,7 @@ Fáze 3 (AN-1…AN-10, [ADR 0008](../adr/0008-analytika-uceni.md), [katalog AN](
 **pseudonymní osobní údaje o učení** (pseudonym `k` = HMAC-SHA-256 `sub` klíčem `ANALYTICS_LEARNER_KEY` mimo DB,
 22 znaků base64url): záznamy T1 ze serveru (otevření kapitoly, dočtení podkapitoly, pokus a dokončení kvízu) jdou
 outboxem `LearningEventRecorded` do `analytics_statements`, záznamy T2 z prohlížeče (doba čtení, zobrazení modelu,
-výběr oblasti) přes `POST /api/learning-events`. Učitel vidí jen agregace svých kvízů, kapitol a modelů (k ≥ 5), student
+výběr oblasti) přes `POST /api/learning-events`. Učitel vidí jen agregace svých kvízů, kapitol a modelů (k ≥ 5 u čtení a výběrů na textuře a u Studia a výsledku; souhrny z výsledků kvízů na pět studentů nečekají, AN-028), student
 jen sebe, správce exportuje NDJSON xAPI s překlíčovanými pseudonymy. Útočník: student, který volá API přímo
 (podvrhne nebo zahltí události, obejde námitku), zvědavý učitel (chce z agregací poznat jednotlivce), kdo dostane
 export nebo přístup k DB a záloze, a provozovatel s klíčem.

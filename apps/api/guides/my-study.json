@@ -89,7 +89,7 @@
         },
         "items": [
           {
-            "content": "MISH zaznamenává, jak aplikaci při učení používáte, aby učitelé mohli zlepšovat kvízy a studijní texty a abyste vy viděli, co si zopakovat. Záznamy místo jména nesou jen pseudonym. Učitelé vidí jen souhrny za skupinu aspoň pěti studentů, nikdy záznamy o tom, co jste četli nebo prohlíželi; výsledky svých kvízů vidí jako dosud.",
+            "content": "MISH zaznamenává, jak aplikaci při učení používáte, aby učitelé mohli zlepšovat kvízy a studijní texty a abyste vy viděli, co si zopakovat. Záznamy místo jména nesou jen pseudonym. Co jste četli a prohlíželi, učitelé vidí jen v souhrnech, a ty se ukážou až od pěti studentů. Souhrny z kvízů na pět studentů nečekají a výsledky svých kvízů vidí učitelé i u jednotlivých studentů.",
             "meta": {},
             "items": []
           },
@@ -124,7 +124,7 @@
         },
         "items": [
           {
-            "content": "Se sběrem nesouhlasíte? Zaškrtněte <b>Nesouhlasím se sběrem dat o mém používání (námitka)</b>. Váš prohlížeč pak přestane posílat údaje o čtení a prohlížení modelů a do souhrnů pro učitele se nezapočítáte, ani se staršími záznamy. Kvízy, jejich výsledky a Moje studium fungují dál. Námitku můžete kdykoli vzít zpět.",
+            "content": "Se sběrem nesouhlasíte? Zaškrtněte <b>Nesouhlasím se sběrem dat o mém používání (námitka)</b>. Váš prohlížeč pak přestane posílat údaje o čtení a prohlížení modelů a do souhrnů o tom, jak se aplikace při učení používá, ani do exportu pro výzkum se nezapočítáte, a to ani se staršími záznamy. Výsledků kvízů se to netýká: jsou to studijní záznamy, vyučující, kterému kvíz patří, a správce je uvidí dál a započítají se do přehledu kvízu (úspěšnost a kvalita otázek), ne však do průměru kvízu v části Moje studium a do části Studium a výsledek. Kvízy a Moje studium fungují dál. Námitku můžete kdykoli vzít zpět.",
             "meta": {},
             "items": []
           }

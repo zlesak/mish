@@ -1,6 +1,8 @@
 /* #320: a box that scrolls sideways what is wider than the screen and that the keyboard reaches (see ScrollRegion.tsx).
    The ring is drawn here too, not only by the global :focus-visible rule, so it stays if that rule changes. */
 .scroll {
+  /* Holds what is positioned inside (a visually hidden column header), which would otherwise widen the page. */
+  position: relative;
   overflow-x: auto;
   max-inline-size: 100%;
 }

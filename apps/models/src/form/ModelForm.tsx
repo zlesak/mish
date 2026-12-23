@@ -86,7 +86,7 @@ const publishedAt = (model: Model, version: number) =>
 
 /**
  * `/models/new` (teacher, guarded in App): upload a new model (#23, #44, #86, boards MNahrani, MAntivir, MStavy2).
- * `/models/:modelId/edit` (teacher, guarded in App; only the owner or an admin may save, D1). One page for both, so
+ * `/models/:modelId/edit` (teacher or admin; only the owner or an admin may save, D1). One page for both, so
  * that the form which creates a model can go on under its edit address.
  */
 export function ModelFormPage(props: RemoteAppProps) {

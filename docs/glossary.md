@@ -47,7 +47,7 @@ Jedna sada názvů pro moduly backendu, prefixy kolekcí, cesty API a remoty. Ko
 | obsah | content | souhrnně kapitoly, modely a kvízy (to, co učitel vytváří) | — |
 | vlastník | owner (`ownerId`, u kurzu `ownerIds`) | uživatel, který smí obsah upravit, publikovat a smazat; u nového obsahu `ownerId = creatorId`, změnit ho smí jen správce (#113); kapitola má jednoho vlastníka i se spolupracovníky ([ADR 0010](adr/0010-spoluprace-na-kapitolach.md) R99, R107) | **N1** (rozhodnuto [D6](adr/README.md#rozhodnutí-m0)): kontrakty kapitoly, modelu a kvízu zatím mají jen `creatorId`; `ownerId` doplní #117. UI starého systému říká „Autor“ |
 | autor | creator (`creatorId`, `creatorName`) | kdo obsah vytvořil; neměnný, jen pro zobrazení a audit, **nenese oprávnění** ([D6](adr/README.md#rozhodnutí-m0)) | N1 |
-| koncept / publikováno | draft / published | stav publikace (`PublicationState`); koncept kapitoly a modelu vidí všichni učitelé ([ADR 0005](adr/0005-obsah-v1.md) R35), koncept kvízu a kurzu jen vlastníci a správce; pro studenta je `404` (nevyzradí existenci, [D7](adr/README.md#rozhodnutí-m0)) | — |
+| koncept / publikováno | draft / published | stav publikace (`PublicationState`); koncept kapitoly, modelu, kvízu i kurzu vidí všichni učitelé a správce ([ADR 0005](adr/0005-obsah-v1.md) R35, QZ-039, CRS-025; kvíz bez klíče); pro studenta je `404` (nevyzradí existenci, [D7](adr/README.md#rozhodnutí-m0)) | — |
 | verze | version | číslo verze entity pro optimistické zamykání; `PUT` posílá očekávanou verzi | starý systém zamykal podle `updated` (F18) |
 | konflikt verzí | version conflict | zápis nad zastaralou verzí, `409 VERSION_CONFLICT` | — |
 | výpis / detail / souhrn | list / detail / summary | stránkovaný seznam, plná entita, tvar jednoho záznamu pro výpis | **N2**: kontrakty a starý kód používají prefix `Quick*` (`QuickModel`, `QuickChapter`) pro tvar ve výpisu |
@@ -136,7 +136,7 @@ Typy otázek (`QuestionType`):
 | otevřená odpověď | `OPEN_TEXT` | N4, N9 |
 | přiřazování | `MATCHING` | N4 |
 | seřazování | `ORDERING` | N4 |
-| kliknutí na texturu | `TEXTURE_CLICK` | N4 |
+| označení na modelu | `TEXTURE_CLICK` | N4 |
 
 ## Assessment (pokus a výsledky)
 
@@ -216,7 +216,8 @@ Typy otázek (`QuestionType`):
 | učební událost (záznam) | learning event, learning statement (`LearningEventRecorded`, `LearningStatement`) | jedna věc, kterou student udělal (otevřel kapitolu, dočetl podkapitolu, dokončil pokus, četl, prohlížel model), ve tvaru podmnožiny xAPI se slovesem ADL; ukládá se v `analytics_statements` | #30 „xAPI statement“ |
 | pseudonym studenta | learner key (`learnerKey`, v záznamu `k`) | prvních 16 bajtů HMAC-SHA-256 ze `sub` s tajným klíčem `ANALYTICS_LEARNER_KEY` v base64url (128 bitů); jediná identita studenta v analytice (R73) | — |
 | vrstva T0 / T1 / T2 | tier T0 / T1 / T2 | T0 = přehled z existujících výsledků (nic se nesbírá), T1 = události ze serveru, T2 = události z prohlížeče (R71) | — |
-| námitka | objection (`objection`) | student nesouhlasí se sběrem (čl. 21 GDPR): T2 se přestane posílat i přijímat a student se vynechá z agregací (R74) | — |
+| námitka | objection (`objection`) | student nesouhlasí se sběrem (čl. 21 GDPR): T2 se přestane posílat i přijímat a student se vynechá z agregací analytiky učení a z exportu; výsledků kvízů se námitka netýká (R74, AN-052) | — |
+| práh pěti studentů | five-student threshold | souhrny z čtení a prohlížení a „studium a výsledek“ se ukážou až od 5 studentů; souhrny z výsledků kvízů (přehled kvízu, úspěšnost otázek, problémové oblasti modelu) na práh nečekají (R75, R77) | — |
 | dosah kapitoly | chapter reach | kolik studentů otevřelo a dočetlo podkapitoly, jen při ≥ 5 studentech (R75) | — |
 | slabé místo | weak spot | kvíz, jehož poslední výsledek studenta je pod 60 % (R76) | — |
 | rozlišovací schopnost | discrimination | rozdíl úspěšnosti otázky u horních a dolních 27 % studentů (R75) | — |

@@ -129,7 +129,8 @@ async function chooseModelAndFile(dialog: HTMLElement, fileName = 'kniha.zip') {
 /** The footer ignores a pointer for this long after the start: the second click of a double click. */
 const pastDoubleClick = () => new Promise((resolve) => setTimeout(resolve, 550));
 /** The element behind the dialog: a press on it dismisses the modal. */
-const backdrop = (dialog: HTMLElement) => dialog.parentElement!.parentElement!;
+/** Around the dialog: the box for its keys, the window, and the backdrop. */
+const backdrop = (dialog: HTMLElement) => dialog.parentElement!.parentElement!.parentElement!;
 const succeededNew = () => ({
   ...queued(),
   state: 'succeeded',

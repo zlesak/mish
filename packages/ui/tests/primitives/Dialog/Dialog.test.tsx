@@ -1,0 +1,87 @@
+// #642: an alert dialog is read with the sentences that explain its choice, not only its title.
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, it } from 'vitest';
+import { Dialog } from '../../../src/primitives/Dialog/Dialog';
+
+const view = (role: 'dialog' | 'alertdialog') => {
+  render(
+    <Dialog role={role} title="Delete?" closeLabel="Close" isOpen actions={() => <button type="button">Delete</button>}>
+      <p>It cannot be undone.</p>
+    </Dialog>,
+  );
+  return description(role);
+};
+const description = (role: 'dialog' | 'alertdialog') => {
+  const ids = screen.getByRole(role).getAttribute('aria-describedby');
+  return (
+    ids &&
+    ids
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent)
+      .join(' ')
+  );
+};
+
+it('describes an alert dialog by its body, without the buttons', () => {
+  expect(view('alertdialog')).toBe('It cannot be undone.');
+});
+
+const Alert = ({ first }: { first?: string }) => (
+  <Dialog title="Delete?" closeLabel="Close" role="alertdialog" isOpen>
+    {first ? <p>{first}</p> : null}
+    <ul>
+      <li>One of many</li>
+    </ul>
+    <p>After the list.</p>
+  </Dialog>
+);
+
+it('describes it by its paragraphs, not by a list or an alert among them', () => {
+  render(
+    <Dialog title="Delete?" closeLabel="Close" role="alertdialog" isOpen>
+      <p>Two quizzes use it.</p>
+      <p>It cannot be undone.</p>
+      <ul>
+        <li>One of many</li>
+      </ul>
+      <p>After the list.</p>
+      <p role="alert">It failed.</p>
+    </Dialog>,
+  );
+  expect(description('alertdialog')).toBe('Two quizzes use it. It cannot be undone. After the list.');
+});
+
+it('follows a paragraph that comes later', async () => {
+  const { rerender } = render(<Alert />);
+  expect(description('alertdialog')).toBe('After the list.');
+  rerender(<Alert first="Checked again." />);
+  await waitFor(() => expect(description('alertdialog')).toBe('Checked again. After the list.'));
+});
+
+it('keeps Alt+Shift+Tab from the dialog itself in the dialog', async () => {
+  view('alertdialog');
+  screen.getByRole('alertdialog').focus();
+  await userEvent.setup().keyboard('{Alt>}{Shift>}{Tab}{/Shift}{/Alt}');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete' }));
+});
+
+it('leaves a form dialog described by nothing: its body would be read whole', () => {
+  expect(view('dialog')).toBeNull();
+});
+
+it.each([
+  ['{Alt>}{Tab}{/Alt}', 'Delete', 'Close'],
+  ['{Alt>}{Shift>}{Tab}{/Shift}{/Alt}', 'Close', 'Delete'],
+])('keeps %s in the dialog at its end, with a toast on the page', async (keys, from, to) => {
+  view('alertdialog');
+  // What React Aria leaves reachable beside a modal, as its toasts.
+  const toast = document.createElement('div');
+  toast.dataset['reactAriaTopLayer'] = 'true';
+  toast.innerHTML = '<button type="button">Dismiss toast</button>';
+  document.body.append(toast);
+  screen.getByRole('button', { name: from }).focus();
+  await userEvent.setup().keyboard(keys);
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: to }));
+  toast.remove();
+});

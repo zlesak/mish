@@ -35,8 +35,9 @@ function Loading({ Page }: RemoteAppProps) {
  */
 function ManageGuard({ RequireRole, children }: RemoteAppProps & { children: ReactNode }) {
   const viewer = useViewer();
-  if (viewer.status === 'signed-in' && viewer.isAdmin) return children;
-  return <RequireRole role={routes.edit.role}>{children}</RequireRole>;
+  // An admin passes by the role they have: the guard's notice after an expired session stays.
+  const admin = viewer.status === 'signed-in' && viewer.isAdmin;
+  return <RequireRole role={admin ? 'admin' : routes.edit.role}>{children}</RequireRole>;
 }
 
 /**
@@ -46,8 +47,9 @@ function ManageGuard({ RequireRole, children }: RemoteAppProps & { children: Rea
 function EditorGuard({ RequireRole, children }: RemoteAppProps & { children: ReactNode }) {
   const viewer = useViewer();
   const { courseId } = useParams();
-  if (courseId !== undefined && viewer.status === 'signed-in' && viewer.isAdmin && !viewer.isTeacher) return children;
-  return <RequireRole role={routes.create.role}>{children}</RequireRole>;
+  // An admin without the teacher role passes by the role they have: the guard's notice after an expired session stays.
+  const adminOnly = courseId !== undefined && viewer.status === 'signed-in' && viewer.isAdmin && !viewer.isTeacher;
+  return <RequireRole role={adminOnly ? 'admin' : routes.create.role}>{children}</RequireRole>;
 }
 
 /**

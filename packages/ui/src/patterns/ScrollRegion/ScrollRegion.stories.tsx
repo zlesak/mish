@@ -1,17 +1,19 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { expect, userEvent, within } from 'storybook/test';
+import hidden from '../../internal/a11y.module.css';
 import { ScrollRegion } from './ScrollRegion';
 
 // #320: a table wider than the screen scrolls in its own box, which the keyboard reaches. The test-runner's axe run
 // (light, dark, 320 px) checks `scrollable-region-focusable` and that the page itself does not scroll sideways.
 const caption = 'Dosah podkapitol: kolik studentů je otevřelo a dočetlo a medián doby čtení';
 const columns = ['Podkapitola', 'Otevřelo', 'Dočetlo', 'Medián doby čtení', 'Poznámka'];
+const hiddenColumn = 'Podrobnosti';
 const rows = [
   ['Úvod do kostry dolní končetiny', '7 z 12', '6 z 12', '1 min 35 s', 'bez poznámky'],
   ['Kost stehenní a její spojení', '5 z 12', '4 z 12', '2 min 10 s', 'bez poznámky'],
 ];
 
-function WideTable() {
+function WideTable({ hiddenHeader = false }: { hiddenHeader?: boolean }) {
   return (
     <ScrollRegion aria-labelledby="scroll-region-caption">
       <table style={{ borderCollapse: 'collapse', whiteSpace: 'nowrap' }}>
@@ -29,6 +31,11 @@ function WideTable() {
                 {c}
               </th>
             ))}
+            {hiddenHeader ? (
+              <th scope="col">
+                <span className={hidden.visuallyHidden}>{hiddenColumn}</span>
+              </th>
+            ) : null}
           </tr>
         </thead>
         <tbody>
@@ -82,5 +89,15 @@ export const KeyboardReach: Story = {
     await expect(getComputedStyle(region).outlineStyle).toBe('solid');
     await expect(getComputedStyle(region).outlineWidth).not.toBe('0px');
     await expect(region.scrollWidth).toBeGreaterThan(region.clientWidth);
+  },
+};
+
+/** A column header for screen readers only, at the far end of a wide table: it stays in the box, the page stays put. */
+export const HiddenHeader320: Story = {
+  tags: ['viewport-320', 'skip-visual'],
+  render: () => <WideTable hiddenHeader />,
+  play: async () => {
+    const page = document.documentElement;
+    await expect(page.scrollWidth).toBeLessThanOrEqual(page.clientWidth);
   },
 };

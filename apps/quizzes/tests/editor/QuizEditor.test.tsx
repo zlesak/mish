@@ -314,6 +314,15 @@ afterEach(() => {
 });
 
 describe('creating a quiz (#90)', () => {
+  it('#651: marks the description as required, as the name, for a screen reader too', async () => {
+    await openNew();
+    for (const label of [t('basics.name'), t('basics.description')]) {
+      const input = field(label) as HTMLInputElement | HTMLTextAreaElement;
+      expect(input.required || input.getAttribute('aria-required') === 'true').toBe(true);
+      expect(document.querySelector(`label[for="${input.id}"]`)?.textContent).toBe(`${label}*`);
+    }
+  });
+
   it(
     'QZ-001, QZ-003, R40: name, description, one question with its key; saved as a draft with one Idempotency-Key',
     async () => {

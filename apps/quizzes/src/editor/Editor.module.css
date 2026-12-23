@@ -126,6 +126,12 @@
   line-height: var(--mish-text-label-line-height);
 }
 
+/* The mark of a required field, as @mish/ui's. */
+.required {
+  color: var(--mish-color-danger);
+  margin-inline-start: var(--mish-space-1);
+}
+
 .control {
   inline-size: 100%;
   min-block-size: var(--mish-size-target-min);

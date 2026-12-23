@@ -145,12 +145,12 @@
       "correct": "Correct",
       "unanswered": "Unanswered",
       "types": {
-        "SINGLE_CHOICE": "Single choice",
-        "MULTIPLE_CHOICE": "Multiple choice",
+        "SINGLE_CHOICE": "One correct answer",
+        "MULTIPLE_CHOICE": "Several correct answers",
         "OPEN_TEXT": "Open answer",
         "MATCHING": "Matching",
         "ORDERING": "Ordering",
-        "TEXTURE_CLICK": "Mark on the model"
+        "TEXTURE_CLICK": "Area on the model"
       }
     },
     "quality": {

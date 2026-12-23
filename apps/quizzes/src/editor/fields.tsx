@@ -41,6 +41,7 @@ export interface TextAreaProps {
   onChange: (value: string) => void;
   maxLength?: number;
   rows?: number;
+  isRequired?: boolean;
 }
 
 /** A multi-line text field (the UI kit's TextField is one line): label, hint and error linked to the control. */
@@ -53,6 +54,7 @@ export function TextArea({
   onChange,
   maxLength,
   rows = 3,
+  isRequired,
 }: TextAreaProps) {
   const id = useId();
   const hint = `${id}-hint`;
@@ -62,6 +64,11 @@ export function TextArea({
     <div {...{ [FIELD_ATTRIBUTE]: pointer }} className={styles.fieldset}>
       <label htmlFor={id} className={styles.label}>
         {label}
+        {isRequired ? (
+          <span className={styles.required} aria-hidden="true">
+            *
+          </span>
+        ) : null}
       </label>
       <textarea
         id={id}
@@ -69,6 +76,7 @@ export function TextArea({
         rows={rows}
         value={value}
         maxLength={maxLength}
+        aria-required={isRequired}
         aria-invalid={errorMessage ? true : undefined}
         aria-describedby={describedBy || undefined}
         onChange={(event) => onChange(event.currentTarget.value)}

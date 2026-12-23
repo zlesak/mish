@@ -42,14 +42,14 @@
     "hint": "Dokud jsou tu chyby, kvíz nejde uložit. To, co brání jen publikování, nebrání uložení konceptu.",
     "goTo": "Ukázat",
     "ok": "Kvíz je vyplněný správně.",
-    "checkingModels": "Kontroluji modely otázek na texturu…",
+    "checkingModels": "Kontroluji modely otázek s označením na modelu…",
     "publishOnly": "Nejde publikovat: {text}",
     "severity": {
       "error": "Chyba:",
       "warning": "Upozornění:",
       "ok": "V pořádku:"
     },
-    "modelsUnknown": "Modely otázek na texturu se zatím nepodařilo ověřit, ověří je server při uložení."
+    "modelsUnknown": "Modely otázek s označením na modelu se zatím nepodařilo ověřit, ověří je server při uložení."
   },
   "blocked": {
     "titleSave": "Kvíz nejde uložit",
@@ -101,7 +101,7 @@
     "show": {
       "legend": "Po odeslání kvízu",
       "label": "Ukázat studentům správné odpovědi",
-      "hint": "Výchozí je vypnuto: student uvidí jen svou odpověď a jestli byla správně. Zapněte, pokud kvíz slouží k procvičování, ne ke zkoušení. Student, který kvíz odevzdal, může správné odpovědi předat spolužákům. Platí i pro názvy oblastí u otázek na texturu."
+      "hint": "Výchozí je vypnuto: student uvidí jen svou odpověď a jestli byla správně. Zapněte, pokud kvíz slouží k procvičování, ne ke zkoušení. Student, který kvíz odevzdal, může správné odpovědi předat spolužákům. Platí i pro názvy oblastí u otázek s označením na modelu."
     }
   },
   "questions": {
@@ -116,7 +116,7 @@
       "OPEN_TEXT": "Otevřená odpověď",
       "MATCHING": "Přiřazování",
       "ORDERING": "Seřazování",
-      "TEXTURE_CLICK": "Kliknutí na texturu"
+      "TEXTURE_CLICK": "Označení na modelu"
     },
     "empty": "Kvíz zatím nemá žádnou otázku. Přidejte první."
   },
