@@ -1,6 +1,7 @@
-import { useState } from 'react';
-import { failureOutcome, isApiError } from '@mish/api-client';
+import { useState, type RefObject } from 'react';
+import { failureOutcome, isApiError, isStored, sameContent, type LostSave } from '@mish/api-client';
 import {
+  getChapter,
   restoreChapterVersion,
   useGetChapterVersion,
   useListChapterVersions,
@@ -24,7 +25,14 @@ export { default as ConflictDiff } from './ConflictDiff';
 /** CH-042: the history holds at most 20 versions, so one page shows all of them. */
 const PAGE_SIZE = 20;
 
+/** #679: a restore without an answer: what the chapter holds once it is stored. */
+export type LostRestore = LostSave<Chapter> & { versionNumber: number };
+
 export interface HistoryProps {
+  /** The chapter's state: a restore keeps it. */
+  state: Chapter['state'];
+  /** Held by the editor: it outlives the dialog, for the next try. */
+  lostRef: RefObject<LostRestore | undefined>;
   chapterId: string;
   /** The chapter's current version (the restore is sent over it, `?version=`, CH-043). */
   version: number;
@@ -78,6 +86,8 @@ export function History(props: HistoryProps) {
       chapterId={chapterId}
       versionNumber={step.version}
       currentVersion={version}
+      state={props.state}
+      lostRef={props.lostRef}
       chapterName={props.chapterName}
       confirming={step.view === 'confirm'}
       dirty={dirty}
@@ -149,10 +159,12 @@ interface PreviewProps {
   onCancel: () => void;
   onRestored: HistoryProps['onRestored'];
   onConflict: () => void;
+  state: HistoryProps['state'];
+  lostRef: HistoryProps['lostRef'];
 }
 
 function VersionPreview(props: PreviewProps) {
-  const { chapterId, versionNumber, currentVersion, confirming, dirty } = props;
+  const { chapterId, versionNumber, currentVersion, confirming, dirty, lostRef } = props;
   const { t } = useTranslation('chapters');
   const problemText = useProblemText();
   const version = useGetChapterVersion(chapterId, versionNumber);
@@ -164,11 +176,36 @@ function VersionPreview(props: PreviewProps) {
   async function restore() {
     setRestoring(true);
     setFailure(null);
-    try {
-      const chapter = await restoreChapterVersion(chapterId, versionNumber, { version: currentVersion });
+    const offline = !navigator.onLine;
+    const old = version.data;
+    const sent: LostRestore | undefined = old && {
+      versionNumber,
+      version: currentVersion,
+      state: props.state,
+      holds: (found) => found.name === old.name && sameContent(found.content, old.content),
+    };
+    /** The chapter, when it is the restore of this version that was sent without an answer. */
+    const restoredNow = async () => {
+      const lost = lostRef.current;
+      if (lost?.versionNumber !== versionNumber) return undefined;
+      const found = await getChapter(chapterId).catch(() => undefined);
+      return found && isStored(found, lost) ? found : undefined;
+    };
+    const done = (chapter: Chapter) => {
+      lostRef.current = undefined;
       props.onRestored(chapter, versionNumber);
+    };
+    try {
+      done(await restoreChapterVersion(chapterId, versionNumber, { version: currentVersion }));
     } catch (error) {
       const outcome = failureOutcome(error);
+      if (outcome === 'unanswered' && !offline) lostRef.current = sent;
+      // #679: a lost answer, or a conflict that may be with the restore itself: the chapter is read.
+      const found =
+        !offline && (outcome === 'unanswered' || (isApiError(error) && error.code === 'VERSION_CONFLICT'))
+          ? await restoredNow()
+          : undefined;
+      if (found) return done(found);
       if (!isOpen()) {
         const title = outcome === 'refused' ? t('editor.left.notRestored') : t('editor.left.restoreUnknown');
         if (outcome) showToast({ tone: 'warning', title, description: props.chapterName });
@@ -176,7 +213,8 @@ function VersionPreview(props: PreviewProps) {
       }
       setRestoring(false);
       if (isApiError(error) && error.code === 'VERSION_CONFLICT') props.onConflict();
-      else if (outcome === 'unanswered') setFailure(t('editor.history.unknown'));
+      else if (outcome === 'unanswered')
+        setFailure(offline ? t('editor.history.offline') : t('editor.history.unknown'));
       else setFailure(t('editor.history.failed', { reason: problemText(error) }));
     }
   }

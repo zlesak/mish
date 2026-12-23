@@ -6,7 +6,7 @@
 // that shows no toast never downloads it, the way the account menu loads its popover only when it opens. The toast
 // itself is a React Aria `alertdialog` that is announced as it appears; the region has no live-region attribute of its
 // own that would have to exist before the first toast.
-import { createElement, lazy, Suspense, useSyncExternalStore, type ReactElement } from 'react';
+import { createElement, useSyncExternalStore, type ReactElement } from 'react';
 import type { ToastRegionProps } from '../primitives/Toast/ToastRegion';
 import type { ToastContent } from '../primitives/Toast/toastQueue';
 
@@ -14,55 +14,65 @@ export type { ToastRegionProps, ToastContent };
 export { SUCCESS_TIMEOUT_MS } from '../primitives/Toast/timeout';
 
 const loadRuntime = () => import('../primitives/Toast/runtime');
-let runtime: ReturnType<typeof loadRuntime> | undefined;
-const runtimeOnce = () => (runtime ??= loadRuntime());
+type Runtime = Awaited<ReturnType<typeof loadRuntime>>;
+let runtime: Runtime | undefined;
+let loading = false;
+/** Messages shown before the runtime is here, in the order of the calls. */
+let waiting: ToastContent[] = [];
+/** The next try after a failed load: the wait doubles up to a minute, and coming online tries at once. */
+let timer: ReturnType<typeof setTimeout> | undefined;
+let wait = 5_000;
 
-let used = false;
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => void listeners.delete(listener);
 };
-const isUsed = () => used;
+const region = () => runtime?.ToastRegion;
 
-/**
- * Shows a toast: the region appears with the first one. A failed load of the runtime (a tab left open over a release
- * switch) is logged; the page goes on without the toast.
- */
-export function showToast(content: ToastContent): void {
-  if (!used) {
-    used = true;
-    for (const listener of [...listeners]) listener();
-  }
-  runtimeOnce().then(
-    (loaded) => void loaded.showToast(content),
+function load(): void {
+  if (runtime || loading) return;
+  loading = true;
+  clearTimeout(timer);
+  loadRuntime().then(
+    (loaded) => {
+      runtime = loaded;
+      loading = false;
+      window.removeEventListener('online', load);
+      for (const content of waiting.splice(0)) loaded.showToast(content);
+      for (const listener of [...listeners]) listener();
+    },
     (error: unknown) => {
-      runtime = undefined;
+      loading = false;
       console.error('toast runtime failed to load', error);
+      if (waiting.length === 0) return;
+      // The same listener is added once.
+      window.addEventListener('online', load);
+      timer = setTimeout(load, wait);
+      wait = Math.min(wait * 2, 60_000);
     },
   );
 }
 
-/** Takes back the toast of this id (`ToastContent.id`); calls keep their order with `showToast`. */
-export function closeToast(id: string): void {
-  if (!used) return;
-  runtimeOnce().then(
-    (loaded) => loaded.closeToast(id),
-    () => undefined, // showToast reported the failed load; there is nothing on screen
-  );
+/**
+ * Shows a toast: the region appears with the first one. While the runtime does not arrive (offline, a tab left open over
+ * a release switch) the message waits and is shown once it does (#679).
+ */
+export function showToast(content: ToastContent): void {
+  if (runtime) return void runtime.showToast(content);
+  if (content.id !== undefined) closeToast(content.id);
+  waiting.push(content);
+  load();
 }
 
-const Nothing = (_props: ToastRegionProps): ReactElement | null => null;
-// A failed load leaves the region out (showToast logged it); it must not throw into the shell's error boundary.
-const LazyRegion = lazy(() =>
-  runtimeOnce().then(
-    (loaded) => ({ default: loaded.ToastRegion }),
-    () => ({ default: Nothing }),
-  ),
-);
+/** Takes back the toast of this id (`ToastContent.id`), shown or still waiting. */
+export function closeToast(id: string): void {
+  if (runtime) return runtime.closeToast(id);
+  waiting = waiting.filter((content) => content.id !== id);
+}
 
 /** The shell renders this once; it is empty until the first `showToast`. */
 export function ToastRegion(props: ToastRegionProps): ReactElement | null {
-  const active = useSyncExternalStore(subscribe, isUsed, isUsed);
-  return active ? createElement(Suspense, { fallback: null }, createElement(LazyRegion, props)) : null;
+  const Region = useSyncExternalStore(subscribe, region, region);
+  return Region ? createElement(Region, props) : null;
 }

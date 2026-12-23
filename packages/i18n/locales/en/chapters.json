@@ -530,7 +530,8 @@
       "cancel": "Cancel",
       "restored": "Version {version} is restored",
       "failed": "The version could not be restored. {reason}",
-      "unknown": "We could not tell whether the older version was restored. Restore it again: if it has been restored already, the editor offers to load the current version."
+      "unknown": "We could not tell whether the older version was restored. The server did not answer. Restore it again: if it has been restored already, we will notice.",
+      "offline": "You are offline, so nothing was sent. Try again once you are connected."
     },
     "left": {
       "notSaved": "The chapter was not saved",
@@ -607,7 +608,10 @@
     "done": "{owner} is now the owner of “{name}”",
     "notTeacher": "The selected user is not a teacher who has signed in. Choose someone else.",
     "cancel": "Cancel",
-    "close": "Close"
+    "close": "Close",
+    "unknown": "We could not tell whether the owner was changed",
+    "checkState": "The server did not answer. Reload the page and check whether the action was done.",
+    "offline": "You are offline, so nothing was sent. Try again once you are connected."
   },
   "import": {
     "open": "Import from Moodle",

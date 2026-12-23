@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { act, cleanup, render, screen } from '@testing-library/react';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 // The runtime chunk (React Aria) is a lazy chunk: warmed once so the first test does not wait for a cold import.
 beforeAll(async () => {
@@ -68,5 +68,50 @@ describe('@mish/ui/toast entry (#234)', () => {
     act(() => showToast({ tone: 'danger', title: 'Chyba' }));
     await vi.waitFor(() => expect(error).toHaveBeenCalled());
     expect(container.textContent).toBe('');
+  });
+
+  // #679: the runtime did not arrive (offline): the message waits and is shown once, when the code can be loaded.
+  it('a message whose code did not arrive is shown once after the connection is back', async () => {
+    let gone = true;
+    vi.doMock('../../src/primitives/Toast/runtime', async (importOriginal) => {
+      if (gone) throw new Error('chunk gone');
+      return importOriginal();
+    });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { ToastRegion, showToast, closeToast } = await freshEntry();
+    render(<ToastRegion label="Oznámení" closeLabel="Zavřít" />);
+    act(() => {
+      showToast({ id: 'q', tone: 'warning', title: 'Starší' });
+      showToast({ id: 'q', tone: 'warning', title: 'Odevzdáno' });
+      showToast({ id: 'x', tone: 'warning', title: 'Vzatá zpět' });
+    });
+    await vi.waitFor(() => expect(error).toHaveBeenCalled());
+    closeToast('x');
+    gone = false;
+    act(() => void window.dispatchEvent(new Event('online')));
+    expect(await screen.findByText('Odevzdáno')).toBeTruthy();
+    act(() => void window.dispatchEvent(new Event('online')));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(screen.getAllByText('Odevzdáno')).toHaveLength(1);
+    expect(screen.queryByText('Starší')).toBeNull();
+    expect(screen.queryByText('Vzatá zpět')).toBeNull();
+  });
+
+  it('a waiting message is tried again after a while, without an "online" event', async () => {
+    let gone = true;
+    vi.doMock('../../src/primitives/Toast/runtime', async (importOriginal) => {
+      if (gone) throw new Error('chunk gone');
+      return importOriginal();
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    const { ToastRegion, showToast } = await freshEntry();
+    render(<ToastRegion label="Oznámení" closeLabel="Zavřít" />);
+    act(() => showToast({ tone: 'warning', title: 'Počká' }));
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    gone = false;
+    await act(() => vi.advanceTimersByTimeAsync(6_000));
+    expect(await screen.findByText('Počká')).toBeTruthy();
   });
 });

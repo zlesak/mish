@@ -219,7 +219,9 @@
       "done": "Vlastníkem „{name}“ je nově {owner}",
       "notTeacher": "Vybraný uživatel není učitel, který se přihlásil. Vyberte jiného.",
       "cancel": "Zrušit",
-      "close": "Zavřít"
+      "close": "Zavřít",
+      "unknown": "Nepodařilo se zjistit, jestli byl vlastník změněn",
+      "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení."
     }
   },
   "attempt": {

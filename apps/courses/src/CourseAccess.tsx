@@ -64,6 +64,7 @@ export function CourseAccess({
   const [removing, setRemoving] = useState<CourseAccessGrant | null>(null);
   const [removeError, setRemoveError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [removals, setRemovals] = useState(0);
   const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
   // #437 (as OwnersSection, ChapterOrder): the removed row takes the "Odebrat" the dialog would return focus to, so the
   // keyboard moves to the row now in its place (or the one above), or to "Přidat zpřístupnění" – never <body>.
@@ -138,6 +139,7 @@ export function CourseAccess({
       await deleteCourseAccessGrant(courseId, removing.id);
       removedRef.current = { id: removing.id, at: (grants.data ?? []).findIndex((g) => g.id === removing.id) };
       showToast({ tone: 'success', title: t('access.remove.done') });
+      setRemovals((count) => count + 1);
       setRemoving(null);
       await reload();
     } catch (error) {
@@ -224,7 +226,9 @@ export function CourseAccess({
           <AccessForm
             id="course-access-form"
             groupsHref={groupsHref}
-            create={(input) => createCourseAccessGrant(courseId, input)}
+            create={(input, options) => createCourseAccessGrant(courseId, input, options)}
+            removals={removals}
+            onUnanswered={() => void reload()}
             describeError={(error) => {
               const limit = grantLimit(error);
               return limit ? t('errors.ACCESS_GRANT_LIMIT', { max: Number(limit.params?.['max'] ?? 500) }) : null;

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
-import { changeChapterOwner, type Chapter } from '@mish/api-client/chapters';
+import { useEffect, useRef, useState } from 'react';
+import { failureOutcome, isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
+import { changeChapterOwner, getChapter, type Chapter } from '@mish/api-client/chapters';
 import { useListUsers } from '@mish/api-client/users';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
@@ -47,6 +47,10 @@ export function ChangeOwner({
   const [debounced, setDebounced] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  /** #679: what is said when there is no answer about the change, or nothing could be sent. */
+  const [unsure, setUnsure] = useState('');
+  /** A try got no answer: the server may hold that change, whatever the next one is told. */
+  const lostRef = useRef(false);
   const [keep, setKeep] = useState(false);
 
   useEffect(() => {
@@ -66,6 +70,7 @@ export function ChangeOwner({
     setStep(null);
     setPicked(null);
     setError(null);
+    setUnsure('');
     setKeep(false);
   };
   // The option only means something for a previous owner other than the new one (the box is shown only then).
@@ -74,16 +79,30 @@ export function ChangeOwner({
     if (!picked) return;
     setBusy(true);
     setError(null);
+    setUnsure('');
+    const offline = !navigator.onLine;
+    const done = () => {
+      lostRef.current = false;
+      showToast({ tone: 'success', title: t('owner.done', { name, owner: picked.name }) });
+      close();
+      onChanged();
+    };
+    // Read back: the owner is the one chosen, so the change is stored.
+    const stored = async () => (await getChapter(chapter.id ?? '').catch(() => undefined))?.ownerId === picked.id;
     try {
       await changeChapterOwner(chapter.id ?? '', {
         ownerId: picked.id,
         version: chapter.version ?? 1,
         ...(keepEffective ? { keepPreviousOwnerAs: 'edit' as const } : {}),
       });
-      showToast({ tone: 'success', title: t('owner.done', { name, owner: picked.name }) });
-      close();
-      onChanged();
+      done();
     } catch (failure) {
+      const unanswered = failureOutcome(failure) === 'unanswered';
+      if (unanswered && offline) return setUnsure(t('owner.offline'));
+      // A refusal of a later try may be of the version that the lost one has already moved.
+      if (unanswered) lostRef.current = true;
+      if (lostRef.current && (await stored())) return done();
+      if (unanswered) return setUnsure(`${t('owner.unknown')}. ${t('owner.checkState')}`);
       setError(failure);
     } finally {
       setBusy(false);
@@ -98,6 +117,7 @@ export function ChangeOwner({
           setSearch('');
           setPicked(null);
           setError(null);
+          setUnsure('');
           setKeep(false);
           setStep('pick');
         }}
@@ -119,6 +139,8 @@ export function ChangeOwner({
               setKeep(false);
               const user = users.data?.elements.find((u) => u.id === id);
               setPicked({ id, name: user?.name ?? id });
+              setUnsure('');
+              setError(null);
               setStep('confirm');
             }}
             onSearchChange={setSearch}
@@ -164,6 +186,7 @@ export function ChangeOwner({
             onChange={setKeep}
           />
         ) : null}
+        {unsure ? <p role="alert">{unsure}</p> : null}
         {error ? (
           <p role="alert">
             {isNotTeacher(error)

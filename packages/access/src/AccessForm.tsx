@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { isApiError } from '@mish/api-client';
+import { failureOutcome, isApiError } from '@mish/api-client';
+import { useIdempotencyKey } from '@mish/api-client/idempotency';
 import { createChapterAccessGrant, type AccessGrantInput } from '@mish/api-client/chapters';
 import { useListGroups } from '@mish/api-client/courses';
 import { problemMessage, useTranslation } from '@mish/i18n';
@@ -37,16 +38,22 @@ export default function AccessForm({
   create,
   describeError,
   groupsHref,
+  removals = 0,
   onAdded,
+  onUnanswered,
 }: {
   id: string;
   chapterId?: string;
   /** Makes the grant; default: a grant of `chapterId`. */
-  create?: (input: AccessGrantInput) => Promise<unknown>;
+  create?: (input: AccessGrantInput, options: RequestInit) => Promise<unknown>;
   /** The user's text of a refusal this form does not know (e.g. a course's grant limit); null = the generic text. */
   describeError?: (error: unknown) => string | null;
   /** "Založit skupinu" when the caller has none: the groups page of the remote chapters. */
   groupsHref: string;
+  /** How many grants were removed since: the same form sent after a removal makes a new grant. */
+  removals?: number;
+  /** No answer: the grant may be there all the same, so the list is read again. */
+  onUnanswered: () => void;
   /** The grant is made; for a student the chosen id and name, so the list can name them. */
   onAdded: (userId?: string, name?: string) => void;
 }) {
@@ -70,6 +77,8 @@ export default function AccessForm({
   }>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // #679: one key for one create: sent again after a lost answer, the server answers with the grant it made then.
+  const createKey = useIdempotencyKey();
 
   const groups = useListGroups({ size: GROUP_SELECT_LIMIT }, { query: { enabled: kind === 'group' } });
   // #443: after a pressed "Zkusit znovu" that brought the groups, the keyboard goes to the control they restored – the
@@ -106,18 +115,28 @@ export default function AccessForm({
         : kind === 'group'
           ? { type: 'group', groupId: groupId ?? '' }
           : { type: 'user', userId: student?.id ?? '' };
+    const input: AccessGrantInput = {
+      target,
+      ...(interval.validFrom ? { validFrom: interval.validFrom } : {}),
+      ...(interval.validTo ? { validTo: interval.validTo } : {}),
+    };
     setBusy(true);
+    // Offline before anything is sent: the request surely does not reach the server.
+    const offline = !navigator.onLine;
     try {
-      await (create ?? ((input: AccessGrantInput) => createChapterAccessGrant(chapterId ?? '', input)))({
-        target,
-        ...(interval.validFrom ? { validFrom: interval.validFrom } : {}),
-        ...(interval.validTo ? { validTo: interval.validTo } : {}),
-      });
+      const send =
+        create ?? ((body: AccessGrantInput, o: RequestInit) => createChapterAccessGrant(chapterId ?? '', body, o));
+      await send(input, { headers: { 'Idempotency-Key': createKey.keyFor({ input, removals }) } });
+      createKey.done();
       showToast({ tone: 'success', title: t('add.done') });
       if (kind === 'user' && student) onAdded(student.id, student.name);
       else onAdded();
     } catch (error) {
-      if (isGroupNotFound(error)) {
+      createKey.failed(error);
+      if (failureOutcome(error) === 'unanswered') {
+        setFailure(offline ? t('offline') : t('add.unknown'));
+        if (!offline) onUnanswered();
+      } else if (isGroupNotFound(error)) {
         setProblems({ group: t('add.groupGone') });
         setGroupId(null);
         setChosenGroup(null);

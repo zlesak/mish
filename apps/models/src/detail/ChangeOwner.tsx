@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
-import { changeModelOwner, type Model } from '@mish/api-client/models';
+import { useEffect, useRef, useState } from 'react';
+import { failureOutcome, isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
+import { changeModelOwner, getModel, type Model } from '@mish/api-client/models';
 import { useListUsers } from '@mish/api-client/users';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
@@ -31,6 +31,10 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
   const [debounced, setDebounced] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  /** #679: what is said when there is no answer about the change, or nothing could be sent. */
+  const [unsure, setUnsure] = useState('');
+  /** A try got no answer: the server may hold that change, whatever the next one is told. */
+  const lostRef = useRef(false);
 
   useEffect(() => {
     // #415: listUsers `q` is at most 100 characters (a longer one is a 400); cut silently at a word, the box keeps all.
@@ -49,17 +53,32 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
     setStep(null);
     setPicked(null);
     setError(null);
+    setUnsure('');
   };
   const confirm = async () => {
     if (!picked) return;
     setBusy(true);
     setError(null);
-    try {
-      await changeModelOwner(model.id ?? '', { ownerId: picked.id, version: model.version ?? 1 });
+    setUnsure('');
+    const offline = !navigator.onLine;
+    const done = () => {
+      lostRef.current = false;
       showToast({ tone: 'success', title: t('owner.done', { name, owner: picked.name }) });
       close();
       onChanged();
+    };
+    // Read back: the owner is the one chosen, so the change is stored.
+    const stored = async () => (await getModel(model.id ?? '').catch(() => undefined))?.ownerId === picked.id;
+    try {
+      await changeModelOwner(model.id ?? '', { ownerId: picked.id, version: model.version ?? 1 });
+      done();
     } catch (failure) {
+      const unanswered = failureOutcome(failure) === 'unanswered';
+      if (unanswered && offline) return setUnsure(t('owner.offline'));
+      // A refusal of a later try may be of the version that the lost one has already moved.
+      if (unanswered) lostRef.current = true;
+      if (lostRef.current && (await stored())) return done();
+      if (unanswered) return setUnsure(`${t('owner.unknown')}. ${t('detail.checkState')}`);
       setError(failure);
     } finally {
       setBusy(false);
@@ -74,6 +93,7 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
           setSearch('');
           setPicked(null);
           setError(null);
+          setUnsure('');
           setStep('pick');
         }}
       >
@@ -92,6 +112,8 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
             onSelect={(id) => {
               const user = users.data?.elements.find((u) => u.id === id);
               setPicked({ id, name: user?.name ?? id });
+              setUnsure('');
+              setError(null);
               setStep('confirm');
             }}
             onSearchChange={setSearch}
@@ -125,6 +147,7 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
         )}
       >
         <p>{t('owner.confirm.text', { name, owner: picked?.name ?? '' })}</p>
+        {unsure ? <p role="alert">{unsure}</p> : null}
         {error ? <p role="alert">{isNotTeacher(error) ? t('owner.notTeacher') : problemText(error)}</p> : null}
       </LazyDialog>
     </>

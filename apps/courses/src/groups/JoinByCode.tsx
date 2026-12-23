@@ -9,6 +9,7 @@ import { Notification } from '@mish/ui/notification';
 import { TextField } from '@mish/ui/text-field';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
+import { unanswered } from '../common/unanswered';
 import { hrefs } from '../routes';
 import links from '../common/links.module.css';
 import styles from './groups.module.css';
@@ -34,6 +35,8 @@ function Join({ Page, basePath }: RemoteAppProps) {
   const problemText = useProblemText();
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
+  /** #679: no answer, or nothing sent: not a fault of the code, so the field is not marked. */
+  const [unsure, setUnsure] = useState('');
   const [busy, setBusy] = useState(false);
   const [joined, setJoined] = useState<GroupJoinResult | null>(null);
   // The form is replaced by the result: the keyboard goes to it, so it is read and the next action is one Tab away.
@@ -51,13 +54,17 @@ function Join({ Page, basePath }: RemoteAppProps) {
 
   const submit = async () => {
     setError('');
+    setUnsure('');
     if (!code.trim()) return setError(t('join.required'));
     setBusy(true);
+    const offline = !navigator.onLine;
     try {
       setJoined(await joinGroup({ code: code.trim() }));
       setCode('');
     } catch (failure) {
-      setError(failureText(failure));
+      // Sent again, a join that happened is answered as the first one (the server: already a member).
+      if (unanswered(failure)) setUnsure(offline ? t('left.offline') : t('join.unknown'));
+      else setError(failureText(failure));
     } finally {
       setBusy(false);
     }
@@ -100,6 +107,11 @@ function Join({ Page, basePath }: RemoteAppProps) {
               autoComplete="off"
               {...(error ? { errorMessage: error, isInvalid: true } : {})}
             />
+            {unsure ? (
+              <p role="alert" className={styles.error}>
+                {unsure}
+              </p>
+            ) : null}
             <div>
               <Button type="submit" isPending={busy} pendingLabel={t('join.pending')}>
                 {t('join.submit')}

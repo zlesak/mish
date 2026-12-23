@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { isApiError } from '@mish/api-client';
-import { addGroupMembers, removeGroupMember, type Group } from '@mish/api-client/courses';
+import {
+  addGroupMembers,
+  getGetGroupQueryKey,
+  getGroup,
+  removeGroupMember,
+  type Group,
+} from '@mish/api-client/courses';
 import type { StudentSummary } from '@mish/api-client/users';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
@@ -34,6 +41,7 @@ export function MembersSection({
 }) {
   const { t } = useTranslation('groups');
   const problemText = useProblemText();
+  const queryClient = useQueryClient();
   const groupId = group.id ?? '';
   const members = group.members ?? [];
   const memberIds = new Set(members.map((m) => m.id));
@@ -80,12 +88,24 @@ export function MembersSection({
   const add = async (student: StudentSummary) => {
     setBusyId(student.id);
     setFailure('');
+    const offline = !navigator.onLine;
+    const added = () => showToast({ tone: 'success', title: t('detail.add.done') });
     try {
       await addGroupMembers(groupId, { userIds: [student.id] });
       addedRef.current = student.id;
-      showToast({ tone: 'success', title: t('detail.add.done') });
+      added();
       await onChanged();
     } catch (error) {
+      if (unanswered(error)) {
+        if (offline) return setFailure(t('left.offline'));
+        // #679: the group is read again; with the student in it, the add is done.
+        const found = await getGroup(groupId).catch(() => undefined);
+        addedRef.current = student.id;
+        if (found) queryClient.setQueryData(getGetGroupQueryKey(groupId), found);
+        else void onChanged();
+        if (found?.members?.some((m) => m.id === student.id)) return added();
+        return setFailure(`${t('detail.add.unknownResult')}. ${t('left.retrySafe')}`);
+      }
       // A student who is not (any more) a known user is a field error of VALIDATION_FAILED (R61): say it plainly.
       const unknown = isApiError(error) && !!error.errors?.some((e) => e.code === 'USER_UNKNOWN');
       setFailure(unknown ? t('detail.add.unknown') : problemText(error));

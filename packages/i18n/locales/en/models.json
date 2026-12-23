@@ -437,6 +437,8 @@
     },
     "changing": "Changing the owner…",
     "done": "{owner} is now the owner of “{name}”",
-    "notTeacher": "The selected user is not a teacher who has signed in. Choose someone else."
+    "notTeacher": "The selected user is not a teacher who has signed in. Choose someone else.",
+    "unknown": "We could not tell whether the owner was changed",
+    "offline": "You are offline, so nothing was sent. Try again once you are connected."
   }
 }

@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+// #679: a change of the owner without an answer: no claim of a failure; a change that happened is said as done, also
+// when the next try is refused because the version has moved.
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { I18nextProvider, type I18n } from '@mish/i18n';
+import { showToast } from '@mish/ui/toast';
+import { ChangeOwner } from '../../src/reader/ChangeOwner';
+import { loadI18n, testQueryClient } from '../render';
+import { fakeAuth, tokensFor } from '../auth';
+
+vi.mock('@mish/ui/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mish/ui/toast')>()),
+  showToast: vi.fn(),
+}));
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const problem = (status: number, code: string) => json({ type: 'about:blank', title: code, status, code }, status);
+const object = { id: 'x1', name: 'Stehenní kost', version: 5, ownerId: 'alice-sub' };
+const teachers = {
+  elements: [{ id: 'dana-sub', name: 'Dana Svobodová', roles: ['teacher'], lastSeen: '2026-11-29T10:00:00Z' }],
+  page: 0,
+  size: 50,
+  totalElements: 1,
+  totalPages: 1,
+};
+
+/** What a write meets; `unread`: the answer is lost and the object cannot be read either. */
+type Mode = 'ok' | 'refused' | 'outage' | 'offline' | 'lost' | 'unread';
+let mode: Mode;
+let stored: typeof object;
+const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const url = new URL(String(input), 'https://app');
+  if (url.pathname === '/api/users') return json(teachers);
+  if (mode === 'offline') throw new TypeError('Failed to fetch');
+  if ((init?.method ?? 'GET') === 'GET')
+    return mode === 'unread' || mode === 'outage' ? problem(503, 'SERVICE_UNAVAILABLE') : json(stored);
+  if (mode === 'refused') return problem(403, 'NOT_PERMITTED');
+  if (mode === 'outage') return problem(503, 'SERVICE_UNAVAILABLE');
+  const body = JSON.parse(String(init?.body)) as { ownerId: string; version: number };
+  if (body.version !== stored.version) return problem(409, 'VERSION_CONFLICT');
+  stored = { ...stored, ownerId: body.ownerId, version: stored.version + 1 };
+  if (mode === 'lost' || mode === 'unread') throw new TypeError('Failed to fetch');
+  return json(stored);
+});
+
+let i18n: I18n;
+beforeAll(async () => {
+  await fakeAuth(tokensFor('carol-sub', ['student', 'admin'], 'carol')).restore();
+  i18n = await loadI18n();
+  await Promise.all([import('@mish/ui/dialog'), import('@mish/ui/select-dialog')]);
+  vi.stubGlobal('fetch', fetchSpy);
+}, 60_000);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`chapters:owner.${key}`, options);
+
+describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
+  beforeAll(async () => {
+    await i18n.changeLanguage(language);
+  });
+  beforeEach(() => {
+    mode = 'ok';
+    stored = object;
+    vi.mocked(showToast).mockClear();
+  });
+  const changed = vi.fn();
+  const unknown = () => `${t('unknown')}. ${i18n.t('chapters:owner.checkState')}`;
+  async function confirm(next: () => void) {
+    changed.mockClear();
+    const user = userEvent.setup();
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={testQueryClient()}>
+          <ChangeOwner chapter={object} isAdmin onChanged={changed} />
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: t('button') }));
+    const picker = await screen.findByRole('dialog', { name: t('title', { name: object.name }) });
+    await user.click(await within(picker).findByRole('button', { name: /Dana/ }));
+    await user.click(within(picker).getByRole('button', { name: t('pick') }));
+    const dialog = await screen.findByRole('alertdialog');
+    next();
+    const press = () => user.click(within(dialog).getByRole('button', { name: t('confirm.button') }));
+    await press();
+    return { dialog, press };
+  }
+  const said = async (dialog: HTMLElement) => (await within(dialog).findByRole('alert')).textContent;
+  const done = async () => {
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(vi.mocked(showToast)).toHaveBeenCalledWith({
+      tone: 'success',
+      title: t('done', { name: object.name, owner: 'Dana Svobodová' }),
+    });
+    expect(changed).toHaveBeenCalled();
+  };
+
+  it('a refusal stays a refusal', async () => {
+    const { dialog } = await confirm(() => (mode = 'refused'));
+    expect(await said(dialog)).toBe(i18n.t('errors:NOT_PERMITTED'));
+  });
+  it('an outage says that the result is not known', async () => {
+    const { dialog } = await confirm(() => (mode = 'outage'));
+    expect(await said(dialog)).toBe(unknown());
+  });
+  it('offline says that nothing was sent', async () => {
+    const { dialog } = await confirm(() => {
+      mode = 'offline';
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    });
+    expect(await said(dialog)).toBe(t('offline'));
+  });
+  it('a lost answer of a change that happened ends as done', async () => {
+    await confirm(() => (mode = 'lost'));
+    await done();
+  });
+  it('the next try after a lost answer finds its own change instead of "someone else changed it"', async () => {
+    const { dialog, press } = await confirm(() => (mode = 'unread'));
+    expect(await said(dialog)).toBe(unknown());
+    mode = 'ok';
+    await press();
+    await done();
+  });
+});

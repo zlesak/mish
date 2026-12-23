@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
+import { failureOutcome, isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import {
   deleteChapterCollaborator,
   getListChapterCollaboratorsQueryKey,
+  listChapterCollaborators,
   putChapterCollaborator,
   useListChapterCollaborators,
   type ChapterCollaborator,
@@ -72,9 +73,8 @@ export default function CollaboratorsPanel({
   const [removing, setRemoving] = useState<ChapterCollaborator | null>(null);
   const [removeError, setRemoveError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  // The failure's title names what failed: adding a collaborator, or changing a right (#394).
-  const [failedChange, setFailedChange] = useState(false);
+  // The title names what failed, or whose result is not known: adding a collaborator, or changing a right (#394).
+  const [failure, setFailure] = useState<{ title: string; text: string } | null>(null);
   const failureRef = useRef<HTMLDivElement>(null);
   const failureTextId = `${useId()}-failure`;
   useEffect(() => {
@@ -106,33 +106,61 @@ export default function CollaboratorsPanel({
   const label = (c: ChapterCollaborator) =>
     c.name ?? c.login ?? t('collaborators.unknown', { tail: c.userId.slice(-6) });
 
+  /**
+   * #679: a write without an answer: the list is read again and put on the page. True when it shows what was asked
+   * for; without a list the page reads it again itself.
+   */
+  const confirmed = async (holds: (now: readonly ChapterCollaborator[]) => boolean) => {
+    const found = await listChapterCollaborators(chapterId).catch(() => undefined);
+    if (found) queryClient.setQueryData(key, found);
+    else void queryClient.invalidateQueries({ queryKey: key });
+    return found !== undefined && holds(found.elements);
+  };
+
   const add = async (userId: string) => {
     setPicking(false);
     setFailure(null);
+    const offline = !navigator.onLine;
+    const added = () => {
+      addedRef.current = userId;
+      showToast({ tone: 'success', title: t('collaborators.added') });
+    };
     try {
       const after = await putChapterCollaborator(chapterId, userId, { right: 'share' });
-      addedRef.current = userId;
       queryClient.setQueryData(key, after);
-      showToast({ tone: 'success', title: t('collaborators.added') });
+      added();
     } catch (error) {
       const refused = refusal(error);
-      setFailedChange(false);
-      setFailure(refused ? refusalText(refused) : problemText(error));
+      const title = t('collaborators.failed');
+      if (failureOutcome(error) !== 'unanswered')
+        setFailure({ title, text: refused ? refusalText(refused) : problemText(error) });
+      else if (offline) setFailure({ title, text: t('offline') });
+      else {
+        addedRef.current = userId;
+        if (await confirmed((now) => now.some((c) => c.userId === userId))) added();
+        else setFailure({ title: t('collaborators.addUnknown'), text: t('retrySafe') });
+      }
     }
   };
 
   const changeRight = async (c: ChapterCollaborator, right: CollaboratorRight) => {
     if (right === c.right) return;
     setFailure(null);
+    const offline = !navigator.onLine;
+    const changed = () => showToast({ tone: 'success', title: t('collaborators.rightChanged', { name: label(c) }) });
     try {
       const after = await putChapterCollaborator(chapterId, c.userId, { right });
       queryClient.setQueryData(key, after);
-      showToast({ tone: 'success', title: t('collaborators.rightChanged', { name: label(c) }) });
+      changed();
     } catch (error) {
       const refused = refusal(error);
-      setFailedChange(true);
-      setFailure(refused ? refusalText(refused) : problemText(error));
-      await queryClient.invalidateQueries({ queryKey: key });
+      const title = t('collaborators.changeFailed');
+      if (failureOutcome(error) !== 'unanswered') {
+        setFailure({ title, text: refused ? refusalText(refused) : problemText(error) });
+        await queryClient.invalidateQueries({ queryKey: key });
+      } else if (offline) setFailure({ title, text: t('offline') });
+      else if (await confirmed((now) => now.some((n) => n.userId === c.userId && n.right === right))) changed();
+      else setFailure({ title: t('collaborators.changeUnknown'), text: t('retrySafe') });
     }
   };
 
@@ -151,14 +179,30 @@ export default function CollaboratorsPanel({
     if (!removing) return;
     setBusy(true);
     setRemoveError('');
-    try {
-      await deleteChapterCollaborator(chapterId, removing.userId);
-      removedAtRef.current = elements.findIndex((c) => c.userId === removing.userId);
+    const offline = !navigator.onLine;
+    const at = elements.findIndex((c) => c.userId === removing.userId);
+    const removed = () => {
       setRemoving(null);
       showToast({ tone: 'success', title: t('collaborators.remove.done') });
+    };
+    try {
+      await deleteChapterCollaborator(chapterId, removing.userId);
+      removedAtRef.current = at;
+      removed();
       await queryClient.invalidateQueries({ queryKey: key });
+      // Gone from the list before this try (a lost answer of an earlier one): no new list moves the keyboard.
+      if (at < 0) document.getElementById(ADD_ID)?.focus();
     } catch (error) {
-      setRemoveError(problemText(error));
+      if (failureOutcome(error) !== 'unanswered') setRemoveError(problemText(error));
+      else if (offline) setRemoveError(t('offline'));
+      else {
+        removedAtRef.current = at;
+        if (await confirmed((now) => !now.some((c) => c.userId === removing.userId))) removed();
+        else {
+          removedAtRef.current = null;
+          setRemoveError(`${t('collaborators.remove.unknown')}. ${t('retrySafe')}`);
+        }
+      }
     } finally {
       setBusy(false);
     }
@@ -241,19 +285,9 @@ export default function CollaboratorsPanel({
         </ul>
       )}
       {failure ? (
-        <div
-          ref={failureRef}
-          tabIndex={-1}
-          role="group"
-          aria-label={failedChange ? t('collaborators.changeFailed') : t('collaborators.failed')}
-          aria-describedby={failureTextId}
-        >
-          <Notification
-            tone="danger"
-            live="off"
-            title={failedChange ? t('collaborators.changeFailed') : t('collaborators.failed')}
-          >
-            <p id={failureTextId}>{failure}</p>
+        <div ref={failureRef} tabIndex={-1} role="group" aria-label={failure.title} aria-describedby={failureTextId}>
+          <Notification tone="danger" live="off" title={failure.title}>
+            <p id={failureTextId}>{failure.text}</p>
           </Notification>
         </div>
       ) : null}

@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
-import { changeQuizOwner, type QuickQuiz } from '@mish/api-client/quizzes';
+import { useEffect, useRef, useState } from 'react';
+import { failureOutcome, isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
+import { changeQuizOwner, getQuiz, type QuickQuiz } from '@mish/api-client/quizzes';
 import { useListUsers } from '@mish/api-client/users';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
@@ -39,6 +39,10 @@ export function ChangeOwner({
   const [debounced, setDebounced] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  /** #679: what is said when there is no answer about the change, or nothing could be sent. */
+  const [unsure, setUnsure] = useState('');
+  /** A try got no answer: the server may hold that change, whatever the next one is told. */
+  const lostRef = useRef(false);
 
   useEffect(() => {
     // #415: listUsers `q` is at most 100 characters (a longer one is a 400); cut silently at a word, the box keeps all.
@@ -57,17 +61,32 @@ export function ChangeOwner({
     setStep(null);
     setPicked(null);
     setError(null);
+    setUnsure('');
   };
   const confirm = async () => {
     if (!picked) return;
     setBusy(true);
     setError(null);
-    try {
-      await changeQuizOwner(quiz.id ?? '', { ownerId: picked.id, version: quiz.version ?? 1 });
+    setUnsure('');
+    const offline = !navigator.onLine;
+    const done = () => {
+      lostRef.current = false;
       showToast({ tone: 'success', title: t('detail.owner.done', { name, owner: picked.name }) });
       close();
       onChanged();
+    };
+    // Read back: the owner is the one chosen, so the change is stored.
+    const stored = async () => (await getQuiz(quiz.id ?? '').catch(() => undefined))?.ownerId === picked.id;
+    try {
+      await changeQuizOwner(quiz.id ?? '', { ownerId: picked.id, version: quiz.version ?? 1 });
+      done();
     } catch (failure) {
+      const unanswered = failureOutcome(failure) === 'unanswered';
+      if (unanswered && offline) return setUnsure(t('detail.owner.offline'));
+      // A refusal of a later try may be of the version that the lost one has already moved.
+      if (unanswered) lostRef.current = true;
+      if (lostRef.current && (await stored())) return done();
+      if (unanswered) return setUnsure(`${t('detail.owner.unknown')}. ${t('detail.teacher.checkState')}`);
       setError(failure);
       // Changed meanwhile (409): the problem text stays, and the detail loads the current quiz, so a second try sends
       // the new version – as publish and delete do (DEVCR-M3-7b NIT 6).
@@ -85,6 +104,7 @@ export function ChangeOwner({
           setSearch('');
           setPicked(null);
           setError(null);
+          setUnsure('');
           setStep('pick');
         }}
       >
@@ -103,6 +123,8 @@ export function ChangeOwner({
             onSelect={(id) => {
               const user = users.data?.elements.find((u) => u.id === id);
               setPicked({ id, name: user?.name ?? id });
+              setUnsure('');
+              setError(null);
               setStep('confirm');
             }}
             onSearchChange={setSearch}
@@ -136,6 +158,7 @@ export function ChangeOwner({
         )}
       >
         <p>{t('detail.owner.confirm.text', { name, owner: picked?.name ?? '' })}</p>
+        {unsure ? <p role="alert">{unsure}</p> : null}
         {error ? <p role="alert">{isNotTeacher(error) ? t('detail.owner.notTeacher') : problemText(error)}</p> : null}
       </LazyDialog>
     </>

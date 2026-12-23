@@ -530,7 +530,8 @@
       "cancel": "Zrušit",
       "restored": "Verze {version} je obnovená",
       "failed": "Verzi se nepodařilo obnovit. {reason}",
-      "unknown": "Nepodařilo se zjistit, jestli byla starší verze obnovena. Obnovte ji znovu: pokud už se obnovila, editor nabídne načtení aktuální verze."
+      "unknown": "Nepodařilo se zjistit, jestli byla starší verze obnovena. Server neodpověděl. Obnovte ji znovu: pokud už se obnovila, poznáme to.",
+      "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení."
     },
     "left": {
       "notSaved": "Kapitola nebyla uložena",
@@ -607,7 +608,10 @@
     "done": "Vlastníkem „{name}“ je nově {owner}",
     "notTeacher": "Vybraný uživatel není učitel, který se přihlásil. Vyberte jiného.",
     "cancel": "Zrušit",
-    "close": "Zavřít"
+    "close": "Zavřít",
+    "unknown": "Nepodařilo se zjistit, jestli byl vlastník změněn",
+    "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla.",
+    "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení."
   },
   "import": {
     "open": "Importovat z Moodle",
