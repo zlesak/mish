@@ -12,3 +12,22 @@ noscript p {
   padding: 1rem;
   font-family: system-ui, sans-serif;
 }
+
+/* page-init.js: the app could not start. */
+.unstarted {
+  max-width: 30rem;
+  margin: 4rem auto;
+  padding: 1rem;
+  text-align: center;
+  font-family: system-ui, sans-serif;
+}
+
+.unstarted h1 {
+  font-size: 1.25rem;
+}
+
+.unstarted button {
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  font: inherit;
+}

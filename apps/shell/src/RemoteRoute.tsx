@@ -1,10 +1,10 @@
 import { lazy, Suspense, useMemo, type ComponentType } from 'react';
-import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps, ShellEventBus } from '@mish/mf-config/contract';
 import { RequireRole } from './auth/RequireRole';
 import { PageLoading } from './layout/PageLoading';
 import { ShellPage } from './layout/ShellPage';
 import { NotFoundPage } from './errors/NotFoundPage';
+import { PageFailed } from './errors/PartFailed';
 import { correlationIdOf, ServerErrorPage } from './errors/ServerErrorPage';
 import { ErrorBoundary } from './ErrorBoundary';
 import { remotes, type RemoteName } from './remotes';
@@ -16,15 +16,6 @@ export const lazyRemotes: Record<RemoteName, ComponentType<RemoteAppProps>> = {
   quizzes: lazy(remotes.quizzes.load),
   courses: lazy(remotes.courses.load),
 };
-
-function RemoteFailed() {
-  const { t } = useTranslation('shell');
-  return (
-    <ShellPage title={t('remote.failedTitle')} atMountPoint>
-      <p role="alert">{t('remote.failed')}</p>
-    </ShellPage>
-  );
-}
 
 /** A remote mounted at its base path, behind its own error boundary (MF-06) and loading state. */
 export function RemoteRoute({
@@ -49,7 +40,11 @@ export function RemoteRoute({
       // anything else is the remote's failure (a missing chunk, a render bug).
       fallback={(error) => {
         const correlationId = correlationIdOf(error);
-        return correlationId ? <ServerErrorPage correlationId={correlationId} atMountPoint /> : <RemoteFailed />;
+        return correlationId ? (
+          <ServerErrorPage correlationId={correlationId} atMountPoint />
+        ) : (
+          <PageFailed atMountPoint />
+        );
       }}
     >
       <Suspense fallback={<PageLoading />}>

@@ -27,9 +27,10 @@ Sdílené knihovny monorepa.
   stránka (`notification`).
   **Líně načítané části** se píší přes `lazyRetry` a `LazySection` / `LazyDialog` z `@mish/ui/notification`, ne přes
   `React.lazy`: nedorazí-li kód, stojí místo části zpráva s opakováním a zbytek stránky funguje. Otázka před odchodem
-  se bez kódu dialogu zeptá přímo ve zprávě (`question`). Zprávy nad stránkou a toasty se skládají nad sebe (CSS
-  anchor positioning). Vlastní líné stránky a části shellu tuhle zprávu nemají, aby `notification` nebyla v prvním
-  načtení každé routy.
+  se bez kódu dialogu zeptá přímo ve zprávě (`question`); dialog, který přichází dlouho, se po chvíli ohlásí
+  (Escape ho vzdá). Zprávy nad stránkou a toasty se skládají nad sebe (CSS
+  anchor positioning). Líné stránky a části shellu mají místo ní `lazyOr` (`apps/shell/src/errors/PartFailed.tsx`)
+  s obnovením stránky, aby `notification` nebyla v prvním načtení každé routy.
 
 - `quiz-core/` (`@mish/quiz-core`, #26, #27, ADR 0006 R40–R45, R50): jádro kvízů jako čisté funkce bez I/O (AR-05).
   Hlavní vstup (prohlížeč i server): typy, limity R42 (`QUIZ_LIMITS`), `normalizeQuiz` (id otázek podle QZ-025…027,

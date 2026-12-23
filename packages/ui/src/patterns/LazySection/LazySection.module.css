@@ -1,5 +1,5 @@
 /*
- * The message of a dialog that did not load: over the page, wherever in it the dialog is rendered. Several stack
+ * The message of a dialog (loading, or failed): over the page, wherever in it the dialog is rendered. Several stack
  * upwards, each anchored to the one before it in the document.
  */
 .floating {
@@ -23,6 +23,17 @@
   .floating {
     inset-block-end: min(anchor(--mish-floating start, var(--mish-space-2)), max(var(--mish-space-2), 100% - 14rem));
   }
+}
+
+/* Out of the flow: nothing to see and no room taken. */
+.unseen {
+  position: absolute;
+}
+
+.waiting {
+  padding: var(--mish-space-3) var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-info);
+  background: var(--mish-color-info-bg);
 }
 
 .actions {

@@ -2,14 +2,24 @@
 // public/page-init.js: the one blocking script of index.html (same origin, CSP script-src 'self', no inline script).
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { COOKIES_KEY, THEME_KEY } from '../../src/prefs/storage';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { COOKIES_KEY, LANGUAGE_KEY, THEME_KEY } from '../../src/prefs/storage';
 
 const script = readFileSync(path.resolve(import.meta.dirname, '../../public/page-init.js'), 'utf8');
 const html = readFileSync(path.resolve(import.meta.dirname, '../../index.html'), 'utf8');
 const run = () => new Function(script)();
 const root = document.documentElement;
 
+// Each run of the script listens anew; a test must not hear the listeners of the ones before it.
+const listening: Parameters<typeof window.removeEventListener>[] = [];
+beforeEach(() => {
+  const add = window.addEventListener.bind(window);
+  vi.spyOn(window, 'addEventListener').mockImplementation((type, listener, options) => {
+    listening.push([type, listener, options]);
+    add(type, listener, options);
+  });
+});
+afterEach(() => listening.splice(0).forEach((args) => window.removeEventListener(...args)));
 afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
@@ -68,6 +78,90 @@ describe('page-init.js', () => {
     window.history.replaceState(null, '', '/info');
     run();
     expect(document.title).toBe('MISH');
+  });
+
+  // A start-up file that does not arrive leaves the app unstarted, at another address with nothing to see (#647).
+  describe('a file of the shell that does not arrive', () => {
+    const fails = (tag: 'script' | 'link', src: string, entry = false) => {
+      const element = document.createElement(tag);
+      element.setAttribute(tag === 'script' ? 'src' : 'href', src);
+      if (entry) element.setAttribute('defer', '');
+      if (tag === 'link') element.setAttribute('rel', 'stylesheet');
+      document.head.append(element);
+      element.dispatchEvent(new Event('error'));
+      element.remove();
+    };
+    const entryFails = () => fails('script', '/static/js/index.e0c7.js', true);
+    // What src/index.ts says when the app's code, its stylesheets included, cannot be loaded.
+    const startFails = () => window.dispatchEvent(new Event('mish:unstarted'));
+    const page = (at = '/models') => {
+      window.history.replaceState(null, '', at);
+      document.body.innerHTML = '<div id="root"><div data-prerendered="">Landing</div></div>';
+      run();
+    };
+    const said = () => document.querySelector('[role="alert"]')?.textContent ?? null;
+
+    it.each([
+      ['the entry script does not arrive', entryFails],
+      ['the start of the app is given up', startFails],
+    ])('says so and offers a reload when %s', (_, fail) => {
+      const reload = vi.fn();
+      vi.stubGlobal('location', Object.assign(new URL('https://app/models'), { reload }));
+      document.body.innerHTML = '<div id="root"><div data-prerendered="">Landing</div></div>';
+      run();
+      fail();
+      fail();
+      expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1);
+      expect(said()).toContain('Stránku se nepodařilo načíst.');
+      expect(document.querySelector('[data-prerendered]')).toBeNull();
+      document.querySelector('button')!.click();
+      expect(reload).toHaveBeenCalledOnce();
+      vi.unstubAllGlobals();
+    });
+
+    it('waits for the document it writes into', () => {
+      const state = vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
+      page();
+      entryFails();
+      expect(said()).toBeNull();
+      state.mockRestore();
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      expect(said()).toContain('Stránku se nepodařilo načíst.');
+    });
+
+    it('in the remembered language', () => {
+      localStorage.setItem(LANGUAGE_KEY, 'en');
+      page();
+      startFails();
+      expect(said()).toContain('The page could not be loaded.');
+      expect(document.querySelector('[role="alert"]')!.getAttribute('lang')).toBe('en');
+    });
+
+    // The app may start all the same: whether it did is what 'mish:unstarted' answers.
+    it.each([
+      ['a chunk', 'script', '/static/js/async/9.332a.js'],
+      ['a stylesheet', 'link', '/static/css/async/k.0243.css'],
+      ['a remote’s file, which the app reports itself', 'script', '/remotes/models/remoteEntry.js'],
+    ] as const)('stays silent about %s alone', (_, tag, src) => {
+      page();
+      fails(tag, src);
+      expect(said()).toBeNull();
+    });
+
+    it('stays silent on the landing page, which is what was asked for', () => {
+      page('/');
+      entryFails();
+      startFails();
+      expect(said()).toBeNull();
+    });
+
+    it('stays silent once the app has rendered', () => {
+      window.history.replaceState(null, '', '/models');
+      document.body.innerHTML = '<div id="root"><main>Models</main></div>';
+      run();
+      startFails();
+      expect(said()).toBeNull();
+    });
   });
 
   it('reads nothing else (the cookie notice is decided by the app, not before the paint)', () => {

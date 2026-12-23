@@ -1,9 +1,10 @@
-import { lazy, Suspense, useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Navigate, Route, Routes, useNavigate } from 'react-router';
 import { RequireRole } from './auth/RequireRole';
 import { SignInPage } from './auth/SignInPage';
 import { CookieNotice } from './cookies/CookieNotice';
 import { NotFoundPage } from './errors/NotFoundPage';
+import { lazyOr, PageFailed } from './errors/PartFailed';
 import { createEventBus } from './events';
 import { InfoPage } from './info/InfoPage';
 import { LandingPage } from './landing/LandingPage';
@@ -18,9 +19,9 @@ import { remoteList, remotes } from './remotes';
 import { TourGate } from './tour/TourGate';
 
 // The documentation is its own chunk, never part of the shell's entry (R37, 80 kB).
-const DocsRoutes = lazy(() => import('./docs/DocsRoutes'));
+const DocsRoutes = lazyOr(() => import('./docs/DocsRoutes'), PageFailed);
 // So is the overview after sign-in (R54): its chunk (the API client of three modules) loads only for signed-in users.
-const DashboardPage = lazy(() => import('./dashboard/DashboardPage'));
+const DashboardPage = lazyOr(() => import('./dashboard/DashboardPage'), PageFailed);
 
 // Public like the "?" in the header: a guide without roles is for everyone, also before sign-in (DOC-002); the guides
 // for a role are listed only to users who have it (DOC-003).

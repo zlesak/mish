@@ -1,18 +1,40 @@
-import { lazy, Suspense, useId } from 'react';
+import { Suspense, useId } from 'react';
 import { useAuth } from '@mish/auth';
 import { useTranslation, type Language } from '@mish/i18n';
 import { Skeleton } from '@mish/ui/skeleton';
 import { showToast } from '@mish/ui/toast';
 import actions from '../layout/actions.module.css';
+import { lazyOr, PartFailed } from '../errors/PartFailed';
 import { ShellPage } from '../layout/ShellPage';
 import { chooseLanguage, offeredLanguages } from '../prefs/language';
 import { setThemeMode, themeModes, useThemeMode, type ThemeMode } from '../prefs/theme';
 import styles from './ProfilePage.module.css';
 
+/** A section whose code did not arrive keeps its heading: the message says of what. */
+function FailedSection({ title }: { title: string }) {
+  const id = useId();
+  return (
+    <section className={styles.panel} aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      <PartFailed />
+    </section>
+  );
+}
+
+function StudyFailed() {
+  const { t } = useTranslation('shell');
+  return <FailedSection title={t('profile.study.title')} />;
+}
+
+function DataFailed() {
+  const { t } = useTranslation('shell');
+  return <FailedSection title={t('profile.data.title')} />;
+}
+
 /** "Moje studium" (AN-6) is its own chunk: the profile loads without the API client of analytics. */
-const MyStudy = lazy(() => import('./MyStudy'));
+const MyStudy = lazyOr(() => import('./MyStudy'), StudyFailed);
 /** "Data o mém učení" with the objection (AN-8): its own chunk too. */
-const LearningData = lazy(() => import('./LearningData'));
+const LearningData = lazyOr(() => import('./LearningData'), DataFailed);
 
 /**
  * Můj profil (#62 for v1): the account (name only: neither roles nor the identity provider's account console are shown or
