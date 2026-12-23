@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useLayoutEffect, type ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { AppHeader, type AppHeaderProps } from '../../../src/patterns/AppHeader/AppHeader';
 import { hasLoadFailed } from '../../../src/patterns/LazySection/lazyRetry';
@@ -273,34 +273,82 @@ describe('AppHeader on scrolling (#655: on a narrow window it leaves and comes b
     Reflect.deleteProperty(document.documentElement, 'scrollHeight');
   });
 
-  it('gives what sticks under it its real height, not that of the open panel', async () => {
-    let height = 112;
-    let resized: () => void = () => undefined;
+  /** A size observer whose reports the test makes; `report(height)` is what the browser measured (border box). */
+  const headerObserver = () => {
+    let callback: (entries: unknown[]) => void = () => undefined;
     vi.stubGlobal(
       'ResizeObserver',
       class {
-        constructor(callback: () => void) {
-          resized = callback;
+        constructor(onResize: (entries: unknown[]) => void) {
+          callback = onResize;
         }
-        observe = () => resized();
+        observe = () => undefined;
         disconnect = () => undefined;
       },
     );
-    const offsetHeight = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => height);
+    return (height: number) => act(() => callback([{ borderBoxSize: [{ blockSize: height, inlineSize: 1280 }] }]));
+  };
+  const row = () => document.documentElement.style.getPropertyValue('--header-row');
+
+  it('gives what sticks under it its real height, not that of the open panel', () => {
+    const report = headerObserver();
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const row = () => document.documentElement.style.getPropertyValue('--header-row');
     const { unmount } = render(<AppHeader {...props} />);
+    report(112);
     expect(row()).toBe('112px');
-    height = 60;
-    act(() => resized());
+    report(60.4);
     expect(row()).toBe('60px');
     screen.getByRole('link', { name: 'Modely' }).closest('[data-open]')!.setAttribute('data-open', 'true');
-    height = 385;
-    act(() => resized());
+    report(385);
     expect(row()).toBe('60px');
     unmount();
     expect(row()).toBe('');
+    vi.unstubAllGlobals();
+  });
+
+  // #700: reading a size lays the page out, in WebKit also while a stylesheet is on its way; the header then got its
+  // box in the frame of the report that it had none, and the page reported a "ResizeObserver loop" error.
+  it('takes the height from the report without measuring, and writes it only when it changed', () => {
+    const report = headerObserver();
+    const offsetHeight = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60);
+    const write = vi.spyOn(document.documentElement.style, 'setProperty');
+    render(<AppHeader {...props} />);
+    report(0);
+    expect(row()).toBe('');
+    report(60);
+    report(60);
+    expect(row()).toBe('60px');
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(offsetHeight).not.toHaveBeenCalled();
     offsetHeight.mockRestore();
+    write.mockRestore();
+    vi.unstubAllGlobals();
+  });
+
+  // Before the first paint: only then is the first report, and with it the real height, part of the first frame.
+  it('observes its size before the first paint', () => {
+    const observe = vi.fn();
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = observe;
+        disconnect = () => undefined;
+      },
+    );
+    let observed = 0;
+    function BeforePaint() {
+      useLayoutEffect(() => {
+        observed = observe.mock.calls.length;
+      }, []);
+      return null;
+    }
+    render(
+      <>
+        <AppHeader {...props} />
+        <BeforePaint />
+      </>,
+    );
+    expect(observed).toBe(1);
     vi.unstubAllGlobals();
   });
 });
