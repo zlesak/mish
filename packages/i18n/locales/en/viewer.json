@@ -138,6 +138,7 @@
     "legendSelected": "The selected area keeps its colour, the other areas are dimmed.",
     "legendCorrect": "On the model it is outlined with a dashed black-and-white line and hatched.",
     "notHighlighted": "(not highlighted, because a texture did not load)",
+    "highlightFailed": "(not highlighted: the highlight could not be drawn)",
     "inTexture": "{name} ({texture})"
   }
 }

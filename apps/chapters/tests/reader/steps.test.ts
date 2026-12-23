@@ -55,9 +55,40 @@ describe('reading steps from the outline (CH-015, CH-018–CH-020)', () => {
 
   it('a chapter without content is one empty step; without headings one step with every block', () => {
     expect(readingSteps({ ...input, content: undefined })).toEqual([
-      { id: null, title: 'Stehenní kost', modelId: 'femur', sections: [], blocks: [] },
+      { id: null, title: 'Stehenní kost', modelId: 'femur', sections: [], blocks: [], areas: [] },
     ]);
     expect(readingSteps({ ...input, content: { blocks: [p('a', 'x'), p('b', 'y')] } })[0]!.blocks).toHaveLength(2);
+  });
+});
+
+describe('the areas a step may open on (#615, CH-053)', () => {
+  const link = (model: string, id: string) =>
+    `<mark class="texture-link" data-model-id="${model}" data-texture-id="mask" data-area-id="${id}">x</mark>`;
+  const linked: ChapterContent = {
+    blocks: [
+      p('i', link('femur', 'a-intro')),
+      h('s1', 1, 'A'),
+      p('p1', `${link('tibia', 'a-other')} ${link('femur', 'a-1')}`),
+      h('s1a', 2, link('femur', 'a-2')),
+      h('s2', 1, 'B'),
+    ],
+  };
+  const main = (headingBlockId: string | null, areaId: string) => ({ headingBlockId, textureId: 'mask', areaId });
+  const ids = (mainAreas: ReturnType<typeof main>[]) =>
+    readingSteps({ ...input, content: linked, subchapterModels: [], mainAreas }).map((s) =>
+      s.areas.map((a) => a.areaId),
+    );
+
+  it('the main area first, then what the text of the step links to in the model shown there', () => {
+    expect(ids([main(null, 'm-0'), main('s1', 'm-1')])).toEqual([['m-0', 'a-intro'], ['m-1', 'a-1', 'a-2'], []]);
+  });
+  it('without a main area the links alone; without a model nothing', () => {
+    expect(ids([])).toEqual([['a-intro'], ['a-1', 'a-2'], []]);
+    expect(readingSteps({ ...input, content: linked, mainModelId: undefined }).map((s) => s.areas)).toEqual([
+      [],
+      [],
+      [],
+    ]);
   });
 });
 

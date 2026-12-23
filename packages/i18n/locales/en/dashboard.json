@@ -81,8 +81,8 @@
     "item": "Quiz “{name}” has {count, plural, one {# finding} other {# findings}} to check",
     "hint": "A question refers to a model or an area that changed or no longer exists.",
     "fix": "Fix",
-    "chapterItem": "Chapter “{name}” has {count, plural, one {# broken link} other {# broken links}} to a model area",
-    "chapterHint": "A link in the text points to a model area that no longer exists.",
+    "chapterItem": "Chapter “{name}” has {count, plural, one {# problem} other {# problems}} with model areas",
+    "chapterHint": "A link in the text or a main area points to a model area that no longer exists.",
     "total": "To fix in all: {count}",
     "allQuizzes": "Show all quizzes ({count})",
     "allChapters": "Show all chapters ({count})"

@@ -1077,6 +1077,77 @@ describe('#268 camera to the area', () => {
     expect(field<{ target: THREE.Vector3 }>(subject, 'controls').target.toArray()).toEqual([0, 0.5, 0]);
   });
 
+  it('#615 a press after the highlight was asked for, before it is applied (model downloading), keeps the view', async () => {
+    reducedMotion(false);
+    const { currentModel, textureManager, modelManager } = createSubject();
+    const subject = new ThreeJSScene();
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+    const canvas = document.createElement('canvas');
+    await subject.init(canvas);
+    Object.assign(internals(subject), { modelManager, textureManager });
+    textureManager.applyMaskToMainTexture.mockResolvedValue({
+      model: currentModel,
+      lastSelectedTextureId: 'mask-1',
+      focus: Promise.resolve(focusAt([0, -5, 0])),
+    });
+
+    subject.holdView(); // the request
+    canvas.dispatchEvent(new Event('pointerdown'));
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
+    await subject.areaFocusSettled();
+    expect(animation(subject).active).toBe(false);
+    expect(subject.getLastAreaFocus()).toMatchObject({ color: '#ff0000' });
+
+    // The next request is its own: with no input since, it flies.
+    subject.holdView();
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
+    await subject.areaFocusSettled();
+    expect(animation(subject).active).toBe(true);
+    subject.dispose();
+  });
+
+  it('#615 the default view asked for by the app: the current model, no user input, a pending area focus dropped', async () => {
+    reducedMotion(true);
+    const { subject, textureManager, currentModel } = createSubject();
+    vi.mocked(SceneSetup.fitCameraToBox).mockClear();
+    let resolve: (focus: AreaFocus) => void = () => undefined;
+    textureManager.applyMaskToMainTexture.mockResolvedValueOnce({
+      model: currentModel,
+      lastSelectedTextureId: 'mask-1',
+      focus: new Promise<AreaFocus | null>((r) => (resolve = r)),
+    });
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
+    const still = subject.holdView();
+
+    subject.showDefaultView();
+
+    const [, , , , direction] = vi.mocked(SceneSetup.fitCameraToBox).mock.lastCall!;
+    expect(direction!.toArray()).toEqual(new THREE.Vector3(...DEFAULT_VIEW_DIRECTION).normalize().toArray());
+    // The next highlight asked for before this ran still flies: nobody took the camera.
+    expect(still()).toBe(true);
+    resolve(focusAt([0, -5, 0]));
+    await subject.areaFocusSettled();
+    expect(field<{ target: THREE.Vector3 }>(subject, 'controls').target.toArray()).not.toEqual([0, -5, 0]);
+  });
+
+  it('#615 a model switch during a flight keeps the direction the camera is heading to, not where it is', async () => {
+    reducedMotion(false);
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+    const { subject } = createSubject();
+    const camera = field<THREE.PerspectiveCamera>(subject, 'camera');
+    camera.position.set(0, 5, 0);
+    call(subject, 'startCameraAnimation', new THREE.Vector3(0, 0, 4), new THREE.Vector3());
+    vi.mocked(SceneSetup.fitCameraToBox).mockClear();
+
+    await subject.fitCameraToModel('model-1');
+
+    expect(vi.mocked(SceneSetup.fitCameraToBox).mock.lastCall![4]!.toArray()).toEqual([0, 0, 4]);
+    // Nothing flying (the user stopped it, or it arrived): the direction the camera has.
+    call(subject, 'cancelCameraAnimation');
+    await subject.fitCameraToModel('model-1');
+    expect(vi.mocked(SceneSetup.fitCameraToBox).mock.lastCall![4]).toBeUndefined();
+  });
+
   it.each([
     ['a camera operation (panel button)', (s: ThreeJSScene) => s.getCameraActions()!.rotateLeft()],
     [
@@ -1129,7 +1200,9 @@ describe('#268 camera to the area', () => {
       });
       await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
 
+      const still = subject.holdView();
       input(subject, canvas, controls);
+      expect(still()).toBe(false);
       resolve(focusAt([0, -5, 0]));
       await subject.areaFocusSettled();
       await new Promise((r) => setTimeout(r, 0));

@@ -169,6 +169,8 @@ export interface ModelViewerHandle {
    * handle need not implement it.
    */
   focusSelectedArea?(): Promise<boolean>;
+  /** Clears the selection and shows the whole model (the default view): a subchapter without an area (#615). */
+  showWholeModel?(): void;
 }
 
 type Failure = { kind: 'unavailable' | 'error'; entry: string };
@@ -277,6 +279,26 @@ function ViewerFailed({ onRetry }: { onRetry: () => void }) {
   );
 }
 
+/**
+ * The drop of the own selection on another model or area texture, a second time as an update of its own: the one made
+ * while rendering does not last. An area set again as it already is (a pressed link to the selected area) can stay
+ * queued in React, and is then replayed over that drop, with or without a transition (#476).
+ */
+function useDropForGood(
+  modelId: string | null | undefined,
+  textureId: string | null | undefined,
+  setSelected: (update: (selected: ViewerArea | null) => ViewerArea | null) => void,
+) {
+  const committedRef = useRef({ modelId, textureId });
+  useLayoutEffect(() => {
+    const before = committedRef.current;
+    committedRef.current = { modelId, textureId };
+    if (before.modelId !== modelId) setSelected(() => null);
+    else if (before.textureId !== textureId && textureId !== undefined)
+      setSelected((selected) => (selected && selected.textureId !== textureId ? null : selected));
+  }, [modelId, textureId, setSelected]);
+}
+
 /** No WebGL 2: a clear message, the poster and the area list – never an empty canvas (docs/nfr.md). */
 function ViewerFallback({
   areas = [],
@@ -301,14 +323,13 @@ function ViewerFallback({
     setShownModel(activeModelId);
     setSelected(null);
   }
-  const current = highlightedArea !== undefined ? highlightedArea : selected;
-  const offered = offeredAreas(
-    areas,
-    offeringTexture(
-      models.find((m) => m.id === activeModelId),
-      activeTextureId,
-    ),
+  const textureShown = offeringTexture(
+    models.find((m) => m.id === activeModelId),
+    activeTextureId,
   );
+  useDropForGood(activeModelId, textureShown, setSelected);
+  const current = highlightedArea !== undefined ? highlightedArea : selected;
+  const offered = offeredAreas(areas, textureShown);
   useImperativeHandle(
     ref,
     () => ({
@@ -321,6 +342,10 @@ function ViewerFallback({
         return true;
       },
       focusSelectedArea: () => Promise.resolve(false),
+      showWholeModel() {
+        setSelected(null);
+        onAreaSelect?.(null);
+      },
     }),
     [activeModelId, areas, areaLabels, onAreaSelect],
   );
@@ -372,21 +397,26 @@ function CorrectAreaNote({
   correctArea,
   areaLabels,
   onModel = true,
+  failed = false,
 }: {
   areas: readonly ViewerArea[];
   correctArea: ModelViewerProps['correctArea'];
   areaLabels: AreaLabels;
   /** The scene draws the outline (not the no-WebGL fallback): the legend says how it looks. */
   onModel?: boolean;
+  /** The highlight could not be drawn, the outline with it. */
+  failed?: boolean;
 }) {
   const { t } = useTranslation('viewer');
   const area = correctArea ? findArea(visibleAreas(areas, areaLabels), correctArea.textureId, correctArea.color) : null;
   const text = area ? areaText(area, areaLabels) : '';
   return text ? (
     <p className={styles.correctNote} data-testid="correct-area">
-      {onModel
-        ? `${t('areas.correct', { name: text })} ${t('areas.legendCorrect')}`
-        : t('areas.correct', { name: text })}
+      {failed
+        ? `${t('areas.correct', { name: text })} ${t('areas.highlightFailed')}`
+        : onModel
+          ? `${t('areas.correct', { name: text })} ${t('areas.legendCorrect')}`
+          : t('areas.correct', { name: text })}
     </p>
   ) : null;
 }
@@ -479,6 +509,11 @@ function ViewerScene(
   /** Addresses of the textures that failed and have not loaded since. */
   const [lostTextures, setLostTextures] = useState<ReadonlySet<string>>(() => new Set());
 
+  /** The highlight (the selected and the correct area) that could not be drawn; the model is as it was. */
+  const [failedHighlight, setFailedHighlight] = useState<string | null>(null);
+  /** Draws an area again if it could not be drawn; `true` when it does. */
+  const retryRef = useRef<((area: ViewerArea) => boolean) | null>(null);
+
   /** Addresses of the textures in the scene. */
   const [textureSet, setTextureSet] = useState<ReadonlySet<string>>(() => new Set());
   /** The textures a cancel left out. */
@@ -491,10 +526,24 @@ function ViewerScene(
   });
 
   const highlight = highlightedArea !== undefined ? highlightedArea : selected;
+  // Said of one highlight: another one is tried anew.
+  const highlightKey = [
+    highlight?.textureId,
+    highlight?.color,
+    props.correctArea?.textureId,
+    props.correctArea?.color,
+  ].join(':');
+  const [triedKey, setTriedKey] = useState(highlightKey);
+  if (triedKey !== highlightKey) {
+    setTriedKey(highlightKey);
+    setFailedHighlight(null);
+  }
+  const highlightFailed = failedHighlight === highlightKey;
 
   const selectArea = useCallback((area: ViewerArea | null, pick?: AreaPick) => {
     pendingHighlightRef.current = null;
     setSelected(area);
+    if (area && retryRef.current?.(area)) setFailedHighlight(null);
     setUnmatchedPick(!area && !!pick);
     latestRef.current.onAreaSelect?.(area, pick);
   }, []);
@@ -595,7 +644,13 @@ function ViewerScene(
           return next.delete(url) ? next : previous;
         });
       },
-      onError: (error, { modelId, stale, textureUrl, superseded }) => {
+      onError: (error, { modelId, stale, textureUrl, superseded, highlight }) => {
+        if (highlight) {
+          report(error, `highlight:${modelId}`, stale);
+          latestRef.current.onError?.(error);
+          setFailedHighlight(highlight);
+          return;
+        }
         const unavailable = isModelUnavailable(error);
         if (!unavailable) {
           // A model no longer in `models` has no entry: its id stands in, `''` would mean the whole scene.
@@ -621,6 +676,7 @@ function ViewerScene(
         setFailures((previous) => new Map(previous).set(modelId, { kind, entry }));
       },
     });
+    retryRef.current = (area) => instance.retryHighlight(area.textureId, area.color);
     instance.init(canvas).then(
       () => {
         setActions(instance.getCameraActions());
@@ -689,6 +745,10 @@ function ViewerScene(
         return !!area;
       },
       focusSelectedArea: () => controller?.focusSelectedArea() ?? Promise.resolve(false),
+      showWholeModel() {
+        selectArea(null);
+        void controller?.viewDefault();
+      },
     }),
     [activeModelId, areas, areaLabels, selectArea, controller],
   );
@@ -735,6 +795,14 @@ function ViewerScene(
     setUnmatchedPick(false);
     setSelected(null);
   }
+  useDropForGood(
+    activeModelId,
+    offeringTexture(
+      models.find((m) => m.id === activeModelId),
+      textureSwitch,
+    ),
+    setSelected,
+  );
   const committedModelRef = useRef(activeModelId);
   const committedOwnRef = useRef<ViewerArea | null>(null);
   useLayoutEffect(() => {
@@ -1119,10 +1187,18 @@ function ViewerScene(
       </div>
 
       <p className={styles.announcement} role="status">
-        {notHighlighted && selection ? `${selection} ${t('areas.notHighlighted')}` : selection}
+        {selection && (notHighlighted || highlightFailed)
+          ? `${selection} ${notHighlighted ? t('areas.notHighlighted') : t('areas.highlightFailed')}`
+          : selection}
       </p>
       <SelectionLegend shown={highlightOn === 'shown' && onScreen} selected={!!highlight} />
-      <CorrectAreaNote areas={areas} correctArea={correctArea} areaLabels={areaLabels} onModel={onScreen} />
+      <CorrectAreaNote
+        areas={areas}
+        correctArea={correctArea}
+        areaLabels={areaLabels}
+        onModel={onScreen}
+        failed={highlightFailed}
+      />
     </div>
   );
 }

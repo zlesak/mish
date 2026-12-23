@@ -70,6 +70,9 @@ vi.mock('../../src/scene/ViewerController', () => ({
       scene.focus.push([activeModelId, highlight.textureId, highlight.color]);
       return Promise.resolve(true);
     }
+    retryHighlight() {
+      return false;
+    }
     setMaskOpacity() {}
     setBackground() {
       return Promise.resolve();

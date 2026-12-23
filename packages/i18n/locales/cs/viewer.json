@@ -138,6 +138,7 @@
     "legendSelected": "Vybraná oblast zůstává v barvě, ostatní oblasti jsou ztlumené.",
     "legendCorrect": "Na modelu je obtažená černobílou přerušovanou čarou a šrafovaná.",
     "notHighlighted": "(není zvýrazněná, protože se nenačetla textura)",
+    "highlightFailed": "(není zvýrazněná, zvýraznění se nepodařilo)",
     "inTexture": "{name} ({texture})"
   }
 }

@@ -73,7 +73,7 @@
         },
         "items": [
           {
-            "content": "Slovo s barevným čtverečkem je odkaz na oblast modelu. Po kliknutí se oblast v modelu zvýrazní, pole <b>Oblasti modelu</b> vlevo nahoře ve scéně ji ukáže a pod modelem se vypíše její název. Model je pod textem podkapitoly; na širokém displeji může být ve sloupci vedle textu.",
+            "content": "Slovo s barevným čtverečkem je odkaz na oblast modelu. Po kliknutí se oblast v modelu zvýrazní, pole <b>Oblasti modelu</b> vlevo nahoře ve scéně ji ukáže a pod modelem se vypíše její název. Stejně se model sám natočí při otevření podkapitoly: na její hlavní oblast, nebo na první oblast, na kterou text odkazuje. Model je pod textem podkapitoly; na širokém displeji může být ve sloupci vedle textu.",
             "meta": {},
             "items": []
           },
