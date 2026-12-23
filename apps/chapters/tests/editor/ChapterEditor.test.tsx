@@ -2864,3 +2864,53 @@ describe('a chapter left while its save runs, and what is said after a save (#59
     expect(currentLocation()).toBe('/chapters/c1/edit');
   });
 });
+
+describe('a chapter deleted between its save and its publish is said to be gone', () => {
+  const usual = fetchSpy.getMockImplementation()!;
+  afterEach(() => void fetchSpy.mockImplementation(usual));
+
+  const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: new RegExp(t('editor.basics.name')) });
+
+  it.each([
+    { what: 'a stored chapter', id: 'c1', typed: false },
+    { what: 'a stored chapter, typed on meanwhile', id: 'c1', typed: true },
+    { what: 'a new chapter', id: 'new1', typed: false },
+    { what: 'a new chapter, typed on meanwhile', id: 'new1', typed: true },
+  ])('$what: the page says it is not found', async ({ id, typed }) => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let gone = false;
+    let asked = false;
+    fetchSpy.mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'https://app').pathname;
+      if (path === `/api/chapters/${id}/publish`) {
+        asked = true;
+        await gate;
+        gone = true;
+        return problem(404, 'NOT_FOUND');
+      }
+      if (gone && path === `/api/chapters/${id}`) return problem(404, 'NOT_FOUND');
+      return usual(input, init);
+    });
+    const u = user();
+    if (id === 'c1') {
+      await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
+      await screen.findByText(t('editor.check.areasOk'));
+    } else {
+      await openNew();
+      await u.type(nameField(), 'Nová');
+      await type({ blocks: [p('p1', 'Text.')] });
+      await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    }
+    await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
+    await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
+    await waitFor(() => expect(asked).toBe(true));
+    if (typed) await u.type(nameField(), ' dál');
+    await act(async () => release());
+
+    expect(await screen.findByText('not found')).toBeTruthy();
+    await waitFor(() => expect(currentLocation()).toBe(`/chapters/${id}/edit`));
+    expect(drafts.store!.data.size).toBe(0);
+  });
+});

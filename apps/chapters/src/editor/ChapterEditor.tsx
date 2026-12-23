@@ -635,7 +635,7 @@ function ChapterEditorForm(props: FormProps) {
     } catch (error) {
       setSaving(null);
       if (stored) {
-        // Deleted since the save: the edit page reads it and says so.
+        // Deleted since the save: the edit page reads it again from nothing and says so.
         const gone = isApiError(error) && error.status === 404;
         const late = await typed();
         // The chapter is stored, only publishing failed (or was refused): the editor goes on from the stored version and
@@ -648,8 +648,12 @@ function ChapterEditorForm(props: FormProps) {
           return;
         }
         void invalidate(id);
-        if (gone) localDraft.clear();
-        else await keepTyped();
+        if (gone) {
+          localDraft.clear();
+          // The page keeps a form whose copy it still holds, so that copy goes; only this editor's (#574).
+          const copy = editorQueryKey(getGetChapterQueryKey(id));
+          if (guard.isOpen()) void queryClient.resetQueries({ queryKey: copy });
+        } else await keepTyped();
         // #574: the editor was left meanwhile; the author stays where they are.
         if (!guard.isOpen())
           return tell({ tone: 'warning', title: t('editor.publishFailed.title'), description: body.name });
