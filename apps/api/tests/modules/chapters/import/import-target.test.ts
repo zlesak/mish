@@ -11,6 +11,7 @@ import {
   JOBS_COLLECTION,
   loadMatrix,
   OUTBOX_COLLECTION,
+  QueueWorker,
   ServiceKitModule,
   type ScanVerdict,
   type VirusScanner,
@@ -21,7 +22,12 @@ import { configureApp, createExpress } from '../../../../src/configure-app';
 import { runMigrations } from '../../../../src/migrations/run-migrations';
 import { FlagsModule } from '../../../../src/modules/flags';
 import { ModelsPublicApi } from '../../../../src/modules/models';
-import { OperationsModule, type OperationResource, type OperationState } from '../../../../src/modules/operations';
+import {
+  OperationsModule,
+  OperationsService,
+  type OperationResource,
+  type OperationState,
+} from '../../../../src/modules/operations';
 import { CHAPTERS_COLLECTION, type ChapterDocument } from '../../../../src/modules/chapters/chapter';
 import { ChaptersModule } from '../../../../src/modules/chapters/index';
 import { ChapterTextSearch, OwnerDirectory } from '../../../../src/modules/chapters/ports';
@@ -32,6 +38,7 @@ import {
   IMPORT_VIRUS_SCANNER,
   importOptionsSchema,
 } from '../../../../src/modules/chapters/import/options';
+import { failFinalWrite } from '../../../shared/final-write';
 import { bookArchive } from './zip.fixture';
 
 // PV-12 (#52, ADR 0009 R93, CH-040, CH-041): importChapterFromMoodle into an EXISTING chapter (`targetChapterId`,
@@ -215,6 +222,13 @@ async function settle(operationId: string): Promise<OperationDocument> {
   await expect
     .poll(async () => (await ops().findOne({ _id: operationId }))?.state, { timeout: ciMs(15_000) })
     .toMatch(/succeeded|failed|cancelled/);
+  // The clean-up of an operation runs after its final state: wait for the attempt to end, too.
+  await expect
+    .poll(
+      async () =>
+        (await t.db.collection<{ _id: string; state: string }>(JOBS_COLLECTION).findOne({ _id: operationId }))?.state,
+    )
+    .not.toBe('running');
   return (await ops().findOne({ _id: operationId }))!;
 }
 
@@ -712,5 +726,76 @@ describe('ADR 0010 R106, CH-046 (#394): a co-author (edit) imports into the chap
     const op = await settle(res.body.id);
     expect([op.state, op.error?.code]).toEqual(['failed', 'NOT_PERMITTED']);
     expect((await chapters().findOne({ _id: before._id }))!.content).toEqual(before.content);
+  });
+});
+
+describe('a repeated import into a chapter (#566, #569)', () => {
+  const counts = async (chapterId: string) => ({
+    version: (await chapters().findOne({ _id: chapterId }))!.version,
+    history: await t.db.collection(CHAPTER_VERSIONS_COLLECTION).countDocuments({ chapterId }),
+    operations: await ops().countDocuments(),
+    archives: await archives().countDocuments(),
+  });
+
+  it.each(['append', 'replace'])(
+    '#566 %s: the final write fails once → succeeded, the chapter written once',
+    async (mode) => {
+      const kinds = (app.get(QueueWorker) as unknown as { kinds: Map<string, { backoffBaseMs: number }> }).kinds;
+      const registration = kinds.get('operation:chapter-import-moodle')!;
+      const { backoffBaseMs } = registration;
+      registration.backoffBaseMs = 1;
+      try {
+        const before = await aliceChapter();
+        failFinalWrite(app.get(OperationsService));
+        const res = await importInto({ targetChapterId: before._id, targetVersion: 1, mode });
+        const op = await settle(res.body.id);
+        expect(op.error).toBeNull();
+        expect(op.state).toBe('succeeded');
+        expect(op.result).toMatchObject({ chapterId: before._id, mode });
+        expect(await counts(before._id)).toEqual({ version: 2, history: 1, operations: 1, archives: 0 });
+      } finally {
+        registration.backoffBaseMs = backoffBaseMs;
+        vi.restoreAllMocks();
+      }
+    },
+  );
+
+  it('#569: the same key with the old version after success → the first operation, nothing written again', async () => {
+    const before = await aliceChapter();
+    const target = { targetChapterId: before._id, targetVersion: 1, mode: 'append' };
+    const first = await importInto(target, { idem: 'again-569-abcdef' });
+    await settle(first.body.id);
+    const after = await counts(before._id);
+    expect(after.version).toBe(2);
+    const again = await importInto(target, { idem: 'again-569-abcdef' });
+    expect(again.status, JSON.stringify(again.body)).toBe(202);
+    expect(again.body).toMatchObject({ id: first.body.id, state: 'succeeded' });
+    expect(again.headers['idempotent-replay']).toBe('true');
+    expect(await counts(before._id)).toEqual(after);
+
+    // Another request with the old version stays a conflict; the used key with another request is a mismatch.
+    const other = await importInto(target);
+    expect(other.status).toBe(409);
+    expect(other.body).toMatchObject({ code: 'VERSION_CONFLICT', params: { currentVersion: 2 } });
+    for (const changed of [{ mode: 'replace' }, { targetVersion: 2 }]) {
+      const res = await importInto({ ...target, ...changed }, { idem: 'again-569-abcdef' });
+      expect(res.status).toBe(422);
+      expect(res.body.code).toBe('IDEMPOTENCY_KEY_MISMATCH');
+    }
+    expect(await counts(before._id)).toEqual(after);
+  });
+
+  it('#569: a used key opens nothing for somebody else, nor after the right was taken away', async () => {
+    const before = await aliceChapter();
+    await grantRight(before._id, 'dana', 'edit');
+    const target = { targetChapterId: before._id, targetVersion: 1, mode: 'append' };
+    const first = await importInto(target, { sub: 'dana', idem: 'dana-569-abcdef' });
+    await settle(first.body.id);
+    // alice has not used this key: for her it is an old version.
+    const foreign = await importInto(target, { idem: 'dana-569-abcdef' });
+    expect(foreign.status).toBe(409);
+    await chapters().updateOne({ _id: before._id }, { $set: { collaborators: [] } });
+    const revoked = await importInto(target, { sub: 'dana', idem: 'dana-569-abcdef' });
+    expect(revoked.status).toBe(403);
   });
 });

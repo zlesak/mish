@@ -53,7 +53,8 @@ zpracování modelu) a všechny dohromady `QUEUE_MAX_CONCURRENCY`; worker má vl
 (`QUEUE_POOL_SIZE`), oddělený od obsluhy požadavků (bulkhead). Pokus nad `timeoutMs` se zruší signálem a
 počítá se jako selhání – ale až když handler skončí: do té doby drží slot i lhůtu, takže se úloha nikdy
 nespustí dvakrát souběžně a limity souběhu platí i pro handler, který signál ignoruje (DEVCR M2; takový handler
-je chyba, log ho hlásí). Úlohu, kterou mezitím převzal jiný worker, původní worker už nezapíše jako selhanou ani
+je chyba, log ho hlásí). Výjimkou je druh s `returnSettles`, jehož handler se normálně vrátí jen s uloženým
+výsledkem: takový návrat je úspěch i po `timeoutMs` (operace, #566). Úlohu, kterou mezitím převzal jiný worker, původní worker už nezapíše jako selhanou ani
 `dead` (DEVCR m1). **Fencing:** finální zápisy handleru patří do transakce s `job.fence(session)`; ta selže,
 když lhůtu drží někdo jiný, takže zastaralý pokus nic nepotvrdí (operace to dělají pro svůj koncový stav).
 **Výsledek, který nejde zapsat** (výpadek Monga): worker zapíše `warn` s `event.action: job-outcome-unrecorded`,
@@ -77,6 +78,9 @@ který operaci spouští, zavolá `OperationsService.start(session, …)` ve sv�
 pokus nedokončí (úloha `dead` po chybách, timeoutech i ztracených lhůtách, nebo úloha chybí), před přechodem do
 `failed`. Dokud hází výjimku, operace zůstane nedokončená a periodická kontrola `operations.failed-cleanup` ho volá
 znovu. Běží bez lhůty, i dvakrát a souběžně: každý zápis podmíní tím, že data pořád patří této operaci.
+**Opakovaný běh** (#566): kdo mění data, ukončí operaci ve stejné transakci (`ctx.succeed(session, …)`,
+`ctx.fail(session, …)`), takže druhé spuštění nic nedělá. Co potřebuje jen nedokončená operace (nahraný soubor),
+maže háček `onFinished`: volá se po zápisu koncového stavu a znovu, když opakovaná úloha najde operaci hotovou nebo po ní skončí jako `dead`.
 
 **`Idempotency-Key`.** `@Operation(op, { idempotency: 'required' | 'optional' })` podle kontraktu
 (`IdempotencyKeyRequired` / `IdempotencyKey`). Interceptor běží po guardu, takže oprávnění je první

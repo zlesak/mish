@@ -158,6 +158,12 @@ export interface JobKindOptions {
    * Default 2 × timeoutMs.
    */
   readonly stuckGraceMs?: number;
+  /**
+   * The handler returns normally only once its outcome is stored. Such a return then succeeds the job even after the
+   * timeout or a shutdown, so finished work is neither retried nor dead-lettered for them (#566). A process that ends
+   * before the job is written still leaves it to its lease: run again, or dead-lettered after the last attempt.
+   */
+  readonly returnSettles?: boolean;
 }
 
 interface Registration {
@@ -169,6 +175,7 @@ interface Registration {
   readonly backoffMaxMs: number;
   readonly onDead: JobKindOptions['onDead'];
   readonly stuckGraceMs: number;
+  readonly returnSettles: boolean;
   running: number;
 }
 
@@ -264,6 +271,7 @@ export class QueueWorker {
       backoffMaxMs: options.backoffMaxMs ?? DEFAULT_JOB_OPTIONS.backoffMaxMs,
       onDead: options.onDead,
       stuckGraceMs: options.stuckGraceMs ?? 2 * (options.timeoutMs ?? DEFAULT_JOB_OPTIONS.timeoutMs),
+      returnSettles: options.returnSettles ?? false,
       running: 0,
     });
   }
@@ -531,8 +539,9 @@ export class QueueWorker {
     }
     if (abandoned) return; // stop() gave up on this handler: its job is left to lease expiry
     // Decided only now that the handler has settled; the slot was held the whole time (DEVCR M2). An abort (timeout,
-    // shutdown, lost lease) decides the attempt even if the handler returned normally afterwards.
-    if (controller.signal.aborted) outcome = { ok: false, error: controller.signal.reason };
+    // shutdown, lost lease) decides the attempt even if the handler returned normally afterwards (but returnSettles).
+    if (controller.signal.aborted && !(reg.returnSettles && outcome.ok))
+      outcome = { ok: false, error: controller.signal.reason };
     if (leaseLost || (!outcome.ok && outcome.error instanceof LeaseLostError)) return; // someone else owns it now
     if (outcome.ok) {
       await this.track(

@@ -53,6 +53,13 @@ export interface OperationContext<P> {
   readonly db: Db;
   /** Lease fencing for the kind's own transactional writes (see JobContext.fence): call it inside the transaction. */
   fence(session?: ClientSession): Promise<void>;
+  /**
+   * Ends the operation inside the kind's own transaction, so the work and its final state commit together and a later
+   * run of the job finds nothing to do (#566). Both check the lease fence; both throw, which aborts the transaction,
+   * when the operation has already ended.
+   */
+  succeed(session: ClientSession, outcome: OperationOutcome): Promise<void>;
+  fail(session: ClientSession, error: AppError): Promise<void>;
 }
 
 /** What a kind may return: the resource alone, or the resource with a kind-specific result (`Operation.result`). */
@@ -67,7 +74,7 @@ const timedOut = (job: JobDocument | undefined): boolean =>
 
 const isOutcome = (value: OperationResource | OperationOutcome): value is OperationOutcome => 'result' in value;
 
-/** A failed operation whose attempts are over, as the kind's clean-up sees it (#522). */
+/** An operation as the kind's clean-up sees it: `onFailed` (#522) and `onFinished` (#566). */
 export interface OperationFailure<P> {
   readonly operationId: string;
   /** The input the operation was started with. */
@@ -94,6 +101,12 @@ export interface OperationKindDefinition<P> {
    * attempt has committed stays. A final failure thrown by `run` (OperationFailedError) does not come here.
    */
   onFailed?(failure: OperationFailure<P>): Promise<void>;
+  /**
+   * Removes what only an unfinished operation needs, e.g. the uploaded file. Called after a job wrote the final state,
+   * and again when a repeated job finds the operation finished or is dead-lettered after it, so it must be safe to
+   * repeat. Deleting such data any earlier would leave a second run unable to reach the same result (#566).
+   */
+  onFinished?(operation: OperationFailure<P>): Promise<void>;
   /** The kind allows cancelling (OPS-004). */
   readonly cancellable: boolean;
   readonly concurrency?: number;
@@ -195,10 +208,22 @@ export class OperationsService implements OnModuleInit, OnApplicationBootstrap {
       ...(definition.maxAttempts === undefined ? {} : { maxAttempts: definition.maxAttempts }),
       ...(definition.timeoutMs === undefined ? {} : { timeoutMs: definition.timeoutMs }),
       ...(definition.backoffBaseMs === undefined ? {} : { backoffBaseMs: definition.backoffBaseMs }),
+      // runJob returns only once the operation has ended, however long that took.
+      returnSettles: true,
       onDead: async (job, error) => {
         const { operationId } = job.payload as OperationJobPayload;
         const operation = await this.collection.findOne({ _id: operationId, state: { $in: ['queued', 'running'] } });
-        if (operation === null) return;
+        if (operation === null) {
+          // Ended already, but its clean-up may not be through: the process stopped on the last attempt, or
+          // `onFinished` threw there. No handler runs again for a dead job.
+          await definition.onFinished?.({
+            operationId,
+            payload: (job.payload as OperationJobPayload).input as P,
+            client: this.workerMongo,
+            db: this.workerMongo.db(),
+          });
+          return;
+        }
         await this.abandon(operation, error instanceof JobTimeoutError, {
           client: this.workerMongo,
           db: this.workerMongo.db(),
@@ -373,6 +398,7 @@ export class OperationsService implements OnModuleInit, OnApplicationBootstrap {
     state: 'succeeded' | 'failed' | 'cancelled',
     extra: { error?: OperationDocument['error']; resource?: OperationResource | null; result?: unknown } = {},
     job?: JobContext<OperationJobPayload>,
+    within?: ClientSession,
   ): Promise<boolean> {
     const now = new Date();
     const write = (collection: Collection<OperationDocument>, session?: ClientSession) =>
@@ -397,6 +423,10 @@ export class OperationsService implements OnModuleInit, OnApplicationBootstrap {
     let modified: number;
     if (job === undefined) {
       modified = (await write(this.collection)).modifiedCount;
+    } else if (within !== undefined) {
+      // Part of the kind's transaction: nobody is told before it commits (runJob does that).
+      await job.fence(within);
+      return (await write(job.db.collection<OperationDocument>(OPERATIONS_COLLECTION), within)).modifiedCount === 1;
     } else {
       // Fenced (DEVCR M2): the outcome of an attempt commits only while this worker still holds the job's lease, so a
       // stale attempt (lease lost) never overwrites what the attempt that took over decides.
@@ -463,6 +493,8 @@ export class OperationsService implements OnModuleInit, OnApplicationBootstrap {
     const definition = this.kinds.get(kind);
     if (definition === undefined) throw new Error(`operation kind ${kind} is not registered`);
     const id = job.payload.operationId;
+    const finished = async () =>
+      definition.onFinished?.({ operationId: id, payload: job.payload.input, client: job.client, db: job.db });
     const now = new Date();
     const op = await this.collection.findOneAndUpdate(
       { _id: id, state: { $in: ['queued', 'running'] } },
@@ -477,12 +509,21 @@ export class OperationsService implements OnModuleInit, OnApplicationBootstrap {
       ],
       { returnDocument: 'after' },
     );
-    if (op === null) return; // already terminal (cancelled while queued): nothing to do
+    // Already terminal (cancelled while queued, or an earlier run ended it): only its clean-up may be left.
+    if (op === null) return finished();
     this.changed(id);
-    if (op.cancelRequested) {
-      await this.finish(id, 'cancelled');
-      return;
-    }
+    if (op.cancelRequested) await this.finish(id, 'cancelled');
+    else await this.attempt(definition, op, job);
+    await finished();
+  }
+
+  /** One run of the kind's work: returns once the operation has ended, throws for the queue to retry. */
+  private async attempt(
+    definition: OperationKindDefinition<unknown>,
+    op: OperationDocument,
+    job: JobContext<OperationJobPayload>,
+  ): Promise<void> {
+    const id = op._id;
 
     const cancel = new AbortController();
     const signal = AbortSignal.any([job.signal, cancel.signal]);
@@ -490,6 +531,17 @@ export class OperationsService implements OnModuleInit, OnApplicationBootstrap {
       if (!cancel.signal.aborted) cancel.abort(new OperationCancelledError());
     };
     const stopCancelWatch = op.kindCancellable ? this.watchCancelRequest(id, job.signal, requestCancel) : undefined;
+
+    let ended = false;
+    const end = async (
+      session: ClientSession,
+      state: 'succeeded' | 'failed',
+      extra: Parameters<typeof this.finish>[2],
+    ) => {
+      if (!(await this.finish(id, state, extra, job, session))) throw new Error(`operation ${id} has already ended`);
+      ended = true;
+    };
+    const succeeded = (outcome: OperationOutcome) => ({ resource: outcome.resource ?? null, result: outcome.result });
 
     try {
       const outcome = await definition.run({
@@ -501,14 +553,12 @@ export class OperationsService implements OnModuleInit, OnApplicationBootstrap {
         db: job.db,
         fence: (session) => job.fence(session),
         progress: (percent, step, params) => this.progress(id, percent, step, params),
+        succeed: (session, outcome) => end(session, 'succeeded', succeeded(outcome)),
+        fail: (session, error) => end(session, 'failed', { error: toProblem(error) }),
       });
       // Success wins only while the operation is still running; a cancel that came too late does not undo finished work.
-      const done =
-        outcome === undefined
-          ? {}
-          : isOutcome(outcome)
-            ? { resource: outcome.resource ?? null, result: outcome.result }
-            : { resource: outcome };
+      const done = outcome === undefined ? {} : isOutcome(outcome) ? succeeded(outcome) : { resource: outcome };
+      // Changes nothing when the kind has ended the operation itself.
       await this.finish(id, 'succeeded', done, job);
     } catch (e) {
       if (e instanceof OperationFailedError) {
@@ -522,6 +572,8 @@ export class OperationsService implements OnModuleInit, OnApplicationBootstrap {
       throw e; // retried by the queue; dead-letter cleans up and ends the operation as failed (abandon)
     } finally {
       stopCancelWatch?.();
+      // The write of `succeed` / `fail` is visible only now; after a rollback this is one needless look.
+      if (ended) this.changed(id);
     }
   }
 

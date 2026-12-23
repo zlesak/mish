@@ -215,6 +215,13 @@ async function settle(operationId: string, timeout = ciMs(30_000)): Promise<Oper
   await expect
     .poll(async () => (await ops().findOne({ _id: operationId }))?.state, { timeout })
     .toMatch(/succeeded|failed|cancelled/);
+  // The clean-up of an operation runs after its final state: wait for the attempt to end, too.
+  await expect
+    .poll(
+      async () =>
+        (await t.db.collection<{ _id: string; state: string }>(JOBS_COLLECTION).findOne({ _id: operationId }))?.state,
+    )
+    .not.toBe('running');
   return (await ops().findOne({ _id: operationId }))!;
 }
 

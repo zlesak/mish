@@ -32,6 +32,7 @@ import {
 import { CHAPTERS_COLLECTION, type ChapterDocument } from '../../../../src/modules/chapters/chapter';
 import { ChaptersModule } from '../../../../src/modules/chapters/index';
 import { ChapterTextSearch, OwnerDirectory } from '../../../../src/modules/chapters/ports';
+import { MoodleImportService } from '../../../../src/modules/chapters/import/import.service';
 import { importCleanupTask } from '../../../../src/modules/chapters/import/cleanup';
 import {
   IMPORT_FILES_BUCKET,
@@ -45,6 +46,7 @@ import {
   importOptionsSchema,
   type ImportOptions,
 } from '../../../../src/modules/chapters/import/options';
+import { failFinalWrite } from '../../../shared/final-write';
 import { bookArchive, buildZip, manifest, type FixtureEntry } from './zip.fixture';
 
 // importChapterFromMoodle end to end on a Testcontainers Mongo replica set (M2-11): upload with the model first, the
@@ -176,6 +178,13 @@ async function settle(operationId: string, timeout = ciMs(15_000)): Promise<Oper
   await expect
     .poll(async () => (await ops().findOne({ _id: operationId }))?.state, { timeout })
     .toMatch(/succeeded|failed|cancelled/);
+  // The clean-up of an operation runs after its final state: wait for the attempt to end, too.
+  await expect
+    .poll(
+      async () =>
+        (await t.db.collection<{ _id: string; state: string }>(JOBS_COLLECTION).findOne({ _id: operationId }))?.state,
+    )
+    .not.toBe('running');
   return (await ops().findOne({ _id: operationId }))!;
 }
 
@@ -453,28 +462,107 @@ describe('an import no attempt will finish (#522)', () => {
     expect(await chapters().countDocuments()).toBe(0);
   });
 
-  it('a chapter already written stays when the operation ends failed', async () => {
-    const service = app.get(OperationsService) as unknown as { finish(...args: unknown[]): Promise<boolean> };
-    const finish = service.finish.bind(app.get(OperationsService));
-    // Every final write of an attempt fails; only the dead-letter path (no job) gets through.
-    vi.spyOn(service, 'finish').mockImplementation(async (...args) => {
-      if (args[3] !== undefined) throw new Error('mongo is down');
-      return finish(...args);
-    });
-    const kinds = (app.get(QueueWorker) as unknown as { kinds: Map<string, { backoffBaseMs: number }> }).kinds;
+  it('attempts whose final write never gets through write no chapter', async () => {
+    failFinalWrite(app.get(OperationsService), Infinity);
+    fastRetries();
+    const res = await importZip(bookArchive());
+    const op = await settle(res.body.id, ciMs(60_000));
+    expect(op.error).toMatchObject({ code: 'INTERNAL_ERROR' });
+    expect(await chapters().countDocuments()).toBe(0);
+    expect(await archives().countDocuments()).toBe(0);
+  }, 120_000);
+});
+
+/** The import kind retries at once (its real backoff starts at 5 s); undone after each test. */
+let restoreBackoff: (() => void) | undefined;
+function fastRetries() {
+  const kinds = (app.get(QueueWorker) as unknown as { kinds: Map<string, { backoffBaseMs: number }> }).kinds;
+  const registration = kinds.get('operation:chapter-import-moodle')!;
+  const { backoffBaseMs } = registration;
+  registration.backoffBaseMs = 1;
+  restoreBackoff = () => (registration.backoffBaseMs = backoffBaseMs);
+}
+
+describe('a repeated import job ends as the first run would have (#566)', () => {
+  beforeEach(fastRetries);
+  afterEach(async () => {
+    await app.get(QueueWorker).idle();
+    restoreBackoff?.();
+    vi.restoreAllMocks();
+  });
+  const attemptsOf = async (id: string) =>
+    (await t.db.collection<{ _id: string; attempts: number }>(JOBS_COLLECTION).findOne({ _id: id }))?.attempts;
+
+  it('the process ends on the last attempt before the archive is deleted: the dead job deletes it', async () => {
+    const kinds = (app.get(QueueWorker) as unknown as { kinds: Map<string, { concurrency: number }> }).kinds;
     const registration = kinds.get('operation:chapter-import-moodle')!;
-    const { backoffBaseMs } = registration;
-    registration.backoffBaseMs = 1;
+    const { concurrency } = registration;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => (release = r));
+    const service = app.get(MoodleImportService) as unknown as { finish(...args: unknown[]): Promise<void> };
+    // The first attempt never gets to delete; its lease then runs out, as after a kill.
+    const remove = vi.spyOn(service, 'finish').mockImplementationOnce(() => gate);
+    registration.concurrency = 2;
     try {
       const res = await importZip(bookArchive());
-      const op = await settle(res.body.id, ciMs(60_000));
-      expect(op.state).toBe('failed');
-      expect(await chapters().countDocuments({ _id: op.resource!.id, version: 1 })).toBe(1);
+      await expect.poll(() => remove.mock.calls.length, { timeout: ciMs(15_000) }).toBe(1);
+      const before = (await ops().findOne({ _id: res.body.id }))!;
+      expect(before.state).toBe('succeeded');
+      expect(await archives().countDocuments()).toBe(1);
+      const jobs = t.db.collection<{ _id: string; state: string }>(JOBS_COLLECTION);
+      await jobs.updateOne(
+        { _id: res.body.id },
+        { $set: { attempts: 10, leaseOwner: 'dead-worker', leaseUntil: new Date(Date.now() - 1) } },
+      );
+      await expect.poll(() => archives().countDocuments()).toBe(0);
+      expect((await jobs.findOne({ _id: res.body.id }))?.state).toBe('dead');
+      expect(await ops().findOne({ _id: res.body.id })).toEqual(before);
       expect(await chapters().countDocuments()).toBe(1);
     } finally {
-      registration.backoffBaseMs = backoffBaseMs;
+      release();
+      await app.get(QueueWorker).idle();
+      registration.concurrency = concurrency;
     }
-  }, 120_000);
+  });
+
+  it('the final write fails once: succeeded, one chapter at version 1, the archive deleted', async () => {
+    failFinalWrite(app.get(OperationsService));
+    const res = await importZip(bookArchive());
+    const op = await settle(res.body.id);
+    expect(op.error).toBeNull();
+    expect(op.state).toBe('succeeded');
+    expect(op.result).toMatchObject({ chapterId: op.resource!.id, mode: 'new', subchapters: 2 });
+    expect(await attemptsOf(res.body.id)).toBe(2);
+    expect((await chapters().find().toArray()).map((c) => [c._id, c.version])).toEqual([[op.resource!.id, 1]]);
+    expect(await t.db.collection(OUTBOX_COLLECTION).countDocuments({ 'envelope.type': 'ChapterCreated' })).toBe(1);
+    expect(await archives().countDocuments()).toBe(0);
+  });
+
+  it('a refused archive keeps its reason when the final write fails once', async () => {
+    failFinalWrite(app.get(OperationsService));
+    const res = await importZip(buildZip([{ name: 'a.html', data: '<p>x</p>' }]));
+    const op = await settle(res.body.id);
+    expect(op.error).toMatchObject({ code: 'ARCHIVE_REJECTED', params: { reason: 'notMoodleExport' } });
+    expect(await attemptsOf(res.body.id)).toBe(2);
+    expect(await chapters().countDocuments()).toBe(0);
+    expect(await archives().countDocuments()).toBe(0);
+  });
+
+  it.each([
+    ['a written chapter', () => bookArchive(), 'succeeded'],
+    ['a refused archive', () => buildZip([{ name: 'a.html', data: '<p>x</p>' }]), 'failed'],
+  ])('%s, the archive not deleted: the repeated job only deletes it', async (_, zip, state) => {
+    const service = app.get(MoodleImportService) as unknown as { finish(...args: unknown[]): Promise<void> };
+    vi.spyOn(service, 'finish').mockRejectedValueOnce(new Error('the process ends here'));
+    const res = await importZip(zip());
+    const before = await settle(res.body.id);
+    expect(before.state).toBe(state);
+    await expect.poll(() => archives().countDocuments()).toBe(0);
+    await app.get(QueueWorker).idle();
+    expect(await attemptsOf(res.body.id)).toBe(2);
+    expect(await ops().findOne({ _id: res.body.id })).toEqual(before);
+    expect(await chapters().countDocuments()).toBe(state === 'succeeded' ? 1 : 0);
+  });
 });
 
 describe('cleanup of archives (AS-06)', () => {

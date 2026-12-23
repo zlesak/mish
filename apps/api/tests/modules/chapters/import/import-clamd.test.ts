@@ -107,6 +107,13 @@ async function importAndSettle(zip: Buffer, idem: string) {
       timeout: 120_000,
     })
     .toMatch(/succeeded|failed/);
+  // The archive is deleted after the final state: wait for the attempt to end, too.
+  await expect
+    .poll(
+      async () =>
+        (await t.db.collection<{ _id: string; state: string }>('kit_jobs').findOne({ _id: res.body.id }))?.state,
+    )
+    .not.toBe('running');
   return (await t.db.collection('operations').findOne({ _id: res.body.id }))!;
 }
 
