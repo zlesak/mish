@@ -298,8 +298,8 @@ test(
       await openEditor(page, `/chapters/${chapter.id}/edit`);
       await page.getByRole('button', { name: t.mainArea.chooseOf.replace('{row}', row) }).click();
       const dialog = page.getByRole('dialog', { name: t.mainArea.title.replace('{row}', row) });
-      await dialog.getByLabel(t.area.texture, { exact: true }).selectOption({ index: 1 });
-      await dialog.getByLabel(t.area.area, { exact: true }).selectOption({ label: AREAS[0] });
+      await dialog.getByRole('combobox', { name: t.area.texture, exact: true }).selectOption({ index: 1 });
+      await dialog.getByRole('combobox', { name: t.area.area, exact: true }).selectOption({ label: AREAS[0] });
       await dialog.getByRole('button', { name: t.mainArea.confirm, exact: true }).click();
       await page.getByRole('button', { name: t.actions.saveDraft, exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`/chapters/${chapter.id}$`));
