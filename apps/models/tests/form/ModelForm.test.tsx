@@ -468,7 +468,7 @@ describe('a failed publish after a saved edit (#525)', () => {
     expect(sentence() === null).toBe(unsaved);
     expect(screen.queryByText(t('form.saveFailed'))).toBeNull();
     expect(screen.queryByRole('alertdialog')).toBeNull();
-    expect(where()).toBe('/models/m9/edit');
+    await waitFor(() => expect(where()).toBe('/models/m9/edit'));
   };
   const open = async (queryClient = shellQueryClient()) => {
     const user = userEvent.setup();
@@ -1123,7 +1123,7 @@ describe('a failed publish after a saved edit (#525)', () => {
       await user.type(await nameField(), ' 2');
       await act(async () => drop());
       await waitFor(() => expect(badge('state.published')).toBe(true));
-      expect(where()).toBe('/models/m9/edit');
+      await waitFor(() => expect(where()).toBe('/models/m9/edit'));
       expect(await nameField()).toHaveProperty('value', 'Nová koule 2');
       expect(window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }))).toBe(false);
       expect(notice()).toBeNull();
@@ -1306,7 +1306,7 @@ describe('a failed publish after a saved edit (#525)', () => {
       await rename(user, 'Nová koule');
       await press(user, 'form.publish');
       await screen.findByRole('alertdialog', { name: t('conflict.title') });
-      expect(where()).toBe('/models/m9/edit');
+      await waitFor(() => expect(where()).toBe('/models/m9/edit'));
       expect(server.name).toBe('Koule od Dany');
     });
 
@@ -1382,7 +1382,7 @@ describe('a failed publish after a saved edit (#525)', () => {
 
       await press(user, 'conflict.reload');
       await waitFor(async () => expect(await nameField()).toHaveProperty('value', 'Koule od Dany'));
-      expect(where()).toBe('/models/m9/edit');
+      await waitFor(() => expect(where()).toBe('/models/m9/edit'));
     });
 
     it('an unchanged draft changed by someone else: the dialog does not claim a save', async () => {
@@ -1401,7 +1401,7 @@ describe('a failed publish after a saved edit (#525)', () => {
       await user.click(screen.getByRole('button', { name: t('form.publish') }));
       const dialog = await conflictDialog();
       expect(dialog.textContent).toContain(t('conflict.savedText', { name: 'Koule' }));
-      expect(where()).toBe('/models/m9/edit');
+      await waitFor(() => expect(where()).toBe('/models/m9/edit'));
       expect(publishVersions()).toEqual([1]);
       expect(server.state).toBe('draft');
 
@@ -1902,7 +1902,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     await user.type(nameField(), ' dvě');
     await answer();
     await waitFor(() => expect(titles()).toEqual([t('form.savedEarlier')]));
-    expect(where()).toBe('/models/m9/edit');
+    await waitFor(() => expect(where()).toBe('/models/m9/edit'));
     expect(nameField().value).toBe('Koule jedna dvě');
     await press(user, 'form.save');
     await waitFor(() => expect(where()).toBe('/models/m9'));
