@@ -16,7 +16,7 @@ import type {
 } from '@mish/api-client/assessment';
 import { fakeAuth, tokensFor } from '../auth';
 import { START_STATE } from '../../src/routes';
-import { currentLocation, goTo, loadI18n, started, warmUp } from '../render';
+import { currentLocation, goTo, loadI18n, remote, started, warmUp } from '../render';
 import { playerClock } from '../../src/player/countdown';
 import { attempt, fakeApi, json, problem, questions, result, timing, type FakeCall } from './fakeApi';
 import { memoryStore, queueBackend, queueKey, type QueueRecord } from '../../src/player/localQueue';
@@ -2568,6 +2568,24 @@ describe('offline queue (R65, #137)', () => {
     expect(screen.getByRole('heading', { level: 2, name: t('player.lost.title') }).hasAttribute('tabindex')).toBe(
       false,
     );
+  });
+
+  it('#714: the result opened from the lost card takes the place of the attempt page: Back does not return to it', async () => {
+    vi.spyOn(queueBackend, 'open').mockReturnValue(memoryStore([stored({ q1: { answer: femur, seq: 2 } })]));
+    vi.stubGlobal(
+      'fetch',
+      api({
+        'GET /api/attempts': () => json(notRunning),
+        'GET /api/attempts/a1': () => json(attempt({ ...timing(0), state: 'closed', resultId: 'r5' })),
+      }).api,
+    );
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, '/quizzes/results'));
+    await act(async () => void (await goTo(PATH, { state: START_STATE })));
+    await user.click(await screen.findByRole('link', { name: t('player.lost.show') }));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r5'));
+    await act(async () => void (await goTo(-1)));
+    expect(currentLocation()).toBe('/quizzes/results');
   });
 
   it('ASM-063: the time ran out offline; back online the late submission says which answers were not counted', async () => {

@@ -22,6 +22,7 @@ import {
 import { measure, recordJs, texts } from '../lib/release';
 import { modelRendered } from '../lib/scene';
 import { useSession } from '../lib/session';
+import { catalogText } from '../lib/texts';
 import { CLS_LIMIT, FIRST_MODEL_LIMIT_MS, LCP_LIMIT_MS, observeVitals, readVitals } from '../lib/vitals';
 
 const p = texts['quiz-player'].player;
@@ -68,10 +69,15 @@ function recordApi(page: Page): Recorded[] {
 }
 const settled = (recorded: Recorded[]) => (recorded as unknown as { settled: () => Promise<unknown> }).settled();
 
-async function openAttempt(page: Page, quiz: QuizFixture) {
+/** Loads the attempt page and starts the attempt; returns the time from the press to the first question (ms). */
+async function openAttempt(page: Page, quiz: QuizFixture): Promise<number> {
   await page.goto(attemptPath(quiz));
+  await expect(page.getByRole('button', { name: catalogText('quizzes:detail.start.button') })).toBeVisible();
+  const pressed = Date.now();
   await pressStart(page);
+  const toQuestion = Date.now() - pressed;
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(quiz.name);
+  return toQuestion;
 }
 
 const stepButton = (page: Page, n: number) =>
@@ -171,7 +177,8 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     await useSession(context, 'bart');
     await page.addInitScript(observeVitals);
     const requested = recordJs(page);
-    await openAttempt(page, quiz);
+    const toQuestion = await openAttempt(page, quiz);
+    // The LCP ends with the press: it is the load of the page. The start itself is timed to its first question.
     const vitals = await readVitals(page);
     // Every question and the summary: nothing on the way may pull the scene in.
     for (let n = 2; n <= 5; n += 1) await stepButton(page, n).click();
@@ -182,7 +189,8 @@ test.describe('quiz player over the network (M3-9)', { tag: ['@quizzes', '@stack
     const result = checkRouteBudget('/quizzes/:quizId/attempt (bez modelu)', files);
     console.log(`attempt without model: ${(result.totals.total / 1000).toFixed(1)} kB`, result.totals);
     expect(result.violations).toEqual([]);
-    console.log(`attempt start: LCP ${vitals.lcp} ms, CLS ${vitals.cls}`);
+    console.log(`attempt start: LCP ${vitals.lcp} ms, first question ${toQuestion} ms, CLS ${vitals.cls}`);
+    expect(toQuestion).toBeLessThan(LCP_LIMIT_MS);
     expect(vitals.lcp).not.toBeNull();
     expect(vitals.lcp!).toBeLessThan(LCP_LIMIT_MS);
     expect(vitals.cls).toBeLessThanOrEqual(CLS_LIMIT);

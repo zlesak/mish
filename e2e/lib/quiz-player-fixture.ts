@@ -168,10 +168,12 @@ export const attemptPath = (quiz: QuizFixture) => `/quizzes/${quiz.id}/attempt`;
 
 /**
  * "Spustit kvíz" on the attempt page opened by its address: with no running attempt the page only says what a start
- * means, and starts on the press.
+ * means, and starts on the press. Returns once the first question is on screen: the start screen has the same h1.
  */
-export const pressStart = (page: Page) =>
-  page.getByRole('button', { name: catalogText('quizzes:detail.start.button') }).click();
+export async function pressStart(page: Page): Promise<void> {
+  await page.getByRole('button', { name: catalogText('quizzes:detail.start.button') }).click();
+  await expect(page.locator('#quiz-step')).toBeVisible();
+}
 
 /** The question card (its fieldset) whose text is `text`. */
 export const questionCard = (page: Page, text: string) => page.getByRole('group', { name: new RegExp(escape(text)) });

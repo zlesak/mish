@@ -24,12 +24,13 @@ import {
   type Attempt,
   type AttemptSummary,
 } from '@mish/api-client/assessment';
-import { getQuizSummary, type QuickQuiz } from '@mish/api-client/quizzes';
+import { getQuiz, getQuizSummary, type ProblemFieldError, type QuickQuiz } from '@mish/api-client/quizzes';
 import { AttemptView, reasonOf, type LeftSubmission } from './AttemptView';
 import type { Ending, LostReason } from './EndingDialog';
 import { ResumeView } from './ResumeView';
 import { StartView } from './StartView';
 import { START_STATE } from '../routes';
+import { useViewer } from '../common/viewer';
 import { useProblemText } from './problem';
 import {
   AttemptQueue,
@@ -47,7 +48,7 @@ import styles from './Player.module.css';
 
 type Phase =
   | { kind: 'loading' }
-  | { kind: 'start'; quiz: QuickQuiz; used: number }
+  | { kind: 'start'; quiz: QuickQuiz & { issues?: readonly ProblemFieldError[] }; used: number }
   | { kind: 'resume'; running: AttemptSummary }
   | {
       kind: 'playing';
@@ -142,6 +143,9 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
 function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId: string }) {
   const { t } = useTranslation('quiz-player');
   const problemText = useProblemText();
+  const viewer = useViewer();
+  // As in the detail: only staff read the quiz with its findings (`issues`), which keep it from being started.
+  const staff = viewer.isTeacher || viewer.isAdmin;
   const navigate = useNavigate();
   const { pathname, search, hash, state: navigation, key: navigationKey } = useLocation();
   // #714: asked by a press just now. The state of a history entry survives a reload and Back, so it is removed at once;
@@ -246,7 +250,7 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
         // The results list it, also for a quiz that is not published or there any more.
         if (resumeOnly) return void navigate('../../results', { relative: 'path', replace: true });
         if (!asked) {
-          const quiz = await getQuizSummary(quizId);
+          const quiz = staff ? await getQuiz(quizId) : await getQuizSummary(quizId);
           if (!cancelled) setPhase({ kind: 'start', quiz, used: state.attemptsUsed });
           return;
         }
@@ -260,7 +264,7 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
     return () => {
       cancelled = true;
     };
-  }, [quizId, play, store, userId, resumeOnly, asked, navigate]);
+  }, [quizId, play, store, userId, resumeOnly, asked, staff, navigate]);
 
   const resume = async (attemptId: string) => {
     setBusy(true);

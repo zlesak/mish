@@ -4,8 +4,9 @@ import type { ComponentType } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
+import { StatusBadge } from '@mish/ui/status-badge';
 import type { RemotePageProps } from '@mish/mf-config/contract';
-import type { QuickQuiz } from '@mish/api-client/quizzes';
+import type { ProblemFieldError, QuickQuiz } from '@mish/api-client/quizzes';
 import styles from './Player.module.css';
 
 export function StartView({
@@ -16,7 +17,8 @@ export function StartView({
   onStart,
 }: {
   Page: ComponentType<RemotePageProps>;
-  quiz: QuickQuiz;
+  /** Staff get it with its findings (`issues`). */
+  quiz: QuickQuiz & { issues?: readonly ProblemFieldError[] };
   /** The reader's attempts at the quiz so far. */
   used: number;
   busy: boolean;
@@ -25,6 +27,10 @@ export function StartView({
   const { t } = useTranslation('quizzes');
   const max = quiz.maxAttempts ?? null;
   const limitReached = max !== null && used >= max;
+  const published = quiz.state === 'published';
+  // R43: the server refuses a start of a quiz with findings.
+  const needsRepair = published && (quiz.issues?.length ?? 0) > 0;
+  const startable = published && !needsRepair && !limitReached;
   return (
     <Page title={quiz.name?.trim() || t('common.unnamed')}>
       <section className={styles.card} aria-labelledby="start-title">
@@ -32,6 +38,14 @@ export function StartView({
           {t('detail.about')}
         </h2>
         <dl className={styles.params}>
+          {published ? null : (
+            <div>
+              <dt>{t('detail.params.state')}</dt>
+              <dd>
+                <StatusBadge tone="neutral" label={t('detail.teacher.state.draft')} />
+              </dd>
+            </div>
+          )}
           <div>
             <dt>{t('detail.params.timeLimit')}</dt>
             <dd>
@@ -49,13 +63,13 @@ export function StartView({
             </dd>
           </div>
         </dl>
-        {limitReached ? (
-          <p className={styles.text}>{t('detail.start.limitReached')}</p>
-        ) : quiz.state === 'published' && quiz.timeLimit > 0 ? (
+        {limitReached ? <p className={styles.text}>{t('detail.start.limitReached')}</p> : null}
+        {needsRepair ? <p className={styles.text}>{t('detail.teacher.repair.titlePublished')}</p> : null}
+        {startable && quiz.timeLimit > 0 ? (
           <p className={styles.text}>{t('detail.start.hint', { minutes: quiz.timeLimit })}</p>
         ) : null}
         <div className={styles.actionsRow}>
-          {!limitReached && quiz.state === 'published' ? (
+          {startable ? (
             <Button variant="accent" isDisabled={busy} onPress={onStart}>
               {t('detail.start.button')}
             </Button>
