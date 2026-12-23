@@ -279,6 +279,26 @@ function ViewerFailed({ onRetry }: { onRetry: () => void }) {
   );
 }
 
+/**
+ * The drop of the own selection on another model or area texture, a second time as an update of its own: the one made
+ * while rendering does not last. An area set again as it already is (a pressed link to the selected area) stays queued
+ * in React; a switch rendered as a transition (the router's) skips it and replays it afterwards, over the drop (#476).
+ */
+function useDropForGood(
+  modelId: string | null | undefined,
+  textureId: string | null | undefined,
+  setSelected: (update: (selected: ViewerArea | null) => ViewerArea | null) => void,
+) {
+  const committedRef = useRef({ modelId, textureId });
+  useLayoutEffect(() => {
+    const before = committedRef.current;
+    committedRef.current = { modelId, textureId };
+    if (before.modelId !== modelId) setSelected(() => null);
+    else if (before.textureId !== textureId && textureId !== undefined)
+      setSelected((selected) => (selected && selected.textureId !== textureId ? null : selected));
+  }, [modelId, textureId, setSelected]);
+}
+
 /** No WebGL 2: a clear message, the poster and the area list – never an empty canvas (docs/nfr.md). */
 function ViewerFallback({
   areas = [],
@@ -303,14 +323,13 @@ function ViewerFallback({
     setShownModel(activeModelId);
     setSelected(null);
   }
-  const current = highlightedArea !== undefined ? highlightedArea : selected;
-  const offered = offeredAreas(
-    areas,
-    offeringTexture(
-      models.find((m) => m.id === activeModelId),
-      activeTextureId,
-    ),
+  const textureShown = offeringTexture(
+    models.find((m) => m.id === activeModelId),
+    activeTextureId,
   );
+  useDropForGood(activeModelId, textureShown, setSelected);
+  const current = highlightedArea !== undefined ? highlightedArea : selected;
+  const offered = offeredAreas(areas, textureShown);
   useImperativeHandle(
     ref,
     () => ({
@@ -745,6 +764,14 @@ function ViewerScene(
     setUnmatchedPick(false);
     setSelected(null);
   }
+  useDropForGood(
+    activeModelId,
+    offeringTexture(
+      models.find((m) => m.id === activeModelId),
+      textureSwitch,
+    ),
+    setSelected,
+  );
   const committedModelRef = useRef(activeModelId);
   const committedOwnRef = useRef<ViewerArea | null>(null);
   useLayoutEffect(() => {
