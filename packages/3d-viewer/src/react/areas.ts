@@ -40,6 +40,16 @@ export const offeredAreas = (
   activeTextureId === undefined ? areas : areas.filter((area) => area.textureId === activeTextureId);
 
 /**
+ * The shown texture as far as offering areas goes: the own look of a model without a main texture (a GLB with its
+ * texture inside, #617) offers every area, as each can be drawn on its areas texture.
+ */
+export const offeringTexture = (
+  model: { mainTextureUrl?: string | null } | undefined,
+  activeTextureId: string | null | undefined,
+): string | null | undefined =>
+  activeTextureId === null && model && !model.mainTextureUrl ? undefined : activeTextureId;
+
+/**
  * The area a picked colour belongs to: same texture, colour within the mask tolerance (painted masks have noisy
  * edges, the worker uses the same tolerance).
  */

@@ -99,7 +99,7 @@ const areas: ViewerArea[] = [
   { textureId: 'mask', color: '#00ff00', label: 'Krček' },
   { textureId: 'other', color: '#0000ff', label: 'Tělo' },
 ];
-const models = [{ id: 'm1', url: '/m1.glb' }];
+const models = [{ id: 'm1', url: '/m1.glb', mainTextureUrl: '/main.png' }];
 
 const frameOf = (...keys: string[]): CalloutFrame => ({
   width: 600,

@@ -226,6 +226,17 @@ describe('ViewerController.sync (React props → operations)', () => {
     expect(scene.switchToMainTexture).toHaveBeenLastCalledWith('m1');
   });
 
+  it('a model without a main texture: the area is drawn on its areas texture, the others dimmed', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    const own = { ...model, mainTextureUrl: null };
+    controller.sync([own], { activeModelId: 'm1', highlight: { textureId: 't1', color: '#ff0000' } });
+    await controller.idle();
+
+    expect(scene.applyMaskToMainTexture).toHaveBeenCalledWith('m1', 't1', '#ff0000', 0.5, null, 'shown');
+  });
+
   it('#268 "Zaměřit oblast": flies back to the highlighted area after the queued operations; false without one', async () => {
     const { controller, instances } = controllerWithMocks();
     await controller.init(document.createElement('canvas'));

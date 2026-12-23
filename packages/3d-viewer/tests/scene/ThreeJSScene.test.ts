@@ -167,6 +167,15 @@ describe('ThreeJSScene', () => {
     expect(result).toEqual({ model: currentModel, lastSelectedTextureId: 'mask-1' });
   });
 
+  it('a model without a main texture goes back to the look of its file', async () => {
+    const { subject, currentModel, textureManager } = createSubject();
+    currentModel.clearMainTexture();
+
+    await subject.switchToMainTexture(currentModel.id);
+
+    expect(textureManager.switchToMainTexture).toHaveBeenCalledWith(currentModel);
+  });
+
   it('reloads model when ids match but current loader is missing', async () => {
     const { subject, currentModel, modelManager, textureManager } = createSubject();
     currentModel.modelLoader = null;

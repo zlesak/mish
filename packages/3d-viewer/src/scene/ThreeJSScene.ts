@@ -741,7 +741,8 @@ export class ThreeJSScene {
     await this.runWithAction('switch-main-texture', async () => {
       this.dropPendingAreaFocus();
       const model = this.modelManager.getCurrentModel();
-      if (model && (model.loadedMainTexture || model.mainTexture)) {
+      // Without a main texture: the look of the model's file again.
+      if (model) {
         this.lastSelectedTextureId = (await this.textureManager.switchToMainTexture(model)).lastSelectedTextureId;
         this.partsBlend?.sync();
       }

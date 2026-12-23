@@ -724,7 +724,7 @@ export const QuizWithoutCallouts: Story = {
 // its top right corner. The test-runner runs axe on each of them in both modes, checks 320 px and the cube's caption.
 
 const textures = [
-  { id: null, label: 'Povrch' },
+  { id: null, label: 'Původní vzhled' },
   { id: 'areas', label: 'Oblasti' },
 ];
 
@@ -734,14 +734,17 @@ function WithTextureSwitch(args: React.ComponentProps<typeof ModelViewer>) {
   return <ModelViewer {...args} textures={textures} activeTextureId={active} onTextureChange={setActive} />;
 }
 
-/** The texture combobox open over the model; choosing "Oblasti" offers that texture's areas. */
+/**
+ * The texture combobox open over the model. The sample GLB carries its texture inside and has no main texture (#617):
+ * its own look comes first and offers every area; choosing "Oblasti" offers that texture's areas.
+ */
 export const TextureCombobox: Story = {
   tags: ['webgl-render'],
   render: (args) => <WithTextureSwitch {...args} />,
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
     const box = page.getByRole('combobox', { name: 'Textura modelu' });
-    await expect(page.queryByRole('combobox', { name: 'Oblasti modelu' })).toBeNull();
+    await expect(box).toHaveValue('Původní vzhled');
     await userEvent.click(box);
     await userEvent.click(page.getByRole('option', { name: 'Oblasti' }));
     await expect(box).toHaveValue('Oblasti');
