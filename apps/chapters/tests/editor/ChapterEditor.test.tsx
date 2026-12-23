@@ -112,6 +112,8 @@ let createStatus: number;
 let lostCreates: number;
 let deleteStatus: number;
 let publishStatus: number;
+// #582: the status a read of c1 answers with instead of the chapter.
+let readStatus: number;
 // #574: a save (PUT) or publish of c1 answers only when the test opens this gate.
 let writeGate: Promise<void> | null;
 let grants: unknown[];
@@ -217,6 +219,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (url.pathname === '/api/quizzes')
     return json({ elements: linkedQuizzes, total: quizTotal ?? linkedQuizzes.length, page: 0 });
+  if (url.pathname === '/api/chapters/c1' && readStatus) return problem(readStatus, 'INTERNAL_ERROR');
   if (url.pathname === '/api/chapters/c1' && stored) return json(stored);
   return problem(404, 'NOT_FOUND');
 });
@@ -247,6 +250,7 @@ beforeEach(() => {
   lostCreates = 0;
   deleteStatus = 204;
   publishStatus = 200;
+  readStatus = 0;
   writeGate = null;
   grants = [];
   publishCode = 'MODEL_NOT_PUBLISHED';
@@ -1478,12 +1482,33 @@ describe('a save or publish that ends after the author left the editor (#574)', 
       tone: 'warning',
       title: 'editor.publishConflict.title',
     },
-    { what: 'a publish whose answer is lost', publish: true, status: 0, tone: 'warning', title: 'editor.toast.saved' },
-    { what: 'a publish met by an outage', publish: true, status: 503, tone: 'warning', title: 'editor.toast.saved' },
-    { what: 'a publish that timed out', publish: true, status: 408, tone: 'warning', title: 'editor.toast.saved' },
+    {
+      what: 'a publish whose answer is lost',
+      publish: true,
+      status: 0,
+      read: 500,
+      tone: 'warning',
+      title: 'editor.publishUnknown.title',
+    },
+    {
+      what: 'a publish met by an outage',
+      publish: true,
+      status: 503,
+      read: 500,
+      tone: 'warning',
+      title: 'editor.publishUnknown.title',
+    },
+    {
+      what: 'a publish that timed out',
+      publish: true,
+      status: 408,
+      read: 500,
+      tone: 'warning',
+      title: 'editor.publishUnknown.title',
+    },
   ])(
     '$what: the author stays in the other editor with the typed text, and a message says what happened',
-    async ({ publish, status, code, tone, title }) => {
+    async ({ publish, status, code, read, tone, title }) => {
       publishStatus = status;
       if (code) publishCode = code;
       const open = await startAndHold(publish);
@@ -1492,6 +1517,7 @@ describe('a save or publish that ends after the author left the editor (#574)', 
       await screen.findByRole('heading', { level: 1, name: t('editor.title.create') });
       await user().type(nameField(), 'Jiná');
       vi.mocked(showToast).mockClear();
+      readStatus = read ?? 0;
       await act(async () => open());
 
       await waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ tone, title: t(title) })));
@@ -1663,5 +1689,421 @@ describe('a save that fails after the author left the editor (#584)', () => {
         [{ tone: 'success', title: title(), description: 'Stehenní kost (dřív)' }],
       ]),
     );
+  });
+});
+
+describe('what the editor says after a publish that did not end well', () => {
+  const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: new RegExp(t('editor.basics.name')) });
+  const usual = fetchSpy.getMockImplementation()!;
+  afterEach(() => void fetchSpy.mockImplementation(usual));
+
+  /** The save is stored as version 4; `after` is what the server holds once the publish has been tried. */
+  function publishEndsWith(answer: () => Response, after: Record<string, unknown> = {}) {
+    fetchSpy.mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'https://app').pathname;
+      const method = init?.method ?? 'GET';
+      if (path === '/api/chapters/c1' && method === 'PUT') {
+        stored = { ...stored, version: 4 };
+        await usual(input, init);
+        return json(stored);
+      }
+      if (path === '/api/chapters/c1/publish') {
+        calls.push({ method, url: new URL(path, 'https://app'), body: null, headers: new Headers() });
+        stored = { ...stored, ...after };
+        return answer();
+      }
+      return usual(input, init);
+    });
+  }
+  const refused = () => problem(422, 'MODEL_NOT_PUBLISHED');
+  const lost = (): Response => {
+    throw new TypeError('Failed to fetch');
+  };
+  const open = (chapter: Record<string, unknown> = {}) =>
+    openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] }, ...chapter });
+  async function publish() {
+    await screen.findByText(t('editor.check.areasOk'));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
+    await within(dialog).findByText(i18n.t('access:publish.quizzes'));
+    await user().click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
+  }
+  const failedTitle = () => screen.queryByText(t('editor.publishFailed.title'));
+
+  it('#591: after a refused publish the focus is at the notice, which is not read a second time', async () => {
+    publishEndsWith(refused);
+    await open();
+    await publish();
+    const notice = await screen.findByText(t('editor.publishFailed.title'));
+    await waitFor(() => expect(document.activeElement?.contains(notice)).toBe(true));
+    expect(document.activeElement).not.toBe(document.body);
+    expect(notice.closest('[role="alert"]')).toBeNull();
+  });
+
+  it('#575: the notice of a refused publish does not come back over a changed version', async () => {
+    publishEndsWith(refused);
+    await open();
+    await publish();
+    await screen.findByText(t('editor.publishFailed.title'));
+    await act(async () => void (await goTo('/chapters/new')));
+    await screen.findByRole('heading', { level: 1, name: t('editor.title.create') });
+    stored = { ...stored, name: 'Změněná', version: 9 };
+    await act(async () => void (await goTo(-1)));
+    await waitFor(() => expect(nameField().value).toBe('Změněná'));
+    expect(failedTitle()).toBeNull();
+  });
+
+  it('#582: a publish whose answer is lost but which is stored ends as published', async () => {
+    publishEndsWith(lost, { version: 5, state: 'published' });
+    await open();
+    vi.mocked(showToast).mockClear();
+    await publish();
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(vi.mocked(showToast).mock.calls).toStrictEqual([[{ tone: 'success', title: t('editor.toast.published') }]]);
+  });
+
+  it('#582: a publish that was not stored is reported as not published', async () => {
+    publishEndsWith(lost);
+    await open();
+    await publish();
+    expect(await screen.findByText(t('editor.publishFailed.title'))).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it.each([
+    { what: '#599: a publish refused for a version conflict', answer: () => problem(409, 'VERSION_CONFLICT') },
+    { what: '#582: a lost publish followed by a change of someone else', answer: lost },
+  ])('$what: the chapter is saved and changed since, the current version is offered', async ({ answer }) => {
+    publishEndsWith(answer, { version: 6, name: 'Cizí', state: 'published' });
+    await open();
+    await user().type(nameField(), ' moje');
+    await publish();
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    expect(dialog.textContent).toContain(t('editor.publishConflict.text'));
+    expect(failedTitle()).toBeNull();
+    await user().click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
+    await waitFor(() => expect(nameField().value).toBe('Cizí'));
+    expect(failedTitle()).toBeNull();
+  });
+
+  it('#582: when the chapter cannot be read after a lost publish, the result is called unknown', async () => {
+    publishEndsWith(() => {
+      readStatus = 500;
+      return lost();
+    });
+    await open();
+    await publish();
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.publishUnknown.title') });
+    expect(dialog.textContent).toContain(t('editor.publishUnknown.text'));
+    expect(failedTitle()).toBeNull();
+    await user().click(within(dialog).getByRole('button', { name: t('editor.conflict.back') }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    // The same dialog's text does not stay for a later conflict of a save.
+    fetchSpy.mockImplementation(usual);
+    readStatus = 0;
+    updateStatus = 409;
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    expect((await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).textContent).toContain(
+      t('editor.conflict.text'),
+    );
+  });
+
+  it('#599: a new chapter changed before its publish leads to its edit page, without a second create', async () => {
+    publishStatus = 409;
+    publishCode = 'VERSION_CONFLICT';
+    await openNew();
+    const u = user();
+    await u.type(nameField(), 'Nová');
+    await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    await type({ blocks: [p('p1', 'Text.')] });
+    await screen.findByText(t('editor.check.areasOk'));
+    await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
+    await within(dialog).findByText(i18n.t('access:publish.quizzes'));
+    await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
+    const conflict = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    expect(within(conflict).queryByRole('button', { name: t('editor.conflict.back') })).toBeNull();
+    await u.click(within(conflict).getByRole('button', { name: t('editor.conflict.reload') }));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
+    expect(failedTitle()).toBeNull();
+    expect(sent('POST', '/api/chapters')).toHaveLength(1);
+  });
+
+  it('#591: after "Obnovit" the focus is at the notice that the draft was restored', async () => {
+    await drafts.store!.put('alice-sub:chapter:c1', {
+      baseVersion: 3,
+      savedAt: Date.now() + 1000,
+      body: {
+        name: 'Rozepsaná',
+        description: '',
+        mainModelId: 'femur',
+        subModels: {},
+        content: threeSubchapters(),
+      },
+    });
+    await openStored();
+    const restore = await screen.findByRole('button', { name: t('editor.localDraft.restore') });
+    restore.focus();
+    await user().keyboard('{Enter}');
+    const notice = await screen.findByText(t('editor.restored.title'));
+    await waitFor(() => expect(document.activeElement?.contains(notice)).toBe(true));
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  const now = () => new Date(Date.now() - 5).toISOString();
+  const someoneElse = () => (stored = { ...stored, name: 'Cizí', version: 9, updated: now() });
+  /** The text is typed and already stored locally, some time before anybody else saves. */
+  async function typeAndStore() {
+    await user().type(nameField(), ' moje');
+    act(() => void window.dispatchEvent(new Event('pagehide')));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  }
+  const saveDraft = () => user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+  async function deleteIt() {
+    await user().click(screen.getByRole('button', { name: t('editor.actions.delete') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.deleteDialog.title') });
+    await user().click(within(dialog).getByRole('button', { name: t('editor.deleteDialog.confirm') }));
+  }
+  const conflictDialog = () => screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+  /** Every write and delete of c1 answers 409, someone else having saved. */
+  function writesConflict() {
+    fetchSpy.mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'https://app').pathname;
+      if (path === '/api/chapters/c1' && (init?.method === 'PUT' || init?.method === 'DELETE')) {
+        someoneElse();
+        return problem(409, 'VERSION_CONFLICT');
+      }
+      return usual(input, init);
+    });
+  }
+
+  it.each(['a save', 'a delete', 'a publish changed since', 'a publish of unknown result'])(
+    'B1: after %s the typed text is offered again over the current version',
+    async (what) => {
+      if (what === 'a save' || what === 'a delete') writesConflict();
+      else
+        publishEndsWith(() => {
+          someoneElse();
+          if (what === 'a publish changed since') return problem(409, 'VERSION_CONFLICT');
+          readStatus = 500;
+          return lost();
+        });
+      await open();
+      await typeAndStore();
+      if (what === 'a save') await saveDraft();
+      else if (what === 'a delete') await deleteIt();
+      else await publish();
+      const dialog = await screen.findByRole('alertdialog', { name: /./ });
+      if (what === 'a save' || what === 'a delete')
+        expect(dialog.textContent).toContain(t('editor.conflict.reloadNote'));
+      readStatus = 0;
+      await user().click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
+      await waitFor(() => expect(nameField().value).toBe('Cizí'));
+      await user().click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
+      await waitFor(() => expect(nameField().value).toBe('Stehenní kost moje'));
+    },
+  );
+
+  it('B1: when the text cannot be stored, the conflict dialog says it will be lost', async () => {
+    const put = vi.spyOn(drafts.store!, 'put').mockRejectedValue(new Error('quota'));
+    writesConflict();
+    await open();
+    await user().type(nameField(), ' moje');
+    await screen.findByText(t('editor.check.areasOk'));
+    await saveDraft();
+    const dialog = await conflictDialog();
+    expect(dialog.textContent).toContain(t('editor.conflict.lostNote'));
+    expect(dialog.textContent).not.toContain(t('editor.conflict.reloadNote'));
+    put.mockRestore();
+  });
+
+  it('m6: deleting an unchanged chapter that someone else saved says nothing about unsaved changes', async () => {
+    writesConflict();
+    await open();
+    await deleteIt();
+    const dialog = await conflictDialog();
+    expect(dialog.textContent).not.toContain(t('editor.conflict.lostNote'));
+    expect(dialog.textContent).not.toContain(t('editor.conflict.reloadNote'));
+  });
+
+  /** A publish whose result cannot be learnt, after which the author stays and the connection comes back. */
+  async function stayAfterUnknown(after: Record<string, unknown>) {
+    publishEndsWith(() => {
+      readStatus = 500;
+      return lost();
+    }, after);
+    await open();
+    await user().type(nameField(), ' moje');
+    await publish();
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.publishUnknown.title') });
+    await user().click(within(dialog).getByRole('button', { name: t('editor.conflict.back') }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    readStatus = 0;
+    // The server's version check.
+    const writes: { method: string; version: number }[] = [];
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      const method = init?.method ?? 'GET';
+      if (url.pathname !== '/api/chapters/c1' || (method !== 'PUT' && method !== 'DELETE')) return usual(input, init);
+      const version =
+        method === 'PUT'
+          ? (JSON.parse(String(init!.body)) as { version: number }).version
+          : Number(url.searchParams.get('version'));
+      writes.push({ method, version });
+      if (version !== stored!['version']) return problem(409, 'VERSION_CONFLICT');
+      return method === 'PUT' ? json({ ...stored, version: version + 1 }) : json(null, 204);
+    });
+    return writes;
+  }
+
+  it.each(['save', 'delete'])(
+    'M2: unknown, then staying on an unchanged draft: the next %s goes through',
+    async (action) => {
+      const writes = await stayAfterUnknown({ version: 4 });
+      if (action === 'save') await saveDraft();
+      else await deleteIt();
+      await waitFor(() => expect(currentLocation()).toBe(action === 'save' ? '/chapters/c1' : '/chapters'));
+      expect(writes).toEqual([{ method: action === 'save' ? 'PUT' : 'DELETE', version: 4 }]);
+    },
+  );
+
+  it.each([
+    { what: 'the publish happened', after: { version: 5, state: 'published' }, action: 'save' },
+    { what: 'the publish happened', after: { version: 5, state: 'published' }, action: 'delete' },
+    { what: 'someone else saved', after: { version: 9 }, action: 'save' },
+  ])(
+    'unknown, then staying, where $what: the next $action writes nothing and offers the current version',
+    async ({ after, action }) => {
+      const writes = await stayAfterUnknown(after);
+      await user().type(nameField(), ' dál');
+      if (action === 'save') await saveDraft();
+      else await deleteIt();
+      const dialog = await conflictDialog();
+      expect(dialog.textContent).toContain(t('editor.conflict.movedText'));
+      expect(dialog.textContent).toContain(t('editor.conflict.reloadNote'));
+      expect(writes).toEqual([]);
+      await user().click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
+      await waitFor(() => expect(nameField().value).toBe('Stehenní kost'));
+      if (after.state === 'published')
+        expect(screen.queryByRole('button', { name: t('editor.actions.saveDraft') })).toBeNull();
+      await user().click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
+      await waitFor(() => expect(nameField().value).toBe('Stehenní kost moje dál'));
+      expect(writes).toEqual([]);
+    },
+  );
+
+  it('m3: unknown, then staying: when the read before the next save fails, nothing was saved, also after leaving', async () => {
+    const writes = await stayAfterUnknown({ version: 4 });
+    readStatus = 500;
+    await saveDraft();
+    expect(await screen.findByText(t('editor.saveFailed'))).toBeTruthy();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (new URL(String(input), 'https://app').pathname === '/api/chapters/c1') {
+        await gate;
+        return lost();
+      }
+      return usual(input, init);
+    });
+    vi.mocked(showToast).mockClear();
+    await saveDraft();
+    await act(async () => void (await goTo('/chapters/new')));
+    await act(async () => release());
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(expect.objectContaining({ title: t('editor.left.notSaved') })),
+    );
+    expect(writes).toEqual([]);
+  });
+
+  it.each(['changed', 'unknown'])(
+    'M3: a later publish that ends as %s takes the notice of the refused one away',
+    async (outcome) => {
+      publishEndsWith(refused);
+      await open();
+      await publish();
+      await screen.findByText(t('editor.publishFailed.title'));
+      publishEndsWith(() => {
+        if (outcome === 'changed') return problem(409, 'VERSION_CONFLICT');
+        readStatus = 500;
+        return lost();
+      });
+      await publish();
+      const dialog = await screen.findByRole('alertdialog', { name: /./ });
+      await user().click(within(dialog).getByRole('button', { name: t('editor.conflict.back') }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(failedTitle()).toBeNull();
+    },
+  );
+
+  describe('M1: the chosen readers survive a publish that did not end well', () => {
+    // The pickers' dialogs need frames that take a real turn, as in the #248 tests.
+    beforeEach(() => {
+      vi.stubGlobal(
+        'requestAnimationFrame',
+        (cb: FrameRequestCallback) => setTimeout(() => cb(0), 0) as unknown as number,
+      );
+      vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+    });
+    afterEach(() => {
+      vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => (cb(0), 0));
+    });
+    const ta = (key: string, options: Record<string, unknown> = {}) => i18n.t(`access:${key}`, options);
+    async function publishForGroup() {
+      const u = user();
+      await screen.findByText(t('editor.check.areasOk'));
+      await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+      const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
+      await u.click(await within(dialog).findByRole('button', { name: new RegExp(ta('publish.audience')) }));
+      await u.click(await screen.findByRole('option', { name: ta('publish.audiences.selected') }));
+      await u.click(within(dialog).getByRole('button', { name: ta('publish.addGroup') }));
+      const picker = await screen.findByRole('dialog', { name: ta('groupPicker.title') });
+      await u.click(await within(picker).findByRole('button', { name: /1\. ročník/ }));
+      await u.click(within(picker).getByRole('button', { name: ta('picker.pick') }));
+      await waitFor(() => expect(screen.queryByRole('dialog', { name: ta('groupPicker.title') })).toBeNull());
+      await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
+    }
+    async function theGroupIsStillChosen() {
+      await screen.findByText(t('editor.check.areasOk'));
+      await user().click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+      const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
+      const chosen = await within(dialog).findByRole('list', { name: ta('publish.chosen') });
+      expect(within(chosen).getByText(ta('target.group', { name: '1. ročník' }))).toBeTruthy();
+    }
+
+    it.each(['a save refused for a conflict', 'a publish changed since', 'a publish of unknown result'])(
+      'a stored chapter: %s',
+      async (what) => {
+        if (what === 'a save refused for a conflict') writesConflict();
+        else
+          publishEndsWith(() => {
+            if (what === 'a publish changed since') someoneElse();
+            else readStatus = 500;
+            return what === 'a publish changed since' ? problem(409, 'VERSION_CONFLICT') : lost();
+          });
+        await open();
+        await publishForGroup();
+        const dialog = await screen.findByRole('alertdialog', { name: /./ });
+        readStatus = 0;
+        if (what === 'a publish of unknown result') someoneElse();
+        await user().click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
+        await waitFor(() => expect(nameField().value).toBe('Cizí'));
+        fetchSpy.mockImplementation(usual);
+        await theGroupIsStillChosen();
+      },
+    );
+
+    it('a new chapter changed before its publish', async () => {
+      publishStatus = 409;
+      publishCode = 'VERSION_CONFLICT';
+      await openNew();
+      await user().type(nameField(), 'Nová');
+      await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+      await type({ blocks: [p('p1', 'Text.')] });
+      await publishForGroup();
+      await user().click(within(await conflictDialog()).getByRole('button', { name: t('editor.conflict.reload') }));
+      await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
+      await theGroupIsStillChosen();
+    });
   });
 });

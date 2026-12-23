@@ -126,7 +126,57 @@ describe('useLocalDraft', () => {
     view.unmount();
     store.data.set('u1:chapter:c1', { baseVersion: 2, savedAt: 1, body: { text: 'a' } });
     expect(await left.keep()).toBe(true);
-    expect(store.data.get('u1:chapter:c1')).toEqual({ baseVersion: 2, savedAt: NOW, body: { text: 'a' } });
+    expect(store.data.get('u1:chapter:c1')).toEqual({ baseVersion: 2, savedAt: NOW, body: { text: 'a' }, kept: true });
+  });
+
+  it('keep() of an open editor writes its text at once, with the version it started from', async () => {
+    const store = createMemoryStore();
+    render(<Harness store={store} id="c1" server={{ version: 3, updated: 0 }} current={{ text: 'a' }} dirty />);
+    await act(async () => {});
+    expect(store.data.size).toBe(0);
+    expect(await api.keep()).toBe(true);
+    expect(store.data.get('u1:chapter:c1')).toEqual({ baseVersion: 3, savedAt: NOW, body: { text: 'a' }, kept: true });
+  });
+
+  it('a kept text is offered although the server says it changed later, until the next write replaces it', async () => {
+    const store = createMemoryStore();
+    const later = { version: 9, updated: NOW + 60_000 };
+    const editor = render(
+      <Harness store={store} id="c1" server={{ version: 3, updated: 0 }} current={{ text: 'a' }} dirty />,
+    );
+    await act(async () => {});
+    await act(async () => void (await api.keep()));
+    editor.unmount();
+    const next = render(<Harness store={store} id="c1" server={later} current={START} dirty={false} />);
+    await userEvent
+      .setup({ advanceTimers: vi.advanceTimersByTime })
+      .click(await screen.findByRole('button', { name: 'Obnovit' }));
+    // Restored: the form holds the text and writes it as usual, so it is no longer kept for ever.
+    next.rerender(<Harness store={store} id="c1" server={later} current={{ text: 'a' }} dirty />);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(store.data.get('u1:chapter:c1')).toEqual({ baseVersion: 9, savedAt: NOW, body: { text: 'a' } });
+    next.unmount();
+    render(<Harness store={store} id="c1" server={{ ...later, version: 10 }} current={START} dirty={false} />);
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(screen.queryByRole('button', { name: 'Obnovit' })).toBeNull();
+  });
+
+  it('keep() of an open editor says no when nothing is unsaved, the write fails or an offer holds the record', async () => {
+    const store = createMemoryStore();
+    const view = render(<Harness store={store} current={START} dirty={false} />);
+    expect(await api.keep()).toBe(false);
+    view.rerender(<Harness store={store} current={{ text: 'a' }} dirty />);
+    await act(async () => {});
+    const put = vi.spyOn(store, 'put').mockRejectedValueOnce(new Error('quota'));
+    vi.spyOn(console, 'warn').mockImplementationOnce(() => {});
+    expect(await api.keep()).toBe(false);
+    put.mockRestore();
+    view.unmount();
+    store.data.set('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'offered' } });
+    render(<Harness store={store} current={{ text: 'moje' }} dirty />);
+    await screen.findByRole('button', { name: 'Obnovit' });
+    expect(await api.keep()).toBe(false);
+    expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'offered' });
   });
 
   it('#584: text typed just before the save is stored when the editor is left', async () => {

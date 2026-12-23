@@ -1,11 +1,12 @@
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { useIdempotencyKey } from '@mish/api-client/idempotency';
-import { editorQueryKey, isApiError } from '@mish/api-client';
+import { editorQueryKey, isApiError, isUnanswered, nextVersion, publishSaved } from '@mish/api-client';
 import {
   createChapter,
   deleteChapter,
+  getChapter,
   getGetChapterQueryKey,
   getListChaptersQueryKey,
   publishChapter,
@@ -98,6 +99,8 @@ export interface ChapterEditorProps extends RemoteAppProps {
    * and the choice of readers that was refused (DEVCR MAJOR-2).
    */
   publishFailed?: PublishFailure;
+  /** The readers chosen for an earlier publish of this chapter that did not end well. */
+  choice?: PublishChoice | null;
   /** Reads the chapter again (after "Kapitola se mezitím změnila"); the page then starts from the new version. */
   reload?: () => void;
 }
@@ -137,7 +140,8 @@ const tooLargeOnSave = (error: unknown) => isApiError(error) && error.status ===
  */
 const forbiddenOnSave = (error: unknown) => isApiError(error) && error.status === 403;
 
-function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, reload, restored, onRestore }: FormProps) {
+function ChapterEditorForm(props: FormProps) {
+  const { Page, basePath, events, chapter, publishFailed, reload, restored, onRestore } = props;
   const { t } = useTranslation('chapters');
   const navigate = useNavigate();
   const format = useFormat();
@@ -175,7 +179,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
   const [open, setOpen] = useState<Open>(null);
   // #248, CRS-023: who a draft is published for (all signed-in by default), chosen in the publish dialog.
   // A refused publish starts from the refused choice, never silently from "all signed-in" (DEVCR MAJOR-2).
-  const [choice, setChoice] = useState<PublishChoice>(publishFailed?.choice ?? DEFAULT_CHOICE);
+  const [choice, setChoice] = useState<PublishChoice>(props.choice ?? DEFAULT_CHOICE);
   const [choiceProblem, setChoiceProblem] = useState<ChoiceProblem | null>(null);
   // Why the last publish was refused, repeated in the dialog until the choice changes.
   const [refusal, setRefusal] = useState<string | null>(publishFailed?.problem ?? null);
@@ -201,8 +205,26 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
   const [failedDelete, setFailedDelete] = useState(false);
   const [editorFailed, setEditorFailed] = useState(false);
   const [showDiff, setShowDiff] = useState(false);
+  // The conflict dialog is about a publish of the saved chapter `id`: someone else changed it since, or its result is
+  // unknown.
+  const [unsettled, setUnsettled] = useState<{ id: string; unknown: boolean } | null>(null);
+  // The version saved for a publish whose result is unknown.
+  const unknownRef = useRef<number>(undefined);
+  // The conflict dialog may promise the unsaved text: it is stored.
+  const [kept, setKept] = useState(false);
+  // Nothing was sent: after an unknown publish the chapter turned out to be published or changed.
+  const [moved, setMoved] = useState(false);
   const editorRef = useRef<ContentEditorHandle>(null);
   const blockedRef = useRef<HTMLDivElement>(null);
+  const publishFailedRef = useRef<HTMLDivElement>(null);
+  const restoredRef = useRef<HTMLDivElement>(null);
+  // The button that had the focus is gone or was disabled meanwhile: the notice takes it instead of <body>.
+  useEffect(() => {
+    if (publishFailed) publishFailedRef.current?.focus();
+  }, [publishFailed]);
+  useEffect(() => {
+    if (restored) restoredRef.current?.focus();
+  }, [restored]);
 
   // The chapter's models in one request (R25): names for the rows, area CSVs for links and the check, the preview.
   const modelIds = useMemo(
@@ -429,9 +451,16 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
     await save(intent, latest.content);
   }
 
+  /** The version the next write or delete of the stored chapter starts from. */
+  const writeVersion = () => nextVersion(() => getChapter(chapter!.id!), chapter!.version, unknownRef.current);
+
   async function save(intent: Intent, content: ChapterContent, access?: PublishAccessBody) {
     setOpen(null);
     setSaving(intent);
+    // The chosen readers stay with the history entry, so a form read again never preselects all signed-in instead; what
+    // was said about an earlier publish no longer holds.
+    if (editing && (access || publishFailed))
+      void navigate(hrefs.edit(basePath, chapter.id!), { replace: true, state: { publishChoice: choice } });
     const body = {
       name: name.trim(),
       description: description.trim() === '' ? null : description.trim(),
@@ -441,10 +470,14 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
     };
     let id = chapter?.id ?? '';
     let saved = false;
+    let version = 0;
+    // False while only the read before the write runs.
+    let sent = !editing;
     try {
-      let version: number;
       if (editing) {
-        const updated = await updateChapter(id, { ...body, version: chapter.version ?? 1 });
+        const from = await writeVersion();
+        sent = true;
+        const updated = await updateChapter(id, { ...body, version: from });
         version = updated.version ?? 1;
       } else {
         const created = await createChapter(body, { headers: { 'Idempotency-Key': createKey.keyFor(body) } });
@@ -454,7 +487,14 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
       }
       saved = true;
       // A published chapter stays published after an update (chapter.yaml updateChapter): nothing more to do.
-      if (intent === 'publish' && !published) await publishChapter(id, { version, ...(access ? { access } : {}) });
+      if (intent === 'publish' && !published) {
+        const outcome = await publishSaved(
+          () => publishChapter(id, { version, ...(access ? { access } : {}) }),
+          () => getChapter(id),
+          version,
+        );
+        if (outcome !== 'published') return publishUnsettled(id, version, outcome === 'unknown');
+      }
       finish(id, intent === 'publish' ? 'published' : editing ? 'saved' : 'created');
     } catch (error) {
       createKey.failed(error);
@@ -465,26 +505,19 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
         void invalidate(id);
         localDraft.clear();
         // #574: the editor was left meanwhile; the author stays where they are.
-        if (!guard.isOpen()) {
-          // A lost answer or an outage: the publish may have happened, only the save is certain.
-          const refused = isApiError(error) && error.status < 500 && error.status !== 408;
-          // After someone else's change its state is not known either.
-          const title = !refused
-            ? t('editor.toast.saved')
-            : error.code === 'VERSION_CONFLICT'
-              ? t('editor.publishConflict.title')
-              : t('editor.publishFailed.title');
-          return showToast({ tone: 'warning', title, description: body.name });
-        }
+        if (!guard.isOpen())
+          return showToast({ tone: 'warning', title: t('editor.publishFailed.title'), description: body.name });
         guard.release(hrefs.edit(basePath, id), {
           publishFailed: true,
+          version,
           publishProblem: publishRefusalText(error),
-          publishChoice: access ? choice : null,
+          publishChoice: choice,
         });
       } else if (!guard.isOpen()) {
         // #584: nothing on screen shows the failure any more. Without an answer the chapter may be saved all the same.
-        const title =
-          !isApiError(error) || error.status >= 500 || error.status === 408
+        const title = !sent
+          ? t('editor.left.notSaved')
+          : !isApiError(error) || isUnanswered(error)
             ? t('editor.left.saveUnknown')
             : error.code === 'VERSION_CONFLICT'
               ? t('editor.left.saveConflict')
@@ -492,7 +525,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
         const kept = await localDraft.keep();
         const text = kept ? t('editor.left.draft', { name: body.name }) : body.name;
         showToast({ tone: 'warning', title, description: text });
-      } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') openConflict();
+      } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') await openConflict(null, !sent);
       else if (isApiError(error) && error.status === 422 && error.errors?.length) {
         setRefused(serverFindings(error.errors, content));
         setFailedDelete(false);
@@ -504,6 +537,28 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
         setSaveError(error);
       }
     }
+  }
+
+  /** The chapter is saved; publishing met someone else's change, or its result could not be read. */
+  async function publishUnsettled(id: string, version: number, unknown: boolean) {
+    void invalidate(id, true);
+    events.emit('content:changed', { kind: 'chapter', id });
+    setSaving(null);
+    if (unknown) unknownRef.current = version;
+    // A new chapter's local draft would be offered for the next new one.
+    if (!editing || !guard.isOpen()) localDraft.clear();
+    if (!guard.isOpen()) {
+      // Unknown also when the chapter was deleted meanwhile, so nothing says it is saved.
+      const title = unknown ? t('editor.publishUnknown.title') : t('editor.publishConflict.title');
+      return showToast({ tone: 'warning', title, description: name.trim() });
+    }
+    await openConflict({ id, unknown });
+  }
+
+  /** Closes the conflict dialog. A new chapter cannot stay on its form: saving it again would create it twice. */
+  function closeConflict() {
+    if (unsettled && !editing) return guard.release(hrefs.edit(basePath, unsettled.id), { publishChoice: choice });
+    setOpen(null);
   }
 
   /** The refused publish's own reason: a chosen group that cannot be used, else the problem's catalogue text. */
@@ -537,7 +592,10 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
   }
 
   /** "Kapitola se mezitím změnila", its differences folded. */
-  function openConflict() {
+  async function openConflict(publish: typeof unsettled = null, unsent = false) {
+    setMoved(unsent);
+    setKept(await localDraft.keep());
+    setUnsettled(publish);
     setShowDiff(false);
     setOpen('conflict');
   }
@@ -568,11 +626,11 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
     showToast({ tone: 'success', title, ...(note ? { description: note } : null) });
   }
 
-  const invalidate = (id: string) =>
+  const invalidate = (id: string, keep = false) =>
     Promise.all([
       // #574: once this editor was left, the editor's copy (under the page's key) is another open form's: reading it
       // again would start that form again and drop what is typed there.
-      queryClient.invalidateQueries({ queryKey: getGetChapterQueryKey(id), exact: !guard.isOpen() }),
+      queryClient.invalidateQueries({ queryKey: getGetChapterQueryKey(id), exact: keep || !guard.isOpen() }),
       queryClient.invalidateQueries({ queryKey: getListChaptersQueryKey() }),
     ]);
 
@@ -593,8 +651,11 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
   async function remove() {
     if (!chapter?.id) return;
     setSaving('delete');
+    let sent = false;
     try {
-      await deleteChapter(chapter.id, { version: chapter.version ?? 1 });
+      const version = await writeVersion();
+      sent = true;
+      await deleteChapter(chapter.id, { version });
       void queryClient.invalidateQueries({ queryKey: getListChaptersQueryKey() });
       events.emit('content:changed', { kind: 'chapter', id: chapter.id });
       showToast({ tone: 'success', title: t('editor.toast.deleted', { name: chapter.name ?? '' }) });
@@ -602,7 +663,7 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
       guard.release(hrefs.list(basePath));
     } catch (error) {
       setSaving(null);
-      if (isApiError(error) && error.code === 'VERSION_CONFLICT') openConflict();
+      if (isApiError(error) && error.code === 'VERSION_CONFLICT') await openConflict(null, !sent);
       else {
         setOpen(null);
         setFailedDelete(true);
@@ -697,6 +758,14 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
           </div>
         </div>
 
+        {restored ? (
+          <div ref={restoredRef} tabIndex={-1}>
+            <Notification tone="info" live="off" title={t('editor.restored.title')}>
+              {t('editor.restored.text')}
+            </Notification>
+          </div>
+        ) : null}
+
         {localDraft.offer ? (
           <LocalDraftOffer
             title={t('editor.localDraft.title', { when: format.dateTime(new Date(localDraft.offer.savedAt)) })}
@@ -709,9 +778,12 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
         ) : null}
 
         {publishFailed ? (
-          <Notification tone="warning" title={t('editor.publishFailed.title')}>
-            {publishFailed.problem ?? t('editor.publishFailed.text')}
-          </Notification>
+          <div ref={publishFailedRef} tabIndex={-1}>
+            {/* Focused instead of announced: as an alert it would be read a second time. */}
+            <Notification tone="warning" live="off" title={t('editor.publishFailed.title')}>
+              {publishFailed.problem ?? t('editor.publishFailed.text')}
+            </Notification>
+          </div>
         ) : null}
 
         {blocked && (blockedFindings.length > 0 || saveError) ? (
@@ -923,30 +995,37 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
 
       <LazyDialog
         isOpen={open === 'conflict'}
-        onOpenChange={(isOpen) => !isOpen && setOpen(null)}
+        onOpenChange={(isOpen) => !isOpen && closeConflict()}
         role="alertdialog"
-        title={t('editor.conflict.title')}
+        title={unsettled?.unknown ? t('editor.publishUnknown.title') : t('editor.conflict.title')}
         closeLabel={t('editor.conflict.close')}
         actions={(close) => (
           <>
-            <Button variant="secondary" onPress={close}>
-              {t('editor.conflict.back')}
-            </Button>
-            {reload ? (
-              <Button
-                onPress={() => {
-                  setOpen(null);
-                  reload();
-                }}
-              >
-                {t('editor.conflict.reload')}
+            {unsettled && !editing ? null : (
+              <Button variant="secondary" onPress={close}>
+                {t('editor.conflict.back')}
               </Button>
-            ) : null}
+            )}
+            <Button
+              onPress={() => {
+                // A new chapter has nothing to read again: closing leads to its edit page.
+                closeConflict();
+                reload?.();
+              }}
+            >
+              {t('editor.conflict.reload')}
+            </Button>
           </>
         )}
       >
-        <p>{t('editor.conflict.text')}</p>
-        <p>{t('editor.conflict.reloadNote')}</p>
+        {unsettled ? (
+          <p>{unsettled.unknown ? t('editor.publishUnknown.text') : t('editor.publishConflict.text')}</p>
+        ) : (
+          <>
+            <p>{moved ? t('editor.conflict.movedText') : t('editor.conflict.text')}</p>
+            {kept || dirty ? <p>{kept ? t('editor.conflict.reloadNote') : t('editor.conflict.lostNote')}</p> : null}
+          </>
+        )}
         {chapter?.id ? (
           <div>
             <Button variant="secondary" aria-expanded={showDiff} onPress={() => setShowDiff((shown) => !shown)}>

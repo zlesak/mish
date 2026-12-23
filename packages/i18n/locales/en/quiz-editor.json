@@ -58,7 +58,8 @@
   },
   "saveFailed": "The quiz could not be saved",
   "publishConflict": {
-    "title": "The quiz was saved but not published: someone else changed it"
+    "title": "The quiz was saved but not published: someone else changed it",
+    "text": "The quiz is saved, but someone else has changed it since. Load the current version and check it."
   },
   "publishFailed": {
     "title": "The quiz is saved but not published",
@@ -277,9 +278,11 @@
     "title": "The quiz changed in the meantime",
     "close": "Close the notice",
     "text": "Someone else saved the quiz before you. Your save was not applied, so their changes are not overwritten.",
-    "reloadNote": "Loading the current version discards your unsaved changes.",
+    "reloadNote": "Loading the current version takes you back to the saved quiz. You can then restore your unsaved changes.",
     "back": "Stay in the editor",
-    "reload": "Load the current version"
+    "reload": "Load the current version",
+    "lostNote": "If you load the current version, your unsaved changes are lost.",
+    "movedText": "The quiz has been published or changed in the meantime, so nothing was saved. Load the current version."
   },
   "leave": {
     "title": "Leave without saving?",
@@ -311,5 +314,9 @@
     "saveConflict": "The quiz was not saved: someone else changed it",
     "saveUnknown": "We could not tell whether the quiz was saved",
     "draft": "{name}. The version you were writing stays in this browser: it is offered when you open the same form again."
+  },
+  "publishUnknown": {
+    "title": "We could not find out whether the quiz was published",
+    "text": "Load the current version and check whether it is published."
   }
 }

@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useIdempotencyKey } from '@mish/api-client/idempotency';
-import { editorQuery, editorQueryKey, followOperation, isApiError } from '@mish/api-client';
+import { editorQuery, editorQueryKey, followOperation, isApiError, isUnanswered } from '@mish/api-client';
 import {
   createModel,
   getGetModelQueryKey,
@@ -60,8 +60,6 @@ const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
 
 type Saving = null | { publish: boolean; operation?: Operation };
 
-/** A failure that does not tell whether the server did the request: no answer, or only a server's or gateway's error. */
-const unansweredRequest = (error: unknown) => !isApiError(error) || error.status >= 500 || error.status === 408;
 /** Published by a publish of `version` (which adds one), or already published at that version. */
 const publishedAt = (model: Model, version: number) =>
   model.state === 'published' && (model.version === version || model.version === version + 1);
@@ -311,7 +309,7 @@ function ModelForm({
       // Nothing was sent, so after leaving (#584) it is certain that nothing was saved.
       else if (!guard.isOpen()) toastLeft(t('form.left.notSaved'));
       // Nothing was sent: an unanswered preview does not replace "the result of publishing is not known".
-      else if (publishUnknown && unansweredRequest(error)) setPublishError({ error });
+      else if (publishUnknown && isUnanswered(error)) setPublishError({ error });
       else setSaveError(error);
     } finally {
       setCheckingImpact(false);
@@ -333,7 +331,7 @@ function ModelForm({
       title:
         isApiError(error) && error.code === 'VERSION_CONFLICT'
           ? t('form.publishConflict.title')
-          : unansweredRequest(error)
+          : isUnanswered(error)
             ? t('form.saved')
             : t('form.publishFailed.title'),
       description: name.trim(),
@@ -345,7 +343,7 @@ function ModelForm({
     toastLeft(
       isApiError(error) && error.code === 'VERSION_CONFLICT'
         ? t('form.left.saveConflict')
-        : unansweredRequest(error)
+        : isUnanswered(error)
           ? t('form.left.saveUnknown')
           : t('form.left.notSaved'),
     );
@@ -382,7 +380,7 @@ function ModelForm({
         await publishModel(modelId, { version: own });
         return undefined;
       } catch (error) {
-        if (!unansweredRequest(error)) throw error;
+        if (!isUnanswered(error)) throw error;
         const found = await getModel(modelId).catch(() => undefined);
         // An edit leaves a published model published: there one version more can be someone else's save.
         const wasPublished = stored?.state === 'published';

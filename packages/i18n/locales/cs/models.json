@@ -146,7 +146,7 @@
   },
   "conflict": {
     "title": "Model mezitím upravil někdo jiný",
-    "text": "Model {name} se změnil po otevření této stránky. Vaše uložení by jeho změny přepsalo.",
+    "text": "Model {name} se po otevření této stránky změnil. Aby se jeho změny nepřepsaly, načtěte aktuální verzi.",
     "savedText": "Model {name} je uložený, ale mezitím ho změnil někdo jiný. Načtěte aktuální verzi a před publikováním ji zkontrolujte.",
     "reload": "Načíst aktuální verzi a pokračovat",
     "back": "Zpět k úpravám",

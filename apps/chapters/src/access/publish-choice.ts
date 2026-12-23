@@ -64,5 +64,4 @@ export function publishAccess(
  */
 export interface PublishFailure {
   readonly problem: string | null;
-  readonly choice: PublishChoice | null;
 }

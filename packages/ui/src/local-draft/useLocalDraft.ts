@@ -52,9 +52,10 @@ export interface LocalDraft {
    */
   clear: () => void;
   /**
-   * After a save that failed and whose editor was left (#584): stamps the record anew, so that it is offered even when
-   * the server's copy changed meanwhile. False when this editor's text is not stored (nothing unsaved, storage failed,
-   * the record was deleted or holds a newer text): the message then must not promise it, and nothing is written back.
+   * Before a message that the author's text stays, also when the server's copy changed meanwhile. An open editor (a
+   * conflict) writes its text now. One that was left after a failed save (#584) stamps its record anew; a record deleted
+   * or holding a newer text is not written back. False when the text is not stored (nothing unsaved, an offer still open,
+   * storage failed): the message then must not promise it.
    */
   keep: () => Promise<boolean>;
 }
@@ -115,21 +116,27 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     };
   }, [store, key, sub, offerEnabled]);
 
-  const write = useCallback(async () => {
-    timerRef.current = undefined;
-    if (!store || !key || closedRef.current || waitingRef.current) return;
-    const { server } = latestRef.current;
-    try {
-      recordRef.current = true;
-      await store.put(key, {
-        baseVersion: server?.version ?? null,
-        savedAt: latestRef.current.now?.() ?? Date.now(),
-        body: bodyRef.current,
-      });
-    } catch (error) {
-      logDraftFailure('write', error);
-    }
-  }, [store, key]);
+  const write = useCallback(
+    async (kept?: true) => {
+      timerRef.current = undefined;
+      if (!store || !key || closedRef.current || waitingRef.current) return false;
+      const { server } = latestRef.current;
+      try {
+        recordRef.current = true;
+        await store.put(key, {
+          baseVersion: server?.version ?? null,
+          savedAt: latestRef.current.now?.() ?? Date.now(),
+          body: bodyRef.current,
+          ...(kept ? { kept } : null),
+        });
+        return true;
+      } catch (error) {
+        logDraftFailure('write', error);
+        return false;
+      }
+    },
+    [store, key],
+  );
 
   // The offer is gone, so writes go on. What was typed while it was open is due now, not at the next key stroke.
   const resume = useCallback(() => {
@@ -234,11 +241,15 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     keep: async () => {
       const { dirty: unsaved, now } = latestRef.current;
       if (!store || !key || closedRef.current || !unsaved) return false;
+      if (leftAtRef.current === undefined) {
+        clearTimeout(timerRef.current);
+        return write(true);
+      }
       try {
         const held = await store.get(key);
         // Gone means deleted on purpose (discarded, saved since, signed out): it stays gone.
         if (!held || !same(held.body, bodyRef.current)) return false;
-        await store.put(key, { ...held, savedAt: now?.() ?? Date.now() });
+        await store.put(key, { ...held, savedAt: now?.() ?? Date.now(), kept: true });
         return true;
       } catch (error) {
         logDraftFailure('write', error);
