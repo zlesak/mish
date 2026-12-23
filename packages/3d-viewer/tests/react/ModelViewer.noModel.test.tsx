@@ -707,9 +707,10 @@ describe('a file that failed', () => {
       await net.next(0);
       update(both('tibia'));
       update(both('femur'));
+      // The left request is over: its answer comes too late.
+      expect((await net.next(0)).signal.aborted).toBe(true);
       await (await net.next(0)).answer(status);
       await (await net.next(1)).answer();
-      await (await net.next(2)).answer();
       await drawnModel();
       await state('idle');
       expect(screen.queryByRole('alert')).toBeNull();
@@ -941,12 +942,11 @@ describe('what a retry and late answers leave behind (#617)', () => {
     update(both('tibia'));
     update(both('femur'));
     await (await net.next(0)).answer(status);
-    await (await net.next(1)).answer();
-    await net.next(2);
+    await net.next(1);
     await state('loading');
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText('Model teď není dostupný')).toBeNull();
-    await (await net.next(2)).answer(500);
+    await (await net.next(1)).answer(500);
     await state('error');
   });
 

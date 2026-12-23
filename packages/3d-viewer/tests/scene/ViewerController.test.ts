@@ -535,6 +535,136 @@ describe('ViewerController.sync (React props → operations)', () => {
   });
 });
 
+describe('switching away from a model whose download hangs', () => {
+  const a = { id: 'a', url: '/a.glb', mainTextureUrl: '/a.png', textures: [{ id: 'ta', url: '/ta.png' }] };
+  const b = { id: 'b', url: '/b.glb', mainTextureUrl: '/b.png', textures: [{ id: 'tb', url: '/tb.png' }] };
+
+  /** A download with no answer: it ends only when its signal aborts it. */
+  const unanswered = (signal: AbortSignal) =>
+    new Promise<undefined>((_, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')));
+    });
+
+  /** `hangs` names the files of `b` that get no answer until `answer()`; `asked` lists the textures asked for. */
+  async function reader(hangs: 'model' | 'main' | 'areas') {
+    const onError = vi.fn();
+    const onTextureLoaded = vi.fn();
+    const scene = sceneMock();
+    const controller = new ViewerController({ onError, onTextureLoaded }, () => scene as unknown as ThreeJSScene);
+    await controller.init(document.createElement('canvas'));
+    const asked: string[] = [];
+    const shown: string[] = [];
+    let hanging = true;
+    let waiting = false;
+    const file = (kind: typeof hangs, id: string, signal: AbortSignal) => {
+      if (!hanging || id !== 'b' || kind !== hangs) return Promise.resolve(undefined);
+      waiting = true;
+      return unanswered(signal);
+    };
+    scene.showModelById.mockImplementation((async (id: string, signal: AbortSignal) => {
+      await file('model', id, signal);
+      shown.push(id);
+    }) as never);
+    scene.addMainTexture.mockImplementation((async (url: string, id: string, signal: AbortSignal) => {
+      asked.push(url);
+      await file('main', id, signal);
+    }) as never);
+    scene.addOtherTexture.mockImplementation((async (url: string, _t: string, id: string, signal: AbortSignal) => {
+      asked.push(url);
+      await file('areas', id, signal);
+    }) as never);
+    return {
+      controller,
+      scene,
+      asked,
+      shown,
+      onError,
+      onTextureLoaded,
+      waits: () => vi.waitFor(() => expect(waiting).toBe(true)),
+      answer: () => (hanging = false),
+    };
+  }
+
+  it.each(['model', 'main', 'areas'] as const)('(%s file) shows the other model at once', async (hangs) => {
+    const { controller, shown, onError, onTextureLoaded, waits } = await reader(hangs);
+    controller.sync([a, b], { activeModelId: 'b' });
+    await waits();
+
+    controller.sync([a, b], { activeModelId: 'a' });
+    await controller.idle();
+
+    expect(shown).toEqual(['a']);
+    expect(onError).not.toHaveBeenCalled();
+    if (hangs !== 'model') expect(onTextureLoaded).not.toHaveBeenCalledWith(`/${hangs === 'main' ? 'b' : 'tb'}.png`);
+  });
+
+  it.each([
+    ['main', ['/b.png', '/tb.png']],
+    ['areas', ['/tb.png']],
+  ] as const)('(%s file) loads what was left out when the model is opened again', async (hangs, missing) => {
+    const { controller, asked, shown, waits, answer } = await reader(hangs);
+    controller.sync([a, b], { activeModelId: 'b' });
+    await waits();
+    controller.sync([a, b], { activeModelId: 'a' });
+    await controller.idle();
+    answer();
+    asked.length = 0;
+
+    controller.sync([a, b], { activeModelId: 'b' });
+    await controller.idle();
+
+    expect(asked).toEqual(missing);
+    expect(shown).toEqual(['a', 'b']);
+    // Loaded now, so not asked for a third time.
+    controller.sync([a, b], { activeModelId: 'a' });
+    controller.sync([a, b], { activeModelId: 'b' });
+    await controller.idle();
+    expect(asked).toEqual(missing);
+  });
+
+  it('a texture removed or replaced while its model was left is not loaded in its old form', async () => {
+    const { controller, asked, waits, answer } = await reader('main');
+    controller.sync([a, b], { activeModelId: 'b' });
+    await waits();
+    controller.sync([a, b], { activeModelId: 'a' });
+    await controller.idle();
+    answer();
+    asked.length = 0;
+
+    const changed = { ...b, mainTextureUrl: '/b2.png', textures: [] };
+    controller.sync([a, changed], { activeModelId: 'a' });
+    controller.sync([a, changed], { activeModelId: 'b' });
+    await controller.idle();
+
+    expect(asked).toEqual(['/b2.png']);
+  });
+
+  it('the cancel button still leaves nothing to download until another model is asked for', async () => {
+    const { controller, asked, scene, waits } = await reader('main');
+    controller.sync([a, b], { activeModelId: 'b' });
+    await waits();
+    controller.cancelLoading();
+    await controller.idle();
+    asked.length = 0;
+
+    controller.sync([a, b], { activeModelId: 'b', textureId: 'tb' });
+    await controller.idle();
+
+    expect(asked).toEqual([]);
+    expect(scene.showModelById).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed drawing of the correct area under a key that names it', async () => {
+    const { controller, scene, onError } = await reader('model');
+    scene.applyMaskToMainTexture.mockRejectedValueOnce(new Error('worker'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await controller.applyMaskToMainTexture('a', null, null, undefined, { textureId: 'ta', color: '#00ff00' });
+
+    expect(onError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ highlight: '::ta:#00ff00' }));
+  });
+});
+
 describe('failed operations are logged (#295)', () => {
   const failing = (quietErrors?: boolean) => {
     const onError = vi.fn();

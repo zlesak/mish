@@ -115,6 +115,8 @@ export class ViewerController {
    * or version is asked for.
    */
   private cancelled = new Set<string>();
+  /** Textures asked for and not loaded yet, per model and texture id (`''` = main): see {@link leaveModel}. */
+  private textureLoads = new Map<string, Map<string, { url: string; signal: AbortSignal }>>();
   /** The number of the latest request to show each model. */
   private shows = new Map<string, number>();
   /** Area highlight strength 0–1 (the old `window.THREEJS_MASK_OPACITY`). */
@@ -145,6 +147,7 @@ export class ViewerController {
     this.modelAborts.clear();
     this.pendingLoads.clear();
     this.cancelled.clear();
+    this.textureLoads.clear();
     this.defaultView = null;
     if (this.partsMode !== 'as-is') void scene.setPartsTextureMode(this.partsMode);
     // (#528) Disposed or replaced before its turn: the scene is not initialised at all.
@@ -158,6 +161,7 @@ export class ViewerController {
     this.known.clear();
     this.generation.abort();
     this.modelAborts.clear();
+    this.textureLoads.clear();
   }
 
   /**
@@ -176,6 +180,16 @@ export class ViewerController {
     this.modelAborts.get(id)?.abort();
     this.modelAborts.delete(id);
     this.cancelled.delete(id);
+    this.textureLoads.delete(id);
+  }
+
+  /**
+   * The model on screen is left for another one: its loading operations end, so a download with no answer does not
+   * hold the queue. What it has loaded stays; textures still missing are asked for when it is opened again.
+   */
+  private leaveModel(id: string): void {
+    this.modelAborts.get(id)?.abort();
+    this.modelAborts.delete(id);
   }
 
   private loadSignal(modelId: string) {
@@ -191,21 +205,33 @@ export class ViewerController {
   private load(
     modelId: string,
     operation: (scene: ThreeJSScene, signal: AbortSignal) => Promise<unknown>,
-    textureUrl?: string,
+    texture?: { id: string; url: string },
     superseded?: () => boolean,
   ) {
     const { signal, release } = this.loadSignal(modelId);
+    const textureUrl = texture?.url;
+    let loads = this.textureLoads.get(modelId);
+    if (texture) {
+      if (!loads) this.textureLoads.set(modelId, (loads = new Map()));
+      loads.set(texture.id, { url: texture.url, signal });
+    }
     this.pendingLoads.set(modelId, (this.pendingLoads.get(modelId) ?? 0) + 1);
     return this.enqueue(
       async () => {
+        let done = false;
         try {
           const scene = this.scene;
           if (scene && !signal.aborted && (!this.cancelled.has(modelId) || scene.holds(modelId))) {
             await operation(scene, signal);
+            done = true;
             if (textureUrl) this.callbacks.onTextureLoaded?.(textureUrl);
           }
         } finally {
           release();
+          // One that was aborted stays noted; one that failed by itself is not tried again.
+          if (texture && (done || !signal.aborted) && loads?.get(texture.id)?.signal === signal) {
+            loads.delete(texture.id);
+          }
           const left = (this.pendingLoads.get(modelId) ?? 1) - 1;
           if (left > 0) this.pendingLoads.set(modelId, left);
           else this.pendingLoads.delete(modelId);
@@ -238,15 +264,18 @@ export class ViewerController {
     return this.run((s) => s.removeModel(id), id);
   }
   addOtherTexture(url: string, textureId: string, modelId: string) {
-    return this.load(modelId, (s, signal) => s.addOtherTexture(url, textureId, modelId, signal), url);
+    const texture = { id: textureId, url };
+    return this.load(modelId, (s, signal) => s.addOtherTexture(url, textureId, modelId, signal), texture);
   }
   removeOtherTexture(modelId: string, textureId: string) {
+    this.textureLoads.get(modelId)?.delete(textureId);
     return this.run((s) => s.removeOtherTexture(modelId, textureId), modelId);
   }
   addMainTexture(url: string, modelId: string) {
-    return this.load(modelId, (s, signal) => s.addMainTexture(url, modelId, signal), url);
+    return this.load(modelId, (s, signal) => s.addMainTexture(url, modelId, signal), { id: '', url });
   }
   removeMainTexture(modelId: string) {
+    this.textureLoads.get(modelId)?.delete('');
     return this.run((s) => s.removeMainTexture(modelId), modelId);
   }
   switchToMainTexture(modelId: string) {
@@ -467,6 +496,7 @@ export class ViewerController {
     let activeChanged = false;
     // Asking for another model ends the cancel: the cancelled ones are loaded from the start.
     const switched = selection.activeModelId !== this.shown.activeModelId;
+    if (switched && this.shown.activeModelId) this.leaveModel(this.shown.activeModelId);
 
     for (const [id, previous] of this.known) {
       const model = next.get(id);
@@ -486,6 +516,7 @@ export class ViewerController {
         if (this.shown.activeModelId === model.id) activeChanged = true;
       } else {
         this.syncTextures(previous, model);
+        if (switched && model.id === selection.activeModelId) this.loadMissingTextures(model.id);
       }
       this.known.set(model.id, model);
     }
@@ -517,6 +548,14 @@ export class ViewerController {
     const prevIds = new Map((previous.textures ?? []).map((t) => [t.id, t]));
     for (const t of model.textures ?? []) {
       if (prevIds.get(t.id)?.url !== t.url) void this.addOtherTexture(t.url, t.id, model.id);
+    }
+  }
+
+  /** Asks again for the textures of a model that was left before they arrived. */
+  private loadMissingTextures(modelId: string): void {
+    for (const [textureId, { url, signal }] of this.textureLoads.get(modelId) ?? []) {
+      if (!signal.aborted) continue;
+      void (textureId ? this.addOtherTexture(url, textureId, modelId) : this.addMainTexture(url, modelId));
     }
   }
 
