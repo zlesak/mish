@@ -735,8 +735,8 @@ export const ModelConversionWarningCode = {
 
 /**
  * Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc
- * paměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,
- * např. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.
+ * paměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený obsah nebo obsah mimo schéma glTF),
+ * `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.
  */
 export type ModelConversionFailureReason =
   (typeof ModelConversionFailureReason)[keyof typeof ModelConversionFailureReason];
@@ -822,6 +822,7 @@ export const ProblemCode = {
   MALWARE_DETECTED: 'MALWARE_DETECTED',
   FILE_TOO_LARGE: 'FILE_TOO_LARGE',
   FILE_TYPE_MISMATCH: 'FILE_TYPE_MISMATCH',
+  MODEL_COMPRESSION_UNSUPPORTED: 'MODEL_COMPRESSION_UNSUPPORTED',
   FILE_SCAN_PENDING: 'FILE_SCAN_PENDING',
   MODEL_PROCESSING: 'MODEL_PROCESSING',
   CSV_INVALID: 'CSV_INVALID',
@@ -887,7 +888,7 @@ export interface Problem {
    * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,
    * `/problems/answer-invalid`, `/problems/area-not-found`,
    * `/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,
-   * `/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,
+   * `/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`, `/problems/model-compression-unsupported`,
    * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
    * `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,
    * `/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,

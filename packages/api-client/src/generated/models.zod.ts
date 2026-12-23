@@ -311,7 +311,7 @@ export const ListModelsResponse = zod
                         reason: zod
                           .enum(['TIMEOUT', 'RESOURCE_LIMIT', 'INVALID_FILE', 'ERROR'])
                           .describe(
-                            'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,\nnapř. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
+                            'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený obsah nebo obsah mimo schéma glTF),\n`ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
                           ),
                         fileName: zod.string().describe('Název souboru modelu, jak ho učitel nahrál.'),
                       }),
@@ -702,7 +702,7 @@ export const CreateModelResponse = zod
                       reason: zod
                         .enum(['TIMEOUT', 'RESOURCE_LIMIT', 'INVALID_FILE', 'ERROR'])
                         .describe(
-                          'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,\nnapř. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
+                          'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený obsah nebo obsah mimo schéma glTF),\n`ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
                         ),
                       fileName: zod.string().describe('Název souboru modelu, jak ho učitel nahrál.'),
                     }),
@@ -738,7 +738,7 @@ export const CreateModelResponse = zod
               .string()
               .default(createModelResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`,\n`/problems/operation-timed-out`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`, `/problems/model-compression-unsupported`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`,\n`/problems/operation-timed-out`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -773,6 +773,7 @@ export const CreateModelResponse = zod
                 'MALWARE_DETECTED',
                 'FILE_TOO_LARGE',
                 'FILE_TYPE_MISMATCH',
+                'MODEL_COMPRESSION_UNSUPPORTED',
                 'FILE_SCAN_PENDING',
                 'MODEL_PROCESSING',
                 'CSV_INVALID',
@@ -863,7 +864,8 @@ export const CreateModelResponse = zod
  * Nahrání po souborech (ADR 0005 R30, desky MAntivir a MStavy2): jeden soubor (model, textura, CSV
  * oblastí, obrázek pozadí) na požadavek. Server tělo čte jako proud do odkládací oblasti (nikdy celé
  * do paměti) a vrátí `202` s operací `file-check`: velikost (nejvýš 150 MB, `FILE_TOO_LARGE`), typ
- * podle obsahu (`FILE_TYPE_MISMATCH`, #44) a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
+ * podle obsahu (`FILE_TYPE_MISMATCH`, #44), u GLB kompresi, kterou 3D prohlížeč
+ * neumí: Draco nebo povinné textury KTX2 (`MODEL_COMPRESSION_UNSUPPORTED`, #605), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
  * `result` operace (`FileCheckResult` s `uploadId`).
  *
  * **Antivirus fail-closed bez karantény (ADR 0005 R31):** infikovaný soubor se hned smaže, operace
@@ -1069,7 +1071,7 @@ export const UploadModelFileResponse = zod
                       reason: zod
                         .enum(['TIMEOUT', 'RESOURCE_LIMIT', 'INVALID_FILE', 'ERROR'])
                         .describe(
-                          'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,\nnapř. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
+                          'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený obsah nebo obsah mimo schéma glTF),\n`ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
                         ),
                       fileName: zod.string().describe('Název souboru modelu, jak ho učitel nahrál.'),
                     }),
@@ -1105,7 +1107,7 @@ export const UploadModelFileResponse = zod
               .string()
               .default(uploadModelFileResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`,\n`/problems/operation-timed-out`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`, `/problems/model-compression-unsupported`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`,\n`/problems/operation-timed-out`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -1140,6 +1142,7 @@ export const UploadModelFileResponse = zod
                 'MALWARE_DETECTED',
                 'FILE_TOO_LARGE',
                 'FILE_TYPE_MISMATCH',
+                'MODEL_COMPRESSION_UNSUPPORTED',
                 'FILE_SCAN_PENDING',
                 'MODEL_PROCESSING',
                 'CSV_INVALID',
@@ -1426,7 +1429,7 @@ export const ListModelsByIdsResponseItem = zod
                 reason: zod
                   .enum(['TIMEOUT', 'RESOURCE_LIMIT', 'INVALID_FILE', 'ERROR'])
                   .describe(
-                    'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,\nnapř. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
+                    'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený obsah nebo obsah mimo schéma glTF),\n`ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
                   ),
                 fileName: zod.string().describe('Název souboru modelu, jak ho učitel nahrál.'),
               }),
@@ -1789,7 +1792,7 @@ export const GetModelResponse = zod
                 reason: zod
                   .enum(['TIMEOUT', 'RESOURCE_LIMIT', 'INVALID_FILE', 'ERROR'])
                   .describe(
-                    'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,\nnapř. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
+                    'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený obsah nebo obsah mimo schéma glTF),\n`ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
                   ),
                 fileName: zod.string().describe('Název souboru modelu, jak ho učitel nahrál.'),
               }),
@@ -2295,7 +2298,7 @@ export const UpdateModelResponse = zod
                       reason: zod
                         .enum(['TIMEOUT', 'RESOURCE_LIMIT', 'INVALID_FILE', 'ERROR'])
                         .describe(
-                          'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,\nnapř. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
+                          'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený obsah nebo obsah mimo schéma glTF),\n`ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
                         ),
                       fileName: zod.string().describe('Název souboru modelu, jak ho učitel nahrál.'),
                     }),
@@ -2331,7 +2334,7 @@ export const UpdateModelResponse = zod
               .string()
               .default(updateModelResponseErrorOneTypeDefault)
               .describe(
-                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`,\n`/problems/operation-timed-out`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`, `/problems/model-compression-unsupported`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`,\n`/problems/operation-timed-out`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
               ),
             title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
             status: zod
@@ -2366,6 +2369,7 @@ export const UpdateModelResponse = zod
                 'MALWARE_DETECTED',
                 'FILE_TOO_LARGE',
                 'FILE_TYPE_MISMATCH',
+                'MODEL_COMPRESSION_UNSUPPORTED',
                 'FILE_SCAN_PENDING',
                 'MODEL_PROCESSING',
                 'CSV_INVALID',
@@ -2664,7 +2668,7 @@ export const GetModelSummaryResponse = zod
                 reason: zod
                   .enum(['TIMEOUT', 'RESOURCE_LIMIT', 'INVALID_FILE', 'ERROR'])
                   .describe(
-                    'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,\nnapř. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
+                    'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený obsah nebo obsah mimo schéma glTF),\n`ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
                   ),
                 fileName: zod.string().describe('Název souboru modelu, jak ho učitel nahrál.'),
               }),
@@ -2980,7 +2984,7 @@ export const PublishModelResponse = zod
                 reason: zod
                   .enum(['TIMEOUT', 'RESOURCE_LIMIT', 'INVALID_FILE', 'ERROR'])
                   .describe(
-                    'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,\nnapř. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
+                    'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený obsah nebo obsah mimo schéma glTF),\n`ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
                   ),
                 fileName: zod.string().describe('Název souboru modelu, jak ho učitel nahrál.'),
               }),
@@ -3359,7 +3363,7 @@ export const UnpublishModelResponse = zod
                 reason: zod
                   .enum(['TIMEOUT', 'RESOURCE_LIMIT', 'INVALID_FILE', 'ERROR'])
                   .describe(
-                    'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,\nnapř. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
+                    'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený obsah nebo obsah mimo schéma glTF),\n`ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
                   ),
                 fileName: zod.string().describe('Název souboru modelu, jak ho učitel nahrál.'),
               }),
@@ -3747,7 +3751,7 @@ export const ChangeModelOwnerResponse = zod
                 reason: zod
                   .enum(['TIMEOUT', 'RESOURCE_LIMIT', 'INVALID_FILE', 'ERROR'])
                   .describe(
-                    'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,\nnapř. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
+                    'Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc\npaměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený obsah nebo obsah mimo schéma glTF),\n`ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.\n',
                   ),
                 fileName: zod.string().describe('Název souboru modelu, jak ho učitel nahrál.'),
               }),

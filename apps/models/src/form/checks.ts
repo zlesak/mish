@@ -6,14 +6,20 @@ import {
   decodeText,
   detectFileType,
   extensionOf,
+  GLB_JSON_START,
+  glbJsonLength,
   MAX_CSV_BYTES,
   MAX_FILE_BYTES,
+  MAX_GLB_JSON_BYTES,
   ObjInspector,
   parseAreasCsv,
+  parseGlbJson,
+  refusedGlbCompression,
   similarAreaColors,
   SNIFF_BYTES,
   type CsvLineError,
   type FileFinding,
+  type RefusedGlbCompression,
   type UploadedFileType,
 } from '@mish/model-files';
 
@@ -52,8 +58,6 @@ const TYPE_OF_EXTENSION: Readonly<Record<string, UploadedFileType>> = {
 /** A texture larger than this on either side slows phones down (board MStavy2 "Velké rozlišení zpomalí mobil"). */
 export const LARGE_TEXTURE_PX = 8192;
 const MB = 1024 * 1024;
-/** How much of a GLB is read to count its embedded images (its JSON chunk comes first; larger JSON is skipped). */
-const MAX_GLB_JSON = 4 * MB;
 
 const readBytes = async (file: PickedFile, start: number, end: number) =>
   new Uint8Array(await file.slice(start, end).arrayBuffer());
@@ -74,20 +78,15 @@ export function imageDimensions(head: Uint8Array, type: 'png' | 'jpeg'): { width
   return undefined;
 }
 
-/** Number of images a GLB embeds (`images` of its JSON chunk); 0 when it has none or the JSON cannot be read. */
-export async function embeddedImages(file: PickedFile): Promise<number> {
-  const header = await readBytes(file, 0, 20);
-  if (header.length < 20) return 0;
-  const view = new DataView(header.buffer, header.byteOffset, header.byteLength);
-  const length = view.getUint32(12, true);
-  const isJson = view.getUint32(16, true) === 0x4e4f534a; // "JSON"
-  if (!isJson || length === 0 || length > MAX_GLB_JSON) return 0;
-  try {
-    const json = JSON.parse(new TextDecoder().decode(await readBytes(file, 20, 20 + length))) as { images?: unknown };
-    return Array.isArray(json.images) ? json.images.length : 0;
-  } catch {
-    return 0;
-  }
+/** What the JSON chunk of a GLB says; nothing when it cannot be read (or is too large to be worth it). */
+export async function glbContent(
+  file: PickedFile,
+): Promise<{ images: number; compression: RefusedGlbCompression | null }> {
+  const length = glbJsonLength(await readBytes(file, 0, GLB_JSON_START), file.size);
+  if (length === null || length > MAX_GLB_JSON_BYTES) return { images: 0, compression: null };
+  const json = parseGlbJson(await readBytes(file, GLB_JSON_START, GLB_JSON_START + length));
+  const images = (json as { images?: unknown } | null)?.images;
+  return { images: Array.isArray(images) ? images.length : 0, compression: refusedGlbCompression(json) };
 }
 
 async function inspectObjFile(file: PickedFile): Promise<FileFinding[]> {
@@ -166,8 +165,14 @@ export async function checkPickedFile(file: PickedFile): Promise<LocalCheck> {
           areas: parsed.areas.length,
         };
       }
-      case 'glb':
-        return { type, errors: [], warnings, embeddedTextures: await embeddedImages(file) };
+      case 'glb': {
+        const { images, compression } = await glbContent(file);
+        if (compression !== null) {
+          const params = { compression };
+          return { type, errors: [{ code: 'GLB_COMPRESSION_UNSUPPORTED', severity: 'error', params }], warnings };
+        }
+        return { type, errors: [], warnings, embeddedTextures: images };
+      }
       default: {
         const dimensions = imageDimensions(head, type);
         const large = dimensions && Math.max(dimensions.width, dimensions.height) > LARGE_TEXTURE_PX;

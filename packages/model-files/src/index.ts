@@ -53,3 +53,12 @@ export {
   UNNAMED_MIN_SHARE,
   type RgbaImage,
 } from './colors.js';
+export {
+  GLB_JSON_START,
+  glbJsonLength,
+  MAX_GLB_JSON_BYTES,
+  parseGlbJson,
+  REFUSED_GLB_EXTENSIONS,
+  refusedGlbCompression,
+  type RefusedGlbCompression,
+} from './glb.js';

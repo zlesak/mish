@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_FILE_BYTES } from '@mish/model-files';
-import {
-  checkPickedFile,
-  embeddedImages,
-  imageDimensions,
-  LARGE_TEXTURE_PX,
-  type PickedFile,
-} from '../../src/form/checks';
+import { MAX_GLB_JSON_BYTES } from '@mish/model-files';
+import { checkPickedFile, glbContent, imageDimensions, LARGE_TEXTURE_PX, type PickedFile } from '../../src/form/checks';
 
 const file = (name: string, parts: BlobPart[]): PickedFile => {
   const blob = new Blob(parts);
@@ -151,7 +146,20 @@ describe('checks right after a file is dropped (#44, #43)', () => {
   it('a GLB with its own textures is told apart (conflict with a dropped .jpg)', async () => {
     const own = file('femur.glb', [glb({ asset: { version: '2.0' }, images: [{ uri: 'x' }] })]);
     expect((await checkPickedFile(own)).embeddedTextures).toBe(1);
-    expect(await embeddedImages(file('b.glb', [glb({ asset: { version: '2.0' } })]))).toBe(0);
+    expect((await glbContent(file('b.glb', [glb({ asset: { version: '2.0' } })]))).images).toBe(0);
+  });
+
+  it('#605: a GLB the viewer cannot show is refused before the upload, naming the compression', async () => {
+    const draco = 'KHR_draco_mesh_compression';
+    const result = await checkPickedFile(file('femur.glb', [glb({ extensionsRequired: [draco] })]));
+    expect(result.errors).toEqual([
+      { code: 'GLB_COMPRESSION_UNSUPPORTED', severity: 'error', params: { compression: 'DRACO' } },
+    ]);
+    // A JSON chunk over the limit is not read, so the file is left to the server and the viewer.
+    const long = glb({ extensionsRequired: [draco], extras: 'x'.repeat(MAX_GLB_JSON_BYTES) });
+    expect((await checkPickedFile(file('femur.glb', [long]))).errors).toEqual([]);
+    const meshopt = glb({ extensionsRequired: ['EXT_meshopt_compression', 'KHR_mesh_quantization'] });
+    expect((await checkPickedFile(file('femur.glb', [meshopt]))).errors).toEqual([]);
   });
 
   it('image headers: PNG IHDR and JPEG SOF', () => {

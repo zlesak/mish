@@ -238,6 +238,7 @@ export class ModelManager {
       onProgress?.(0, 'error');
       throw error;
     }
+    // A decoder added here or below changes what the upload check may refuse (REFUSED_GLB_EXTENSIONS, #605).
     const loader = this.createGltfLoader(auth) as GltfParser;
     if (needsMeshoptDecoder(source.data)) {
       // A decoder that cannot load (offline chunk, CSP blocking wasm) fails this display like a broken file: the
