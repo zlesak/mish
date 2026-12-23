@@ -75,8 +75,8 @@ describe('fromModelDetail', () => {
         ],
       },
       areas: [
-        { textureId: 't-1', color: '#ff0000', label: 'Head' },
-        { textureId: 't-1', color: '#00ff00', label: 'Neck' },
+        { textureId: 't-1', color: '#ff0000', label: 'Head', textureName: 'detail' },
+        { textureId: 't-1', color: '#00ff00', label: 'Neck', textureName: 'detail' },
         { textureId: 't-2', color: '#0000ff', label: 'Body' },
       ],
     });

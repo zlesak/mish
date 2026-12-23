@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { UvSampling } from './areaFocus';
 import type { TextureEntry } from './types';
 
 type MappedMaterial = THREE.Material & {
@@ -132,6 +133,11 @@ export class Model {
       const baseMaterial = this.baseMaterialsByMeshId.get(child.uuid);
       if (!baseMaterial) return;
 
+      // A highlight drawn over the file's material has no other owner: freed with it.
+      for (const material of Array.isArray(child.material) ? child.material : [child.material]) {
+        const map = (material as MappedMaterial).map;
+        if (map && this.isDisposableMap(map)) map.dispose();
+      }
       disposeMaterial(child.material);
       child.material = cloneMaterial(baseMaterial);
       const restored = Array.isArray(child.material) ? child.material : [child.material];
@@ -139,8 +145,20 @@ export class Model {
     });
   }
 
+  /** Forgets every file material and frees its textures (those another texture hides are on no mesh). */
   clearBaseMaterials(): void {
+    this.baseMaterialsByMeshId.forEach((base) => this.disposeFileTextures(base));
     this.baseMaterialsByMeshId.clear();
+  }
+
+  private disposeFileTextures(base: THREE.Material | THREE.Material[]): void {
+    for (const material of Array.isArray(base) ? base : [base]) {
+      for (const value of Object.values(material)) {
+        const texture = value as THREE.Texture | null;
+        if (!texture?.isTexture || texture === this.loadedMainTexture) continue;
+        if (!this.otherTextures.some((t) => t.texture === texture)) texture.dispose();
+      }
+    }
   }
 
   /** A texture loaded from a file must sample the mesh like the file's own map did (flipY, wrapping, transform). */
@@ -179,17 +197,23 @@ export class Model {
   }
 
   /**
-   * How the model samples a loaded texture (#268: the area focus finds the area's triangles in UV space the same way
-   * the material draws it): flipY and repeat wrapping as {@link alignTextureToModelMaterial} sets them. Texture
-   * transforms (repeat/offset/rotation of the file's map) are not applied.
+   * How the model samples a loaded texture: flipY, wrapping and the transform of the file's map, as
+   * {@link alignTextureToModelMaterial} sets them. A click, the area focus (#268) and the callouts read by it.
    */
-  uvSampling(): { flipY: boolean; wrapU: boolean; wrapV: boolean } {
+  uvSampling(): UvSampling {
     const reference = this.referenceMap();
     if (!reference) return { flipY: true, wrapU: false, wrapV: false };
+    const { wrapS, wrapT } = reference;
+    if (reference.matrixAutoUpdate) reference.updateMatrix();
+    const matrix = [...reference.matrix.elements];
     return {
       flipY: reference.flipY,
-      wrapU: reference.wrapS !== THREE.ClampToEdgeWrapping,
-      wrapV: reference.wrapT !== THREE.ClampToEdgeWrapping,
+      wrapU: wrapS !== THREE.ClampToEdgeWrapping,
+      wrapV: wrapT !== THREE.ClampToEdgeWrapping,
+      ...(wrapS === THREE.MirroredRepeatWrapping ? { mirrorU: true } : {}),
+      ...(wrapT === THREE.MirroredRepeatWrapping ? { mirrorV: true } : {}),
+      // Identity: ones on the diagonal (every fourth element), zeros elsewhere.
+      ...(matrix.some((value, i) => value !== (i % 4 === 0 ? 1 : 0)) ? { matrix } : {}),
     };
   }
 
@@ -225,7 +249,11 @@ export class Model {
 
   /** Drops the remembered file materials of an object that was replaced (its meshes are gone). */
   forgetBaseMaterialsOf(object: THREE.Object3D): void {
-    object.traverse((child) => this.baseMaterialsByMeshId.delete(child.uuid));
+    object.traverse((child) => {
+      const base = this.baseMaterialsByMeshId.get(child.uuid);
+      if (base) this.disposeFileTextures(base);
+      this.baseMaterialsByMeshId.delete(child.uuid);
+    });
   }
 
   private captureBaseMaterialsIfMissing(): void {

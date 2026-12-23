@@ -11,6 +11,8 @@ export interface ViewerArea {
    * letters mode has no name to give and must not invent one (DEVCR-M3-6 NIT 2), so it leaves it out.
    */
   label?: string;
+  /** Name of the area's texture: the list adds it where two textures have an area of the same name. */
+  textureName?: string;
   /**
    * Letter of the area in a quiz attempt (R50). In `areaLabels: 'letters'` mode this is the only text of the area the
    * viewer shows; `label` is never rendered then.

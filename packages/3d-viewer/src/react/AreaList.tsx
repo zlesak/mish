@@ -23,8 +23,12 @@ export function AreaList({ areas: allAreas, selected, onSelect, areaLabels = 'na
   const { t } = useTranslation('viewer');
   const areas = visibleAreas(allAreas, areaLabels);
   if (areas.length === 0) return null;
-  const name = (area: ViewerArea) =>
-    areaLabels === 'letters' ? t('areas.letterLabel', { letter: area.letter }) : areaText(area, 'names');
+  const name = (area: ViewerArea) => {
+    if (areaLabels === 'letters') return t('areas.letterLabel', { letter: area.letter });
+    const text = areaText(area, 'names');
+    const repeated = areas.some((other) => other.textureId !== area.textureId && areaText(other, 'names') === text);
+    return repeated && area.textureName ? t('areas.inTexture', { name: text, texture: area.textureName }) : text;
+  };
   return (
     <SearchCombobox
       label={t('areas.label')}

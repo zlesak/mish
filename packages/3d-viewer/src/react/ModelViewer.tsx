@@ -713,7 +713,12 @@ function ViewerScene(
   if (shownTexture !== textureSwitch) {
     setShownTexture(textureSwitch);
     setUnmatchedPick(false);
-    if (textureSwitch !== undefined && selected && selected.textureId !== textureSwitch) setSelected(null);
+    // Kept in the own look of a model without a main texture (#617), which offers every area.
+    const shownSwitch = offeringTexture(
+      models.find((m) => m.id === activeModelId),
+      textureSwitch,
+    );
+    if (shownSwitch !== undefined && selected && selected.textureId !== shownSwitch) setSelected(null);
   }
   // #476: another model drops the own selection too – its areas and their mask textures belong to the previous model
   // (a controlled host passes the new model's area itself); the host hears of it after the commit.

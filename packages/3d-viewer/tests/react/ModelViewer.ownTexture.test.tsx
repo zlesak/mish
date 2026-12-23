@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ViewerArea } from '../../src/react/areas';
 import { ModelViewer, type ModelViewerProps } from '../../src/react/ModelViewer';
+import { EventManager } from '../../src/scene/EventManager';
 import type * as SceneSetupModule from '../../src/scene/SceneSetup';
 import { TextureManager } from '../../src/scene/TextureManager';
 import { areaCombobox, chooseArea, offeredAreaNames } from '../areas';
@@ -69,19 +70,19 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-const show = (props: Partial<ModelViewerProps> = {}) =>
-  renderWithI18n(
-    <ModelViewer
-      models={[model]}
-      activeModelId="own"
-      activeTextureId={null}
-      textures={choices}
-      onTextureChange={() => undefined}
-      areas={areas}
-      detectWebGL2={() => true}
-      {...props}
-    />,
-  );
+const viewer = (props: Partial<ModelViewerProps> = {}) => (
+  <ModelViewer
+    models={[model]}
+    activeModelId="own"
+    activeTextureId={null}
+    textures={choices}
+    onTextureChange={() => undefined}
+    areas={areas}
+    detectWebGL2={() => true}
+    {...props}
+  />
+);
+const show = (props: Partial<ModelViewerProps> = {}) => renderWithI18n(viewer(props));
 const drawn = () => waitFor(() => expect(document.querySelector('[data-rendered-model="own"]')).not.toBeNull());
 
 describe('a model with its texture inside the file', () => {
@@ -99,6 +100,30 @@ describe('a model with its texture inside the file', () => {
     await waitFor(() => expect(applied).toHaveBeenCalled());
     const [, textureId, color, , , , base] = applied.mock.calls.at(-1)!;
     expect([textureId, color, base]).toEqual(['more', '#00ff00', 'shown']);
+  });
+
+  it('in its original look a click on the model may pick an area of any areas texture', async () => {
+    const registered = vi.spyOn(EventManager.prototype, 'registerClickHandler');
+    await show();
+    await drawn();
+    const getPickAreas = registered.mock.calls.at(-1)![2]!;
+    expect(getPickAreas()).toEqual([
+      { textureId: 'parts', color: '#ff0000' },
+      { textureId: 'more', color: '#00ff00' },
+    ]);
+  });
+
+  it('keeps the chosen area over a switch to its areas texture and back', async () => {
+    const user = userEvent.setup();
+    const view = await show();
+    await drawn();
+    await chooseArea(user, 'Krček');
+    for (const activeTextureId of ['more', null]) {
+      view.update(viewer({ activeTextureId }));
+      expect(screen.getByText('Vybraná oblast: Krček')).toBeTruthy();
+    }
+    view.update(viewer({ activeTextureId: 'parts' }));
+    expect(screen.queryByText('Vybraná oblast: Krček')).toBeNull();
   });
 
   it('with an areas texture chosen only its areas are offered', async () => {

@@ -307,7 +307,8 @@ Pro #453 a navazující #454 (popisky mimo obrys modelu) a #455 (textura část�
   načítá jen sdílený chunk `@mish/3d-viewer`, `loadedFrom` v mapě chunků).
 
 - `new AreaIdPass(renderer, { maxPixels? })`, `setLayers([{ index: AreaIndexImage, sampling }])` – jedna vrstva na
-  texturu oblastí (GPU textura `R8`/`RG8`, nejbližší texel, stejné `flipY` a opakování jako materiál modelu; obraz
+  texturu oblastí (GPU textura `R8`/`RG8`, nejbližší texel, stejné `flipY` a opakování (i zrcadlené a transformace textury)
+  jako materiál modelu; obraz
   větší než `renderer.capabilities.maxTextureSize` se zmenší, `fitAreaIndex`, jinak by ho GPU odmítlo a celý model by
   vyšel jako „bez oblasti“);
   `run(camera, root, { width, height })` → `AreaIdResult | null`; `dispose()` uvolní cíl vykreslení, textury

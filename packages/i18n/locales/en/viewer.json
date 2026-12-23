@@ -137,6 +137,7 @@
     "none": "No area matches the search.",
     "legendSelected": "The selected area keeps its colour, the other areas are dimmed.",
     "legendCorrect": "On the model it is outlined with a dashed black-and-white line and hatched.",
-    "notHighlighted": "(not highlighted, because a texture did not load)"
+    "notHighlighted": "(not highlighted, because a texture did not load)",
+    "inTexture": "{name} ({texture})"
   }
 }

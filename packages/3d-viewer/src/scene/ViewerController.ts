@@ -473,7 +473,15 @@ export class ViewerController {
     this.correct = correct;
     this.highlightOn = selection.highlightOn ?? 'main';
 
-    if ((highlight && highlightChanged) || (correct && (correctChanged || highlightChanged))) {
+    // Without a main texture the area is drawn on its areas texture or on the file's own look: a switch between the
+    // two draws it again (#617). Another texture is shown as it is.
+    const redraw =
+      !!highlight &&
+      !this.known.get(modelId)?.mainTextureUrl &&
+      textureId !== (this.shown.textureId ?? null) &&
+      (textureId === null || textureId === highlight.textureId);
+
+    if (redraw || (highlight && highlightChanged) || (correct && (correctChanged || highlightChanged))) {
       void this.applyMaskToMainTexture(
         modelId,
         highlight?.textureId ?? null,
