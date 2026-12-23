@@ -147,21 +147,24 @@ export async function sendEndingEarly(
   return { ...result, uncaught };
 }
 
-/** Holds the first insert into `collection` until `release`; `held` resolves once it waits. */
-export function holdInsert(collection: string): { held: Promise<void>; release: () => void } {
-  const insertOne = Collection.prototype.insertOne;
+/** Holds the first `method` write of `collection` until `release`; `held` resolves once it waits. */
+export function holdWrite(
+  collection: string,
+  method: 'insertOne' | 'updateOne' = 'insertOne',
+): { held: Promise<void>; release: () => void } {
+  const write = Collection.prototype[method] as (this: Collection, ...args: unknown[]) => Promise<unknown>;
   let onHold!: () => void;
   const held = new Promise<void>((resolve) => (onHold = resolve));
   let release!: () => void;
   const released = new Promise<void>((resolve) => (release = resolve));
   let first = true;
-  vi.spyOn(Collection.prototype, 'insertOne').mockImplementation(async function (this: Collection, ...args: unknown[]) {
+  vi.spyOn(Collection.prototype, method).mockImplementation(async function (this: Collection, ...args: unknown[]) {
     if (first && this.collectionName === collection) {
       first = false;
       onHold();
       await released;
     }
-    return insertOne.apply(this, args as never) as never;
+    return write.apply(this, args) as never;
   });
   return { held, release };
 }

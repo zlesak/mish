@@ -57,7 +57,7 @@ import {
   openMultipart,
   over,
   PART_END,
-  holdInsert,
+  holdWrite,
   partHead,
   sendEndingEarly,
   stopReading,
@@ -430,7 +430,7 @@ describe('#696: the connection closes before the picture is read', () => {
 
   it('after the part ended and before the store answered: the picture is deleted', async () => {
     const server = watch({});
-    const hold = holdInsert(`${CHAPTER_IMAGES_BUCKET}.files`);
+    const hold = holdWrite(`${CHAPTER_IMAGES_BUCKET}.files`);
     const client = await open(1024 * 1024);
     client.write(Buffer.concat([HEAD, makePng(), PART_END.subarray(0, PART_END.length - 4)]));
     await hold.held;
@@ -444,7 +444,8 @@ describe('#696: the connection closes before the picture is read', () => {
 
   it('after the store answered and before the record is written: nothing is kept', async () => {
     const server = watch({});
-    const hold = holdInsert(CHAPTER_IMAGES_COLLECTION);
+    // The uploader's document is the first write of the record's transaction.
+    const hold = holdWrite(CHAPTER_IMAGE_UPLOADERS_COLLECTION, 'updateOne');
     const client = await open(1024 * 1024);
     client.write(Buffer.concat([HEAD, makePng(), PART_END.subarray(0, PART_END.length - 4)]));
     await hold.held;
@@ -454,6 +455,41 @@ describe('#696: the connection closes before the picture is read', () => {
     await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(1);
     expect(await images().countDocuments()).toBe(0);
     expect(await gridFiles().countDocuments()).toBe(0);
+  });
+
+  it('a repeat with the same key, sent while the first is still answering, keeps its picture', async () => {
+    const server = watch({});
+    const service = app.get(ImagesService);
+    const ingest = service.ingest.bind(service);
+    let stored!: () => void;
+    const reached = new Promise<void>((resolve) => (stored = resolve));
+    let release!: () => void;
+    const released = new Promise<void>((resolve) => (release = resolve));
+    // The first upload is held once its picture and record are stored.
+    vi.spyOn(service, 'ingest').mockImplementationOnce(async (...args) => {
+      const result = await ingest(...args);
+      stored();
+      await released;
+      return result;
+    });
+    const key = 'repeat-key-0001';
+    const first = openMultipart(
+      app,
+      '/api/chapters/images',
+      { ...(await alice()), 'Idempotency-Key': key },
+      1024 * 1024,
+    );
+    first.write(Buffer.concat([HEAD, makePng(), PART_END.subarray(0, PART_END.length - 4)]));
+    await reached;
+    const firstRequest = server.request()!;
+    first.destroy();
+    await over(firstRequest);
+    const repeat = await upload(makePng(), alice, { key });
+    expect(repeat.status).toBe(201);
+    release();
+    await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(2);
+    expect((await download(repeat.body.imageId)).status).toBe(200);
+    expect(await images().countDocuments()).toBe(1);
   });
 
   it('the whole body has arrived and is not yet read: the handler ends, nothing is stored', async () => {

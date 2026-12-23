@@ -339,7 +339,8 @@ export class MoodleImportService implements OnModuleInit {
             try {
               const r = await storeArchive(this.mongo.db(), stream, { ownerId, fileName }, max);
               // Refused or interrupted after the part ended: nobody will use what was just stored.
-              if (handled) return await deleteArchive(this.mongo.db(), r.id);
+              if (handled)
+                return await deleteArchive(this.mongo.db(), r.id).catch((e: unknown) => this.leftForCleanup(e));
               settle(ok({ ...r, fileName, mainModelId: mainModelId ?? null, target: target.value }));
             } catch (e) {
               settle(
@@ -446,6 +447,13 @@ export class MoodleImportService implements OnModuleInit {
     } finally {
       await session.endSession();
     }
+  }
+
+  private leftForCleanup(error: unknown): void {
+    this.logger.warn(
+      { 'event.dataset': 'mish.chapters', 'event.action': 'upload-delete-failed', err: error },
+      'archive of an unfinished upload not deleted: left for the cleanup',
+    );
   }
 
   private async finish(db: Db, id: ObjectId): Promise<void> {

@@ -12,6 +12,7 @@ import {
   type ImageOrigin,
   type StoredImageType,
 } from './image';
+import { RequestLostError } from '../../../shared/request-lost';
 import { MAX_IMAGE_DIMENSION, sniffImage } from './sniff';
 import { exifOrientation, MalformedImageError, stripMetadata } from './strip-metadata';
 
@@ -132,7 +133,8 @@ export const unusedImagesOf = (db: Db, uploaderId: string, session?: ClientSessi
  * `storeImage` within the FILE-029 quota: the record is written only if the uploader has fewer than `max` unused
  * images, in one transaction that first writes the uploader's document (CHAPTER_IMAGE_UPLOADERS_COLLECTION), so
  * concurrent stores of one uploader are serialized and never pass the quota together. Over the quota: null, and the
- * GridFS file written before is removed again (no record ever pointed to it).
+ * GridFS file written before is removed again (no record ever pointed to it). The same when `lost` says, inside the
+ * transaction, that the request of the upload is lost: then RequestLostError.
  */
 export async function storeImageWithinQuota(
   client: MongoClient,
@@ -140,6 +142,7 @@ export async function storeImageWithinQuota(
   image: PreparedImage,
   meta: { uploaderId: string; origin: ImageOrigin; key?: string; now?: Date },
   max: number,
+  lost: () => boolean = () => false,
 ): Promise<ChapterImageDocument | null> {
   const uploaders = db.collection<{ _id: string; stores: number }>(CHAPTER_IMAGE_UPLOADERS_COLLECTION);
   return store(db, image, meta, async (doc) => {
@@ -150,6 +153,7 @@ export async function storeImageWithinQuota(
         inserted = false;
         await uploaders.updateOne({ _id: meta.uploaderId }, { $inc: { stores: 1 } }, { upsert: true, session });
         if ((await unusedImagesOf(db, meta.uploaderId, session)) >= max) return;
+        if (lost()) throw new RequestLostError();
         await imagesCollection(db).insertOne(doc, { session });
         inserted = true;
       });
@@ -202,12 +206,6 @@ export async function readImage(db: Db, id: string): Promise<Buffer> {
   const parts: Buffer[] = [];
   for await (const chunk of imagesBucket(db).openDownloadStream(new ObjectId(id))) parts.push(chunk as Buffer);
   return Buffer.concat(parts);
-}
-
-/** Removes an image just stored for an upload that did not finish, unless a chapter took it meanwhile. */
-export async function discardImage(db: Db, id: string): Promise<void> {
-  const deleted = await imagesCollection(db).deleteOne({ _id: id, chapterIds: [] });
-  if (deleted.deletedCount === 1) await deleteImageFile(db, id);
 }
 
 /** Removes the GridFS file of an image; a file that is already gone is not an error. */

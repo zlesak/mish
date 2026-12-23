@@ -25,7 +25,7 @@ import {
   type Result,
   type VirusScanner,
 } from '@mish/service-kit';
-import { onRequestLost } from '../../../shared/request-lost';
+import { onRequestLost, RequestLostError } from '../../../shared/request-lost';
 import { filterNeedsGroups, pendingFilterFor, readableChapterFilter, readFilter } from '../access';
 import { GroupDirectory } from '../ports';
 import { CHAPTERS_COLLECTION, type ChapterDocument } from '../chapter';
@@ -47,7 +47,6 @@ import {
   storeImageWithinQuota,
   unusedImagesOf,
   type ImagePolicy,
-  discardImage,
 } from './image-store';
 
 /** clamd client of chapter images: the import's (one clamd, one client in this module); tests override this token. */
@@ -205,14 +204,17 @@ export class ImagesService {
       if (earlier !== null) return this.replay(earlier, body.value);
     }
     try {
-      const stored = await this.ingest(body.value, { uploaderId, policy: 'upload', origin: 'upload', key });
-      if (!stored.ok) return stored;
-      if (lost) {
-        await discardImage(this.db, stored.value._id);
-        return err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] });
-      }
-      return ok({ image: toView(stored.value), replay: false });
+      const stored = await this.ingest(body.value, {
+        uploaderId,
+        policy: 'upload',
+        origin: 'upload',
+        key,
+        lost: () => lost,
+      });
+      return stored.ok ? ok({ image: toView(stored.value), replay: false }) : stored;
     } catch (e) {
+      if (e instanceof RequestLostError)
+        return err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] });
       // Two concurrent uploads with one key: the unique index lets one in; the other answers like a repeat.
       if (!isDuplicateKey(e) || key === undefined) throw e;
       const first = await imagesCollection(this.db).findOne({ uploaderId, key });
@@ -247,6 +249,8 @@ export class ImagesService {
       key?: string | undefined;
       db?: Db;
       signal?: AbortSignal;
+      /** Asked before the record of the user's own upload is written (storeImageWithinQuota). */
+      lost?: () => boolean;
     },
   ): Promise<Result<ChapterImageDocument, AppError>> {
     // FILE-029: the quota of the user's own uploads (the import is a job with its own bounds).
@@ -288,7 +292,14 @@ export class ImagesService {
       ...(options.key === undefined ? {} : { key: options.key }),
     };
     if (!quota) return ok(await storeImage(db, prepared.image, meta));
-    const doc = await storeImageWithinQuota(this.mongo, db, prepared.image, meta, MAX_UNUSED_IMAGES_PER_UPLOADER);
+    const doc = await storeImageWithinQuota(
+      this.mongo,
+      db,
+      prepared.image,
+      meta,
+      MAX_UNUSED_IMAGES_PER_UPLOADER,
+      options.lost,
+    );
     return doc === null ? err(IMAGE_QUOTA_EXCEEDED) : ok(doc);
   }
 

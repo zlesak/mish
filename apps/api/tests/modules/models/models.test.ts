@@ -84,7 +84,7 @@ import {
   over,
   PART_END,
   holdCall,
-  holdInsert,
+  holdWrite,
   partHead,
   sendEndingEarly,
   stopReading,
@@ -1955,7 +1955,7 @@ describe('MAJOR-1: an aborted upload leaves no chunks (DEVCR P2, AS-06, T-B4-04)
     { timeout: ciMs(20_000) },
     async () => {
       const server = watch();
-      const hold = holdInsert(`${FILES_BUCKET}.files`);
+      const hold = holdWrite(`${FILES_BUCKET}.files`);
       // The part ends at its boundary; the rest of the declared body never comes.
       const end = PART_END.subarray(0, PART_END.length - 4);
       const client = await openUpload(4 * 1024 * 1024);

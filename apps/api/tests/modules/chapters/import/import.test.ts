@@ -3,7 +3,7 @@ import type { Readable } from 'node:stream';
 import { Global, Module, type INestApplication } from '@nestjs/common';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { ObjectId, type GridFSFile } from 'mongodb';
+import { GridFSBucket, ObjectId, type GridFSFile } from 'mongodb';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { defaultFlagValues } from '@mish/flags';
@@ -55,7 +55,7 @@ import {
   over,
   PART_END,
   holdCall,
-  holdInsert,
+  holdWrite,
   partHead,
   sendEndingEarly,
   stopReading,
@@ -365,7 +365,7 @@ describe('#696: the connection closes before the archive is read', () => {
 
   it('after the part ended and before the store answered: the archive is deleted', async () => {
     const server = watch();
-    const hold = holdInsert(`${IMPORT_FILES_BUCKET}.files`);
+    const hold = holdWrite(`${IMPORT_FILES_BUCKET}.files`);
     const client = await open(MAX_BYTES);
     client.write(Buffer.concat([HEAD, Buffer.alloc(600 * 1024, 7), PART_END.subarray(0, PART_END.length - 4)]));
     await hold.held;
@@ -373,6 +373,21 @@ describe('#696: the connection closes before the archive is read', () => {
     await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(1);
     hold.release();
     await expectNothingStored();
+  });
+
+  it('a failed delete of an archive stored too late is logged; the cleanup takes the file later', async () => {
+    const server = watch();
+    const hold = holdWrite(`${IMPORT_FILES_BUCKET}.files`);
+    vi.spyOn(GridFSBucket.prototype, 'delete').mockRejectedValueOnce(new Error('delete failed'));
+    const client = await open(MAX_BYTES);
+    client.write(Buffer.concat([HEAD, Buffer.alloc(1024, 7), PART_END.subarray(0, PART_END.length - 4)]));
+    await hold.held;
+    client.destroy();
+    await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(1);
+    hold.release();
+    await expect
+      .poll(() => log.lines().filter((l) => l['event.action'] === 'upload-delete-failed'), { timeout: ciMs(5_000) })
+      .toHaveLength(1);
   });
 
   it('after the store answered and before the record is written: nothing is kept', async () => {
