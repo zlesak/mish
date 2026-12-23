@@ -41,6 +41,9 @@ jobs:
           path: .turbo/cache
           key: turbo-checks-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-checks-${{ runner.os }}-
+      # The cache would only grow, and all caches of the repository share 10 GB.
+      - name: Drop old results from the cache
+        run: if [ -d .turbo/cache ]; then find .turbo/cache -type f -mtime +7 -delete; fi
 
       - name: Commit messages (PR-01)
         if: github.event_name == 'pull_request'
@@ -119,6 +122,9 @@ jobs:
           path: .turbo/cache
           key: turbo-tests-${{ matrix.id }}-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-tests-${{ matrix.id }}-${{ runner.os }}-
+      # The cache would only grow, and all caches of the repository share 10 GB.
+      - name: Drop old results from the cache
+        run: if [ -d .turbo/cache ]; then find .turbo/cache -type f -mtime +7 -delete; fi
 
       - name: Tests (affected)
         if: github.event_name == 'pull_request'

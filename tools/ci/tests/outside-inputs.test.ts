@@ -98,7 +98,13 @@ const NOT_IN_STEP: Record<string, string> = {
   '@mish/api-client#test': 'its tests read the generated client only',
 };
 
-type Step = { name?: string; if?: string; run?: string; 'continue-on-error'?: boolean };
+type Step = {
+  name?: string;
+  if?: string;
+  run?: string;
+  env?: Record<string, string>;
+  'continue-on-error'?: boolean;
+};
 type Part = { part: string; id: string; filter: string; outside: string };
 type Job = {
   name: string;
@@ -149,6 +155,34 @@ describe('#597: tasks that read files outside their package', () => {
   });
 });
 
+const TURBO_SCM_BASE = '${{ github.event.pull_request.base.sha }}';
+
+describe('the checks beside the tests', () => {
+  it.each([
+    ['Formatting (KD-01)', { run: 'pnpm format:check', if: undefined }],
+    [
+      'Lint, typecheck (affected)',
+      {
+        run: 'pnpm turbo run lint typecheck --affected',
+        if: "github.event_name == 'pull_request'",
+        env: { TURBO_SCM_BASE },
+      },
+    ],
+    ['Lint, typecheck (all)', { run: 'pnpm turbo run lint typecheck', if: "github.event_name != 'pull_request'" }],
+    ['Build (all apps, one release; MF-04)', { run: 'pnpm turbo run build', if: undefined }],
+  ])('%s runs what it says', (name, expected) => {
+    const { run, if: condition, env } = step(name) ?? {};
+    expect({ env, ...{ run, if: condition } }).toEqual({ env: undefined, ...expected });
+    expect(jobs.static.if).toBeUndefined();
+  });
+
+  it('the commit messages of a pull request are checked', () => {
+    const check = step('Commit messages (PR-01)');
+    expect(check?.if).toBe("github.event_name == 'pull_request'");
+    expect(check?.run).toMatch(/^pnpm commitlint --from .*base\.sha.* --to .*head\.sha/);
+  });
+});
+
 describe('the parts of the tests', () => {
   const names = globSync(['{apps,packages,tools}/*/package.json', 'e2e/package.json'], { cwd: root }).map((file) =>
     packageName(path.dirname(file)),
@@ -170,6 +204,7 @@ describe('the parts of the tests', () => {
     expect(step('Tests (affected)', 'tests')).toMatchObject({
       if: "github.event_name == 'pull_request'",
       run: 'pnpm turbo run test --affected ${{ matrix.filter }}',
+      env: { TURBO_SCM_BASE },
     });
     expect(step('Tests (all)', 'tests')).toMatchObject({
       if: "github.event_name != 'pull_request'",

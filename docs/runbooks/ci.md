@@ -66,6 +66,9 @@ do `globalDependencies`): doplnit ho do `inputs` té úlohy v `turbo.json` (s `$
 nejmenují, takže nový balíček se testuje bez zásahu. Přesune-li se balíček do jiné části, musí se jeho jméno přesunout
 i ve výjimkách `rest`; hlídá to `tools/ci/tests/outside-inputs.test.ts`.
 
+Každý job má vlastní cache Turborepa. Výsledky starší než 7 dní se z ní před během mažou, protože všechny cache
+repozitáře mají dohromady limit 10 GB; smazaný výsledek se jen spočítá znovu.
+
 ### Proč takhle (po workflow)
 
 - **E2E**: image `mish-app` a `mish-web` se staví jednou v jobu `Release images`, zkontrolují (non-root, label commitu,
@@ -150,7 +153,8 @@ Doby jobů z posledních úspěšných běhů na GitHubu (29. 11. 2026, `gh api 
 
 | Job | Doba |
 |---|---|
-| CI `Lint, typecheck, test, build` (PR affected / `main` s cache) | 100–370 s |
+| CI `Lint, typecheck, test, build` (do 23. 12. 2026 vše v jednom jobu; PR affected / `main` s cache) | 100–370 s, velké PR až 900 s |
+| CI `Lint, typecheck, build` / `Tests (server)` (23. 12. 2026, běh 51369897151, bez cache; ostatní části v něm měly jen pár úloh) | 93 s / 327 s |
 | CI `Secret scan`, `Dependency review` | ~10 s |
 | E2E `Release images` (build s cache, kontroly, `docker save`) | 200–270 s |
 | E2E `E2E (chromium)` (do #336 celá sada + perf + k6 v jednom jobu; 13 PR 13. 12. 2026) | medián 19,6 min, max 22,3 min (sada 1179 s, stack 76 s) |
