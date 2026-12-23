@@ -3,7 +3,7 @@
 // quiz are not here: `check.ts` asks `@mish/quiz-core` (validateQuiz, checkQuizForPublish), so the editor holds no
 // copy of them. This file only keeps the data in a shape a form can edit: numbers as the text typed in the field, a
 // matching question as rows of pairs, an ordering question as its items in the author's (correct) order.
-import { maxScore, newQuestion, type QuestionInput, type QuestionType } from '@mish/quiz-core';
+import { maxScore, newQuestion, normalizeQuiz, type QuestionInput, type QuestionType } from '@mish/quiz-core';
 import type { QuestionWithKey, QuizInput, QuizWithAnswers } from '@mish/api-client/quizzes';
 
 /** An option, an ordering item, a matching side or an accepted answer; `id` is the `itemId` (a temporary one when new). */
@@ -244,6 +244,35 @@ function questionInput(q: DraftQuestion): QuestionWithKey {
         key: { type: 'TEXTURE_CLICK', areaId: q.areaId },
       };
   }
+}
+
+/** Item ids are numbered in document order: the server replaces the editor's temporary ones (R41). */
+function canonical(quiz: QuizInput | QuizWithAnswers): string {
+  let n = 0;
+  return JSON.stringify([
+    normalizeQuiz(quiz as Parameters<typeof normalizeQuiz>[0], { makeId: () => `i${n++}` }),
+    quiz.questions.map((q) => (q.type === 'OPEN_TEXT' && q.placeholder?.trim()) || ''),
+  ]);
+}
+
+/** Whether two bodies (or stored quizzes) hold the same quiz. */
+export const sameQuiz = (a: QuizInput | QuizWithAnswers, b: QuizInput): boolean => canonical(a) === canonical(b);
+
+/** The form's data with the ids the server gave to the items of `sent` (QZ-037). */
+export function withStoredIds(draft: Draft, sent: QuizInput, stored: QuizWithAnswers): Draft {
+  const ids = new Map<unknown, string>();
+  sent.questions.forEach((question, i) => {
+    for (const [field, items] of Object.entries(question)) {
+      if (Array.isArray(items))
+        items.forEach((item: { itemId: string }, j) => {
+          const saved = stored.questions?.[i] as unknown as
+            Record<string, { itemId: string }[] | undefined> | undefined;
+          const id = saved?.[field]?.[j]?.itemId;
+          if (id) ids.set(item.itemId, id);
+        });
+    }
+  });
+  return JSON.parse(JSON.stringify(draft), (_, value: unknown) => ids.get(value) ?? value) as Draft;
 }
 
 // ---- operations (pure; the form keeps the draft in state) ----

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType, type RefObject } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import { useIdempotencyKey } from '@mish/api-client/idempotency';
-import { isApiError, isUnanswered, nextVersion, publishSaved } from '@mish/api-client';
+import { isApiError, isUnanswered, nextVersion, publishSaved, sendSave, type LostSave } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
   createQuiz,
@@ -13,6 +13,7 @@ import {
   getQuizWithAnswers,
   publishQuiz,
   updateQuiz,
+  type QuizInput,
   type QuizWithAnswers,
 } from '@mish/api-client/quizzes';
 import { useFormat, useTranslation } from '@mish/i18n';
@@ -24,6 +25,7 @@ import { LeaveGuardDialog, useLeaveGuard } from '@mish/ui/leave-guard';
 import { LocalDraftOffer, useLocalDraft } from '@mish/ui/local-draft';
 import { Notification, LazyDialog } from '@mish/ui/notification';
 import { StatusBadge } from '@mish/ui/status-badge';
+import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { showToast } from '@mish/ui/toast';
 import { hrefs } from '../routes';
 import { BasicsPanel } from './BasicsPanel';
@@ -34,8 +36,11 @@ import {
   emptyDraft,
   fromQuiz,
   move,
+  sameQuiz,
+  toInput,
   totalPoints,
   without,
+  withStoredIds,
   type Draft,
   type DraftQuestion,
 } from './draft';
@@ -43,7 +48,7 @@ import { Field, focusField, NativeSelect } from './fields';
 import { findingText, typeLabel } from './findingText';
 import { ModelDialog } from './ModelDialog';
 import { useProblemText } from '../common/problem';
-import { useViewer } from '../common/viewer';
+import { isSignedIn, useViewer } from '../common/viewer';
 import { FIELD_POINTER, QuestionCard } from './QuestionCard';
 import { modelStatuses, useModels } from './useModels';
 import styles from './Editor.module.css';
@@ -73,15 +78,13 @@ export interface QuizEditorProps {
   quiz?: QuizWithAnswers;
   /** Where the quiz list and the quiz pages are mounted. */
   basePath: string;
-  /** Arrived after a save whose publish step failed: the quiz is stored, publishing is what is left. */
-  publishFailed?: boolean;
-  /** Findings of that failed publish (the server's), shown at the questions. */
-  initialFindings?: readonly EditorFinding[];
+  /** A new quiz was saved and the editor stays: the page then keeps it under the quiz's edit address. */
+  onCreated: (id: string) => void;
   /**
    * Reads the quiz again (after "Kvíz se mezitím změnil"); the page then starts from the new version. Resolves whether
    * the read succeeded, and why not: after a failure the editor stays as it is and says so (#438).
    */
-  reload?: () => Promise<ReloadResult>;
+  reload: () => Promise<ReloadResult>;
   /** Started from the version that `reload` read: "Načtena aktuální verze" says so and takes the focus (#432). */
   reloaded?: boolean;
 }
@@ -97,10 +100,21 @@ type Focus = { kind: 'field'; candidates: readonly string[] } | { kind: 'move'; 
 export function QuizEditor(props: QuizEditorProps) {
   // "Obnovit" starts the form again from the stored draft (R57).
   const [restored, setRestored] = useState<{ body: Draft; n: number } | null>(null);
+  // What the server holds after a save that left the editor open (with later changes unsaved).
+  const [saved, setSaved] = useState<QuizWithAnswers>();
+  // Both outlive "Obnovit": the version saved for a publish whose result is unknown, and a save without an answer.
+  const unknownRef = useRef<number>(undefined);
+  const lostRef = useRef<LostSave<QuizWithAnswers>>(undefined);
+  const quiz = saved ?? props.quiz;
   return (
     <QuizEditorForm
       key={restored?.n ?? 0}
       {...props}
+      {...(quiz ? { quiz } : null)}
+      stayed={saved !== undefined}
+      onStay={setSaved}
+      unknownRef={unknownRef}
+      lostRef={lostRef}
       // A form restored from the local draft holds the author's edits, not just the version that was loaded.
       reloaded={props.reloaded === true && !restored}
       restored={restored?.body}
@@ -112,18 +126,25 @@ export function QuizEditor(props: QuizEditorProps) {
 interface FormProps extends QuizEditorProps {
   restored: Draft | undefined;
   onRestore: (body: Draft) => void;
+  stayed: boolean;
+  onStay: (saved: QuizWithAnswers) => void;
+  unknownRef: RefObject<number | undefined>;
+  lostRef: RefObject<LostSave<QuizWithAnswers> | undefined>;
 }
 
 function QuizEditorForm({
   Page,
   quiz,
   basePath,
-  publishFailed,
-  initialFindings,
+  onCreated,
   reload,
   reloaded,
   restored,
   onRestore,
+  stayed,
+  onStay,
+  unknownRef,
+  lostRef,
 }: FormProps) {
   const { t } = useTranslation('quiz-editor');
   const navigate = useNavigate();
@@ -135,16 +156,12 @@ function QuizEditorForm({
   const editing = quiz !== undefined;
   const published = quiz?.state === 'published';
 
-  const [initial] = useState<Draft>(() => (quiz ? fromQuiz(quiz) : emptyDraft()));
+  const [initial, setInitial] = useState<Draft>(() => (quiz ? fromQuiz(quiz) : emptyDraft()));
   const initialJson = useMemo(() => JSON.stringify(initial), [initial]);
   const [draft, setDraft] = useState<Draft>(restored ?? initial);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => {
     if (!quiz || restored) return new Set((restored ?? initial).questions.map((q) => q.uid));
-    const withFindings = (initialFindings ?? []).flatMap((f) => {
-      const i = questionOf(f.pointer);
-      return i === null || !initial.questions[i] ? [] : [initial.questions[i].uid];
-    });
-    return new Set(withFindings);
+    return new Set();
   });
   const [scenes, setScenes] = useState<readonly string[]>([]);
   const [pickedNames, setPickedNames] = useState<Readonly<Record<string, string>>>({});
@@ -154,8 +171,6 @@ function QuizEditorForm({
   const [conflict, setConflict] = useState<SaveButton | null>(null);
   // The dialog is about a publish of the saved quiz `id`: someone else changed it since, or its result is unknown.
   const [unsettled, setUnsettled] = useState<{ id: string; unknown: boolean } | null>(null);
-  // The version saved for a publish whose result is unknown.
-  const unknownRef = useRef<number>(undefined);
   // The conflict dialog may promise the unsaved text: it is stored.
   const [kept, setKept] = useState(false);
   // Nothing was sent: after an unknown publish the quiz turned out to be published or changed.
@@ -171,9 +186,11 @@ function QuizEditorForm({
   const [reloadFailed, setReloadFailed] = useState<ReloadFailure | null>(null);
   const [reloading, setReloading] = useState(false);
   const [saving, setSaving] = useState<Intent | null>(null);
-  const [blocked, setBlocked] = useState<Intent | null>(initialFindings?.length ? 'publish' : null);
-  const [refused, setRefused] = useState<readonly EditorFinding[]>(initialFindings ?? []);
+  const [blocked, setBlocked] = useState<Intent | null>(null);
+  const [refused, setRefused] = useState<readonly EditorFinding[]>([]);
   const [saveError, setSaveError] = useState<unknown>(null);
+  // The quiz is saved and publishing it failed or was refused.
+  const [publishFailed, setPublishFailed] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const [focus, setFocus] = useState<Focus | null>(null);
   // Counts the refusals that still owe the alert the focus (a state, so it is served after the render that mounts it).
@@ -254,7 +271,8 @@ function QuizEditorForm({
     current: draft,
     // Kept while the save runs: the author may leave, and the save may fail (#584).
     dirty: changed,
-    offerEnabled: restored === undefined,
+    offerEnabled: restored === undefined && !stayed,
+    equals: (a, b) => sameQuiz(toInput(a), toInput(b)),
     onRestore,
   });
   const base = basePath;
@@ -332,15 +350,14 @@ function QuizEditorForm({
     (wanted && !wanted.disabled ? wanted : other)?.focus();
   }, [focus]);
 
-  // #385: a refused publish restarts the editor from the stored version (QuizEditPage keys it by the version, and the
-  // path of a stored quiz stays the same, so no navigation moves the focus): the button that had it is gone, and the
-  // notice saying what is left takes it instead of <body>.
+  // #385: after a refused publish the button that had the focus was disabled: the notice saying what is left takes it
+  // instead of <body>.
   useEffect(() => {
     if (publishFailed) publishFailedRef.current?.focus();
   }, [publishFailed]);
 
-  // #432: "Načíst aktuální verzi" restarts the editor the same way; the notice that the current version is loaded takes
-  // the focus the dialog's button had.
+  // #432: "Načíst aktuální verzi" restarts the editor; the notice that the current version is loaded takes the focus
+  // the dialog's button had.
   useEffect(() => {
     if (reloaded) reloadedRef.current?.focus();
   }, [reloaded]);
@@ -365,7 +382,6 @@ function QuizEditorForm({
   }, [returnFocus]);
 
   async function loadCurrent() {
-    if (!reload) return;
     setReloading(true);
     const result = await reload();
     // A loaded new version starts another editor; this one only says when nothing was loaded.
@@ -391,14 +407,18 @@ function QuizEditorForm({
     ]);
   };
 
-  function refuse(intent: Intent, found: readonly EditorFinding[]) {
-    setBlocked(intent);
-    // The cards at fault open, so the fields that show their own message are on screen.
+  // The cards at fault open, so the fields that show their own message are on screen.
+  function open(found: readonly EditorFinding[]) {
     const uids = found.flatMap((f) => {
       const index = questionOf(f.pointer);
       return index === null || !draft.questions[index] ? [] : [draft.questions[index].uid];
     });
     if (uids.length > 0) setExpanded((current) => new Set([...current, ...uids]));
+  }
+
+  function refuse(intent: Intent, found: readonly EditorFinding[]) {
+    setBlocked(intent);
+    open(found);
     // The alert takes the focus, so a keyboard and screen-reader user lands on what to fix.
     setAlertFocus((n) => n + 1);
   }
@@ -429,26 +449,44 @@ function QuizEditorForm({
     await save(intent, body);
   }
 
+  /**
+   * The editor stays open: the saved version is the stored state, what was typed since `from` was sent is unsaved. A new
+   * quiz takes the address of its edit page.
+   */
+  function stay(saved: QuizWithAnswers, body: QuizInput, from: Draft) {
+    void invalidate(saved.id!, true);
+    onStay(saved);
+    setInitial(withStoredIds(from, body, saved));
+    setDraft((d) => withStoredIds(d, body, saved));
+    if (!editing) {
+      onCreated(saved.id!);
+      void navigate(hrefs.edit(base, saved.id!), { replace: true, state: SAME_PAGE_STATE });
+    }
+    setSaving(null);
+  }
+
+  /** A save that ends after the editor was left speaks only to its author, not to whoever has signed in since (#616). */
+  const tell = (toast: Parameters<typeof showToast>[0]) => {
+    if (guard.isOpen() || isSignedIn(viewer.user?.id)) showToast(toast);
+  };
+
   /** The quiz is saved; publishing met someone else's change, or its result could not be read. */
   async function publishUnsettled(id: string, version: number, unknown: boolean, name: string) {
     void invalidate(id, true);
     setSaving(null);
     if (unknown) unknownRef.current = version;
-    // A new quiz's local draft would be offered for the next new one; a stored quiz's text is stored for its next opening.
-    if (!editing || !guard.isOpen()) localDraft.clear();
-    else setKept(await localDraft.keep());
     if (!guard.isOpen()) {
       // Unknown also when the quiz was deleted meanwhile, so nothing says it is saved.
       const title = unknown ? t('publishUnknown.title') : t('publishConflict.title');
-      return showToast({ tone: 'warning', title, description: name });
+      return tell({ tone: 'warning', title, description: name });
     }
+    // A new quiz's text is on the server; a stored one's is kept for the version the author may load next.
+    if (editing) setKept(await localDraft.keep());
     setUnsettled({ id, unknown });
     setConflict('main');
   }
 
-  /** Closes the conflict dialog. A new quiz cannot stay on its form: saving it again would create it twice. */
   function closeConflict() {
-    if (unsettled && !editing) return guard.release(hrefs.edit(base, unsettled.id));
     if (conflict) setReturnFocus({ to: conflict });
     setConflict(null);
     setUnsettled(null);
@@ -457,7 +495,20 @@ function QuizEditorForm({
   async function save(intent: Intent, body: typeof check.body) {
     setSaving(intent);
     // A new save: what is said about an earlier publish no longer holds.
-    if (publishFailed) void navigate(hrefs.edit(base, quiz!.id!), { replace: true });
+    setPublishFailed(false);
+    const from = draftRef.current;
+    const typed = () => JSON.stringify(draftRef.current) !== JSON.stringify(from);
+    /**
+     * For an editor that goes: stores what was typed while saving as unsaved work of the saved quiz, so that the quiz
+     * offers it on its next opening. Without typing, or when that does not work, the local record goes.
+     */
+    const keepTyped = async (saved: QuizWithAnswers) => {
+      const version = saved.version!;
+      const text = withStoredIds(draftRef.current, body, saved);
+      const kept = typed() && (await localDraft.keep({ id: saved.id!, version, body: text }));
+      if (!kept) localDraft.clear();
+      return kept;
+    };
     let stored: QuizWithAnswers | undefined;
     // False while only the read before the write runs.
     let sent = !editing;
@@ -465,14 +516,21 @@ function QuizEditorForm({
       // The answer carries the ids the server assigned (R41, QZ-037): the editor starts from it, never from its own ids.
       if (editing) {
         const read = () => getQuizWithAnswers(quiz.id!);
-        const version = await nextVersion(read, quiz.version, unknownRef.current);
+        const version = await nextVersion(read, quiz.version, unknownRef.current, lostRef.current);
         sent = true;
-        stored = await updateQuiz(quiz.id!, { ...body, version });
+        stored = await sendSave(
+          () => updateQuiz(quiz.id!, { ...body, version }),
+          read,
+          { version, state: quiz.state, holds: (found) => sameQuiz(found, body) },
+          lostRef,
+        );
+        unknownRef.current = undefined;
       } else {
         stored = await createQuiz(body, { headers: { 'Idempotency-Key': createKey.keyFor(body) } });
         createKey.done();
       }
       const id = stored.id ?? '';
+      let current = stored;
       if (intent === 'publish' && !published) {
         const version = stored.version ?? 1;
         const outcome = await publishSaved(
@@ -480,38 +538,54 @@ function QuizEditorForm({
           () => getQuizWithAnswers(id),
           version,
         );
-        if (outcome !== 'published') return publishUnsettled(id, version, outcome === 'unknown', body.name);
+        if (outcome !== 'published') {
+          if (!guard.isOpen()) await keepTyped(stored);
+          else if (!editing) stay(stored, body, from);
+          return publishUnsettled(id, version, outcome === 'unknown', body.name);
+        }
+        current = { ...stored, state: 'published', version: version + 1 };
+      }
+      if (typed() && guard.isOpen()) {
+        stay(current, body, from);
+        const title = intent === 'publish' ? t('toast.publishedEarlier') : t('toast.savedEarlier');
+        return showToast({ tone: 'warning', title });
       }
       void invalidate(id);
-      showToast({
+      const keeps = await keepTyped(current);
+      tell({
         tone: 'success',
         title: intent === 'publish' ? t('toast.published') : editing ? t('toast.saved') : t('toast.created'),
         // #574: a save that ends after the editor was left names the quiz.
-        ...(guard.isOpen() ? null : { description: body.name }),
+        ...(guard.isOpen() ? null : { description: keeps ? t('left.draft', { name: body.name }) : body.name }),
       });
-      localDraft.clear();
       guard.release(hrefs.detail(base, id));
     } catch (error) {
       createKey.failed(error);
       setSaving(null);
       if (stored?.id) {
-        // Stored, only publishing failed (or was refused): the edit page starts from the stored version with the server's
-        // findings at the questions; a second save here would meet VERSION_CONFLICT or a duplicate quiz.
-        void invalidate(stored.id);
-        localDraft.clear();
-        // #574: the editor was left meanwhile. The author stays where they are, and no copy with the key is stored.
-        if (!guard.isOpen())
-          return showToast({ tone: 'warning', title: t('publishFailed.title'), description: body.name });
-        // #558: the copy with the key is the open editor's only. With gcTime 0 it leaves the cache with that editor;
-        // destroy() stops the removal timer, which would otherwise run before the edit page (a new quiz) reads it.
-        const copy = queryClient
-          .getQueryCache()
-          .build(queryClient, { queryKey: getGetQuizWithAnswersQueryKey(stored.id), gcTime: 0 });
-        copy.setData(stored);
-        copy.destroy();
+        // Stored, only publishing failed (or was refused): the editor goes on from the stored version with the server's
+        // findings at the questions; a second save from the old one would meet VERSION_CONFLICT or a duplicate quiz.
+        // Deleted since the save: the edit page reads it and says so.
+        const gone = isApiError(error) && error.status === 404;
         const failures = isApiError(error) && error.errors?.length ? serverFindings(error.errors, error.code) : [];
-        const state = { publishFailed: true, version: stored.version, findings: failures };
-        guard.release(hrefs.edit(base, stored.id), state, true);
+        if (guard.isOpen() && !gone) {
+          stay(stored, body, from);
+          setPublishFailed(true);
+          setRefused(failures);
+          open(failures);
+          if (failures.length > 0) setBlocked('publish');
+          if (typed()) showToast({ tone: 'warning', title: t('toast.savedEarlier') });
+          return;
+        }
+        void invalidate(stored.id);
+        if (gone) localDraft.clear();
+        else await keepTyped(stored);
+        // #574: the editor was left meanwhile. The author stays where they are.
+        if (!guard.isOpen()) {
+          const title = gone ? t('reloadFailed.gone') : t('publishFailed.title');
+          return tell({ tone: 'warning', title, description: body.name });
+        }
+        guard.release(hrefs.edit(base, stored.id), undefined, true);
       } else if (!guard.isOpen()) {
         // #584: nothing on screen shows the failure any more. Without an answer the quiz may be saved all the same.
         const title = !sent
@@ -522,7 +596,7 @@ function QuizEditorForm({
               ? t('left.saveConflict')
               : t('left.notSaved');
         const kept = await localDraft.keep();
-        showToast({ tone: 'warning', title, description: kept ? t('left.draft', { name: body.name }) : body.name });
+        tell({ tone: 'warning', title, description: kept ? t('left.draft', { name: body.name }) : body.name });
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') {
         setKept(await localDraft.keep());
         setMoved(!sent);
@@ -539,6 +613,13 @@ function QuizEditorForm({
   const picked = draft.questions.find((q) => q.uid === picking);
   const pickedModelId = picked?.type === 'TEXTURE_CLICK' && picked.modelId ? picked.modelId : null;
   const blockedFindings = blocked ? blocking(findings, blocked, published) : [];
+  const saveUnknown = isApiError(saveError) && saveError.code === 'SAVE_UNKNOWN';
+  const errorText = (error: unknown) =>
+    saveUnknown
+      ? t('saveUnknown.text')
+      : isApiError(error) && error.code === 'NOT_SAVED'
+        ? t('notSaved.text')
+        : problemText(error);
   const total = draft.questions.length;
   const points = totalPoints(draft);
 
@@ -643,13 +724,13 @@ function QuizEditorForm({
               {t('reloadFailed.text')}
             </Notification>
           </div>
-        ) : restored ? (
+        ) : restored && !publishFailed ? (
           <div ref={restoredRef} tabIndex={-1}>
             <Notification tone="info" live="off" title={t('restored.title')}>
               {t('restored.text')}
             </Notification>
           </div>
-        ) : reloaded ? (
+        ) : reloaded && !publishFailed ? (
           <div ref={reloadedRef} tabIndex={-1}>
             {/* Focused instead of announced, like the notice of a failed publish: read once. It comes before the
                 offer of the local draft, so reading on from it reaches the unsaved edits the reload set aside. */}
@@ -699,14 +780,14 @@ function QuizEditorForm({
                   {t('blocked.text')}
                 </>
               ) : (
-                problemText(saveError)
+                errorText(saveError)
               )}
             </Notification>
           </div>
         ) : null}
         {saveError && !blocked ? (
-          <Notification tone="danger" title={t('saveFailed')}>
-            {problemText(saveError)}
+          <Notification tone="danger" title={saveUnknown ? t('left.saveUnknown') : t('saveFailed')}>
+            {errorText(saveError)}
           </Notification>
         ) : null}
 
@@ -816,14 +897,11 @@ function QuizEditorForm({
         closeLabel={t('conflict.close')}
         actions={(close) => (
           <>
-            {unsettled && !editing ? null : (
-              <Button variant="secondary" onPress={close}>
-                {t('conflict.back')}
-              </Button>
-            )}
+            <Button variant="secondary" onPress={close}>
+              {t('conflict.back')}
+            </Button>
             <Button
               onPress={() => {
-                // A new quiz has nothing to read again: closing leads to its edit page.
                 closeConflict();
                 void loadCurrent();
               }}

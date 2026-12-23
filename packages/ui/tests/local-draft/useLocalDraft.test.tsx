@@ -436,3 +436,95 @@ describe('useLocalDraft', () => {
     expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'rozepsáno' });
   });
 });
+
+describe('useLocalDraft around a save (#590, #631)', () => {
+  const record = (text: string, savedAt = NOW) => ({ baseVersion: 1, savedAt, body: { text } });
+  const server = (version: number) => ({ version, updated: null });
+
+  it('a record equal to the loaded text is deleted', async () => {
+    const store = createMemoryStore();
+    await store.put('u1:chapter:new', record(''));
+    render(<Harness store={store} current={START} dirty={false} />);
+    await waitFor(() => expect(store.data.size).toBe(0));
+  });
+
+  it('a saved version that leaves later changes unsaved: written again on that version, the old offer is gone', async () => {
+    const store = createMemoryStore();
+    await store.put('u1:chapter:c1', record('older'));
+    const props = { store, id: 'c1' };
+    const { rerender } = render(<Harness {...props} current={START} dirty={false} server={server(1)} />);
+    await screen.findByRole('button', { name: 'Obnovit' });
+    rerender(<Harness {...props} current={{ text: 'typed' }} dirty server={server(2)} />);
+    await waitFor(() =>
+      expect(store.data.get('u1:chapter:c1')).toMatchObject({ baseVersion: 2, body: { text: 'typed' } }),
+    );
+    expect(screen.queryByRole('button', { name: 'Obnovit' })).toBeNull();
+  });
+
+  it('a new entity that got its id while typed on: the text moves to its key', async () => {
+    const store = createMemoryStore();
+    const { rerender } = render(<Harness store={store} current={{ text: 'a' }} dirty />);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    rerender(<Harness store={store} current={{ text: 'ab' }} dirty id="c9" server={server(1)} />);
+    await waitFor(() => expect(store.data.get('u1:chapter:c9')?.body).toEqual({ text: 'ab' }));
+    expect(store.data.has('u1:chapter:new')).toBe(false);
+  });
+
+  it('keep() of an open editor leaves a newer text of another tab', async () => {
+    const store = createMemoryStore();
+    render(<Harness store={store} current={{ text: 'mine' }} dirty offerEnabled={false} />);
+    await act(async () => void (await store.put('u1:chapter:new', record('other tab', NOW + 1000))));
+    await act(async () => expect(await api.keep()).toBe(false));
+    expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'other tab' });
+  });
+});
+
+describe('useLocalDraft: a text that belongs to a saved version (#590)', () => {
+  it('a changed user keeps the record of the earlier one', async () => {
+    const store = createMemoryStore();
+    const { rerender } = render(<Harness store={store} current={{ text: 'a' }} dirty />);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    rerender(<Harness store={store} current={{ text: 'a' }} dirty sub={undefined} />);
+    rerender(<Harness store={store} current={{ text: 'a' }} dirty sub="u2" />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(store.data.has('u1:chapter:new')).toBe(true);
+  });
+
+  it('keep(saved) of an editor that was left moves its text under the saved entity', async () => {
+    const store = createMemoryStore();
+    const { unmount } = render(<Harness store={store} current={{ text: 'typed' }} dirty />);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    const left = api;
+    unmount();
+    const target = { id: 'c9', version: 1, body: { text: 'typed, ids' } };
+    await act(async () => expect(await left.keep(target)).toBe(true));
+    expect([...store.data]).toEqual([
+      ['u1:chapter:c9', { baseVersion: 1, savedAt: NOW, body: { text: 'typed, ids' }, kept: true }],
+    ]);
+  });
+
+  it('keep(saved) does not bring back a record that was discarded', async () => {
+    const store = createMemoryStore();
+    const { unmount } = render(<Harness store={store} current={{ text: 'typed' }} dirty />);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    const left = api;
+    unmount();
+    await store.delete('u1:chapter:new');
+    await act(async () => expect(await left.keep({ id: 'c9', version: 1, body: {} })).toBe(false));
+    expect(store.data.size).toBe(0);
+  });
+});
+
+describe('useLocalDraft: an offer of a record that was moved away (#590)', () => {
+  it('keep(saved) ends the offer of the "new" editor opened meanwhile', async () => {
+    const store = createMemoryStore();
+    const first = render(<Harness store={store} current={{ text: 'typed' }} dirty />);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    const left = api;
+    first.unmount();
+    render(<Harness store={store} current={START} dirty={false} />);
+    expect(await screen.findByRole('button', { name: 'Obnovit' })).toBeTruthy();
+    await act(async () => void (await left.keep({ id: 'c9', version: 1 })));
+    expect(screen.queryByRole('button', { name: 'Obnovit' })).toBeNull();
+  });
+});

@@ -1,4 +1,4 @@
-import { useAuth, type AuthUser } from '@mish/auth';
+import { getAuthClient, useAuth, type AuthUser } from '@mish/auth';
 
 /** Who is looking at the page, as far as the UI needs it (hiding is not protection: the API checks every request). */
 export interface Viewer {
@@ -32,4 +32,10 @@ export function useViewer(): Viewer {
       return own ? isTeacher : isAdmin;
     },
   };
+}
+
+/** Whether `userId` is still the one signed in; for what an ended page says later, when its hooks no longer run. */
+export function isSignedIn(userId: string | undefined): boolean {
+  const state = getAuthClient().getState();
+  return 'user' in state && state.user.id === userId;
 }

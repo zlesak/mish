@@ -7,11 +7,22 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { editorQueryKey } from '@mish/api-client';
 import { getGetChapterQueryKey, getGetChapterQueryOptions } from '@mish/api-client/chapters';
 import type { ChapterContent } from '@mish/content';
+import { getAuthClient } from '@mish/auth';
+import { SAME_PAGE_STATE } from '@mish/ui/page';
 import type { I18n } from '@mish/i18n';
 import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
 import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../auth';
-import { currentLocation, goTo, loadI18n, remote, shellQueryClient, testQueryClient } from '../render';
+import {
+  browserRemote,
+  currentLocation,
+  followFragment,
+  goTo,
+  loadI18n,
+  remote,
+  shellQueryClient,
+  testQueryClient,
+} from '../render';
 import type { ContentEditorProps } from '../../src/editor/adapter';
 
 // The chapter editor page over a fake API and a fake rich-text editor (the adapter of adapter.ts): the test plays the
@@ -21,6 +32,7 @@ const editor: {
   props?: ContentEditorProps;
   current: ChapterContent;
   inserted: unknown[];
+  pending?: (() => void) | undefined;
   focused: string[];
   focusedLinks: unknown[];
 } = {
@@ -39,7 +51,12 @@ vi.mock('../../src/editor/content', () => ({
   ContentEditor: function FakeEditor(props: ContentEditorProps) {
     editor.props = props;
     useImperativeHandle(props.ref, () => ({
-      save: async () => editor.current,
+      // As the adapter: a change still waiting is reported before the document is given.
+      save: async () => {
+        editor.pending?.();
+        editor.pending = undefined;
+        return editor.current;
+      },
       focusBlock: (id: string, link?: unknown) => {
         editor.focused.push(id);
         editor.focusedLinks.push(link ?? null);
@@ -163,7 +180,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     throw new TypeError('Failed to fetch');
   }
   if (url.pathname === '/api/chapters' && method === 'POST')
-    return json({ id: 'new1', version: 1, name: (body as { name: string }).name, state: 'draft' }, 201);
+    return json({ ...(body as object), id: 'new1', version: 1, state: 'draft', ownerId: 'alice-sub' }, 201);
   if (writeGate && url.pathname.startsWith('/api/chapters/c1') && (method === 'PUT' || method === 'POST'))
     await writeGate;
   if (url.pathname === '/api/chapters/c1/publish' && publishStatus === 0) throw new TypeError('Failed to fetch');
@@ -264,6 +281,7 @@ beforeEach(() => {
   batchGate = null;
   batchStatus = 200;
   editor.current = { blocks: [] };
+  editor.pending = undefined;
   editor.inserted = [];
   editor.focused = [];
   editor.focusedLinks = [];
@@ -1646,8 +1664,13 @@ describe('a save that fails after the author left the editor (#584)', () => {
       reply: () => problem(409, 'VERSION_CONFLICT'),
       title: 'editor.left.saveConflict',
     },
-    { what: 'without an answer', reply: lost, title: 'editor.left.saveUnknown' },
-    { what: 'met by an outage', reply: () => problem(503, 'X'), title: 'editor.left.saveUnknown' },
+    { what: 'without an answer', reply: lost, title: 'editor.left.notSaved' },
+    { what: 'met by an outage', reply: () => problem(503, 'X'), title: 'editor.left.notSaved' },
+    {
+      what: 'without an answer or a readable chapter',
+      reply: () => ((readStatus = 500), lost()),
+      title: 'editor.left.saveUnknown',
+    },
   ])('a save $what: a warning names the chapter, and its draft is offered again', async ({ reply, title }) => {
     const open = await leaveBeforeTheAnswer('PUT', '/api/chapters/c1', reply, save);
     await open();
@@ -1657,6 +1680,7 @@ describe('a save that fails after the author left the editor (#584)', () => {
       ]),
     );
     expect(record()?.name).toBe('Stehenní kost nově');
+    readStatus = 0;
     await act(async () => void (await goTo('/chapters/c1/edit')));
     await user().click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
     expect(nameField().value).toBe('Stehenní kost nově');
@@ -1820,7 +1844,7 @@ describe('what the editor says after a publish that did not end well', () => {
     );
   });
 
-  it('#599: a new chapter changed before its publish leads to its edit page, without a second create', async () => {
+  it('#599: a new chapter changed before its publish stays on its edit page, which loads the change; no second create', async () => {
     publishStatus = 409;
     publishCode = 'VERSION_CONFLICT';
     await openNew();
@@ -1834,9 +1858,8 @@ describe('what the editor says after a publish that did not end well', () => {
     await within(dialog).findByText(i18n.t('access:publish.quizzes'));
     await u.click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
     const conflict = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
-    expect(within(conflict).queryByRole('button', { name: t('editor.conflict.back') })).toBeNull();
-    await u.click(within(conflict).getByRole('button', { name: t('editor.conflict.reload') }));
     await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
+    await u.click(within(conflict).getByRole('button', { name: t('editor.conflict.reload') }));
     expect(failedTitle()).toBeNull();
     expect(sent('POST', '/api/chapters')).toHaveLength(1);
   });
@@ -2233,5 +2256,456 @@ describe('a delete or restore that fails after the author left the editor (#616)
       await answer();
       expect(showToast).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('text typed while a save runs, and a save without an answer (#590, #583, #631)', () => {
+  const usual = fetchSpy.getMockImplementation()!;
+  let gate: Promise<void> | undefined;
+  let lose: 'stored' | 'not stored' | 'changed' | undefined;
+  let publish: (() => Response) | undefined;
+
+  /** A server that stores what it is sent, one version on; a gate holds its answer, `lose` drops it. */
+  beforeEach(() => {
+    gate = lose = publish = undefined;
+    window.history.replaceState(null, '', '/');
+    vi.mocked(showToast).mockClear();
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      const method = init?.method ?? 'GET';
+      if (url.pathname.endsWith('/publish') && publish) {
+        calls.push({ method, url, body: JSON.parse(String(init?.body)), headers: new Headers() });
+        return publish();
+      }
+      const create = method === 'POST' && url.pathname === '/api/chapters';
+      if (!create && method !== 'PUT') return usual(input, init);
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      calls.push({ method, url, body, headers: new Headers() });
+      const lost = lose;
+      lose = undefined;
+      if (!create && body['version'] !== stored!['version']) return problem(409, 'VERSION_CONFLICT');
+      await gate;
+      if (lost !== 'not stored') {
+        const version = create ? 1 : (body['version'] as number) + 1;
+        const base = stored ?? { id: 'new1', state: 'draft', ownerId: 'alice-sub' };
+        stored = { ...base, ...body, version, ...(lost === 'changed' ? { name: 'Cizí' } : {}) };
+      }
+      if (lost) throw new TypeError('Failed to fetch');
+      return json(stored, create ? 201 : 200);
+    });
+  });
+  afterEach(() => void fetchSpy.mockImplementation(usual));
+
+  const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: new RegExp(t('editor.basics.name')) });
+  const button = (key: string) => screen.getByRole('button', { name: t(key) });
+  const press = (key: string) => user().click(button(key));
+  const puts = (id = 'c1') => sent('PUT', `/api/chapters/${id}`).map((c) => c.body as Record<string, unknown>);
+  const toasts = () => vi.mocked(showToast).mock.calls.map(([toast]) => toast.title);
+  const plain = { subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } };
+  const open = async () => {
+    await openStored(plain);
+    await screen.findByText(t('editor.check.areasOk'));
+  };
+  const hold = () => {
+    let release!: () => void;
+    gate = new Promise((resolve) => (release = resolve));
+    return () =>
+      act(async () => {
+        gate = undefined;
+        release();
+      });
+  };
+  async function confirmPublish() {
+    await press('editor.actions.publish');
+    const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
+    await within(dialog).findByText(i18n.t('access:publish.quizzes'));
+    await user().click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
+  }
+  const newText = { blocks: [p('p1', 'Text. A dál.')] };
+
+  it.each(['name', 'content'])('typed %s during a save: it stays, the next save goes over version 4', async (what) => {
+    await open();
+    await user().type(nameField(), ' jedna');
+    const answer = hold();
+    await press('editor.actions.saveDraft');
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    if (what === 'name') await user().type(nameField(), ' dvě');
+    else await type(newText);
+    const editorProps = editor.props!.initial;
+    await answer();
+    await waitFor(() => expect(toasts()).toEqual([t('editor.toast.savedEarlier')]));
+    expect(currentLocation()).toBe('/chapters/c1/edit');
+    // The rich-text editor was not started again.
+    expect(editor.props!.initial).toBe(editorProps);
+    expect(screen.getByText(`· ${t('editor.status.dirty')}`)).toBeTruthy();
+    await press('editor.actions.saveDraft');
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(puts()[1]).toMatchObject(
+      what === 'name'
+        ? { name: 'Stehenní kost jedna dvě', version: 4 }
+        : { name: 'Stehenní kost jedna', version: 4, content: newText },
+    );
+  });
+
+  it('typed during a publish: the chapter is published and the text stays', async () => {
+    publish = () => json({ chapter: stored, warnings: [] });
+    await open();
+    const answer = hold();
+    await confirmPublish();
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    await user().type(nameField(), ' dál');
+    await answer();
+    await waitFor(() => expect(toasts()).toEqual([t('editor.toast.publishedEarlier')]));
+    expect(nameField().value).toBe('Stehenní kost dál');
+    expect(button('editor.actions.savePublished')).toBeTruthy();
+    stored = { ...stored, state: 'published', version: 5 };
+    await press('editor.actions.savePublished');
+    await waitFor(() => expect(puts()[1]).toMatchObject({ name: 'Stehenní kost dál', version: 5 }));
+  });
+
+  async function createAndType(start: () => Promise<void>) {
+    await openNew();
+    await user().type(nameField(), 'Nová');
+    await type({ blocks: [p('p1', 'Text.')] });
+    await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    await screen.findByText(t('editor.check.areasOk'));
+    const answer = hold();
+    await start();
+    await waitFor(() => expect(sent('POST', '/api/chapters')).toHaveLength(1));
+    await user().type(nameField(), ' dál');
+    await answer();
+  }
+
+  it('typed during the create of a new chapter: the address is its edit page, the text stays', async () => {
+    await createAndType(() => press('editor.actions.saveDraft'));
+    await waitFor(() => expect(toasts()).toEqual([t('editor.toast.savedEarlier')]));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
+    await waitFor(() => expect(drafts.store!.data.has('alice-sub:chapter:new1')).toBe(true));
+    expect(drafts.store!.data.has('alice-sub:chapter:new')).toBe(false);
+    await press('editor.actions.saveDraft');
+    await waitFor(() => expect(puts('new1')[0]).toMatchObject({ name: 'Nová dál', version: 1 }));
+  });
+
+  // Under `act` the transition of the new address can stay until its lane expires (5 s): no scheduler frame is open.
+  it.each([
+    { what: 'refused', reply: () => problem(422, 'MODEL_NOT_PUBLISHED'), notice: 'editor.publishFailed.title' },
+    { what: 'met by a change', reply: () => problem(409, 'VERSION_CONFLICT'), notice: 'editor.publishConflict.text' },
+  ])(
+    'typed during a create whose publish is $what: the text stays',
+    async ({ reply, notice }) => {
+      publish = reply;
+      await createAndType(confirmPublish);
+      expect(await screen.findByText(t(notice))).toBeTruthy();
+      if (notice === 'editor.publishConflict.text') await press('editor.conflict.back');
+      expect(nameField().value).toBe('Nová dál');
+      expect(currentLocation()).toBe('/chapters/new1/edit');
+      await press('editor.actions.saveDraft');
+      await waitFor(() => expect(puts('new1')[0]).toMatchObject({ name: 'Nová dál', version: 1 }));
+    },
+    15_000,
+  );
+
+  async function loseSave(how: typeof lose) {
+    await open();
+    await user().type(nameField(), ' moje');
+    lose = how;
+    await press('editor.actions.saveDraft');
+  }
+
+  it('a save without an answer that was stored is done', async () => {
+    await loseSave('stored');
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(toasts()).toEqual([t('editor.toast.saved')]);
+  });
+
+  it('a save without an answer that was not stored says so', async () => {
+    await loseSave('not stored');
+    expect(await screen.findByText(t('editor.notSaved.text'))).toBeTruthy();
+    await press('editor.actions.saveDraft');
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(puts().map((body) => body['version'])).toEqual([3, 3]);
+  });
+
+  it('a save without an answer over which the chapter holds something else is a conflict', async () => {
+    await loseSave('changed');
+    expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
+  });
+
+  it('not known: the next save reads first and goes over the version that was stored', async () => {
+    await open();
+    await user().type(nameField(), ' moje');
+    lose = 'stored';
+    readStatus = 500;
+    await press('editor.actions.saveDraft');
+    expect(await screen.findByText(t('editor.saveUnknown.text'))).toBeTruthy();
+    expect(screen.getByText(t('editor.left.saveUnknown'))).toBeTruthy();
+    readStatus = 0;
+    await press('editor.actions.saveDraft');
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(puts()[1]).toMatchObject({ version: 4 });
+  });
+
+  it('#631: a local text equal to the loaded chapter is deleted, whatever the order of its keys', async () => {
+    await drafts.store!.put('alice-sub:chapter:c1', {
+      baseVersion: 2,
+      savedAt: Date.now() + 1000,
+      kept: true,
+      body: {
+        content: { blocks: [{ data: { text: 'Text.' }, type: 'paragraph', id: 'p1' }] },
+        subModels: {},
+        mainModelId: 'femur',
+        description: '',
+        name: 'Stehenní kost',
+      },
+    });
+    await open();
+    await waitFor(() => expect(drafts.store!.data.size).toBe(0));
+  });
+
+  it.each(['Escape', 'editor.conflict.back', 'editor.conflict.close'])(
+    '#631: the conflict dialog closed with %s gives the focus back to the button',
+    async (how) => {
+      await open();
+      stored = { ...stored, version: 9 };
+      await press('editor.actions.saveDraft');
+      const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+      if (how === 'Escape') await user().keyboard('{Escape}');
+      else await user().click(within(dialog).getByRole('button', { name: t(how) }));
+      await waitFor(() => expect(document.activeElement).toBe(button('editor.actions.saveDraft')));
+    },
+  );
+
+  it('#631: the dialog about an unknown result closed with Escape gives the focus back to the button', async () => {
+    publish = () => {
+      readStatus = 500;
+      throw new TypeError('Failed to fetch');
+    };
+    await open();
+    await confirmPublish();
+    await screen.findByRole('alertdialog', { name: t('editor.publishUnknown.title') });
+    await user().keyboard('{Escape}');
+    await waitFor(() => expect(document.activeElement?.getAttribute('data-opens')).toBe('main'));
+  });
+
+  it('#631: a failed "Načíst aktuální verzi" says so and offers a retry, which loads it', async () => {
+    await open();
+    await user().type(nameField(), ' moje');
+    stored = { ...stored, version: 9, name: 'Cizí' };
+    await press('editor.actions.saveDraft');
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    readStatus = 500;
+    await user().click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
+    const notice = await screen.findByText(t('editor.reloadFailed.title'));
+    await waitFor(() => expect(document.activeElement?.contains(notice)).toBe(true));
+    expect(document.activeElement).not.toBe(document.body);
+    expect(nameField().value).toBe('Stehenní kost moje');
+    readStatus = 0;
+    await user().click(screen.getByRole('button', { name: i18n.t('chapters:common.retry') }));
+    const loaded = await screen.findByText(t('editor.reloaded.title'));
+    await waitFor(() => expect(document.activeElement?.contains(loaded)).toBe(true));
+    expect(nameField().value).toBe('Cizí');
+  });
+});
+
+describe('a new chapter under the shell’s router', () => {
+  const usual = fetchSpy.getMockImplementation()!;
+  let gate: Promise<void> | undefined;
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+    fetchSpy.mockImplementation(async (input, init) => {
+      const answer = await usual(input, init);
+      if (init?.method === 'POST' && new URL(String(input), 'https://app').pathname === '/api/chapters') await gate;
+      return answer;
+    });
+  });
+  afterEach(() => void fetchSpy.mockImplementation(usual));
+
+  const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: new RegExp(t('editor.basics.name')) });
+  const to = (path: string) => act(async () => void (await goTo(path)));
+  const back = (steps: number) =>
+    act(async () => {
+      await goTo(steps);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  async function openCreate() {
+    render(browserRemote(i18n, '/chapters/new'));
+    await screen.findByRole('heading', { level: 1, name: t('editor.title.create') });
+    await waitFor(() => expect(editor.props).toBeDefined());
+  }
+  async function createAndStay() {
+    await openCreate();
+    await user().type(nameField(), 'Nová');
+    await type({ blocks: [p('p1', 'Text.')] });
+    await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    await screen.findByText(t('editor.check.areasOk'));
+    let release!: () => void;
+    gate = new Promise((resolve) => (release = resolve));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await waitFor(() => expect(sent('POST', '/api/chapters')).toHaveLength(1));
+    const input = nameField();
+    await user().type(input, ' dál');
+    await act(async () => {
+      gate = undefined;
+      release();
+    });
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
+    // The shell leaves the focus and the scroll of the form that goes on alone.
+    expect(window.history.state.usr).toMatchObject(SAME_PAGE_STATE);
+    return input;
+  }
+
+  it('a fragment link before the first save keeps the form', async () => {
+    await openCreate();
+    const input = nameField();
+    await user().type(input, 'Nová');
+    await followFragment();
+    expect(nameField()).toBe(input);
+    expect(input.value).toBe('Nová');
+  });
+
+  it('a create that stayed is on its edit page with its actions, the same form; a fragment link keeps it', async () => {
+    const input = await createAndStay();
+    expect(nameField()).toBe(input);
+    expect(screen.getByRole('button', { name: t('editor.actions.history') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('editor.actions.delete') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('import.open') })).toBeTruthy();
+    await followFragment();
+    expect(nameField()).toBe(input);
+    expect(input.value).toBe('Nová dál');
+  });
+
+  it('after it: "new" is empty, back reads the chapter, forward is empty again, a reload reads it', async () => {
+    await createAndStay();
+    await to('/chapters/new');
+    await waitFor(() => expect(nameField().value).toBe(''));
+    await back(-1);
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1/edit'));
+    await waitFor(() => expect(nameField().value).toBe('Nová'));
+    await back(1);
+    await waitFor(() => expect(nameField().value).toBe(''));
+    cleanup();
+    render(browserRemote(i18n, '/chapters/new1/edit'));
+    await waitFor(() => expect(nameField().value).toBe('Nová'));
+  });
+
+  it('after it, another chapter’s edit page shows that chapter', async () => {
+    await createAndStay();
+    stored = { id: 'c1', name: 'Jiná', version: 3, state: 'draft', ownerId: 'alice-sub', content: { blocks: [] } };
+    await to('/chapters/c1/edit');
+    await waitFor(() => expect(nameField().value).toBe('Jiná'));
+  });
+});
+
+describe('a chapter left while its save runs, and what is said after a save (#590)', () => {
+  const usual = fetchSpy.getMockImplementation()!;
+  let gate: Promise<void> | undefined;
+  beforeEach(() => {
+    window.history.replaceState(null, '', '/');
+    vi.mocked(showToast).mockClear();
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      const method = init?.method ?? 'GET';
+      const create = method === 'POST' && url.pathname === '/api/chapters';
+      if (url.pathname === '/api/chapters/new1' && method === 'GET' && stored) return json(stored);
+      if (!create && method !== 'PUT') return usual(input, init);
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      calls.push({ method, url, body, headers: new Headers() });
+      await gate;
+      const version = create ? 1 : (body['version'] as number) + 1;
+      stored = { ...(stored ?? { id: 'new1', state: 'draft', ownerId: 'alice-sub' }), ...body, version };
+      return json(stored, create ? 201 : 200);
+    });
+  });
+  afterEach(async () => {
+    fetchSpy.mockImplementation(usual);
+    await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'Alice')).restore();
+  });
+
+  const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: new RegExp(t('editor.basics.name')) });
+  const press = (key: string) => user().click(screen.getByRole('button', { name: t(key) }));
+  const to = (path: string) => act(async () => void (await goTo(path)));
+  const toasts = () => vi.mocked(showToast).mock.calls.map(([toast]) => toast.title);
+  const hold = () => {
+    let release!: () => void;
+    gate = new Promise((resolve) => (release = resolve));
+    return () =>
+      act(async () => {
+        gate = undefined;
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+  };
+  const open = async () => {
+    await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
+    await screen.findByText(t('editor.check.areasOk'));
+  };
+
+  it('a new chapter: the typed text belongs to it, not to "new"', async () => {
+    await openNew();
+    await user().type(nameField(), 'Nová');
+    await type({ blocks: [p('p1', 'Text.')] });
+    await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    await screen.findByText(t('editor.check.areasOk'));
+    const answer = hold();
+    await press('editor.actions.saveDraft');
+    await waitFor(() => expect(sent('POST', '/api/chapters')).toHaveLength(1));
+    await user().type(nameField(), ' dál');
+    await to('/chapters');
+    await answer();
+    await waitFor(() => expect([...drafts.store!.data.keys()]).toEqual(['alice-sub:chapter:new1']));
+    expect(drafts.store!.data.get('alice-sub:chapter:new1')).toMatchObject({
+      baseVersion: 1,
+      body: { name: 'Nová dál' },
+    });
+    await to('/chapters/new');
+    await screen.findByRole('heading', { level: 1, name: t('editor.title.create') });
+    expect(screen.queryByRole('button', { name: t('editor.localDraft.restore') })).toBeNull();
+    await to('/chapters/new1/edit');
+    await screen.findByRole('button', { name: t('editor.localDraft.restore') });
+  });
+
+  it('says nothing to whoever has signed in since', async () => {
+    await open();
+    const answer = hold();
+    await press('editor.actions.saveDraft');
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    await to('/chapters');
+    // The session is Bob's from now on (the page has one auth client, so its state is what changes).
+    const client = getAuthClient();
+    const signedIn = client.getState();
+    const bob = vi
+      .spyOn(client, 'getState')
+      .mockReturnValue({ ...signedIn, user: { ...(signedIn as { user: object }).user, id: 'bob-sub' } } as never);
+    await answer();
+    bob.mockRestore();
+    expect(toasts()).toEqual([]);
+  });
+
+  it('typed during a publish: the message says it is published and the later changes are not saved', async () => {
+    await open();
+    const answer = hold();
+    await press('editor.actions.publish');
+    const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
+    await within(dialog).findByText(i18n.t('access:publish.quizzes'));
+    await user().click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    await user().type(nameField(), ' dál');
+    await answer();
+    await waitFor(() => expect(toasts()).toEqual([t('editor.toast.publishedEarlier')]));
+  });
+
+  it('text the rich-text editor has not reported yet counts as typed during the save', async () => {
+    await open();
+    await user().type(nameField(), ' jedna');
+    const answer = hold();
+    await press('editor.actions.saveDraft');
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    // Its change is still waiting: only save() hands it over, as the real editor's does.
+    const late = { blocks: [p('p1', 'Text. A dál.')] };
+    editor.current = late;
+    editor.pending = () => editor.props!.onChange(late);
+    await answer();
+    await waitFor(() => expect(toasts()).toEqual([t('editor.toast.savedEarlier')]));
+    expect(currentLocation()).toBe('/chapters/c1/edit');
   });
 });

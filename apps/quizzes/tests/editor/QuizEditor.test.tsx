@@ -4,12 +4,14 @@ import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor,
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getGetModelQueryOptions } from '@mish/api-client/models';
+import { getAuthClient } from '@mish/auth';
+import { SAME_PAGE_STATE } from '@mish/ui/page';
 import type { I18n } from '@mish/i18n';
 import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
 import { showToast } from '@mish/ui/toast';
 import { XSS_CORPUS } from '../../../../packages/content/src/test/xss-corpus';
 import { fakeAuth, tokensFor } from '../auth';
-import { currentLocation, goTo, loadI18n, remote, testQueryClient } from '../render';
+import { browserRemote, currentLocation, followFragment, goTo, loadI18n, remote, testQueryClient } from '../render';
 import { fromQuiz } from '../../src/editor/draft';
 
 // The editor over a fake API: what the teacher types, what is sent, what the server answers. The 3D scene is not under
@@ -1188,7 +1190,7 @@ describe('the stored copy after a failed publish (#558)', () => {
 
       await u.click(screen.getByRole('button', { name: t('bar.publish') }));
       expect(await screen.findByText(t('publishFailed.title'))).toBeTruthy();
-      expect(currentLocation()).toBe(`/quizzes/${id}/edit`);
+      await waitFor(() => expect(currentLocation()).toBe(`/quizzes/${id}/edit`));
       // The stored answer is the editor's copy: it needs no read (the connection may be gone). Only a publish without an
       // answer reads the quiz once, to find out how it ended (#582).
       expect(sent('GET', readPath)).toHaveLength(reads + (failure === 'a lost connection' ? 1 : 0));
@@ -1233,7 +1235,8 @@ describe('the stored copy after a failed publish (#558)', () => {
       }
       await u.click(screen.getByRole('button', { name: t('bar.publish') }));
       expect(await screen.findByText(t('publishFailed.title'))).toBeTruthy();
-      expect(queryClient.getQueryData(key)).toBeTruthy();
+      // A quiz the editor has just created is not read back: there is no copy of it at all.
+      if (kind !== 'new') expect(queryClient.getQueryData(key)).toBeTruthy();
 
       await u.click(screen.getByRole('button', { name: t('bar.cancel') }));
       await waitFor(() => expect(currentLocation()).toBe(`/quizzes/${id}`));
@@ -1717,9 +1720,14 @@ describe('a save that fails after the author left the editor (#584)', () => {
   it.each([
     { what: 'refused', reply: () => problem(422, 'X'), title: 'left.notSaved' },
     { what: 'met by someone else’s change', reply: () => problem(409, 'VERSION_CONFLICT'), title: 'left.saveConflict' },
-    { what: 'without an answer', reply: lost, title: 'left.saveUnknown' },
-    { what: 'met by an outage', reply: () => problem(503, 'SERVICE_UNAVAILABLE'), title: 'left.saveUnknown' },
-    { what: 'timed out', reply: () => problem(408, 'REQUEST_TIMEOUT'), title: 'left.saveUnknown' },
+    { what: 'without an answer', reply: lost, title: 'left.notSaved' },
+    { what: 'met by an outage', reply: () => problem(503, 'SERVICE_UNAVAILABLE'), title: 'left.notSaved' },
+    { what: 'timed out', reply: () => problem(408, 'REQUEST_TIMEOUT'), title: 'left.notSaved' },
+    {
+      what: 'without an answer or a readable quiz',
+      reply: () => ((readStatus = 500), lost()),
+      title: 'left.saveUnknown',
+    },
   ])(
     'a save $what: a warning names the quiz, and its draft is offered again',
     async ({ reply, title }) => {
@@ -1732,6 +1740,7 @@ describe('a save that fails after the author left the editor (#584)', () => {
       );
       expect(currentLocation()).toBe('/quizzes/new');
       expect(record()?.name).toBe('Kosti stehna nově');
+      readStatus = 0;
       await act(async () => void (await goTo('/quizzes/q1/edit')));
       await user().click(await screen.findByRole('button', { name: t('localDraft.restore') }));
       expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Kosti stehna nově');
@@ -1915,7 +1924,7 @@ describe('what the editor says after a publish that did not end well', () => {
   );
 
   it(
-    '#599: a new quiz changed before its publish leads to its edit page, without a second create',
+    '#599: a new quiz changed before its publish stays on its edit page, which loads the change; no second create',
     async () => {
       replies.publish = () => {
         stored = storedQuiz([single], { id: 'new1', name: 'Cizí', version: 3 });
@@ -1931,9 +1940,8 @@ describe('what the editor says after a publish that did not end well', () => {
       await u.click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 1 }) }));
       await publish();
       const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
-      expect(within(dialog).queryByRole('button', { name: t('conflict.back') })).toBeNull();
-      await u.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
       await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
+      await u.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
       await waitFor(() => expect(name()).toBe('Cizí'));
       expect(screen.queryByText(t('publishFailed.title'))).toBeNull();
       expect(sent('POST', '/api/quizzes')).toHaveLength(1);
@@ -2238,4 +2246,474 @@ describe('a save over the rate limit (429 of the gateway, no problem body)', () 
     },
     LONG,
   );
+});
+
+/**
+ * A server that stores what it is sent, under new ids for the items it did not have (R41), one version on. A gate holds
+ * its answer; `lose` stores (or not) and then drops the answer.
+ */
+function storingServer() {
+  const usual = fetchSpy.getMockImplementation()!;
+  const server = {
+    gate: undefined as Promise<void> | undefined,
+    lose: undefined as 'stored' | 'not stored' | 'changed' | undefined,
+    publish: undefined as (() => Response) | undefined,
+  };
+  let n = 0;
+  const reId = (body: Record<string, unknown>) => {
+    const known = new Set(JSON.stringify(stored ?? {}).match(/"s\d+"|"o\d+"/g));
+    let text = JSON.stringify(body);
+    for (const q of body['questions'] as { options?: { itemId: string }[] }[])
+      for (const o of q.options ?? [])
+        if (!known.has(`"${o.itemId}"`)) text = text.replaceAll(`"${o.itemId}"`, `"s${++n}"`);
+    return JSON.parse(text) as Record<string, unknown>;
+  };
+  fetchSpy.mockImplementation(async (input, init) => {
+    const url = new URL(String(input), 'https://app');
+    const method = init?.method ?? 'GET';
+    const create = method === 'POST' && url.pathname === '/api/quizzes';
+    if (url.pathname.endsWith('/publish') && server.publish) {
+      calls.push({ method, url, body: JSON.parse(String(init?.body)), headers: new Headers() });
+      return server.publish();
+    }
+    if (!create && method !== 'PUT') return usual(input, init);
+    const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    calls.push({ method, url, body, headers: new Headers() });
+    const lose = server.lose;
+    server.lose = undefined;
+    if (!create && body['version'] !== stored!['version']) return problem(409, 'VERSION_CONFLICT');
+    await server.gate;
+    if (lose !== 'not stored') {
+      const version = create ? 1 : (body['version'] as number) + 1;
+      stored = { ...(stored ?? createdQuiz('new1', {})), ...reId(body), version };
+      if (lose === 'changed') stored = { ...stored, name: 'Cizí' };
+    }
+    if (lose) throw new TypeError('Failed to fetch');
+    return json(stored, create ? 201 : 200);
+  });
+  return { server, restore: () => fetchSpy.mockImplementation(usual) };
+}
+
+describe('text typed while a save runs, and a save without an answer (#590, #565, #583, #631)', () => {
+  let fake: ReturnType<typeof storingServer>;
+  beforeEach(() => {
+    fake = storingServer();
+    window.history.replaceState(null, '', '/');
+    vi.mocked(showToast).mockClear();
+  });
+  afterEach(() => void fake.restore());
+
+  const nameField = () => field(t('basics.name')) as HTMLInputElement;
+  const press = (name: string) => user().click(screen.getByRole('button', { name: t(name) }));
+  const puts = (id = 'q1') => sent('PUT', `/api/quizzes/${id}`).map((c) => c.body as Record<string, unknown>);
+  const toasts = () => vi.mocked(showToast).mock.calls.map(([toast]) => toast.title);
+  const optionIds = (body: Record<string, unknown>) =>
+    (body['questions'] as { options: { itemId: string }[] }[])[0]!.options.map((o) => o.itemId);
+  const hold = () => {
+    let release!: () => void;
+    fake.server.gate = new Promise((resolve) => (release = resolve));
+    return () =>
+      act(async () => {
+        fake.server.gate = undefined;
+        release();
+      });
+  };
+
+  async function fillNew() {
+    await openNew();
+    enter(nameField(), 'Nový');
+    enter(field(t('basics.description')), 'Popis');
+    enter(screen.getByRole('textbox', { name: t('card.text') }), 'Kolik?');
+    enter(screen.getByRole('textbox', { name: t('choice.option', { n: 1 }) }), 'A');
+    enter(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }), 'B');
+    await user().click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 1 }) }));
+  }
+
+  it.each(['bar.saveDraft', 'bar.publish'])(
+    'typed during "%s" of a stored quiz: it stays, the next save goes over the saved version',
+    async (button) => {
+      fake.server.publish = () => json({ id: 'q1', state: 'published', version: 5 });
+      await openStored();
+      enter(nameField(), ' jedna');
+      const answer = hold();
+      await press(button);
+      await waitFor(() => expect(puts()).toHaveLength(1));
+      enter(nameField(), ' dvě');
+      await answer();
+      const title = button === 'bar.publish' ? 'toast.publishedEarlier' : 'toast.savedEarlier';
+      await waitFor(() => expect(toasts()).toEqual([t(title)]));
+      expect(nameField().value).toBe('Kosti stehna jedna dvě');
+      expect(screen.getByText(`· ${t('bar.dirty')}`)).toBeTruthy();
+      expect(currentLocation()).toBe('/quizzes/q1/edit');
+      // Later changes are kept locally against the saved version.
+      await waitFor(() => expect(drafts.store!.data.get('alice-sub:quiz:q1')?.baseVersion).toBeGreaterThan(3));
+      const published = button === 'bar.publish';
+      stored = { ...stored, state: published ? 'published' : 'draft', version: published ? 5 : 4 };
+      await press(published ? 'bar.savePublished' : 'bar.saveDraft');
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+      expect(puts()[1]).toMatchObject({ name: 'Kosti stehna jedna dvě', version: published ? 5 : 4 });
+    },
+  );
+
+  it('typed during the create of a new quiz: the address is its edit page, the text stays, the ids are the server’s', async () => {
+    await fillNew();
+    const answer = hold();
+    await press('bar.saveDraft');
+    await waitFor(() => expect(sent('POST', '/api/quizzes')).toHaveLength(1));
+    enter(nameField(), ' dál');
+    await answer();
+    await waitFor(() => expect(toasts()).toEqual([t('toast.savedEarlier')]));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
+    expect(nameField().value).toBe('Nový dál');
+    await waitFor(() => expect(drafts.store!.data.has('alice-sub:quiz:new1')).toBe(true));
+    expect(drafts.store!.data.has('alice-sub:quiz:new')).toBe(false);
+    expect(screen.queryByRole('button', { name: t('localDraft.restore') })).toBeNull();
+    await press('bar.saveDraft');
+    await waitFor(() => expect(puts('new1')).toHaveLength(1));
+    expect(puts('new1')[0]).toMatchObject({ name: 'Nový dál', version: 1 });
+    expect(optionIds(puts('new1')[0]!)).toEqual(['s1', 's2']);
+  });
+
+  it.each([
+    { what: 'refused', reply: () => problem(422, 'MODEL_NOT_PUBLISHED'), notice: 'publishFailed.title' },
+    { what: 'met by a change', reply: () => problem(409, 'VERSION_CONFLICT'), notice: 'publishConflict.text' },
+  ])('typed during a create whose publish is $what: the text stays', async ({ reply, notice }) => {
+    fake.server.publish = reply;
+    await fillNew();
+    const answer = hold();
+    await press('bar.publish');
+    await waitFor(() => expect(sent('POST', '/api/quizzes')).toHaveLength(1));
+    enter(nameField(), ' dál');
+    await answer();
+    expect(await screen.findByText(t(notice))).toBeTruthy();
+    if (notice === 'publishConflict.text') await press('conflict.back');
+    expect(nameField().value).toBe('Nový dál');
+    expect(currentLocation()).toBe('/quizzes/new1/edit');
+    await press('bar.saveDraft');
+    await waitFor(() => expect(puts('new1')[0]).toMatchObject({ name: 'Nový dál', version: 1 }));
+  });
+
+  it('typed during a save, then left: the text stays in this browser', async () => {
+    await openStored();
+    const answer = hold();
+    await press('bar.saveDraft');
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    enter(nameField(), ' dál');
+    await act(async () => void (await goTo('/models')));
+    await answer();
+    await waitFor(() =>
+      expect(vi.mocked(showToast).mock.calls[0]?.[0]).toMatchObject({
+        title: t('toast.saved'),
+        description: t('left.draft', { name: 'Kosti stehna' }),
+      }),
+    );
+    expect(drafts.store!.data.get('alice-sub:quiz:q1')?.body).toMatchObject({ name: 'Kosti stehna dál' });
+  });
+
+  async function loseSave(lose: 'stored' | 'not stored' | 'changed') {
+    await openStored();
+    enter(nameField(), ' moje');
+    fake.server.lose = lose;
+    await press('bar.saveDraft');
+  }
+
+  it('a save without an answer that was stored is done', async () => {
+    await loseSave('stored');
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    expect(toasts()).toEqual([t('toast.saved')]);
+  });
+
+  it('a save without an answer that was not stored says so', async () => {
+    await loseSave('not stored');
+    expect(await screen.findByText(t('notSaved.text'))).toBeTruthy();
+    expect(screen.getByText(t('saveFailed'))).toBeTruthy();
+    await press('bar.saveDraft');
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    expect(puts().map((p) => p['version'])).toEqual([3, 3]);
+  });
+
+  it('a save without an answer over which the quiz holds something else is a conflict', async () => {
+    await loseSave('changed');
+    expect(await screen.findByRole('alertdialog', { name: t('conflict.title') })).toBeTruthy();
+  });
+
+  it.each(['stored', 'not stored'] as const)(
+    'not known (%s): the next save reads first, also after "Obnovit"',
+    async (lose) => {
+      await drafts.store!.put('alice-sub:quiz:q1', {
+        baseVersion: 3,
+        savedAt: Date.now() + 1000,
+        body: { ...fromQuiz(storedQuiz([single]) as never), name: 'Rozepsaný' },
+      });
+      await openStored();
+      await screen.findByRole('button', { name: t('localDraft.restore') });
+      enter(nameField(), ' moje');
+      fake.server.lose = lose;
+      readStatus = 500;
+      await press('bar.saveDraft');
+      expect(await screen.findByText(t('saveUnknown.text'))).toBeTruthy();
+      expect(screen.getByText(t('left.saveUnknown'))).toBeTruthy();
+      readStatus = 0;
+      await user().click(screen.getByRole('button', { name: t('localDraft.restore') }));
+      await press('bar.saveDraft');
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+      expect(puts()[1]).toMatchObject({ name: 'Rozepsaný', version: lose === 'stored' ? 4 : 3 });
+    },
+  );
+
+  it('#631: an unknown publish stays unknown after "Obnovit": the next save reads the version first', async () => {
+    await drafts.store!.put('alice-sub:quiz:q1', {
+      baseVersion: 3,
+      savedAt: Date.now() + 1000,
+      body: { ...fromQuiz(storedQuiz([single]) as never), name: 'Rozepsaný' },
+    });
+    fake.server.publish = () => {
+      readStatus = 500;
+      throw new TypeError('Failed to fetch');
+    };
+    await openStored();
+    await screen.findByRole('button', { name: t('localDraft.restore') });
+    await press('bar.publish');
+    const dialog = await screen.findByRole('alertdialog', { name: t('publishUnknown.title') });
+    await user().click(within(dialog).getByRole('button', { name: t('conflict.back') }));
+    readStatus = 0;
+    await user().click(screen.getByRole('button', { name: t('localDraft.restore') }));
+    await press('bar.saveDraft');
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    expect(puts()[1]).toMatchObject({ name: 'Rozepsaný', version: 4 });
+  });
+
+  it('#631: a local text equal to the loaded quiz is deleted, not offered after a later change', async () => {
+    await drafts.store!.put('alice-sub:quiz:q1', {
+      baseVersion: 2,
+      savedAt: Date.now() + 1000,
+      kept: true,
+      body: fromQuiz(storedQuiz([single]) as never),
+    });
+    await openStored();
+    await waitFor(() => expect(drafts.store!.data.size).toBe(0));
+  });
+
+  it('#631: a quiz deleted between the save and the publish is not shown as a saved draft', async () => {
+    fake.server.publish = () => {
+      stored = null;
+      return problem(404, 'NOT_FOUND');
+    };
+    await openStored();
+    await press('bar.publish');
+    expect(await screen.findByText(t('load.error'))).toBeTruthy();
+    expect(screen.queryByText(t('publishFailed.title'))).toBeNull();
+  });
+});
+
+describe('a new quiz under the shell’s router', () => {
+  let fake: ReturnType<typeof storingServer>;
+  beforeEach(() => {
+    fake = storingServer();
+    window.history.replaceState(null, '', '/');
+  });
+  afterEach(() => void fake.restore());
+
+  const nameField = () => field(t('basics.name')) as HTMLInputElement;
+  const to = (path: string) => act(async () => void (await goTo(path)));
+  const back = (steps: number) =>
+    act(async () => {
+      await goTo(steps);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  async function openCreate() {
+    render(browserRemote(i18n, '/quizzes/new'));
+    await screen.findByRole('heading', { level: 1, name: t('create.title') });
+  }
+  async function createAndStay() {
+    await openCreate();
+    enter(nameField(), 'Nový');
+    enter(field(t('basics.description')), 'Popis');
+    enter(screen.getByRole('textbox', { name: t('card.text') }), 'Kolik?');
+    enter(screen.getByRole('textbox', { name: t('choice.option', { n: 1 }) }), 'A');
+    enter(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }), 'B');
+    await user().click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 1 }) }));
+    let release!: () => void;
+    fake.server.gate = new Promise((resolve) => (release = resolve));
+    await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await waitFor(() => expect(sent('POST', '/api/quizzes')).toHaveLength(1));
+    const input = nameField();
+    enter(input, ' dál');
+    await act(async () => {
+      fake.server.gate = undefined;
+      release();
+    });
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
+    // The shell leaves the focus and the scroll of the form that goes on alone.
+    expect(window.history.state.usr).toMatchObject(SAME_PAGE_STATE);
+    return input;
+  }
+
+  it('a fragment link before the first save keeps the form', async () => {
+    await openCreate();
+    const input = nameField();
+    enter(input, 'Nový');
+    await followFragment();
+    expect(nameField()).toBe(input);
+    expect(input.value).toBe('Nový');
+  });
+
+  it('a create that stayed is on its edit page, the same form; a fragment link keeps it', async () => {
+    const input = await createAndStay();
+    expect(nameField()).toBe(input);
+    await followFragment();
+    expect(currentLocation()).toBe('/quizzes/new1/edit#main-content');
+    expect(nameField()).toBe(input);
+    expect(input.value).toBe('Nový dál');
+  });
+
+  it('after it: "new" is empty, back reads the quiz, forward is empty again, a reload reads it', async () => {
+    await createAndStay();
+    await to('/quizzes/new');
+    await screen.findByRole('heading', { level: 1, name: t('create.title') });
+    expect(nameField().value).toBe('');
+    await back(-1);
+    await waitFor(() => expect(nameField().value).toBe('Nový'));
+    expect(currentLocation()).toBe('/quizzes/new1/edit');
+    await back(1);
+    await waitFor(() => expect(nameField().value).toBe(''));
+    cleanup();
+    render(browserRemote(i18n, '/quizzes/new1/edit'));
+    await waitFor(() => expect(nameField().value).toBe('Nový'));
+  });
+
+  it('after it, another quiz’s edit page shows that quiz', async () => {
+    await createAndStay();
+    stored = storedQuiz([single]);
+    await to('/quizzes/q1/edit');
+    await waitFor(() => expect(nameField().value).toBe('Kosti stehna'));
+  });
+});
+
+/** The session is another user's from now on (the page has one auth client, so its state is what changes). */
+const signInAsBob = async () => {
+  const client = getAuthClient();
+  const state = client.getState();
+  vi.spyOn(client, 'getState').mockReturnValue({ ...state, user: { id: 'bob-sub' } } as never);
+};
+
+describe('a quiz left while its save runs (#590)', () => {
+  let fake: ReturnType<typeof storingServer>;
+  beforeEach(() => {
+    fake = storingServer();
+    window.history.replaceState(null, '', '/');
+    vi.mocked(showToast).mockClear();
+  });
+  afterEach(() => {
+    fake.restore();
+    vi.restoreAllMocks();
+  });
+
+  const nameField = () => field(t('basics.name')) as HTMLInputElement;
+  const offer = () => screen.queryByRole('button', { name: t('localDraft.restore') });
+  const keys = () => [...drafts.store!.data.keys()];
+  const to = (path: string) => act(async () => void (await goTo(path)));
+
+  async function fill() {
+    await openNew();
+    enter(nameField(), 'Nový');
+    enter(field(t('basics.description')), 'Popis');
+    enter(screen.getByRole('textbox', { name: t('card.text') }), 'Kolik?');
+    enter(screen.getByRole('textbox', { name: t('choice.option', { n: 1 }) }), 'A');
+    enter(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }), 'B');
+    await user().click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 1 }) }));
+  }
+  /** Presses the button, types on, leaves, and only then lets the server answer. */
+  async function saveAndLeave(button: string, meanwhile?: () => Promise<unknown>) {
+    let release!: () => void;
+    fake.server.gate = new Promise((resolve) => (release = resolve));
+    const before = calls.length;
+    await user().click(screen.getByRole('button', { name: t(button) }));
+    await waitFor(() => expect(calls.length).toBeGreaterThan(before));
+    enter(nameField(), ' dál');
+    await to('/models');
+    await meanwhile?.();
+    await act(async () => {
+      fake.server.gate = undefined;
+      release();
+    });
+  }
+
+  it.each([
+    { what: 'created', button: 'bar.saveDraft', publish: undefined },
+    { what: 'created, its publish refused', button: 'bar.publish', publish: () => problem(422, 'MODEL_NOT_PUBLISHED') },
+    {
+      what: 'created, its publish met by a change',
+      button: 'bar.publish',
+      publish: () => problem(409, 'VERSION_CONFLICT'),
+    },
+  ])('$what: the typed text belongs to the new quiz, not to "new"', async ({ button, publish }) => {
+    fake.server.publish = publish;
+    await fill();
+    await saveAndLeave(button);
+    await waitFor(() => expect(keys()).toEqual(['alice-sub:quiz:new1']));
+    expect(drafts.store!.data.get('alice-sub:quiz:new1')).toMatchObject({ baseVersion: 1, body: { name: 'Nový dál' } });
+    await to('/quizzes/new');
+    await screen.findByRole('heading', { level: 1, name: t('create.title') });
+    expect(offer()).toBeNull();
+    await to('/quizzes/new1/edit');
+    await screen.findByRole('button', { name: t('localDraft.restore') });
+    expect(screen.queryByText(t('localDraft.outdated'))).toBeNull();
+    await user().click(offer()!);
+    await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/new1')).toHaveLength(1));
+    expect(sent('PUT', '/api/quizzes/new1')[0]!.body).toMatchObject({
+      name: 'Nový dál',
+      version: 1,
+      questions: [{ options: [{ itemId: 's1' }, { itemId: 's2' }] }],
+    });
+  });
+
+  it.each(['not stored', 'stored'] as const)(
+    'a create without an answer (%s): the text stays with "new"',
+    async (how) => {
+      await fill();
+      fake.server.lose = how;
+      await saveAndLeave('bar.saveDraft');
+      await waitFor(() => expect(vi.mocked(showToast)).toHaveBeenCalled());
+      expect(keys()).toEqual(['alice-sub:quiz:new']);
+    },
+  );
+
+  it('a stored quiz: the text is offered over the saved version, without "it changed meanwhile"', async () => {
+    await openStored();
+    await saveAndLeave('bar.saveDraft');
+    await waitFor(() => expect(drafts.store!.data.get('alice-sub:quiz:q1')).toMatchObject({ baseVersion: 4 }));
+    await to('/quizzes/q1/edit');
+    await screen.findByRole('button', { name: t('localDraft.restore') });
+    expect(screen.queryByText(t('localDraft.outdated'))).toBeNull();
+  });
+
+  it.each([
+    { what: 'a save that worked', lose: undefined },
+    { what: 'a save that was not stored', lose: 'not stored' as const },
+  ])('$what says nothing to whoever has signed in since', async ({ lose }) => {
+    await openStored();
+    fake.server.lose = lose;
+    await saveAndLeave('bar.saveDraft', signInAsBob);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(vi.mocked(showToast)).not.toHaveBeenCalled();
+  });
+
+  it('typed during a publish: the message says it is published and the later changes are not saved', async () => {
+    fake.server.publish = () => json({ id: 'q1', state: 'published', version: 5 });
+    await openStored();
+    let release!: () => void;
+    fake.server.gate = new Promise((resolve) => (release = resolve));
+    await user().click(screen.getByRole('button', { name: t('bar.publish') }));
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
+    enter(nameField(), ' dál');
+    await act(async () => {
+      fake.server.gate = undefined;
+      release();
+    });
+    await waitFor(() =>
+      expect(vi.mocked(showToast).mock.calls.map(([toast]) => toast.title)).toEqual([t('toast.publishedEarlier')]),
+    );
+  });
 });

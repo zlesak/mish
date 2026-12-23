@@ -2,7 +2,7 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { MAIN_CONTENT_ID } from '@mish/ui/page';
+import { MAIN_CONTENT_ID, SAME_PAGE_STATE } from '@mish/ui/page';
 import { KEEP_FOCUS, NavigationFocusRequest, useFocusAfterNavigation } from '../../src/layout/navigationFocus';
 
 // Focus after a client-side navigation to a URL fragment (#249): the element gets the focus; the page scrolls only when
@@ -94,6 +94,21 @@ describe('a navigation that keeps the focus (#456: the guided tour walks the pag
     await act(() => go('/chapters#target'));
     expect(document.activeElement?.id).toBe('target');
     step.remove();
+  });
+
+  it('keepScroll: the same form goes on under another address (#590): focus, cursor and scroll stay', async () => {
+    const go = renderAt('/quizzes/new');
+    const field = document.createElement('input');
+    field.value = 'rozepsané';
+    document.body.append(field);
+    field.focus();
+    field.setSelectionRange(3, 3);
+    const scroll = vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+    await act(() => go('/quizzes/q1/edit', SAME_PAGE_STATE));
+    expect(document.activeElement).toBe(field);
+    expect(field.selectionStart).toBe(3);
+    expect(scroll).not.toHaveBeenCalled();
+    field.remove();
   });
 
   it('Back or Forward later onto an entry the tour pushed moves the focus to the page as usual (the state stays in the history)', async () => {

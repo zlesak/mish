@@ -175,7 +175,13 @@ async function importWithDraft(mode: 'append' | 'replace' = 'append', final: Ope
   await drafts.store!.put('alice-sub:chapter:c1', {
     baseVersion: 3,
     savedAt: Date.now() + 1000,
-    body: { name: 'Stehenní kost', description: '', mainModelId: 'femur', subModels: {}, content: stored['content'] },
+    body: {
+      name: 'Stehenní kost',
+      description: 'rozepsané',
+      mainModelId: 'femur',
+      subModels: {},
+      content: stored['content'],
+    },
   });
   const user = userEvent.setup();
   render(remote(i18n, '/chapters/c1/edit'));
@@ -210,6 +216,46 @@ async function openImport() {
 }
 
 describe('PV-12: Moodle import into the chapter from its editor', () => {
+  it('in a chapter the editor has just created (#590): the editor starts from the imported version', async () => {
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      if (init?.method !== 'POST') return usual(input, init);
+      await gate;
+      return json({ ...stored, version: 3, state: 'draft' }, 201);
+    });
+    await drafts.store!.put('alice-sub:chapter:new', {
+      baseVersion: 0,
+      savedAt: Date.now(),
+      body: {
+        name: 'Nová',
+        description: '',
+        mainModelId: 'femur',
+        subModels: {},
+        content: stored['content'],
+      },
+    });
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/new'));
+    await user.click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
+    await screen.findByText(t('editor.check.areasOk'));
+    await user.click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await user.type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' dál');
+    await act(async () => release());
+    await user.click(await screen.findByRole('button', { name: t('import.open') }));
+    const dialog = await screen.findByRole('dialog', { name: t('import.target.title') });
+    stream.final = succeeded('append');
+    const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, new File(['PK'], 'kniha.zip', { type: 'application/zip' }));
+    stored = { ...stored, version: 4, content: { blocks: [h1('m1', 'Nová')] } };
+    await user.click(within(dialog).getByRole('button', { name: t('import.target.append') }));
+    const done = await screen.findByRole('dialog', { name: t('import.done.title') });
+    await user.click(within(done).getByRole('button', { name: t('import.target.show') }));
+    await waitFor(() => expect(editor.props!.initial).toEqual(stored['content']));
+    vi.mocked(fetch).mockImplementation(usual);
+  });
+
   it('no model to choose; both modes wait for the ZIP; "Přidat na konec" sends the target over the shown version', async () => {
     stream.final = succeeded('append');
     const { user, dialog } = await openImport();

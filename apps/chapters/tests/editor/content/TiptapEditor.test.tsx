@@ -172,6 +172,14 @@ async function choose(u: ReturnType<typeof userEvent.setup>, menu: string, item:
 }
 
 describe('Tiptap adapter', () => {
+  it('#631: reading an untouched document reports no change', async () => {
+    const { ref, onChange } = mount();
+    await waitFor(() => expect(ref.current).not.toBeNull());
+    await screen.findByRole('textbox');
+    await act(async () => void (await ref.current!.save()));
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
   it('StrictMode starts exactly one editor, labelled as a multi-line text box, without a runtime <style>', async () => {
     mount({}, true);
     await ready();

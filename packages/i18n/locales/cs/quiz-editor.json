@@ -58,7 +58,7 @@
   },
   "saveFailed": "Kvíz se nepodařilo uložit",
   "publishConflict": {
-    "title": "Kvíz je uložený, publikování neproběhlo: mezitím ho změnil někdo jiný",
+    "title": "Kvíz je uložený, ale mezitím ho změnil někdo jiný",
     "text": "Kvíz je uložený, ale mezitím ho změnil někdo jiný. Načtěte aktuální verzi a zkontrolujte ji."
   },
   "publishFailed": {
@@ -81,7 +81,9 @@
   "toast": {
     "created": "Kvíz byl vytvořen",
     "saved": "Kvíz byl uložen",
-    "published": "Kvíz byl publikován"
+    "published": "Kvíz byl publikován",
+    "savedEarlier": "Uloženo bez změn provedených během ukládání. Ty ještě uložené nejsou.",
+    "publishedEarlier": "Publikováno bez změn provedených během ukládání. Ty ještě uložené nejsou."
   },
   "basics": {
     "title": "Základní údaje",
@@ -318,5 +320,11 @@
   "publishUnknown": {
     "title": "Nepodařilo se zjistit, jestli byl kvíz publikován",
     "text": "Načtěte aktuální verzi a zkontrolujte, jestli je publikovaný."
+  },
+  "notSaved": {
+    "text": "Uložení se nepodařilo potvrdit a zatím se nic neuložilo. Zkuste to znovu."
+  },
+  "saveUnknown": {
+    "text": "Server neodpověděl. Uložte znovu: editor nejdřív zjistí, co se uložilo."
   }
 }

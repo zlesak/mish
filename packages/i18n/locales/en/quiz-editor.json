@@ -58,7 +58,7 @@
   },
   "saveFailed": "The quiz could not be saved",
   "publishConflict": {
-    "title": "The quiz was saved but not published: someone else changed it",
+    "title": "The quiz was saved, but someone else changed it meanwhile",
     "text": "The quiz is saved, but someone else has changed it since. Load the current version and check it."
   },
   "publishFailed": {
@@ -81,7 +81,9 @@
   "toast": {
     "created": "The quiz was created",
     "saved": "The quiz was saved",
-    "published": "The quiz was published"
+    "published": "The quiz was published",
+    "savedEarlier": "Saved without the changes made while saving. Those are not saved yet.",
+    "publishedEarlier": "Published without the changes made while saving. Those are not saved yet."
   },
   "basics": {
     "title": "Basic details",
@@ -318,5 +320,11 @@
   "publishUnknown": {
     "title": "We could not find out whether the quiz was published",
     "text": "Load the current version and check whether it is published."
+  },
+  "notSaved": {
+    "text": "The save could not be confirmed and nothing has been saved so far. Try again."
+  },
+  "saveUnknown": {
+    "text": "The server did not answer. Save again: the editor first checks what was saved."
   }
 }

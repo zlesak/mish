@@ -10,8 +10,7 @@ import { routes } from './routes';
 // their own chunks, so their code and @mish/ui entries (dialogs, upload components) never load with the listing
 // (nfr.md listing budget, M2-3).
 const ModelDetailPage = lazy(() => import('./detail/ModelDetailPage').then((m) => ({ default: m.ModelDetailPage })));
-const ModelCreatePage = lazy(() => import('./form/ModelForm').then((m) => ({ default: m.ModelCreatePage })));
-const ModelEditPage = lazy(() => import('./form/ModelForm').then((m) => ({ default: m.ModelEditPage })));
+const ModelFormPage = lazy(() => import('./form/ModelForm').then((m) => ({ default: m.ModelFormPage })));
 
 /** While a page's chunk loads: the shell's template with a neutral title, so there is always one h1. */
 function Loading({ Page }: RemoteAppProps) {
@@ -31,18 +30,14 @@ export default function ModelsApp(props: RemoteAppProps) {
   const { NotFound, RequireRole } = props;
   // The role guard sits outside the lazy page: a student is turned away before the form's code is downloaded.
   const lazyPage = (page: ReactNode) => <Suspense fallback={<Loading {...props} />}>{page}</Suspense>;
+  // One element for both routes, so that the form is not started again when a new model takes its edit address.
+  const form = <RequireRole role={routes.edit.role}>{lazyPage(<ModelFormPage {...props} />)}</RequireRole>;
   return (
     <div data-remote="models" data-base-path={props.basePath}>
       <Routes>
         <Route index element={<ModelList {...props} />} />
-        <Route
-          path={routes.create.path}
-          element={<RequireRole role={routes.create.role}>{lazyPage(<ModelCreatePage {...props} />)}</RequireRole>}
-        />
-        <Route
-          path={routes.edit.path}
-          element={<RequireRole role={routes.edit.role}>{lazyPage(<ModelEditPage {...props} />)}</RequireRole>}
-        />
+        <Route path={routes.create.path} element={form} />
+        <Route path={routes.edit.path} element={form} />
         <Route path={routes.detail.path} element={lazyPage(<ModelDetailPage {...props} />)} />
         <Route path="*" element={<NotFound />} />
       </Routes>

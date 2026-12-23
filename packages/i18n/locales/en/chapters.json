@@ -257,7 +257,7 @@
     "saveFailed": "The chapter could not be saved",
     "saveForbidden": "You may no longer edit this chapter: the right to edit was taken away from you meanwhile, or the chapter changed owners. Your unsaved changes stay in the editor.",
     "publishConflict": {
-      "title": "The chapter was saved but not published: someone else changed it",
+      "title": "The chapter was saved, but someone else changed it meanwhile",
       "text": "The chapter is saved, but someone else has changed it since. Load the current version and check it."
     },
     "publishFailed": {
@@ -377,7 +377,9 @@
       "created": "The chapter is saved as a draft",
       "saved": "The changes are saved",
       "published": "The chapter is published",
-      "deleted": "The chapter “{name}” is deleted"
+      "deleted": "The chapter “{name}” is deleted",
+      "savedEarlier": "Saved without the changes made while saving. Those are not saved yet.",
+      "publishedEarlier": "Published without the changes made while saving. Those are not saved yet."
     },
     "toolbar": {
       "label": "Formatting",
@@ -546,6 +548,20 @@
     "restored": {
       "title": "Unsaved changes restored",
       "text": "The form shows your draft. It is not saved yet."
+    },
+    "notSaved": {
+      "text": "The save could not be confirmed and nothing has been saved so far. Try again."
+    },
+    "saveUnknown": {
+      "text": "The server did not answer. Save again: the editor first checks what was saved."
+    },
+    "reloaded": {
+      "title": "Current version loaded",
+      "text": "The editor shows the chapter as it is stored now."
+    },
+    "reloadFailed": {
+      "title": "The current version could not be loaded",
+      "text": "Your edits stay in the form."
     }
   },
   "owner": {

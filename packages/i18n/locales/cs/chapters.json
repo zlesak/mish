@@ -257,7 +257,7 @@
     "saveFailed": "Kapitolu se nepodařilo uložit",
     "saveForbidden": "Kapitolu už upravovat nesmíte: právo upravovat vám mezitím někdo odebral, nebo kapitola změnila vlastníka. Vaše neuložené změny zůstávají v editoru.",
     "publishConflict": {
-      "title": "Kapitola je uložená, publikování neproběhlo: mezitím ji změnil někdo jiný",
+      "title": "Kapitola je uložená, ale mezitím ji změnil někdo jiný",
       "text": "Kapitola je uložená, ale mezitím ji změnil někdo jiný. Načtěte aktuální verzi a zkontrolujte ji."
     },
     "publishFailed": {
@@ -377,7 +377,9 @@
       "created": "Kapitola je uložená jako koncept",
       "saved": "Změny jsou uložené",
       "published": "Kapitola je publikovaná",
-      "deleted": "Kapitola „{name}“ je smazaná"
+      "deleted": "Kapitola „{name}“ je smazaná",
+      "savedEarlier": "Uloženo bez změn provedených během ukládání. Ty ještě uložené nejsou.",
+      "publishedEarlier": "Publikováno bez změn provedených během ukládání. Ty ještě uložené nejsou."
     },
     "toolbar": {
       "label": "Formátování",
@@ -546,6 +548,20 @@
     "restored": {
       "title": "Obnoveny neuložené změny",
       "text": "Formulář ukazuje vaši rozepsanou verzi. Uložená ještě není."
+    },
+    "notSaved": {
+      "text": "Uložení se nepodařilo potvrdit a zatím se nic neuložilo. Zkuste to znovu."
+    },
+    "saveUnknown": {
+      "text": "Server neodpověděl. Uložte znovu: editor nejdřív zjistí, co se uložilo."
+    },
+    "reloaded": {
+      "title": "Načtena aktuální verze",
+      "text": "Editor ukazuje kapitolu tak, jak je teď uložená."
+    },
+    "reloadFailed": {
+      "title": "Aktuální verzi se nepodařilo načíst",
+      "text": "Vaše úpravy zůstávají ve formuláři."
     }
   },
   "owner": {

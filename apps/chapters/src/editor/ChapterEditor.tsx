@@ -1,8 +1,18 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { useNavigate } from 'react-router';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { useIdempotencyKey } from '@mish/api-client/idempotency';
-import { editorQueryKey, failureOutcome, isApiError, isUnanswered, nextVersion, publishSaved } from '@mish/api-client';
+import {
+  editorQueryKey,
+  failureOutcome,
+  isApiError,
+  isUnanswered,
+  nextVersion,
+  publishSaved,
+  sameContent,
+  sendSave,
+  type LostSave,
+} from '@mish/api-client';
 import {
   createChapter,
   deleteChapter,
@@ -28,9 +38,10 @@ import { Notification, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notif
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { TextField } from '@mish/ui/text-field';
+import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { showToast } from '@mish/ui/toast';
 import { useProblemText } from '../common/problem';
-import { useViewer } from '../common/viewer';
+import { isSignedIn, useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import type { AreaLinkTarget, ContentEditorHandle } from './adapter';
 import { AreaLinkDialog } from './AreaLinkDialog';
@@ -94,15 +105,17 @@ export interface ChapterDraftBody {
 export interface ChapterEditorProps extends RemoteAppProps {
   /** The chapter to edit; absent on /chapters/new. */
   chapter?: Chapter;
-  /**
-   * Arrived after a save whose publish step failed (the draft exists; publishing is what is left): the problem's text
-   * and the choice of readers that was refused (DEVCR MAJOR-2).
-   */
-  publishFailed?: PublishFailure;
   /** The readers chosen for an earlier publish of this chapter that did not end well. */
   choice?: PublishChoice | null;
-  /** Reads the chapter again (after "Kapitola se mezitím změnila"); the page then starts from the new version. */
-  reload?: () => void;
+  /**
+   * Reads the chapter again (after "Kapitola se mezitím změnila"); the page then starts from the new version. Resolves
+   * whether the read succeeded: after a failure the editor stays as it is and says so.
+   */
+  reload: () => Promise<boolean>;
+  /** Started from the version that `reload` read: the notice says so and takes the focus. */
+  reloaded?: boolean;
+  /** A new chapter was saved and the editor stays: the page then keeps it under the chapter's edit address. */
+  onCreated: (id: string) => void;
 }
 
 const sameModels = (a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>) =>
@@ -117,10 +130,22 @@ const sameModels = (a: Readonly<Record<string, string>>, b: Readonly<Record<stri
 export function ChapterEditor(props: ChapterEditorProps) {
   // "Obnovit" starts the form again from the stored draft (the rich-text editor reads its document only at start).
   const [restored, setRestored] = useState<{ body: ChapterDraftBody; n: number } | null>(null);
+  // What the server holds after a save that left the editor open (with later changes unsaved).
+  const [saved, setSaved] = useState<Chapter>();
+  // Both outlive "Obnovit": the version saved for a publish whose result is unknown, and a save without an answer.
+  const unknownRef = useRef<number>(undefined);
+  const lostRef = useRef<LostSave<Chapter>>(undefined);
+  const chapter = saved ?? props.chapter;
   return (
     <ChapterEditorForm
       key={restored?.n ?? 0}
       {...props}
+      {...(chapter ? { chapter } : null)}
+      reloaded={props.reloaded === true && !restored}
+      stayed={saved !== undefined}
+      onStay={setSaved}
+      unknownRef={unknownRef}
+      lostRef={lostRef}
       restored={restored?.body}
       onRestore={(body) => setRestored({ body, n: (restored?.n ?? 0) + 1 })}
     />
@@ -130,7 +155,20 @@ export function ChapterEditor(props: ChapterEditorProps) {
 interface FormProps extends ChapterEditorProps {
   restored: ChapterDraftBody | undefined;
   onRestore: (body: ChapterDraftBody) => void;
+  stayed: boolean;
+  onStay: (saved: Chapter) => void;
+  unknownRef: RefObject<number | undefined>;
+  lostRef: RefObject<LostSave<Chapter> | undefined>;
 }
+
+/** What a save sends and a stored chapter holds of it. */
+const savedFields = (c: Chapter) => ({
+  name: c.name,
+  description: c.description ?? null,
+  content: c.content,
+  mainModelId: c.mainModelId,
+  subchapterModels: c.subchapterModels ?? [],
+});
 
 /** 413 on save: the request was over the limit (the gateway's answer, whatever its code): the chapter is too large. */
 const tooLargeOnSave = (error: unknown) => isApiError(error) && error.status === 413;
@@ -141,7 +179,8 @@ const tooLargeOnSave = (error: unknown) => isApiError(error) && error.status ===
 const forbiddenOnSave = (error: unknown) => isApiError(error) && error.status === 403;
 
 function ChapterEditorForm(props: FormProps) {
-  const { Page, basePath, events, chapter, publishFailed, reload, restored, onRestore } = props;
+  const { Page, basePath, events, chapter, reload, reloaded, restored, onRestore } = props;
+  const { stayed, onStay, onCreated, unknownRef, lostRef } = props;
   const { t } = useTranslation('chapters');
   const navigate = useNavigate();
   const format = useFormat();
@@ -162,7 +201,8 @@ function ChapterEditorForm(props: FormProps) {
   );
   const storedContent = useMemo(() => (chapter?.content as ChapterContent | undefined) ?? EMPTY, [chapter]);
   // A restored draft is unsaved work: the form starts from it and counts as changed.
-  const initialContent = restored?.content ?? storedContent;
+  // Read once: a save that leaves the editor open must not start the rich-text editor again.
+  const [initialContent] = useState(() => restored?.content ?? storedContent);
   const initialImages = useChapterImages(initialContent);
   const [name, setName] = useState(restored?.name ?? chapter?.name ?? '');
   const [description, setDescription] = useState(restored?.description ?? chapter?.description ?? '');
@@ -182,14 +222,7 @@ function ChapterEditorForm(props: FormProps) {
   const [choice, setChoice] = useState<PublishChoice>(props.choice ?? DEFAULT_CHOICE);
   const [choiceProblem, setChoiceProblem] = useState<ChoiceProblem | null>(null);
   // Why the last publish was refused, repeated in the dialog until the choice changes.
-  const [refusal, setRefusal] = useState<string | null>(publishFailed?.problem ?? null);
-  // The same draft refused again (same version, so the form is not remounted): take the new reason (state adjusted
-  // while rendering, as the React docs describe).
-  const [seenFailure, setSeenFailure] = useState(publishFailed);
-  if (publishFailed !== seenFailure) {
-    setSeenFailure(publishFailed);
-    if (publishFailed?.problem) setRefusal(publishFailed.problem);
-  }
+  const [refusal, setRefusal] = useState<string | null>(null);
   // "Selected" while a direct "all signed-in" grant exists would be refused (409): not confirmable (PublishAccess says why).
   // Until the form of readers is there and says otherwise: nothing is published that was not shown (#527).
   const [choiceBlocked, setChoiceBlocked] = useState(true);
@@ -203,13 +236,20 @@ function ChapterEditorForm(props: FormProps) {
   // Which request `saveError` came from: only a refused save of the content gets the "no right to edit" sentence
   // (#394); a refused delete keeps the problem's own text.
   const [failedDelete, setFailedDelete] = useState(false);
+  // The chapter is saved and publishing it failed or was refused.
+  const [failure, setFailure] = useState<PublishFailure>();
+  // The button the conflict dialog gives the focus back to: a new object for each return.
+  const conflictFromRef = useRef('main');
+  const [returnFocus, setReturnFocus] = useState<{ to: string }>();
+  const [reloadFailed, setReloadFailed] = useState<object>();
+  const [reloading, setReloading] = useState(false);
+  /** Counts the changes of the content. */
+  const editsRef = useRef(0);
   const [editorFailed, setEditorFailed] = useState(false);
   const [showDiff, setShowDiff] = useState(false);
   // The conflict dialog is about a publish of the saved chapter `id`: someone else changed it since, or its result is
   // unknown.
   const [unsettled, setUnsettled] = useState<{ id: string; unknown: boolean } | null>(null);
-  // The version saved for a publish whose result is unknown.
-  const unknownRef = useRef<number>(undefined);
   // The conflict dialog may promise the unsaved text: it is stored.
   const [kept, setKept] = useState(false);
   // Nothing was sent: after an unknown publish the chapter turned out to be published or changed.
@@ -218,10 +258,22 @@ function ChapterEditorForm(props: FormProps) {
   const blockedRef = useRef<HTMLDivElement>(null);
   const publishFailedRef = useRef<HTMLDivElement>(null);
   const restoredRef = useRef<HTMLDivElement>(null);
+  const reloadedRef = useRef<HTMLDivElement>(null);
+  const reloadFailedRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (reloaded) reloadedRef.current?.focus();
+  }, [reloaded]);
+  useEffect(() => {
+    if (reloadFailed) reloadFailedRef.current?.focus();
+  }, [reloadFailed]);
+  // The conflict dialog opens after a request, while its button was disabled: the dialog has nothing to return to.
+  useEffect(() => {
+    if (returnFocus) document.querySelector<HTMLElement>(`[data-opens="${returnFocus.to}"]`)?.focus();
+  }, [returnFocus]);
   // The button that had the focus is gone or was disabled meanwhile: the notice takes it instead of <body>.
   useEffect(() => {
-    if (publishFailed) publishFailedRef.current?.focus();
-  }, [publishFailed]);
+    if (failure) publishFailedRef.current?.focus();
+  }, [failure]);
   useEffect(() => {
     if (restored) restoredRef.current?.focus();
   }, [restored]);
@@ -346,7 +398,8 @@ function ChapterEditorForm(props: FormProps) {
     current: draftBody,
     // Kept while the save runs: the author may leave, and the save may fail (#584).
     dirty: changed,
-    offerEnabled: restored === undefined,
+    offerEnabled: restored === undefined && !stayed,
+    equals: sameContent,
     onRestore,
   });
 
@@ -358,7 +411,10 @@ function ChapterEditorForm(props: FormProps) {
       setKnownTitles((known) =>
         Object.entries(titles).every(([k, v]) => known[k] === v) ? known : { ...known, ...titles },
       );
-      if (content !== initialContent) setContentChanged(true);
+      if (content !== initialContent) {
+        editsRef.current++;
+        setContentChanged(true);
+      }
       setRefused([]);
     },
     [initialContent],
@@ -400,7 +456,8 @@ function ChapterEditorForm(props: FormProps) {
         ? { label: t('editor.check.assign'), onPress: goToModels }
         : undefined;
     const blockLink = f.blockId
-      ? { label: t('editor.check.goTo'), onPress: () => goToBlock(f.blockId!, brokenLinkOf(f)) }
+      ? // eslint-disable-next-line react-hooks/refs -- the editor is reached on press, not during render
+        { label: t('editor.check.goTo'), onPress: () => goToBlock(f.blockId!, brokenLinkOf(f)) }
       : undefined;
     const link = modelLink ?? blockLink;
     return {
@@ -410,6 +467,7 @@ function ChapterEditorForm(props: FormProps) {
       ...(link ? { link } : {}),
     };
   };
+  // eslint-disable-next-line react-hooks/refs -- as above: checkItem only builds the handler
   const items: CheckItem[] = [...refused, ...findings].map(checkItem);
   if (areasReady && !findings.some((f) => f.code === 'AREA_LINK_MISSING'))
     items.push({ id: 'areas-ok', severity: 'ok', text: t('editor.check.areasOk') });
@@ -452,14 +510,29 @@ function ChapterEditorForm(props: FormProps) {
   }
 
   /** The version the next write or delete of the stored chapter starts from. */
-  const writeVersion = () => nextVersion(() => getChapter(chapter!.id!), chapter!.version, unknownRef.current);
+  const writeVersion = () =>
+    nextVersion(() => getChapter(chapter!.id!), chapter!.version, unknownRef.current, lostRef.current);
+
+  const fields = [name, description, mainModelId, subModels];
+  const fieldsRef = useRef(fields);
+  useEffect(() => {
+    fieldsRef.current = fields;
+  });
 
   async function save(intent: Intent, content: ChapterContent, access?: PublishAccessBody) {
     setOpen(null);
     setSaving(intent);
-    // The chosen readers stay with the history entry, so a form read again never preselects all signed-in instead; what
-    // was said about an earlier publish no longer holds.
-    if (editing && (access || publishFailed))
+    // A new save: what is said about an earlier publish no longer holds.
+    setFailure(undefined);
+    conflictFromRef.current = intent === 'draft' ? 'draft' : 'main';
+    const edits = editsRef.current;
+    const typed = async () => {
+      // The last key strokes may not have been reported yet.
+      await editorRef.current?.save();
+      return editsRef.current !== edits || fieldsRef.current.some((value, i) => value !== fields[i]);
+    };
+    // The chosen readers stay with the history entry, so a form read again never preselects all signed-in instead.
+    if (editing && access)
       void navigate(hrefs.edit(basePath, chapter.id!), { replace: true, state: { publishChoice: choice } });
     const body = {
       name: name.trim(),
@@ -468,8 +541,17 @@ function ChapterEditorForm(props: FormProps) {
       mainModelId: mainModelId!,
       subchapterModels: subchapterModelsToSave(content, subModels),
     };
+    /**
+     * For an editor that goes: stores what was typed while saving as unsaved work of the saved chapter, so that the
+     * chapter offers it on its next opening. Without typing, or when that does not work, the local record goes.
+     */
+    const keepTyped = async () => {
+      const kept = (await typed()) && (await localDraft.keep({ id, version }));
+      if (!kept) localDraft.clear();
+      return kept;
+    };
     let id = chapter?.id ?? '';
-    let saved = false;
+    let stored: Chapter | undefined;
     let version = 0;
     // False while only the read before the write runs.
     let sent = !editing;
@@ -477,15 +559,22 @@ function ChapterEditorForm(props: FormProps) {
       if (editing) {
         const from = await writeVersion();
         sent = true;
-        const updated = await updateChapter(id, { ...body, version: from });
-        version = updated.version ?? 1;
+        stored = await sendSave(
+          () => updateChapter(id, { ...body, version: from }),
+          () => getChapter(id),
+          { version: from, state: chapter.state, holds: (found) => sameContent(savedFields(found), body) },
+          lostRef,
+        );
+        unknownRef.current = undefined;
+        version = stored.version ?? 1;
       } else {
         const created = await createChapter(body, { headers: { 'Idempotency-Key': createKey.keyFor(body) } });
         createKey.done();
         id = created.id ?? '';
         version = created.version ?? 1;
+        stored = created;
       }
-      saved = true;
+      let current = stored;
       // A published chapter stays published after an update (chapter.yaml updateChapter): nothing more to do.
       if (intent === 'publish' && !published) {
         const outcome = await publishSaved(
@@ -493,26 +582,44 @@ function ChapterEditorForm(props: FormProps) {
           () => getChapter(id),
           version,
         );
-        if (outcome !== 'published') return publishUnsettled(id, version, outcome === 'unknown');
+        if (outcome !== 'published') {
+          // A new chapter goes on under its edit address.
+          await typed();
+          if (!guard.isOpen()) await keepTyped();
+          else if (!editing) stay(stored, edits);
+          return publishUnsettled(id, version, outcome === 'unknown');
+        }
+        current = { ...stored, state: 'published', version: version + 1 };
       }
-      finish(id, intent === 'publish' ? 'published' : editing ? 'saved' : 'created');
+      if ((await typed()) && guard.isOpen()) {
+        stay(current, edits);
+        const title = intent === 'publish' ? t('editor.toast.publishedEarlier') : t('editor.toast.savedEarlier');
+        return showToast({ tone: 'warning', title });
+      }
+      finish(id, intent === 'publish' ? 'published' : editing ? 'saved' : 'created', await keepTyped());
     } catch (error) {
       createKey.failed(error);
       setSaving(null);
-      if (saved) {
-        // The chapter is stored (a new version or a new draft), only publishing failed: its edit page starts from
-        // the stored version and says what is left (a second save here would hit VERSION_CONFLICT or a duplicate).
+      if (stored) {
+        // Deleted since the save: the edit page reads it and says so.
+        const gone = isApiError(error) && error.status === 404;
+        const late = await typed();
+        // The chapter is stored, only publishing failed (or was refused): the editor goes on from the stored version and
+        // says what is left (a second save from the old one would hit VERSION_CONFLICT or a duplicate).
+        if (guard.isOpen() && !gone) {
+          stay(stored, edits);
+          setRefusal(publishRefusalText(error));
+          setFailure({ problem: publishRefusalText(error) });
+          if (late) showToast({ tone: 'warning', title: t('editor.toast.savedEarlier') });
+          return;
+        }
         void invalidate(id);
-        localDraft.clear();
+        if (gone) localDraft.clear();
+        else await keepTyped();
         // #574: the editor was left meanwhile; the author stays where they are.
         if (!guard.isOpen())
-          return showToast({ tone: 'warning', title: t('editor.publishFailed.title'), description: body.name });
-        guard.release(hrefs.edit(basePath, id), {
-          publishFailed: true,
-          version,
-          publishProblem: publishRefusalText(error),
-          publishChoice: choice,
-        });
+          return tell({ tone: 'warning', title: t('editor.publishFailed.title'), description: body.name });
+        guard.release(hrefs.edit(basePath, id), undefined, true);
       } else if (!guard.isOpen()) {
         // #584: nothing on screen shows the failure any more. Without an answer the chapter may be saved all the same.
         const title = !sent
@@ -524,7 +631,7 @@ function ChapterEditorForm(props: FormProps) {
               : t('editor.left.notSaved');
         const kept = await localDraft.keep();
         const text = kept ? t('editor.left.draft', { name: body.name }) : body.name;
-        showToast({ tone: 'warning', title, description: text });
+        tell({ tone: 'warning', title, description: text });
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') await openConflict(null, !sent);
       else if (isApiError(error) && error.status === 422 && error.errors?.length) {
         setRefused(serverFindings(error.errors, content));
@@ -539,26 +646,52 @@ function ChapterEditorForm(props: FormProps) {
     }
   }
 
+  /**
+   * The editor stays open: the saved version is the stored state, what was typed since is unsaved. A new chapter takes
+   * the address of its edit page.
+   */
+  function stay(saved: Chapter, edits: number) {
+    void invalidate(saved.id!, true);
+    events.emit('content:changed', { kind: 'chapter', id: saved.id! });
+    onStay(saved);
+    setContentChanged(editsRef.current !== edits);
+    if (!editing) {
+      onCreated(saved.id!);
+      const state = { ...SAME_PAGE_STATE, publishChoice: choice };
+      void navigate(hrefs.edit(basePath, saved.id!), { replace: true, state });
+    }
+    setSaving(null);
+  }
+
+  /** A save that ends after the editor was left speaks only to its author, not to whoever has signed in since (#616). */
+  const tell = (toast: Parameters<typeof showToast>[0]) => {
+    if (guard.isOpen() || isSignedIn(viewer.user?.id)) showToast(toast);
+  };
+
   /** The chapter is saved; publishing met someone else's change, or its result could not be read. */
   async function publishUnsettled(id: string, version: number, unknown: boolean) {
     void invalidate(id, true);
     events.emit('content:changed', { kind: 'chapter', id });
     setSaving(null);
     if (unknown) unknownRef.current = version;
-    // A new chapter's local draft would be offered for the next new one.
-    if (!editing || !guard.isOpen()) localDraft.clear();
     if (!guard.isOpen()) {
       // Unknown also when the chapter was deleted meanwhile, so nothing says it is saved.
       const title = unknown ? t('editor.publishUnknown.title') : t('editor.publishConflict.title');
-      return showToast({ tone: 'warning', title, description: name.trim() });
+      return tell({ tone: 'warning', title, description: name.trim() });
     }
     await openConflict({ id, unknown });
   }
 
-  /** Closes the conflict dialog. A new chapter cannot stay on its form: saving it again would create it twice. */
   function closeConflict() {
-    if (unsettled && !editing) return guard.release(hrefs.edit(basePath, unsettled.id), { publishChoice: choice });
     setOpen(null);
+    setReturnFocus({ to: conflictFromRef.current });
+  }
+
+  async function loadCurrent() {
+    setReloading(true);
+    const loaded = await reload();
+    setReloading(false);
+    setReloadFailed(loaded ? undefined : {});
   }
 
   /** The refused publish's own reason: a chosen group that cannot be used, else the problem's catalogue text. */
@@ -589,12 +722,15 @@ function ChapterEditorForm(props: FormProps) {
     localDraft.clear();
     void invalidate(id);
     events.emit('content:changed', { kind: 'chapter', id });
+    // The page of a chapter this form has just created reads nothing by itself.
+    if (stayed) void reload();
   }
 
   /** "Kapitola se mezitím změnila", its differences folded. */
   async function openConflict(publish: typeof unsettled = null, unsent = false) {
     setMoved(unsent);
-    setKept(await localDraft.keep());
+    // A new chapter's text is on the server; a stored one's is kept for the version the author may load next.
+    setKept(editing && (await localDraft.keep()));
     setUnsettled(publish);
     setShowDiff(false);
     setOpen('conflict');
@@ -623,7 +759,7 @@ function ChapterEditorForm(props: FormProps) {
       events.emit('content:changed', { kind: 'chapter', id: next.id });
     }
     const title = t('editor.history.restored', { version: restoredVersion });
-    showToast({ tone: 'success', title, ...(note ? { description: note } : null) });
+    tell({ tone: 'success', title, ...(note ? { description: note } : null) });
   }
 
   const invalidate = (id: string, keep = false) =>
@@ -634,7 +770,7 @@ function ChapterEditorForm(props: FormProps) {
       queryClient.invalidateQueries({ queryKey: getListChaptersQueryKey() }),
     ]);
 
-  function finish(id: string, what: 'created' | 'saved' | 'published') {
+  function finish(id: string, what: 'created' | 'saved' | 'published', keeps: boolean) {
     void invalidate(id);
     events.emit('content:changed', { kind: 'chapter', id });
     const toast = {
@@ -643,14 +779,15 @@ function ChapterEditorForm(props: FormProps) {
       published: t('editor.toast.published'),
     }[what];
     // #574: a save that ends after the editor was left names the chapter.
-    showToast({ tone: 'success', title: toast, ...(guard.isOpen() ? null : { description: name.trim() }) });
-    localDraft.clear();
+    const description = keeps ? t('editor.left.draft', { name: name.trim() }) : name.trim();
+    tell({ tone: 'success', title: toast, ...(guard.isOpen() ? null : { description }) });
     guard.release(hrefs.detail(basePath, id));
   }
 
   async function remove() {
     if (!chapter?.id) return;
     setSaving('delete');
+    conflictFromRef.current = 'delete';
     let sent = false;
     try {
       const version = await writeVersion();
@@ -658,7 +795,7 @@ function ChapterEditorForm(props: FormProps) {
       await deleteChapter(chapter.id, { version });
       void queryClient.invalidateQueries({ queryKey: getListChaptersQueryKey() });
       events.emit('content:changed', { kind: 'chapter', id: chapter.id });
-      showToast({ tone: 'success', title: t('editor.toast.deleted', { name: chapter.name ?? '' }) });
+      tell({ tone: 'success', title: t('editor.toast.deleted', { name: chapter.name ?? '' }) });
       localDraft.clear();
       guard.release(hrefs.list(basePath));
     } catch (error) {
@@ -678,6 +815,7 @@ function ChapterEditorForm(props: FormProps) {
   }
 
   const blockedFindings = [...refused, ...errors];
+  const saveUnknown = isApiError(saveError) && saveError.code === 'SAVE_UNKNOWN';
   const subchapterCount = rows.length;
   const title = editing ? t('editor.title.edit') : t('editor.title.create');
 
@@ -687,7 +825,14 @@ function ChapterEditorForm(props: FormProps) {
       actions={
         editing ? (
           <>
-            <Button variant="quiet" onPress={() => setOpen('history')}>
+            <Button
+              variant="quiet"
+              data-opens="history"
+              onPress={() => {
+                conflictFromRef.current = 'history';
+                setOpen('history');
+              }}
+            >
               {t('editor.actions.history')}
             </Button>
             {moodleImport ? (
@@ -696,7 +841,7 @@ function ChapterEditorForm(props: FormProps) {
               </Button>
             ) : null}
             {manages ? (
-              <Button variant="quiet" onPress={() => (setSaveError(null), setOpen('delete'))}>
+              <Button variant="quiet" data-opens="delete" onPress={() => (setSaveError(null), setOpen('delete'))}>
                 {t('editor.actions.delete')}
               </Button>
             ) : null}
@@ -742,6 +887,7 @@ function ChapterEditorForm(props: FormProps) {
             {published ? null : (
               <Button
                 variant="secondary"
+                data-opens="draft"
                 isPending={saving === 'draft'}
                 pendingLabel={t('editor.actions.saving')}
                 isDisabled={saving !== null}
@@ -752,6 +898,7 @@ function ChapterEditorForm(props: FormProps) {
             )}
             {published || manages ? (
               <Button
+                data-opens="main"
                 isPending={saving === 'publish'}
                 pendingLabel={t('editor.actions.saving')}
                 isDisabled={saving !== null}
@@ -762,6 +909,34 @@ function ChapterEditorForm(props: FormProps) {
             ) : null}
           </div>
         </div>
+
+        {reloadFailed ? (
+          <div ref={reloadFailedRef} tabIndex={-1}>
+            <Notification
+              tone="danger"
+              live="off"
+              title={t('editor.reloadFailed.title')}
+              action={
+                <Button
+                  variant="secondary"
+                  isPending={reloading}
+                  pendingLabel={t('editor.loading')}
+                  onPress={() => void loadCurrent()}
+                >
+                  {t('common.retry')}
+                </Button>
+              }
+            >
+              {t('editor.reloadFailed.text')}
+            </Notification>
+          </div>
+        ) : reloaded ? (
+          <div ref={reloadedRef} tabIndex={-1}>
+            <Notification tone="info" live="off" title={t('editor.reloaded.title')}>
+              {t('editor.reloaded.text')}
+            </Notification>
+          </div>
+        ) : null}
 
         {restored ? (
           <div ref={restoredRef} tabIndex={-1}>
@@ -782,11 +957,11 @@ function ChapterEditorForm(props: FormProps) {
           />
         ) : null}
 
-        {publishFailed ? (
+        {failure ? (
           <div ref={publishFailedRef} tabIndex={-1}>
             {/* Focused instead of announced: as an alert it would be read a second time. */}
             <Notification tone="warning" live="off" title={t('editor.publishFailed.title')}>
-              {publishFailed.problem ?? t('editor.publishFailed.text')}
+              {failure.problem ?? t('editor.publishFailed.text')}
             </Notification>
           </div>
         ) : null}
@@ -801,12 +976,16 @@ function ChapterEditorForm(props: FormProps) {
           </div>
         ) : null}
         {saveError && !blocked ? (
-          <Notification tone="danger" title={t('editor.saveFailed')}>
-            {tooLargeOnSave(saveError)
-              ? t('editor.findings.DOCUMENT_TOO_LARGE')
-              : editing && !failedDelete && forbiddenOnSave(saveError)
-                ? t('editor.saveForbidden')
-                : problemText(saveError)}
+          <Notification tone="danger" title={saveUnknown ? t('editor.left.saveUnknown') : t('editor.saveFailed')}>
+            {saveUnknown
+              ? t('editor.saveUnknown.text')
+              : isApiError(saveError) && saveError.code === 'NOT_SAVED'
+                ? t('editor.notSaved.text')
+                : tooLargeOnSave(saveError)
+                  ? t('editor.findings.DOCUMENT_TOO_LARGE')
+                  : editing && !failedDelete && forbiddenOnSave(saveError)
+                    ? t('editor.saveForbidden')
+                    : problemText(saveError)}
           </Notification>
         ) : null}
 
@@ -1006,16 +1185,13 @@ function ChapterEditorForm(props: FormProps) {
         closeLabel={t('editor.conflict.close')}
         actions={(close) => (
           <>
-            {unsettled && !editing ? null : (
-              <Button variant="secondary" onPress={close}>
-                {t('editor.conflict.back')}
-              </Button>
-            )}
+            <Button variant="secondary" onPress={close}>
+              {t('editor.conflict.back')}
+            </Button>
             <Button
               onPress={() => {
-                // A new chapter has nothing to read again: closing leads to its edit page.
                 closeConflict();
-                reload?.();
+                void loadCurrent();
               }}
             >
               {t('editor.conflict.reload')}

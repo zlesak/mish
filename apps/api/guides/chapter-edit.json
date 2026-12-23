@@ -241,7 +241,7 @@
       "id": "p17",
       "type": "paragraph",
       "data": {
-        "text": "Když kapitolu mezitím uložil někdo jiný, editor ukáže dialog <i>Kapitola se mezitím změnila</i>; vaše uložení by jeho změny přepsalo. Odchod z editoru s neuloženými změnami se zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo <b>Uložit jako koncept</b> (u publikované kapitoly <b>Uložit změny</b>). Rozepsanou verzi si editor průběžně ukládá v tomto prohlížeči: když okno zavřete nebo spadne, po návratu nabídne <b>Obnovit rozepsanou verzi</b>. Rozepsaná verze se smaže po uložení, po odhlášení a po sedmi dnech."
+        "text": "Když kapitolu mezitím uložil někdo jiný, editor ukáže dialog <i>Kapitola se mezitím změnila</i>; vaše uložení by jeho změny přepsalo. Odchod z editoru s neuloženými změnami se zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo <b>Uložit jako koncept</b> (u publikované kapitoly <b>Uložit změny</b>). Rozepsanou verzi si editor průběžně ukládá v tomto prohlížeči: když okno zavřete nebo spadne, po návratu nabídne <b>Obnovit rozepsanou verzi</b>. Rozepsaná verze se smaže po uložení, po odhlášení a po sedmi dnech. Když během ukládání píšete dál, zůstanete v editoru: uloženo je to, co bylo ve formuláři při stisku tlačítka, a novější změny uložíte znovu."
       }
     },
     {

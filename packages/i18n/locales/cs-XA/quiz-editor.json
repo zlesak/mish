@@ -58,7 +58,7 @@
   },
   "saveFailed": "⟦Kvííž šě ňěěpóďáářílóó ůlóóžíť⟧",
   "publishConflict": {
-    "title": "⟦Kvííž jě ůůlóžěěňý, půůblíkóóváňíí ňěpřóóběhlóó: měžííťím hóó žměňííl ňěkďóó jíňýý⟧",
+    "title": "⟦Kvííž jě ůůlóžěěňý, áálě měěžíťíím hó žměěňíl ňěěkďó jííňý⟧",
     "text": "⟦Kvííž jě ůůlóžěěňý, áálě měěžíťíím hó žměěňíl ňěěkďó jííňý. Ňááčťěťěě ákťůůálňíí věřžíí á žkóóňťřólůůjťě jíí.⟧"
   },
   "publishFailed": {
@@ -81,7 +81,9 @@
   "toast": {
     "created": "⟦Kvííž býl výýťvóřěěň⟧",
     "saved": "⟦Kvííž býl ůůlóžěěň⟧",
-    "published": "⟦Kvííž býl půůblíkóóváň⟧"
+    "published": "⟦Kvííž býl půůblíkóóváň⟧",
+    "savedEarlier": "⟦ŮŮlóžěěňó běěž žměň přóóvěďěěňýčh běěhěm ůůkláďááňí. Ťýý jěšťěě ůlóóžěňéé ňějšóóů.⟧",
+    "publishedEarlier": "⟦Půůblíkóóváňóó běž žměěň přóvěěďěňýýčh běhěěm ůklááďáňíí. Ťý jěěšťě ůůlóžěěňé ňěějšóůů.⟧"
   },
   "basics": {
     "title": "⟦Žáákláďňíí úďáájě⟧",
@@ -318,5 +320,11 @@
   "publishUnknown": {
     "title": "⟦Ňěěpóďáářílóó šě žjííšťíť, jěěšťlí býýl kvíž půůblíkóóváň⟧",
     "text": "⟦Ňááčťěťěě ákťůůálňíí věřžíí á žkóóňťřólůůjťě, jěěšťlí jěě půblííkóvááňý.⟧"
+  },
+  "notSaved": {
+    "text": "⟦ŮŮlóžěěňí šěě ňěpóóďářííló póóťvřďíť áá žáťíím šě ňííč ňěůůlóžííló. Žkůůšťě ťóó žňóvůů.⟧"
+  },
+  "saveUnknown": {
+    "text": "⟦Šěěřvěř ňěěóďpóóvěďěěl. Ůlóóžťě žňóóvů: ěěďíťóóř ňějďříív žjíšťíí, čó šěě ůlóóžílóó.⟧"
   }
 }
