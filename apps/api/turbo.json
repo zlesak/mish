@@ -1,0 +1,17 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  // The API tests read the contracts and two deployment files outside the package (#597): a change there must not be
+  // served from the cache.
+  "tasks": {
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/docs/api/**",
+        "$TURBO_ROOT$/e2e/scripts/stack.sh",
+        "$TURBO_ROOT$/infra/staging.env.example",
+        "$TURBO_ROOT$/packages/3d-viewer/fixtures/**"
+      ]
+    }
+  }
+}

@@ -3,7 +3,8 @@
   "extends": ["//"],
   // The apps are dependencies only so that a change in them marks the guards affected; their builds are not needed.
   "tasks": {
-    "typecheck": { "dependsOn": [] },
+    // One import leaves the package: the types of the Module Federation config, which no dependsOn covers here (#597).
+    "typecheck": { "dependsOn": [], "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/tools/mf-config/index.d.ts"] },
     // Except the singleton packages served from dist/ (@mish/flags, @mish/content): resolving the shell's shared
     // entries needs them built (DEVCR-V5 MAJOR 3; checked by tests/mf-singletons.test.ts).
     // The guards read files of other workspaces, which are not part of this package's hash: without them as inputs a

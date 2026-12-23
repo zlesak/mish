@@ -46,6 +46,20 @@ filtry ve workflow sedí s modulem, že se na `main` nic těžkého neopakuje a 
 
 Každý workflow má i vlastní soubor workflow ve svém filtru cest, takže změna workflow spustí sama sebe.
 
+### Úlohy, které čtou soubory mimo svůj balíček
+
+`turbo --affected` vybírá balíčky jen podle souborů uvnitř nich, `inputs` mimo balíček nebere v úvahu. Job
+`Lint, typecheck, test, build` má proto dva kroky navíc (#597):
+
+- `Translation check` (každý PR i `main`): `check:i18n` přímo, bez turbo a bez cache;
+- `Tasks that read other packages` (jen PR): vyjmenované úlohy bez `--affected`. Turbo je bere
+  z obnovené cache (poslední zelený běh PR, jinak poslední zelený běh `main`); úloha, jejíž vstupy v ní nejsou, se
+  spustí celá, včetně testů `api`.
+
+Začne-li nějaká úloha číst soubor mimo svůj balíček (a ten nepatří balíčku, na jehož úlohy čeká přes `dependsOn`, ani
+do `globalDependencies`): doplnit ho do `inputs` té úlohy v `turbo.json` (s `$TURBO_DEFAULT$`), úlohu do kroku
+`Tasks that read other packages` a příklad cesty do `tools/ci/tests/outside-inputs.test.ts`.
+
 ### Proč takhle (po workflow)
 
 - **E2E**: image `mish-app` a `mish-web` se staví jednou v jobu `Release images`, zkontrolují (non-root, label commitu,
