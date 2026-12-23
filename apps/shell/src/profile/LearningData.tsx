@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { failureOutcome } from '@mish/api-client';
 import {
@@ -158,10 +158,16 @@ function Objection({ state }: { state: LearningDataBody['objection'] }) {
   const [status, setStatus] = useState('');
   /** #679: the data is being read after a lost answer: still saving, so nothing else is sent. */
   const readingRef = useRef(false);
+  const offline = t('profile.data.objection.offline');
+  useEffect(() => {
+    const back = () => setStatus((said) => (said === offline ? '' : said));
+    window.addEventListener('online', back);
+    return () => window.removeEventListener('online', back);
+  }, [offline]);
   const change = (objection: boolean) => {
     if (mutation.isPending || readingRef.current) return;
     // Offline before anything is sent: React Query would hold the change and send it on its own later.
-    if (!navigator.onLine) return setStatus(t('profile.data.objection.offline'));
+    if (!navigator.onLine) return setStatus(offline);
     setStatus(t('profile.data.objection.saving'));
     const done = (saved: LearningDataBody['objection']) => {
       queryClient.setQueryData<LearningDataBody>(getGetMyLearningDataQueryKey(), (old) =>

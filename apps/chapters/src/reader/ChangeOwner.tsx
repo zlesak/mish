@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { failureOutcome, isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import { changeChapterOwner, getChapter, listChapterCollaborators, type Chapter } from '@mish/api-client/chapters';
 import { useListUsers } from '@mish/api-client/users';
@@ -34,13 +34,10 @@ export function ChangeOwner({
   chapter,
   isAdmin,
   onChanged,
-  openerRef,
 }: {
   chapter: Chapter;
   isAdmin: boolean;
   onChanged: () => void;
-  /** Held by the reader, which starts again from a new version: the button of the new page takes the keyboard. */
-  openerRef?: RefObject<boolean>;
 }) {
   const { t } = useTranslation('chapters');
   const problemText = useProblemText();
@@ -62,19 +59,13 @@ export function ChangeOwner({
   useEffect(() => {
     if (closed) document.querySelector<HTMLElement>('[data-opens="owner"]')?.focus();
   }, [closed]);
-  useEffect(() => {
-    if (!openerRef?.current || document.activeElement !== document.body) return;
-    openerRef.current = false;
-    document.querySelector<HTMLElement>('[data-opens="owner"]')?.focus();
-  }, [openerRef]);
-  /** The chapter as this dialog has read it after a change it did not make now: the next press goes from there. */
+  /** The chapter as this dialog last read or changed it, while the page may show an older one: the next press goes from there. */
   const [read, setRead] = useState<Chapter>();
   const now = read && (read.version ?? 1) > (chapter.version ?? 1) ? read : chapter;
   /** The page behind the dialog is older than that. It reads the chapter, and starts again, once the dialog closes. */
   const staleRef = useRef(false);
   const reread = () => {
     staleRef.current = false;
-    if (openerRef) openerRef.current = true;
     onChanged();
   };
   useEffect(() => {
@@ -118,7 +109,8 @@ export function ChangeOwner({
     // The page shows another version than the lost tries were sent over: they are over.
     if (lostRef.current[0] && lostRef.current[0].version !== (now.version ?? 1)) lostRef.current = [];
     /** `keptAs`: the change was an earlier try's, with "keep" other than asked for now. */
-    const done = (keptAs?: 'kept' | 'keptNot') => {
+    const done = (changed: Chapter | undefined, keptAs?: 'kept' | 'keptNot') => {
+      setRead(changed);
       lostRef.current = [];
       const title = t('owner.done', { name, owner: picked.name });
       if (keptAs === undefined) showToast({ tone: 'success', title });
@@ -162,12 +154,13 @@ export function ChangeOwner({
       }
     };
     try {
-      await changeChapterOwner(chapter.id ?? '', {
-        ownerId: picked.id,
-        version: now.version ?? 1,
-        ...(keepEffective ? { keepPreviousOwnerAs: 'edit' as const } : {}),
-      });
-      done();
+      done(
+        await changeChapterOwner(chapter.id ?? '', {
+          ownerId: picked.id,
+          version: now.version ?? 1,
+          ...(keepEffective ? { keepPreviousOwnerAs: 'edit' as const } : {}),
+        }),
+      );
     } catch (failure) {
       const unanswered = failureOutcome(failure) === 'unanswered';
       // A refusal of a later try may be of the version that a lost one has already moved.
@@ -181,8 +174,8 @@ export function ChangeOwner({
           await readAgain();
           return setUnsure(t('owner.earlier', { owner: found.name }));
         }
-        if (found.keep === asked.keep) return done();
-        return done(found.keep === null ? 'keptNot' : 'kept');
+        if (found.keep === asked.keep) return done(seen);
+        return done(seen, found.keep === null ? 'keptNot' : 'kept');
       }
       // Without an answer, or a conflict that may be with a lost try itself and nothing can be read.
       if (unanswered || (tries.length > 0 && found === undefined && isApiError(failure) && failure.status === 409))

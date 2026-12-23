@@ -79,7 +79,8 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
     }
     // The page shows another version than the lost tries were sent over: they are over.
     if (lostRef.current[0] && lostRef.current[0].version !== (now.version ?? 1)) lostRef.current = [];
-    const done = () => {
+    const done = (changed: Model | undefined) => {
+      setRead(changed);
       lostRef.current = [];
       showToast({ tone: 'success', title: t('owner.done', { name, owner: picked.name }) });
       close();
@@ -94,8 +95,7 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
       return found && (tries.find((o) => found.ownerId === o.ownerId && found.version === o.version + 1) ?? false);
     };
     try {
-      await changeModelOwner(model.id ?? '', { ownerId: picked.id, version: now.version ?? 1 });
-      done();
+      done(await changeModelOwner(model.id ?? '', { ownerId: picked.id, version: now.version ?? 1 }));
     } catch (failure) {
       const unanswered = failureOutcome(failure) === 'unanswered';
       // A refusal of a later try may be of the version that a lost one has already moved.
@@ -103,7 +103,7 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
       const tries = lostRef.current;
       const found = tries.length > 0 ? await stored(tries) : undefined;
       if (found) {
-        if (found.ownerId === asked.ownerId) return done();
+        if (found.ownerId === asked.ownerId) return done(seen);
         // An earlier try made somebody else the owner: the page reads that, and the next press goes on from there.
         lostRef.current = [];
         setRead(seen);

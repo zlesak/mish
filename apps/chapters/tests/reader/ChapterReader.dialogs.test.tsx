@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
-import { loadI18n, remote, testQueryClient } from '../render';
+import { currentLocation, loadI18n, remote, testQueryClient } from '../render';
 
 const chapter = {
   id: 'c1',
@@ -15,11 +15,21 @@ const chapter = {
   state: 'published',
   ownerId: 'alice-sub',
   modelIds: [],
-  content: { blocks: [{ id: 'p1', type: 'paragraph', data: { text: 'Text.' } }] },
+  content: { blocks: [{ id: 'p1', type: 'paragraph', data: { text: 'Text.' } as Record<string, unknown> }] },
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 let stored = chapter;
+const grant = {
+  id: 'gr1',
+  chapterId: 'c1',
+  target: { type: 'all-authenticated' },
+  active: true,
+  origin: { type: 'direct' },
+};
+let grants = [grant];
+/** What the reading progress says was read last. */
+let lastRead: string | null = null;
 
 let i18n: I18n;
 beforeAll(async () => {
@@ -30,6 +40,9 @@ beforeAll(async () => {
     vi.fn(async (input: RequestInfo | URL) => {
       const { pathname } = new URL(String(input), 'https://app');
       if (pathname === '/api/chapters/c1') return json(stored);
+      if (pathname === '/api/chapters/c1/access-grants') return json(grants);
+      if (pathname === '/api/chapters/c1/reading-progress')
+        return json({ chapterId: 'c1', lastSubchapterId: lastRead, readSubchapterIds: [] });
       if (pathname === '/api/users')
         return json({
           elements: [{ id: 'dana-sub', name: 'Dana Svobodová', roles: ['teacher'] }],
@@ -42,7 +55,12 @@ beforeAll(async () => {
     }),
   );
 }, 60_000);
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  stored = chapter;
+  grants = [grant];
+  lastRead = null;
+});
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`chapters:${key}`, options);
 
 it('a version read over the picker does not take the confirmation whose code is still loading', async () => {
@@ -61,4 +79,94 @@ it('a version read over the picker does not take the confirmation whose code is 
   expect(confirm.isConnected).toBe(true);
   await user.keyboard('{Escape}');
   expect(await screen.findByRole('heading', { level: 1, name: 'Holenní kost' })).toBeTruthy();
+});
+
+const pause = () => act(() => new Promise((resolve) => setTimeout(resolve, 60)));
+const title = (name: string) => screen.findByRole('heading', { level: 1, name });
+const access = (key: string, options: Record<string, unknown> = {}) => i18n.t(`access:${key}`, options);
+const removeButton = () =>
+  screen.findByRole('button', { name: access('remove.label', { target: access('target.all') }) });
+
+/** The reader with one of its dialogs open, then a new version of the chapter; `close` closes the dialog. */
+async function versionUnder(open: (user: ReturnType<typeof userEvent.setup>) => Promise<HTMLElement>) {
+  const client = testQueryClient();
+  const user = userEvent.setup();
+  render(remote(i18n, '/chapters/c1', client));
+  await title(chapter.name);
+  const opener = await open(user);
+  stored = { ...chapter, version: 6, name: 'Holenní kost' };
+  await act(() => client.invalidateQueries());
+  await pause();
+  const at = currentLocation();
+  return {
+    user,
+    opener,
+    restarted: async () => {
+      await title('Holenní kost');
+      await pause();
+      expect(currentLocation()).toBe(at);
+    },
+  };
+}
+const openRemoval = async (user: ReturnType<typeof userEvent.setup>) => {
+  const button = await removeButton();
+  button.focus();
+  await user.keyboard('{Enter}');
+  await screen.findByRole('alertdialog');
+  return button;
+};
+
+it('after a dialog closed over a new version, the keyboard is on the button that opened it, on the new page', async () => {
+  const { user, opener, restarted } = await versionUnder(openRemoval);
+  await user.keyboard('{Escape}');
+  await restarted();
+  const button = await removeButton();
+  expect(button).not.toBe(opener);
+  expect(document.activeElement).toBe(button);
+});
+
+it('the same after the picker of a new owner', async () => {
+  const { user, restarted } = await versionUnder(async (u) => {
+    const button = await screen.findByRole('button', { name: t('owner.button') });
+    await u.click(button);
+    await screen.findByRole('dialog');
+    return button;
+  });
+  await user.keyboard('{Escape}');
+  await restarted();
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: t('owner.button') }));
+});
+
+it('when that button is gone from the new page, the keyboard is on the heading of its panel', async () => {
+  const { user, restarted } = await versionUnder(openRemoval);
+  grants = [];
+  await user.keyboard('{Escape}');
+  await restarted();
+  await screen.findByText(access('empty.title'), { exact: false });
+  await pause();
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: access('title') }));
+});
+
+it('the new page stays where the reader was, also when the progress remembers another subchapter', async () => {
+  stored = {
+    ...chapter,
+    content: {
+      blocks: [...chapter.content.blocks, { id: 'h1', type: 'header', data: { text: 'Hlavice', level: 1 } }],
+    },
+  };
+  const content = stored.content;
+  lastRead = 'h1';
+  const client = testQueryClient();
+  render(remote(i18n, '/chapters/c1?subchapter=h1', client));
+  await title(chapter.name);
+  const user = userEvent.setup();
+  // Back to the introduction, which has no parameter of its own.
+  await user.click(screen.getByRole('link', { name: /Předchozí/ }));
+  await pause();
+  const at = currentLocation();
+  stored = { ...chapter, content, version: 6, name: 'Holenní kost' };
+  await act(() => client.invalidateQueries());
+  await title('Holenní kost');
+  await pause();
+  expect(currentLocation()).toBe(at);
 });

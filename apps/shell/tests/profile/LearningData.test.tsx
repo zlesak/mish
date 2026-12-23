@@ -291,6 +291,8 @@ describe.each(['cs', 'en'])('#679: the objection without an answer, %s', (langua
       window.dispatchEvent(new Event('online'));
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
+    // Back online: the sentence about no connection is not true any more.
+    expect(screen.queryByText(t('objection.offline'))).toBeNull();
     expect(requests(PREFS, 'PUT')).toHaveLength(0);
     expect(announced).toEqual([]);
   });

@@ -1,14 +1,4 @@
-import {
-  Fragment,
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject,
-} from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetChapter, useGetChapterReadingProgress, type Chapter } from '@mish/api-client/chapters';
@@ -21,6 +11,7 @@ import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, useRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
+import { PAGE_TITLE_ID } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
@@ -108,7 +99,7 @@ function Loader(props: RemoteAppProps) {
   // again: to the new button), not to <body>. Not on the skeleton Resume may show first (it is a page of its own, gone
   // with its h1 once the reading starts): `reading` says the reading page is on screen.
   const [reading, setReading] = useState(false);
-  const ownerFocusRef = useRef(false);
+  const [decidedId, setDecidedId] = useState<string>();
   const retryFocus = usePageRetryFocus(reading, query.isError);
   // #389: read in a course (`?course=`): the pages below lead back to it. Only the URL's course (the one the reader
   // came from); whether the chapter exists is never told (D7): the same text for a chapter removed, withdrawn or
@@ -176,13 +167,50 @@ function Loader(props: RemoteAppProps) {
       onChanged={() => void query.refetch()}
       onGone={onGone}
       onReading={setReading}
-      ownerFocusRef={ownerFocusRef}
+      decidedId={decidedId}
+      onDecided={setDecidedId}
     />
   );
 }
 
 /** A modal dialog of `@mish/ui`, or one on its way; not a toast or a bubble of the tour, which have the role too. */
 const OPEN_DIALOG = '[data-mish-dialog]';
+
+/** How long after a restart for a new version the keyboard is looked after. */
+const FOLLOW_MS = 10_000;
+
+/**
+ * The reader starts again, and what has the keyboard (the button a closed dialog has just given it back to) goes with the
+ * old page. It goes to the same control of the new one, known by its element and name; while there is none, to the
+ * heading of its section, or else of the page. Until the reader moves on, or presses somewhere.
+ */
+function keepFocusOverRestart(old: Element | null): void {
+  if (!(old instanceof HTMLElement) || old === document.body) return;
+  const nameOf = (element: Element) => element.getAttribute('aria-label') ?? element.textContent;
+  const name = nameOf(old);
+  const heading = old.closest('section[aria-labelledby]')?.getAttribute('aria-labelledby') ?? '';
+  let held = old;
+  const observer = new MutationObserver(() => {
+    const active = document.activeElement;
+    if (active !== held && active !== document.body) return stop();
+    if (old.isConnected) return;
+    const next =
+      [...document.getElementsByTagName(old.tagName)].find((element) => nameOf(element) === name) ??
+      document.getElementById(heading) ??
+      document.getElementById(PAGE_TITLE_ID);
+    if (!(next instanceof HTMLElement) || next === active) return;
+    held = next;
+    next.focus({ preventScroll: true });
+  });
+  const stop = () => {
+    observer.disconnect();
+    clearTimeout(timer);
+    document.removeEventListener('pointerdown', stop, true);
+  };
+  const timer = setTimeout(stop, FOLLOW_MS);
+  document.addEventListener('pointerdown', stop, true);
+  observer.observe(document.body, { childList: true, subtree: true });
+}
 
 /**
  * The chapter the reader shows. A new version starts the reader again, and an open dialog of its page would be gone with
@@ -194,13 +222,25 @@ function useVersionAfterDialog(fresh: Chapter | undefined): Chapter | undefined 
   if (!waits && shown !== fresh) setShown(fresh);
   useEffect(() => {
     if (!waits) return undefined;
+    let frame = 0;
     const take = () => {
-      if (!document.querySelector(OPEN_DIALOG)) setShown(fresh);
+      cancelAnimationFrame(frame);
+      if (document.querySelector(OPEN_DIALOG)) return;
+      // A frame later: a closed dialog has given the keyboard back by then.
+      frame = requestAnimationFrame(() => {
+        if (document.querySelector(OPEN_DIALOG)) return;
+        observer.disconnect();
+        keepFocusOverRestart(document.activeElement);
+        setShown(fresh);
+      });
     };
     const observer = new MutationObserver(take);
     observer.observe(document.body, { childList: true, subtree: true });
     queueMicrotask(take);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, [waits, fresh]);
   return waits ? shown : fresh;
 }
@@ -230,13 +270,17 @@ function useSteps(chapter: Chapter): ReadingStep[] {
 function Resume({
   visitStart,
   onReading,
+  decidedId,
+  onDecided,
   ...props
 }: RemoteAppProps & {
   chapter: Chapter;
   visitStart: number;
   onChanged: () => void;
   onGone: () => void;
-  ownerFocusRef: RefObject<boolean>;
+  /** The chapter whose opening step is decided: a restart for a new version stays where the reader is. */
+  decidedId: string | undefined;
+  onDecided: (chapterId: string | undefined) => void;
   /** #443: the reading page is on screen (true) or no longer (false). */
   onReading: (reading: boolean) => void;
 }) {
@@ -244,7 +288,10 @@ function Resume({
   const { t } = useTranslation('chapters');
   const [params] = useSearchParams();
   const steps = useSteps(chapter);
-  const [decided, setDecided] = useState(false);
+  const [decided, setDecided] = useState(() => decidedId === chapter.id);
+  useEffect(() => {
+    if (decided) onDecided(chapter.id);
+  }, [decided, onDecided, chapter.id]);
   const anchored = params.has(SUBCHAPTER_PARAM);
   // Not refetched here: the Loader's observer asks when the visit starts (a cached answer is stale, so it refetches).
   const progress = useGetChapterReadingProgress(chapter.id ?? '', {
@@ -289,13 +336,7 @@ function Reading({
   chapter,
   onChanged,
   onGone,
-  ownerFocusRef,
-}: RemoteAppProps & {
-  chapter: Chapter;
-  onChanged: () => void;
-  onGone: () => void;
-  ownerFocusRef: RefObject<boolean>;
-}) {
+}: RemoteAppProps & { chapter: Chapter; onChanged: () => void; onGone: () => void }) {
   const { t } = useTranslation('chapters');
   const tocId = useId();
   const problemText = useProblemText();
@@ -451,9 +492,7 @@ function Reading({
                 {t('reader.edit')}
               </Link>
             ) : null}
-            {viewer.isAdmin ? (
-              <ChangeOwner chapter={chapter} isAdmin={viewer.isAdmin} onChanged={onChanged} openerRef={ownerFocusRef} />
-            ) : null}
+            {viewer.isAdmin ? <ChangeOwner chapter={chapter} isAdmin={viewer.isAdmin} onChanged={onChanged} /> : null}
           </>
         ) : undefined
       }

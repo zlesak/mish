@@ -319,6 +319,28 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     await other(user);
     await doneForEva();
   });
+  it.each([
+    ['read', 'ok'],
+    ['lost', 'lost'],
+  ] as const)(
+    'a second change after one’s own (answer %s) goes on from it, whatever the page shows',
+    async (_, first) => {
+      const { user } = await confirm(() => (mode = first));
+      await done();
+      // The page has not read the object again (slow, or the read failed).
+      mode = 'ok';
+      vi.mocked(showToast).mockClear();
+      await user.click(screen.getByRole('button', { name: t('button') }));
+      const again = await pick(user, /Eva/);
+      await user.click(within(again).getByRole('button', { name: t('confirm.button') }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(stored.ownerId).toBe('eva-sub');
+      expect(vi.mocked(showToast)).toHaveBeenCalledWith({
+        tone: 'success',
+        title: t('done', { name: object.name, owner: 'Eva Třetí' }),
+      });
+    },
+  );
   it('a refusal for want of the right offers no other try', async () => {
     const { dialog } = await confirm(() => (mode = 'refused'));
     await said(dialog);
