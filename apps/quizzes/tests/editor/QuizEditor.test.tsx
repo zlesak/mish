@@ -2411,7 +2411,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     expect(await screen.findByText(t(notice))).toBeTruthy();
     if (notice === 'publishConflict.text') await press('conflict.back');
     expect(nameField().value).toBe('Nový dál');
-    expect(currentLocation()).toBe('/quizzes/new1/edit');
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
     await press('bar.saveDraft');
     await waitFor(() => expect(puts('new1')[0]).toMatchObject({ name: 'Nový dál', version: 1 }));
   });
@@ -2597,7 +2597,7 @@ describe('a new quiz under the shell’s router', () => {
     expect(nameField().value).toBe('');
     await back(-1);
     await waitFor(() => expect(nameField().value).toBe('Nový'));
-    expect(currentLocation()).toBe('/quizzes/new1/edit');
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
     await back(1);
     await waitFor(() => expect(nameField().value).toBe(''));
     cleanup();
@@ -2851,7 +2851,7 @@ describe('a create without an answer: the next save finds out what happened (#64
     expect(await screen.findByRole('alertdialog', { name: t('conflict.title') })).toBeTruthy();
     await user().click(screen.getByRole('button', { name: t('conflict.back') }));
     expect(nameField().value).toBe('Nový dál');
-    expect(currentLocation()).toBe('/quizzes/new1/edit');
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
   });
 
   /** Dana changes the quiz after it was made: the replayed create still answers with version 1. */
@@ -2911,7 +2911,7 @@ describe('a create without an answer: the next save finds out what happened (#64
     };
     await save();
     expect(await screen.findByText(t('notSaved.text'))).toBeTruthy();
-    expect(currentLocation()).toBe('/quizzes/new1/edit');
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
     expect(nameField().value).toBe('Nový dál');
   });
 
