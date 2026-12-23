@@ -72,7 +72,6 @@ export function ChangeOwner({
     setError(null);
     setUnsure('');
     setKeep(false);
-    lostRef.current = undefined;
   };
   // The option only means something for a previous owner other than the new one (the box is shown only then).
   const keepEffective = keep && !!chapter.ownerId && chapter.ownerId !== picked?.id;
@@ -86,8 +85,19 @@ export function ChangeOwner({
       setBusy(false);
       return setUnsure(t('owner.offline'));
     }
-    const done = () => {
-      showToast({ tone: 'success', title: t('owner.done', { name, owner: picked.name }) });
+    // The page shows another version than the lost try was read in: that try is over.
+    if (lostRef.current && lostRef.current.version !== (chapter.version ?? 1)) lostRef.current = undefined;
+    /** `keptAs`: the change was an earlier try's, with "keep" other than asked for now. */
+    const done = (keptAs?: 'kept' | 'keptNot') => {
+      lostRef.current = undefined;
+      const title = t('owner.done', { name, owner: picked.name });
+      if (keptAs === undefined) showToast({ tone: 'success', title });
+      else
+        showToast({
+          tone: 'warning',
+          title,
+          description: keptAs === 'kept' ? t('owner.keep.kept') : t('owner.keep.keptNot'),
+        });
       close();
       onChanged();
     };
@@ -121,10 +131,15 @@ export function ChangeOwner({
       if (unanswered) lostRef.current = asked;
       const lost = lostRef.current;
       const found = lost && (await stored(lost));
-      if (found && lost?.keep === asked.keep) return done();
+      if (found && lost) {
+        if (lost.keep === asked.keep) return done();
+        return done(lost.keep === null ? 'keptNot' : 'kept');
+      }
       // Without an answer, or a conflict that may be with the lost try itself and nothing can be read.
       if (unanswered || (lost && found === undefined && isApiError(failure) && failure.status === 409))
         return setUnsure(`${t('owner.unknown')}. ${t('owner.checkState')}`);
+      // Refused, and what is there is not what the lost try asked for: that try is over.
+      if (found === false) lostRef.current = undefined;
       setError(failure);
     } finally {
       setBusy(false);

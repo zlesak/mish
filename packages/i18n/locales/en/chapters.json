@@ -602,7 +602,9 @@
       "label": "Let the previous owner keep the right to edit",
       "description": "The previous owner becomes a co-author: may edit the content and restore versions, but not publish or delete.",
       "notTeacher": "The previous owner is not a teacher who has signed in, so the right to edit cannot be kept. Clear the option.",
-      "limit": "The chapter already has the most collaborators, so the previous owner cannot keep the right to edit."
+      "limit": "The chapter already has the most collaborators, so the previous owner cannot keep the right to edit.",
+      "kept": "Your earlier try had already changed it. The previous owner kept the right to edit; you can remove it among the collaborators.",
+      "keptNot": "Your earlier try had already changed it. The previous owner did not keep the right to edit; you can add it among the collaborators."
     },
     "changing": "Changing the owner…",
     "done": "{owner} is now the owner of “{name}”",

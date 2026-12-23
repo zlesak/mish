@@ -9,6 +9,7 @@ import {
   type Chapter,
   type ChapterAccessGrant,
 } from '@mish/api-client/chapters';
+import { useAuth } from '@mish/auth';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Notification, useRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
@@ -57,6 +58,7 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
     refocusRef.current = target;
     setFocusTick((tick) => tick + 1);
   };
+  const { user } = useAuth();
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (refocusRef.current)
@@ -213,6 +215,7 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
             chapterId={chapterId}
             groupsHref={COURSE_GROUPS_HREF}
             known={grants.data}
+            userId={user?.id}
             onUnanswered={() => void reload()}
             describeError={(error) => {
               const max = grantLimit(error);

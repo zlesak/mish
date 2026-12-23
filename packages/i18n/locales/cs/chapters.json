@@ -602,7 +602,9 @@
       "label": "Ponechat předchozímu vlastníkovi právo upravovat",
       "description": "Předchozí vlastník se stane spoluautorem: smí upravovat obsah a obnovovat verze, ale ne publikovat ani mazat.",
       "notTeacher": "Předchozí vlastník není učitel, který se přihlásil, takže mu právo upravovat ponechat nejde. Zrušte volbu.",
-      "limit": "Kapitola už má nejvíc spolupracovníků, takže předchozímu vlastníkovi právo upravovat ponechat nejde."
+      "limit": "Kapitola už má nejvíc spolupracovníků, takže předchozímu vlastníkovi právo upravovat ponechat nejde.",
+      "kept": "Změnil ho už váš předchozí pokus. Předchozímu vlastníkovi právo upravovat zůstalo; odebrat ho můžete mezi spolupracovníky.",
+      "keptNot": "Změnil ho už váš předchozí pokus. Předchozímu vlastníkovi právo upravovat nezůstalo; přidat ho můžete mezi spolupracovníky."
     },
     "changing": "Měním vlastníka…",
     "done": "Vlastníkem „{name}“ je nově {owner}",

@@ -159,4 +159,17 @@ describe('@mish/ui/toast entry (#234)', () => {
     expect(await screen.findByText('Další')).toBeTruthy();
     expect(screen.queryByText('Cizí')).toBeNull();
   });
+
+  // #679: the page may come back from the back/forward cache, for the same person.
+  it('keeps a waiting message when the page goes to the back/forward cache', async () => {
+    const back = gone();
+    const { ToastRegion, showToast } = await freshEntry();
+    render(<ToastRegion label="Oznámení" closeLabel="Zavřít" />);
+    act(() => showToast({ tone: 'warning', title: 'Vrátí se' }));
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalled());
+    act(() => void window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
+    back();
+    act(() => void window.dispatchEvent(new Event('online')));
+    expect(await screen.findByText('Vrátí se')).toBeTruthy();
+  });
 });

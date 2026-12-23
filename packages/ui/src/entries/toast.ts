@@ -33,8 +33,9 @@ const subscribe = (listener: () => void) => {
 };
 const region = () => runtime?.ToastRegion;
 
-/** Ends the tries and forgets what waits. */
-function stopWaiting(): void {
+/** Ends the tries and forgets what waits; not for a page that goes to the back/forward cache: it may come back. */
+function stopWaiting(event?: Event): void {
+  if ((event as PageTransitionEvent | undefined)?.persisted) return;
   clearTimeout(timer);
   window.removeEventListener('online', load);
   window.removeEventListener('pagehide', stopWaiting);

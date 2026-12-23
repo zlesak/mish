@@ -62,7 +62,6 @@ export function ChangeOwner({
     setPicked(null);
     setError(null);
     setUnsure('');
-    lostRef.current = undefined;
   };
   const confirm = async () => {
     if (!picked) return;
@@ -74,7 +73,10 @@ export function ChangeOwner({
       setBusy(false);
       return setUnsure(t('detail.owner.offline'));
     }
+    // The page shows another version than the lost try was read in: that try is over.
+    if (lostRef.current && lostRef.current.version !== (quiz.version ?? 1)) lostRef.current = undefined;
     const done = () => {
+      lostRef.current = undefined;
       showToast({ tone: 'success', title: t('detail.owner.done', { name, owner: picked.name }) });
       close();
       onChanged();
@@ -102,6 +104,8 @@ export function ChangeOwner({
         if (!unanswered) onChanged();
         return;
       }
+      // Refused, and what is there is not what the lost try asked for: that try is over.
+      if (found === false) lostRef.current = undefined;
       setError(failure);
       // Changed meanwhile (409): the problem text stays, and the detail loads the current quiz, so a second try sends
       // the new version – as publish and delete do (DEVCR-M3-7b NIT 6).

@@ -54,7 +54,6 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
     setPicked(null);
     setError(null);
     setUnsure('');
-    lostRef.current = undefined;
   };
   const confirm = async () => {
     if (!picked) return;
@@ -66,7 +65,10 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
       setBusy(false);
       return setUnsure(t('owner.offline'));
     }
+    // The page shows another version than the lost try was read in: that try is over.
+    if (lostRef.current && lostRef.current.version !== (model.version ?? 1)) lostRef.current = undefined;
     const done = () => {
+      lostRef.current = undefined;
       showToast({ tone: 'success', title: t('owner.done', { name, owner: picked.name }) });
       close();
       onChanged();
@@ -92,6 +94,8 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
         setUnsure(`${t('owner.unknown')}. ${t('detail.checkState')}`);
         return;
       }
+      // Refused, and what is there is not what the lost try asked for: that try is over.
+      if (found === false) lostRef.current = undefined;
       setError(failure);
     } finally {
       setBusy(false);

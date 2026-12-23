@@ -83,13 +83,15 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
   ) {
     changed.mockClear();
     const user = userEvent.setup();
-    render(
+    const client = testQueryClient();
+    const element = (shown: typeof object) => (
       <I18nextProvider i18n={i18n}>
-        <QueryClientProvider client={testQueryClient()}>
-          <ChangeOwner chapter={object} isAdmin onChanged={changed} />
+        <QueryClientProvider client={client}>
+          <ChangeOwner chapter={shown} isAdmin onChanged={changed} />
         </QueryClientProvider>
-      </I18nextProvider>,
+      </I18nextProvider>
     );
+    const view = render(element(object));
     await user.click(screen.getByRole('button', { name: t('button') }));
     const picker = await screen.findByRole('dialog', { name: t('title', { name: object.name }) });
     await user.click(await within(picker).findByRole('button', { name: /Dana/ }));
@@ -99,7 +101,7 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     next();
     const press = () => user.click(within(dialog).getByRole('button', { name: t('confirm.button') }));
     await press();
-    return { dialog, press, user };
+    return { dialog, press, user, show: (shown: typeof object) => view.rerender(element(shown)) };
   }
   const said = async (dialog: HTMLElement) => (await within(dialog).findByRole('alert')).textContent;
   const done = async () => {
@@ -176,17 +178,41 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     await waitFor(async () => expect(await said(dialog)).toContain(conflict()));
     notDone();
   });
-  it('a closed dialog forgets the lost try', async () => {
-    const { dialog, user } = await confirm(() => (mode = 'outage'));
-    expect(await said(dialog)).toBe(unknown());
-    mode = 'ok';
-    stored = { ...object, ownerId: 'dana-sub', version: 6 };
+  async function reopen(user: ReturnType<typeof userEvent.setup>) {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     await user.click(screen.getByRole('button', { name: t('button') }));
     const again = await pick(user, /Dana/);
     await user.click(within(again).getByRole('button', { name: t('confirm.button') }));
-    await waitFor(async () => expect(await said(again)).toContain(conflict()));
+    return again;
+  }
+  it('a closed dialog does not forget an undecided try', async () => {
+    const { dialog, user } = await confirm(() => (mode = 'unread'));
+    expect(await said(dialog)).toBe(unknown());
+    mode = 'ok';
+    await reopen(user);
+    await done();
+  });
+  it('a refused try is forgotten', async () => {
+    const { dialog, press } = await confirm(() => (mode = 'outage'));
+    expect(await said(dialog)).toBe(unknown());
+    mode = 'refused';
+    await press();
+    await waitFor(async () => expect(await said(dialog)).toContain(i18n.t('errors:NOT_PERMITTED')));
+    mode = 'ok';
+    stored = { ...object, ownerId: 'dana-sub', version: 6 };
+    await press();
+    await waitFor(async () => expect(await said(dialog)).toContain(conflict()));
+    notDone();
+  });
+  it('another version on the page forgets the lost try', async () => {
+    const { dialog, press, show } = await confirm(() => (mode = 'outage'));
+    expect(await said(dialog)).toBe(unknown());
+    mode = 'ok';
+    stored = { ...object, ownerId: 'dana-sub', version: 6 };
+    show({ ...object, version: 4 });
+    await press();
+    await waitFor(async () => expect(await said(dialog)).toContain(conflict()));
     notDone();
   });
   it('another pick forgets the lost try', async () => {
@@ -225,4 +251,28 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     await press();
     await done();
   });
+  it.each([
+    ['ticked', false, 'keptNot'],
+    ['cleared', true, 'kept'],
+  ] as const)(
+    '"keep" %s after a lost but stored change: done, and what became of it is said',
+    async (_, first, said_) => {
+      const box = (d: HTMLElement) => within(d).getByRole('checkbox');
+      const { dialog, press, user } = await confirm(
+        () => (mode = 'unread'),
+        async (u, d) => (first ? u.click(box(d)) : undefined),
+      );
+      expect(await said(dialog)).toBe(unknown());
+      mode = 'ok';
+      collaborators = first ? [{ userId: 'alice-sub', right: 'edit' }] : [];
+      await user.click(box(dialog));
+      await press();
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(vi.mocked(showToast)).toHaveBeenCalledWith({
+        tone: 'warning',
+        title: t('done', { name: object.name, owner: 'Dana Svobodová' }),
+        description: t(`keep.${said_}`),
+      });
+    },
+  );
 });

@@ -28,16 +28,21 @@ const isGroupNotFound = (error: unknown) =>
 /** What the form needs of a listed grant of a chapter or a course. */
 type ListedGrant = Pick<AccessGrantInput, 'target' | 'validFrom' | 'validTo'> & {
   id: string;
+  creatorId?: string | null;
   /** A chapter's only: `course` = inherited from a course, never made by this form. */
   origin?: { type: string };
 };
 
-/** The grant asks for the same target and days as `input` and is this form's kind (not an inherited one). */
-function isAsked(grant: ListedGrant, input: AccessGrantInput): boolean {
+/**
+ * The grant asks for the same target and days as `input`, is this form's kind (not an inherited one) and, where the
+ * list says who made it, was made by this person: a course grant reaches the chapters its creator may (CRS-035).
+ */
+function isAsked(grant: ListedGrant, input: AccessGrantInput, userId: string | undefined): boolean {
   const time = (value?: string | null) => (value ? Date.parse(value) : null);
   const target = (t: AccessGrantInput['target']) => JSON.stringify([t.type, t.groupId ?? null, t.userId ?? null]);
   return (
     grant.origin?.type !== 'course' &&
+    (!grant.creatorId || grant.creatorId === userId) &&
     target(grant.target) === target(input.target) &&
     time(grant.validFrom) === time(input.validFrom) &&
     time(grant.validTo) === time(input.validTo)
@@ -63,6 +68,7 @@ export default function AccessForm({
   create,
   list,
   known,
+  userId,
   describeError,
   groupsHref,
   onAdded,
@@ -80,6 +86,8 @@ export default function AccessForm({
   list?: () => Promise<readonly ListedGrant[]>;
   /** The grants the page shows now (undefined: not read), to tell a grant of a lost try from one there before. */
   known: readonly ListedGrant[] | undefined;
+  /** The signed-in user. */
+  userId: string | undefined;
   /** No answer: the grant may be there all the same, so the list is read again. */
   onUnanswered: () => void;
   /** The grant is made; for a student the chosen id and name, so the list can name them. */
@@ -189,7 +197,7 @@ export default function AccessForm({
         // The list decides: the grant asked for, not there before, is the one of this create.
         const now = await read().catch(() => undefined);
         const { before } = attempt;
-        if (before && now?.some((g) => !before.has(g.id) && isAsked(g, input))) added();
+        if (before && now?.some((g) => !before.has(g.id) && isAsked(g, input, userId))) added();
         else unknown();
       } else if (isGroupNotFound(error)) {
         setProblems({ group: t('add.groupGone') });

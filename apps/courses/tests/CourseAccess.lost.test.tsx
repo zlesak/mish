@@ -54,7 +54,12 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   let held = key ? answered.get(key) : undefined;
   if (!held) {
-    held = { ...grant, ...(JSON.parse(String(init?.body)) as object), id: `gr${++made}` } as Grant;
+    held = {
+      ...grant,
+      ...(JSON.parse(String(init?.body)) as object),
+      id: `gr${++made}`,
+      creatorId: 'alice-sub',
+    } as Grant;
     grants = [...grants, held];
     if (key) answered.set(key, held);
   }
@@ -189,6 +194,24 @@ describe.each(['cs', 'en'])('#679: the access of a course, %s', (language) => {
     const { send } = await fill();
     mode = 'outage';
     grants = [{ ...grant, id: 'other', validFrom: '2027-01-01T00:00:00.000Z' } as Grant];
+    await send();
+    expect(await screen.findByText(t('add.unknown'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('add.submit') })).toBeTruthy();
+  });
+
+  it('adding: a grant until another day is not the one asked for', async () => {
+    const { send } = await fill();
+    mode = 'outage';
+    grants = [{ ...grant, id: 'other', validTo: '2027-01-01T22:59:59.999Z' } as Grant];
+    await send();
+    expect(await screen.findByText(t('add.unknown'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('add.submit') })).toBeTruthy();
+  });
+
+  it('adding: the same grant made by somebody else meanwhile is not mine', async () => {
+    const { send } = await fill();
+    mode = 'outage';
+    grants = [{ ...grant, id: 'theirs', creatorId: 'bob-sub' } as Grant];
     await send();
     expect(await screen.findByText(t('add.unknown'))).toBeTruthy();
     expect(screen.getByRole('button', { name: t('add.submit') })).toBeTruthy();

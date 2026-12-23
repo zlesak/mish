@@ -54,7 +54,7 @@ export function CourseAccess({
   const format = useFormat();
   const problemText = useProblemText();
   const queryClient = useQueryClient();
-  const { isAdmin } = useViewer();
+  const { isAdmin, user } = useViewer();
   const grants = useListCourseAccessGrants(courseId);
   // Group names for the list (a course grant carries only the group's id): the groups the caller may see.
   const groups = useListGroups(
@@ -236,6 +236,7 @@ export function CourseAccess({
             create={(input, options) => createCourseAccessGrant(courseId, input, options)}
             list={() => listCourseAccessGrants(courseId)}
             known={grants.data}
+            userId={user?.id}
             onUnanswered={() => void reload()}
             describeError={(error) => {
               const limit = grantLimit(error);
