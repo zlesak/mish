@@ -46,6 +46,8 @@ export interface FileEntry {
   readonly stored?: { readonly role: FileSenseType; readonly parentKey?: string };
   /** The texture an areas file stays with after a replacement of either of the two (before `stored.parentKey`). */
   readonly csvOf?: string;
+  /** The stored file this new one takes the place of: it comes back when the new one is removed before it is clean. */
+  readonly replaced?: FileEntry;
 }
 
 /** The texture an areas file stays with whatever its own name says; undefined: it is paired by name. */

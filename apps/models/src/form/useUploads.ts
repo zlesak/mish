@@ -88,7 +88,7 @@ export function useUploads(
     });
   }, []);
 
-  const remove = useCallback((key: string) => {
+  const drop = useCallback((key: string) => {
     controllersRef.current.get(key)?.abort();
     controllersRef.current.delete(key);
     // #262: the answer about a GLB's own textures belongs to that model file; the next model file is asked afresh.
@@ -103,6 +103,23 @@ export function useUploads(
       return next;
     });
   }, []);
+
+  /** "Odebrat": a replacement that never got clean gives way back to the stored file it was to replace. */
+  const remove = useCallback(
+    (key: string) => {
+      const at = entriesRef.current.findIndex((e) => e.key === key);
+      const removed = entriesRef.current[at];
+      drop(key);
+      const back = removed?.status === 'clean' ? undefined : removed?.replaced;
+      if (!back) return;
+      setEntries((all) => {
+        const next = all.toSpliced(at, 0, back).map((e) => (e.csvOf === key ? { ...e, csvOf: back.key } : e));
+        entriesRef.current = next;
+        return next;
+      });
+    },
+    [drop],
+  );
 
   const upload = useCallback(
     async (entry: FileEntry) => {
@@ -200,6 +217,8 @@ export function useUploads(
         const { existing } = found;
         at = entriesRef.current.findIndex((e) => e.key === existing.key);
         const type = candidate.check.type;
+        const stored = existing.stored ? existing : existing.replaced;
+        if (found.kind === 'duplicate' && stored) candidate = { ...candidate, replaced: stored };
         if (type === 'png' || type === 'jpeg') {
           // The replacement keeps the name for students and the areas file of the picture it takes the place of.
           candidate = { ...candidate, label: existing.label };
@@ -208,7 +227,7 @@ export function useUploads(
           const texture = textureOf(existing);
           if (texture) candidate = { ...candidate, csvOf: texture };
         }
-        remove(existing.key);
+        drop(existing.key);
       }
     }
     setEntries((all) => {

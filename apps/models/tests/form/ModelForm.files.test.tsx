@@ -427,6 +427,30 @@ describe('#244 editing keeps the stored files', () => {
     expect(areas).not.toEqual(['s-csv1']);
   });
 
+  it.each(['infected', 'broken off'])(
+    'a replacing upload that is %s: removing it brings the stored picture back',
+    async (how) => {
+      if (how === 'broken off') vi.mocked(uploadFile).mockRejectedValueOnce(new Error('network'));
+      else
+        vi.mocked(followOperation).mockResolvedValueOnce({
+          reason: 'finished',
+          operation: { id: 'x', state: 'failed', error: { code: 'MALWARE_DETECTED' } },
+        } as never);
+      const user = await openEdit();
+      await user.upload(fileInput(), jpg('femur.1001-parts1.jpg'));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+      await screen.findByText(t(how === 'infected' ? 'file.status.blocked' : 'file.status.interrupted'));
+      await user.click(removeButton('femur.1001-parts1.jpg'));
+      expect(screen.getByRole('list', { name: t('form.group.textures') }).textContent).toContain('femur.1001-parts1');
+      const name = screen.getByRole('textbox', { name: t('form.name') });
+      await user.type(name, ' 2');
+      await user.click(screen.getByRole('button', { name: t('form.save') }));
+      await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
+      // The stored tree again: nothing about the files is sent.
+      expect(sent('PUT', '/api/models/m9')[0]!.body).not.toHaveProperty('files');
+    },
+  );
+
   it('a replacement keeps the name for students', async () => {
     const user = await openEdit();
     await user.upload(fileInput(), jpg('FEMUR.1001-parts1.jpg'));
