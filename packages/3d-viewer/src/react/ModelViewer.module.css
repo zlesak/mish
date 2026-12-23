@@ -65,8 +65,12 @@
 
 .fullscreenRoot[data-fullscreen] {
   position: relative;
-  grid-template-rows: minmax(0, 1fr);
+  display: flex;
+  flex-direction: column;
   gap: 0;
+
+  /* Behind the notices, which have their own room above the stage. */
+  background: var(--mish-color-surface);
 }
 
 .fullscreenRoot[data-fullscreen='fallback'] {
@@ -76,6 +80,7 @@
 }
 
 .stage[data-fullscreen] {
+  flex: 1 1 0;
   aspect-ratio: auto;
   min-block-size: 0;
   border: 0;
@@ -91,13 +96,19 @@
   display: none;
 }
 
-/* In fullscreen the notices (error, cancelled, not available) lie over the stage (after it, so above the canvas and
-   the panel): the page below is out of reach (#268, DEVCR R2 m2). The same element as below the stage, so an alert is
-   not announced again and a focused Retry keeps the focus (DEVCR R3). */
+/* In fullscreen the notices stay with the stage, the page below is out of reach (#268, DEVCR R2 m2): the same element,
+   so an alert is not announced again and a focused Retry keeps the focus (DEVCR R3). They take at most half of the
+   height and scroll inside it, so the way out of fullscreen stays on screen. */
 .fullscreenRoot[data-fullscreen] .notices {
-  position: absolute;
-  inset-block-start: var(--mish-space-4);
-  inset-inline: var(--mish-space-4);
+  max-block-size: 50%;
+  overflow-y: auto;
+  padding: var(--mish-space-4);
+}
+
+/* #614: no model, no tools for it. */
+.rail[inert],
+.viewCube[inert] {
+  visibility: hidden;
 }
 
 .canvasHost {

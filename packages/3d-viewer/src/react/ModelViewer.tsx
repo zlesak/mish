@@ -407,13 +407,17 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     setFullscreenRoot(element);
   }, []);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const notificationRef = useRef<HTMLDivElement>(null);
+  const noticesRef = useRef<HTMLDivElement>(null);
+  /** The element of the viewer that has the focus (#614). */
+  const focusedRef = useRef<Element | null>(null);
   const latestRef = useRef(props);
   const [controller, setController] = useState<ViewerController | null>(null);
   const [actions, setActions] = useState<CameraActions | null>(null);
   const [status, setStatus] = useState<Status>('starting');
   const [progress, setProgress] = useState<Progress | null>(null);
   const [renderedModelId, setRenderedModelId] = useState<string | null>(null);
+  /** The file (`entryKey`) of the model drawn last: a failed texture leaves it on screen (#614). */
+  const [drawn, setDrawn] = useState<string>();
   const [selected, setSelected] = useState<ViewerArea | null>(null);
   const [unmatchedPick, setUnmatchedPick] = useState(false);
   const [maskOpacity, setMaskOpacity] = useState(0.5);
@@ -525,6 +529,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
         }),
       onModelRendered: (modelId) => {
         setRenderedModelId(modelId);
+        setDrawn(entryKey(latestRef.current.models.find((m) => m.id === modelId)));
         latestRef.current.onModelRendered?.(modelId);
       },
       onError: (error, { modelId, stale }) => {
@@ -615,7 +620,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
 
   // After Cancel the button that was pressed is gone: focus its successor, "Načíst znovu" (#39, DEVCR-V3 F5).
   useEffect(() => {
-    if (status === 'cancelled') notificationRef.current?.querySelector<HTMLElement>('button')?.focus();
+    if (status === 'cancelled') noticesRef.current?.querySelector('button')?.focus();
   }, [status]);
 
   // #243: switching to another texture drops a selection of the previous texture's areas (a host without a texture
@@ -795,6 +800,17 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     status === 'idle' && !!activeModelId && !unavailable && !failed && renderedModelId !== activeModelId;
   const shownStatus = awaitingModel ? 'loading' : status;
   const loading = shownStatus === 'loading' || shownStatus === 'starting';
+  // A model taken out of `models` leaves the scene.
+  if (drawn && !models.some((m) => entryKey(m) === drawn)) setDrawn(undefined);
+  // #614: the active model is not on screen and will not be: the stage's tools for it are off.
+  const noModel =
+    (unavailable || failed || status === 'cancelled') && (!activeEntry || entryKey(activeEntry) !== drawn);
+  // A tool that goes while it has the focus passes it to "Zkusit znovu", or to the scene where there is no retry.
+  useLayoutEffect(() => {
+    const focused = focusedRef.current;
+    if (noModel && focused && (!focused.isConnected || focused.closest('[inert],[hidden],:disabled')))
+      (noticesRef.current?.querySelector('button') ?? canvasRef.current)?.focus();
+  }, [noModel]);
   // The keyboard help (#268; L only where callouts are offered, #286): the canvas description and the "?" panel (#452).
   const helpText = `${t('scene.hint')}${calloutsAvailable ? ` ${t('scene.hintCallouts')}` : ''}`;
 
@@ -822,22 +838,20 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
       </>
     ) : null;
 
-  // The viewer's own notices: below the stage, or over it in fullscreen, where nothing outside the fullscreen element
-  // is shown (native) or reachable (the fallback's inert page). Shell toasts stay outside: a known limitation (README).
+  // The viewer's own notices: above the stage (#614), inside the fullscreen element, where nothing outside it is shown
+  // (native) or reachable (the fallback's inert page). Shell toasts stay outside: a known limitation (README).
   const notices = (
     <>
       {status === 'cancelled' ? (
-        <div ref={notificationRef}>
-          <Notification
-            tone="info"
-            title={t('cancelled.title')}
-            action={
-              <Button variant="secondary" onPress={onRetry}>
-                {t('cancelled.retry')}
-              </Button>
-            }
-          />
-        </div>
+        <Notification
+          tone="info"
+          title={t('cancelled.title')}
+          action={
+            <Button variant="secondary" onPress={onRetry}>
+              {t('cancelled.retry')}
+            </Button>
+          }
+        />
       ) : null}
       {unavailable ? (
         <Notification tone="info" live="off" title={t('unavailable.title')}>
@@ -872,7 +886,19 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
         className={styles.fullscreenRoot}
         data-fullscreen-root=""
         data-fullscreen={fullscreen.mode ?? undefined}
+        onFocus={(event) => {
+          focusedRef.current = event.target;
+        }}
+        // A switch of the tab or the window blurs too, and the element stays the focused one.
+        onBlur={(event) => {
+          if (document.activeElement !== event.target) focusedRef.current = null;
+        }}
       >
+        {/* Before the stage: read and reached where it is drawn (#614). One element in and out of fullscreen, so an
+          alert is not announced again and a focused Retry stays. */}
+        <div ref={noticesRef} className={styles.notices}>
+          {notices}
+        </div>
         {/* Keyboard shortcuts for the whole stage (onStageKeyDown); the canvas itself is the focusable application. */}
         <div
           className={styles.stage}
@@ -916,7 +942,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
           {/* Over the model (VUI), after the canvas in the DOM: the left rail (texture and area comboboxes, then the
             appearance panel; one column, so they never overlap), the view cube top right, the camera panel bottom
             right. On a phone the comboboxes sit above the model instead (CSS). */}
-          <div ref={railRef} className={styles.rail} data-scene-overlay="">
+          <div ref={railRef} className={styles.rail} data-scene-overlay="" inert={noModel}>
             {pickers ? (
               <div className={styles.pickers} data-testid="scene-pickers" data-callout-obstacle="">
                 {pickers}
@@ -932,13 +958,14 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
                 : {})}
             />
           </div>
-          <ViewCube ref={cubeRef} actions={actions} orientation={orientation} />
+          <ViewCube ref={cubeRef} actions={actions} orientation={orientation} inert={noModel} />
           <ViewerControls
             actions={actions}
             onFocusArea={focusArea}
             canFocusArea={canFocusArea}
+            isDisabled={noModel}
             fullscreen={{ active: fullscreen.active, onToggle: () => void fullscreen.toggle() }}
-            help={{ content: helpText, describedBy: hintId, container: fullscreenRoot }}
+            {...(noModel ? {} : { help: { content: helpText, describedBy: hintId, container: fullscreenRoot } })}
           />
           {/* The viewer's live regions live in the stage, so they keep speaking in fullscreen, where the rest of the
             page is hidden (native) or inert (the fallback) (#268, DEVCR R2 m2). Each is mounted before its text
@@ -963,9 +990,6 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
         <p id={hintId} className={styles.visuallyHidden}>
           {helpText}
         </p>
-        {/* Below the stage, or over it in fullscreen (CSS only, so an alert is not announced again and a focused Retry
-          keeps the focus). */}
-        <div className={styles.notices}>{notices}</div>
       </div>
 
       <p className={styles.announcement} role="status">

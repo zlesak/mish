@@ -48,6 +48,8 @@ async function clippedTooltips(page: Page): Promise<string[]> {
     const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const problems: string[] = [];
     for (const button of document.querySelectorAll<HTMLElement>('[data-tip-anchor] button')) {
+      // Not there to focus: the tools of a stage without a model (#614).
+      if (button.closest('[inert]')) continue;
       if (!button.offsetParent) continue; // panel collapsed or hidden
       if ((button as HTMLButtonElement).disabled) continue; // not focusable ("Zaměřit oblast" without an area)
       button.focus();

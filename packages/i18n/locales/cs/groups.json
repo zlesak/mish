@@ -44,6 +44,7 @@
     "backToList": "Zpět na skupiny",
     "retry": "Zkusit znovu",
     "synced": "Skupina je synchronizovaná z Moodlu, ručně ji nelze měnit.",
+    "stale": "Skupinu se nepodařilo znovu načíst. Zobrazené údaje nemusí být aktuální.",
     "edit": {
       "title": "Název a popis",
       "name": "Název skupiny",
@@ -52,7 +53,14 @@
       "pending": "Ukládám",
       "required": "Zadejte název skupiny.",
       "done": "Skupina je uložená.",
-      "conflict": "Skupinu mezitím někdo změnil. Načetli jsme ji znovu, zkontrolujte změny a uložte je znovu."
+      "conflict": {
+        "title": "Skupinu mezitím někdo změnil",
+        "text": "Někdo jiný skupinu uložil dřív než vy. Vaše uložení se neprovedlo, aby se jeho změny nepřepsaly.",
+        "reloadNote": "Načtením aktuální verze o své neuložené změny přijdete.",
+        "back": "Zpět k úpravám",
+        "reload": "Načíst aktuální verzi",
+        "close": "Zavřít upozornění"
+      }
     },
     "delete": {
       "button": "Smazat skupinu",
