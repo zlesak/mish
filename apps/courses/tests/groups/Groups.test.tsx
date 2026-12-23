@@ -136,7 +136,11 @@ beforeEach(() => {
   putAnswer = () => json(group());
   fetchSpy.mockClear();
 });
-afterEach(() => cleanup());
+const usualFetch = fetchSpy.getMockImplementation()!;
+afterEach(() => {
+  cleanup();
+  fetchSpy.mockImplementation(usualFetch);
+});
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`groups:${key}`, options);
 const calls = (method: string, path?: string) =>
   fetchSpy.mock.calls.filter(([u, init]) => (init?.method ?? 'GET') === method && (!path || String(u).includes(path)));
@@ -178,6 +182,28 @@ describe('the listing', () => {
     await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
     await waitFor(() => expect(calls('POST', '/api/groups')).toHaveLength(1));
     expect(JSON.parse(String(calls('POST')[0]![1]?.body))).toEqual({ name: 'Kroužek' });
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
+  });
+
+  it('the fields take no typing while the group is created: nothing typed there is lost', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (init?.method === 'POST') await gate;
+      return usualFetch(input, init);
+    });
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups'));
+    await user.click(await screen.findByRole('button', { name: t('list.create.open') }));
+    const name = screen.getByLabelText<HTMLInputElement>(new RegExp(t('list.create.name')));
+    const description = screen.getByLabelText<HTMLInputElement>(t('list.create.description'));
+    await user.type(name, 'Kroužek');
+    await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
+    await user.type(name, ' 2');
+    await user.type(description, 'Popis');
+    expect([name.value, description.value]).toEqual(['Kroužek', '']);
+    expect([name.readOnly, description.readOnly]).toEqual([true, true]);
+    await act(async () => release());
     await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
   });
 
@@ -1136,6 +1162,18 @@ describe('the group form: what counts as unsaved', () => {
     await act(async () => answer(json(group())));
     await waitFor(() => expect(wouldAsk()).toBe(true));
     expect(description().value).toBe('Popis dál');
+  });
+
+  it('asks while a save runs before what was typed since it was sent is left', async () => {
+    let answer!: (response: Response) => void;
+    putAnswer = () => new Promise<Response>((resolve) => (answer = resolve)) as unknown as Response;
+    const user = await openForm();
+    await user.type(description(), 'Popis ');
+    await save(user);
+    expect(wouldAsk()).toBe(false);
+    await user.type(screen.getByLabelText(new RegExp(t('detail.edit.name'))), ' B');
+    expect(wouldAsk()).toBe(true);
+    await act(async () => answer(problem(503, 'SERVICE_UNAVAILABLE')));
   });
 
   it('asks again after a failed save', async () => {

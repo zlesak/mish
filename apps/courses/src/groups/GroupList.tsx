@@ -100,9 +100,17 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         isRequired
         maxLength={200}
         autoFocus
+        // Creating ends on the group's page: what was typed meanwhile would be lost.
+        isReadOnly={busy}
         {...(nameError ? { errorMessage: nameError, isInvalid: true } : {})}
       />
-      <TextField label={t('list.create.description')} value={description} onChange={setDescription} maxLength={2000} />
+      <TextField
+        label={t('list.create.description')}
+        value={description}
+        onChange={setDescription}
+        maxLength={2000}
+        isReadOnly={busy}
+      />
       {failure ? (
         <p role="alert" className={styles.error}>
           {failure}

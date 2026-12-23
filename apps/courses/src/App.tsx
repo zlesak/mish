@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { Route, Routes } from 'react-router';
+import { Route, Routes, useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Skeleton } from '@mish/ui/skeleton';
@@ -10,8 +10,7 @@ import { useViewer } from './common/viewer';
 // chapter order, owners and the access form) and the course page never carries either (nfr.md budgets).
 const CourseListPage = lazy(() => import('./CourseList').then((m) => ({ default: m.CourseListPage })));
 const CoursePage = lazy(() => import('./CoursePage').then((m) => ({ default: m.CoursePage })));
-const CourseCreatePage = lazy(() => import('./CourseEditor').then((m) => ({ default: m.CourseCreatePage })));
-const CourseEditPage = lazy(() => import('./CourseEditor').then((m) => ({ default: m.CourseEditPage })));
+const CourseEditorPage = lazy(() => import('./CourseEditor').then((m) => ({ default: m.CourseEditorPage })));
 // Groups and joining with a code (V11-8; in this remote since #457) are chunks of their own as well.
 const GroupListPage = lazy(() => import('./groups/GroupList').then((m) => ({ default: m.GroupListPage })));
 const GroupDetailPage = lazy(() => import('./groups/GroupDetail').then((m) => ({ default: m.GroupDetailPage })));
@@ -41,25 +40,31 @@ function ManageGuard({ RequireRole, children }: RemoteAppProps & { children: Rea
 }
 
 /**
+ * The guard of the course editor, one for both its routes. A teacher gets the same tree on `new` and `:courseId/edit`,
+ * so a create does not remount the form; an admin who is no teacher only edits.
+ */
+function EditorGuard({ RequireRole, children }: RemoteAppProps & { children: ReactNode }) {
+  const viewer = useViewer();
+  const { courseId } = useParams();
+  if (courseId !== undefined && viewer.status === 'signed-in' && viewer.isAdmin && !viewer.isTeacher) return children;
+  return <RequireRole role={routes.create.role}>{children}</RequireRole>;
+}
+
+/**
  * MF-03: the one expose of the remote; routes are relative to the base path the shell mounted it under, and any other
  * path is the shell's 404 page.
  */
 export default function CoursesApp(props: RemoteAppProps) {
-  const { NotFound, RequireRole } = props;
+  const { NotFound } = props;
   const lazyPage = (page: ReactNode) => <Suspense fallback={<Loading {...props} />}>{page}</Suspense>;
+  const editor = <EditorGuard {...props}>{lazyPage(<CourseEditorPage {...props} />)}</EditorGuard>;
   return (
     <div data-remote="courses" data-base-path={props.basePath}>
       <Routes>
         <Route index element={lazyPage(<CourseListPage {...props} />)} />
         {/* The role guard sits outside the lazy page: a student is turned away before the editor's code downloads. */}
-        <Route
-          path={routes.create.path}
-          element={<RequireRole role={routes.create.role}>{lazyPage(<CourseCreatePage {...props} />)}</RequireRole>}
-        />
-        <Route
-          path={routes.edit.path}
-          element={<ManageGuard {...props}>{lazyPage(<CourseEditPage {...props} />)}</ManageGuard>}
-        />
+        <Route path={routes.create.path} element={editor} />
+        <Route path={routes.edit.path} element={editor} />
         <Route
           path={routes.groups.path}
           element={<ManageGuard {...props}>{lazyPage(<GroupListPage {...props} />)}</ManageGuard>}

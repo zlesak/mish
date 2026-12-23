@@ -133,6 +133,8 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
   const [nameError, setNameError] = useState('');
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
+  // What the running save has sent.
+  const [sent, setSent] = useState<Pick<Fields, 'name' | 'description'> | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [conflict, setConflict] = useState(false);
@@ -167,9 +169,11 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
     }
   }
 
-  const changed = name.trim() !== base.name.trim() || description.trim() !== base.description.trim();
-  // Not while a request runs, nor before the redirect after a delete.
-  const guard = useLeaveGuard(!busy && manual && changed, navigate);
+  // While a save runs, only what was typed since it was sent would be lost.
+  const from = busy ? sent : base;
+  const changed = from !== null && (name.trim() !== from.name.trim() || description.trim() !== from.description.trim());
+  // Not before the redirect after a delete either.
+  const guard = useLeaveGuard(manual && changed, navigate);
 
   const reload = () => queryClient.invalidateQueries({ queryKey: getGetGroupQueryKey(groupId) });
 
@@ -179,6 +183,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
     setFailure('');
     if (!trimmed) return setNameError(t('detail.edit.required'));
     setBusy(true);
+    setSent({ name: trimmed, description: description.trim() });
     // The newer version also goes with what was typed to match it after it had arrived.
     const covered =
       newer.version > base.version &&
@@ -213,6 +218,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
         await reload();
       } else setFailure(problemText(error));
     } finally {
+      setSent(null);
       setBusy(false);
     }
   };
