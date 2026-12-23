@@ -29,28 +29,22 @@ function sharedSingletonsRoles(source: string): (string | undefined)[] {
 }
 
 /**
- * The `import` of the object assigned to `shared['react-router']` in a config source: the string literal, or undefined
- * when it is computed (a path built at build time is absolute, the checkout's directory, #514) or missing.
+ * The `ownEntries` object of a config source (singleton → the file the shell provides it from). A value is undefined
+ * when it is computed (a path built at build time is absolute, the checkout's directory, #514).
  */
-function routerOverrideImport(source: string): string | undefined {
+function ownEntries(source: string): Record<string, string | undefined> {
   const file = ts.createSourceFile('config.ts', source, ts.ScriptTarget.Latest, true);
-  let found: string | undefined;
+  const found: Record<string, string | undefined> = {};
   const visit = (node: ts.Node): void => {
     if (
-      ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-      ts.isElementAccessExpression(node.left) &&
-      ts.isStringLiteral(node.left.argumentExpression) &&
-      node.left.argumentExpression.text === 'react-router'
+      ts.isVariableDeclaration(node) &&
+      node.name.getText(file) === 'ownEntries' &&
+      node.initializer &&
+      ts.isObjectLiteralExpression(node.initializer)
     ) {
-      let value: ts.Expression = node.right;
-      while (ts.isAsExpression(value) || ts.isParenthesizedExpression(value)) value = value.expression;
-      if (ts.isObjectLiteralExpression(value)) {
-        const prop = value.properties.find(
-          (p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText(file) === 'import',
-        );
-        if (prop && ts.isStringLiteral(prop.initializer)) found = prop.initializer.text;
-      }
+      for (const property of node.initializer.properties)
+        if (ts.isPropertyAssignment(property) && (ts.isStringLiteral(property.name) || ts.isIdentifier(property.name)))
+          found[property.name.text] = ts.isStringLiteral(property.initializer) ? property.initializer.text : undefined;
     }
     ts.forEachChild(node, visit);
   };
@@ -194,22 +188,25 @@ describe('MF-01 @mish/ui entry points', () => {
     expect(imports.filter((value) => value.includes(path.dirname(path.dirname(shellRoot))))).toEqual([]);
   });
 
-  it('the shell’s react-router override is provided by a relative path to its file', () => {
-    const value = routerOverrideImport(readFileSync(inRepo('apps/shell/rsbuild.config.ts'), 'utf8'));
-    expect(value).toMatch(/^\.\.?\//);
-    expect(existsSync(path.resolve(shellRoot, value!)), value).toBe(true);
+  it('the shell provides its own entries of react-router, react-query and three by relative paths to the files', () => {
+    const entries = ownEntries(readFileSync(inRepo('apps/shell/rsbuild.config.ts'), 'utf8'));
+    expect(entries).toEqual({
+      'react-router': './src/shared/react-router.ts',
+      '@tanstack/react-query': './src/shared/react-query.ts',
+      three: './src/shared/three.ts',
+    });
+    for (const [name, file] of Object.entries(entries)) {
+      expect(singletons, name).toHaveProperty([name]);
+      expect(existsSync(path.resolve(shellRoot, file!)), file).toBe(true);
+    }
   });
 
-  it('mutants: an override computed at build time (an absolute path) or pointing nowhere is reported', () => {
-    const config = (value: string) => `shared['react-router'] = { ...sharedRouter, import: ${value} } as never;`;
-    expect(
-      routerOverrideImport(config("fileURLToPath(new URL('./src/shared/react-router.ts', import.meta.url))")),
-    ).toBe(undefined);
-    expect(routerOverrideImport(config("path.join(import.meta.dirname, 'src/shared/react-router.ts')"))).toBe(
-      undefined,
-    );
-    expect(routerOverrideImport(config("'/abs/apps/shell/src/shared/react-router.ts'"))).not.toMatch(/^\.\.?\//);
-    expect(existsSync(path.resolve(shellRoot, routerOverrideImport(config("'./src/shared/router.ts'"))!))).toBe(false);
+  it('mutants: an entry computed at build time (an absolute path) is reported', () => {
+    const config = (value: string) => `const ownEntries = { three: ${value} };`;
+    expect(ownEntries(config("fileURLToPath(new URL('./src/shared/three.ts', import.meta.url))"))).toEqual({
+      three: undefined,
+    });
+    expect(ownEntries(config("path.join(import.meta.dirname, 'src/shared/three.ts')"))).toEqual({ three: undefined });
   });
 
   it('the host must name its directory (mutant: no root)', () => {

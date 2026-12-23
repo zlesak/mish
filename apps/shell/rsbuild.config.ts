@@ -15,10 +15,18 @@ import pkg from './package.json' with { type: 'json' };
 
 // Provided entries are paths relative to this directory, the build context: the bundle carries them as written (#514).
 const shared = sharedSingletons(pkg, { role: 'host', root: import.meta.dirname });
-// The shared router is the entry of the symbols the apps use (src/shared/react-router.ts), not the whole package.
-const sharedRouter = shared['react-router'];
-if (!sharedRouter) throw new Error('react-router is not a shared singleton');
-shared['react-router'] = { ...sharedRouter, import: './src/shared/react-router.ts' } as typeof sharedRouter;
+// Singletons the shell provides from its own entry of the symbols the apps use (src/shared), not the whole package: a
+// shared module is not tree-shaken. The shell registers them first, so theirs are the copies every remote gets.
+const ownEntries = {
+  'react-router': './src/shared/react-router.ts',
+  '@tanstack/react-query': './src/shared/react-query.ts',
+  three: './src/shared/three.ts',
+};
+for (const [name, file] of Object.entries(ownEntries)) {
+  const singleton = shared[name];
+  if (!singleton) throw new Error(`${name} is not a shared singleton`);
+  shared[name] = { ...singleton, import: file } as typeof singleton;
+}
 
 // Remotes live in the same release under /remotes/<name>/ (MF-04: one build, one release).
 export default defineConfig({
