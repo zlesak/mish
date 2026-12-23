@@ -52,6 +52,38 @@ export const WithAction: Story = {
   },
 };
 
+/** The region reaches the top of the window, yet the page under it stays clickable (checked by the play function). */
+export const ClickThrough: Story = {
+  tags: ['skip-visual'],
+  render: function Render(args) {
+    const [queue] = useState(() => {
+      const q = new ToastQueue<ToastContent>({ maxVisibleToasts: 5 });
+      for (const content of samples.slice(0, 1)) q.add(content);
+      return q;
+    });
+    return (
+      <div style={{ display: 'flex', justifyContent: 'flex-end', padding: 'var(--mish-space-8)' }}>
+        <Button variant="secondary">{samples[3]?.title}</Button>
+        <ToastRegion {...args} queue={queue} />
+      </div>
+    );
+  },
+  play: async ({ canvasElement }) => {
+    for (let i = 0; i < 100 && !document.querySelector('[role="alertdialog"]'); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    const toast = document.querySelector('[role="alertdialog"]');
+    const button = canvasElement.querySelector('button');
+    if (!toast || !button) throw new Error('no toast or no button');
+    const box = button.getBoundingClientRect();
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    // Above the toast and within the width of its region, else the check says nothing.
+    const { left, right, top } = toast.getBoundingClientRect();
+    if (x < left || x > right || box.bottom > top) throw new Error('the button is not above the toast');
+    if (!button.contains(document.elementFromPoint(x, y))) throw new Error('the region takes the click on the page');
+  },
+};
+
 /** The shared queue: success and info close after 6 s, errors and warnings stay (#66). */
 export const Interactive: Story = {
   render: (args) => (

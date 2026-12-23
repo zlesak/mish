@@ -23,6 +23,15 @@
   pointer-events: none;
 }
 
+/*
+ * The frame of the focus (F6) goes around the toasts, not around the region, which is as high as the window. None at
+ * all, not a transparent one: forced colours would paint that.
+ */
+.region:focus-visible {
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list -- FE-05: the toasts carry the frame */
+  outline: none;
+}
+
 /* Above the message of a dialog that did not load (LazySection), never over its buttons while there is room. */
 @supports (anchor-name: --a) {
   .region {
