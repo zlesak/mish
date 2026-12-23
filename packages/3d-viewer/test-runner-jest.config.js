@@ -10,6 +10,8 @@ const browser = process.env['STORYBOOK_BROWSER'] ?? 'chromium';
 
 export default {
   ...base,
+  // No HTML snapshots; the default serializer's dependency is removed (pnpm-workspace.yaml overrides).
+  snapshotSerializers: [],
   // #486: one test is the play plus postVisit (.storybook/test-runner.ts), so its waits add up: the longest single
   // wait is 30 s (the WebGL render under SwiftShader), and AreaCalloutsDotInside chains the render, its settle waits
   // and six views of settle checks and screenshots. On a loaded CI runner it went past Jest's default 15 s, which cut
