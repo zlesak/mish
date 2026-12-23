@@ -25,6 +25,7 @@ import {
   type ScanVerdict,
   type VirusScanner,
 } from '@mish/service-kit';
+import type { InputFileDesc } from '@mish/model-files';
 import { captureLogger, ciMs, cpuMsOf, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
 import { testDatabase, withDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { configureApp } from '../../../src/configure-app';
@@ -2975,6 +2976,47 @@ describe('MOD-029: a picture renamed and replaced in one save (replacesUploadId)
     // The stored tree says nothing about the file that was replaced.
     expect(JSON.stringify(after.files)).not.toContain(kept.detail);
     expect(JSON.stringify(after.files)).not.toContain('replacesUploadId');
+  });
+
+  it('a repeated processing attempt pairs the same way', async () => {
+    const { id, doc, uploads: kept } = await createModel();
+    const detail = doc.otherTextures[0]!;
+    const picture = await cleanUpload('alice-sub', 'Svaly.jpg', jpeg(9));
+    await uploads().updateOne({ _id: new ObjectId(picture) }, { $set: { modelId: id } });
+    // The state an accepted save leaves, without its job: each attempt is run here.
+    await models().updateOne(
+      { _id: doc._id },
+      {
+        $set: {
+          processingState: 'processing',
+          processingOperationId: 'op-again',
+          pending: {
+            files: swapped(kept, picture, { replacesUploadId: kept.detail }) as InputFileDesc,
+            operationId: 'op-again',
+          },
+        },
+      },
+    );
+    const service = app.get(ModelsService) as unknown as { process(ctx: unknown): Promise<unknown> };
+    const lost = service.process({
+      operationId: 'op-again',
+      payload: { modelId: id, mode: 'replace' },
+      attempt: 1,
+      signal: new AbortController().signal,
+      client: appClient(),
+      db: appClient().db(),
+      progress: async () => undefined,
+      fence: async () => {
+        throw new Error('lease lost');
+      },
+    });
+    await expect(lost).rejects.toThrow('lease lost');
+    await processAgain(id, 'op-again');
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.otherTextures[0]).toMatchObject({ id: detail.id, name: 'Svaly', areas: detail.areas });
+    // Once switched, a further run changes nothing.
+    await expect(processAgain(id, 'op-again', 3)).rejects.toThrow();
+    expect((await models().findOne({ _id: doc._id }))!.otherTextures).toEqual(after.otherTextures);
   });
 
   it('areaMapping applies to the areas of the replaced picture', async () => {

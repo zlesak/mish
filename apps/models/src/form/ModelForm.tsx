@@ -515,6 +515,8 @@ function ModelForm({
     let processing: string | undefined;
     /** The model is on the server as edited: what fails from here on is only its publishing. */
     let saved = false;
+    /** The entries take over what the server holds; called only when the form stays on. */
+    let keepStored: (() => void) | undefined;
     /** #563: after a publish without an answer the model turned out to be changed by someone else. */
     let changedByOthers = false;
     let stored = model;
@@ -587,6 +589,7 @@ function ModelForm({
     };
     /** The form stays: what was typed meanwhile is unsaved. A new model takes the address of its edit page. */
     const stay = (held: Model, keepFocus = true) => {
+      keepStored?.();
       dropCopies(held.id);
       setModel(held);
       setSaving(null);
@@ -706,6 +709,8 @@ function ModelForm({
       // A failed processing leaves the files as they were before this save.
       if (operation.state === 'failed') setFilesUnknown(filesUnknown);
       if (operation.state !== 'succeeded') throw operation.error ?? new Error('model-processing did not succeed');
+      const sentTree = tree;
+      if (sentTree) keepStored = () => uploads.saved(entries, sentTree);
       const modelId = operation.resource?.id ?? stored?.id ?? '';
       if (!stored) created = modelId;
       else {
@@ -759,6 +764,7 @@ function ModelForm({
         }
       } else {
         if (accepted || saved) events.emit('content:changed', { kind: 'model', id: stored!.id! });
+        keepStored?.();
         if (changed) setConflict({ saved: accepted });
         else if (saved) {
           setPublishError({ error, edited: accepted });

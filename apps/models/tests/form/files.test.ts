@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { UploadedFileType } from '@mish/model-files';
 import type { LocalCheck } from '../../src/form/checks';
 import {
+  afterSave,
   buildTree,
   conflictFor,
   defaultLabel,
@@ -11,6 +12,7 @@ import {
   sameAsStored,
   storedEntries,
   toApiTree,
+  toStoredTree,
   withReplacements,
   storedMode,
   type EntryStatus,
@@ -420,6 +422,38 @@ describe('the tree says which stored picture a new one replaces (replacesUploadI
     expect(replacing([...storedEntries(storedFemur()), kept])).toEqual([]);
     const both = [kept, entry('kosti.jpg', 'jpeg', { standsFor: ['s-parts1'] })];
     expect(replacing([...without(), ...both])).toEqual([['u-svaly.jpg', 's-parts1']]);
+  });
+});
+
+describe('the entries after a save the form stays on (afterSave)', () => {
+  const opened = () => storedEntries(storedFemur());
+  const without = () => opened().filter((e) => e.key !== 'stored-s-parts1');
+  const first = entry('svaly.jpg', 'jpeg', { standsFor: ['s-parts1'], replaced: opened()[2]! });
+  /** What was sent: the picture s-parts1 replaced by `first`. */
+  const sentEntries = [...without(), first];
+  const sentTree = buildTree(sentEntries, 'undecided', 'stored-s-main').tree!;
+
+  it('what was sent is stored, with nothing left to come back', () => {
+    const after = afterSave(sentEntries, sentEntries, sentTree);
+    expect(after.every((e) => e.stored)).toBe(true);
+    const saved = after.find((e) => e.uploadId === 'u-svaly.jpg')!;
+    expect(saved).toMatchObject({ key: first.key, stored: { role: 'OTHER_TEXTURE', fileName: 'svaly.jpg' } });
+    expect(saved.replaced).toBeUndefined();
+    expect(saved.standsFor).toBeUndefined();
+    expect(sameAsStored(buildTree(after, 'undecided', 'stored-s-main').tree, toStoredTree(toApiTree(sentTree)))).toBe(
+      true,
+    );
+  });
+
+  it('a picture replaced again while the save ran comes back to the saved one', () => {
+    const second = entry('kosti.jpg', 'jpeg', { standsFor: ['u-svaly.jpg', 's-parts1'], replaced: opened()[2]! });
+    const [now] = afterSave([...without(), second], sentEntries, sentTree).filter((e) => e.key === second.key);
+    expect(now!.replaced).toMatchObject({ uploadId: 'u-svaly.jpg', key: first.key });
+  });
+
+  it('a replacement undone while the save ran shows the saved picture, not the released one', () => {
+    const after = afterSave(opened(), sentEntries, sentTree);
+    expect(after.map((e) => e.uploadId)).toEqual(['s-obj', 's-main', 'u-svaly.jpg', 's-csv1']);
   });
 });
 

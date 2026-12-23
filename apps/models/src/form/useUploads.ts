@@ -2,9 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isApiError, uploadFile } from '@mish/api-client';
 import type { Operation } from '@mish/api-client/operations';
 import type { FileCheckResult } from '@mish/api-client/models';
+import type { InputFileDesc } from '@mish/model-files';
 import { checkFollower, type CheckFollower } from './checkFollower';
 import { checkPickedFile } from './checks';
-import { conflictFor, defaultLabel, textureOf, type Conflict, type FileEntry, type GlbTextureMode } from './files';
+import {
+  afterSave,
+  conflictFor,
+  defaultLabel,
+  textureOf,
+  type Conflict,
+  type FileEntry,
+  type GlbTextureMode,
+} from './files';
 
 export const UPLOAD_URL = '/api/models/uploads';
 
@@ -222,17 +231,14 @@ export function useUploads(
         at = entriesRef.current.findIndex((e) => e.key === existing.key);
         const type = candidate.check.type;
         const stored = existing.stored ? existing : existing.replaced;
+        const { uploadId, standsFor = [] } = existing;
         if (stored) candidate = { ...candidate, replaced: stored };
+        candidate = { ...candidate, standsFor: uploadId ? [uploadId, ...standsFor] : standsFor };
         if (found.kind === 'second-model')
           candidate = { ...candidate, replacedMode: existing.replacedMode ?? modeRef.current };
         if (type === 'png' || type === 'jpeg') {
           // The replacement keeps the name for students; the areas file follows it (`replaced`).
-          const { uploadId, standsFor = [] } = existing;
-          candidate = {
-            ...candidate,
-            label: existing.label,
-            standsFor: uploadId ? [uploadId, ...standsFor] : standsFor,
-          };
+          candidate = { ...candidate, label: existing.label };
         } else if (type === 'csv') {
           const texture = textureOf(existing);
           if (texture) candidate = { ...candidate, csvOf: texture };
@@ -274,5 +280,14 @@ export function useUploads(
     for (const entry of entriesRef.current) if (entry.status === 'clean' && entry.uploadId) retry(entry.key);
   };
 
-  return { entries, mode, conflict, add, remove, retry, setLabel, sendAgain };
+  /** The form stays after a save that stored `tree`, built from `sent` (files.ts afterSave). */
+  const saved = useCallback((sent: readonly FileEntry[], tree: InputFileDesc) => {
+    setEntries((all) => {
+      const next = afterSave(all, sent, tree);
+      entriesRef.current = next;
+      return next;
+    });
+  }, []);
+
+  return { entries, mode, conflict, add, remove, retry, setLabel, sendAgain, saved };
 }

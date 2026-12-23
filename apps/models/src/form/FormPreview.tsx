@@ -19,6 +19,9 @@ export interface FormPreviewProps {
   orientation?: ModelOrientation | null;
 }
 
+/** A file the browser still has: not uploaded yet, or sent from this form. */
+const isLocal = (entry: FileEntry) => !entry.stored || entry.stored.local === true;
+
 /** Id of the preview model in the viewer (no server id before saving). */
 const PREVIEW_ID = 'nahled';
 
@@ -31,7 +34,7 @@ export default function FormPreview({ entries, mode, mainKey, model, name, orien
   const urls = useMemo(() => {
     const made = new Map<string, string>();
     for (const entry of entries)
-      if (!entry.stored && entry.uploadId && entry.status === 'clean')
+      if (isLocal(entry) && entry.uploadId && entry.status === 'clean')
         made.set(entry.uploadId, URL.createObjectURL(entry.file as unknown as Blob));
     return made;
   }, [entries]);
@@ -52,7 +55,7 @@ export default function FormPreview({ entries, mode, mainKey, model, name, orien
       const content = model?.otherTextures?.find((t) => t.textureFileId === texture.id)?.csvContent;
       if (csv?.id && content) stored.set(csv.id, content);
     }
-    const fresh = entries.filter((e) => !e.stored && e.check.type === 'csv' && e.uploadId);
+    const fresh = entries.filter((e) => isLocal(e) && e.check.type === 'csv' && e.uploadId);
     void Promise.all(fresh.map(async (e) => [e.uploadId!, await e.file.slice().text()] as const)).then((read) => {
       if (!cancelled) setCsvTexts(new Map([...stored, ...read]));
     });

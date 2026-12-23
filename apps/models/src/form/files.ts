@@ -44,14 +44,20 @@ export interface FileEntry {
    * A file of the edited model's current tree (#244, MOD-022): shown like an upload, `uploadId` = its stored id, kept
    * when the tree names it again. `role` is its place in the stored tree; `parentKey` the texture a stored CSV is of.
    */
-  readonly stored?: { readonly role: FileSenseType; readonly parentKey?: string; readonly fileName?: string };
+  readonly stored?: {
+    readonly role: FileSenseType;
+    readonly parentKey?: string;
+    readonly fileName?: string;
+    /** Sent from this form, which still has the bytes. */
+    readonly local?: boolean;
+  };
   /** The texture an areas file stays with after a replacement of either of the two (before `stored.parentKey`). */
   readonly csvOf?: string;
   /** The stored file this new one takes the place of: it comes back when the new one is removed. */
   readonly replaced?: FileEntry;
   /**
-   * Of a new picture: the uploads it took the place of, the latest first. Which of them the model holds is known only
-   * when it is sent (withReplacements): the form stays after some saves.
+   * Of a new file: the uploads it took the place of, the latest first. Which of them the model holds is known only
+   * when it is sent (withReplacements, afterSave): the form stays after some saves.
    */
   readonly standsFor?: readonly string[];
   /** Of a new model file in a stored one's place: the answer about the GLB's own textures that comes back with it. */
@@ -141,6 +147,54 @@ export function storedEntries(
   };
   if (root) walk(root);
   return out;
+}
+
+/**
+ * The entries after a save that stored `tree`, built from the `sent` entries, with whatever the author did meanwhile:
+ * the sent files are stored ones now, and a file the save released never comes back.
+ */
+export function afterSave(entries: readonly FileEntry[], sent: readonly FileEntry[], tree: InputFileDesc): FileEntry[] {
+  const places = new Map<string, { role: FileSenseType; parent?: string }>();
+  const walk = (node: InputFileDesc, parent?: string) => {
+    places.set(node.uploadId, { role: node.fileSenseType, ...(parent ? { parent } : {}) });
+    for (const child of node.relatedFiles ?? []) walk(child, node.uploadId);
+  };
+  walk(tree);
+  const saved = new Map<string, FileEntry>();
+  for (const entry of sent) {
+    const place = entry.uploadId ? places.get(entry.uploadId) : undefined;
+    if (!place) continue;
+    const { replaced: _replaced, replacedMode: _mode, standsFor: _standsFor, csvOf: _csvOf, ...kept } = entry;
+    const parentKey = sent.find((e) => e.uploadId === place.parent)?.key;
+    const fileName = entry.stored ? entry.stored.fileName : entry.file.name;
+    saved.set(entry.uploadId!, {
+      ...kept,
+      stored: {
+        role: place.role,
+        ...(parentKey ? { parentKey } : {}),
+        ...(fileName ? { fileName } : {}),
+        ...(!entry.stored || entry.stored.local ? { local: true } : {}),
+      },
+    });
+  }
+  const lineage = (e: FileEntry) => [...(e.standsFor ?? []), ...(e.replaced?.uploadId ? [e.replaced.uploadId] : [])];
+  /** The stored entry of an upload, or of the one that took its place in this save. */
+  const now = (id: string) =>
+    saved.get(id) ?? saved.get(sent.find((e) => saved.has(e.uploadId!) && lineage(e).includes(id))?.uploadId ?? '');
+  const shown = new Set(entries.map((e) => e.uploadId));
+  return entries.flatMap((entry) => {
+    const own = entry.uploadId ? saved.get(entry.uploadId) : undefined;
+    if (own) return [{ ...own, label: entry.label }];
+    if (entry.stored) {
+      const successor = entry.uploadId ? now(entry.uploadId) : undefined;
+      if (!successor || shown.has(successor.uploadId)) return [];
+      shown.add(successor.uploadId);
+      return [successor];
+    }
+    const { replaced: _replaced, ...added } = entry;
+    const back = lineage(entry).map(now).find(Boolean);
+    return [back ? { ...added, replaced: back, standsFor: [back.uploadId!, ...(entry.standsFor ?? [])] } : added];
+  });
 }
 
 /** A stored background image (API-only role, NIT-3): kept as it is, never a texture. */

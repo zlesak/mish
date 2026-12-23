@@ -729,6 +729,69 @@ describe('a stored picture replaced in the form names it (replacesUploadId)', ()
   });
 });
 
+describe('after a save the form stays on: what it holds as stored is what the server has', () => {
+  const uploadAs = (uploadId: string) =>
+    vi.mocked(followOperation).mockResolvedValueOnce({
+      reason: 'finished',
+      operation: { id: 'chk', kind: 'file-check', state: 'succeeded', created: 'x', result: { uploadId } },
+    } as never);
+  /** A new file in the place of one in the form, saved; the publishing then fails and the form stays. */
+  async function replaceAndSave(file: File) {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    uploadAs('u-new');
+    await user.upload(fileInput(), file);
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await allClean(1);
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    const anyway = screen.queryByRole('button', { name: t('form.warningsDialog.publish') });
+    if (anyway) await user.click(anyway);
+    await screen.findByText(t('form.publishFailed.title'));
+    return user;
+  }
+  const uploadIds = (node: { uploadId: string; relatedFiles?: unknown[] }): string[] => [
+    node.uploadId,
+    ...((node.relatedFiles ?? []) as (typeof node)[]).flatMap(uploadIds),
+  ];
+  const lastSent = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(2));
+    return uploadIds((sent('PUT', '/api/models/m9')[1]!.body as { files: { uploadId: string } }).files as never);
+  };
+
+  it('the preview still shows the sent picture from the file in the browser', async () => {
+    const user = await replaceAndSave(jpg('oblasti.jpg'));
+    await user.click(screen.getByRole('button', { name: t('form.preview.show') }));
+    await screen.findByTestId('viewer');
+    await waitFor(() => expect(JSON.stringify(viewer.last?.models)).toContain('blob:test/oblasti.jpg'));
+  });
+
+  it('"Odebrat" on a saved new picture does not bring back the released one', async () => {
+    const user = await replaceAndSave(jpg('oblasti.jpg'));
+    await user.click(removeButton('oblasti.jpg'));
+    expect(screen.queryAllByText('femur.1001-parts1')).toEqual([]);
+    await user.click(removeButton('femur.1001-parts1.csv'));
+    expect(await lastSent(user)).toEqual(['s-obj', 's-main']);
+  });
+
+  it('"Odebrat" on a saved new areas file does not bring back the released one', async () => {
+    const user = await replaceAndSave(csv('femur.1001-parts1.csv'));
+    await user.click(removeButton('femur.1001-parts1.csv'));
+    expect(screen.queryAllByText('femur.1001-parts1.csv')).toEqual([]);
+    expect(await lastSent(user)).toEqual(['s-obj', 's-main', 's-parts1']);
+  });
+
+  it('"Odebrat" on a saved new model file does not bring back the released one', async () => {
+    const user = await replaceAndSave(new File([await obj().text()], 'novy.obj'));
+    await user.click(removeButton('novy.obj'));
+    await user.click(await screen.findByRole('button', { name: t('file.removeModel.remove') }));
+    await waitFor(() => expect(screen.queryAllByText('novy.obj')).toEqual([]));
+    expect(screen.queryAllByText('femur.obj')).toEqual([]);
+  });
+});
+
 describe('removing a file', () => {
   const png = () => new File(['x'], 'femur_cevy.gif', { type: 'image/gif' });
   /** An OBJ named .glb: the form reads a model in it and refuses it. */
