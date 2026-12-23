@@ -71,6 +71,7 @@ import {
   toApiTree,
   toStoredTree,
   withReplacements,
+  type ApiFileNode,
   type FileEntry,
   type FormFinding,
   type GlbTextureMode,
@@ -260,6 +261,10 @@ function ModelForm({
   const createRef = useRef<OpenCreate<ModelInput>>(undefined);
   /** A save without an answer: the next one first reads whether it was stored. */
   const lostRef = useRef<LostSave<Model>>(undefined);
+  /** New files sent with a save whose end is not known: what was sent, to take over once the server holds it. */
+  const unsettledRef = useRef<{ sent: readonly FileEntry[]; tree: ApiFileNode }>(undefined);
+  /** A press that goes on once the form has taken over what the server holds. */
+  const resumeRef = useRef<{ publish: boolean }>(undefined);
   /** The model is saved and only publishing it failed (#525), with the error when it happened on this page. */
   /** `edited`: the same press stored the author's changes before its publish failed. */
   const [publishError, setPublishError] = useState<{ error?: unknown; edited?: boolean } | null>(null);
@@ -418,6 +423,7 @@ function ModelForm({
   async function requestSave(publish: boolean) {
     pressedButtonRef.current = publish ? 'main' : 'draft';
     setAskPublish(false);
+    if (editing && unsettledRef.current && (await settle(unsettledRef.current, publish))) return;
     if (!editing || !built || !filesChanged) return save(publish);
     setSaveError(null);
     setCheckingImpact(true);
@@ -445,6 +451,41 @@ function ModelForm({
     } finally {
       setCheckingImpact(false);
     }
+  }
+
+  /**
+   * Reads whether the server holds the files of a save whose end was not known and takes them over. True when this
+   * press is done with: it goes on by itself after the next render, or waits because a file left the form.
+   */
+  async function settle({ sent, tree }: NonNullable<typeof unsettledRef.current>, publish: boolean) {
+    setCheckingImpact(true);
+    const found = await getModel(model!.id!).catch(() => undefined);
+    setCheckingImpact(false);
+    if (
+      !found ||
+      found.processingState === 'processing' ||
+      !sameStoredFiles(found.model, toStoredTree(tree)) ||
+      !guard.isOpen()
+    )
+      return false;
+    unsettledRef.current = undefined;
+    setFilesUnknown(false);
+    const { model: files, mainTexture, otherTextures } = found;
+    setModel((held) => held && { ...held, model: files, mainTexture, otherTextures });
+    if (!takeOver(sent, tree)) resumeRef.current = { publish };
+    return true;
+  }
+
+  /** The entries become what a finished save stored; says so when a file the author sees leaves with it. */
+  function takeOver(sent: readonly FileEntry[], tree: ApiFileNode) {
+    const released = uploads.saved(sent, tree);
+    if (released.length > 0)
+      showToast({
+        tone: 'warning',
+        title: t('form.removedSaved.title'),
+        description: t('form.removedSaved.text', { files: released.map((e) => e.file.name).join(', ') }),
+      });
+    return released.length > 0;
   }
 
   /** MOD-031 (PV-7): the dialog's preview again with the teacher's manual assignment of removed areas. */
@@ -664,6 +705,7 @@ function ModelForm({
       // processing none. Publishing it meets VERSION_CONFLICT after any other change.
       const version = stored ? (stored.version ?? 1) + 1 : 1;
       if (stored && tree) tree = filesOver(await storedTreeOf(stored));
+      if (stored && tree) unsettledRef.current = { sent: entries, tree };
       const send = () =>
         updateModel(
           stored!.id!,
@@ -706,11 +748,12 @@ function ModelForm({
       // #524: the key lasts until the create's outcome is known, not only until it is accepted: after a failed
       // processing the same key would be answered with the failed operation.
       if (!stored && TERMINAL.has(operation.state)) createRef.current = undefined;
+      if (TERMINAL.has(operation.state)) unsettledRef.current = undefined;
       // A failed processing leaves the files as they were before this save.
       if (operation.state === 'failed') setFilesUnknown(filesUnknown);
       if (operation.state !== 'succeeded') throw operation.error ?? new Error('model-processing did not succeed');
       const sentTree = tree;
-      if (sentTree) keepStored = () => uploads.saved(entries, sentTree);
+      if (sentTree) keepStored = () => void takeOver(entries, sentTree);
       const modelId = operation.resource?.id ?? stored?.id ?? '';
       if (!stored) created = modelId;
       else {
@@ -732,6 +775,8 @@ function ModelForm({
       setSaving(null);
       // The model of an earlier create is gone, and with it the use of these uploads: the browser still has the files.
       if (isApiError(error) && error.code === 'CREATE_STALE' && guard.isOpen()) uploads.sendAgain();
+      // A save the server refused stored nothing, so there is nothing to look for later.
+      if (!accepted && !lostRef.current) unsettledRef.current = undefined;
       // The files of a save without an answer are sent again, and may be processing until then.
       if (tree && lostRef.current) setFilesUnknown(true);
       setFilesFailed(accepted && processing === 'failed');
@@ -764,7 +809,7 @@ function ModelForm({
         }
       } else {
         if (accepted || saved) events.emit('content:changed', { kind: 'model', id: stored!.id! });
-        keepStored?.();
+        if (guard.isOpen()) keepStored?.();
         if (changed) setConflict({ saved: accepted });
         else if (saved) {
           setPublishError({ error, edited: accepted });
@@ -926,6 +971,13 @@ function ModelForm({
   const title = editing ? t('edit.titleOf', { name: model.name ?? t('common.unnamed') }) : t('create.title');
   const processing = saving?.operation?.progress;
 
+  // The render after the take-over: the press goes on with the form as it is now.
+  useEffect(() => {
+    const resume = resumeRef.current;
+    if (!resume) return;
+    resumeRef.current = undefined;
+    void requestSave(resume.publish);
+  });
   return (
     <Page title={title}>
       <nav aria-label={t('detail.breadcrumb')} className={styles.crumbs}>

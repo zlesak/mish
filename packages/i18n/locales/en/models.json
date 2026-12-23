@@ -195,6 +195,10 @@
     "backToDetail": "Back to the model"
   },
   "form": {
+    "removedSaved": {
+      "title": "The replaced file is gone",
+      "text": "{files}: the save has replaced it meanwhile, so it does not come back. Check the files and save again."
+    },
     "bar": "Model state and actions",
     "files": "{count, plural, one {# file} other {# files}} · {size}",
     "sizeMb": "{size} MB",

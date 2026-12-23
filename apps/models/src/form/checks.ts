@@ -58,6 +58,8 @@ const TYPE_OF_EXTENSION: Readonly<Record<string, UploadedFileType>> = {
 /** A texture larger than this on either side slows phones down (board MStavy2 "Velké rozlišení zpomalí mobil"). */
 export const LARGE_TEXTURE_PX = 8192;
 const MB = 1024 * 1024;
+/** How long an <img> may take to say whether it draws a picture. */
+export const IMAGE_TIMEOUT_MS = 10_000;
 
 const readBytes = async (file: PickedFile, start: number, end: number) =>
   new Uint8Array(await file.slice(start, end).arrayBuffer());
@@ -110,6 +112,22 @@ export function csvFindings(errors: readonly CsvLineError[]): FileFinding[] {
   }));
 }
 
+/** Whether an <img> draws it; no answer in time is not a refusal. */
+const drawsAsImage = (blob: Blob) =>
+  new Promise<boolean>((resolve) => {
+    const url = URL.createObjectURL(blob);
+    const image = new Image();
+    const done = (drawn: boolean) => {
+      clearTimeout(timer);
+      URL.revokeObjectURL(url);
+      resolve(drawn);
+    };
+    const timer = setTimeout(() => done(true), IMAGE_TIMEOUT_MS);
+    image.onload = () => done(true);
+    image.onerror = () => done(false);
+    image.src = url;
+  });
+
 /**
  * Whether the browser can draw the picture: a sound header says nothing about the data behind it. Only up to
  * LARGE_TEXTURE_PX a side (the decoding bound of the colour check) and where the browser can decode off the page.
@@ -121,7 +139,8 @@ async function decodes(file: PickedFile, size: { width: number; height: number }
     (await createImageBitmap(file.slice(), { resizeWidth: 1, resizeHeight: 1 })).close();
     return true;
   } catch {
-    return false;
+    // Stricter than what is drawn: a JPEG without its end marker is refused here and still shown.
+    return drawsAsImage(file.slice());
   }
 }
 

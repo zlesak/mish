@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_FILE_BYTES } from '@mish/model-files';
 import { MAX_GLB_JSON_BYTES } from '@mish/model-files';
-import { checkPickedFile, glbContent, imageDimensions, LARGE_TEXTURE_PX, type PickedFile } from '../../src/form/checks';
+import {
+  checkPickedFile,
+  glbContent,
+  IMAGE_TIMEOUT_MS,
+  imageDimensions,
+  LARGE_TEXTURE_PX,
+  type PickedFile,
+} from '../../src/form/checks';
 
 const file = (name: string, parts: BlobPart[]): PickedFile => {
   const blob = new Blob(parts);
@@ -171,11 +178,47 @@ describe('checks right after a file is dropped (#44, #43)', () => {
 describe('a picture the browser cannot decode', () => {
   const close = vi.fn();
   const decode = vi.fn(async (_blob: Blob) => ({ close }) as unknown as ImageBitmap);
-  beforeEach(() => vi.stubGlobal('createImageBitmap', decode));
+  /** What an <img> does with the file it is given. */
+  let draws: 'load' | 'error' | 'never' = 'error';
+  const revoke = vi.fn();
+  class FakeImage {
+    onload?: () => void;
+    onerror?: () => void;
+    set src(_url: string) {
+      if (draws !== 'never') queueMicrotask(() => (draws === 'load' ? this.onload : this.onerror)?.());
+    }
+  }
+  beforeEach(() => {
+    draws = 'error';
+    vi.stubGlobal('createImageBitmap', decode);
+    vi.stubGlobal('Image', FakeImage);
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:test/picture');
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(revoke);
+  });
   afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
     decode.mockClear();
     close.mockClear();
+    revoke.mockClear();
+  });
+
+  it('passes when an <img> draws it, and the address is released', async () => {
+    draws = 'load';
+    decode.mockRejectedValueOnce(new DOMException('broken', 'InvalidStateError'));
+    expect((await checkPickedFile(file('femur.jpg', [jpeg(64, 64)]))).errors).toEqual([]);
+    expect(revoke).toHaveBeenCalledWith('blob:test/picture');
+  });
+
+  it('is not refused when the <img> never answers', async () => {
+    draws = 'never';
+    vi.useFakeTimers();
+    decode.mockRejectedValueOnce(new DOMException('broken', 'InvalidStateError'));
+    const result = checkPickedFile(file('femur.png', [png(64, 64)]));
+    await vi.advanceTimersByTimeAsync(IMAGE_TIMEOUT_MS);
+    expect((await result).errors).toEqual([]);
+    expect(revoke).toHaveBeenCalledWith('blob:test/picture');
   });
 
   it('is reported at the file, whatever its header says', async () => {

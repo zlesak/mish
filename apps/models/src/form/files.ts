@@ -178,22 +178,26 @@ export function afterSave(entries: readonly FileEntry[], sent: readonly FileEntr
     });
   }
   const lineage = (e: FileEntry) => [...(e.standsFor ?? []), ...(e.replaced?.uploadId ? [e.replaced.uploadId] : [])];
+  /** The sent picture that took the place of the one with this key. */
+  const successorOf = (key: string) => sent.find((e) => saved.has(e.uploadId!) && e.replaced?.key === key)?.key;
   /** The stored entry of an upload, or of the one that took its place in this save. */
   const now = (id: string) =>
     saved.get(id) ?? saved.get(sent.find((e) => saved.has(e.uploadId!) && lineage(e).includes(id))?.uploadId ?? '');
-  const shown = new Set(entries.map((e) => e.uploadId));
   return entries.flatMap((entry) => {
     const own = entry.uploadId ? saved.get(entry.uploadId) : undefined;
     if (own) return [{ ...own, label: entry.label }];
-    if (entry.stored) {
-      const successor = entry.uploadId ? now(entry.uploadId) : undefined;
-      if (!successor || shown.has(successor.uploadId)) return [];
-      shown.add(successor.uploadId);
-      return [successor];
-    }
+    // A stored file the save did not keep is released: it was brought back by an "Odebrat", which stays.
+    if (entry.stored) return [];
     const { replaced: _replaced, ...added } = entry;
     const back = lineage(entry).map(now).find(Boolean);
-    return [back ? { ...added, replaced: back, standsFor: [back.uploadId!, ...(entry.standsFor ?? [])] } : added];
+    const csvOf = entry.csvOf ? successorOf(entry.csvOf) : undefined;
+    return [
+      {
+        ...added,
+        ...(back ? { replaced: back, standsFor: [back.uploadId!, ...(entry.standsFor ?? [])] } : {}),
+        ...(csvOf ? { csvOf } : {}),
+      },
+    ];
   });
 }
 

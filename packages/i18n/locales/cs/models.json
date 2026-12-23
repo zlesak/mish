@@ -195,6 +195,10 @@
     "backToDetail": "Zpět na detail modelu"
   },
   "form": {
+    "removedSaved": {
+      "title": "Nahrazený soubor už model nemá",
+      "text": "{files}: uložení ho mezitím nahradilo, takže se nevrátí. Zkontrolujte soubory a uložte znovu."
+    },
     "bar": "Stav modelu a akce",
     "files": "{count, plural, one {# soubor} few {# soubory} other {# souborů}} · {size}",
     "sizeMb": "{size} MB",

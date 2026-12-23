@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { isApiError, uploadFile } from '@mish/api-client';
 import type { Operation } from '@mish/api-client/operations';
 import type { FileCheckResult } from '@mish/api-client/models';
-import type { InputFileDesc } from '@mish/model-files';
+import { uploadIdsOf, type InputFileDesc } from '@mish/model-files';
 import { checkFollower, type CheckFollower } from './checkFollower';
 import { checkPickedFile } from './checks';
 import {
@@ -280,13 +280,19 @@ export function useUploads(
     for (const entry of entriesRef.current) if (entry.status === 'clean' && entry.uploadId) retry(entry.key);
   };
 
-  /** The form stays after a save that stored `tree`, built from `sent` (files.ts afterSave). */
+  /**
+   * The form stays after a save that stored `tree`, built from `sent` (files.ts afterSave). Returns the stored files
+   * that leave the form because the save released them.
+   */
   const saved = useCallback((sent: readonly FileEntry[], tree: InputFileDesc) => {
+    const kept = new Set(uploadIdsOf(tree));
+    const released = entriesRef.current.filter((e) => e.stored && !kept.has(e.uploadId!));
     setEntries((all) => {
       const next = afterSave(all, sent, tree);
       entriesRef.current = next;
       return next;
     });
+    return released;
   }, []);
 
   return { entries, mode, conflict, add, remove, retry, setLabel, sendAgain, saved };

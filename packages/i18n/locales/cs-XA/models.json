@@ -195,6 +195,10 @@
     "backToDetail": "⟦Žpěěť ňá ďěěťáííl móďěělů⟧"
   },
   "form": {
+    "removedSaved": {
+      "title": "⟦Ňááhřážěěňý šóóůbóóř ůž móóďěl ňěěmá⟧",
+      "text": "⟦{files}: ůůlóžěěňí hóó měžííťím ňááhřáďííló, ťáákžě šěě ňěvřááťí. Žkóóňťřólůůjťě šóóůbóóřý áá ůlóóžťě žňóóvů.⟧"
+    },
     "bar": "⟦Šťááv móďěělů áá ákčěě⟧",
     "files": "⟦{count,plural,one{# šóóůbóóř} few{# šóóůbóóřý} other{# šóóůbóóřů}} · {size}⟧",
     "sizeMb": "⟦{size} MB⟧",

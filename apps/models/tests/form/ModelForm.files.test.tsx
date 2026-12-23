@@ -6,6 +6,7 @@ import { cleanup, configure, getConfig, render, screen, waitFor, within } from '
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { followOperation, uploadFile } from '@mish/api-client';
+import { showToast } from '@mish/ui/toast';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
 import { loadI18n, remote } from '../render';
@@ -34,6 +35,12 @@ vi.mock('@mish/api-client', async (original) => {
     })),
   };
 });
+
+// #234: the toast queue loads on the first toast; a notice is judged by the call.
+vi.mock('@mish/ui/toast', async (original) => ({
+  ...(await original<typeof import('@mish/ui/toast')>()),
+  showToast: vi.fn(),
+}));
 
 // The viewer as a stand-in that shows what the preview handed it.
 const viewer = vi.hoisted(() => ({ last: null as null | Record<string, unknown> }));
@@ -165,6 +172,7 @@ beforeEach(() => {
   api.mockClear();
   bodies.length = 0;
   viewer.last = null;
+  vi.mocked(showToast).mockClear();
 });
 afterEach(() => cleanup());
 
@@ -789,6 +797,137 @@ describe('after a save the form stays on: what it holds as stored is what the se
     await user.click(await screen.findByRole('button', { name: t('file.removeModel.remove') }));
     await waitFor(() => expect(screen.queryAllByText('novy.obj')).toEqual([]));
     expect(screen.queryAllByText('femur.obj')).toEqual([]);
+  });
+});
+
+describe('a save that leaves the form open, or ends unknown', () => {
+  type Tree = { uploadId: string; name?: string; fileSenseType: string; relatedFiles?: Tree[] };
+  const asStored = (n: Tree): unknown => ({
+    id: n.uploadId,
+    name: n.name ?? null,
+    senseType: n.fileSenseType,
+    relatedFiles: (n.relatedFiles ?? []).map(asStored),
+  });
+  const original = api.getMockImplementation()!;
+  /** The server: what it holds after a PUT, and whether it can be reached. */
+  let server: { tree?: Tree; offline: boolean; running: boolean };
+  beforeEach(() => {
+    server = { offline: false, running: false };
+    api.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      const method = init?.method ?? 'GET';
+      const answer = await original(input, init);
+      const body = init?.body ? (JSON.parse(String(init.body)) as { files?: Tree }) : {};
+      if (url.pathname === '/api/models/m9/impact' && server.tree) {
+        // The released picture is an unknown upload.
+        const released = JSON.stringify(body.files).includes('"uploadId":"s-parts1"');
+        if (released) return json({ type: 'x', title: 'x', status: 422, code: 'VALIDATION_FAILED', errors: [] }, 422);
+      }
+      if (url.pathname !== '/api/models/m9') return answer;
+      if (method === 'PUT') {
+        const lost = server.offline;
+        server.tree = body.files!;
+        if (lost) throw new TypeError('Failed to fetch');
+        if (server.running) return json({ id: 'proc', kind: 'model-processing', state: 'running', created: 'x' }, 202);
+        return answer;
+      }
+      if (method !== 'GET' || !server.tree) return answer;
+      if (server.offline) throw new TypeError('Failed to fetch');
+      return json({ ...stored, version: 4, model: asStored(server.tree) });
+    });
+  });
+  afterEach(() => void api.mockImplementation(original));
+
+  async function replacePicture() {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.upload(fileInput(), jpg('oblasti.jpg'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await allClean(1);
+    return user;
+  }
+  const toasted = (title: string) =>
+    waitFor(() => expect(vi.mocked(showToast).mock.calls.map(([toast]) => toast.title)).toContain(title));
+  const pressSave = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole('button', { name: t('form.save') }));
+  const puts = () => sent('PUT', '/api/models/m9');
+
+  /** A save without an answer whose model cannot be read either. */
+  async function saveWithoutAnswer() {
+    const user = await replacePicture();
+    server.offline = true;
+    await pressSave(user);
+    await screen.findByText(t('form.left.saveUnknown'));
+    server.offline = false;
+    return user;
+  }
+
+  it('the next save reads what the server holds and goes on over it', async () => {
+    const user = await saveWithoutAnswer();
+    await user.type(screen.getByRole('textbox', { name: t('form.name') }), ' 2');
+    await pressSave(user);
+    await waitFor(() => expect(puts()).toHaveLength(2));
+    expect(JSON.stringify(puts()[1]!.body)).not.toContain('s-parts1');
+  });
+
+  it('"Odebrat" after it keeps the removal, says so, and waits for another press', async () => {
+    const user = await saveWithoutAnswer();
+    await user.click(removeButton('oblasti.jpg'));
+    await pressSave(user);
+    await toasted(t('form.removedSaved.title'));
+    expect(screen.queryAllByText('femur.1001-parts1')).toEqual([]);
+    expect(puts()).toHaveLength(1);
+    await user.click(removeButton('femur.1001-parts1.csv'));
+    await pressSave(user);
+    await waitFor(() => expect(puts()).toHaveLength(2));
+    expect(JSON.stringify(puts()[1]!.body)).not.toContain('s-parts1');
+  });
+
+  /** A processing that ends when the test says so. */
+  function heldProcessing() {
+    server.running = true;
+    let end = () => undefined as void;
+    vi.mocked(followOperation).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          end = () =>
+            resolve({
+              reason: 'finished',
+              operation: {
+                id: 'proc',
+                kind: 'model-processing',
+                state: 'succeeded',
+                created: 'x',
+                resource: { type: 'model', id: 'm9' },
+              },
+            } as never);
+        }),
+    );
+    return () => end();
+  }
+
+  it('"Odebrat" while the save runs stays removed and says so', async () => {
+    const user = await replacePicture();
+    const end = heldProcessing();
+    await pressSave(user);
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    await user.click(removeButton('oblasti.jpg'));
+    end();
+    await toasted(t('form.removedSaved.title'));
+    expect(screen.queryAllByText('femur.1001-parts1')).toEqual([]);
+  });
+
+  it('something typed while the save runs: "Odebrat" then does not bring the released picture back', async () => {
+    const user = await replacePicture();
+    const end = heldProcessing();
+    await pressSave(user);
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    await user.type(screen.getByRole('textbox', { name: t('form.name') }), ' 2');
+    end();
+    await toasted(t('form.savedEarlier'));
+    await user.click(removeButton('oblasti.jpg'));
+    expect(screen.queryAllByText('femur.1001-parts1')).toEqual([]);
   });
 });
 

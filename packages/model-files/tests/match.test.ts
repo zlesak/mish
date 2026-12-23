@@ -205,6 +205,13 @@ describe('matchTextures: a replaced file (replacesFileId)', () => {
     expect(matchTextures([old('t-a', 'f-a', 'oblasti')], [next('g1', 'Svaly', 'f-a', true)])).toEqual(['t-a']);
   });
 
+  it('one new file used in two nodes takes the replaced id once', () => {
+    expect(matchTextures([old('t-a', 'f-a', 'oblasti')], [next('g1', 'x', 'f-a'), next('g1', 'y', 'f-a')])).toEqual([
+      't-a',
+      null,
+    ]);
+  });
+
   it('a file that is no longer current pairs nothing', () => {
     expect(matchTextures([old('t-a', 'f-a', 'oblasti')], [next('g1', 'Svaly', 'f-gone')])).toEqual([null]);
   });

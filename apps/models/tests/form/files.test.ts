@@ -451,9 +451,36 @@ describe('the entries after a save the form stays on (afterSave)', () => {
     expect(now!.replaced).toMatchObject({ uploadId: 'u-svaly.jpg', key: first.key });
   });
 
-  it('a replacement undone while the save ran shows the saved picture, not the released one', () => {
+  it('a replacement undone while the save ran stays removed: the released picture does not come back', () => {
     const after = afterSave(opened(), sentEntries, sentTree);
-    expect(after.map((e) => e.uploadId)).toEqual(['s-obj', 's-main', 'u-svaly.jpg', 's-csv1']);
+    expect(after.map((e) => e.uploadId)).toEqual(['s-obj', 's-main', 's-csv1']);
+  });
+
+  it('an areas file replaced while the save ran stays with the picture that took the old one’s place', () => {
+    const tree = storedFemur();
+    tree.relatedFiles[1]!.name = 'Svaly';
+    const stored = storedEntries(tree);
+    const picture = entry('nova.png', 'png', { label: 'Svaly', standsFor: ['s-parts1'], replaced: stored[2]! });
+    const sent = stored.map((e) => (e.uploadId === 's-parts1' ? picture : e));
+    const areas = entry('jine.csv', 'csv', { replaced: stored[3]!, standsFor: ['s-csv1'], csvOf: stored[2]!.key });
+    const during = sent.map((e) => (e.uploadId === 's-csv1' ? areas : e));
+    const after = afterSave(during, sent, buildTree(sent, 'undecided', 'stored-s-main').tree!);
+    expect(buildTree(after, 'undecided', 'stored-s-main').unplaced).toEqual([]);
+  });
+
+  it('a name typed while the save ran stays, and a file added then knows what it stands for', () => {
+    const second = entry('kosti.jpg', 'jpeg', { standsFor: ['s-parts1'], replaced: opened()[2]! });
+    const renamed = sentEntries.map((e) => (e.key === first.key ? { ...e, label: 'Kosti' } : e));
+    expect(afterSave(renamed, sentEntries, sentTree).find((e) => e.key === first.key)!.label).toBe('Kosti');
+    const added = afterSave([...without(), second], sentEntries, sentTree).find((e) => e.key === second.key)!;
+    expect(added.standsFor).toEqual(['u-svaly.jpg', 's-parts1']);
+  });
+
+  it('a sent file is still in the browser after the next save too', () => {
+    const once = afterSave(sentEntries, sentEntries, sentTree);
+    const twice = afterSave(once, once, sentTree);
+    expect(twice.find((e) => e.key === first.key)!.stored).toMatchObject({ local: true, fileName: 'svaly.jpg' });
+    expect(twice.find((e) => e.uploadId === 's-main')!.stored).not.toHaveProperty('local');
   });
 });
 
