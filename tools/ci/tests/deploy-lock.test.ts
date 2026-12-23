@@ -18,16 +18,16 @@ const stateDir = () => {
 };
 /** Runs `script` in bash with lock.sh sourced and STATE_DIR set. */
 const bash = (state: string, script: string) =>
-  spawnSync('bash', ['-c', `set -euo pipefail; . "$1"; ${script}`, 'bash', lib], {
+  spawnSync('bash', ['-c', 'set -euo pipefail; . "$LIB"; eval "$SCRIPT"'], {
     encoding: 'utf8',
-    env: { ...process.env, STATE_DIR: state },
+    env: { ...process.env, STATE_DIR: state, LIB: lib, SCRIPT: script },
   });
 
 describe('deploy lock', () => {
   it('a second run fails fast and names the holder while the first one holds the lock', async () => {
     const state = stateDir();
-    const holder = spawn('bash', ['-c', '. "$1"; take_deploy_lock "deploy.sh v1"; echo taken; sleep 5', 'bash', lib], {
-      env: { ...process.env, STATE_DIR: state },
+    const holder = spawn('bash', ['-c', '. "$LIB"; take_deploy_lock "deploy.sh v1"; echo taken; sleep 5'], {
+      env: { ...process.env, STATE_DIR: state, LIB: lib },
     });
     await new Promise<void>((resolve) => holder.stdout.on('data', () => resolve()));
     const started = Date.now();

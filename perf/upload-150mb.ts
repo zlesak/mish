@@ -4,11 +4,12 @@
 // than the nfr.md target (60 s, "k potvrzení"; k6 with thresholds is M3 #130). The file is synthetic and generated in
 // memory: no real model, nothing written to disk. Runbook: docs/runbooks/e2e.md ("Noční test nahrání 150 MB").
 //
-//   node perf/upload-150mb.ts [--base-url https://localhost:9543] [--user alice] [--limit-s 60]
+//   NODE_EXTRA_CA_CERTS=<state folder>/ca.pem node perf/upload-150mb.ts [--base-url https://localhost:9543]
+//                     [--user alice] [--limit-s 60]    ca.pem: see scripts/seed/seed.ts
 //
 // Exit codes: 0 within the limit; 1 failed or over the limit; 2 usage.
 import { parseArgs } from 'node:util';
-import { SeedApi } from '../scripts/seed/api.ts';
+import { certificateHint, SeedApi } from '../scripts/seed/api.ts';
 import { testRealmPassword } from '../scripts/seed/seed.ts';
 
 /** 150 MB (nfr.md: 150 MB per file, the old system's `max-file-size=150MB`), a little under for multipart overhead. */
@@ -69,7 +70,8 @@ if (import.meta.main) {
   main().then(
     (code) => process.exit(code),
     (error: unknown) => {
-      console.error(`upload test failed: ${error instanceof Error ? error.message : String(error)}`);
+      const reason = certificateHint(error) ?? (error instanceof Error ? error.message : String(error));
+      console.error(`upload test failed: ${reason}`);
       process.exit(1);
     },
   );

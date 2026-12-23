@@ -5,12 +5,14 @@
 // changes nothing.
 // Runbook: docs/runbooks/deploy.md ("Seed data").
 //
-//   node scripts/seed/seed.ts [--base-url https://localhost:9543] [--user alice]
+//   NODE_EXTRA_CA_CERTS=<state folder>/ca.pem node scripts/seed/seed.ts [--base-url https://localhost:9543] [--user alice]
+//                     ca.pem = the certificate of the stack's gateway, written by infra/deploy/deploy.sh into its
+//                     state folder (infra/.deploy; e2e/.stack* for e2e/scripts/stack.sh)
 //   SEED_PASSWORD=…   the user's password; default: read from the test realm (infra/keycloak/realm-mish.json)
 //   SEED_STUDENT_PASSWORDS=bart:…   passwords of the group's students (they sign in once so the API knows them, R61);
 //                     default: read from the test realm
 //
-//   node scripts/seed/seed.ts --dataset docs --base-url https://localhost:9443
+//   NODE_EXTRA_CA_CERTS=e2e/.stack2/ca.pem node scripts/seed/seed.ts --dataset docs --base-url https://localhost:9443
 //                     the docs dataset of the guide screenshots (#488, docs-seed.ts) on a fresh, dedicated stack;
 //                     needs MISH_DOCS_ASSETS (the femur files), DOCS_PASSWORD (the docs personas, docs-personas.sh) and
 //                     COMPOSE_PROJECT_NAME=mishv1-e2e2 STATE_DIR=e2e/.stack2: the docs slot only (DOCS_STACK; the
@@ -21,7 +23,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { SeedApi, stackFetch } from './api.ts';
+import { certificateHint, SeedApi } from './api.ts';
 import { DOCS_PASSWORD_ENV, loadDocsAssets } from './docs-data.ts';
 import { jpegAreaUv, seedDocs, stackBackdate } from './docs-seed.ts';
 import {
@@ -200,7 +202,7 @@ export async function seed(
   }
   // Guides ship with the release (apps/shell/public/docs, M2-13): nothing to create, but a seeded stack without them
   // would be a broken release, so the seed says so.
-  const index = await stackFetch(new URL('/docs/index.json', api.baseUrl));
+  const index = await fetch(new URL('/docs/index.json', api.baseUrl));
   if (!index.ok) throw new Error(`guides: /docs/index.json answered ${index.status}`);
   const listed = (await index.json()) as unknown;
   const guides = Array.isArray(listed) ? listed.length : 0;
@@ -322,7 +324,7 @@ export async function mainDocs(baseUrl: string, env: Env = process.env): Promise
   const assets = loadDocsAssets();
   const password = env[DOCS_PASSWORD_ENV];
   if (!password) throw new Error(`set ${DOCS_PASSWORD_ENV} (the docs personas' password, docs-personas.sh)`);
-  const release = ((await (await stackFetch(new URL('/release.json', baseUrl))).json()) as { version: string }).version;
+  const release = ((await (await fetch(new URL('/release.json', baseUrl))).json()) as { version: string }).version;
   const started = Date.now();
   const result = await seedDocs({
     signIn: (login) => SeedApi.signIn(baseUrl, login, password),
@@ -343,7 +345,9 @@ if (import.meta.main) {
   main().then(
     (code) => process.exit(code),
     (error: unknown) => {
-      console.error(`seed failed: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(
+        `seed failed: ${certificateHint(error) ?? (error instanceof Error ? error.message : String(error))}`,
+      );
       process.exit(1);
     },
   );

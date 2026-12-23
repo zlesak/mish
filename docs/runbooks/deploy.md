@@ -132,7 +132,7 @@ infra/deploy/compose.sh ps app                             # běží app a je he
 |---|---|
 | `deploy.sh` skončil exit 1 (nová app nenaběhla, předchozí běží) | opravit příčinu (log nové app vypsal skript), nasadit znovu |
 | exit 3 nebo `INTERRUPTED: API DOWN` (ani předchozí app neběží) | `infra/deploy/deploy.sh <verze, která naposledy fungovala>`; když nenaběhne kvůli zámku migrací, viz níže |
-| exit 4 (`seed FAILED`, jen se `SEED=1`) | vydání je nasazené a běží; opravit příčinu z výpisu seedu a spustit znovu `node scripts/seed/seed.ts --base-url <EXTERNAL_BASE_URL>` (idempotentní) |
+| exit 4 (`seed FAILED`, jen se `SEED=1`) | vydání je nasazené a běží; opravit příčinu z výpisu seedu a spustit znovu `NODE_EXTRA_CA_CERTS=infra/.deploy/ca.pem node scripts/seed/seed.ts --base-url <EXTERNAL_BASE_URL>` (idempotentní) |
 | přerušeno při instalaci nebo přepínání frontendu | `deploy.sh <verze>` znovu: instalace i přepnutí jsou idempotentní |
 | app a frontend se liší (`release.env` ≠ `current`) | `infra/deploy/rollback.sh` (dokončí přechod na verzi frontendu), nebo `deploy.sh <nová verze>` |
 
@@ -237,12 +237,17 @@ uživatelů do repa nepatří a seed je nikdy nepoužívá.
 
 ```bash
 SEED=1 infra/deploy/deploy.sh <verze>                         # nasadit a hned naplnit (exit 4 = nasazeno, seed selhal)
-node scripts/seed/seed.ts --base-url https://localhost:9543   # samostatně, kdykoli po nasazení (Node 24)
+NODE_EXTRA_CA_CERTS=infra/.deploy/ca.pem node scripts/seed/seed.ts --base-url https://localhost:9543   # samostatně, kdykoli po nasazení (Node 24)
 ```
 
 - Přihlašuje se jako `alice` (učitel testovacího realmu) heslem z `infra/keycloak/realm-mish.json` přes klienta
   `mish-e2e`; jiný uživatel `--user`, heslo `SEED_PASSWORD`. Produkční realm klienta `mish-e2e` nemá, takže seed proti
-  produkci selže už na přihlášení (threat model T-M2-R12). Certifikát se neověřuje jen pro `localhost`.
+  produkci selže už na přihlášení (threat model T-M2-R12).
+- **Certifikát** brány je self-signed a seed ho ověřuje: `deploy.sh` ho po každém nasazení zapíše do `ca.pem` ve svém
+  stavovém adresáři (`infra/.deploy`; u `e2e/scripts/stack.sh` `e2e/.stack*`) a Node ho dostane přes
+  `NODE_EXTRA_CA_CERTS` (`SEED=1` to dělá sám). Stack, který běží z dřívějška a `ca.pem` nemá, ho dostane jedním
+  příkazem (kontejner `<projekt>-nginx-1`: `mishv1-staging` pro staging-like, `mishv1-e2e` pro výchozí e2e slot):
+  `docker exec mishv1-staging-nginx-1 cat /etc/nginx/ssl/fullchain.pem > infra/.deploy/ca.pem`
 - **Členové skupiny** musí být známí uživatelé (R61): seed se proto jednou přihlásí i jako každý člen (`bart`, heslo
   z realmu, jinak `SEED_STUDENT_PASSWORDS=bart:…`) a udělá jeden požadavek; pak ho `alice` najde přes `searchStudents`.
   Opakovaný běh doplní chybějícího člena a kapitole pro skupinu vrátí jediné zpřístupnění té skupině (publikování

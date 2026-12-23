@@ -1,7 +1,6 @@
 // The stack's API for the seed (fetch, no dependencies): a token from the test realm, uploads through the staging
 // area with their file-check operation, models and chapters created, published and found again by name.
 import { randomUUID } from 'node:crypto';
-import https from 'node:https';
 import type { SeedFile } from './data.ts';
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
@@ -9,45 +8,25 @@ const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
 export const FIND_PAGE_SIZE = 100;
 export const FIND_MAX_PAGES = 20;
 
-const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+/** Node's codes for a certificate whose issuer it does not know, as the self-signed one of a local stack. */
+const UNKNOWN_ISSUER = new Set([
+  'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+]);
 
 /**
- * `fetch` for the stack's address. The local stacks have a self-signed certificate, so a request to this machine goes
- * over node:https with the certificate unchecked for that request only; any other host is fetched as usual, and the
- * process keeps its certificate checks. No redirects are followed for a local address: the stack sends none here.
+ * What to do when `error` is a `fetch` that could not verify the stack's certificate, or null for any other error. Node
+ * reads NODE_EXTRA_CA_CERTS only when it starts, so the caller has to pass it.
  */
-export async function stackFetch(url: URL, init: RequestInit = {}): Promise<Response> {
-  if (url.protocol !== 'https:' || !LOCAL_HOSTS.has(url.hostname)) return fetch(url, init);
-  // `Request` writes the body (JSON, form, multipart) and its Content-Type exactly as `fetch` would.
-  const request = new Request(url, init);
-  const body = request.body === null ? undefined : Buffer.from(await request.arrayBuffer());
-  const headers = Object.fromEntries(request.headers);
-  if (body) headers['content-length'] = String(body.length);
-  return new Promise((resolve, reject) => {
-    const outgoing = https.request(
-      url,
-      {
-        method: request.method,
-        headers,
-        // The stack's own certificate, on this machine: any other host has left above.
-        rejectUnauthorized: false,
-        // A stack that never answers must not hold the seed for good; `fetch` gives up after the same time.
-        signal: init.signal ?? AbortSignal.timeout(300_000),
-      },
-      (answer) => {
-        const chunks: Buffer[] = [];
-        answer.on('data', (chunk: Buffer) => chunks.push(chunk));
-        answer.on('error', reject);
-        answer.on('end', () => {
-          const status = answer.statusCode!;
-          const content = [204, 205, 304].includes(status) ? null : Buffer.concat(chunks);
-          resolve(new Response(content, { status, headers: { 'content-type': answer.headers['content-type'] ?? '' } }));
-        });
-      },
-    );
-    outgoing.on('error', reject);
-    outgoing.end(body);
-  });
+export function certificateHint(error: unknown): string | null {
+  const code = ((error as { cause?: { code?: unknown } } | null)?.cause?.code ?? '') as string;
+  if (!UNKNOWN_ISSUER.has(code)) return null;
+  return (
+    `the stack's certificate cannot be verified (${code}): run with NODE_EXTRA_CA_CERTS=<state folder>/ca.pem, ` +
+    `for example e2e/.stack/ca.pem or infra/.deploy/ca.pem (how to write it: docs/runbooks/deploy.md, "Seed data")`
+  );
 }
 
 interface Operation {
@@ -80,7 +59,7 @@ export class SeedApi {
    * neither, so the seed cannot run there by accident.
    */
   static async signIn(baseUrl: string, username: string, password: string): Promise<SeedApi> {
-    const response = await stackFetch(new URL('/auth/realms/mish/protocol/openid-connect/token', baseUrl), {
+    const response = await fetch(new URL('/auth/realms/mish/protocol/openid-connect/token', baseUrl), {
       method: 'POST',
       body: new URLSearchParams({ grant_type: 'password', client_id: 'mish-e2e', username, password }),
     });
@@ -98,7 +77,7 @@ export class SeedApi {
     }
     // POST and the model update (updateModel) require one; other PUTs ignore it.
     if (method === 'POST' || method === 'PUT') headers['Idempotency-Key'] = randomUUID();
-    const response = await stackFetch(new URL(path, this.baseUrl), { method, headers, body: payload });
+    const response = await fetch(new URL(path, this.baseUrl), { method, headers, body: payload });
     if (!expected.includes(response.status))
       throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
     const text = await response.text();

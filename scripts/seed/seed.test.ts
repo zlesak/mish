@@ -1,7 +1,7 @@
 // Seed data (D8, M2-14): the synthetic files are what the API accepts (checked with the same parsers the upload uses),
 // and the seed is idempotent against a fake API: a second run creates nothing and republishes what was unpublished.
 // Runs in the e2e package's Vitest (e2e/vitest.config.ts); the real run against a stack is in docs/runbooks/deploy.md.
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import https from 'node:https';
 import type { AddressInfo } from 'node:net';
@@ -13,7 +13,7 @@ import { detectFileType, SNIFF_BYTES } from '../../packages/model-files/src/clas
 import { parseAreasCsv } from '../../packages/model-files/src/csv.ts';
 import { inspectObj } from '../../packages/model-files/src/obj.ts';
 import { checkQuizForPublish, parseQuiz, type QuizInput } from '../../packages/quiz-core/src/index.ts';
-import { FIND_MAX_PAGES, FIND_PAGE_SIZE, SeedApi, stackFetch } from './api.ts';
+import { FIND_MAX_PAGES, FIND_PAGE_SIZE, SeedApi } from './api.ts';
 import { SEED_CHAPTERS, SEED_IMAGE, SEED_MODELS, SEED_QUIZZES, type SeedFile } from './data.ts';
 import { docsStackProblem, mainDocs, seed } from './seed.ts';
 import { gradientTexture, hex, png } from './synthetic.ts';
@@ -470,40 +470,31 @@ describe('nightly 150 MB upload file (perf/upload-150mb.ts)', () => {
   });
 });
 
-// The local stacks have a self-signed certificate (infra/compose.yaml cert-init): the seed reaches them without
-// switching certificate checks off for the process.
-describe('the local stack over its self-signed certificate', () => {
-  const withServer = async (work: (base: string, seen: string[]) => Promise<void>) => {
+// The local stacks have a self-signed certificate (infra/compose.yaml cert-init): the seed and the upload verify it,
+// given the certificate in NODE_EXTRA_CA_CERTS.
+describe('a stack with a self-signed certificate', () => {
+  /** A server with a certificate like the one cert-init makes, and the child processes that call it. */
+  const withStack = async (work: (base: string, cert: string, seen: string[]) => Promise<void>) => {
     const dir = mkdtempSync(path.join(tmpdir(), 'seed-tls-'));
     const seen: string[] = [];
     let server: https.Server | undefined;
     try {
-      const [key, cert] = [path.join(dir, 'key.pem'), path.join(dir, 'cert.pem')];
+      const [key, cert] = [path.join(dir, 'key.pem'), path.join(dir, 'fullchain.pem')];
       execFileSync(
         'openssl',
-        ['req', '-x509', '-nodes', '-days', '1', '-newkey', 'rsa:2048', '-subj', '/CN=localhost'].concat([
-          '-addext',
-          'subjectAltName=DNS:localhost,IP:127.0.0.1',
-          '-keyout',
-          key,
-          '-out',
-          cert,
-        ]),
+        ['req', '-x509', '-nodes', '-days', '825', '-newkey', 'rsa:2048', '-subj', '/O=MISH local/CN=localhost'].concat(
+          ['-addext', 'subjectAltName=DNS:localhost,DNS:localhost,IP:127.0.0.1', '-keyout', key, '-out', cert],
+        ),
         { stdio: 'ignore' },
       );
       server = https.createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
-        const chunks: Buffer[] = [];
-        req.on('data', (chunk: Buffer) => chunks.push(chunk));
-        req.on('end', () => {
-          const type = (req.headers['content-type'] ?? '').split(';')[0];
-          seen.push(`${req.method} ${req.url} ${type} ${Buffer.concat(chunks).toString('utf8')}`);
-          if (req.url === '/silent') return;
-          res.writeHead(200, { 'content-type': 'application/json' });
-          res.end(JSON.stringify({ access_token: 'test-token-1', name: 'Lebka' }));
-        });
+        seen.push(`${req.method} ${req.url}`);
+        req.resume();
+        res.writeHead(401, { 'content-type': 'text/plain' });
+        res.end('no such user');
       });
       await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
-      await work(`https://127.0.0.1:${(server.address() as AddressInfo).port}`, seen);
+      await work(`https://127.0.0.1:${(server.address() as AddressInfo).port}`, cert, seen);
     } finally {
       server?.closeAllConnections();
       server?.close();
@@ -511,29 +502,36 @@ describe('the local stack over its self-signed certificate', () => {
     }
   };
 
-  it('signs in and calls the API, while every other connection still checks certificates', async () => {
-    await withServer(async (base, seen) => {
-      const api = await SeedApi.signIn(base, 'alice', 'test-password');
-      expect(api.token).toBe('test-token-1');
-      expect(await api.call('PUT', '/api/models/m1', { name: 'Lebka' })).toMatchObject({ name: 'Lebka' });
-      const form = new FormData();
-      form.append('file', new Blob(['v 0 0 0'], { type: 'model/obj' }), 'a.obj');
-      await api.call('POST', '/api/models/uploads', form);
-
-      expect(seen[0]).toMatch(/^POST \/auth\/realms\/mish\/protocol\/openid-connect\/token application\/x-www-form/);
-      expect(seen[1]).toBe('PUT /api/models/m1 application/json {"name":"Lebka"}');
-      expect(seen[2]).toMatch(
-        /^POST \/api\/models\/uploads multipart\/form-data [\s\S]*filename="a\.obj"[\s\S]*v 0 0 0/,
+  /** Asynchronous: the server above answers from this process. */
+  const run = (script: string, base: string, ca?: string) =>
+    new Promise<{ code: number; stderr: string }>((resolve) => {
+      const env: NodeJS.ProcessEnv = { ...process.env, SEED_PASSWORD: 'test-password' };
+      delete env['NODE_EXTRA_CA_CERTS'];
+      if (ca) env['NODE_EXTRA_CA_CERTS'] = ca;
+      execFile(
+        process.execPath,
+        [path.resolve(import.meta.dirname, script), '--base-url', base],
+        { env, timeout: 30_000 },
+        (error, _stdout, stderr) => resolve({ code: typeof error?.code === 'number' ? error.code : 0, stderr }),
       );
-      expect(process.env['NODE_TLS_REJECT_UNAUTHORIZED']).toBeUndefined();
-      await expect(fetch(base)).rejects.toThrow('fetch failed');
     });
-  });
 
-  it('gives up when the stack does not answer', async () => {
-    await withServer(async (base) => {
-      const signal = AbortSignal.timeout(200);
-      await expect(stackFetch(new URL('/silent', base), { signal })).rejects.toMatchObject({ code: 'ABORT_ERR' });
-    });
-  });
+  it.each(['seed.ts', '../../perf/upload-150mb.ts'])(
+    '%s verifies it: with the certificate it reaches the API, without it one sentence says how to pass it',
+    async (script) => {
+      await withStack(async (base, cert, seen) => {
+        const refused = await run(script, base);
+        expect(refused.code).toBe(1);
+        expect(refused.stderr.trim().split('\n')).toEqual([
+          expect.stringContaining('run with NODE_EXTRA_CA_CERTS=<state folder>/ca.pem'),
+        ]);
+        expect(seen).toEqual([]);
+
+        const trusted = await run(script, base, cert);
+        expect(trusted.stderr).toContain('sign-in of alice: 401 no such user');
+        expect(seen).toEqual(['POST /auth/realms/mish/protocol/openid-connect/token']);
+      });
+    },
+    60_000,
+  );
 });

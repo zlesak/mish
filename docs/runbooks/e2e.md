@@ -188,7 +188,7 @@ noční workflow se zatím nezakládá (CI běží na GitHub Actions, `.github/w
 ```bash
 infra/deploy/build-images.sh                      # nebo existující image
 e2e/scripts/stack.sh up <verze>
-node perf/upload-150mb.ts --base-url https://localhost:9543
+NODE_EXTRA_CA_CERTS=e2e/.stack/ca.pem node perf/upload-150mb.ts --base-url https://localhost:9543
 e2e/scripts/stack.sh down
 ```
 

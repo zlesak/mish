@@ -161,7 +161,7 @@ cp infra/staging.env.example infra/staging.env                 # jen poprvé
 infra/deploy/ensure-keys.sh                                    # jen poprvé: vygeneruje ANALYTICS_LEARNER_KEY
 infra/deploy/build-images.sh                                   # vypíše verzi; za TLS proxy s EXTRA_CA_FILE=/cesta/ca.pem
 SEED=1 infra/deploy/deploy.sh <verze>                          # nasadí a naplní
-node scripts/seed/seed.ts --base-url https://localhost:9543    # seed znovu, kdykoli (idempotentní)
+NODE_EXTRA_CA_CERTS=infra/.deploy/ca.pem node scripts/seed/seed.ts --base-url https://localhost:9543    # seed znovu, kdykoli (idempotentní)
 ```
 
 **Docs dataset.** Ukázková třída studentů nad skutečným modelem stehenní kosti, ze které jsou snímky návodů i v tomto
