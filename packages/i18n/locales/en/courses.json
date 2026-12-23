@@ -271,7 +271,8 @@
       "cancel": "Keep",
       "confirm": "Remove",
       "pending": "Removing",
-      "done": "The grant is removed"
+      "done": "The grant is removed",
+      "unknown": "We could not tell whether the access was removed"
     },
     "reach": {
       "count": "Applies to {reached} of {total, plural, one {# chapter} other {# chapters}}",
@@ -285,6 +286,7 @@
     "saveConflict": "The course was not saved: someone else changed it",
     "saveUnknown": "We could not tell whether the course was saved",
     "notDeleted": "The course was not deleted",
-    "deleteUnknown": "We could not tell whether the course was deleted"
+    "deleteUnknown": "We could not tell whether the course was deleted",
+    "checkState": "The server did not answer. Reload the page and check whether the action was done."
   }
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
-import { isApiError } from '@mish/api-client';
+import { isApiError, useDropGone } from '@mish/api-client';
 import {
   getGetCourseQueryOptions,
   useGetCourse,
@@ -80,6 +80,9 @@ export default function NextInCourse({ chapterId }: { chapterId: string }) {
   }, [chapterId, fromUrl]);
 
   const namedCourse = useGetCourse(named ?? '', { query: { ...quiet, enabled: named !== null } });
+  // #638: once said to be gone, neither this chapter nor the course's page may show the old copy again.
+  const refused = namedCourse.isError && isApiError(namedCourse.error) && [403, 404].includes(namedCourse.error.status);
+  useDropGone(namedCourse.queryKey, refused);
   const namedStep = namedCourse.data ? courseStep(namedCourse.data, chapterId) : null;
   // The named course is gone, hidden or no longer holds the chapter: fall back to the chapter's one visible course.
   const fallback = named === null || namedCourse.isError || (namedCourse.isSuccess && namedStep === null);

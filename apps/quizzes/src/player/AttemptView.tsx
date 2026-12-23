@@ -38,7 +38,8 @@ const SUMMARY_MARK = '✓';
 
 /** What to say about a submission whose page is gone; `withdraw` takes back what was said. */
 export type LeftSubmission =
-  | { kind: 'refused' }
+  /** `timeUp`: the time of the attempt is over, so nothing is said about it running. */
+  | { kind: 'refused'; timeUp: boolean }
   | { kind: 'unanswered' }
   | { kind: 'closed' }
   | { kind: 'withdraw' }
@@ -108,8 +109,8 @@ export function AttemptView({
   const [refused, setRefused] = useState<{ writeLimit: boolean; number: number } | null>(null);
   const [sending, setSending] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>(null);
-  /** An earlier try may be stored, whatever the last one was told (submission.ts). */
-  const [doubted, setDoubted] = useState(false);
+  /** The server may hold the submission (submission.ts): the notice then does not say that it failed. */
+  const [unsure, setUnsure] = useState(false);
   const [ending, setEnding] = useState<Ending | null>(null);
   /** A submission is on its way (or done): the one guard against a second one, manual or automatic (ASM-013). */
   const finishedRef = useRef(false);
@@ -281,7 +282,7 @@ export function AttemptView({
       }
       if (state.kind === 'retrying') {
         setSending(true); // a page that comes back joins here
-        setDoubted(false);
+        setUnsure(state.unsure);
         return setSubmitError(state.error);
       }
       submissionRef.current = null;
@@ -289,7 +290,7 @@ export function AttemptView({
       if (state.kind === 'failed') {
         // ASM-022: nothing is lost, the player is enabled again and the student sends again.
         setSubmitError(state.error);
-        setDoubted(state.doubted === true);
+        setUnsure(state.outcome === 'unanswered');
         finishedRef.current = false;
         flushStep();
         return;
@@ -317,7 +318,9 @@ export function AttemptView({
         // With the session over, what was said stays and nothing more is sent.
         if (!state.outcome) return;
         flushStep();
-        return tell({ kind: state.outcome });
+        if (state.outcome === 'unanswered') return tell({ kind: 'unanswered' });
+        const left = countdown.left(playerClock.now());
+        return tell({ kind: 'refused', timeUp: countdown.hasLimit && (left ?? 0) <= AUTO_SUBMIT_AT_SECONDS });
       }
       saver.stop();
       // The local record of a closed attempt stays: the next visit says which answers were not counted.
@@ -327,7 +330,7 @@ export function AttemptView({
       if (numbers.length > 0) tell({ kind: 'uncounted', numbers });
       else if (state.result.id) onResultRef.current(state.result.id);
     },
-    [saver, queue, uncountedOf, flushStep],
+    [saver, queue, countdown, uncountedOf, flushStep],
   );
 
   const showRef = useRef(show);
@@ -335,7 +338,6 @@ export function AttemptView({
   const [page] = useState<SubmissionPage>(() => ({
     show: (state) => showRef.current(state),
     left: (state) => whenLeftRef.current(state),
-    withdraw: () => onLeftRef.current({ kind: 'withdraw' }),
     saver,
     timeUp: () => countdown.hasLimit && (countdown.left(playerClock.now()) ?? 0) <= AUTO_SUBMIT_AT_SECONDS,
   }));
@@ -544,7 +546,7 @@ export function AttemptView({
       {submitError ? (
         <Notification
           tone="danger"
-          title={doubted ? t('player.left.submitUnknown') : t('player.submit.failedTitle')}
+          title={unsure ? t('player.left.submitUnknown') : t('player.submit.failedTitle')}
           action={
             sending ? undefined : (
               <Button variant="secondary" onPress={() => void submit(false)}>
@@ -555,7 +557,7 @@ export function AttemptView({
         >
           {sending
             ? t('player.submit.retrying')
-            : `${doubted ? t('player.submit.unknownText') : t('player.submit.failedText')} ${problemText(submitError)}`}
+            : `${unsure ? t('player.submit.unknownText') : t('player.submit.failedText')} ${problemText(submitError)}`}
         </Notification>
       ) : null}
 

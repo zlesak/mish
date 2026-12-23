@@ -271,7 +271,8 @@
       "cancel": "Ponechat",
       "confirm": "Odebrat",
       "pending": "Odebírám",
-      "done": "Zpřístupnění je odebrané"
+      "done": "Zpřístupnění je odebrané",
+      "unknown": "Nepodařilo se zjistit, jestli bylo zpřístupnění odebráno"
     },
     "reach": {
       "count": "Platí pro {reached} z {total, plural, one {# kapitoly} few {# kapitol} other {# kapitol}}",
@@ -285,6 +286,7 @@
     "saveConflict": "Kurz nebyl uložen: mezitím ho změnil někdo jiný",
     "saveUnknown": "Nepodařilo se zjistit, jestli byl kurz uložen",
     "notDeleted": "Kurz nebyl smazán",
-    "deleteUnknown": "Nepodařilo se zjistit, jestli byl kurz smazán"
+    "deleteUnknown": "Nepodařilo se zjistit, jestli byl kurz smazán",
+    "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla."
   }
 }

@@ -855,6 +855,50 @@ describe('#616: a submission that ends after the student left', () => {
     expect(keys(fake)[1]).not.toBe(keys(fake)[0]);
   }, 20_000);
 
+  it('#638: the automatic submission refused after leaving: the message says the time is up, not that it runs', async () => {
+    const held = gate();
+    await expire(() => held.then(() => problem(422, 'ANSWER_INVALID')));
+    await leave();
+    held.open();
+    await settle();
+    expect(onScreen()[0]!.description).toBe(
+      `${t('player.left.notSubmittedText', { name: 'Kosti stehna' })} ${t('player.resume.timeUp')}`,
+    );
+  }, 20_000);
+
+  it.each([
+    { what: 'lost', answer: lost },
+    { what: 'a 503', answer: () => problem(503, 'SERVICE_UNAVAILABLE') },
+  ])('#638: the answer $what with the page open: not certain, never called a failure', async ({ answer }) => {
+    server(answer, { 'POST /api/attempts': () => json(attempt(timing(null)), 201) });
+    const user = await open();
+    await submitByHand(user);
+    expect(await screen.findByText(t('player.left.submitUnknown'))).toBeTruthy();
+    expect(screen.getByText(t('player.submit.unknownText'), { exact: false })).toBeTruthy();
+    expect(screen.queryByText(t('player.submit.failedTitle'))).toBeNull();
+  });
+
+  it('#638: the resume question follows the end of a submission still running: the result, no "Pokračovat"', async () => {
+    const held = gate();
+    let stored = false;
+    server(() => held.then(() => ((stored = true), json(result(), 201))), {
+      'GET /api/attempts': () => attempts(stored ? null : running),
+      'GET /api/attempts/a1': () => json(attempt(stored ? { state: 'submitted', resultId: 'r1' } : {})),
+      'POST /api/attempts': () => json(attempt(), 201),
+    });
+    render(remote(i18n, PATH));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: t('player.resume.continue') }));
+    await question('Která kost je nejdelší?');
+    await submitByHand(user);
+    await leave();
+    await back();
+    await screen.findByRole('button', { name: t('player.resume.continue') });
+    held.open();
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r1'));
+    expect(screen.queryByRole('button', { name: t('player.resume.continue') })).toBeNull();
+  });
+
   describe('refused after a try that got no answer: the server may hold that one', () => {
     /** A manual try without an answer, then one refused; without a time limit. */
     async function second(away: boolean, third?: () => Response) {
@@ -868,7 +912,7 @@ describe('#616: a submission that ends after the student left', () => {
       const fake = server(submit, { 'POST /api/attempts': () => json(attempt(timing(null)), 201) });
       const user = await open();
       await submitByHand(user);
-      await screen.findByText(t('player.submit.failedTitle'));
+      await screen.findByText(t('player.left.submitUnknown'));
       await user.click(screen.getAllByRole('button', { name: t('player.submit.again') })[0]!);
       await tries(fake, 2);
       if (away) await leave();
@@ -881,6 +925,17 @@ describe('#616: a submission that ends after the student left', () => {
       await second(true);
       expect(titles()).toEqual([t('player.left.submitUnknown')]);
     });
+
+    it('while the time-up tries go on: a later refusal does not turn it into a failure', async () => {
+      let tried = 0;
+      const fake = await expire(() => (++tried === 1 ? lost() : problem(429, 'RATE_LIMITED')));
+      expect(await screen.findByText(t('player.left.submitUnknown'))).toBeTruthy();
+      window.dispatchEvent(new Event('online'));
+      await tries(fake, 2);
+      await settle();
+      expect(screen.getByText(t('player.left.submitUnknown'))).toBeTruthy();
+      expect(screen.queryByText(t('player.submit.failedTitle'))).toBeNull();
+    }, 20_000);
 
     it('with the page open: not certain, no end dialog, and submitting again shows the result', async () => {
       const { user } = await second(false, () => json(result(), 200));
@@ -1761,7 +1816,7 @@ describe('summary and submission (ASM-024, ASM-025, ASM-022)', () => {
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
     await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
-    expect(await screen.findByText(t('player.submit.failedTitle'))).toBeTruthy();
+    expect(await screen.findByText(t('player.left.submitUnknown'))).toBeTruthy();
     fail = false;
     const again = screen.getAllByRole('button', { name: t('player.submit.again') });
     await user.click(again[0]!);
@@ -2361,7 +2416,7 @@ describe('offline queue (R65, #137)', () => {
     expect(within(dialog).getByText(t('player.lost.list', { count: 1, numbers: '1' }))).toBeTruthy();
     expect(within(dialog).queryByText(t('player.expired.text'))).toBeNull();
     // #384: the failure of the offline tries does not stay under the dialog, nor does "Odeslat znovu".
-    expect(screen.queryByText(t('player.submit.failedTitle'))).toBeNull();
+    expect(screen.queryByText(t('player.left.submitUnknown'))).toBeNull();
     expect(screen.queryByRole('button', { name: t('player.submit.again') })).toBeNull();
     await waitFor(() => expect(store.records.has(KEY)).toBe(false));
   });
@@ -2385,7 +2440,7 @@ describe('offline queue (R65, #137)', () => {
     const user = userEvent.setup({ delay: null });
     render(remote(i18n, PATH));
     await continueAttempt(user);
-    expect(await screen.findByText(t('player.submit.failedTitle'))).toBeTruthy();
+    expect(await screen.findByText(t('player.left.submitUnknown'))).toBeTruthy();
     online = true;
     await goOnline();
     const dialog = await screen.findByRole('alertdialog', { name: t('player.closed.title') });
@@ -2393,7 +2448,7 @@ describe('offline queue (R65, #137)', () => {
       'textContent',
       t('player.lost.list', { count: 1, numbers: '1' }),
     );
-    expect(screen.queryByText(t('player.submit.failedTitle'))).toBeNull();
+    expect(screen.queryByText(t('player.left.submitUnknown'))).toBeNull();
     expect(screen.queryByRole('button', { name: t('player.submit.again') })).toBeNull();
   });
 

@@ -5,7 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../auth';
-import { currentLocation, goTo, loadI18n, remote } from '../render';
+import { currentLocation, goTo, loadI18n, remote, testQueryClient } from '../render';
 
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mish/ui/toast')>()),
@@ -212,6 +212,28 @@ describe('quiz detail for the owner teacher', () => {
   });
 
   it.each([
+    { action: 'publish', says: 'publishUnknown' },
+    { action: 'unpublish', says: 'unpublishUnknown' },
+    { action: 'delete', says: 'deleteUnknown' },
+  ])('#638: $action without an answer, the page open: says the result is not known', async ({ action, says }) => {
+    quiz = { ...base, state: action === 'unpublish' ? 'published' : 'draft' };
+    reply = (key) => {
+      if (!/^(POST|DELETE) /.test(key)) return undefined;
+      throw new TypeError('Failed to fetch');
+    };
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1'));
+    await user.click(await screen.findByRole('button', { name: t(`detail.teacher.${action}`) }));
+    if (action !== 'publish') {
+      const dialog = await screen.findByRole('alertdialog');
+      await user.click(within(dialog).getByRole('button', { name: t(`detail.teacher.${action}`) }));
+    }
+    expect(await screen.findByText(t(`detail.teacher.left.${says}`))).toBeTruthy();
+    expect(screen.getByText(t('detail.teacher.checkState'))).toBeTruthy();
+    expect(screen.queryByText(t('detail.teacher.actionFailed'))).toBeNull();
+  });
+
+  it.each([
     { action: 'publish', says: 'notPublished', unknown: false },
     { action: 'publish', says: 'publishUnknown', unknown: true },
     { action: 'unpublish', says: 'notUnpublished', unknown: false },
@@ -391,5 +413,33 @@ describe('quiz detail: a teacher may take a published quiz too (quiz.take, #382)
     expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
     expect(screen.getByRole('button', { name: t('detail.teacher.unpublish') })).toBeTruthy();
     expect(screen.getByRole('link', { name: t('detail.teacher.edit') })).toBeTruthy();
+  });
+});
+
+describe('#638: a read in the background that fails keeps the loaded quiz', () => {
+  const readAgain = async (status: number) => {
+    quiz = { ...base };
+    reply = () => undefined;
+    const client = testQueryClient();
+    render(remote(i18n, '/quizzes/q1', client));
+    await screen.findByRole('heading', { level: 1, name: 'Kosti stehna' });
+    reply = (key) =>
+      key === 'GET /api/quizzes/q1' ? json({ type: 'x', title: 'x', status, code: 'X' }, status) : undefined;
+    await act(async () => {
+      await client.refetchQueries();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  };
+
+  it.each([500, 503])('%s: the page stays', async (status) => {
+    await readAgain(status);
+    expect(screen.getByRole('heading', { level: 1, name: 'Kosti stehna' })).toBeTruthy();
+    expect(screen.queryByText(t('detail.error.title'))).toBeNull();
+  });
+
+  it.each([403, 404])('%s: the quiz is not there any more', async (status) => {
+    await readAgain(status);
+    expect(await screen.findByText(t('detail.error.missing'))).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 1, name: 'Kosti stehna' })).toBeNull();
   });
 });

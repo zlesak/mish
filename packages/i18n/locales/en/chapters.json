@@ -529,7 +529,8 @@
       "confirm": "Restore",
       "cancel": "Cancel",
       "restored": "Version {version} is restored",
-      "failed": "The version could not be restored. {reason}"
+      "failed": "The version could not be restored. {reason}",
+      "unknown": "We could not tell whether the older version was restored. Restore it again: if it has been restored already, the editor offers to load the current version."
     },
     "left": {
       "notSaved": "The chapter was not saved",
@@ -540,7 +541,8 @@
       "notDeleted": "The chapter was not deleted",
       "deleteUnknown": "We could not tell whether the chapter was deleted",
       "notRestored": "The older version was not restored",
-      "restoreUnknown": "We could not tell whether the older version was restored"
+      "restoreUnknown": "We could not tell whether the older version was restored",
+      "gone": "The chapter no longer exists"
     },
     "publishUnknown": {
       "title": "We could not find out whether the chapter was published",
@@ -569,6 +571,10 @@
     },
     "createStale": {
       "text": "The earlier chapter can no longer be traced. Check the list; saving again creates a new one."
+    },
+    "deleteFailed": "The chapter could not be deleted",
+    "deleteUnknown": {
+      "text": "The server did not answer. Reload the page and check whether the chapter still exists."
     }
   },
   "owner": {

@@ -288,7 +288,8 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
     };
     let content;
     if (message.kind === 'refused') {
-      const timed = attempt.deadline ? ` ${t('player.left.timeRuns')}` : '';
+      const time = message.timeUp ? t('player.resume.timeUp') : t('player.left.timeRuns');
+      const timed = attempt.deadline ? ` ${time}` : '';
       content = {
         title: t('player.left.notSubmitted'),
         description: t('player.left.notSubmittedText', { name }) + timed,

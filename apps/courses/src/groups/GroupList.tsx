@@ -21,7 +21,7 @@ import {
   type GroupInput,
 } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
-import { useIsOpen } from '@mish/ui/leave-guard';
+import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
@@ -69,6 +69,12 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const [nameError, setNameError] = useState('');
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
+  // NAV-006: what is typed into the form of a new group is not dropped without asking. Not while it is created: the
+  // fields take no typing then, so nothing is there that was not sent (as the other editors).
+  const unsaved = creating && !busy && (name.trim() !== '' || description.trim() !== '');
+  const guard = useLeaveGuard(unsaved, navigate);
+  /** "Zrušit" asked about what is typed. */
+  const [askCancel, setAskCancel] = useState(false);
   /** A create without an answer: the next submit repeats it instead of founding a second group (#646). */
   const createRef = useRef<OpenCreate<GroupInput>>(undefined);
   /** The edit after such a create, sent without an answer: the next submit may find it stored. */
@@ -78,6 +84,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
 
   /** A cancelled form is over: the next one founds another group. */
   const cancel = () => {
+    setAskCancel(false);
     setCreating(false);
     setName('');
     setDescription('');
@@ -153,7 +160,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           : { tone: 'success', title: t('list.create.done'), ...named },
       );
       await refreshList();
-      if (isOpen()) void navigate(hrefs.group(basePath, group.id ?? ''));
+      guard.release(hrefs.group(basePath, group.id ?? ''));
     } catch (error) {
       const code = isApiError(error) ? error.code : '';
       // Deleted meanwhile: what is known of its versions is not of the next group.
@@ -224,7 +231,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         <Button type="submit" isPending={busy} pendingLabel={t('list.create.pending')}>
           {t('list.create.submit')}
         </Button>
-        <Button variant="secondary" onPress={cancel} isDisabled={busy}>
+        <Button variant="secondary" onPress={() => (unsaved ? setAskCancel(true) : cancel())} isDisabled={busy}>
           {t('list.create.cancel')}
         </Button>
       </div>
@@ -320,6 +327,16 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           </Link>
         </p>
       </div>
+      <LeaveGuardDialog
+        isOpen={guard.pending !== null || askCancel}
+        title={t('list.leave.title')}
+        text={t('list.leave.text')}
+        closeLabel={t('list.leave.close')}
+        stayLabel={t('list.leave.stay')}
+        leaveLabel={t('list.leave.leave')}
+        onStay={() => (setAskCancel(false), guard.stay())}
+        onLeave={guard.pending !== null ? guard.leave : cancel}
+      />
     </Page>
   );
 }

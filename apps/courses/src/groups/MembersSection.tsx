@@ -8,6 +8,7 @@ import { Notification, LazyDialog } from '@mish/ui/notification';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
 import { useProblemText } from '../common/problem';
+import { unanswered } from '../common/unanswered';
 import { useStudentSearch } from '@mish/access';
 import styles from './groups.module.css';
 
@@ -104,7 +105,10 @@ export function MembersSection({
       setRemoving(null);
       await onChanged();
     } catch (error) {
-      setRemoveError(problemText(error));
+      // #638: without an answer the member may be removed all the same.
+      setRemoveError(
+        unanswered(error) ? `${t('detail.members.removeUnknown')}. ${t('left.checkState')}` : problemText(error),
+      );
     } finally {
       setRemoveBusy(false);
     }

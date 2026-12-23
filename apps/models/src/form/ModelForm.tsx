@@ -39,7 +39,14 @@ import { useCreatedForm, useLeaveGuard } from '@mish/ui/leave-guard';
 import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
 import { DropZone, FileGroup } from '@mish/ui/drop-zone';
 import { FileList, FileRow, type FileStatus } from '@mish/ui/file-list';
-import { Notification, usePageRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
+import {
+  Notification,
+  usePageRetryFocus,
+  useFailureFocus,
+  LazySection,
+  lazyRetry,
+  LazyDialog,
+} from '@mish/ui/notification';
 import { Progress } from '@mish/ui/progress';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -47,7 +54,7 @@ import { TextField } from '@mish/ui/text-field';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { showToast } from '@mish/ui/toast';
 import { useProblemText } from '../common/problem';
-import { isSignedIn, useViewer } from '../common/viewer';
+import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { useAreaColorChecks } from './areaColors';
 import { parseAreasCsv } from '@mish/model-files';
@@ -101,7 +108,13 @@ export function ModelFormPage(props: RemoteAppProps) {
   const query = useGetModel(modelId, {
     query: { ...editorQuery(editorQueryKey(getGetModelQueryKey(modelId))), enabled: id !== undefined && !form.own },
   });
-  const reload = () => query.refetch().then((result) => result.error);
+  // The version "Načíst aktuální verzi" read (#638): the form it starts says so and takes the focus.
+  const [reloadedVersion, setReloadedVersion] = useState<number>();
+  const reload = () =>
+    query.refetch().then((result) => {
+      if (result.isSuccess) setReloadedVersion(result.data.version);
+      return result.error;
+    });
   const model = query.data;
   // #443: after a pressed "Zkusit znovu" the keyboard goes to the page's h1, or back to the button when it fails again.
   const retryFocus = usePageRetryFocus(model !== undefined, query.isError && !model);
@@ -151,6 +164,7 @@ export function ModelFormPage(props: RemoteAppProps) {
       key={`${model.id}-${model.version}`}
       {...props}
       model={model}
+      reloaded={reloadedVersion !== undefined && reloadedVersion === model.version}
       onCreated={form.setCreated}
       reload={reload}
     />
@@ -189,16 +203,18 @@ function ModelForm({
   basePath,
   events,
   model: opened,
+  reloaded = false,
   onCreated,
   reload,
 }: RemoteAppProps & {
   model?: Model;
+  /** This form started from the version just read by "Načíst aktuální verzi". */
+  reloaded?: boolean;
   /** A new model was saved and the form stays: the page then keeps it under the model's edit address. */
   onCreated: (id: string) => void;
   /** Reads the model again; resolves with why it could not be read. */
   reload: () => Promise<unknown>;
 }) {
-  const viewer = useViewer();
   const { t } = useTranslation('models');
   const format = useFormat();
   const problemText = useProblemText();
@@ -238,7 +254,8 @@ function ModelForm({
   /** A save without an answer: the next one first reads whether it was stored. */
   const lostRef = useRef<LostSave<Model>>(undefined);
   /** The model is saved and only publishing it failed (#525), with the error when it happened on this page. */
-  const [publishError, setPublishError] = useState<{ error?: unknown } | null>(null);
+  /** `edited`: the same press stored the author's changes before its publish failed. */
+  const [publishError, setPublishError] = useState<{ error?: unknown; edited?: boolean } | null>(null);
   /** #563: a publish of the author's `version` that had no answer; `known` = the model could be read after it. */
   const [unanswered, setUnanswered] = useState<{ version: number; known: boolean } | null>(null);
   const publishUnknown = unanswered?.known === false;
@@ -249,6 +266,21 @@ function ModelForm({
   const [conflict, setConflict] = useState<{ saved: boolean } | null>(null);
   const [impact, setImpact] = useState<PendingImpact | null>(null);
   const [checkingImpact, setCheckingImpact] = useState(false);
+  // The focus (WCAG 2.4.3): the button a save was started with, and the notices about the current version.
+  const barRef = useRef<HTMLDivElement>(null);
+  const pressedButtonRef = useRef<'draft' | 'main'>('main');
+  const pressedButton = () =>
+    barRef.current?.querySelector<HTMLElement>(`[data-save-button="${pressedButtonRef.current}"]`);
+  useFailureFocus(saveError ?? publishError, pressedButton);
+  const [returnFocus, setReturnFocus] = useState<{ to: string }>();
+  useEffect(() => {
+    if (returnFocus) barRef.current?.querySelector<HTMLElement>(`[data-save-button="${returnFocus.to}"]`)?.focus();
+  }, [returnFocus]);
+  const [loadedNotice, setLoadedNotice] = useState(reloaded);
+  const loadedNoticeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (reloaded) loadedNoticeRef.current?.focus();
+  }, [reloaded]);
   const { tree: built, unplaced } = buildTree(entries, mode, mainKey);
   /** The files differ from the stored tree (#244): only then the save replaces files (MOD-008, MOD-019 preview). */
   const filesChanged = editing ? filesUnknown || !sameAsStored(built, model.model) : entries.length > 0;
@@ -362,6 +394,7 @@ function ModelForm({
    * dialog; none saves straight away. A failed preview saves nothing (the teacher retries).
    */
   async function requestSave(publish: boolean) {
+    pressedButtonRef.current = publish ? 'main' : 'draft';
     setAskPublish(false);
     if (!editing || !built || !filesChanged) return save(publish);
     setSaveError(null);
@@ -401,7 +434,7 @@ function ModelForm({
 
   /** #574: the form was left, the model is on the server and its publishing did not end well: only this says so. */
   const warnLeft = (error: unknown) =>
-    tell({
+    showToast({
       tone: 'warning',
       // "Publishing failed" only after a refusal; without an answer the publish may have happened.
       title:
@@ -414,7 +447,7 @@ function ModelForm({
     });
 
   /** #584: the form was left and the save did not end well; nothing on screen shows it any more. */
-  const toastLeft = (title: string) => tell({ tone: 'warning', title, description: name.trim() });
+  const toastLeft = (title: string) => showToast({ tone: 'warning', title, description: name.trim() });
   const warnNotSaved = (error: unknown) =>
     toastLeft(
       isApiError(error) && error.code === 'VERSION_CONFLICT'
@@ -426,12 +459,7 @@ function ModelForm({
 
   /** #574: a success that arrives after the form was left names the model. */
   const successToast = (title: string) =>
-    tell({ tone: 'success', title, ...(guard.isOpen() ? null : { description: name.trim() }) });
-
-  /** A save that ends after the form was left speaks only to its author, not to whoever has signed in since (#616). */
-  function tell(toast: Parameters<typeof showToast>[0]) {
-    if (guard.isOpen() || isSignedIn(viewer.user?.id)) showToast(toast);
-  }
+    showToast({ tone: 'success', title, ...(guard.isOpen() ? null : { description: name.trim() }) });
 
   const queryClient = useQueryClient();
   /** #559: a page not on screen must not show its old copy while it reads again. */
@@ -446,6 +474,9 @@ function ModelForm({
     setAskPublish(false);
     setImpact(null);
     setSaveError(null);
+    // What was said about reading the current version does not hold after a save.
+    setReloadFailed(undefined);
+    setLoadedNotice(false);
     setFilesFailed(false);
     setPublishError(null);
     setSaving({ publish });
@@ -697,14 +728,14 @@ function ModelForm({
         if (late) showToast({ tone: 'warning', title: t('form.savedEarlier') });
         if (changed) setConflict({ saved: true });
         else {
-          setPublishError({ error });
+          setPublishError({ error, edited: true });
           void readPublishTarget(created, 1);
         }
       } else {
         if (accepted || saved) events.emit('content:changed', { kind: 'model', id: stored!.id! });
         if (changed) setConflict({ saved: accepted });
         else if (saved) {
-          setPublishError({ error });
+          setPublishError({ error, edited: accepted });
           if (accepted && guard.isOpen()) void readPublishTarget(stored!.id!, stored!.version!);
         } else setSaveError(error);
       }
@@ -733,14 +764,22 @@ function ModelForm({
     guard.release(hrefs.detail(basePath, modelId));
   }
 
-  const closeConflict = () => setConflict(null);
+  // ---- the current version (#590, #638) ----
+  /** "Zůstat", the close button or Escape: back to the button whose save met the conflict. */
+  const dismissConflict = () => {
+    setConflict(null);
+    setReturnFocus({ to: pressedButtonRef.current });
+  };
 
   // A version read starts another form; until then this one keeps its text and asks before leaving.
-  const [reloadError, setReloadError] = useState<unknown>(null);
+  const [reloadFailed, setReloadFailed] = useState<{ error: unknown }>();
+  const [reloading, setReloading] = useState(false);
   async function loadCurrent() {
-    closeConflict();
-    setReloadError(null);
-    setReloadError(await reload());
+    setConflict(null);
+    setReloading(true);
+    const error = await reload();
+    setReloading(false);
+    setReloadFailed(error ? { error } : undefined);
   }
 
   const saveCode = isApiError(saveError) ? saveError.code : '';
@@ -861,7 +900,7 @@ function ModelForm({
         <Link to={hrefs.list(basePath)}>{t('page.title')}</Link>
       </nav>
 
-      <div className={styles.bar} role="region" aria-label={t('form.bar')}>
+      <div ref={barRef} className={styles.bar} role="region" aria-label={t('form.bar')}>
         <div className={styles.barInfo}>
           <StatusBadge
             tone={model?.state === 'published' ? 'success' : 'neutral'}
@@ -888,6 +927,7 @@ function ModelForm({
           </Button>
           <Button
             variant="secondary"
+            data-save-button="draft"
             isDisabled={blocked}
             isPending={(saving !== null && !saving.publish) || (checkingImpact && impact === null)}
             pendingLabel={checkingImpact ? t('form.impact.checking') : t('form.saving')}
@@ -897,6 +937,7 @@ function ModelForm({
             {editing ? t('form.save') : t('form.saveDraft')}
           </Button>
           <Button
+            data-save-button="main"
             isDisabled={blocked}
             isPending={saving !== null && saving.publish}
             pendingLabel={t('form.saving')}
@@ -921,26 +962,31 @@ function ModelForm({
       ) : null}
       {/* Not next to "could not be saved": the two titles would contradict each other. */}
       {publishError && !saveError && model?.state !== 'published' ? (
-        <Notification
-          tone="warning"
-          title={publishUnknown ? t('form.publishUnknown.title') : t('form.publishFailed.title')}
-        >
-          {publishError.error ? <p>{problemText(publishError.error)}</p> : null}
-          {allSaved ? (publishUnknown ? t('form.publishUnknown.text') : t('form.publishFailed.text')) : null}
-        </Notification>
+        isApiError(publishError.error) && publishError.error.status === 403 ? (
+          // #657: the model changed owners meanwhile: nothing about a draft or another try.
+          <Notification tone="danger" title={t('form.forbidden.title')}>
+            <p>{problemText(publishError.error)}</p>
+            {publishError.edited ? <p>{t('form.forbidden.saved')}</p> : null}
+          </Notification>
+        ) : (
+          <Notification
+            tone="warning"
+            title={publishUnknown ? t('form.publishUnknown.title') : t('form.publishFailed.title')}
+          >
+            {publishError.error ? <p>{problemText(publishError.error)}</p> : null}
+            {allSaved ? (publishUnknown ? t('form.publishUnknown.text') : t('form.publishFailed.text')) : null}
+          </Notification>
+        )
       ) : null}
-      {reloadError ? (
-        <Notification
-          tone="danger"
-          title={t('detail.error')}
-          action={
-            <Button variant="secondary" onPress={() => void loadCurrent()}>
-              {t('common.retry')}
-            </Button>
-          }
-        >
-          {problemText(reloadError)}
-        </Notification>
+      {reloadFailed ? (
+        <ReloadFailed failure={reloadFailed} isPending={reloading} onRetry={() => void loadCurrent()} />
+      ) : loadedNotice ? (
+        <div ref={loadedNoticeRef} tabIndex={-1}>
+          {/* Focused instead of announced: read once. */}
+          <Notification tone="info" live="off" title={t('form.reloaded.title')}>
+            {t('form.reloaded.text')}
+          </Notification>
+        </div>
       ) : null}
       {saveError ? (
         <Notification
@@ -1183,7 +1229,7 @@ function ModelForm({
 
       <LazyDialog
         isOpen={conflict !== null}
-        onOpenChange={(open) => !open && closeConflict()}
+        onOpenChange={(open) => !open && dismissConflict()}
         role="alertdialog"
         title={t('conflict.title')}
         closeLabel={t('common.close')}
@@ -1201,8 +1247,46 @@ function ModelForm({
             ? t('conflict.savedText', { name: model?.name ?? '' })
             : t('conflict.text', { name: model?.name ?? '' })}
         </p>
+        {dirty ? <p>{t('conflict.lostText')}</p> : null}
       </LazyDialog>
     </Page>
+  );
+}
+
+/**
+ * #590: the current version could not be read. The notice takes the focus, again after each failed "Zkusit znovu",
+ * whose button stays and keeps the focus while pending (#638).
+ */
+function ReloadFailed({
+  failure,
+  isPending,
+  onRetry,
+}: {
+  failure: { error: unknown };
+  isPending: boolean;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation('models');
+  const problemText = useProblemText();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    ref.current?.focus();
+  }, [failure]);
+  return (
+    <div ref={ref} tabIndex={-1}>
+      <Notification
+        tone="danger"
+        live="off"
+        title={t('detail.error')}
+        action={
+          <Button variant="secondary" isPending={isPending} pendingLabel={t('detail.loading')} onPress={onRetry}>
+            {t('common.retry')}
+          </Button>
+        }
+      >
+        {problemText(failure.error)}
+      </Notification>
+    </div>
   );
 }
 

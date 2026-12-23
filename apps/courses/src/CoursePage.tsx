@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
+import { useDropGone } from '@mish/api-client';
 import { listChapterReadingProgress, type ReadingChapter } from '@mish/api-client/chapters';
 import { useGetCourse, type Course, type CourseChapter } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
@@ -72,13 +73,17 @@ function Loader(props: RemoteAppProps) {
   // #443: after a pressed "Zkusit znovu" that brought the course, the keyboard goes to the page's h1 (one that failed
   // again: to the new button), not to <body>.
   const retryFocus = usePageRetryFocus(query.isSuccess, query.isError);
+  // #638: once said to be gone, a later outage must not show the old copy again.
+  const gone = query.isError && isCourseMissing(query.error);
+  useDropGone(query.queryKey, gone);
   if (query.isPending)
     return (
       <Page title={t('page.title')}>
         <Skeleton label={t('page.loading')} rows={5} />
       </Page>
     );
-  if (query.isError) {
+  // #638: a later read that fails keeps the loaded course, unless it says the course is not there any more.
+  if (query.isError && (!query.data || gone)) {
     // A draft, a course without a chapter the student may read, or no course at all: one page (D7, CRS-006).
     const missing = isCourseMissing(query.error);
     return (

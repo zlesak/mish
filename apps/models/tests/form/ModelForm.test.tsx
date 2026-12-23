@@ -2,7 +2,6 @@
 // The upload form as the teacher uses it (DEVCR-M2-7 MAJOR 3/4): the real form, @mish/auth with a fake Keycloak and
 // the real generated client over a fake API (fetch). Only the upload transport is replaced: uploadFile (XHR) answers
 // with a file-check operation and its stream ends clean at once.
-import { getAuthClient } from '@mish/auth';
 import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { focusManager, onlineManager } from '@tanstack/react-query';
@@ -2122,6 +2121,74 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     return user;
   }
 
+  it.each([
+    { what: 'not stored', how: 'not stored' as const, fails: false },
+    { what: 'with an unknown result', how: 'stored' as const, fails: true },
+  ])('#638: after a save $what the focus is back on the pressed button', async ({ how, fails }) => {
+    const user = await open();
+    await user.type(nameField(), ' moje');
+    lose = how;
+    readFails = fails;
+    const answer = hold();
+    const save = screen.getByRole('button', { name: t('form.save') });
+    await user.click(save);
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    // A browser moves the focus of a disabled button to <body>; jsdom does not.
+    (document.activeElement as HTMLElement).blur();
+    await answer();
+    await waitFor(() => expect(document.activeElement).toBe(save));
+  });
+
+  it('#657: a publish refused because the model is no longer the author’s says only that', async () => {
+    publishAnswers = [json({ type: 'x', title: 'x', status: 403, code: 'NOT_PERMITTED' }, 403)];
+    const user = await open();
+    await press(user, 'form.publish');
+    expect(await screen.findByText(t('form.forbidden.title'))).toBeTruthy();
+    expect(screen.getByText(i18n.t('errors:NOT_PERMITTED'))).toBeTruthy();
+    expect(screen.queryByText(t('form.publishFailed.title'))).toBeNull();
+    expect(screen.queryByText(t('form.publishFailed.text'), { exact: false })).toBeNull();
+    expect(screen.queryByText(t('form.forbidden.saved'))).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('#638: a conflict with nothing changed in the form says nothing about throwing changes away', async () => {
+    publishAnswers = [json({ type: 'x', title: 'x', status: 409, code: 'VERSION_CONFLICT' }, 409)];
+    const user = await open();
+    await press(user, 'form.publish');
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    expect(within(dialog).queryByText(t('conflict.lostText'))).toBeNull();
+  });
+
+  it('#638: a publish refused after the edit was stored says the edit is stored', async () => {
+    publishAnswers = [json({ type: 'x', title: 'x', status: 403, code: 'NOT_PERMITTED' }, 403)];
+    const user = await open();
+    await user.type(nameField(), ' moje');
+    await press(user, 'form.publish');
+    expect(await screen.findByText(t('form.forbidden.title'))).toBeTruthy();
+    expect(screen.getByText(t('form.forbidden.saved'))).toBeTruthy();
+    expect(server.name).toBe('Koule moje');
+  });
+
+  it.each(['Escape', 'conflict.back', 'common.close'])(
+    '#638: the conflict dialog says the changes are thrown away; closed with %s it gives the focus back',
+    async (how) => {
+      const user = await open();
+      await user.type(nameField(), ' moje');
+      server = { ...server, version: 9 };
+      // The disabled button loses the focus in a browser: the dialog has nothing to give it back to. Blurred while
+      // the save is held, as jsdom keeps the focus there.
+      const answer = hold();
+      await press(user, 'form.save');
+      (document.activeElement as HTMLElement).blur();
+      await answer();
+      const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+      expect(within(dialog).getByText(t('conflict.lostText'))).toBeTruthy();
+      if (how === 'Escape') await user.keyboard('{Escape}');
+      else await user.click(within(dialog).getByRole('button', { name: t(how) }));
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('form.save') })));
+    },
+  );
+
   it('an edit without an answer that was stored is done', async () => {
     await loseSave('stored');
     await waitFor(() => expect(where()).toBe('/models/m9'));
@@ -2306,6 +2373,70 @@ describe('what is said and compared after a model save (#590, #583)', () => {
     expect(screen.queryByText(t('detail.error'))).toBeNull();
   });
 
+  /** Opens the form, meets a conflict and asks for the current version, which answers with `reload`. */
+  async function reloadAfterConflict(reload: () => Promise<Response> | Response) {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit', shellQueryClient()));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.type(nameField(), ' jedna');
+    api.mockImplementation(async (input, init) => (init?.method === 'PUT' ? versionConflict() : fake(input, init)));
+    await press(user, 'form.save');
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    api.mockImplementation(async (input, init) => (init?.method === 'PUT' ? fake(input, init) : reload()));
+    await user.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+    return user;
+  }
+  const unreadable = () => json({ type: 'x', title: 'x', status: 500, code: 'INTERNAL_ERROR' }, 500);
+
+  it('#638: while "Zkusit znovu" reads, the notice and the focused button stay; a later save drops them', async () => {
+    let release: (() => void) | undefined;
+    let held = false;
+    const user = await reloadAfterConflict(() =>
+      held ? new Promise<Response>((resolve) => (release = () => resolve(unreadable()))) : unreadable(),
+    );
+    const notice = await screen.findByText(t('detail.error'));
+    await waitFor(() => expect(document.activeElement?.contains(notice)).toBe(true));
+    held = true;
+    const retry = screen.getByRole('button', { name: t('common.retry') });
+    await user.click(retry);
+    await waitFor(() => expect(release).toBeDefined());
+    expect(screen.getByText(t('detail.error'))).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: t('detail.loading') })).toBeTruthy();
+    expect(document.activeElement).toBe(retry);
+    await act(async () => release!());
+    // A save that is refused keeps the form: what was said about reading goes all the same.
+    api.mockImplementation(async (input, init) =>
+      init?.method === 'PUT'
+        ? json({ type: 'x', title: 'x', status: 422, code: 'VALIDATION_FAILED' }, 422)
+        : fake(input, init),
+    );
+    await press(user, 'form.save');
+    expect(await screen.findByText(t('form.saveFailed'))).toBeTruthy();
+    expect(screen.queryByText(t('detail.error'))).toBeNull();
+    api.mockImplementation(fake);
+  });
+
+  it('#638: a loaded current version says so and takes the focus', async () => {
+    await reloadAfterConflict(() => {
+      server = { ...server, name: 'Od Dany', version: 7 };
+      return json(server);
+    });
+    await waitFor(() => expect(nameField().value).toBe('Od Dany'));
+    const notice = screen.getByText(t('form.reloaded.title'));
+    await waitFor(() => expect(document.activeElement?.contains(notice)).toBe(true));
+    api.mockImplementation(async (input, init) =>
+      init?.method === 'PUT'
+        ? json({ type: 'x', title: 'x', status: 422, code: 'VALIDATION_FAILED' }, 422)
+        : fake(input, init),
+    );
+    const user = userEvent.setup();
+    await user.type(nameField(), ' dál');
+    await press(user, 'form.save');
+    expect(await screen.findByText(t('form.saveFailed'))).toBeTruthy();
+    expect(screen.queryByText(t('form.reloaded.title'))).toBeNull();
+    api.mockImplementation(fake);
+  });
+
   it('typed during a publish: the message says it is published and the later changes are not saved', async () => {
     const user = await open();
     await user.type(nameField(), ' jedna');
@@ -2314,23 +2445,6 @@ describe('what is said and compared after a model save (#590, #583)', () => {
     await user.type(nameField(), ' dvě');
     await answer();
     await waitFor(() => expect(titles()).toEqual([t('form.publishedEarlier')]));
-  });
-
-  it('says nothing to whoever has signed in since', async () => {
-    const user = await open();
-    await user.type(nameField(), ' jedna');
-    const answer = hold();
-    await press(user, 'form.save');
-    await act(async () => void (await goTo('/models')));
-    // The session is Bob's from now on (the page has one auth client, so its state is what changes).
-    const client = getAuthClient();
-    const signedIn = client.getState() as { user: object };
-    const bob = vi
-      .spyOn(client, 'getState')
-      .mockReturnValue({ ...signedIn, user: { ...signedIn.user, id: 'bob-sub' } } as never);
-    await answer();
-    bob.mockRestore();
-    expect(titles()).toEqual([]);
   });
 
   it('a file added during a save counts as a later change', async () => {

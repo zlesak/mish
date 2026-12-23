@@ -38,7 +38,8 @@ export function TeacherActions({
   quiz: QuickQuiz;
   basePath: string;
   onChanged: () => void;
-  onError: (error: unknown) => void;
+  /** `unknown`: the title when the action got no answer and may be done all the same (#638). */
+  onError: (error: unknown, unknown?: string) => void;
 }) {
   const { t } = useTranslation('quizzes');
   const viewer = useViewer();
@@ -75,7 +76,7 @@ export function TeacherActions({
       void queryClient.invalidateQueries({ queryKey: getListQuizzesQueryKey() });
       done();
     } catch (failure) {
-      if (isOpen()) onError(failure);
+      if (isOpen()) onError(failure, failureOutcome(failure) === 'unanswered' ? left[kind].unanswered : undefined);
       else {
         const outcome = failureOutcome(failure);
         // A deletion answered 404: it is gone, "not deleted" would mislead.

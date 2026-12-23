@@ -13,7 +13,8 @@ export const tokensFor = (sub: string, roles: string[], name = sub): TokenSet =>
   accessToken: `${b64({ alg: 'none' })}.${b64({ sub, name, realm_access: { roles } })}.x`,
   refreshToken: `refresh-${sub}`,
   idToken: `id-${sub}`,
-  expiresAt: Date.now() + 300_000,
+  // Longer than a whole test file takes on a slow runner: after it no request is sent any more.
+  expiresAt: Date.now() + 3_600_000,
 });
 
 /** Configures the page's auth client with a fake Keycloak; `restore()` then signs `user` in, or leaves it anonymous. */

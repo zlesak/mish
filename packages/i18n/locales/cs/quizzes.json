@@ -193,7 +193,8 @@
         "unpublishUnknown": "Nepodařilo se zjistit, jestli bylo publikování kvízu zrušeno",
         "notDeleted": "Kvíz nebyl smazán",
         "deleteUnknown": "Nepodařilo se zjistit, jestli byl kvíz smazán"
-      }
+      },
+      "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla."
     },
     "owner": {
       "button": "Změnit vlastníka",

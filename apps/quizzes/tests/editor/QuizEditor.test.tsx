@@ -4,7 +4,6 @@ import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor,
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getGetModelQueryOptions } from '@mish/api-client/models';
-import { getAuthClient } from '@mish/auth';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import type { I18n } from '@mish/i18n';
 import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
@@ -723,6 +722,46 @@ describe('editing a stored quiz', () => {
     const notice = await screen.findByText(t('publishFailed.title'));
     await waitFor(() => expect(document.activeElement).toBe(noticeBox(notice)));
     expect(screen.queryByText(t('reloaded.title'))).toBeNull();
+  });
+
+  it.each([
+    { what: 'refused', reply: () => problem(403, 'NOT_PERMITTED'), read: 0, said: 'saveFailed' },
+    {
+      what: 'without an answer',
+      reply: (): Response => {
+        throw new TypeError('Failed to fetch');
+      },
+      read: 500,
+      said: 'left.saveUnknown',
+    },
+  ])('#638: a later save $what is seen under the notice of a refused publish', async ({ reply, read, said }) => {
+    replies.update = reply;
+    // As R43: a question over a model that is a draft. It may be saved, not published.
+    const question = {
+      questionId: 'k9',
+      type: 'TEXTURE_CLICK',
+      questionText: 'Kde?',
+      points: 1,
+      modelId: 'm2',
+      textureId: 't1',
+      key: { type: 'TEXTURE_CLICK', areaId: 'a-pol' },
+    };
+    await openStored(storedQuiz([question]));
+    const u = user();
+    await waitFor(() =>
+      expect(
+        screen.getAllByText(new RegExp(t('findings.MODEL_NOT_PUBLISHED', { question: 1 }).slice(0, 30))).length,
+      ).toBeGreaterThan(0),
+    );
+    await u.click(screen.getByRole('button', { name: t('bar.publish') }));
+    expect(await screen.findByText(t('blocked.titlePublish'))).toBeTruthy();
+    readStatus = read;
+    enter(field(t('basics.name')), ' moje');
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
+    expect(await screen.findByText(t(said))).toBeTruthy();
+    // What kept the quiz from being published still holds.
+    expect(screen.getByText(t('blocked.titlePublish'))).toBeTruthy();
   });
 
   it('#432: a reload after a refused publish replaces its notice: only "Načtena aktuální verze" is shown and focused', async () => {
@@ -2634,13 +2673,6 @@ describe('a new quiz under the shell’s router', () => {
   });
 });
 
-/** The session is another user's from now on (the page has one auth client, so its state is what changes). */
-const signInAsBob = async () => {
-  const client = getAuthClient();
-  const state = client.getState();
-  vi.spyOn(client, 'getState').mockReturnValue({ ...state, user: { id: 'bob-sub' } } as never);
-};
-
 describe('a quiz left while its save runs (#590)', () => {
   let fake: ReturnType<typeof storingServer>;
   beforeEach(() => {
@@ -2668,7 +2700,7 @@ describe('a quiz left while its save runs (#590)', () => {
     await user().click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 1 }) }));
   }
   /** Presses the button, types on, leaves, and only then lets the server answer. */
-  async function saveAndLeave(button: string, meanwhile?: () => Promise<unknown>) {
+  async function saveAndLeave(button: string) {
     let release!: () => void;
     fake.server.gate = new Promise((resolve) => (release = resolve));
     const before = calls.length;
@@ -2676,7 +2708,6 @@ describe('a quiz left while its save runs (#590)', () => {
     await waitFor(() => expect(calls.length).toBeGreaterThan(before));
     enter(nameField(), ' dál');
     await to('/models');
-    await meanwhile?.();
     await act(async () => {
       fake.server.gate = undefined;
       release();
@@ -2742,14 +2773,21 @@ describe('a quiz left while its save runs (#590)', () => {
   });
 
   it.each([
-    { what: 'a save that worked', lose: undefined },
-    { what: 'a save that was not stored', lose: 'not stored' as const },
-  ])('$what says nothing to whoever has signed in since', async ({ lose }) => {
+    { what: 'not stored', lose: 'not stored' as const, read: 0 },
+    { what: 'with an unknown result', lose: 'stored' as const, read: 500 },
+  ])('#638: after a save $what the focus is back on the pressed button', async ({ lose, read }) => {
     await openStored();
     fake.server.lose = lose;
-    await saveAndLeave('bar.saveDraft', signInAsBob);
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
-    expect(vi.mocked(showToast)).not.toHaveBeenCalled();
+    readStatus = read;
+    let release!: () => void;
+    fake.server.gate = new Promise((resolve) => (release = resolve));
+    const save = screen.getByRole('button', { name: t('bar.saveDraft') });
+    await user().click(save);
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
+    // A browser moves the focus of a disabled button to <body>; jsdom does not.
+    (document.activeElement as HTMLElement).blur();
+    await act(async () => release());
+    await waitFor(() => expect(document.activeElement).toBe(save));
   });
 
   it('typed during a publish: the message says it is published and the later changes are not saved', async () => {

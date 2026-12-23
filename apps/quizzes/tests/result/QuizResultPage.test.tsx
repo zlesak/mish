@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 // One finished attempt as its student `bart` reads it (#70, R45–R47): the page shows the server's result and derives
 // nothing of the key; correct answers only when the API sends `correctAnswer`.
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import type { QuizResult } from '@mish/api-client/assessment';
 import { fakeAuth, tokensFor } from '../auth';
-import { loadI18n, remote, warmUp } from '../render';
+import { loadI18n, remote, warmUp, testQueryClient } from '../render';
 import { fakeApi, json, problem, result } from '../player/fakeApi';
 
 const viewerProps = vi.hoisted(() => ({ last: null as null | Record<string, unknown> }));
@@ -202,4 +202,74 @@ describe('result items (R45, R47)', () => {
     expect(within(open).getAllByText(hostile)).toHaveLength(2);
     expect(container.querySelector('img')).toBeNull();
   });
+});
+
+describe('#638: a read in the background that fails keeps the loaded result', () => {
+  const readAgain = async (status: number) => {
+    serve(result());
+    const client = testQueryClient();
+    render(remote(i18n, PATH, client));
+    const name = t('result.heading', { name: 'Kosti stehna' });
+    await screen.findByRole('heading', { level: 1, name });
+    serve(() => new Response(JSON.stringify({ type: 'x', title: 'x', status, code: 'X' }), { status }));
+    await act(async () => {
+      await client.refetchQueries();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    return name;
+  };
+
+  it('503: the result stays', async () => {
+    const name = await readAgain(503);
+    expect(screen.getByRole('heading', { level: 1, name })).toBeTruthy();
+    expect(screen.queryByText(t('result.loadFailed'))).toBeNull();
+  });
+
+  it.each([403, 404])('%s: the result is not there any more', async (status) => {
+    await readAgain(status);
+    expect(await screen.findByText(t('result.loadFailed'))).toBeTruthy();
+  });
+});
+
+describe('#638: a result once said to be gone stays gone until a read succeeds', () => {
+  const open = async () => {
+    const client = testQueryClient();
+    serve(result());
+    render(remote(i18n, PATH, client));
+    await screen.findByRole('heading', { level: 1, name: t('result.heading', { name: 'Kosti stehna' }) });
+    const read = () =>
+      act(async () => {
+        await client.refetchQueries();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    const answer = async (status: number) => {
+      serve(
+        status === 200
+          ? result()
+          : () => new Response(JSON.stringify({ type: 'x', title: 'x', status, code: 'X' }), { status }),
+      );
+      await read();
+    };
+    return { answer, read };
+  };
+
+  it.each([403, 404])(
+    '%s, then an outage: nothing of it comes back; a later successful read shows it',
+    async (status) => {
+      const { answer, read } = await open();
+      await answer(status);
+      expect(
+        screen.queryByRole('heading', { level: 1, name: t('result.heading', { name: 'Kosti stehna' }) }),
+      ).toBeNull();
+      await answer(503);
+      await read();
+      expect(
+        screen.queryByRole('heading', { level: 1, name: t('result.heading', { name: 'Kosti stehna' }) }),
+      ).toBeNull();
+      await answer(200);
+      expect(
+        screen.queryByRole('heading', { level: 1, name: t('result.heading', { name: 'Kosti stehna' }) }),
+      ).toBeTruthy();
+    },
+  );
 });

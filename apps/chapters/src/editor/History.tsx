@@ -168,14 +168,15 @@ function VersionPreview(props: PreviewProps) {
       const chapter = await restoreChapterVersion(chapterId, versionNumber, { version: currentVersion });
       props.onRestored(chapter, versionNumber);
     } catch (error) {
+      const outcome = failureOutcome(error);
       if (!isOpen()) {
-        const outcome = failureOutcome(error);
         const title = outcome === 'refused' ? t('editor.left.notRestored') : t('editor.left.restoreUnknown');
         if (outcome) showToast({ tone: 'warning', title, description: props.chapterName });
         return;
       }
       setRestoring(false);
       if (isApiError(error) && error.code === 'VERSION_CONFLICT') props.onConflict();
+      else if (outcome === 'unanswered') setFailure(t('editor.history.unknown'));
       else setFailure(t('editor.history.failed', { reason: problemText(error) }));
     }
   }

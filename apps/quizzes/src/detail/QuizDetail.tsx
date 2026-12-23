@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { isApiError } from '@mish/api-client';
+import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetQuizAttemptState, useListQuizResults } from '@mish/api-client/assessment';
 import { useGetQuiz, useGetQuizSummary, type ProblemFieldError, type QuickQuiz } from '@mish/api-client/quizzes';
 import { useFormat, useTranslation } from '@mish/i18n';
@@ -51,13 +51,18 @@ function Loader(props: PageProps) {
   // again: to the new button), not to <body>.
   const retryFocus = usePageRetryFocus(query.isSuccess, query.isError);
 
+  // #638: once said to be gone, a later outage must not show the old copy again.
+  const gone = query.isError && isMissing(query.error);
+  useDropGone(query.queryKey, gone);
+
   if (query.isPending)
     return (
       <Page title={t('detail.title')}>
         <Skeleton label={t('detail.loading')} rows={6} variant="text" />
       </Page>
     );
-  if (query.isError) {
+  // #638: a later read that fails keeps the loaded quiz, unless it says the quiz is not there any more.
+  if (query.isError && (!query.data || gone)) {
     // No technical details (mishappfrontend#78): one page for "not there", the problem's catalogue text otherwise.
     const missing = isMissing(query.error);
     return (
@@ -90,15 +95,15 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
   const format = useFormat();
   const viewer = useViewer();
   const problemText = useProblemText();
-  const [actionError, setActionError] = useState<unknown>(null);
+  const [actionError, setActionError] = useState<{ error: unknown; unknown?: string | undefined } | null>(null);
   // Name and description are the teacher's plain text (R42): rendered as text, never as markup.
   const name = quiz.name?.trim() || t('common.unnamed');
   const staff = viewer.isTeacher || viewer.isAdmin;
   const id = quiz.id ?? '';
   const issues = quiz.issues ?? [];
 
-  const onError = (error: unknown) => {
-    setActionError(error);
+  const onError = (error: unknown, unknown?: string) => {
+    setActionError(error ? { error, unknown } : null);
     // A version conflict: somebody changed the quiz meanwhile; show the current one next to the message.
     if (isApiError(error) && error.status === 409) onChanged();
   };
@@ -113,7 +118,7 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
       }
     >
       <div className={styles.detail}>
-        {actionError ? <ActionError error={actionError} problemText={problemText} /> : null}
+        {actionError ? <ActionError {...actionError} problemText={problemText} /> : null}
         {staff && issues.length > 0 ? <Repair quiz={quiz} issues={issues} /> : null}
         <div className={staff ? undefined : styles.split}>
           <section className={styles.panel} aria-labelledby="quiz-about">
@@ -197,9 +202,26 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
   );
 }
 
-/** The failed action of the owner's buttons: the problem's catalogue text, and for unpublished models their names. */
-function ActionError({ error, problemText }: { error: unknown; problemText: (error: unknown) => string }) {
+/**
+ * The failed action of the owner's buttons: the problem's catalogue text, and for unpublished models their names. Without
+ * an answer (`unknown`) it is not called a failure.
+ */
+function ActionError({
+  error,
+  unknown,
+  problemText,
+}: {
+  error: unknown;
+  unknown?: string | undefined;
+  problemText: (error: unknown) => string;
+}) {
   const { t } = useTranslation('quizzes');
+  if (unknown)
+    return (
+      <Notification tone="warning" title={unknown}>
+        {t('detail.teacher.checkState')}
+      </Notification>
+    );
   if (isApiError(error) && error.code === 'MODEL_NOT_PUBLISHED') {
     const models = Array.isArray(error.params?.['models'])
       ? (error.params['models'] as { id?: string; name?: string }[])

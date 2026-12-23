@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 // The detail as a student sees it: no actions and no "Kde se model používá" (model.read-usage is teachers' and admins'
 // only; the request would be a 403 and the section would show who uses the model).
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, render, screen } from '@testing-library/react';
+import { afterEach, beforeAll, describe, expect, it, vi, onTestFinished } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
-import { loadI18n, remote } from '../render';
+import { loadI18n, remote, shellQueryClient } from '../render';
 import { fakeApi, json } from '../fakeApi';
 
 vi.mock('@mish/3d-viewer', () => ({ ModelViewer: () => null, fromModelDetail: () => null }));
@@ -22,6 +22,17 @@ const { api, calls } = fakeApi({
       replacementError: { type: 'about:blank', title: 'x', status: 500, code: 'INTERNAL_ERROR' },
       conversionWarning: { code: 'MODEL_CONVERSION_FAILED', params: { reason: 'TIMEOUT', fileName: 'panev.obj' } },
     }),
+  'GET /api/models/m6': () =>
+    json({
+      id: 'm6',
+      name: 'Femur',
+      state: 'published',
+      processingState: 'processing',
+      processingOperationId: 'op1',
+      ownerId: 'alice-sub',
+      version: 2,
+    }),
+  'GET /api/operations/op1': (() => new Promise<Response>(() => undefined)) as unknown as () => Response,
   'GET /api/models/m2/usage': () => json({ type: 'x', title: 'x', status: 403, code: 'NOT_PERMITTED' }, 403),
 });
 
@@ -45,4 +56,78 @@ describe('model detail for a student', () => {
     expect(screen.queryByText(i18n.t('models:detail.conversionWarning'))).toBeNull();
     expect(screen.queryByText(i18n.t('models:detail.replacementFailed'))).toBeNull();
   });
+
+  it('#657: while the files are processed it only says so, nothing about publishing', async () => {
+    render(remote(i18n, '/models/m6'));
+    expect(await screen.findByText(i18n.t('models:detail.processingTextReader'))).toBeTruthy();
+    expect(screen.queryByText(i18n.t('models:detail.processingText'))).toBeNull();
+  });
+});
+
+describe('#638: a read in the background of an open model', () => {
+  const readAgain = async (status: number) => {
+    const client = shellQueryClient();
+    render(remote(i18n, '/models/m2', client));
+    await screen.findByRole('heading', { level: 1, name: 'Pánev' });
+    const usual = api.getMockImplementation()!;
+    onTestFinished(() => void api.mockImplementation(usual));
+    api.mockImplementation(async (input, init) =>
+      new URL(String(input), 'https://app').pathname === '/api/models/m2'
+        ? json({ type: 'x', title: 'x', status, code: 'X' }, status)
+        : usual(input, init),
+    );
+    await act(async () => {
+      await client.refetchQueries();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  };
+
+  // Unpublished or closed to this student meanwhile: nothing of it stays on screen.
+  it.each([403, 404])('%s: the model is not shown any more', async (status) => {
+    await readAgain(status);
+    expect(screen.queryByRole('heading', { level: 1, name: 'Pánev' })).toBeNull();
+  });
+
+  it('503: the page stays', async () => {
+    await readAgain(503);
+    expect(screen.getByRole('heading', { level: 1, name: 'Pánev' })).toBeTruthy();
+  });
+});
+
+describe('#638: a model once said to be gone stays gone until a read succeeds', () => {
+  const usual = api.getMockImplementation()!;
+  afterEach(() => void api.mockImplementation(usual));
+  const open = async () => {
+    const client = shellQueryClient();
+    render(remote(i18n, '/models/m2', client));
+    await screen.findByRole('heading', { level: 1, name: 'Pánev' });
+    const read = () =>
+      act(async () => {
+        await client.refetchQueries();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    const answer = async (status: number) => {
+      api.mockImplementation(async (input, init) =>
+        status !== 200 && new URL(String(input), 'https://app').pathname === '/api/models/m2'
+          ? json({ type: 'x', title: 'x', status, code: 'X' }, status)
+          : usual(input, init),
+      );
+      await read();
+    };
+    return { answer, read };
+  };
+
+  it.each([403, 404])(
+    '%s, then an outage: nothing of it comes back; a later successful read shows it',
+    async (status) => {
+      const { answer, read } = await open();
+      await answer(status);
+      expect(screen.queryByRole('heading', { level: 1, name: 'Pánev' })).toBeNull();
+      await answer(503);
+      await read();
+      expect(screen.queryByRole('heading', { level: 1, name: 'Pánev' })).toBeNull();
+      await answer(200);
+      expect(screen.queryByRole('heading', { level: 1, name: 'Pánev' })).toBeTruthy();
+    },
+  );
 });

@@ -54,26 +54,32 @@ export function DetailActions({
   const problemText = useProblemText();
   const [open, setOpen] = useState<Open>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
+  /** The failed action; `unanswered`: what is said when the server may have done it all the same (#638). */
+  const [failed, setFailed] = useState<{ error: unknown; unanswered: string } | null>(null);
+  const error = failed?.error;
+  const errorText =
+    failed && failureOutcome(error) === 'unanswered'
+      ? `${failed.unanswered}. ${t('detail.checkState')}`
+      : problemText(error);
   const id = model.id ?? '';
   const name = model.name ?? t('common.unnamed');
   const version = model.version ?? 1;
 
-  const fail = (failure: unknown) => {
+  const fail = (failure: unknown, unanswered: string) => {
     if (isApiError(failure) && failure.code === 'VERSION_CONFLICT') {
-      setError(null);
+      setFailed(null);
       setOpen('conflict');
-    } else setError(failure);
+    } else setFailed({ error: failure, unanswered });
   };
 
   /** `left`: what a failure says once the page is gone; `removes`: a 404 then means it is gone already. */
   const run = async (action: () => Promise<void>, left: { refused: string; unanswered: string; removes?: boolean }) => {
     setBusy(true);
-    setError(null);
+    setFailed(null);
     try {
       await action();
     } catch (failure) {
-      if (isOpen()) fail(failure);
+      if (isOpen()) fail(failure, left.unanswered);
       else {
         const outcome = failureOutcome(failure);
         const gone = left.removes && isApiError(failure) && failure.status === 404;
@@ -137,7 +143,7 @@ export function DetailActions({
         {t('detail.edit')}
       </Link>
       {model.state === 'published' ? (
-        <Button variant="secondary" onPress={() => (setError(null), setOpen('unpublish'))}>
+        <Button variant="secondary" onPress={() => (setFailed(null), setOpen('unpublish'))}>
           {t('detail.unpublish')}
         </Button>
       ) : (
@@ -150,13 +156,13 @@ export function DetailActions({
           {t('detail.publish')}
         </Button>
       )}
-      <Button variant="quiet" onPress={() => (setError(null), setOpen('delete'))}>
+      <Button variant="quiet" onPress={() => (setFailed(null), setOpen('delete'))}>
         {t('detail.delete')}
       </Button>
       {extra}
       {open === null && error ? (
         <p role="alert" className={styles.actionError}>
-          {problemText(error)}
+          {errorText}
         </p>
       ) : null}
 
@@ -192,7 +198,7 @@ export function DetailActions({
         ) : null}
         {error ? (
           <div role="alert">
-            <p>{problemText(error)}</p>
+            <p>{errorText}</p>
             {refused.length > 0 ? usageList(refused, chapterName) : null}
             {refusedQuizzes.length > 0 ? usageList(refusedQuizzes, quizName) : null}
           </div>
@@ -230,7 +236,7 @@ export function DetailActions({
           </>
         ) : null}
         {chapters.length === 0 && quizzes.length === 0 ? <p>{t('detail.unpublishDialog.unused')}</p> : null}
-        {error ? <p role="alert">{problemText(error)}</p> : null}
+        {error ? <p role="alert">{errorText}</p> : null}
       </LazyDialog>
 
       <LazyDialog

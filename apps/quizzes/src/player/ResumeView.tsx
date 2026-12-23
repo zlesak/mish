@@ -5,7 +5,7 @@
 //   and sends only what the server still lacks. The screen says how many answers wait and when they are on the server.
 // - ASM-009, ASM-010: the time left counts down from the server's value (and every response re-anchors it); past the
 //   deadline the screen says the time is up instead of "Čas běží dál".
-// A save refused as closed (409), or a read finding the attempt closed, hands the closed attempt to the page
+// A save refused as closed (409), a submission of this page that ends, or a read finding the attempt closed, hands the closed attempt to the page
 // (`onAttempt`), which names the answers that were not counted (ASM-063).
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { Link } from 'react-router';
@@ -24,6 +24,7 @@ import { Countdown, playerClock } from './countdown';
 import { TimeLeftText, useSecondsLeft } from './TimeLeft';
 import { loadForQuiz, mergeEntries, toReplay, type QueueStore } from './localQueue';
 import { isTransient } from './saves';
+import { Submission } from './submission';
 import styles from './Player.module.css';
 
 /** At most one time check with the server per this interval when the page comes back (focus, visible again). */
@@ -157,6 +158,8 @@ export function ResumeView({
       void refresh().catch(() => undefined);
     };
     run();
+    // #638: a submission that was still on its way when the student came back: once it ends, the screen follows.
+    void Submission.ending(attemptId)?.then(() => refresh().catch(() => undefined));
     window.addEventListener('online', run);
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);

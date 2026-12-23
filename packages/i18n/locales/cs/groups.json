@@ -47,6 +47,13 @@
     "createChanged": {
       "title": "Skupina už existuje a mezitím se změnila",
       "text": "Poslední úpravy z formuláře (název „{name}“) se neuložily. Zkontrolujte skupinu a upravte ji."
+    },
+    "leave": {
+      "title": "Odejít bez uložení?",
+      "text": "Co jste do formuláře vyplnili, se nezachová.",
+      "stay": "Zůstat",
+      "leave": "Odejít bez uložení",
+      "close": "Zavřít dotaz"
     }
   },
   "detail": {
@@ -106,7 +113,8 @@
       "removeConfirm": "Odebrat člena",
       "removeCancel": "Ponechat",
       "removeClose": "Zavřít",
-      "removePending": "Odebírám"
+      "removePending": "Odebírám",
+      "removeUnknown": "Nepodařilo se zjistit, jestli byl člen odebrán"
     },
     "add": {
       "title": "Přidat studenty",
@@ -148,7 +156,11 @@
       "issuedLabel": "Vygenerovaný kód",
       "copy": "Zkopírovat kód",
       "copied": "Kód je zkopírovaný.",
-      "copyFailed": "Kód se nepodařilo zkopírovat, opište ho ručně."
+      "copyFailed": "Kód se nepodařilo zkopírovat, opište ho ručně.",
+      "disableUnknown": "Nepodařilo se zjistit, jestli byl kód vypnut",
+      "generateUnknown": "Server neodpověděl, takže není jisté, jestli vznikl nový kód. Dřívější kód už nemusí platit a nový se nezobrazil. Vygenerujte kód znovu.",
+      "firstUnknown": "Server neodpověděl, takže není jisté, jestli kód vznikl. Pokud ano, nezobrazil se. Vygenerujte kód znovu.",
+      "offline": "Jste offline, takže se nic neodeslalo a nový kód nevznikl. Zkuste to po připojení."
     },
     "leave": {
       "title": "Odejít bez uložení?",
@@ -179,6 +191,7 @@
     "saveConflict": "Skupina nebyla uložena: mezitím ji změnil někdo jiný",
     "saveUnknown": "Nepodařilo se zjistit, jestli byla skupina uložena",
     "notDeleted": "Skupina nebyla smazána",
-    "deleteUnknown": "Nepodařilo se zjistit, jestli byla skupina smazána"
+    "deleteUnknown": "Nepodařilo se zjistit, jestli byla skupina smazána",
+    "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla."
   }
 }
