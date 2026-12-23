@@ -7,9 +7,15 @@ import { MemoryRouter } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { I18nextProvider, type I18n } from '@mish/i18n';
+import { showToast } from '@mish/ui/toast';
 import { CourseAccess } from '../src/CourseAccess';
 import { loadI18n, testQueryClient } from './render';
 import { fakeAuth, tokensFor } from './auth';
+
+vi.mock('@mish/ui/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mish/ui/toast')>()),
+  showToast: vi.fn(),
+}));
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -107,6 +113,7 @@ describe.each(['cs', 'en'])('#679: the access of a course, %s', (language) => {
     answered.clear();
     keys.length = 0;
     made = 0;
+    vi.mocked(showToast).mockClear();
   });
 
   async function fill() {
@@ -313,6 +320,62 @@ describe.each(['cs', 'en'])('#679: the access of a course, %s', (language) => {
     await removing(() => (mode = 'lost'));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(await screen.findByText(c('access.empty.text'), { exact: false })).toBeTruthy();
+  });
+
+  const goneSaid = async () => {
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(await screen.findByText(c('access.empty.text'), { exact: false })).toBeTruthy();
+    expect(vi.mocked(showToast)).toHaveBeenCalledExactlyOnceWith({ tone: 'info', title: c('access.remove.gone') });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: c('access.add') })));
+  };
+  const pressAgain = (dialog: HTMLElement) =>
+    userEvent.setup().click(within(dialog).getByRole('button', { name: c('access.remove.confirm') }));
+
+  it('removing: pressed again after a lost answer, it ends with the access gone', async () => {
+    const dialog = await removing(() => {
+      mode = 'lost';
+      unreadable = true;
+    });
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(removeUnknown());
+    mode = 'ok';
+    unreadable = false;
+    await pressAgain(dialog);
+    await goneSaid();
+  });
+
+  it('removing: an access that somebody else removed is not said as removed by me', async () => {
+    const dialog = await removing(() => (grants = []));
+    await goneSaid();
+    expect(dialog.isConnected).toBe(false);
+  });
+
+  it('removing: the list already read without the access: the keyboard is not lost', async () => {
+    const dialog = await removing(() => (mode = 'outage'));
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(removeUnknown());
+    mode = 'ok';
+    grants = [];
+    await pressAgain(dialog);
+    await goneSaid();
+  });
+
+  it('removing: cancelled after the list lost the access, the keyboard goes to the add button', async () => {
+    const dialog = await removing(() => {
+      mode = 'lost';
+      unreadable = true;
+    });
+    await within(dialog).findByRole('alert');
+    // The read after it failed too: an error stands in for the rows and the button that had opened the dialog.
+    await screen.findByText(c('access.error'));
+    await userEvent.setup().click(within(dialog).getByRole('button', { name: c('access.remove.cancel') }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: c('access.add') })));
+  });
+
+  it('removing: a course that is gone or closed stays a refusal', async () => {
+    const dialog = await removing(() => {
+      grants = [];
+      unreadable = true;
+    });
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(problemText('NOT_FOUND'));
   });
 
   it('removing: offline says that nothing was sent', async () => {

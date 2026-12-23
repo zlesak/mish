@@ -441,6 +441,8 @@
     "done": "{owner} is now the owner of “{name}”",
     "notTeacher": "The selected user is not a teacher who has signed in. Choose someone else.",
     "unknown": "We could not tell whether the owner was changed",
-    "offline": "You are offline, so nothing was sent. Try again once you are connected."
+    "offline": "You are offline, so nothing was sent. Try again once you are connected.",
+    "earlier": "Your earlier try already changed the owner: it is now {owner}. To choose somebody else, confirm the change again.",
+    "conflict": "Someone else changed this content in the meantime. The current version is loaded, confirm the change again."
   }
 }

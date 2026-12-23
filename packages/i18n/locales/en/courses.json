@@ -272,7 +272,8 @@
       "confirm": "Remove",
       "pending": "Removing",
       "done": "The grant is removed",
-      "unknown": "We could not tell whether the access was removed"
+      "unknown": "We could not tell whether the access was removed",
+      "gone": "This access no longer exists, the list has been reloaded."
     },
     "reach": {
       "count": "Applies to {reached} of {total, plural, one {# chapter} other {# chapters}}",

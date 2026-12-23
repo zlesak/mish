@@ -108,12 +108,12 @@ describe('JobQueue + QueueWorker (AS-02, R17)', () => {
     const doc = await jobs().findOne({ _id: id! });
     expect(doc?.state).toBe('dead');
     expect(doc?.attempts).toBe(3);
-    // Backoff: the planned delays double (60 ms, 120 ms), and the real gaps between attempts follow them.
+    // Backoff: the planned delays double (60 ms, 120 ms), and no attempt starts before its delay is over. The real gaps
+    // aren't compared with each other: on a busy machine the first one can take longer than the second.
     const planned = doc!.failures.slice(0, 2).map((f) => f.retryAt!.getTime() - f.at.getTime());
     expect(planned).toEqual([60, 120]);
     expect(runs[1]! - runs[0]!).toBeGreaterThanOrEqual(60);
     expect(runs[2]! - runs[1]!).toBeGreaterThanOrEqual(120);
-    expect(runs[2]! - runs[1]!).toBeGreaterThan(runs[1]! - runs[0]!);
     expect(doc?.failures.at(-1)).toMatchObject({ attempt: 3, error: 'Error: clamd unreachable' });
     expect(doc?.failures.at(-1)?.retryAt).toBeUndefined();
     expect(dead).toEqual([id]);

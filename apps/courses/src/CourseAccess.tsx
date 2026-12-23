@@ -83,7 +83,8 @@ export function CourseAccess({
     removedRef.current = null;
     const neighbour = rows[Math.min(removed.at, rows.length - 1)];
     (neighbour ? document.getElementById(removeId(neighbour.id)) : document.getElementById(ADD_ID))?.focus();
-  }, [grants.data, grants.isError]);
+    // `removing`: the list may have lost the row while the dialog was still open.
+  }, [grants.data, grants.isError, removing]);
   // #441: once a pressed "Zkusit znovu" has brought the data, the keyboard goes to the heading (after one that failed
   // again, to the new button), not to <body>; nothing moves while it is pending (useRetryFocus).
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -131,14 +132,24 @@ export function CourseAccess({
       .map((c) => c.name.trim() || t('common.unnamed'))
       .join(', ');
 
+  const closeRemove = () => {
+    // The row left the list while the dialog was open: its button cannot take the keyboard back.
+    if (removing && (grants.isError || !grants.data?.some((g) => g.id === removing.id)))
+      removedRef.current = { id: removing.id, at: -1 };
+    setRemoving(null);
+  };
+
   const confirmRemove = async () => {
     if (!removing) return;
     setRemoveError('');
     if (!navigator.onLine) return setRemoveError(t('left.offline'));
     setBusy(true);
-    const removed = async () => {
+    /** `gone`: the server holds no such grant and did not say that this press removed it. */
+    const removed = async (gone = false) => {
       removedRef.current = { id: removing.id, at: (grants.data ?? []).findIndex((g) => g.id === removing.id) };
-      showToast({ tone: 'success', title: t('access.remove.done') });
+      showToast(
+        gone ? { tone: 'info', title: t('access.remove.gone') } : { tone: 'success', title: t('access.remove.done') },
+      );
       setRemoving(null);
       await reload();
     };
@@ -146,10 +157,13 @@ export function CourseAccess({
       await deleteCourseAccessGrant(courseId, removing.id);
       await removed();
     } catch (error) {
-      if (!unanswered(error)) return setRemoveError(problemText(error));
+      // A 404 is also the answer to whoever may no longer see the course: the list tells which it is.
+      const gone = isApiError(error) && error.status === 404;
+      if (!gone && !unanswered(error)) return setRemoveError(problemText(error));
       // #679: the list is read again; without the grant there, it was removed.
       const found = await listCourseAccessGrants(courseId).catch(() => undefined);
-      if (found && !found.some((g) => g.id === removing.id)) return await removed();
+      if (found && !found.some((g) => g.id === removing.id)) return await removed(gone);
+      if (gone) return setRemoveError(problemText(error));
       setRemoveError(`${t('access.remove.unknown')}. ${t('left.checkState')}`);
       void reload();
     } finally {
@@ -255,13 +269,13 @@ export function CourseAccess({
 
       <LazyDialog
         isOpen={removing !== null}
-        onOpenChange={(open) => !open && setRemoving(null)}
+        onOpenChange={(open) => !open && closeRemove()}
         role="alertdialog"
         title={t('access.remove.title')}
         closeLabel={t('access.remove.close')}
         actions={() => (
           <>
-            <Button variant="secondary" onPress={() => setRemoving(null)}>
+            <Button variant="secondary" onPress={closeRemove}>
               {t('access.remove.cancel')}
             </Button>
             <Button isPending={busy} pendingLabel={t('access.remove.pending')} onPress={() => void confirmRemove()}>

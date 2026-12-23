@@ -639,7 +639,9 @@
     "close": "Zavřít",
     "unknown": "Nepodařilo se zjistit, jestli byl vlastník změněn",
     "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla.",
-    "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení."
+    "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení.",
+    "earlier": "Vlastníka už změnil váš předchozí pokus: teď je to {owner}. Chcete-li určit někoho jiného, potvrďte změnu znovu.",
+    "conflict": "Obsah mezitím upravil někdo jiný. Aktuální verze je načtená, potvrďte změnu znovu."
   },
   "import": {
     "open": "Importovat z Moodle",
