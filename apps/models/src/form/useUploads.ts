@@ -281,18 +281,26 @@ export function useUploads(
   };
 
   /**
-   * The form stays after a save that stored `tree`, built from `sent` (files.ts afterSave). Returns the stored files
-   * that leave the form because the save released them.
+   * The form stays after a save that stored `tree`, built from `sent` (files.ts afterSave). Returns what the author
+   * has to hear about: stored files the save did not keep, which leave the form, and sent files removed from the form
+   * meanwhile, which the next save removes from the model.
    */
   const saved = useCallback((sent: readonly FileEntry[], tree: InputFileDesc) => {
     const kept = new Set(uploadIdsOf(tree));
-    const released = entriesRef.current.filter((e) => e.stored && !kept.has(e.uploadId!));
+    const held = entriesRef.current;
+    const released = held.filter((e) => e.stored && !kept.has(e.uploadId!));
+    const removed = sent.filter(
+      (e) =>
+        !e.stored &&
+        kept.has(e.uploadId!) &&
+        !held.some((h) => h.uploadId === e.uploadId || h.standsFor?.includes(e.uploadId!)),
+    );
     setEntries((all) => {
       const next = afterSave(all, sent, tree);
       entriesRef.current = next;
       return next;
     });
-    return released;
+    return { released, removed };
   }, []);
 
   return { entries, mode, conflict, add, remove, retry, setLabel, sendAgain, saved };

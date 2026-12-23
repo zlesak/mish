@@ -24,10 +24,12 @@ function jpeg(width: number, height: number): Uint8Array<ArrayBuffer> {
   ]); // prettier-ignore
 }
 
-/** PNG signature + IHDR with width × height. */
+/** PNG signature + IHDR with width × height, an empty IDAT and IEND. */
 function png(width: number, height: number): Uint8Array<ArrayBuffer> {
-  const bytes = new Uint8Array(33);
+  const bytes = new Uint8Array(57);
   bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  bytes.set([0, 0, 0, 0, 0x49, 0x44, 0x41, 0x54], 33);
+  bytes.set([0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44], 45);
   const view = new DataView(bytes.buffer);
   view.setUint32(16, width);
   view.setUint32(20, height);
@@ -215,7 +217,7 @@ describe('a picture the browser cannot decode', () => {
     draws = 'never';
     vi.useFakeTimers();
     decode.mockRejectedValueOnce(new DOMException('broken', 'InvalidStateError'));
-    const result = checkPickedFile(file('femur.png', [png(64, 64)]));
+    const result = checkPickedFile(file('femur.jpg', [jpeg(64, 64)]));
     await vi.advanceTimersByTimeAsync(IMAGE_TIMEOUT_MS);
     expect((await result).errors).toEqual([]);
     expect(revoke).toHaveBeenCalledWith('blob:test/picture');
@@ -227,6 +229,23 @@ describe('a picture the browser cannot decode', () => {
     expect(codes(result.errors)).toEqual(['IMAGE_BROKEN']);
     decode.mockRejectedValueOnce(new DOMException('broken', 'InvalidStateError'));
     expect(codes((await checkPickedFile(file('femur.jpg', [jpeg(64, 64)]))).errors)).toEqual(['IMAGE_BROKEN']);
+  });
+
+  it('a PNG the decoder refuses is broken, though an <img> would load it', async () => {
+    draws = 'load';
+    decode.mockRejectedValueOnce(new DOMException('broken', 'InvalidStateError'));
+    expect(codes((await checkPickedFile(file('femur.png', [png(64, 64)]))).errors)).toEqual(['IMAGE_BROKEN']);
+  });
+
+  it('a PNG whose chunks do not reach its end is broken, though the decoder takes it', async () => {
+    const whole = png(64, 64);
+    const cut = [whole.slice(0, 33), whole.slice(0, 45), whole.slice(0, 41), whole.slice(0, 50)];
+    const noData = new Uint8Array([...whole.slice(0, 33), ...whole.slice(45)]);
+    for (const bytes of [...cut, noData])
+      expect(codes((await checkPickedFile(file('femur.png', [bytes]))).errors)).toEqual(['IMAGE_BROKEN']);
+    // Whatever follows IEND, and its checksum, is nobody's business.
+    for (const bytes of [whole.slice(0, 53), new Uint8Array([...whole, 1, 2, 3])])
+      expect((await checkPickedFile(file('femur.png', [bytes]))).errors).toEqual([]);
   });
 
   it('a sound picture passes and its bitmap is released', async () => {

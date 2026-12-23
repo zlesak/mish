@@ -196,8 +196,9 @@
   },
   "form": {
     "removedSaved": {
-      "title": "Nahrazený soubor už model nemá",
-      "text": "{files}: uložení ho mezitím nahradilo, takže se nevrátí. Zkontrolujte soubory a uložte znovu."
+      "title": "Zkontrolujte soubory",
+      "released": "Model po uložení nemá: {files}. Do formuláře se nevrátí.",
+      "removed": "Z formuláře odebráno: {files}. V modelu zatím zůstává, další uložení to odebere."
     },
     "bar": "Stav modelu a akce",
     "files": "{count, plural, one {# soubor} few {# soubory} other {# souborů}} · {size}",

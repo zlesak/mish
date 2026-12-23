@@ -2,14 +2,14 @@
 // #241 and #244 in the real form over a fake API (fetch): the teacher chooses the main texture whatever the upload order,
 // previews the model before saving, "Přejít na soubor" focuses and marks the row; editing a model shows its stored
 // files in their groups, a new file joins them (the model file is not uploaded again), removing is explicit.
-import { cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { followOperation, uploadFile } from '@mish/api-client';
 import { showToast } from '@mish/ui/toast';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
-import { loadI18n, remote } from '../render';
+import { goTo, loadI18n, remote } from '../render';
 
 vi.mock('@mish/api-client', async (original) => {
   const actual = await original<typeof import('@mish/api-client')>();
@@ -810,7 +810,17 @@ describe('a save that leaves the form open, or ends unknown', () => {
   });
   const original = api.getMockImplementation()!;
   /** The server: what it holds after a PUT, and whether it can be reached. */
-  let server: { tree?: Tree; offline: boolean; running: boolean };
+  let server: {
+    tree?: Tree;
+    offline: boolean;
+    running: boolean;
+    /** A processing that runs: a PUT is refused. */
+    busy?: boolean;
+    /** The request is lost before the server gets it. */
+    drop?: boolean;
+    /** The next read waits for this. */
+    wait?: Promise<void>;
+  };
   beforeEach(() => {
     server = { offline: false, running: false };
     api.mockImplementation(async (input, init) => {
@@ -818,22 +828,27 @@ describe('a save that leaves the form open, or ends unknown', () => {
       const method = init?.method ?? 'GET';
       const answer = await original(input, init);
       const body = init?.body ? (JSON.parse(String(init.body)) as { files?: Tree }) : {};
-      if (url.pathname === '/api/models/m9/impact' && server.tree) {
+      if (url.pathname === '/api/models/m9/impact' && server.tree && !server.busy) {
         // The released picture is an unknown upload.
         const released = JSON.stringify(body.files).includes('"uploadId":"s-parts1"');
         if (released) return json({ type: 'x', title: 'x', status: 422, code: 'VALIDATION_FAILED', errors: [] }, 422);
       }
       if (url.pathname !== '/api/models/m9') return answer;
       if (method === 'PUT') {
+        if (server.busy) return json({ type: 'x', title: 'x', status: 409, code: 'MODEL_PROCESSING' }, 409);
         const lost = server.offline;
+        if (server.drop) throw new TypeError('Failed to fetch');
         server.tree = body.files!;
         if (lost) throw new TypeError('Failed to fetch');
         if (server.running) return json({ id: 'proc', kind: 'model-processing', state: 'running', created: 'x' }, 202);
         return answer;
       }
-      if (method !== 'GET' || !server.tree) return answer;
+      if (method !== 'GET') return answer;
       if (server.offline) throw new TypeError('Failed to fetch');
-      return json({ ...stored, version: 4, model: asStored(server.tree) });
+      await server.wait;
+      if (!server.tree) return answer;
+      const processingState = server.busy ? 'processing' : undefined;
+      return json({ ...stored, version: 4, model: asStored(server.tree), processingState });
     });
   });
   afterEach(() => void api.mockImplementation(original));
@@ -874,14 +889,108 @@ describe('a save that leaves the form open, or ends unknown', () => {
   it('"Odebrat" after it keeps the removal, says so, and waits for another press', async () => {
     const user = await saveWithoutAnswer();
     await user.click(removeButton('oblasti.jpg'));
+    expect(screen.getByText(t('form.saveUnknown.text'))).toBeTruthy();
     await pressSave(user);
     await toasted(t('form.removedSaved.title'));
     expect(screen.queryAllByText('femur.1001-parts1')).toEqual([]);
+    expect(screen.queryByText(t('form.saveUnknown.text'))).toBeNull();
+    expect(vi.mocked(showToast).mock.calls.at(-1)![0].description).toBe(
+      `${t('form.removedSaved.released', { files: 'femur.1001-parts1' })} ${t('form.removedSaved.removed', { files: 'oblasti.jpg' })}`,
+    );
     expect(puts()).toHaveLength(1);
     await user.click(removeButton('femur.1001-parts1.csv'));
+    // Taken over once: nothing is left to look for.
+    expect(await readsBeforeSend(user, 2)).toBe(1); // only the look for the lost save itself
+    expect(JSON.stringify(puts()[1]!.body)).not.toContain('s-parts1');
+  });
+
+  /** How often the model is read by a press before it sends its save. */
+  async function readsBeforeSend(user: ReturnType<typeof userEvent.setup>, sends: number) {
+    const from = api.mock.calls.length;
+    await pressSave(user);
+    await waitFor(() => expect(puts()).toHaveLength(sends));
+    const calls = api.mock.calls.slice(from).map(([input, init]) => `${init?.method ?? 'GET'} ${String(input)}`);
+    const sent = calls.findIndex((call) => /^PUT .*\/api\/models\/m9$/.test(call));
+    return calls.slice(0, sent).filter((call) => /^GET .*\/api\/models\/m9$/.test(call)).length;
+  }
+  const rename = (user: ReturnType<typeof userEvent.setup>) =>
+    user.type(screen.getByRole('textbox', { name: t('form.name') }), ' 2');
+  /** A processing whose end the form does not learn. */
+  const endUnknown = () =>
+    vi.mocked(followOperation).mockResolvedValueOnce({
+      reason: 'unreachable',
+      operation: { id: 'proc', kind: 'model-processing', state: 'running', created: 'x' },
+    } as never);
+
+  it('a save refused meanwhile does not make the form forget the accepted one', async () => {
+    const user = await replacePicture();
+    server.running = true;
+    endUnknown();
+    await pressSave(user);
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    const sentTree = server.tree;
+    server.busy = true;
+    await user.click(removeButton('oblasti.jpg'));
     await pressSave(user);
     await waitFor(() => expect(puts()).toHaveLength(2));
-    expect(JSON.stringify(puts()[1]!.body)).not.toContain('s-parts1');
+    Object.assign(server, { busy: false, running: false, tree: sentTree });
+    await pressSave(user);
+    await toasted(t('form.removedSaved.title'));
+    expect(screen.queryAllByText('femur.1001-parts1')).toEqual([]);
+  });
+
+  it('a processing that still runs is not taken over: after it fails the files are sent again', async () => {
+    const user = await replacePicture();
+    server.running = true;
+    endUnknown();
+    await pressSave(user);
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    server.busy = true;
+    await rename(user);
+    await pressSave(user);
+    await waitFor(() => expect(puts()).toHaveLength(2));
+    Object.assign(server, { busy: false, running: false, tree: undefined });
+    await pressSave(user);
+    await waitFor(() => expect(puts()).toHaveLength(3));
+    expect(JSON.stringify(puts()[2]!.body)).toContain('u-oblasti.jpg');
+  });
+
+  it('a save the server never got is not taken over', async () => {
+    const user = await replacePicture();
+    server.drop = true;
+    server.offline = true;
+    await pressSave(user);
+    await screen.findByText(t('form.left.saveUnknown'));
+    Object.assign(server, { drop: false, offline: false, busy: true });
+    await pressSave(user);
+    await waitFor(() => expect(puts()).toHaveLength(2));
+    expect(JSON.stringify(puts()[1]!.body)).toContain('u-oblasti.jpg');
+    // The new picture is still only a replacement: "Odebrat" brings the old one back.
+    await user.click(removeButton('oblasti.jpg'));
+    expect(screen.queryAllByText('femur.1001-parts1')).not.toEqual([]);
+  });
+
+  it('a refused save leaves nothing to look for', async () => {
+    const user = await replacePicture();
+    server.busy = true;
+    await pressSave(user);
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    await screen.findByText(t('form.saveFailed'));
+    expect(await readsBeforeSend(user, 2)).toBe(0);
+  });
+
+  it('what blocks a save is looked at again when the press goes on', async () => {
+    const user = await saveWithoutAnswer();
+    let release = () => undefined as void;
+    server.wait = new Promise<void>((resolve) => {
+      release = () => resolve();
+    });
+    await pressSave(user);
+    await user.clear(screen.getByRole('textbox', { name: t('form.name') }));
+    release();
+    await waitFor(() => expect(screen.queryByText(t('form.saveUnknown.text'))).toBeNull());
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(puts()).toHaveLength(1);
   });
 
   /** A processing that ends when the test says so. */
@@ -906,6 +1015,34 @@ describe('a save that leaves the form open, or ends unknown', () => {
     );
     return () => end();
   }
+
+  it('a finished save leaves nothing to look for', async () => {
+    const user = await replacePicture();
+    const end = heldProcessing();
+    await pressSave(user);
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    await rename(user);
+    end();
+    await toasted(t('form.savedEarlier'));
+    server.running = false;
+    expect(await readsBeforeSend(user, 2)).toBe(0);
+  });
+
+  it('a form that was left says nothing about its files', async () => {
+    const user = await replacePicture();
+    const end = heldProcessing();
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    await user.click(removeButton('oblasti.jpg'));
+    act(() => void goTo('/info'));
+    const leave = screen.queryByRole('button', { name: t('form.leave.leave') });
+    if (leave) await user.click(leave);
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: t('form.name') })).toBeNull());
+    end();
+    // Only the failed publish is news.
+    await toasted(t('form.publishFailed.title'));
+    expect(vi.mocked(showToast).mock.calls.map(([toast]) => toast.title)).not.toContain(t('form.removedSaved.title'));
+  });
 
   it('"Odebrat" while the save runs stays removed and says so', async () => {
     const user = await replacePicture();

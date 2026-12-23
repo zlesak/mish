@@ -470,6 +470,8 @@ function ModelForm({
       return false;
     unsettledRef.current = undefined;
     setFilesUnknown(false);
+    // It is known now.
+    setSaveError(null);
     const { model: files, mainTexture, otherTextures } = found;
     setModel((held) => held && { ...held, model: files, mainTexture, otherTextures });
     if (!takeOver(sent, tree)) resumeRef.current = { publish };
@@ -478,14 +480,15 @@ function ModelForm({
 
   /** The entries become what a finished save stored; says so when a file the author sees leaves with it. */
   function takeOver(sent: readonly FileEntry[], tree: ApiFileNode) {
-    const released = uploads.saved(sent, tree);
-    if (released.length > 0)
-      showToast({
-        tone: 'warning',
-        title: t('form.removedSaved.title'),
-        description: t('form.removedSaved.text', { files: released.map((e) => e.file.name).join(', ') }),
-      });
-    return released.length > 0;
+    const { released, removed } = uploads.saved(sent, tree);
+    const names = (files: readonly FileEntry[]) => files.map((e) => e.file.name).join(', ');
+    const said = [
+      ...(released.length > 0 ? [t('form.removedSaved.released', { files: names(released) })] : []),
+      ...(removed.length > 0 ? [t('form.removedSaved.removed', { files: names(removed) })] : []),
+    ];
+    if (said.length > 0)
+      showToast({ tone: 'warning', title: t('form.removedSaved.title'), description: said.join(' ') });
+    return said.length > 0;
   }
 
   /** MOD-031 (PV-7): the dialog's preview again with the teacher's manual assignment of removed areas. */
@@ -705,6 +708,7 @@ function ModelForm({
       // processing none. Publishing it meets VERSION_CONFLICT after any other change.
       const version = stored ? (stored.version ?? 1) + 1 : 1;
       if (stored && tree) tree = filesOver(await storedTreeOf(stored));
+      const earlier = unsettledRef.current;
       if (stored && tree) unsettledRef.current = { sent: entries, tree };
       const send = () =>
         updateModel(
@@ -719,7 +723,11 @@ function ModelForm({
             ...(tree && areaMapping.length > 0 ? { areaMapping } : {}),
           },
           { headers: { 'Idempotency-Key': crypto.randomUUID() } },
-        );
+        ).catch((error: unknown) => {
+          // A refused save stored nothing: what an earlier one left to look for stays.
+          if (!isUnanswered(error)) unsettledRef.current = earlier;
+          throw error;
+        });
       /** #583: an edit without an answer that turned out to be stored counts as the finished operation. */
       const edit = async (modelId: string, over: number): Promise<Operation> => {
         const sent = { version: over, state: stored!.state, holds };
@@ -775,8 +783,6 @@ function ModelForm({
       setSaving(null);
       // The model of an earlier create is gone, and with it the use of these uploads: the browser still has the files.
       if (isApiError(error) && error.code === 'CREATE_STALE' && guard.isOpen()) uploads.sendAgain();
-      // A save the server refused stored nothing, so there is nothing to look for later.
-      if (!accepted && !lostRef.current) unsettledRef.current = undefined;
       // The files of a save without an answer are sent again, and may be processing until then.
       if (tree && lostRef.current) setFilesUnknown(true);
       setFilesFailed(accepted && processing === 'failed');
@@ -976,7 +982,8 @@ function ModelForm({
     const resume = resumeRef.current;
     if (!resume) return;
     resumeRef.current = undefined;
-    void requestSave(resume.publish);
+    // The author may have changed something while the server was read.
+    if (!blocked) void requestSave(resume.publish);
   });
   return (
     <Page title={title}>

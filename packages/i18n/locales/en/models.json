@@ -196,8 +196,9 @@
   },
   "form": {
     "removedSaved": {
-      "title": "The replaced file is gone",
-      "text": "{files}: the save has replaced it meanwhile, so it does not come back. Check the files and save again."
+      "title": "Check the files",
+      "released": "The saved model no longer has: {files}. It does not come back to the form.",
+      "removed": "Removed from the form: {files}. The model still has it; the next save removes it."
     },
     "bar": "Model state and actions",
     "files": "{count, plural, one {# file} other {# files}} · {size}",
