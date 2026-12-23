@@ -54,6 +54,7 @@ it('asked about Back, leaving from the message takes the step', async () => {
   await user.type(await screen.findByRole('textbox', { name: t('form.name') }), 'Rozepsaný');
   await browserStep(-1);
   await user.click(await screen.findByRole('button', { name: t('form.leave.leave') }));
-  await waitFor(() => expect(window.location.pathname).toBe('/models'));
-  expect(screen.getByTestId('where').textContent).toBe('/models');
+  // The address changes first, the page follows with a later render.
+  await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models'));
+  expect(window.location.pathname).toBe('/models');
 });
