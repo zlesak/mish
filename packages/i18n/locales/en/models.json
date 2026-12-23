@@ -240,7 +240,7 @@
     },
     "warningsDialog": {
       "title": "Publish the model with warnings?",
-      "text": "The model can be published, but students will run into this:",
+      "text": "{count, plural, one {The model can be published, but students will run into this (# warning):} other {The model can be published, but students will run into these (# warnings):}}",
       "later": "You can fix the warnings later by editing the model.",
       "back": "Back to editing",
       "publish": "Publish anyway"

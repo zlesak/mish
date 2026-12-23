@@ -84,7 +84,14 @@
 
 .table tbody th {
   font-weight: 400;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+}
+
+/* #681: on a phone the table scrolls in its box, so the first column gets a width to read a question in. */
+@media (width <= 40rem) {
+  .table tbody th {
+    min-inline-size: 9rem;
+  }
 }
 
 .table .number {
@@ -97,6 +104,12 @@
   color: var(--mish-color-ink-muted);
   font-size: var(--mish-text-small-size);
   text-align: start;
+  max-inline-size: 100cqi;
+}
+
+/* #681: a caption is as wide as its table. In a box that scrolls, it wraps to the box that is seen. */
+.tableBox {
+  container-type: inline-size;
 }
 
 .questionNumber {

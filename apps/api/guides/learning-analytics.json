@@ -67,7 +67,7 @@
         },
         "items": [
           {
-            "content": "Otevřete detail svého modelu. Část <b>Problémové oblasti</b> vypíše oblasti textury, ve kterých studenti chybují nejčastěji: počet odpovědí a podíl chyb, z odpovědí v kvízech, které vlastníte.",
+            "content": "Otevřete detail svého modelu. Část <b>Problémové oblasti</b> vypíše oblasti textury, ve kterých studenti chybují nejčastěji: u každé <b>Zadáno otázek</b> a podíl <b>Chybně nebo bez odpovědi</b>, z dokončených pokusů v kvízech, které vlastníte. Otázka bez odpovědi se počítá jako chyba.",
             "meta": {},
             "items": []
           }
@@ -81,7 +81,7 @@
         "file": {
           "url": "/api/docs/images/learning-analytics-problems.webp"
         },
-        "alt": "Část Problémové oblasti modelu stehenní kosti: ze 2 kvízů, oblasti caput femoris a trochanter major s počtem odpovědí a podílem chyb",
+        "alt": "Část Problémové oblasti modelu stehenní kosti: ze 2 kvízů, oblasti caput femoris a trochanter major s počtem zadaných otázek a podílem chyb",
         "caption": "Problémové oblasti modelu",
         "withBorder": true
       }

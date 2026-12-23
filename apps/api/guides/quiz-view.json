@@ -29,7 +29,7 @@
         },
         "items": [
           {
-            "content": "Otevřete <b>Kvízy</b> v hlavní nabídce. Výpis jde zúžit hledáním podle názvu a filtry (autor, kapitola). Kvíz ke kapitole najdete i přímo pod jejím textem v sekci <b>Ověřte si znalosti</b>, kde vidíte i svůj poslední výsledek.",
+            "content": "Otevřete <b>Kvízy</b> v hlavní nabídce. Výpis jde zúžit hledáním podle názvu a filtry <b>Autor</b> a <b>Kapitola</b>. Učitelé a správci mají mezi filtry navíc <b>Stav</b> (publikované, koncepty), <b>Upraveno od</b> a <b>Upraveno do</b>; učitel má nad výpisem ještě přepínač <b>Vše</b>, <b>Moje</b>, <b>Moje koncepty</b>. Kvíz ke kapitole najdete i přímo pod jejím textem v sekci <b>Ověřte si znalosti</b>, kde vidíte i svůj poslední výsledek.",
             "meta": {},
             "items": []
           }

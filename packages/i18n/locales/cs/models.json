@@ -240,7 +240,7 @@
     },
     "warningsDialog": {
       "title": "Publikovat model s upozorněními?",
-      "text": "Model jde publikovat, ale studenti narazí na tohle:",
+      "text": "{count, plural, one {Model jde publikovat, ale studenti narazí na tohle (# upozornění):} few {Model jde publikovat, ale studenti narazí na tohle (# upozornění):} other {Model jde publikovat, ale studenti narazí na tohle (# upozornění):}}",
       "later": "Upozornění můžete opravit i později v úpravě modelu.",
       "back": "Zpět k úpravám",
       "publish": "Přesto publikovat"

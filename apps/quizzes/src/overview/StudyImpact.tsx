@@ -61,7 +61,7 @@ export default function StudyImpact({
             {t('overview.study.notEnough')}
           </Notification>
         ) : (
-          <ScrollRegion aria-labelledby={captionId}>
+          <ScrollRegion className={styles.tableBox} aria-labelledby={captionId}>
             <table className={styles.table}>
               <caption id={captionId} className={styles.caption}>
                 {t('overview.study.caption')}

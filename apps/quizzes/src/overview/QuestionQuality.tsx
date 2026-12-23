@@ -44,7 +44,7 @@ export default function QuestionQuality({ overview, quizId }: { overview: QuizRe
       <p className={styles.note}>{t('overview.quality.intro')}</p>
       <p className={styles.note}>{t('overview.quality.basis', { count: students })}</p>
       <p className={styles.note}>{t('overview.quality.levelHint')}</p>
-      <ScrollRegion aria-labelledby={captionId}>
+      <ScrollRegion className={styles.tableBox} aria-labelledby={captionId}>
         <table className={styles.table}>
           <caption id={captionId} className={styles.caption}>
             {t('overview.quality.caption')}

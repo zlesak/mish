@@ -327,7 +327,8 @@
       "confirm": "⟦Přěěšťó půůblíkóóváť⟧",
       "close": "⟦Žáávříť⟧",
       "titlePlain": "⟦Půůblíkóóváť káápíťóólů⟧",
-      "confirmPlain": "⟦Půůblíkóóváť⟧"
+      "confirmPlain": "⟦Půůblíkóóváť⟧",
+      "warnings": "⟦{count,plural,one{Kóóňťřóláá ňášláá # ůůpóžóóřňěňíí:} few{Kóóňťřóláá ňášláá # ůůpóžóóřňěňíí:} other{Kóóňťřóláá ňášláá # ůůpóžóóřňěňíí:}}⟧"
     },
     "conflict": {
       "title": "⟦Káápíťóólá šěě měžííťím žměěňíláá⟧",

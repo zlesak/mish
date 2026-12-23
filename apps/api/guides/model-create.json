@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Model tvoří soubor modelu (.obj nebo .glb), jeho textury (.jpg nebo .png) a k dalším texturám případně soubory oblastí (.csv). Nahrává ho učitel."
+        "text": "Model tvoří soubor modelu (.obj nebo .glb), jeho textury (.jpg nebo .png) a k dalším texturám případně soubory oblastí (.csv). Nový model nahrává učitel; správce bez role učitele může modely jen upravovat."
       }
     },
     {

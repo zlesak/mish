@@ -327,7 +327,8 @@
       "confirm": "Publish anyway",
       "close": "Close",
       "titlePlain": "Publish the chapter",
-      "confirmPlain": "Publish"
+      "confirmPlain": "Publish",
+      "warnings": "{count, plural, one {The check found # warning:} other {The check found # warnings:}}"
     },
     "conflict": {
       "title": "The chapter has changed meanwhile",

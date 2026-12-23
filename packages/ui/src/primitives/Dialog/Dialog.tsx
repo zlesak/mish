@@ -42,26 +42,43 @@ function wrapAltTab(event: KeyboardEvent<HTMLElement>) {
   to?.focus();
 }
 
-let paragraphs = 0;
+let described = 0;
+
+/** The longest list read with the sentences; a longer one has its count said by a sentence beside it. */
+const LIST_ITEMS_READ = 5;
 
 /**
- * Tells the ids of a body's own paragraphs, which explain an alert's choice, and tells them again when they change.
- * Lists and fields among them are read where the reader goes to them, not all of them on opening.
+ * Whether a child of a body explains the choice: a paragraph, or a short list of plain items (#681). One with a role of
+ * its own (an alert) is read by itself; a list with links, fields or buttons is used where the reader goes to it.
  */
-function watchParagraphs(body: HTMLElement, tell: (ids: string | undefined) => void) {
+function explains(child: Element) {
+  if (child.hasAttribute('role')) return false;
+  if (child.tagName === 'P') return true;
+  return (
+    (child.tagName === 'UL' || child.tagName === 'OL') &&
+    child.querySelectorAll('li').length <= LIST_ITEMS_READ &&
+    !child.querySelector('a[href], button, input, select, textarea, [tabindex]')
+  );
+}
+
+/**
+ * Tells the ids of a body's own parts that explain an alert's choice, and tells them again when they change. Long
+ * lists, fields and choices among them are read where the reader goes to them, not all of them on opening.
+ */
+function watchExplanation(body: HTMLElement, tell: (ids: string | undefined) => void) {
   const describe = () => {
     const ids: string[] = [];
     for (const child of body.children) {
-      // One with a role of its own (an alert) is read by itself.
-      if (child.tagName !== 'P' || child.hasAttribute('role')) continue;
-      child.id ||= `mish-alert-text-${++paragraphs}`;
+      if (!explains(child)) continue;
+      child.id ||= `mish-alert-text-${++described}`;
       ids.push(child.id);
     }
     tell(ids.join(' ') || undefined);
   };
   describe();
   const observer = new MutationObserver(describe);
-  observer.observe(body, { childList: true });
+  // Also within: a list that grows or shrinks across the limit.
+  observer.observe(body, { childList: true, subtree: true });
   return () => observer.disconnect();
 }
 
@@ -73,7 +90,7 @@ export function Dialog({ title, closeLabel, children, actions, role = 'dialog', 
   const dismissable = role === 'dialog';
   const [description, setDescription] = useState<string>();
   const body = useCallback(
-    (node: HTMLDivElement | null) => (node ? watchParagraphs(node, setDescription) : undefined),
+    (node: HTMLDivElement | null) => (node ? watchExplanation(node, setDescription) : undefined),
     [],
   );
   return (
@@ -81,7 +98,7 @@ export function Dialog({ title, closeLabel, children, actions, role = 'dialog', 
       <Modal className={styles.modal}>
         {/* Around the dialog, which takes no key handler of its own; no box, so the layout is the dialog's. */}
         <div className={styles.keys} onKeyDown={wrapAltTab}>
-          {/* An alert's sentences explain the choice: read on opening, not only the title. */}
+          {/* An alert's sentences and short lists explain the choice: read on opening, not only the title. */}
           <AriaDialog role={role} aria-describedby={dismissable ? undefined : description} className={styles.dialog}>
             {({ close }) => (
               <>

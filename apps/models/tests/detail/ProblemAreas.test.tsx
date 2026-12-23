@@ -63,6 +63,18 @@ describe('ProblemAreas in the model detail', () => {
     expect(screen.getByText(t('areas.quizzes', { count: 2 }))).toBeTruthy();
   });
 
+  // #681: a question left unanswered counts (as a mistake), so the column must not call them answers.
+  it('#681: says what it counts: questions asked, and wrong or unanswered ones', async () => {
+    areas = () => json(result);
+    render(remote(i18n, '/models/m1'));
+    const table = await screen.findByRole('table', { name: t('areas.caption') });
+    const heads = within(table)
+      .getAllByRole('columnheader')
+      .map((head) => head.textContent);
+    expect(heads.slice(1, 3)).toEqual(['Zadáno otázek', 'Chybně nebo bez odpovědi']);
+    expect(screen.getByText(/Otázka bez odpovědi se počítá jako chyba\./)).toBeTruthy();
+  });
+
   it('#320: the table scrolls in a region named by its caption that the keyboard reaches', async () => {
     areas = () => json(result);
     render(remote(i18n, '/models/m1'));
