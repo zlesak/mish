@@ -23,8 +23,10 @@ export function SessionExpiredDialog() {
   return <Expired parts={parts} />;
 }
 
-/** The dialog, or the plain one while it is missing; a sign-in under way carries over when it arrives. */
+/** The dialog, or the plain one if its code was missing on opening. */
 function Expired({ parts }: { parts: Parts | null }) {
+  // What was shown stays until it is closed: a swap would lose what the focus returns to.
+  const [shown] = useState(parts);
   const { reauthenticate, dismissReauthentication } = useAuth();
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -38,10 +40,10 @@ function Expired({ parts }: { parts: Parts | null }) {
   };
   const props = { busy, failed, onSignIn: signInAgain, onClose: dismissReauthentication };
   const plain = <PlainSessionDialog {...props} />;
-  if (!parts) return plain;
+  if (!shown) return plain;
   return (
     <ErrorBoundary name="session dialog" fallback={plain}>
-      <ExpiredDialog parts={parts} {...props} />
+      <ExpiredDialog parts={shown} {...props} />
     </ErrorBoundary>
   );
 }

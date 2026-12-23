@@ -13,7 +13,7 @@ interface DialogProps {
 
 /**
  * Stands for the re-login dialog whose code did not arrive (#713): a native modal dialog, which needs no file of its
- * own. Escape closes it and `onClose` follows.
+ * own.
  */
 export function PlainSessionDialog({ busy, failed, onSignIn, onClose }: DialogProps) {
   const { t } = useTranslation('shell');
@@ -26,6 +26,8 @@ export function PlainSessionDialog({ busy, failed, onSignIn, onClose }: DialogPr
     if (dialog && !dialog.open) {
       openerRef.current = document.activeElement;
       dialog.showModal();
+      // Itself, not its first button: a small screen then opens at the title.
+      dialog.focus();
     }
     // Once the dialog is gone, not before: what is behind a modal dialog takes no focus.
     return () => (openerRef.current as HTMLElement | null)?.focus();
@@ -40,7 +42,16 @@ export function PlainSessionDialog({ busy, failed, onSignIn, onClose }: DialogPr
       aria-describedby={textId}
       data-react-aria-top-layer="true"
       data-mish-dialog=""
+      tabIndex={-1}
+      // The browser may close a modal dialog by itself.
       onClose={onClose}
+      // Here, not left to the browser: a listener of the page (the guided tour's) would cancel that and act itself.
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return;
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }}
     >
       <h2 id={titleId}>{t('session.expiredTitle')}</h2>
       <p id={textId}>{t('session.expiredText')}</p>
