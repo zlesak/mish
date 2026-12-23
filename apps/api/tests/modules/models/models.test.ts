@@ -2799,12 +2799,12 @@ describe('PV-6: stable texture and area ids across a replacement (MOD-029…MOD-
     expect((await replace(id, kept('Oblasti mozku'), 1)).state).toBe('succeeded');
     const renamed = (await models().findOne({ _id: doc._id }))!;
     expect(renamed.otherTextures[0]).toMatchObject({ id: detail.id, name: 'Oblasti mozku', areas: detail.areas });
-    // The stored file name pairs by is server only: the model view whitelists the texture.
+    // The stored file name pairs by is for who may edit the model; the view whitelists the texture.
     const view = await http()
       .get(`/api/models/${id}`)
       .set(await auth('alice-sub'));
     expect(view.body.otherTextures[0].name).toBe('Oblasti mozku');
-    expect(view.body.otherTextures[0]).not.toHaveProperty('fileName');
+    expect(view.body.otherTextures[0].fileName).toBe('detail.jpg');
     // A re-upload of detail.jpg the form labels after its file name ("detail") pairs by the file name, not the label.
     const files = await replacementTree('alice-sub', Buffer.from('#AABBCC;Lalok\n#00ff00;Krk\n'), 'detail.jpg');
     (files.relatedFiles[1] as Record<string, unknown>).name = 'detail';
@@ -2924,6 +2924,203 @@ describe('PV-6: stable texture and area ids across a replacement (MOD-029…MOD-
     });
     expect(toUnpaired.status).toBe(422);
     expect((await models().findOne({ _id: doc._id }))!.version).toBe(1);
+  });
+});
+
+describe('MOD-029: a picture renamed and replaced in one save (replacesUploadId)', () => {
+  /** The tree of createModel with the areas picture swapped for `picture`, renamed "Svaly"; the areas file stays. */
+  const swapped = (
+    kept: Awaited<ReturnType<typeof createModel>>['uploads'],
+    picture: string,
+    extra: Record<string, unknown> = {},
+  ) => ({
+    uploadId: kept.m,
+    fileSenseType: 'MODEL',
+    relatedFiles: [
+      { uploadId: kept.main, fileSenseType: 'MAIN_TEXTURE' },
+      {
+        uploadId: picture,
+        fileSenseType: 'OTHER_TEXTURE',
+        name: 'Svaly',
+        relatedFiles: [{ uploadId: kept.csv, fileSenseType: 'CSV_FILE' }],
+        ...extra,
+      },
+    ],
+  });
+  const impact = async (id: string, body: Record<string, unknown>) =>
+    http()
+      .post(`/api/models/${id}/impact`)
+      .set(await auth('alice-sub'))
+      .send(body);
+
+  it('keeps the ids of the texture and its areas, in the preview and in the processing', async () => {
+    const { id, doc, uploads: kept } = await createModel();
+    const detail = doc.otherTextures[0]!;
+    quizQuestions.uses.set(id, [
+      {
+        quizId: 'qz-1',
+        name: 'Lebka',
+        questions: [{ questionId: 'q-1', number: 1, textureId: detail.id, areaId: detail.areas[0]!.areaId }],
+      },
+    ]);
+    const files = swapped(kept, await cleanUpload('alice-sub', 'Svaly.jpg', jpeg(9)), {
+      replacesUploadId: kept.detail,
+    });
+    const preview = await impact(id, { files });
+    expect(preview.status, JSON.stringify(preview.body)).toBe(200);
+    expect(preview.body).toMatchObject({ quizzes: [], removed: [], added: [] });
+    expect((await replace(id, files, 1)).state).toBe('succeeded');
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.otherTextures[0]).toMatchObject({ id: detail.id, name: 'Svaly', areas: detail.areas });
+    // The stored tree says nothing about the file that was replaced.
+    expect(JSON.stringify(after.files)).not.toContain(kept.detail);
+    expect(JSON.stringify(after.files)).not.toContain('replacesUploadId');
+  });
+
+  it('areaMapping applies to the areas of the replaced picture', async () => {
+    const { id, doc, uploads: kept } = await createModel();
+    const lalok = doc.otherTextures[0]!.areas[0]!;
+    const csv = await cleanUpload('alice-sub', 'Svaly.csv', Buffer.from('#00ff00;Krk\n#ffffff;Přední lalok\n'));
+    const files = swapped(kept, await cleanUpload('alice-sub', 'Svaly.jpg', jpeg(9)), {
+      replacesUploadId: kept.detail,
+      relatedFiles: [{ uploadId: csv, fileSenseType: 'CSV_FILE' }],
+    });
+    const areaMapping = [{ fromAreaId: lalok.areaId, toColor: '#ffffff' }];
+    expect((await impact(id, { files, areaMapping })).status).toBe(200);
+    const res = await http()
+      .put(`/api/models/${id}`)
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'Lebka', version: 1, files, areaMapping });
+    expect(res.status, JSON.stringify(res.body)).toBe(202);
+    expect((await settle(res.body.id)).state).toBe('succeeded');
+    const after = (await models().findOne({ _id: doc._id }))!;
+    expect(after.otherTextures[0]!.areas.find((a) => a.color === '#ffffff')!.areaId).toBe(lalok.areaId);
+  });
+
+  it('refuses a file that cannot be replaced, naming the node; nothing changes', async () => {
+    const { id, doc, uploads: kept } = await createModel();
+    const other = await createModel('alice-sub', 'Jiný model');
+    const picture = await cleanUpload('alice-sub', 'Svaly.jpg', jpeg(9));
+    const second = await cleanUpload('alice-sub', 'Kosti.jpg', jpeg(8));
+    const node = (uploadId: string, replacesUploadId: string) => ({
+      uploadId,
+      replacesUploadId,
+      fileSenseType: 'OTHER_TEXTURE',
+    });
+    const tree = (...nodes: Record<string, unknown>[]) => ({
+      uploadId: kept.m,
+      fileSenseType: 'MODEL',
+      relatedFiles: nodes,
+    });
+    const at = (i: number) => `/files/relatedFiles/${i}/replacesUploadId`;
+    const cases: [unknown, string, string][] = [
+      // not a texture of the current tree: the areas file, the model file, another model's picture, a new upload
+      [tree(node(picture, kept.csv)), at(0), 'NOT_CURRENT_TEXTURE'],
+      [tree(node(picture, kept.m)), at(0), 'NOT_CURRENT_TEXTURE'],
+      [tree(node(picture, other.uploads.detail)), at(0), 'NOT_CURRENT_TEXTURE'],
+      [tree(node(picture, second)), at(0), 'NOT_CURRENT_TEXTURE'],
+      // the replaced picture stays in the tree
+      [
+        tree(node(picture, kept.detail), { uploadId: kept.detail, fileSenseType: 'OTHER_TEXTURE' }),
+        at(0),
+        'STILL_IN_TREE',
+      ],
+      // a kept file is not a new picture
+      [tree(node(kept.detail, kept.main)), at(0), 'NOT_NEW'],
+      // each file once
+      [tree(node(picture, kept.detail), node(second, kept.detail)), at(1), 'REPEATED'],
+      [tree(node(picture, kept.detail), node(picture, kept.main)), at(1), 'REPEATED'],
+      // only a texture replaces
+      [
+        {
+          ...tree(),
+          relatedFiles: [
+            {
+              uploadId: kept.detail,
+              fileSenseType: 'OTHER_TEXTURE',
+              relatedFiles: [{ uploadId: kept.csv, fileSenseType: 'CSV_FILE', replacesUploadId: kept.main }],
+            },
+          ],
+        },
+        '/files/relatedFiles/0/relatedFiles/0/replacesUploadId',
+        'NOT_TEXTURE',
+      ],
+    ];
+    for (const [files, pointer, reason] of cases) {
+      const res = await impact(id, { files });
+      expect(res.status, JSON.stringify(res.body)).toBe(422);
+      expect(res.body.errors, reason).toContainEqual({
+        pointer,
+        code: 'REPLACES_UPLOAD_INVALID',
+        params: { reason },
+      });
+    }
+    const saved = await http()
+      .put(`/api/models/${id}`)
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({ name: 'Lebka', version: 1, files: cases[0]![0] });
+    expect(saved.status, JSON.stringify(saved.body)).toBe(422);
+    expect((await models().findOne({ _id: doc._id }))!.version).toBe(1);
+  });
+
+  it('a new model has no file to replace', async () => {
+    const res = await http()
+      .post('/api/models')
+      .set(await auth('alice-sub'))
+      .set('Idempotency-Key', key())
+      .send({
+        name: 'Nový',
+        files: {
+          uploadId: await cleanUpload('alice-sub', 'organ.glb'),
+          fileSenseType: 'MODEL',
+          relatedFiles: [
+            {
+              uploadId: await cleanUpload('alice-sub', 'main.jpg'),
+              fileSenseType: 'MAIN_TEXTURE',
+              replacesUploadId: new ObjectId().toHexString(),
+            },
+          ],
+        },
+      });
+    expect(res.status, JSON.stringify(res.body)).toBe(422);
+    expect(res.body.errors[0]).toMatchObject({ code: 'REPLACES_UPLOAD_INVALID' });
+  });
+
+  it('only who may edit the model gets the names of the uploaded pictures', async () => {
+    const { id } = await createModel();
+    await setPublished(id);
+    const read = async (sub: string, roles: string[], url: string) => {
+      const res = await http()
+        .get(url)
+        .set(await auth(sub, roles));
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return res.body;
+    };
+    for (const [sub, roles] of [
+      ['alice-sub', ['teacher']],
+      ['dana-sub', ['admin']],
+    ] as const) {
+      const view = await read(sub, [...roles], `/api/models/${id}`);
+      expectShape(MODEL, view);
+      expect(view.mainTexture.fileName).toBe('main.jpg');
+      expect(view.otherTextures[0].fileName).toBe('detail.jpg');
+    }
+    for (const [sub, roles] of [
+      ['bart-sub', ['student']],
+      ['bob-sub', ['teacher']],
+      // the owner without the role that edits
+      ['alice-sub', ['student']],
+    ] as const) {
+      const view = await read(sub, [...roles], `/api/models/${id}`);
+      for (const texture of [view.mainTexture, ...view.otherTextures])
+        expect(texture, sub).not.toHaveProperty('fileName');
+      const [batch] = await read(sub, [...roles], `/api/models/batch?ids=${id}`);
+      expect(batch.otherTextures[0], sub).not.toHaveProperty('fileName');
+    }
+    const { elements } = await read('alice-sub', ['teacher'], '/api/models?size=100');
+    for (const listed of elements) expect(listed.otherTextures[0] ?? {}).not.toHaveProperty('fileName');
   });
 });
 

@@ -10,6 +10,8 @@ import {
   mainKeyFor,
   sameAsStored,
   storedEntries,
+  toApiTree,
+  withReplacements,
   storedMode,
   type EntryStatus,
   type FileEntry,
@@ -67,6 +69,21 @@ describe('conflicts of a dropped file (board MStavy2)', () => {
       expect(conflictFor(stored, entry(name, 'png'), 'undecided')).toMatchObject({
         existing: { key: 'stored-s-parts1' },
       });
+  });
+
+  it('a picture named like the uploaded file of a renamed stored texture asks too', () => {
+    const tree = storedFemur();
+    tree.relatedFiles[1]!.name = 'Svaly';
+    const names = (id: string) => (id === 's-parts1' ? 'Oblasti.png' : undefined);
+    const stored = storedEntries(tree, undefined, names);
+    expect(conflictFor(stored, entry('oblasti.jpg', 'jpeg'), 'undecided')).toMatchObject({
+      kind: 'duplicate',
+      existing: { key: 'stored-s-parts1' },
+    });
+    expect(conflictFor(stored, entry('oblasti.csv', 'csv'), 'undecided')).toBeUndefined();
+    // Two pictures uploaded under one name: neither is the obvious one, so nothing is offered.
+    const twins = storedEntries(tree, undefined, () => 'oblasti.png');
+    expect(conflictFor(twins, entry('oblasti.png', 'png'), 'undecided')).toBeUndefined();
   });
 
   it('an image next to a GLB with its own texture asks once what to do', () => {
@@ -379,6 +396,30 @@ describe('#244 stored files in the edit form', () => {
       'stored-s-parts1',
     ).tree;
     expect(swapped?.relatedFiles?.[0]).toMatchObject({ uploadId: 's-parts1', fileSenseType: 'MAIN_TEXTURE' });
+  });
+});
+
+describe('the tree says which stored picture a new one replaces (replacesUploadId)', () => {
+  const tree = (entries: readonly FileEntry[]) =>
+    withReplacements(buildTree(entries, 'undecided', 'stored-s-main').tree!, entries, storedFemur());
+  const replacing = (entries: readonly FileEntry[]) =>
+    (tree(entries).relatedFiles ?? []).flatMap((n) => (n.replacesUploadId ? [[n.uploadId, n.replacesUploadId]] : []));
+  const without = () => storedEntries(storedFemur()).filter((e) => e.key !== 'stored-s-parts1');
+
+  it('names the stored texture, also through a picture that was never saved', () => {
+    const one = entry('svaly.jpg', 'jpeg', { standsFor: ['s-parts1'] });
+    expect(replacing([...without(), one])).toEqual([['u-svaly.jpg', 's-parts1']]);
+    const two = entry('kosti.jpg', 'jpeg', { standsFor: ['u-svaly.jpg', 's-parts1'] });
+    expect(replacing([...without(), two])).toEqual([['u-kosti.jpg', 's-parts1']]);
+    expect(toApiTree(tree([...without(), one])).relatedFiles?.[1]).toMatchObject({ replacesUploadId: 's-parts1' });
+  });
+
+  it('names nothing that the model no longer has, the tree keeps, or another picture already replaces', () => {
+    expect(replacing([...without(), entry('svaly.jpg', 'jpeg', { standsFor: ['s-gone', 's-obj'] })])).toEqual([]);
+    const kept = entry('svaly.jpg', 'jpeg', { standsFor: ['s-parts1'] });
+    expect(replacing([...storedEntries(storedFemur()), kept])).toEqual([]);
+    const both = [kept, entry('kosti.jpg', 'jpeg', { standsFor: ['s-parts1'] })];
+    expect(replacing([...without(), ...both])).toEqual([['u-svaly.jpg', 's-parts1']]);
   });
 });
 

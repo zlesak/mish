@@ -926,10 +926,18 @@ describe('#268 camera to the area', () => {
       expect(animation(subject).targetPos!.z).toBeCloseTo(expected, 6);
     });
 
-    it('also when the question was not answered', async () => {
+    it('also when the question was not answered; "Zaměřit oblast" then flies back to the correct area', async () => {
       const { subject, settle } = result(null);
       await settle();
       expect(animation(subject).controlsTargetTarget!.toArray()).toEqual([0, 0, -1]);
+      expect(subject.focusArea('model-1', 'mask-1', '#00ff00')).toBe(true);
+    });
+
+    it('keeps the correct area for "Zaměřit oblast" when an unanswered result is drawn again', async () => {
+      const { subject, settle } = result(null, true);
+      await settle();
+      expect(animation(subject).active).toBe(false);
+      expect(subject.focusArea('model-1', 'mask-1', '#00ff00')).toBe(true);
     });
 
     it('opens the next question on the same scene on its correct area, though the last one was turned', async () => {

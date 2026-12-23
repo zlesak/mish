@@ -7,6 +7,7 @@ import {
   type FileSenseType,
   type InputFileDesc,
   type UnplacedReason,
+  uploadIdsOf,
 } from '@mish/model-files';
 import type { ModelFile } from '@mish/api-client/models';
 import type { LocalCheck, PickedFile } from './checks';
@@ -43,11 +44,16 @@ export interface FileEntry {
    * A file of the edited model's current tree (#244, MOD-022): shown like an upload, `uploadId` = its stored id, kept
    * when the tree names it again. `role` is its place in the stored tree; `parentKey` the texture a stored CSV is of.
    */
-  readonly stored?: { readonly role: FileSenseType; readonly parentKey?: string };
+  readonly stored?: { readonly role: FileSenseType; readonly parentKey?: string; readonly fileName?: string };
   /** The texture an areas file stays with after a replacement of either of the two (before `stored.parentKey`). */
   readonly csvOf?: string;
   /** The stored file this new one takes the place of: it comes back when the new one is removed. */
   readonly replaced?: FileEntry;
+  /**
+   * Of a new picture: the uploads it took the place of, the latest first. Which of them the model holds is known only
+   * when it is sent (withReplacements): the form stays after some saves.
+   */
+  readonly standsFor?: readonly string[];
   /** Of a new model file in a stored one's place: the answer about the GLB's own textures that comes back with it. */
   readonly replacedMode?: GlbTextureMode;
 }
@@ -90,11 +96,13 @@ const extensionType = (name: string): 'obj' | 'glb' | 'jpeg' | 'png' | 'csv' | n
 /**
  * The edited model's files as form entries (#244): clean, in tree order, the texture names as labels. A texture
  * node's name is its label (often without an extension), so its type falls back to an image; the model file to its
- * extension (GLB when unknown). `areasOf` gives the areas of a stored CSV (from the detail's `csvContent`).
+ * extension (GLB when unknown). `areasOf` gives the areas of a stored CSV (from the detail's `csvContent`),
+ * `fileNameOf` the name a stored texture was uploaded with.
  */
 export function storedEntries(
   root: StoredFileNode | null | undefined,
   areasOf?: (csvId: string) => number | undefined,
+  fileNameOf?: (textureFileId: string) => string | undefined,
 ) {
   const out: FileEntry[] = [];
   const walk = (node: StoredFileNode, parentKey?: string) => {
@@ -123,7 +131,11 @@ export function storedEntries(
       uploadId: node.id,
       idempotencyKey: key,
       label: name,
-      stored: { role, ...(parentKey ? { parentKey } : {}) },
+      stored: {
+        role,
+        ...(parentKey ? { parentKey } : {}),
+        ...(fileNameOf?.(node.id) ? { fileName: fileNameOf(node.id)! } : {}),
+      },
     });
     for (const child of node.relatedFiles ?? []) walk(child, key);
   };
@@ -228,9 +240,14 @@ export function conflictFor(
     const texture = keptWith(entries, e);
     return e.check.type === 'csv' && !!texture && comparable(pairBase(texture)) === base;
   };
+  // A renamed stored texture is also known by the name it was uploaded with, when that names one picture only.
+  const uploadedAs = entries.filter(
+    (e) => e.stored?.fileName && isTexture(e) && comparable(defaultLabel(e.stored.fileName)) === base,
+  );
   const same =
     entries.find((e) => usable(e) && e.file.name.toLowerCase() === name) ??
     (isImage(candidate) ? entries.find((e) => e.stored && isTexture(e) && comparable(e.label) === base) : undefined) ??
+    (isImage(candidate) && uploadedAs.length === 1 ? uploadedAs[0] : undefined) ??
     (candidate.check.type === 'csv' ? entries.find((e) => usable(e) && paired(e)) : undefined);
   if (same) return { kind: 'duplicate', existing: same };
   if (mode !== 'undecided') return undefined;
@@ -312,6 +329,7 @@ export interface ApiFileNode {
   name?: string | null;
   fileSenseType: InputFileDesc['fileSenseType'];
   relatedFiles?: ApiFileNode[];
+  replacesUploadId?: string;
 }
 
 export const toApiTree = (node: InputFileDesc): ApiFileNode => ({
@@ -319,7 +337,35 @@ export const toApiTree = (node: InputFileDesc): ApiFileNode => ({
   ...(node.name === undefined ? {} : { name: node.name }),
   fileSenseType: node.fileSenseType,
   relatedFiles: (node.relatedFiles ?? []).map(toApiTree),
+  ...(node.replacesUploadId === undefined ? {} : { replacesUploadId: node.replacesUploadId }),
 });
+
+const isTextureRole = (role: FileSenseType | undefined) => role === 'MAIN_TEXTURE' || role === 'OTHER_TEXTURE';
+
+/**
+ * `tree` as sent over the `stored` one: each new picture names the stored texture it stands in for, so the server keeps
+ * that texture's id whatever the two files are called (MOD-029).
+ */
+export function withReplacements(
+  tree: InputFileDesc,
+  entries: readonly FileEntry[],
+  stored: StoredFileNode | null | undefined,
+): InputFileDesc {
+  const current = new Set((stored?.relatedFiles ?? []).filter((n) => isTextureRole(n.senseType)).map((n) => n.id));
+  const kept = new Set(uploadIdsOf(tree));
+  const taken = new Set<string>();
+  return {
+    ...tree,
+    relatedFiles: (tree.relatedFiles ?? []).map((node) => {
+      if (!isTextureRole(node.fileSenseType) || current.has(node.uploadId)) return node;
+      const entry = entries.find((e) => e.uploadId === node.uploadId);
+      const target = entry?.standsFor?.find((id) => current.has(id) && !kept.has(id) && !taken.has(id));
+      if (target === undefined) return node;
+      taken.add(target);
+      return { ...node, replacesUploadId: target };
+    }),
+  };
+}
 
 /** A sent tree as the model holds it once stored: a file keeps its upload's id (#525). */
 export const toStoredTree = (node: ApiFileNode): ModelFile => ({

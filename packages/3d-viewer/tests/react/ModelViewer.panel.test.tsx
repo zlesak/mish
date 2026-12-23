@@ -64,7 +64,8 @@ vi.mock('../../src/scene/ViewerController', () => ({
     }
     // CAM's "Zaměřit oblast" (#273): flies to the highlight the controller was last synced with.
     focusSelectedArea() {
-      const { activeModelId, highlight } = this.selection ?? {};
+      const { activeModelId, correctArea } = this.selection ?? {};
+      const highlight = this.selection?.highlight ?? correctArea;
       if (!activeModelId || !highlight) return Promise.resolve(false);
       scene.focus.push([activeModelId, highlight.textureId, highlight.color]);
       return Promise.resolve(true);
@@ -154,6 +155,19 @@ describe('#268 "Zaměřit oblast" in the viewer', () => {
     // CAM's focus (#273): the area's kept focus, recomputed for the current view – not a re-applied highlight.
     expect(scene.focus).toEqual([['femur', 'parts1', '#00ff00']]);
     expect(scene.highlights).toHaveLength(highlights);
+  });
+
+  it('a result without an answer: the button and O fly to the correct area', async () => {
+    const user = userEvent.setup();
+    const { canvas } = await viewer({ highlightedArea: null, correctArea: { textureId: 'parts1', color: '#00ff00' } });
+    await openCameraPanel();
+    await waitFor(() => expect(focusButton().hasAttribute('disabled')).toBe(false));
+    await user.click(focusButton());
+    press(canvas, 'o');
+    expect(scene.focus).toEqual([
+      ['femur', 'parts1', '#00ff00'],
+      ['femur', 'parts1', '#00ff00'],
+    ]);
   });
 
   it('#268 O on the canvas does the same; without a selection it does nothing and keeps the key unhandled', async () => {

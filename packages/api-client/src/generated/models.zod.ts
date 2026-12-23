@@ -475,6 +475,9 @@ export const createModelBodyStudentDescriptionMax = 2000;
 export const createModelBodyFilesUploadIdMax = 64;
 
 export const createModelBodyFilesUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const createModelBodyFilesReplacesUploadIdMax = 64;
+
+export const createModelBodyFilesReplacesUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 
 export const CreateModelBody = zod
   .object({
@@ -510,6 +513,15 @@ export const CreateModelBody = zod
           .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
           .describe('Role souboru ve stromu modelu.'),
         relatedFiles: zod.array(zod.unknown()).optional(),
+        replacesUploadId: zod
+          .string()
+          .min(1)
+          .max(createModelBodyFilesReplacesUploadIdMax)
+          .regex(createModelBodyFilesReplacesUploadIdRegExp)
+          .optional()
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
       })
       .describe(
         'Uzel stromu souborů modelu (`InputFileDesc`), nově s odkazem na zkontrolovaný soubor z odkládací\noblasti místo názvu části multipartu (ADR 0005 R30). Strom je nejvýš 8 úrovní hluboký (FILE-005)\na nesmí obsahovat cyklus (FILE-004); soubor uvedený ve více větvích se uloží jednou (FILE-002).\n',
@@ -1634,6 +1646,12 @@ export const ListModelsByIdsResponseItem = zod
             )
             .and(
               zod.object({
+                fileName: zod
+                  .string()
+                  .optional()
+                  .describe(
+                    'Název nahraného souboru textury (`name` je název pro studenty, který jde přejmenovat). Jen pro toho, kdo\nsmí model upravit (vlastník s rolí učitele nebo správce); jinak chybí.\n',
+                  ),
                 csvContent: zod
                   .string()
                   .nullish()
@@ -1701,6 +1719,12 @@ export const ListModelsByIdsResponseItem = zod
             )
             .and(
               zod.object({
+                fileName: zod
+                  .string()
+                  .optional()
+                  .describe(
+                    'Název nahraného souboru textury (`name` je název pro studenty, který jde přejmenovat). Jen pro toho, kdo\nsmí model upravit (vlastník s rolí učitele nebo správce); jinak chybí.\n',
+                  ),
                 csvContent: zod
                   .string()
                   .nullish()
@@ -2127,6 +2151,12 @@ export const GetModelResponse = zod
             )
             .and(
               zod.object({
+                fileName: zod
+                  .string()
+                  .optional()
+                  .describe(
+                    'Název nahraného souboru textury (`name` je název pro studenty, který jde přejmenovat). Jen pro toho, kdo\nsmí model upravit (vlastník s rolí učitele nebo správce); jinak chybí.\n',
+                  ),
                 csvContent: zod
                   .string()
                   .nullish()
@@ -2194,6 +2224,12 @@ export const GetModelResponse = zod
             )
             .and(
               zod.object({
+                fileName: zod
+                  .string()
+                  .optional()
+                  .describe(
+                    'Název nahraného souboru textury (`name` je název pro studenty, který jde přejmenovat). Jen pro toho, kdo\nsmí model upravit (vlastník s rolí učitele nebo správce); jinak chybí.\n',
+                  ),
                 csvContent: zod
                   .string()
                   .nullish()
@@ -2295,6 +2331,9 @@ export const updateModelBodyStudentDescriptionMax = 2000;
 export const updateModelBodyFilesUploadIdMax = 64;
 
 export const updateModelBodyFilesUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateModelBodyFilesReplacesUploadIdMax = 64;
+
+export const updateModelBodyFilesReplacesUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const updateModelBodyAreaMappingItemFromAreaIdMax = 64;
 
 export const updateModelBodyAreaMappingItemFromAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -2329,6 +2368,15 @@ export const UpdateModelBody = zod
           .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
           .describe('Role souboru ve stromu modelu.'),
         relatedFiles: zod.array(zod.unknown()).optional(),
+        replacesUploadId: zod
+          .string()
+          .min(1)
+          .max(updateModelBodyFilesReplacesUploadIdMax)
+          .regex(updateModelBodyFilesReplacesUploadIdRegExp)
+          .optional()
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
       })
       .optional()
       .describe(
@@ -3449,6 +3497,12 @@ export const PublishModelResponse = zod
             )
             .and(
               zod.object({
+                fileName: zod
+                  .string()
+                  .optional()
+                  .describe(
+                    'Název nahraného souboru textury (`name` je název pro studenty, který jde přejmenovat). Jen pro toho, kdo\nsmí model upravit (vlastník s rolí učitele nebo správce); jinak chybí.\n',
+                  ),
                 csvContent: zod
                   .string()
                   .nullish()
@@ -3516,6 +3570,12 @@ export const PublishModelResponse = zod
             )
             .and(
               zod.object({
+                fileName: zod
+                  .string()
+                  .optional()
+                  .describe(
+                    'Název nahraného souboru textury (`name` je název pro studenty, který jde přejmenovat). Jen pro toho, kdo\nsmí model upravit (vlastník s rolí učitele nebo správce); jinak chybí.\n',
+                  ),
                 csvContent: zod
                   .string()
                   .nullish()
@@ -3958,6 +4018,12 @@ export const UnpublishModelResponse = zod
             )
             .and(
               zod.object({
+                fileName: zod
+                  .string()
+                  .optional()
+                  .describe(
+                    'Název nahraného souboru textury (`name` je název pro studenty, který jde přejmenovat). Jen pro toho, kdo\nsmí model upravit (vlastník s rolí učitele nebo správce); jinak chybí.\n',
+                  ),
                 csvContent: zod
                   .string()
                   .nullish()
@@ -4025,6 +4091,12 @@ export const UnpublishModelResponse = zod
             )
             .and(
               zod.object({
+                fileName: zod
+                  .string()
+                  .optional()
+                  .describe(
+                    'Název nahraného souboru textury (`name` je název pro studenty, který jde přejmenovat). Jen pro toho, kdo\nsmí model upravit (vlastník s rolí učitele nebo správce); jinak chybí.\n',
+                  ),
                 csvContent: zod
                   .string()
                   .nullish()
@@ -4476,6 +4548,12 @@ export const ChangeModelOwnerResponse = zod
             )
             .and(
               zod.object({
+                fileName: zod
+                  .string()
+                  .optional()
+                  .describe(
+                    'Název nahraného souboru textury (`name` je název pro studenty, který jde přejmenovat). Jen pro toho, kdo\nsmí model upravit (vlastník s rolí učitele nebo správce); jinak chybí.\n',
+                  ),
                 csvContent: zod
                   .string()
                   .nullish()
@@ -4543,6 +4621,12 @@ export const ChangeModelOwnerResponse = zod
             )
             .and(
               zod.object({
+                fileName: zod
+                  .string()
+                  .optional()
+                  .describe(
+                    'Název nahraného souboru textury (`name` je název pro studenty, který jde přejmenovat). Jen pro toho, kdo\nsmí model upravit (vlastník s rolí učitele nebo správce); jinak chybí.\n',
+                  ),
                 csvContent: zod
                   .string()
                   .nullish()
@@ -4707,6 +4791,9 @@ export const PreviewModelImpactParams = zod.object({
 export const previewModelImpactBodyFilesUploadIdMax = 64;
 
 export const previewModelImpactBodyFilesUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const previewModelImpactBodyFilesReplacesUploadIdMax = 64;
+
+export const previewModelImpactBodyFilesReplacesUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const previewModelImpactBodyAreaMappingItemFromAreaIdMax = 64;
 
 export const previewModelImpactBodyAreaMappingItemFromAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -4730,6 +4817,15 @@ export const PreviewModelImpactBody = zod
           .enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE'])
           .describe('Role souboru ve stromu modelu.'),
         relatedFiles: zod.array(zod.unknown()).optional(),
+        replacesUploadId: zod
+          .string()
+          .min(1)
+          .max(previewModelImpactBodyFilesReplacesUploadIdMax)
+          .regex(previewModelImpactBodyFilesReplacesUploadIdRegExp)
+          .optional()
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
       })
       .describe(
         'Uzel stromu souborů modelu (`InputFileDesc`), nově s odkazem na zkontrolovaný soubor z odkládací\noblasti místo názvu části multipartu (ADR 0005 R30). Strom je nejvýš 8 úrovní hluboký (FILE-005)\na nesmí obsahovat cyklus (FILE-004); soubor uvedený ve více větvích se uloží jednou (FILE-002).\n',

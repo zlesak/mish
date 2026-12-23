@@ -227,7 +227,12 @@ export function useUploads(
           candidate = { ...candidate, replacedMode: existing.replacedMode ?? modeRef.current };
         if (type === 'png' || type === 'jpeg') {
           // The replacement keeps the name for students; the areas file follows it (`replaced`).
-          candidate = { ...candidate, label: existing.label };
+          const { uploadId, standsFor = [] } = existing;
+          candidate = {
+            ...candidate,
+            label: existing.label,
+            standsFor: uploadId ? [uploadId, ...standsFor] : standsFor,
+          };
         } else if (type === 'csv') {
           const texture = textureOf(existing);
           if (texture) candidate = { ...candidate, csvOf: texture };

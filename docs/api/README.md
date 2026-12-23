@@ -403,7 +403,8 @@ bez `planned`). [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) (#393) přid
     vlastník kurzu je `400 REQUEST_INVALID` ze schématu (`ownerIds` `minItems: 1`), vlastník bez role učitele `422`
     `OWNER_NOT_TEACHER`; cíl importu `404`/`403`/`409 VERSION_CONFLICT`, neúplná pole `400` `IMPORT_TARGET_INCOMPLETE`;
     nekolmá orientace `422` `ORIENTATION_NOT_PERPENDICULAR`; chybné ruční přiřazení oblasti `422`
-    `AREA_MAPPING_INVALID`. Tyto kódy jsou v `errors[].code`, ne v `ProblemCode`.
+    `AREA_MAPPING_INVALID`; neplatné `replacesUploadId` `422` `REPLACES_UPLOAD_INVALID` (`params.reason`, MOD-029).
+    Tyto kódy jsou v `errors[].code`, ne v `ProblemCode`.
 39. **Náhrada tvaru obsluhovaných operací vedle starého pole** (PV-1): `areaId` u klíče otázky na texturu, matice záměn
     a problémových oblastí a `data-area-id` v odkazu kapitoly jsou `planned` vedle `areaColor`/`chosenColor`/`color`/
     `data-color`; PV-6 staré pole odebere (D8). Generovaný klient tak mezi PV-1 a PV-6 nerozbije aplikace, které ho

@@ -796,7 +796,8 @@ export class ThreeJSScene {
       const key = selected ? { modelId, textureId, color: maskColor } : null;
       // The camera flies to the selected area – in the models detail, a chapter's area link and a quiz texture question
       // alike (#268). A result opens with its correct area in view instead (also without an answer), and keeps the
-      // selected area's focus for "Zaměřit oblast" ({@link focusArea}). The focus settles after this operation, so the
+      // selected area's focus – without an answer the correct one's – for "Zaměřit oblast" ({@link focusArea}). The
+      // focus settles after this operation, so the
       // next highlight never waits for it; one that settles after a newer highlight, a texture switch or dispose is
       // dropped.
       this.pendingAreaFocus = Promise.all([result.focus, result.correctFocus]).then(
@@ -807,7 +808,12 @@ export class ThreeJSScene {
           const free = !keepView && view === this.viewGeneration;
           if (free && correct && correctFocus)
             this.animateCameraToMask(correctFocus, { modelId, textureId: correct.textureId, color: correct.color });
-          if (!focus || !key) return;
+          if (!key) {
+            if (correct && correctFocus)
+              this.lastFocus = { modelId, textureId: correct.textureId, color: correct.color, focus: correctFocus };
+            return;
+          }
+          if (!focus) return;
           if (free && !correct) this.animateCameraToMask(focus, key);
           else this.lastFocus = { ...key, focus };
         },

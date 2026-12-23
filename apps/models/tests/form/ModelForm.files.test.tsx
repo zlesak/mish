@@ -83,6 +83,7 @@ const stored = {
       id: 's-parts1',
       name: 'femur.1001-parts1',
       textureFileId: 's-parts1',
+      fileName: 'oblasti.png',
       csvContent: '#ff0000;Hlavice\n#00ff00;Krček\n',
     },
   ],
@@ -660,6 +661,71 @@ describe('#244 editing keeps the stored files', () => {
     await waitFor(() => expect(sent('PUT', '/api/models/m8')).toHaveLength(1));
     expect(sent('PUT', '/api/models/m8')[0]!.body).not.toHaveProperty('files');
     expect(sent('POST', '/api/models/m8/impact')).toHaveLength(0);
+  });
+});
+
+describe('a stored picture replaced in the form names it (replacesUploadId)', () => {
+  type Sent = { files?: { relatedFiles: { uploadId: string; replacesUploadId?: string }[] } };
+  const replacing = (body: unknown) =>
+    ((body as Sent).files?.relatedFiles ?? []).flatMap((n) =>
+      n.replacesUploadId ? [[n.uploadId, n.replacesUploadId]] : [],
+    );
+  async function open() {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    return user;
+  }
+  async function replaceBy(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await user.upload(fileInput(), jpg(name));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await allClean(1);
+  }
+  const save = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
+    return sent('PUT', '/api/models/m9')[0]!.body;
+  };
+
+  it('a picture named like the uploaded file is offered, and the preview and the save name the replaced one', async () => {
+    const user = await open();
+    await replaceBy(user, 'oblasti.jpg');
+    const body = await save(user);
+    expect(replacing(body)).toEqual([['u-oblasti.jpg', 's-parts1']]);
+    expect(replacing(sent('POST', '/api/models/m9/impact')[0]!.body)).toEqual([['u-oblasti.jpg', 's-parts1']]);
+  });
+
+  it('a second replacement still names the stored picture; "Odebrat" brings that one back', async () => {
+    const user = await open();
+    await replaceBy(user, 'oblasti.jpg');
+    await replaceBy(user, 'oblasti.jpg');
+    expect(await save(user)).toMatchObject({ files: expect.anything() });
+    expect(replacing(sent('PUT', '/api/models/m9')[0]!.body)).toEqual([['u-oblasti.jpg', 's-parts1']]);
+    cleanup();
+    bodies.length = 0;
+    const again = await open();
+    await replaceBy(again, 'oblasti.jpg');
+    await again.click(removeButton('oblasti.jpg'));
+    await again.type(screen.getByRole('textbox', { name: t('form.name') }), ' 2');
+    expect(await save(again)).not.toHaveProperty('files');
+  });
+
+  it('after a save whose publishing failed, the next replacement names the picture that was saved', async () => {
+    const user = await open();
+    await replaceBy(user, 'oblasti.jpg');
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    await screen.findByText(t('form.publishFailed.title'));
+    // The second upload of the same name gets an id of its own.
+    vi.mocked(followOperation).mockResolvedValueOnce({
+      reason: 'finished',
+      operation: { id: 'chk', kind: 'file-check', state: 'succeeded', created: 'x', result: { uploadId: 'u-second' } },
+    } as never);
+    await replaceBy(user, 'oblasti.jpg');
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(2));
+    const second = replacing(sent('PUT', '/api/models/m9')[1]!.body);
+    expect(second).toEqual([['u-second', 'u-oblasti.jpg']]);
   });
 });
 

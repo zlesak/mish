@@ -110,6 +110,21 @@ export function csvFindings(errors: readonly CsvLineError[]): FileFinding[] {
   }));
 }
 
+/**
+ * Whether the browser can draw the picture: a sound header says nothing about the data behind it. Only up to
+ * LARGE_TEXTURE_PX a side (the decoding bound of the colour check) and where the browser can decode off the page.
+ */
+async function decodes(file: PickedFile, size: { width: number; height: number } | undefined): Promise<boolean> {
+  if (typeof createImageBitmap === 'undefined') return true;
+  if (size && Math.max(size.width, size.height) > LARGE_TEXTURE_PX) return true;
+  try {
+    (await createImageBitmap(file.slice(), { resizeWidth: 1, resizeHeight: 1 })).close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** All checks of one picked file. Never throws: an unreadable file is FILE_UNREADABLE. */
 export async function checkPickedFile(file: PickedFile): Promise<LocalCheck> {
   const sizeMb = Math.ceil(file.size / MB);
@@ -176,6 +191,8 @@ export async function checkPickedFile(file: PickedFile): Promise<LocalCheck> {
       default: {
         const dimensions = imageDimensions(head, type);
         const large = dimensions && Math.max(dimensions.width, dimensions.height) > LARGE_TEXTURE_PX;
+        if (!(await decodes(file, dimensions)))
+          return { type, errors: [{ code: 'IMAGE_BROKEN', severity: 'error' }], warnings };
         return {
           type,
           errors: [],

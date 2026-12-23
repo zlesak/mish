@@ -393,6 +393,7 @@
     "FILE_EXTENSION_MISMATCH": "{file}: soubor je ve skutečnosti {actual}, přípona neodpovídá obsahu. Uložte ho se správnou příponou.",
     "FILE_CORRUPTED": "{file}: soubor je poškozený nebo neobsahuje žádnou geometrii.",
     "FILE_UNREADABLE": "{file}: soubor nejde přečíst.",
+    "IMAGE_BROKEN": "{file}: obrázek je poškozený a nejde zobrazit. Uložte ho znovu a nahrajte.",
     "GLB_COMPRESSION_UNSUPPORTED": "{file}: 3D prohlížeč neumí {compression, select, DRACO {kompresi Draco} KTX2 {textury KTX2} other {kompresi Draco ani textury KTX2}}. Exportujte model znovu {compression, select, DRACO {bez komprese Draco} KTX2 {bez textur KTX2} other {bez komprese Draco a bez textur KTX2}}.",
     "OBJ_EXTERNAL_REFERENCE": "{file}: řádek {line} odkazuje na soubor mimo nahrané soubory. Odeberte odkaz a uložte model znovu.",
     "OBJ_MATERIAL_IGNORED": "{file}: knihovna materiálů (řádek {line}) se nepoužije, vzhled dá textura.",

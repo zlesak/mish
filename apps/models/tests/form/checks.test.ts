@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_FILE_BYTES } from '@mish/model-files';
 import { MAX_GLB_JSON_BYTES } from '@mish/model-files';
 import { checkPickedFile, glbContent, imageDimensions, LARGE_TEXTURE_PX, type PickedFile } from '../../src/form/checks';
@@ -165,5 +165,35 @@ describe('checks right after a file is dropped (#44, #43)', () => {
   it('image headers: PNG IHDR and JPEG SOF', () => {
     expect(imageDimensions(png(300, 200), 'png')).toEqual({ width: 300, height: 200 });
     expect(imageDimensions(jpeg(300, 200), 'jpeg')).toEqual({ width: 300, height: 200 });
+  });
+});
+
+describe('a picture the browser cannot decode', () => {
+  const close = vi.fn();
+  const decode = vi.fn(async (_blob: Blob) => ({ close }) as unknown as ImageBitmap);
+  beforeEach(() => vi.stubGlobal('createImageBitmap', decode));
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    decode.mockClear();
+    close.mockClear();
+  });
+
+  it('is reported at the file, whatever its header says', async () => {
+    decode.mockRejectedValueOnce(new DOMException('broken', 'InvalidStateError'));
+    const result = await checkPickedFile(file('femur.png', [png(64, 64)]));
+    expect(codes(result.errors)).toEqual(['IMAGE_BROKEN']);
+    decode.mockRejectedValueOnce(new DOMException('broken', 'InvalidStateError'));
+    expect(codes((await checkPickedFile(file('femur.jpg', [jpeg(64, 64)]))).errors)).toEqual(['IMAGE_BROKEN']);
+  });
+
+  it('a sound picture passes and its bitmap is released', async () => {
+    expect((await checkPickedFile(file('femur.png', [png(64, 64)]))).errors).toEqual([]);
+    expect(close).toHaveBeenCalledTimes(1);
+  });
+
+  it('a picture over the decoding bound is not decoded', async () => {
+    const result = await checkPickedFile(file('big.png', [png(LARGE_TEXTURE_PX + 1, 64)]));
+    expect(codes(result.warnings)).toEqual(['TEXTURE_LARGE']);
+    expect(decode).not.toHaveBeenCalled();
   });
 });

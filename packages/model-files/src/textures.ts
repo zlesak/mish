@@ -39,7 +39,11 @@ export interface DerivedTextures {
 }
 
 /** A texture of a tree before ids are given (relinkTextures in match.ts gives them). */
-export type TextureDraft = Omit<DerivedTexture, 'id' | 'areas'> & { readonly areas: readonly Area[] };
+export type TextureDraft = Omit<DerivedTexture, 'id' | 'areas'> & {
+  readonly areas: readonly Area[];
+  /** The current texture file this one stands in for (`replacesUploadId`). */
+  readonly replacesFileId?: string;
+};
 
 export interface TextureDrafts {
   readonly mainTexture: TextureDraft | null;
@@ -59,17 +63,19 @@ export function csvAreas(csv: string | null | undefined): Area[] {
 
 /**
  * `csvText(fileId)` returns the stored CSV's text (read once during processing); `fileName(fileId)` the uploaded file's
- * name, for pairing (MOD-030).
+ * name, for pairing (MOD-030); `replaced` what each new file stands in for (replacedFiles).
  */
 export function draftTextures(
   root: ModelFileNode,
   csvText: (fileId: string) => string | null,
   fileName: (fileId: string) => string | null = () => null,
+  replaced: ReadonlyMap<string, string> = new Map(),
 ): TextureDrafts {
   const texture = (node: ModelFileNode, isPrimary: boolean): TextureDraft => {
     const csv = node.relatedFiles.find((c) => c.senseType === 'CSV_FILE');
     const csvContent = csv === undefined ? null : csvText(csv.id);
     const file = fileName(node.id);
+    const replaces = replaced.get(node.id);
     return {
       name: node.name,
       textureFileId: node.id,
@@ -78,6 +84,7 @@ export function draftTextures(
       isPrimary,
       csvContent,
       areas: csvAreas(csvContent),
+      ...(replaces === undefined ? {} : { replacesFileId: replaces }),
     };
   };
   const main = root.relatedFiles.find((n) => n.senseType === 'MAIN_TEXTURE');

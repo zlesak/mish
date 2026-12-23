@@ -12,6 +12,8 @@ export interface InputFileDesc {
   readonly name?: string | null;
   readonly fileSenseType: FileSenseType;
   readonly relatedFiles?: readonly InputFileDesc[];
+  /** A new texture only: the file of the model's current tree it stands in for (MOD-029). */
+  readonly replacesUploadId?: string;
 }
 
 /** A stored node (model.yaml `ModelFile`): `id` is the stored file's id. */

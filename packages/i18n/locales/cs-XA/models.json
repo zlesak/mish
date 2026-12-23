@@ -393,6 +393,7 @@
     "FILE_EXTENSION_MISMATCH": "⟦{file}: šóóůbóóř jě věě škůťěěčňóšťíí {actual}, příípóňáá ňěóóďpóvííďá óóbšáhůů. Ůlóóžťě hóó šě špřáávňóůů přípóóňóůů.⟧",
     "FILE_CORRUPTED": "⟦{file}: šóóůbóóř jě póóškóžěěňý ňěěbó ňěěóbšááhůjěě žáďňóóů gěěóměěťřííí.⟧",
     "FILE_UNREADABLE": "⟦{file}: šóóůbóóř ňějďěě přěčííšť.⟧",
+    "IMAGE_BROKEN": "⟦{file}: óóbřážěěk jě póóškóžěěňý áá ňějďěě žóbřáážíť. ŮŮlóžťěě hó žňóóvů áá ňáhřáájťě.⟧",
     "GLB_COMPRESSION_UNSUPPORTED": "⟦{file}: 3Ď přóóhlížěěč ňěůůmí {compression,select,DRACO{kóómpřěšíí Ďřáčóó} KTX2{ťěěxťůřýý KŤX2} other{kóómpřěšíí Ďřáčóó áňíí ťěxťůůřý KŤX2}}. ĚĚxpóřťůůjťě móóďěl žňóóvů {compression,select,DRACO{běěž kómpřěěšě Ďřááčó} KTX2{běěž ťěxťůůř KŤX2} other{běěž kómpřěěšě Ďřááčó áá běž ťěěxťůř KŤX2}}.⟧",
     "OBJ_EXTERNAL_REFERENCE": "⟦{file}: řááďěk {line} óóďkážůůjě ňáá šóůůbóř míímó ňááhřáňéé šóůůbóřýý. Óďěěběřťěě óďkááž á ůůlóžťěě móďěěl žňóvůů.⟧",
     "OBJ_MATERIAL_IGNORED": "⟦{file}: kňííhóvňáá máťěěříáálů (řááďěk {line}) šěě ňěpóóůžííjě, vžhlěěď ďá ťěěxťůřáá.⟧",

@@ -20,8 +20,10 @@ import {
   areasOf,
   checkFileTree,
   checkMainTexture,
+  checkReplacements,
   draftTextures,
   relinkTextures,
+  replacedFiles,
   uploadIdsOf,
   type AreaMapping,
   type InputFileDesc,
@@ -294,6 +296,7 @@ export class ModelsService implements OnModuleInit {
         return u === undefined ? undefined : { fileType: u.fileType ?? 'glb', fileName: u.fileName };
       }),
       ...checkMainTexture(tree),
+      ...checkReplacements(tree, current?.files ?? null),
     ];
     const errors: ProblemFieldError[] = findings.map((f) => ({
       pointer: f.pointer ?? '/files',
@@ -531,6 +534,7 @@ export class ModelsService implements OnModuleInit {
         storedTree(files, checked.value),
         (id) => csv.value.get(id) ?? null,
         (id) => checked.value.get(id)?.fileName ?? null,
+        replacedFiles(files),
       ),
     );
   }
@@ -602,6 +606,7 @@ export class ModelsService implements OnModuleInit {
         root,
         (id) => csvText.get(id) ?? null,
         (id) => files.get(id)?.fileName ?? null,
+        replacedFiles(tree),
       ),
       { newId: randomUUID, areaMapping: model.pending.areaMapping ?? [] },
     );

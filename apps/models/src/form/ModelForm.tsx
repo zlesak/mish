@@ -70,6 +70,7 @@ import {
   storedMode,
   toApiTree,
   toStoredTree,
+  withReplacements,
   type FileEntry,
   type FormFinding,
   type GlbTextureMode,
@@ -188,6 +189,12 @@ function storedAreas(model: Model | undefined): (csvId: string) => number | unde
   return (csvId) => counts.get(csvId);
 }
 
+/** The name each stored texture was uploaded with (by its file id); the detail has it for who may edit the model. */
+function storedNames(model: Model | undefined): (textureFileId: string) => string | undefined {
+  const textures = [...(model?.mainTexture ? [model.mainTexture] : []), ...(model?.otherTextures ?? [])];
+  return (fileId) => textures.find((t) => t.textureFileId === fileId)?.fileName;
+}
+
 const statusOf: Record<FileEntry['status'], FileStatus> = {
   invalid: 'blocked',
   uploading: 'uploading',
@@ -227,7 +234,7 @@ function ModelForm({
   const [description, setDescription] = useState(opened?.studentDescription ?? '');
   const [orientation, setOrientation] = useState<ModelOrientation | null>(opened?.orientation ?? null); // PV-14
   // #244: the edited model's files are entries from the start, in their groups, like uploads.
-  const initial = useMemo(() => storedEntries(opened?.model, storedAreas(opened)), [opened]);
+  const initial = useMemo(() => storedEntries(opened?.model, storedAreas(opened), storedNames(opened)), [opened]);
   const uploads = useUploads(undefined, initial, storedMode(opened?.model));
   const { entries } = uploads;
   // The GLB keeps its own texture: every image is an other texture, there is no main one to choose (NIT-1).
@@ -396,6 +403,12 @@ function ModelForm({
     };
   }
 
+  /** The files to send over the model `held` on the server, naming the pictures the new ones replace. */
+  const filesOver = (held: Model['model']) => toApiTree(withReplacements(built!, entries, held));
+  /** The stored tree to send over. After a processing whose end is not known it is read, the form's may be old. */
+  const storedTreeOf = async (held: Model) =>
+    (filesUnknown ? await getModel(held.id!).catch(() => undefined) : undefined)?.model ?? held.model;
+
   /**
    * MOD-019 (R63): before a file replacement of an existing model is saved, ask the server what it would break. The
    * preview reads the checked uploads directly, so it answers before anything is processed. An impact (broken
@@ -409,7 +422,7 @@ function ModelForm({
     setSaveError(null);
     setCheckingImpact(true);
     try {
-      const found = await previewModelImpact(model.id!, { files: toApiTree(built) });
+      const found = await previewModelImpact(model.id!, { files: filesOver(await storedTreeOf(model)) });
       // #584: the question cannot be asked once the form was left, so nothing is sent.
       if (!needsDialog(found)) await save(publish);
       else if (guard.isOpen())
@@ -435,8 +448,11 @@ function ModelForm({
   }
 
   /** MOD-031 (PV-7): the dialog's preview again with the teacher's manual assignment of removed areas. */
-  const recheckImpact = (areaMapping: AreaMapping[]) =>
-    previewModelImpact(model!.id!, { files: toApiTree(built!), ...(areaMapping.length > 0 ? { areaMapping } : {}) });
+  const recheckImpact = async (areaMapping: AreaMapping[]) =>
+    previewModelImpact(model!.id!, {
+      files: filesOver(await storedTreeOf(model!)),
+      ...(areaMapping.length > 0 ? { areaMapping } : {}),
+    });
 
   const create = (body: ModelInput) =>
     sendCreate((input, key) => createModel(input, { headers: { 'Idempotency-Key': key } }), body, createRef);
@@ -523,7 +539,7 @@ function ModelForm({
       const found = await createdItem(createRef, () => getModel(operation.resource!.id!));
       // Over the version the create made: a later change by someone else is a conflict.
       stored = { ...found, version: 1 };
-      tree = built && !sameAsStored(built, found.model) ? toApiTree(built) : null;
+      tree = built && !sameAsStored(built, found.model) ? filesOver(found.model) : null;
       if (!guard.isOpen()) return;
       setModel(stored);
       onCreated(stored.id!);
@@ -644,6 +660,7 @@ function ModelForm({
       // The version of the author's content (#564): a created model starts at 1, updateModel adds exactly one and the
       // processing none. Publishing it meets VERSION_CONFLICT after any other change.
       const version = stored ? (stored.version ?? 1) + 1 : 1;
+      if (stored && tree) tree = filesOver(await storedTreeOf(stored));
       const send = () =>
         updateModel(
           stored!.id!,

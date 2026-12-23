@@ -115,6 +115,11 @@ export interface TextureArea {
  */
 export type Texture = QuickTexture & {
   /**
+   * Název nahraného souboru textury (`name` je název pro studenty, který jde přejmenovat). Jen pro toho, kdo
+   * smí model upravit (vlastník s rolí učitele nebo správce); jinak chybí.
+   */
+  fileName?: string;
+  /**
    * Obsah CSV oblastí textury (barva → název oblasti, FILE-010), nebo `null`.
    * @nullable
    */
@@ -527,6 +532,7 @@ export interface InputFileDesc {
   name?: string | null;
   fileSenseType: FileSenseType;
   relatedFiles?: InputFileDesc[];
+  replacesUploadId?: Id;
 }
 
 /**
