@@ -9,6 +9,7 @@ import { Button } from '@mish/ui/button';
 import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import type { RemotePageProps } from '@mish/mf-config/contract';
+import { isApiError } from '@mish/api-client';
 import { useGetQuizResult } from '@mish/api-client/assessment';
 import { useProblemText } from '../player/problem';
 import { gradeOf } from '../common/grade';
@@ -38,7 +39,9 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
       </Page>
     );
   }
-  if (query.isError) {
+  // #638: a later read that fails keeps the loaded result, unless it says the result is not there any more.
+  const gone = isApiError(query.error) && [403, 404].includes(query.error.status);
+  if (query.isError && (!query.data || gone)) {
     return (
       <Page title={t('result.title')}>
         <Notification tone="danger" title={t('result.loadFailed')}>

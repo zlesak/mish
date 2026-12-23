@@ -1934,3 +1934,41 @@ describe('the browser’s Back leaving the course editor', () => {
     expect(window.location.pathname).toBe('/courses');
   });
 });
+
+describe('#638: a delete or a removal without an answer is not called a failure', () => {
+  const answers = [
+    [
+      'no answer',
+      (): Response => {
+        throw new TypeError('Failed to fetch');
+      },
+    ],
+    ['an outage', () => problem(503, 'SERVICE_UNAVAILABLE')],
+  ] as const;
+  const usual = fetchSpy.getMockImplementation()!;
+  afterEach(() => void fetchSpy.mockImplementation(usual));
+
+  it.each(answers)('deleting the course, %s: the dialog says how to find out', async (_, answer) => {
+    fetchSpy.mockImplementation(async (input, init) => (init?.method === 'DELETE' ? answer() : usual(input, init)));
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    await user.click(await screen.findByRole('button', { name: t('editor.delete.button') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.delete.title') });
+    await user.click(within(dialog).getByRole('button', { name: t('editor.delete.confirm') }));
+    const said = await within(dialog).findByRole('alert');
+    expect(said.textContent).toBe(`${t('left.deleteUnknown')}. ${t('left.checkState')}`);
+  });
+
+  it.each(answers)('removing a grant of the course, %s: the dialog says how to find out', async (_, answer) => {
+    grants = [{ id: 'g1', courseId: 'K', target: { type: 'all-authenticated' } }];
+    deleteGrantAnswer = answer;
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    const label = t('access.remove.label', { target: t('access.target.all') });
+    await user.click(await screen.findByRole('button', { name: label }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('access.remove.title') });
+    await user.click(within(dialog).getByRole('button', { name: t('access.remove.confirm') }));
+    const said = await within(dialog).findByRole('alert');
+    expect(said.textContent).toBe(`${t('access.remove.unknown')}. ${t('left.checkState')}`);
+  });
+});

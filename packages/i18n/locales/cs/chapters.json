@@ -528,7 +528,8 @@
       "confirm": "Obnovit",
       "cancel": "Zrušit",
       "restored": "Verze {version} je obnovená",
-      "failed": "Verzi se nepodařilo obnovit. {reason}"
+      "failed": "Verzi se nepodařilo obnovit. {reason}",
+      "unknown": "Nepodařilo se zjistit, jestli byla starší verze obnovena. Obnovte ji znovu: pokud už se obnovila, editor nabídne načtení aktuální verze."
     },
     "left": {
       "notSaved": "Kapitola nebyla uložena",
@@ -539,7 +540,8 @@
       "notDeleted": "Kapitola nebyla smazána",
       "deleteUnknown": "Nepodařilo se zjistit, jestli byla kapitola smazána",
       "notRestored": "Starší verze nebyla obnovena",
-      "restoreUnknown": "Nepodařilo se zjistit, jestli byla starší verze obnovena"
+      "restoreUnknown": "Nepodařilo se zjistit, jestli byla starší verze obnovena",
+      "gone": "Kapitola už neexistuje"
     },
     "publishUnknown": {
       "title": "Nepodařilo se zjistit, jestli byla kapitola publikována",
@@ -568,6 +570,10 @@
     },
     "createStale": {
       "text": "Dřívější vytvoření už nelze dohledat. Zkontrolujte seznam; další uložení založí novou kapitolu."
+    },
+    "deleteFailed": "Kapitolu se nepodařilo smazat",
+    "deleteUnknown": {
+      "text": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli kapitola ještě existuje."
     }
   },
   "owner": {

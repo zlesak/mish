@@ -47,6 +47,13 @@
     "createChanged": {
       "title": "The group already exists and has been changed meanwhile",
       "text": "The last edits of the form (name “{name}”) were not saved. Check the group and edit it."
+    },
+    "leave": {
+      "title": "Leave without saving?",
+      "text": "The group has not been created yet. What you typed will be lost.",
+      "stay": "Stay",
+      "leave": "Leave without saving",
+      "close": "Close the question"
     }
   },
   "detail": {
@@ -106,7 +113,8 @@
       "removeConfirm": "Remove member",
       "removeCancel": "Keep them",
       "removeClose": "Close",
-      "removePending": "Removing"
+      "removePending": "Removing",
+      "removeUnknown": "We could not tell whether the member was removed"
     },
     "add": {
       "title": "Add students",
@@ -148,7 +156,10 @@
       "issuedLabel": "Generated code",
       "copy": "Copy the code",
       "copied": "The code is copied.",
-      "copyFailed": "The code could not be copied, write it down by hand."
+      "copyFailed": "The code could not be copied, write it down by hand.",
+      "disableUnknown": "We could not tell whether the code was turned off",
+      "generateUnknown": "The server did not answer, so it is not certain whether a new code was created. The earlier code may no longer work and the new one was not shown. Generate a code again.",
+      "firstUnknown": "The server did not answer, so it is not certain whether the code was created. If it was, it was not shown. Generate a code again."
     },
     "leave": {
       "title": "Leave without saving?",
@@ -179,6 +190,7 @@
     "saveConflict": "The group was not saved: someone else changed it",
     "saveUnknown": "We could not tell whether the group was saved",
     "notDeleted": "The group was not deleted",
-    "deleteUnknown": "We could not tell whether the group was deleted"
+    "deleteUnknown": "We could not tell whether the group was deleted",
+    "checkState": "The server did not answer. Reload the page and check whether the action was done."
   }
 }

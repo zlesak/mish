@@ -37,14 +37,14 @@ import { Button } from '@mish/ui/button';
 import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
 import { LeaveGuardDialog, useLeaveGuard } from '@mish/ui/leave-guard';
 import { LocalDraftOffer, useLocalDraft } from '@mish/ui/local-draft';
-import { Notification, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
+import { Notification, LazySection, lazyRetry, LazyDialog, useFailureFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { TextField } from '@mish/ui/text-field';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { showToast } from '@mish/ui/toast';
 import { useProblemText } from '../common/problem';
-import { isSignedIn, useViewer } from '../common/viewer';
+import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import type { AreaLinkTarget, ContentEditorHandle } from './adapter';
 import { AreaLinkDialog } from './AreaLinkDialog';
@@ -240,8 +240,8 @@ function ChapterEditorForm(props: FormProps) {
   const [refused, setRefused] = useState<EditorFinding[]>([]);
   const [saveError, setSaveError] = useState<unknown>(null);
   // Which request `saveError` came from: only a refused save of the content gets the "no right to edit" sentence
-  // (#394); a refused delete keeps the problem's own text.
-  const [failedDelete, setFailedDelete] = useState(false);
+  // (#394); a refused delete keeps the problem's own text. 'unknown': the chapter may be deleted all the same (#638).
+  const [failedDelete, setFailedDelete] = useState<false | 'failed' | 'unknown'>(false);
   // The chapter is saved and publishing it failed or was refused.
   const [failure, setFailure] = useState<PublishFailure>();
   // The button the conflict dialog gives the focus back to: a new object for each return.
@@ -276,6 +276,8 @@ function ChapterEditorForm(props: FormProps) {
   useEffect(() => {
     if (returnFocus) document.querySelector<HTMLElement>(`[data-opens="${returnFocus.to}"]`)?.focus();
   }, [returnFocus]);
+  // #638: after a save that failed, back to the pressed button (the content's `data-opens`).
+  useFailureFocus(saveError, () => document.querySelector<HTMLElement>(`[data-opens="${conflictFromRef.current}"]`));
   // The button that had the focus is gone or was disabled meanwhile: the notice takes it instead of <body>.
   useEffect(() => {
     if (failure) publishFailedRef.current?.focus();
@@ -656,7 +658,11 @@ function ChapterEditorForm(props: FormProps) {
         } else await keepTyped();
         // #574: the editor was left meanwhile; the author stays where they are.
         if (!guard.isOpen())
-          return tell({ tone: 'warning', title: t('editor.publishFailed.title'), description: body.name });
+          return showToast({
+            tone: 'warning',
+            title: gone ? t('editor.left.gone') : t('editor.publishFailed.title'),
+            description: body.name,
+          });
         guard.release(hrefs.edit(basePath, id), undefined, true);
       } else if (!guard.isOpen()) {
         // #584: nothing on screen shows the failure any more. Without an answer the chapter may be saved all the same.
@@ -669,7 +675,7 @@ function ChapterEditorForm(props: FormProps) {
               : t('editor.left.notSaved');
         const kept = await keepText();
         const text = kept ? t('editor.left.draft', { name: body.name }) : body.name;
-        tell({ tone: 'warning', title, description: text });
+        showToast({ tone: 'warning', title, description: text });
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT')
         await openConflict(null, !sent, found ? keepText : undefined);
       else if (isApiError(error) && error.status === 422 && error.errors?.length) {
@@ -706,11 +712,6 @@ function ChapterEditorForm(props: FormProps) {
     guard.replace(hrefs.edit(basePath, saved.id!), state);
   }
 
-  /** A save that ends after the editor was left speaks only to its author, not to whoever has signed in since (#616). */
-  const tell = (toast: Parameters<typeof showToast>[0]) => {
-    if (guard.isOpen() || isSignedIn(viewer.user?.id)) showToast(toast);
-  };
-
   /** The chapter is saved; publishing met someone else's change, or its result could not be read. */
   async function publishUnsettled(id: string, version: number, unknown: boolean) {
     void invalidate(id, true);
@@ -720,7 +721,7 @@ function ChapterEditorForm(props: FormProps) {
     if (!guard.isOpen()) {
       // Unknown also when the chapter was deleted meanwhile, so nothing says it is saved.
       const title = unknown ? t('editor.publishUnknown.title') : t('editor.publishConflict.title');
-      return tell({ tone: 'warning', title, description: name.trim() });
+      return showToast({ tone: 'warning', title, description: name.trim() });
     }
     await openConflict({ id, unknown });
   }
@@ -816,7 +817,7 @@ function ChapterEditorForm(props: FormProps) {
       events.emit('content:changed', { kind: 'chapter', id: next.id });
     }
     const title = t('editor.history.restored', { version: restoredVersion });
-    tell({ tone: 'success', title, ...(note ? { description: note } : null) });
+    showToast({ tone: 'success', title, ...(note ? { description: note } : null) });
   }
 
   const invalidate = (id: string, keep = false) => {
@@ -839,7 +840,7 @@ function ChapterEditorForm(props: FormProps) {
     }[what];
     // #574: a save that ends after the editor was left names the chapter.
     const description = keeps ? t('editor.left.draft', { name: name.trim() }) : name.trim();
-    tell({ tone: 'success', title: toast, ...(guard.isOpen() ? null : { description }) });
+    showToast({ tone: 'success', title: toast, ...(guard.isOpen() ? null : { description }) });
     guard.release(hrefs.detail(basePath, id));
   }
 
@@ -855,7 +856,7 @@ function ChapterEditorForm(props: FormProps) {
       dropCopies(chapter.id);
       void queryClient.invalidateQueries({ queryKey: getListChaptersQueryKey() });
       events.emit('content:changed', { kind: 'chapter', id: chapter.id });
-      tell({ tone: 'success', title: t('editor.toast.deleted', { name: chapter.name ?? '' }) });
+      showToast({ tone: 'success', title: t('editor.toast.deleted', { name: chapter.name ?? '' }) });
       localDraft.clear();
       guard.release(hrefs.list(basePath));
     } catch (error) {
@@ -868,7 +869,7 @@ function ChapterEditorForm(props: FormProps) {
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') await openConflict(null, !sent);
       else {
         setOpen(null);
-        setFailedDelete(true);
+        setFailedDelete(sent && failureOutcome(error) === 'unanswered' ? 'unknown' : 'failed');
         setSaveError(error);
       }
     }
@@ -1033,7 +1034,8 @@ function ChapterEditorForm(props: FormProps) {
           </div>
         ) : null}
 
-        {blocked && (blockedFindings.length > 0 || saveError) ? (
+        {/* #638: a delete that failed after a refused save is said too; what refused the save still holds. */}
+        {blocked && (blockedFindings.length > 0 || (saveError && !failedDelete)) ? (
           <div ref={blockedRef} tabIndex={-1} className={styles.blocked}>
             <Notification tone="danger" title={t('editor.blocked.title')}>
               {blockedFindings.length > 0
@@ -1042,19 +1044,32 @@ function ChapterEditorForm(props: FormProps) {
             </Notification>
           </div>
         ) : null}
-        {saveError && !blocked ? (
-          <Notification tone="danger" title={saveUnknown ? t('editor.left.saveUnknown') : t('editor.saveFailed')}>
-            {createProblem
-              ? createProblem
-              : saveUnknown
-                ? t('editor.saveUnknown.text')
-                : isApiError(saveError) && saveError.code === 'NOT_SAVED'
-                  ? t('editor.notSaved.text')
-                  : tooLargeOnSave(saveError)
-                    ? t('editor.findings.DOCUMENT_TOO_LARGE')
-                    : editing && !failedDelete && forbiddenOnSave(saveError)
-                      ? t('editor.saveForbidden')
-                      : problemText(saveError)}
+        {saveError && (!blocked || failedDelete) ? (
+          <Notification
+            tone="danger"
+            title={
+              failedDelete === 'unknown'
+                ? t('editor.left.deleteUnknown')
+                : failedDelete
+                  ? t('editor.deleteFailed')
+                  : saveUnknown
+                    ? t('editor.left.saveUnknown')
+                    : t('editor.saveFailed')
+            }
+          >
+            {failedDelete === 'unknown'
+              ? t('editor.deleteUnknown.text')
+              : createProblem
+                ? createProblem
+                : saveUnknown
+                  ? t('editor.saveUnknown.text')
+                  : isApiError(saveError) && saveError.code === 'NOT_SAVED'
+                    ? t('editor.notSaved.text')
+                    : tooLargeOnSave(saveError)
+                      ? t('editor.findings.DOCUMENT_TOO_LARGE')
+                      : editing && !failedDelete && forbiddenOnSave(saveError)
+                        ? t('editor.saveForbidden')
+                        : problemText(saveError)}
           </Notification>
         ) : null}
 

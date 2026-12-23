@@ -145,6 +145,52 @@ const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`groups
 const calls = (method: string, path?: string) =>
   fetchSpy.mock.calls.filter(([u, init]) => (init?.method ?? 'GET') === method && (!path || String(u).includes(path)));
 
+describe('#638: the form of a new group asks before it is left (NAV-006)', () => {
+  const unload = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  const write = async (label: string) => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups'));
+    await user.click((await screen.findAllByRole('button', { name: t('list.create.open') }))[0]!);
+    await user.type(screen.getByRole('textbox', { name: (name) => name.startsWith(t(label)) }), 'Anatomie');
+    return user;
+  };
+
+  it.each(['list.create.name', 'list.create.description'])(
+    'text in "%s": a link and closing the tab ask; "Zůstat" keeps it, leaving goes',
+    async (label) => {
+      const user = await write(label);
+      expect(unload()).toBe(true);
+      await user.click(screen.getByRole('link', { name: t('list.back') }));
+      const dialog = await screen.findByRole('alertdialog', { name: t('list.leave.title') });
+      expect(currentLocation()).toBe('/courses/groups');
+      await user.click(within(dialog).getByRole('button', { name: t('list.leave.stay') }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      await user.click(screen.getByRole('link', { name: t('list.back') }));
+      await user.click(await screen.findByRole('button', { name: t('list.leave.leave') }));
+      await waitFor(() => expect(currentLocation()).toBe('/courses'));
+    },
+  );
+
+  it('nothing typed, or the form cancelled: nothing asks', async () => {
+    const user = await write('list.create.name');
+    await user.click(screen.getByRole('button', { name: t('list.create.cancel') }));
+    expect(unload()).toBe(false);
+    await user.click(screen.getByRole('link', { name: t('list.back') }));
+    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+  });
+
+  it('a founded group goes to its page without asking', async () => {
+    const user = await write('list.create.name');
+    await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
 describe('the listing', () => {
   it("lists the teacher's groups with their member counts and links to each", async () => {
     render(remote(i18n, '/courses/groups'));
@@ -1533,5 +1579,71 @@ describe('the browser’s Back leaving the group form', () => {
     await user.click(within(await dialog()).getByRole('button', { name: t('detail.leave.leave') }));
     await waitFor(() => expect(currentLocation()).toBe('/courses/groups'));
     expect(window.location.pathname).toBe('/courses/groups');
+  });
+});
+
+describe('#638: a group action without an answer is not called a failure', () => {
+  const lose = (method: string) =>
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (init?.method === method) throw new TypeError('Failed to fetch');
+      return usualFetch(input, init);
+    });
+  const open = async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    await screen.findByRole('list', { name: t('detail.members.list') });
+    return user;
+  };
+  const said = (title: string) => `${t(title)}. ${t('left.checkState')}`;
+  const code = () => ({
+    validFrom: null,
+    validTo: '2027-01-31T22:59:59Z',
+    active: true,
+    created: '2026-12-01T10:00:00Z',
+  });
+
+  it('deleting the group', async () => {
+    const user = await open();
+    lose('DELETE');
+    await user.click(screen.getByRole('button', { name: t('detail.delete.button') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('detail.delete.title') });
+    await user.click(within(dialog).getByRole('button', { name: t('detail.delete.confirm') }));
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(said('left.deleteUnknown'));
+  });
+
+  it('removing a member', async () => {
+    const user = await open();
+    lose('DELETE');
+    await user.click(screen.getByRole('button', { name: t('detail.members.removeLabel', { name: 'Bart Novák' }) }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('detail.members.removeTitle') });
+    await user.click(within(dialog).getByRole('button', { name: t('detail.members.removeConfirm') }));
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(said('detail.members.removeUnknown'));
+  });
+
+  it('turning the code off', async () => {
+    joinCode = code();
+    const user = await open();
+    lose('DELETE');
+    await user.click(screen.getByRole('button', { name: t('detail.code.disable') }));
+    expect(await screen.findByText(said('detail.code.disableUnknown'))).toBeTruthy();
+  });
+
+  it('a new code: the earlier one may not work, and the new one was never shown', async () => {
+    joinCode = code();
+    const user = await open();
+    await user.click(screen.getByRole('button', { name: t('detail.code.generate') }));
+    await screen.findByText(t('detail.code.issuedTitle'));
+    lose('POST');
+    await user.click(screen.getByRole('button', { name: t('detail.code.generate') }));
+    expect(await screen.findByText(t('detail.code.generateUnknown'))).toBeTruthy();
+    // The code shown before is one of those that may be replaced.
+    expect(screen.queryByText(t('detail.code.issuedTitle'))).toBeNull();
+  });
+
+  it('the first code of a group: nothing about an earlier one', async () => {
+    const user = await open();
+    lose('POST');
+    await user.click(screen.getByRole('button', { name: t('detail.code.generate') }));
+    expect(await screen.findByText(t('detail.code.firstUnknown'))).toBeTruthy();
   });
 });

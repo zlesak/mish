@@ -1223,3 +1223,27 @@ describe('#441 a successful "Zkusit znovu" of the models keeps the keyboard in t
     );
   });
 });
+
+describe('#638: a read in the background that fails keeps the open chapter', () => {
+  const readAgain = async (status: number) => {
+    const client = testQueryClient();
+    open('/chapters/c1', client);
+    await screen.findByRole('heading', { level: 1, name: 'Stehenní kost' });
+    chapterStatus = status;
+    await act(async () => {
+      await client.refetchQueries();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  };
+
+  it.each([500, 503])('%s: the reading page stays', async (status) => {
+    await readAgain(status);
+    expect(screen.getByRole('heading', { level: 1, name: 'Stehenní kost' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 1, name: t('reader.error.title') })).toBeNull();
+  });
+
+  it.each([403, 404])('%s: the chapter is not there any more', async (status) => {
+    await readAgain(status);
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 1, name: 'Stehenní kost' })).toBeNull());
+  });
+});

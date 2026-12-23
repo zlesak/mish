@@ -78,7 +78,8 @@ function Loader(props: RemoteAppProps) {
         <Skeleton label={t('page.loading')} rows={5} />
       </Page>
     );
-  if (query.isError) {
+  // #638: a later read that fails keeps the loaded course, unless it says the course is not there any more.
+  if (query.isError && (!query.data || isCourseMissing(query.error))) {
     // A draft, a course without a chapter the student may read, or no course at all: one page (D7, CRS-006).
     const missing = isCourseMissing(query.error);
     return (

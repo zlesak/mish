@@ -2,11 +2,11 @@
 // Courses for a student (PV-4; CRS-006, CRS-030), persona bart: "Moje kurzy" asks only for visible courses, the course
 // page lists the chapters he may read in the course's order with what he has read, a course he may not see is the
 // missing page (404, D7), and no management is offered.
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from './auth';
-import { loadI18n, remote } from './render';
+import { loadI18n, remote, testQueryClient } from './render';
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -48,7 +48,12 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
   const url = new URL(String(input), 'https://app');
   if (url.pathname === '/api/courses')
     return json({ total: 1, page: 0, elements: [{ ...course, chapters: undefined }] });
-  if (url.pathname === '/api/courses/K') return courseStatus === 200 ? json(course) : notFound();
+  if (url.pathname === '/api/courses/K') {
+    if (courseStatus === 200) return json(course);
+    return courseStatus === 404
+      ? notFound()
+      : json({ type: 'x', title: 'x', status: courseStatus, code: 'X' }, courseStatus);
+  }
   if (url.pathname === '/api/chapters/reading-progress')
     return json({ total: progress.length, page: 0, elements: progress });
   return notFound();
@@ -140,5 +145,29 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
     render(remote(i18n, '/courses/K'));
     expect(await screen.findByText(t('page.missing'))).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: t('page.errorTitle') })).toBeTruthy();
+  });
+});
+
+describe('#638: a read in the background that fails keeps the loaded course', () => {
+  const readAgain = async (status: number) => {
+    const client = testQueryClient();
+    render(remote(i18n, '/courses/K', client));
+    await screen.findByRole('heading', { level: 1, name: 'Mozek' });
+    courseStatus = status;
+    await act(async () => {
+      await client.refetchQueries();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  };
+
+  it('503: the page stays', async () => {
+    await readAgain(503);
+    expect(screen.getByRole('heading', { level: 1, name: 'Mozek' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { level: 1, name: t('page.errorTitle') })).toBeNull();
+  });
+
+  it.each([403, 404])('%s: the course is not there any more', async (status) => {
+    await readAgain(status);
+    expect(await screen.findByText(t('page.missing'))).toBeTruthy();
   });
 });

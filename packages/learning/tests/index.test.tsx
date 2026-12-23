@@ -8,7 +8,6 @@ const state = vi.hoisted(() => ({
   roles: ['student'] as string[] | null,
   /** What GET /api/analytics/me/data answers about the objection (a status code = an error, 0 = network error). */
   objection: false as boolean | number,
-  id: 'u-1',
   /** When set, every /me/data answer waits here until a test resolves it. */
   held: null as ((objection: boolean) => void)[] | null,
 }));
@@ -18,7 +17,7 @@ vi.mock('@mish/flags/web', () => ({
 }));
 vi.mock('@mish/auth', () => ({
   getAccessToken: async () => 'test-token-1',
-  useAuth: () => ({ user: state.roles === null ? undefined : { id: state.id, name: 'U', roles: state.roles } }),
+  useAuth: () => ({ user: state.roles === null ? undefined : { id: 'u-1', name: 'U', roles: state.roles } }),
 }));
 
 const { resetLearningCollector, useLearningCollector } = await import('../src/index');
@@ -60,7 +59,6 @@ beforeEach(() => {
   state.flag = true;
   state.roles = ['student'];
   state.objection = false;
-  state.id = 'u-1';
   state.held = null;
   seen = [];
   fetchMock.mockClear();
@@ -199,29 +197,5 @@ describe('the objection in the browser (AN-8, AN-050, R74)', () => {
     });
     expect(seen.at(-1)).toBeNull();
     expect(urls()).toEqual([ME_DATA]);
-  });
-
-  it('AN-050 (race): an answer for the previous user is not stored for the one signed in now', async () => {
-    state.held = [];
-    await mount();
-    await vi.waitFor(() => expect(state.held).toHaveLength(1));
-    cleanup();
-    state.id = 'u-2';
-    seen = [];
-    await mount();
-    await vi.waitFor(() => expect(state.held).toHaveLength(2));
-    // u-1's answer (no objection) arrives first; u-2's own answer (objection) is still pending
-    await act(async () => {
-      state.held![0]!(false);
-      await new Promise((resolve) => setTimeout(resolve, 0));
-      await vi.dynamicImportSettled();
-    });
-    expect(seen.at(-1)).toBeNull();
-    await act(async () => {
-      state.held![1]!(true);
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(seen.at(-1)).toBeNull();
-    expect(urls()).toEqual([ME_DATA, ME_DATA]);
   });
 });

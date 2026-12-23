@@ -305,18 +305,54 @@ describe('#616: an action that fails after the teacher left', () => {
     );
   });
 
-  it('with the page open a failure shows on it, with no message besides', async () => {
+  it('with the page open a refusal shows on it, with no message besides', async () => {
     api.mockImplementation(async (input, init) =>
       (init?.method ?? 'GET') === 'GET'
         ? real(input, init)
-        : json({ type: 'x', title: 'x', status: 503, code: 'X' }, 503),
+        : json({ type: 'x', title: 'x', status: 403, code: 'NOT_PERMITTED' }, 403),
     );
     const user = userEvent.setup();
     render(remote(i18n, '/models/m1'));
     vi.mocked(showToast).mockClear();
     await user.click(await screen.findByRole('button', { name: t('detail.publish') }));
-    expect(await screen.findByText(/na naší straně/, { selector: 'p[role="alert"]' })).toBeTruthy();
+    expect(await screen.findByText(i18n.t('errors:NOT_PERMITTED'), { selector: 'p[role="alert"]' })).toBeTruthy();
     expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { action: 'publish', id: 'm1', says: 'publishUnknown' },
+    { action: 'unpublish', id: 'm2', says: 'unpublishUnknown' },
+    { action: 'delete', id: 'm1', says: 'deleteUnknown' },
+  ])('#638: $action without an answer, the page open: says the result is not known', async ({ action, id, says }) => {
+    api.mockImplementation(async (input, init) => {
+      if ((init?.method ?? 'GET') === 'GET') return real(input, init);
+      throw new TypeError('Failed to fetch');
+    });
+    const user = userEvent.setup();
+    render(remote(i18n, `/models/${id}`));
+    await user.click(await screen.findByRole('button', { name: t(`detail.${action}`) }));
+    if (action !== 'publish') {
+      const dialog = await screen.findByRole('alertdialog', { name: t(`detail.${action}Dialog.title`) });
+      await user.click(within(dialog).getByRole('button', { name: t(`detail.${action}Dialog.confirm`) }));
+    }
+    const said = `${t(`detail.left.${says}`)}. ${t('detail.checkState')}`;
+    expect(await screen.findByText(said, { selector: '[role="alert"], [role="alert"] p' })).toBeTruthy();
+  });
+});
+
+describe('#657: a model whose files are being processed, for its owner', () => {
+  it('says that it can be published once that ends', async () => {
+    const real = api.getMockImplementation()!;
+    onTestFinished(() => void api.mockImplementation(real));
+    api.mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'https://app').pathname;
+      if (path === '/api/models/m1')
+        return json({ ...draft, processingState: 'processing', processingOperationId: 'op1' });
+      if (path.startsWith('/api/operations/')) return new Promise<Response>(() => undefined);
+      return real(input, init);
+    });
+    render(remote(i18n, '/models/m1'));
+    expect(await screen.findByText(t('detail.processingText'))).toBeTruthy();
   });
 });
 

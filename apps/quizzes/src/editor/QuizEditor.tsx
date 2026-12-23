@@ -33,7 +33,7 @@ import { Button } from '@mish/ui/button';
 import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
 import { LeaveGuardDialog, useLeaveGuard } from '@mish/ui/leave-guard';
 import { LocalDraftOffer, useLocalDraft } from '@mish/ui/local-draft';
-import { Notification, LazyDialog } from '@mish/ui/notification';
+import { Notification, LazyDialog, useFailureFocus } from '@mish/ui/notification';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { showToast } from '@mish/ui/toast';
@@ -58,7 +58,7 @@ import { Field, focusField, NativeSelect } from './fields';
 import { findingText, typeLabel } from './findingText';
 import { ModelDialog } from './ModelDialog';
 import { useProblemText } from '../common/problem';
-import { isSignedIn, useViewer } from '../common/viewer';
+import { useViewer } from '../common/viewer';
 import { FIELD_POINTER, QuestionCard } from './QuestionCard';
 import { modelStatuses, useModels } from './useModels';
 import styles from './Editor.module.css';
@@ -395,6 +395,12 @@ function QuizEditorForm({
     if (returnFocus) rootRef.current?.querySelector<HTMLElement>(`[data-save-button="${returnFocus.to}"]`)?.focus();
   }, [returnFocus]);
 
+  // #638: after a save that failed, back to the pressed button.
+  const pressedButtonRef = useRef<'draft' | 'main'>('main');
+  useFailureFocus(saveError, () =>
+    rootRef.current?.querySelector<HTMLElement>(`[data-save-button="${pressedButtonRef.current}"]`),
+  );
+
   async function loadCurrent() {
     setReloading(true);
     const result = await reload();
@@ -484,11 +490,6 @@ function QuizEditorForm({
     guard.replace(hrefs.edit(base, saved.id!), SAME_PAGE_STATE);
   }
 
-  /** A save that ends after the editor was left speaks only to its author, not to whoever has signed in since (#616). */
-  const tell = (toast: Parameters<typeof showToast>[0]) => {
-    if (guard.isOpen() || isSignedIn(viewer.user?.id)) showToast(toast);
-  };
-
   /** The quiz is saved; publishing met someone else's change, or its result could not be read. */
   async function publishUnsettled(id: string, version: number, unknown: boolean, name: string) {
     void invalidate(id, true);
@@ -497,7 +498,7 @@ function QuizEditorForm({
     if (!guard.isOpen()) {
       // Unknown also when the quiz was deleted meanwhile, so nothing says it is saved.
       const title = unknown ? t('publishUnknown.title') : t('publishConflict.title');
-      return tell({ tone: 'warning', title, description: name });
+      return showToast({ tone: 'warning', title, description: name });
     }
     // A new quiz's text is on the server; a stored one's is kept for the version the author may load next.
     if (editing) setKept(await localDraft.keep());
@@ -512,6 +513,8 @@ function QuizEditorForm({
   }
 
   async function save(intent: Intent, body: typeof check.body) {
+    const button = intent === 'save' && !published ? 'draft' : 'main';
+    pressedButtonRef.current = button;
     setSaving(intent);
     // A new save: what is said about an earlier publish no longer holds.
     setPublishFailed(false);
@@ -599,7 +602,7 @@ function QuizEditorForm({
       }
       void invalidate(id);
       const keeps = await keepTyped(current);
-      tell({
+      showToast({
         tone: 'success',
         title: intent === 'publish' ? t('toast.published') : editing ? t('toast.saved') : t('toast.created'),
         // #574: a save that ends after the editor was left names the quiz.
@@ -629,7 +632,7 @@ function QuizEditorForm({
         // #574: the editor was left meanwhile. The author stays where they are.
         if (!guard.isOpen()) {
           const title = gone ? t('reloadFailed.gone') : t('publishFailed.title');
-          return tell({ tone: 'warning', title, description: body.name });
+          return showToast({ tone: 'warning', title, description: body.name });
         }
         guard.release(hrefs.edit(base, stored.id), undefined, true);
       } else if (!guard.isOpen()) {
@@ -642,11 +645,11 @@ function QuizEditorForm({
               ? t('left.saveConflict')
               : t('left.notSaved');
         const kept = await keepText();
-        tell({ tone: 'warning', title, description: kept ? t('left.draft', { name: body.name }) : body.name });
+        showToast({ tone: 'warning', title, description: kept ? t('left.draft', { name: body.name }) : body.name });
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') {
         setKept(await keepText());
         setMoved(!sent);
-        setConflict(intent === 'save' && !published ? 'draft' : 'main');
+        setConflict(button);
       } else if (isApiError(error) && error.status === 422 && error.errors?.length) {
         const refusedBy = serverFindings(error.errors, error.code);
         setRefused(refusedBy);
@@ -660,6 +663,8 @@ function QuizEditorForm({
   const pickedModelId = picked?.type === 'TEXTURE_CLICK' && picked.modelId ? picked.modelId : null;
   const blockedFindings = blocked ? blocking(findings, blocked, published) : [];
   const saveUnknown = isApiError(saveError) && saveError.code === 'SAVE_UNKNOWN';
+  // A refusal with findings is said by the "blocked" notice; any other failure by its own, also next to it (#638).
+  const refusal = isApiError(saveError) && saveError.status === 422 && Boolean(saveError.errors?.length);
   const errorText = (error: unknown) => {
     const code = isApiError(error) ? error.code : '';
     return code === 'CREATE_UNKNOWN'
@@ -816,7 +821,7 @@ function QuizEditorForm({
           </div>
         ) : null}
 
-        {blocked && (blockedFindings.length > 0 || saveError) ? (
+        {blocked && (blockedFindings.length > 0 || refusal) ? (
           <div ref={blockedRef} tabIndex={-1} className={styles.blocked}>
             <Notification
               tone="danger"
@@ -837,7 +842,7 @@ function QuizEditorForm({
             </Notification>
           </div>
         ) : null}
-        {saveError && !blocked ? (
+        {saveError && !(blocked && refusal) ? (
           <Notification tone="danger" title={saveUnknown ? t('left.saveUnknown') : t('saveFailed')}>
             {errorText(saveError)}
           </Notification>

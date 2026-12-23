@@ -113,7 +113,8 @@ function Loader(props: RemoteAppProps) {
   // The chapter was open and reading it again says it is gone (after a refetch, or a 404 of the progress): its own page.
   if (query.data !== undefined && query.isError && isGone(query.error))
     return <Unavailable Page={Page} basePath={basePath} courseId={courseId} />;
-  if (query.isError) {
+  // #638: any other later read that fails keeps the open chapter.
+  if (query.isError && !query.data) {
     // No technical details (mishappfrontend#78): one page for "not there", the problem's catalogue text otherwise.
     const missing = isMissing(query.error);
     // #389: in a course no "the link is incomplete" (the course's own link), still nothing about whether it exists

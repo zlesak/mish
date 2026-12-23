@@ -154,7 +154,9 @@
       "notDeleted": "Model nebyl smazán",
       "deleteUnknown": "Nepodařilo se zjistit, jestli byl model smazán"
     },
-    "originalLook": "Původní vzhled"
+    "originalLook": "Původní vzhled",
+    "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla.",
+    "processingTextReader": "Zpracováváme soubory modelu (oblasti a textury)."
   },
   "conflict": {
     "title": "Model mezitím upravil někdo jiný",
@@ -177,7 +179,8 @@
       "text": "Soubor {model} má {count, plural, one {# vlastní texturu} few {# vlastní textury} other {# vlastních textur}}. Co s přidaným souborem {file}?",
       "additional": "Přidat jako další texturu",
       "replace": "Nahradit vnitřní texturu"
-    }
+    },
+    "lostText": "Načtením aktuální verze se text, který jste napsali, i změny souborů zahodí."
   },
   "create": {
     "title": "Nahrát model"
@@ -331,6 +334,13 @@
     },
     "createStale": {
       "text": "Model z dřívějšího vytvoření byl mezitím smazán, nebo už ho nelze dohledat. Zkontrolujte seznam. Vybrané soubory se nahrávají znovu; po jejich kontrole uložte a založí se nový model."
+    },
+    "forbidden": {
+      "title": "Model už nemůžete upravovat"
+    },
+    "reloaded": {
+      "title": "Načtena aktuální verze",
+      "text": "Formulář ukazuje model tak, jak je teď uložený."
     }
   },
   "file": {

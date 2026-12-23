@@ -7,7 +7,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinis
 import { editorQueryKey } from '@mish/api-client';
 import { getGetChapterQueryKey, getGetChapterQueryOptions } from '@mish/api-client/chapters';
 import type { ChapterContent } from '@mish/content';
-import { getAuthClient } from '@mish/auth';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
 import type { I18n } from '@mish/i18n';
 import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
@@ -1452,7 +1451,7 @@ describe('ADR 0010 R106, O1, O3 (#394): the co-author in the editor', () => {
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.deleteDialog.title') });
     await user().click(within(dialog).getByRole('button', { name: t('editor.deleteDialog.confirm') }));
     await waitFor(() => expect(sent('DELETE', '/api/chapters/c1')).toHaveLength(1));
-    expect(await screen.findByText(t('editor.saveFailed'))).toBeTruthy();
+    expect(await screen.findByText(t('editor.deleteFailed'))).toBeTruthy();
     expect(screen.queryByText(t('editor.saveForbidden'))).toBeNull();
   });
 
@@ -2411,6 +2410,59 @@ describe('a delete or restore that fails after the author left the editor (#616)
     ]);
   });
 
+  it.each([
+    { what: 'without an answer', reply: lost },
+    { what: 'met by an outage', reply: () => problem(503, 'X') },
+  ])('#638: a delete $what, the editor open: nothing about saving, the result is not known', async ({ reply }) => {
+    const answer = hold(actions.delete.method, actions.delete.path, reply);
+    await openStored();
+    await actions.delete.run();
+    await waitFor(() => expect(sent(actions.delete.method, actions.delete.path)).toHaveLength(1));
+    await answer();
+    expect(await screen.findByText(t('editor.left.deleteUnknown'))).toBeTruthy();
+    expect(screen.getByText(t('editor.deleteUnknown.text'))).toBeTruthy();
+    expect(screen.queryByText(t('editor.saveFailed'))).toBeNull();
+  });
+
+  it.each([
+    { what: 'refused', reply: () => problem(403, 'NOT_PERMITTED'), said: 'editor.deleteFailed' },
+    { what: 'without an answer', reply: lost, said: 'editor.left.deleteUnknown' },
+  ])(
+    '#638: a delete $what is seen under the notice of an earlier refused save, which stays',
+    async ({ reply, said }) => {
+      const answer = hold(actions.delete.method, actions.delete.path, reply);
+      await openStored();
+      await user().clear(screen.getByRole('textbox', { name: new RegExp(`^${t('editor.basics.name')}`) }));
+      await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+      expect(await screen.findByText(t('editor.blocked.title'))).toBeTruthy();
+      await actions.delete.run();
+      await waitFor(() => expect(sent(actions.delete.method, actions.delete.path)).toHaveLength(1));
+      await answer();
+      expect(await screen.findByText(t(said))).toBeTruthy();
+      expect(screen.getByText(t('editor.blocked.title'))).toBeTruthy();
+    },
+  );
+
+  it('#638: a refused delete names the deletion', async () => {
+    const answer = hold(actions.delete.method, actions.delete.path, () => problem(403, 'NOT_PERMITTED'));
+    await openStored();
+    await actions.delete.run();
+    await waitFor(() => expect(sent(actions.delete.method, actions.delete.path)).toHaveLength(1));
+    await answer();
+    expect(await screen.findByText(t('editor.deleteFailed'))).toBeTruthy();
+    expect(screen.queryByText(t('editor.saveFailed'))).toBeNull();
+  });
+
+  it('#638: a restore without an answer, the history open: the result is not known', async () => {
+    const answer = hold(actions.restore.method, actions.restore.path, lost);
+    await openStored();
+    await actions.restore.run();
+    await waitFor(() => expect(sent(actions.restore.method, actions.restore.path)).toHaveLength(1));
+    await answer();
+    expect(await screen.findByText(t('editor.history.unknown'))).toBeTruthy();
+    expect(screen.queryByText(/Verzi se nepodařilo obnovit/)).toBeNull();
+  });
+
   describe.each(['delete', 'restore'] as const)('%s', (name) => {
     const action = actions[name];
     it.each([
@@ -2626,6 +2678,23 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
     await press('editor.actions.saveDraft');
     await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
     expect(puts()[1]).toMatchObject({ version: 4 });
+  });
+
+  it.each([
+    { what: 'not stored', how: 'not stored' as const, read: 0 },
+    { what: 'with an unknown result', how: 'stored' as const, read: 500 },
+  ])('#638: after a save $what the focus is back on the pressed button', async ({ how, read }) => {
+    await open();
+    await user().type(nameField(), ' moje');
+    lose = how;
+    readStatus = read;
+    const answer = hold();
+    await press('editor.actions.saveDraft');
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    // A browser moves the focus of a disabled button to <body>; jsdom does not.
+    (document.activeElement as HTMLElement).blur();
+    await answer();
+    await waitFor(() => expect(document.activeElement).toBe(button('editor.actions.saveDraft')));
   });
 
   it('#631: a local text equal to the loaded chapter is deleted, whatever the order of its keys', async () => {
@@ -2847,23 +2916,6 @@ describe('a chapter left while its save runs, and what is said after a save (#59
     await screen.findByRole('button', { name: t('editor.localDraft.restore') });
   });
 
-  it('says nothing to whoever has signed in since', async () => {
-    await open();
-    const answer = hold();
-    await press('editor.actions.saveDraft');
-    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
-    await to('/chapters');
-    // The session is Bob's from now on (the page has one auth client, so its state is what changes).
-    const client = getAuthClient();
-    const signedIn = client.getState();
-    const bob = vi
-      .spyOn(client, 'getState')
-      .mockReturnValue({ ...signedIn, user: { ...(signedIn as { user: object }).user, id: 'bob-sub' } } as never);
-    await answer();
-    bob.mockRestore();
-    expect(toasts()).toEqual([]);
-  });
-
   it('typed during a publish: the message says it is published and the later changes are not saved', async () => {
     await open();
     const answer = hold();
@@ -2940,6 +2992,32 @@ describe('a chapter deleted between its save and its publish is said to be gone'
     expect(await screen.findByText('not found')).toBeTruthy();
     await waitFor(() => expect(currentLocation()).toBe(`/chapters/${id}/edit`));
     expect(drafts.store!.data.size).toBe(0);
+  });
+
+  it('#638: published, left while it runs and deleted before the publish: the message says it is gone', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let asked = false;
+    vi.mocked(showToast).mockClear();
+    fetchSpy.mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'https://app').pathname;
+      if (path !== '/api/chapters/c1/publish') return usual(input, init);
+      asked = true;
+      await gate;
+      return problem(404, 'NOT_FOUND');
+    });
+    await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
+    await screen.findByText(t('editor.check.areasOk'));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
+    await user().click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
+    await waitFor(() => expect(asked).toBe(true));
+    await act(async () => void (await goTo('/chapters/new')));
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(vi.mocked(showToast).mock.calls.map(([toast]) => toast.title)).toEqual([t('editor.left.gone')]);
   });
 });
 

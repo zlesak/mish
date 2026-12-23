@@ -444,7 +444,8 @@ function EditorForm({
         const title = unanswered(error) ? t('left.deleteUnknown') : t('left.notDeleted');
         showToast({ tone: 'warning', title, description: course.name ?? '' });
       }
-      setDeleteError(problemText(error));
+      // #638: without an answer the course may be deleted all the same.
+      setDeleteError(unanswered(error) ? `${t('left.deleteUnknown')}. ${t('left.checkState')}` : problemText(error));
     } finally {
       setBusy(false);
     }

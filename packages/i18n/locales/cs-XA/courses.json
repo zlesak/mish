@@ -271,7 +271,8 @@
       "cancel": "⟦Póóňěčhááť⟧",
       "confirm": "⟦ÓÓďěbřááť⟧",
       "pending": "⟦ÓÓďěbíířám⟧",
-      "done": "⟦Žpřííšťůpňěěňí jěě óďěěbřáňéé⟧"
+      "done": "⟦Žpřííšťůpňěěňí jěě óďěěbřáňéé⟧",
+      "unknown": "⟦Ňěěpóďáářílóó šě žjííšťíť, jěěšťlí býýló žpřííšťůpňěěňí óóďěbřááňó⟧"
     },
     "reach": {
       "count": "⟦Plááťí přóó {reached} ž {total,plural,one{# káápíťóólý} few{# káápíťóól} other{# káápíťóól}}⟧",
@@ -285,6 +286,7 @@
     "saveConflict": "⟦Kůůřž ňěbýýl ůlóóžěň: měěžíťíím hó žměěňíl ňěěkďó jííňý⟧",
     "saveUnknown": "⟦Ňěěpóďáářílóó šě žjííšťíť, jěěšťlí býýl kůřž ůůlóžěěň⟧",
     "notDeleted": "⟦Kůůřž ňěbýýl šmážááň⟧",
-    "deleteUnknown": "⟦Ňěěpóďáářílóó šě žjííšťíť, jěěšťlí býýl kůřž šmáážáň⟧"
+    "deleteUnknown": "⟦Ňěěpóďáářílóó šě žjííšťíť, jěěšťlí býýl kůřž šmáážáň⟧",
+    "checkState": "⟦Šěěřvěř ňěěóďpóóvěďěěl. Óbňóóvťě šťřááňků áá žkóňťřóólůjťěě, jěšťlíí šě áákčě přóóvěďláá.⟧"
   }
 }

@@ -1,13 +1,13 @@
 // @vitest-environment jsdom
 // One finished attempt as its student `bart` reads it (#70, R45–R47): the page shows the server's result and derives
 // nothing of the key; correct answers only when the API sends `correctAnswer`.
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import type { QuizResult } from '@mish/api-client/assessment';
 import { fakeAuth, tokensFor } from '../auth';
-import { loadI18n, remote, warmUp } from '../render';
+import { loadI18n, remote, warmUp, testQueryClient } from '../render';
 import { fakeApi, json, problem, result } from '../player/fakeApi';
 
 const viewerProps = vi.hoisted(() => ({ last: null as null | Record<string, unknown> }));
@@ -201,5 +201,32 @@ describe('result items (R45, R47)', () => {
     const open = await goToQuestion(3, 'Correct');
     expect(within(open).getAllByText(hostile)).toHaveLength(2);
     expect(container.querySelector('img')).toBeNull();
+  });
+});
+
+describe('#638: a read in the background that fails keeps the loaded result', () => {
+  const readAgain = async (status: number) => {
+    serve(result());
+    const client = testQueryClient();
+    render(remote(i18n, PATH, client));
+    const name = t('result.heading', { name: 'Kosti stehna' });
+    await screen.findByRole('heading', { level: 1, name });
+    serve(() => new Response(JSON.stringify({ type: 'x', title: 'x', status, code: 'X' }), { status }));
+    await act(async () => {
+      await client.refetchQueries();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    return name;
+  };
+
+  it('503: the result stays', async () => {
+    const name = await readAgain(503);
+    expect(screen.getByRole('heading', { level: 1, name })).toBeTruthy();
+    expect(screen.queryByText(t('result.loadFailed'))).toBeNull();
+  });
+
+  it.each([403, 404])('%s: the result is not there any more', async (status) => {
+    await readAgain(status);
+    expect(await screen.findByText(t('result.loadFailed'))).toBeTruthy();
   });
 });

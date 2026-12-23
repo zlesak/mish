@@ -21,10 +21,11 @@ export type { LearningCollector, LearningEvent, VisibleTimer } from './collector
 
 let loading: Promise<LearningCollector | null> | undefined;
 
-/** The objection of the signed-in learner as this page knows it: null = not known (yet). */
+/**
+ * The objection of the signed-in learner as this page knows it: null = not known (yet). It is one person's for as long
+ * as the page lives: a change of the signed-in person replaces the page (@mish/auth).
+ */
 let objected: boolean | null = null;
-/** Whose objection it is (a different user on the same page asks again). */
-let objectedSub: string | null = null;
 let asking: Promise<void> | undefined;
 const watchers = new Set<() => void>();
 let listening = false;
@@ -44,13 +45,8 @@ function listen(): void {
   });
 }
 
-/** Asks the server once per page for the objection of `sub` (the token's user: the route takes no id). */
-function askObjection(sub: string): Promise<void> {
-  if (objectedSub !== sub) {
-    objectedSub = sub;
-    objected = null;
-    asking = undefined;
-  }
+/** Asks the server once per page for the signed-in learner's objection (the token's user: the route takes no id). */
+function askObjection(): Promise<void> {
   if (objected !== null) return Promise.resolve();
   asking ??= (async () => {
     const token = await getAccessToken();
@@ -63,9 +59,8 @@ function askObjection(sub: string): Promise<void> {
           });
     const body: unknown = res?.ok ? await res.json() : null;
     const objection = (body as { objection?: { objection?: unknown } } | null)?.objection?.objection;
-    // A late answer never wins: not over an announcement made while it was in flight (the profile saved a newer
-    // state), not for a user who is no longer the one signed in on this page.
-    if (objectedSub === sub && objected === null && typeof objection === 'boolean') storeObjection(objection);
+    // A late answer never wins over an announcement made while it was in flight (the profile saved a newer state).
+    if (objected === null && typeof objection === 'boolean') storeObjection(objection);
   })()
     .catch(() => undefined)
     .finally(() => {
@@ -118,11 +113,11 @@ export function useLearningCollector(): LearningCollector | null {
     if (!on || sub === null) return;
     let alive = true;
     const sync = (): void => {
-      if (alive) setObjection(objectedSub === sub ? objected : null);
+      if (alive) setObjection(objected);
     };
     listen();
     watchers.add(sync);
-    void askObjection(sub).then(sync);
+    void askObjection().then(sync);
     return () => {
       alive = false;
       watchers.delete(sync);
@@ -147,6 +142,5 @@ export function resetLearningCollector(): void {
   void loading?.then((c) => c?.stop());
   loading = undefined;
   objected = null;
-  objectedSub = null;
   asking = undefined;
 }

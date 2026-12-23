@@ -193,7 +193,8 @@
         "unpublishUnknown": "We could not tell whether the quiz was unpublished",
         "notDeleted": "The quiz was not deleted",
         "deleteUnknown": "We could not tell whether the quiz was deleted"
-      }
+      },
+      "checkState": "The server did not answer. Reload the page and check whether the action was done."
     },
     "owner": {
       "button": "Change owner",

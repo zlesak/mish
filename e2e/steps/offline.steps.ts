@@ -279,6 +279,7 @@ Then('vidí dialog uzavřeného pokusu bez nezapočtených odpovědí', async ({
 
 Then('pod dialogem nezůstala chyba odeslání kvízu', async ({ page }) => {
   await expect(page.getByText(p.submit.failedTitle, { exact: true })).toHaveCount(0);
+  await expect(page.getByText(p.left.submitUnknown, { exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: p.submit.again })).toHaveCount(0);
 });
 

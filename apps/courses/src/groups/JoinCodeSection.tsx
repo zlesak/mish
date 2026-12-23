@@ -5,6 +5,7 @@ import { Button } from '@mish/ui/button';
 import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
 import { showToast } from '@mish/ui/toast';
 import { useProblemText } from '../common/problem';
+import { unanswered } from '../common/unanswered';
 import styles from './groups.module.css';
 
 // The day fields load with the section's first render of the form (`date-field` is only ever a lazy chunk, nfr.md).
@@ -65,7 +66,12 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
       setCopyResult('');
       await onChanged();
     } catch (error) {
-      setFailure(problemText(error));
+      if (!unanswered(error)) return setFailure(problemText(error));
+      // #638: the server may have replaced the code all the same: an earlier one shown here may be dead, and a new
+      // one has never been shown. Only making another gives a code that is known to work.
+      setIssued(null);
+      setFailure(state ? t('detail.code.generateUnknown') : t('detail.code.firstUnknown'));
+      await onChanged();
     } finally {
       setBusy(false);
     }
@@ -80,7 +86,9 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
       showToast({ tone: 'success', title: t('detail.code.disableDone') });
       await onChanged();
     } catch (error) {
-      setFailure(problemText(error));
+      setFailure(
+        unanswered(error) ? `${t('detail.code.disableUnknown')}. ${t('left.checkState')}` : problemText(error),
+      );
     } finally {
       setDisabling(false);
     }

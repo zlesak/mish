@@ -260,7 +260,8 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
         const title = unanswered(error) ? t('left.deleteUnknown') : t('left.notDeleted');
         showToast({ tone: 'warning', title, description: group.name ?? '' });
       }
-      setDeleteError(problemText(error));
+      // #638: without an answer the group may be deleted all the same.
+      setDeleteError(unanswered(error) ? `${t('left.deleteUnknown')}. ${t('left.checkState')}` : problemText(error));
     } finally {
       setBusy(false);
     }

@@ -17,6 +17,7 @@ import { Notification, useRetryFocus, LazySection, lazyRetry, LazyDialog } from 
 import { Skeleton } from '@mish/ui/skeleton';
 import { showToast } from '@mish/ui/toast';
 import { useProblemText } from './common/problem';
+import { unanswered } from './common/unanswered';
 import styles from './courses.module.css';
 
 // The same form as a chapter's "Přidat zpřístupnění" (@mish/access, its own chunk, loaded when first opened).
@@ -140,7 +141,8 @@ export function CourseAccess({
       setRemoving(null);
       await reload();
     } catch (error) {
-      setRemoveError(problemText(error));
+      // #638: without an answer the grant may be removed all the same.
+      setRemoveError(unanswered(error) ? `${t('access.remove.unknown')}. ${t('left.checkState')}` : problemText(error));
     } finally {
       setBusy(false);
     }

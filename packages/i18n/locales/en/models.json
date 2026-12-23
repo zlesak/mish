@@ -154,7 +154,9 @@
       "notDeleted": "The model was not deleted",
       "deleteUnknown": "We could not tell whether the model was deleted"
     },
-    "originalLook": "Original look"
+    "originalLook": "Original look",
+    "checkState": "The server did not answer. Reload the page and check whether the action was done.",
+    "processingTextReader": "We are processing the model files (areas and textures)."
   },
   "conflict": {
     "title": "Someone else changed the model meanwhile",
@@ -177,7 +179,8 @@
       "text": "{model} has {count, plural, one {# own texture} other {# own textures}}. What should happen with {file}?",
       "additional": "Add as another texture",
       "replace": "Replace the embedded texture"
-    }
+    },
+    "lostText": "Loading the current version discards the text you typed and your file changes."
   },
   "create": {
     "title": "Upload a model"
@@ -331,6 +334,13 @@
     },
     "createStale": {
       "text": "The model created earlier has been deleted meanwhile, or can no longer be traced. Check the list. The chosen files are being uploaded again; once they are checked, save to create a new model."
+    },
+    "forbidden": {
+      "title": "You may no longer change this model"
+    },
+    "reloaded": {
+      "title": "Current version loaded",
+      "text": "The form shows the model as it is stored now."
     }
   },
   "file": {

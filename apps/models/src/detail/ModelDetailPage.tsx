@@ -68,8 +68,10 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
   // #443: after a pressed "Zkusit znovu" the keyboard goes to the page's h1, or back to the button when it fails again.
   const retryFocus = usePageRetryFocus(model !== undefined, query.isError && !model);
 
+  // #638: a later read that fails keeps the loaded model, unless the viewer may not read it any more.
+  const refused = query.isError && isApiError(query.error) && query.error.status === 403;
   if (gone) return <NotFound />;
-  if (!model) {
+  if (!model || refused) {
     return (
       <Page title={t('detail.title')}>
         {query.isError ? (
@@ -77,7 +79,7 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
             tone="danger"
             title={t('detail.error')}
             action={
-              isApiError(query.error) && query.error.status === 403 ? undefined : (
+              refused ? undefined : (
                 <Button
                   variant="secondary"
                   id={retryFocus.retryId}
@@ -157,7 +159,7 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
           </Notification>
         ) : (
           <Notification tone="info" title={t('detail.processing')}>
-            {t('detail.processingText')}
+            {manage ? t('detail.processingText') : t('detail.processingTextReader')}
           </Notification>
         )
       ) : null}
