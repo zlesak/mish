@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // "Moje studium" whose code does not load: the account and the settings of the profile stay.
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider } from '@mish/i18n';
@@ -27,6 +27,11 @@ it('keeps the page and says so twice', async () => {
   );
   await act(() => setup.client.restore());
   expect(await screen.findAllByText(i18n.t('shell:remote.failed'))).toHaveLength(2);
+  // Each under the heading of the part that is missing.
+  for (const title of ['profile.study.title', 'profile.data.title']) {
+    const section = screen.getByRole('region', { name: i18n.t(`shell:${title}`) });
+    expect(within(section).getByRole('button', { name: i18n.t('shell:error.retry') })).toBeDefined();
+  }
   expect(screen.getByRole('heading', { level: 1, name: i18n.t('shell:profile.title') })).toBeDefined();
   expect(screen.getByRole('heading', { level: 2, name: i18n.t('shell:profile.settings') })).toBeDefined();
 });

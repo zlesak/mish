@@ -1,4 +1,4 @@
-import { Component, Suspense, useEffect, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from '@mish/i18n';
 import type { FAILURE_EVENT, FailureDetail } from '@mish/rum/failure';
 import { Notification } from '../../primitives/Notification/Notification';
@@ -49,8 +49,16 @@ interface State {
   refocus?: boolean;
 }
 
-/** Stands for a dialog on its way, seen only once that takes long (a delay in CSS). Escape gives the dialog up. */
+/**
+ * Stands for a dialog on its way, said only once that takes long: until then it is neither seen nor anchored (the toasts
+ * stack over what is), and the region is there to be filled, so that it is read out. Escape gives the dialog up.
+ */
 function Waiting({ onClose, text }: { onClose?: (() => void) | undefined; text: string }) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), 500);
+    return () => clearTimeout(timer);
+  }, []);
   useEffect(() => {
     // Before the page's own handlers: the key is for the dialog that is not there yet.
     const escape = (event: KeyboardEvent) => {
@@ -62,8 +70,8 @@ function Waiting({ onClose, text }: { onClose?: (() => void) | undefined; text: 
     return () => window.removeEventListener('keydown', escape, true);
   }, [onClose]);
   return (
-    <div className={`${styles.floating} ${styles.waiting}`} role="status">
-      {text}
+    <div className={late ? `${styles.floating} ${styles.waiting}` : styles.unseen} role="status">
+      {late ? text : null}
     </div>
   );
 }

@@ -10,6 +10,8 @@ import { lazyOr, PartFailed } from '../../src/errors/PartFailed';
 import { App } from '../../src/App';
 import { fakeKeycloak } from '../auth';
 
+const reportBoundaryError = vi.hoisted(() => vi.fn());
+vi.mock('../../src/observability/rum', () => ({ reportBoundaryError }));
 vi.mock('../../src/docs/DocsRoutes', () => {
   throw new Error('Loading chunk 3 failed.');
 });
@@ -65,5 +67,6 @@ describe('a lazy part of the shell that does not load', () => {
     expect(screen.getByText('the rest')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: t('error.retry') }));
     expect(reload).toHaveBeenCalledOnce();
+    expect(reportBoundaryError).toHaveBeenLastCalledWith(expect.objectContaining({ message: 'chunk' }));
   });
 });

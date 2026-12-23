@@ -82,60 +82,84 @@ describe('page-init.js', () => {
 
   // A start-up file that does not arrive leaves the app unstarted, at another address with nothing to see (#647).
   describe('a file of the shell that does not arrive', () => {
-    const arrives = (tag: 'script' | 'link', src: string) => {
+    const fails = (tag: 'script' | 'link', src: string, entry = false) => {
       const element = document.createElement(tag);
       element.setAttribute(tag === 'script' ? 'src' : 'href', src);
+      if (entry) element.setAttribute('defer', '');
+      if (tag === 'link') element.setAttribute('rel', 'stylesheet');
       document.head.append(element);
       element.dispatchEvent(new Event('error'));
       element.remove();
     };
-    const page = () => {
+    const entryFails = () => fails('script', '/static/js/index.e0c7.js', true);
+    // What src/index.ts says when the app's code, its stylesheets included, cannot be loaded.
+    const startFails = () => window.dispatchEvent(new Event('mish:unstarted'));
+    const page = (at = '/models') => {
+      window.history.replaceState(null, '', at);
       document.body.innerHTML = '<div id="root"><div data-prerendered="">Landing</div></div>';
+      run();
     };
+    const said = () => document.querySelector('[role="alert"]')?.textContent ?? null;
 
-    it('says so and offers a reload', () => {
+    it.each([
+      ['the entry script does not arrive', entryFails],
+      ['the start of the app is given up', startFails],
+    ])('says so and offers a reload when %s', (_, fail) => {
       const reload = vi.fn();
       vi.stubGlobal('location', Object.assign(new URL('https://app/models'), { reload }));
-      page();
+      document.body.innerHTML = '<div id="root"><div data-prerendered="">Landing</div></div>';
       run();
-      arrives('script', '/static/js/async/7d.50aa.js');
-      arrives('script', '/static/js/index.e0c7.js');
-      const alerts = document.querySelectorAll('[role="alert"]');
-      expect(alerts).toHaveLength(1);
-      expect(alerts[0]!.textContent).toContain('Stránku se nepodařilo načíst.');
+      fail();
+      fail();
+      expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1);
+      expect(said()).toContain('Stránku se nepodařilo načíst.');
       expect(document.querySelector('[data-prerendered]')).toBeNull();
       document.querySelector('button')!.click();
       expect(reload).toHaveBeenCalledOnce();
       vi.unstubAllGlobals();
     });
 
-    it('in the remembered language', () => {
-      localStorage.setItem(LANGUAGE_KEY, 'en');
-      window.history.replaceState(null, '', '/models');
+    it('waits for the document it writes into', () => {
+      const state = vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
       page();
-      run();
-      arrives('script', '/static/js/index.e0c7.js');
-      expect(document.querySelector('[role="alert"]')!.textContent).toContain('The page could not be loaded.');
+      entryFails();
+      expect(said()).toBeNull();
+      state.mockRestore();
+      document.dispatchEvent(new Event('DOMContentLoaded'));
+      expect(said()).toContain('Stránku se nepodařilo načíst.');
     });
 
-    it.each([
-      ['the landing page was asked for', '/', 'script', '/static/js/index.e0c7.js'],
-      ['it is a remote’s, which the app reports itself', '/models', 'script', '/remotes/models/remoteEntry.js'],
-      ['it is a stylesheet', '/models', 'link', '/static/css/async/n3.css'],
-    ] as const)('stays silent when %s', (_, at, tag, src) => {
-      window.history.replaceState(null, '', at);
+    it('in the remembered language', () => {
+      localStorage.setItem(LANGUAGE_KEY, 'en');
       page();
-      run();
-      arrives(tag, src);
-      expect(document.querySelector('[role="alert"]')).toBeNull();
+      startFails();
+      expect(said()).toContain('The page could not be loaded.');
+    });
+
+    // The app may start all the same: whether it did is what 'mish:unstarted' answers.
+    it.each([
+      ['a chunk', 'script', '/static/js/async/9.332a.js'],
+      ['a stylesheet', 'link', '/static/css/async/k.0243.css'],
+      ['a remote’s file, which the app reports itself', 'script', '/remotes/models/remoteEntry.js'],
+    ] as const)('stays silent about %s alone', (_, tag, src) => {
+      page();
+      fails(tag, src);
+      expect(said()).toBeNull();
+    });
+
+    it('stays silent on the landing page, which is what was asked for', () => {
+      page('/');
+      entryFails();
+      startFails();
+      expect(said()).toBeNull();
     });
 
     it('stays silent once the app has rendered', () => {
       window.history.replaceState(null, '', '/models');
       document.body.innerHTML = '<div id="root"><main>Models</main></div>';
       run();
-      arrives('script', '/static/js/async/d0.js');
-      expect(document.querySelector('[role="alert"]')).toBeNull();
+      startFails();
+      expect(said()).toBeNull();
     });
   });
 

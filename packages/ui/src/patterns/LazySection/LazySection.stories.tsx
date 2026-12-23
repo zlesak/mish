@@ -37,15 +37,38 @@ type Story = StoryObj<typeof meta>;
 /** The part of a page that did not load: the message stands where it would be. */
 export const InPlace: Story = {};
 
-/** A dialog whose code takes long: said after a moment (checked by the play function); Escape gives it up. */
+/**
+ * A dialog whose code takes long: said after a moment, and only then does the toast make room (checked by the play
+ * function); Escape gives it up.
+ */
 export const Loading: Story = {
-  args: { children: <Slow />, onClose: close },
+  render: function Render() {
+    const [queue] = useState(() => {
+      const q = new ToastQueue<ToastContent>({ maxVisibleToasts: 5 });
+      q.add({ tone: 'success', title: 'Kapitola byla uložena' });
+      return q;
+    });
+    return (
+      <>
+        <LazySection onClose={close}>
+          <Slow />
+        </LazySection>
+        <ToastRegion {...toasts} queue={queue} />
+      </>
+    );
+  },
   play: async () => {
-    const status = () => document.querySelector<HTMLElement>('[role="status"]');
-    for (let i = 0; i < 100 && !status(); i++) await new Promise((resolve) => setTimeout(resolve, 10));
-    if (status()?.checkVisibility({ visibilityProperty: true })) throw new Error('said at once');
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    if (!status()?.checkVisibility({ visibilityProperty: true })) throw new Error('not said');
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const toast = () => document.querySelector('[role="alertdialog"]')?.getBoundingClientRect().bottom ?? 0;
+    const said = () => document.querySelector('[role="status"]')?.textContent ?? '';
+    for (let i = 0; i < 40 && !toast(); i++) await wait(5);
+    await wait(50);
+    const at = toast();
+    if (said() !== '') throw new Error('said at once');
+    if (window.innerHeight - at > 20) throw new Error(`the toast moved before anything is seen: ${at}`);
+    await wait(800);
+    if (said() === '') throw new Error('not said');
+    if (toast() >= at) throw new Error('the toast lies over the sign');
   },
 };
 

@@ -18,6 +18,12 @@ vi.mock('../locales/cs/shell.json', () => ({
   },
 }));
 
+vi.mock('../locales/en/models.json', () => ({
+  get default(): never {
+    throw new Error('Loading chunk 5 failed.');
+  },
+}));
+
 it('says that a catalogue is missing until a retry brings it', async () => {
   const i18n = await createI18n({ language: 'cs' });
   const failures = catalogFailures(i18n);
@@ -47,4 +53,21 @@ it('hears of one that fails later, and keeps saying so while the retry fails', a
   await failures.retry();
   expect(failures.missing()).toBe(false);
   expect(i18n.t('shell:probe')).toBe('arrived later');
+});
+
+it('counts what the language in use lacks, not what another one did', async () => {
+  const i18n = await createI18n({ language: 'cs' });
+  const failures = catalogFailures(i18n);
+  const heard = vi.fn();
+  failures.subscribe(heard);
+
+  await i18n.changeLanguage('en');
+  await i18n.loadNamespaces('models');
+  expect(failures.missing()).toBe(true);
+  heard.mockClear();
+  await i18n.changeLanguage('cs');
+  expect(heard).toHaveBeenCalled();
+  expect(failures.missing()).toBe(false);
+  await i18n.changeLanguage('en');
+  expect(failures.missing()).toBe(true);
 });

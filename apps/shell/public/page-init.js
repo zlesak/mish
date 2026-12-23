@@ -22,13 +22,19 @@
     root.setAttribute('data-prerender', 'hidden');
     // The static <title> names the landing page; until the app sets this page's own title, only the site name.
     document.title = 'MISH';
-    window.addEventListener('error', onError, true);
+    // The app is not coming (#647): its entry script did not arrive, or src/index.ts says that the rest of it, a
+    // stylesheet included, could not be loaded. Any other lost file does not say so: the app may start all the same.
+    window.addEventListener('error', entryLost, true);
+    window.addEventListener('mish:unstarted', whenParsed);
   }
 
-  // A shell script lost before the app renders leaves nothing to see (#647). A later render replaces the message.
-  function onError(event) {
+  function entryLost(event) {
     var file = event.target;
-    if (file.tagName !== 'SCRIPT' || new URL(file.src, window.location.href).pathname.indexOf('/static/') !== 0) return;
+    var entry = file.tagName === 'SCRIPT' && file.hasAttribute('defer');
+    if (entry && new URL(file.src, window.location.href).pathname.indexOf('/static/') === 0) whenParsed();
+  }
+
+  function whenParsed() {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', unstarted);
     else unstarted();
   }
