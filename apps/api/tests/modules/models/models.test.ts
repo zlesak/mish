@@ -4223,3 +4223,79 @@ describe('deleteModel is refused over another version than the one the guard dec
     expect(await outbox().countDocuments({ type: 'ModelDeleted' })).toBe(0);
   });
 });
+
+describe('writes of a model are refused over another version than the one the guard decided on (R105)', () => {
+  it.each([
+    ['update', 'draft'],
+    ['publish', 'draft'],
+    ['unpublish', 'published'],
+  ] as const)(
+    'the owner changes after the load → the previous owner’s %s over the new version is 409, nothing written',
+    async (operation, state) => {
+      const doc = await seedModel({ ownerId: 'alice-sub', state });
+      const id = doc._id.toHexString();
+      const owner = await auth('alice-sub');
+      const admin = await auth('carol-sub', ['admin']);
+      afterNextRead(app.get(ModelsService), async () => {
+        const moved = await http()
+          .put(`/api/models/${id}/owner`)
+          .set(admin)
+          .send({ ownerId: 'dana-sub', version: doc.version });
+        expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+      });
+      const version = doc.version + 1;
+      const res =
+        operation === 'update'
+          ? await http()
+              .put(`/api/models/${id}`)
+              .set(owner)
+              .set('Idempotency-Key', key())
+              .send({ name: 'Přejmenovaný', version })
+          : await http().post(`/api/models/${id}/${operation}`).set(owner).send({ version });
+      expect([res.status, res.body.code, res.body.params], JSON.stringify(res.body)).toEqual([
+        409,
+        'VERSION_CONFLICT',
+        { currentVersion: version },
+      ]);
+      expect(await models().findOne({ _id: doc._id })).toMatchObject({
+        name: doc.name,
+        state,
+        ownerId: 'dana-sub',
+        version,
+      });
+      // Only the owner change left an event behind.
+      expect(await outbox().countDocuments({ type: 'ModelChanged' })).toBe(1);
+      expect(await outbox().countDocuments({ type: 'ModelPublished' })).toBe(0);
+      expect(await outbox().countDocuments({ type: 'ModelUnpublished' })).toBe(0);
+    },
+  );
+});
+
+describe('writes of a model deleted after the guard’s load', () => {
+  it.each([
+    ['update', 'draft'],
+    ['publish', 'draft'],
+    ['unpublish', 'published'],
+  ] as const)(
+    '%s over a newer version of the deleted model is 404, not a version conflict',
+    async (operation, state) => {
+      const doc = await seedModel({ ownerId: 'alice-sub', state });
+      const id = doc._id.toHexString();
+      const owner = await auth('alice-sub');
+      afterNextRead(app.get(ModelsService), async () => {
+        const deleted = await http().delete(`/api/models/${id}?version=${doc.version}`).set(owner);
+        expect(deleted.status, JSON.stringify(deleted.body)).toBe(204);
+      });
+      const version = doc.version + 1;
+      const res =
+        operation === 'update'
+          ? await http()
+              .put(`/api/models/${id}`)
+              .set(owner)
+              .set('Idempotency-Key', key())
+              .send({ name: 'Přejmenovaný', version })
+          : await http().post(`/api/models/${id}/${operation}`).set(owner).send({ version });
+      expect([res.status, res.body.code], JSON.stringify(res.body)).toEqual([404, 'NOT_FOUND']);
+    },
+  );
+});

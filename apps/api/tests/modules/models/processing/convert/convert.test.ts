@@ -1145,10 +1145,11 @@ describe('every generator of the audit: memory used ≤ charged + constant, CPU 
     expect(['converted', 'unchanged']).toContain((await run(glbOf(ok, TRI), 'glb')).result.kind);
   });
 
-  it('valence ~650 on every vertex (gen13, 20 MB; 102 s at 40 MB before) converts within 3 s (C1)', async () => {
+  it('valence ~650 on every vertex (gen13, 20 MB; 102 s at 40 MB before) converts in seconds (C1)', async () => {
     const r = await run(valenceObj(20, 650), 'obj');
     expect(r.result.kind).toBe('converted');
-    expect(r.ms).toBeLessThan(ciMs(3_000));
+    // About 1 s on a developer machine, over 11 s on a busy runner; about 55 s with the quadratic cache optimisation.
+    expect(r.ms).toBeLessThan(ciMs(10_000));
   });
 
   it('a mesh with poles (UV sphere, 128 triangles on each pole) still converts', async () => {

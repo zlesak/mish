@@ -138,6 +138,7 @@
     "questions": {
       "title": "Úspěšnost po otázkách",
       "caption": "Podíl správných a nezodpovězených odpovědí u každé otázky",
+      "basis": "Základ: všechny odevzdané pokusy studentů, i opakované.",
       "question": "Otázka",
       "type": "Typ",
       "results": "Pokusů",

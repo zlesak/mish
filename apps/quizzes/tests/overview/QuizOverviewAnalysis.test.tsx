@@ -27,8 +27,10 @@ const questions = [
     questionText: 'Která kost je nejdelší?',
     type: 'SINGLE_CHOICE',
     resultCount: 14,
-    correctShare: 0.5,
-    unansweredShare: 0.1,
+    correctShare: 0.83,
+    unansweredShare: 0.03,
+    firstCorrectShare: 0.5,
+    firstUnansweredShare: 0.1,
     discrimination: 0.41,
     timedOutShare: 0.05,
     wrongAnswers: [
@@ -43,6 +45,8 @@ const questions = [
     resultCount: 12,
     correctShare: 0.25,
     unansweredShare: 0.5,
+    firstCorrectShare: 0.25,
+    firstUnansweredShare: 0.5,
     discrimination: -0.2,
     timedOutShare: 0,
     wrongAnswers: [],
@@ -58,6 +62,8 @@ const questions = [
     resultCount: 12,
     correctShare: 0.4,
     unansweredShare: 0,
+    firstCorrectShare: 0.4,
+    firstUnansweredShare: 0,
     discrimination: 0.1,
     timedOutShare: 0,
     wrongAnswers: [{ kind: 'text', text: 'svalovina', count: 3 }],
@@ -128,6 +134,46 @@ describe('"Kvalita otázek"', () => {
     const region = screen.getByRole('region', { name: t('overview.quality.caption') });
     expect(region.tabIndex).toBe(0);
     expect(region.contains(table)).toBe(true);
+  });
+
+  it('its success and unanswered are of the first attempts, the table by question of all attempts, each says so', async () => {
+    setup();
+    render(remote(i18n, '/quizzes/q1/results'));
+    const row = async (name: string) =>
+      within(await screen.findByRole('table', { name }))
+        .getByText(/Která kost/)
+        .closest('tr')!;
+    const quality = await row(t('overview.quality.caption'));
+    expect(within(quality).getByText(/^50\s?%$/)).toBeTruthy();
+    expect(within(quality).getByText(/^10\s?%$/)).toBeTruthy();
+    expect(within(quality).queryByText(/^(83|3)\s?%$/)).toBeNull();
+    const all = await row(t('overview.questions.caption'));
+    expect(within(all).getByText(/^83\s?%$/)).toBeTruthy();
+    expect(within(all).getByText(/^3\s?%$/)).toBeTruthy();
+    expect(screen.getByText(t('overview.questions.basis'))).toBeTruthy();
+    expect(screen.getByText(t('overview.quality.basis', { count: 12 }))).toBeTruthy();
+  });
+
+  it('a question no first attempt contains has no shares in the quality table', async () => {
+    setup({}, [
+      {
+        questionId: 'k9',
+        questionText: 'Nová otázka',
+        type: 'SINGLE_CHOICE',
+        resultCount: 1,
+        correctShare: 1,
+        unansweredShare: 0,
+      },
+    ]);
+    render(remote(i18n, '/quizzes/q1/results'));
+    const table = await screen.findByRole('table', { name: t('overview.quality.caption') });
+    const row = within(table)
+      .getByText(/Nová otázka/)
+      .closest('tr')!;
+    // success, discrimination (12 students), unanswered and time ran out
+    expect(within(row).getAllByText(t('overview.quality.notEnough'))).toHaveLength(4);
+    expect(within(row).queryByText('–')).toBeNull();
+    expect(within(row).queryByText(/%/)).toBeNull();
   });
 
   it('below 10 students the discrimination says "Zatím málo dat" instead of a number', async () => {

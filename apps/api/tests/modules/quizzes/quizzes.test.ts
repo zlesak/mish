@@ -1632,3 +1632,21 @@ describe('deleteQuiz is refused over another version than the one the guard deci
     expect((await eventsOf(q.id)).map((e) => e.type)).not.toContain('QuizDeleted');
   });
 });
+
+describe('unpublishQuiz is refused over another version than the one the guard decided on (R105)', () => {
+  it('the owner changes after the load → the previous owner’s unpublish over the new version is 409', async () => {
+    const q = await createQuiz();
+    const owner = await alice();
+    const published = await http().post(`/api/quizzes/${q.id}/publish`).set(owner).send({ version: 1 });
+    expect(published.status, JSON.stringify(published.body)).toBe(200);
+    const admin = await carol();
+    afterNextRead(app.get(QuizzesService), async () => {
+      const moved = await http().put(`/api/quizzes/${q.id}/owner`).set(admin).send({ ownerId: 'dana', version: 2 });
+      expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    });
+    const res = await http().post(`/api/quizzes/${q.id}/unpublish`).set(owner).send({ version: 3 });
+    expect([res.status, res.body.code, res.body.params]).toEqual([409, 'VERSION_CONFLICT', { currentVersion: 3 }]);
+    expect(await quizzes().findOne({ _id: q.id })).toMatchObject({ ownerId: 'dana', state: 'published', version: 3 });
+    expect((await eventsOf(q.id)).map((e) => e.type)).not.toContain('QuizUnpublished');
+  });
+});

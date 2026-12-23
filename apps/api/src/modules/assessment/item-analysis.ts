@@ -80,6 +80,9 @@ export interface AreaChoice {
   readonly count: number;
 }
 export interface QuestionAnalysis {
+  /** Shares of the first results that contain the question, `correct` and `unanswered` (AN-024). */
+  readonly correctShare: number;
+  readonly unansweredShare: number;
   /** Upper 27 % minus lower 27 % (by percentage) share correct, in [-1, 1]; null below 10 students (AN-020). */
   readonly discrimination: number | null;
   /** Share of first results that expired with this question unanswered (AN-021). */
@@ -229,6 +232,8 @@ export function analyseQuestions(collector: FirstAttemptCollector): Map<string, 
 
   interface Acc {
     results: number;
+    correct: number;
+    unanswered: number;
     timedOut: number;
     up: { n: number; ok: number };
     low: { n: number; ok: number };
@@ -241,10 +246,21 @@ export function analyseQuestions(collector: FirstAttemptCollector): Map<string, 
     for (const i of r.items) {
       let a = accs.get(i.questionId);
       if (a === undefined) {
-        a = { results: 0, timedOut: 0, up: { n: 0, ok: 0 }, low: { n: 0, ok: 0 }, wrong: new Map(), areas: new Map() };
+        a = {
+          results: 0,
+          correct: 0,
+          unanswered: 0,
+          timedOut: 0,
+          up: { n: 0, ok: 0 },
+          low: { n: 0, ok: 0 },
+          wrong: new Map(),
+          areas: new Map(),
+        };
         accs.set(i.questionId, a);
       }
       a.results += 1;
+      if (i.correct) a.correct += 1;
+      if (i.unanswered) a.unanswered += 1;
       if (r.expired && i.unanswered) a.timedOut += 1;
       const group = upper.has(r) ? a.up : lower.has(r) ? a.low : null;
       if (group !== null) {
@@ -272,6 +288,8 @@ export function analyseQuestions(collector: FirstAttemptCollector): Map<string, 
         type === 'OPEN_TEXT' ? { kind: 'text', text: key, count } : { kind: 'item', itemId: key, count },
       );
     out.set(questionId, {
+      correctShare: a.correct / a.results,
+      unansweredShare: a.unanswered / a.results,
       discrimination: enough && a.up.n > 0 && a.low.n > 0 ? a.up.ok / a.up.n - a.low.ok / a.low.n : null,
       timedOutShare: a.timedOut / a.results,
       wrongAnswers,

@@ -33,6 +33,8 @@ export default function QuestionQuality({ overview, quizId }: { overview: QuizRe
       return next;
     });
   const percent = (share: number) => format.percentage(share * 100, { maximumFractionDigits: 0 });
+  // Absent when the question is in no student's first attempt (AN-024).
+  const share = (value: number | undefined) => (value === undefined ? t('overview.quality.notEnough') : percent(value));
   const students = overview.studentCount;
   return (
     <section aria-labelledby="overview-quality" className={styles.section}>
@@ -75,7 +77,7 @@ export default function QuestionQuality({ overview, quizId }: { overview: QuizRe
                     <th scope="row">
                       <span className={styles.questionNumber}>{index + 1}.</span> {question.questionText}
                     </th>
-                    <td className={styles.number}>{percent(question.correctShare)}</td>
+                    <td className={styles.number}>{share(question.firstCorrectShare)}</td>
                     <td>
                       {question.discrimination == null ? (
                         <span>
@@ -93,10 +95,8 @@ export default function QuestionQuality({ overview, quizId }: { overview: QuizRe
                         </span>
                       )}
                     </td>
-                    <td className={styles.number}>{percent(question.unansweredShare)}</td>
-                    <td className={styles.number}>
-                      {question.timedOutShare === undefined ? '–' : percent(question.timedOutShare)}
-                    </td>
+                    <td className={styles.number}>{share(question.firstUnansweredShare)}</td>
+                    <td className={styles.number}>{share(question.timedOutShare)}</td>
                     <td>
                       <button
                         type="button"

@@ -2341,6 +2341,7 @@ describe('T-B9-10, R105: a collaborator change is decided again inside its write
     expect(res.ok ? null : res.error.code).toBe('NOT_PERMITTED');
     expect((await chapters().findOne({ _id: stale._id }))!.collaborators).toEqual([]);
     expect(refusedAudit(stale._id)?.['mish.permissions']).toEqual(['chapter.manage-collaborators']);
+    expect(refusedAudit(stale._id)?.['mish.entity.name']).toBe(stale.name);
   });
 
   it('DELETE by the previous owner → NOT_PERMITTED, the new owner’s collaborators stay', async () => {
@@ -2348,6 +2349,7 @@ describe('T-B9-10, R105: a collaborator change is decided again inside its write
     const res = await app.get(ChaptersService).deleteCollaborator(stale, 'eva', collaboratorCheck(matrix, danaP));
     expect(res.ok ? null : res.error.code).toBe('NOT_PERMITTED');
     expect((await chapters().findOne({ _id: stale._id }))!.collaborators).toEqual([{ userId: 'eva', right: 'share' }]);
+    expect(refusedAudit(stale._id)?.['mish.entity.name']).toBe(stale.name);
   });
 
   it('over HTTP: the chapter handed to alice between the guard and the write → dana’s self-share 403 NOT_PERMITTED, audited', async () => {

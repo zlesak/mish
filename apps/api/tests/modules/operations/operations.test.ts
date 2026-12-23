@@ -1278,8 +1278,16 @@ describe('operations no attempt will finish (#522)', () => {
     };
   };
   const start = async () => (await startSample()).body.id as string;
-  const jobIsDead = (id: string) =>
-    expect.poll(async () => (await jobs().findOne({ _id: id }))?.state, { timeout: ciMs(10_000) }).toBe('dead');
+  /**
+   * The job is `dead` before its dead-letter has run the clean-up: a test that changes the clean-up or the job after
+   * a failing one waits for this failure instead, or the dead-letter still in flight may do what the test expects of the check.
+   */
+  const deadLetterFailed = (id: string) =>
+    expect
+      .poll(() => log.lines().some((l) => l['message'] === 'onDead hook failed' && l['mish.job.id'] === id), {
+        timeout: ciMs(10_000),
+      })
+      .toBe(true);
 
   it('the dead-letter runs the kind’s clean-up with the operation and its input, before failed', async () => {
     const seen: (OperationFailure<{ name: string }> & { stateThen: string | undefined })[] = [];
@@ -1306,7 +1314,7 @@ describe('operations no attempt will finish (#522)', () => {
     };
     crash();
     const id = await start();
-    await jobIsDead(id);
+    await deadLetterFailed(id);
     await sweep();
     await swept();
     expect(calls).toBe(2);
@@ -1324,7 +1332,7 @@ describe('operations no attempt will finish (#522)', () => {
     };
     crash();
     const id = await start();
-    await jobIsDead(id);
+    await deadLetterFailed(id);
     await t.db
       .collection(JOBS_COLLECTION)
       .updateOne(

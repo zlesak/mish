@@ -768,6 +768,31 @@ describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
     expect(q(o, 'qc').wrongAnswers).toEqual([{ kind: 'item', itemId: 'w1', count: 7 }]);
   });
 
+  it('AN-024: success and unanswered of the analysis come from the first attempts where a later answer differs', async () => {
+    await seed('s0', 0, [choice('incorrect', 'w1'), typed(null)]);
+    await seed('s1', 100, [choice('correct', 'ok'), typed('x')]);
+    // Both repeat: the better answers count in the overview's own shares only.
+    await seed('s0', 100, [choice('correct', 'ok'), typed('x')], { attemptNumber: 2, at: '2026-01-16T10:00:00.000Z' });
+    await seed('s1', 100, [choice('correct', 'ok'), typed('x')], { attemptNumber: 2, at: '2026-01-16T10:01:00.000Z' });
+    const o = await overview();
+    expectShape('QuizResultsOverview', o);
+    expect(q(o, 'qc')).toMatchObject({ correctShare: 0.75, firstCorrectShare: 0.5, firstUnansweredShare: 0 });
+    expect(q(o, 'qo')).toMatchObject({ unansweredShare: 0.25, firstCorrectShare: 0, firstUnansweredShare: 0.5 });
+    // Two students: the two shares are all that is new, the details stay withheld (AN-020, AN-022, AN-023).
+    expect(q(o, 'qc')).toMatchObject({ discrimination: null, wrongAnswers: [] });
+    expect(q(o, 'qo').wrongAnswers).toEqual([]);
+  });
+
+  it('AN-024: the shares of a question are over the first attempts that contain it, not over all students', async () => {
+    await seed('s0', 50, [typed('x'), choice('correct', 'ok')]);
+    await seed('s1', 50, [typed('x'), choice('unanswered', null)]);
+    await seed('s2', 50, [typed('x')]);
+    await seed('s3', 50, [typed('x')]);
+    const o = await overview();
+    expect(o.studentCount).toBe(4);
+    expect(q(o, 'qc')).toMatchObject({ firstCorrectShare: 0.5, firstUnansweredShare: 0.5 });
+  });
+
   it('AN-021: timed-out share = expired first results with the question unanswered; given even for 4 students', async () => {
     await seed('a1', 50, [choice('unanswered', null)], { completion: 'expired' });
     await seed('a2', 60, [choice('correct', 'ok')], { completion: 'expired' });
@@ -829,7 +854,12 @@ describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
     await seed('alice', 0, [choice('unanswered', null), typed('x')], { completion: 'expired', learner: false });
     const o = await overview();
     expect(o.questions.map((x: { questionId: string }) => x.questionId)).toEqual(['qc']);
-    expect(q(o, 'qc')).toMatchObject({ resultCount: 2, timedOutShare: 0.5 });
+    expect(q(o, 'qc')).toMatchObject({
+      resultCount: 2,
+      timedOutShare: 0.5,
+      firstCorrectShare: 0.5,
+      firstUnansweredShare: 0.5,
+    });
   });
 
   it('AN-024: a question only later attempts have is listed without analysis fields (no first attempt contains it)', async () => {
@@ -839,6 +869,8 @@ describe('question analysis in the overview (AN-020…AN-025, R75 1)', () => {
     expectShape('QuizResultsOverview', o);
     expect(q(o, 'qo')).not.toHaveProperty('discrimination');
     expect(q(o, 'qo')).not.toHaveProperty('wrongAnswers');
+    expect(q(o, 'qo')).not.toHaveProperty('firstCorrectShare');
+    expect(q(o, 'qo')).not.toHaveProperty('firstUnansweredShare');
     expect(q(o, 'qc')).toHaveProperty('timedOutShare');
   });
 

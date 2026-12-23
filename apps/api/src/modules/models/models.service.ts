@@ -387,6 +387,8 @@ export class ModelsService implements OnModuleInit {
     if (nameProblem !== null) return err(nameProblem);
     const name = input.name.trim();
     const id = doc._id.toHexString();
+    // The guard decided on `doc`: another version, even a newer one (an owner change), is not written on it.
+    if (doc.version !== input.version) return err(await this.conflictOrMissing(doc._id));
     // MOD-031: a manual area mapping only with new files, and only "a removed area → a new area of the same texture",
     // decided now against the proposed CSVs (the same pairing model-processing applies), so a wrong one is a 422.
     const areaMapping = input.areaMapping ?? [];
@@ -815,6 +817,8 @@ export class ModelsService implements OnModuleInit {
     target: 'published' | 'draft',
     version: number,
   ): Promise<Result<ModelDocument, AppError>> {
+    // The guard decided on `doc`: another version, even a newer one (an owner change), is not written on it.
+    if (doc.version !== version) return err(await this.conflictOrMissing(doc._id));
     try {
       const result = await this.inTransaction(async (session) => {
         const current = await this.models().findOne({ _id: doc._id }, { session });
@@ -886,6 +890,11 @@ export class ModelsService implements OnModuleInit {
     }
   }
 
+  private async conflictOrMissing(id: ObjectId): Promise<AppError> {
+    const now = await this.models().findOne({ _id: id }, { projection: { version: 1 } });
+    return now === null ? { code: 'NOT_FOUND' } : { code: 'VERSION_CONFLICT', params: { currentVersion: now.version } };
+  }
+
   // ------------------------------------------------------------------------------------------------------- delete
 
   /**
@@ -895,12 +904,7 @@ export class ModelsService implements OnModuleInit {
    */
   async delete(doc: ModelDocument, version: number): Promise<Result<void, AppError>> {
     // The guard decided on `doc`: another version, even a newer one (an owner change), is not deleted on it.
-    if (doc.version !== version) {
-      const now = await this.models().findOne({ _id: doc._id }, { projection: { version: 1 } });
-      return err(
-        now === null ? { code: 'NOT_FOUND' } : { code: 'VERSION_CONFLICT', params: { currentVersion: now.version } },
-      );
-    }
+    if (doc.version !== version) return err(await this.conflictOrMissing(doc._id));
     let deleted: ModelDocument;
     try {
       deleted = await this.inTransaction(async (session) => {

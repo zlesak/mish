@@ -30,7 +30,9 @@ export interface QuizResultsOverview {
     resultCount: number;
     correctShare: number;
     unansweredShare: number;
-    /** Question analysis (AN-020…AN-023); all four absent when no student's first attempt contains the question. */
+    /** Question analysis (AN-020…AN-024); all six absent when no student's first attempt contains the question. */
+    firstCorrectShare?: number;
+    firstUnansweredShare?: number;
     discrimination?: number | null;
     timedOutShare?: number;
     wrongAnswers?: readonly WrongAnswer[];
@@ -58,6 +60,8 @@ export function withAnalysis(
       if (a === undefined) return q;
       return {
         ...q,
+        firstCorrectShare: a.correctShare,
+        firstUnansweredShare: a.unansweredShare,
         discrimination: a.discrimination,
         timedOutShare: a.timedOutShare,
         wrongAnswers: a.wrongAnswers,
