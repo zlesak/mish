@@ -1,6 +1,6 @@
 // #527: a part whose code does not arrive is replaced by a message with a retry, not by the next boundary.
 import { Component, useEffect, useState, type ReactNode } from 'react';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
@@ -75,6 +75,41 @@ describe('LazySection', () => {
     expect(screen.queryByRole('button', { name: t('close') })).toBeNull();
     expect(document.activeElement).toBe(document.body);
     expect(failures).toEqual([{ kind: 'chunk', errorName: 'ChunkLoadError' }]);
+  });
+
+  it('leaves what a part holding input of its own throws to the next boundary, after a failed load too', async () => {
+    quiet();
+    let holds = false;
+    function Typed() {
+      const [broken, setBroken] = useState(false);
+      if (broken) throw new TypeError('render bug');
+      return <button onClick={() => setBroken(true)}>the part</button>;
+    }
+    const { network, Lazy } = part(Typed);
+    network.up = true;
+    view(
+      <LazySection holdsInput={() => holds}>
+        <Lazy />
+      </LazySection>,
+    );
+    await screen.findByText('the part');
+    holds = true;
+    await userEvent.click(screen.getByRole('button', { name: 'the part' }));
+    await screen.findByText('outer: render bug');
+  });
+
+  it('keeps the keyboard on the retry when it is clicked (Safari would give it to the page)', async () => {
+    quiet();
+    const { Lazy } = part();
+    view(
+      <LazySection>
+        <Lazy />
+      </LazySection>,
+    );
+    await screen.findByRole('alert');
+    const retry = screen.getByRole('button', { name: t('retry') });
+    expect(fireEvent.mouseDown(retry)).toBe(false);
+    expect(document.activeElement).toBe(retry);
   });
 
   it('asks for the code again on every retry, announces each failure, then shows the part with the keyboard', async () => {

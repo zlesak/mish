@@ -800,7 +800,11 @@ function ChapterEditorForm({ Page, basePath, events, chapter, publishFailed, rel
                 {t('editor.content.failed.text')}
               </Notification>
             ) : (
-              <LazySection fallback={<Skeleton label={t('editor.content.loading')} rows={6} variant="text" />}>
+              // Only the editor's own load is retried: a running one would start again from the stored content (#527).
+              <LazySection
+                holdsInput={() => editorRef.current !== null}
+                fallback={<Skeleton label={t('editor.content.loading')} rows={6} variant="text" />}
+              >
                 {/* R58: the editor starts once the stored images are loaded (it reads its start once). */}
                 {initialImages.ready ? (
                   <ContentEditor

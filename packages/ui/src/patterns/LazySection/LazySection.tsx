@@ -20,10 +20,12 @@ export interface LazySectionProps {
   onClose?: (() => void) | undefined;
   /** Shown over the page like a dialog's, for a dialog that cannot be closed. */
   floating?: boolean;
+  /**
+   * True once the part holds input that its parent does not have, which a retry would not bring back: from then on what
+   * it throws goes to the next boundary.
+   */
+  holdsInput?: () => boolean;
 }
-
-/** A load that failed, or anything thrown once one has (see {@link hasLoadFailed}). */
-const isKept = (error: unknown): boolean => error instanceof LoadFailure || hasLoadFailed();
 
 interface State {
   failure?: { error: unknown } | undefined;
@@ -40,12 +42,17 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
   /** What had the keyboard before the message of a dialog took it: what opened the dialog. */
   private opener: Element | null = null;
 
+  /** A load that failed, or anything thrown once one has (see {@link hasLoadFailed}). */
+  private keeps(error: unknown): boolean {
+    return !this.props.holdsInput?.() && (error instanceof LoadFailure || hasLoadFailed());
+  }
+
   static getDerivedStateFromError(error: unknown): Partial<State> {
     return { failure: { error } };
   }
 
   override componentDidCatch(error: unknown): void {
-    if (!isKept(error)) return;
+    if (!this.keeps(error)) return;
     if (error instanceof LoadFailure) error.renew();
     const cause = error instanceof LoadFailure ? error.cause : error;
     // The error class only: its message may name an address.
@@ -115,7 +122,7 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
       );
     }
     const { error } = failure;
-    if (!isKept(error)) throw error;
+    if (!this.keeps(error)) throw error;
     return (
       <div className={this.floats ? styles.floating : undefined}>
         <Notification
@@ -128,6 +135,11 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
                 type="button"
                 ref={this.holdFocus}
                 aria-disabled={pending}
+                // Safari gives a clicked button no focus and takes it away from a focused one: the retry keeps it (#527).
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  event.currentTarget.focus();
+                }}
                 onClick={(event) => this.retry(error, event.currentTarget)}
               >
                 {t('lazyFailed.retry')}
