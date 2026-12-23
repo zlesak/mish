@@ -71,14 +71,15 @@ describe('another person takes the page over', () => {
     expect(replace.mock.calls).toEqual([['/dashboard'], ['/dashboard']]);
   });
 
-  it('the tab title no longer names what was on the page, also after a late answer has set it again', () => {
+  it('the tab title no longer names what was on the page, however late an answer sets it again', async () => {
     vi.useFakeTimers();
     document.title = 'MISH – Dobrý den, Alice';
     const { end } = setup();
     end(true);
     expect(document.title).toBe('MISH');
+    await vi.advanceTimersByTimeAsync(5_000);
     document.title = 'MISH – Kapitola Alice';
-    vi.advanceTimersByTime(3_000);
+    await vi.advanceTimersByTimeAsync(0);
     expect(document.title).toBe('MISH');
   });
 });

@@ -25,11 +25,13 @@ export function pageEnd(replace: (url: string) => void, url: string, label: () =
     const button = document.createElement('button');
     button.textContent = label();
     button.onclick = () => replace(url);
-    // The title can name a person or their work; a late answer may set it again.
-    const unname = () => (document.title = 'MISH');
+    // The title can name a person or their work, and a late answer may set it again at any time.
+    const unname = () => {
+      if (document.title !== 'MISH') document.title = 'MISH';
+    };
+    new MutationObserver(unname).observe(document.head, { subtree: true, childList: true });
     unname();
     setTimeout(() => {
-      unname();
       document.documentElement.append(button);
       button.focus();
     }, 3_000);
