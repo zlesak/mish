@@ -607,6 +607,7 @@ describe('textures downloaded side by side', () => {
         url === missing ? never(signal!) : Promise.resolve(new Response(OBJ)),
       ),
     );
+    let answered = false;
     vi.spyOn(TextureManager.prototype, 'loadTextureWithAuth').mockImplementation(
       async (url, _auth, onProgress, signal) => {
         onProgress?.(0, 'preparing');
@@ -614,13 +615,54 @@ describe('textures downloaded side by side', () => {
         await new Promise((resolve) => setTimeout(resolve, 10));
         if (url === missing) await never(signal!);
         onProgress?.(100, 'texture-loaded');
+        answered = true;
         return new Texture();
       },
     );
-    await show([{ ...femur, url: '/model.obj', mainTextureUrl: missing === '/model.obj' ? '/ok.png' : missing }]);
+    const texture = missing === '/model.obj' ? '/ok.png' : missing;
+    await show([{ ...femur, url: '/model.obj', mainTextureUrl: texture }]);
+    if (texture === '/ok.png') await waitFor(() => expect(answered).toBe(true));
     await settle();
-    expect(screen.getByRole('progressbar').closest('div')!.textContent).toMatch(said);
+    const bar = screen.getByRole('progressbar');
+    expect(bar.closest('div')!.textContent).toMatch(said);
+    // How much of the textures is still to come is not known: no value that would stand still.
+    if (texture !== '/ok.png') expect(bar.hasAttribute('value')).toBe(false);
   });
+
+  it.each([500, 404])(
+    'the file answering %s ends the textures still on the way; "Zkusit znovu" loads all',
+    async (status) => {
+      serve(status);
+      const signals: AbortSignal[] = [];
+      vi.spyOn(TextureManager.prototype, 'loadTextureWithAuth').mockImplementation(
+        async (_url, _auth, onProgress, signal) => {
+          onProgress?.(0, 'preparing');
+          signals.push(signal!);
+          if (signals.length === 1) {
+            await new Promise<never>((_, reject) =>
+              signal!.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))),
+            );
+          }
+          return new Texture();
+        },
+      );
+      await show([{ ...femur, mainTextureUrl: '/picture.png' }]);
+      await settle();
+
+      expect(signals.map((s) => s.aborted)).toEqual([true]);
+      expect(screen.queryByRole('progressbar')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Zrušit načítání' })).toBeNull();
+      expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+      // One message, with the button that fits it: none for a model that is gone.
+      expect(screen.queryByRole('button', { name: 'Načíst znovu' })).toBeNull();
+      expect(screen.queryAllByRole('button', { name: 'Zkusit znovu' })).toHaveLength(status === 404 ? 0 : 1);
+      if (status === 404) return;
+
+      await userEvent.click(button('Zkusit znovu'));
+      await drawnModel();
+      expect(signals).toHaveLength(2);
+    },
+  );
 });
 
 describe('the stage while another model is opened', () => {

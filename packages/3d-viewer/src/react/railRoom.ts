@@ -11,6 +11,9 @@ const GAP = 8;
  * panel below the model) there is no cap.
  */
 export function measureRailRoom(rail: HTMLElement): void {
+  // Before the stylesheet is there nothing is to cap, and reading the geometry then makes WebKit report a
+  // "ResizeObserver loop".
+  if (getComputedStyle(rail).position === 'static') return;
   const controls = rail.parentElement?.querySelector<HTMLElement>('[data-camera-panel]');
   const box = rail.getBoundingClientRect();
   const panel = controls?.getBoundingClientRect();
