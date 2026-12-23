@@ -129,7 +129,12 @@ test(
     await context.clearCookies();
     const popupPromise = context.waitForEvent('page');
     await dialog.getByRole('button', { name: texts.shell.session.signInAgain }).click();
-    await signIn(await popupPromise, 'bart');
+    const popup = await popupPromise;
+    // The app closes the popup as soon as Keycloak sends it back, possibly before the helper has seen that address.
+    // Any failure with the popup still open (a rejected password, no form) stays a failure.
+    await signIn(popup, 'bart').catch((error: unknown) => {
+      if (!popup.isClosed()) throw error;
+    });
 
     // The form has unsaved changes, and still nobody is asked whether to leave.
     await expect(page).toHaveURL(/\/dashboard$/);
