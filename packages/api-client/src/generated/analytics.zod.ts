@@ -619,7 +619,7 @@ export const GetChapterReachResponse = zod.object({
 /**
  * **Fáze 3, implementuje AN-5** ([ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 2, R77; AN-028). Jen
  * vlastník modelu a správce (`model.read-problem-areas`); jiný učitel `403`, student `403 ROLE_REQUIRED`.
- * Odpovědi na otázky na texturu tohoto modelu z dokončených pokusů (T1) **jen v kvízech, které vlastní vlastník
+ * Zadané otázky na texturu tohoto modelu z dokončených pokusů (T1), i ty bez odpovědi (chyba), **jen v kvízech, které vlastní vlastník
  * modelu** (cizí kvízy se nezapočtou – vlastník modelu jejich výsledky nevidí). Oblast je klíčovaná trvalým
  * `areaId` (R88, AN-065), takže přebarvení ji nerozdělí; název z aktuální verze modelu, `areaName: null` = oblast už
  * v modelu není (#231). Seřazeno podle
@@ -667,7 +667,7 @@ export const GetModelProblemAreasResponse = zod.object({
   quizCount: zod
     .int()
     .min(getModelProblemAreasResponseQuizCountMin)
-    .describe('Počet kvízů vlastníka modelu s otázkami na texturu modelu, které mají aspoň jednu odpověď.'),
+    .describe('Počet kvízů vlastníka modelu s aspoň jednou zadanou otázkou na texturu modelu.'),
   areas: zod
     .array(
       zod.object({
@@ -686,7 +686,7 @@ export const GetModelProblemAreasResponse = zod.object({
         answerCount: zod
           .int()
           .min(getModelProblemAreasResponseAreasItemAnswerCountMin)
-          .describe('Počet odpovědí na otázky s touto oblastí jako správnou.'),
+          .describe('Kolikrát byla zadána otázka s touto oblastí jako správnou; otázka bez odpovědi je chyba.'),
         errorShare: zod
           .number()
           .min(getModelProblemAreasResponseAreasItemErrorShareMin)

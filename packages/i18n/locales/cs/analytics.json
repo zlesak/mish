@@ -28,7 +28,7 @@
     "loading": "Načítám problémové oblasti",
     "error": "Problémové oblasti se nepodařilo načíst",
     "empty": {
-      "title": "Zatím žádné dokončené pokusy",
+      "title": "Zatím žádné zadané otázky",
       "text": "Na oblasti tohoto modelu zatím žádný student neměl otázku v dokončeném pokusu o váš kvíz."
     },
     "quizzes": "{count, plural, one {Z # vašeho kvízu.} few {Ze # vašich kvízů.} other {Z # vašich kvízů.}}",

@@ -28,7 +28,7 @@
     "loading": "Loading the problem areas",
     "error": "The problem areas could not be loaded",
     "empty": {
-      "title": "No completed attempts yet",
+      "title": "No questions asked yet",
       "text": "No student has yet had a question on the areas of this model in a completed attempt at your quizzes."
     },
     "quizzes": "{count, plural, one {From # of your quizzes.} other {From # of your quizzes.}}",

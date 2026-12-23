@@ -14,10 +14,9 @@ const rule = (selector: string) =>
     .join(';');
 
 describe('the results tables at 320 px (#681)', () => {
-  it('keeps the words of the first column whole: it wraps between them and has a width to do it in', () => {
-    // `anywhere` lets the column shrink to single letters; `break-word` only breaks a word wider than it.
-    expect(rule('.table tbody th')).toContain('overflow-wrap: break-word');
-    expect(rule('.table tbody th')).not.toContain('anywhere');
+  it('gives the first column a width for whole words, and a long unbroken answer does not widen the table', () => {
+    // Without the width `anywhere` lets the column shrink to single letters; `break-word` would let the answer widen it.
+    expect(rule('.table tbody th')).toContain('overflow-wrap: anywhere');
     expect(css).toMatch(/@media \(width <= 40rem\)[^@]*min-inline-size: 9rem/);
   });
 
