@@ -1119,6 +1119,29 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     expect(editor.props!.initial).toEqual(savedVersion2.content);
   });
 
+  it('a co-author stays in the editor after restoring: the answer of a write leaves myRight out', async () => {
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    fetchSpy.mockImplementation(async (input, init) => {
+      const res = await usual(input, init);
+      if (!String(input).includes('/restore')) return res;
+      const { myRight: _, ...body } = (await res.json()) as Record<string, unknown>;
+      return json(body);
+    });
+    await openStored({ ownerId: 'bob-sub', myRight: 'edit' });
+    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
+    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
+    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    await user().click(within(dialog).getByRole('button', { name: t('editor.history.confirm') }));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }) as HTMLInputElement).value,
+      ).toBe('Stehenní kost (dřív)'),
+    );
+    expect(screen.queryByText(t('editor.notOwner.title'))).toBeNull();
+  });
+
   it('round 2 (MAJOR-1, CH-043): the confirmation names the subchapter models the restore removes and does not promise an undo', async () => {
     // saved chapter: "Tělo kosti" (s2) has Holenní kost; version 2 has no headings at all
     await openStored();

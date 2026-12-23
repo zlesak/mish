@@ -804,7 +804,9 @@ function ChapterEditorForm(props: FormProps) {
       const editorKey = editorQueryKey(pageKey);
       const copy = queryClient.getQueryData<Chapter>(editorKey);
       if (guard.isOpen()) {
-        if (queryClient.getQueryState(editorKey)) queryClient.setQueryData(editorKey, next);
+        // With its own `myRight`, or a co-author's restore would turn the editor into "not yours".
+        if (queryClient.getQueryState(editorKey))
+          queryClient.setQueryData<Chapter>(editorKey, { ...next, myRight: copy?.myRight });
       } else {
         const older = copy !== undefined && (copy.version ?? 1) < (next.version ?? 1);
         note = older ? t('editor.left.restoredOpen', { name: next.name ?? '' }) : (next.name ?? '');

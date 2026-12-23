@@ -326,7 +326,7 @@
       "text": "We can’t tell whether the previous save created the model. Nothing else was created; save again."
     },
     "createStale": {
-      "text": "The earlier model can no longer be traced. Check the list; saving again creates a new one."
+      "text": "The model created earlier has been deleted meanwhile, or can no longer be traced. Check the list. The chosen files are being uploaded again; once they are checked, save to create a new model."
     }
   },
   "file": {

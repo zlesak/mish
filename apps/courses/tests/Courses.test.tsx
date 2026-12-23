@@ -1890,3 +1890,25 @@ describe('a read in the background never takes the editor and its typed text awa
     expect(screen.getByLabelText(new RegExp(t('editor.name')))).toHaveProperty('value', 'Mozek 2');
   });
 });
+
+describe('the heading after a save', () => {
+  const real = fetchSpy.getMockImplementation()!;
+  afterEach(() => void fetchSpy.mockImplementation(real));
+
+  it('takes the saved name at once, without waiting for the read', async () => {
+    let saved = false;
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (saved && (init?.method ?? 'GET') === 'GET') await new Promise(() => undefined);
+      if (init?.method === 'PUT') saved = true;
+      return real(input, init);
+    });
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    await orderList();
+    await user.type(screen.getByLabelText(new RegExp(t('editor.name'))), ' 2');
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    expect(
+      await screen.findByRole('heading', { level: 1, name: t('editor.editNamed', { name: 'Mozek 2' }) }),
+    ).toBeTruthy();
+  });
+});

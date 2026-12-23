@@ -206,6 +206,10 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
         lostRef,
       );
       const saved = fieldsOf(stored);
+      // The heading takes the answer: it must not show the old name while the group is read again.
+      queryClient.setQueryData<Group>(getGetGroupQueryKey(groupId), (old) =>
+        old ? { ...old, name: stored.name, description: stored.description, version: stored.version } : old,
+      );
       // The stored values with their version; text typed while the request ran stays.
       setBase(saved);
       setName((now) => (now === name ? saved.name : now));

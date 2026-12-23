@@ -2701,7 +2701,13 @@ describe('a quiz left while its save runs (#590)', () => {
       fake.server.lose = how;
       await saveAndLeave('bar.saveDraft');
       await waitFor(() => expect(vi.mocked(showToast)).toHaveBeenCalled());
-      expect(keys()).toEqual(['alice-sub:quiz:new']);
+      // Has failed on CI with a record of "new1" too: the message says what wrote it (`kept`: a create that worked).
+      const evidence = JSON.stringify({
+        records: [...drafts.store!.data],
+        creates: sent('POST', '/api/quizzes').length,
+        toasts: vi.mocked(showToast).mock.calls,
+      });
+      expect(keys(), evidence).toEqual(['alice-sub:quiz:new']);
     },
   );
 

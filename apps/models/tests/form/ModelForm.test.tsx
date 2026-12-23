@@ -8,7 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { focusManager, onlineManager } from '@tanstack/react-query';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { getGetModelQueryKey, getGetModelQueryOptions } from '@mish/api-client/models';
-import { followOperation } from '@mish/api-client';
+import { followOperation, uploadFile } from '@mish/api-client';
 import { problemMessage, type I18n } from '@mish/i18n';
 import { LEAVE_GUARD_CHECK_EVENT } from '@mish/ui/leave-guard';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
@@ -284,18 +284,29 @@ describe('the Idempotency-Key of createModel (#524)', () => {
     await waitFor(() => expect(name()).toHaveProperty('value', 'Od Dany'));
   });
 
-  it('#646: the model was deleted meanwhile: it says so, the next save creates', async () => {
-    const user = await loseCreate();
-    await user.type(name(), ' 2');
-    server = { ...server, id: 'gone' };
-    api.mockImplementationOnce(api.getMockImplementation()!);
-    api.mockImplementationOnce(async () => json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404));
-    await save(user, 2);
-    expect(await screen.findByText(t('form.createStale.text'))).toBeTruthy();
-    expect(bodies('PUT', '/api/models/m9')).toEqual([]);
-    await save(user, 3);
-    expect(keys()[2]).not.toBe(keys()[0]);
-  });
+  it.each([' 2', ''])(
+    '#646: the model was deleted meanwhile (name typed on: "%s"): it says so, the files go again, the next save creates',
+    async (typed) => {
+      const user = await loseCreate();
+      if (typed) await user.type(name(), typed);
+      api.mockImplementationOnce(api.getMockImplementation()!);
+      api.mockImplementationOnce(async () => json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404));
+      vi.mocked(showToast).mockClear();
+      const sentBefore = vi.mocked(uploadFile).mock.calls.length;
+      await save(user, 2);
+      expect(await screen.findByText(t('form.createStale.text'))).toBeTruthy();
+      expect(showToast).not.toHaveBeenCalled();
+      expect(screen.getByTestId('where').textContent).toBe('/models/new');
+      expect(bodies('PUT', '/api/models/m9')).toEqual([]);
+      // The first create used the uploads up: the same files are sent once more.
+      expect(vi.mocked(uploadFile).mock.calls.length).toBe(sentBefore + 1);
+      await save(user, 3);
+      expect(keys()[2]).not.toBe(keys()[0]);
+      const sent = bodies('POST', '/api/models') as { name: string; files: { uploadId: string } }[];
+      expect(sent[2]!.files.uploadId).not.toBe(sent[0]!.files.uploadId);
+      expect(sent[2]!.name).toBe(`Koule${typed}`);
+    },
+  );
 
   it('kept while the accepted processing has no outcome: the create is accepted, then following it breaks off', async () => {
     processingState = 'queued';

@@ -396,6 +396,10 @@ function EditorForm({
       );
       // The fields take the server's state (e.g. which chapters the new owners own) in place: the focus stays put.
       take(saved, over + 1, true);
+      // The heading takes the answer: it must not show the old name while the course is read again.
+      queryClient.setQueryData<Course>(editorQueryKey(getGetCourseQueryKey(id)), (old) =>
+        old ? { ...old, name: saved.name } : old,
+      );
       done(found ? t('editor.created') : t('editor.saved'), trimmed);
       // The listings and this course (its title and the groups its chapters are granted to).
       dropCopies(id);

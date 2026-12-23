@@ -130,3 +130,7 @@
 .back {
   margin: 0;
 }
+
+.unseen {
+  visibility: hidden;
+}

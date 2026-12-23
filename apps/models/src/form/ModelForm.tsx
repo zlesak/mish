@@ -638,6 +638,11 @@ function ModelForm({
       }
       operation = await ended(operation);
       processing = operation.state;
+      // #646: an unchanged repeat of a create without an answer: the model it made may have been deleted since.
+      if (!stored && open && operation.state === 'succeeded') {
+        const id = operation.resource!.id!;
+        await createdItem(createRef, () => getModel(id));
+      }
       // #524: the key lasts until the create's outcome is known, not only until it is accepted: after a failed
       // processing the same key would be answered with the failed operation.
       if (!stored && TERMINAL.has(operation.state)) createRef.current = undefined;
@@ -663,6 +668,8 @@ function ModelForm({
       done(modelId, publish);
     } catch (error) {
       setSaving(null);
+      // The model of an earlier create is gone, and with it the use of these uploads: the browser still has the files.
+      if (isApiError(error) && error.code === 'CREATE_STALE' && guard.isOpen()) uploads.sendAgain();
       // The files of a save without an answer are sent again, and may be processing until then.
       if (tree && lostRef.current) setFilesUnknown(true);
       setFilesFailed(accepted && processing === 'failed');

@@ -326,7 +326,7 @@
       "text": "Nevíme, jestli předchozí uložení model založilo. Nic dalšího nevzniklo, uložte znovu."
     },
     "createStale": {
-      "text": "Dřívější vytvoření už nelze dohledat. Zkontrolujte seznam; další uložení založí nový model."
+      "text": "Model z dřívějšího vytvoření byl mezitím smazán, nebo už ho nelze dohledat. Zkontrolujte seznam. Vybrané soubory se nahrávají znovu; po jejich kontrole uložte a založí se nový model."
     }
   },
   "file": {

@@ -1,13 +1,23 @@
 import { useRef, useState } from 'react';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
-import { createdItem, isApiError, sameContent, sendCreate, type OpenCreate } from '@mish/api-client';
+import {
+  createdItem,
+  isApiError,
+  nextVersion,
+  sameContent,
+  sendCreate,
+  sendSave,
+  type LostSave,
+  type OpenCreate,
+} from '@mish/api-client';
 import {
   createGroup,
   getGroup,
   getListGroupsQueryKey,
   updateGroup,
   useListGroups,
+  type Group,
   type GroupInput,
 } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
@@ -61,14 +71,31 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const [busy, setBusy] = useState(false);
   /** A create without an answer: the next submit repeats it instead of founding a second group (#646). */
   const createRef = useRef<OpenCreate<GroupInput>>(undefined);
+  /** The edit after such a create, sent without an answer: the next submit may find it stored. */
+  const lostRef = useRef<LostSave<Group>>(undefined);
+
+  /** A cancelled form is over: the next one founds another group. */
+  const cancel = () => {
+    setCreating(false);
+    setName('');
+    setDescription('');
+    setNameError('');
+    setFailure('');
+    createRef.current = undefined;
+    lostRef.current = undefined;
+    // A create without an answer may have stored the group: the list is to show it.
+    void queryClient.invalidateQueries({ queryKey: getListGroupsQueryKey().slice(0, 1) });
+  };
 
   // Founding is for teachers (group.create; the admin has none, the API refuses anyway).
   const canCreate = viewer.isTeacher;
   const create = async () => {
     const trimmed = name.trim();
     setNameError('');
-    setFailure('');
-    if (!trimmed) return setNameError(t('list.create.required'));
+    if (!trimmed) {
+      setFailure('');
+      return setNameError(t('list.create.required'));
+    }
     setBusy(true);
     try {
       const input = { name: trimmed, ...(description.trim() ? { description: description.trim() } : {}) };
@@ -83,13 +110,22 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       if (first.repeated) {
         const open = createRef.current;
         const found = await createdItem(createRef, () => getGroup(group.id!));
-        if (sameContent({ name: found.name, description: found.description || undefined }, input)) group = found;
+        const holds = (held: Group) =>
+          sameContent({ name: held.name, description: held.description || undefined }, input);
+        if (holds(found)) group = found;
         else {
           // Open until the new text is stored: without its answer the next submit comes here again.
           createRef.current = open;
-          const version = first.created.version ?? 1;
+          const id = group.id!;
+          const read = () => getGroup(id);
           try {
-            group = await updateGroup(group.id!, { ...input, description: input.description ?? null, version });
+            const version = await nextVersion(read, first.created.version, undefined, lostRef.current);
+            group = await sendSave(
+              () => updateGroup(id, { ...input, description: input.description ?? null, version }),
+              read,
+              { version, state: undefined, holds },
+              lostRef,
+            );
           } catch (error) {
             if (!isApiError(error) || error.code !== 'VERSION_CONFLICT') throw error;
             changed = true;
@@ -97,6 +133,8 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         }
       }
       createRef.current = undefined;
+      lostRef.current = undefined;
+      setFailure('');
       // #584: after leaving, the author stays where they are and the message names the group.
       const named = isOpen() ? null : { description: trimmed };
       // A warning stays on screen until it is closed: what was typed does not go without a word.
@@ -112,17 +150,27 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       await queryClient.invalidateQueries({ queryKey: getListGroupsQueryKey().slice(0, 1) });
       if (isOpen()) void navigate(hrefs.group(basePath, group.id ?? ''));
     } catch (error) {
+      const code = isApiError(error) ? error.code : '';
       if (!isOpen()) {
-        const title = unanswered(error) ? t('left.createUnknown') : t('left.notCreated');
+        // NOT_SAVED: the group exists, only the edit after its create is not in it.
+        const title =
+          code === 'NOT_SAVED'
+            ? t('left.notSaved')
+            : unanswered(error)
+              ? t('left.createUnknown')
+              : t('left.notCreated');
         showToast({ tone: 'warning', title, description: trimmed });
       }
-      const code = isApiError(error) ? error.code : '';
       setFailure(
         code === 'CREATE_UNKNOWN'
           ? t('list.createUnknown.text')
           : code === 'CREATE_STALE'
             ? t('list.createStale.text')
-            : problemText(error),
+            : code === 'NOT_SAVED'
+              ? t('detail.edit.notSaved.text')
+              : code === 'SAVE_UNKNOWN'
+                ? t('detail.edit.saveUnknown.text')
+                : problemText(error),
       );
     } finally {
       setBusy(false);
@@ -157,8 +205,9 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         maxLength={2000}
         isReadOnly={busy}
       />
+      {/* Hidden while the repeat runs, not removed: the list below must not move under the pointer. */}
       {failure ? (
-        <p role="alert" className={styles.error}>
+        <p role="alert" className={busy ? `${styles.error} ${styles.unseen}` : styles.error}>
           {failure}
         </p>
       ) : null}
@@ -166,7 +215,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         <Button type="submit" isPending={busy} pendingLabel={t('list.create.pending')}>
           {t('list.create.submit')}
         </Button>
-        <Button variant="secondary" onPress={() => setCreating(false)}>
+        <Button variant="secondary" onPress={cancel} isDisabled={busy}>
           {t('list.create.cancel')}
         </Button>
       </div>
