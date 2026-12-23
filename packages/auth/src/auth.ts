@@ -5,22 +5,29 @@ import { clearLocalData } from './local-data';
 import { createOidcPort } from './oidc';
 import { safeReturnTo } from './return-to';
 import { createAuthClient, type AuthClient, type OidcPort } from './session';
+import { pageEnd, userChannel } from './start-over';
 
 /** Full-page sign-in comes back here (the shell's sign-in route). */
 export const CALLBACK_PATH = '/sign-in';
 /** Hidden-frame restore and the re-login popup come back to this static page of the shell (apps/shell/public). */
 export const FRAME_PATH = '/auth-callback.html';
+/** Where another person starts when they take over a page (the shell's overview). */
+const START_PATH = '/dashboard';
 
 export interface AuthSettings {
   /** Realm URL, e.g. `${location.origin}/auth/realms/mish`. */
   authority: string;
   clientId: string;
+  /** Text of the button that loads the app when another person took over the page and it does not load by itself. */
+  reloadText?: () => string;
 }
 
 /** Replaceable browser and protocol parts (component tests of the shell drive the whole flow without Keycloak). */
 export interface AuthEnvironment {
   port: OidcPort;
   navigate: (url: string) => void;
+  /** Full-page navigation that leaves no way back to the current address. */
+  replace: (url: string) => void;
   popupSignin: (url: string) => Promise<string>;
   silentSignin: (url: string) => Promise<string>;
   clearLocalData: () => Promise<void>;
@@ -34,9 +41,15 @@ export function configureAuth(settings: AuthSettings, environment: Partial<AuthE
   const origin = window.location.origin;
   const port =
     environment.port ?? createOidcPort({ ...settings, origin, callbackPath: CALLBACK_PATH, framePath: FRAME_PATH });
+  const navigate = environment.navigate ?? ((url: string) => window.location.assign(url));
   client = createAuthClient({
     loadPort: async () => port,
-    navigate: environment.navigate ?? ((url) => window.location.assign(url)),
+    navigate,
+    endPage: pageEnd(
+      environment.replace ?? ((url) => window.location.replace(url)),
+      START_PATH,
+      settings.reloadText ?? (() => 'MISH'),
+    ),
     popupSignin: environment.popupSignin ?? popupSignin,
     silentSignin: environment.silentSignin ?? ((url) => frameSignin(url)),
     clearLocalData: environment.clearLocalData ?? (() => clearLocalData()),
@@ -68,6 +81,7 @@ export function isSigninCallback(url: URL): boolean {
  */
 export async function startAuth(): Promise<void> {
   const auth = getAuthClient();
+  auth.joinOtherTabs(userChannel);
   void auth.clearStaleState();
   const url = new URL(window.location.href);
   if (!isSigninCallback(url)) return auth.restore();

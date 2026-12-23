@@ -2,11 +2,24 @@
 // (invalid_grant: Keycloak ended the session), the shell's dialog asks to sign in again in a popup, and after it the
 // upload is repeated with the same Idempotency-Key; the form keeps the name and every picked file. Keycloak's end of
 // the session is simulated at the token endpoint only; the re-login itself is the real popup flow against the stack.
-import { expect, test, type Request } from '@playwright/test';
+// Another person signing in there starts the page over, on their overview.
+import { expect, test, type BrowserContext, type Request } from '@playwright/test';
 import { signIn } from '../lib/keycloak';
 import { allModelFiles, expectFilesClean, fileInput, fileRow } from '../lib/models';
 import { useSession } from '../lib/session';
 import { texts } from '../lib/texts';
+
+/** "Keycloak" refuses the next token refresh: the session of the page ends. */
+async function refuseNextRefresh(context: BrowserContext): Promise<() => boolean> {
+  let refused = false;
+  const isRefresh = (request: Request) => /grant_type=refresh_token/.test(request.postData() ?? '');
+  await context.route('**/protocol/openid-connect/token', async (route) => {
+    if (refused || !isRefresh(route.request())) return route.continue();
+    refused = true;
+    await route.fulfill({ status: 400, contentType: 'application/json', body: '{"error":"invalid_grant"}' });
+  });
+  return () => refused;
+}
 
 test(
   'session expiry during an upload: dialog W10, re-login, the form and the picked files stay',
@@ -37,13 +50,7 @@ test(
         }),
       });
     });
-    let refusedRefresh = false;
-    const isRefresh = (request: Request) => /grant_type=refresh_token/.test(request.postData() ?? '');
-    await context.route('**/protocol/openid-connect/token', async (route) => {
-      if (refusedRefresh || !isRefresh(route.request())) return route.continue();
-      refusedRefresh = true;
-      await route.fulfill({ status: 400, contentType: 'application/json', body: '{"error":"invalid_grant"}' });
-    });
+    const refusedRefresh = await refuseNextRefresh(context);
 
     const [first, ...others] = allModelFiles();
     await fileInput(page).setInputFiles([first!]);
@@ -70,7 +77,7 @@ test(
     await expect(dialog).toHaveCount(0);
 
     await expectFilesClean(page, [first!.name]);
-    expect(refusedRefresh).toBe(true);
+    expect(refusedRefresh()).toBe(true);
     // The repeat after the re-login is the same upload: the same Idempotency-Key, no second stored file.
     expect(uploadKeys.length).toBeGreaterThanOrEqual(2);
     expect(new Set(uploadKeys).size).toBe(1);
@@ -84,5 +91,50 @@ test(
     await expect(page.getByRole('textbox', { name: texts.models.form.name })).toHaveValue(name);
     await page.getByRole('button', { name: texts.models.form.saveDraft }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(name, { timeout: 60_000 });
+  },
+);
+
+test(
+  'another person signs in at the re-login: the page starts over on their overview, nothing of the form stays',
+  { tag: ['@models', '@stack', '@cross-browser'] },
+  async ({ page, context }) => {
+    test.setTimeout(120_000);
+    await useSession(context, 'alice');
+    await page.goto('/models/new');
+    await page.getByRole('textbox', { name: texts.models.form.name }).fill('Rozepsaný model');
+    await page.route('**/api/models/uploads', (route) =>
+      route.fulfill({
+        status: 401,
+        contentType: 'application/problem+json',
+        body: JSON.stringify({
+          type: '/problems/unauthorized',
+          title: 'Unauthorized',
+          status: 401,
+          code: 'UNAUTHENTICATED',
+        }),
+      }),
+    );
+    await refuseNextRefresh(context);
+    await fileInput(page).setInputFiles([allModelFiles()[0]!]);
+    const dialog = page.getByRole('alertdialog', { name: texts.shell.session.expiredTitle });
+    await expect(dialog).toBeVisible();
+
+    // A question whether to leave would be a browser dialog (Chromium asks listeners in the order they were added).
+    let asked = 0;
+    page.on('dialog', (question) => {
+      asked++;
+      void question.dismiss();
+    });
+    // Keycloak has forgotten the first person, so its form is shown in the popup.
+    await context.clearCookies();
+    const popupPromise = context.waitForEvent('page');
+    await dialog.getByRole('button', { name: texts.shell.session.signInAgain }).click();
+    await signIn(await popupPromise, 'bart');
+
+    // The form has unsaved changes, and still nobody is asked whether to leave.
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Bart');
+    await expect(page.getByRole('textbox', { name: texts.models.form.name })).toHaveCount(0);
+    expect(asked).toBe(0);
   },
 );

@@ -30,6 +30,7 @@ export function fakeKeycloak(user: TokenSet | null) {
   const environment = {
     port,
     navigate: vi.fn<(url: string) => void>(),
+    replace: vi.fn<(url: string) => void>(),
     popupSignin: vi.fn(async (_url: string) => 'https://app/auth-callback.html#code=c&state=s'),
     silentSignin: vi.fn(async (_url: string) => 'https://app/auth-callback.html#code=c&state=s'),
   };

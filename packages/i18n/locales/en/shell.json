@@ -92,7 +92,8 @@
     "later": "Close",
     "close": "Close dialog",
     "failed": "Sign-in could not be completed. Allow pop-up windows for this page and try again.",
-    "dismissedText": "Your unsaved work is still on the page. You can save it after signing in again."
+    "dismissedText": "Your unsaved work is still on the page. You can save it after signing in again.",
+    "reload": "Someone else signed in. Load the page again"
   },
   "header": {
     "docs": "Documentation",

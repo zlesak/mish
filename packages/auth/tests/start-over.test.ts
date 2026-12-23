@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { pageEnd, userChannel } from '../src/start-over';
+
+const added: [string, EventListenerOrEventListenerObject][] = [];
+const listen = window.addEventListener.bind(window);
+vi.spyOn(window, 'addEventListener').mockImplementation((type, listener, options) => {
+  added.push([type, listener]);
+  listen(type, listener, options);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  document.title = '';
+  for (const [type, listener] of added.splice(0)) window.removeEventListener(type, listener);
+  document.documentElement.querySelectorAll(':scope > button').forEach((button) => button.remove());
+  document.body.removeAttribute('style');
+  sessionStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+const asksToStay = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+const setup = () => {
+  const replace = vi.fn<(url: string) => void>();
+  return { replace, end: pageEnd(replace, '/dashboard', () => 'Load again') };
+};
+
+describe('another person takes the page over', () => {
+  // The browser gets a turn between the two: a write begun on `pagehide` is lost when the navigation starts with it.
+  it('the page is hidden, stores unsaved text and only then is replaced', async () => {
+    const { replace, end } = setup();
+    const order: string[] = [];
+    listen('pagehide', () => order.push('stored'), { once: true });
+    replace.mockImplementation((url) => order.push(url));
+    sessionStorage.setItem('mish.course-context', '{"c1":"k1"}');
+
+    end(true);
+
+    expect(order).toEqual(['stored']);
+    await vi.waitFor(() => expect(order).toEqual(['stored', '/dashboard']));
+    expect(document.body.style.display).toBe('none');
+    expect(sessionStorage.length).toBe(0);
+  });
+
+  // Chromium asks the listeners of `window` in the order they were added, capture or not: the one that keeps the
+  // question away must be there before any guard. Neither listener here uses capture, so jsdom does the same.
+  it('no guard added after start-up is asked whether to stay, and every one is until then', () => {
+    const { end } = setup();
+    const guard = vi.fn((event: Event) => event.preventDefault());
+    window.addEventListener('beforeunload', guard);
+    expect(asksToStay()).toBe(true);
+    guard.mockClear();
+    end(true);
+    expect(asksToStay()).toBe(false);
+    expect(guard).not.toHaveBeenCalled();
+  });
+
+  const button = () => document.querySelector<HTMLButtonElement>('html > button');
+
+  it('if the new page does not come, a button outside the hidden page shows after a while, focused, and loads it', () => {
+    vi.useFakeTimers();
+    const { replace, end } = setup();
+    end(true);
+    vi.advanceTimersByTime(2_900);
+    expect(button()).toBeNull();
+    vi.advanceTimersByTime(200);
+    expect(button()!.textContent).toBe('Load again');
+    expect(document.body.contains(button())).toBe(false);
+    expect(document.activeElement).toBe(button());
+    button()!.click();
+    expect(replace.mock.calls).toEqual([['/dashboard'], ['/dashboard']]);
+  });
+
+  it('the tab title no longer names what was on the page, also after a late answer has set it again', () => {
+    vi.useFakeTimers();
+    document.title = 'MISH – Dobrý den, Alice';
+    const { end } = setup();
+    end(true);
+    expect(document.title).toBe('MISH');
+    document.title = 'MISH – Kapitola Alice';
+    vi.advanceTimersByTime(3_000);
+    expect(document.title).toBe('MISH');
+  });
+});
+
+describe('signing out', () => {
+  it('clears what the tab kept and leaves the page as it is, with its guards', () => {
+    const { replace, end } = setup();
+    window.addEventListener('beforeunload', (event) => event.preventDefault());
+    sessionStorage.setItem('mish.course-context', '{"c1":"k1"}');
+    end(false);
+    expect(sessionStorage.length).toBe(0);
+    expect(replace).not.toHaveBeenCalled();
+    expect(document.body.style.display).toBe('');
+    expect(asksToStay()).toBe(true);
+  });
+
+  it('the left page loads anew when the browser brings it back from its cache', () => {
+    const reload = vi.fn();
+    vi.stubGlobal('location', { reload });
+    setup().end(false);
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }));
+    expect(reload).not.toHaveBeenCalled();
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('userChannel', () => {
+  it('tells the other tabs who signed in, not itself', async () => {
+    const mine = vi.fn();
+    const theirs = vi.fn();
+    const tell = userChannel(mine);
+    userChannel(theirs);
+    tell('u-1');
+    await vi.waitFor(() => expect(theirs).toHaveBeenCalledWith('u-1'));
+    expect(mine).not.toHaveBeenCalled();
+  });
+
+  it('hears nothing but a user id', async () => {
+    const heard = vi.fn();
+    userChannel(heard);
+    const other = new BroadcastChannel('mish-user');
+    for (const message of [undefined, null, '', 1, { sub: 'u-2' }, 'u-2']) other.postMessage(message);
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledWith('u-2'));
+    expect(heard).toHaveBeenCalledTimes(1);
+    other.close();
+  });
+
+  it('does nothing where the browser has no channel', () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    expect(() => userChannel(vi.fn())('u-1')).not.toThrow();
+  });
+});

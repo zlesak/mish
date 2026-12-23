@@ -26,8 +26,8 @@ export interface OidcPort {
 }
 
 /**
- * A request made as one user whose session ended and was taken over by another user in the re-login: it is never sent
- * (or re-sent) with the other user's token (DEVCR-V4 MAJOR-2). The caller shows an error; the form keeps its content.
+ * A request of a page that another user signed in on (the re-login, or another tab): it is never sent (or re-sent),
+ * least of all with the other user's token (DEVCR-V4 MAJOR-2).
  */
 export class SessionUserChangedError extends Error {
   constructor() {
@@ -63,10 +63,17 @@ export interface AuthClientOptions {
   origin: string;
   /** Deletes the user's data kept in the browser (local-data.ts); awaited by signOut, must not reject or hang. */
   clearLocalData?: () => Promise<void>;
+  /**
+   * The page is over for its user: they sign out, or another person signed in (`otherUser`) and the page must be
+   * replaced. Its subscribers never see the new user.
+   */
+  endPage?: (otherUser: boolean) => void;
 }
 
 export interface AuthClient {
   getState(): AuthState;
+  /** `join` tells the other tabs who signs in here (its result) and calls `heard` with who signs in there. */
+  joinOtherTabs(join: (heard: (userId: string) => void) => (userId: string) => void): void;
   /** Start-up: signs in from Keycloak's SSO session if there is one, else anonymous. Never navigates. */
   restore(): Promise<void>;
   /** Start-up housekeeping: PKCE state of abandoned sign-ins is removed from sessionStorage. */
@@ -116,10 +123,13 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
   let refreshing: Promise<TokenSet | undefined> | undefined;
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
   let retryDelay = RETRY_INITIAL_MS;
-  /** Requests waiting for re-login: resolved with the user signed in again, or undefined (the user gave up). */
-  let waiting: ((userAfter: string | undefined) => void)[] = [];
+  /** Requests waiting for re-login: resolved with false when the user gave up, else with true. */
+  let waiting: ((back: boolean) => void)[] = [];
   const listeners = new Set<() => void>();
   let portPromise: Promise<OidcPort> | undefined;
+
+  /** Another person signed in: this page sends nothing more. */
+  let replaced = false;
 
   const port = () => (portPromise ??= options.loadPort());
 
@@ -129,10 +139,10 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     for (const listener of listeners) listener();
   }
 
-  function releaseWaiting(userAfter: string | undefined) {
+  function releaseWaiting(back: boolean) {
     const resolvers = waiting;
     waiting = [];
-    for (const resolve of resolvers) resolve(userAfter);
+    for (const resolve of resolvers) resolve(back);
   }
 
   /** The user whose tokens the session holds (also while expired), undefined when anonymous. */
@@ -145,10 +155,28 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     refreshTimer = setTimeout(() => void refresh(), delay);
   }
 
-  /** Sets new tokens; false (and nothing changed) when they carry no user. */
+  /** Whether `userId` is someone else than the user of this page; if so, the page is given up. */
+  function takenOver(userId: string): boolean {
+    const current = currentUserId();
+    if (!replaced && current !== undefined && current !== userId) {
+      replaced = true;
+      clearTimeout(refreshTimer);
+      tokens = undefined;
+      options.endPage?.(true);
+      releaseWaiting(true);
+    }
+    return replaced;
+  }
+
+  let announce: ((userId: string) => void) | undefined;
+
+  /** Sets new tokens; undefined (and nothing set) when they carry no user, or not the user of this page. */
   function accept(next: TokenSet): AuthUser | undefined {
     const user = userOf(next.accessToken);
     if (user === undefined) return undefined;
+    // A refresh is no news: only a sign-in is told to the other tabs, at once, also one this page will not take.
+    if (state.status !== 'signed-in') announce?.(user.id);
+    if (takenOver(user.id)) return undefined;
     tokens = next;
     setState({ status: 'signed-in', user });
     scheduleRefresh();
@@ -216,20 +244,19 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
   }
 
   /**
-   * Waits while the session is expired. true = signed in again as `owner` (repeat the request); false = the user gave
-   * up (the request ends with 401). Another user signing in rejects: a request is never sent as someone else.
+   * Waits while the session is expired. true = go on (repeat the request); false = the user gave up (the request ends
+   * with 401). On a page another user signed in on there is nothing to wait for: `send` refuses the request.
    */
-  async function sessionBack(owner: string | undefined): Promise<boolean> {
-    const userAfter = await new Promise<string | undefined>((resolve) => {
+  async function sessionBack(): Promise<boolean> {
+    if (replaced) return true;
+    return new Promise((resolve) => {
       waiting.push(resolve);
       askAgain();
     });
-    if (userAfter === undefined) return false;
-    if (userAfter !== owner) throw new SessionUserChangedError();
-    return true;
   }
 
   async function send(input: RequestInfo | URL, init: RequestInit | undefined, token: string | null) {
+    if (replaced) throw new SessionUserChangedError();
     const headers = new Headers(init?.headers);
     if (token !== null) headers.set('Authorization', `Bearer ${token}`);
     if (!headers.has('X-Request-Id')) headers.set('X-Request-Id', newRequestId());
@@ -239,25 +266,21 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
   async function authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
     // Never send a request with a dead token or, after a failed re-login, without one: it waits or gets a 401.
     if (state.status === 'restoring') await settled;
-    // The request belongs to the user signed in when it was made; only that user's token may ever carry it.
-    const owner = currentUserId();
-    if (state.status === 'expired' && !(await sessionBack(owner))) return unauthenticated();
+    if (state.status === 'expired' && !(await sessionBack())) return unauthenticated();
     let token = await getAccessToken();
     if (token === null && state.status === 'expired') {
-      if (!(await sessionBack(owner))) return unauthenticated();
+      if (!(await sessionBack())) return unauthenticated();
       token = await getAccessToken();
     }
     const response = await send(input, init, token);
     if (response.status !== 401 || token === null) return response;
-    // The 401 of a request in flight while another user signed in: no refresh with their token, no re-send.
-    if (currentUserId() !== owner) throw new SessionUserChangedError();
 
     // The API refused a token we thought valid (clock skew, revoked): one refresh, else the session has ended.
     const fresh = state.status === 'signed-in' ? await refresh() : undefined;
-    if (fresh !== undefined && fresh.accessToken !== token && currentUserId() === owner) {
+    if (fresh !== undefined && fresh.accessToken !== token) {
       return send(input, init, fresh.accessToken);
     }
-    if (state.status !== 'expired' || !(await sessionBack(owner))) return response;
+    if (state.status !== 'expired' || !(await sessionBack())) return response;
     return send(input, init, await getAccessToken());
   }
 
@@ -268,8 +291,7 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       const { tokens: next } = await p.completeSignin(callback);
       const user = accept(next);
       if (user === undefined) return false;
-      // Requests written as one user are never sent as another: a different account makes them fail (sessionBack).
-      releaseWaiting(user.id);
+      releaseWaiting(true);
       return true;
     } catch (error) {
       console.warn('[@mish/auth] re-login did not complete', describeError(error));
@@ -279,6 +301,9 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
 
   return {
     getState: () => state,
+    joinOtherTabs(join) {
+      announce = join(takenOver);
+    },
     async clearStaleState() {
       try {
         await (await port()).clearStaleState();
@@ -322,7 +347,8 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       const url = await (await port()).signoutUrl(tokens?.idToken);
       clearTimeout(refreshTimer);
       tokens = undefined;
-      releaseWaiting(undefined);
+      releaseWaiting(false);
+      options.endPage?.(false);
       // S9 (R57, R65): drafts and queued answers of this user leave the browser with the session. Bounded inside
       // clearLocalData; a failure must not keep the user signed in.
       // A synchronous throw counts as a failure too (DEVCR-V11-3 MAJOR-1): never a half sign-out.
@@ -347,13 +373,13 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       if (state.status === 'expired' || state.status === 'signed-in') {
         setState({ status: 'expired', user: state.user, dismissed: true });
       }
-      releaseWaiting(undefined);
+      releaseWaiting(false);
     },
     dispose() {
       clearTimeout(refreshTimer);
       settle();
       listeners.clear();
-      releaseWaiting(undefined);
+      releaseWaiting(false);
     },
   };
 }

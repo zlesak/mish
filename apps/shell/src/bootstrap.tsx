@@ -20,7 +20,8 @@ preloadActiveRemote(window.location.pathname);
 // Sign-in (R16): one session for the page. Keycloak's redirect back is finished before the router reads the URL (it
 // leaves for returnTo); otherwise the session is restored in the background (hidden frame) while the page renders,
 // and protected routes wait for it (RequireRole).
-configureAuth(authSettings(window.location.origin));
+let reloadText: (() => string) | undefined;
+configureAuth({ ...authSettings(window.location.origin), reloadText: () => reloadText?.() ?? 'MISH' });
 const callback = isSigninCallback(new URL(window.location.href));
 const auth = startAuth();
 auth.catch((error: unknown) => console.warn('sign-in start-up failed', error));
@@ -34,6 +35,7 @@ void initWebFlags();
 // namespace loads with its first useTranslation('<remote>').
 void Promise.all([createI18n({ language: storedLanguage(), namespaces: ['shell'] }), callback ? auth : undefined]).then(
   ([i18n]) => {
+    reloadText = () => i18n.t('session.reload', { ns: 'shell' });
     createRoot(root).render(<Root i18n={i18n} queryClient={createQueryClient()} />);
     void startShellRum();
   },
