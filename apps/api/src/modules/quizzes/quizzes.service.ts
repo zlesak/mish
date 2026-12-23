@@ -314,6 +314,8 @@ export class QuizzesService {
 
   /** unpublishQuiz (#58): published → draft; running attempts finish from their snapshot (R44, ASM-058). */
   async unpublish(current: QuizDocument, version: number): Promise<Result<QuizDocument, AppError>> {
+    // The guard decided on `current`: another version, even a newer one (an owner change), is not written on it.
+    if (current.version !== version) return err(await this.conflictOrMissing(current._id));
     let changed = false;
     const result = await this.write(current._id, version, async (session, before) => {
       if (before.state === 'draft') return before;

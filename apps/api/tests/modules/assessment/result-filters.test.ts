@@ -189,6 +189,20 @@ describe('result filter by group (R87, ASM-067, Q14 B)', () => {
     expect(overview.questions[0]).toMatchObject({ questionId: 'qc', resultCount: 2, correctShare: 0.5 });
   });
 
+  it('AN-064: the first-attempt shares of a narrowed overview are over the students of the group only', async () => {
+    // bert's first attempt is wrong (40 %), the later one right: only the overview's own share counts it.
+    await result('bert', 100);
+    const overview = (await get('/api/results/overview?quizId=quiz-1&groupId=G-a', alice)).body;
+    expect(overview.questions[0]).toMatchObject({
+      resultCount: 3,
+      firstCorrectShare: 0.5,
+      firstUnansweredShare: 0,
+      wrongAnswers: [],
+      discrimination: null,
+    });
+    expect(overview.questions[0].correctShare).toBeCloseTo(2 / 3);
+  });
+
   it('a group with no results of the quiz: an empty page and an overview with nothing in it (not an error)', async () => {
     await group('G-empty', 'alice', ['nobody']);
     const list = await get('/api/results?groupId=G-empty', alice);

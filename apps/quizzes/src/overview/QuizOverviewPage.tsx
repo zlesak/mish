@@ -255,6 +255,7 @@ function Overview({
         <h2 id="overview-questions" className={styles.h2}>
           {t('overview.questions.title')}
         </h2>
+        <p className={styles.note}>{t('overview.questions.basis')}</p>
         <ScrollRegion aria-labelledby={questionsId}>
           <table className={styles.table}>
             <caption id={questionsId} className={styles.caption}>

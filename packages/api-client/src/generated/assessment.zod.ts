@@ -2811,8 +2811,8 @@ export const ListQuizResultsResponse = zod
  * se nepočítá do žádného čísla ani prahu, s filtrem i bez něj; v `listQuizResults` a u výsledku samého zůstává.
  *
  * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, AN-4):** u otázek je navíc analýza
- * kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
- * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
+ * kvality – úspěšnost a podíl nezodpovězených v prvním pokusu, rozlišovací schopnost, „došel čas“,
+ * nejčastější špatné odpovědi a u textury matice záměn oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
  * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
  * Nic nového se nesbírá.
  *
@@ -2886,6 +2886,12 @@ export const getQuizResultsOverviewResponseQuestionsItemCorrectShareMax = 1;
 
 export const getQuizResultsOverviewResponseQuestionsItemUnansweredShareMin = 0;
 export const getQuizResultsOverviewResponseQuestionsItemUnansweredShareMax = 1;
+
+export const getQuizResultsOverviewResponseQuestionsItemFirstCorrectShareMin = 0;
+export const getQuizResultsOverviewResponseQuestionsItemFirstCorrectShareMax = 1;
+
+export const getQuizResultsOverviewResponseQuestionsItemFirstUnansweredShareMin = 0;
+export const getQuizResultsOverviewResponseQuestionsItemFirstUnansweredShareMax = 1;
 
 export const getQuizResultsOverviewResponseQuestionsItemDiscriminationMin = -1;
 export const getQuizResultsOverviewResponseQuestionsItemDiscriminationMax = 1;
@@ -2975,6 +2981,22 @@ export const GetQuizResultsOverviewResponse = zod
             .min(getQuizResultsOverviewResponseQuestionsItemUnansweredShareMin)
             .max(getQuizResultsOverviewResponseQuestionsItemUnansweredShareMax)
             .describe('Podíl výsledků s `outcome` `unanswered`.'),
+          firstCorrectShare: zod
+            .number()
+            .min(getQuizResultsOverviewResponseQuestionsItemFirstCorrectShareMin)
+            .max(getQuizResultsOverviewResponseQuestionsItemFirstCorrectShareMax)
+            .optional()
+            .describe(
+              '**AN-024.** Podíl prvních výsledků studentů s `outcome` `correct` (základ `analysisBasis`), ze všech\nprvních výsledků, které otázku obsahují. Uvádí se i pod 5 studenty (jen podíl, žádný detail).\n',
+            ),
+          firstUnansweredShare: zod
+            .number()
+            .min(getQuizResultsOverviewResponseQuestionsItemFirstUnansweredShareMin)
+            .max(getQuizResultsOverviewResponseQuestionsItemFirstUnansweredShareMax)
+            .optional()
+            .describe(
+              '**AN-024.** Podíl prvních výsledků studentů s `outcome` `unanswered`, ze stejného základu jako\n`firstCorrectShare`.\n',
+            ),
           discrimination: zod
             .number()
             .min(getQuizResultsOverviewResponseQuestionsItemDiscriminationMin)
@@ -3056,7 +3078,7 @@ export const GetQuizResultsOverviewResponse = zod
       .enum(['first-attempt'])
       .optional()
       .describe(
-        '**Fáze 3, AN-4** (AN-024). Z čeho se počítají `discrimination`, `timedOutShare`, `wrongAnswers`\na `areaConfusion`: z **prvního výsledku každého studenta** (opakované pokusy by analýzu otázek\nzkreslily). Počty, průměr, rozložení, `correctShare` a `unansweredShare` zůstávají ze všech výsledků\nstudentů (ASM-060). Zkušební pokus učitele nebo správce prvním výsledkem studenta není (#383).\n',
+        '**Fáze 3, AN-4** (AN-024). Z čeho se počítají `firstCorrectShare`, `firstUnansweredShare`,\n`discrimination`, `timedOutShare`, `wrongAnswers` a `areaConfusion`: z **prvního výsledku každého studenta** (opakované pokusy by analýzu otázek\nzkreslily). Počty, průměr, rozložení, `correctShare` a `unansweredShare` zůstávají ze všech výsledků\nstudentů (ASM-060). Zkušební pokus učitele nebo správce prvním výsledkem studenta není (#383).\n',
       ),
   })
   .describe('Přehled výsledků kvízu (#56, ASM-060).');

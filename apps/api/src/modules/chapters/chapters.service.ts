@@ -820,7 +820,7 @@ export class ChaptersService {
     check: AccessCheck,
   ): Promise<Result<ChapterAccessFields, AppError>> {
     if (!(await this.owners.isTeacher(userId))) return err(collaboratorRefused('COLLABORATOR_NOT_TEACHER'));
-    return this.changeCollaborators(current._id, userId, check, (before) => {
+    return this.changeCollaborators(current, userId, check, (before) => {
       if (before.ownerId === userId) throw new Abort(collaboratorRefused('COLLABORATOR_IS_OWNER'));
       const list = before.collaborators ?? [];
       const held = list.find((c) => c.userId === userId);
@@ -843,7 +843,7 @@ export class ChaptersService {
     userId: string,
     check: AccessCheck,
   ): Promise<Result<ChapterAccessFields, AppError>> {
-    return this.changeCollaborators(current._id, userId, check, (before) => {
+    return this.changeCollaborators(current, userId, check, (before) => {
       const list = before.collaborators ?? [];
       return list.some((c) => c.userId === userId) ? list.filter((c) => c.userId !== userId) : null;
     });
@@ -859,7 +859,7 @@ export class ChaptersService {
    * valid; the check, not a version, is what stops a stale request.
    */
   private async changeCollaborators(
-    id: string,
+    { _id: id, name }: Pick<ChapterDocument, '_id' | 'name'>,
     userId: string,
     check: AccessCheck,
     next: (before: ChapterAccessFields) => ChapterCollaborator[] | null,
@@ -888,7 +888,7 @@ export class ChaptersService {
           outcome: 'denied',
           reason: 'NOT_PERMITTED: the chapter changed hands before the change was written (T-B9-10)',
           permissions: ['chapter.manage-collaborators'],
-          entity: { type: 'chapter', id },
+          entity: { type: 'chapter', id, name },
         });
       }
       return err(e.appError);

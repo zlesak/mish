@@ -735,6 +735,20 @@ export type QuizResultsOverviewQuestionsItem = {
    */
   unansweredShare: number;
   /**
+   * **AN-024.** Podíl prvních výsledků studentů s `outcome` `correct` (základ `analysisBasis`), ze všech
+   * prvních výsledků, které otázku obsahují. Uvádí se i pod 5 studenty (jen podíl, žádný detail).
+   * @minimum 0
+   * @maximum 1
+   */
+  firstCorrectShare?: number;
+  /**
+   * **AN-024.** Podíl prvních výsledků studentů s `outcome` `unanswered`, ze stejného základu jako
+   * `firstCorrectShare`.
+   * @minimum 0
+   * @maximum 1
+   */
+  firstUnansweredShare?: number;
+  /**
    * **Fáze 3, AN-4** (AN-020). Rozlišovací schopnost: podíl `correct` v horních 27 % studentů
    * podle `percentage` minus podíl v dolních 27 % (základ `analysisBasis`); `null` při méně než 10
    * studentech (prvních pokusech) kvízu („Zatím málo dat“). Zkušební pokusy učitelů a správců se do
@@ -775,8 +789,8 @@ export type QuizResultsOverviewQuestionsItem = {
 };
 
 /**
- * **Fáze 3, AN-4** (AN-024). Z čeho se počítají `discrimination`, `timedOutShare`, `wrongAnswers`
- * a `areaConfusion`: z **prvního výsledku každého studenta** (opakované pokusy by analýzu otázek
+ * **Fáze 3, AN-4** (AN-024). Z čeho se počítají `firstCorrectShare`, `firstUnansweredShare`,
+ * `discrimination`, `timedOutShare`, `wrongAnswers` a `areaConfusion`: z **prvního výsledku každého studenta** (opakované pokusy by analýzu otázek
  * zkreslily). Počty, průměr, rozložení, `correctShare` a `unansweredShare` zůstávají ze všech výsledků
  * studentů (ASM-060). Zkušební pokus učitele nebo správce prvním výsledkem studenta není (#383).
  */
@@ -819,8 +833,8 @@ export interface QuizResultsOverview {
   /** Úspěšnost po otázkách podle `questionId`; znění ze snímku posledního pokusu. */
   questions: QuizResultsOverviewQuestionsItem[];
   /**
-   * **Fáze 3, AN-4** (AN-024). Z čeho se počítají `discrimination`, `timedOutShare`, `wrongAnswers`
-   * a `areaConfusion`: z **prvního výsledku každého studenta** (opakované pokusy by analýzu otázek
+   * **Fáze 3, AN-4** (AN-024). Z čeho se počítají `firstCorrectShare`, `firstUnansweredShare`,
+   * `discrimination`, `timedOutShare`, `wrongAnswers` a `areaConfusion`: z **prvního výsledku každého studenta** (opakované pokusy by analýzu otázek
    * zkreslily). Počty, průměr, rozložení, `correctShare` a `unansweredShare` zůstávají ze všech výsledků
    * studentů (ASM-060). Zkušební pokus učitele nebo správce prvním výsledkem studenta není (#383).
    */
@@ -2880,8 +2894,8 @@ export const getGetQuizResultsOverviewUrl = (params: GetQuizResultsOverviewParam
  * se nepočítá do žádného čísla ani prahu, s filtrem i bez něj; v `listQuizResults` a u výsledku samého zůstává.
  *
  * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, AN-4):** u otázek je navíc analýza
- * kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
- * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
+ * kvality – úspěšnost a podíl nezodpovězených v prvním pokusu, rozlišovací schopnost, „došel čas“,
+ * nejčastější špatné odpovědi a u textury matice záměn oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
  * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
  * Nic nového se nesbírá.
  *
@@ -2942,8 +2956,8 @@ export type GetQuizResultsOverviewQueryError = Problem;
  * se nepočítá do žádného čísla ani prahu, s filtrem i bez něj; v `listQuizResults` a u výsledku samého zůstává.
  *
  * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, AN-4):** u otázek je navíc analýza
- * kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
- * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
+ * kvality – úspěšnost a podíl nezodpovězených v prvním pokusu, rozlišovací schopnost, „došel čas“,
+ * nejčastější špatné odpovědi a u textury matice záměn oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
  * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
  * Nic nového se nesbírá.
  *
@@ -2979,8 +2993,8 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
  * se nepočítá do žádného čísla ani prahu, s filtrem i bez něj; v `listQuizResults` a u výsledku samého zůstává.
  *
  * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, AN-4):** u otázek je navíc analýza
- * kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
- * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
+ * kvality – úspěšnost a podíl nezodpovězených v prvním pokusu, rozlišovací schopnost, „došel čas“,
+ * nejčastější špatné odpovědi a u textury matice záměn oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
  * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
  * Nic nového se nesbírá.
  *
@@ -3016,8 +3030,8 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
  * se nepočítá do žádného čísla ani prahu, s filtrem i bez něj; v `listQuizResults` a u výsledku samého zůstává.
  *
  * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, AN-4):** u otázek je navíc analýza
- * kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
- * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
+ * kvality – úspěšnost a podíl nezodpovězených v prvním pokusu, rozlišovací schopnost, „došel čas“,
+ * nejčastější špatné odpovědi a u textury matice záměn oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
  * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
  * Nic nového se nesbírá.
  *
@@ -3045,8 +3059,8 @@ export function useGetQuizResultsOverview<TData = Awaited<ReturnType<typeof getQ
  * se nepočítá do žádného čísla ani prahu, s filtrem i bez něj; v `listQuizResults` a u výsledku samého zůstává.
  *
  * **Fáze 3 (T0, [ADR 0008](../adr/0008-analytika-uceni.md) R75 bod 1, AN-4):** u otázek je navíc analýza
- * kvality – rozlišovací schopnost, „došel čas“, nejčastější špatné odpovědi a u textury matice záměn
- * oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
+ * kvality – úspěšnost a podíl nezodpovězených v prvním pokusu, rozlišovací schopnost, „došel čas“,
+ * nejčastější špatné odpovědi a u textury matice záměn oblastí – počítaná z prvního výsledku každého studenta (`analysisBasis`, AN-020…AN-025). Pole jsou volitelná:
  * otázku, kterou neobsahuje žádný první pokus, popisují jen původní pole. Oprávnění se nemění (AN-025 = ASM-060).
  * Nic nového se nesbírá.
  *

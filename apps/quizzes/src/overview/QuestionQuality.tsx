@@ -75,7 +75,9 @@ export default function QuestionQuality({ overview, quizId }: { overview: QuizRe
                     <th scope="row">
                       <span className={styles.questionNumber}>{index + 1}.</span> {question.questionText}
                     </th>
-                    <td className={styles.number}>{percent(question.correctShare)}</td>
+                    <td className={styles.number}>
+                      {question.firstCorrectShare === undefined ? '–' : percent(question.firstCorrectShare)}
+                    </td>
                     <td>
                       {question.discrimination == null ? (
                         <span>
@@ -93,7 +95,9 @@ export default function QuestionQuality({ overview, quizId }: { overview: QuizRe
                         </span>
                       )}
                     </td>
-                    <td className={styles.number}>{percent(question.unansweredShare)}</td>
+                    <td className={styles.number}>
+                      {question.firstUnansweredShare === undefined ? '–' : percent(question.firstUnansweredShare)}
+                    </td>
                     <td className={styles.number}>
                       {question.timedOutShare === undefined ? '–' : percent(question.timedOutShare)}
                     </td>

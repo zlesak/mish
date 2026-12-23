@@ -138,6 +138,7 @@
     "questions": {
       "title": "Success by question",
       "caption": "Share of correct and unanswered responses for each question",
+      "basis": "Basis: all submitted attempts of students, repeated ones included.",
       "question": "Question",
       "type": "Type",
       "results": "Attempts",
