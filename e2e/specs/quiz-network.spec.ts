@@ -12,6 +12,7 @@ import { apiAs } from '../lib/api';
 import { AREAS } from '../lib/models';
 import {
   attemptPath,
+  pressStart,
   CANARY,
   createQuizViaApi,
   questionCard,
@@ -69,6 +70,7 @@ const settled = (recorded: Recorded[]) => (recorded as unknown as { settled: () 
 
 async function openAttempt(page: Page, quiz: QuizFixture) {
   await page.goto(attemptPath(quiz));
+  await pressStart(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(quiz.name);
 }
 

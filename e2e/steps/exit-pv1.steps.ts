@@ -14,7 +14,7 @@ import { signInViaApi, studentId } from '../lib/groups';
 import type { TestUser } from '../lib/keycloak';
 import { expectFilesClean, fileInput, modelFiles, removeStoredFiles, type UploadFile } from '../lib/models';
 import { deleteModels } from '../lib/quiz-editor-fixture';
-import { questionCard } from '../lib/quiz-player-fixture';
+import { pressStart, questionCard } from '../lib/quiz-player-fixture';
 import { settle } from '../lib/routes';
 import { readSeed } from '../lib/seed';
 import { chapterLearners, ensurePv1Seed, heatmapPath, PV1_SEED, type Pv1Seed } from '../lib/seed-pv1';
@@ -478,6 +478,7 @@ When(
       (r) => r.request().method() === 'POST' && /\/api\/attempts$/.test(new URL(r.url()).pathname),
     );
     await open(page, `/quizzes/${data.quiz.id}/attempt`);
+    await pressStart(page);
     const attempt = (await (await started).json()) as StartedAttempt;
     await expect(h1(page)).toHaveText(data.quiz.name);
     // R50: letters are random per attempt; the colour of each letter is what the viewer uses (the new colour after the

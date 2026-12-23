@@ -8,7 +8,7 @@ import { expect, type APIRequestContext, type Page, type Request } from '@playwr
 import { createBdd, test as base } from 'playwright-bdd';
 import { apiAs, settle as settleOperation, tokenFile } from '../lib/api';
 import type { TestUser } from '../lib/keycloak';
-import { questionCard } from '../lib/quiz-player-fixture';
+import { pressStart, questionCard } from '../lib/quiz-player-fixture';
 import { settle } from '../lib/routes';
 import { ANALYTICS_SEED, ensureAnalyticsSeed, OTHERS, READERS, type AnalyticsSeed } from '../lib/seed-analytics';
 import { readSeed } from '../lib/seed';
@@ -352,6 +352,7 @@ async function goToQuestion(page: Page, n: number, text: string) {
 When('kvíz bez zobrazení správných odpovědí vyplní v přehrávači špatně a odešle', async ({ page, an }) => {
   const quiz = an.own!.hidden;
   await open(page, `/quizzes/${quiz.id}/attempt`);
+  await pressStart(page);
   await expect(h1(page)).toHaveText(quiz.name);
   await goToQuestion(page, 1, 'Která kost je nejdelší? (exit analytiky)');
   await questionCard(page, 'Která kost je nejdelší? (exit analytiky)')

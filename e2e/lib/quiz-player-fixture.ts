@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 import { AREAS } from './models';
 import { readSeed } from './seed';
+import { catalogText } from './texts';
 import { areaIdIn, type TextureWithAreas } from './areas';
 
 /** The marker that stands for the answer key; it must never reach a student's response before R47 allows it. */
@@ -164,6 +165,13 @@ export async function showCorrectAnswersViaApi(api: APIRequestContext, quiz: Qui
 
 /** The attempt page of a quiz. */
 export const attemptPath = (quiz: QuizFixture) => `/quizzes/${quiz.id}/attempt`;
+
+/**
+ * "Spustit kvíz" on the attempt page opened by its address: with no running attempt the page only says what a start
+ * means, and starts on the press.
+ */
+export const pressStart = (page: Page) =>
+  page.getByRole('button', { name: catalogText('quizzes:detail.start.button') }).click();
 
 /** The question card (its fieldset) whose text is `text`. */
 export const questionCard = (page: Page, text: string) => page.getByRole('group', { name: new RegExp(escape(text)) });

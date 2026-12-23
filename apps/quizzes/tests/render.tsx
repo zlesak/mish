@@ -20,6 +20,7 @@ import { AppLocaleProvider } from '@mish/ui/locale';
 import type { RemotePageProps, RequireRoleProps, ShellEventBus } from '@mish/mf-config/contract';
 import { PAGE_TITLE_ID, watchHistorySteps } from '@mish/ui/page';
 import QuizzesApp from '../src/App';
+import { START_STATE } from '../src/routes';
 
 // Every lazily loaded part a test can render, imported once when the test file is collected: React.lazy then resolves
 // from the module cache at once, so a test's findBy waits for the page, not for a cold module import that a loaded
@@ -67,7 +68,12 @@ function Location() {
   useEffect(() => {
     goTo = navigate;
   });
-  return <output data-location={`${location.pathname}${location.search}${location.hash}`} />;
+  return (
+    <output
+      data-location={`${location.pathname}${location.search}${location.hash}`}
+      data-state={JSON.stringify(location.state)}
+    />
+  );
 }
 
 export const testQueryClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -109,9 +115,34 @@ export function remote(
   );
 }
 
+/** A memory history that arrives at its entry as after a press on "Spustit kvíz": an in-app step that asks to start. */
+function PressedStart({ initialEntries, children }: { initialEntries?: string[]; children: ReactNode }) {
+  return (
+    <MemoryRouter initialEntries={['/']}>
+      <Press to={initialEntries![0]!}>{children}</Press>
+    </MemoryRouter>
+  );
+}
+
+function Press({ to, children }: { to: string; children: ReactNode }) {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  useEffect(() => {
+    if (pathname === '/') void navigate(to, { state: START_STATE });
+  }, [navigate, pathname, to]);
+  return pathname === '/' ? null : children;
+}
+
+/** The attempt page as the student reaches it with "Spustit kvíz" (#714). */
+export const started = (i18n: I18n, path: string): ReactNode => remote(i18n, path, undefined, PressedStart);
+
 /** The location the remote is at now. */
 export const currentLocation = (): string =>
   document.querySelector('[data-location]')?.getAttribute('data-location') ?? '';
+
+/** The state of the history entry the remote is at. */
+export const currentState = (): unknown =>
+  JSON.parse(document.querySelector('[data-state]')?.getAttribute('data-state') ?? 'null');
 
 /**
  * Renders `path` once and waits for its page, then unmounts: the first render of a file pays for the cold paths (React
