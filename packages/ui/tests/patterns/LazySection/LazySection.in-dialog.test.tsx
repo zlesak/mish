@@ -1,5 +1,5 @@
 // #642: the message of a lazy dialog opened from another dialog stays usable over that dialog, which stays open.
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
@@ -66,5 +66,89 @@ describe('LazySection opened from a dialog', () => {
     expect(onOuter).not.toHaveBeenCalled();
     expect(screen.getByRole('dialog', { name: 'Import' })).toBeDefined();
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Choose a model' }));
+  });
+});
+
+describe('the keyboard and the message over a dialog', () => {
+  it('lies at the start of the body, before the toasts that anchor to it', async () => {
+    // The layer outlives a test: made anew, after this test's page is in the body.
+    document.querySelector('[data-mish-top-layer]')?.remove();
+    const { message } = await open();
+    expect(document.body.firstElementChild?.contains(message)).toBe(true);
+  });
+
+  it('comes back with Escape, and only the next one closes the message', async () => {
+    const { user, message, onOuter } = await open();
+    const opener = screen.getByRole('button', { name: 'Choose a model' });
+    opener.focus();
+    const page = vi.fn();
+    window.addEventListener('keydown', page);
+    await user.keyboard('{Escape}');
+    expect(document.activeElement).toBe(
+      within(message).getByRole('button', { name: i18n.t('common:lazyFailed.retry') }),
+    );
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+    expect(onOuter).not.toHaveBeenCalled();
+    expect(page).not.toHaveBeenCalled();
+    window.removeEventListener('keydown', page);
+    // With the message gone, the key is the dialog's again.
+    await user.keyboard('{Escape}');
+    expect(onOuter).toHaveBeenCalledWith(false);
+  });
+});
+
+function Page() {
+  const [picking, setPicking] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setPicking(true)}>
+        Choose a model
+      </button>
+      <button type="button">After</button>
+      {picking ? (
+        <LazySection onClose={() => setPicking(false)} fallback={null}>
+          <Missing />
+        </LazySection>
+      ) : null}
+    </>
+  );
+}
+
+describe('Tab at an end of the message', () => {
+  // The browser's own step follows the focus moved on the key: from what opened the dialog, not from the body's start.
+  const press = async (button: 'retry' | 'close', shiftKey: boolean) => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    render(
+      <I18nextProvider i18n={i18n}>
+        <Page />
+      </I18nextProvider>,
+    );
+    const opener = screen.getByRole('button', { name: 'Choose a model' });
+    await userEvent.setup().click(opener);
+    const message = await screen.findByRole('alert');
+    const target = within(message).getByRole('button', { name: i18n.t(`common:lazyFailed.${button}`) });
+    target.focus();
+    const kept = fireEvent.keyDown(target, { key: 'Tab', shiftKey });
+    return { kept, target, opener };
+  };
+
+  it('goes on from what opened the dialog', async () => {
+    const { kept, opener } = await press('close', false);
+    expect(document.activeElement).toBe(opener);
+    expect(kept).toBe(true);
+  });
+
+  it('goes back to what opened the dialog', async () => {
+    const { kept, opener } = await press('retry', true);
+    expect(document.activeElement).toBe(opener);
+    expect(kept).toBe(false);
+  });
+
+  it('stays with the browser between the buttons', async () => {
+    const { kept, target } = await press('retry', false);
+    expect(document.activeElement).toBe(target);
+    expect(kept).toBe(true);
   });
 });

@@ -536,7 +536,8 @@ describe('#451 layoutCallouts: chips keep clear of the rail, the view cube and t
     }
     // …and the chrome still changes the layout in most scenes (it is not simply ignored).
     expect(avoided).toBeGreaterThan(1000);
-  });
+    // Pure computing, 13 s on a CI machine and more on a busy one.
+  }, 60_000);
 
   it('the selected (first) item still keeps its place first: the chrome does not push it out for a later one', () => {
     const placed = layoutCallouts([item('sel', 250, 230), item('other', 170, 230)], canvas, { ...options, obstacles });

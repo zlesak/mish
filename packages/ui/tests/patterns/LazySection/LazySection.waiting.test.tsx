@@ -36,6 +36,11 @@ describe('a dialog that is slow to arrive', () => {
     expect(loading().textContent).toBe(i18n.t('common:lazyLoading'));
     expect(loading().className).toContain('floating');
   });
+  it('is over the page, where an open dialog does not make it inert', () => {
+    view({ onClose: () => undefined });
+    expect(loading().closest('[data-react-aria-top-layer]')?.parentElement).toBe(document.body);
+  });
+
   it('is given up with Escape, which nothing else gets', () => {
     const onClose = vi.fn();
     const outer = vi.fn();

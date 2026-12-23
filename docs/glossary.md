@@ -217,6 +217,7 @@ Typy otázek (`QuestionType`):
 | pseudonym studenta | learner key (`learnerKey`, v záznamu `k`) | prvních 16 bajtů HMAC-SHA-256 ze `sub` s tajným klíčem `ANALYTICS_LEARNER_KEY` v base64url (128 bitů); jediná identita studenta v analytice (R73) | — |
 | vrstva T0 / T1 / T2 | tier T0 / T1 / T2 | T0 = přehled z existujících výsledků (nic se nesbírá), T1 = události ze serveru, T2 = události z prohlížeče (R71) | — |
 | námitka | objection (`objection`) | student nesouhlasí se sběrem (čl. 21 GDPR): T2 se přestane posílat i přijímat a student se vynechá z agregací analytiky učení a z exportu; výsledků kvízů se námitka netýká (R74, AN-052) | — |
+| práh pěti studentů | five-student threshold | souhrny z čtení a prohlížení a „studium a výsledek“ se ukážou až od 5 studentů; souhrny z výsledků kvízů (přehled kvízu, úspěšnost otázek, problémové oblasti modelu) na práh nečekají (R75, R77) | — |
 | dosah kapitoly | chapter reach | kolik studentů otevřelo a dočetlo podkapitoly, jen při ≥ 5 studentech (R75) | — |
 | slabé místo | weak spot | kvíz, jehož poslední výsledek studenta je pod 60 % (R76) | — |
 | rozlišovací schopnost | discrimination | rozdíl úspěšnosti otázky u horních a dolních 27 % studentů (R75) | — |

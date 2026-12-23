@@ -1,4 +1,4 @@
-import { useId, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   Button as AriaButton,
   Dialog as AriaDialog,
@@ -42,24 +42,46 @@ function wrapAltTab(event: KeyboardEvent<HTMLElement>) {
   to?.focus();
 }
 
+let paragraphs = 0;
+
+/**
+ * Tells the ids of the paragraphs a body starts with, which explain an alert's choice, and tells them again when they
+ * change. Lists and fields after them are read where the reader goes to them, not all of them on opening.
+ */
+function watchOpening(body: HTMLElement, tell: (ids: string | undefined) => void) {
+  const describe = () => {
+    const ids: string[] = [];
+    for (const child of body.children) {
+      if (child.tagName !== 'P') break;
+      child.id ||= `mish-alert-text-${++paragraphs}`;
+      ids.push(child.id);
+    }
+    tell(ids.join(' ') || undefined);
+  };
+  describe();
+  const observer = new MutationObserver(describe);
+  observer.observe(body, { childList: true });
+  return () => observer.disconnect();
+}
+
 /**
  * Modal dialog over React Aria (focus trap, Escape, focus return, inert background). Open it inside a
  * `DialogTrigger`, or control it with `isOpen` / `onOpenChange`.
  */
 export function Dialog({ title, closeLabel, children, actions, role = 'dialog', ...overlay }: DialogProps) {
   const dismissable = role === 'dialog';
-  const bodyId = useId();
+  const [description, setDescription] = useState<string>();
+  const body = useCallback(
+    (node: HTMLDivElement | null) => (node ? watchOpening(node, setDescription) : undefined),
+    [],
+  );
   return (
     <ModalOverlay {...overlay} isDismissable={dismissable} className={styles.overlay}>
       <Modal className={styles.modal}>
         {/* Around the dialog, which takes no key handler of its own; no box, so the layout is the dialog's. */}
         <div className={styles.keys} onKeyDown={wrapAltTab}>
-          <AriaDialog
-            role={role}
-            // An alert's sentences explain the choice: read on opening, not only the title.
-            aria-describedby={dismissable ? undefined : bodyId}
-            className={styles.dialog}
-          >
+          {/* An alert's sentences explain the choice: read on opening, not only the title. */}
+          <AriaDialog role={role} aria-describedby={dismissable ? undefined : description} className={styles.dialog}>
             {({ close }) => (
               <>
                 <div className={styles.header}>
@@ -70,7 +92,7 @@ export function Dialog({ title, closeLabel, children, actions, role = 'dialog', 
                     <Icon name="close" />
                   </AriaButton>
                 </div>
-                <div id={bodyId} className={styles.body}>
+                <div ref={body} className={styles.body}>
                   {children}
                 </div>
                 {actions ? <div className={styles.actions}>{actions(close)}</div> : null}

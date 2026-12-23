@@ -32,11 +32,12 @@ afterEach(() => cleanup());
 const t = (key: string) => i18n.t(`models:${key}`);
 
 describe('admin without the teacher role (D2)', () => {
-  it('opens the edit page of an existing model without the teacher guard and saves it', async () => {
+  it('opens the edit page of an existing model past the guard of its own role and saves it', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/models/m9/edit'));
     const name = await screen.findByRole('textbox', { name: new RegExp(`^${t('form.name')}`) });
-    expect(document.querySelector('[data-require-role]')).toBeNull();
+    // The guard of the role they have: its notice with a sign-in stands there after an expired session, as a teacher's.
+    expect(document.querySelector('[data-require-role="admin"]')).not.toBeNull();
     await user.type(name, ' a míč');
     await user.click(screen.getByRole('button', { name: t('form.save') }));
     await waitFor(() => expect(calls('PUT', '/api/models/m9')).toBe(1));

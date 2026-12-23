@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Kvíz se skládá ze základních údajů a z otázek šesti druhů. Editor průběžně kontroluje, jestli je kvíz vyplněný správně, a ukazuje, která otázka je špatně a proč. Hotový kvíz nejdřív uložíte jako koncept. Studenti ho nevidí, ale ostatní učitelé ano (bez správných odpovědí) a správce také. Studentům ho ukážete až publikováním."
+        "text": "Kvíz se skládá ze základních údajů a z otázek šesti druhů. Editor průběžně kontroluje, jestli je kvíz vyplněný správně, a ukazuje, která otázka je špatně a proč. Hotový kvíz nejdřív uložíte jako koncept. Studenti ho nevidí. Ostatní učitelé ho vidí, ale bez správných odpovědí. Správce ho vidí i se správnými odpověďmi. Studentům ho ukážete až publikováním."
       }
     },
     {

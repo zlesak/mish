@@ -85,7 +85,7 @@ describe('#381 the editor’s guard admits an admin (no teacher role, D2)', () =
   it('the admin reaches the editor past the teacher guard', async () => {
     render(remote(i18n, '/courses/K/edit'));
     await screen.findByRole('list', { name: t('editor.chapters.list') });
-    expect(document.querySelector('[data-require-role]')).toBeNull();
+    expect(document.querySelector('[data-require-role="admin"]')).not.toBeNull();
   });
 
   it('a new course stays behind the teacher guard: the admin meets it', async () => {
@@ -101,13 +101,13 @@ describe('#457 the group pages admit an admin (no teacher role, D2)', () => {
     render(remote(i18n, '/courses/groups'));
     await screen.findByRole('heading', { level: 1, name: i18n.t('groups:list.title') });
     expect(await screen.findByText(i18n.t('groups:list.empty.title'))).toBeTruthy();
-    expect(document.querySelector('[data-require-role]')).toBeNull();
+    expect(document.querySelector('[data-require-role="admin"]')).not.toBeNull();
   });
 
   it('the admin reaches another teacher’s group past the teacher guard', async () => {
     render(remote(i18n, '/courses/groups/g1'));
     await screen.findByRole('heading', { level: 1, name: 'Seminář dany' });
-    expect(document.querySelector('[data-require-role]')).toBeNull();
+    expect(document.querySelector('[data-require-role="admin"]')).not.toBeNull();
   });
 });
 

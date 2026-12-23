@@ -1,5 +1,5 @@
 // #642: an alert dialog is read with the sentences that explain its choice, not only its title.
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 import { Dialog } from '../../../src/primitives/Dialog/Dialog';
@@ -10,12 +10,59 @@ const view = (role: 'dialog' | 'alertdialog') => {
       <p>It cannot be undone.</p>
     </Dialog>,
   );
-  const describedBy = screen.getByRole(role).getAttribute('aria-describedby');
-  return describedBy ? document.getElementById(describedBy) : null;
+  return description(role);
+};
+const description = (role: 'dialog' | 'alertdialog') => {
+  const ids = screen.getByRole(role).getAttribute('aria-describedby');
+  return (
+    ids &&
+    ids
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent)
+      .join(' ')
+  );
 };
 
 it('describes an alert dialog by its body, without the buttons', () => {
-  expect(view('alertdialog')?.textContent).toBe('It cannot be undone.');
+  expect(view('alertdialog')).toBe('It cannot be undone.');
+});
+
+const Alert = ({ first }: { first?: string }) => (
+  <Dialog title="Delete?" closeLabel="Close" role="alertdialog" isOpen>
+    {first ? <p>{first}</p> : null}
+    <ul>
+      <li>One of many</li>
+    </ul>
+    <p>After the list.</p>
+  </Dialog>
+);
+
+it('describes it by the paragraphs it starts with, not by the list after them', () => {
+  render(
+    <Dialog title="Delete?" closeLabel="Close" role="alertdialog" isOpen>
+      <p>Two quizzes use it.</p>
+      <p>It cannot be undone.</p>
+      <ul>
+        <li>One of many</li>
+      </ul>
+      <p>After the list.</p>
+    </Dialog>,
+  );
+  expect(description('alertdialog')).toBe('Two quizzes use it. It cannot be undone.');
+});
+
+it('follows a paragraph that comes later to the start of the body', async () => {
+  const { rerender } = render(<Alert />);
+  expect(description('alertdialog')).toBeNull();
+  rerender(<Alert first="Checked again." />);
+  await waitFor(() => expect(description('alertdialog')).toBe('Checked again.'));
+});
+
+it('keeps Alt+Shift+Tab from the dialog itself in the dialog', async () => {
+  view('alertdialog');
+  screen.getByRole('alertdialog').focus();
+  await userEvent.setup().keyboard('{Alt>}{Shift>}{Tab}{/Shift}{/Alt}');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Delete' }));
 });
 
 it('leaves a form dialog described by nothing: its body would be read whole', () => {

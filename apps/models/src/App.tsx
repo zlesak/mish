@@ -32,8 +32,9 @@ function Loading({ Page }: RemoteAppProps) {
 function EditorGuard({ RequireRole, children }: RemoteAppProps & { children: ReactNode }) {
   const viewer = useViewer();
   const { modelId } = useParams();
-  if (modelId && viewer.status === 'signed-in' && viewer.isAdmin && !viewer.isTeacher) return children;
-  return <RequireRole role={routes.edit.role}>{children}</RequireRole>;
+  // An admin without the teacher role passes by the role they have: the guard's notice after an expired session stays.
+  const adminOnly = modelId && viewer.status === 'signed-in' && viewer.isAdmin && !viewer.isTeacher;
+  return <RequireRole role={adminOnly ? 'admin' : routes.edit.role}>{children}</RequireRole>;
 }
 
 /**

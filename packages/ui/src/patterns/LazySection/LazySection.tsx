@@ -150,6 +150,37 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
     (this.opener as HTMLElement | null)?.focus();
   }
 
+  /**
+   * While the message is open Escape is its own, wherever the keyboard is, so a dialog under it stays: from outside it
+   * brings the keyboard back to the safe answer, from inside it closes the message.
+   */
+  private readonly holdEscape = (message: HTMLDivElement | null) => {
+    if (!message) return;
+    const escape = (event: KeyboardEvent) => {
+      const { onClose, question } = this.props;
+      if (event.key !== 'Escape' || !onClose) return;
+      const inside = message.contains(document.activeElement);
+      // In another message: the key is that one's.
+      if (!inside && document.activeElement?.closest('[data-mish-top-layer]')) return;
+      event.stopImmediatePropagation();
+      if (inside) this.dismiss(onClose);
+      else message.querySelectorAll('button')[question ? 1 : 0]?.focus();
+    };
+    window.addEventListener('keydown', escape, true);
+    return () => window.removeEventListener('keydown', escape, true);
+  };
+
+  /** Past an end of the message the keyboard goes on from what opened the dialog, not from the start of the body. */
+  private readonly leave = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const buttons = event.currentTarget.querySelectorAll('button');
+    if (event.key !== 'Tab' || event.target !== buttons[event.shiftKey ? 0 : buttons.length - 1]) return;
+    this.back();
+    // Forwards the browser's own step follows, from there.
+    if (!event.shiftKey) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+
   /** Closing the message answers as closing the dialog would. */
   private dismiss(onClose: () => void): void {
     this.back();
@@ -201,14 +232,12 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
     }
     const { error } = failure;
     if (!this.keeps(error)) throw error;
-    // As Escape closes the dialog this stands for; a dialog under it stays open.
-    const escape = (event: ReactKeyboardEvent) => {
-      if (event.key !== 'Escape' || !onClose) return;
-      event.stopPropagation();
-      this.dismiss(onClose);
-    };
     const message = (
-      <div className={this.floats ? styles.floating : styles.part} onKeyDown={escape}>
+      <div
+        ref={this.holdEscape}
+        className={this.floats ? styles.floating : styles.part}
+        onKeyDown={this.floats ? this.leave : undefined}
+      >
         <Notification
           tone="warning"
           title={question?.title ?? t('lazyFailed.title')}

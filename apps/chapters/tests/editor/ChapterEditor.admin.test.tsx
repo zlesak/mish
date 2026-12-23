@@ -43,7 +43,7 @@ describe('the editor for an admin', () => {
   it("opens the edit route of someone else's chapter, past the teacher guard", async () => {
     render(remote(i18n, '/chapters/c1/edit'));
     expect(await screen.findByRole('textbox', { name: i18n.t('chapters:editor.content.label') })).toBeTruthy();
-    expect(document.querySelector('[data-require-role]')).toBeNull();
+    expect(document.querySelector('[data-require-role="admin"]')).not.toBeNull();
     expect(screen.queryByText(i18n.t('chapters:editor.notOwner.title'))).toBeNull();
   });
 

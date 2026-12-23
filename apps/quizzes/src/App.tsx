@@ -39,15 +39,16 @@ function Loading({ Page }: RemoteAppProps) {
 function EditorGuard({ RequireRole, children }: RemoteAppProps & { children: ReactNode }) {
   const viewer = useViewer();
   const { quizId } = useParams();
-  if (quizId && viewer.status === 'signed-in' && viewer.isAdmin && !viewer.isTeacher) return children;
-  return <RequireRole role={routes.edit.role}>{children}</RequireRole>;
+  // An admin without the teacher role passes by the role they have: the guard's notice after an expired session stays.
+  const adminOnly = quizId && viewer.status === 'signed-in' && viewer.isAdmin && !viewer.isTeacher;
+  return <RequireRole role={adminOnly ? 'admin' : routes.edit.role}>{children}</RequireRole>;
 }
 
 /** The overview admits the quiz's owner teacher or an admin (R49: an admin reads every result); the API decides per quiz. */
 function OverviewGuard({ RequireRole, children }: RemoteAppProps & { children: ReactNode }) {
   const viewer = useViewer();
-  if (viewer.status === 'signed-in' && viewer.isAdmin) return children;
-  return <RequireRole role={routes.overview.role}>{children}</RequireRole>;
+  const admin = viewer.status === 'signed-in' && viewer.isAdmin;
+  return <RequireRole role={admin ? 'admin' : routes.overview.role}>{children}</RequireRole>;
 }
 
 /**
