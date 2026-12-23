@@ -545,15 +545,15 @@ describe('a texture and a cancelled model', () => {
     spy.mockRestore();
   });
 
-  it('a load cancelled in the background leaves no notice after switching away and back', async () => {
+  it('a load cancelled for another model leaves no notice after switching back', async () => {
     const net = held();
     const { update } = await show();
     await (await net.next(0)).answer();
     await drawnModel();
-    update(viewer([femur, { id: 'tibia', url: '/tibia', mainTextureUrl: '/tibia.png' }]));
+    const tibia: ViewerModel = { id: 'tibia', url: '/tibia', mainTextureUrl: '/tibia.png' };
+    update(viewer([femur, tibia], 'tibia'));
     await cancelLoad();
-    update(viewer([femur], null));
-    update(viewer([femur]));
+    update(viewer([femur, tibia]));
     await state('idle');
     expect(screen.queryByRole('button', { name: 'Načíst znovu' })).toBeNull();
   });
@@ -568,6 +568,30 @@ function textureFiles() {
     return new Texture();
   });
 }
+
+describe('textures downloaded side by side', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each(['loaded', 'broken'])('one %s, the other unanswered: the download can still be cancelled', async (other) => {
+    serve();
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(TextureManager.prototype, 'loadTextureWithAuth').mockImplementation(
+      async (url, _auth, onProgress, signal) => {
+        onProgress?.(0, 'preparing');
+        if (url === '/hanging.png') {
+          await new Promise<never>((_, reject) =>
+            signal!.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))),
+          );
+        }
+        if (url === '/broken.png') throw new Error('broken');
+        return new Texture();
+      },
+    );
+    await show([{ ...femur, mainTextureUrl: '/hanging.png', textures: [{ id: 'mask', url: `/${other}.png` }] }]);
+    await settle();
+    expect(button('Zrušit načítání')).toBeTruthy();
+  });
+});
 
 describe('a failed texture', () => {
   beforeEach(textureFiles);

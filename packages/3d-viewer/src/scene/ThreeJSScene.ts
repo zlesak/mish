@@ -713,7 +713,7 @@ export class ThreeJSScene {
           this.textureManager.addMainTexture(textureUrl, model, auth, this.progress, linked),
         );
       }
-      this.callbacks.onProgress?.(100, 'done');
+      this.doneUnlessBusy();
     });
   }
 
@@ -733,7 +733,7 @@ export class ThreeJSScene {
           this.textureManager.addOtherTexture(textureUrl, textureId, model, auth, this.progress, linked),
         );
       }
-      this.callbacks.onProgress?.(100, 'done');
+      this.doneUnlessBusy();
     });
   }
 
@@ -1106,6 +1106,11 @@ export class ThreeJSScene {
   }
 
   private progress: ProgressCallback = (percent, phase) => this.callbacks.onProgress?.(percent, phase);
+
+  /** Textures download side by side: the progress is over with the last of them. */
+  private doneUnlessBusy(): void {
+    if (this.actionQueue.length === 1) this.callbacks.onProgress?.(100, 'done');
+  }
 
   /** `Authorization: Bearer <token>` from the host, or no header without a token (R16). */
   private async getAuthHeaders(): Promise<AuthHeaders> {

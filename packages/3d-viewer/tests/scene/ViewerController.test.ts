@@ -598,8 +598,56 @@ describe('switching away from a model whose download hangs', () => {
     if (hangs !== 'model') expect(onTextureLoaded).not.toHaveBeenCalledWith(`/${hangs === 'main' ? 'b' : 'tb'}.png`);
   });
 
+  it.each(['model', 'main', 'areas'] as const)(
+    'opened on the other model, its %s file does not keep this one from showing',
+    async (hangs) => {
+      const { controller, asked, shown } = await reader(hangs);
+      controller.sync([a, b], { activeModelId: 'a' });
+      await controller.idle();
+
+      expect(asked).toEqual(['/a.png', '/ta.png']);
+      expect(shown).toEqual(['a']);
+    },
+  );
+
+  it('asks for the textures of a model when it is opened, all at once and before it is shown', async () => {
+    const { controller, asked, shown, waits } = await reader('main');
+    controller.sync([a, b], { activeModelId: 'a' });
+    await controller.idle();
+    asked.length = 0;
+
+    controller.sync([a, b], { activeModelId: 'b' });
+    await waits();
+
+    expect(asked).toEqual(['/b.png', '/tb.png']);
+    expect(shown).toEqual(['a']);
+  });
+
+  it('a texture removed before its model was ever opened is not asked for', async () => {
+    const { controller, asked } = await reader('main');
+    controller.sync([a, b], { activeModelId: 'a' });
+    controller.sync([a, { ...b, mainTextureUrl: null }], { activeModelId: 'a' });
+    asked.length = 0;
+    controller.sync([a, { ...b, mainTextureUrl: null }], { activeModelId: 'b' });
+    await controller.idle();
+
+    expect(asked).toEqual(['/tb.png']);
+  });
+
+  it.each(['model', 'main'] as const)('the same model asked for again aborts nothing (%s file)', async (hangs) => {
+    const { controller, scene, waits } = await reader(hangs);
+    controller.sync([a, b], { activeModelId: 'b' });
+    await waits();
+
+    controller.sync([{ ...a }, { ...b }], { activeModelId: 'b' });
+
+    const load = hangs === 'model' ? scene.showModelById : scene.addMainTexture;
+    const signal = (load.mock.calls[0] as unknown[]).at(-1) as AbortSignal;
+    expect(signal.aborted).toBe(false);
+  });
+
   it.each([
-    ['main', ['/b.png', '/tb.png']],
+    ['main', ['/b.png']],
     ['areas', ['/tb.png']],
   ] as const)('(%s file) loads what was left out when the model is opened again', async (hangs, missing) => {
     const { controller, asked, shown, waits, answer } = await reader(hangs);

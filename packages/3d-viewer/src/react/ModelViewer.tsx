@@ -658,7 +658,8 @@ function ViewerScene(
           report(error, entry, stale);
         }
         if (superseded) return;
-        setProgress(null);
+        // A texture's siblings may still be downloading; the progress ends when the scene is idle.
+        if (!textureUrl) setProgress(null);
         // A texture that is gone leaves the model on screen, so the host hears of it; the report does not.
         if (!unavailable || textureUrl) latestRef.current.onError?.(error);
         if (textureUrl) {

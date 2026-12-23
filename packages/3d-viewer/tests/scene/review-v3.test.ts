@@ -90,9 +90,9 @@ describe('F1: cancel scope (models with textures)', () => {
     const a: ViewerModel = { id: 'a', url: '/a.obj' };
     const b: ViewerModel = { id: 'b', url: '/b.obj', mainTextureUrl: '/b/texture' };
 
-    controller.sync([a, b], { activeModelId: 'a' });
+    controller.sync([a, b], { activeModelId: 'b' });
     await vi.waitFor(() => expect(net.calls.some((c) => c.url === '/b/texture')).toBe(true));
-    // The user deletes A (being queued for display) while B's texture is downloading.
+    // The user deletes A while B's texture is downloading.
     controller.sync([b], { activeModelId: 'b' });
     net.release();
     await controller.idle();
