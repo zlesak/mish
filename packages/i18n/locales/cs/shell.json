@@ -92,7 +92,8 @@
     "later": "Zavřít",
     "close": "Zavřít dialog",
     "failed": "Přihlášení se nepodařilo dokončit. Povolte vyskakovací okna pro tuto stránku a zkuste to znovu.",
-    "dismissedText": "Rozpracovaný obsah zůstal na stránce. Uložit ho půjde po novém přihlášení."
+    "dismissedText": "Rozpracovaný obsah zůstal na stránce. Uložit ho půjde po novém přihlášení.",
+    "reload": "Přihlásil se někdo jiný. Načíst stránku znovu"
   },
   "header": {
     "docs": "Dokumentace",

@@ -350,8 +350,16 @@ Odpověď na #81 a otevřenou otázku 11 v [kontraktech](../api/README.md#otevř
   `..` a kódovaných lomítek). Kód a `state` se vracejí ve fragmentu (`response_mode=fragment`), takže nejsou v logu
   nginx ani v hlavičce `Referer`. Obnovu tokenu ukončí jen `invalid_grant`; výpadek Keycloaku nebo sítě se zkouší
   znovu s odstupem až do `exp`. Požadavek patří uživateli, pod kterým vznikl: po novém přihlášení jiného uživatele
-  se neodešle znovu (`SessionUserChangedError`). Do logu jde z chyby přihlášení jen `name`, `error` a
-  `error_description` (formulář s refresh tokenem nebo kódem nikdy).
+  se neodešle znovu (`SessionUserChangedError`). Přihlásí-li se na stránce někdo jiný (v tomto dialogu, nebo v jiné
+  záložce, o čemž se záložky téže aplikace informují přes `BroadcastChannel` identifikátorem `sub`), nový uživatel se
+  do stránky vůbec nedostane: ta se skryje, už nic neodešle a celá se načte znovu na přehledu (`/dashboard`), takže z
+  předchozí práce v paměti nic nezůstane. Ostatní záložky se tím načtou znovu bez dotazu a bez čekání: neuložené
+  formuláře bez lokálního konceptu (model, kurz, skupiny, i text psaný při dosud otevřené nabídce konceptu) a
+  probíhající nahrávání v nich zaniknou. To je záměr: přihlášení předchozího uživatele už skončilo. Když se nová
+  stránka do tří vteřin neobjeví, na prázdné stránce se ukáže tlačítko, které ji načte. Editory ještě před tím zapíší
+  rozepsaný text do lokálního konceptu svého autora, dotaz na opuštění stránky se nezobrazí a `sessionStorage` záložky
+  se vyprázdní (i při odhlášení). Totéž přihlášení stejného uživatele nic nemění. Do logu jde z chyby přihlášení jen
+  `name`, `error` a `error_description` (formulář s refresh tokenem nebo kódem nikdy).
 - **Otevřít znovu:** nález XSS nebo kompromitované závislosti, kterou CSP nezastavilo (→ BFF s cookie),
   napojení univerzitního IdP, které vyžaduje jiný flow, nebo měření ukáže, že načítání přes `fetch`
   zpomalí první zobrazení modelu nad cíl z [`nfr.md`](../nfr.md).

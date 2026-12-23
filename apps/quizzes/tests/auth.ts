@@ -30,14 +30,17 @@ export function fakeAuth(user: TokenSet | null) {
     clearStaleState: vi.fn<OidcPort['clearStaleState']>(async () => undefined),
   };
   const navigate = vi.fn<(url: string) => void>();
+  /** The page given up for another person (a test that gets there needs its own file: the client stays given up). */
+  const replace = vi.fn<(url: string) => void>();
   configureAuth(
     { authority: 'https://app/auth/realms/mish', clientId: 'mish-spa' },
     {
       port,
       navigate,
+      replace,
       popupSignin: async () => 'https://app/auth-callback.html#code=c&state=s',
       silentSignin: async () => 'https://app/auth-callback.html#code=c&state=s',
     },
   );
-  return { port, navigate, restore: () => getAuthClient().restore() };
+  return { port, navigate, replace, restore: () => getAuthClient().restore() };
 }

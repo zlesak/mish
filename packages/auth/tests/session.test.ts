@@ -40,7 +40,12 @@ interface Env {
   popupSignin: Fn<(url: string) => Promise<string>>;
   silentSignin: Fn<(url: string) => Promise<string>>;
   clearLocalData: Fn<() => Promise<void>>;
+  endPage: Fn<(otherUser: boolean) => void>;
+  announce: Fn<(userId: string) => void>;
 }
+
+/** What another tab of this browser says: who signed in there. */
+let signedInElsewhere: (userId: string) => void;
 
 let client: AuthClient;
 let env: Env;
@@ -54,6 +59,8 @@ function setup(portOverrides: Partial<PortMock> = {}) {
     popupSignin: vi.fn(async (_url: string) => 'https://app/sign-in#code=c2&state=s2'),
     silentSignin: vi.fn(async (_url: string) => 'https://app/auth-callback.html#error=login_required&state=s3'),
     clearLocalData: vi.fn(async () => undefined),
+    endPage: vi.fn<(otherUser: boolean) => void>(),
+    announce: vi.fn<(userId: string) => void>(),
   };
   client = createAuthClient({
     loadPort: async () => port,
@@ -61,7 +68,12 @@ function setup(portOverrides: Partial<PortMock> = {}) {
     popupSignin: env.popupSignin,
     silentSignin: env.silentSignin,
     clearLocalData: env.clearLocalData,
+    endPage: env.endPage,
     origin: 'https://app',
+  });
+  client.joinOtherTabs((heard) => {
+    signedInElsewhere = heard;
+    return env.announce;
   });
 }
 
@@ -486,11 +498,13 @@ describe('authFetch (R16: Authorization on every request; X-Request-Id)', () => 
     const queued = client.authFetch('/api/chapters/c1', { method: 'PUT', body: 'other draft of u-1' });
     const other = { ...tokens(), accessToken: fakeJwt({ sub: 'u-2', realm_access: { roles: ['teacher'] } }) };
     port.completeSignin.mockResolvedValueOnce({ tokens: other, returnTo: '/' });
-    expect(await client.reauthenticate()).toBe(true);
+    expect(await client.reauthenticate()).toBe(false);
     await expect(pending).rejects.toBeInstanceOf(SessionUserChangedError);
     await expect(queued).rejects.toThrow(SessionUserChangedError);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(client.getState()).toMatchObject({ status: 'signed-in', user: { id: 'u-2' } });
+    // Nothing on this page ever sees the other user: it is left for a new one.
+    expect(client.getState()).toMatchObject({ status: 'expired', user: { id: 'u-1' } });
+    expect(env.endPage.mock.calls).toEqual([[true]]);
   });
 
   it('DEVCR-V4 probe: a request in flight under u-1 whose 401 arrives after u-2 signed in is not refreshed or re-sent', async () => {
@@ -515,6 +529,7 @@ describe('authFetch (R16: Authorization on every request; X-Request-Id)', () => 
     port.completeSignin.mockResolvedValueOnce({ tokens: other, returnTo: '/' });
     port.refresh.mockResolvedValue({ ...tokens(), accessToken: fakeJwt({ sub: 'u-2', realm_access: { roles: [] } }) });
     await client.reauthenticate();
+    expect(env.endPage.mock.calls).toEqual([[true]]);
     answerUpload(new Response(null, { status: 401 }));
     await expect(upload).rejects.toBeInstanceOf(SessionUserChangedError);
     expect(sends.filter((s) => s === 'u-2')).toEqual([]);
@@ -531,5 +546,98 @@ describe('authFetch (R16: Authorization on every request; X-Request-Id)', () => 
     expect(await client.reauthenticate()).toBe(true);
     expect((await pending).status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('another person signs in', () => {
+  const other = () => ({ ...tokens(), accessToken: fakeJwt({ sub: 'u-2', realm_access: { roles: ['student'] } }) });
+
+  async function expired() {
+    setup({ refresh: vi.fn(async () => Promise.reject(tokenEndpointError('invalid_grant'))) });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await signIn();
+    await vi.advanceTimersByTimeAsync(4 * MINUTE + 1_000);
+    expect(client.getState().status).toBe('expired');
+  }
+
+  it('in the re-login: the page is told to start over, subscribers never see them, nothing more is sent', async () => {
+    await expired();
+    const seen: string[] = [];
+    client.subscribe(() => {
+      const state = client.getState();
+      if ('user' in state) seen.push(state.user.id);
+    });
+    port.completeSignin.mockResolvedValueOnce({ tokens: other(), returnTo: '/' });
+    expect(await client.reauthenticate()).toBe(false);
+    expect(env.endPage.mock.calls).toEqual([[true]]);
+    expect(seen).toEqual([]);
+    expect(await client.getAccessToken()).toBeNull();
+    await expect(client.authFetch('/api/quizzes')).rejects.toBeInstanceOf(SessionUserChangedError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('the same person signs in again: nothing starts over', async () => {
+    await expired();
+    expect(await client.reauthenticate()).toBe(true);
+    expect(env.endPage).not.toHaveBeenCalled();
+  });
+
+  it('in another tab: this one starts over and sends nothing more, also while its own token is still valid', async () => {
+    await signIn();
+    signedInElsewhere('u-2');
+    expect(env.endPage.mock.calls).toEqual([[true]]);
+    await expect(client.authFetch('/api/quizzes')).rejects.toBeInstanceOf(SessionUserChangedError);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await client.getAccessToken()).toBeNull();
+  });
+
+  it('the same person signing in elsewhere, or anyone while nobody is signed in here, changes nothing', async () => {
+    signedInElsewhere('u-2');
+    await signIn();
+    signedInElsewhere('u-1');
+    expect(env.endPage).not.toHaveBeenCalled();
+    expect((await client.authFetch('/api/quizzes')).status).toBe(200);
+  });
+
+  it('a sign-in is told to the other tabs, a token refresh is not', async () => {
+    await signIn();
+    expect(env.announce.mock.calls).toEqual([['u-1']]);
+    await vi.advanceTimersByTimeAsync(4 * MINUTE + 1_000);
+    expect(port.refresh).toHaveBeenCalled();
+    expect(env.announce).toHaveBeenCalledTimes(1);
+  });
+
+  it('signing out says that this page is over', async () => {
+    await signIn();
+    await client.signOut();
+    expect(env.endPage.mock.calls).toEqual([[false]]);
+  });
+
+  it('in the re-login: the other tabs are told at once, before this page is replaced', async () => {
+    await expired();
+    env.announce.mockClear();
+    port.completeSignin.mockResolvedValueOnce({ tokens: other(), returnTo: '/' });
+    await client.reauthenticate();
+    expect(env.announce.mock.calls).toEqual([['u-2']]);
+    expect(env.announce.mock.invocationCallOrder[0]!).toBeLessThan(env.endPage.mock.invocationCallOrder[0]!);
+  });
+
+  it('nothing of the session is left when the page is told to end, and it is told once', async () => {
+    await signIn();
+    let token: Promise<string | null> | undefined;
+    env.endPage.mockImplementationOnce(() => {
+      token = client.getAccessToken();
+      signedInElsewhere('u-3');
+    });
+    signedInElsewhere('u-2');
+    expect(await token).toBeNull();
+    expect(env.endPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('the refresh of the left session is not due any more', async () => {
+    await signIn();
+    expect(vi.getTimerCount()).toBe(1);
+    signedInElsewhere('u-2');
+    expect(vi.getTimerCount()).toBe(0);
   });
 });

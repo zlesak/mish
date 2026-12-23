@@ -110,3 +110,21 @@ describe('useAuth', () => {
     expect(screen.getByText('signed-in:Alice:true:false')).toBeTruthy();
   });
 });
+
+describe('another person takes the page over', () => {
+  it('the overview replaces the address, so that the previous one is not a step back', async () => {
+    const auth = await freshModule();
+    const other = { ...tokens([]), accessToken: fakeJwt({ sub: 'u-2', realm_access: { roles: [] } }) };
+    completeSignin.mockResolvedValueOnce({ tokens: tokens([]), returnTo: '/' });
+    completeSignin.mockResolvedValueOnce({ tokens: other, returnTo: '/' });
+    await auth.getAuthClient().completeSignIn('https://app/sign-in#code=c&state=s');
+    const replace = vi.fn();
+    const { origin } = window.location;
+    vi.stubGlobal('location', { origin, replace, assign: vi.fn() });
+    await auth.getAuthClient().completeSignIn('https://app/sign-in#code=c2&state=s2');
+    await vi.waitFor(() => expect(replace).toHaveBeenCalledWith('/dashboard'));
+    vi.unstubAllGlobals();
+    document.body.removeAttribute('style');
+    document.documentElement.querySelector(':scope > button')?.remove();
+  });
+});

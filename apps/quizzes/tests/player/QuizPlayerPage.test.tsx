@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { showToast, type ToastContent } from '@mish/ui/toast';
-import { getAuthClient } from '@mish/auth';
 import { Submission } from '../../src/player/submission';
 import type {
   AnswerSave,
@@ -833,44 +832,6 @@ describe('#616: a submission that ends after the student left', () => {
     expect(showToast).not.toHaveBeenCalled();
   }, 20_000);
 
-  it('someone else signed in while it waits: nothing is sent as them, and nothing said to them', async () => {
-    const fake = await expire(lost);
-    await leave();
-    auth.port.completeSignin.mockResolvedValueOnce({
-      tokens: tokensFor('dana-sub', ['student'], 'Dana'),
-      returnTo: '/',
-    });
-    await act(async () => void (await getAuthClient().reauthenticate()));
-    try {
-      await sleep(1500);
-      expect(submitCalls(fake)).toHaveLength(1);
-      expect(titles()).toEqual([]);
-    } finally {
-      await act(async () => void (await getAuthClient().reauthenticate()));
-    }
-  }, 20_000);
-
-  it('stored, but someone else has signed in meanwhile: they are told nothing', async () => {
-    const held = gate();
-    const fake = server(() => held.then(() => json(result(), 201)));
-    const user = await open();
-    await submitByHand(user);
-    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
-    await leave();
-    auth.port.completeSignin.mockResolvedValueOnce({
-      tokens: tokensFor('dana-sub', ['student'], 'Dana'),
-      returnTo: '/',
-    });
-    await act(async () => void (await getAuthClient().reauthenticate()));
-    try {
-      held.open();
-      await settle();
-      expect(titles()).toEqual([]);
-    } finally {
-      await act(async () => void (await getAuthClient().reauthenticate()));
-    }
-  });
-
   it('a changed body goes under a new key, or the server would refuse a stored submission', async () => {
     let release = () => {};
     const saved = new Promise<void>((resolve) => (release = resolve));
@@ -998,7 +959,7 @@ describe('#616: a submission that ends after the student left', () => {
     }, 20_000);
   });
 
-  it('a session that ends after "not certain" leaves that message; another user takes it away', async () => {
+  it('a session that ends after "not certain" leaves that message', async () => {
     let tried = 0;
     const fake = await expire(() => (++tried === 1 ? lost() : problem(401, 'UNAUTHENTICATED')));
     await leave();
@@ -1006,16 +967,6 @@ describe('#616: a submission that ends after the student left', () => {
     await sleep(2500);
     expect(submitCalls(fake)).toHaveLength(2);
     expect(titles()).toEqual([t('player.left.submitUnknown')]);
-    auth.port.completeSignin.mockResolvedValueOnce({
-      tokens: tokensFor('dana-sub', ['student'], 'Dana'),
-      returnTo: '/',
-    });
-    try {
-      await act(async () => void (await getAuthClient().reauthenticate()));
-      expect(titles()).toEqual([]);
-    } finally {
-      await act(async () => void (await getAuthClient().reauthenticate()));
-    }
   }, 20_000);
 
   it('left while a try after a 401 is on its way: its answer is still said, and coming back sends no second one', async () => {
