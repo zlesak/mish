@@ -326,5 +326,11 @@
   },
   "saveUnknown": {
     "text": "The server did not answer. Save again: the editor first checks what was saved."
+  },
+  "createUnknown": {
+    "text": "We can’t tell whether the previous save created the quiz. Nothing else was created; save again."
+  },
+  "createStale": {
+    "text": "The earlier quiz can no longer be traced. Check the list; saving again creates a new one."
   }
 }

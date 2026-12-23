@@ -18,6 +18,8 @@ export interface DraftRecord<T = unknown> {
   /** Epoch milliseconds of the write. */
   savedAt: number;
   body: T;
+  /** A create of this new item that has no answer yet; restoring the draft brings it back with the text. */
+  create?: unknown;
   /** Written when the author was told the text stays: offered whatever the two clocks say, until the next write. */
   kept?: true;
 }

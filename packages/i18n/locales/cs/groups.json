@@ -34,7 +34,20 @@
       "next": "Další",
       "page": "Strana {page, number}"
     },
-    "back": "Zpět na kurzy"
+    "back": "Zpět na kurzy",
+    "createUnknown": {
+      "text": "Nevíme, jestli předchozí odeslání skupinu založilo. Nic dalšího nevzniklo, odešlete ji znovu."
+    },
+    "editNotSaved": {
+      "text": "Skupina byla založena, ale poslední úpravy se do ní nepodařilo uložit. Odešlete formulář znovu."
+    },
+    "createStale": {
+      "text": "Dřívější vytvoření už nelze dohledat. Zkontrolujte seznam; další odeslání založí novou skupinu."
+    },
+    "createChanged": {
+      "title": "Skupina už existuje a mezitím se změnila",
+      "text": "Poslední úpravy z formuláře (název „{name}“) se neuložily. Zkontrolujte skupinu a upravte ji."
+    }
   },
   "detail": {
     "title": "Skupina",
@@ -60,6 +73,12 @@
         "back": "Zpět k úpravám",
         "reload": "Načíst aktuální verzi",
         "close": "Zavřít upozornění"
+      },
+      "notSaved": {
+        "text": "Uložení se nepodařilo potvrdit a zatím se nic neuložilo. Zkuste to znovu."
+      },
+      "saveUnknown": {
+        "text": "Server neodpověděl. Uložte znovu: nejdřív zjistíme, co se uložilo."
       }
     },
     "delete": {

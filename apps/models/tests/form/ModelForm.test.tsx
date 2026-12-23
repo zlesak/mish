@@ -6,9 +6,9 @@ import { getAuthClient } from '@mish/auth';
 import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { focusManager, onlineManager } from '@tanstack/react-query';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { getGetModelQueryKey, getGetModelQueryOptions } from '@mish/api-client/models';
-import { followOperation } from '@mish/api-client';
+import { followOperation, uploadFile } from '@mish/api-client';
 import { problemMessage, type I18n } from '@mish/i18n';
 import { LEAVE_GUARD_CHECK_EVENT } from '@mish/ui/leave-guard';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
@@ -64,6 +64,9 @@ const storedFile = (f: SentFile): object => ({
 /** #524: this many creates are committed but their answers are lost; the state the accepted operation reports. */
 let lostCreates = 0;
 let processingState = 'succeeded';
+/** #646: the next creates are stored and their answers lost; a stored key is answered without storing again. */
+let lostAnswers = 0;
+const created = new Set<string>();
 const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const method = init?.method ?? 'GET';
@@ -73,7 +76,14 @@ const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (method === 'POST' && url.pathname === '/api/models') {
     const { files, ...body } = JSON.parse(String(init?.body)) as { name: string; files: SentFile };
-    server = { ...server, ...body, state: 'draft', version: 1, model: storedFile(files) as typeof model.model };
+    const key = new Headers(init?.headers).get('Idempotency-Key')!;
+    if (!created.has(key))
+      server = { ...server, ...body, state: 'draft', version: 1, model: storedFile(files) as typeof model.model };
+    created.add(key);
+    if (lostAnswers > 0) {
+      lostAnswers--;
+      throw new TypeError('Failed to fetch');
+    }
     return json(
       {
         id: 'proc',
@@ -126,6 +136,8 @@ beforeEach(() => {
   publishAnswers = [];
   server = model;
   lostCreates = 0;
+  lostAnswers = 0;
+  created.clear();
   processingState = 'succeeded';
 });
 afterEach(() => cleanup());
@@ -203,7 +215,7 @@ describe('the Idempotency-Key of createModel (#524)', () => {
   };
   const name = () => screen.getByRole('textbox', { name: t('form.name') });
 
-  it('kept after a lost answer, new for a changed body and for the next create', async () => {
+  it('kept after a lost answer, also for a changed body; new for the next create', async () => {
     lostCreates = 2;
     let user = await fillForm(objWithUv());
     await save(user, 1);
@@ -214,13 +226,101 @@ describe('the Idempotency-Key of createModel (#524)', () => {
     await screen.findByRole('alert');
     await user.type(name(), ' 2');
     await save(user, 3);
-    expect(keys()[2]).not.toBe(keys()[1]);
+    expect(keys()[2]).toBe(keys()[0]);
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
     cleanup();
     user = await fillForm(objWithUv());
     await user.type(name(), ' 2');
     await save(user, 4);
     expect(keys()[3]).not.toBe(keys()[2]);
+  });
+
+  const bodies = (method: string, path: string) =>
+    api.mock.calls
+      .filter(([u, i]) => i?.method === method && new URL(String(u), 'https://app').pathname === path)
+      .map(([, i]) => JSON.parse(String(i?.body)) as Record<string, unknown>);
+
+  async function loseCreate() {
+    lostAnswers = 1;
+    const user = await fillForm(objWithUv());
+    await save(user, 1);
+    await screen.findByRole('alert');
+    return user;
+  }
+
+  it('#646: a stored create without an answer, then a changed name: it is the edit of that one model', async () => {
+    const user = await loseCreate();
+    await user.type(name(), ' 2');
+    await save(user, 2);
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
+    expect(keys()[1]).toBe(keys()[0]);
+    expect(bodies('POST', '/api/models')[1]).toEqual(bodies('POST', '/api/models')[0]);
+    // The files are the stored ones: not sent again.
+    expect(bodies('PUT', '/api/models/m9')).toEqual([
+      { name: 'Koule 2', studentDescription: null, orientation: null, version: 1 },
+    ]);
+  });
+
+  it('#646: a file added after the lost answer is sent with the edit', async () => {
+    const user = await loseCreate();
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, png('kost.png'));
+    await waitFor(() => expect(screen.getAllByText(t('file.status.clean'))).toHaveLength(2));
+    await save(user, 2);
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
+    expect(bodies('PUT', '/api/models/m9')).toEqual([expect.objectContaining({ version: 1 })]);
+    expect(JSON.stringify(bodies('PUT', '/api/models/m9')[0]!['files'])).toContain('chk');
+    expect(JSON.stringify(bodies('PUT', '/api/models/m9')[0]!['files'])).toContain('"name":"kost"');
+  });
+
+  it('#646: changed by someone else since: a conflict over version 1, the text stays', async () => {
+    const user = await loseCreate();
+    server = { ...server, name: 'Od Dany', version: 2 };
+    await user.type(name(), ' 2');
+    await save(user, 2);
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    expect(bodies('PUT', '/api/models/m9')).toEqual([expect.objectContaining({ version: 1 })]);
+    expect(screen.getByRole('textbox', { name: t('form.name'), hidden: true })).toHaveProperty('value', 'Koule 2');
+    await user.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+    await waitFor(() => expect(name()).toHaveProperty('value', 'Od Dany'));
+  });
+
+  it.each([' 2', ''])(
+    '#646: the model was deleted meanwhile (name typed on: "%s"): it says so, the files go again, the next save creates',
+    async (typed) => {
+      const user = await loseCreate();
+      if (typed) await user.type(name(), typed);
+      api.mockImplementationOnce(api.getMockImplementation()!);
+      api.mockImplementationOnce(async () => json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404));
+      vi.mocked(showToast).mockClear();
+      const sentBefore = vi.mocked(uploadFile).mock.calls.length;
+      await save(user, 2);
+      expect(await screen.findByText(t('form.createStale.text'))).toBeTruthy();
+      expect(showToast).not.toHaveBeenCalled();
+      expect(screen.getByTestId('where').textContent).toBe('/models/new');
+      expect(bodies('PUT', '/api/models/m9')).toEqual([]);
+      // The first create used the uploads up: the same files are sent once more.
+      expect(vi.mocked(uploadFile).mock.calls.length).toBe(sentBefore + 1);
+      await save(user, 3);
+      expect(keys()[2]).not.toBe(keys()[0]);
+      const sent = bodies('POST', '/api/models') as { name: string; files: { uploadId: string } }[];
+      expect(sent[2]!.files.uploadId).not.toBe(sent[0]!.files.uploadId);
+      expect(sent[2]!.name).toBe(`Koule${typed}`);
+    },
+  );
+
+  it('#646: the model deleted meanwhile: every chosen file goes again, not only the first', async () => {
+    lostAnswers = 1;
+    const user = await fillForm(objWithUv());
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, png('kost.png'));
+    await waitFor(() => expect(screen.getAllByText(t('file.status.clean'))).toHaveLength(2));
+    await save(user, 1);
+    await screen.findByRole('alert');
+    api.mockImplementationOnce(api.getMockImplementation()!);
+    api.mockImplementationOnce(async () => json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404));
+    const sentBefore = vi.mocked(uploadFile).mock.calls.length;
+    await save(user, 2);
+    await screen.findByText(t('form.createStale.text'));
+    expect(vi.mocked(uploadFile).mock.calls.length).toBe(sentBefore + 2);
   });
 
   it('kept while the accepted processing has no outcome: the create is accepted, then following it breaks off', async () => {
@@ -423,6 +523,53 @@ describe('the edited model is read once (#523)', () => {
     await user.click(screen.getByRole('button', { name: t('form.save') }));
     await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
     expect(putVersions()).toEqual([1, 2]);
+  });
+
+  it.each([
+    ['a save', 1],
+    ['a version conflict', 2],
+  ])('#559: after %s the detail’s old copy is gone, not shown again', async (_, version) => {
+    const user = userEvent.setup();
+    const queryClient = shellQueryClient();
+    const listKey = ['/api/models', { page: 0 }];
+    render(remote(i18n, '/models/m9/edit', queryClient));
+    await user.type(await nameField(), ' 2');
+    queryClient.setQueryData(getGetModelQueryKey('m9'), model);
+    queryClient.setQueryData(listKey, { elements: [] });
+    server = { ...model, version };
+    // Whatever reads it after the write is held: only the copy from before could be shown.
+    const usual = api.getMockImplementation()!;
+    onTestFinished(() => void api.mockImplementation(usual));
+    let written = false;
+    api.mockImplementation(async (input, init) => {
+      if (written && (init?.method ?? 'GET') === 'GET') return new Promise<Response>(() => undefined);
+      written ||= init?.method === 'PUT';
+      return usual(input, init);
+    });
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(api.mock.calls.some(([, init]) => init?.method === 'PUT')).toBe(true));
+    await waitFor(() => expect(queryClient.getQueryData(getGetModelQueryKey('m9'))).toBeUndefined());
+    expect(queryClient.getQueryData(listKey)).toBeUndefined();
+  });
+
+  it.each([503, 404, 403])('after a conflict the read is answered %d: the form and its text stay', async (status) => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit', shellQueryClient()));
+    await user.type(await nameField(), ' 2');
+    server = { ...model, name: 'Koule od Dany', version: 2 };
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    const usual = api.getMockImplementation()!;
+    onTestFinished(() => void api.mockImplementation(usual));
+    api.mockImplementation(async (input, init) =>
+      (init?.method ?? 'GET') === 'GET' && String(input).endsWith('/api/models/m9')
+        ? json({ type: 'x', title: 'x', status, code: 'X' }, status)
+        : usual(input, init),
+    );
+    await user.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(screen.queryByText('not found')).toBeNull();
+    expect(screen.getByRole('textbox', { name: t('form.name'), hidden: true })).toHaveProperty('value', 'Koule 2');
   });
 
   it('opening the form reads the model again, whatever the detail or an earlier edit left in the cache', async () => {

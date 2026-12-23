@@ -1,6 +1,14 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { isApiError } from '@mish/api-client';
-import { useGetModel, useGetModelUsage, type Model, type ModelUsage } from '@mish/api-client/models';
+import {
+  getGetModelQueryKey,
+  getListModelsQueryKey,
+  useGetModel,
+  useGetModelUsage,
+  type Model,
+  type ModelUsage,
+} from '@mish/api-client/models';
 import { parseAreasCsv } from '@mish/model-files';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
@@ -40,6 +48,7 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
   const format = useFormat();
   const viewer = useViewer();
   const problemText = useProblemText();
+  const queryClient = useQueryClient();
   const modelId = useParams().modelId ?? '';
   const query = useGetModel(modelId);
   const model = query.data;
@@ -107,7 +116,12 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
             usage={usage.data}
             onChanged={(next: Model | null) => {
               events.emit('content:changed', { kind: 'model', id: modelId });
-              if (next) void query.refetch();
+              queryClient.removeQueries({ queryKey: getListModelsQueryKey(), type: 'inactive' });
+              if (next) {
+                // #559: the answer is the model as the page reads it; the old copy does not wait for the read.
+                queryClient.setQueryData(getGetModelQueryKey(modelId), next);
+                void query.refetch();
+              }
             }}
           />
         ) : undefined

@@ -207,7 +207,7 @@ describe('the listing', () => {
     await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
   });
 
-  it('#524: one Idempotency-Key per logical create: kept after a lost answer, new for a changed or a next one', async () => {
+  it('#524, #646: one Idempotency-Key until the create is answered, also for a changed name; new for the next one', async () => {
     const user = userEvent.setup();
     const fill = async (name: string) => {
       render(remote(i18n, '/courses/groups'));
@@ -228,7 +228,7 @@ describe('the listing', () => {
     expect(keys()[1]).toBe(keys()[0]);
     await user.type(screen.getByLabelText(new RegExp(t('list.create.name'))), ' B');
     await submit(3);
-    expect(keys()[2]).not.toBe(keys()[1]);
+    expect(keys()[2]).toBe(keys()[0]);
     await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
     cleanup();
     // The same name on purpose: a second group, so a new key.
@@ -671,7 +671,8 @@ describe('a request that ends after the author left the page (#584)', () => {
     ['a lost create', 'POST', '/api/groups', create, lost, 'left.createUnknown', 'Kroužek'],
     ['a refused save', 'PUT', G, save, () => problem(422, 'X'), 'left.notSaved', anatomy],
     ['a conflicting save', 'PUT', G, save, () => problem(409, 'VERSION_CONFLICT'), 'left.saveConflict', anatomy],
-    ['a lost save', 'PUT', G, save, lost, 'left.saveUnknown', anatomy],
+    // The group is read again and is unchanged: nothing was saved (#635).
+    ['a lost save', 'PUT', G, save, lost, 'left.notSaved', anatomy],
     ['a refused delete', 'DELETE', G, remove, () => problem(403, 'X'), 'left.notDeleted', anatomy],
     ['a delete met by an outage', 'DELETE', G, remove, () => problem(503, 'X'), 'left.deleteUnknown', anatomy],
   ];
@@ -1194,5 +1195,320 @@ describe('the group form: what counts as unsaved', () => {
     await user.click(await screen.findByRole('button', { name: t('detail.delete.confirm') }));
     await waitFor(() => expect(client.invalidateQueries).toHaveBeenCalled());
     expect(wouldAsk()).toBe(false);
+  });
+});
+
+describe('a group and a lost answer (#635, #646)', () => {
+  const field = () => screen.getByLabelText<HTMLInputElement>(new RegExp(t('detail.edit.name')));
+  const submit = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole('button', { name: t('detail.edit.submit') }));
+  const puts = () => calls('PUT').map(([, i]) => JSON.parse(String(i?.body)) as Record<string, unknown>);
+
+  it('a stored save without an answer is done: the next one goes over its version', async () => {
+    putAnswer = () => {
+      serverName = puts().at(-1)!['name'] as string;
+      serverVersion++;
+      if (puts().length === 1) throw new TypeError('Failed to fetch');
+      return json(group());
+    };
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    await screen.findByLabelText(new RegExp(t('detail.edit.name')));
+    await user.type(field(), ' A');
+    await submit(user);
+    await waitFor(() => expect(calls('GET', '/api/groups/g1').length).toBeGreaterThan(2));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.type(field(), 'B');
+    await submit(user);
+    await waitFor(() => expect(puts()).toHaveLength(2));
+    expect(puts()[1]).toMatchObject({ name: 'Anatomie 1. ročník AB', version: 4 });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('leaving asks while the current version is being read after a conflict', async () => {
+    putAnswer = () => {
+      groupGate = new Promise(() => undefined);
+      return problem(409, 'VERSION_CONFLICT');
+    };
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    await screen.findByLabelText(new RegExp(t('detail.edit.name')));
+    await user.type(field(), ' A');
+    await submit(user);
+    await screen.findByRole('alertdialog', { name: t('detail.edit.conflict.title') });
+    expect(window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }))).toBe(false);
+  });
+
+  it('a create without an answer, then a changed name: one group, renamed', async () => {
+    lostCreates = 1;
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups'));
+    await user.click(await screen.findByRole('button', { name: t('list.create.open') }));
+    const name = screen.getByLabelText(new RegExp(t('list.create.name')));
+    await user.type(name, 'Kroužek');
+    await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
+    await screen.findByRole('alert');
+    serverName = 'Kroužek';
+    serverVersion = 1;
+    await user.type(name, ' B');
+    await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
+    const posts = calls('POST', '/api/groups');
+    expect(posts).toHaveLength(2);
+    expect(posts[1]![1]?.body).toBe(posts[0]![1]?.body);
+    expect(puts()).toEqual([{ name: 'Kroužek B', description: null, version: 1 }]);
+  });
+});
+
+describe('a group created without an answer and changed since (#646)', () => {
+  const name = () => screen.getByLabelText<HTMLInputElement>(new RegExp(t('list.create.name')));
+  const submit = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole('button', { name: t('list.create.submit') }));
+  const puts = () => calls('PUT').map(([, i]) => JSON.parse(String(i?.body)) as Record<string, unknown>);
+  const posts = () => calls('POST', '/api/groups').map(([, i]) => i!);
+  /** updateGroup as the server does it, with `lose` answers lost after storing. */
+  const server = (lose = 0) => {
+    serverName = 'Kroužek';
+    serverVersion = 1;
+    putAnswer = () => {
+      const body = puts().at(-1)!;
+      if (body['version'] !== serverVersion) return problem(409, 'VERSION_CONFLICT');
+      serverName = body['name'] as string;
+      serverVersion++;
+      if (lose-- > 0) throw new TypeError('Failed to fetch');
+      return json(group());
+    };
+  };
+  const lostCreate = async () => {
+    lostCreates = 1;
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups'));
+    await user.click(await screen.findByRole('button', { name: t('list.create.open') }));
+    await user.type(name(), 'Kroužek');
+    await submit(user);
+    await screen.findByRole('alert');
+    vi.mocked(showToast).mockClear();
+    return user;
+  };
+  /** The author is on the group, and a message that stays says the form's last edits are not in it. */
+  const saysSo = async (typed: string) => {
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
+    expect(vi.mocked(showToast).mock.calls).toStrictEqual([
+      [
+        {
+          tone: 'warning',
+          title: t('list.createChanged.title'),
+          description: t('list.createChanged.text', { name: typed }),
+        },
+      ],
+    ]);
+  };
+
+  it('renamed elsewhere: opens the group, says the edits were not saved, never overwrites', async () => {
+    server();
+    const user = await lostCreate();
+    serverName = 'Jinde';
+    serverVersion = 2;
+    await user.type(name(), ' B');
+    await submit(user);
+    await saysSo('Kroužek B');
+    expect(puts()).toEqual([expect.objectContaining({ version: 1 })]);
+    expect(serverName).toBe('Jinde');
+  });
+
+  /** The author got to the group with the usual success message, and it holds `stored`. */
+  const founded = async (stored: string) => {
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
+    expect(vi.mocked(showToast).mock.calls).toStrictEqual([[{ tone: 'success', title: t('list.create.done') }]]);
+    expect(serverName).toBe(stored);
+  };
+
+  it('the create and the edit after it both without an answer: the stored edit is done', async () => {
+    server(1);
+    const user = await lostCreate();
+    await user.type(name(), ' B');
+    await submit(user);
+    await founded('Kroužek B');
+    expect(puts()).toHaveLength(1);
+  });
+
+  it('the edit cannot be read back either: the next submit goes over the version it made', async () => {
+    server(1);
+    const stored = putAnswer;
+    putAnswer = () => {
+      // Only the first write leaves the group unreadable.
+      if (puts().length === 1) groupStatus = 503;
+      return stored();
+    };
+    const user = await lostCreate();
+    await user.type(name(), ' B');
+    await submit(user);
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    await screen.findByText(t('detail.edit.saveUnknown.text'));
+    groupStatus = 200;
+    await user.type(name(), ' C');
+    await submit(user);
+    await founded('Kroužek B C');
+    expect(puts()[1]).toMatchObject({ version: 2 });
+    expect(new Set(posts().map((i) => new Headers(i.headers).get('Idempotency-Key'))).size).toBe(1);
+  });
+
+  it('the edit unreadable, the next one lost and not stored: the one after goes over the right version', async () => {
+    server();
+    const stored = putAnswer;
+    putAnswer = () => {
+      const n = puts().length;
+      if (n === 2) throw new TypeError('Failed to fetch');
+      if (n !== 1) return stored();
+      stored();
+      groupStatus = 503;
+      throw new TypeError('Failed to fetch');
+    };
+    const user = await lostCreate();
+    await user.type(name(), ' B');
+    await submit(user);
+    await screen.findByText(t('detail.edit.saveUnknown.text'));
+    groupStatus = 200;
+    await user.type(name(), ' C');
+    await submit(user);
+    await screen.findByText(t('list.editNotSaved.text'));
+    await user.type(name(), ' D');
+    await submit(user);
+    await founded('Kroužek B C D');
+    expect(puts().map((p) => p['version'])).toEqual([1, 2, 2]);
+  });
+
+  it.each([
+    { what: 'not stored', stored: false, title: 'left.notSaved' },
+    { what: 'unreadable', stored: true, title: 'left.saveUnknown' },
+  ])('left while the edit of the found group ends $what: the message is about saving', async ({ stored, title }) => {
+    server();
+    const write = putAnswer;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    putAnswer = () => {
+      if (stored) {
+        write();
+        groupStatus = 503;
+      }
+      throw new TypeError('Failed to fetch');
+    };
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (init?.method === 'PUT') await gate;
+      return usualFetch(input, init);
+    });
+    const user = await lostCreate();
+    await user.type(name(), ' B');
+    await submit(user);
+    await waitFor(() => expect(calls('PUT')).toHaveLength(1));
+    await act(async () => void (await goTo('/courses/new')));
+    await act(() => {
+      release();
+      return new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(vi.mocked(showToast).mock.calls).toStrictEqual([
+      [{ tone: 'warning', title: t(title), description: 'Kroužek B' }],
+    ]);
+  });
+
+  it('cancelled while the list cannot be read: the list shown stays', async () => {
+    server();
+    const user = await lostCreate();
+    await screen.findByRole('list', { name: t('list.listLabel') });
+    listStatus = 503;
+    const reads = () => calls('GET', '/api/groups').filter(([u]) => !String(u).includes('/api/groups/')).length;
+    const before = reads();
+    await user.click(screen.getByRole('button', { name: t('list.create.cancel') }));
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getByRole('list', { name: t('list.listLabel') })).toBeTruthy();
+    expect(screen.queryByText(t('list.error'))).toBeNull();
+  });
+
+  it('cancelled and started again: an empty form and a new group, and the list is read again', async () => {
+    server();
+    const user = await lostCreate();
+    const reads = () => calls('GET', '/api/groups').filter(([u]) => !String(u).includes('/api/groups/')).length;
+    const before = reads();
+    await user.click(screen.getByRole('button', { name: t('list.create.cancel') }));
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    await user.click(screen.getByRole('button', { name: t('list.create.open') }));
+    expect(name().value).toBe('');
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.type(name(), 'Jiný');
+    await submit(user);
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
+    expect(puts()).toEqual([]);
+    const [first, second] = posts().map((i) => new Headers(i.headers).get('Idempotency-Key'));
+    expect(second).not.toBe(first);
+    expect(JSON.parse(String(posts()[1]!.body))).toEqual({ name: 'Jiný' });
+  });
+
+  it('the message keeps its place while the repeat runs: the list does not move under the pointer', async () => {
+    server();
+    const user = await lostCreate();
+    const said = screen.getByRole('alert').textContent!;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (init?.method === 'POST') await gate;
+      return usualFetch(input, init);
+    });
+    await submit(user);
+    expect(screen.getByText(said).className).toContain('unseen');
+    expect(screen.getByRole('button', { name: t('list.create.cancel') })).toHaveProperty('disabled', true);
+    await act(async () => release());
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
+  });
+
+  it('a refused edit keeps the create open: the next submit repeats it, no second group', async () => {
+    server();
+    const stored = putAnswer;
+    putAnswer = () => {
+      putAnswer = stored;
+      return problem(503, 'SERVICE_UNAVAILABLE');
+    };
+    const user = await lostCreate();
+    await user.type(name(), ' B');
+    await submit(user);
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(await screen.findByText(t('list.editNotSaved.text'))).toBeTruthy();
+    // The group exists: the list is read again to show it.
+    await waitFor(() => expect(calls('GET').filter(([u]) => /\/api\/groups(\?|$)/.test(String(u))).length).toBe(2));
+    await submit(user);
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
+    expect(posts()).toHaveLength(3);
+    expect(new Set(posts().map((i) => new Headers(i.headers).get('Idempotency-Key'))).size).toBe(1);
+    expect(serverName).toBe('Kroužek B');
+  });
+});
+
+describe('a read in the background never takes the group form and its typed text away', () => {
+  it.each([503, 404, 403])('answered %d: the form stays and a message says it', async (status) => {
+    const client = testQueryClient();
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1', client));
+    const field = await screen.findByLabelText<HTMLInputElement>(new RegExp(t('detail.edit.name')));
+    await user.type(field, ' A');
+    groupStatus = status;
+    await act(() => client.invalidateQueries());
+    const notice = (await screen.findByText(t('detail.stale'))).closest<HTMLElement>('[role="alert"]')!;
+    if (status === 404) expect(notice.textContent).toContain(t('detail.missing'));
+    expect(field.isConnected).toBe(true);
+    expect(field.value).toBe('Anatomie 1. ročník A');
+  });
+});
+
+describe('the heading after a save', () => {
+  it('takes the saved name at once, without waiting for the read', async () => {
+    putAnswer = () => json({ ...group(), name: 'Fyziologie', version: 4 });
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    const field = await screen.findByLabelText<HTMLInputElement>(new RegExp(t('detail.edit.name')));
+    groupGate = new Promise(() => undefined);
+    await user.clear(field);
+    await user.type(field, 'Fyziologie');
+    await user.click(screen.getByRole('button', { name: t('detail.edit.submit') }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Fyziologie' })).toBeTruthy();
   });
 });

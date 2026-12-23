@@ -46,7 +46,8 @@ export function ChapterEditorPage(props: RemoteAppProps) {
     });
   if (id === undefined || (form.own && !chapter))
     return <ChapterEditor key={form.key} {...props} onCreated={form.setCreated} reload={reload} />;
-  if (query.isError && isApiError(query.error) && [400, 403, 404, 410].includes(query.error.status))
+  // Only without the chapter: a later read that fails never takes the form and its typed text away.
+  if (!chapter && query.isError && isApiError(query.error) && [400, 403, 404, 410].includes(query.error.status))
     return <NotFound />;
   if (!chapter)
     return (

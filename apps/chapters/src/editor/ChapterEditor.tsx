@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
 import { useNavigate } from 'react-router';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
-import { useIdempotencyKey } from '@mish/api-client/idempotency';
 import {
+  createdItem,
   editorQueryKey,
   failureOutcome,
   isApiError,
@@ -10,8 +10,10 @@ import {
   nextVersion,
   publishSaved,
   sameContent,
+  sendCreate,
   sendSave,
   type LostSave,
+  type OpenCreate,
 } from '@mish/api-client';
 import {
   createChapter,
@@ -22,6 +24,7 @@ import {
   publishChapter,
   updateChapter,
   type Chapter,
+  type ChapterInput,
   type PublishAccess as PublishAccessBody,
 } from '@mish/api-client/chapters';
 import { useListModelsByIds } from '@mish/api-client/models';
@@ -132,7 +135,9 @@ export function ChapterEditor(props: ChapterEditorProps) {
   const [restored, setRestored] = useState<{ body: ChapterDraftBody; n: number } | null>(null);
   // What the server holds after a save that left the editor open (with later changes unsaved).
   const [saved, setSaved] = useState<Chapter>();
-  // Both outlive "Obnovit": the version saved for a publish whose result is unknown, and a save without an answer.
+  // All outlive "Obnovit": the version saved for a publish whose result is unknown, a save and a create without an
+  // answer.
+  const createRef = useRef<OpenCreate<ChapterInput>>(undefined);
   const unknownRef = useRef<number>(undefined);
   const lostRef = useRef<LostSave<Chapter>>(undefined);
   const chapter = saved ?? props.chapter;
@@ -146,6 +151,7 @@ export function ChapterEditor(props: ChapterEditorProps) {
       onStay={setSaved}
       unknownRef={unknownRef}
       lostRef={lostRef}
+      createRef={createRef}
       restored={restored?.body}
       onRestore={(body) => setRestored({ body, n: (restored?.n ?? 0) + 1 })}
     />
@@ -159,6 +165,7 @@ interface FormProps extends ChapterEditorProps {
   onStay: (saved: Chapter) => void;
   unknownRef: RefObject<number | undefined>;
   lostRef: RefObject<LostSave<Chapter> | undefined>;
+  createRef: RefObject<OpenCreate<ChapterInput> | undefined>;
 }
 
 /** What a save sends and a stored chapter holds of it. */
@@ -180,7 +187,7 @@ const forbiddenOnSave = (error: unknown) => isApiError(error) && error.status ==
 
 function ChapterEditorForm(props: FormProps) {
   const { Page, basePath, events, chapter, reload, reloaded, restored, onRestore } = props;
-  const { stayed, onStay, onCreated, unknownRef, lostRef } = props;
+  const { stayed, onStay, onCreated, unknownRef, lostRef, createRef } = props;
   const { t } = useTranslation('chapters');
   const navigate = useNavigate();
   const format = useFormat();
@@ -232,7 +239,6 @@ function ChapterEditorForm(props: FormProps) {
   const [blocked, setBlocked] = useState(false);
   const [refused, setRefused] = useState<EditorFinding[]>([]);
   const [saveError, setSaveError] = useState<unknown>(null);
-  const createKey = useIdempotencyKey();
   // Which request `saveError` came from: only a refused save of the content gets the "no right to edit" sentence
   // (#394); a refused delete keeps the problem's own text.
   const [failedDelete, setFailedDelete] = useState(false);
@@ -400,6 +406,7 @@ function ChapterEditorForm(props: FormProps) {
     dirty: changed,
     offerEnabled: restored === undefined && !stayed,
     equals: sameContent,
+    openCreate: createRef,
     onRestore,
   });
 
@@ -534,7 +541,7 @@ function ChapterEditorForm(props: FormProps) {
     // The chosen readers stay with the history entry, so a form read again never preselects all signed-in instead.
     if (editing && access)
       void navigate(hrefs.edit(basePath, chapter.id!), { replace: true, state: { publishChoice: choice } });
-    const body = {
+    const body: ChapterInput = {
       name: name.trim(),
       description: description.trim() === '' ? null : description.trim(),
       content,
@@ -551,29 +558,57 @@ function ChapterEditorForm(props: FormProps) {
       return kept;
     };
     let id = chapter?.id ?? '';
+    // Whatever the save ends with (stored, a conflict, no answer), the other pages' copies are old.
+    dropCopies(id);
     let stored: Chapter | undefined;
     let version = 0;
+    // What the text is stored over; a new chapter has none until its create is known.
+    let target = chapter;
+    // The chapter an earlier create without an answer turned out to have made, with older text (#646).
+    let found: Chapter | undefined;
+    const keepText = () => (found ? localDraft.keep({ id, version: found.version! }) : localDraft.keep());
     // False while only the read before the write runs.
     let sent = !editing;
     try {
-      if (editing) {
-        const from = await writeVersion();
+      if (!target) {
+        const first = await sendCreate(
+          (input, key) => {
+            // The local draft takes the open create along: a reload, or a new form, repeats it instead of creating.
+            void localDraft.keep();
+            return createChapter(input, { headers: { 'Idempotency-Key': key } });
+          },
+          body,
+          createRef,
+        );
+        id = first.created.id ?? '';
+        version = first.created.version ?? 1;
+        const read = first.repeated ? await createdItem(createRef, () => getChapter(id)) : undefined;
+        createRef.current = undefined;
+        if (sameContent(first.body, body)) stored = first.created;
+        else {
+          // Over the version the create made: a later change by someone else is a conflict.
+          target = found = { ...read!, version };
+          sent = true;
+          if (guard.isOpen()) {
+            setContentChanged(true);
+            goOn(found);
+          }
+        }
+      }
+      if (target) {
+        const { version: over, state } = target;
+        const from = found ? over! : await writeVersion();
         sent = true;
         stored = await sendSave(
           () => updateChapter(id, { ...body, version: from }),
           () => getChapter(id),
-          { version: from, state: chapter.state, holds: (found) => sameContent(savedFields(found), body) },
+          { version: from, state, holds: (saved) => sameContent(savedFields(saved), body) },
           lostRef,
         );
         unknownRef.current = undefined;
         version = stored.version ?? 1;
-      } else {
-        const created = await createChapter(body, { headers: { 'Idempotency-Key': createKey.keyFor(body) } });
-        createKey.done();
-        id = created.id ?? '';
-        version = created.version ?? 1;
-        stored = created;
       }
+      stored = stored!;
       let current = stored;
       // A published chapter stays published after an update (chapter.yaml updateChapter): nothing more to do.
       if (intent === 'publish' && !published) {
@@ -598,10 +633,9 @@ function ChapterEditorForm(props: FormProps) {
       }
       finish(id, intent === 'publish' ? 'published' : editing ? 'saved' : 'created', await keepTyped());
     } catch (error) {
-      createKey.failed(error);
       setSaving(null);
       if (stored) {
-        // Deleted since the save: the edit page reads it and says so.
+        // Deleted since the save: the edit page reads it again from nothing and says so.
         const gone = isApiError(error) && error.status === 404;
         const late = await typed();
         // The chapter is stored, only publishing failed (or was refused): the editor goes on from the stored version and
@@ -614,8 +648,12 @@ function ChapterEditorForm(props: FormProps) {
           return;
         }
         void invalidate(id);
-        if (gone) localDraft.clear();
-        else await keepTyped();
+        if (gone) {
+          localDraft.clear();
+          // The page keeps a form whose copy it still holds, so that copy goes; only this editor's (#574).
+          const copy = editorQueryKey(getGetChapterQueryKey(id));
+          if (guard.isOpen()) void queryClient.resetQueries({ queryKey: copy });
+        } else await keepTyped();
         // #574: the editor was left meanwhile; the author stays where they are.
         if (!guard.isOpen())
           return tell({ tone: 'warning', title: t('editor.publishFailed.title'), description: body.name });
@@ -629,10 +667,11 @@ function ChapterEditorForm(props: FormProps) {
             : error.code === 'VERSION_CONFLICT'
               ? t('editor.left.saveConflict')
               : t('editor.left.notSaved');
-        const kept = await localDraft.keep();
+        const kept = await keepText();
         const text = kept ? t('editor.left.draft', { name: body.name }) : body.name;
         tell({ tone: 'warning', title, description: text });
-      } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') await openConflict(null, !sent);
+      } else if (isApiError(error) && error.code === 'VERSION_CONFLICT')
+        await openConflict(null, !sent, found ? keepText : undefined);
       else if (isApiError(error) && error.status === 422 && error.errors?.length) {
         setRefused(serverFindings(error.errors, content));
         setFailedDelete(false);
@@ -651,16 +690,20 @@ function ChapterEditorForm(props: FormProps) {
    * the address of its edit page.
    */
   function stay(saved: Chapter, edits: number) {
+    setContentChanged(editsRef.current !== edits);
+    goOn(saved);
+    setSaving(null);
+  }
+
+  /** The form goes on over the stored chapter; a new one takes the address of its edit page. */
+  function goOn(saved: Chapter) {
     void invalidate(saved.id!, true);
     events.emit('content:changed', { kind: 'chapter', id: saved.id! });
     onStay(saved);
-    setContentChanged(editsRef.current !== edits);
-    if (!editing) {
-      onCreated(saved.id!);
-      const state = { ...SAME_PAGE_STATE, publishChoice: choice };
-      void navigate(hrefs.edit(basePath, saved.id!), { replace: true, state });
-    }
-    setSaving(null);
+    if (editing) return;
+    onCreated(saved.id!);
+    const state = { ...SAME_PAGE_STATE, publishChoice: choice };
+    void navigate(hrefs.edit(basePath, saved.id!), { replace: true, state });
   }
 
   /** A save that ends after the editor was left speaks only to its author, not to whoever has signed in since (#616). */
@@ -727,14 +770,24 @@ function ChapterEditorForm(props: FormProps) {
   }
 
   /** "Kapitola se mezitím změnila", its differences folded. */
-  async function openConflict(publish: typeof unsettled = null, unsent = false) {
+  async function openConflict(
+    publish: typeof unsettled = null,
+    unsent = false,
+    keep = editing ? () => localDraft.keep() : undefined,
+  ) {
     setMoved(unsent);
     // A new chapter's text is on the server; a stored one's is kept for the version the author may load next.
-    setKept(editing && (await localDraft.keep()));
+    setKept(keep !== undefined && (await keep()));
     setUnsettled(publish);
     setShowDiff(false);
     setOpen('conflict');
   }
+
+  /** #559: a page not on screen must not show its old copy while it reads again. */
+  const dropCopies = (id: string) => {
+    if (id) queryClient.removeQueries({ queryKey: getGetChapterQueryKey(id), exact: true, type: 'inactive' });
+    queryClient.removeQueries({ queryKey: getListChaptersQueryKey(), type: 'inactive' });
+  };
 
   /** PV-13: a version was restored; the editor starts again from the returned chapter (a new version). */
   function onVersionRestored(next: Chapter, restoredVersion: number) {
@@ -743,18 +796,22 @@ function ChapterEditorForm(props: FormProps) {
     let note: string | undefined;
     if (next.id) {
       const pageKey = getGetChapterQueryKey(next.id);
-      queryClient.setQueryData(pageKey, next);
+      // The answer of a write leaves `myRight` out: a copy on hand keeps its own, without one none is written.
+      queryClient.setQueryData<Chapter>(pageKey, (old) => old && { ...next, myRight: old.myRight });
       // Only an open editor: written after it was left, the copy would stay and start the next editor without a read.
       // And only this one's: a copy read since belongs to another editor, which would start again and lose its text
       // (#584). The message tells its author instead.
       const editorKey = editorQueryKey(pageKey);
       const copy = queryClient.getQueryData<Chapter>(editorKey);
       if (guard.isOpen()) {
-        if (queryClient.getQueryState(editorKey)) queryClient.setQueryData(editorKey, next);
+        // With its own `myRight`, or a co-author's restore would turn the editor into "not yours".
+        if (queryClient.getQueryState(editorKey))
+          queryClient.setQueryData<Chapter>(editorKey, { ...next, myRight: copy?.myRight });
       } else {
         const older = copy !== undefined && (copy.version ?? 1) < (next.version ?? 1);
         note = older ? t('editor.left.restoredOpen', { name: next.name ?? '' }) : (next.name ?? '');
       }
+      queryClient.removeQueries({ queryKey: getListChaptersQueryKey(), type: 'inactive' });
       void queryClient.invalidateQueries({ queryKey: getListChaptersQueryKey() });
       events.emit('content:changed', { kind: 'chapter', id: next.id });
     }
@@ -762,13 +819,15 @@ function ChapterEditorForm(props: FormProps) {
     tell({ tone: 'success', title, ...(note ? { description: note } : null) });
   }
 
-  const invalidate = (id: string, keep = false) =>
-    Promise.all([
+  const invalidate = (id: string, keep = false) => {
+    dropCopies(id);
+    return Promise.all([
       // #574: once this editor was left, the editor's copy (under the page's key) is another open form's: reading it
       // again would start that form again and drop what is typed there.
       queryClient.invalidateQueries({ queryKey: getGetChapterQueryKey(id), exact: keep || !guard.isOpen() }),
       queryClient.invalidateQueries({ queryKey: getListChaptersQueryKey() }),
     ]);
+  };
 
   function finish(id: string, what: 'created' | 'saved' | 'published', keeps: boolean) {
     void invalidate(id);
@@ -793,6 +852,7 @@ function ChapterEditorForm(props: FormProps) {
       const version = await writeVersion();
       sent = true;
       await deleteChapter(chapter.id, { version });
+      dropCopies(chapter.id);
       void queryClient.invalidateQueries({ queryKey: getListChaptersQueryKey() });
       events.emit('content:changed', { kind: 'chapter', id: chapter.id });
       tell({ tone: 'success', title: t('editor.toast.deleted', { name: chapter.name ?? '' }) });
@@ -815,7 +875,14 @@ function ChapterEditorForm(props: FormProps) {
   }
 
   const blockedFindings = [...refused, ...errors];
-  const saveUnknown = isApiError(saveError) && saveError.code === 'SAVE_UNKNOWN';
+  const saveCode = isApiError(saveError) ? saveError.code : '';
+  const saveUnknown = saveCode === 'SAVE_UNKNOWN';
+  const createProblem =
+    saveCode === 'CREATE_UNKNOWN'
+      ? t('editor.createUnknown.text')
+      : saveCode === 'CREATE_STALE'
+        ? t('editor.createStale.text')
+        : undefined;
   const subchapterCount = rows.length;
   const title = editing ? t('editor.title.edit') : t('editor.title.create');
 
@@ -977,15 +1044,17 @@ function ChapterEditorForm(props: FormProps) {
         ) : null}
         {saveError && !blocked ? (
           <Notification tone="danger" title={saveUnknown ? t('editor.left.saveUnknown') : t('editor.saveFailed')}>
-            {saveUnknown
-              ? t('editor.saveUnknown.text')
-              : isApiError(saveError) && saveError.code === 'NOT_SAVED'
-                ? t('editor.notSaved.text')
-                : tooLargeOnSave(saveError)
-                  ? t('editor.findings.DOCUMENT_TOO_LARGE')
-                  : editing && !failedDelete && forbiddenOnSave(saveError)
-                    ? t('editor.saveForbidden')
-                    : problemText(saveError)}
+            {createProblem
+              ? createProblem
+              : saveUnknown
+                ? t('editor.saveUnknown.text')
+                : isApiError(saveError) && saveError.code === 'NOT_SAVED'
+                  ? t('editor.notSaved.text')
+                  : tooLargeOnSave(saveError)
+                    ? t('editor.findings.DOCUMENT_TOO_LARGE')
+                    : editing && !failedDelete && forbiddenOnSave(saveError)
+                      ? t('editor.saveForbidden')
+                      : problemText(saveError)}
           </Notification>
         ) : null}
 

@@ -1,8 +1,25 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
-import { useIdempotencyKey } from '@mish/api-client/idempotency';
-import { createGroup, getListGroupsQueryKey, useListGroups } from '@mish/api-client/courses';
+import {
+  createdItem,
+  isApiError,
+  nextVersion,
+  sameContent,
+  sendCreate,
+  sendSave,
+  type LostSave,
+  type OpenCreate,
+} from '@mish/api-client';
+import {
+  createGroup,
+  getGroup,
+  getListGroupsQueryKey,
+  updateGroup,
+  useListGroups,
+  type Group,
+  type GroupInput,
+} from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import { useIsOpen } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
@@ -45,39 +62,125 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const groups = useListGroups({ page: page - 1, size: PAGE_SIZE }, { query: { placeholderData: keepPreviousData } });
   // #443: the h1 names the listing: after a pressed "Zkusit znovu" that brought the groups, the keyboard goes there (one
   // that failed again: to the new button), not to <body>.
-  const retryFocus = usePageRetryFocus(groups.isSuccess, groups.isError);
+  const retryFocus = usePageRetryFocus(groups.data !== undefined, groups.isError && !groups.data);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [nameError, setNameError] = useState('');
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
-  const createKey = useIdempotencyKey();
+  /** A create without an answer: the next submit repeats it instead of founding a second group (#646). */
+  const createRef = useRef<OpenCreate<GroupInput>>(undefined);
+  /** The edit after such a create, sent without an answer: the next submit may find it stored. */
+  const lostRef = useRef<LostSave<Group>>(undefined);
+
+  const refreshList = () => queryClient.invalidateQueries({ queryKey: getListGroupsQueryKey().slice(0, 1) });
+
+  /** A cancelled form is over: the next one founds another group. */
+  const cancel = () => {
+    setCreating(false);
+    setName('');
+    setDescription('');
+    setNameError('');
+    setFailure('');
+    // A create without an answer may have stored the group: the list is to show it.
+    if (createRef.current) void refreshList();
+    createRef.current = undefined;
+    lostRef.current = undefined;
+  };
 
   // Founding is for teachers (group.create; the admin has none, the API refuses anyway).
   const canCreate = viewer.isTeacher;
   const create = async () => {
     const trimmed = name.trim();
     setNameError('');
-    setFailure('');
-    if (!trimmed) return setNameError(t('list.create.required'));
+    if (!trimmed) {
+      setFailure('');
+      return setNameError(t('list.create.required'));
+    }
     setBusy(true);
+    // The repeated create answered and the group was read: from here on only its edit can fail.
+    let founded = false;
     try {
       const input = { name: trimmed, ...(description.trim() ? { description: description.trim() } : {}) };
-      const group = await createGroup(input, { headers: { 'Idempotency-Key': createKey.keyFor(input) } });
-      createKey.done();
+      const first = await sendCreate(
+        (body, key) => createGroup(body, { headers: { 'Idempotency-Key': key } }),
+        input,
+        createRef,
+      );
+      let group = first.created;
+      // The group was changed after it was made: this form cannot show that version, the group's page can.
+      let changed = false;
+      if (first.repeated) {
+        const open = createRef.current;
+        const found = await createdItem(createRef, () => getGroup(group.id!));
+        founded = true;
+        const holds = (held: Group) =>
+          sameContent({ name: held.name, description: held.description || undefined }, input);
+        if (holds(found)) group = found;
+        else {
+          // Open until the new text is stored: without its answer the next submit comes here again.
+          createRef.current = open;
+          const id = group.id!;
+          const read = () => getGroup(id);
+          try {
+            const version = await nextVersion(read, first.created.version, undefined, lostRef.current);
+            group = await sendSave(
+              () => updateGroup(id, { ...input, description: input.description ?? null, version }),
+              read,
+              { version, state: undefined, holds },
+              lostRef,
+            );
+          } catch (error) {
+            if (!isApiError(error) || error.code !== 'VERSION_CONFLICT') throw error;
+            changed = true;
+          }
+        }
+      }
+      createRef.current = undefined;
+      lostRef.current = undefined;
+      setFailure('');
       // #584: after leaving, the author stays where they are and the message names the group.
       const named = isOpen() ? null : { description: trimmed };
-      showToast({ tone: 'success', title: t('list.create.done'), ...named });
-      await queryClient.invalidateQueries({ queryKey: getListGroupsQueryKey().slice(0, 1) });
+      // A warning stays on screen until it is closed: what was typed does not go without a word.
+      showToast(
+        changed
+          ? {
+              tone: 'warning',
+              title: t('list.createChanged.title'),
+              description: t('list.createChanged.text', { name: trimmed }),
+            }
+          : { tone: 'success', title: t('list.create.done'), ...named },
+      );
+      await refreshList();
       if (isOpen()) void navigate(hrefs.group(basePath, group.id ?? ''));
     } catch (error) {
-      createKey.failed(error);
+      const code = isApiError(error) ? error.code : '';
+      // Deleted meanwhile: what is known of its versions is not of the next group.
+      if (code === 'CREATE_STALE') lostRef.current = undefined;
+      // The group exists, under the text of the create: the list is to show it.
+      if (founded) void refreshList();
       if (!isOpen()) {
-        const title = unanswered(error) ? t('left.createUnknown') : t('left.notCreated');
+        const title = founded
+          ? code === 'SAVE_UNKNOWN' || (code !== 'NOT_SAVED' && unanswered(error))
+            ? t('left.saveUnknown')
+            : t('left.notSaved')
+          : unanswered(error)
+            ? t('left.createUnknown')
+            : t('left.notCreated');
         showToast({ tone: 'warning', title, description: trimmed });
       }
-      setFailure(problemText(error));
+      setFailure(
+        code === 'CREATE_UNKNOWN'
+          ? t('list.createUnknown.text')
+          : code === 'CREATE_STALE'
+            ? t('list.createStale.text')
+            : code === 'NOT_SAVED'
+              ? t('list.editNotSaved.text')
+              : code === 'SAVE_UNKNOWN'
+                ? t('detail.edit.saveUnknown.text')
+                : problemText(error),
+      );
     } finally {
       setBusy(false);
     }
@@ -111,8 +214,9 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         maxLength={2000}
         isReadOnly={busy}
       />
+      {/* Hidden while the repeat runs, not removed: the list below must not move under the pointer. */}
       {failure ? (
-        <p role="alert" className={styles.error}>
+        <p role="alert" className={busy ? `${styles.error} ${styles.unseen}` : styles.error}>
           {failure}
         </p>
       ) : null}
@@ -120,7 +224,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         <Button type="submit" isPending={busy} pendingLabel={t('list.create.pending')}>
           {t('list.create.submit')}
         </Button>
-        <Button variant="secondary" onPress={() => setCreating(false)}>
+        <Button variant="secondary" onPress={cancel} isDisabled={busy}>
           {t('list.create.cancel')}
         </Button>
       </div>
@@ -148,7 +252,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         {createForm}
         {groups.isPending ? (
           <Skeleton label={t('list.loading')} rows={3} />
-        ) : groups.isError ? (
+        ) : groups.isError && !groups.data ? (
           <Notification
             tone="danger"
             title={t('list.error')}

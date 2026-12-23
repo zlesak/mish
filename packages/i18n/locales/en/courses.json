@@ -116,7 +116,14 @@
     "nameRequired": "Fill in the course's name.",
     "created": "The course is created as a draft",
     "saved": "The course is saved",
-    "conflict": "Someone else changed the course meanwhile. The fields now show their version; check them and save again.",
+    "conflict": {
+      "title": "Someone else changed the course",
+      "text": "Someone else saved the course before you. Your changes were not saved, so theirs are not overwritten.",
+      "reloadNote": "Loading the current version discards your unsaved changes.",
+      "back": "Back to editing",
+      "reload": "Load the current version",
+      "close": "Close the notice"
+    },
     "basics": "Course",
     "name": "Name",
     "description": "Description",
@@ -160,6 +167,18 @@
       "stay": "Stay",
       "leave": "Leave without saving",
       "close": "Close the question"
+    },
+    "createUnknown": {
+      "text": "We can’t tell whether the previous attempt created the course. Nothing else was created; try again."
+    },
+    "createStale": {
+      "text": "The earlier course can no longer be traced. Check the list; trying again creates a new one."
+    },
+    "notSaved": {
+      "text": "The save could not be confirmed and nothing has been saved yet. Try again."
+    },
+    "saveUnknown": {
+      "text": "The server did not answer. Save again: the editor first finds out what was saved."
     }
   },
   "errors": {

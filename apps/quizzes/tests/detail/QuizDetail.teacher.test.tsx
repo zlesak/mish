@@ -99,6 +99,21 @@ describe('quiz detail for the owner teacher', () => {
     expect(writes()).toEqual(['POST /api/quizzes/q1/publish {"version":4}']);
   });
 
+  it('#559: after "Publikovat" the page shows the new state while it reads the quiz again', async () => {
+    quiz = { ...base };
+    let published = false;
+    reply = (key) => {
+      if (key === 'GET /api/quizzes/q1' && published) return new Promise<Response>(() => undefined) as never;
+      if (key !== 'POST /api/quizzes/q1/publish') return undefined;
+      published = true;
+      return json({ id: 'q1', name: base.name, state: 'published', version: 5 });
+    };
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q1'));
+    await user.click(await screen.findByRole('button', { name: t('detail.teacher.publish') }));
+    expect(await screen.findByRole('button', { name: t('detail.teacher.unpublish') })).toBeTruthy();
+  });
+
   it('unpublished models block publishing: their names are listed', async () => {
     quiz = { ...base };
     reply = (key) =>

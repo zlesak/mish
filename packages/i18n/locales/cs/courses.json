@@ -116,7 +116,14 @@
     "nameRequired": "Vyplňte název kurzu.",
     "created": "Kurz je založený jako koncept",
     "saved": "Kurz je uložený",
-    "conflict": "Kurz mezitím upravil někdo jiný. Pole teď ukazují jeho verzi; zkontrolujte je a uložte znovu.",
+    "conflict": {
+      "title": "Kurz mezitím někdo změnil",
+      "text": "Někdo jiný kurz uložil dřív než vy. Vaše uložení se neprovedlo, aby se jeho změny nepřepsaly.",
+      "reloadNote": "Načtením aktuální verze o své neuložené změny přijdete.",
+      "back": "Zpět k úpravám",
+      "reload": "Načíst aktuální verzi",
+      "close": "Zavřít upozornění"
+    },
     "basics": "Kurz",
     "name": "Název",
     "description": "Popis",
@@ -160,6 +167,18 @@
       "stay": "Zůstat",
       "leave": "Odejít bez uložení",
       "close": "Zavřít dotaz"
+    },
+    "createUnknown": {
+      "text": "Nevíme, jestli předchozí odeslání kurz založilo. Nic dalšího nevzniklo, odešlete ho znovu."
+    },
+    "createStale": {
+      "text": "Dřívější vytvoření už nelze dohledat. Zkontrolujte seznam; další odeslání založí nový kurz."
+    },
+    "notSaved": {
+      "text": "Uložení se nepodařilo potvrdit a zatím se nic neuložilo. Zkuste to znovu."
+    },
+    "saveUnknown": {
+      "text": "Server neodpověděl. Uložte znovu: editor nejdřív zjistí, co se uložilo."
     }
   },
   "errors": {

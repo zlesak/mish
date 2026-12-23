@@ -321,7 +321,13 @@
     "saveUnknown": {
       "text": "Server neodpověděl. Uložte znovu: formulář nejdřív zjistí, co se uložilo."
     },
-    "publishedEarlier": "Publikováno bez změn provedených během ukládání. Ty ještě uložené nejsou."
+    "publishedEarlier": "Publikováno bez změn provedených během ukládání. Ty ještě uložené nejsou.",
+    "createUnknown": {
+      "text": "Nevíme, jestli předchozí uložení model založilo. Nic dalšího nevzniklo, uložte znovu."
+    },
+    "createStale": {
+      "text": "Model z dřívějšího vytvoření byl mezitím smazán, nebo už ho nelze dohledat. Zkontrolujte seznam. Vybrané soubory se nahrávají znovu; po jejich kontrole uložte a založí se nový model."
+    }
   },
   "file": {
     "status": {

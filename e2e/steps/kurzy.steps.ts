@@ -402,6 +402,10 @@ Then('hlavní navigace má pořadí Přehled, Modely, Kapitoly, Kvízy, Kurzy', 
   );
 });
 
+/** A save without a change sends nothing, so the description gets a new text first. */
+const changeCourse = (page: Page) =>
+  page.getByRole('textbox', { name: t('courses:editor.description') }).fill(`Popis ${Date.now()}`);
+
 // #385: an own save keeps the form (and the page) mounted, so the keyboard stays on "Uložit kurz", not on <body>.
 /** Enter on the focused "Uložit kurz": resolves once its PUT answered and the course was read again after it. */
 async function saveByEnter(page: Page, courseId: string) {
@@ -421,6 +425,7 @@ When(
     await switchTo(context, who);
     await open(page, `/courses/${course.id}/edit`);
     await expect(page.getByRole('list', { name: t('courses:editor.chapters.list') })).toBeVisible();
+    await changeCourse(page);
     await page.getByRole('button', { name: t('courses:editor.save') }).focus();
     await saveByEnter(page, course.id);
   },
@@ -435,9 +440,11 @@ Then('se kurz uloží a fokus zůstane na Uložit kurz', async ({ page, courses 
   // The course was read again after the save (the listings and this course): the button that had the focus has it.
   await expect(save).toBeFocused();
   // A second Enter saves again: 200 with the version the first save got (a stale one would be the 409).
+  await changeCourse(page);
+  await save.focus();
   await saveByEnter(page, course.id);
   await expect(save).not.toHaveAttribute('data-pending');
-  await expect(page.getByText(t('courses:editor.conflict'))).toHaveCount(0);
+  await expect(page.getByRole('alertdialog', { name: t('courses:editor.conflict.title') })).toHaveCount(0);
   await expect(save).toBeFocused();
 });
 
@@ -462,6 +469,7 @@ Then(
     // #385). Once the save is over, no announcement may name a missing element: on the bug one does for 7 s, with
     // the fix it is dropped within 150 ms. The toast (6 s) is still shown when axe runs.
     const save = page.getByRole('button', { name: t('courses:editor.save') });
+    await changeCourse(page);
     await save.click();
     const toasts = page.getByRole('region', { name: t('shell:toast.region') });
     await expect(toasts.getByRole('alertdialog', { name: t('courses:editor.saved') })).toBeVisible();

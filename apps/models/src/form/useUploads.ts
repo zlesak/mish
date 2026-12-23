@@ -225,5 +225,10 @@ export function useUploads(
 
   const setLabel = useCallback((key: string, label: string) => patch(key, { label }), [patch]);
 
-  return { entries, mode, conflict, add, remove, retry, setLabel };
+  /** Every uploaded file once more: a create uses its uploads up, so another one needs new ones. */
+  const sendAgain = () => {
+    for (const entry of entriesRef.current) if (entry.status === 'clean' && entry.uploadId) retry(entry.key);
+  };
+
+  return { entries, mode, conflict, add, remove, retry, setLabel, sendAgain };
 }

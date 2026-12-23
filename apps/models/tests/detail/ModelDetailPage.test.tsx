@@ -3,7 +3,7 @@
 // its impact, against a fake API (fetch). The 3D viewer is replaced: it is @mish/3d-viewer's own business.
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi, onTestFinished } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../auth';
@@ -102,6 +102,25 @@ describe('model detail for its owner', () => {
     render(remote(i18n, '/models/m1'));
     await screen.findByRole('button', { name: t('detail.publish') });
     expect(screen.queryByRole('button', { name: t('owner.button') })).toBeNull();
+  });
+
+  it('#559: after "Publikovat" the page shows the answer while it reads the model again', async () => {
+    let published = false;
+    const usual = api.getMockImplementation()!;
+    onTestFinished(() => void api.mockImplementation(usual));
+    api.mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'https://app').pathname;
+      if (path === '/api/models/m3/publish') {
+        published = true;
+        return json({ ...warned, state: 'published', version: (warned.version ?? 1) + 1 });
+      }
+      if (path === '/api/models/m3' && published) return new Promise<Response>(() => undefined);
+      return usual(input, init);
+    });
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m3'));
+    await user.click(await screen.findByRole('button', { name: t('detail.publish') }));
+    expect(await screen.findByRole('button', { name: t('detail.unpublish') })).toBeTruthy();
   });
 
   it('a stale version opens "Model mezitím upravil někdo jiný"; reloading fetches the current model', async () => {

@@ -17,10 +17,14 @@ import { fromQuiz } from '../../src/editor/draft';
 // The editor over a fake API: what the teacher types, what is sent, what the server answers. The 3D scene is not under
 // test here (the viewer package tests it); the stand-in lets a test click an area as a click on the model would.
 // The browser's IndexedDB does not exist in jsdom: the hook gets a memory store, the same interface (R57).
-const drafts = vi.hoisted(() => ({ store: null as null | (DraftStore & { data: Map<string, DraftRecord> }) }));
+const drafts = vi.hoisted(() => ({
+  store: null as null | (DraftStore & { data: Map<string, DraftRecord> }),
+  renew: () => {},
+}));
 vi.mock('@mish/ui/local-draft', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@mish/ui/local-draft')>();
-  drafts.store = actual.createMemoryStore();
+  drafts.renew = () => void (drafts.store = actual.createMemoryStore());
+  drafts.renew();
   return { ...actual, useLocalDraft: (o: object) => actual.useLocalDraft({ ...o, store: drafts.store! } as never) };
 });
 
@@ -48,6 +52,8 @@ let calls: Call[];
 let stored: Record<string, unknown> | null;
 /** Set: the author's copy of the quiz answers with this status (a read that fails on the server's side, 5xx). */
 let readStatus: number;
+/** #646: the created quiz new1 has been deleted. */
+let gone: boolean;
 /** #443: the model m1 answers with this status (200: the model); a set gate holds its reads. */
 let modelStatus: number;
 let modelGate: Promise<void> | null;
@@ -123,6 +129,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (path === '/api/quizzes' && method === 'POST')
     return json(createdQuiz('new1', body as Record<string, unknown>), 201);
   if (path === '/api/quizzes/new1/publish') return replies.publish();
+  if (path === '/api/quizzes/new1/with-answers' && gone) return problem(404, 'NOT_FOUND');
   if (path === '/api/quizzes/new1/with-answers') return json(stored ?? createdQuiz('new1', {}));
   if (path === '/api/quizzes/q1' && method === 'PUT') return replies.update();
   if (path === '/api/quizzes/new1' && method === 'PUT') return replies.update();
@@ -188,11 +195,13 @@ beforeEach(() => {
   calls = [];
   stored = null;
   readStatus = 0;
+  gone = false;
   modelStatus = 200;
   modelGate = null;
   m2State = null;
   modelBare = false;
-  drafts.store!.data.clear();
+  // A store of its own: an editor of an earlier test whose save ends late keeps writing to that test's store.
+  drafts.renew();
   replies = {
     update: () => json({ ...(stored as object), version: 4 }),
     publish: () => json({ id: 'new1', state: 'published', version: 2 }),
@@ -626,6 +635,19 @@ describe('editing a stored quiz', () => {
     await u.click(screen.getByRole('button', { name: t('bar.savePublished') }));
     await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
     expect(sent('POST', '/api/quizzes/q1/publish')).toHaveLength(0);
+  });
+
+  it.each([false, true])('#559: after a save (conflict: %s) the detail’s old copy is gone', async (conflict) => {
+    const queryClient = testQueryClient();
+    const keys = [['/api/quizzes/q1'], ['/api/quizzes/q1/summary'], ['/api/quizzes', { page: 0 }]];
+    if (conflict) replies.update = () => problem(409, 'VERSION_CONFLICT');
+    stored = storedQuiz([single]);
+    render(remote(i18n, '/quizzes/q1/edit', queryClient));
+    await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
+    for (const key of keys) queryClient.setQueryData(key, storedQuiz([single]));
+    enter(field(t('basics.name')), ' 2');
+    await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await waitFor(() => expect(keys.filter((key) => queryClient.getQueryData(key))).toEqual([]));
   });
 
   it('QZ-033: a version conflict (409) asks, and "Načíst aktuální verzi" starts again from the server\'s quiz', async () => {
@@ -1118,7 +1140,7 @@ describe('the form belongs to the author (DEVCR M3-8)', () => {
   });
 
   it(
-    'one Idempotency-Key per logical save: a retry of the same save reuses it, a save after an edit gets a new one',
+    'one Idempotency-Key until the create is answered: a save after an edit repeats the first request (#646)',
     async () => {
       let attempts = 0;
       replies.create = () =>
@@ -1141,7 +1163,8 @@ describe('the form belongs to the author (DEVCR M3-8)', () => {
       await waitFor(() => expect(sent('POST', '/api/quizzes')).toHaveLength(3));
       const keys = sent('POST', '/api/quizzes').map((c) => c.headers.get('Idempotency-Key'));
       expect(keys[1]).toBe(keys[0]);
-      expect(keys[2]).not.toBe(keys[0]);
+      expect(keys[2]).toBe(keys[0]);
+      expect(sent('POST', '/api/quizzes')[2]!.body).toEqual(sent('POST', '/api/quizzes')[0]!.body);
     },
     LONG,
   );
@@ -2388,7 +2411,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     expect(await screen.findByText(t(notice))).toBeTruthy();
     if (notice === 'publishConflict.text') await press('conflict.back');
     expect(nameField().value).toBe('Nový dál');
-    expect(currentLocation()).toBe('/quizzes/new1/edit');
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
     await press('bar.saveDraft');
     await waitFor(() => expect(puts('new1')[0]).toMatchObject({ name: 'Nový dál', version: 1 }));
   });
@@ -2574,7 +2597,7 @@ describe('a new quiz under the shell’s router', () => {
     expect(nameField().value).toBe('');
     await back(-1);
     await waitFor(() => expect(nameField().value).toBe('Nový'));
-    expect(currentLocation()).toBe('/quizzes/new1/edit');
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
     await back(1);
     await waitFor(() => expect(nameField().value).toBe(''));
     cleanup();
@@ -2667,6 +2690,8 @@ describe('a quiz left while its save runs (#590)', () => {
       version: 1,
       questions: [{ options: [{ itemId: 's1' }, { itemId: 's2' }] }],
     });
+    // The save has ended too: nothing of this test is still running.
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
   });
 
   it.each(['not stored', 'stored'] as const)(
@@ -2676,7 +2701,13 @@ describe('a quiz left while its save runs (#590)', () => {
       fake.server.lose = how;
       await saveAndLeave('bar.saveDraft');
       await waitFor(() => expect(vi.mocked(showToast)).toHaveBeenCalled());
-      expect(keys()).toEqual(['alice-sub:quiz:new']);
+      // Has failed on CI with a record of "new1" too: the message says what wrote it (`kept`: a create that worked).
+      const evidence = JSON.stringify({
+        records: [...drafts.store!.data],
+        creates: sent('POST', '/api/quizzes').length,
+        toasts: vi.mocked(showToast).mock.calls,
+      });
+      expect(keys(), evidence).toEqual(['alice-sub:quiz:new']);
     },
   );
 
@@ -2715,5 +2746,235 @@ describe('a quiz left while its save runs (#590)', () => {
     await waitFor(() =>
       expect(vi.mocked(showToast).mock.calls.map(([toast]) => toast.title)).toEqual([t('toast.publishedEarlier')]),
     );
+  });
+});
+
+describe('a create without an answer: the next save finds out what happened (#646)', () => {
+  /** createQuiz as the server does it: the same key answers with what it stored first. */
+  let held: Map<string, Record<string, unknown>>;
+  /** What happens to the next creates: stored or not, their answer lost. */
+  let lose: ('stored' | 'not stored')[];
+  beforeEach(() => {
+    held = new Map();
+    lose = ['stored'];
+    replies.create = () => {
+      const call = sent('POST', '/api/quizzes').at(-1)!;
+      const key = call.headers.get('Idempotency-Key')!;
+      const fate = lose.shift();
+      if (fate === 'not stored') throw new TypeError('Failed to fetch');
+      if (!held.has(key)) held.set(key, createdQuiz('new1', call.body as Record<string, unknown>));
+      stored = held.get(key)!;
+      if (fate === 'stored') throw new TypeError('Failed to fetch');
+      return json(held.get(key), 201);
+    };
+    replies.update = () =>
+      json({ ...(stored as object), ...(sent('PUT', '/api/quizzes/new1')[0]!.body as object), version: 2 });
+    window.history.replaceState(null, '', '/');
+  });
+
+  const nameField = () => field(t('basics.name')) as HTMLInputElement;
+  const save = () => user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+  const posts = () => sent('POST', '/api/quizzes');
+  const puts = () => sent('PUT', '/api/quizzes/new1').map((c) => c.body);
+
+  async function fillAndSave() {
+    await openNew();
+    enter(nameField(), 'Nový');
+    enter(field(t('basics.description')), 'Popis');
+    enter(screen.getByRole('textbox', { name: t('card.text') }), 'Kolik?');
+    enter(screen.getByRole('textbox', { name: t('choice.option', { n: 1 }) }), 'A');
+    enter(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }), 'B');
+    await user().click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 1 }) }));
+    await save();
+    await screen.findByRole('alert');
+  }
+
+  it.each(['stored', 'not stored'] as const)(
+    'changed text after a create that was %s: one quiz, the change is its edit',
+    async (fate) => {
+      lose = [fate];
+      await fillAndSave();
+      enter(nameField(), ' dál');
+      await save();
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
+      // The first request again, with its own key and content.
+      expect(posts()[1]!.headers.get('Idempotency-Key')).toBe(posts()[0]!.headers.get('Idempotency-Key'));
+      expect(posts()[1]!.body).toEqual(posts()[0]!.body);
+      expect(posts()).toHaveLength(2);
+      expect(puts()).toEqual([expect.objectContaining({ name: 'Nový dál', version: 1 })]);
+    },
+  );
+
+  it('says it cannot be found out and creates nothing, as often as the author saves', async () => {
+    lose = ['stored', 'not stored', 'not stored'];
+    await fillAndSave();
+    enter(nameField(), ' dál');
+    await save();
+    expect(await screen.findByText(t('createUnknown.text'))).toBeTruthy();
+    await save();
+    await waitFor(() => expect(posts()).toHaveLength(3));
+    await save();
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
+    expect(new Set(posts().map((c) => c.headers.get('Idempotency-Key'))).size).toBe(1);
+    expect(puts()).toHaveLength(1);
+    expect(held.size).toBe(1);
+  });
+
+  it('after a day the key is forgotten: it says so once, and the next save creates knowingly', async () => {
+    await fillAndSave();
+    enter(nameField(), ' dál');
+    const later = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 25 * 60 * 60 * 1000);
+    await save();
+    expect(await screen.findByText(t('createStale.text'))).toBeTruthy();
+    expect(posts()).toHaveLength(1);
+    later.mockRestore();
+    await save();
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    expect(posts()[1]!.headers.get('Idempotency-Key')).not.toBe(posts()[0]!.headers.get('Idempotency-Key'));
+    expect(posts()[1]!.body).toMatchObject({ name: 'Nový dál' });
+  });
+
+  it('the quiz was deleted meanwhile: it says so and stores nothing; the next save creates', async () => {
+    await fillAndSave();
+    enter(nameField(), ' dál');
+    gone = true;
+    await save();
+    expect(await screen.findByText(t('createStale.text'))).toBeTruthy();
+    expect(puts()).toEqual([]);
+    expect(currentLocation()).toBe('/quizzes/new');
+    held.clear();
+    gone = false;
+    await save();
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
+    expect(posts().at(-1)!.body).toMatchObject({ name: 'Nový dál' });
+  });
+
+  it('the quiz was changed meanwhile: a conflict, the typed text stays', async () => {
+    await fillAndSave();
+    enter(nameField(), ' dál');
+    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    await save();
+    expect(await screen.findByRole('alertdialog', { name: t('conflict.title') })).toBeTruthy();
+    await user().click(screen.getByRole('button', { name: t('conflict.back') }));
+    expect(nameField().value).toBe('Nový dál');
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
+  });
+
+  /** Dana changes the quiz after it was made: the replayed create still answers with version 1. */
+  function changedByDana() {
+    const create = replies.create!;
+    replies.create = () => {
+      const answer = create();
+      stored = { ...(stored as object), name: 'Od Dany', version: 2 };
+      return answer;
+    };
+    replies.update = () =>
+      (sent('PUT', '/api/quizzes/new1')[0]!.body as { version: number }).version === 2
+        ? json(stored)
+        : problem(409, 'VERSION_CONFLICT');
+  }
+
+  it('changed by someone else since: the edit goes over version 1, the typed text stays', async () => {
+    await fillAndSave();
+    enter(nameField(), ' dál');
+    changedByDana();
+    await save();
+    expect(await screen.findByRole('alertdialog', { name: t('conflict.title') })).toBeTruthy();
+    expect(puts()).toEqual([expect.objectContaining({ version: 1 })]);
+    await user().click(screen.getByRole('button', { name: t('conflict.back') }));
+    expect(nameField().value).toBe('Nový dál');
+  });
+
+  it('left while the repeat runs: the text is kept for the found quiz, not for "new"', async () => {
+    await fillAndSave();
+    enter(nameField(), ' dál');
+    changedByDana();
+    let release!: () => void;
+    const answered = new Promise<void>((resolve) => (release = resolve));
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await fetchSpy(input, init);
+      if (init?.method === 'POST') await answered;
+      return response;
+    });
+    try {
+      await save();
+      await waitFor(() => expect(posts()).toHaveLength(2));
+      cleanup();
+      release();
+      await waitFor(() => expect(puts()).toHaveLength(1));
+      // Under "new" it would be offered there, and saving it would create the quiz again.
+      await waitFor(() => expect([...drafts.store!.data.keys()]).toEqual(['alice-sub:quiz:new1']));
+    } finally {
+      vi.stubGlobal('fetch', fetchSpy);
+    }
+  });
+
+  it('the edit of the found quiz has no answer either: the editor is on its edit page', async () => {
+    await fillAndSave();
+    enter(nameField(), ' dál');
+    replies.update = () => {
+      throw new TypeError('Failed to fetch');
+    };
+    await save();
+    expect(await screen.findByText(t('notSaved.text'))).toBeTruthy();
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
+    expect(nameField().value).toBe('Nový dál');
+  });
+
+  async function reopen() {
+    cleanup();
+    calls = [];
+    await openNew();
+    await user().click(await screen.findByRole('button', { name: t('localDraft.restore') }));
+    await waitFor(() => expect(nameField().value).toBe('Nový dál'));
+  }
+
+  it('reloaded in between: the restored draft still knows the open create', async () => {
+    await fillAndSave();
+    enter(nameField(), ' dál');
+    await reopen();
+    await save();
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
+    expect(posts()[0]!.headers.get('Idempotency-Key')).toBe([...held.keys()][0]);
+    expect(puts()).toEqual([expect.objectContaining({ name: 'Nový dál' })]);
+    await waitFor(() => expect(drafts.store!.data.size).toBe(0));
+  });
+
+  it('left while the create runs and opened again: the restored text is stored in that quiz', async () => {
+    lose = [];
+    let release!: () => void;
+    const answered = new Promise<void>((resolve) => (release = resolve));
+    let first = true;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await fetchSpy(input, init);
+      if (init?.method === 'POST' && first) {
+        first = false;
+        await answered;
+      }
+      return response;
+    });
+    try {
+      await openNew();
+      enter(nameField(), 'Nový');
+      enter(field(t('basics.description')), 'Popis');
+      enter(screen.getByRole('textbox', { name: t('card.text') }), 'Kolik?');
+      enter(screen.getByRole('textbox', { name: t('choice.option', { n: 1 }) }), 'A');
+      enter(screen.getByRole('textbox', { name: t('choice.option', { n: 2 }) }), 'B');
+      await user().click(screen.getByRole('radio', { name: t('choice.correctSingle', { n: 1 }) }));
+      await save();
+      await waitFor(() => expect(posts()).toHaveLength(1));
+      enter(nameField(), ' dál');
+      await act(async () => void (await goTo('/models')));
+      await act(async () => void (await goTo('/quizzes/new')));
+      await user().click(await screen.findByRole('button', { name: t('localDraft.restore') }));
+      await act(async () => release());
+      await save();
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
+      expect(posts()[1]!.headers.get('Idempotency-Key')).toBe(posts()[0]!.headers.get('Idempotency-Key'));
+      expect(puts()).toEqual([expect.objectContaining({ name: 'Nový dál' })]);
+      expect(held.size).toBe(1);
+    } finally {
+      vi.stubGlobal('fetch', fetchSpy);
+    }
   });
 });

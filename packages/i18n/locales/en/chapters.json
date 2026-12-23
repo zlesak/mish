@@ -562,6 +562,12 @@
     "reloadFailed": {
       "title": "The current version could not be loaded",
       "text": "Your edits stay in the form."
+    },
+    "createUnknown": {
+      "text": "We can’t tell whether the previous save created the chapter. Nothing else was created; save again."
+    },
+    "createStale": {
+      "text": "The earlier chapter can no longer be traced. Check the list; saving again creates a new one."
     }
   },
   "owner": {
