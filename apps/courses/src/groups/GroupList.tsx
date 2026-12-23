@@ -1,8 +1,15 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
-import { useIdempotencyKey } from '@mish/api-client/idempotency';
-import { createGroup, getListGroupsQueryKey, useListGroups } from '@mish/api-client/courses';
+import { createdItem, isApiError, sameContent, sendCreate, type OpenCreate } from '@mish/api-client';
+import {
+  createGroup,
+  getGroup,
+  getListGroupsQueryKey,
+  updateGroup,
+  useListGroups,
+  type GroupInput,
+} from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import { useIsOpen } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
@@ -52,7 +59,8 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const [nameError, setNameError] = useState('');
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
-  const createKey = useIdempotencyKey();
+  /** A create without an answer: the next submit repeats it instead of founding a second group (#646). */
+  const createRef = useRef<OpenCreate<GroupInput>>(undefined);
 
   // Founding is for teachers (group.create; the admin has none, the API refuses anyway).
   const canCreate = viewer.isTeacher;
@@ -64,20 +72,58 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     setBusy(true);
     try {
       const input = { name: trimmed, ...(description.trim() ? { description: description.trim() } : {}) };
-      const group = await createGroup(input, { headers: { 'Idempotency-Key': createKey.keyFor(input) } });
-      createKey.done();
+      const first = await sendCreate(
+        (body, key) => createGroup(body, { headers: { 'Idempotency-Key': key } }),
+        input,
+        createRef,
+      );
+      let group = first.created;
+      // The group was changed after it was made: this form cannot show that version, the group's page can.
+      let changed = false;
+      if (first.repeated) {
+        const open = createRef.current;
+        const found = await createdItem(createRef, () => getGroup(group.id!));
+        if (sameContent({ name: found.name, description: found.description || undefined }, input)) group = found;
+        else {
+          // Open until the new text is stored: without its answer the next submit comes here again.
+          createRef.current = open;
+          const version = first.created.version ?? 1;
+          try {
+            group = await updateGroup(group.id!, { ...input, description: input.description ?? null, version });
+          } catch (error) {
+            if (!isApiError(error) || error.code !== 'VERSION_CONFLICT') throw error;
+            changed = true;
+          }
+        }
+      }
+      createRef.current = undefined;
       // #584: after leaving, the author stays where they are and the message names the group.
       const named = isOpen() ? null : { description: trimmed };
-      showToast({ tone: 'success', title: t('list.create.done'), ...named });
+      // A warning stays on screen until it is closed: what was typed does not go without a word.
+      showToast(
+        changed
+          ? {
+              tone: 'warning',
+              title: t('list.createChanged.title'),
+              description: t('list.createChanged.text', { name: trimmed }),
+            }
+          : { tone: 'success', title: t('list.create.done'), ...named },
+      );
       await queryClient.invalidateQueries({ queryKey: getListGroupsQueryKey().slice(0, 1) });
       if (isOpen()) void navigate(hrefs.group(basePath, group.id ?? ''));
     } catch (error) {
-      createKey.failed(error);
       if (!isOpen()) {
         const title = unanswered(error) ? t('left.createUnknown') : t('left.notCreated');
         showToast({ tone: 'warning', title, description: trimmed });
       }
-      setFailure(problemText(error));
+      const code = isApiError(error) ? error.code : '';
+      setFailure(
+        code === 'CREATE_UNKNOWN'
+          ? t('list.createUnknown.text')
+          : code === 'CREATE_STALE'
+            ? t('list.createStale.text')
+            : problemText(error),
+      );
     } finally {
       setBusy(false);
     }

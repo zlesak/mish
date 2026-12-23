@@ -1,5 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, isUnanswered, nextVersion, publishSaved, sameContent, sendSave, type LostSave } from '../src';
+import {
+  ApiError,
+  createdItem,
+  isUnanswered,
+  nextVersion,
+  publishSaved,
+  sameContent,
+  sendCreate,
+  sendSave,
+  type LostSave,
+  type OpenCreate,
+} from '../src';
 
 const refused = (status: number, code: string) => Object.assign(Object.create(ApiError.prototype), { status, code });
 const lost = new TypeError('Failed to fetch');
@@ -159,5 +170,75 @@ describe('sendSave after the session ended (#616)', () => {
   it('the session ends before the read: its error, not "not known"', async () => {
     const { result } = attempt(lost, () => Promise.reject(changed));
     await expect(result).rejects.toBe(changed);
+  });
+});
+
+describe('sendCreate and createdItem (#646)', () => {
+  const none = () => ({ current: undefined as OpenCreate<string> | undefined });
+  const open = (sentAt = Date.now()) => ({ current: { body: 'first', key: 'k1', sentAt } as OpenCreate<string> });
+  const answered = () => Promise.resolve('item');
+
+  it('keeps a create open only while nothing is known about it', async () => {
+    const ref = none();
+    await expect(sendCreate(fail(lost), 'first', ref)).rejects.toBe(lost);
+    expect(ref.current).toMatchObject({ body: 'first' });
+    const refusal = none();
+    await expect(sendCreate(fail(refused(422, 'X')), 'first', refusal)).rejects.toMatchObject({ status: 422 });
+    expect(refusal.current).toBeUndefined();
+  });
+
+  it('repeats the open create with its own key and body', async () => {
+    const write = vi.fn<(body: string, key: string) => Promise<string>>(answered);
+    await expect(sendCreate(write, 'second', open())).resolves.toEqual({
+      created: 'item',
+      body: 'first',
+      repeated: true,
+    });
+    expect(write.mock.calls).toEqual([['first', 'k1']]);
+  });
+
+  it.each([400, 404, 409, 422])('sends the new body when the repeat is refused with %d', async (status) => {
+    const write = vi
+      .fn<(body: string, key: string) => Promise<string>>(answered)
+      .mockRejectedValueOnce(refused(status, 'X'));
+    await expect(sendCreate(write, 'second', open())).resolves.toMatchObject({ body: 'second', repeated: false });
+    expect(write.mock.calls[1]![0]).toBe('second');
+    expect(write.mock.calls[1]![1]).not.toBe('k1');
+  });
+
+  it.each([403, 429])('creates nothing when the repeat is answered %d', async (status) => {
+    const write = vi.fn(fail(refused(status, 'X')));
+    const ref = open();
+    await expect(sendCreate(write, 'second', ref)).rejects.toMatchObject({ code: 'CREATE_UNKNOWN' });
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(ref.current?.key).toBe('k1');
+  });
+
+  it('passes on the end of the session and keeps the create open', async () => {
+    const ref = open();
+    await expect(sendCreate(fail(refused(401, 'UNAUTHENTICATED')), 'second', ref)).rejects.toMatchObject({
+      status: 401,
+    });
+    expect(ref.current?.key).toBe('k1');
+  });
+
+  it('creates nothing once the server may have forgotten the key', async () => {
+    const write = vi.fn<(body: string, key: string) => Promise<string>>(answered);
+    await expect(sendCreate(write, 'second', open(Date.now() - 24 * 3_600_000))).rejects.toMatchObject({
+      code: 'CREATE_STALE',
+    });
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('reads the made item: found, deleted meanwhile, or not readable', async () => {
+    const found = open();
+    await expect(createdItem(found, answered)).resolves.toBe('item');
+    expect(found.current).toBeUndefined();
+    const gone = open();
+    await expect(createdItem(gone, fail(refused(404, 'NOT_FOUND')))).rejects.toMatchObject({ code: 'CREATE_STALE' });
+    expect(gone.current).toBeUndefined();
+    const down = open();
+    await expect(createdItem(down, fail(refused(403, 'FORBIDDEN')))).rejects.toMatchObject({ code: 'CREATE_UNKNOWN' });
+    expect(down.current?.key).toBe('k1');
   });
 });

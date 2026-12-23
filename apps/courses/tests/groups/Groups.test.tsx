@@ -207,7 +207,7 @@ describe('the listing', () => {
     await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
   });
 
-  it('#524: one Idempotency-Key per logical create: kept after a lost answer, new for a changed or a next one', async () => {
+  it('#524, #646: one Idempotency-Key until the create is answered, also for a changed name; new for the next one', async () => {
     const user = userEvent.setup();
     const fill = async (name: string) => {
       render(remote(i18n, '/courses/groups'));
@@ -228,7 +228,7 @@ describe('the listing', () => {
     expect(keys()[1]).toBe(keys()[0]);
     await user.type(screen.getByLabelText(new RegExp(t('list.create.name'))), ' B');
     await submit(3);
-    expect(keys()[2]).not.toBe(keys()[1]);
+    expect(keys()[2]).toBe(keys()[0]);
     await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
     cleanup();
     // The same name on purpose: a second group, so a new key.
@@ -671,7 +671,8 @@ describe('a request that ends after the author left the page (#584)', () => {
     ['a lost create', 'POST', '/api/groups', create, lost, 'left.createUnknown', 'Kroužek'],
     ['a refused save', 'PUT', G, save, () => problem(422, 'X'), 'left.notSaved', anatomy],
     ['a conflicting save', 'PUT', G, save, () => problem(409, 'VERSION_CONFLICT'), 'left.saveConflict', anatomy],
-    ['a lost save', 'PUT', G, save, lost, 'left.saveUnknown', anatomy],
+    // The group is read again and is unchanged: nothing was saved (#635).
+    ['a lost save', 'PUT', G, save, lost, 'left.notSaved', anatomy],
     ['a refused delete', 'DELETE', G, remove, () => problem(403, 'X'), 'left.notDeleted', anatomy],
     ['a delete met by an outage', 'DELETE', G, remove, () => problem(503, 'X'), 'left.deleteUnknown', anatomy],
   ];
@@ -1194,5 +1195,156 @@ describe('the group form: what counts as unsaved', () => {
     await user.click(await screen.findByRole('button', { name: t('detail.delete.confirm') }));
     await waitFor(() => expect(client.invalidateQueries).toHaveBeenCalled());
     expect(wouldAsk()).toBe(false);
+  });
+});
+
+describe('a group and a lost answer (#635, #646)', () => {
+  const field = () => screen.getByLabelText<HTMLInputElement>(new RegExp(t('detail.edit.name')));
+  const submit = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole('button', { name: t('detail.edit.submit') }));
+  const puts = () => calls('PUT').map(([, i]) => JSON.parse(String(i?.body)) as Record<string, unknown>);
+
+  it('a stored save without an answer is done: the next one goes over its version', async () => {
+    putAnswer = () => {
+      serverName = puts().at(-1)!['name'] as string;
+      serverVersion++;
+      if (puts().length === 1) throw new TypeError('Failed to fetch');
+      return json(group());
+    };
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    await screen.findByLabelText(new RegExp(t('detail.edit.name')));
+    await user.type(field(), ' A');
+    await submit(user);
+    await waitFor(() => expect(calls('GET', '/api/groups/g1').length).toBeGreaterThan(2));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.type(field(), 'B');
+    await submit(user);
+    await waitFor(() => expect(puts()).toHaveLength(2));
+    expect(puts()[1]).toMatchObject({ name: 'Anatomie 1. ročník AB', version: 4 });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('leaving asks while the current version is being read after a conflict', async () => {
+    putAnswer = () => {
+      groupGate = new Promise(() => undefined);
+      return problem(409, 'VERSION_CONFLICT');
+    };
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    await screen.findByLabelText(new RegExp(t('detail.edit.name')));
+    await user.type(field(), ' A');
+    await submit(user);
+    await screen.findByRole('alertdialog', { name: t('detail.edit.conflict.title') });
+    expect(window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }))).toBe(false);
+  });
+
+  it('a create without an answer, then a changed name: one group, renamed', async () => {
+    lostCreates = 1;
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups'));
+    await user.click(await screen.findByRole('button', { name: t('list.create.open') }));
+    const name = screen.getByLabelText(new RegExp(t('list.create.name')));
+    await user.type(name, 'Kroužek');
+    await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
+    await screen.findByRole('alert');
+    serverName = 'Kroužek';
+    serverVersion = 1;
+    await user.type(name, ' B');
+    await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
+    const posts = calls('POST', '/api/groups');
+    expect(posts).toHaveLength(2);
+    expect(posts[1]![1]?.body).toBe(posts[0]![1]?.body);
+    expect(puts()).toEqual([{ name: 'Kroužek B', description: null, version: 1 }]);
+  });
+});
+
+describe('a group created without an answer and changed since (#646)', () => {
+  const name = () => screen.getByLabelText<HTMLInputElement>(new RegExp(t('list.create.name')));
+  const submit = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole('button', { name: t('list.create.submit') }));
+  const puts = () => calls('PUT').map(([, i]) => JSON.parse(String(i?.body)) as Record<string, unknown>);
+  const posts = () => calls('POST', '/api/groups').map(([, i]) => i!);
+  /** updateGroup as the server does it, with `lose` answers lost after storing. */
+  const server = (lose = 0) => {
+    serverName = 'Kroužek';
+    serverVersion = 1;
+    putAnswer = () => {
+      const body = puts().at(-1)!;
+      if (body['version'] !== serverVersion) return problem(409, 'VERSION_CONFLICT');
+      serverName = body['name'] as string;
+      serverVersion++;
+      if (lose-- > 0) throw new TypeError('Failed to fetch');
+      return json(group());
+    };
+  };
+  const lostCreate = async () => {
+    lostCreates = 1;
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups'));
+    await user.click(await screen.findByRole('button', { name: t('list.create.open') }));
+    await user.type(name(), 'Kroužek');
+    await submit(user);
+    await screen.findByRole('alert');
+    vi.mocked(showToast).mockClear();
+    return user;
+  };
+  /** The author is on the group, and a message that stays says the form's last edits are not in it. */
+  const saysSo = async (typed: string) => {
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
+    expect(vi.mocked(showToast).mock.calls).toStrictEqual([
+      [
+        {
+          tone: 'warning',
+          title: t('list.createChanged.title'),
+          description: t('list.createChanged.text', { name: typed }),
+        },
+      ],
+    ]);
+  };
+
+  it('renamed elsewhere: opens the group, says the edits were not saved, never overwrites', async () => {
+    server();
+    const user = await lostCreate();
+    serverName = 'Jinde';
+    serverVersion = 2;
+    await user.type(name(), ' B');
+    await submit(user);
+    await saysSo('Kroužek B');
+    expect(puts()).toEqual([expect.objectContaining({ version: 1 })]);
+    expect(serverName).toBe('Jinde');
+  });
+
+  it('the create and the edit after it both without an answer: not stuck in a conflict', async () => {
+    server(1);
+    const user = await lostCreate();
+    await user.type(name(), ' B');
+    await submit(user);
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    await screen.findByRole('alert');
+    await user.type(name(), ' C');
+    await submit(user);
+    await saysSo('Kroužek B C');
+    expect(serverName).toBe('Kroužek B');
+  });
+
+  it('a refused edit keeps the create open: the next submit repeats it, no second group', async () => {
+    server();
+    const stored = putAnswer;
+    putAnswer = () => {
+      putAnswer = stored;
+      return problem(503, 'SERVICE_UNAVAILABLE');
+    };
+    const user = await lostCreate();
+    await user.type(name(), ' B');
+    await submit(user);
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    await screen.findByRole('alert');
+    await submit(user);
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
+    expect(posts()).toHaveLength(3);
+    expect(new Set(posts().map((i) => new Headers(i.headers).get('Idempotency-Key'))).size).toBe(1);
+    expect(serverName).toBe('Kroužek B');
   });
 });

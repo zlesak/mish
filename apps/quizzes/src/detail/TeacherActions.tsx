@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { failureOutcome, isApiError } from '@mish/api-client';
 import {
   deleteQuiz,
+  getGetQuizQueryKey,
   getListQuizzesQueryKey,
   publishQuiz,
   unpublishQuiz,
@@ -63,11 +64,14 @@ export function TeacherActions({
   };
 
   /** Runs one write; the listings are stale after any of them. */
-  async function run(kind: NonNullable<typeof busy>, write: () => Promise<unknown>, done: () => void) {
+  async function run(kind: NonNullable<typeof busy>, write: () => Promise<object | void>, done: () => void) {
     setBusy(kind);
     onError(null);
     try {
-      await write();
+      // The answer is a part of the quiz: the page shows its state at once, not the old one until it is read again.
+      const next = await write();
+      if (next) queryClient.setQueryData(getGetQuizQueryKey(id), (old?: object) => old && { ...old, ...next });
+      queryClient.removeQueries({ queryKey: getListQuizzesQueryKey(), type: 'inactive' });
       void queryClient.invalidateQueries({ queryKey: getListQuizzesQueryKey() });
       done();
     } catch (failure) {

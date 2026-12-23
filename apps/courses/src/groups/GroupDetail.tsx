@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
-import { isApiError } from '@mish/api-client';
+import { isApiError, nextVersion, sendSave, type LostSave } from '@mish/api-client';
 import {
   deleteGroup,
   getGetGroupQueryKey,
@@ -18,6 +18,7 @@ import { Notification, usePageRetryFocus, LazyDialog } from '@mish/ui/notificati
 import { Skeleton } from '@mish/ui/skeleton';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
+import { ConflictDialog } from '../common/ConflictDialog';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
 import { unanswered } from '../common/unanswered';
@@ -138,10 +139,8 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [conflict, setConflict] = useState(false);
-  const [conflictError, setConflictError] = useState('');
-  const [loading, setLoading] = useState(false);
-  // The load of the stored version that may still fill the fields; closing the dialog gives it up.
-  const loadRef = useRef(0);
+  /** A save without an answer: the next one first sees whether it was stored (#635). */
+  const lostRef = useRef<LostSave<Group>>(undefined);
   const [seen, setSeen] = useState(base.version);
 
   /** The server's group into the fields. */
@@ -169,8 +168,8 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
     }
   }
 
-  // While a save runs, only what was typed since it was sent would be lost.
-  const from = busy ? sent : base;
+  // While a save runs, only what was typed since it was sent would be lost; a delete loses nothing more.
+  const from = busy ? (deleting ? null : sent) : base;
   const changed = from !== null && (name.trim() !== from.name.trim() || description.trim() !== from.description.trim());
   // Not before the redirect after a delete either.
   const guard = useLeaveGuard(manual && changed, navigate);
@@ -189,14 +188,24 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
       newer.version > base.version &&
       agrees(name, base.name, newer.name) &&
       agrees(description, base.description, newer.description);
+    // #559: the listing must not show its old copy while it reads again.
+    queryClient.removeQueries({ queryKey: ['/api/groups'], type: 'inactive' });
     try {
-      const saved = fieldsOf(
-        await updateGroup(groupId, {
-          name: trimmed,
-          description: description.trim() || null,
-          version: covered ? newer.version : base.version,
-        }),
+      const input = { name: trimmed, description: description.trim() || null };
+      const read = () => getGroup(groupId);
+      const opened = covered ? newer.version : base.version;
+      const version = await nextVersion(read, opened, undefined, lostRef.current);
+      const stored = await sendSave(
+        () => updateGroup(groupId, { ...input, version }),
+        read,
+        {
+          version,
+          state: undefined,
+          holds: (found) => found.name === trimmed && (found.description ?? null) === input.description,
+        },
+        lostRef,
       );
+      const saved = fieldsOf(stored);
       // The stored values with their version; text typed while the request ran stays.
       setBase(saved);
       setName((now) => (now === name ? saved.name : now));
@@ -213,36 +222,21 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
         showToast({ tone: 'warning', title, description: trimmed });
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') {
         // As the editors of quizzes, chapters and models: the typed text stays until the author asks for the stored one.
-        setConflictError('');
         setConflict(true);
-        await reload();
-      } else setFailure(problemText(error));
+        // Not awaited: the save is over, and leaving asks again at once.
+        void reload();
+      } else {
+        const code = isApiError(error) ? error.code : '';
+        setFailure(
+          code === 'NOT_SAVED'
+            ? t('detail.edit.notSaved.text')
+            : code === 'SAVE_UNKNOWN'
+              ? t('detail.edit.saveUnknown.text')
+              : problemText(error),
+        );
+      }
     } finally {
-      setSent(null);
       setBusy(false);
-    }
-  };
-
-  const closeConflict = () => {
-    loadRef.current++;
-    setLoading(false);
-    setConflict(false);
-  };
-
-  const loadCurrent = async () => {
-    const load = ++loadRef.current;
-    setLoading(true);
-    setConflictError('');
-    try {
-      const fresh = await getGroup(groupId);
-      if (load !== loadRef.current) return;
-      take(fresh);
-      closeConflict();
-      await reload();
-    } catch (error) {
-      if (load !== loadRef.current) return;
-      setConflictError(problemText(error));
-      setLoading(false);
     }
   };
 
@@ -251,6 +245,8 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
     setDeleteError('');
     try {
       await deleteGroup(groupId);
+      // #559: the listing must not show its old copy while it reads again.
+      queryClient.removeQueries({ queryKey: ['/api/groups'], type: 'inactive' });
       const named = isOpen() ? null : { description: group.name ?? '' };
       showToast({ tone: 'success', title: t('detail.delete.done'), ...named });
       await queryClient.invalidateQueries({ queryKey: ['/api/groups'] });
@@ -336,27 +332,24 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
         </p>
       </div>
 
-      <LazyDialog
+      <ConflictDialog
         isOpen={conflict}
-        onOpenChange={(open) => !open && closeConflict()}
-        role="alertdialog"
-        title={t('detail.edit.conflict.title')}
-        closeLabel={t('detail.edit.conflict.close')}
-        actions={() => (
-          <>
-            <Button variant="secondary" onPress={closeConflict}>
-              {t('detail.edit.conflict.back')}
-            </Button>
-            <Button isPending={loading} pendingLabel={t('detail.loading')} onPress={() => void loadCurrent()}>
-              {t('detail.edit.conflict.reload')}
-            </Button>
-          </>
-        )}
-      >
-        <p>{t('detail.edit.conflict.text')}</p>
-        <p>{t('detail.edit.conflict.reloadNote')}</p>
-        {conflictError ? <p role="alert">{conflictError}</p> : null}
-      </LazyDialog>
+        onClose={() => setConflict(false)}
+        read={() => getGroup(groupId)}
+        apply={(fresh) => {
+          take(fresh);
+          void reload();
+        }}
+        texts={{
+          title: t('detail.edit.conflict.title'),
+          text: t('detail.edit.conflict.text'),
+          note: t('detail.edit.conflict.reloadNote'),
+          back: t('detail.edit.conflict.back'),
+          reload: t('detail.edit.conflict.reload'),
+          close: t('detail.edit.conflict.close'),
+          loading: t('detail.loading'),
+        }}
+      />
 
       <LazyDialog
         isOpen={deleting}

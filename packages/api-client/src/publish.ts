@@ -72,6 +72,70 @@ export async function sendSave<T extends Versioned, W = T>(
   return saved;
 }
 
+/** A create whose outcome is not known: what to send again, with its key, to learn what happened. */
+export interface OpenCreate<B> {
+  body: B;
+  key: string;
+  sentAt: number;
+}
+
+/** The server forgets a key after 24 h: sent again later it would create a second item. A margin for slow clocks. */
+const KEY_LIFE_MS = 24 * 60 * 60 * 1000 - 5 * 60 * 1000;
+
+/** Refusals of the operation itself: nothing is stored under the key. A 401, 403 or 429 is answered before the key. */
+const NOTHING_STORED = [400, 404, 409, 422];
+
+/**
+ * Sends a create. While the outcome of an earlier one is open, that one is sent again instead of `body`, with its own
+ * key and content: the server answers with what it stored then, or stores it now (`repeated`; the caller stores what
+ * was typed since as an edit). Without an answer to the repeat nothing else is created: `CREATE_UNKNOWN`, or
+ * `CREATE_STALE` once the key is forgotten. The caller clears `open` when it has the item (`createdItem`).
+ */
+export async function sendCreate<B, T>(
+  write: (body: B, key: string) => Promise<T>,
+  body: B,
+  open: { current: OpenCreate<B> | undefined },
+): Promise<{ created: T; body: B; repeated: boolean }> {
+  const earlier = open.current;
+  if (earlier) {
+    if (Date.now() - earlier.sentAt > KEY_LIFE_MS) {
+      // Said once: the author looks for the item, and the next save creates one knowingly.
+      open.current = undefined;
+      throw problem(500, 'CREATE_STALE');
+    }
+    try {
+      return { created: await write(earlier.body, earlier.key), body: earlier.body, repeated: true };
+    } catch (error) {
+      if (failureOutcome(error) === null) throw error;
+      if (!isApiError(error) || !NOTHING_STORED.includes(error.status)) throw problem(500, 'CREATE_UNKNOWN');
+      open.current = undefined;
+    }
+  }
+  const sent = { body, key: crypto.randomUUID(), sentAt: Date.now() };
+  // Set before the request: the author may leave while it runs, and the local draft takes it along.
+  open.current = sent;
+  try {
+    return { created: await write(body, sent.key), body, repeated: false };
+  } catch (error) {
+    if (failureOutcome(error) !== 'unanswered') open.current = undefined;
+    throw error;
+  }
+}
+
+/** Reads the item a repeated create answered with: it may have been deleted since (`CREATE_STALE`). */
+export async function createdItem<T>(open: { current: unknown }, read: () => Promise<T>): Promise<T> {
+  try {
+    const item = await read();
+    open.current = undefined;
+    return item;
+  } catch (error) {
+    if (failureOutcome(error) === null) throw error;
+    if (!isApiError(error) || error.status !== 404) throw problem(500, 'CREATE_UNKNOWN');
+    open.current = undefined;
+    throw problem(500, 'CREATE_STALE');
+  }
+}
+
 /** Equal as stored content: the order of keys and the sizes the server adds to a picture do not count. */
 export function sameContent(a: unknown, b: unknown): boolean {
   const sorted = (key: string, value: unknown) => {

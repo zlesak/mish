@@ -562,6 +562,12 @@
     "reloadFailed": {
       "title": "Aktuální verzi se nepodařilo načíst",
       "text": "Vaše úpravy zůstávají ve formuláři."
+    },
+    "createUnknown": {
+      "text": "Nevíme, jestli předchozí uložení kapitolu založilo. Nic dalšího nevzniklo, uložte znovu."
+    },
+    "createStale": {
+      "text": "Dřívější vytvoření už nelze dohledat. Zkontrolujte seznam; další uložení založí novou kapitolu."
     }
   },
   "owner": {

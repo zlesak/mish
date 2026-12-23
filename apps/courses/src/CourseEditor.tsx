@@ -1,8 +1,20 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
-import { useIdempotencyKey } from '@mish/api-client/idempotency';
-import { editorQuery, editorQueryKey, isApiError, MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
+import {
+  createdItem,
+  editorQuery,
+  editorQueryKey,
+  isApiError,
+  MAX_SEARCH_TEXT,
+  nextVersion,
+  sameContent,
+  sendCreate,
+  sendSave,
+  shortenQuery,
+  type LostSave,
+  type OpenCreate,
+} from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
   createCourse,
@@ -12,6 +24,7 @@ import {
   updateCourse,
   useGetCourse,
   type Course,
+  type CourseInput,
 } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
@@ -20,8 +33,10 @@ import { Button } from '@mish/ui/button';
 import { usePageRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { Select } from '@mish/ui/select';
 import { Skeleton } from '@mish/ui/skeleton';
+import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { TextField } from '@mish/ui/text-field';
 import { showToast } from '@mish/ui/toast';
+import { ConflictDialog } from './common/ConflictDialog';
 import { useProblemText } from './common/problem';
 import { SignedIn } from './common/SignedIn';
 import { unanswered } from './common/unanswered';
@@ -166,7 +181,7 @@ const valuesOf = (course: Course | null): Values => ({
   ownerIds: course?.ownerIds ?? [],
 });
 
-/** Field errors of a refused save (422 `errors[]`, 400 on `/ownerIds`) as the user's sentences. */
+/** A failed save as the user's sentences: field errors (422 `errors[]`, 400 on `/ownerIds`), lost answers. */
 function useSaveErrors() {
   const { t } = useTranslation('courses');
   const problemText = useProblemText();
@@ -177,6 +192,10 @@ function useSaveErrors() {
     ownerName: (id: string) => string,
   ): string[] => {
     if (!isApiError(error)) return [problemText(error)];
+    if (error.code === 'NOT_SAVED') return [t('editor.notSaved.text')];
+    if (error.code === 'SAVE_UNKNOWN') return [t('editor.saveUnknown.text')];
+    if (error.code === 'CREATE_UNKNOWN') return [t('editor.createUnknown.text')];
+    if (error.code === 'CREATE_STALE') return [t('editor.createStale.text')];
     const indexAt = (pointer: string | undefined, prefix: string) => {
       const match = pointer?.match(new RegExp(`^/${prefix}/(\\d+)$`));
       return match ? Number(match[1]) : -1;
@@ -241,7 +260,10 @@ function EditorForm({
   // What the running create or save has sent.
   const [sent, setSent] = useState<Values | null>(null);
   const [picking, setPicking] = useState(false);
-  const createKey = useIdempotencyKey();
+  // A create or a save without an answer: the next submit finds out what happened before it sends more (#635, #646).
+  const createRef = useRef<OpenCreate<CourseInput>>(undefined);
+  const lostRef = useRef<LostSave<Course>>(undefined);
+  const [conflict, setConflict] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const ownerName = (id: string) => names.get(id) ?? serverNames.get(id) ?? t('owners.unknown', { tail: id.slice(-6) });
@@ -259,7 +281,7 @@ function EditorForm({
     ) ||
     !sameOwners(ownerIds, from.ownerIds);
   // While a create or a save runs, only what was typed since it was sent would be lost. A delete loses nothing more.
-  const unsaved = busy ? sent !== null && differs(sent) : differs(valuesOf(stored));
+  const unsaved = busy ? !deleting && sent !== null && differs(sent) : differs(valuesOf(stored));
   // Not before the redirect after a delete either.
   const guard = useLeaveGuard(unsaved, navigate);
 
@@ -269,8 +291,8 @@ function EditorForm({
   };
 
   /**
-   * The server's state of the course into the fields (after a create or a save, or the other editor's after a
-   * conflict). After a create or a save (`keepTyped`), a field changed while the request ran stays as it is.
+   * The server's state of the course into the fields (after a create or a save, or the other editor's once the author
+   * asks for it after a conflict). After a create or a save (`keepTyped`), a field changed while the request ran stays as it is.
    */
   const take = (fresh: Course, fallbackVersion: number, keepTyped = false) => {
     // `sent` = the field as this render had it, which is what the save sent.
@@ -291,6 +313,12 @@ function EditorForm({
   const done = (title: string, course: string) =>
     showToast({ tone: 'success', title, ...(isOpen() ? null : { description: course }) });
 
+  /** #559: a page not on screen must not show its old copy while it reads again. */
+  const dropCopies = (id = course?.id) => {
+    if (id) queryClient.removeQueries({ queryKey: getGetCourseQueryKey(id), exact: true, type: 'inactive' });
+    queryClient.removeQueries({ queryKey: ['/api/courses'], type: 'inactive' });
+  };
+
   const save = async () => {
     // Already created: only the page has not taken the course's address yet.
     if (!course && stored) return;
@@ -298,70 +326,100 @@ function EditorForm({
     setNameError('');
     setFailures([]);
     if (!trimmed) return setNameError(t('editor.nameRequired'));
-    const input = {
+    // #635: a save without a change does nothing.
+    if (course && !lostRef.current && !differs(valuesOf(stored))) return;
+    const input: CourseInput = {
       name: trimmed,
       description: description.trim() || null,
       chapterIds: chapters.map((c) => c.chapterId),
     };
     setBusy(true);
+    // Whatever the save ends with (stored, a conflict, no answer), the other pages' copies are old.
+    dropCopies();
     setSent({ name: trimmed, description: description.trim(), state, chapterIds: input.chapterIds, ownerIds });
+    // What the text is stored over; a new course has none until its create is known.
+    let target = course;
     try {
-      if (!course?.id) {
-        const created = await createCourse(input, { headers: { 'Idempotency-Key': createKey.keyFor(input) } });
-        createKey.done();
-        done(t('editor.created'), trimmed);
+      // The course an earlier create without an answer turned out to have made, with other content (#646).
+      let found: Course | undefined;
+      if (!target?.id) {
+        const first = await sendCreate(
+          (body, key) => createCourse(body, { headers: { 'Idempotency-Key': key } }),
+          input,
+          createRef,
+        );
+        const id = first.created.id ?? '';
+        const current = first.repeated ? await createdItem(createRef, () => getCourse(id)) : first.created;
+        createRef.current = undefined;
+        // Over the version the create made: a later change by someone else is a conflict.
+        const made = { ...current, version: first.created.version ?? 1 };
+        const same = sameContent(first.body, input);
+        if (same) done(t('editor.created'), trimmed);
         await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
-        if (!isOpen()) return;
-        take(created, 1, true);
-        onCreated(created);
-        // The shell's focus handling leaves the focus where the author has it (they may be typing).
-        void navigate(hrefs.edit(basePath, created.id ?? ''), { replace: true, state: { keepFocus: true } });
-        return;
+        if (isOpen()) {
+          if (same) take(current, 1, true);
+          else {
+            setStored(made);
+            setVersion(made.version);
+            setOwnerIds(made.ownerIds);
+            setServerNames(courseNames(made));
+          }
+          onCreated(same ? current : made);
+          // The shell leaves the focus and the scroll where the author has them (they may be typing).
+          void navigate(hrefs.edit(basePath, id), { replace: true, state: SAME_PAGE_STATE });
+        }
+        if (same) return;
+        target = found = made;
       }
-      const ownersChanged = !sameOwners(ownerIds, course.ownerIds);
-      const saved = await updateCourse(course.id, {
-        ...input,
-        state,
-        ...(ownersChanged ? { ownerIds: [...ownerIds] } : {}),
-        version,
-      });
+      const id = target.id!;
+      const read = () => getCourse(id);
+      const owners = found ? found.ownerIds : ownerIds;
+      const ownersChanged = !found && !sameOwners(ownerIds, stored?.ownerIds ?? []);
+      const over = await nextVersion(read, found ? found.version : version, undefined, lostRef.current);
+      const saved = await sendSave(
+        () => updateCourse(id, { ...input, state, ...(ownersChanged ? { ownerIds: [...owners] } : {}), version: over }),
+        read,
+        {
+          version: over,
+          state,
+          holds: (held) =>
+            held.name === input.name &&
+            (held.description ?? null) === input.description &&
+            sameIds(
+              toItems(held).map((c) => c.chapterId),
+              input.chapterIds,
+            ) &&
+            sameOwners(held.ownerIds, owners),
+        },
+        lostRef,
+      );
       // The fields take the server's state (e.g. which chapters the new owners own) in place: the focus stays put.
-      take(saved, version + 1, true);
-      done(t('editor.saved'), trimmed);
-      // The listings and this course (its title and the owners a next save compares with).
+      take(saved, over + 1, true);
+      done(found ? t('editor.created') : t('editor.saved'), trimmed);
+      // The listings and this course (its title and the groups its chapters are granted to).
+      dropCopies(id);
       await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
-      await reload();
+      await queryClient.invalidateQueries({ queryKey: getGetCourseQueryKey(id) });
     } catch (error) {
-      createKey.failed(error);
       if (!isOpen()) {
-        const conflict = isApiError(error) && error.code === 'VERSION_CONFLICT';
-        const title = course?.id
+        const conflicted = isApiError(error) && error.code === 'VERSION_CONFLICT';
+        const title = target?.id
           ? unanswered(error)
             ? t('left.saveUnknown')
-            : conflict
+            : conflicted
               ? t('left.saveConflict')
               : t('left.notSaved')
           : unanswered(error)
             ? t('left.createUnknown')
             : t('left.notCreated');
         showToast({ tone: 'warning', title, description: trimmed });
-      } else if (isApiError(error) && error.code === 'VERSION_CONFLICT' && course?.id) {
-        setFailures([t('editor.conflict')]);
-        // The fields are about to show the other editor's course: nothing typed is waiting for this save any more.
-        setSent(null);
-        // The fields show what the other editor saved; the next save sends their version, never a silent overwrite.
-        try {
-          // Never a guessed version after a conflict: without one the next save meets the 409 again.
-          take(await getCourse(course.id), version);
-          // The page's own state (its heading, the owners a next save compares with) follows the server too; the form
-          // is keyed by the course only, so this keeps it mounted and the focus where it is.
-          await reload();
-        } catch (reloadFailure) {
-          console.warn('[courses] the course could not be read again after a version conflict', reloadFailure);
-        }
+      } else if (isApiError(error) && error.code === 'VERSION_CONFLICT' && target?.id) {
+        // The typed text stays; the dialog offers the other editor's course.
+        setConflict(true);
+        // The page's heading and the access panel follow the server; the fields do not. Not awaited: the save is over.
+        void queryClient.invalidateQueries({ queryKey: getGetCourseQueryKey(target.id) });
       } else setFailures(saveErrors(error, chapters, ownerIds, ownerName));
     } finally {
-      setSent(null);
       setBusy(false);
     }
   };
@@ -372,6 +430,7 @@ function EditorForm({
     setDeleteError('');
     try {
       await deleteCourse(course.id);
+      dropCopies();
       done(t('editor.delete.done'), course.name ?? '');
       await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
       if (isOpen()) void navigate(hrefs.list(basePath));
@@ -468,26 +527,24 @@ function EditorForm({
             <Button type="submit" isPending={busy && !deleting} pendingLabel={t('editor.pending')}>
               {editing ? t('editor.save') : t('editor.create')}
             </Button>
-            {editing && course.id ? (
-              <>
-                <Link className={links.quietLink} to={hrefs.detail(basePath, course.id)}>
-                  {t('editor.open')}
-                </Link>
-                <Button
-                  variant="secondary"
-                  onPress={() => {
-                    setDeleteError('');
-                    setDeleting(true);
-                  }}
-                >
-                  {t('editor.delete.button')}
-                </Button>
-              </>
-            ) : (
-              <Link className={links.quietLink} to={hrefs.list(basePath)}>
-                {t('editor.cancel')}
-              </Link>
-            )}
+            {/* One link for both: the focus on "Zrušit" survives the create. */}
+            <Link
+              className={links.quietLink}
+              to={course?.id ? hrefs.detail(basePath, course.id) : hrefs.list(basePath)}
+            >
+              {course?.id ? t('editor.open') : t('editor.cancel')}
+            </Link>
+            {course?.id ? (
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  setDeleteError('');
+                  setDeleting(true);
+                }}
+              >
+                {t('editor.delete.button')}
+              </Button>
+            ) : null}
           </div>
         </form>
 
@@ -521,6 +578,26 @@ function EditorForm({
           }}
         />
       ) : null}
+
+      <ConflictDialog
+        isOpen={conflict}
+        onClose={() => setConflict(false)}
+        read={() => getCourse(course!.id!)}
+        apply={(fresh) => {
+          take(fresh, version);
+          setFailures([]);
+          void reload();
+        }}
+        texts={{
+          title: t('editor.conflict.title'),
+          text: t('editor.conflict.text'),
+          note: t('editor.conflict.reloadNote'),
+          back: t('editor.conflict.back'),
+          reload: t('editor.conflict.reload'),
+          close: t('editor.conflict.close'),
+          loading: t('page.loading'),
+        }}
+      />
 
       <LazyDialog
         isOpen={deleting}

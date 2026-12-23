@@ -1,8 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { useIdempotencyKey } from '@mish/api-client/idempotency';
 import {
   ApiError,
+  createdItem,
   editorQuery,
   editorQueryKey,
   followOperation,
@@ -10,12 +11,16 @@ import {
   isStored,
   failureOutcome,
   isUnanswered,
+  sameContent,
+  sendCreate,
   sendSave,
   type LostSave,
+  type OpenCreate,
 } from '@mish/api-client';
 import {
   createModel,
   getGetModelQueryKey,
+  getListModelsQueryKey,
   getModel,
   previewModelImpact,
   publishModel,
@@ -23,6 +28,7 @@ import {
   useGetModel,
   type AreaMapping,
   type Model,
+  type ModelInput,
   type ModelOrientation,
 } from '@mish/api-client/models';
 import type { Operation } from '@mish/api-client/operations';
@@ -69,6 +75,7 @@ import { useUploads, type PendingConflict } from './useUploads';
 import styles from './ModelForm.module.css';
 
 const MB = 1024 * 1024;
+const createUnknown = { type: 'about:blank', title: 'CREATE_UNKNOWN', status: 500, code: 'CREATE_UNKNOWN' };
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
 
 type Saving = null | { publish: boolean; operation?: Operation };
@@ -224,7 +231,8 @@ function ModelForm({
   const [saveError, setSaveError] = useState<unknown>(null);
   /** The edit was taken, but the new files could not be processed. */
   const [filesFailed, setFilesFailed] = useState(false);
-  const createKey = useIdempotencyKey();
+  /** A create without an answer: the next save repeats it instead of creating a second model (#646). */
+  const createRef = useRef<OpenCreate<ModelInput>>(undefined);
   /** A save without an answer: the next one first reads whether it was stored. */
   const lostRef = useRef<LostSave<Model>>(undefined);
   /** The model is saved and only publishing it failed (#525), with the error when it happened on this page. */
@@ -386,8 +394,8 @@ function ModelForm({
   const recheckImpact = (areaMapping: AreaMapping[]) =>
     previewModelImpact(model!.id!, { files: toApiTree(built!), ...(areaMapping.length > 0 ? { areaMapping } : {}) });
 
-  const create = (body: Parameters<typeof createModel>[0]) =>
-    createModel(body, { headers: { 'Idempotency-Key': createKey.keyFor(body) } });
+  const create = (body: ModelInput) =>
+    sendCreate((input, key) => createModel(input, { headers: { 'Idempotency-Key': key } }), body, createRef);
 
   /** #574: the form was left, the model is on the server and its publishing did not end well: only this says so. */
   const warnLeft = (error: unknown) =>
@@ -423,7 +431,16 @@ function ModelForm({
     if (guard.isOpen() || isSignedIn(viewer.user?.id)) showToast(toast);
   }
 
+  const queryClient = useQueryClient();
+  /** #559: a page not on screen must not show its old copy while it reads again. */
+  const dropCopies = (id?: string) => {
+    if (id) queryClient.removeQueries({ queryKey: getGetModelQueryKey(id), exact: true, type: 'inactive' });
+    queryClient.removeQueries({ queryKey: getListModelsQueryKey(), type: 'inactive' });
+  };
+
   async function save(publish: boolean, areaMapping: AreaMapping[] = []) {
+    // Whatever the save ends with (stored, a conflict, no answer), the other pages' copies are old.
+    dropCopies(model?.id);
     setAskPublish(false);
     setImpact(null);
     setSaveError(null);
@@ -431,7 +448,7 @@ function ModelForm({
     setPublishError(null);
     setSaving({ publish });
     // An edit sends the tree only when the files changed (#244): kept stored files are named by their ids (MOD-022).
-    const tree = built && (!editing || filesChanged) ? toApiTree(built) : null;
+    let tree = built && (!editing || filesChanged) ? toApiTree(built) : null;
     const studentDescription = description.trim() === '' ? null : description.trim();
     let created: string | null = null;
     /** The server took the edit (and raised the version), however its processing ends. */
@@ -443,6 +460,34 @@ function ModelForm({
     /** #563: after a publish without an answer the model turned out to be changed by someone else. */
     let changedByOthers = false;
     let stored = model;
+    /** The end of a create's or an edit's processing, as far as the stream tells it. */
+    const ended = async (operation: Operation) => {
+      setSaving({ publish, operation });
+      if (TERMINAL.has(operation.state)) return operation;
+      const end = await followOperation(operation.id, {
+        onOperation: (next) => setSaving({ publish, operation: next }),
+      });
+      return end.operation ?? operation;
+    };
+    /**
+     * #646: an earlier create had no answer and the form holds other content by now. It is sent again as it was; the
+     * model it made is then edited like a stored one.
+     */
+    const settleCreate = async (first: OpenCreate<ModelInput>) => {
+      const operation = await ended((await create(first.body)).created);
+      // A failed processing removed the model: there is none to edit.
+      if (operation.state === 'failed') return void (createRef.current = undefined);
+      if (operation.state !== 'succeeded') throw new ApiError(createUnknown);
+      const found = await createdItem(createRef, () => getModel(operation.resource!.id!));
+      // Over the version the create made: a later change by someone else is a conflict.
+      stored = { ...found, version: 1 };
+      tree = built && !sameAsStored(built, found.model) ? toApiTree(built) : null;
+      if (!guard.isOpen()) return;
+      setModel(stored);
+      onCreated(stored.id!);
+      void navigate(hrefs.edit(basePath, stored.id!), { replace: true, state: SAME_PAGE_STATE });
+      events.emit('content:changed', { kind: 'model', id: stored.id! });
+    };
     /**
      * publishModel of `own`, the version the author's content is at. Without an answer (#563) the model is read again:
      * it is returned when the publish is stored, else the publish's failure is thrown.
@@ -484,6 +529,7 @@ function ModelForm({
     };
     /** The form stays: what was typed meanwhile is unsaved. A new model takes the address of its edit page. */
     const stay = (held: Model, keepFocus = true) => {
+      dropCopies(held.id);
       setModel(held);
       setSaving(null);
       if (!editing) {
@@ -543,6 +589,9 @@ function ModelForm({
         }
         setUnanswered(null);
       }
+      const input = { name: name.trim(), studentDescription, orientation, files: tree! };
+      const open = createRef.current;
+      if (!stored && open && !sameContent(open.body, input)) await settleCreate(open);
       // Publishing an unchanged draft (e.g. after a failed publish) is only the publish: nothing to save first.
       if (editing && publish && !dirtyForm) {
         saved = stored!.state !== 'published';
@@ -576,9 +625,7 @@ function ModelForm({
         const state = sameAsStored(built, result.model) ? 'succeeded' : 'failed';
         return { state, resource: { id: modelId } } as Operation;
       };
-      let operation = editing
-        ? await edit(stored!.id!, stored!.version ?? 1)
-        : await create({ name: name.trim(), studentDescription, orientation, files: tree! });
+      let operation = stored ? await edit(stored.id!, stored.version ?? 1) : (await create(input)).created;
       processing = operation.state;
       if (stored) {
         accepted = true;
@@ -587,17 +634,11 @@ function ModelForm({
         setModel(stored);
         if (tree) setFilesUnknown(true);
       }
-      setSaving({ publish, operation });
-      if (!TERMINAL.has(operation.state)) {
-        const end = await followOperation(operation.id, {
-          onOperation: (next) => setSaving({ publish, operation: next }),
-        });
-        if (end.operation) operation = end.operation;
-      }
+      operation = await ended(operation);
       processing = operation.state;
       // #524: the key lasts until the create's outcome is known, not only until it is accepted: after a failed
       // processing the same key would be answered with the failed operation.
-      if (!editing && TERMINAL.has(operation.state)) createKey.done();
+      if (!stored && TERMINAL.has(operation.state)) createRef.current = undefined;
       // A failed processing leaves the files as they were before this save.
       if (operation.state === 'failed') setFilesUnknown(filesUnknown);
       if (operation.state !== 'succeeded') throw operation.error ?? new Error('model-processing did not succeed');
@@ -619,7 +660,6 @@ function ModelForm({
       }
       done(modelId, publish);
     } catch (error) {
-      createKey.failed(error);
       setSaving(null);
       // The files of a save without an answer are sent again, and may be processing until then.
       if (tree && lostRef.current) setFilesUnknown(true);
@@ -652,11 +692,11 @@ function ModelForm({
           void readPublishTarget(created, 1);
         }
       } else {
-        if (accepted || saved) events.emit('content:changed', { kind: 'model', id: model!.id! });
+        if (accepted || saved) events.emit('content:changed', { kind: 'model', id: stored!.id! });
         if (changed) setConflict({ saved: accepted });
         else if (saved) {
           setPublishError({ error });
-          if (accepted && guard.isOpen()) void readPublishTarget(model!.id!, stored!.version!);
+          if (accepted && guard.isOpen()) void readPublishTarget(stored!.id!, stored!.version!);
         } else setSaveError(error);
       }
     }
@@ -678,6 +718,7 @@ function ModelForm({
   }
 
   function finish(modelId: string, published: boolean) {
+    dropCopies(modelId);
     events.emit('content:changed', { kind: 'model', id: modelId });
     successToast(published ? t('form.savedPublished') : editing ? t('form.saved') : t('form.created'));
     guard.release(hrefs.detail(basePath, modelId));
@@ -693,7 +734,14 @@ function ModelForm({
     setReloadError(await reload());
   }
 
-  const saveUnknown = isApiError(saveError) && saveError.code === 'SAVE_UNKNOWN';
+  const saveCode = isApiError(saveError) ? saveError.code : '';
+  const saveUnknown = saveCode === 'SAVE_UNKNOWN';
+  const createProblem =
+    saveCode === 'CREATE_UNKNOWN'
+      ? t('form.createUnknown.text')
+      : saveCode === 'CREATE_STALE'
+        ? t('form.createStale.text')
+        : undefined;
   const tryPublish = () => (warnings.length > 0 ? setAskPublish(true) : void requestSave(true));
   const totalSize = entries.reduce((sum, e) => sum + e.file.size, 0);
   // #241: a preview once every file passed the checks and the tree has no error.
@@ -892,11 +940,13 @@ function ModelForm({
             saveUnknown ? t('form.left.saveUnknown') : filesFailed ? t('form.left.filesFailed') : t('form.saveFailed')
           }
         >
-          {saveUnknown
-            ? t('form.saveUnknown.text')
-            : isApiError(saveError) && saveError.code === 'NOT_SAVED'
-              ? t('form.notSaved.text')
-              : problemText(saveError)}
+          {createProblem
+            ? createProblem
+            : saveUnknown
+              ? t('form.saveUnknown.text')
+              : isApiError(saveError) && saveError.code === 'NOT_SAVED'
+                ? t('form.notSaved.text')
+                : problemText(saveError)}
         </Notification>
       ) : null}
 

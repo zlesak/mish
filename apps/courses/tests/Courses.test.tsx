@@ -228,7 +228,7 @@ describe('founding a course', () => {
 });
 
 describe('#524 createCourse and its Idempotency-Key', () => {
-  it('kept after a lost answer, new for a changed body and for the next create', async () => {
+  it('kept until the create is answered, also for a changed name; new for the next create', async () => {
     const user = userEvent.setup();
     const fill = async (name: string) => {
       render(remote(i18n, '/courses/new'));
@@ -248,12 +248,12 @@ describe('#524 createCourse and its Idempotency-Key', () => {
     expect(keys()[1]).toBe(keys()[0]);
     await user.type(screen.getByLabelText(new RegExp(t('editor.name'))), ' 2');
     await submit(3);
-    expect(keys()[2]).not.toBe(keys()[1]);
+    expect(keys()[2]).toBe(keys()[0]);
     await waitFor(() => expect(currentLocation()).toBe('/courses/NEW/edit'));
     cleanup();
     await fill('Hlava 2');
     await submit(4);
-    expect(sent('POST', '/api/courses', 3)).toEqual(sent('POST', '/api/courses', 2));
+    expect(sent('POST', '/api/courses', 3)).toEqual({ ...sent('POST', '/api/courses', 0), name: 'Hlava 2' });
     expect(keys()[3]).not.toBe(keys()[2]);
   });
 });
@@ -462,7 +462,12 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     expect((await screen.findByRole('list', { name: t('owners.list') })).textContent).toContain('Dana Učitelová');
     await waitFor(() => expect(screen.queryByText(t('foreign.outside'))).toBeNull());
     expect(screen.getByText(t('foreign.coOwners'))).toBeTruthy();
-    // The next save expects the version the server gave the first one.
+    // A save without a change sends nothing (#635); the next one expects the version the server gave the first one.
+    await user.keyboard('{Enter}');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls('PUT', '/api/courses/K')).toHaveLength(1);
+    await user.type(screen.getByLabelText(new RegExp(t('editor.name'))), ' 2');
+    saveButton.focus();
     await user.keyboard('{Enter}');
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(2));
     expect(sent('PUT', '/api/courses/K', 1)['version']).toBe(5);
@@ -525,13 +530,14 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
       problem(422, 'VALIDATION_FAILED', { errors: [{ pointer: '/chapterIds/1', code: 'CHAPTER_NOT_FOUND' }] });
     render(remote(i18n, '/courses/K/edit'));
     await orderList();
+    await user.type(screen.getByLabelText(new RegExp(t('editor.name'))), ' 2');
     await user.click(screen.getByRole('button', { name: t('editor.save') }));
     expect((await screen.findByRole('alert')).textContent).toBe(
       t('errors.CHAPTER_NOT_FOUND', { name: 'Mozkový kmen' }),
     );
   });
 
-  it('a version conflict loads the other editor’s course into the fields; saving again sends their version', async () => {
+  it('a version conflict asks first; the loaded course fills the fields and the next save sends its version (#635)', async () => {
     const user = userEvent.setup();
     putAnswer = () => {
       serverCourse = {
@@ -548,10 +554,22 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     render(remote(i18n, '/courses/K/edit'));
     await orderList();
     const field = (label: string) => screen.getByLabelText(new RegExp(t(label))) as HTMLInputElement;
+    await user.type(field('editor.name'), ' moje');
     const saveButton = screen.getByRole('button', { name: t('editor.save') });
     saveButton.focus();
     await user.keyboard('{Enter}');
-    expect((await screen.findByRole('alert')).textContent).toBe(t('editor.conflict'));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    // Nothing typed is replaced before the author asks for it; staying keeps it.
+    await user.click(within(dialog).getByRole('button', { name: t('editor.conflict.back') }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(field('editor.name').value).toBe('Mozek moje');
+    putAnswer = () => problem(409, 'VERSION_CONFLICT');
+    saveButton.focus();
+    await user.keyboard('{Enter}');
+    const again = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    expect(sent('PUT', '/api/courses/K', 1)['version']).toBe(4);
+    putAnswer = (body) => json({ ...serverCourse, ...body, version: 6 });
+    await user.click(within(again).getByRole('button', { name: t('editor.conflict.reload') }));
     await waitFor(() => expect(field('editor.name').value).toBe('Mozek (Dana)'));
     expect(field('editor.description').value).toBe('Popis od Dany');
     expect(screen.getByRole('button', { name: new RegExp(t('editor.state')) }).textContent).toContain(
@@ -563,14 +581,14 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
       await screen.findByRole('heading', { level: 1, name: t('editor.editNamed', { name: 'Mozek (Dana)' }) }),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: t('editor.save') })).toBe(saveButton);
-    expect(document.activeElement).toBe(saveButton);
-    await user.keyboard('{Enter}');
-    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(2));
-    expect(sent('PUT', '/api/courses/K', 1)['version']).toBe(5);
-    expect(sent('PUT', '/api/courses/K', 1)['state']).toBe('published');
-    expect(sent('PUT', '/api/courses/K', 1)['description']).toBe('Popis od Dany');
+    await user.type(field('editor.name'), ' 2');
+    await user.click(saveButton);
+    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(3));
+    expect(sent('PUT', '/api/courses/K', 2)['version']).toBe(5);
+    expect(sent('PUT', '/api/courses/K', 2)['state']).toBe('published');
+    expect(sent('PUT', '/api/courses/K', 2)['description']).toBe('Popis od Dany');
     // Dana's owners are the course's now: nothing to change, so none are sent.
-    expect(sent('PUT', '/api/courses/K', 1)['ownerIds']).toBeUndefined();
+    expect(sent('PUT', '/api/courses/K', 2)['ownerIds']).toBeUndefined();
   });
 
   it('#604: opened again during a save, the old fields never go with the new version: conflict, not overwrite', async () => {
@@ -608,9 +626,11 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
         release();
         await new Promise((resolve) => setTimeout(resolve, 50));
       });
+      await user.type(field(), ' 2');
       await user.click(screen.getByRole('button', { name: t('editor.save') }));
+      const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+      await user.click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
       await waitFor(() => expect(field().value).toBe('Histologie'));
-      expect(screen.getByRole('alert').textContent).toBe(t('editor.conflict'));
       expect(sent('PUT', '/api/courses/K', 1)['version']).toBe(4);
       expect(serverCourse['name']).toBe('Histologie');
     } finally {
@@ -1022,8 +1042,10 @@ describe('#431 the editor names every co-owner from the course (CRS-033 owners)'
     };
     render(remote(i18n, '/courses/K/edit'));
     await orderList();
+    await user.type(screen.getByLabelText(new RegExp(t('editor.name'))), ' 2');
     await user.click(screen.getByRole('button', { name: t('editor.save') }));
-    expect((await screen.findByRole('alert')).textContent).toBe(t('editor.conflict'));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    await user.click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
     const owners = await screen.findByRole('list', { name: t('owners.list') });
     await waitFor(() => expect(within(owners).getAllByRole('listitem')).toHaveLength(2));
     expect(owners.textContent).toContain('Eva Spoluvlastnice');
@@ -1224,7 +1246,8 @@ describe('a request that ends after the author left the page (#584)', () => {
   const save = async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/K/edit'));
-    await user.click(await screen.findByRole('button', { name: t('editor.save') }));
+    await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), ' 2');
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
   };
   const remove = async () => {
     const user = userEvent.setup();
@@ -1246,13 +1269,14 @@ describe('a request that ends after the author left the page (#584)', () => {
   ])('%s: the author stays and the message names the course', async (_, method, run, key) => {
     await hold(method, '/api/courses/K', run);
     expect(currentLocation()).toBe('/courses/new');
-    expect(toasts()).toStrictEqual(toast('success', key, 'Mozek'));
+    // A success names the course as it was sent.
+    expect(toasts()).toStrictEqual(toast('success', key, method === 'PUT' ? 'Mozek 2' : 'Mozek'));
   });
 
   it.each([
     ['a refused create', 'POST', '/api/courses', create, () => problem(422, 'X'), 'left.notCreated', 'Hlava'],
     ['a lost create', 'POST', '/api/courses', create, lost, 'left.createUnknown', 'Hlava'],
-    ['a refused save', 'PUT', '/api/courses/K', save, () => problem(422, 'X'), 'left.notSaved', 'Mozek'],
+    ['a refused save', 'PUT', '/api/courses/K', save, () => problem(422, 'X'), 'left.notSaved', 'Mozek 2'],
     [
       'a conflicting save',
       'PUT',
@@ -1260,9 +1284,10 @@ describe('a request that ends after the author left the page (#584)', () => {
       save,
       () => problem(409, 'VERSION_CONFLICT'),
       'left.saveConflict',
-      'Mozek',
+      'Mozek 2',
     ],
-    ['a save met by an outage', 'PUT', '/api/courses/K', save, () => problem(503, 'X'), 'left.saveUnknown', 'Mozek'],
+    // The course is read again and is unchanged: nothing was saved (#635).
+    ['a save met by an outage', 'PUT', '/api/courses/K', save, () => problem(503, 'X'), 'left.notSaved', 'Mozek 2'],
     ['a refused delete', 'DELETE', '/api/courses/K', remove, () => problem(403, 'X'), 'left.notDeleted', 'Mozek'],
     ['a lost delete', 'DELETE', '/api/courses/K', remove, lost, 'left.deleteUnknown', 'Mozek'],
   ])('%s: a warning says what is known', async (_, method, path, run, reply, key, name) => {
@@ -1384,6 +1409,7 @@ describe('the course editor: what counts as unsaved', () => {
     expect(wouldAsk()).toBe(true);
     await addOwner(user);
     expect(wouldAsk()).toBe(false);
+    await user.type(name(), ' 2');
     await user.click(screen.getByRole('button', { name: t('editor.save') }));
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
     expect(sent('PUT', '/api/courses/K')).not.toHaveProperty('ownerIds');
@@ -1411,7 +1437,7 @@ describe('the course editor: what counts as unsaved', () => {
     expect(leaveDialog()).toBeTruthy();
   });
 
-  it('does not ask after a conflict has put the stored course into the fields', async () => {
+  it('asks after a conflict, while the course is read again, and not once it is loaded (#635)', async () => {
     putAnswer = () => {
       serverCourse = { ...baseCourse(), name: 'Mozeček a kmen', version: 9 };
       return problem(409, 'VERSION_CONFLICT');
@@ -1421,6 +1447,9 @@ describe('the course editor: what counts as unsaved', () => {
     await user.type(name(), ' 2');
     vi.spyOn(client, 'invalidateQueries').mockReturnValue(new Promise<void>(() => undefined));
     await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    expect(wouldAsk()).toBe(true);
+    await user.click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
     await waitFor(() => expect(name().value).toBe('Mozeček a kmen'));
     expect(wouldAsk()).toBe(false);
   });
@@ -1615,5 +1644,218 @@ describe('the course editor: a second submit and leaving while the create runs',
     expect(leaveDialog()).toBeNull();
     await waitFor(() => expect(currentLocation()).toBe('/courses'));
     await answer();
+  });
+});
+
+describe('the course editor: a lost answer, a repeated create and the focus (#635, #646)', () => {
+  const name = () => screen.getByLabelText<HTMLInputElement>(new RegExp(t('editor.name')));
+  const real = fetchSpy.getMockImplementation()!;
+  afterEach(() => void fetchSpy.mockImplementation(real));
+  const press = (user: ReturnType<typeof userEvent.setup>, label: string) =>
+    user.click(screen.getByRole('button', { name: t(label) }));
+  const openEditor = async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    await orderList();
+    return user;
+  };
+  /** The next PUT is stored and its answer lost; `readable` = the course can be read after it. */
+  const loseSave = (readable = true) => {
+    let lose = true;
+    let down = !readable;
+    putAnswer = (body) => {
+      serverCourse = { ...serverCourse, ...body, version: Number(serverCourse['version']) + 1 };
+      if (!lose) return json(serverCourse);
+      lose = false;
+      throw new TypeError('Failed to fetch');
+    };
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (!lose && down && (init?.method ?? 'GET') === 'GET' && String(input).endsWith('/api/courses/K')) {
+        down = false;
+        return problem(503, 'X');
+      }
+      return real(input, init);
+    });
+  };
+
+  it('a stored save without an answer is done: no conflict', async () => {
+    loseSave();
+    const user = await openEditor();
+    await user.type(name(), ' 2');
+    await press(user, 'editor.save');
+    await waitFor(() => expect(calls('GET', '/api/courses/K').length).toBeGreaterThan(2));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.type(name(), '3');
+    await press(user, 'editor.save');
+    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(2));
+    expect(sent('PUT', '/api/courses/K', 1)['version']).toBe(5);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('when the course cannot be read either, the next save looks first and goes over the stored version', async () => {
+    loseSave(false);
+    const user = await openEditor();
+    await user.type(name(), ' 2');
+    await press(user, 'editor.save');
+    expect((await screen.findByRole('alert')).textContent).toBe(t('editor.saveUnknown.text'));
+    await user.type(name(), '3');
+    await press(user, 'editor.save');
+    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(2));
+    expect(sent('PUT', '/api/courses/K', 1)).toMatchObject({ name: 'Mozek 23', version: 5 });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('a stored save without an answer, then the fields put back: that is still sent', async () => {
+    loseSave(false);
+    const user = await openEditor();
+    await user.type(name(), ' 2');
+    await press(user, 'editor.save');
+    await screen.findByRole('alert');
+    await user.type(name(), '{Backspace}{Backspace}');
+    await press(user, 'editor.save');
+    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(2));
+    expect(sent('PUT', '/api/courses/K', 1)).toMatchObject({ name: 'Mozek', version: 5 });
+  });
+
+  it('a lost answer and other owners on the server than were sent: a conflict, not saved', async () => {
+    serverCourse = { ...baseCourse(), ownerIds: ['dana-sub', 'alice-sub'] };
+    putAnswer = (body) => {
+      serverCourse = { ...serverCourse, name: body['name'], version: Number(serverCourse['version']) + 1 };
+      throw new TypeError('Failed to fetch');
+    };
+    const user = await openEditor();
+    await user.click(
+      screen.getByRole('button', { name: t('owners.remove', { name: t('owners.unknown', { tail: 'na-sub' }) }) }),
+    );
+    await user.type(name(), ' 2');
+    await press(user, 'editor.save');
+    expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
+  });
+
+  it('a save without a change sends nothing', async () => {
+    const user = await openEditor();
+    await press(user, 'editor.save');
+    await user.type(name(), ' ');
+    await press(user, 'editor.save');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(calls('PUT', '/api/courses/K')).toHaveLength(0);
+  });
+
+  it('a changed state is part of what was sent: leaving does not ask while its save runs', async () => {
+    let answer!: () => void;
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    const usual = putAnswer;
+    putAnswer = (body) => gate.then(() => usual(body) as Response) as unknown as Response;
+    const user = await openEditor();
+    await user.click(screen.getByRole('button', { name: new RegExp(t('editor.state')) }));
+    await user.click(await screen.findByRole('option', { name: t('state.published') }));
+    await press(user, 'editor.save');
+    expect(window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }))).toBe(true);
+    await act(async () => answer());
+  });
+
+  it('a create without an answer, then a changed name: one course, and the change is its edit', async () => {
+    let lose = true;
+    let course: Record<string, unknown> = {};
+    fetchSpy.mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'https://app').pathname;
+      const method = init?.method ?? 'GET';
+      const body = () => JSON.parse(String(init?.body)) as Record<string, unknown>;
+      // The same key answers with what was stored first.
+      if (method === 'POST' && path === '/api/courses') {
+        course.id ??= (course = { ...baseCourse(), id: 'NEW', version: 1, state: 'draft', ...body() }).id;
+        if (lose) {
+          lose = false;
+          throw new TypeError('Failed to fetch');
+        }
+        return json(course, 201);
+      }
+      if (path === '/api/courses/NEW')
+        return json(method === 'PUT' ? (course = { ...course, ...body(), version: 2 }) : course);
+      return real(input, init);
+    });
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/new'));
+    await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava');
+    await press(user, 'editor.create');
+    await screen.findByRole('alert');
+    await user.type(name(), ' a krk');
+    await press(user, 'editor.create');
+    await waitFor(() => expect(currentLocation()).toBe('/courses/NEW/edit'));
+    await waitFor(() => expect(calls('PUT', '/api/courses/NEW')).toHaveLength(1));
+    expect(sent('POST', '/api/courses', 1)).toEqual(sent('POST', '/api/courses', 0));
+    expect(sent('PUT', '/api/courses/NEW')).toEqual({
+      name: 'Hlava a krk',
+      description: null,
+      chapterIds: [],
+      state: 'draft',
+      version: 1,
+    });
+    expect(name().value).toBe('Hlava a krk');
+  });
+
+  it.each([200, 409])('#559: after a save answered %d the course page’s old copy is gone', async (status) => {
+    if (status === 409) putAnswer = () => problem(409, 'VERSION_CONFLICT');
+    const client = testQueryClient();
+    const listKey = ['/api/courses', { page: 0 }];
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit', client));
+    await orderList();
+    client.setQueryData(getGetCourseQueryKey('K'), baseCourse() as never);
+    client.setQueryData(listKey, { elements: [] });
+    await user.type(name(), ' 2');
+    await press(user, 'editor.save');
+    await waitFor(() => expect(client.getQueryData(getGetCourseQueryKey('K'))).toBeUndefined());
+    expect(client.getQueryData(listKey)).toBeUndefined();
+  });
+
+  it('a create without an answer, changed by someone else since: a conflict over version 1, the text stays', async () => {
+    let lose = true;
+    let course: Record<string, unknown> = {};
+    fetchSpy.mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'https://app').pathname;
+      const method = init?.method ?? 'GET';
+      if (method === 'POST' && path === '/api/courses') {
+        course = { ...baseCourse(), id: 'NEW', version: 1, ...(JSON.parse(String(init?.body)) as object) };
+        if (lose) {
+          lose = false;
+          throw new TypeError('Failed to fetch');
+        }
+        return json(course, 201);
+      }
+      if (path === '/api/courses/NEW')
+        return method === 'PUT' ? problem(409, 'VERSION_CONFLICT') : json({ ...course, name: 'Od Dany', version: 2 });
+      return real(input, init);
+    });
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/new'));
+    await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava');
+    await press(user, 'editor.create');
+    await screen.findByRole('alert');
+    await user.type(name(), ' a krk');
+    await press(user, 'editor.create');
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    expect(sent('PUT', '/api/courses/NEW')['version']).toBe(1);
+    expect(name().value).toBe('Hlava a krk');
+    await user.click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
+    await waitFor(() => expect(name().value).toBe('Od Dany'));
+  });
+
+  it('the focus on "Zrušit" stays when the create ends', async () => {
+    let answer!: () => void;
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (init?.method === 'POST') await gate;
+      return real(input, init);
+    });
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/new'));
+    await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava');
+    await press(user, 'editor.create');
+    const cancel = screen.getByRole('link', { name: t('editor.cancel') });
+    cancel.focus();
+    await act(async () => answer());
+    await screen.findByRole('button', { name: t('editor.save') });
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: t('editor.open') }));
   });
 });

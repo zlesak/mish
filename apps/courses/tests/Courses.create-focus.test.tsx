@@ -81,7 +81,7 @@ describe('the address a created course takes', () => {
     await user.keyboard('{Enter}');
     await user.keyboard(' a k');
     await created();
-    expect((window.history.state as { usr: unknown }).usr).toEqual({ keepFocus: true });
+    expect((window.history.state as { usr: unknown }).usr).toEqual({ keepFocus: true, keepScroll: true });
     expect(screen.getByLabelText(new RegExp(t('editor.name')))).toBe(name);
     expect(document.activeElement).toBe(name);
     await user.keyboard('rk');

@@ -1,8 +1,18 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentType, type RefObject } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
-import { useIdempotencyKey } from '@mish/api-client/idempotency';
-import { isApiError, isUnanswered, nextVersion, publishSaved, sendSave, type LostSave } from '@mish/api-client';
+import {
+  createdItem,
+  isApiError,
+  isUnanswered,
+  nextVersion,
+  publishSaved,
+  sameContent,
+  sendCreate,
+  sendSave,
+  type LostSave,
+  type OpenCreate,
+} from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
   createQuiz,
@@ -102,7 +112,9 @@ export function QuizEditor(props: QuizEditorProps) {
   const [restored, setRestored] = useState<{ body: Draft; n: number } | null>(null);
   // What the server holds after a save that left the editor open (with later changes unsaved).
   const [saved, setSaved] = useState<QuizWithAnswers>();
-  // Both outlive "Obnovit": the version saved for a publish whose result is unknown, and a save without an answer.
+  // All outlive "Obnovit": the version saved for a publish whose result is unknown, a save and a create without an
+  // answer.
+  const createRef = useRef<OpenCreate<QuizInput>>(undefined);
   const unknownRef = useRef<number>(undefined);
   const lostRef = useRef<LostSave<QuizWithAnswers>>(undefined);
   const quiz = saved ?? props.quiz;
@@ -115,6 +127,7 @@ export function QuizEditor(props: QuizEditorProps) {
       onStay={setSaved}
       unknownRef={unknownRef}
       lostRef={lostRef}
+      createRef={createRef}
       // A form restored from the local draft holds the author's edits, not just the version that was loaded.
       reloaded={props.reloaded === true && !restored}
       restored={restored?.body}
@@ -130,6 +143,7 @@ interface FormProps extends QuizEditorProps {
   onStay: (saved: QuizWithAnswers) => void;
   unknownRef: RefObject<number | undefined>;
   lostRef: RefObject<LostSave<QuizWithAnswers> | undefined>;
+  createRef: RefObject<OpenCreate<QuizInput> | undefined>;
 }
 
 function QuizEditorForm({
@@ -145,6 +159,7 @@ function QuizEditorForm({
   onStay,
   unknownRef,
   lostRef,
+  createRef,
 }: FormProps) {
   const { t } = useTranslation('quiz-editor');
   const navigate = useNavigate();
@@ -195,8 +210,6 @@ function QuizEditorForm({
   const [focus, setFocus] = useState<Focus | null>(null);
   // Counts the refusals that still owe the alert the focus (a state, so it is served after the render that mounts it).
   const [alertFocus, setAlertFocus] = useState(0);
-  // One key per logical save: a retry after a lost answer cannot create the quiz twice.
-  const createKey = useIdempotencyKey();
   const rootRef = useRef<HTMLDivElement>(null);
   const blockedRef = useRef<HTMLDivElement>(null);
   const publishFailedRef = useRef<HTMLDivElement>(null);
@@ -273,6 +286,7 @@ function QuizEditorForm({
     dirty: changed,
     offerEnabled: restored === undefined && !stayed,
     equals: (a, b) => sameQuiz(toInput(a), toInput(b)),
+    openCreate: createRef,
     onRestore,
   });
   const base = basePath;
@@ -400,10 +414,11 @@ function QuizEditorForm({
     // #574: once this editor was left, a copy in use is another open editor's: it stays, or that form starts again.
     const type = guard.isOpen() && !keep ? 'all' : 'inactive';
     queryClient.removeQueries({ queryKey: getGetQuizWithAnswersQueryKey(id), type });
+    // #559: reset, not invalidated: the detail and the listing show their loading state, never the old copy.
     return Promise.all([
-      queryClient.invalidateQueries({ queryKey: getGetQuizQueryKey(id) }),
-      queryClient.invalidateQueries({ queryKey: getGetQuizSummaryQueryKey(id) }),
-      queryClient.invalidateQueries({ queryKey: getListQuizzesQueryKey() }),
+      queryClient.resetQueries({ queryKey: getGetQuizQueryKey(id) }),
+      queryClient.resetQueries({ queryKey: getGetQuizSummaryQueryKey(id) }),
+      queryClient.resetQueries({ queryKey: getListQuizzesQueryKey() }),
     ]);
   };
 
@@ -455,14 +470,18 @@ function QuizEditorForm({
    */
   function stay(saved: QuizWithAnswers, body: QuizInput, from: Draft) {
     void invalidate(saved.id!, true);
-    onStay(saved);
     setInitial(withStoredIds(from, body, saved));
     setDraft((d) => withStoredIds(d, body, saved));
-    if (!editing) {
-      onCreated(saved.id!);
-      void navigate(hrefs.edit(base, saved.id!), { replace: true, state: SAME_PAGE_STATE });
-    }
+    goOn(saved);
     setSaving(null);
+  }
+
+  /** The form goes on over the stored quiz; a new one takes the address of its edit page. */
+  function goOn(saved: QuizWithAnswers) {
+    onStay(saved);
+    if (editing) return;
+    onCreated(saved.id!);
+    void navigate(hrefs.edit(base, saved.id!), { replace: true, state: SAME_PAGE_STATE });
   }
 
   /** A save that ends after the editor was left speaks only to its author, not to whoever has signed in since (#616). */
@@ -496,6 +515,8 @@ function QuizEditorForm({
     setSaving(intent);
     // A new save: what is said about an earlier publish no longer holds.
     setPublishFailed(false);
+    // Whatever the save ends with (stored, a conflict, no answer), the other pages' copies are old.
+    if (quiz) void invalidate(quiz.id!, true);
     const from = draftRef.current;
     const typed = () => JSON.stringify(draftRef.current) !== JSON.stringify(from);
     /**
@@ -510,25 +531,51 @@ function QuizEditorForm({
       return kept;
     };
     let stored: QuizWithAnswers | undefined;
+    // What the text is stored over; a new quiz has none until its create is known.
+    let target = quiz;
+    // The quiz an earlier create without an answer turned out to have made, with older text (#646).
+    let found: QuizWithAnswers | undefined;
+    const keepText = () => localDraft.keep(found && { id: found.id!, version: found.version! });
     // False while only the read before the write runs.
     let sent = !editing;
     try {
       // The answer carries the ids the server assigned (R41, QZ-037): the editor starts from it, never from its own ids.
-      if (editing) {
-        const read = () => getQuizWithAnswers(quiz.id!);
-        const version = await nextVersion(read, quiz.version, unknownRef.current, lostRef.current);
+      if (!target) {
+        const first = await sendCreate(
+          (input, key) => {
+            // The local draft takes the open create along: a reload, or a new form, repeats it instead of creating.
+            void localDraft.keep();
+            return createQuiz(input, { headers: { 'Idempotency-Key': key } });
+          },
+          body,
+          createRef,
+        );
+        if (first.repeated) await createdItem(createRef, () => getQuizWithAnswers(first.created.id!));
+        createRef.current = undefined;
+        if (sameContent(first.body, body)) stored = first.created;
+        else {
+          target = found = first.created;
+          sent = true;
+          if (guard.isOpen()) {
+            setInitial(fromQuiz(found));
+            goOn(found);
+          }
+        }
+      }
+      if (target) {
+        const { id: of, state } = target;
+        const read = () => getQuizWithAnswers(of!);
+        const version = await nextVersion(read, target.version, unknownRef.current, lostRef.current);
         sent = true;
         stored = await sendSave(
-          () => updateQuiz(quiz.id!, { ...body, version }),
+          () => updateQuiz(of!, { ...body, version }),
           read,
-          { version, state: quiz.state, holds: (found) => sameQuiz(found, body) },
+          { version, state, holds: (saved) => sameQuiz(saved, body) },
           lostRef,
         );
         unknownRef.current = undefined;
-      } else {
-        stored = await createQuiz(body, { headers: { 'Idempotency-Key': createKey.keyFor(body) } });
-        createKey.done();
       }
+      stored = stored!;
       const id = stored.id ?? '';
       let current = stored;
       if (intent === 'publish' && !published) {
@@ -560,7 +607,6 @@ function QuizEditorForm({
       });
       guard.release(hrefs.detail(base, id));
     } catch (error) {
-      createKey.failed(error);
       setSaving(null);
       if (stored?.id) {
         // Stored, only publishing failed (or was refused): the editor goes on from the stored version with the server's
@@ -595,10 +641,10 @@ function QuizEditorForm({
             : error.code === 'VERSION_CONFLICT'
               ? t('left.saveConflict')
               : t('left.notSaved');
-        const kept = await localDraft.keep();
+        const kept = await keepText();
         tell({ tone: 'warning', title, description: kept ? t('left.draft', { name: body.name }) : body.name });
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') {
-        setKept(await localDraft.keep());
+        setKept(await keepText());
         setMoved(!sent);
         setConflict(intent === 'save' && !published ? 'draft' : 'main');
       } else if (isApiError(error) && error.status === 422 && error.errors?.length) {
@@ -614,12 +660,18 @@ function QuizEditorForm({
   const pickedModelId = picked?.type === 'TEXTURE_CLICK' && picked.modelId ? picked.modelId : null;
   const blockedFindings = blocked ? blocking(findings, blocked, published) : [];
   const saveUnknown = isApiError(saveError) && saveError.code === 'SAVE_UNKNOWN';
-  const errorText = (error: unknown) =>
-    saveUnknown
-      ? t('saveUnknown.text')
-      : isApiError(error) && error.code === 'NOT_SAVED'
-        ? t('notSaved.text')
-        : problemText(error);
+  const errorText = (error: unknown) => {
+    const code = isApiError(error) ? error.code : '';
+    return code === 'CREATE_UNKNOWN'
+      ? t('createUnknown.text')
+      : code === 'CREATE_STALE'
+        ? t('createStale.text')
+        : saveUnknown
+          ? t('saveUnknown.text')
+          : code === 'NOT_SAVED'
+            ? t('notSaved.text')
+            : problemText(error);
+  };
   const total = draft.questions.length;
   const points = totalPoints(draft);
 

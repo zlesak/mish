@@ -326,5 +326,11 @@
   },
   "saveUnknown": {
     "text": "Server neodpověděl. Uložte znovu: editor nejdřív zjistí, co se uložilo."
+  },
+  "createUnknown": {
+    "text": "Nevíme, jestli předchozí uložení kvíz založilo. Nic dalšího nevzniklo, uložte znovu."
+  },
+  "createStale": {
+    "text": "Dřívější vytvoření už nelze dohledat. Zkontrolujte seznam; další uložení založí nový kvíz."
   }
 }

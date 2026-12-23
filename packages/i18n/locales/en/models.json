@@ -321,7 +321,13 @@
     "saveUnknown": {
       "text": "The server did not answer. Save again: the form first checks what was saved."
     },
-    "publishedEarlier": "Published without the changes made while saving. Those are not saved yet."
+    "publishedEarlier": "Published without the changes made while saving. Those are not saved yet.",
+    "createUnknown": {
+      "text": "We can’t tell whether the previous save created the model. Nothing else was created; save again."
+    },
+    "createStale": {
+      "text": "The earlier model can no longer be traced. Check the list; saving again creates a new one."
+    }
   },
   "file": {
     "status": {

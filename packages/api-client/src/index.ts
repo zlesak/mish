@@ -5,7 +5,17 @@ export { apiFetch } from './fetcher';
 export { ApiError, failureOutcome, isApiError, isUnanswered, toApiError, type ProblemBody } from './problem';
 export { editorQuery, editorQueryKey } from './editor-query';
 export { queryDefaults, retryUnlessRefused } from './retry';
-export { isStored, nextVersion, publishSaved, sameContent, sendSave, type LostSave } from './publish';
+export {
+  createdItem,
+  isStored,
+  nextVersion,
+  publishSaved,
+  sameContent,
+  sendCreate,
+  sendSave,
+  type LostSave,
+  type OpenCreate,
+} from './publish';
 export { MAX_CONTENT_QUERY, MAX_SEARCH_TEXT, MAX_USER_QUERY, shortenQuery, type ShortenedQuery } from './query-length';
 export { followOperation, readEvents, type FollowOptions, type StreamEnd } from './operation-stream';
 export { uploadFile, UploadInterruptedError, type UploadRequest, type UploadSession } from './upload';

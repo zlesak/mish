@@ -29,6 +29,8 @@ export interface UseLocalDraftOptions<T> {
   dirty: boolean;
   /** False when this editor already started from a restored draft: no second offer. */
   offerEnabled?: boolean;
+  /** The editor's open create: written with the text, and set again when that text is restored. */
+  openCreate?: { current: unknown };
   /** Whether two bodies hold the same: a record equal to `start` is deleted. Defaults to equal JSON. */
   equals?: (a: T, b: T) => boolean;
   /** Called with the stored body when the user restores it. */
@@ -136,7 +138,7 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     async (kept?: true) => {
       timerRef.current = undefined;
       if (!store || !key || closedRef.current || waitingRef.current) return false;
-      const { server } = latestRef.current;
+      const { server, openCreate } = latestRef.current;
       try {
         recordRef.current = true;
         wroteRef.current = latestRef.current.now?.() ?? Date.now();
@@ -144,6 +146,7 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
           baseVersion: server?.version ?? null,
           savedAt: wroteRef.current,
           body: bodyRef.current,
+          ...(openCreate?.current ? { create: openCreate.current } : null),
           ...(kept ? { kept } : null),
         });
         return true;
@@ -261,7 +264,9 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
       waitingRef.current = false;
       recordRef.current = true;
       setOffered(null);
-      latestRef.current.onRestore(offered.record.body as T);
+      const { openCreate, onRestore } = latestRef.current;
+      if (openCreate && offered.record.create) openCreate.current = offered.record.create;
+      onRestore(offered.record.body as T);
     },
     discard: () => {
       resume();

@@ -34,7 +34,17 @@
       "next": "Next",
       "page": "Page {page, number}"
     },
-    "back": "Back to courses"
+    "back": "Back to courses",
+    "createUnknown": {
+      "text": "We can’t tell whether the previous attempt created the group. Nothing else was created; try again."
+    },
+    "createStale": {
+      "text": "The earlier group can no longer be traced. Check the list; trying again creates a new one."
+    },
+    "createChanged": {
+      "title": "The group already exists and has been changed meanwhile",
+      "text": "The last edits of the form (name “{name}”) were not saved. Check the group and edit it."
+    }
   },
   "detail": {
     "title": "Group",
@@ -60,6 +70,12 @@
         "back": "Back to editing",
         "reload": "Load the current version",
         "close": "Close the notice"
+      },
+      "notSaved": {
+        "text": "The save could not be confirmed and nothing has been saved yet. Try again."
+      },
+      "saveUnknown": {
+        "text": "The server did not answer. Save again: we first find out what was saved."
       }
     },
     "delete": {

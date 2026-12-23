@@ -3,7 +3,7 @@ import { act, cleanup, configure, getConfig, render, screen, waitFor, within } f
 import userEvent from '@testing-library/user-event';
 import { focusManager, onlineManager } from '@tanstack/react-query';
 import { useImperativeHandle } from 'react';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import { editorQueryKey } from '@mish/api-client';
 import { getGetChapterQueryKey, getGetChapterQueryOptions } from '@mish/api-client/chapters';
 import type { ChapterContent } from '@mish/content';
@@ -205,6 +205,8 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       subchapterModels: [],
       content: { blocks: [p('p1', 'Text.')] },
     });
+  if (url.pathname === '/api/chapters/new1' && method === 'PUT')
+    return json({ ...(body as object), id: 'new1', version: 2, state: 'draft', ownerId: 'alice-sub' });
   if (url.pathname === '/api/chapters/new1/access-grants') return json([]);
   if (url.pathname === '/api/chapters/c1' && method === 'PUT' && updateStatus === 429)
     return new Response(null, { status: 429 });
@@ -384,7 +386,7 @@ describe('creating a chapter (#25, #50)', () => {
     await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
   });
 
-  it('#524: one Idempotency-Key per logical create: kept after a lost answer, new for a changed or a next one', async () => {
+  it('one Idempotency-Key until the create is answered: a changed chapter is stored as its edit (#524, #646)', async () => {
     const fill = async () => {
       await openNew();
       await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), 'Femur');
@@ -402,17 +404,111 @@ describe('creating a chapter (#25, #50)', () => {
     await screen.findByRole('alert');
     await save(2);
     expect(keys()[1]).toBe(keys()[0]);
+    expect(await screen.findByText(t('editor.createUnknown.text'))).toBeTruthy();
     await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' 2');
     await save(3);
-    expect(keys()[2]).not.toBe(keys()[1]);
+    expect(keys()[2]).toBe(keys()[0]);
+    expect(sent('POST', '/api/chapters')[2]!.body).toEqual(sent('POST', '/api/chapters')[0]!.body);
     await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
+    expect(sent('PUT', '/api/chapters/new1').map((c) => c.body)).toEqual([
+      expect.objectContaining({ name: 'Femur 2', version: 1 }),
+    ]);
     cleanup();
     drafts.store!.data.clear();
     await fill();
-    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' 2');
     await save(4);
-    expect(sent('POST', '/api/chapters')[3]!.body).toEqual(sent('POST', '/api/chapters')[2]!.body);
-    expect(keys()[3]).not.toBe(keys()[2]);
+    expect(sent('POST', '/api/chapters')[3]!.body).toEqual(sent('POST', '/api/chapters')[0]!.body);
+    expect(keys()[3]).not.toBe(keys()[0]);
+  }, 30_000);
+
+  it('a create without an answer, then a reload: the restored draft repeats it and stores its text as an edit (#646)', async () => {
+    lostCreates = 1;
+    const name = () => screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }) as HTMLInputElement;
+    const save = () => user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await openNew();
+    await user().type(name(), 'Femur');
+    await type(threeSubchapters());
+    await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    await save();
+    await screen.findByRole('alert');
+    await user().type(name(), ' dál');
+    cleanup();
+    await openNew();
+    await user().click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
+    await waitFor(() => expect(name().value).toBe('Femur dál'));
+    await save();
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
+    const posts = sent('POST', '/api/chapters');
+    expect(posts).toHaveLength(2);
+    expect(posts[1]!.headers.get('Idempotency-Key')).toBe(posts[0]!.headers.get('Idempotency-Key'));
+    expect(sent('PUT', '/api/chapters/new1').map((c) => c.body)).toEqual([
+      expect.objectContaining({ name: 'Femur dál', version: 1 }),
+    ]);
+  }, 30_000);
+
+  it('a create without an answer, changed by someone else since: a conflict over version 1, the text stays (#646)', async () => {
+    lostCreates = 1;
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    fetchSpy.mockImplementation(async (input, init) => {
+      const response = await usual(input, init);
+      if (new URL(String(input), 'https://app').pathname !== '/api/chapters/new1') return response;
+      // Dana's version 2: a write over version 1 is refused.
+      if (init?.method === 'PUT') return problem(409, 'VERSION_CONFLICT');
+      return json({ ...((await response.json()) as object), name: 'Od Dany', version: 2 });
+    });
+    const name = () => screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }) as HTMLInputElement;
+    const save = () => user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await openNew();
+    await user().type(name(), 'Femur');
+    await type(threeSubchapters());
+    await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    await save();
+    await screen.findByRole('alert');
+    await user().type(name(), ' dál');
+    await save();
+    expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
+    expect(sent('PUT', '/api/chapters/new1').map((c) => c.body)).toEqual([expect.objectContaining({ version: 1 })]);
+    expect(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')), hidden: true })).toHaveProperty(
+      'value',
+      'Femur dál',
+    );
+    // Under the chapter's own key: under "new" it would be offered there and create the chapter again.
+    await waitFor(() => expect([...drafts.store!.data.keys()]).toEqual(['alice-sub:chapter:new1']));
+  }, 30_000);
+
+  it('left while the repeat runs: the text is kept for the found chapter, not for "new" (#646)', async () => {
+    lostCreates = 1;
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    let release!: () => void;
+    const answered = new Promise<void>((resolve) => (release = resolve));
+    let posts = 0;
+    fetchSpy.mockImplementation(async (input, init) => {
+      const response = await usual(input, init);
+      const path = new URL(String(input), 'https://app').pathname;
+      if (path === '/api/chapters/new1' && init?.method === 'PUT') return problem(409, 'VERSION_CONFLICT');
+      if (path === '/api/chapters' && init?.method === 'POST') posts++;
+      // The first create is lost, the repeat is held.
+      if (path === '/api/chapters' && posts === 1) await answered;
+      return response;
+    });
+    const name = () => screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) });
+    const save = () => user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await openNew();
+    await user().type(name(), 'Femur');
+    await type(threeSubchapters());
+    await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    await save();
+    await screen.findByRole('alert');
+    await user().type(name(), ' dál');
+    await save();
+    await waitFor(() => expect(sent('POST', '/api/chapters')).toHaveLength(2));
+    cleanup();
+    release();
+    await waitFor(() => expect(sent('PUT', '/api/chapters/new1')).toHaveLength(1));
+    // Under "new" it would be offered there, and saving it would create the chapter again.
+    await waitFor(() => expect([...drafts.store!.data.keys()]).toEqual(['alice-sub:chapter:new1']));
   }, 30_000);
 
   it('empty name, empty content and a link to a missing area block saving: nothing is sent (mishappfrontend#79)', async () => {
@@ -1386,6 +1482,33 @@ describe('the edited chapter is read once (#523)', () => {
     expect(sent('PUT', '/api/chapters/c1')[1]!.body).toMatchObject({ version: 4 });
   });
 
+  it.each([200, 409])(
+    '#559: after a save answered %d the reader’s old copy is gone, not shown again',
+    async (status) => {
+      const queryClient = shellQueryClient();
+      const pageKey = getGetChapterQueryKey('c1');
+      const listKey = ['/api/chapters', { page: 0 }];
+      queryClient.setQueryData(pageKey, { id: 'c1', name: 'Stehenní kost', version: 3 } as never);
+      queryClient.setQueryData(listKey, { elements: [] });
+      await openStored({}, queryClient);
+      updateStatus = status;
+      await user().type(await nameField(), ' 2');
+      // Whatever reads it after the write is held: only the copy from before could be shown.
+      const usual = fetchSpy.getMockImplementation()!;
+      onTestFinished(() => void fetchSpy.mockImplementation(usual));
+      let written = false;
+      fetchSpy.mockImplementation(async (input, init) => {
+        if (written && (init?.method ?? 'GET') === 'GET') return new Promise<Response>(() => undefined);
+        written ||= init?.method === 'PUT';
+        return usual(input, init);
+      });
+      await saveDraft();
+      await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+      await waitFor(() => expect(queryClient.getQueryData(pageKey)).toBeUndefined());
+      expect(queryClient.getQueryData(listKey)).toBeUndefined();
+    },
+  );
+
   it('opening the editor reads the chapter again, whatever the reader or an earlier edit left in the cache', async () => {
     const queryClient = shellQueryClient();
     // The reader the teacher came from has the chapter cached; someone saved a newer version since.
@@ -1445,6 +1568,14 @@ describe('the edited chapter is read once (#523)', () => {
     expect(queryClient.getQueryData(pageKey)).toMatchObject({ name: savedVersion2.name, version: 4 });
   });
 
+  it('#559: a restore with no copy on the page writes none: the write’s answer lacks `myRight`', async () => {
+    const queryClient = shellQueryClient();
+    await openStored({}, queryClient);
+    await restoreVersion2();
+    await waitFor(async () => expect(await nameField()).toHaveProperty('value', savedVersion2.name));
+    expect(queryClient.getQueryData(getGetChapterQueryKey('c1'))).toBeUndefined();
+  });
+
   it('a restore answered after the editor was left does not start the next editor: it reads the chapter again', async () => {
     const queryClient = shellQueryClient();
     const pageKey = getGetChapterQueryKey('c1');
@@ -1455,8 +1586,10 @@ describe('the edited chapter is read once (#523)', () => {
     cleanup();
     await waitFor(() => expect(queryClient.getQueryState(editorQueryKey(pageKey))).toBeUndefined());
     answer();
-    // The late answer was taken: the reader's copy has it.
-    await waitFor(() => expect(queryClient.getQueryData(pageKey)).toMatchObject({ version: 4 }));
+    // The late answer was taken.
+    await waitFor(() => expect(stored!['version']).toBe(4));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(queryClient.getQueryData(pageKey)).toBeUndefined();
     const reopened = openStored({ name: 'Kost od Dany', version: 9 }, queryClient);
     expect(await nameField()).toHaveProperty('value', 'Kost od Dany');
     await reopened;
