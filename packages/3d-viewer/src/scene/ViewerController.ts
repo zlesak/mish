@@ -67,11 +67,15 @@ export interface OperationContext {
   /** The same model file has been asked for again since: that answer decides what is shown. */
   superseded?: boolean | undefined;
   /**
-   * An area highlight failed (e.g. its worker did not load), `texture:colour` of the one asked for: the model itself is
-   * as it was (#615).
+   * An area highlight failed (e.g. its worker did not load), {@link highlightKey} of the one asked for: the model
+   * itself is as it was (#615).
    */
   highlight?: string | undefined;
 }
+/** What a highlight draws: the selected area and the correct one. */
+type Area = { textureId: string | null; color: string | null } | null | undefined;
+const highlightKey = (area: Area, correct: Area) =>
+  [area?.textureId, area?.color, correct?.textureId, correct?.color].join(':');
 type SceneInternals = {
   modelManager?: { getCurrentModel?: () => { id: string; modelLoader: unknown } | null };
   scene?: { children: unknown[] } | null;
@@ -119,7 +123,8 @@ export class ViewerController {
   private partsMode: PartsTextureMode = 'as-is';
 
   private failedHighlight: string | null = null;
-  private defaultView: { modelId: string; untouched: () => boolean } | null = null;
+  /** A default view asked for and not shown yet: whether the camera is still ours to move. */
+  private defaultView: (() => boolean) | null = null;
 
   constructor(
     private readonly callbacks: SceneCallbacks & {
@@ -140,7 +145,6 @@ export class ViewerController {
     this.modelAborts.clear();
     this.pendingLoads.clear();
     this.cancelled.clear();
-    this.failedHighlight = null;
     this.defaultView = null;
     if (this.partsMode !== 'as-is') void scene.setPartsTextureMode(this.partsMode);
     // (#528) Disposed or replaced before its turn: the scene is not initialised at all.
@@ -298,7 +302,7 @@ export class ViewerController {
               ? s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity, correct)
               : s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity),
       modelId,
-      `${textureId ?? ''}:${maskColor ?? ''}`,
+      highlightKey({ textureId, color: maskColor }, correct),
     );
   }
   /**
@@ -322,26 +326,23 @@ export class ViewerController {
   }
   /**
    * The default view of the model on screen, for the app (#615): after the switch asked for before it, so the switch
-   * does not keep the direction of an area; a camera the user takes meanwhile stays theirs. Resolves `false` when the
-   * model is not on screen (its load failed or was cancelled): it gets the view once it is shown.
+   * does not keep the direction of an area; a camera the user takes meanwhile stays theirs. When that model does not
+   * get on screen (its load failed or was cancelled), the next one that does gets the view.
    */
-  viewDefault(): Promise<boolean> {
+  viewDefault(): Promise<void> {
     const modelId = this.shown.activeModelId;
     const untouched = this.scene?.holdView();
-    if (!modelId || !untouched) return Promise.resolve(false);
-    let done = false;
+    if (!modelId || !untouched) return Promise.resolve();
     return this.run(async (s) => {
-      this.defaultView = { modelId, untouched };
-      done = this.showOwedView(s, modelId);
-    }, modelId).then(() => done);
+      this.defaultView = untouched;
+      this.showOwedView(s, modelId);
+    }, modelId);
   }
-  /** A default view asked for and not shown yet; `true` once there is nothing left to do about it. */
-  private showOwedView(scene: ThreeJSScene, modelId: string): boolean {
-    const owed = this.defaultView;
-    if (owed?.modelId !== modelId || !scene.holds(modelId)) return false;
+  private showOwedView(scene: ThreeJSScene, modelId: string): void {
+    const untouched = this.defaultView;
+    if (!untouched || !scene.holds(modelId)) return;
     this.defaultView = null;
-    if (owed.untouched()) scene.showDefaultView();
-    return true;
+    if (untouched()) scene.showDefaultView();
   }
   /**
    * The area on screen is asked for again by the user: drawn again if it could not be (#615). Another area needs no
@@ -349,7 +350,7 @@ export class ViewerController {
    */
   retryHighlight(textureId: string, color: string): boolean {
     const { activeModelId, highlight } = this.shown;
-    if (this.failedHighlight !== `${textureId}:${color}`) return false;
+    if (this.failedHighlight !== highlightKey({ textureId, color }, this.correct)) return false;
     if (!activeModelId || highlight?.textureId !== textureId || highlight.color !== color) return false;
     void this.applyMaskToMainTexture(activeModelId, textureId, color);
     return true;

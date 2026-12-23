@@ -170,7 +170,7 @@ export interface ModelViewerHandle {
    */
   focusSelectedArea?(): Promise<boolean>;
   /** Clears the selection and shows the whole model (the default view): a subchapter without an area (#615). */
-  showWholeModel?(): void | Promise<boolean>;
+  showWholeModel?(): void;
 }
 
 type Failure = { kind: 'unavailable' | 'error'; entry: string };
@@ -509,7 +509,7 @@ function ViewerScene(
   /** Addresses of the textures that failed and have not loaded since. */
   const [lostTextures, setLostTextures] = useState<ReadonlySet<string>>(() => new Set());
 
-  /** The highlight (`texture:colour`) that could not be drawn; the model is as it was. */
+  /** The highlight (the selected and the correct area) that could not be drawn; the model is as it was. */
   const [failedHighlight, setFailedHighlight] = useState<string | null>(null);
   /** Draws an area again if it could not be drawn; `true` when it does. */
   const retryRef = useRef<((area: ViewerArea) => boolean) | null>(null);
@@ -527,7 +527,12 @@ function ViewerScene(
 
   const highlight = highlightedArea !== undefined ? highlightedArea : selected;
   // Said of one highlight: another one is tried anew.
-  const highlightKey = `${highlight?.textureId ?? ''}:${highlight?.color ?? ''}`;
+  const highlightKey = [
+    highlight?.textureId,
+    highlight?.color,
+    props.correctArea?.textureId,
+    props.correctArea?.color,
+  ].join(':');
   const [triedKey, setTriedKey] = useState(highlightKey);
   if (triedKey !== highlightKey) {
     setTriedKey(highlightKey);
@@ -742,7 +747,7 @@ function ViewerScene(
       focusSelectedArea: () => controller?.focusSelectedArea() ?? Promise.resolve(false),
       showWholeModel() {
         selectArea(null);
-        return controller?.viewDefault() ?? Promise.resolve(false);
+        void controller?.viewDefault();
       },
     }),
     [activeModelId, areas, areaLabels, selectArea, controller],

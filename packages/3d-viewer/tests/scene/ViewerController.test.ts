@@ -101,19 +101,33 @@ describe('ViewerController (old three-javascript bridge)', () => {
       scene.showDefaultView.mock.invocationCallOrder[0]!,
     );
 
-    // The user's camera stays theirs: nothing more to do, said as done.
     scene.holdView.mockReturnValueOnce(() => false);
-    expect(await controller.viewDefault()).toBe(true);
+    await controller.viewDefault();
     // A model that failed to show leaves the one before it on screen, which is not moved.
     scene.holds.mockReturnValue(false);
-    expect(await controller.viewDefault()).toBe(false);
+    await controller.viewDefault();
     expect(scene.showDefaultView).toHaveBeenCalledTimes(1);
-    // It is shown in the default view once it does get on screen (loaded after a cancel).
+    // The view is owed to the next model that does get on screen, whichever it is, and once.
     scene.holds.mockReturnValue(true);
-    await controller.showModel('m1');
+    await controller.showModel('m2');
     expect(scene.showDefaultView).toHaveBeenCalledTimes(2);
-    await controller.showModel('m1');
+    await controller.showModel('m2');
     expect(scene.showDefaultView).toHaveBeenCalledTimes(2);
+  });
+
+  it('#615 a new scene owes no view', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const models = [{ id: 'm1', url: '/m1' }];
+    controller.sync(models, { activeModelId: 'm1' });
+    await controller.viewDefault();
+
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[1]!;
+    scene.holds.mockReturnValue(true);
+    controller.sync(models, { activeModelId: 'm1' });
+    await controller.idle();
+    expect(scene.showDefaultView).not.toHaveBeenCalled();
   });
 
   it('#615 an area asked for after the default view failed is not overridden once the model is there', async () => {
@@ -121,7 +135,7 @@ describe('ViewerController (old three-javascript bridge)', () => {
     await controller.init(document.createElement('canvas'));
     const scene = instances[0]!;
     controller.sync([{ id: 'm1', url: '/m1' }], { activeModelId: 'm1' });
-    expect(await controller.viewDefault()).toBe(false);
+    await controller.viewDefault();
     await controller.applyMaskToMainTexture('m1', 't1', '#ff0000');
     scene.holds.mockReturnValue(true);
     await controller.showModel('m1');
@@ -138,7 +152,7 @@ describe('ViewerController (old three-javascript bridge)', () => {
 
     await controller.applyMaskToMainTexture('m1', 't1', '#ff0000');
 
-    expect(onError).toHaveBeenCalledWith(error, expect.objectContaining({ modelId: 'm1', highlight: 't1:#ff0000' }));
+    expect(onError).toHaveBeenCalledWith(error, expect.objectContaining({ modelId: 'm1', highlight: 't1:#ff0000::' }));
   });
 
   it('#615 the same area asked for again after its highlight failed is drawn again, once', async () => {

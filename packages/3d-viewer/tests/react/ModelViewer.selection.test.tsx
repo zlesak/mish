@@ -161,7 +161,7 @@ describe('#615 a highlight that cannot be drawn (its worker does not load)', () 
     const { onError: viewerError } = scene.callbacks as unknown as Required<
       NonNullable<ConstructorParameters<typeof ViewerController>[0]>
     >;
-    act(() => viewerError(error, { modelId: 'femur', highlight: 'parts1:#ff0000' }));
+    act(() => viewerError(error, { modelId: 'femur', highlight: 'parts1:#ff0000::' }));
 
     expect(screen.queryByText('Model se nepodařilo zobrazit')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Zkusit znovu' })).toBeNull();
@@ -186,7 +186,7 @@ describe('#615 a highlight that cannot be drawn (its worker does not load)', () 
     await viewer();
     await chooseArea(user, 'Hlavice');
     await chooseArea(user, 'Krček');
-    fail('parts1:#ff0000');
+    fail('parts1:#ff0000::');
     expect(screen.queryByText(/není zvýrazněná/)).toBeNull();
   });
 
@@ -194,21 +194,40 @@ describe('#615 a highlight that cannot be drawn (its worker does not load)', () 
     const user = userEvent.setup();
     await viewer();
     await chooseArea(user, 'Hlavice');
-    fail('parts1:#ff0000');
+    fail('parts1:#ff0000::');
     scene.retry = true;
 
     await chooseArea(user, 'Hlavice');
 
     expect(scene.retries.at(-1)).toBe('parts1:#ff0000');
     expect(screen.queryByText(/není zvýrazněná/)).toBeNull();
-    fail('parts1:#ff0000');
+    fail('parts1:#ff0000::');
     expect(screen.getByText(/není zvýrazněná/)).toBeTruthy();
   });
 
   it('a result with only the correct area says that it is not drawn', async () => {
     await viewer({ highlightedArea: null, correctArea: { textureId: 'parts1', color: '#ff0000' } });
-    fail(':');
+    fail('::parts1:#ff0000');
     expect(screen.getByTestId('correct-area').textContent).toContain('zvýraznění se nepodařilo');
+  });
+
+  it('the failed drawing of one correct area is not said of the next question’s', async () => {
+    const correct = (color: string) => (
+      <ModelViewer
+        models={[femur]}
+        activeModelId="femur"
+        activeTextureId="parts1"
+        areas={areas}
+        highlightedArea={null}
+        correctArea={{ textureId: 'parts1', color }}
+        detectWebGL2={() => true}
+      />
+    );
+    const view = await renderWithI18n(correct('#ff0000'));
+    await waitFor(() => expect(scene.callbacks).not.toBeNull());
+    fail('::parts1:#ff0000');
+    view.update(correct('#00ff00'));
+    expect(screen.getByTestId('correct-area').textContent).not.toContain('nepodařilo');
   });
 });
 

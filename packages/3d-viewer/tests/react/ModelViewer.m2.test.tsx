@@ -495,7 +495,7 @@ describe('showWholeModel (#615: a subchapter without an area)', () => {
   it('clears the selection and takes the camera to the default view', async () => {
     serve({ [femur.url]: OBJ });
     vi.spyOn(ViewerController.prototype, 'applyMaskToMainTexture').mockResolvedValue(undefined);
-    const reset = vi.spyOn(ViewerController.prototype, 'viewDefault').mockResolvedValue(true);
+    const reset = vi.spyOn(ViewerController.prototype, 'viewDefault').mockResolvedValue(undefined);
     const onAreaSelect = vi.fn();
     const ref = createRef<ModelViewerHandle>();
     await renderWithI18n(
