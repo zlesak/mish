@@ -186,6 +186,8 @@ export function useUploads(
       idempotencyKey: newKey(),
       label: defaultLabel(file.name),
     };
+    // A replacement takes its predecessor's place: the first picture is the main texture, so the order matters.
+    let at = Infinity;
     const found = conflictFor(entriesRef.current, candidate, modeRef.current);
     if (found) {
       const choice = await ask({ conflict: found, fileName: file.name });
@@ -194,10 +196,13 @@ export function useUploads(
         modeRef.current = next;
         setMode(next);
       } else if (choice === 'keep') return;
-      else remove(found.existing.key);
+      else {
+        at = entriesRef.current.findIndex((e) => e.key === found.existing.key);
+        remove(found.existing.key);
+      }
     }
     setEntries((all) => {
-      const next = [...all, candidate];
+      const next = all.toSpliced(at, 0, candidate);
       entriesRef.current = next;
       return next;
     });

@@ -256,13 +256,13 @@ export class TextureManager {
       ...(base === 'shown' ? { style: 'dim-others' as const } : {}),
     };
 
-    const meshes = view && maskColor !== null ? this.focusMeshes(model) : [];
+    const meshes = view && (maskColor !== null || correctRequest) ? this.focusMeshes(model) : [];
     if (view && meshes.length) request.focus = { meshes, sampling: model.uvSampling(), view };
 
     signal?.throwIfAborted();
     const worker = this.startWorker();
     const inbox = workerInbox(worker);
-    let focus: Promise<AreaFocus | null> | null = null;
+    let focus: ReturnType<TextureManager['receiveFocus']> | null = null;
     const cancel = () => inbox.cancel();
     signal?.addEventListener('abort', cancel);
     try {
@@ -292,7 +292,12 @@ export class TextureManager {
       }
     }
 
-    return { model, lastSelectedTextureId: textureId, focus };
+    return {
+      model,
+      lastSelectedTextureId: textureId,
+      focus: focus && focus.then((found) => found.focus),
+      ...(focus && correctRequest ? { correctFocus: focus.then((found) => found.correctFocus ?? null) } : {}),
+    };
   }
 
   /**
@@ -310,21 +315,21 @@ export class TextureManager {
     inbox: ReturnType<typeof workerInbox>,
     worker: Worker,
     signal: AbortSignal | undefined,
-  ): Promise<AreaFocus | null> {
+  ): Promise<{ focus: AreaFocus | null; correctFocus?: AreaFocus | null }> {
     const job = new AbortController();
     this.pendingFocus = job;
     const link = linkSignals(job.signal, signal);
     const cancel = () => inbox.cancel();
     link.signal.addEventListener('abort', cancel);
     try {
-      if (link.signal.aborted) return null;
+      if (link.signal.aborted) return { focus: null };
       const answer = await inbox.next(this.maskTimeoutMs);
-      if ('focus' in answer) return answer.focus;
+      if ('focus' in answer) return answer;
       if ('focusError' in answer) console.warn('Area focus failed:', answer.focusError);
-      return null;
+      return { focus: null };
     } catch (error) {
       if (!link.signal.aborted) console.warn('Area focus failed:', error);
-      return null;
+      return { focus: null };
     } finally {
       link.signal.removeEventListener('abort', cancel);
       link.release();

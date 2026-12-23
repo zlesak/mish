@@ -183,7 +183,7 @@ export const modelEntry = (entries: readonly FileEntry[]) => entries.find((e) =>
 export type Conflict =
   /** A second model file: replace the current one or keep it (FILE-013: exactly one). */
   | { kind: 'second-model'; existing: FileEntry }
-  /** A file of the same name is already there. */
+  /** A file of the same name is already there, or a stored texture that a picture of that name would be listed as. */
   | { kind: 'duplicate'; existing: FileEntry }
   /** Images next to a GLB that has its own textures: add them as other textures, or replace the embedded one. */
   | { kind: 'glb-textures'; model: FileEntry; embedded: number };
@@ -197,7 +197,12 @@ export function conflictFor(
   if (candidate.check.errors.length > 0) return undefined;
   const model = modelEntry(entries);
   if (isModel(candidate) && model) return { kind: 'second-model', existing: model };
-  const same = entries.find((e) => usable(e) && e.file.name.toLowerCase() === candidate.file.name.toLowerCase());
+  const name = candidate.file.name.toLowerCase();
+  // A stored texture is known by its name for students, which may have no extension: a picture of that name too.
+  const label = isImage(candidate) ? defaultLabel(name) : null;
+  const same =
+    entries.find((e) => usable(e) && e.file.name.toLowerCase() === name) ??
+    entries.find((e) => e.stored && isTexture(e) && e.label.toLowerCase() === label);
   if (same) return { kind: 'duplicate', existing: same };
   if (mode !== 'undecided') return undefined;
   if (isImage(candidate) && model?.check.type === 'glb' && (model.check.embeddedTextures ?? 0) > 0)

@@ -34,7 +34,7 @@ export default function ProblemAreas({ modelId }: { modelId: string }) {
         ) : (
           <>
             <p className={styles.count}>{t('areas.quizzes', { count: data.quizCount })}</p>
-            <ScrollRegion aria-labelledby={captionId}>
+            <ScrollRegion className={styles.tableBox} aria-labelledby={captionId}>
               <table className={styles.table}>
                 <caption id={captionId} className={styles.caption}>
                   {t('areas.caption')}
@@ -48,7 +48,7 @@ export default function ProblemAreas({ modelId }: { modelId: string }) {
                     <th scope="col" className={styles.number}>
                       {t('areas.errors')}
                     </th>
-                    <th scope="col">
+                    <th scope="col" className={styles.bar}>
                       <span className={styles.visuallyHidden}>{t('areas.chart')}</span>
                     </th>
                   </tr>

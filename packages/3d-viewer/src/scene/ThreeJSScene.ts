@@ -785,27 +785,31 @@ export class ThreeJSScene {
         opacity,
         correct,
         base,
-        selected ? this.focusView() : null,
+        selected || correct ? this.focusView() : null,
         this.abort.signal,
       );
       if (!result) return;
       this.lastSelectedTextureId = result.lastSelectedTextureId;
       this.partsBlend?.sync();
       if (!this.disposed) performance.mark(AREA_HIGHLIGHTED_MARK, { detail: { modelId, textureId, color: maskColor } });
-      if (!selected || !result.focus) return;
-      const key = { modelId, textureId, color: maskColor };
+      if (!result.focus) return;
+      const key = selected ? { modelId, textureId, color: maskColor } : null;
       // The camera flies to the selected area – in the models detail, a chapter's area link and a quiz texture question
-      // alike (#268). A result with the correct area outlined keeps the view the student chose; the focus is kept for
-      // "Zaměřit oblast" ({@link focusArea}). The focus settles after this operation, so the next highlight never
-      // waits for it; one that settles after a newer highlight, a texture switch or dispose is dropped.
-      this.pendingAreaFocus = result.focus.then(
-        (focus) => {
-          if (!focus || this.disposed || generation !== this.focusGeneration) return;
-          // A result keeps the student's view; so does an area drawn again (`keepView`), and any camera input meanwhile
-          // (a preset, the default view, a turn, a drag – the user took over after choosing the area). Either way
-          // "Zaměřit oblast" can fly there.
-          if (keepView || correct || view !== this.viewGeneration) this.lastFocus = { ...key, focus };
-          else this.animateCameraToMask(focus, key);
+      // alike (#268). A result opens with its correct area in view instead (also without an answer), and keeps the
+      // selected area's focus for "Zaměřit oblast" ({@link focusArea}). The focus settles after this operation, so the
+      // next highlight never waits for it; one that settles after a newer highlight, a texture switch or dispose is
+      // dropped.
+      this.pendingAreaFocus = Promise.all([result.focus, result.correctFocus]).then(
+        ([focus, correctFocus]) => {
+          if (this.disposed || generation !== this.focusGeneration) return;
+          // An area drawn again (`keepView`) keeps the view, and so does any camera input meanwhile (a preset, the
+          // default view, a turn, a drag – the user took over after choosing the area).
+          const free = !keepView && view === this.viewGeneration;
+          if (free && correct && correctFocus)
+            this.animateCameraToMask(correctFocus, { modelId, textureId: correct.textureId, color: correct.color });
+          if (!focus || !key) return;
+          if (free && !correct) this.animateCameraToMask(focus, key);
+          else this.lastFocus = { ...key, focus };
         },
         () => undefined,
       );

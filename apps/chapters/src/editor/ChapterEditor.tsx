@@ -1209,6 +1209,8 @@ function ChapterEditorForm(props: FormProps) {
         onOpenChange={(isOpen) => !isOpen && setOpen(null)}
         // A draft's dialog is a form (who reads it); a published chapter's only asks about the warnings.
         role={published ? 'alertdialog' : 'dialog'}
+        // Warnings are heard on opening also above the form of a draft, which stays out of the description.
+        described={published || warnings.length > 0}
         title={warnings.length > 0 ? t('editor.publishDialog.title') : t('editor.publishDialog.titlePlain')}
         closeLabel={t('editor.publishDialog.close')}
         actions={(close) => (

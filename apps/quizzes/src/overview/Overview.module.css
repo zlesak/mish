@@ -175,7 +175,17 @@
   background: var(--mish-color-surface-tint);
 }
 
+/* The headings inside the details are in the outer table's body too: they take no width of its first column. */
+.detail .table thead th {
+  min-inline-size: 0;
+  white-space: normal;
+}
+
 .detailGrid {
+  /* The details span the whole table and their button is at its far end: they stay in the box that is seen. */
+  position: sticky;
+  inset-inline-start: var(--mish-space-3);
+  max-inline-size: calc(100cqi - 2 * var(--mish-space-3));
   display: grid;
   gap: var(--mish-space-4);
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));

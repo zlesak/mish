@@ -25,6 +25,14 @@ describe('the results tables at 320 px (#681)', () => {
     expect(rule('.caption')).toContain('max-inline-size: 100cqi');
   });
 
+  it('keeps the opened details of a question in the box that is seen, wherever the table is scrolled', () => {
+    // The details button is in the last column: the details span the whole table and would start out of sight.
+    expect(rule('.detailGrid')).toContain('position: sticky');
+    expect(rule('.detailGrid')).toContain('max-inline-size: calc(100cqi');
+    // Their headings are inside the outer body too and must not take the width of its first column.
+    expect(rule('.detail .table thead th')).toContain('min-inline-size: 0');
+  });
+
   it('every table of the overview is in such a box', () => {
     for (const file of ['QuizOverviewPage', 'QuestionQuality', 'StudyImpact']) {
       const source = fs.readFileSync(path.join(__dirname, `../../src/overview/${file}.tsx`), 'utf8');

@@ -595,6 +595,27 @@ describe('creating a chapter (#25, #50)', () => {
     });
     await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
   });
+
+  it('the first publication with warnings is described with them and their count, not with the form of access', async () => {
+    await openNew();
+    const u = user();
+    await u.type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), 'Kapitola');
+    await type(threeSubchapters());
+    await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.title') });
+    await within(dialog).findByText(i18n.t('access:publish.title'));
+    const count = within(dialog).getAllByRole('listitem').length;
+    const read = () =>
+      (dialog.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id)?.textContent)
+        .join(' ');
+    await waitFor(() => expect(read()).toContain(t('editor.publishDialog.warnings', { count })));
+    expect(read()).toContain(t('editor.findings.SUBCHAPTER_WITHOUT_MODEL', { title: 'Tělo kosti' }));
+    expect(read()).not.toContain(i18n.t('access:publish.title'));
+    expect(read()).not.toContain(i18n.t('access:publish.quizzes'));
+  });
 });
 
 describe('editing a chapter', () => {

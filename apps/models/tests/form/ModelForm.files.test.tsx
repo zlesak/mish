@@ -48,6 +48,7 @@ vi.mock('@mish/3d-viewer', async (original) => {
   };
 });
 
+type Node = { uploadId: string; name: string; fileSenseType: string; relatedFiles?: Node[] };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -349,6 +350,70 @@ describe('#244 editing keeps the stored files', () => {
       screen.getByRole('button', { name: t('form.save') }).hasAttribute('disabled') ||
         screen.getByRole('button', { name: t('form.save') }).getAttribute('aria-disabled') === 'true',
     ).toBe(true);
+  });
+
+  it('a picture of areas with the name of a stored one offers to replace it; the areas file stays with it', async () => {
+    const user = await openEdit();
+    await user.upload(fileInput(), jpg('femur.1001-parts1.jpg'));
+    const dialog = await screen.findByRole('dialog', {
+      name: t('conflict.duplicate.title', { name: 'femur.1001-parts1' }),
+    });
+    await user.click(within(dialog).getByRole('button', { name: t('conflict.replace') }));
+    await allClean(1);
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
+    const tree = (sent('PUT', '/api/models/m9')[0]!.body as { files: { relatedFiles: Node[] } }).files;
+    expect(tree.relatedFiles.map((n) => [n.name, n.fileSenseType, n.relatedFiles?.map((c) => c.uploadId)])).toEqual([
+      ['Povrch', 'MAIN_TEXTURE', []],
+      ['femur.1001-parts1', 'OTHER_TEXTURE', ['s-csv1']],
+    ]);
+    expect(tree.relatedFiles[1]!.uploadId).not.toBe('s-parts1');
+  });
+
+  it('a replaced main texture stays the main one', async () => {
+    const user = await openEdit();
+    await user.upload(fileInput(), jpg('Povrch.jpg'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await allClean(1);
+    expect((mainRadio('Povrch.jpg') as HTMLInputElement).checked).toBe(true);
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
+    const tree = (sent('PUT', '/api/models/m9')[0]!.body as { files: { relatedFiles: Node[] } }).files;
+    expect(tree.relatedFiles[0]).toMatchObject({ name: 'Povrch', fileSenseType: 'MAIN_TEXTURE' });
+    expect(tree.relatedFiles[0]!.uploadId).not.toBe('s-main');
+  });
+
+  /** A GLB with `images` textures of its own, from its JSON chunk alone. */
+  const glb = (images: number) => {
+    const chunk = JSON.stringify({ asset: { version: '2.0' }, images: Array(images).fill({ uri: 'x' }) });
+    const body = new TextEncoder().encode(chunk.padEnd(120, ' '));
+    const bytes = new Uint8Array(20 + body.length);
+    const view = new DataView(bytes.buffer);
+    [0x46546c67, 2, bytes.length, body.length, 0x4e4f534a].forEach((word, i) => view.setUint32(i * 4, word, true));
+    bytes.set(body, 20);
+    return new File([bytes], 'femur.glb');
+  };
+
+  it('the form says how many textures of its own a GLB has, beside the added ones', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.upload(fileInput(), glb(1));
+    await allClean(1);
+    expect(await screen.findByText(t('check.recognisedOwn', { own: 1, count: 0 }))).toBeTruthy();
+    await user.upload(fileInput(), jpg('nova.jpg'));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.glb.additional') }),
+    );
+    await allClean(2);
+    expect(await screen.findByText(t('check.recognisedOwn', { own: 1, count: 1 }))).toBeTruthy();
+  });
+
+  it('a stored GLB, whose own textures the form cannot count, is not said to have none', async () => {
+    render(remote(i18n, '/models/m8/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    expect(await screen.findByText(t('check.recognisedStored', { count: 2 }))).toBeTruthy();
+    expect(screen.queryByText(t('check.recognised', { type: 'GLB', count: 0 }))).toBeNull();
   });
 
   it('#262: replacing the GLB that kept its own texture by an OBJ asks for the main texture again; the choice reaches the tree', async () => {

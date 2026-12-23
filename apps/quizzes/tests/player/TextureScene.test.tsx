@@ -8,6 +8,7 @@ const learning = vi.hoisted(() => ({
   collector: null as null | { push: (e: unknown) => void },
   pushed: [] as unknown[],
 }));
+const viewer = vi.hoisted(() => ({ props: {} as Record<string, unknown> }));
 vi.mock('@mish/learning', () => ({ useLearningCollector: () => learning.collector }));
 // The viewer as a stand-in: a "click on the model" (area + pick with UV), a "choice without a pick", a "miss".
 vi.mock('@mish/3d-viewer', () => ({
@@ -23,6 +24,7 @@ vi.mock('@mish/3d-viewer', () => ({
     areas: { letter: string; textureId: string }[];
     onAreaSelect: (a: unknown, p?: unknown) => void;
   }) => {
+    viewer.props = props;
     const [a] = props.areas;
     return (
       <>
@@ -124,5 +126,34 @@ describe('TextureScene – T2 area-select in a quiz (AN-7, R81)', () => {
     );
     clickAll();
     expect(learning.pushed).toEqual([]);
+  });
+});
+
+describe('TextureScene – where the correct area is', () => {
+  const two = [...letters, { letter: 'B', color: '#ff0000' }];
+
+  it('a running attempt gives the viewer nothing about it: no correct area, the areas in the server’s order', () => {
+    for (const selected of [null, 'B']) {
+      render(
+        <TextureScene
+          model={model}
+          textureId="t-oblasti"
+          letters={two}
+          selectedLetter={selected}
+          onSelectLetter={() => undefined}
+          quizId="quiz1"
+        />,
+      );
+      expect(viewer.props).not.toHaveProperty('correctArea');
+      expect((viewer.props.areas as { letter: string }[]).map((a) => a.letter)).toEqual(['A', 'B']);
+      // The camera turns only to what is highlighted: the student's own choice.
+      expect((viewer.props.highlightedArea as { letter: string } | null)?.letter ?? null).toBe(selected);
+      cleanup();
+    }
+  });
+
+  it('a result hands it over, so the viewer opens with it in view', () => {
+    render(<TextureScene model={model} textureId="t-oblasti" letters={two} selectedLetter="A" correctLetter="B" />);
+    expect(viewer.props.correctArea).toEqual({ textureId: 't-oblasti', color: '#ff0000' });
   });
 });

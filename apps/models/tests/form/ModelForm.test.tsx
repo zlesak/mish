@@ -194,7 +194,7 @@ describe('publishing with warnings (#46): "Publikovat model s upozorněními?"',
       .join(' ');
     expect(read).toContain(t('form.warningsDialog.text', { count: 1 }));
     expect(read).toContain(t('check.OBJ_WITHOUT_TEXTURE_COORDS', { file: 'koule.obj' }));
-    expect(read).toContain('(1 upozornění)');
+    expect(read).toContain('na 1 upozornění.');
     await user.click(screen.getByRole('button', { name: t('form.warningsDialog.back') }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(calls('POST', '/api/models')).toBe(0);

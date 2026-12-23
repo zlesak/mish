@@ -22,6 +22,11 @@ export interface DialogProps extends Omit<ModalOverlayProps, 'className' | 'styl
   actions?: (close: () => void) => ReactNode;
   /** alertdialog for destructive confirmations (no dismiss by clicking outside). */
   role?: 'dialog' | 'alertdialog';
+  /**
+   * The body's sentences and short lists are read on opening, as in an alert: for a `dialog` whose form follows a
+   * warning. Fields and other containers stay out of the description.
+   */
+  described?: boolean;
 }
 
 /**
@@ -42,7 +47,7 @@ function wrapAltTab(event: KeyboardEvent<HTMLElement>) {
   to?.focus();
 }
 
-let described = 0;
+let parts = 0;
 
 /** The longest list read with the sentences; a longer one has its count said by a sentence beside it. */
 const LIST_ITEMS_READ = 5;
@@ -70,7 +75,7 @@ function watchExplanation(body: HTMLElement, tell: (ids: string | undefined) => 
     const ids: string[] = [];
     for (const child of body.children) {
       if (!explains(child)) continue;
-      child.id ||= `mish-alert-text-${++described}`;
+      child.id ||= `mish-alert-text-${++parts}`;
       ids.push(child.id);
     }
     tell(ids.join(' ') || undefined);
@@ -86,8 +91,17 @@ function watchExplanation(body: HTMLElement, tell: (ids: string | undefined) => 
  * Modal dialog over React Aria (focus trap, Escape, focus return, inert background). Open it inside a
  * `DialogTrigger`, or control it with `isOpen` / `onOpenChange`.
  */
-export function Dialog({ title, closeLabel, children, actions, role = 'dialog', ...overlay }: DialogProps) {
+export function Dialog({
+  title,
+  closeLabel,
+  children,
+  actions,
+  role = 'dialog',
+  described: read,
+  ...overlay
+}: DialogProps) {
   const dismissable = role === 'dialog';
+  const describes = read ?? !dismissable;
   const [description, setDescription] = useState<string>();
   const body = useCallback(
     (node: HTMLDivElement | null) => (node ? watchExplanation(node, setDescription) : undefined),
@@ -98,8 +112,8 @@ export function Dialog({ title, closeLabel, children, actions, role = 'dialog', 
       <Modal className={styles.modal}>
         {/* Around the dialog, which takes no key handler of its own; no box, so the layout is the dialog's. */}
         <div className={styles.keys} onKeyDown={wrapAltTab}>
-          {/* An alert's sentences and short lists explain the choice: read on opening, not only the title. */}
-          <AriaDialog role={role} aria-describedby={dismissable ? undefined : description} className={styles.dialog}>
+          {/* An alert's (or a `described` dialog's) sentences and short lists explain the choice: read on opening. */}
+          <AriaDialog role={role} aria-describedby={describes ? description : undefined} className={styles.dialog}>
             {({ close }) => (
               <>
                 <div className={styles.header}>
