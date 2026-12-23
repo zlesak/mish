@@ -126,6 +126,9 @@ function glbTriangles(uvs: ArrayLike<number>, indices: ArrayLike<number>): numbe
   return tris;
 }
 
+/** The OBJ's triangles as the converted GLB writes them: v counted from the top of the picture, in float32. */
+const turned = (tris: number[][][]) => tris.map((t) => t.map(([u, v]) => [u!, 1 - Math.fround(v!)]));
+
 /** A triangle as a key independent of corner order: its float32 texture coordinates, sorted. */
 const triKey = (t: number[][]) =>
   t
@@ -139,16 +142,35 @@ interface Texture {
   data: Uint8Array;
 }
 
-/** The texture pixel under a texture coordinate, like the viewer's EventManager (flipY: row 1 − v). */
-function sample(tex: Texture, [u, v]: number[]): [number, number, number] {
+/**
+ * The rule by which the viewer reads a picture (#677): an OBJ counts v from its bottom edge, a GLB (the converted one
+ * too) from its top.
+ */
+type Rule = 'obj' | 'gltf';
+
+/** The texture pixel under a texture coordinate, like the viewer's EventManager. */
+function sample(tex: Texture, [u, v]: number[], rule: Rule): [number, number, number] {
   const x = Math.max(0, Math.min(tex.width - 1, Math.floor(u! * tex.width)));
-  const y = Math.max(0, Math.min(tex.height - 1, Math.floor((1 - v!) * tex.height)));
+  const y = Math.max(0, Math.min(tex.height - 1, Math.floor((rule === 'obj' ? 1 - v! : v!) * tex.height)));
   const o = (y * tex.width + x) * 4;
   return [tex.data[o]!, tex.data[o + 1]!, tex.data[o + 2]!];
 }
 
+/** How far (in pixels) the centre of a converted triangle lands in the picture from that of its OBJ triangle. */
+function largestShift(obj: number[][][], glb: number[][][], tex: Texture): number {
+  const centre = (t: number[][], k: number) => (t[0]![k]! + t[1]![k]! + t[2]![k]!) / 3;
+  const written = new Map(glb.map((t) => [triKey(t), t]));
+  return obj.reduce((largest, t, i) => {
+    const after = written.get(triKey(turned([t])[0]!))!;
+    if (!after) throw new Error(`triangle ${i} is missing`);
+    const du = Math.abs(centre(t, 0) - centre(after, 0)) * tex.width;
+    const dv = Math.abs(1 - centre(t, 1) - centre(after, 1)) * tex.height;
+    return Math.max(largest, du, dv);
+  }, 0);
+}
+
 /** Areas of a texture found on a mesh: the CSV colours some triangle's centre lies on (JPEG noise tolerated). */
-function areasOnMesh(tris: number[][][], tex: Texture, csv: string) {
+function areasOnMesh(tris: number[][][], tex: Texture, csv: string, rule: Rule) {
   const areas = parseAreasCsv(csv).areas.map((a) => ({
     ...a,
     rgb: [1, 3, 5].map((i) => parseInt(a.color.slice(i, i + 2), 16)),
@@ -157,7 +179,7 @@ function areasOnMesh(tris: number[][][], tex: Texture, csv: string) {
   const found = new Set<string>();
   for (const t of tris) {
     const centre = [(t[0]![0]! + t[1]![0]! + t[2]![0]!) / 3, (t[0]![1]! + t[1]![1]! + t[2]![1]!) / 3];
-    const px = sample(tex, centre);
+    const px = sample(tex, centre, rule);
     pixels.push(px.join(','));
     const near = areas.find((a) => Math.hypot(a.rgb[0]! - px[0], a.rgb[1]! - px[1], a.rgb[2]! - px[2]) <= 30);
     if (near) found.add(`${near.color.toLowerCase()} ${near.name}`);
@@ -222,7 +244,7 @@ describe('ObjGeometryBuilder (OBJ → indexed triangles)', () => {
     expect(g.triangleCount).toBe(2);
     expect([...g.indices]).toEqual([0, 1, 2, 0, 2, 3]);
     expect(g.vertexCount).toBe(4);
-    expect([...g.uvs!.subarray(0, 2)]).toEqual([0.25, 0.75]); // not flipped (the viewer applies textures with flipY)
+    expect([...g.uvs!.subarray(0, 2)]).toEqual([0.25, 0.75]); // as written; the GLB writer turns v (#677)
     expect(g.normals).toBeNull();
     expect(g.colors).toBeNull();
   });
@@ -297,6 +319,18 @@ describe('OBJ → GLB with Meshopt in a worker thread (R28)', () => {
     expect(json.images ?? []).toEqual([]);
   });
 
+  it('writes texture coordinates by the rule of glTF: what lies at the top of the OBJ’s picture stays there (#677)', async () => {
+    const obj = 'v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0.25 0.75\nf 1/1 2/2 3/3\n';
+    const after = await readGlb(converted(await convert(obj)));
+    expect(glbTriangles(after.uvs!, after.indices).map(triKey)).toEqual([
+      triKey([
+        [0, 1],
+        [1, 1],
+        [0.25, 0.25],
+      ]),
+    ]);
+  });
+
   it('synthetic model: same triangles, same texture coordinates, same areas and colours before and after', async () => {
     const obj = gridObj(24, { colors: true });
     const { file, csv } = quadrantTexture();
@@ -305,9 +339,9 @@ describe('OBJ → GLB with Meshopt in a worker thread (R28)', () => {
     const after = await readGlb(converted(await convert(obj)));
     const afterTris = glbTriangles(after.uvs!, after.indices);
     expect(afterTris.length).toBe(before.tris.length);
-    expect(afterTris.map(triKey).sort()).toEqual(before.tris.map(triKey).sort());
-    const a = areasOnMesh(before.tris, tex, csv);
-    const b = areasOnMesh(afterTris, tex, csv);
+    expect(afterTris.map(triKey).sort()).toEqual(turned(before.tris).map(triKey).sort());
+    const a = areasOnMesh(before.tris, tex, csv, 'obj');
+    const b = areasOnMesh(afterTris, tex, csv, 'gltf');
     expect(b.pixels).toEqual(a.pixels);
     expect(b.areas).toEqual(a.areas);
     expect(b.areas).toEqual(['#0000ff Spodina', '#00c800 Krk', '#ff0000 Lalok', '#ffdc00 Hrot']);
@@ -351,7 +385,7 @@ describe.skipIf(!hasReal)('reference model of the old system (femur: OBJ + JPG +
     const after = await readGlb(glb);
     const afterTris = glbTriangles(after.uvs!, after.indices);
     expect(afterTris.length).toBe(100_000);
-    expect(afterTris.map(triKey).sort()).toEqual(before.tris.map(triKey).sort());
+    expect(afterTris.map(triKey).sort()).toEqual(turned(before.tris).map(triKey).sort());
     expect(after.hasNormals && after.hasColors).toBe(true);
     for (let k = 0; k < 3; k++) {
       expect(after.bounds.min[k]).toBeCloseTo(before.bounds.min[k]!, 3);
@@ -361,9 +395,10 @@ describe.skipIf(!hasReal)('reference model of the old system (femur: OBJ + JPG +
     for (const part of ['parts1', 'parts2']) {
       const tex = decodeJpeg(fs.readFileSync(real(`advanced_model/femur.1001-${part}.jpg`)));
       const csv = fs.readFileSync(real(`advanced_model/femur.1001-${part}.csv`), 'utf8');
-      const a = areasOnMesh(before.tris, tex, csv);
-      const b = areasOnMesh(afterTris, tex, csv);
-      expect(b.pixels).toEqual(a.pixels);
+      const a = areasOnMesh(before.tris, tex, csv, 'obj');
+      const b = areasOnMesh(afterTris, tex, csv, 'gltf');
+      // 1 − v in float32 is not exact: a centre lying on a pixel edge may fall on the other side of it.
+      expect(largestShift(before.tris, afterTris, tex)).toBeLessThan(0.001);
       expect(b.areas).toEqual(a.areas);
       expect(b.areas.length).toBeGreaterThan(0);
       found[part] = b.areas;

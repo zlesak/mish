@@ -163,7 +163,7 @@ multipartu) a tělo nebufferuje; větší tělo odmítne `413` jako problem+json
 
 **Převod modelů (M2-12, ADR 0005 R28/R29).** Operace `model-processing` má krok `CONVERT`: soubor modelu (kořen
 stromu) jako OBJ se převede na GLB s kompresí Meshopt (`EXT_meshopt_compression`, pozice a normály kvantované
-`KHR_mesh_quantization`, texturové souřadnice beze změny), GLB se jen znovu zakóduje s Meshopt (už komprimovaný nebo
+`KHR_mesh_quantization`, texturové souřadnice nekvantované a svisle přepočtené z pravidla OBJ na pravidlo glTF, MOD-038), GLB se jen znovu zakóduje s Meshopt (už komprimovaný nebo
 nezmenšený zůstane, jak je); textury zůstanou, jak byly nahrané. Originál zůstává souborem modelu ke stažení
 (`model.id`), prohlížeč načte `viewerFileId`. Výpočet běží ve `worker_threads` uvnitř app, jeden převod najednou na
 proces, každý v novém vlákně:

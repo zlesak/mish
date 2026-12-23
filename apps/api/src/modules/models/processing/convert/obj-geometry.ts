@@ -4,7 +4,7 @@
 // typed arrays, whose bytes are counted against a budget: `resourceLimits` caps only the V8 heap, not ArrayBuffers.
 //
 // What it keeps is what the viewer's OBJLoader shows (three.js, M2-6): positions, texture coordinates EXACTLY as written
-// (the area highlight samples the texture at them, so they are never flipped or quantised), normals, and vertex colours
+// (the area highlight samples the texture at them, so they are never quantised; glb.ts turns v to the rule of glTF), normals, and vertex colours
 // (`v x y z r g b`, Agisoft Metashape writes them). Faces are fanned into triangles like OBJLoader does. Materials,
 // groups, smoothing groups, lines and points are ignored: the viewer replaces materials with the model's textures and
 // never resolves `mtllib` (#44).
