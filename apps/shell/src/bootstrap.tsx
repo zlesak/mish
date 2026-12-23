@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { configureAuth, isSigninCallback, startAuth } from '@mish/auth';
 import { initWebFlags } from '@mish/flags/web';
 import { createI18n } from '@mish/i18n';
+import { watchHistorySteps } from '@mish/ui/page';
 import { authSettings } from './auth/config';
 import { startShellRum } from './observability/rum';
 import { storedLanguage } from './prefs/language';
@@ -13,6 +14,9 @@ import { preloadActiveRemote } from './remotes';
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root element missing in index.html');
+
+// Before the router mounts: a form's leave guard is asked about Back and Forward ahead of it.
+watchHistorySteps();
 
 // MF-05: the active route's remote starts loading while the shell initialises i18n.
 preloadActiveRemote(window.location.pathname);

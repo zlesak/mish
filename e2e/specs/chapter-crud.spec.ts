@@ -255,3 +255,31 @@ test(
     }
   },
 );
+
+test(
+  'Back with changes asks first; staying keeps the text, leaving goes back (NAV-006)',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await page.goto(`/chapters/${own.id}`);
+    await settle(page);
+    // A link of the same document, so that Back stays in the app (a new document gets the browser's own question).
+    await page.evaluate((href) => {
+      const link = Object.assign(document.createElement('a'), { href });
+      document.body.append(link);
+      link.click();
+      link.remove();
+    }, `/chapters/${own.id}/edit`);
+    await expect(page.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 });
+    const name = page.getByRole('textbox', { name: new RegExp(`^${t.basics.name}`) });
+    const changed = `${await name.inputValue()} zpět`;
+    await name.fill(changed);
+    const dialog = page.getByRole('alertdialog', { name: t.leave.title });
+    await page.goBack();
+    await dialog.getByRole('button', { name: t.leave.stay }).click();
+    await expect(page).toHaveURL(new RegExp(`/chapters/${own.id}/edit$`));
+    await expect(name).toHaveValue(changed);
+    await page.goBack();
+    await dialog.getByRole('button', { name: t.leave.leave }).click();
+    await expect(page).toHaveURL(new RegExp(`/chapters/${own.id}$`));
+  },
+);

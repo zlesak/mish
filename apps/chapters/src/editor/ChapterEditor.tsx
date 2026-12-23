@@ -703,7 +703,7 @@ function ChapterEditorForm(props: FormProps) {
     if (editing) return;
     onCreated(saved.id!);
     const state = { ...SAME_PAGE_STATE, publishChoice: choice };
-    void navigate(hrefs.edit(basePath, saved.id!), { replace: true, state });
+    guard.replace(hrefs.edit(basePath, saved.id!), state);
   }
 
   /** A save that ends after the editor was left speaks only to its author, not to whoever has signed in since (#616). */

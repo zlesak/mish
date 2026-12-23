@@ -152,3 +152,25 @@ test(
     }
   },
 );
+
+test(
+  'Back with changes asks first; staying keeps the text, leaving goes back (NAV-006)',
+  { tag: ['@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await openQuizEditor(page, `/quizzes/${own.id}/edit`, t.edit.title);
+    // Zrušit goes to the detail and Back returns: the editor now has an entry of the app after it, for Forward.
+    await page.getByRole('button', { name: t.bar.cancel, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/quizzes/${own.id}$`));
+    await page.goBack();
+    const changed = `${await nameField(page).inputValue()} zpět`;
+    await nameField(page).fill(changed);
+    const dialog = page.getByRole('alertdialog', { name: t.leave.title });
+    await page.goForward();
+    await dialog.getByRole('button', { name: t.leave.stay }).click();
+    await expect(page).toHaveURL(new RegExp(`/quizzes/${own.id}/edit$`));
+    await expect(nameField(page)).toHaveValue(changed);
+    await page.goForward();
+    await dialog.getByRole('button', { name: t.leave.leave }).click();
+    await expect(page).toHaveURL(new RegExp(`/quizzes/${own.id}$`));
+  },
+);

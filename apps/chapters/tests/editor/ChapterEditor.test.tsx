@@ -22,6 +22,7 @@ import {
   remote,
   shellQueryClient,
   testQueryClient,
+  browserStep,
 } from '../render';
 import type { ContentEditorProps } from '../../src/editor/adapter';
 
@@ -328,7 +329,11 @@ async function openNew() {
   await waitFor(() => expect(editor.props).toBeDefined());
 }
 
-async function openStored(chapter: Record<string, unknown> = {}, queryClient = testQueryClient()) {
+async function openStored(
+  chapter: Record<string, unknown> = {},
+  queryClient = testQueryClient(),
+  open: () => unknown = () => render(remote(i18n, '/chapters/c1/edit', queryClient)),
+) {
   stored = {
     id: 'c1',
     name: 'Stehenní kost',
@@ -343,7 +348,7 @@ async function openStored(chapter: Record<string, unknown> = {}, queryClient = t
     ...chapter,
   };
   editor.current = stored['content'] as ChapterContent;
-  render(remote(i18n, '/chapters/c1/edit', queryClient));
+  await open();
   await screen.findByRole('heading', { level: 1, name: t('editor.title.edit') });
   await waitFor(() => expect(editor.props).toBeDefined());
 }
@@ -2935,5 +2940,41 @@ describe('a chapter deleted between its save and its publish is said to be gone'
     expect(await screen.findByText('not found')).toBeTruthy();
     await waitFor(() => expect(currentLocation()).toBe(`/chapters/${id}/edit`));
     expect(drafts.store!.data.size).toBe(0);
+  });
+});
+
+describe('the browser’s Back and Forward leaving the chapter editor (NAV-006)', () => {
+  const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: new RegExp(t('editor.basics.name')) });
+  const leaveDialog = () => screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+
+  async function typed() {
+    await openStored({}, testQueryClient(), async () => {
+      render(browserRemote(i18n, '/chapters'));
+      await act(async () => void (await goTo('/chapters/c1/edit')));
+    });
+    await user().type(nameField(), ' II');
+  }
+
+  it('Back asks; staying keeps the form, leaving goes back', async () => {
+    await typed();
+    await browserStep(-1);
+    await user().click(within(await leaveDialog()).getByRole('button', { name: t('editor.leave.stay') }));
+    expect(currentLocation()).toBe('/chapters/c1/edit');
+    expect(window.location.pathname).toBe('/chapters/c1/edit');
+    expect(nameField().value).toBe('Stehenní kost II');
+
+    await browserStep(-1);
+    await user().click(within(await leaveDialog()).getByRole('button', { name: t('editor.leave.leave') }));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters'));
+    expect(window.location.pathname).toBe('/chapters');
+  });
+
+  it('Back with the version history open asks too', async () => {
+    await typed();
+    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
+    await screen.findByRole('dialog', { name: t('editor.history.title') });
+    await browserStep(-1);
+    expect(await leaveDialog()).toBeTruthy();
+    expect(window.location.pathname).toBe('/chapters/c1/edit');
   });
 });

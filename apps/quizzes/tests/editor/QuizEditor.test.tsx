@@ -11,7 +11,16 @@ import type { DraftRecord, DraftStore } from '@mish/ui/local-draft';
 import { showToast } from '@mish/ui/toast';
 import { XSS_CORPUS } from '../../../../packages/content/src/test/xss-corpus';
 import { fakeAuth, tokensFor } from '../auth';
-import { browserRemote, currentLocation, followFragment, goTo, loadI18n, remote, testQueryClient } from '../render';
+import {
+  browserRemote,
+  browserStep,
+  currentLocation,
+  followFragment,
+  goTo,
+  loadI18n,
+  remote,
+  testQueryClient,
+} from '../render';
 import { fromQuiz } from '../../src/editor/draft';
 
 // The editor over a fake API: what the teacher types, what is sent, what the server answers. The 3D scene is not under
@@ -240,9 +249,12 @@ async function openNew() {
   await screen.findByRole('heading', { level: 1, name: t('create.title') });
 }
 
-async function openStored(quiz: Record<string, unknown> = storedQuiz([single])) {
+async function openStored(
+  quiz: Record<string, unknown> = storedQuiz([single]),
+  open: () => unknown = () => render(remote(i18n, '/quizzes/q1/edit')),
+) {
   stored = quiz;
-  render(remote(i18n, '/quizzes/q1/edit'));
+  await open();
   await screen.findByRole('heading', { level: 1, name: t('edit.title') });
   await screen.findByRole('textbox', { name: new RegExp(`^${t('basics.name')}`) });
 }
@@ -2976,5 +2988,29 @@ describe('a create without an answer: the next save finds out what happened (#64
     } finally {
       vi.stubGlobal('fetch', fetchSpy);
     }
+  });
+});
+
+describe('the browser’s Back leaving the quiz editor (NAV-006)', () => {
+  it('asks; staying keeps the form, leaving goes back', async () => {
+    await openStored(storedQuiz([single]), async () => {
+      render(browserRemote(i18n, '/quizzes'));
+      await act(async () => void (await goTo('/quizzes/q1/edit')));
+    });
+    const name = field(t('basics.name')) as HTMLInputElement;
+    enter(name, ' II');
+    const changed = name.value;
+    await browserStep(-1);
+    const u = user();
+    const dialog = () => screen.findByRole('alertdialog', { name: t('leave.title') });
+    await u.click(within(await dialog()).getByRole('button', { name: t('leave.stay') }));
+    expect(currentLocation()).toBe('/quizzes/q1/edit');
+    expect(window.location.pathname).toBe('/quizzes/q1/edit');
+    expect(name.value).toBe(changed);
+
+    await browserStep(-1);
+    await u.click(within(await dialog()).getByRole('button', { name: t('leave.leave') }));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes'));
+    expect(window.location.pathname).toBe('/quizzes');
   });
 });

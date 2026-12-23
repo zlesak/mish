@@ -26,8 +26,8 @@ const ARRIVAL_TIMEOUT_MS = 5000;
 export const LEAVE_GUARD_CHECK = 'mish:leave-guard-check';
 
 /**
- * A page has unsaved changes (an editor's leave guard, "Odejít bez uložení?"). The guard catches links only; the tour
- * navigates itself, so it asks every guard first.
+ * A page has unsaved changes (an editor's leave guard, "Odejít bez uložení?"). The guard catches links and the
+ * browser's history; the tour navigates itself, so it asks every guard first.
  */
 const unsavedChanges = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK, { cancelable: true }));
 

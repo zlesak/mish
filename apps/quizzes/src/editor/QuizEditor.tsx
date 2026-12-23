@@ -481,7 +481,7 @@ function QuizEditorForm({
     onStay(saved);
     if (editing) return;
     onCreated(saved.id!);
-    void navigate(hrefs.edit(base, saved.id!), { replace: true, state: SAME_PAGE_STATE });
+    guard.replace(hrefs.edit(base, saved.id!), SAME_PAGE_STATE);
   }
 
   /** A save that ends after the editor was left speaks only to its author, not to whoever has signed in since (#616). */

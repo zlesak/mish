@@ -487,7 +487,7 @@ function ModelForm({
       if (!guard.isOpen()) return;
       setModel(stored);
       onCreated(stored.id!);
-      void navigate(hrefs.edit(basePath, stored.id!), { replace: true, state: SAME_PAGE_STATE });
+      guard.replace(hrefs.edit(basePath, stored.id!), SAME_PAGE_STATE);
       events.emit('content:changed', { kind: 'model', id: stored.id! });
     };
     /**
@@ -537,7 +537,7 @@ function ModelForm({
       if (!editing) {
         onCreated(held.id!);
         // Without typing and with nothing to read on this page, the shell takes the focus to it as usual.
-        void navigate(hrefs.edit(basePath, held.id!), { replace: true, state: keepFocus ? SAME_PAGE_STATE : null });
+        guard.replace(hrefs.edit(basePath, held.id!), keepFocus ? SAME_PAGE_STATE : null);
       }
       events.emit('content:changed', { kind: 'model', id: held.id! });
     };

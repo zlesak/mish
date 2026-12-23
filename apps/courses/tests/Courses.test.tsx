@@ -14,7 +14,7 @@ import type { I18n } from '@mish/i18n';
 import { LEAVE_GUARD_CHECK_EVENT } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from './auth';
-import { currentLocation, goTo, loadI18n, remote, testQueryClient } from './render';
+import { currentLocation, goTo, loadI18n, remote, testQueryClient, browserRemote, browserStep } from './render';
 import { move } from '../src/order';
 
 // #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
@@ -1910,5 +1910,27 @@ describe('the heading after a save', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: t('editor.editNamed', { name: 'Mozek 2' }) }),
     ).toBeTruthy();
+  });
+});
+
+describe('the browser’s Back leaving the course editor', () => {
+  it('asks; staying keeps the form, leaving goes back', async () => {
+    const user = userEvent.setup();
+    render(browserRemote(i18n, '/courses'));
+    await act(async () => void (await goTo('/courses/K/edit')));
+    await orderList();
+    const description = screen.getByLabelText<HTMLInputElement>(t('editor.description'));
+    await user.type(description, 'Popis');
+    const dialog = () => screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    await browserStep(-1);
+    await user.click(within(await dialog()).getByRole('button', { name: t('editor.leave.stay') }));
+    expect(currentLocation()).toBe('/courses/K/edit');
+    expect(window.location.pathname).toBe('/courses/K/edit');
+    expect(description.value).toBe('Popis');
+
+    await browserStep(-1);
+    await user.click(within(await dialog()).getByRole('button', { name: t('editor.leave.leave') }));
+    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+    expect(window.location.pathname).toBe('/courses');
   });
 });
