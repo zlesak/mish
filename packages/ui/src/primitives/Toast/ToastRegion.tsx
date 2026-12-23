@@ -39,6 +39,17 @@ export function ToastRegion({ label, closeLabel, queue = toastQueue }: ToastRegi
                 {toast.content.description}
               </Text>
             ) : null}
+            {toast.content.action ? (
+              <AriaButton
+                className={styles.action}
+                onPress={() => {
+                  queue.close(toast.key);
+                  toast.content.action?.onPress();
+                }}
+              >
+                {toast.content.action.label}
+              </AriaButton>
+            ) : null}
           </ToastContentSlot>
           <AriaButton slot="close" aria-label={closeLabel} className={styles.close}>
             <Icon name="close" />

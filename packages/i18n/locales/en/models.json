@@ -142,6 +142,14 @@
       "unused": "No chapter or quiz uses the model yet.",
       "confirm": "Unpublish",
       "usedQuizzes": "{count, plural, one {The model question in # quiz can no longer be answered:} other {The model questions in # quizzes can no longer be answered:}}"
+    },
+    "left": {
+      "notPublished": "The model was not published",
+      "publishUnknown": "We could not tell whether the model was published",
+      "notUnpublished": "The model was not unpublished",
+      "unpublishUnknown": "We could not tell whether the model was unpublished",
+      "notDeleted": "The model was not deleted",
+      "deleteUnknown": "We could not tell whether the model was deleted"
     }
   },
   "conflict": {

@@ -43,6 +43,15 @@ export function showToast(content: ToastContent): void {
   );
 }
 
+/** Takes back the toast of this id (`ToastContent.id`); calls keep their order with `showToast`. */
+export function closeToast(id: string): void {
+  if (!used) return;
+  runtimeOnce().then(
+    (loaded) => loaded.closeToast(id),
+    () => undefined, // showToast reported the failed load; there is nothing on screen
+  );
+}
+
 const Nothing = (_props: ToastRegionProps): ReactElement | null => null;
 // A failed load leaves the region out (showToast logged it); it must not throw into the shell's error boundary.
 const LazyRegion = lazy(() =>

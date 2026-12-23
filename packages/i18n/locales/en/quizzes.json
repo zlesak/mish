@@ -185,6 +185,14 @@
         "modelNotPublished": "the model is not published",
         "areaNotFound": "the area is no longer in the texture",
         "other": "the quiz needs to be checked"
+      },
+      "left": {
+        "notPublished": "The quiz was not published",
+        "publishUnknown": "We could not tell whether the quiz was published",
+        "notUnpublished": "The quiz was not unpublished",
+        "unpublishUnknown": "We could not tell whether the quiz was unpublished",
+        "notDeleted": "The quiz was not deleted",
+        "deleteUnknown": "We could not tell whether the quiz was deleted"
       }
     },
     "owner": {

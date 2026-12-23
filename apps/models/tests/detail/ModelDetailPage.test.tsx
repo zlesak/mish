@@ -5,10 +5,15 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
+import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../auth';
 import { goTo, loadI18n, remote } from '../render';
 import { fakeApi, json } from '../fakeApi';
 
+vi.mock('@mish/ui/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mish/ui/toast')>()),
+  showToast: vi.fn(),
+}));
 vi.mock('@mish/3d-viewer', () => ({ ModelViewer: () => null, fromModelDetail: () => null }));
 
 const draft = { id: 'm1', name: 'Koule', state: 'draft', processingState: 'ready', ownerId: 'alice-sub', version: 3 };
@@ -191,5 +196,72 @@ describe('#584: a delete that ends after the teacher left', () => {
     } finally {
       api.mockImplementation(real);
     }
+  });
+});
+
+describe('#616: an action that fails after the teacher left', () => {
+  const real = api.getMockImplementation()!;
+  afterEach(() => void api.mockImplementation(real));
+
+  it.each([
+    { action: 'publish', id: 'm1', name: 'Koule', says: 'notPublished', status: 409 },
+    { action: 'publish', id: 'm1', name: 'Koule', says: 'publishUnknown', status: 503 },
+    { action: 'unpublish', id: 'm2', name: 'Pánev', says: 'notUnpublished', status: 409 },
+    { action: 'unpublish', id: 'm2', name: 'Pánev', says: 'unpublishUnknown', status: 0 },
+    { action: 'delete', id: 'm1', name: 'Koule', says: 'notDeleted', status: 409 },
+    { action: 'delete', id: 'm1', name: 'Koule', says: 'deleteUnknown', status: 0 },
+    { action: 'delete', id: 'm1', name: 'Koule', says: null, status: 401 },
+    { action: 'delete', id: 'm1', name: 'Koule', says: 'gone', status: 404 },
+    { action: 'publish', id: 'm1', name: 'Koule', says: 'notPublished', status: 404 },
+  ])('$action answered $status says $says', async ({ action, id, name, says, status }) => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    api.mockImplementation(async (input, init) => {
+      if ((init?.method ?? 'GET') === 'GET') return real(input, init);
+      await gate;
+      if (status === 0) throw new TypeError('Failed to fetch');
+      return json({ type: 'x', title: 'x', status, code: status === 404 ? 'NOT_FOUND' : 'X' }, status);
+    });
+    const user = userEvent.setup();
+    render(remote(i18n, `/models/${id}`));
+    await screen.findByRole('heading', { level: 1, name });
+    await user.click(await screen.findByRole('button', { name: t(`detail.${action}`) }));
+    if (action !== 'publish') {
+      const dialog = await screen.findByRole('alertdialog', { name: t(`detail.${action}Dialog.title`) });
+      await user.click(within(dialog).getByRole('button', { name: t(`detail.${action}Dialog.confirm`) }));
+    }
+    await act(async () => void (await goTo('/models/m4')));
+    vi.mocked(showToast).mockClear();
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(vi.mocked(showToast).mock.calls).toStrictEqual(
+      says
+        ? [
+            [
+              {
+                tone: 'warning',
+                title: says === 'gone' ? i18n.t('errors:NOT_FOUND') : t(`detail.left.${says}`),
+                description: name,
+              },
+            ],
+          ]
+        : [],
+    );
+  });
+
+  it('with the page open a failure shows on it, with no message besides', async () => {
+    api.mockImplementation(async (input, init) =>
+      (init?.method ?? 'GET') === 'GET'
+        ? real(input, init)
+        : json({ type: 'x', title: 'x', status: 503, code: 'X' }, 503),
+    );
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m1'));
+    vi.mocked(showToast).mockClear();
+    await user.click(await screen.findByRole('button', { name: t('detail.publish') }));
+    expect(await screen.findByText(/na naší straně/, { selector: 'p[role="alert"]' })).toBeTruthy();
+    expect(showToast).not.toHaveBeenCalled();
   });
 });

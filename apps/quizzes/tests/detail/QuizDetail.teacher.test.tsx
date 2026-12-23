@@ -3,8 +3,14 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
+import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../auth';
 import { currentLocation, goTo, loadI18n, remote } from '../render';
+
+vi.mock('@mish/ui/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mish/ui/toast')>()),
+  showToast: vi.fn(),
+}));
 
 let i18n: I18n;
 let quiz: Record<string, unknown>;
@@ -49,6 +55,7 @@ beforeAll(async () => {
 });
 afterEach(() => {
   cleanup();
+  vi.mocked(showToast).mockClear();
   fetchSpy.mockClear();
   attempts = { quizId: 'q1', attemptsUsed: 0, running: null };
 });
@@ -125,6 +132,8 @@ describe('quiz detail for the owner teacher', () => {
     render(remote(i18n, '/quizzes/q1'));
     await user.click(await screen.findByRole('button', { name: t('detail.teacher.publish') }));
     expect(await screen.findByText(t('detail.teacher.reloaded'))).toBeTruthy();
+    // #616: the page is open and shows the failure itself.
+    expect(showToast).not.toHaveBeenCalled();
     expect(await screen.findByRole('heading', { level: 1, name: 'Přejmenovaný' })).toBeTruthy();
   });
 
@@ -185,6 +194,58 @@ describe('quiz detail for the owner teacher', () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     expect(currentLocation()).toBe('/quizzes/q2');
+  });
+
+  it.each([
+    { action: 'publish', says: 'notPublished', unknown: false },
+    { action: 'publish', says: 'publishUnknown', unknown: true },
+    { action: 'unpublish', says: 'notUnpublished', unknown: false },
+    { action: 'unpublish', says: 'unpublishUnknown', unknown: true },
+    { action: 'delete', says: 'notDeleted', unknown: false },
+    { action: 'delete', says: 'deleteUnknown', unknown: true },
+    { action: 'delete', says: 'gone', unknown: false },
+  ])('#616: $action failing after the teacher left says $says', async ({ action, says, unknown }) => {
+    quiz = { ...base, state: action === 'unpublish' ? 'published' : 'draft' };
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    reply = (key) => {
+      if (key === 'GET /api/quizzes/q2') return json({ ...base, id: 'q2', name: 'Lebka' });
+      if (!/^(POST|DELETE) /.test(key)) return undefined;
+      return gate.then(() => {
+        if (unknown) throw new TypeError('Failed to fetch');
+        return says === 'gone'
+          ? json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404)
+          : json({ type: 'x', title: 'x', status: 409, code: 'VERSION_CONFLICT' }, 409);
+      }) as unknown as Response;
+    };
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/q2'));
+    await screen.findByRole('heading', { level: 1, name: 'Lebka' });
+    await act(async () => void (await goTo('/quizzes/q1')));
+    await screen.findByRole('heading', { level: 1, name: 'Kosti stehna' });
+    await user.click(await screen.findByRole('button', { name: t(`detail.teacher.${action}`) }));
+    if (action !== 'publish') {
+      const dialog = await screen.findByRole('alertdialog');
+      await user.click(within(dialog).getByRole('button', { name: t(`detail.teacher.${action}`) }));
+    }
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    await act(async () => void (await goTo('/quizzes/q2')));
+    vi.mocked(showToast).mockClear();
+    await act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(vi.mocked(showToast).mock.calls).toStrictEqual([
+      [
+        {
+          tone: 'warning',
+          title: says === 'gone' ? i18n.t('errors:NOT_FOUND') : t(`detail.teacher.left.${says}`),
+          description: 'Kosti stehna',
+        },
+      ],
+    ]);
+    // The other quiz's page shows nothing of it.
+    expect(screen.queryByText(t('detail.teacher.actionFailed'))).toBeNull();
   });
 
   it('QUIZ_NEEDS_REPAIR: a published quiz with findings shows the warning with the question numbers', async () => {

@@ -185,6 +185,14 @@
         "modelNotPublished": "model není publikovaný",
         "areaNotFound": "oblast už v textuře není",
         "other": "kvíz je potřeba zkontrolovat"
+      },
+      "left": {
+        "notPublished": "Kvíz nebyl publikován",
+        "publishUnknown": "Nepodařilo se zjistit, jestli byl kvíz publikován",
+        "notUnpublished": "Publikování kvízu nebylo zrušeno",
+        "unpublishUnknown": "Nepodařilo se zjistit, jestli bylo publikování kvízu zrušeno",
+        "notDeleted": "Kvíz nebyl smazán",
+        "deleteUnknown": "Nepodařilo se zjistit, jestli byl kvíz smazán"
       }
     },
     "owner": {

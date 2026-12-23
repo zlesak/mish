@@ -34,6 +34,13 @@ describe('publishSaved', () => {
     await expect(publishSaved(fail(lost), found, 4)).resolves.toBe(outcome);
   });
 
+  it('a request stopped because someone else signed in is thrown, without a read as them', async () => {
+    const error = Object.assign(new Error('x'), { name: 'SessionUserChangedError' });
+    const read = vi.fn(holds(5, 'published'));
+    await expect(publishSaved(fail(error), read, 4)).rejects.toBe(error);
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it('without an answer, and still at the saved version as a draft, the failure is thrown', async () => {
     await expect(publishSaved(fail(lost), holds(4, 'draft'), 4)).rejects.toBe(lost);
   });

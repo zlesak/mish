@@ -61,6 +61,25 @@
   line-height: var(--mish-text-small-line-height);
 }
 
+.action {
+  align-self: flex-start;
+  min-block-size: var(--mish-size-target-min);
+  padding: 0;
+  border: 0;
+  border-radius: var(--mish-radius-md);
+  background: transparent;
+  color: var(--mish-color-ink);
+  font: inherit;
+  font-weight: var(--mish-text-body-strong-weight);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.action[data-focus-visible] {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
 .close {
   display: inline-flex;
   flex: none;

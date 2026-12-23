@@ -44,6 +44,20 @@ describe('@mish/ui/toast entry (#234)', () => {
     expect(await screen.findByText('Dřív než region')).toBeTruthy();
   });
 
+  it('closeToast takes back a toast shown just before, and does nothing when there was never one', async () => {
+    const { ToastRegion, showToast, closeToast } = await freshEntry();
+    render(<ToastRegion label="Oznámení" closeLabel="Zavřít" />);
+    act(() => closeToast('a'));
+    expect(screen.queryByRole('region', { name: 'Oznámení' })).toBeNull();
+    act(() => {
+      showToast({ id: 'a', tone: 'warning', title: 'Zpět' });
+      showToast({ id: 'b', tone: 'warning', title: 'Zůstane' });
+      closeToast('a');
+    });
+    expect(await screen.findByText('Zůstane')).toBeTruthy();
+    expect(screen.queryByText('Zpět')).toBeNull();
+  });
+
   it('a failed load of the runtime is logged and never thrown into the page', async () => {
     vi.doMock('../../src/primitives/Toast/runtime', () => {
       throw new Error('chunk gone');

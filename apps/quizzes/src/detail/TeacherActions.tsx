@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
+import { failureOutcome, isApiError } from '@mish/api-client';
 import {
   deleteQuiz,
   getListQuizzesQueryKey,
@@ -15,6 +16,7 @@ import { showToast } from '@mish/ui/toast';
 import { LazyDialog } from '@mish/ui/notification';
 import { hrefs } from '../routes';
 import { useViewer } from '../common/viewer';
+import { useProblemText } from '../common/problem';
 import { ChangeOwner } from './ChangeOwner';
 import links from '../common/links.module.css';
 
@@ -41,6 +43,7 @@ export function TeacherActions({
   const viewer = useViewer();
   const navigate = useNavigate();
   const isOpen = useIsOpen();
+  const problemText = useProblemText();
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busy, setBusy] = useState<null | 'publish' | 'unpublish' | 'delete'>(null);
@@ -48,6 +51,16 @@ export function TeacherActions({
   const version = quiz.version ?? 1;
   const name = quiz.name?.trim() || t('common.unnamed');
   const manage = viewer.canManage(quiz);
+
+  /** What a failure says once the page is gone: refused, unanswered. */
+  const left = {
+    publish: { refused: t('detail.teacher.left.notPublished'), unanswered: t('detail.teacher.left.publishUnknown') },
+    unpublish: {
+      refused: t('detail.teacher.left.notUnpublished'),
+      unanswered: t('detail.teacher.left.unpublishUnknown'),
+    },
+    delete: { refused: t('detail.teacher.left.notDeleted'), unanswered: t('detail.teacher.left.deleteUnknown') },
+  };
 
   /** Runs one write; the listings are stale after any of them. */
   async function run(kind: NonNullable<typeof busy>, write: () => Promise<unknown>, done: () => void) {
@@ -58,7 +71,14 @@ export function TeacherActions({
       void queryClient.invalidateQueries({ queryKey: getListQuizzesQueryKey() });
       done();
     } catch (failure) {
-      onError(failure);
+      if (isOpen()) onError(failure);
+      else {
+        const outcome = failureOutcome(failure);
+        // A deletion answered 404: it is gone, "not deleted" would mislead.
+        const gone = kind === 'delete' && isApiError(failure) && failure.status === 404;
+        const title = gone ? problemText(failure) : outcome && left[kind][outcome];
+        if (title) showToast({ tone: 'warning', title, description: name });
+      }
     } finally {
       setBusy(null);
       setDialog(null);

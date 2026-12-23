@@ -142,6 +142,14 @@
       "unused": "Model zatím nepoužívá žádná kapitola ani kvíz.",
       "confirm": "Zrušit publikování",
       "usedQuizzes": "{count, plural, one {Otázky na model v # kvízu přestanou jít zodpovědět:} few {Otázky na model v # kvízech přestanou jít zodpovědět:} other {Otázky na model v # kvízech přestanou jít zodpovědět:}}"
+    },
+    "left": {
+      "notPublished": "Model nebyl publikován",
+      "publishUnknown": "Nepodařilo se zjistit, jestli byl model publikován",
+      "notUnpublished": "Publikování modelu nebylo zrušeno",
+      "unpublishUnknown": "Nepodařilo se zjistit, jestli bylo publikování modelu zrušeno",
+      "notDeleted": "Model nebyl smazán",
+      "deleteUnknown": "Nepodařilo se zjistit, jestli byl model smazán"
     }
   },
   "conflict": {

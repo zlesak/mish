@@ -7,12 +7,12 @@
 // #384: the resume question (ResumeView) already sends them and counts the time down; an attempt that ended while it
 // was shown ends with the same dialog as in the player, not with a silent jump to the result.
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useAuth } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
 import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
 import { useIsOpen } from '@mish/ui/leave-guard';
-import { showToast } from '@mish/ui/toast';
+import { closeToast, showToast } from '@mish/ui/toast';
 import { Skeleton } from '@mish/ui/skeleton';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import {
@@ -22,7 +22,7 @@ import {
   type Attempt,
   type AttemptSummary,
 } from '@mish/api-client/assessment';
-import { AttemptView, reasonOf } from './AttemptView';
+import { AttemptView, reasonOf, type LeftSubmission } from './AttemptView';
 import type { Ending, LostReason } from './EndingDialog';
 import { ResumeView } from './ResumeView';
 import { useProblemText } from './problem';
@@ -107,14 +107,39 @@ async function lostOf(
       };
 }
 
+/** One message about the submission of an attempt at a time: a later one replaces it, this id takes it back. */
+const submissionToast = (attemptId: string) => `quiz-submission:${attemptId}`;
+/** The warnings shown, by attempt; `uncounted` = it names the answers that were not counted. */
+const warned = new Map<string, { quizId: string; uncounted: boolean }>();
+
+/**
+ * Takes back the warnings of a quiz with no running attempt: they are over, all but the numbers of the uncounted
+ * answers, which are said nowhere else and stay until a new attempt starts.
+ */
+function takeBack(quizId: string, newAttempt = false) {
+  for (const [attemptId, warning] of warned) {
+    if (warning.quizId !== quizId || (warning.uncounted && !newAttempt)) continue;
+    warned.delete(attemptId);
+    closeToast(submissionToast(attemptId));
+  }
+}
+
 /** From `/:quizId/attempt` to a result of the remote (`results/:resultId`), relative to the current URL. */
 export const resultPath = (resultId: string) => `../../results/${encodeURIComponent(resultId)}`;
 
 export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> }) {
   const { quizId = '' } = useParams();
+  // One player per quiz: a way from one attempt page to another never shows the first one's questions.
+  return <Player key={quizId} Page={Page} quizId={quizId} />;
+}
+
+function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId: string }) {
   const { t } = useTranslation('quiz-player');
   const problemText = useProblemText();
   const navigate = useNavigate();
+  const { pathname, state: navigation, key: navigationKey } = useLocation();
+  // The way back from a failed submission only returns to a running attempt: it never starts (and spends) another one.
+  const [resumeOnly] = useState(() => (navigation as { resumeOnly?: boolean } | null)?.resumeOnly === true);
   // #584: a request can outlive the player; its end must then not take the student away from where they went.
   const isOpen = useIsOpen();
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
@@ -136,6 +161,7 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
         store && userId ? await loadForQuiz(store, userId, attempt.quizId, Date.now()).catch(() => null) : null;
       const own = (latest ?? recordsRef.current).filter((r) => r.attemptId === attempt.attemptId);
       if (attempt.state !== 'in-progress') {
+        takeBack(attempt.quizId);
         // Closed while the answers waited in this browser: say which were not counted (ASM-063) before the result.
         const lost = store && own.length > 0 ? await lostOf(store, own, attempt).catch(() => null) : null;
         if (lost) return setPhase(takesFocus() ? { ...lost, focus: true } : lost);
@@ -194,11 +220,15 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
           if (lost) return setPhase(lost);
         }
         if (cancelled) return;
+        if (!state.running) takeBack(quizId);
         if (state.running) {
           setPhase({ kind: 'resume', running: state.running });
           return;
         }
+        // The results list it, also for a quiz that is not published or there any more.
+        if (resumeOnly) return void navigate('../../results', { relative: 'path', replace: true });
         const attempt = await startQuizAttempt({ quizId });
+        takeBack(quizId, true);
         if (!cancelled) await play(attempt);
       } catch (error) {
         if (!cancelled) setPhase({ kind: 'error', error });
@@ -207,7 +237,7 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
     return () => {
       cancelled = true;
     };
-  }, [quizId, play, store, userId]);
+  }, [quizId, play, store, userId, resumeOnly, navigate]);
 
   const resume = async (attemptId: string) => {
     setBusy(true);
@@ -226,6 +256,58 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
   useEffect(() => {
     if (focusOutcome) document.getElementById(phase.kind === 'lost' ? 'lost-title' : OUTCOME_ID)?.focus();
   }, [focusOutcome, phase]);
+
+  // "Back to the attempt" pressed on its own page: on the resume question it continues, in the player it goes to the
+  // question.
+  const [openedAt] = useState(navigationKey);
+  const back = (navigation as { resumeOnly?: boolean } | null)?.resumeOnly === true && navigationKey !== openedAt;
+  const onBackRef = useRef<() => void>(() => undefined);
+  useEffect(() => {
+    onBackRef.current = () => {
+      if (phase.kind === 'resume') void resume(phase.running.attemptId);
+      else document.getElementById('quiz-step')?.focus();
+    };
+  });
+  useEffect(() => {
+    if (back) onBackRef.current();
+  }, [back, navigationKey]);
+
+  /** The message about a submission the student left, with a way on that they choose themselves. */
+  const tellLeft = (message: LeftSubmission, attempt: Attempt) => {
+    const id = submissionToast(attempt.attemptId);
+    if (message.kind === 'withdraw') return closeToast(id);
+    warned.set(attempt.attemptId, { quizId: attempt.quizId, uncounted: message.kind === 'uncounted' });
+    const name = attempt.quizName;
+    const toAttempt = (label: string) => ({
+      label,
+      onPress: () => void navigate(pathname, { state: { resumeOnly: true } }),
+    });
+    const toResults = {
+      label: t('player.left.toResults'),
+      onPress: () => void navigate(pathname.replace(/\/[^/]+\/attempt\/?$/, '/results')),
+    };
+    let content;
+    if (message.kind === 'refused') {
+      const timed = attempt.deadline ? ` ${t('player.left.timeRuns')}` : '';
+      content = {
+        title: t('player.left.notSubmitted'),
+        description: t('player.left.notSubmittedText', { name }) + timed,
+        action: toAttempt(t('player.left.toAttempt')),
+      };
+    } else if (message.kind === 'unanswered') {
+      content = {
+        title: t('player.left.submitUnknown'),
+        description: t('player.left.submitUnknownText', { name }),
+        action: toAttempt(t('player.left.check')),
+      };
+    } else if (message.kind === 'closed') {
+      content = { title: t('player.closed.title'), description: name, action: toResults };
+    } else {
+      const list = t('player.lost.list', { count: message.numbers.length, numbers: message.numbers.join(', ') });
+      content = { title: t('player.lost.title'), description: `${name}. ${list}`, action: toResults };
+    }
+    showToast({ id, tone: 'warning', ...content });
+  };
 
   // While loading or on an error the h1 is the route's own title (the anonymous notice shows the same one).
   const title = t('quizzes:attempt.title');
@@ -335,8 +417,12 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
           focusStep={phase.resumed}
           onResult={(resultId) => {
             if (isOpen()) void navigate(resultPath(resultId), { relative: 'path' });
-            else showToast({ tone: 'success', title: t('player.submit.done'), description: phase.attempt.quizName });
+            else {
+              const id = submissionToast(phase.attempt.attemptId);
+              showToast({ id, tone: 'success', title: t('player.submit.done'), description: phase.attempt.quizName });
+            }
           }}
+          onLeft={(message) => tellLeft(message, phase.attempt)}
         />
       );
   }

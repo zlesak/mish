@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { useIdempotencyKey } from '@mish/api-client/idempotency';
-import { editorQueryKey, isApiError, isUnanswered, nextVersion, publishSaved } from '@mish/api-client';
+import { editorQueryKey, failureOutcome, isApiError, isUnanswered, nextVersion, publishSaved } from '@mish/api-client';
 import {
   createChapter,
   deleteChapter,
@@ -663,7 +663,12 @@ function ChapterEditorForm(props: FormProps) {
       guard.release(hrefs.list(basePath));
     } catch (error) {
       setSaving(null);
-      if (isApiError(error) && error.code === 'VERSION_CONFLICT') await openConflict(null, !sent);
+      if (!guard.isOpen()) {
+        const outcome = failureOutcome(error);
+        const refused = isApiError(error) && error.status === 404 ? problemText(error) : t('editor.left.notDeleted');
+        const title = !sent || outcome === 'refused' ? refused : t('editor.left.deleteUnknown');
+        if (outcome) showToast({ tone: 'warning', title, description: chapter.name ?? '' });
+      } else if (isApiError(error) && error.code === 'VERSION_CONFLICT') await openConflict(null, !sent);
       else {
         setOpen(null);
         setFailedDelete(true);
@@ -1051,6 +1056,7 @@ function ChapterEditorForm(props: FormProps) {
             <History
               chapterId={chapter.id}
               version={chapter.version ?? 1}
+              chapterName={chapter.name ?? ''}
               dirty={dirty}
               onRestored={onVersionRestored}
               onConflict={openConflict}

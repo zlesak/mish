@@ -4,11 +4,11 @@ import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { UNSTABLE_ToastQueue as ToastQueue } from 'react-aria-components';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { axeViolations, danglingReferences } from '../../a11y';
 import { Button } from '../../../src/primitives/Button/Button';
 import { ToastRegion } from '../../../src/primitives/Toast/ToastRegion';
-import type { ToastContent } from '../../../src/primitives/Toast/toastQueue';
+import { closeToast, showToast, type ToastContent } from '../../../src/primitives/Toast/toastQueue';
 
 const region = () => screen.getByRole('region', { name: 'Oznámení' });
 
@@ -71,5 +71,35 @@ describe('ToastRegion accessibility (#386)', () => {
     expect(within(region()).getByRole('alertdialog', { name: 'Kurz je uložený' })).toBeTruthy();
     expect(danglingReferences()).toEqual([]);
     expect(await axeViolations()).toEqual([]);
+  });
+});
+
+describe('a toast with a way on (#616)', () => {
+  it('offers it as a button that closes the toast and does it', async () => {
+    const user = userEvent.setup();
+    const queue = new ToastQueue<ToastContent>();
+    const onPress = vi.fn();
+    render(<ToastRegion label="Oznámení" closeLabel="Zavřít oznámení" queue={queue} />);
+    act(() => void queue.add({ tone: 'warning', title: 'Kvíz nebyl odevzdán', action: { label: 'Zpět', onPress } }));
+    expect(await axeViolations()).toEqual([]);
+    await user.click(within(region()).getByRole('button', { name: 'Zpět' }));
+    expect(onPress).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+});
+
+describe('a toast with an id (#616)', () => {
+  it('is replaced by the next one of the same id and taken back by it', async () => {
+    render(<ToastRegion label="Oznámení" closeLabel="Zavřít oznámení" />);
+    act(() => void showToast({ id: 'a', tone: 'warning', title: 'Nevíme' }));
+    act(() => void showToast({ id: 'b', tone: 'warning', title: 'Jiná' }));
+    act(() => void showToast({ id: 'a', tone: 'warning', title: 'Odevzdáno' }));
+    expect(screen.queryByRole('alertdialog', { name: 'Nevíme' })).toBeNull();
+    expect(screen.getAllByRole('alertdialog')).toHaveLength(2);
+    act(() => closeToast('a'));
+    expect(screen.queryByRole('alertdialog', { name: 'Odevzdáno' })).toBeNull();
+    expect(screen.getByRole('alertdialog', { name: 'Jiná' })).toBeTruthy();
+    act(() => closeToast('a'));
+    act(() => closeToast('b'));
   });
 });

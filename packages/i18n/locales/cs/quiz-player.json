@@ -120,7 +120,8 @@
       "failedText": "Odpovědi zůstaly vyplněné. Zkontrolujte připojení a odešlete znovu.",
       "again": "Odeslat znovu",
       "retrying": "Odpovědi zůstaly vyplněné a kvíz se odešle sám, jakmile se spojení obnoví. Stránku nezavírejte.",
-      "done": "Kvíz byl odevzdán"
+      "done": "Kvíz byl odevzdán",
+      "unknownText": "Odpovědi zůstaly vyplněné. Odešlete kvíz znovu: pokud už byl odevzdán, uvidíte svůj výsledek."
     },
     "expired": {
       "title": "Čas vypršel",
@@ -129,7 +130,7 @@
     },
     "closed": {
       "title": "Pokus už je uzavřený",
-      "text": "Termín pokusu vypršel a server ho uzavřel z uložených odpovědí.",
+      "text": "Server pokus mezitím uzavřel, třeba vypršel čas nebo byl odevzdán jinde. Výsledek vychází z odpovědí, které server dostal.",
       "show": "Zobrazit výsledek"
     },
     "lost": {
@@ -138,6 +139,16 @@
       "submitted": "Pokus byl mezitím odevzdán jinde (třeba v jiné kartě). Odpovědi z tohoto prohlížeče, které server do té doby nedostal, v něm nejsou.",
       "list": "{count, plural, one {Nezapočítala se odpověď na otázku {numbers}.} few {Nezapočítaly se odpovědi na otázky {numbers}.} other {Nezapočítaly se odpovědi na otázky {numbers}.}}",
       "show": "Zobrazit výsledek"
+    },
+    "left": {
+      "notSubmitted": "Kvíz nebyl odevzdán",
+      "notSubmittedText": "{name}. Nic se neodevzdalo, vaše odpovědi zůstaly vyplněné.",
+      "timeRuns": "Čas běží dál: po jeho konci se pokus uzavře z uložených odpovědí.",
+      "toAttempt": "Zpět k pokusu",
+      "submitUnknown": "Nepodařilo se zjistit, jestli byl kvíz odevzdán",
+      "submitUnknownText": "{name}. Otevřete pokus: buď v něm budete pokračovat, nebo uvidíte své výsledky.",
+      "check": "Zkontrolovat",
+      "toResults": "Moje výsledky"
     }
   },
   "result": {

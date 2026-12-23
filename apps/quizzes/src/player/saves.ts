@@ -158,7 +158,8 @@ export class AnswerSaver {
     return this.unsaved().length;
   }
 
-  private pendingQueue(): QueuedAnswers {
+  /** Answers not confirmed by the server, each with the clientSeq it carries. */
+  pendingQueue(): QueuedAnswers {
     const out: QueuedAnswers = {};
     for (const [questionId, e] of this.entries) {
       if (e.refused || !(e.draft || e.failed || e.confirmed < e.seq)) continue;

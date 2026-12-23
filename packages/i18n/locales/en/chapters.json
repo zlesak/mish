@@ -533,7 +533,11 @@
       "saveConflict": "The chapter was not saved: someone else changed it",
       "saveUnknown": "We could not tell whether the chapter was saved",
       "draft": "{name}. The version you were writing stays in this browser: it is offered when you open the same form again.",
-      "restoredOpen": "{name}. The editor you have open still shows the text from before the restore; saving it will say that the chapter changed."
+      "restoredOpen": "{name}. The editor you have open still shows the text from before the restore; saving it will say that the chapter changed.",
+      "notDeleted": "The chapter was not deleted",
+      "deleteUnknown": "We could not tell whether the chapter was deleted",
+      "notRestored": "The older version was not restored",
+      "restoreUnknown": "We could not tell whether the older version was restored"
     },
     "publishUnknown": {
       "title": "We could not find out whether the chapter was published",

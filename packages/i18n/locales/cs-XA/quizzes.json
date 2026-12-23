@@ -185,6 +185,14 @@
         "modelNotPublished": "⟦móóďěl ňěěňí půůblíkóóváňýý⟧",
         "areaNotFound": "⟦óóblášť ůůž v ťěxťůůřě ňěěňí⟧",
         "other": "⟦kvííž jě póóťřěbáá žkóňťřóólóvááť⟧"
+      },
+      "left": {
+        "notPublished": "⟦Kvííž ňěbýýl půblííkóvááň⟧",
+        "publishUnknown": "⟦Ňěěpóďáářílóó šě žjííšťíť, jěěšťlí býýl kvíž půůblíkóóváň⟧",
+        "notUnpublished": "⟦Půůblíkóóváňíí kvížůů ňěbýýló žřůůšěňóó⟧",
+        "unpublishUnknown": "⟦Ňěěpóďáářílóó šě žjííšťíť, jěěšťlí býýló půůblíkóóváňíí kvížůů žřůšěěňó⟧",
+        "notDeleted": "⟦Kvííž ňěbýýl šmážááň⟧",
+        "deleteUnknown": "⟦Ňěěpóďáářílóó šě žjííšťíť, jěěšťlí býýl kvíž šmáážáň⟧"
       }
     },
     "owner": {
