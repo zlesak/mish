@@ -32,6 +32,9 @@ vi.mock('../../src/scene/ViewerController', () => ({
     focusSelectedArea() {
       return Promise.resolve(false);
     }
+    retryHighlight() {
+      return false;
+    }
     setMaskOpacity() {}
     setBackground() {
       return Promise.resolve();

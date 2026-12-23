@@ -222,6 +222,9 @@ describe('teacher overview: blocks (NAV-005)', () => {
     expect(within(attention).getByText(t('attention.item', { name: 'Kosti pánve', count: 2 }))).toBeTruthy();
     expect(within(attention).getByText(t('attention.chapterItem', { name: 'Svaly zad', count: 3 }))).toBeTruthy();
     expect(within(attention).getByText(t('attention.chapterHint'))).toBeTruthy();
+    // The count holds lost main areas too (#615): neither line may speak of links in the text alone.
+    expect(t('attention.chapterHint')).toContain('hlavní oblast');
+    expect(t('attention.chapterItem', { name: 'Svaly zad', count: 1 })).not.toContain('odkaz');
     for (const path of ['/api/quizzes', '/api/chapters']) {
       const issues = api.requests(path).filter(isIssues);
       expect(issues, path).toHaveLength(1);

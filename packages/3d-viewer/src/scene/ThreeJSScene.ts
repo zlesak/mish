@@ -3,7 +3,13 @@ import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { focusDistance, type AreaAnchor, type AreaFocus, type FocusView } from './areaFocus';
 import type { AreaIdLayer, AreaIdPass } from './AreaIdPass';
 import type { CalloutFrame, CalloutTracker } from './CalloutTracker';
-import { FLIGHT_MS, bindKeyboardControls, createCameraActions, type CameraActions } from './CameraActions';
+import {
+  FLIGHT_MS,
+  bindKeyboardControls,
+  createCameraActions,
+  DEFAULT_VIEW_DIRECTION,
+  type CameraActions,
+} from './CameraActions';
 import { DisposalManager } from './DisposalManager';
 import { linkSignals } from './download';
 import { EventManager } from './EventManager';
@@ -142,6 +148,8 @@ export class ThreeJSScene {
   /** Bumped by any user camera input and by a preset or the default view: a focus computed before it is kept but no
    * longer flies (#268). */
   private viewGeneration = 0;
+  /** {@link viewGeneration} when the last highlight or focus was asked for ({@link holdView}). */
+  private requestedView: number | null = null;
   /** How the running flight moves: straight (model load, area) or around the target (preset and default views, #268). */
   private flightPath: 'line' | 'orbit' = 'line';
   /** The camera orientation last reported through `onCameraTurn` (VUI); `null` = none yet. */
@@ -538,6 +546,17 @@ export class ThreeJSScene {
     this.viewGeneration++;
   }
 
+  /**
+   * A highlight or "Zaměřit oblast" is asked for now, and may run only later (behind the model's download, or an area
+   * focus still being computed): camera input from here on wins over its flight (#615).
+   *
+   * @returns whether the user has left the camera alone since
+   */
+  holdView(): () => boolean {
+    const view = (this.requestedView = this.viewGeneration);
+    return () => view === this.viewGeneration;
+  }
+
   /** Stops a running camera flight where it is (the user took over). */
   private cancelCameraAnimation(): void {
     this.cameraAnimation.active = false;
@@ -564,16 +583,25 @@ export class ThreeJSScene {
   }
 
   /** A preset view (#268): the whole current model seen from `direction`, flown to like the default view. */
-  private viewModelFrom(direction: THREE.Vector3, margin = 1.2): void {
+  private viewModelFrom(direction: THREE.Vector3, margin = 1.2, byUser = true): void {
     const loader = this.modelManager.getCurrentModel()?.modelLoader;
     if (!this.camera || !this.controls || !loader) return;
     const box = new THREE.Box3().setFromObject(loader);
     // The view asked for now wins over an area focus still being computed (it is kept for "Zaměřit oblast").
-    this.viewGeneration++;
+    if (byUser) this.viewGeneration++;
     const { center, targetPos, radius } = SceneSetup.fitCameraToBox(this.camera, this.controls, box, margin, direction);
     this.applyCameraFitConstraints(center, radius, targetPos.distanceTo(center));
     this.startCameraAnimation(targetPos, center, undefined, 'orbit');
     this.startAnimation();
+  }
+
+  /**
+   * The default view asked for by the app, not by the user (#615): a subchapter without an area after one with it. An
+   * area focus still being computed is dropped; a highlight asked for meanwhile still flies.
+   */
+  showDefaultView(): void {
+    this.dropPendingAreaFocus();
+    this.viewModelFrom(new THREE.Vector3(...DEFAULT_VIEW_DIRECTION), 1.2, false);
   }
 
   /** Keeps clipping planes and orbit limits proportional to the model size (tiny and huge models alike). */
@@ -774,7 +802,7 @@ export class ThreeJSScene {
 
     await this.runWithAction('apply-mask', async () => {
       const generation = ++this.focusGeneration;
-      const view = this.viewGeneration;
+      const view = this.requestedView ?? this.viewGeneration;
       const model = this.modelManager.getCurrentModel();
       if (!model) return;
       const result = await this.textureManager.applyMaskToMainTexture(
@@ -1018,7 +1046,16 @@ export class ThreeJSScene {
     if (!model?.modelLoader) return;
 
     const box = new THREE.Box3().setFromObject(model.modelLoader);
-    const { center, targetPos, radius } = SceneSetup.fitCameraToBox(this.camera, this.controls, box, margin);
+    // The direction is kept: the one a running flight is heading to (#615), else a point on its way would stay.
+    const flight = this.cameraAnimation;
+    const heading = flight.active ? flight.targetPos!.clone().sub(flight.controlsTargetTarget!) : undefined;
+    const { center, targetPos, radius } = SceneSetup.fitCameraToBox(
+      this.camera,
+      this.controls,
+      box,
+      margin,
+      ...(heading ? [heading] : []),
+    );
     this.applyCameraFitConstraints(center, radius, targetPos.distanceTo(center));
     this.startCameraAnimation(targetPos, center);
     this.startAnimation();

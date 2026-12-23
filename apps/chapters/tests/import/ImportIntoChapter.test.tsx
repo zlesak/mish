@@ -269,6 +269,8 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     const { user, dialog } = await openImport();
     expect(within(dialog).getByText(t('import.target.intro', { name: 'Stehenní kost' }))).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: t('import.model.choose') })).toBeNull();
+    // Said before the choice, for both ways: what happens to main areas (#615).
+    expect(within(dialog).getByText(t('import.target.modes')).textContent).toContain('Hlavní oblasti');
     // Nothing unsaved: no warning.
     expect(within(dialog).queryByText(t('import.target.unsavedTitle'))).toBeNull();
     for (const name of [t('import.target.append'), t('import.target.replace')]) {

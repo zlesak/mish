@@ -37,9 +37,16 @@ export interface HeldArea {
   readonly areaId: string;
   /**
    * Set while a change of model keeps the area out of the chapter (CH-050): the model it belongs to (it comes back
-   * when that model is shown again), whether that was the subchapter's own, and the area's name for the notice.
+   * when that model is shown again), whether that was the subchapter's own, the own model the change left it with
+   * (`to`), the order of the changes (`at`) and the area's name for the notice.
    */
-  readonly dropped?: { readonly modelId: string; readonly own: boolean; readonly name: string };
+  readonly dropped?: {
+    readonly modelId: string;
+    readonly own: boolean;
+    readonly to?: string | undefined;
+    readonly at: number;
+    readonly name: string;
+  };
 }
 
 /** Main areas as the editor holds them (CH-050): heading block id → area; `''` = the introduction. */
@@ -143,6 +150,18 @@ export function checkEditor(input: EditorCheckInput): EditorCheck {
   })) {
     if ((finding.code === 'AREA_LINK_MISSING' || finding.code === 'MAIN_AREA_MISSING') && !input.areasReady) continue;
     findings.push(finding);
+  }
+  // A deleted heading takes its area with it, also one a change of model was keeping out: announced the same way
+  // (CH-050). Raised here, with the name the area had then: its model may not be read, or be none any more.
+  const headings = new Set(buildOutline(parsed.content).subchapters.map((s) => s.id));
+  for (const [key, { dropped }] of Object.entries(input.mainAreas ?? {})) {
+    if (!key || !dropped || headings.has(key)) continue;
+    findings.push({
+      severity: 'warning',
+      code: 'SUBCHAPTER_MAIN_AREA_ORPHANED',
+      blockId: key,
+      params: { title: input.knownTitles[key] ?? '', area: dropped.name },
+    });
   }
   return { content: parsed.content, findings };
 }

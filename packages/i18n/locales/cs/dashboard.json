@@ -81,8 +81,8 @@
     "item": "Kvíz „{name}“ má {count, plural, one {# nález} few {# nálezy} other {# nálezů}} ke kontrole",
     "hint": "Otázka odkazuje na model nebo oblast, která se změnila nebo už neexistuje.",
     "fix": "Opravit",
-    "chapterItem": "Kapitola „{name}“ má {count, plural, one {# rozbitý odkaz} few {# rozbité odkazy} other {# rozbitých odkazů}} na oblast modelu",
-    "chapterHint": "Odkaz v textu vede na oblast modelu, která už neexistuje.",
+    "chapterItem": "Kapitola „{name}“ má {count, plural, one {# problém} few {# problémy} other {# problémů}} s oblastmi modelu",
+    "chapterHint": "Odkaz v textu nebo hlavní oblast vede na oblast modelu, která už neexistuje.",
     "total": "Celkem k opravě: {count}",
     "allQuizzes": "Zobrazit všechny kvízy ({count})",
     "allChapters": "Zobrazit všechny kapitoly ({count})"
