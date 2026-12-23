@@ -73,7 +73,26 @@ export const LoadError: Story = {
     models: [{ id: 'broken', url: 'data:model/gltf-binary;base64,Z2xURgIAAAAMAAAA' }],
     activeModelId: 'broken',
   },
+  play: async ({ canvasElement }) => expectNoticeOverStage(canvasElement),
 };
+
+/** #614 on a phone: the notice above the stage, the tools for the model away. */
+export const LoadErrorPhone: Story = { ...LoadError, tags: ['settled', 'viewport-393'] };
+
+/** #614: "Zkusit znovu" is drawn above the stage, nothing over it; the tools for the model are not to be seen. */
+async function expectNoticeOverStage(canvasElement: HTMLElement) {
+  const page = within(canvasElement);
+  const retry = await page.findByRole('button', { name: 'Zkusit znovu' });
+  const stage = canvasElement.querySelector('[data-tip-bounds]')!.getBoundingClientRect();
+  const box = retry.getBoundingClientRect();
+  await expect(box.bottom).toBeLessThanOrEqual(stage.top);
+  const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(retry.contains(hit)).toBe(true);
+  // Waited for: under reduced motion the change still takes a (0.01 ms) transition.
+  for (const tool of canvasElement.querySelectorAll('[data-scene-overlay][inert]'))
+    await waitFor(() => expect(getComputedStyle(tool).visibility).toBe('hidden'));
+  await expect(canvasElement.querySelectorAll('[data-scene-overlay][inert]')).toHaveLength(2);
+}
 
 /** An area highlighted from outside (controlled), announced in the live region. */
 export const AreaSelected: Story = {

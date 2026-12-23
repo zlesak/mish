@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { showToast } from '@mish/ui/toast';
-import { currentLocation, goTo, loadI18n, remote } from '../render';
+import { currentLocation, goTo, loadI18n, remote, testQueryClient } from '../render';
 import { fakeAuth, tokensFor } from '../auth';
 
 // #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
@@ -39,11 +39,12 @@ let groupGate: Promise<void> | null = null;
 let addAnswer: () => Response;
 let putAnswer: () => Response;
 let serverName = 'Anatomie 1. ročník';
+let serverDescription: string | null = null;
 let serverVersion = 3;
 const group = () => ({
   id: 'g1',
   name: serverName,
-  description: null,
+  description: serverDescription,
   version: serverVersion,
   source: 'manual',
   ownerId: 'alice-sub',
@@ -114,6 +115,7 @@ beforeAll(async () => {
 beforeEach(() => {
   members = [bart];
   serverName = 'Anatomie 1. ročník';
+  serverDescription = null;
   serverVersion = 3;
   joinCode = null;
   listStatus = 200;
@@ -401,7 +403,8 @@ describe('the detail', () => {
     render(remote(i18n, '/courses/groups/g1'));
     const field = await screen.findByLabelText(new RegExp(t('detail.edit.name')));
     await user.click(screen.getByRole('button', { name: t('detail.edit.submit') }));
-    expect(await screen.findByText(t('detail.edit.conflict'))).toBeTruthy();
+    const dialog = await screen.findByRole('alertdialog', { name: t('detail.edit.conflict.title') });
+    await user.click(within(dialog).getByRole('button', { name: t('detail.edit.conflict.back') }));
     expect(JSON.parse(String(calls('PUT')[0]![1]?.body))).toMatchObject({ name: 'Anatomie 1. ročník', version: 3 });
     await waitFor(() => expect((field as HTMLInputElement).value).toBe('Název od kolegy'));
     putAnswer = () => json(group());
@@ -698,5 +701,335 @@ describe('a request that ends after the author left the page (#584)', () => {
     } finally {
       fetchSpy.mockImplementation(real);
     }
+  });
+});
+
+describe('the version a save sends belongs to the fields it sends (#604)', () => {
+  const field = () => screen.getByLabelText<HTMLInputElement>(new RegExp(t('detail.edit.name')));
+  const submit = () => screen.getByRole('button', { name: t('detail.edit.submit') });
+  const sent = () =>
+    calls('PUT', '/api/groups/g1').map(([, i]) => JSON.parse(String(i?.body)) as { name: string; version: number });
+  const real = fetchSpy.getMockImplementation()!;
+  let release!: () => void;
+  let gate: Promise<void> | null;
+  // The API's own rule: the save of another version is a conflict, a save raises the version.
+  beforeEach(() => {
+    gate = null;
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (init?.method !== 'PUT') return real(input, init);
+      const held = gate;
+      gate = null;
+      if (held) await held;
+      const body = JSON.parse(String(init.body)) as { name: string; description: string | null; version: number };
+      if (body.version !== serverVersion) return problem(409, 'VERSION_CONFLICT');
+      serverName = body.name;
+      serverDescription = body.description;
+      serverVersion++;
+      return json(group());
+    });
+  });
+  afterEach(() => void fetchSpy.mockImplementation(real));
+  const hold = () => (gate = new Promise<void>((resolve) => (release = resolve)));
+  const finish = () =>
+    act(async () => {
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+  /** Saves a new name, leaves while the request runs and opens the group again. */
+  const saveLeaveReopen = async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    await user.clear(await screen.findByDisplayValue('Anatomie 1. ročník'));
+    await user.type(field(), 'Histologie');
+    hold();
+    await user.click(submit());
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await act(async () => void (await goTo('/courses/groups')));
+    await act(async () => void (await goTo('/courses/groups/g1')));
+    expect(field().value).toBe('Anatomie 1. ročník');
+    return user;
+  };
+
+  it('opened again during a save, the form takes the saved fields with their version', async () => {
+    const user = await saveLeaveReopen();
+    await finish();
+    await waitFor(() => expect(field().value).toBe('Histologie'));
+    await user.click(submit());
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()[1]).toMatchObject({ name: 'Histologie', version: 4 });
+    expect(serverName).toBe('Histologie');
+  });
+
+  const dialog = () => screen.findByRole('alertdialog', { name: t('detail.edit.conflict.title') });
+  const inDialog = async (key: string) => within(await dialog()).getByRole('button', { name: t(key) });
+  const description = () => screen.getByLabelText<HTMLInputElement>(t('detail.edit.description'));
+  const retype = async (user: ReturnType<typeof userEvent.setup>, target: HTMLElement, text: string) => {
+    await user.clear(target);
+    await user.type(target, text);
+  };
+  /** The form as it was read, and a way to bring the server's group to it the way a background reload does. */
+  const open = async () => {
+    const user = userEvent.setup();
+    const client = testQueryClient();
+    render(remote(i18n, '/courses/groups/g1', client));
+    await screen.findByDisplayValue('Anatomie 1. ročník');
+    // The query tells the page on the next timer tick.
+    const reload = () =>
+      act(async () => {
+        await client.invalidateQueries();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    return { user, reload };
+  };
+  /** Someone else saves the group. */
+  const theirs = (name: string, text: string | null = serverDescription) => {
+    serverName = name;
+    serverDescription = text;
+    serverVersion++;
+  };
+
+  it('text typed in the reopened form stays; saving it is a conflict that keeps it until the author reloads', async () => {
+    const user = await saveLeaveReopen();
+    await retype(user, field(), 'Fyziologie');
+    await finish();
+    await screen.findByRole('heading', { level: 1, name: 'Histologie' });
+    expect(field().value).toBe('Fyziologie');
+    await user.click(submit());
+    expect((await dialog()).textContent).toContain(t('detail.edit.conflict.reloadNote'));
+    expect(sent()[1]).toMatchObject({ name: 'Fyziologie', version: 3 });
+    await user.click(await inDialog('detail.edit.conflict.back'));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(field().value).toBe('Fyziologie');
+    await waitFor(() => expect(document.activeElement).toBe(submit()));
+    // Saved again, it is a conflict again, never an overwrite.
+    await user.click(submit());
+    await user.click(await inDialog('detail.edit.conflict.reload'));
+    await waitFor(() => expect(field().value).toBe('Histologie'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(serverName).toBe('Histologie');
+  });
+
+  it('a reload of the stored version that fails says so and keeps the typed text', async () => {
+    const { user } = await open();
+    await retype(user, field(), 'Fyziologie');
+    theirs('Histologie');
+    await user.click(submit());
+    await dialog();
+    // The read the button asks for fails.
+    fetchSpy.mockImplementationOnce(async () => problem(503, 'SERVICE_UNAVAILABLE'));
+    await user.click(await inDialog('detail.edit.conflict.reload'));
+    expect(await within(await dialog()).findByRole('alert')).toBeTruthy();
+    expect(field().value).toBe('Fyziologie');
+  });
+
+  it.each(['the button', 'Escape'])(
+    'going back by %s gives up the load: a late answer does not replace what is typed then',
+    async (way) => {
+      const { user } = await open();
+      await retype(user, field(), 'Fyziologie');
+      theirs('Histologie');
+      await user.click(submit());
+      await dialog();
+      let answer!: () => void;
+      const gate = new Promise<void>((resolve) => (answer = resolve));
+      fetchSpy.mockImplementationOnce(async () => {
+        await gate;
+        return json(group());
+      });
+      await user.click(await inDialog('detail.edit.conflict.reload'));
+      if (way === 'Escape') await user.keyboard('{Escape}');
+      else await user.click(await inDialog('detail.edit.conflict.back'));
+      await user.type(field(), ' B');
+      await act(async () => {
+        answer();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+      expect(field().value).toBe('Fyziologie B');
+    },
+  );
+
+  it('the button that loads the stored version is pending only for its own load', async () => {
+    const { user } = await open();
+    await retype(user, field(), 'Fyziologie');
+    theirs('Histologie');
+    // The reload that follows the conflict never ends.
+    let release!: () => void;
+    groupGate = new Promise<void>((resolve) => (release = resolve));
+    await user.click(submit());
+    const load = await inDialog('detail.edit.conflict.reload');
+    expect(load.getAttribute('data-pending')).toBeNull();
+    await user.click(load);
+    expect(within(await dialog()).getByRole('progressbar', { name: t('detail.loading') })).toBeTruthy();
+    release();
+  });
+
+  it('their change of the other field is taken, and the typed one is saved without a conflict', async () => {
+    const { user, reload } = await open();
+    await user.type(description(), 'Kosti');
+    theirs('Histologie');
+    await reload();
+    await waitFor(() => expect(field().value).toBe('Histologie'));
+    expect(description().value).toBe('Kosti');
+    await user.click(submit());
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ name: 'Histologie', description: 'Kosti', version: 4 });
+  });
+
+  it.each([
+    ['name', field, () => theirs('Histologie')],
+    ['description', description, () => theirs(serverName, 'Jejich popis')],
+  ])('a %s changed both here and there is never overwritten', async (_, target, change) => {
+    const { user, reload } = await open();
+    await retype(user, target(), 'Moje');
+    change();
+    await reload();
+    await user.click(submit());
+    await dialog();
+    expect(sent()[0]).toMatchObject({ version: 3 });
+    expect(target().value).toBe('Moje');
+  });
+
+  it('typing the stored value is no conflict, before and after the newer version arrives', async () => {
+    const { user, reload } = await open();
+    await retype(user, field(), 'Histologie');
+    theirs('Histologie');
+    await reload();
+    await user.click(submit());
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ version: 4 });
+    await screen.findByRole('heading', { level: 1, name: 'Histologie' });
+    await retype(user, field(), 'Moje');
+    theirs('Fyziologie');
+    await reload();
+    await retype(user, field(), 'Fyziologie');
+    await user.click(submit());
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()[1]).toMatchObject({ name: 'Fyziologie', version: 6 });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('a field does not jump when the author types the old value back while a newer version waits', async () => {
+    const { user, reload } = await open();
+    await user.type(field(), ' A');
+    theirs('Histologie');
+    await reload();
+    await user.type(field(), '{Backspace}{Backspace}');
+    expect(field().value).toBe('Anatomie 1. ročník');
+  });
+
+  it('the old name typed back during an own save stays, also when a reload sees the save first', async () => {
+    const { user, reload } = await open();
+    await retype(user, field(), 'Histologie');
+    hold();
+    await user.click(submit());
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await retype(user, field(), 'Anatomie 1. ročník');
+    // The server has stored the save before its answer arrives.
+    theirs('Histologie');
+    await reload();
+    expect(field().value).toBe('Anatomie 1. ročník');
+  });
+
+  it('a description typed while a save runs stays', async () => {
+    const { user } = await open();
+    hold();
+    await user.click(submit());
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await user.type(description(), 'Kosti');
+    await finish();
+    expect(description().value).toBe('Kosti');
+  });
+
+  it('a reload that fails after adding a member says so, with a retry; the typed text stays', async () => {
+    const { user } = await open();
+    await user.type(field(), ' A');
+    await user.type(screen.getByLabelText(t('detail.add.label')), 'eri');
+    const add = await screen.findByRole('button', { name: t('detail.add.addLabel', { name: 'Erik Dvořák' }) });
+    groupStatus = 503;
+    await user.click(add);
+    const notice = (await screen.findByText(t('detail.stale'))).closest<HTMLElement>('[role="alert"]')!;
+    expect(field().value).toBe('Anatomie 1. ročník A');
+    groupStatus = 200;
+    await user.click(within(notice).getByRole('button', { name: t('detail.retry') }));
+    expect(
+      await screen.findByRole('button', { name: t('detail.members.removeLabel', { name: 'Erik Dvořák' }) }),
+    ).toBeTruthy();
+    expect(screen.queryByText(t('detail.stale'))).toBeNull();
+    expect(field().value).toBe('Anatomie 1. ročník A');
+  });
+
+  it('after its own save a reload that fails does not bring the older version back', async () => {
+    const { user } = await open();
+    await retype(user, field(), 'Histologie');
+    groupStatus = 503;
+    await user.click(submit());
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    await retype(user, field(), 'Anatomie 1. ročník');
+    await user.click(submit());
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    expect(sent()[1]).toMatchObject({ name: 'Anatomie 1. ročník', version: 4 });
+  });
+
+  it('a failed reload in the background keeps the form; a group that is gone does not', async () => {
+    const { user, reload } = await open();
+    await user.type(field(), ' A');
+    groupStatus = 503;
+    await reload();
+    expect(field().value).toBe('Anatomie 1. ročník A');
+    expect(screen.getByText(t('detail.stale'))).toBeTruthy();
+    groupStatus = 404;
+    await reload();
+    expect(await screen.findByText(t('detail.missing'))).toBeTruthy();
+  });
+
+  it('a newer version with the same fields is taken, so typed text saves without a conflict', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    await screen.findByDisplayValue('Anatomie 1. ročník');
+    await user.type(field(), ' A');
+    // Another save of the same content; adding a student reloads the group.
+    serverVersion = 4;
+    await user.type(screen.getByLabelText(t('detail.add.label')), 'eri');
+    await user.click(await screen.findByRole('button', { name: t('detail.add.addLabel', { name: 'Erik Dvořák' }) }));
+    await screen.findByRole('button', { name: t('detail.members.removeLabel', { name: 'Erik Dvořák' }) });
+    expect(field().value).toBe('Anatomie 1. ročník A');
+    await user.click(submit());
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toMatchObject({ name: 'Anatomie 1. ročník A', version: 4 });
+    expect(await screen.findByDisplayValue('Anatomie 1. ročník A')).toBeTruthy();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('a second rename in a row sends the version of the first one', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    await screen.findByDisplayValue('Anatomie 1. ročník');
+    await user.type(field(), ' A');
+    await user.click(submit());
+    await screen.findByRole('heading', { level: 1, name: 'Anatomie 1. ročník A' });
+    await user.type(field(), 'B');
+    await user.click(submit());
+    await screen.findByRole('heading', { level: 1, name: 'Anatomie 1. ročník AB' });
+    expect(sent()[1]).toMatchObject({ name: 'Anatomie 1. ročník AB', version: 4 });
+  });
+
+  it('after its own save the form holds the stored name, and what was typed meanwhile', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    await screen.findByDisplayValue('Anatomie 1. ročník');
+    await user.type(field(), '  ');
+    await user.click(submit());
+    await waitFor(() => expect(field().value).toBe('Anatomie 1. ročník'));
+    hold();
+    await user.click(submit());
+    await waitFor(() => expect(sent()).toHaveLength(2));
+    await user.type(field(), ' B');
+    await finish();
+    expect(field().value).toBe('Anatomie 1. ročník B');
+    await user.click(submit());
+    await waitFor(() => expect(sent()).toHaveLength(3));
+    expect(sent()[2]).toMatchObject({ name: 'Anatomie 1. ročník B', version: 5 });
   });
 });

@@ -48,6 +48,8 @@ export interface ViewCubeProps {
    */
   orientation?: ViewOrientation;
   ref?: Ref<ViewCubeHandle>;
+  /** No model to turn (#614): hidden, out of the tab order. */
+  inert?: boolean;
 }
 
 /** The control of the cube the caption describes: a view (face, edge or corner). */
@@ -127,7 +129,7 @@ function writeCurrent(cube: HTMLElement | null, id: string | null, last: { curre
  * Folded, the cube is one orientation icon. #302: it starts folded at every stage width; once the user opens or folds
  * it, the choice stays (for the visit of the page).
  */
-export function ViewCube({ actions, orientation, ref }: ViewCubeProps) {
+export function ViewCube({ actions, orientation, inert, ref }: ViewCubeProps) {
   const { t } = useTranslation('viewer');
   const cubeRef = useRef<HTMLDivElement>(null);
   const facesRef = useRef<Partial<Record<ViewPreset, HTMLButtonElement | null>>>({});
@@ -340,6 +342,7 @@ export function ViewCube({ actions, orientation, ref }: ViewCubeProps) {
     <div
       ref={rootRef}
       className={styles.viewCube}
+      inert={inert}
       data-open={open}
       role="group"
       aria-label={t('controls.viewCube')}

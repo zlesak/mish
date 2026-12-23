@@ -44,6 +44,7 @@
     "backToList": "Back to groups",
     "retry": "Try again",
     "synced": "The group is synchronised from Moodle and cannot be changed by hand.",
+    "stale": "The group could not be loaded again. What you see may be out of date.",
     "edit": {
       "title": "Name and description",
       "name": "Group name",
@@ -52,7 +53,14 @@
       "pending": "Saving",
       "required": "Enter a group name.",
       "done": "The group is saved.",
-      "conflict": "Someone changed the group meanwhile. We reloaded it, check the changes and save again."
+      "conflict": {
+        "title": "Someone changed the group meanwhile",
+        "text": "Someone else saved the group first. Your changes were not saved, so that theirs are not overwritten.",
+        "reloadNote": "Loading the current version discards your unsaved changes.",
+        "back": "Back to editing",
+        "reload": "Load the current version",
+        "close": "Close the notice"
+      }
     },
     "delete": {
       "button": "Delete group",

@@ -96,8 +96,11 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   tooltip nebo vnitřní prvek). Nezdařené opuštění nativního režimu jen zaloguje varování. Stavové oblasti
   (`role="status"`: průběh načítání, dostupnost) jsou uvnitř scény; vybranou oblast ohlásí ve scéně jen náhradní režim
   (v nativním zůstává stránka v accessibility tree a mluví řádek pod scénou, takže nic nezazní dvakrát). Oznámení
-  (chyba, zrušení, nedostupnost, se „Zkusit znovu“) jsou pořád tentýž prvek – v celé obrazovce ho CSS jen položí přes
-  scénu, takže se upozornění nepřečte znovu a fokus na „Zkusit znovu“ zůstane. **Známé omezení:** toasty shellu jsou
+  (chyba, zrušení, nedostupnost, se „Zkusit znovu“) stojí nad scénou, i v celé obrazovce (#614, tam nejvýš přes
+  polovinu výšky), takže jsou vidět bez rolování a nic nezakrývají; v DOM jsou před scénou. Není-li aktivní model
+  vykreslený, jsou výběry, „Vzhled“ a kostka pohledů skryté (`inert`), ovládání kamery vypnuté a fokus z nich přejde
+  na „Zkusit znovu“, bez něj na scénu; celá obrazovka funguje dál. Po chybě jen textury model i nástroje zůstávají.
+  **Známé omezení:** toasty shellu jsou
   mimo – v náhradním režimu je `inert` umlčí, v nativním nejsou vidět; ukážou se po opuštění celé obrazovky.
 
 ## Ovládání ve scéně (VUI)

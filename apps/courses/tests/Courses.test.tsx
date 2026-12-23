@@ -570,6 +570,51 @@ describe('the editor: state, owners, conflicts (CRS-024, Q15)', () => {
     expect(sent('PUT', '/api/courses/K', 1)['ownerIds']).toBeUndefined();
   });
 
+  it('#604: opened again during a save, the old fields never go with the new version: conflict, not overwrite', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const real = fetchSpy.getMockImplementation()!;
+    let held = true;
+    // The API's own rule: the save of another version is a conflict.
+    putAnswer = (body) => {
+      if (body['version'] !== serverCourse['version']) return problem(409, 'VERSION_CONFLICT');
+      serverCourse = { ...serverCourse, ...body, version: Number(serverCourse['version']) + 1 };
+      return json(serverCourse);
+    };
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (init?.method === 'PUT' && held) {
+        held = false;
+        await gate;
+      }
+      return real(input, init);
+    });
+    try {
+      const user = userEvent.setup();
+      render(remote(i18n, '/courses/K/edit'));
+      await orderList();
+      const field = () => screen.getByLabelText<HTMLInputElement>(new RegExp(t('editor.name')));
+      await user.clear(field());
+      await user.type(field(), 'Histologie');
+      await user.click(screen.getByRole('button', { name: t('editor.save') }));
+      await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
+      await act(async () => void (await goTo('/courses/new')));
+      await act(async () => void (await goTo('/courses/K/edit')));
+      await orderList();
+      expect(field().value).toBe('Mozek');
+      await act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      await user.click(screen.getByRole('button', { name: t('editor.save') }));
+      await waitFor(() => expect(field().value).toBe('Histologie'));
+      expect(screen.getByRole('alert').textContent).toBe(t('editor.conflict'));
+      expect(sent('PUT', '/api/courses/K', 1)['version']).toBe(4);
+      expect(serverCourse['name']).toBe('Histologie');
+    } finally {
+      fetchSpy.mockImplementation(real);
+    }
+  });
+
   it('a background refetch (window focus) after a co-owner saved never drops unsaved edits; the 409 tells on save', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/K/edit'));

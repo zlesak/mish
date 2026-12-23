@@ -277,6 +277,8 @@ export interface ViewerControlsProps {
   onFocusArea?: () => void;
   /** An area is selected: without one "Zaměřit oblast" is disabled. */
   canFocusArea?: boolean;
+  /** No model to steer (#614): the panel closes and its toggle is disabled; fullscreen stays. */
+  isDisabled?: boolean;
   /** Fullscreen of the scene stage (#268); without it there is no fullscreen button. */
   fullscreen?: { active: boolean; onToggle: () => void };
   /**
@@ -329,10 +331,18 @@ const AREAS: Record<Direction, 'up' | 'left' | 'right' | 'down'> = {
  * description and, since #452, the panel of the "?" button at the end of the bar (`help`).
  * Texts from the `viewer` namespace.
  */
-export function ViewerControls({ actions, onFocusArea, canFocusArea = false, fullscreen, help }: ViewerControlsProps) {
+export function ViewerControls({
+  actions,
+  onFocusArea,
+  canFocusArea = false,
+  isDisabled,
+  fullscreen,
+  help,
+}: ViewerControlsProps) {
   const { t } = useTranslation('viewer');
   const id = useId();
-  const [open, setOpen] = useState(false);
+  const [opened, setOpen] = useState(false);
+  const open = opened && !isDisabled;
   const [panning, setPanning] = useState(false);
   // #452: the help opens where it covers none of the camera panel. On a wide stage to the left of "?" (the panel sits
   // in the bottom right corner; above "?" are the toggle and fullscreen). On a phone the panel spans the stage below
@@ -389,6 +399,7 @@ export function ViewerControls({ actions, onFocusArea, canFocusArea = false, ful
           label={open ? t('controls.hide') : t('controls.show')}
           aria-expanded={open}
           aria-controls={ids.panel}
+          isDisabled={isDisabled}
           dismissOnPress
           onPress={() => setOpen((v) => !v)}
         >
