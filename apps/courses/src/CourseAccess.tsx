@@ -5,6 +5,7 @@ import {
   createCourseAccessGrant,
   deleteCourseAccessGrant,
   getListCourseAccessGrantsQueryKey,
+  listCourseAccessGrants,
   useListCourseAccessGrants,
   useListGroups,
   type CourseAccessGrant,
@@ -53,7 +54,7 @@ export function CourseAccess({
   const format = useFormat();
   const problemText = useProblemText();
   const queryClient = useQueryClient();
-  const { isAdmin } = useViewer();
+  const { isAdmin, user } = useViewer();
   const grants = useListCourseAccessGrants(courseId);
   // Group names for the list (a course grant carries only the group's id): the groups the caller may see.
   const groups = useListGroups(
@@ -132,17 +133,25 @@ export function CourseAccess({
 
   const confirmRemove = async () => {
     if (!removing) return;
-    setBusy(true);
     setRemoveError('');
-    try {
-      await deleteCourseAccessGrant(courseId, removing.id);
+    if (!navigator.onLine) return setRemoveError(t('left.offline'));
+    setBusy(true);
+    const removed = async () => {
       removedRef.current = { id: removing.id, at: (grants.data ?? []).findIndex((g) => g.id === removing.id) };
       showToast({ tone: 'success', title: t('access.remove.done') });
       setRemoving(null);
       await reload();
+    };
+    try {
+      await deleteCourseAccessGrant(courseId, removing.id);
+      await removed();
     } catch (error) {
-      // #638: without an answer the grant may be removed all the same.
-      setRemoveError(unanswered(error) ? `${t('access.remove.unknown')}. ${t('left.checkState')}` : problemText(error));
+      if (!unanswered(error)) return setRemoveError(problemText(error));
+      // #679: the list is read again; without the grant there, it was removed.
+      const found = await listCourseAccessGrants(courseId).catch(() => undefined);
+      if (found && !found.some((g) => g.id === removing.id)) return await removed();
+      setRemoveError(`${t('access.remove.unknown')}. ${t('left.checkState')}`);
+      void reload();
     } finally {
       setBusy(false);
     }
@@ -224,7 +233,11 @@ export function CourseAccess({
           <AccessForm
             id="course-access-form"
             groupsHref={groupsHref}
-            create={(input) => createCourseAccessGrant(courseId, input)}
+            create={(input, options) => createCourseAccessGrant(courseId, input, options)}
+            list={() => listCourseAccessGrants(courseId)}
+            known={grants.data}
+            userId={user?.id}
+            onUnanswered={() => void reload()}
             describeError={(error) => {
               const limit = grantLimit(error);
               return limit ? t('errors.ACCESS_GRANT_LIMIT', { max: Number(limit.params?.['max'] ?? 500) }) : null;

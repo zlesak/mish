@@ -54,6 +54,9 @@
       "stay": "Stay",
       "leave": "Leave without saving",
       "close": "Close the question"
+    },
+    "createLost": {
+      "text": "We could not tell whether the group was created. The server did not answer. Send the form again: if it has been created already, no second one is founded."
     }
   },
   "detail": {
@@ -131,7 +134,8 @@
       "already": "Already a member",
       "done": "The member is added.",
       "pending": "Adding",
-      "unknown": "This student is no longer a known user. Ask them to join with the code."
+      "unknown": "This student is no longer a known user. Ask them to join with the code.",
+      "unknownResult": "We could not tell whether the student was added"
     },
     "code": {
       "title": "Join code",
@@ -160,7 +164,8 @@
       "disableUnknown": "We could not tell whether the code was turned off",
       "generateUnknown": "The server did not answer, so it is not certain whether a new code was created. The earlier code may no longer work and the new one was not shown. Generate a code again.",
       "firstUnknown": "The server did not answer, so it is not certain whether the code was created. If it was, it was not shown. Generate a code again.",
-      "offline": "You are offline, so nothing was sent and no new code was created. Try again once you are connected."
+      "offline": "You are offline, so nothing was sent and no new code was created. Try again once you are connected.",
+      "firstMade": "The server did not answer, but the code was created. It was not shown, so generate a new one."
     },
     "leave": {
       "title": "Leave without saving?",
@@ -182,7 +187,8 @@
     "done": "Joined the group {name}",
     "doneText": "The courses your teacher granted to this group are in Courses, the chapters among the chapters.",
     "toCourses": "Go to courses",
-    "another": "Join with another code"
+    "another": "Join with another code",
+    "unknown": "We could not tell whether you have joined the group. The server did not answer. Send the same code again: if you have joined already, it is only confirmed. If the code is refused, ask your teacher whether you are in the group."
   },
   "left": {
     "notCreated": "The group was not created",
@@ -192,6 +198,8 @@
     "saveUnknown": "We could not tell whether the group was saved",
     "notDeleted": "The group was not deleted",
     "deleteUnknown": "We could not tell whether the group was deleted",
-    "checkState": "The server did not answer. Reload the page and check whether the action was done."
+    "checkState": "The server did not answer. Reload the page and check whether the action was done.",
+    "offline": "You are offline, so nothing was sent. Try again once you are connected.",
+    "retrySafe": "The server did not answer. Try again: what has been done already is not done twice."
   }
 }

@@ -46,7 +46,8 @@
     "pending": "Removing",
     "done": "Access removed.",
     "gone": "This access no longer exists, the list has been reloaded.",
-    "inherited": "This access is inherited from a course and is removed in the course."
+    "inherited": "This access is inherited from a course and is removed in the course.",
+    "unknown": "We could not tell whether the access was removed"
   },
   "add": {
     "title": "Add access",
@@ -86,7 +87,8 @@
     "pending": "Adding",
     "done": "Access added.",
     "groupGone": "You cannot use this group. Choose another one.",
-    "limit": "A chapter has at most {max} grants. Remove the ones you do not need."
+    "limit": "A chapter has at most {max} grants. Remove the ones you do not need.",
+    "unknown": "We could not tell whether the access was added. The server did not answer. Keep the form open and send it again unchanged: if the access has been added already, no second one is created."
   },
   "picker": {
     "title": "Choose a student",
@@ -196,7 +198,12 @@
       "cancel": "Keep",
       "confirm": "Remove",
       "pending": "Removing",
-      "done": "The collaborator is removed"
-    }
-  }
+      "done": "The collaborator is removed",
+      "unknown": "We could not tell whether the collaborator was removed"
+    },
+    "addUnknown": "We could not tell whether the collaborator was added",
+    "changeUnknown": "We could not tell whether the collaborator’s right was changed"
+  },
+  "offline": "You are offline, so nothing was sent. Try again once you are connected.",
+  "retrySafe": "The server did not answer. Try again: what has been done already is not done twice."
 }

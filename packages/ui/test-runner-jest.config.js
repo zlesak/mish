@@ -8,6 +8,8 @@ const jestPlaywright = base.testEnvironmentOptions?.['jest-playwright'] ?? {};
 
 export default {
   ...base,
+  // No HTML snapshots; the default serializer's dependency is removed (pnpm-workspace.yaml overrides).
+  snapshotSerializers: [],
   testEnvironmentOptions: {
     ...base.testEnvironmentOptions,
     'jest-playwright': {

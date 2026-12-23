@@ -1,6 +1,7 @@
 // #597: `turbo --affected` selects packages by the files inside them. A task that reads files of another package or of
 // the repository root therefore needs them in its turbo inputs (else the cache replays an old result) and a step of its
 // own in ci.yml (else a pull request does not run it).
+import { spawnSync } from 'node:child_process';
 import { globSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
@@ -97,9 +98,26 @@ const NOT_IN_STEP: Record<string, string> = {
   '@mish/api-client#test': 'its tests read the generated client only',
 };
 
-type Step = { name?: string; if?: string; run?: string; 'continue-on-error'?: boolean };
-const steps = (parse(read('.github/workflows/ci.yml')) as { jobs: { check: { steps: Step[] } } }).jobs.check.steps;
-const step = (name: string) => steps.find((s) => s.name === name);
+type Step = {
+  name?: string;
+  if?: string;
+  run?: string;
+  env?: Record<string, string>;
+  'continue-on-error'?: boolean;
+};
+type Part = { part: string; id: string; filter: string; outside: string };
+type Job = {
+  name: string;
+  if?: string;
+  needs?: string[];
+  steps: Step[];
+  'continue-on-error'?: boolean;
+  strategy?: { matrix: { part: string[]; include: Part[] } };
+};
+const jobs = (parse(read('.github/workflows/ci.yml')) as { jobs: Record<'static' | 'tests' | 'check', Job> }).jobs;
+const step = (name: string, job: 'static' | 'tests' = 'static') => jobs[job].steps.find((s) => s.name === name);
+const parts = jobs.tests.strategy!.matrix.include;
+const words = (text: string) => text.trim().split(/\s+/).filter(Boolean);
 
 describe('#597: tasks that read files outside their package', () => {
   it.each(Object.entries(READS))('%s has what it reads in its inputs', (id, files) => {
@@ -124,11 +142,93 @@ describe('#597: tasks that read files outside their package', () => {
 
   it('a pull request runs every other such task, independent of --affected', () => {
     const other = step('Tasks that read other packages');
+    const tests = step('Tests that read other packages', 'tests');
     expect(other?.if).toBe("github.event_name == 'pull_request'");
-    expect(other?.['continue-on-error']).toBeUndefined();
-    const [pnpm, turbo, run, ...tasks] = other?.run?.trim().split(/\s+/) ?? [];
+    expect(tests?.if).toBe("github.event_name == 'pull_request' && matrix.outside != ''");
+    for (const s of [other, tests]) expect(s?.['continue-on-error']).toBeUndefined();
+    const [pnpm, turbo, run, ...tasks] = words(other?.run ?? '');
     expect([pnpm, turbo, run]).toEqual(['pnpm', 'turbo', 'run']);
+    expect(tests?.run).toBe('pnpm turbo run ${{ matrix.outside }}');
+    const ofParts = parts.flatMap((p) => words(p.outside));
     const outside = [...inputs].filter(([, list]) => list.some((i) => i.startsWith(ROOT))).map(([id]) => id);
-    expect(tasks.sort()).toEqual(outside.filter((id) => !(id in NOT_IN_STEP)).sort());
+    expect([...tasks, ...ofParts].sort()).toEqual(outside.filter((id) => !(id in NOT_IN_STEP)).sort());
+  });
+});
+
+const TURBO_SCM_BASE = '${{ github.event.pull_request.base.sha }}';
+
+describe('the checks beside the tests', () => {
+  it.each([
+    ['Formatting (KD-01)', { run: 'pnpm format:check', if: undefined }],
+    [
+      'Lint, typecheck (affected)',
+      {
+        run: 'pnpm turbo run lint typecheck --affected',
+        if: "github.event_name == 'pull_request'",
+        env: { TURBO_SCM_BASE },
+      },
+    ],
+    ['Lint, typecheck (all)', { run: 'pnpm turbo run lint typecheck', if: "github.event_name != 'pull_request'" }],
+    ['Build (all apps, one release; MF-04)', { run: 'pnpm turbo run build', if: undefined }],
+  ])('%s runs what it says', (name, expected) => {
+    const { run, if: condition, env } = step(name) ?? {};
+    expect({ env, ...{ run, if: condition } }).toEqual({ env: undefined, ...expected });
+    expect(jobs.static.if).toBeUndefined();
+  });
+
+  it('the commit messages of a pull request are checked', () => {
+    const check = step('Commit messages (PR-01)');
+    expect(check?.if).toBe("github.event_name == 'pull_request'");
+    expect(check?.run).toMatch(/^pnpm commitlint --from .*base\.sha.* --to .*head\.sha/);
+  });
+});
+
+describe('the parts of the tests', () => {
+  const names = globSync(['{apps,packages,tools}/*/package.json', 'e2e/package.json'], { cwd: root }).map((file) =>
+    packageName(path.dirname(file)),
+  );
+  const rest = parts.find((p) => p.id === 'rest')!;
+  const filters = (part: Part) => words(part.filter).map((f) => f.replace('--filter=', ''));
+
+  it('every package belongs to exactly one part: `rest` leaves out what the others name, and nothing else', () => {
+    const named = parts.filter((p) => p !== rest).flatMap(filters);
+    expect(named.filter((name) => !names.includes(name))).toEqual([]);
+    expect(new Set(named).size).toBe(named.length);
+    expect(filters(rest).sort()).toEqual(named.map((name) => `!${name}`).sort());
+  });
+
+  it('every part has its packages, runs on a pull request and on the main branch, and none may fail quietly', () => {
+    expect(parts.map((p) => p.part)).toEqual(jobs.tests.strategy!.matrix.part);
+    expect(new Set(parts.map((p) => p.id)).size).toBe(parts.length);
+    expect(jobs.tests.if).toBeUndefined();
+    expect(step('Tests (affected)', 'tests')).toMatchObject({
+      if: "github.event_name == 'pull_request'",
+      run: 'pnpm turbo run test --affected ${{ matrix.filter }}',
+      env: { TURBO_SCM_BASE },
+    });
+    expect(step('Tests (all)', 'tests')).toMatchObject({
+      if: "github.event_name != 'pull_request'",
+      run: 'pnpm turbo run test ${{ matrix.filter }}',
+    });
+    for (const job of Object.values(jobs)) {
+      expect(job['continue-on-error']).toBeUndefined();
+      for (const s of job.steps) expect(s['continue-on-error']).toBeUndefined();
+    }
+  });
+
+  it.each([
+    ['success', 'success', 0],
+    ['failure', 'success', 1],
+    ['success', 'failure', 1],
+    ['success', 'cancelled', 1],
+    ['skipped', 'success', 1],
+  ])('the required check: checks %s, tests %s → exit %i', (checks, tests, code) => {
+    expect(jobs.check).toMatchObject({
+      name: 'Lint, typecheck, test, build',
+      needs: ['static', 'tests'],
+      if: 'always()',
+    });
+    const run = spawnSync('bash', ['-e', '-c', jobs.check.steps[0]!.run!], { env: { STATIC: checks, TESTS: tests } });
+    expect(run.status).toBe(code);
   });
 });

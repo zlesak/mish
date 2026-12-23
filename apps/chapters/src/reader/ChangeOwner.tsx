@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
-import { changeChapterOwner, type Chapter } from '@mish/api-client/chapters';
+import { useEffect, useRef, useState } from 'react';
+import { failureOutcome, isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
+import { changeChapterOwner, getChapter, listChapterCollaborators, type Chapter } from '@mish/api-client/chapters';
 import { useListUsers } from '@mish/api-client/users';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
@@ -47,6 +47,10 @@ export function ChangeOwner({
   const [debounced, setDebounced] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  /** #679: what is said when there is no answer about the change, or nothing could be sent. */
+  const [unsure, setUnsure] = useState('');
+  /** What a try without an answer asked for: the server may hold that change, whatever the next one is told. */
+  const lostRef = useRef<{ ownerId: string; version: number; keep: string | null }>(undefined);
   const [keep, setKeep] = useState(false);
 
   useEffect(() => {
@@ -66,6 +70,7 @@ export function ChangeOwner({
     setStep(null);
     setPicked(null);
     setError(null);
+    setUnsure('');
     setKeep(false);
   };
   // The option only means something for a previous owner other than the new one (the box is shown only then).
@@ -74,16 +79,67 @@ export function ChangeOwner({
     if (!picked) return;
     setBusy(true);
     setError(null);
+    setUnsure('');
+    // Offline before anything is sent: nothing reaches the server.
+    if (!navigator.onLine) {
+      setBusy(false);
+      return setUnsure(t('owner.offline'));
+    }
+    // The page shows another version than the lost try was read in: that try is over.
+    if (lostRef.current && lostRef.current.version !== (chapter.version ?? 1)) lostRef.current = undefined;
+    /** `keptAs`: the change was an earlier try's, with "keep" other than asked for now. */
+    const done = (keptAs?: 'kept' | 'keptNot') => {
+      lostRef.current = undefined;
+      const title = t('owner.done', { name, owner: picked.name });
+      if (keptAs === undefined) showToast({ tone: 'success', title });
+      else
+        showToast({
+          tone: 'warning',
+          title,
+          description: keptAs === 'kept' ? t('owner.keep.kept') : t('owner.keep.keptNot'),
+        });
+      close();
+      onChanged();
+    };
+    const asked = {
+      ownerId: picked.id,
+      version: chapter.version ?? 1,
+      keep: keepEffective ? (chapter.ownerId ?? null) : null,
+    };
+    // Read back: the owner chosen, one version on, and with "keep" the previous owner as a co-author.
+    const stored = async (lost: typeof asked): Promise<boolean | undefined> => {
+      try {
+        const found = await getChapter(chapter.id ?? '');
+        if (found.ownerId !== lost.ownerId || found.version !== lost.version + 1) return false;
+        if (lost.keep === null) return true;
+        const { elements } = await listChapterCollaborators(chapter.id ?? '');
+        return elements.some((c) => c.userId === lost.keep && c.right === 'edit');
+      } catch {
+        return undefined; // It cannot be read.
+      }
+    };
     try {
       await changeChapterOwner(chapter.id ?? '', {
         ownerId: picked.id,
         version: chapter.version ?? 1,
         ...(keepEffective ? { keepPreviousOwnerAs: 'edit' as const } : {}),
       });
-      showToast({ tone: 'success', title: t('owner.done', { name, owner: picked.name }) });
-      close();
-      onChanged();
+      done();
     } catch (failure) {
+      const unanswered = failureOutcome(failure) === 'unanswered';
+      // A refusal of a later try may be of the version that the lost one has already moved.
+      if (unanswered) lostRef.current = asked;
+      const lost = lostRef.current;
+      const found = lost && (await stored(lost));
+      if (found && lost) {
+        if (lost.keep === asked.keep) return done();
+        return done(lost.keep === null ? 'keptNot' : 'kept');
+      }
+      // Without an answer, or a conflict that may be with the lost try itself and nothing can be read.
+      if (unanswered || (lost && found === undefined && isApiError(failure) && failure.status === 409))
+        return setUnsure(`${t('owner.unknown')}. ${t('owner.checkState')}`);
+      // Refused, and what is there is not what the lost try asked for: that try is over.
+      if (found === false) lostRef.current = undefined;
       setError(failure);
     } finally {
       setBusy(false);
@@ -98,6 +154,7 @@ export function ChangeOwner({
           setSearch('');
           setPicked(null);
           setError(null);
+          setUnsure('');
           setKeep(false);
           setStep('pick');
         }}
@@ -115,10 +172,14 @@ export function ChangeOwner({
             items={items}
             {...(chapter.ownerId ? { selectedId: chapter.ownerId } : {})}
             onSelect={(id) => {
+              // Another person: the lost try is not what is asked any more.
+              if (lostRef.current && lostRef.current.ownerId !== id) lostRef.current = undefined;
               // A new pick (also after "Zpět") starts with the option off (O5: off by default).
               setKeep(false);
               const user = users.data?.elements.find((u) => u.id === id);
               setPicked({ id, name: user?.name ?? id });
+              setUnsure('');
+              setError(null);
               setStep('confirm');
             }}
             onSearchChange={setSearch}
@@ -164,6 +225,7 @@ export function ChangeOwner({
             onChange={setKeep}
           />
         ) : null}
+        {unsure ? <p role="alert">{unsure}</p> : null}
         {error ? (
           <p role="alert">
             {isNotTeacher(error)

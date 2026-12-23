@@ -530,7 +530,8 @@
       "cancel": "Cancel",
       "restored": "Version {version} is restored",
       "failed": "The version could not be restored. {reason}",
-      "unknown": "We could not tell whether the older version was restored. Restore it again: if it has been restored already, the editor offers to load the current version."
+      "unknown": "We could not tell whether the older version was restored. The server did not answer. Restore it again: if it has been restored already, we will notice.",
+      "offline": "You are offline, so nothing was sent. Try again once you are connected."
     },
     "left": {
       "notSaved": "The chapter was not saved",
@@ -601,13 +602,18 @@
       "label": "Let the previous owner keep the right to edit",
       "description": "The previous owner becomes a co-author: may edit the content and restore versions, but not publish or delete.",
       "notTeacher": "The previous owner is not a teacher who has signed in, so the right to edit cannot be kept. Clear the option.",
-      "limit": "The chapter already has the most collaborators, so the previous owner cannot keep the right to edit."
+      "limit": "The chapter already has the most collaborators, so the previous owner cannot keep the right to edit.",
+      "kept": "Your earlier try had already changed it. The previous owner kept the right to edit; you can remove it among the collaborators.",
+      "keptNot": "Your earlier try had already changed it. The previous owner did not keep the right to edit; you can add it among the collaborators."
     },
     "changing": "Changing the owner…",
     "done": "{owner} is now the owner of “{name}”",
     "notTeacher": "The selected user is not a teacher who has signed in. Choose someone else.",
     "cancel": "Cancel",
-    "close": "Close"
+    "close": "Close",
+    "unknown": "We could not tell whether the owner was changed",
+    "checkState": "The server did not answer. Reload the page and check whether the action was done.",
+    "offline": "You are offline, so nothing was sent. Try again once you are connected."
   },
   "import": {
     "open": "Import from Moodle",
