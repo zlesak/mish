@@ -16,8 +16,10 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
-    name: Lint, typecheck, test, build
+  # The checks and the tests run side by side: in one job they came close to its 15 minutes. `check` below sums them up
+  # under the name the ruleset of the branch requires.
+  static:
+    name: Lint, typecheck, build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -25,7 +27,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Full history: commitlint needs the PR range, `turbo --affected` the merge base.
+          # Full history: `turbo --affected` needs the merge base, commitlint the PR range.
           fetch-depth: 0
       - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
       - uses: actions/setup-node@v7
@@ -37,8 +39,8 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .turbo/cache
-          key: turbo-${{ runner.os }}-${{ github.sha }}
-          restore-keys: turbo-${{ runner.os }}-
+          key: turbo-checks-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-checks-${{ runner.os }}-
 
       - name: Commit messages (PR-01)
         if: github.event_name == 'pull_request'
@@ -48,34 +50,104 @@ jobs:
       # Reads the sources of every app, but no app change makes @mish/i18n affected (#597): run it directly, uncached.
       - name: Translation check
         run: pnpm --filter @mish/i18n run check:i18n
-      - name: Lint, typecheck, test (affected)
+      - name: Lint, typecheck (affected)
         if: github.event_name == 'pull_request'
-        run: pnpm turbo run lint typecheck test --affected
+        run: pnpm turbo run lint typecheck --affected
         env:
           TURBO_SCM_BASE: ${{ github.event.pull_request.base.sha }}
       # These read files outside their package, which --affected does not see (#597). Their turbo inputs list those
-      # files, so a task whose files did not change is answered from the cache.
+      # files, so a task whose files did not change is answered from the cache. The tests among them: job `tests`.
       - name: Tasks that read other packages
         if: github.event_name == 'pull_request'
         run: >-
           pnpm turbo run
-          @mish/api#test
           @mish/api-client#lint
-          @mish/ci#test
           @mish/e2e#lint
           @mish/e2e#typecheck
-          @mish/e2e#test
           @mish/guards#typecheck
-          @mish/guards#test
-          @mish/mf-config#test
-          @mish/service-kit#test
-          @mish/shell#test
-          @mish/tokens#test
-      - name: Lint, typecheck, test (all)
+      - name: Lint, typecheck (all)
         if: github.event_name != 'pull_request'
-        run: pnpm turbo run lint typecheck test
+        run: pnpm turbo run lint typecheck
       - name: Build (all apps, one release; MF-04)
         run: pnpm turbo run build
+
+  tests:
+    name: Tests (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [server, chapters and quizzes, models and courses, rest]
+        # `filter`: the packages of the part. `rest` is everything the others do not name, so a new package is tested
+        # without a change here. `outside`: its tests that read other packages (as in the job `static`).
+        include:
+          - part: server
+            id: server
+            filter: --filter=@mish/api --filter=@mish/service-kit
+            outside: '@mish/api#test @mish/service-kit#test'
+          - part: chapters and quizzes
+            id: chapters-quizzes
+            filter: --filter=@mish/chapters --filter=@mish/quizzes
+            outside: ''
+          - part: models and courses
+            id: models-courses
+            filter: --filter=@mish/models --filter=@mish/courses --filter=@mish/shell
+            outside: '@mish/shell#test'
+          - part: rest
+            id: rest
+            filter: >-
+              --filter=!@mish/api --filter=!@mish/service-kit --filter=!@mish/chapters --filter=!@mish/quizzes
+              --filter=!@mish/models --filter=!@mish/courses --filter=!@mish/shell
+            outside: '@mish/ci#test @mish/e2e#test @mish/guards#test @mish/mf-config#test @mish/tokens#test'
+    env:
+      TURBO_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Full history: `turbo --affected` needs the merge base.
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v6 # version from package.json "packageManager"
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Turborepo cache
+        uses: actions/cache@v6
+        with:
+          path: .turbo/cache
+          key: turbo-tests-${{ matrix.id }}-${{ runner.os }}-${{ github.sha }}
+          restore-keys: turbo-tests-${{ matrix.id }}-${{ runner.os }}-
+
+      - name: Tests (affected)
+        if: github.event_name == 'pull_request'
+        run: pnpm turbo run test --affected ${{ matrix.filter }}
+        env:
+          TURBO_SCM_BASE: ${{ github.event.pull_request.base.sha }}
+      - name: Tests that read other packages
+        if: github.event_name == 'pull_request' && matrix.outside != ''
+        run: pnpm turbo run ${{ matrix.outside }}
+      - name: Tests (all)
+        if: github.event_name != 'pull_request'
+        run: pnpm turbo run test ${{ matrix.filter }}
+
+  # The required check of the branch ruleset. It must run and fail also when a part failed or was cancelled: a skipped
+  # required check counts as passed.
+  check:
+    name: Lint, typecheck, test, build
+    needs: [static, tests]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        run: |
+          echo "checks: $STATIC, tests: $TESTS"
+          [ "$STATIC" = success ] && [ "$TESTS" = success ]
+        env:
+          STATIC: ${{ needs.static.result }}
+          TESTS: ${{ needs.tests.result }}
 
   secrets:
     name: Secret scan (KD-05)

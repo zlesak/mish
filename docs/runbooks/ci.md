@@ -23,7 +23,7 @@ filtry ve workflow sedí s modulem, že se na `main` nic těžkého neopakuje a 
 
 | Workflow / kontrola (název checku) | Každý PR | Jen PR se změnou v… | Noc (02:17 UTC, jen po změně `main`) | Týdně (po 05:17 UTC) | Štítek `full-ci` / ručně | Push na `main` |
 |---|---|---|---|---|---|---|
-| **CI** `Lint, typecheck, test, build` | ano (affected) | | | | | ano (vše; ohřívá cache pro PR) |
+| **CI** `Lint, typecheck, build`, `Tests (server)`, `Tests (chapters and quizzes)`, `Tests (models and courses)`, `Tests (rest)` (části vedle sebe, každá s vlastní cache Turborepa), `Lint, typecheck, test, build` (souhrn: zelený jen se všemi částmi; povinný check) | ano (affected) | | | | | ano (vše; ohřívá cache pro PR) |
 | **CI** `Secret scan (KD-05)` | ano | | | | | ano |
 | **CI** `Dependency review` | ano (`pnpm audit` blokuje, jen když PR mění závislosti) | | | | | |
 | **E2E** `Release images` (build + kontroly image, dřív `images.yml`) | ano, kromě PR jen s dokumentací | | ano | ano | ano | |
@@ -48,17 +48,23 @@ Každý workflow má i vlastní soubor workflow ve svém filtru cest, takže zm�
 
 ### Úlohy, které čtou soubory mimo svůj balíček
 
-`turbo --affected` vybírá balíčky jen podle souborů uvnitř nich, `inputs` mimo balíček nebere v úvahu. Job
-`Lint, typecheck, test, build` má proto dva kroky navíc (#597):
+`turbo --affected` vybírá balíčky jen podle souborů uvnitř nich, `inputs` mimo balíček nebere v úvahu. CI
+má proto tři kroky navíc (#597):
 
 - `Translation check` (každý PR i `main`): `check:i18n` přímo, bez turbo a bez cache;
-- `Tasks that read other packages` (jen PR): vyjmenované úlohy bez `--affected`. Turbo je bere
+- `Tasks that read other packages` a v každé části testů `Tests that read other packages` (jen PR): vyjmenované úlohy bez `--affected`. Turbo je bere
   z obnovené cache (poslední zelený běh PR, jinak poslední zelený běh `main`); úloha, jejíž vstupy v ní nejsou, se
   spustí celá, včetně testů `api`.
 
 Začne-li nějaká úloha číst soubor mimo svůj balíček (a ten nepatří balíčku, na jehož úlohy čeká přes `dependsOn`, ani
 do `globalDependencies`): doplnit ho do `inputs` té úlohy v `turbo.json` (s `$TURBO_DEFAULT$`), úlohu do kroku
-`Tasks that read other packages` a příklad cesty do `tools/ci/tests/outside-inputs.test.ts`.
+`Tasks that read other packages` (testy do `outside` své části) a příklad cesty do `tools/ci/tests/outside-inputs.test.ts`.
+
+### Části testů
+
+Část testů vybírá balíčky filtrem v matici jobu `tests` v `ci.yml`. `Tests (rest)` bere všechno, co ostatní části
+nejmenují, takže nový balíček se testuje bez zásahu. Přesune-li se balíček do jiné části, musí se jeho jméno přesunout
+i ve výjimkách `rest`; hlídá to `tools/ci/tests/outside-inputs.test.ts`.
 
 ### Proč takhle (po workflow)
 
