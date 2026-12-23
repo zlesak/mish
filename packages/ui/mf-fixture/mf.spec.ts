@@ -110,6 +110,8 @@ test('a listing with the filter bar: URL state works, no overlay code, @mish/ui 
   expect(components.has('filter-bar'), 'filter-bar').toBe(true);
   expect(components.has('date-field'), 'date-field on first load').toBe(false);
   // The rule M2-7/M2-8 assert on the real listings (e2e budgets): only the measured entries on first load.
+  // The chunk map names a part by its folder; LazySection is no entry of its own but comes with `notification` (#527).
+  components.delete('lazysection');
   expect(unexpectedListingUiEntries(components)).toEqual([]);
   const uiJs = [...new Set(hostFiles)].filter((f) => f.endsWith('.js') && isUi(hostChunks[f]!));
   const uiGzip = uiJs.reduce((sum, f) => sum + gzipSync(read(f), { level: 9 }).length, 0);
