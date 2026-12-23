@@ -12,6 +12,7 @@ import request from 'supertest';
 import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainers';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import {
+  JOBS_COLLECTION,
   applyServiceKit,
   ClamdScanner,
   loadMatrix,
@@ -146,6 +147,13 @@ async function settle(operationId: string, timeout = ciMs(120_000)): Promise<Ope
   await expect
     .poll(async () => (await ops().findOne({ _id: operationId }))?.state, { timeout, interval: 100 })
     .toMatch(/succeeded|failed|cancelled/);
+  // The clean-up of an operation runs after its final state: wait for the attempt to end, too.
+  await expect
+    .poll(
+      async () =>
+        (await t.db.collection<{ _id: string; state: string }>(JOBS_COLLECTION).findOne({ _id: operationId }))?.state,
+    )
+    .not.toBe('running');
   return (await ops().findOne({ _id: operationId }))!;
 }
 function glb(size: number): Buffer {

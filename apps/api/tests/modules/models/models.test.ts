@@ -77,6 +77,7 @@ import {
   type ModelQuizUse,
   type SnapshotTransaction,
 } from '../../../src/modules/models/index';
+import { failFinalWrite } from '../../shared/final-write';
 import { uploadDeadlineMs, UploadsService } from '../../../src/modules/models/uploads.service';
 import { UsageConsumer } from '../../../src/modules/models/usage.consumer';
 import { afterNextRead } from '../../shared/write-races';
@@ -301,6 +302,13 @@ async function settle(operationId: string, timeout = ciMs(10_000)): Promise<Oper
   await expect
     .poll(async () => (await ops().findOne({ _id: operationId }))?.state, { timeout })
     .toMatch(/succeeded|failed|cancelled/);
+  // The clean-up of an operation runs after its final state: wait for the attempt to end, too.
+  await expect
+    .poll(
+      async () =>
+        (await t.db.collection<{ _id: string; state: string }>(JOBS_COLLECTION).findOne({ _id: operationId }))?.state,
+    )
+    .not.toBe('running');
   return (await ops().findOne({ _id: operationId }))!;
 }
 
@@ -1954,6 +1962,7 @@ describe('MINOR-3: a failed first processing keeps the usage invariant', () => {
         db: client.db(),
         progress: async () => undefined,
         fence: async () => undefined,
+        fail: async () => undefined,
       }),
     ).rejects.toThrow(/CSV_INVALID/);
     return { doc, uploadIds: [m, tex, csv] };
@@ -2908,6 +2917,8 @@ async function processAgain(modelId: string, operationId: string, attempt = 2) {
     db: client.db(),
     progress: async () => undefined,
     fence: async () => undefined,
+    succeed: async () => undefined,
+    fail: async () => undefined,
   });
 }
 
@@ -3856,23 +3867,73 @@ describe(
       await expectUsableAgain(id, doc.fileIds, file);
     });
 
-    it('a switched model stays as it is when its operation ends failed', async () => {
+    it('attempts whose final write never gets through switch nothing', async () => {
       const { id, doc } = await createModel();
-      const service = app.get(OperationsService) as unknown as { finish(...args: unknown[]): Promise<boolean> };
-      const finish = service.finish.bind(app.get(OperationsService));
+      // Uploaded first: its file-check has a final write too.
       const upload = await newFile();
-      // Every final write of an attempt fails; only the dead-letter path (no job) gets through.
-      vi.spyOn(service, 'finish').mockImplementation(async (...args) => {
-        if (args[3] !== undefined) throw new Error('mongo is down');
-        return finish(...args);
-      });
+      failFinalWrite(app.get(OperationsService), Infinity);
       const { res, file } = await replace(id, doc.version, upload);
       const op = await settle(res.body.id);
-      expect(op.state).toBe('failed');
-      expect(await modelOf(id)).toMatchObject({ pending: null, processingState: 'ready', fileIds: [file] });
-      expect((await uploads().findOne({ _id: new ObjectId(file) }))?.modelId).toBe(id);
-      expect(await gridFiles().countDocuments({ _id: new ObjectId(file) })).toBe(1);
+      expect(op.error).toMatchObject({ code: 'INTERNAL_ERROR' });
+      await expectUsableAgain(id, doc.fileIds, file);
     });
+
+    it('the final write of a replacement fails once: succeeded, the model switched once (#566)', async () => {
+      const { id, doc } = await createModel();
+      const events = await outbox().countDocuments({ type: 'ModelChanged' });
+      const upload = await newFile();
+      failFinalWrite(app.get(OperationsService));
+      const { res, file } = await replace(id, doc.version, upload);
+      const op = await settle(res.body.id);
+      expect(op.error).toBeNull();
+      expect(op.state).toBe('succeeded');
+      expect(op.result).toMatchObject({ warnings: expect.any(Array) });
+      expect((await jobs().findOne({ kind: 'operation:model-processing', attempts: 2 }))?.state).toBe('succeeded');
+      expect(await modelOf(id)).toMatchObject({ pending: null, processingState: 'ready', fileIds: [file] });
+      expect(await outbox().countDocuments({ type: 'ModelChanged' })).toBe(events + 1);
+    });
+
+    it.each(['create', 'replace'] as const)(
+      'a refused CSV keeps its reason when the final write of a %s fails once (#566)',
+      async (mode) => {
+        const doc = mode === 'replace' ? (await createModel()).doc : undefined;
+        const [m, tex, csv] = [
+          await cleanUpload('alice-sub', 'organ.glb'),
+          await cleanUpload('alice-sub', 'detail.jpg'),
+          await cleanUpload('alice-sub', 'detail.csv', Buffer.from('#ff0000;Head\ninvalid-row\n')),
+        ];
+        const files = {
+          uploadId: m,
+          fileSenseType: 'MODEL',
+          relatedFiles: [
+            {
+              uploadId: tex,
+              fileSenseType: 'OTHER_TEXTURE',
+              relatedFiles: [{ uploadId: csv, fileSenseType: 'CSV_FILE' }],
+            },
+          ],
+        };
+        failFinalWrite(app.get(OperationsService));
+        const request =
+          doc === undefined ? http().post('/api/models') : http().put(`/api/models/${doc._id.toHexString()}`);
+        const res = await request
+          .set(await auth('alice-sub'))
+          .set('Idempotency-Key', key())
+          .send({ name: 'Lebka', files, ...(doc === undefined ? {} : { version: doc.version }) });
+        expect(res.status, JSON.stringify(res.body)).toBe(202);
+        const op = await settle(res.body.id);
+        expect(op.error).toMatchObject({ code: 'CSV_INVALID' });
+        expect((await jobs().findOne({ kind: 'operation:model-processing', attempts: 2 }))?.state).toBe('succeeded');
+        if (doc === undefined) expect(await models().countDocuments()).toBe(0);
+        else
+          expect(await modelOf(doc._id.toHexString())).toMatchObject({
+            pending: null,
+            processingState: 'ready',
+            fileIds: doc.fileIds,
+          });
+        expect((await uploads().findOne({ _id: new ObjectId(csv) }))?.modelId).toBeNull();
+      },
+    );
 
     /** The kind's clean-up, called as the operations module calls it. */
     const onFailed = (operationId: string, modelId: string, mode: 'create' | 'replace') => {
@@ -3954,6 +4015,86 @@ describe(
       });
       afterEach(() => {
         Object.assign(registration('operation:file-check'), fileCheck);
+      });
+
+      const jobOfUpload = (id: string) =>
+        t.db.collection<{ _id: string; attempts: number; state: string }>(JOBS_COLLECTION).findOne({ _id: id });
+
+      it.each([
+        ['a clean file', 'organ.glb', 'succeeded'],
+        ['a refused file', 'bad.glb', 'failed'],
+      ])('the final write fails once, %s: the same end on the second run (#566)', async (_, fileName, state) => {
+        failFinalWrite(app.get(OperationsService));
+        const content = state === 'succeeded' ? FILES['organ.glb'] : Buffer.from('no model at all');
+        const res = await upload('alice-sub', fileName, content);
+        const op = await settle(res.body.id);
+        expect(op.state).toBe(state);
+        if (state === 'failed') expect(op.error).toMatchObject({ code: 'FILE_TYPE_MISMATCH' });
+        expect((await jobOfUpload(res.body.id))?.attempts).toBe(2);
+        expect((await uploads().findOne({ _id: new ObjectId(res.body.resource.id) }))?.state).toBe(
+          state === 'succeeded' ? 'clean' : 'failed',
+        );
+        expect(await gridFiles().countDocuments()).toBe(state === 'succeeded' ? 1 : 0);
+      });
+
+      it('a refused file not deleted yet: the repeated job only deletes it (#566)', async () => {
+        const service = app.get(UploadsService) as unknown as { deleteRefused(...args: unknown[]): Promise<void> };
+        vi.spyOn(service, 'deleteRefused').mockRejectedValueOnce(new Error('the process ends here'));
+        const scan = vi.spyOn(scanner, 'scan');
+        const res = await upload('alice-sub', 'bad.glb', Buffer.from('no model at all'));
+        const before = await settle(res.body.id);
+        expect(before.error).toMatchObject({ code: 'FILE_TYPE_MISMATCH' });
+        await expect.poll(() => gridFiles().countDocuments()).toBe(0);
+        await app.get(QueueWorker).idle();
+        expect((await jobOfUpload(res.body.id))?.attempts).toBe(2);
+        expect(scan).toHaveBeenCalledTimes(1);
+        expect(await ops().findOne({ _id: res.body.id })).toEqual(before);
+      });
+
+      it('the process ends on the last attempt before the refused file is deleted: the dead job deletes it (#566)', async () => {
+        const service = app.get(UploadsService) as unknown as { deleteRefused(...args: unknown[]): Promise<void> };
+        const gate = new Promise<void>((r) => (release = r));
+        // The first attempt never gets to delete; its lease then runs out, as after a kill.
+        const remove = vi.spyOn(service, 'deleteRefused').mockImplementationOnce(() => gate);
+        registration('operation:file-check').concurrency = 2;
+        const res = await upload('alice-sub', 'bad.glb', Buffer.from('no model at all'));
+        await expect.poll(() => remove.mock.calls.length).toBe(1);
+        const before = (await ops().findOne({ _id: res.body.id }))!;
+        expect(before.state).toBe('failed');
+        expect(await gridFiles().countDocuments()).toBe(1);
+        await jobs().updateOne(
+          { kind: 'operation:file-check', state: 'running' },
+          { $set: { attempts: 10, leaseOwner: 'dead-worker', leaseUntil: new Date(Date.now() - 1) } },
+        );
+        await expect.poll(() => gridFiles().countDocuments()).toBe(0);
+        expect((await jobOfUpload(res.body.id))?.state).toBe('dead');
+        expect(await ops().findOne({ _id: res.body.id })).toEqual(before);
+        release();
+      });
+
+      it('a stale attempt that refuses a file the newer one passed changes and deletes nothing (#566)', async () => {
+        let first = true;
+        const gate = new Promise<void>((r) => (release = r));
+        const scan = vi.spyOn(scanner, 'scan').mockImplementation(async (content) => {
+          if (!Buffer.isBuffer(content)) for await (const _ of content);
+          if (!first) return { verdict: 'clean' };
+          first = false;
+          await gate;
+          return { verdict: 'infected', signature: 'Eicar-Test-Signature' };
+        });
+        registration('operation:file-check').concurrency = 2;
+        const res = await upload('alice-sub', 'organ.glb', FILES['organ.glb']);
+        await expect.poll(() => scan.mock.calls.length).toBe(1);
+        await jobs().updateOne(
+          { kind: 'operation:file-check', state: 'running' },
+          { $set: { leaseOwner: 'dead-worker', leaseUntil: new Date(Date.now() - 1) } },
+        );
+        await expect.poll(async () => (await ops().findOne({ _id: res.body.id }))?.state).toBe('succeeded');
+        release();
+        await app.get(QueueWorker).idle();
+        expect((await ops().findOne({ _id: res.body.id }))?.state).toBe('succeeded');
+        expect((await uploads().findOne({ _id: new ObjectId(res.body.resource.id) }))?.state).toBe('clean');
+        expect(await gridFiles().countDocuments()).toBe(1);
       });
 
       it('attempts that all time out give the file up, with the timeout as the reason', async () => {

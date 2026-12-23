@@ -33,7 +33,8 @@ import { configureApp, createExpress } from '../../../src/configure-app';
 import { runMigrations } from '../../../src/migrations/run-migrations';
 import { ChaptersModule, ChaptersPublicApi, type ChapterForIndex } from '../../../src/modules/chapters';
 import { ModelsPublicApi, type PublishedModelRef } from '../../../src/modules/models';
-import { OperationsModule } from '../../../src/modules/operations';
+import { OperationsModule, OperationsService } from '../../../src/modules/operations';
+import { failFinalWrite } from '../../shared/final-write';
 import { UsersModule } from '../../../src/modules/users';
 import { SearchModule } from '../../../src/modules/search/index';
 import { CONTENT_LIMITS, parseContent, storedDocumentBytes } from '@mish/content/schema';
@@ -500,6 +501,22 @@ describe('reindexSearch: from primary data, one at a time, searching from the ol
     expect(actual).toEqual(expected);
     expect(await found('mozecek', carol)).toEqual(['c-2']);
     expect(await found('zastaraly', carol)).toEqual([]);
+  });
+
+  it('the final write fails once: the job runs again and succeeds, the index written once (#566)', async () => {
+    await t.db.collection('chapters').insertOne(chapterDoc('c-1', 'Lebka', 'Explorativní anatomie'));
+    const res = await reindex('reindex-key-final');
+    failFinalWrite(app.get(OperationsService));
+    // The second attempt waits for its backoff (5 s): made due at once.
+    await expect
+      .poll(async () => {
+        await t.db.collection(JOBS_COLLECTION).updateMany({ state: 'queued' }, { $set: { runAt: new Date() } });
+        await app.get(QueueWorker).drain();
+        return (await t.db.collection('operations').findOne({ _id: res.body.id }))!['state'] as string;
+      })
+      .toBe('succeeded');
+    expect(await index().countDocuments()).toBe(1);
+    vi.restoreAllMocks();
   });
 
   it('only one runs: a second request returns the running operation; after it finished a new one starts', async () => {

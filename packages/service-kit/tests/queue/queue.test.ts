@@ -9,6 +9,7 @@ import {
   JobQueue,
   LeaseLostError,
   QueueWorker,
+  type JobContext,
   type JobDocument,
 } from '../../src/queue/queue';
 
@@ -215,6 +216,22 @@ describe('JobQueue + QueueWorker (AS-02, R17)', () => {
     w.start(queue);
     await expect.poll(() => jobs().countDocuments({ state: 'succeeded' }), { timeout: 10_000 }).toBe(6);
     expect(peak).toBe(1);
+  });
+
+  it('returnSettles: a handler that returns after the timeout succeeds its job, one that throws does not', async () => {
+    const w = worker();
+    const late = async (job: JobContext) => {
+      await new Promise<void>((r) => job.signal.addEventListener('abort', () => r(), { once: true }));
+      if (job.kind === 'search-reindex') throw new Error('gave up');
+    };
+    const options = { timeoutMs: 50, maxAttempts: 1, returnSettles: true };
+    w.register('model-processing', late, options);
+    w.register('search-reindex', late, options);
+    await queue.enqueue({ kind: 'model-processing', payload: {} });
+    await queue.enqueue({ kind: 'search-reindex', payload: {} });
+    await w.drain();
+    expect((await jobs().findOne({ kind: 'model-processing' }))?.state).toBe('succeeded');
+    expect((await jobs().findOne({ kind: 'search-reindex' }))?.state).toBe('dead');
   });
 
   it('an attempt over its timeout is aborted and, once its handler stops, counts as a failure', async () => {

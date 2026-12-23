@@ -101,6 +101,7 @@ export class UploadsService implements OnModuleInit {
       timeoutMs: this.options.CLAMD_TIMEOUT_MS + 60_000,
       run: (ctx) => this.inspect(ctx),
       onFailed: ({ payload, db }) => this.giveUp(db, new ObjectId(payload.uploadId)),
+      onFinished: ({ payload, db }) => this.deleteRefused(db, new ObjectId(payload.uploadId)),
     });
   }
 
@@ -244,6 +245,10 @@ export class UploadsService implements OnModuleInit {
    */
   private async giveUp(db: Db, id: ObjectId): Promise<void> {
     await this.uploads(db).updateOne({ _id: id, state: 'checking' }, { $set: { state: 'failed' } });
+    await this.deleteRefused(db, id);
+  }
+
+  private async deleteRefused(db: Db, id: ObjectId): Promise<void> {
     // `failed` also from an earlier call whose file delete did not get through.
     if ((await this.uploads(db).countDocuments({ _id: id, state: 'failed' }, { limit: 1 })) > 0)
       await deleteFile(db, id);
@@ -256,9 +261,12 @@ export class UploadsService implements OnModuleInit {
     const upload = await uploads.findOne({ _id: id });
     if (upload === null) throw new OperationFailedError({ code: 'NOT_FOUND' });
     const fileName = upload.fileName;
+    // The verdict and the reason commit together; the file goes only after that (onFinished, #566).
     const refuse = async (error: AppError): Promise<never> => {
-      await deleteFile(ctx.db, id);
-      await uploads.updateOne({ _id: id }, { $set: { state: 'failed' } });
+      await this.fenced(ctx, async (session) => {
+        await uploads.updateOne({ _id: id, state: 'checking' }, { $set: { state: 'failed' } }, { session });
+        await ctx.fail(session, error);
+      });
       throw new OperationFailedError(error);
     };
 
@@ -317,16 +325,6 @@ export class UploadsService implements OnModuleInit {
       if (objErrors.length > 0) await refuse({ code: 'FILE_TYPE_MISMATCH', params: { fileName }, errors: objErrors });
     }
 
-    // Clean: only now may a model use the file. Fenced, so a stale attempt cannot mark it (W7 DEVCR M2).
-    const session = ctx.client.startSession();
-    try {
-      await session.withTransaction(async () => {
-        await ctx.fence(session);
-        await uploads.updateOne({ _id: id, state: 'checking' }, { $set: { state: 'clean', fileType } }, { session });
-      });
-    } finally {
-      await session.endSession();
-    }
     const result: FileCheckResult = {
       uploadId: ctx.payload.uploadId,
       fileName,
@@ -334,7 +332,29 @@ export class UploadsService implements OnModuleInit {
       fileType,
       expiresAt: upload.expiresAt.toISOString(),
     };
-    return { resource: { type: 'model-upload' as const, id: ctx.payload.uploadId }, result };
+    const outcome = { resource: { type: 'model-upload' as const, id: ctx.payload.uploadId }, result };
+    // Clean: only now may a model use the file. Fenced, so a stale attempt cannot mark it (W7 DEVCR M2).
+    await this.fenced(ctx, async (session) => {
+      await uploads.updateOne({ _id: id, state: 'checking' }, { $set: { state: 'clean', fileType } }, { session });
+      await ctx.succeed(session, outcome);
+    });
+    return outcome;
+  }
+
+  /** A transaction of the job: it commits only while the job holds its lease. */
+  private async fenced(
+    ctx: OperationContext<FileCheckPayload>,
+    work: (session: ClientSession) => Promise<void>,
+  ): Promise<void> {
+    const session = ctx.client.startSession();
+    try {
+      await session.withTransaction(async () => {
+        await ctx.fence(session);
+        await work(session);
+      });
+    } finally {
+      await session.endSession();
+    }
   }
 
   /** Checked uploads of an owner, for createModel / updateModel (ADR 0005 R30). */

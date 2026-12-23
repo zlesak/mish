@@ -560,8 +560,8 @@ export class ModelsService implements OnModuleInit {
     const uploads = this.uploads(ctx.db);
     const model = await models.findOne({ _id: oid });
     if (model === null || model.pending === null || model.pending.operationId !== ctx.operationId) {
-      // Another attempt of this operation already switched or compensated (a retry after a crash, a lost lease or an
-      // error after the switch), or the model was deleted meanwhile (#262).
+      // The model was deleted meanwhile (#262), or the clean-up of this operation released it while a stale attempt
+      // still ran. A switch or a compensation by an attempt ends the operation with it, so no later run gets here (#566).
       await this.releaseIfDeleted(ctx.db, modelId);
       throw new OperationFailedError({ code: 'NOT_FOUND' });
     }
@@ -577,7 +577,8 @@ export class ModelsService implements OnModuleInit {
     await ctx.progress(10, 'CSV');
     const csv = await readCsvs(tree, files, (id) => readAll(ctx.db, new ObjectId(id)));
     if (!csv.ok) {
-      await this.failProcessing(ctx);
+      // With the compensation: without its `pending` a later run could not tell why it failed (#566).
+      await this.failProcessing({ ...ctx, record: (session) => ctx.fail(session, csv.error) });
       throw new OperationFailedError(csv.error);
     }
     const csvText = csv.value;
@@ -612,6 +613,11 @@ export class ModelsService implements OnModuleInit {
     // The converted file belongs to the model like the tree's files: downloads (FILE-019), release and delete.
     const fileIds = conversion.viewerFileId === null ? ids : [...ids, conversion.viewerFileId];
     const oldIds = model.fileIds.filter((id) => !fileIds.includes(id));
+    // common.yaml ModelProcessingResult: the warnings the teacher should see (the model itself is ready).
+    const outcome = {
+      resource: { type: 'model' as const, id: modelId, location: modelLocation(modelId) },
+      result: { warnings: conversion.warning === null ? [] : [conversion.warning] },
+    };
 
     await ctx.progress(90, 'SAVE');
     const switched = await this.inTransaction(async (session) => {
@@ -694,6 +700,7 @@ export class ModelsService implements OnModuleInit {
         aggregate: { type: 'model', id: modelId },
         data: { modelId, name: after.name, state: after.state, version: after.version, ownerId: after.ownerId },
       });
+      await ctx.succeed(session, outcome);
       return { after, retain, releasable };
     }, ctx.client);
     if (switched === null) {
@@ -703,11 +710,7 @@ export class ModelsService implements OnModuleInit {
     // The switch is committed: a failure from here on must not make the queue run the processing again (#262). What
     // stays released is removed by the cleanup (released uploads have expired, AS-06).
     if (!switched.retain) await this.deleteReleased(ctx.db, switched.releasable).catch(() => undefined);
-    // common.yaml ModelProcessingResult: the warnings the teacher should see (the model itself is ready).
-    return {
-      resource: { type: 'model' as const, id: modelId, location: modelLocation(modelId) },
-      result: { warnings: conversion.warning === null ? [] : [conversion.warning] },
-    };
+    return outcome;
   }
 
   /** MOD-026: whether an attempt or result names one of the files; true without the port (fail closed). */
@@ -753,6 +756,8 @@ export class ModelsService implements OnModuleInit {
     readonly client: MongoClient;
     readonly db: Db;
     fence?(session: ClientSession): Promise<void>;
+    /** The operation's final state, written with the compensation (an attempt's own, not onFailed). */
+    record?(session: ClientSession): Promise<void>;
   }) {
     const { operationId } = failed;
     const { modelId, mode } = failed.payload;
@@ -760,6 +765,7 @@ export class ModelsService implements OnModuleInit {
     const uploads = this.uploads(failed.db);
     await this.inTransaction(async (session) => {
       await failed.fence?.(session);
+      await failed.record?.(session);
       const model = await models.findOne({ _id: new ObjectId(modelId) }, { session });
       if (model === null || model.pending?.operationId !== operationId) return;
       // The current tree and the older trees (MOD-020) stay the model's; only the replacement's uploads go back.

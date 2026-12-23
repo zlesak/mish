@@ -177,6 +177,8 @@ export class MoodleImportService implements OnModuleInit {
       run: (ctx) => this.run(ctx),
       // The archive of an import that could not be done; a chapter already written stays.
       onFailed: ({ payload, db }) => this.finish(db, new ObjectId(payload.importId)),
+      // Only after the final state: a second run needs the archive to reach the same result (#566).
+      onFinished: ({ payload, db }) => this.finish(db, new ObjectId(payload.importId)),
     });
   }
 
@@ -184,14 +186,23 @@ export class MoodleImportService implements OnModuleInit {
    * PV-12: which of the two actions applies is decided here, on the real target (the guard could only gate the roles,
    * ImportGateLoader), before anything is stored. Audited like a refusal of the guard (AUD-005). A target that does not
    * exist is a plain 404 (nothing was refused), a foreign one 403 (a teacher sees every chapter, R35), an old version 409.
+   * A key already used is not judged by the version (#569): the import it started may be what changed the chapter.
+   * The stored record then decides, once the archive is read: the same request or IDEMPOTENCY_KEY_MISMATCH.
    */
-  private async authorize(principal: Principal, target: ImportTarget | null): Promise<Result<void, AppError>> {
+  private async authorize(
+    principal: Principal,
+    target: ImportTarget | null,
+    key: string,
+  ): Promise<Result<void, AppError>> {
     if (target === null) return this.decided(principal, NEW_ACTIONS, undefined, { type: 'chapter' });
     const doc = await this.chapters.get(target.chapterId);
     if (doc === null) return err({ code: 'NOT_FOUND' });
     const allowed = this.decided(principal, TARGET_ACTIONS, doc, { type: 'chapter', id: doc._id, name: doc.name });
     if (!allowed.ok) return allowed;
-    if (doc.version !== target.version)
+    if (
+      doc.version !== target.version &&
+      (await this.imports().countDocuments({ ownerId: principal.sub, key }, { limit: 1 })) === 0
+    )
       return err({ code: 'VERSION_CONFLICT', params: { currentVersion: doc.version } });
     return ok(undefined);
   }
@@ -316,7 +327,7 @@ export class MoodleImportService implements OnModuleInit {
         current = stream;
         const fileName = safeName(info.filename);
         // PV-12: decided before a byte is stored (the stream waits meanwhile).
-        this.authorize(principal, target.value)
+        this.authorize(principal, target.value, key)
           .then(async (allowed) => {
             if (!allowed.ok) return refuse(allowed);
             if (handled) return;
@@ -427,28 +438,17 @@ export class MoodleImportService implements OnModuleInit {
     }
   }
 
-  /**
-   * The job. A final failure deletes the archive; a retryable one (clamd down) keeps it for the next attempt, and after
-   * the last one onFailed deletes it.
-   */
-  private async run(ctx: OperationContext<ImportPayload>) {
-    const id = new ObjectId(ctx.payload.importId);
-    try {
-      const outcome = await this.convert(ctx, id);
-      await this.finish(ctx.db, id);
-      return outcome;
-    } catch (e) {
-      if (e instanceof OperationFailedError) await this.finish(ctx.db, id);
-      throw e;
-    }
-  }
-
   private async finish(db: Db, id: ObjectId): Promise<void> {
     await deleteArchive(db, id);
     await db.collection<ImportDocument>(IMPORTS_COLLECTION).updateOne({ _id: id }, { $set: { state: 'done' } });
   }
 
-  private async convert(ctx: OperationContext<ImportPayload>, id: ObjectId) {
+  /**
+   * The job. The chapter and the operation's result commit together; the archive is deleted after the final state
+   * (onFinished), so a retry after clamd was down, or after a lost write, still has it.
+   */
+  private async run(ctx: OperationContext<ImportPayload>) {
+    const id = new ObjectId(ctx.payload.importId);
     const doc = await ctx.db.collection<ImportDocument>(IMPORTS_COLLECTION).findOne({ _id: id });
     if (doc === null) throw new OperationFailedError({ code: 'NOT_FOUND' });
     const { fileName } = doc;
@@ -523,8 +523,21 @@ export class MoodleImportService implements OnModuleInit {
     }
 
     await ctx.progress(85, 'CHAPTER');
-    const worker = { client: ctx.client, db: ctx.db, fence: (s: ClientSession) => ctx.fence(s) };
     const target = doc.target ?? null;
+    const outcome = {
+      resource: { type: 'chapter' as const, id: doc.chapterId, location: chapterLocation(doc.chapterId) },
+      result: {
+        chapterId: doc.chapterId,
+        mode: target === null ? ('new' as const) : target.mode,
+        ...imported.summary,
+      } satisfies MoodleImportSummary,
+    };
+    const worker = {
+      client: ctx.client,
+      db: ctx.db,
+      fence: (s: ClientSession) => ctx.fence(s),
+      succeed: (s: ClientSession) => ctx.succeed(s, outcome),
+    };
     let written;
     if (target === null) {
       if (doc.mainModelId === null) throw new OperationFailedError({ code: 'INTERNAL_ERROR' });
@@ -553,14 +566,6 @@ export class MoodleImportService implements OnModuleInit {
         });
     }
     if (!written.ok) throw new OperationFailedError(written.error);
-    const result: MoodleImportSummary = {
-      chapterId: doc.chapterId,
-      mode: target === null ? 'new' : target.mode,
-      ...imported.summary,
-    };
-    return {
-      resource: { type: 'chapter' as const, id: doc.chapterId, location: chapterLocation(doc.chapterId) },
-      result,
-    };
+    return outcome;
   }
 }

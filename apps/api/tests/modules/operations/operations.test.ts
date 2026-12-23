@@ -30,6 +30,7 @@ import {
   JobQueue,
   JOBS_COLLECTION,
   KIT_MONGO,
+  LeaseLostError,
   Operation,
   parseMatrix,
   QueueWorker,
@@ -86,6 +87,7 @@ class SampleKind implements OnModuleInit {
   script: Script = async () => undefined;
   runs = 0;
   onFailed: (failure: OperationFailure<{ name: string }>) => Promise<void> = async () => undefined;
+  onFinished: (operation: OperationFailure<{ name: string }>) => Promise<void> = async () => undefined;
   constructor(private readonly operations: OperationsService) {}
   onModuleInit(): void {
     this.operations.registerKind<{ name: string }>('model-processing', {
@@ -97,6 +99,7 @@ class SampleKind implements OnModuleInit {
         return this.script(ctx);
       },
       onFailed: (failure) => this.onFailed(failure),
+      onFinished: (operation) => this.onFinished(operation),
     });
     // A kind that cannot be cancelled, running the same script.
     this.operations.registerKind<{ name: string }>('search-reindex', {
@@ -194,6 +197,7 @@ beforeEach(async () => {
   kind.script = async () => undefined;
   kind.runs = 0;
   kind.onFailed = async () => undefined;
+  kind.onFinished = async () => undefined;
   for (const c of [OPERATIONS_COLLECTION, JOBS_COLLECTION, 'models_sample', 'kit_idempotency'])
     await t.db.collection(c).deleteMany({});
 });
@@ -1144,6 +1148,117 @@ describe('the periodic check is scheduled at startup (#522)', { timeout: 60_000 
     } finally {
       every.mockRestore();
       await started.close();
+    }
+  });
+});
+
+describe('a kind that ends its operation in its own transaction (#566)', () => {
+  const written = () => t.db.collection('models_sample').countDocuments({ _id: 'work' as never });
+  const jobOf = async (id: string) =>
+    (await t.db.collection<{ _id: string; state: string }>(JOBS_COLLECTION).findOne({ _id: id }))?.state;
+  /** The kind's transaction: its own write and the final state. */
+  const work = async (ctx: OperationContext<{ name: string }>, end: 'succeed' | 'fail') => {
+    const session = ctx.client.startSession();
+    try {
+      await session.withTransaction(async () => {
+        await ctx.db.collection('models_sample').insertOne({ _id: 'work' as never }, { session });
+        if (end === 'succeed') await ctx.succeed(session, { result: { n: 1 } });
+        else await ctx.fail(session, { code: 'VALIDATION_FAILED' });
+      });
+    } finally {
+      await session.endSession();
+    }
+  };
+
+  it.each([
+    ['succeed', 'succeeded'],
+    ['fail', 'failed'],
+  ] as const)('%s: the state is stored with the work, and listeners hear of it', async (end, state) => {
+    let id = '';
+    const heard: (string | undefined)[] = [];
+    let off: () => void = () => undefined;
+    kind.script = async (ctx) => {
+      id = ctx.operationId;
+      off = app.get(OperationsService).onChange(id, () => void stateOf(id).then((s) => heard.push(s)));
+      await work(ctx, end);
+    };
+    await startSample();
+    await expect.poll(() => heard).toContain(state);
+    off();
+    expect(await written()).toBe(1);
+    await expect.poll(() => jobOf(id)).toBe('succeeded');
+  });
+
+  it('an operation that already ended refuses it: the work is rolled back', async () => {
+    let refused: unknown;
+    kind.script = async (ctx) => {
+      await ops().updateOne({ _id: ctx.operationId }, { $set: { state: 'failed' } });
+      refused = await work(ctx, 'succeed').catch((e: unknown) => e);
+    };
+    await startSample();
+    await expect.poll(() => String(refused)).toMatch(/already ended/);
+    expect(await written()).toBe(0);
+  });
+
+  it.each(['succeed', 'fail'] as const)(
+    '%s of a job that lost its lease is refused: nothing is written',
+    async (end) => {
+      let refused: unknown;
+      kind.script = async (ctx) => {
+        await t.db
+          .collection<{ _id: string }>(JOBS_COLLECTION)
+          .updateOne(
+            { _id: ctx.operationId },
+            { $set: { leaseOwner: 'another-worker', leaseUntil: new Date(Date.now() + 600_000) } },
+          );
+        refused = await work(ctx, end).then(
+          () => 'committed',
+          (e: unknown) => e,
+        );
+        throw refused;
+      };
+      const id = (await startSample()).body.id as string;
+      await expect.poll(() => refused, { timeout: ciMs(10_000) }).toBeDefined();
+      expect(refused).toBeInstanceOf(LeaseLostError);
+      expect(await written()).toBe(0);
+      expect(await stateOf(id)).toBe('running');
+      await app.get(QueueWorker).idle();
+    },
+  );
+
+  it('a clean-up that always throws: the job dies with its alert, tried once more there, the result stays', async () => {
+    let calls = 0;
+    kind.onFinished = async () => {
+      calls++;
+      throw new Error('files are unreachable');
+    };
+    const id = (await startSample()).body.id as string;
+    await expect.poll(() => jobOf(id), { timeout: ciMs(10_000) }).toBe('dead');
+    await app.get(QueueWorker).idle();
+    // After the final write, on the repeated job, and from the dead-letter.
+    expect(calls).toBe(3);
+    expect(await stateOf(id)).toBe('succeeded');
+    const lines = log.lines().filter((l) => l['mish.job.id'] === id);
+    expect(lines.some((l) => l['event.action'] === 'dead-letter')).toBe(true);
+  });
+
+  it('a handler that finishes over its time limit leaves no dead job', async () => {
+    const kinds = (app.get(QueueWorker) as unknown as { kinds: Map<string, { timeoutMs: number }> }).kinds;
+    const registration = kinds.get(SAMPLE_JOB)!;
+    const { timeoutMs } = registration;
+    registration.timeoutMs = 50;
+    try {
+      kind.script = async (ctx) => {
+        await new Promise<void>((r) => ctx.signal.addEventListener('abort', () => r(), { once: true }));
+      };
+      const id = (await startSample()).body.id as string;
+      await expect.poll(() => jobOf(id), { timeout: ciMs(10_000) }).toBe('succeeded');
+      expect(await stateOf(id)).toBe('succeeded');
+      // The one attempt counts as done, not as a failure that a retry then tidied up.
+      const job = await t.db.collection<{ _id: string }>(JOBS_COLLECTION).findOne({ _id: id });
+      expect(job).toMatchObject({ attempts: 1, failures: [] });
+    } finally {
+      registration.timeoutMs = timeoutMs;
     }
   });
 });

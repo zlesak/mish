@@ -23,6 +23,7 @@ import { captureLogger, ciMs, createTestIssuer, testConfig } from '@mish/service
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
 import { configureApp, createExpress } from '../../../../src/configure-app';
 import { runMigrations } from '../../../../src/migrations/run-migrations';
+import { failFinalWrite } from '../../../shared/final-write';
 import { holdChunkInsert } from '../../../shared/gridfs-hold.fixture';
 import { OperationsModule, OperationsService } from '../../../../src/modules/operations';
 import { PREFERENCES_COLLECTION, STATEMENTS_COLLECTION } from '../../../../src/modules/analytics/statements';
@@ -670,6 +671,20 @@ describe('cancel, failure and retry (OPS-004, DEVCR-AN-9 MAJOR-4)', () => {
 });
 
 // ----------------------------------------------------------------------------------------------------- AN-063
+describe('a repeated export job (#566)', () => {
+  it('the final write fails once: succeeded, the download is the second run’s file, the cleanup removes the first', async () => {
+    await seedOctober();
+    failFinalWrite(operations());
+    const { id, lines } = await exportOf();
+    expect(lines.length).toBeGreaterThan(0);
+    expect(await t.db.collection(`${EXPORTS_BUCKET}.files`).countDocuments()).toBe(2);
+    const later = () => new Date(Date.now() + 2 * 3600_000);
+    await exportCleanupTask(operations(), later).run({ db: t.db, signal: new AbortController().signal });
+    const left = await t.db.collection(`${EXPORTS_BUCKET}.files`).find().toArray();
+    expect(left.map((f) => String(f._id))).toEqual([(await operations().get(id))!.resource!.id]);
+  }, 30_000); // the retry waits for the queue's backoff (5 s)
+});
+
 describe('downloadLearningExport', () => {
   it('AN-063 / S10: only the initiator downloads; another admin 403 NOT_PERMITTED, teacher and student 403 ROLE_REQUIRED', async () => {
     await seedOctober();

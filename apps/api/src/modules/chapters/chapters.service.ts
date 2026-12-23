@@ -14,7 +14,6 @@ import {
   decide,
   DomainEventPublisher,
   err,
-  isDuplicateKey,
   KIT_AUDIT,
   KIT_MATRIX,
   KIT_MONGO,
@@ -75,6 +74,8 @@ export interface ImportWorker {
   readonly client: MongoClient;
   readonly db: Db;
   fence(session: ClientSession): Promise<void>;
+  /** The import's operation succeeds in the transaction that writes the chapter (#566). */
+  succeed(session: ClientSession): Promise<void>;
 }
 
 /** Where a write goes: the app's pool, or a job's own pool fenced by its lease (ImportWorker). */
@@ -275,16 +276,13 @@ export class ChaptersService {
   /**
    * The Moodle import's write (M2-11): the same rules and events as createChapter, the id fixed when the import
    * started and the write fenced by the operation's lease, so a retried or stale job cannot create a second chapter.
-   * A chapter already written under that id by an earlier attempt of the same owner is the result.
+   * The chapter and the operation's success commit together, so no run finds its chapter already written (#566).
    */
-  async createImported(
+  createImported(
     input: ChapterInput,
     target: { id: string; ownerId: string; worker: ImportWorker },
   ): Promise<Result<ChapterDocument, AppError>> {
-    const result = await this.insert(input, { sub: target.ownerId }, target.id, target.worker);
-    if (result.ok || result.error.code !== 'INTERNAL_ERROR') return result;
-    const existing = await this.get(target.id);
-    return existing !== null && existing.creatorId === target.ownerId ? ok(existing) : result;
+    return this.insert(input, { sub: target.ownerId }, target.id, target.worker);
   }
 
   private async insert(
@@ -332,12 +330,11 @@ export class ChaptersService {
         if (unlinked !== null) throw new Abort(unlinked);
         await this.emit(session, 'ChapterCreated', doc, changeData(doc), events);
         await this.emit(session, 'ChapterModelsChanged', doc, modelsData(doc), events);
+        await worker?.succeed(session);
       }, client);
     } catch (e) {
       if (e instanceof Abort) return err(e.appError);
       if (isTooLarge(e)) return err(DOCUMENT_TOO_LARGE);
-      // Only the import fixes the id: a duplicate means an earlier attempt already wrote it (createImported).
-      if (worker && isDuplicateKey(e)) return err({ code: 'INTERNAL_ERROR' });
       throw e;
     }
     this.audited('create', doc);
@@ -1134,7 +1131,9 @@ export class ChaptersService {
             throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: before.version } });
           }
           if (options.history) await recordVersion(store.db, session, before);
-          return change(session, before);
+          const after = await change(session, before);
+          await options.worker?.succeed(session);
+          return after;
         }, store.client),
       );
     } catch (e) {
