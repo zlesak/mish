@@ -280,6 +280,8 @@ test(
     await expect(name).toHaveValue(changed);
     await page.goBack();
     await dialog.getByRole('button', { name: t.leave.leave }).click();
-    await expect(page).toHaveURL(new RegExp(`/chapters/${own.id}$`));
+    // The reader may add the subchapter it opens.
+    await expect(page).toHaveURL(new RegExp(`/chapters/${own.id}(\\?subchapter=[^&]*)?$`));
+    await expect(name).toHaveCount(0);
   },
 );
