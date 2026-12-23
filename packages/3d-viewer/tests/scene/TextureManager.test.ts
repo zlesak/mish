@@ -604,6 +604,40 @@ describe('#268 area focus through the mask worker', () => {
     expect(state.worker!.terminate).toHaveBeenCalled();
   });
 
+  it('a result also asks where the correct area is, with or without an answer; a running attempt asks only about the answer', async () => {
+    const root = new THREE.Group();
+    root.add(new THREE.Mesh(quad(), new THREE.MeshBasicMaterial()));
+    const model = texturedModel(root);
+    vi.spyOn(model, 'applyTexture').mockImplementation(() => undefined);
+    const correct = { textureId: 'oblasti', color: '#ff0000' };
+    const run = async (selected: string | null, right: typeof correct | null) => {
+      const { state, start } = controlledWorker();
+      canvases();
+      const manager = new TextureManager(start);
+      const result = await manager.applyMaskToMainTexture(
+        model,
+        'oblasti',
+        selected,
+        vi.fn(),
+        0.5,
+        right,
+        'shown',
+        VIEW,
+      );
+      await state.answerFocus();
+      return { selected: await result?.focus, correct: await result?.correctFocus };
+    };
+
+    // The mask is red everywhere: a green selection has no triangle, the red correct area has all of them.
+    const answered = await run('#00ff00', correct);
+    expect(answered.selected).toBeNull();
+    expect(answered.correct?.normal).toEqual([0, 0, 1]);
+    expect((await run(null, correct)).correct?.normal).toEqual([0, 0, 1]);
+    const running = await run('#ff0000', null);
+    expect(running.selected?.normal).toEqual([0, 0, 1]);
+    expect(running.correct).toBeUndefined();
+  });
+
   it('a new highlight cancels the pending focus of the previous one: its worker ends, it resolves to null', async () => {
     const root = new THREE.Group();
     root.add(new THREE.Mesh(quad(), new THREE.MeshBasicMaterial()));
@@ -707,7 +741,7 @@ describe('#268 area focus through the mask worker', () => {
     expect(warn).toHaveBeenCalledWith('Area focus failed:', 'boom');
   });
 
-  it('asks for a focus only for a selected area with a view – also on a quiz texture (base "shown")', async () => {
+  it('asks for a focus for a selected or a correct area with a view – also on a quiz texture (base "shown")', async () => {
     const root = new THREE.Group();
     root.add(new THREE.Mesh(quad(), new THREE.MeshBasicMaterial()));
     const model = texturedModel(root);
@@ -734,7 +768,7 @@ describe('#268 area focus through the mask worker', () => {
     expect(await run('#ff0000', VIEW)).toBe(true);
     expect(await run('#ff0000', VIEW, 'shown')).toBe(true);
     expect(await run('#ff0000', null)).toBe(false);
-    expect(await run(null, VIEW)).toBe(false); // only the correct area outlined
+    expect(await run(null, VIEW)).toBe(true); // only the correct area outlined: a result without an answer
   });
 
   it('reads quantised positions through the accessors, once per geometry', async () => {

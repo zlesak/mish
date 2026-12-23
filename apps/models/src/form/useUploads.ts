@@ -4,7 +4,7 @@ import type { Operation } from '@mish/api-client/operations';
 import type { FileCheckResult } from '@mish/api-client/models';
 import { checkFollower, type CheckFollower } from './checkFollower';
 import { checkPickedFile } from './checks';
-import { conflictFor, defaultLabel, type Conflict, type FileEntry, type GlbTextureMode } from './files';
+import { conflictFor, defaultLabel, textureOf, type Conflict, type FileEntry, type GlbTextureMode } from './files';
 
 export const UPLOAD_URL = '/api/models/uploads';
 
@@ -88,7 +88,7 @@ export function useUploads(
     });
   }, []);
 
-  const remove = useCallback((key: string) => {
+  const drop = useCallback((key: string) => {
     controllersRef.current.get(key)?.abort();
     controllersRef.current.delete(key);
     // #262: the answer about a GLB's own textures belongs to that model file; the next model file is asked afresh.
@@ -103,6 +103,27 @@ export function useUploads(
       return next;
     });
   }, []);
+
+  /** "Odebrat": removing a replacement, clean or not, brings back the stored file it was to replace. */
+  const remove = useCallback(
+    (key: string) => {
+      const at = entriesRef.current.findIndex((e) => e.key === key);
+      const removed = entriesRef.current[at];
+      drop(key);
+      const back = removed?.replaced;
+      if (!back) return;
+      if (removed?.replacedMode) {
+        modeRef.current = removed.replacedMode;
+        setMode(removed.replacedMode);
+      }
+      setEntries((all) => {
+        const next = all.toSpliced(at, 0, back);
+        entriesRef.current = next;
+        return next;
+      });
+    },
+    [drop],
+  );
 
   const upload = useCallback(
     async (entry: FileEntry) => {
@@ -177,7 +198,7 @@ export function useUploads(
   /** One dropped file: check, resolve its conflict, add, upload. Files are handled one after another. */
   const addOne = async (file: File) => {
     const check = await checkPickedFile(file);
-    const candidate: FileEntry = {
+    let candidate: FileEntry = {
       key: newKey(),
       file,
       check,
@@ -186,6 +207,8 @@ export function useUploads(
       idempotencyKey: newKey(),
       label: defaultLabel(file.name),
     };
+    // A replacement takes its predecessor's place: the first picture is the main texture, so the order matters.
+    let at = Infinity;
     const found = conflictFor(entriesRef.current, candidate, modeRef.current);
     if (found) {
       const choice = await ask({ conflict: found, fileName: file.name });
@@ -194,10 +217,26 @@ export function useUploads(
         modeRef.current = next;
         setMode(next);
       } else if (choice === 'keep') return;
-      else remove(found.existing.key);
+      else {
+        const { existing } = found;
+        at = entriesRef.current.findIndex((e) => e.key === existing.key);
+        const type = candidate.check.type;
+        const stored = existing.stored ? existing : existing.replaced;
+        if (stored) candidate = { ...candidate, replaced: stored };
+        if (found.kind === 'second-model')
+          candidate = { ...candidate, replacedMode: existing.replacedMode ?? modeRef.current };
+        if (type === 'png' || type === 'jpeg') {
+          // The replacement keeps the name for students; the areas file follows it (`replaced`).
+          candidate = { ...candidate, label: existing.label };
+        } else if (type === 'csv') {
+          const texture = textureOf(existing);
+          if (texture) candidate = { ...candidate, csvOf: texture };
+        }
+        drop(existing.key);
+      }
     }
     setEntries((all) => {
-      const next = [...all, candidate];
+      const next = all.toSpliced(at, 0, candidate);
       entriesRef.current = next;
       return next;
     });

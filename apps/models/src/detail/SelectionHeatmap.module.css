@@ -130,6 +130,10 @@
 
 .table .number {
   text-align: end;
+}
+
+/* The numbers only: a heading wraps, so the table fits a phone. */
+.table td.number {
   white-space: nowrap;
 }
 
@@ -138,6 +142,23 @@
   color: var(--mish-color-ink-muted);
   font-size: var(--mish-text-small-size);
   text-align: start;
+  max-inline-size: 100cqi;
+}
+
+/* A caption is as wide as its table. In a box that scrolls, it wraps to the box that is seen. */
+.tableBox {
+  container-type: inline-size;
+}
+
+@media (width <= 40rem) {
+  .panel {
+    padding: var(--mish-space-4);
+  }
+
+  .table th,
+  .table td {
+    padding-inline: var(--mish-space-1);
+  }
 }
 
 .more {

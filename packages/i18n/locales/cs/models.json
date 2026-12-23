@@ -134,17 +134,17 @@
     "deleteDialog": {
       "title": "Smazat model",
       "text": "Opravdu chcete smazat model {name}? Smazání nejde vrátit.",
-      "used": "{count, plural, one {Model používá # kapitola, dokud ji z ní neodeberete, smazat ho nejde:} few {Model používají # kapitoly, dokud ho z nich neodeberete, smazat ho nejde:} other {Model používá # kapitol, dokud ho z nich neodeberete, smazat ho nejde:}}",
+      "used": "{count, plural, one {Model používá # kapitola, dokud ho z ní neodeberete, smazat ho nejde.} few {Model používají # kapitoly, dokud ho z nich neodeberete, smazat ho nejde.} other {Model používá # kapitol, dokud ho z nich neodeberete, smazat ho nejde.}}",
       "confirm": "Smazat model",
-      "usedQuizzes": "{count, plural, one {Model používá # kvíz, dokud z něj otázku na model neodeberete, smazat ho nejde:} few {Model používají # kvízy, dokud z nich otázky na model neodeberete, smazat ho nejde:} other {Model používá # kvízů, dokud z nich otázky na model neodeberete, smazat ho nejde:}}"
+      "usedQuizzes": "{count, plural, one {Model používá # kvíz, dokud z něj otázku na model neodeberete, smazat ho nejde.} few {Model používají # kvízy, dokud z nich otázky na model neodeberete, smazat ho nejde.} other {Model používá # kvízů, dokud z nich otázky na model neodeberete, smazat ho nejde.}}"
     },
     "unpublishDialog": {
       "title": "Zrušit publikování modelu",
       "text": "Model {name} se stane konceptem a studenti ho přestanou vidět.",
-      "used": "{count, plural, one {Studenti ho přestanou vidět v # kapitole:} few {Studenti ho přestanou vidět v # kapitolách:} other {Studenti ho přestanou vidět v # kapitolách:}}",
+      "used": "{count, plural, one {Studenti ho přestanou vidět v # kapitole.} few {Studenti ho přestanou vidět v # kapitolách.} other {Studenti ho přestanou vidět v # kapitolách.}}",
       "unused": "Model zatím nepoužívá žádná kapitola ani kvíz.",
       "confirm": "Zrušit publikování",
-      "usedQuizzes": "{count, plural, one {Otázky na model v # kvízu přestanou jít zodpovědět:} few {Otázky na model v # kvízech přestanou jít zodpovědět:} other {Otázky na model v # kvízech přestanou jít zodpovědět:}}"
+      "usedQuizzes": "{count, plural, one {Otázky na model v # kvízu přestanou jít zodpovědět.} few {Otázky na model v # kvízech přestanou jít zodpovědět.} other {Otázky na model v # kvízech přestanou jít zodpovědět.}}"
     },
     "left": {
       "notPublished": "Model nebyl publikován",
@@ -246,7 +246,7 @@
     },
     "warningsDialog": {
       "title": "Publikovat model s upozorněními?",
-      "text": "{count, plural, one {Model jde publikovat, ale studenti narazí na tohle (# upozornění):} few {Model jde publikovat, ale studenti narazí na tohle (# upozornění):} other {Model jde publikovat, ale studenti narazí na tohle (# upozornění):}}",
+      "text": "{count, plural, one {Model jde publikovat, ale studenti narazí na # upozornění.} few {Model jde publikovat, ale studenti narazí na # upozornění.} other {Model jde publikovat, ale studenti narazí na # upozornění.}}",
       "later": "Upozornění můžete opravit i později v úpravě modelu.",
       "back": "Zpět k úpravám",
       "publish": "Přesto publikovat"
@@ -383,6 +383,8 @@
     "hintErrors": "Dokud jsou tu chyby, model nejde uložit ani publikovat. Upozornění nebrání; před publikováním se na ně ještě zeptáme.",
     "hintWarnings": "Upozornění nebrání uložení. Při publikování se na ně ještě zeptáme.",
     "recognised": "Model rozpoznán: {type} s {count, plural, =0 {žádnou texturou} one {# texturou} few {# texturami} other {# texturami}}",
+    "recognisedOwn": "Model rozpoznán: GLB. Vlastní textury v souboru: {own}. Přidané textury: {count}.",
+    "recognisedStored": "Model rozpoznán: GLB. Přidané textury: {count}.",
     "FORM_NAME_MISSING": "Vyplňte název modelu.",
     "FORM_MODEL_MISSING": "Chybí soubor modelu (.obj nebo .glb).",
     "FILE_TOO_LARGE": "{file}: soubor má {sizeMb} MB, limit je {maxMb} MB. Zmenšete počet polygonů nebo rozlišení textur.",

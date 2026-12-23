@@ -44,7 +44,30 @@ export interface FileEntry {
    * when the tree names it again. `role` is its place in the stored tree; `parentKey` the texture a stored CSV is of.
    */
   readonly stored?: { readonly role: FileSenseType; readonly parentKey?: string };
+  /** The texture an areas file stays with after a replacement of either of the two (before `stored.parentKey`). */
+  readonly csvOf?: string;
+  /** The stored file this new one takes the place of: it comes back when the new one is removed. */
+  readonly replaced?: FileEntry;
+  /** Of a new model file in a stored one's place: the answer about the GLB's own textures that comes back with it. */
+  readonly replacedMode?: GlbTextureMode;
 }
+
+/** The texture an areas file stays with whatever its own name says; undefined: it is paired by name. */
+export const textureOf = (entry: Pick<FileEntry, 'csvOf' | 'stored'>) => entry.csvOf ?? entry.stored?.parentKey;
+
+/**
+ * The texture an areas file is kept with: the one it names, or the new one in that one's place. So the links never
+ * have to be rewritten when a picture is replaced or comes back.
+ */
+const keptWith = (entries: readonly FileEntry[], areas: FileEntry) => {
+  const key = textureOf(areas);
+  return key ? (entries.find((e) => e.key === key) ?? entries.find((e) => e.replaced?.key === key)) : undefined;
+};
+
+/** The name a texture is paired with an areas file by: a stored one has its name for students only. */
+const pairBase = (texture: FileEntry) => (texture.stored ? texture.label : defaultLabel(texture.file.name));
+
+const comparable = (name: string) => name.trim().normalize('NFC').toLowerCase();
 
 /** The stored tree of a model as getModel returns it (`Model.model`, model.yaml ModelFile). */
 export interface StoredFileNode {
@@ -183,7 +206,7 @@ export const modelEntry = (entries: readonly FileEntry[]) => entries.find((e) =>
 export type Conflict =
   /** A second model file: replace the current one or keep it (FILE-013: exactly one). */
   | { kind: 'second-model'; existing: FileEntry }
-  /** A file of the same name is already there. */
+  /** A file of the same name is already there, or a stored texture that a picture of that name would be listed as. */
   | { kind: 'duplicate'; existing: FileEntry }
   /** Images next to a GLB that has its own textures: add them as other textures, or replace the embedded one. */
   | { kind: 'glb-textures'; model: FileEntry; embedded: number };
@@ -197,7 +220,18 @@ export function conflictFor(
   if (candidate.check.errors.length > 0) return undefined;
   const model = modelEntry(entries);
   if (isModel(candidate) && model) return { kind: 'second-model', existing: model };
-  const same = entries.find((e) => usable(e) && e.file.name.toLowerCase() === candidate.file.name.toLowerCase());
+  const name = candidate.file.name.toLowerCase();
+  // A stored texture is known by its name for students, which may have no extension: a picture of that name too. An
+  // areas file kept with a texture is also replaced by one named after the texture.
+  const base = comparable(defaultLabel(name));
+  const paired = (e: FileEntry) => {
+    const texture = keptWith(entries, e);
+    return e.check.type === 'csv' && !!texture && comparable(pairBase(texture)) === base;
+  };
+  const same =
+    entries.find((e) => usable(e) && e.file.name.toLowerCase() === name) ??
+    (isImage(candidate) ? entries.find((e) => e.stored && isTexture(e) && comparable(e.label) === base) : undefined) ??
+    (candidate.check.type === 'csv' ? entries.find((e) => usable(e) && paired(e)) : undefined);
   if (same) return { kind: 'duplicate', existing: same };
   if (mode !== 'undecided') return undefined;
   if (isImage(candidate) && model?.check.type === 'glb' && (model.check.embeddedTextures ?? 0) > 0)
@@ -225,14 +259,13 @@ export function buildTree(
   const keyOf = new Map(clean.map((e) => [e.uploadId!, e.key]));
   const labelOf = new Map(clean.map((e) => [e.uploadId!, e.label]));
   const nameOf = new Map(clean.map((e) => [e.uploadId!, e.file.name]));
-  const byKey = new Map(clean.map((e) => [e.key, e]));
   // Pairing (FILE-012) is by base name. A stored texture is named by its label and a stored CSV stays with its stored
   // texture (#244): both get a pairing name from the texture's label; a new CSV named after that label pairs too.
   const pairName = (e: FileEntry): string => {
     if (e.stored && isImage(e)) return `${e.label}.png`;
-    if (e.stored?.parentKey && e.check.type === 'csv') {
-      const parent = byKey.get(e.stored.parentKey) ?? entries.find((x) => x.key === e.stored?.parentKey);
-      return parent ? `${parent.label}.csv` : e.file.name;
+    if (e.check.type === 'csv') {
+      const texture = keptWith(entries, e);
+      if (texture) return `${pairBase(texture)}.csv`;
     }
     return e.file.name;
   };

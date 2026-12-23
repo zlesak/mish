@@ -363,11 +363,20 @@ function ModelForm({
   ];
   const model0 = entries.find((e) => e.status === 'clean' && (e.check.type === 'obj' || e.check.type === 'glb'));
   if (model0) {
-    const textures = entries.filter((e) => e.status === 'clean' && (e.check.type === 'jpeg' || e.check.type === 'png'));
+    const count = entries.filter(
+      (e) => e.status === 'clean' && (e.check.type === 'jpeg' || e.check.type === 'png') && !isBackground(e),
+    ).length;
+    const own = model0.check.embeddedTextures ?? 0;
     items.push({
       id: 'recognised',
       severity: 'ok',
-      text: t('check.recognised', { type: model0.check.type!.toUpperCase(), count: textures.length }),
+      // A GLB may carry textures of its own; of a stored one the form does not know how many.
+      text:
+        model0.stored && model0.check.type === 'glb'
+          ? t('check.recognisedStored', { count })
+          : own > 0
+            ? t('check.recognisedOwn', { own, count })
+            : t('check.recognised', { type: model0.check.type!.toUpperCase(), count }),
     });
   }
   function checkItem(finding: FormFinding, severity: 'error' | 'warning', index: number): CheckItem {

@@ -332,7 +332,7 @@
       "close": "⟦Žáávříť⟧",
       "titlePlain": "⟦Půůblíkóóváť káápíťóólů⟧",
       "confirmPlain": "⟦Půůblíkóóváť⟧",
-      "warnings": "⟦{count,plural,one{Kóóňťřóláá ňášláá # ůůpóžóóřňěňíí:} few{Kóóňťřóláá ňášláá # ůůpóžóóřňěňíí:} other{Kóóňťřóláá ňášláá # ůůpóžóóřňěňíí:}}⟧"
+      "warnings": "⟦{count,plural,one{Kóóňťřóláá ňášláá # ůůpóžóóřňěňíí.} few{Kóóňťřóláá ňášláá # ůůpóžóóřňěňíí.} other{Kóóňťřóláá ňášláá # ůůpóžóóřňěňíí.}}⟧"
     },
     "conflict": {
       "title": "⟦Káápíťóólá šěě měžííťím žměěňíláá⟧",
@@ -373,7 +373,7 @@
       "cancel": "⟦Žřůůšíť⟧",
       "confirm": "⟦Šmáážáť káápíťóólů⟧",
       "close": "⟦Žáávříť⟧",
-      "quizzes": "⟦{count,plural,one{Kěě kápííťólěě jě ňáávážááňý # kvííž. Óďpóójí šěě, álěě žůšťááňě v kňííhóvňěě kvížůů:} few{Kěě kápííťólěě jšóůů ňáváážáňéé # kvíížý. ÓÓďpójíí šě, áálě žůůšťáňóóů v kňííhóvňěě kvížůů:} other{Kěě kápííťólěě jě ňáávážááňýčh # kvíížů. ÓÓďpójíí šě, áálě žůůšťáňóóů v kňííhóvňěě kvížůů:}}⟧",
+      "quizzes": "⟦{count,plural,one{Kěě kápííťólěě jě ňáávážááňý # kvííž. Óďpóójí šěě, álěě žůšťááňě v kňííhóvňěě kvížůů.} few{Kěě kápííťólěě jšóůů ňáváážáňéé # kvíížý. ÓÓďpójíí šě, áálě žůůšťáňóóů v kňííhóvňěě kvížůů.} other{Kěě kápííťólěě jě ňáávážááňýčh # kvíížů. ÓÓďpójíí šě, áálě žůůšťáňóóů v kňííhóvňěě kvížůů.}}⟧",
       "quizzesMore": "⟦{count,plural,one{áá # ďáálší} few{áá # ďáálší} other{áá # ďáálšíčh}}⟧",
       "quizzesUnknown": "⟦Ňáávážááňé kvíížý šěě ňěpóóďářííló ňááčíšť. Kvíížý šěě šmážááňím káápíťóólý óóďpójíí, álěě žůšťááňóůů.⟧",
       "history": "⟦Šmáážě šěě í hííšťóřííě věěřží káápíťóólý.⟧"
@@ -527,7 +527,7 @@
       "restore": "⟦ÓÓbňóvííť ťůťóó věřžíí⟧",
       "confirmTitle": "⟦ÓÓbňóvííť věřžíí {version}?⟧",
       "confirmText": "⟦Ňáážěv áá óbšááh kápííťólýý šě ňááhřáďíí věřžíí {version}; póópíš, výýčhóžíí móďěěl á žpřííšťůpňěěňí žůůšťáňóóů. Šóóůčáášňý ňáážěv áá óbšááh šě ůůlóžíí ďó hííšťóřííě.⟧",
-      "confirmModels": "⟦{count,plural,one{Věěřžě {version} ňěěmá ňááďpíš, ůů kťěřééhó jěě móďěěl póďkáápíťóólý. Móóďěl šěě óďěěběřěě á óóbňóvěěňí ňóóvějšíí věřžěě hó ňěěvřáťíí:} few{Věěřžě {version} ňěěmá # ňááďpíšýý, ů kťěěřýčh jěě móďěěl póďkáápíťóólý. Móóďělýý šě óóďěběěřóůů á óóbňóvěěňí ňóóvějšíí věřžěě jě ňěěvřáťíí:} other{Věěřžě {version} ňěěmá # ňááďpíšůů, ů kťěěřýčh jěě móďěěl póďkáápíťóólý. Móóďělýý šě óóďěběěřóůů á óóbňóvěěňí ňóóvějšíí věřžěě jě ňěěvřáťíí:}}⟧",
+      "confirmModels": "⟦{count,plural,one{Věěřžě {version} ňěěmá ňááďpíš, ůů kťěřééhó jěě móďěěl póďkáápíťóólý. Móóďěl šěě óďěěběřěě á óóbňóvěěňí ňóóvějšíí věřžěě hó ňěěvřáťíí.} few{Věěřžě {version} ňěěmá # ňááďpíšýý, ů kťěěřýčh jěě móďěěl póďkáápíťóólý. Móóďělýý šě óóďěběěřóůů á óóbňóvěěňí ňóóvějšíí věřžěě jě ňěěvřáťíí.} other{Věěřžě {version} ňěěmá # ňááďpíšůů, ů kťěěřýčh jěě móďěěl póďkáápíťóólý. Móóďělýý šě óóďěběěřóůů á óóbňóvěěňí ňóóvějšíí věřžěě jě ňěěvřáťíí.}}⟧",
       "confirmModel": "⟦„{title}“: {model}⟧",
       "confirmUnsaved": "⟦Ňěěůlóóžěňéé žměňýý v ěďííťóřůů šě žťřááťí.⟧",
       "confirm": "⟦ÓÓbňóvííť⟧",
