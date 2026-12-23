@@ -255,13 +255,17 @@ export class ViewerController {
       () => this.shows.get(modelId) !== show,
     );
   }
-  /** Highlights an area; `opacity` defaults to {@link maskOpacity}. */
+  /**
+   * Highlights an area; `opacity` defaults to {@link maskOpacity}. `keepView`: the same area drawn again (another
+   * look or strength) leaves the camera where the user has it.
+   */
   applyMaskToMainTexture(
     modelId: string,
     textureId: string | null,
     maskColor: string | null,
     opacity?: number,
     correct: { textureId: string; color: string } | null = this.correct,
+    keepView = false,
   ) {
     // Without a main texture there is nothing to draw over: the areas texture itself, the other areas dimmed (#617).
     const model = this.known.get(modelId);
@@ -270,11 +274,13 @@ export class ViewerController {
       (s) =>
         // The fifth (sixth) argument only when there is a correct area (another base), so the call of every other
         // host is unchanged.
-        base === 'shown'
-          ? s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity, correct, base)
-          : correct
-            ? s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity, correct)
-            : s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity),
+        keepView
+          ? s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity, correct, base, true)
+          : base === 'shown'
+            ? s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity, correct, base)
+            : correct
+              ? s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity, correct)
+              : s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity),
       modelId,
     );
   }
@@ -334,7 +340,16 @@ export class ViewerController {
   /** Changes the highlight strength and re-applies the current highlight with it. */
   setMaskOpacity(opacity: number, current: { modelId: string; textureId: string; color: string } | null): void {
     this.maskOpacity = opacity;
-    if (current) void this.applyMaskToMainTexture(current.modelId, current.textureId, current.color);
+    if (current) {
+      void this.applyMaskToMainTexture(
+        current.modelId,
+        current.textureId,
+        current.color,
+        undefined,
+        this.correct,
+        true,
+      );
+    }
   }
   /**
    * How an areas texture is shown (#455): `over-main` lets the main texture show between its areas. Not queued: it is
@@ -488,6 +503,8 @@ export class ViewerController {
         highlight?.color ?? null,
         undefined,
         correct,
+        // Only a redraw of the same area asks for it, so every other call is as it was.
+        ...(redraw && !highlightChanged ? [true] : []),
       );
     } else if (
       (!highlight && previousHighlight) ||

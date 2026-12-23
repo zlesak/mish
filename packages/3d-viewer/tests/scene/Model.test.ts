@@ -112,6 +112,31 @@ describe('Model', () => {
     }
   });
 
+  // GLTFLoader writes a rotation with an unequal scale into `matrix` alone; repeat/offset/rotation cannot say it.
+  it('draws a loaded texture by the very matrix of the file’s map, and reads it by the same one', () => {
+    const model = new Model('model-1', '/models/femur.glb');
+    const fileMap = new THREE.Texture();
+    fileMap.matrixAutoUpdate = false;
+    fileMap.matrix.set(1.2, -0.45, 0.2, 0.85, 0.66, 0.3, 0, 0, 1);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map: fileMap }));
+    model.modelLoader = mesh;
+    const loaded = new THREE.Texture();
+    const fileSampling = model.uvSampling();
+
+    model.applyTexture(loaded);
+
+    expect(loaded.matrixAutoUpdate).toBe(false);
+    expect(loaded.matrix.elements).toEqual(fileMap.matrix.elements);
+    expect(model.uvSampling()).toEqual(fileSampling);
+
+    // On a model without a map of its own the texture builds its matrix again.
+    model.modelLoader = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    model.applyTexture(loaded);
+    loaded.updateMatrix();
+    expect(loaded.matrixAutoUpdate).toBe(true);
+    expect(loaded.matrix.equals(new THREE.Matrix3())).toBe(true);
+  });
+
   it('resets texture transform defaults when new model has no reference UV map', () => {
     const model = new Model('model-1', '/models/model-a.glb');
     const texture = new THREE.Texture();

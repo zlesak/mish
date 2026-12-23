@@ -173,6 +173,9 @@ export class Model {
       texture.offset.copy(reference.offset);
       texture.rotation = reference.rotation;
       texture.center.copy(reference.center);
+      // What is drawn is the matrix: a rotation with an unequal scale is written into it alone (GLTFLoader).
+      texture.matrix.copy(reference.matrix);
+      texture.matrixAutoUpdate = reference.matrixAutoUpdate;
     } else {
       texture.flipY = true;
       texture.wrapS = THREE.ClampToEdgeWrapping;
@@ -181,6 +184,7 @@ export class Model {
       texture.offset.set(0, 0);
       texture.rotation = 0;
       texture.center.set(0, 0);
+      texture.matrixAutoUpdate = true;
     }
     texture.needsUpdate = true;
   }

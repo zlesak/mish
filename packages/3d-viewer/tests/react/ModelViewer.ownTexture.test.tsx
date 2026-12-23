@@ -115,14 +115,18 @@ describe('a model with its texture inside the file', () => {
 
   it('keeps the chosen area over a switch to its areas texture and back', async () => {
     const user = userEvent.setup();
-    const view = await show();
+    const onAreaSelect = vi.fn();
+    const view = await show({ onAreaSelect });
     await drawn();
     await chooseArea(user, 'Krček');
+    onAreaSelect.mockClear();
     for (const activeTextureId of ['more', null]) {
-      view.update(viewer({ activeTextureId }));
+      view.update(viewer({ activeTextureId, onAreaSelect }));
       expect(screen.getByText('Vybraná oblast: Krček')).toBeTruthy();
     }
-    view.update(viewer({ activeTextureId: 'parts' }));
+    expect(onAreaSelect).not.toHaveBeenCalled();
+    view.update(viewer({ activeTextureId: 'parts', onAreaSelect }));
+    expect(onAreaSelect).toHaveBeenLastCalledWith(null);
     expect(screen.queryByText('Vybraná oblast: Krček')).toBeNull();
   });
 

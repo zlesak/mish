@@ -789,7 +789,11 @@ function ViewerScene(
     committedHighlightRef.current = highlight;
     if (committedTextureRef.current === textureSwitch) return;
     committedTextureRef.current = textureSwitch;
-    if (textureSwitch !== undefined && before && before.textureId !== textureSwitch) {
+    const shownSwitch = offeringTexture(
+      latestRef.current.models.find((m) => m.id === latestRef.current.activeModelId),
+      textureSwitch,
+    );
+    if (shownSwitch !== undefined && before && before.textureId !== shownSwitch) {
       pendingHighlightRef.current = null;
       latestRef.current.onAreaSelect?.(null);
     }

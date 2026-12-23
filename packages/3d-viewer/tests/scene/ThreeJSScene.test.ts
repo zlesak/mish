@@ -632,6 +632,25 @@ describe('ThreeJSScene', () => {
     expect(host.onBusyChange).toHaveBeenLastCalledWith(null);
   });
 
+  it('a highlight drawn again keeps the view and still knows where "Zaměřit oblast" flies', async () => {
+    const { subject, currentModel, textureManager } = createSubject();
+    const animate = vi.spyOn(
+      internals(subject) as { animateCameraToMask: (f: AreaFocus, key: unknown) => void },
+      'animateCameraToMask',
+    );
+    textureManager.applyMaskToMainTexture.mockResolvedValue({
+      model: currentModel,
+      lastSelectedTextureId: 'mask-1',
+      focus: Promise.resolve(focusAt([1, 1, 1])),
+    });
+
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000', 0.4, null, 'shown', true);
+    await subject.areaFocusSettled();
+
+    expect(animate).not.toHaveBeenCalled();
+    expect(subject.getLastAreaFocus()?.focus.target).toEqual([1, 1, 1]);
+  });
+
   it('handles clear, animation helpers and the busy stack', async () => {
     const { subject, host, disposalManager } = createSubject();
 
