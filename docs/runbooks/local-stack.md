@@ -15,6 +15,12 @@ docker compose -f infra/compose.yaml up -d --wait
 infra/scripts/smoke.sh                    # ověří Mongo, Keycloak, hlavičky, clamd; vrací počet chyb
 ```
 
+Na čerstvém stacku servíruje nginx zástupné vydání (`current` → `placeholder`), které nemá `page-init.js` ani
+`mf-manifest.json`: `smoke.sh` to napíše a kontrolu hlaviček těchto dvou souborů přeskočí. U každého jiného vydání
+musí oba soubory existovat, jinak je to chyba. Když se některá sonda (`rate-limit-probe.mjs`, `sse-probe.mjs`,
+`clamd-instream.pl`) nepřipojí nebo neověří certifikát, skončí kódem 3 a `smoke.sh` ohlásí jednu chybu s hláškou
+`connection error:` / `certificate error:` místo kontrol, které na ní závisí (nejde o selhání limitu).
+
 ```bash
 docker compose -f infra/compose.yaml down        # zastaví, data zůstanou
 docker compose -f infra/compose.yaml down -v     # zastaví a smaže data, certifikát i vydání

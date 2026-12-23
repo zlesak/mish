@@ -192,6 +192,9 @@ NODE_EXTRA_CA_CERTS=e2e/.stack/ca.pem node perf/upload-150mb.ts --base-url https
 e2e/scripts/stack.sh down
 ```
 
+Kód 1 znamená nepovedenou nebo pomalou nahrávku, kód 3, že se test nepřipojil nebo neověřil certifikát (hláška
+`connection error:` / `certificate error:`).
+
 Nahrávací zóna nginx pouští 30 požadavků/min; test pošle jeden, takže běh hned po e2e sadě nevadí.
 
 ## Zátěž k6 (M3-11, #130; ruční, exkluzivně)
@@ -221,6 +224,7 @@ $K6 run -e SCALE=0.05 -e USERS=20 /k6/exam.js
 $K6 run /k6/exam.js                                  # ~16 min: start 2 min, ukládání 10 min, uzavření úlohou
 $K6 run /k6/zones.js                                 # ~3 min
 STATE_DIR=e2e/.stack perf/k6/bulkhead.sh https://localhost:9543           # ~4 min, potřebuje i Node 24 na hostiteli
+                                                     # (relativní STATE_DIR od kořene repozitáře, jako u stack.sh)
 $K6 run /k6/search-cap.js                            # naposled: kapitoly po sobě nechává (stack se stejně zahodí)
 e2e/scripts/stack.sh down                            # uživatelé i data zmizí se svazky
 ```

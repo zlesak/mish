@@ -23,6 +23,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INFRA="$(cd "$HERE/.." && pwd)"
 STATE_DIR="${STATE_DIR:-$INFRA/.deploy}"
+case "$STATE_DIR" in /*) ;; *) STATE_DIR="$INFRA/../$STATE_DIR" ;; esac
 ENV_FILE="${ENV_FILE:-$INFRA/staging.env}"
 export STATE_DIR ENV_FILE
 [ -f "$ENV_FILE" ] || { echo "missing $ENV_FILE (cp infra/staging.env.example infra/staging.env)" >&2; exit 2; }

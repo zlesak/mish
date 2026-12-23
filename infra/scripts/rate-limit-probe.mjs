@@ -12,8 +12,10 @@
 //      endpoint (trailing slash, letter case, the password form post): each must hit the same zone, so nearly all
 //      are 429. A spelling the login location does not cover goes to Keycloak unlimited and gets no 429 at all.
 // Prints one JSON line. HTTP/2, one connection: the volley arrives within a few milliseconds.
+// No connection, or a certificate that does not verify: the error on stderr and exit 3 (probe-error.mjs).
 import http2 from 'node:http2';
 import { rootCertificates } from 'node:tls';
+import { noConnection } from './probe-error.mjs';
 
 const [base, host, realm = 'mish'] = process.argv.slice(2);
 const config = await new Promise((resolve) => {
@@ -35,7 +37,7 @@ Object.assign(result, { rate: `${zone[1]}r/${zone[2]}`, burst, nodelay: Boolean(
 // PROBE_CA = the gateway's certificate (PEM): the connection is verified against it, for <hostname>.
 const ca = [...rootCertificates, process.env.PROBE_CA].filter(Boolean);
 const client = http2.connect(base, { servername: host, ca });
-client.on('error', () => {});
+client.on('error', noConnection);
 let xff = 0;
 const post = (path) =>
   new Promise((resolve) => {
@@ -48,11 +50,13 @@ const post = (path) =>
       'x-forwarded-for': `198.51.${Math.floor(xff / 250) % 250}.${(xff % 250) + 1}`,
     });
     req.end('grant_type=password&client_id=smoke-none&username=nobody&password=x');
+    let status = 0;
     req.on('response', (h) => {
+      status = h[':status'];
       req.resume();
-      req.on('end', () => resolve(h[':status']));
+      req.on('end', () => resolve(status));
     });
-    req.on('error', () => resolve(0));
+    req.on('error', (error) => (status ? resolve(status) : noConnection(error)));
   });
 
 const token = `/auth/realms/${realm}/protocol/openid-connect/token`;

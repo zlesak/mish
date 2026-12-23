@@ -8,7 +8,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { inflateSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { detectFileType, SNIFF_BYTES } from '../../packages/model-files/src/classify.ts';
 import { parseAreasCsv } from '../../packages/model-files/src/csv.ts';
 import { inspectObj } from '../../packages/model-files/src/obj.ts';
@@ -521,7 +521,8 @@ describe('a stack with a self-signed certificate', () => {
     async (script) => {
       await withStack(async (base, cert, seen) => {
         const refused = await run(script, base);
-        expect(refused.code).toBe(1);
+        // The upload test is a probe: no answer is exit 3, apart from a limit it measured (1).
+        expect(refused.code).toBe(script === 'seed.ts' ? 1 : 3);
         expect(refused.stderr.trim().split('\n')).toEqual([
           expect.stringContaining('run with NODE_EXTRA_CA_CERTS=<state folder>/ca.pem'),
         ]);
@@ -530,6 +531,34 @@ describe('a stack with a self-signed certificate', () => {
         const trusted = await run(script, base, cert);
         expect(trusted.stderr).toContain('sign-in of alice: 401 no such user');
         expect(seen).toEqual(['POST /auth/realms/mish/protocol/openid-connect/token']);
+      });
+    },
+    60_000,
+  );
+
+  let unused = 0;
+  beforeAll(async () => {
+    const taken = https.createServer();
+    await new Promise<void>((resolve) => taken.listen(0, '127.0.0.1', resolve));
+    unused = (taken.address() as AddressInfo).port;
+    await new Promise((resolve) => taken.close(resolve));
+  });
+
+  it.each([
+    // A port that was just free; `fetch` itself refuses the low ones ("bad port").
+    ['nothing listens', () => `https://127.0.0.1:${unused}`, /upload test failed: connection error: ECONNREFUSED/],
+    [
+      'the certificate is for another host',
+      (base: string) => base.replace('127.0.0.1', '[::ffff:127.0.0.1]'),
+      /upload test failed: certificate error: ERR_TLS_CERT_ALTNAME_INVALID/,
+    ],
+  ])(
+    'upload-150mb.ts names it when %s, exit 3',
+    async (_what, url, message) => {
+      await withStack(async (base, cert) => {
+        const result = await run('../../perf/upload-150mb.ts', url(base), cert);
+        expect(result.stderr).toMatch(message);
+        expect(result.code).toBe(3);
       });
     },
     60_000,

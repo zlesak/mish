@@ -25,6 +25,8 @@
 #
 # Usage: docker compose -f infra/compose.yaml up -d --wait && infra/scripts/smoke.sh
 # Needs: docker compose, curl, jq, python3. Reads infra/.env. Exit code = number of failed checks.
+# A probe that could not connect (or verify the certificate) is one failed check naming that error; the checks it would
+# have measured are not run.
 set -euo pipefail
 
 INFRA="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -57,6 +59,8 @@ check() { # check <description> <command...>
   local d="$1"; shift
   if "$@"; then pass "$d"; else fail "$d"; fi
 }
+# shellcheck source=smoke-lib.sh
+. "$INFRA/scripts/smoke-lib.sh"
 
 # The gateway's own certificate is the trust anchor, so curl verifies TLS instead of using -k.
 dc exec -T nginx cat /etc/nginx/ssl/fullchain.pem > "$TMP/ca.pem"
@@ -208,14 +212,10 @@ check "/: text/html; charset=utf-8" test "$(hval Content-Type "$H")" = "text/htm
 check "/: Cache-Control no-cache (the shell entry point is always revalidated)" test "$(hval Cache-Control "$H")" = no-cache
 check "index.html: Cache-Control no-cache" test "$(hval Cache-Control "$(headers "$BASE/index.html")")" = no-cache
 # M2-12: the shell's document (/, /index.html, client routes) has the document policy ('wasm-unsafe-eval'); the other
-# root files of a release (page-init.js, mf-manifest.json) keep the page policy (DEVCR-M2-12 MAJOR-2). The placeholder
-# release has no page-init.js; a real release does.
+# root files of a release (page-init.js, mf-manifest.json) keep the page policy (DEVCR-M2-12 MAJOR-2).
 security_headers "/index.html" "$(headers "$BASE/index.html")" document
 security_headers "/some/client/route" "$(headers "$BASE/some/client/route")" document
-for path in /page-init.js /mf-manifest.json; do
-  if [ "$(status "$BASE$path")" = 200 ]; then security_headers "$path" "$(headers "$BASE$path")" page
-  else echo "  (skip $path: not in this release)"; fi
-done
+check_release_root_files
 
 API_H="$(headers "$BASE/api/health")"
 security_headers "/api/health" "$API_H" page
@@ -325,34 +325,45 @@ docker run -d --rm --name "$GATE" --network "$NET" --volumes-from "$NGINX_CID" \
   --tmpfs /etc/nginx/conf.d:uid=101,gid=101 --tmpfs /tmp:uid=101,gid=101 \
   "$(docker inspect -f '{{.Config.Image}}' "$NGINX_CID")" >/dev/null
 for _ in $(seq 1 20); do docker exec "$GATE" wget -q -O /dev/null http://127.0.0.1:8080/healthz 2>/dev/null && break; sleep 0.5; done
-SSE="$(docker exec -e PROBE_CA="$(cat "$TMP/ca.pem")" "$PROBE" node /scripts/sse-probe.mjs client "https://$GATE:8443" "$EXTERNAL_HOSTNAME" 2>&1 || true)"
+SSE_RC=0
+SSE="$(docker exec -e PROBE_CA="$(cat "$TMP/ca.pem")" "$PROBE" node /scripts/sse-probe.mjs client "https://$GATE:8443" "$EXTERNAL_HOSTNAME" 2>&1)" || SSE_RC=$?
 sse_cleanup
 echo "  SSE through nginx: $SSE"
-check "SSE location answers 200 text/event-stream" \
-  test "$(jq -r '"\(.status) \(.contentType)"' <<<"$SSE" 2>/dev/null)" = "200 text/event-stream"
-check "SSE is not compressed even when the client accepts gzip" test "$(jq -r .contentEncoding <<<"$SSE" 2>/dev/null)" = null
-check "SSE is not buffered: the first event arrives at once (< 3 s, upstream sends no X-Accel-Buffering)" \
-  bash -c '[ "$1" != null ] && [ "$1" -lt 3000 ]' _ "$(jq -r .firstMs <<<"$SSE" 2>/dev/null)"
-check "SSE survives 20 s of silence (read timeout > 15 s heartbeat): the second event arrives" \
-  bash -c '[ "$1" != null ] && [ "$1" -ge 19000 ]' _ "$(jq -r .secondMs <<<"$SSE" 2>/dev/null)"
-check "proxied API JSON is gzip-compressed" test "$(jq -r .jsonEncoding <<<"$SSE" 2>/dev/null)" = gzip
+probe_unreachable "$SSE_RC" "SSE" "$SSE" || {
+  check "SSE location answers 200 text/event-stream" \
+    test "$(jq -r '"\(.status) \(.contentType)"' <<<"$SSE" 2>/dev/null)" = "200 text/event-stream"
+  check "SSE is not compressed even when the client accepts gzip" test "$(jq -r .contentEncoding <<<"$SSE" 2>/dev/null)" = null
+  check "SSE is not buffered: the first event arrives at once (< 3 s, upstream sends no X-Accel-Buffering)" \
+    bash -c '[ "$1" != null ] && [ "$1" -lt 3000 ]' _ "$(jq -r .firstMs <<<"$SSE" 2>/dev/null)"
+  check "SSE survives 20 s of silence (read timeout > 15 s heartbeat): the second event arrives" \
+    bash -c '[ "$1" != null ] && [ "$1" -ge 19000 ]' _ "$(jq -r .secondMs <<<"$SSE" 2>/dev/null)"
+  check "proxied API JSON is gzip-compressed" test "$(jq -r .jsonEncoding <<<"$SSE" 2>/dev/null)" = gzip
+}
 
 # --------------------------------------------------------------------------------------------------
 echo "== clamd over the network (as the app will call it)"
 # A throwaway client container on the compose network speaks INSTREAM to clamd:3310 with
 # clamd-instream.pl (not clamdscan, which silently truncates the stream to its own limit).
-instream() { dc run --rm --no-deps -T -v "$INFRA/scripts:/scripts:ro" --entrypoint perl clamd \
-  /scripts/clamd-instream.pl clamd 3310 "$1" 2>/dev/null; }
+instream() { # prints clamd's reply; exit 3 and the probe's error line when it cannot connect
+  local rc=0
+  dc run --rm --no-deps -T -v "$INFRA/scripts:/scripts:ro" --entrypoint perl clamd \
+    /scripts/clamd-instream.pl clamd 3310 "$1" 2>"$TMP/instream.err" || rc=$?
+  [ "$rc" != 3 ] || grep ' error: ' "$TMP/instream.err" || true
+  return "$rc"
+}
 EICAR='X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'
-OUT="$(printf '%s' "$EICAR" | instream - || true)"
-echo "  EICAR (68 bytes):          $OUT"
-check "clamd detects the EICAR test string" grep -q 'Eicar.* FOUND$' <<<"$OUT"
-OUT="$(instream 157286400 || true)"
-echo "  150 MiB (157286400 bytes): $OUT"
-check "clamd accepts and scans a 150 MB stream" test "$OUT" = "stream: OK"
-OUT="$(instream 178257920 || true)"
-echo "  170 MiB (178257920 bytes): $OUT"
-check "clamd refuses a stream over StreamMaxLength (the limit is real)" grep -q 'size limit exceeded' <<<"$OUT"
+CLAMD_RC=0
+OUT="$(printf '%s' "$EICAR" | instream -)" || CLAMD_RC=$?
+probe_unreachable "$CLAMD_RC" "clamd" "$OUT" || {
+  echo "  EICAR (68 bytes):          $OUT"
+  check "clamd detects the EICAR test string" grep -q 'Eicar.* FOUND$' <<<"$OUT"
+  OUT="$(instream 157286400 || true)"
+  echo "  150 MiB (157286400 bytes): $OUT"
+  check "clamd accepts and scans a 150 MB stream" test "$OUT" = "stream: OK"
+  OUT="$(instream 178257920 || true)"
+  echo "  170 MiB (178257920 bytes): $OUT"
+  check "clamd refuses a stream over StreamMaxLength (the limit is real)" grep -q 'size limit exceeded' <<<"$OUT"
+}
 
 # --------------------------------------------------------------------------------------------------
 echo "== Rate limits (429)"
@@ -370,22 +381,25 @@ flood() {
 # the zone to refill, then proves the limit exactly: every request under it passes, the first one over it is 429,
 # although each request carries a different X-Forwarded-For; and every other spelling of the login endpoints lands
 # in the same zone. Sized for a class behind one NAT address, not "10 a minute" (threat model T-B5-03).
+LOGIN_RC=0
 LOGIN="$(dc exec -T nginx nginx -T 2>/dev/null | docker run -i --rm --network "$NET" -v "$INFRA/scripts:/scripts:ro" \
   -e PROBE_CA="$(cat "$TMP/ca.pem")" "$NODE_IMAGE" node /scripts/rate-limit-probe.mjs "https://$(docker inspect -f '{{.Name}}' "$NGINX_CID" | tr -d /):8443" \
-  "$EXTERNAL_HOSTNAME" mish 2>&1 || true)"
+  "$EXTERNAL_HOSTNAME" mish 2>&1)" || LOGIN_RC=$?
 echo "  login: $LOGIN"
-check "login zone found in the running config ($(jq -r '"rate \(.rate), burst \(.burst), nodelay \(.nodelay)"' <<<"$LOGIN" 2>/dev/null))" \
-  bash -c '[ "$(jq -r "(.rate != null) and (.burst != null) and .nodelay" <<<"$1" 2>/dev/null)" = true ]' _ "$LOGIN"
-check "login: all requests under the limit (1 + burst) pass, none is 429" \
-  test "$(jq -r .under429 <<<"$LOGIN" 2>/dev/null)" = 0
-check "login: the first request over the limit is 429, per peer address despite a different X-Forwarded-For each" \
-  bash -c '[ "$(jq -r "(.first429 != null) and .first429 >= .burst + 2 and .first429 <= .allowance" <<<"$1" 2>/dev/null)" = true ]' _ "$LOGIN"
-for path in $(jq -r '.variants // {} | keys[]' <<<"$LOGIN" 2>/dev/null); do
-  check "login: $path hits the same zone (>= 15 of 20 concurrent answered 429)" \
-    bash -c '[ "$(jq -r --arg p "$2" ".variants[\$p]" <<<"$1")" -ge 15 ]' _ "$LOGIN" "$path"
-done
-check "login: 5 other spellings of the login endpoints were probed" \
-  test "$(jq -r '.variants // {} | length' <<<"$LOGIN" 2>/dev/null)" = 5
+probe_unreachable "$LOGIN_RC" "login rate limit" "$LOGIN" || {
+  check "login zone found in the running config ($(jq -r '"rate \(.rate), burst \(.burst), nodelay \(.nodelay)"' <<<"$LOGIN" 2>/dev/null))" \
+    bash -c '[ "$(jq -r "(.rate != null) and (.burst != null) and .nodelay" <<<"$1" 2>/dev/null)" = true ]' _ "$LOGIN"
+  check "login: all requests under the limit (1 + burst) pass, none is 429" \
+    test "$(jq -r .under429 <<<"$LOGIN" 2>/dev/null)" = 0
+  check "login: the first request over the limit is 429, per peer address despite a different X-Forwarded-For each" \
+    bash -c '[ "$(jq -r "(.first429 != null) and .first429 >= .burst + 2 and .first429 <= .allowance" <<<"$1" 2>/dev/null)" = true ]' _ "$LOGIN"
+  for path in $(jq -r '.variants // {} | keys[]' <<<"$LOGIN" 2>/dev/null); do
+    check "login: $path hits the same zone (>= 15 of 20 concurrent answered 429)" \
+      bash -c '[ "$(jq -r --arg p "$2" ".variants[\$p]" <<<"$1")" -ge 15 ]' _ "$LOGIN" "$path"
+  done
+  check "login: 5 other spellings of the login endpoints were probed" \
+    test "$(jq -r '.variants // {} | length' <<<"$LOGIN" 2>/dev/null)" = 5
+}
 # Zone upload: 30 r/m with a burst of 40 per address (one whole model uploaded file by file, M2-4), shared by
 # createModel and uploadModelFile; 60 requests at once exceed it whichever path they take.
 R="$(flood 60 -X POST -H 'Content-Type: application/json' -d '{}' "$BASE/api/models")"

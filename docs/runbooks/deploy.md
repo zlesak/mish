@@ -27,7 +27,7 @@ frontendu jen přepnutí symlinku.
 |---|---|
 | `infra/compose.yaml` + `infra/compose.staging.yaml` | stack; druhý soubor nahradí zástupnou `app` skutečným image a přidá službu `release` (profil `tools`, nikdy neběží trvale) |
 | `infra/staging.env` (z `staging.env.example`) | konfigurace prostředí: adresa, porty, hesla, `MISH_REGISTRY` |
-| `infra/.deploy/release.env` | stav: `MISH_VERSION` právě nasazeného vydání (zapisuje `deploy.sh`) |
+| `infra/.deploy/release.env` | stav: `MISH_VERSION` právě nasazeného vydání (zapisuje `deploy.sh`); jiný adresář přes `STATE_DIR`, relativní od kořene repozitáře |
 | `infra/deploy/compose.sh` | `docker compose` s oběma soubory a oběma env soubory – pro ruční příkazy používejte jen tohle |
 | `infra/deploy/build-images.sh` | postaví oba image z aktuálního commitu (lokálně; na VM se v M4 stahují) |
 | `infra/deploy/deploy.sh <verze>` | nasazení |

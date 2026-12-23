@@ -7,6 +7,7 @@
 # Prints clamd's reply ("stream: OK", "stream: <name> FOUND", "INSTREAM size limit exceeded. ERROR").
 # clamdscan is not used on purpose: it caps the stream at the StreamMaxLength of its *own* config
 # and sends only that prefix, so it would report OK for a file clamd never saw in full.
+# No connection, or no reply: "connection error: ..." on stderr and exit 3, as the other probes (smoke.sh).
 use strict;
 use warnings;
 use IO::Socket::INET;
@@ -15,8 +16,13 @@ my ($host, $port, $what) = @ARGV;
 die "usage: $0 host port (-|bytes)\n" unless defined $what;
 $SIG{PIPE} = 'IGNORE';    # clamd closes the socket when the limit is hit; read its reply anyway
 
+sub no_connection {
+  print STDERR "connection error: clamd $host:$port: @_\n";
+  exit 3;
+}
+
 my $sock = IO::Socket::INET->new(PeerAddr => $host, PeerPort => $port, Proto => 'tcp')
-  or die "connect $host:$port: $!\n";
+  or no_connection($! || $@);
 binmode $sock;
 print {$sock} "zINSTREAM\0" or die "write: $!\n";
 
@@ -43,5 +49,6 @@ print {$sock} pack('N', 0);
 
 local $/ = "\0";
 my $reply = <$sock> // '';
+no_connection('closed without a reply') if $reply eq '';
 $reply =~ s/\0$//;
 print "$reply\n";
