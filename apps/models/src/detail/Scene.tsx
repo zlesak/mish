@@ -25,8 +25,10 @@ export default function Scene({
   // T2 (AN-7): view time, gesture counts and texture clicks of a student; never in the form's preview (fileUrl).
   const learning = useModelLearning(model.id ?? null, !fileUrl);
   const choices: TextureChoice[] = [];
+  // Without a main texture the first choice is the model's own look (a GLB with its texture inside).
   if (model.mainTexture?.textureFileId)
     choices.push({ id: null, label: model.mainTexture.name || t('detail.mainTexture') });
+  else choices.push({ id: null, label: t('detail.originalLook') });
   for (const texture of model.otherTextures ?? []) {
     const id = texture.id ?? texture.textureFileId;
     if (id) choices.push({ id, label: texture.name || t('detail.otherTexture', { n: choices.length }) });

@@ -64,6 +64,8 @@ export interface OperationContext {
   stale?: boolean | undefined;
   /** The texture that failed; absent for the model file. */
   textureUrl?: string | undefined;
+  /** The same model file has been asked for again since: that answer decides what is shown. */
+  superseded?: boolean | undefined;
 }
 type SceneInternals = {
   modelManager?: { getCurrentModel?: () => { id: string; modelLoader: unknown } | null };
@@ -104,6 +106,8 @@ export class ViewerController {
    * or version is asked for.
    */
   private cancelled = new Set<string>();
+  /** The number of the latest request to show each model. */
+  private shows = new Map<string, number>();
   /** Area highlight strength 0–1 (the old `window.THREEJS_MASK_OPACITY`). */
   maskOpacity = 0.5;
   /** How an areas texture is shown (#455); kept for a scene made by a later {@link init}. */
@@ -174,6 +178,7 @@ export class ViewerController {
     modelId: string,
     operation: (scene: ThreeJSScene, signal: AbortSignal) => Promise<unknown>,
     textureUrl?: string,
+    superseded?: () => boolean,
   ) {
     const { signal, release } = this.loadSignal(modelId);
     this.pendingLoads.set(modelId, (this.pendingLoads.get(modelId) ?? 0) + 1);
@@ -195,6 +200,7 @@ export class ViewerController {
       modelId,
       signal,
       textureUrl,
+      superseded,
     );
   }
 
@@ -236,30 +242,45 @@ export class ViewerController {
     return this.run((s) => s.switchOtherTexture(modelId, textureId), modelId);
   }
   showModel(modelId: string) {
-    return this.load(modelId, async (s, signal) => {
-      await s.showModelById(modelId, signal);
-      // Cancelled while the file was being processed: it is on screen after all.
-      if (s.holds(modelId)) this.cancelled.delete(modelId);
-    });
+    const show = (this.shows.get(modelId) ?? 0) + 1;
+    this.shows.set(modelId, show);
+    return this.load(
+      modelId,
+      async (s, signal) => {
+        await s.showModelById(modelId, signal);
+        // Cancelled while the file was being processed: it is on screen after all.
+        if (s.holds(modelId)) this.cancelled.delete(modelId);
+      },
+      undefined,
+      () => this.shows.get(modelId) !== show,
+    );
   }
-  /** Highlights an area; `opacity` defaults to {@link maskOpacity}. */
+  /**
+   * Highlights an area; `opacity` defaults to {@link maskOpacity}. `keepView`: the same area drawn again (another
+   * look or strength) leaves the camera where the user has it.
+   */
   applyMaskToMainTexture(
     modelId: string,
     textureId: string | null,
     maskColor: string | null,
     opacity?: number,
     correct: { textureId: string; color: string } | null = this.correct,
+    keepView = false,
   ) {
-    const base = this.highlightOn;
+    // Without a main texture there is nothing to draw over: the areas texture itself, the other areas dimmed (#617).
+    const model = this.known.get(modelId);
+    const base = model && !model.mainTextureUrl ? 'shown' : this.highlightOn;
     return this.run(
       (s) =>
         // The fifth (sixth) argument only when there is a correct area (another base), so the call of every other
         // host is unchanged.
-        base === 'shown'
-          ? s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity, correct, base)
-          : correct
-            ? s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity, correct)
-            : s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity),
+        keepView
+          ? s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity, correct, base, true)
+          : base === 'shown'
+            ? s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity, correct, base)
+            : correct
+              ? s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity, correct)
+              : s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity),
       modelId,
     );
   }
@@ -319,7 +340,16 @@ export class ViewerController {
   /** Changes the highlight strength and re-applies the current highlight with it. */
   setMaskOpacity(opacity: number, current: { modelId: string; textureId: string; color: string } | null): void {
     this.maskOpacity = opacity;
-    if (current) void this.applyMaskToMainTexture(current.modelId, current.textureId, current.color);
+    if (current) {
+      void this.applyMaskToMainTexture(
+        current.modelId,
+        current.textureId,
+        current.color,
+        undefined,
+        this.correct,
+        true,
+      );
+    }
   }
   /**
    * How an areas texture is shown (#455): `over-main` lets the main texture show between its areas. Not queued: it is
@@ -458,13 +488,23 @@ export class ViewerController {
     this.correct = correct;
     this.highlightOn = selection.highlightOn ?? 'main';
 
-    if ((highlight && highlightChanged) || (correct && (correctChanged || highlightChanged))) {
+    // Without a main texture the area is drawn on its areas texture or on the file's own look: a switch between the
+    // two draws it again (#617). Another texture is shown as it is.
+    const redraw =
+      !!highlight &&
+      !this.known.get(modelId)?.mainTextureUrl &&
+      textureId !== (this.shown.textureId ?? null) &&
+      (textureId === null || textureId === highlight.textureId);
+
+    if (redraw || (highlight && highlightChanged) || (correct && (correctChanged || highlightChanged))) {
       void this.applyMaskToMainTexture(
         modelId,
         highlight?.textureId ?? null,
         highlight?.color ?? null,
         undefined,
         correct,
+        // Only a redraw of the same area asks for it, so every other call is as it was.
+        ...(redraw && !highlightChanged ? [true] : []),
       );
     } else if (
       (!highlight && previousHighlight) ||
@@ -488,6 +528,7 @@ export class ViewerController {
     modelId: string | null = null,
     signal?: AbortSignal,
     textureUrl?: string,
+    superseded?: () => boolean,
   ): Promise<void> {
     const next = this.queue.then(operation).then(
       () => undefined,
@@ -495,7 +536,8 @@ export class ViewerController {
         if (isAbortError(error)) return;
         if (this.callbacks.quietErrors) console.debug('3D viewer operation failed:', error);
         else console.error('3D viewer operation failed:', error);
-        this.callbacks.onError?.(error, { modelId, stale: signal?.aborted || undefined, textureUrl });
+        const context = { modelId, stale: signal?.aborted || undefined, textureUrl };
+        this.callbacks.onError?.(error, { ...context, superseded: superseded?.() || undefined });
       },
     );
     this.queue = next;

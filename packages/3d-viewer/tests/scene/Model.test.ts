@@ -66,6 +66,77 @@ describe('Model', () => {
     expect(model.textureLoader).toBeNull();
   });
 
+  it('frees the highlight drawn on a model without a main texture when its own look comes back', () => {
+    const model = new Model('model-1', '/models/femur.glb');
+    const fileMap = new THREE.Texture();
+    const areas = new THREE.Texture();
+    const fileDispose = vi.spyOn(fileMap, 'dispose');
+    const areasDispose = vi.spyOn(areas, 'dispose');
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map: fileMap }));
+    model.modelLoader = mesh;
+    model.addOtherTexture('parts', areas);
+
+    for (let cycle = 0; cycle < 3; cycle++) {
+      const highlight = new THREE.Texture();
+      const dispose = vi.spyOn(highlight, 'dispose');
+      model.applyTexture(highlight);
+      model.restoreBaseMaterials();
+      expect(dispose).toHaveBeenCalled();
+    }
+    model.applyTexture(areas);
+    model.restoreBaseMaterials();
+
+    expect(fileDispose).not.toHaveBeenCalled();
+    expect(areasDispose).not.toHaveBeenCalled();
+    expect((mesh.material as THREE.MeshStandardMaterial).map).toBe(fileMap);
+  });
+
+  it('frees the file’s own textures with a replaced or disposed object, also while another texture hides them', () => {
+    for (const leave of ['replaced', 'disposed'] as const) {
+      const model = new Model('model-1', '/models/femur.glb');
+      const fileMap = new THREE.Texture();
+      const areas = new THREE.Texture();
+      const fileDispose = vi.spyOn(fileMap, 'dispose');
+      const areasDispose = vi.spyOn(areas, 'dispose');
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map: fileMap }));
+      model.modelLoader = mesh;
+      model.addOtherTexture('parts', areas);
+      model.applyTexture(new THREE.Texture());
+
+      if (leave === 'replaced') model.forgetBaseMaterialsOf(mesh);
+      else model.dispose();
+
+      expect(fileDispose).toHaveBeenCalled();
+      // The model's own textures outlive a replaced object.
+      expect(areasDispose).toHaveBeenCalledTimes(leave === 'replaced' ? 0 : 1);
+    }
+  });
+
+  // GLTFLoader writes a rotation with an unequal scale into `matrix` alone; repeat/offset/rotation cannot say it.
+  it('draws a loaded texture by the very matrix of the file’s map, and reads it by the same one', () => {
+    const model = new Model('model-1', '/models/femur.glb');
+    const fileMap = new THREE.Texture();
+    fileMap.matrixAutoUpdate = false;
+    fileMap.matrix.set(1.2, -0.45, 0.2, 0.85, 0.66, 0.3, 0, 0, 1);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map: fileMap }));
+    model.modelLoader = mesh;
+    const loaded = new THREE.Texture();
+    const fileSampling = model.uvSampling();
+
+    model.applyTexture(loaded);
+
+    expect(loaded.matrixAutoUpdate).toBe(false);
+    expect(loaded.matrix.elements).toEqual(fileMap.matrix.elements);
+    expect(model.uvSampling()).toEqual(fileSampling);
+
+    // On a model without a map of its own the texture builds its matrix again.
+    model.modelLoader = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+    model.applyTexture(loaded);
+    loaded.updateMatrix();
+    expect(loaded.matrixAutoUpdate).toBe(true);
+    expect(loaded.matrix.equals(new THREE.Matrix3())).toBe(true);
+  });
+
   it('resets texture transform defaults when new model has no reference UV map', () => {
     const model = new Model('model-1', '/models/model-a.glb');
     const texture = new THREE.Texture();

@@ -82,6 +82,18 @@ describe('VUI texture switch of the models detail', () => {
     ]);
   });
 
+  it("without a main texture the model's own look comes first", () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <Scene model={{ ...model([{ id: 'x1', textureFileId: 't1', name: 'Části' }]), mainTexture: null }} />
+      </I18nextProvider>,
+    );
+    expect(viewer.last?.['textures']).toEqual([
+      { id: null, label: 'Původní vzhled' },
+      { id: 'x1', label: 'Části' },
+    ]);
+  });
+
   it('a model with only the main texture: one choice, so the viewer shows no combobox', () => {
     render(
       <I18nextProvider i18n={i18n}>

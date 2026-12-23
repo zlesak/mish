@@ -226,6 +226,41 @@ describe('ViewerController.sync (React props → operations)', () => {
     expect(scene.switchToMainTexture).toHaveBeenLastCalledWith('m1');
   });
 
+  it('a model without a main texture: the area is drawn on its areas texture, the others dimmed', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    const own = { ...model, mainTextureUrl: null };
+    controller.sync([own], { activeModelId: 'm1', highlight: { textureId: 't1', color: '#ff0000' } });
+    await controller.idle();
+
+    expect(scene.applyMaskToMainTexture).toHaveBeenCalledWith('m1', 't1', '#ff0000', 0.5, null, 'shown');
+  });
+
+  it('a model without a main texture: a switch of look keeps the chosen area drawn', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    const own = { ...model, mainTextureUrl: null };
+    const highlight = { textureId: 't1', color: '#ff0000' };
+    controller.sync([own], { activeModelId: 'm1', highlight });
+    controller.sync([own], { activeModelId: 'm1', textureId: 't1', highlight });
+    controller.sync([own], { activeModelId: 'm1', textureId: null, highlight });
+    await controller.idle();
+
+    expect(scene.applyMaskToMainTexture).toHaveBeenCalledTimes(3);
+    // The two redraws leave the camera where the user has it.
+    const keep = scene.applyMaskToMainTexture.mock.calls.map((call) => (call as unknown[])[6] ?? false);
+    expect(keep).toEqual([false, true, true]);
+    expect(scene.switchOtherTexture).not.toHaveBeenCalled();
+    expect(scene.switchToMainTexture).not.toHaveBeenCalled();
+    // Another texture than the area's is shown as it is.
+    controller.sync([own], { activeModelId: 'm1', textureId: 't2', highlight });
+    await controller.idle();
+    expect(scene.switchOtherTexture).toHaveBeenLastCalledWith('m1', 't2');
+    expect(scene.applyMaskToMainTexture).toHaveBeenCalledTimes(3);
+  });
+
   it('#268 "Zaměřit oblast": flies back to the highlighted area after the queued operations; false without one', async () => {
     const { controller, instances } = controllerWithMocks();
     await controller.init(document.createElement('canvas'));
@@ -309,7 +344,16 @@ describe('ViewerController.sync (React props → operations)', () => {
 
     expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(1, 'm1', 't1', '#ff0000', 0.5, null, 'shown');
     expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(2, 'm1', 't1', '#ff0000', 0.5, correctArea, 'shown');
-    expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(3, 'm1', 't1', '#ff0000', 0.8, correctArea, 'shown');
+    expect(scene.applyMaskToMainTexture).toHaveBeenNthCalledWith(
+      3,
+      'm1',
+      't1',
+      '#ff0000',
+      0.8,
+      correctArea,
+      'shown',
+      true,
+    );
   });
 
   it('#476: never asks for a highlight or correct area whose texture is not on the active model', async () => {

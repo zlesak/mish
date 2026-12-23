@@ -131,11 +131,14 @@ export function visibleAreas(
   return out;
 }
 
+const IDENTITY = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+
 const vertexShader = /* glsl */ `
+uniform mat3 uvMatrix;
 varying vec2 vAreaUv;
 varying float vViewDistance;
 void main() {
-  vAreaUv = uv;
+  vAreaUv = (uvMatrix * vec3(uv, 1.0)).xy;
   vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
   vViewDistance = -viewPosition.z;
   gl_Position = projectionMatrix * viewPosition;
@@ -165,7 +168,10 @@ void main() {
 }
 `;
 
-const wrapOf = (repeat: boolean) => (repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping);
+const wrapOf = (repeat: boolean, mirror?: boolean) => {
+  if (mirror) return THREE.MirroredRepeatWrapping;
+  return repeat ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+};
 
 export class AreaIdPass {
   private target: THREE.WebGLRenderTarget | null = null;
@@ -200,8 +206,8 @@ export class AreaIdPass {
       texture.generateMipmaps = false;
       texture.flipY = false;
       texture.unpackAlignment = 1;
-      texture.wrapS = wrapOf(sampling.wrapU);
-      texture.wrapT = wrapOf(sampling.wrapV);
+      texture.wrapS = wrapOf(sampling.wrapU, sampling.mirrorU);
+      texture.wrapT = wrapOf(sampling.wrapV, sampling.mirrorV);
       texture.needsUpdate = true;
       return { layer, texture };
     });
@@ -290,6 +296,7 @@ export class AreaIdPass {
         uniforms: {
           areaIndex: { value: null },
           flipY: { value: false },
+          uvMatrix: { value: IDENTITY },
           cameraNear: { value: 0.1 },
           cameraFar: { value: 100 },
         },
@@ -330,6 +337,7 @@ export class AreaIdPass {
         const material = this.material(source?.side ?? THREE.FrontSide, !!mesh.geometry.attributes['uv']);
         material.uniforms['areaIndex']!.value = texture;
         material.uniforms['flipY']!.value = sampling.flipY;
+        material.uniforms['uvMatrix']!.value = sampling.matrix ?? IDENTITY;
         material.uniforms['cameraNear']!.value = camera.near;
         material.uniforms['cameraFar']!.value = camera.far;
         swapped.push({ mesh, material: mesh.material });

@@ -109,6 +109,17 @@ describe('#453 AreaIdPass', () => {
     expect([...visibleAreas(result!, 0.5).keys()].sort()).toEqual(['a', 'b', 'c', 'd', 'e']);
   });
 
+  it('samples the area index as the material samples the texture: mirrored wrapping and the file’s transform', async () => {
+    const { renderer, seenMaterials } = fakeRenderer();
+    const pass = new AreaIdPass(renderer);
+    const matrix = [0.5, 0, 0, 0, 0.5, 0, 0.25, 0.25, 1];
+    pass.setLayers([{ index, sampling: { ...sampling, mirrorU: true, matrix } }]);
+    await pass.run(camera(), model().root, { width: 40, height: 25 });
+    const { uniforms } = seenMaterials[0] as THREE.ShaderMaterial;
+    expect(uniforms['uvMatrix']!.value).toEqual(matrix);
+    expect((uniforms['areaIndex']!.value as THREE.Texture).wrapS).toBe(THREE.MirroredRepeatWrapping);
+  });
+
   it('reads the image back without a stall where three can (asynchronously)', async () => {
     const { renderer } = fakeRenderer({ async: true });
     const pass = new AreaIdPass(renderer);

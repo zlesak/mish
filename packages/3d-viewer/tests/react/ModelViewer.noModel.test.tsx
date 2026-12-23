@@ -1,3 +1,4 @@
+import { createRef } from 'react';
 // @vitest-environment jsdom
 // #614: without a model the notice stands above the stage and the stage's tools for the model are off. Only the WebGL
 // renderer is replaced. Where the notice is drawn is checked in the browser (story LoadError).
@@ -7,7 +8,7 @@ import { Texture } from 'three';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithI18n } from '../i18n';
 import type { ViewerArea } from '../../src/react/areas';
-import { ModelViewer, type ModelViewerProps } from '../../src/react/ModelViewer';
+import { ModelViewer, type ModelViewerHandle, type ModelViewerProps } from '../../src/react/ModelViewer';
 import { DownloadError } from '../../src/scene/download';
 import { ModelManager } from '../../src/scene/ModelManager';
 import { TextureManager } from '../../src/scene/TextureManager';
@@ -920,5 +921,105 @@ describe('a texture replaced on a drawn model', () => {
     await screen.findByRole('button', { name: 'Zrušit načítání' });
     await arrive();
     await state('cancelled');
+  });
+});
+
+describe('what a retry and late answers leave behind (#617)', () => {
+  beforeEach(textureFiles);
+  afterEach(() => vi.restoreAllMocks());
+  const tibia: ViewerModel = { id: 'tibia', url: '/api/models/tibia/file' };
+  const both = (active: string) => (
+    <ModelViewer models={[femur, tibia]} activeModelId={active} areas={areas} detectWebGL2={() => true} />
+  );
+  const marked = () =>
+    vi.spyOn(TextureManager.prototype, 'applyMaskToMainTexture').mockImplementation(() => Promise.resolve(null));
+
+  it.each([500, 404])('a first request answering %s while the model is asked for again: no error', async (status) => {
+    const net = held();
+    const { update } = await renderWithI18n(both('femur'));
+    await net.next(0);
+    update(both('tibia'));
+    update(both('femur'));
+    await (await net.next(0)).answer(status);
+    await (await net.next(1)).answer();
+    await net.next(2);
+    await state('loading');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('Model teď není dostupný')).toBeNull();
+    await (await net.next(2)).answer(500);
+    await state('error');
+  });
+
+  it('an area chosen while the model could not be shown is highlighted after "Zkusit znovu"', async () => {
+    const applied = marked();
+    serve(500);
+    const ref = createRef<ModelViewerHandle>();
+    await renderWithI18n(picked([{ ...textured, mainTextureUrl: '/main.png' }], { ref }));
+    await state('error');
+    act(() => void ref.current!.highlightArea('femur', 'mask', '#ff0000'));
+    await userEvent.click(button('Zkusit znovu'));
+    await drawnModel();
+    await waitFor(() =>
+      expect(applied).toHaveBeenCalledWith(
+        expect.anything(),
+        'mask',
+        '#ff0000',
+        expect.anything(),
+        0.5,
+        null,
+        'main',
+        expect.anything(),
+        expect.anything(),
+      ),
+    );
+    expect(screen.getAllByText('Vybraná oblast: Hlavice').length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['the main texture', { mainTextureUrl: '/broken.png' }],
+    ['the areas texture', { textures: [{ id: 'mask', url: '/broken.png' }] }],
+  ])('%s is missing: a chosen area is said not to be highlighted', async (_, part) => {
+    marked();
+    serve();
+    await renderWithI18n(
+      picked([{ ...textured, mainTextureUrl: '/main.png', ...part }], { highlightedArea: areas[0]! }),
+    );
+    await drawnModel();
+    await screen.findByText(/Vybraná oblast: Hlavice.*není zvýrazněná/);
+  });
+
+  it('all textures there: nothing is said about the highlight', async () => {
+    marked();
+    serve();
+    await renderWithI18n(picked([{ ...textured, mainTextureUrl: '/main.png' }], { highlightedArea: areas[0]! }));
+    await drawnModel();
+    await state('idle');
+    expect(screen.queryByText(/není zvýrazněná/)).toBeNull();
+  });
+
+  it('a cancelled areas texture keeps its notice when another texture is replaced', async () => {
+    const arrive: (() => void)[] = [];
+    vi.mocked(TextureManager.prototype.loadTextureWithAuth).mockImplementation(
+      (_url, _auth, onProgress, signal) =>
+        new Promise((resolve, reject) => {
+          onProgress?.(10, 'downloading-texture');
+          signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+          arrive.push(() => resolve(new Texture()));
+        }),
+    );
+    serve();
+    const withTextures = (...urls: string[]) =>
+      viewer([{ ...femur, textures: urls.map((url, i) => ({ id: `t${i}`, url })) }]);
+    const { update } = await show();
+    await drawnModel();
+    update(withTextures('/a.png'));
+    await cancelLoad();
+    await state('cancelled');
+    arrive.length = 0;
+    update(withTextures('/a.png', '/b.png'));
+    await screen.findByRole('button', { name: 'Zrušit načítání' });
+    await act(async () => arrive.shift()!());
+    await state('cancelled');
+    expect(button('Načíst znovu')).toBeTruthy();
   });
 });

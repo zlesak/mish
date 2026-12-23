@@ -741,7 +741,8 @@ export class ThreeJSScene {
     await this.runWithAction('switch-main-texture', async () => {
       this.dropPendingAreaFocus();
       const model = this.modelManager.getCurrentModel();
-      if (model && (model.loadedMainTexture || model.mainTexture)) {
+      // Without a main texture: the look of the model's file again.
+      if (model) {
         this.lastSelectedTextureId = (await this.textureManager.switchToMainTexture(model)).lastSelectedTextureId;
         this.partsBlend?.sync();
       }
@@ -760,6 +761,7 @@ export class ThreeJSScene {
     opacity = 0.5,
     correct: { textureId: string; color: string } | null = null,
     base: HighlightBase = 'main',
+    keepView = false,
   ): Promise<void> {
     if (!this.holds(modelId)) return;
 
@@ -799,9 +801,10 @@ export class ThreeJSScene {
       this.pendingAreaFocus = result.focus.then(
         (focus) => {
           if (!focus || this.disposed || generation !== this.focusGeneration) return;
-          // A result keeps the student's view; so does any camera input meanwhile (a preset, the default view, a
-          // turn, a drag – the user took over after choosing the area). Either way "Zaměřit oblast" can fly there.
-          if (correct || view !== this.viewGeneration) this.lastFocus = { ...key, focus };
+          // A result keeps the student's view; so does an area drawn again (`keepView`), and any camera input meanwhile
+          // (a preset, the default view, a turn, a drag – the user took over after choosing the area). Either way
+          // "Zaměřit oblast" can fly there.
+          if (keepView || correct || view !== this.viewGeneration) this.lastFocus = { ...key, focus };
           else this.animateCameraToMask(focus, key);
         },
         () => undefined,

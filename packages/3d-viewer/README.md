@@ -44,6 +44,11 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   neaktivního modelu aktivní model neovlivní a ukáže se, až bude ten model aktivní (jen pro tutéž URL a `version`).
   Jiné chyby zůstávají chybou s „Zkusit znovu“. Když se o soubor žádá znovu (přepnutí zpět na model, nová verze),
   stará hláška zmizí a je vidět průběh.
+- **Model bez hlavní textury** (GLB s texturou uvnitř): `activeTextureId={null}` je původní vzhled souboru, seznam
+  oblastí v něm nabízí oblasti všech textur a vybraná se kreslí na své textuře oblastí s ostatními plochami ztlumenými
+  (MOD-036). Hostitel s přepínačem textur ho uvádí jako první volbu `{ id: null, … }`.
+- **Zvolená oblast** přežije „Zkusit znovu“ / „Načíst znovu“; chybí-li textura, kterou potřebuje, řádek pod scénou řekne,
+  že zvýrazněná není.
 - **Vyměněná hlavní textura** (stejný model, jiná `mainTextureUrl`): původní obraz zůstává, dokud nová nedorazí – i po
   zrušení nebo chybě. **Otázka kvízu** (`highlightOn="shown"`) s jinou zobrazenou texturou je naopak nová scéna:
   barvy a obtažení předchozí otázky za ni nikdy nestojí (soubor modelu se žádá znovu).
@@ -302,7 +307,8 @@ Pro #453 a navazující #454 (popisky mimo obrys modelu) a #455 (textura část�
   načítá jen sdílený chunk `@mish/3d-viewer`, `loadedFrom` v mapě chunků).
 
 - `new AreaIdPass(renderer, { maxPixels? })`, `setLayers([{ index: AreaIndexImage, sampling }])` – jedna vrstva na
-  texturu oblastí (GPU textura `R8`/`RG8`, nejbližší texel, stejné `flipY` a opakování jako materiál modelu; obraz
+  texturu oblastí (GPU textura `R8`/`RG8`, nejbližší texel, stejné `flipY` a opakování (i zrcadlené a transformace textury)
+  jako materiál modelu; obraz
   větší než `renderer.capabilities.maxTextureSize` se zmenší, `fitAreaIndex`, jinak by ho GPU odmítlo a celý model by
   vyšel jako „bez oblasti“);
   `run(camera, root, { width, height })` → `AreaIdResult | null`; `dispose()` uvolní cíl vykreslení, textury

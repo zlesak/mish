@@ -150,7 +150,8 @@
       "unpublishUnknown": "We could not tell whether the model was unpublished",
       "notDeleted": "The model was not deleted",
       "deleteUnknown": "We could not tell whether the model was deleted"
-    }
+    },
+    "originalLook": "Original look"
   },
   "conflict": {
     "title": "Someone else changed the model meanwhile",

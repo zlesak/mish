@@ -62,7 +62,7 @@ const areas: ViewerArea[] = [
   { textureId: 'parts2', color: '#ff0000', label: 'Diafýza' },
   { textureId: 'parts2', color: '#0000ff', label: 'Epifýza' },
 ];
-const femur = { id: 'femur', url: '/api/models/femur/files/f1' };
+const femur = { id: 'femur', url: '/api/models/femur/files/f1', mainTextureUrl: '/main.png' };
 
 const pick = (color: string, textureId: string | null = 'parts1'): AreaPick => ({
   modelId: 'femur',
@@ -270,7 +270,7 @@ describe('#251 quiz: highlights on the question texture, explained', () => {
 
 describe('#476 another model drops the selection of the previous model', () => {
   /** A second model with areas of its own (another texture id, as every model has: textures belong to their model). */
-  const sphere = { id: 'sphere', url: '/api/models/sphere/files/s1' };
+  const sphere = { id: 'sphere', url: '/api/models/sphere/files/s1', mainTextureUrl: '/main.png' };
   const sphereAreas: ViewerArea[] = [{ textureId: 'sphere-parts', color: '#ff0000', label: 'Pól' }];
   const modelOf: Record<string, readonly ViewerArea[]> = { femur: areas, sphere: sphereAreas, bare: [] };
 

@@ -150,7 +150,8 @@
       "unpublishUnknown": "Nepodařilo se zjistit, jestli bylo publikování modelu zrušeno",
       "notDeleted": "Model nebyl smazán",
       "deleteUnknown": "Nepodařilo se zjistit, jestli byl model smazán"
-    }
+    },
+    "originalLook": "Původní vzhled"
   },
   "conflict": {
     "title": "Model mezitím upravil někdo jiný",

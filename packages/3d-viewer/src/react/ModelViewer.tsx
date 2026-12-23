@@ -34,6 +34,7 @@ import {
   calloutAreas,
   findArea,
   offeredAreas,
+  offeringTexture,
   visibleAreas,
   type AreaLabels,
   type ViewerArea,
@@ -224,7 +225,12 @@ function Viewer(props: ModelViewerProps) {
   const { detectWebGL2 = isWebGL2Available } = props;
   const [webgl2] = useState(() => detectWebGL2());
   const [attempt, setAttempt] = useState(0);
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
+  /** The viewer's own selection at a retry: the new scene highlights the area chosen meanwhile. */
+  const [kept, setKept] = useState<ViewerArea | null>(null);
+  const retry = useCallback((area: ViewerArea | null = null) => {
+    setKept(area);
+    setAttempt((n) => n + 1);
+  }, []);
   const noWebglReportedRef = useRef(false);
   useEffect(() => {
     if (webgl2 || noWebglReportedRef.current) return;
@@ -246,7 +252,7 @@ function Viewer(props: ModelViewerProps) {
       )}
     >
       {/* After a retry the new scene takes the focus, so a keyboard user is not dropped to <body>. */}
-      <ViewerScene key={attempt} {...props} onRetry={retry} focusOnStart={attempt > 0} />
+      <ViewerScene key={attempt} {...props} initialSelected={kept} onRetry={retry} focusOnStart={attempt > 0} />
     </ViewerErrorBoundary>
   );
 }
@@ -283,6 +289,7 @@ function ViewerFallback({
   correctArea,
   textures = [],
   onTextureChange,
+  models,
   ref,
 }: ModelViewerProps) {
   const { t } = useTranslation('viewer');
@@ -320,7 +327,13 @@ function ViewerFallback({
       ) : null}
       {areaList === 'hidden' ? null : (
         <AreaList
-          areas={offeredAreas(areas, activeTextureId)}
+          areas={offeredAreas(
+            areas,
+            offeringTexture(
+              models.find((m) => m.id === activeModelId),
+              activeTextureId,
+            ),
+          )}
           areaLabels={areaLabels}
           selected={current}
           onSelect={(area) => {
@@ -385,7 +398,13 @@ function SelectionLegend({ shown, selected }: { shown: boolean; selected: boolea
 const partsKey = (modelId: string, textureId: string, palette: readonly string[]) =>
   `${modelId}\n${textureId}\n${String(palette)}`;
 
-function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnStart: boolean }) {
+function ViewerScene(
+  props: ModelViewerProps & {
+    initialSelected: ViewerArea | null;
+    onRetry: (selected: ViewerArea | null) => void;
+    focusOnStart: boolean;
+  },
+) {
   const {
     models,
     activeModelId,
@@ -400,6 +419,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     areaCallouts,
     textures = [],
     onTextureChange,
+    initialSelected,
     onRetry,
     ref,
   } = props;
@@ -428,7 +448,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   const [renderedModelId, setRenderedModelId] = useState<string | null>(null);
   /** The file (`entryKey`) of the model drawn last: a failed texture leaves it on screen (#614). */
   const [drawn, setDrawn] = useState<string>();
-  const [selected, setSelected] = useState<ViewerArea | null>(null);
+  const [selected, setSelected] = useState(initialSelected);
   const [unmatchedPick, setUnmatchedPick] = useState(false);
   const [maskOpacity, setMaskOpacity] = useState(0.5);
   /** #455: how areas textures are shown (MOD-035), remembered in the browser. */
@@ -454,8 +474,8 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
 
   /** Addresses of the textures in the scene. */
   const [textureSet, setTextureSet] = useState<ReadonlySet<string>>(() => new Set());
-  /** The main texture a cancel left out. */
-  const [cut, setCut] = useState<string>();
+  /** The textures a cancel left out. */
+  const [cut, setCut] = useState<readonly string[]>([]);
   /** The model and version the cancel was said of. */
   const [cancelledKey, setCancelledKey] = useState<string>();
 
@@ -521,7 +541,11 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
       },
       // #480: what a click on the main texture may pick – the areas offered (a chapter: all; the detail: none).
       getPickAreas: () => {
-        const { areas: hostAreas = [], areaLabels: mode = 'names', activeTextureId: shown } = latestRef.current;
+        const { areas: hostAreas = [], areaLabels: mode = 'names', ...host } = latestRef.current;
+        const shown = offeringTexture(
+          host.models.find((m) => m.id === host.activeModelId),
+          host.activeTextureId,
+        );
         return offeredAreas(visibleAreas(hostAreas, mode), shown).map(({ textureId, color }) => ({ textureId, color }));
       },
       onAreaPicked: (pick) => {
@@ -564,14 +588,15 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
           return next.delete(url) ? next : previous;
         });
       },
-      onError: (error, { modelId, stale, textureUrl }) => {
-        setProgress(null);
+      onError: (error, { modelId, stale, textureUrl, superseded }) => {
         const unavailable = isModelUnavailable(error);
         if (!unavailable) {
           // A model no longer in `models` has no entry: its id stands in, `''` would mean the whole scene.
           const entry = modelId ? entryKey(latestRef.current.models.find((m) => m.id === modelId)) || modelId : '';
           report(error, entry, stale);
         }
+        if (superseded) return;
+        setProgress(null);
         // A texture that is gone leaves the model on screen, so the host hears of it; the report does not.
         if (!unavailable || textureUrl) latestRef.current.onError?.(error);
         if (textureUrl) {
@@ -629,7 +654,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   const [shownKey, setShownKey] = useState(activeKey);
   if (shownKey !== activeKey) {
     setShownKey(activeKey);
-    setCut(undefined);
+    setCut([]);
     setFailures((previous) => {
       const next = new Map(previous);
       return next.delete(activeModelId ?? '') ? next : previous;
@@ -688,7 +713,12 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   if (shownTexture !== textureSwitch) {
     setShownTexture(textureSwitch);
     setUnmatchedPick(false);
-    if (textureSwitch !== undefined && selected && selected.textureId !== textureSwitch) setSelected(null);
+    // Kept in the own look of a model without a main texture (#617), which offers every area.
+    const shownSwitch = offeringTexture(
+      models.find((m) => m.id === activeModelId),
+      textureSwitch,
+    );
+    if (shownSwitch !== undefined && selected && selected.textureId !== shownSwitch) setSelected(null);
   }
   // #476: another model drops the own selection too – its areas and their mask textures belong to the previous model
   // (a controlled host passes the new model's area itself); the host hears of it after the commit.
@@ -709,9 +739,12 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   // #286 callouts (MOD-024): never in a quiz – `calloutsAllowed` is the one gate, and the layer is not even mounted
   // without it, so nothing is computed, drawn, or offered (button, key, hint).
   const allowCallouts = calloutsAllowed({ areaCallouts, areaLabels, highlightOn });
+  // As `offeringTexture`, written out: the compiler keeps the memo below only for a plain value.
+  const ownLook = textureSwitch === null && !!activeEntry && !activeEntry.mainTextureUrl;
+  const offeredTexture = ownLook ? undefined : textureSwitch;
   const calloutList = useMemo(
-    () => (allowCallouts ? calloutAreas(areas, textureSwitch) : []),
-    [allowCallouts, areas, textureSwitch],
+    () => (allowCallouts ? calloutAreas(areas, offeredTexture) : []),
+    [allowCallouts, areas, offeredTexture],
   );
   // Nothing to call out on a model that is not there or failed to show (no toggle, no key, no hint).
   const calloutsAvailable = allowCallouts && calloutList.length > 0 && !unavailable && !failed;
@@ -726,7 +759,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   }, [calloutsAvailable, controller]);
   // #455 (MOD-035): the areas texture over the main one – offered with a texture switch, never in a quiz; where it is
   // not offered the scene shows areas textures as they are, whatever was remembered.
-  const partsAllowed = partsTextureAllowed(props);
+  const partsAllowed = partsTextureAllowed(props) && !!activeEntry?.mainTextureUrl;
   const changePartsMode = (mode: PartsTextureMode) => {
     setPartsMode(mode);
     setPartsFailed(false);
@@ -756,7 +789,11 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     committedHighlightRef.current = highlight;
     if (committedTextureRef.current === textureSwitch) return;
     committedTextureRef.current = textureSwitch;
-    if (textureSwitch !== undefined && before && before.textureId !== textureSwitch) {
+    const shownSwitch = offeringTexture(
+      latestRef.current.models.find((m) => m.id === latestRef.current.activeModelId),
+      textureSwitch,
+    );
+    if (shownSwitch !== undefined && before && before.textureId !== shownSwitch) {
       pendingHighlightRef.current = null;
       latestRef.current.onAreaSelect?.(null);
     }
@@ -830,8 +867,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     setProgress(null);
     setStatus('cancelled');
     setCancelledKey(activeKey);
-    const main = activeEntry?.mainTextureUrl;
-    if (main && !textureSet.has(main)) setCut(main);
+    setCut(textureUrls(activeEntry).filter((url) => !textureSet.has(url)));
   };
 
   const phaseText = useMemo(() => {
@@ -858,7 +894,8 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   // "loading" after catching it).
   // A later download does not end "cancelled" for good while the texture it left out is still missing.
   const stillCut =
-    status === 'idle' && !!cut && cut === activeEntry?.mainTextureUrl && !textureSet.has(cut) && !lostTextures.has(cut);
+    status === 'idle' &&
+    textureUrls(activeEntry).some((url) => cut.includes(url) && !textureSet.has(url) && !lostTextures.has(url));
   const cancelled = status === 'cancelled' || stillCut;
   const awaitingModel =
     status === 'idle' && !!activeModelId && !unavailable && !failed && !stillCut && renderedModelId !== activeModelId;
@@ -870,6 +907,14 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   const noModel = (unavailable || failed || cancelled) && (!activeEntry || entryKey(activeEntry) !== drawn);
   // What is said about the model on screen is said once it is there.
   const onScreen = !!activeModelId && renderedModelId === activeModelId && !noModel && !failed;
+  // A chosen area that needs a texture which is not there is not said to be shown without saying so.
+  const notHighlighted =
+    !!highlight &&
+    highlightOn !== 'shown' &&
+    [activeEntry?.mainTextureUrl, activeEntry?.textures?.find((t) => t.id === highlight.textureId)?.url].some(
+      (url) => !!url && (lostTextures.has(url) || (cancelled && !textureSet.has(url))),
+    );
+  const selection = selectedText(highlight, areaLabels, t) ?? (unmatchedPick ? t('areas.picked') : null);
   // What goes while it has the focus (a tool, a notice) passes it to "Zkusit znovu", or to the scene without a retry.
   useEffect(() => {
     noModelRef.current = noModel;
@@ -893,7 +938,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   const areaCombobox =
     props.areaList === 'hidden' ? null : (
       <AreaList
-        areas={offeredAreas(areas, textureSwitch)}
+        areas={offeredAreas(areas, offeredTexture)}
         areaLabels={areaLabels}
         selected={highlight ?? null}
         onSelect={(area) => selectArea(area)}
@@ -901,7 +946,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     );
   const hasTextureList = !!onTextureChange && textures.length > 1;
   const hasAreaList =
-    props.areaList !== 'hidden' && visibleAreas(offeredAreas(areas, textureSwitch), areaLabels).length > 0;
+    props.areaList !== 'hidden' && visibleAreas(offeredAreas(areas, offeredTexture), areaLabels).length > 0;
   const pickers =
     hasTextureList || hasAreaList ? (
       <>
@@ -919,7 +964,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
           tone="info"
           title={t('cancelled.title')}
           action={
-            <Button variant="secondary" onPress={onRetry}>
+            <Button variant="secondary" onPress={() => onRetry(selected)}>
               {t('cancelled.retry')}
             </Button>
           }
@@ -935,7 +980,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
           tone="danger"
           title={textureOnly ? t('error.textureTitle') : t('error.title')}
           action={
-            <Button variant="secondary" onPress={onRetry}>
+            <Button variant="secondary" onPress={() => onRetry(selected)}>
               {t('error.retry')}
             </Button>
           }
@@ -1065,7 +1110,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
       </div>
 
       <p className={styles.announcement} role="status">
-        {selectedText(highlight, areaLabels, t) ?? (unmatchedPick ? t('areas.picked') : null)}
+        {notHighlighted && selection ? `${selection} ${t('areas.notHighlighted')}` : selection}
       </p>
       <SelectionLegend shown={highlightOn === 'shown' && onScreen} selected={!!highlight} />
       <CorrectAreaNote areas={areas} correctArea={correctArea} areaLabels={areaLabels} onModel={onScreen} />

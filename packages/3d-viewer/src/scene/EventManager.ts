@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { textureSpot } from './areaFocus';
 import type { Model } from './Model';
 import { hexColorMatch } from './textureMask';
 import type { AreaPick, PickArea } from './types';
@@ -97,21 +98,28 @@ export class EventManager {
       raycaster.setFromCamera(pointer, this.camera);
       const [hit] = raycaster.intersectObjects(this.scene.children, true);
       if (!hit?.uv) return;
-      const uv = hit.uv;
+      // The place in the areas texture as the material samples it: the file's own flip, wrapping and transform.
+      const sampling = currentModel.uvSampling();
+      const spot = textureSpot(sampling, hit.uv.x, hit.uv.y);
+      if (!spot) return;
+      const [u, v] = spot;
+      /** From the top of the picture, as its rows are counted. */
+      const down = sampling.flipY ? 1 - v : v;
       const report = (textureId: string | null, color: string) =>
         this.onAreaPicked?.({
           modelId: currentModel.id,
           textureId,
           color,
           questionId: currentModel.question,
-          uv: [uv.x, uv.y],
+          // AN-7 (R81): the place in the picture, v from its bottom edge (what the heatmap of picks draws).
+          uv: [u, sampling.flipY ? v : 1 - v],
         });
 
       if (offered.length > 0) {
         let first: { textureId: string; color: string } | null = null;
         for (const { textureId, texture, colors } of offered) {
           const image = textureImage(texture);
-          const color = image ? readColor(image, uv) : null;
+          const color = image ? readColor(image, u, down) : null;
           if (!color) continue;
           if (colors.some((areaColor) => hexColorMatch(color, areaColor))) {
             report(textureId, color);
@@ -128,7 +136,7 @@ export class EventManager {
       const areasTexture = lastSelectedTextureId ? currentModel.getOtherTexture(lastSelectedTextureId) : undefined;
       const material = (hit.object as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
       const image = textureImage(areasTexture?.texture ?? null) ?? textureImage(material?.map ?? null);
-      const color = image ? readColor(image, uv) : null;
+      const color = image ? readColor(image, u, down) : null;
       if (color) report(lastSelectedTextureId, color);
     };
   }
@@ -168,18 +176,18 @@ function textureImage(texture: THREE.Texture | null): PickableImage | null {
 }
 
 /**
- * `#rrggbb` of the texel under `uv` (`null` when no 2D context is available). Only that texel is copied, to a 1 × 1
+ * `#rrggbb` of the texel at (`u` from the left, `down` from the top), both 0–1 (`null` when no 2D context is available). Only that texel is copied, to a 1 × 1
  * canvas: a full copy of a 4096² mask costs ~10 ms and 64 MiB per texture and click.
  */
-function readColor(image: PickableImage, uv: THREE.Vector2): string | null {
+function readColor(image: PickableImage, u: number, down: number): string | null {
   const canvas = document.createElement('canvas');
   canvas.width = 1;
   canvas.height = 1;
   const ctx = canvas.getContext('2d', { willReadFrequently: true, colorSpace: 'srgb', alpha: false });
   if (!ctx) return null;
   ctx.imageSmoothingEnabled = false;
-  const x = Math.max(0, Math.min(image.width - 1, Math.floor(uv.x * image.width)));
-  const y = Math.max(0, Math.min(image.height - 1, Math.floor((1 - uv.y) * image.height)));
+  const x = Math.max(0, Math.min(image.width - 1, Math.floor(u * image.width)));
+  const y = Math.max(0, Math.min(image.height - 1, Math.floor(down * image.height)));
   ctx.drawImage(image, x, y, 1, 1, 0, 0, 1, 1);
   const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data;
   return '#' + ((1 << 24) | (r << 16) | (g << 8) | b).toString(16).slice(1);

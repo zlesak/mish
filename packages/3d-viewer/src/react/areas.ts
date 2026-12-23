@@ -11,6 +11,8 @@ export interface ViewerArea {
    * letters mode has no name to give and must not invent one (DEVCR-M3-6 NIT 2), so it leaves it out.
    */
   label?: string;
+  /** Name of the area's texture: the list adds it where two textures have an area of the same name. */
+  textureName?: string;
   /**
    * Letter of the area in a quiz attempt (R50). In `areaLabels: 'letters'` mode this is the only text of the area the
    * viewer shows; `label` is never rendered then.
@@ -38,6 +40,16 @@ export const offeredAreas = (
   activeTextureId: string | null | undefined,
 ): readonly ViewerArea[] =>
   activeTextureId === undefined ? areas : areas.filter((area) => area.textureId === activeTextureId);
+
+/**
+ * The shown texture as far as offering areas goes: the own look of a model without a main texture (a GLB with its
+ * texture inside, #617) offers every area, as each can be drawn on its areas texture.
+ */
+export const offeringTexture = (
+  model: { mainTextureUrl?: string | null } | undefined,
+  activeTextureId: string | null | undefined,
+): string | null | undefined =>
+  activeTextureId === null && model && !model.mainTextureUrl ? undefined : activeTextureId;
 
 /**
  * The area a picked colour belongs to: same texture, colour within the mask tolerance (painted masks have noisy

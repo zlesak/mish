@@ -70,7 +70,9 @@ export function fromModelDetail(
     if (textures.some((t) => t.id === textureId)) continue;
     textures.push({ id: textureId, url: fileUrl(modelId, texture.textureFileId) });
     // FILE-011: areas come only from the other textures; the main texture has none (FILE-012).
-    for (const row of parseAreasCsv(texture.csvContent)) areas.push({ textureId, color: row.color, label: row.name });
+    const named = texture.name ? { textureName: texture.name } : {};
+    for (const row of parseAreasCsv(texture.csvContent))
+      areas.push({ textureId, color: row.color, label: row.name, ...named });
   }
 
   const mainFileId = detail.mainTexture?.textureFileId;
