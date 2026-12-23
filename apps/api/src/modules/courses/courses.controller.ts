@@ -29,7 +29,7 @@ import {
   type CourseUpdate,
   type CourseView,
 } from './course';
-import { courseFacts } from './access';
+import { courseFacts, coursePermissionCheck } from './access';
 import { CourseLoader, type LoadedCourse } from './course.loader';
 import { CoursesService, type OwnersShown } from './courses.service';
 
@@ -106,8 +106,9 @@ export class CoursesController {
   @Delete(':courseId')
   @HttpCode(204)
   @Operation('deleteCourse', { load: CourseLoader, audit: { action: 'course.delete', entity: 'course' } })
-  async delete(@LoadedResource() resource: ResourceFacts): Promise<void> {
-    unwrap(await this.courses.delete(loaded(resource).course));
+  async delete(@LoadedResource() resource: ResourceFacts, @CurrentPrincipal() principal: Principal): Promise<void> {
+    const check = coursePermissionCheck(this.matrix, 'course.delete', principal);
+    unwrap(await this.courses.delete(loaded(resource).course, check));
   }
 
   @Get(':courseId/access-grants')
@@ -128,7 +129,8 @@ export class CoursesController {
     @CurrentPrincipal() principal: Principal,
     @Res({ passthrough: true }) res: Response,
   ): Promise<CourseGrantView> {
-    const grant = unwrap(await this.courses.createGrant(loaded(resource).course, body, principal));
+    const check = coursePermissionCheck(this.matrix, 'course.grant-access', principal);
+    const grant = unwrap(await this.courses.createGrant(loaded(resource).course, body, principal, check));
     res.setHeader('Location', courseGrantLocation(grant.courseId, grant.id));
     return grant;
   }
@@ -136,12 +138,17 @@ export class CoursesController {
   @Delete(':courseId/access-grants/:grantId')
   @HttpCode(204)
   @Operation('deleteCourseAccessGrant', { load: CourseLoader, audit: { action: 'course.revoke', entity: 'course' } })
-  async deleteGrant(@LoadedResource() resource: ResourceFacts, @Param('grantId') grantId: string): Promise<void> {
+  async deleteGrant(
+    @LoadedResource() resource: ResourceFacts,
+    @Param('grantId') grantId: string,
+    @CurrentPrincipal() principal: Principal,
+  ): Promise<void> {
     const id = idSchema.safeParse(grantId);
     if (!id.success) {
       throw new ProblemException({ code: 'REQUEST_INVALID', errors: [{ parameter: 'grantId', code: 'PATTERN' }] });
     }
-    unwrap(await this.courses.deleteGrant(loaded(resource).course, id.data));
+    const check = coursePermissionCheck(this.matrix, 'course.grant-access', principal);
+    unwrap(await this.courses.deleteGrant(loaded(resource).course, id.data, check));
   }
 
   /** `course.manage-owners` on the loaded course (Q15, CRS-024): the owner and the admin. */

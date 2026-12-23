@@ -888,6 +888,13 @@ export class ModelsService implements OnModuleInit {
    * delete conflict and one of them retries: a model is never deleted while the projection records a use of it.
    */
   async delete(doc: ModelDocument, version: number): Promise<Result<void, AppError>> {
+    // The guard decided on `doc`: another version, even a newer one (an owner change), is not deleted on it.
+    if (doc.version !== version) {
+      const now = await this.models().findOne({ _id: doc._id }, { projection: { version: 1 } });
+      return err(
+        now === null ? { code: 'NOT_FOUND' } : { code: 'VERSION_CONFLICT', params: { currentVersion: now.version } },
+      );
+    }
     let deleted: ModelDocument;
     try {
       deleted = await this.inTransaction(async (session) => {

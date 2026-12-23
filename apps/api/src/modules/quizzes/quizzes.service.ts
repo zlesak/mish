@@ -337,6 +337,8 @@ export class QuizzesService {
    * version = last + 1 (tombstone, docs/events.md): it frees the models (R27) and keeps the last owner for results (R49).
    */
   async delete(current: QuizDocument, version: number): Promise<Result<void, AppError>> {
+    // The guard decided on `current`: another version, even a newer one (an owner change), is not deleted on it.
+    if (current.version !== version) return err(await this.conflictOrMissing(current._id));
     try {
       const deleted = await this.transaction(async (session) => {
         const doc = await this.collection.findOneAndDelete({ _id: current._id, version }, { session });

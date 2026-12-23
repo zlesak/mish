@@ -79,6 +79,7 @@ import {
 } from '../../../src/modules/models/index';
 import { uploadDeadlineMs, UploadsService } from '../../../src/modules/models/uploads.service';
 import { UsageConsumer } from '../../../src/modules/models/usage.consumer';
+import { afterNextRead } from '../../shared/write-races';
 
 // The models module end to end on a Testcontainers Mongo replica set (M2-4): uploads by files with file-check (R30,
 // R31), models from checked uploads with model-processing (MOD-002, FILE-010), drafts and publication (#46, D7),
@@ -3992,3 +3993,28 @@ describe(
     });
   },
 );
+
+describe('deleteModel is refused over another version than the one the guard decided on (R105)', () => {
+  it('the owner changes after the load → the previous owner’s delete over the new version is 409, the model stays', async () => {
+    const doc = await seedModel({ ownerId: 'alice-sub' });
+    const id = doc._id.toHexString();
+    const admin = await auth('carol-sub', ['admin']);
+    afterNextRead(app.get(ModelsService), async () => {
+      const moved = await http()
+        .put(`/api/models/${id}/owner`)
+        .set(admin)
+        .send({ ownerId: 'dana-sub', version: doc.version });
+      expect(moved.status, JSON.stringify(moved.body)).toBe(200);
+    });
+    const res = await http()
+      .delete(`/api/models/${id}?version=${doc.version + 1}`)
+      .set(await auth('alice-sub'));
+    expect([res.status, res.body.code, res.body.params]).toEqual([
+      409,
+      'VERSION_CONFLICT',
+      { currentVersion: doc.version + 1 },
+    ]);
+    expect(await models().findOne({ _id: doc._id })).toMatchObject({ ownerId: 'dana-sub' });
+    expect(await outbox().countDocuments({ type: 'ModelDeleted' })).toBe(0);
+  });
+});

@@ -17,7 +17,7 @@ import {
 import { actionFilter } from '../../shared/action-filter';
 import { literalRegex } from '../../shared/query-text';
 import { UsersPublicApi } from '../users';
-import { courseReadFilter, filterUses, visibleTo } from './access';
+import { courseReadFilter, filterUses, visibleTo, type CourseWriteCheck } from './access';
 import {
   COURSE_OWNERS_COLLECTION,
   courseNameKey,
@@ -283,6 +283,9 @@ export class CoursesService {
     if (notTeachers.length > 0) return err({ code: 'VALIDATION_FAILED', errors: notTeachers });
     const chapterIds = await this.checkChapters(principal, input.chapterIds, current.chapterIds);
     if (!chapterIds.ok) return chapterIds;
+    // The guard and the checks above read `current`: a request over another version (even a newer one, the owners
+    // changed in between) is never written on them.
+    if (input.version !== current.version) return err(await this.whyNot(current._id));
     const layoutChanged = ownersChanged || !sameOrder(chapterIds.value, current.chapterIds);
     let after: CourseDocument;
     try {
@@ -319,19 +322,25 @@ export class CoursesService {
    * deleteCourse (CRS-028): the course goes; CourseDeleted (version = revision + 1, the tombstone) in the same
    * transaction, so `chapters` removes every inherited grant of it and ignores its late events. Chapters stay.
    */
-  async delete(current: CourseDocument): Promise<Result<void, AppError>> {
-    let deleted: CourseDocument | null = null;
-    await this.transaction(async (session) => {
-      deleted = await this.collection.findOneAndDelete({ _id: current._id }, { session });
-      if (deleted === null) return;
-      await this.events.publish(session, {
-        type: 'CourseDeleted',
-        version: EVENT_VERSION,
-        aggregate: { type: 'course', id: deleted._id },
-        data: { courseId: deleted._id, version: deleted.revision + 1 },
+  async delete(current: CourseDocument, check: CourseWriteCheck): Promise<Result<void, AppError>> {
+    let deleted: CourseDocument;
+    try {
+      deleted = await this.transaction(async (session) => {
+        await this.requireAllowed(current._id, check, session);
+        const doc = await this.collection.findOneAndDelete({ _id: current._id }, { session });
+        if (doc === null) throw new Abort({ code: 'NOT_FOUND' });
+        await this.events.publish(session, {
+          type: 'CourseDeleted',
+          version: EVENT_VERSION,
+          aggregate: { type: 'course', id: doc._id },
+          data: { courseId: doc._id, version: doc.revision + 1 },
+        });
+        return doc;
       });
-    });
-    if (deleted === null) return err({ code: 'NOT_FOUND' });
+    } catch (e) {
+      if (e instanceof Abort) return this.refused('course.delete', 'course.delete', current, e.appError);
+      throw e;
+    }
     this.audited('course.delete', deleted);
     return ok(undefined);
   }
@@ -341,12 +350,15 @@ export class CoursesService {
    * be one the caller owns (an admin: any, CRS-019) else 422 GROUP_NOT_FOUND, `validTo` after `validFrom`. An admin's
    * grant reaches every chapter of the course (`createdByAdmin`), a teacher's only the chapters she owns or has a right
    * to (ADR 0010 R100; Q13 no) – `chapters` applies that when it writes the grant out; the answer names the others
-   * (`unreachedChapterIds`, CRS-039). CourseAccessGranted in the same transaction.
+   * (`unreachedChapterIds`, CRS-039). CourseAccessGranted in the same transaction, which also decides the permission
+   * again (`check`) and writes the group's document, so a grant and the group's deletion cannot pass each other
+   * (CRS-020).
    */
   async createGrant(
     doc: CourseDocument,
     input: CourseGrantInput,
     principal: Principal,
+    check: CourseWriteCheck,
   ): Promise<Result<CourseGrantView, AppError>> {
     const { target } = input;
     const errors: { pointer: string; code: string }[] = [];
@@ -386,21 +398,23 @@ export class CoursesService {
     let after: CourseDocument;
     try {
       after = await this.transaction(async (session) => {
+        await this.requireAllowed(doc._id, check, session);
+        if (groupId !== null && !(await this.groups.holdForGrant(groupId, session))) {
+          throw new Abort({
+            code: 'VALIDATION_FAILED',
+            errors: [{ pointer: '/target/groupId', code: 'GROUP_NOT_FOUND' }],
+          });
+        }
         const written = await this.collection.findOneAndUpdate(
           { _id: doc._id, [`accessGrants.${MAX_COURSE_GRANTS - 1}`]: { $exists: false } },
           { $push: { accessGrants: grant }, $inc: { revision: 1 } },
           { returnDocument: 'after', session },
         );
         if (written === null) {
-          const exists = (await this.collection.countDocuments({ _id: doc._id }, { session, limit: 1 })) > 0;
-          throw new Abort(
-            exists
-              ? {
-                  code: 'VALIDATION_FAILED',
-                  errors: [{ pointer: '', code: 'ACCESS_GRANT_LIMIT', params: { max: MAX_COURSE_GRANTS } }],
-                }
-              : { code: 'NOT_FOUND' },
-          );
+          throw new Abort({
+            code: 'VALIDATION_FAILED',
+            errors: [{ pointer: '', code: 'ACCESS_GRANT_LIMIT', params: { max: MAX_COURSE_GRANTS } }],
+          });
         }
         // docs/events.md: ids, the target, the interval and the course's chapters and owners; never names.
         await this.events.publish(session, {
@@ -423,7 +437,7 @@ export class CoursesService {
         return written;
       });
     } catch (e) {
-      if (e instanceof Abort) return err(e.appError);
+      if (e instanceof Abort) return this.refused('course.grant', 'course.grant-access', doc, e.appError);
       throw e;
     }
     this.audit.record({
@@ -436,27 +450,33 @@ export class CoursesService {
   }
 
   /** deleteCourseAccessGrant (CRS-028): the grant and every grant inherited from it go (CourseAccessRevoked). */
-  async deleteGrant(doc: CourseDocument, grantId: string): Promise<Result<void, AppError>> {
-    let after: CourseDocument | null = null;
-    await this.transaction(async (session) => {
-      after = await this.collection.findOneAndUpdate(
-        { _id: doc._id, 'accessGrants.id': grantId },
-        { $pull: { accessGrants: { id: grantId } }, $inc: { revision: 1 } },
-        { returnDocument: 'after', session },
-      );
-      if (after === null) return;
-      await this.events.publish(session, {
-        type: 'CourseAccessRevoked',
-        version: EVENT_VERSION,
-        aggregate: { type: 'course', id: doc._id },
-        data: { courseId: doc._id, grantId, version: (after as CourseDocument).revision },
+  async deleteGrant(doc: CourseDocument, grantId: string, check: CourseWriteCheck): Promise<Result<void, AppError>> {
+    let after: CourseDocument;
+    try {
+      after = await this.transaction(async (session) => {
+        await this.requireAllowed(doc._id, check, session);
+        const written = await this.collection.findOneAndUpdate(
+          { _id: doc._id, 'accessGrants.id': grantId },
+          { $pull: { accessGrants: { id: grantId } }, $inc: { revision: 1 } },
+          { returnDocument: 'after', session },
+        );
+        if (written === null) throw new Abort({ code: 'NOT_FOUND' });
+        await this.events.publish(session, {
+          type: 'CourseAccessRevoked',
+          version: EVENT_VERSION,
+          aggregate: { type: 'course', id: doc._id },
+          data: { courseId: doc._id, grantId, version: written.revision },
+        });
+        return written;
       });
-    });
-    if (after === null) return err({ code: 'NOT_FOUND' });
+    } catch (e) {
+      if (e instanceof Abort) return this.refused('course.revoke', 'course.grant-access', doc, e.appError);
+      throw e;
+    }
     this.audit.record({
       action: 'course.revoke',
       outcome: 'success',
-      entity: { type: 'course', id: doc._id, name: (after as CourseDocument).name },
+      entity: { type: 'course', id: doc._id, name: after.name },
     });
     return ok(undefined);
   }
@@ -541,8 +561,30 @@ export class CoursesService {
     });
   }
 
-  private async whyNot(id: string, session: ClientSession): Promise<AppError> {
-    const now = await this.collection.findOne({ _id: id }, { session });
+  /** The course as the write's transaction reads it, the permission decided on it; a refusal aborts. */
+  private async requireAllowed(id: string, check: CourseWriteCheck, session: ClientSession): Promise<void> {
+    const before = await this.collection.findOne({ _id: id }, { session });
+    if (before === null) throw new Abort({ code: 'NOT_FOUND' });
+    const refused = check(before);
+    if (refused !== null) throw new Abort(refused);
+  }
+
+  /** A refused write; a lost permission is audited as denied, once, after the transaction. */
+  private refused(action: string, permission: string, doc: CourseDocument, error: AppError): Result<never, AppError> {
+    if (error.code === 'NOT_PERMITTED') {
+      this.audit.record({
+        action,
+        outcome: 'denied',
+        reason: 'NOT_PERMITTED: the course owners changed before the write',
+        permissions: [permission],
+        entity: { type: 'course', id: doc._id, name: doc.name },
+      });
+    }
+    return err(error);
+  }
+
+  private async whyNot(id: string, session?: ClientSession): Promise<AppError> {
+    const now = await this.collection.findOne({ _id: id }, session === undefined ? {} : { session });
     if (now === null) return { code: 'NOT_FOUND' };
     return { code: 'VERSION_CONFLICT', params: { currentVersion: now.version } };
   }

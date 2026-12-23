@@ -26,7 +26,14 @@ import {
   type Principal,
   type Result,
 } from '@mish/service-kit';
-import { chapterFacts, filterNeedsGroups, grantActive, readFilter } from './access';
+import {
+  chapterFacts,
+  filterNeedsGroups,
+  grantActive,
+  readFilter,
+  type AccessCheck,
+  type ChapterAccessFields,
+} from './access';
 import {
   CHAPTERS_COLLECTION,
   GROUP_GUARD_TTL_MS,
@@ -672,6 +679,8 @@ export class ChaptersService {
 
   /** unpublishChapter: published → draft; grants stay (they apply again after publishing). */
   async unpublish(current: ChapterDocument, version: number): Promise<Result<ChapterView, AppError>> {
+    // The guard decided on `current`: another version, even a newer one (an owner change), is not written on it.
+    if (current.version !== version) return err(await this.conflictOrMissing(current._id));
     let changed = false;
     const result = await this.write(current._id, version, async (session, before) => {
       if (before.state === 'draft') return before;
@@ -691,6 +700,8 @@ export class ChaptersService {
    * modelIds and version = last + 1 (the tombstone version, docs/events.md); quizzes detach on it in M3.
    */
   async delete(current: ChapterDocument, version: number): Promise<Result<void, AppError>> {
+    // The guard decided on `current`: another version, even a newer one (an owner change), is not written on it.
+    if (current.version !== version) return err(await this.conflictOrMissing(current._id));
     try {
       const deleted = await this.transaction(async (session) => {
         const doc = await this.collection.findOneAndDelete({ _id: current._id, version }, { session });
@@ -809,8 +820,8 @@ export class ChaptersService {
     current: ChapterDocument,
     userId: string,
     right: CollaboratorRight,
-    check: WriteCheck,
-  ): Promise<Result<ChapterDocument, AppError>> {
+    check: AccessCheck,
+  ): Promise<Result<ChapterAccessFields, AppError>> {
     if (!(await this.owners.isTeacher(userId))) return err(collaboratorRefused('COLLABORATOR_NOT_TEACHER'));
     return this.changeCollaborators(current._id, userId, check, (before) => {
       if (before.ownerId === userId) throw new Abort(collaboratorRefused('COLLABORATOR_IS_OWNER'));
@@ -833,8 +844,8 @@ export class ChaptersService {
   async deleteCollaborator(
     current: ChapterDocument,
     userId: string,
-    check: WriteCheck,
-  ): Promise<Result<ChapterDocument, AppError>> {
+    check: AccessCheck,
+  ): Promise<Result<ChapterAccessFields, AppError>> {
     return this.changeCollaborators(current._id, userId, check, (before) => {
       const list = before.collaborators ?? [];
       return list.some((c) => c.userId === userId) ? list.filter((c) => c.userId !== userId) : null;
@@ -853,18 +864,15 @@ export class ChaptersService {
   private async changeCollaborators(
     id: string,
     userId: string,
-    check: WriteCheck,
-    next: (before: ChapterDocument) => ChapterCollaborator[] | null,
-  ): Promise<Result<ChapterDocument, AppError>> {
+    check: AccessCheck,
+    next: (before: ChapterAccessFields) => ChapterCollaborator[] | null,
+  ): Promise<Result<ChapterAccessFields, AppError>> {
     let change: { from: CollaboratorRight | null; to: CollaboratorRight | null } | null = null;
-    let after: ChapterDocument;
+    let after: ChapterAccessFields;
     try {
       after = await this.transaction(async (session) => {
         change = null;
-        const before = await this.collection.findOne({ _id: id }, { session });
-        if (before === null) throw new Abort({ code: 'NOT_FOUND' });
-        const refused = check(before);
-        if (refused !== null) throw new Abort(refused);
+        const before = await this.requireAllowed(id, check, session);
         const list = next(before);
         if (list === null) return before;
         const written = await writeCollaborators(this.mongo.db(), id, list, session);
@@ -929,11 +937,13 @@ export class ChaptersService {
    * consumer refuses the grant (GROUP_NOT_FOUND), and because both transactions write that document, a deletion that
    * races this write either commits first (then the tombstone is seen here) or conflicts and retries after this grant
    * committed (then the consumer removes it). No interleaving leaves a grant to a deleted group (CRS-020, N9).
+   * `check` decides `access-grant.manage` again on the chapter as that transaction reads it.
    */
   async createGrant(
     doc: ChapterDocument,
     input: AccessGrantInput,
     principal: Principal,
+    check: AccessCheck,
   ): Promise<Result<AccessGrantView, AppError>> {
     const { target } = input;
     const errors: { pointer: string; code: string }[] = [];
@@ -967,22 +977,13 @@ export class ChaptersService {
     };
     const grown = { ...doc, accessGrants: [...doc.accessGrants, grant] };
     if (BSON.calculateObjectSize(grown) > OTHER_WRITE_BSON_BUDGET) return err(CHAPTER_DOCUMENT_TOO_LARGE);
-    // Grants do not change the chapter's version (they are not its content; an open editor must not conflict).
-    const push = (session?: ClientSession) =>
-      this.collection.updateOne(
-        { _id: doc._id, [`accessGrants.${MAX_ACCESS_GRANTS - 1}`]: { $exists: false } },
-        { $push: { accessGrants: grant } },
-        session === undefined ? {} : { session },
-      );
     let matched: number;
     try {
-      if (group === null) {
-        matched = (await push()).matchedCount;
-      } else {
-        const groupId = group.id;
-        matched = await this.transaction(async (session) => {
+      matched = await this.transaction(async (session) => {
+        await this.requireAllowed(doc._id, check, session);
+        if (group !== null) {
           const guard = await this.guards.findOneAndUpdate(
-            { _id: groupId },
+            { _id: group.id },
             {
               $set: { expiresAt: new Date(Date.now() + GROUP_GUARD_TTL_MS) },
               $setOnInsert: { deletedAtVersion: null },
@@ -995,18 +996,21 @@ export class ChaptersService {
               errors: [{ pointer: '/target/groupId', code: 'GROUP_NOT_FOUND' }],
             });
           }
-          return (await push(session)).matchedCount;
-        });
-      }
+        }
+        // Grants do not change the chapter's version (not its content; an open editor must not conflict).
+        const res = await this.collection.updateOne(
+          { _id: doc._id, [`accessGrants.${MAX_ACCESS_GRANTS - 1}`]: { $exists: false } },
+          { $push: { accessGrants: grant } },
+          { session },
+        );
+        return res.matchedCount;
+      });
     } catch (e) {
-      if (e instanceof Abort) return err(e.appError);
+      if (e instanceof Abort) return this.grantRefused('create', doc, e.appError);
       if (isTooLarge(e)) return err(CHAPTER_DOCUMENT_TOO_LARGE);
       throw e;
     }
-    if (matched === 0) {
-      if ((await this.get(doc._id)) === null) return err({ code: 'NOT_FOUND' });
-      return err(grantLimit());
-    }
+    if (matched === 0) return err(grantLimit());
     this.audit.record({ action: 'create', outcome: 'success', entity: { type: 'access-grant', id: grant.id } });
     const names = group === null ? undefined : new Map([[group.id, group.name]]);
     const users = grant.target.type === 'user' ? await this.owners.displayNames([grant.target.userId!]) : undefined;
@@ -1034,18 +1038,29 @@ export class ChaptersService {
     await forgetGroupInCourses(this.mongo.db(), groupId, session);
   }
 
-  /** deleteChapterAccessGrant: a grant inherited from a course is removed in the course (409 GRANT_INHERITED, CRS-005). */
-  async deleteGrant(doc: ChapterDocument, grantId: string): Promise<Result<void, AppError>> {
-    const grant = doc.accessGrants.find((g) => g.id === grantId);
-    if (grant === undefined) return err({ code: 'NOT_FOUND' });
-    if (grant.origin.type === 'course') {
-      return err({ code: 'GRANT_INHERITED', params: { courseId: grant.origin.courseId ?? null } });
+  /**
+   * deleteChapterAccessGrant: a grant inherited from a course is removed in the course (409 GRANT_INHERITED, CRS-005).
+   * `check` as in createGrant, on the chapter the removal's transaction reads.
+   */
+  async deleteGrant(doc: ChapterDocument, grantId: string, check: AccessCheck): Promise<Result<void, AppError>> {
+    try {
+      await this.transaction(async (session) => {
+        const before = await this.requireAllowed(doc._id, check, session);
+        const grant = before.accessGrants.find((g) => g.id === grantId);
+        if (grant === undefined) throw new Abort({ code: 'NOT_FOUND' });
+        if (grant.origin.type === 'course') {
+          throw new Abort({ code: 'GRANT_INHERITED', params: { courseId: grant.origin.courseId ?? null } });
+        }
+        await this.collection.updateOne(
+          { _id: doc._id },
+          { $pull: { accessGrants: { id: grantId, 'origin.type': 'direct' } as never } },
+          { session },
+        );
+      });
+    } catch (e) {
+      if (e instanceof Abort) return this.grantRefused('delete', doc, e.appError);
+      throw e;
     }
-    const updated = await this.collection.updateOne(
-      { _id: doc._id },
-      { $pull: { accessGrants: { id: grantId, 'origin.type': 'direct' } as never } },
-    );
-    if (updated.modifiedCount === 0) return err({ code: 'NOT_FOUND' });
     this.audit.record({ action: 'delete', outcome: 'success', entity: { type: 'access-grant', id: grantId } });
     return ok(undefined);
   }
@@ -1065,6 +1080,32 @@ export class ChaptersService {
       code: 'MODEL_NOT_PUBLISHED',
       params: { models: notPublished.map((id) => ({ id, name: names.get(id) ?? null })) },
     });
+  }
+
+  /** The chapter as the write's transaction reads it, the permission decided on it; a refusal aborts. */
+  private async requireAllowed(id: string, check: AccessCheck, session: ClientSession): Promise<ChapterAccessFields> {
+    const before = await this.collection.findOne<ChapterAccessFields>(
+      { _id: id },
+      { session, projection: { content: 0 } },
+    );
+    if (before === null) throw new Abort({ code: 'NOT_FOUND' });
+    const refused = check(before);
+    if (refused !== null) throw new Abort(refused);
+    return before;
+  }
+
+  /** A refused grant write; a lost permission is audited as denied on the chapter, as the guard does, once. */
+  private grantRefused(action: 'create' | 'delete', doc: ChapterDocument, error: AppError): Result<never, AppError> {
+    if (error.code === 'NOT_PERMITTED') {
+      this.audit.record({
+        action,
+        outcome: 'denied',
+        reason: 'NOT_PERMITTED: the chapter changed hands before the grant was written',
+        permissions: ['access-grant.manage'],
+        entity: { type: 'chapter', id: doc._id, name: doc.name },
+      });
+    }
+    return err(error);
   }
 
   /**
