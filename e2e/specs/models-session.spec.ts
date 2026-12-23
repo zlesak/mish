@@ -2,11 +2,12 @@
 // (invalid_grant: Keycloak ended the session), the shell's dialog asks to sign in again in a popup, and after it the
 // upload is repeated with the same Idempotency-Key; the form keeps the name and every picked file. Keycloak's end of
 // the session is simulated at the token endpoint only; the re-login itself is the real popup flow against the stack.
-// Another person signing in there starts the page over, on their overview.
+// Another person signing in there starts the page over, on their overview. Signing out in one tab ends the other tabs.
 import { expect, test, type BrowserContext, type Request } from '@playwright/test';
 import { signIn } from '../lib/keycloak';
+import { draftKeys } from '../lib/local-draft';
 import { allModelFiles, expectFilesClean, fileInput, fileRow } from '../lib/models';
-import { useSession } from '../lib/session';
+import { signInFromShell, useSession } from '../lib/session';
 import { texts } from '../lib/texts';
 
 /** "Keycloak" refuses the next token refresh: the session of the page ends. */
@@ -141,5 +142,50 @@ test(
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Bart');
     await expect(page.getByRole('textbox', { name: texts.models.form.name })).toHaveCount(0);
     expect(asked).toBe(0);
+  },
+);
+
+test(
+  'signing out in one tab ends the other one: start page, signed out, no question, no draft left',
+  { tag: ['@auth', '@stack', '@cross-browser'] },
+  async ({ page, context }) => {
+    test.setTimeout(120_000);
+    // A sign-in of its own, not the warm-up session: signing out ends the session in Keycloak.
+    await signInFromShell(page, 'alice');
+
+    const editor = await context.newPage();
+    let asked = 0;
+    editor.on('dialog', (question) => {
+      asked++;
+      void question.dismiss();
+    });
+    await editor.goto('/chapters/new');
+    const name = editor.getByRole('textbox', { name: new RegExp(`^${texts.chapters.editor.basics.name}`) });
+    // Touched by the user first: without that the browser asks nobody whether to leave.
+    await name.click();
+    await name.fill('Rozepsaná kapitola');
+    await expect.poll(() => draftKeys(editor), { timeout: 20_000 }).toHaveLength(1);
+    // Typed since the last write: still due when the sign-out comes.
+    await name.fill('Rozepsaná kapitola, pokračování');
+    await expect(name).toHaveValue('Rozepsaná kapitola, pokračování');
+    // The editor's guard is up: leaving would ask.
+    expect(await editor.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true);
+
+    await page.getByRole('button', { name: /alice/i }).click();
+    await page.getByRole('menuitem', { name: texts.shell.account.signOut }).click();
+
+    await expect.poll(() => new URL(editor.url()).pathname).toBe('/');
+    await expect(editor.getByRole('banner').getByRole('link', { name: texts.shell.account.signIn })).toBeVisible();
+    await expect(name).toHaveCount(0);
+    const values = await editor
+      .locator('input, textarea')
+      .evaluateAll((fields) => fields.map((f) => (f as HTMLInputElement).value));
+    expect(values.filter((value) => value.includes('Rozepsaná'))).toEqual([]);
+    expect(asked).toBe(0);
+    // Neither database is there, and a late write would have shown by now.
+    await editor.waitForTimeout(6_000);
+    const databases = await editor.evaluate(async () => (await indexedDB.databases()).map((db) => db.name));
+    expect(databases.filter((db) => db?.startsWith('mish-'))).toEqual([]);
+    expect(new URL(page.url()).search).toBe('');
   },
 );

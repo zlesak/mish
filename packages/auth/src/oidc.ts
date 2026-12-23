@@ -8,7 +8,7 @@ import {
   type SigninResponse,
   type UserProfile,
 } from 'oidc-client-ts';
-import type { OidcPort, SigninMode, TokenSet } from './session';
+import { SIGNED_OUT_STATE, type OidcPort, type SigninMode, type TokenSet } from './session';
 
 export interface OidcSettings {
   /** Realm URL, e.g. https://mish.example/auth/realms/mish. */
@@ -88,6 +88,7 @@ export function createOidcPort(settings: OidcSettings): OidcPort {
       const request = await client.createSignoutRequest({
         ...(idToken === undefined ? {} : { id_token_hint: idToken }),
         post_logout_redirect_uri: `${settings.origin}/`,
+        extraQueryParams: { state: SIGNED_OUT_STATE },
       });
       return request.url;
     },

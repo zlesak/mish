@@ -107,6 +107,51 @@ describe('signing out', () => {
   });
 });
 
+describe('AUTH-027: signed out in another tab', () => {
+  const stubFactory = () => {
+    class Factory {
+      open() {
+        return 'opened';
+      }
+    }
+    vi.stubGlobal('IDBFactory', Factory);
+    return new Factory();
+  };
+
+  it('the page is hidden at once, asks nobody, writes nothing and then loads the start page', async () => {
+    const factory = stubFactory();
+    const { replace, end } = setup();
+    const stored = vi.fn();
+    window.addEventListener('pagehide', stored);
+    window.addEventListener('beforeunload', (event) => event.preventDefault());
+    sessionStorage.setItem('mish.course-context', '{"c1":"k1"}');
+    let forgotten: () => void = () => undefined;
+    const forget = vi.fn(() => {
+      // Nothing can be stored again by the time the deletion starts.
+      expect(() => factory.open()).toThrow();
+      return new Promise<void>((resolve) => (forgotten = resolve));
+    });
+
+    end(false, forget);
+
+    expect(forget).toHaveBeenCalledTimes(1);
+    expect(document.body.style.display).toBe('none');
+    expect(sessionStorage.length).toBe(0);
+    expect(asksToStay()).toBe(false);
+    expect(stored).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(replace).not.toHaveBeenCalled();
+    forgotten();
+    await vi.waitFor(() => expect(replace.mock.calls).toEqual([['/']]));
+  });
+
+  it('a page that only loses its user to another one still stores', () => {
+    const factory = stubFactory();
+    setup().end(true);
+    expect(factory.open()).toBe('opened');
+  });
+});
+
 describe('userChannel', () => {
   it('tells the other tabs who signed in, not itself', async () => {
     const mine = vi.fn();
@@ -118,11 +163,39 @@ describe('userChannel', () => {
     expect(mine).not.toHaveBeenCalled();
   });
 
+  it('tells a sign-out apart, in a shape that older tabs ignore', async () => {
+    const theirs = vi.fn();
+    const raw: unknown[] = [];
+    const other = new BroadcastChannel('mish-user');
+    other.onmessage = ({ data }) => raw.push(data);
+    const tell = userChannel(vi.fn());
+    userChannel(theirs);
+    tell('u-1', 1_000);
+    await vi.waitFor(() => expect(theirs.mock.calls).toEqual([['u-1', 1_000]]));
+    expect(raw).toEqual([{ signedOut: 'u-1', at: 1_000 }]);
+    other.close();
+  });
+
+  it('a sign-out without a usable time is still one, of an unknown time', async () => {
+    const heard = vi.fn();
+    userChannel(heard);
+    const other = new BroadcastChannel('mish-user');
+    other.postMessage({ signedOut: 'u-1' });
+    other.postMessage({ signedOut: 'u-2', at: '1000' });
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(2));
+    expect(heard.mock.calls).toEqual([
+      ['u-1', Number.NaN],
+      ['u-2', Number.NaN],
+    ]);
+    other.close();
+  });
+
   it('hears nothing but a user id', async () => {
     const heard = vi.fn();
     userChannel(heard);
     const other = new BroadcastChannel('mish-user');
-    for (const message of [undefined, null, '', 1, { sub: 'u-2' }, 'u-2']) other.postMessage(message);
+    for (const message of [undefined, null, '', 1, { sub: 'u-2' }, { signedOut: '' }, { signedOut: 1 }, 'u-2'])
+      other.postMessage(message);
     await vi.waitFor(() => expect(heard).toHaveBeenCalledWith('u-2'));
     expect(heard).toHaveBeenCalledTimes(1);
     other.close();

@@ -146,5 +146,7 @@ describe('OIDC port (oidc-client-ts OidcClient, R16)', () => {
     expect(url.origin + url.pathname).toBe(metadata.end_session_endpoint);
     expect(url.searchParams.get('id_token_hint')).toBe('id-token');
     expect(url.searchParams.get('post_logout_redirect_uri')).toBe(`${origin}/`);
+    // Keycloak adds it to the way back only once it has ended the session.
+    expect(url.searchParams.get('state')).toBe('signed-out');
   });
 });
