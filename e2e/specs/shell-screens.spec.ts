@@ -10,8 +10,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { checkRouteBudget } from '@mish/mf-config/checks';
 import { passwordOf } from '../lib/keycloak';
 import { measure, recordJs, texts, uiEntriesIn } from '../lib/release';
-import { useSession } from '../lib/session';
-import { settle } from '../lib/routes';
+import { expectSignedIn, phoneMenuButton, useSession } from '../lib/session';
 
 const shell = texts.shell;
 const h1 = (page: Page) => page.getByRole('heading', { level: 1 });
@@ -90,34 +89,198 @@ test('axe: no serious or critical violation on the new routes, light and dark, 1
   for (const [, title] of titles) expect(title).toMatch(/^MISH – /);
 });
 
-test('mobile menu: at 320 px navigation and account are behind "Menu" with aria-expanded (#61)', async ({
+test(
+  'phone menu: at 320 px navigation and account are a sheet behind one button (#61, #655)',
+  { tag: ['@stack'] },
+  async ({ page, context }) => {
+    await useSession(context, 'bart'); // #246: the navigation is for signed-in users
+    await page.setViewportSize({ width: 320, height: 800 });
+    await page.goto('/info');
+    await expectSignedIn(page, 'bart');
+    const menu = phoneMenuButton(page);
+    const nav = page.getByRole('navigation', { name: shell.nav.label });
+    await expect(menu).toHaveAccessibleName(shell.nav.menuLabel);
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
+    await expect(nav).toBeHidden();
+    await menu.click();
+    const sheet = page.getByRole('dialog', { name: /bart/i });
+    await expect(sheet.getByRole('navigation', { name: shell.nav.label }).getByRole('link')).toHaveCount(5);
+    for (const item of [shell.account.profile, shell.account.myResults, shell.header.docs])
+      await expect(sheet.getByRole('link', { name: item })).toBeVisible();
+    for (const item of [shell.account.tour, shell.header.dark, shell.account.signOut])
+      await expect(sheet.getByRole('button', { name: item, exact: true })).toBeVisible();
+    // Checked once the sheet has arrived: while it fades in, its colours are not yet its own.
+    await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
+    expect(await axe(page, 'open phone menu')).toEqual([]);
+    // Modal: the keyboard stays inside, the page does not scroll, Escape gives the focus back to the button.
+    for (let press = 0; press < 14; press += 1) await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement?.closest('[role="dialog"]') !== null)).toBe(true);
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe('hidden');
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await expect(menu).toBeFocused();
+    // A tap beside it closes it too.
+    await menu.click();
+    await page.mouse.click(160, 20);
+    await expect(sheet).toHaveCount(0);
+    // Choosing a page goes there and closes it; the button then names the module.
+    await menu.click();
+    await sheet.getByRole('link', { name: shell.nav.models }).click();
+    await expect(h1(page)).toHaveText(texts.models.page.title);
+    await expect(sheet).toHaveCount(0);
+    await expect(menu).toHaveText(shell.nav.models);
+    // Wide: no menu button, navigation in the header row.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(menu).toBeHidden();
+    await expect(nav).toBeVisible();
+  },
+);
+
+test('the header has one row from 320 px up, for a visitor and for a signed-in user (#655)', async ({
   page,
   context,
 }) => {
-  await useSession(context, 'bart'); // #246: the navigation is for signed-in users
-  await page.setViewportSize({ width: 320, height: 800 });
+  const oneRow = async (who: string) => {
+    // 368 px: where the narrowest phones' tighter row ends.
+    for (const width of [320, 367, 368, 390, 640, 768, 1024, 1104, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const header = await page.getByRole('banner').boundingBox();
+      expect(header?.height, `${who} at ${width}px`).toBeLessThanOrEqual(61);
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+        `${who} at ${width}px`,
+      ).toBeLessThanOrEqual(width);
+    }
+  };
   await page.goto('/info');
-  await settle(page); // the account button is inside the closed panel at 320 px
-  const menu = page.getByRole('button', { name: shell.nav.menuLabel });
-  const nav = page.getByRole('navigation', { name: shell.nav.label });
-  await expect(menu).toHaveAttribute('aria-expanded', 'false');
-  await expect(nav).toBeHidden();
-  await menu.click();
-  await expect(menu).toHaveAttribute('aria-expanded', 'true');
-  await expect(nav.getByRole('link', { name: shell.nav.models })).toBeVisible();
-  const banner = page.getByRole('banner');
-  await expect(banner.getByRole('link', { name: shell.header.docs })).toBeVisible();
-  await expect(banner.getByRole('button', { name: shell.header.dark })).toBeVisible();
-  const severe = await axe(page, 'open mobile menu');
-  expect(severe).toEqual([]);
-  await page.keyboard.press('Escape');
-  await expect(menu).toHaveAttribute('aria-expanded', 'false');
-  await expect(menu).toBeFocused();
-  // Wide: no menu button, navigation in the header row.
+  await expect(h1(page)).toHaveText(shell.info.title);
+  await expect(phoneMenuButton(page)).toHaveCount(0);
+  await oneRow('visitor');
+  if (!stack) return;
+  await useSession(context, 'alice');
+  await page.goto('/info');
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(menu).toBeHidden();
-  await expect(nav).toBeVisible();
+  await expectSignedIn(page, 'alice');
+  await oneRow('teacher');
 });
+
+/** Scrolls down past `to` and back up to it, as a reader does: the header of a narrow window is in sight again. */
+async function scrollBackTo(page: Page, to: number) {
+  for (const y of [to + 300, to]) {
+    await page.evaluate((top) => window.scrollTo(0, top), y);
+    await page.waitForFunction((top) => Math.round(window.scrollY) === top, y);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  }
+}
+
+const scrolled = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
+const headerTop = (page: Page) =>
+  page.evaluate(() => Math.round(document.querySelector('header')!.getBoundingClientRect().top));
+const offset = (page: Page) =>
+  page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--mish-header-offset').trim());
+
+test(
+  'narrow window: the header leaves and comes back, and walking it with the keyboard does not scroll the page (#655)',
+  { tag: ['@cross-browser'] },
+  async ({ page, browserName }) => {
+    // Safari's Tab leaves links out unless Option is held.
+    const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.goto('/info');
+    await expect(h1(page)).toHaveText(shell.info.title);
+    await scrollBackTo(page, 900);
+    await expect.poll(() => headerTop(page)).toBe(0);
+    const header = page.getByRole('banner');
+    const height = `${(await header.boundingBox())!.height}px`;
+    expect(await offset(page)).toBe(height);
+    // Anchors of the page land below the header.
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop)).toBe(height);
+
+    await page.evaluate(() => document.querySelector<HTMLElement>('header a')!.focus({ preventScroll: true }));
+    const controls = await header.locator('a:visible, button:visible').count();
+    for (let press = 1; press < controls; press += 1) {
+      await page.keyboard.press(tab);
+      expect(await scrolled(page), `after Tab ${press}`).toBe(900);
+    }
+    // While it holds the keyboard it stays, and so does what sticks under it.
+    await page.mouse.wheel(0, 200);
+    await expect.poll(() => scrolled(page)).toBeGreaterThan(900);
+    await expect.poll(() => headerTop(page)).toBe(0);
+    expect(await offset(page)).toBe(height);
+    // Without it, it leaves on the way down.
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await expect.poll(() => headerTop(page)).toBeLessThan(0);
+    expect(await offset(page)).toBe('');
+
+    // In a low window it scrolls away with the page and takes nothing from it.
+    await page.setViewportSize({ width: 390, height: 400 });
+    await scrollBackTo(page, 900);
+    await expect.poll(() => headerTop(page)).toBe(-900);
+    expect(await offset(page)).toBe('');
+  },
+);
+
+test(
+  'phone menu: opening the sheet leaves the page where it was; a toast and the sheet do not cover each other (#655)',
+  { tag: ['@stack'] },
+  async ({ page, context }) => {
+    await useSession(context, 'bart');
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.goto('/info');
+    await expectSignedIn(page, 'bart');
+    await scrollBackTo(page, 900);
+    // Once it has slid back in: a click on a header still on its way would make the test scroll to it.
+    await expect.poll(() => headerTop(page)).toBe(0);
+    const menu = phoneMenuButton(page);
+    await menu.click();
+    const sheet = page.getByRole('dialog', { name: /bart/i });
+    await expect(sheet).toBeVisible();
+    expect(await scrolled(page)).toBe(900);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeFocused();
+    expect(await scrolled(page)).toBe(900);
+    // A failed sign-out says so in a toast.
+    await page.route(/openid-configuration|\/protocol\/openid-connect\/(logout|revoke|token)/, (route) =>
+      route.abort(),
+    );
+    await menu.click();
+    await sheet.getByRole('button', { name: shell.account.signOut }).click();
+    const toast = page.getByRole('alertdialog', { name: shell.account.signOutFailed });
+    await expect(toast).toBeVisible();
+    await menu.click();
+    await expect(sheet).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
+    for (const item of await sheet.locator('a, button').all()) {
+      await item.scrollIntoViewIfNeeded();
+      await item.click({ trial: true });
+    }
+    const top = (await page.locator('[role="dialog"]').boundingBox())!.y;
+    const box = (await toast.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(top);
+  },
+);
+
+test(
+  'phone menu: when the sheet cannot be loaded, the button opens the navigation in the header (#655)',
+  { tag: ['@stack'] },
+  async ({ page, context }) => {
+    await useSession(context, 'bart');
+    await page.setViewportSize({ width: 390, height: 800 });
+    await page.goto('/info');
+    await expectSignedIn(page, 'bart');
+    await page.waitForLoadState('networkidle');
+    await page.route('**/static/js/**', (route) => route.abort());
+    const menu = phoneMenuButton(page);
+    await menu.click();
+    await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    const nav = page.getByRole('navigation', { name: shell.nav.label });
+    await expect(nav.getByRole('link', { name: shell.nav.models })).toBeVisible();
+    await expect(page.getByRole('banner').getByRole('link', { name: shell.header.docs })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
+    await expect(menu).toBeFocused();
+  },
+);
 
 test('pre-rendered landing (VO-06): "/" has its content without the scripts of the app; another path never exposes it', async ({
   page,

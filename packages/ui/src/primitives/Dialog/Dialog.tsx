@@ -22,6 +22,8 @@ export interface DialogProps extends Omit<ModalOverlayProps, 'className' | 'styl
   actions?: (close: () => void) => ReactNode;
   /** alertdialog for destructive confirmations (no dismiss by clicking outside). */
   role?: 'dialog' | 'alertdialog';
+  /** sheet: full width at the bottom edge, within reach of the thumb (#655, the phone menu). */
+  placement?: 'center' | 'sheet';
 }
 
 /**
@@ -86,7 +88,15 @@ function watchExplanation(body: HTMLElement, tell: (ids: string | undefined) => 
  * Modal dialog over React Aria (focus trap, Escape, focus return, inert background). Open it inside a
  * `DialogTrigger`, or control it with `isOpen` / `onOpenChange`.
  */
-export function Dialog({ title, closeLabel, children, actions, role = 'dialog', ...overlay }: DialogProps) {
+export function Dialog({
+  title,
+  closeLabel,
+  children,
+  actions,
+  role = 'dialog',
+  placement = 'center',
+  ...overlay
+}: DialogProps) {
   const dismissable = role === 'dialog';
   const [description, setDescription] = useState<string>();
   const body = useCallback(
@@ -94,7 +104,7 @@ export function Dialog({ title, closeLabel, children, actions, role = 'dialog', 
     [],
   );
   return (
-    <ModalOverlay {...overlay} isDismissable={dismissable} className={styles.overlay}>
+    <ModalOverlay {...overlay} isDismissable={dismissable} className={styles.overlay} data-placement={placement}>
       <Modal className={styles.modal}>
         {/* Around the dialog, which takes no key handler of its own; no box, so the layout is the dialog's. */}
         <div className={styles.keys} onKeyDown={wrapAltTab}>

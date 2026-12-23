@@ -49,11 +49,11 @@ Požadavek: Prohlídka systému
     Pak projde kroky prohlídky "administrátorky" a každý krok je bez porušení přístupnosti
     A po dokončení prohlídka zmizí a přehled ji už nenabízí
 
-  # #474: na telefonu (320 × 800 i 320 × 568) je nahoře informace o cookies i nabídka; navigace a účet jsou ve sbaleném
-  # menu, takže se jejich kroky přeskočí a „Krok X z Y“ je nepočítá. Prohlídka pak běží na 320 × 568.
-  Scénář: Na telefonu nabídku nezakrývá informace o cookies a počítadlo kroků počítá jen ukázané kroky
+  # #474, #655: na telefonu (320 × 800 i 320 × 568) je nahoře informace o cookies i nabídka; navigace a účet jsou za
+  # tlačítkem menu, na které jejich kroky ukazují. Prohlídka pak běží na 320 × 568.
+  Scénář: Na telefonu nabídku nezakrývá informace o cookies a prohlídka ukáže všechny kroky
     Pokud je přihlášený uživatel "alice"
     A na telefonu otevře stránku "/dashboard"
     Pak nabídku prohlídky nezakrývá informace o cookies a jde ovládat
     Když na přehledu prohlídku spustí
-    Pak projde prohlídku učitele na telefonu a „Krok X z Y“ počítá jen ukázané kroky tam i zpátky
+    Pak projde prohlídku učitele na telefonu a „Krok X z Y“ počítá všechny kroky tam i zpátky

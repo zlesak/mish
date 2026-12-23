@@ -86,3 +86,63 @@
 .keys {
   display: contents;
 }
+
+/* A sheet from the bottom edge (#655): the width of the screen, as tall as its content, at most up to a strip of the
+   page above it; then it scrolls. */
+.overlay[data-placement='sheet'] {
+  align-items: flex-end;
+  padding: var(--mish-space-8) 0 0;
+}
+
+.overlay[data-placement='sheet'] .modal {
+  max-inline-size: none;
+  overscroll-behavior: contain;
+  border-radius: var(--mish-radius-lg) var(--mish-radius-lg) 0 0;
+}
+
+/* Forced colours: the dimming alone does not separate the sheet from the page there. */
+@media (forced-colors: active) {
+  .overlay[data-placement='sheet'] .modal {
+    border-block-start: var(--mish-border-width) solid CanvasText;
+  }
+}
+
+/* With a toast on the window, the toast has the upper part (Toast.module.css) and the sheet, which scrolls, the rest. */
+:root:has([data-mish-toast]) .overlay[data-placement='sheet'] {
+  padding-block-start: 45dvh;
+}
+
+.overlay[data-placement='sheet'] .dialog {
+  gap: var(--mish-space-2);
+  padding: var(--mish-space-3) var(--mish-space-3) calc(var(--mish-space-3) + env(safe-area-inset-bottom, 0rem));
+}
+
+/* The title is a name, not a heading of a page: in line with the rows under it and with the close button. */
+.overlay[data-placement='sheet'] .header {
+  align-items: center;
+}
+
+.overlay[data-placement='sheet'] .title {
+  padding-inline-start: var(--mish-space-3);
+  font-family: var(--mish-text-body-strong-family, var(--mish-text-body-family));
+  font-size: var(--mish-text-body-size);
+  font-weight: var(--mish-text-body-strong-weight);
+  line-height: var(--mish-text-body-line-height);
+}
+
+.overlay[data-placement='sheet'] .close {
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .overlay[data-placement='sheet'] .modal {
+    animation: sheet-in 0.2s ease-out;
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    opacity: 0;
+    translate: 0 var(--mish-space-8);
+  }
+}

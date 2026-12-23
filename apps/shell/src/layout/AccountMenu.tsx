@@ -1,3 +1,4 @@
+import { CircleUserRound } from 'lucide-react';
 import { useState } from 'react';
 import { useLocation } from 'react-router';
 import { useAuth } from '@mish/auth';
@@ -5,11 +6,9 @@ import { useTranslation } from '@mish/i18n';
 import type { MenuButtonProps } from '@mish/ui/menu';
 import { showToast } from '@mish/ui/toast';
 import { RETURN_PARAM } from '../auth/config';
-import { requestSignOut } from '../auth/signOut';
 import { paths } from '../paths';
-import { remotes } from '../remotes';
-import { startTour } from '../tour/state';
 import { ErrorBoundary } from '../ErrorBoundary';
+import { accountItems, runAccountAction } from './accountItems';
 import styles from './AccountMenu.module.css';
 
 // nfr.md (shared JS per route): MenuButton pulls React Aria's popover/overlay stack (~38 kB gzip), so the header renders
@@ -42,16 +41,7 @@ export function AccountMenu() {
   const { pathname, search, hash } = useLocation();
   const label = user ? t('account.signedInAs', { name: user.name }) : t('account.menu');
   const signInHref = `${paths.signIn}?${new URLSearchParams({ [RETURN_PARAM]: `${pathname}${search}${hash}` })}`;
-  const items = user
-    ? [
-        { id: 'profile', label: t('account.profile'), href: paths.profile },
-        // #61: the student's (and the teacher's own) attempts; the route belongs to the quizzes remote.
-        { id: 'my-results', label: t('account.myResults'), href: `${remotes.quizzes.basePath}/results` },
-        // #456: the guided tour again, whenever the user wants it (never only once, after the first sign-in).
-        { id: 'tour', label: t('account.tour') },
-        { id: 'sign-out', label: t('account.signOut') },
-      ]
-    : [];
+  const items = user ? accountItems(t) : [];
   const open = () => {
     if (loading || restoring) return;
     setLoading(true);
@@ -70,6 +60,15 @@ export function AccountMenu() {
   const prefetch = () => {
     loadMenu().catch(() => undefined);
   };
+  // #655: below the widest header a user's button is an icon; the name stays its accessible name.
+  const content = user ? (
+    <>
+      <CircleUserRound className={styles.icon} strokeWidth={1.75} aria-hidden="true" focusable="false" />
+      <span className={styles.name}>{label}</span>
+    </>
+  ) : (
+    label
+  );
   const trigger = (
     <button
       type="button"
@@ -82,7 +81,7 @@ export function AccountMenu() {
       onPointerEnter={prefetch}
       onFocus={prefetch}
     >
-      {label}
+      {content}
       <span className={styles.chevron} aria-hidden="true" />
     </button>
   );
@@ -96,26 +95,27 @@ export function AccountMenu() {
     );
   }
   // #456: the tour's "Nabídka účtu" step points here, and its focus falls back here when its opener is gone.
+  const account = {
+    className: user ? `${styles.tourTarget} ${styles.account}` : styles.tourTarget,
+    title: user ? label : undefined,
+  };
   if (!menuModule)
     return (
-      <span className={styles.tourTarget} data-tour="account">
+      <span {...account} data-tour="account">
         {trigger}
       </span>
     );
   return (
-    <span className={styles.tourTarget} data-tour="account">
+    <span {...account} data-tour="account">
       <ErrorBoundary name="account menu" fallback={trigger}>
         <LoadedMenu
           module={menuModule}
           items={items}
-          onAction={(id) => {
-            if (id === 'sign-out') requestSignOut(t);
-            if (id === 'tour') startTour();
-          }}
+          onAction={(id) => runAccountAction(String(id), t)}
           onNavy
           openOnMount
         >
-          {label}
+          {content}
         </LoadedMenu>
       </ErrorBoundary>
     </span>

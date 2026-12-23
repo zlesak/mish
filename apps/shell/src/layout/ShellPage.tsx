@@ -12,11 +12,15 @@ import { remoteForPath, remoteList, remotes } from '../remotes';
 import { AccountMenu } from './AccountMenu';
 import { DocsLink } from './DocsLink';
 import { useFocusAfterNavigation } from './navigationFocus';
+import type { ModuleItem } from './PhoneMenu';
 import { ScrollToTop, scrollToTop } from './ScrollToTop';
 import { ThemeToggle } from './ThemeToggle';
 
 /** The MISH icon before the word mark (#254): a 64 px file for a 32 px box (sharp on 2x screens), size reserved. */
 const BRAND_LOGO = { src: '/icons/mish-logo-64.png', width: 32, height: 32 } as const;
+
+/** #655: the phone menu's sheet and the dialog it is made of are loaded when the menu is first asked for. */
+const loadPhoneMenu = () => import('./PhoneMenu');
 
 function Header() {
   const { t } = useTranslation('shell');
@@ -37,10 +41,10 @@ function Header() {
   // "Přehled" first). A visitor (and the header during the silent restore, ~0.3 s) has the word mark, the
   // documentation, the theme and "Přihlásit"; the navigation appears after the restore without moving anything (the
   // actions are right-aligned, the header height is fixed by the word mark).
-  const navItems = user
+  const navItems: ModuleItem[] = user
     ? [
         {
-          id: 'dashboard',
+          id: 'dashboard' as const,
           label: t('nav.dashboard'),
           href: paths.dashboard,
           isCurrent: pathname === paths.dashboard,
@@ -53,6 +57,7 @@ function Header() {
         })),
       ]
     : [];
+  const currentModule = navItems.find((item) => item.isCurrent)?.label;
   return (
     <AppHeader
       // #246: the word mark always leads to the home page; the overview is the "Přehled" item.
@@ -67,7 +72,14 @@ function Header() {
           <AccountMenu />
         </>
       }
-      mobileMenu={{ label: t('nav.menu'), name: t('nav.menuLabel') }}
+      {...(user && {
+        phoneMenu: {
+          label: currentModule ?? t('nav.menu'),
+          name: currentModule ? t('nav.menuLabelAt', { current: currentModule }) : t('nav.menuLabel'),
+          loadingLabel: t('common:lazyLoading'),
+          load: () => loadPhoneMenu().then(({ PhoneMenu }) => (close) => <PhoneMenu items={navItems} close={close} />),
+        },
+      })}
     />
   );
 }

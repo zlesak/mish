@@ -42,6 +42,15 @@
   }
 }
 
+/* A sheet lies at the bottom of the window (Dialog.module.css): the toasts stay above it, nothing of it under them. */
+:root:has([data-placement='sheet']) .region {
+  inset-block: 0 auto;
+  min-block-size: 0;
+  max-block-size: 45dvh;
+  margin-block-end: 0;
+  flex-direction: column;
+}
+
 .toast {
   display: flex;
   flex: none;

@@ -513,7 +513,8 @@ describe('signing out during an attempt', () => {
     const user = userEvent.setup();
     render(remote(i18n, PATH));
     const first = await question('Která kost je nejdelší?');
-    expect(asked()).toEqual({ unsent: false, timed: true });
+    // The question is on screen a moment before the player listens.
+    await waitFor(() => expect(asked()).toEqual({ unsent: false, timed: true }));
     within(first).getAllByRole('radio')[0]!.focus();
     await user.keyboard(' ');
     await waitFor(() => expect(asked()).toEqual({ unsent: false, timed: true }));
@@ -523,7 +524,7 @@ describe('signing out during an attempt', () => {
     vi.stubGlobal('fetch', api({ 'POST /api/attempts': () => json(attempt(timing(null)), 201) }).api);
     render(remote(i18n, PATH));
     await question('Která kost je nejdelší?');
-    expect(asked()).toEqual({ unsent: false, timed: false });
+    await waitFor(() => expect(asked()).toEqual({ unsent: false, timed: false }));
   });
 
   it('an answer the server does not have yet is reported, also after the student left the page', async () => {

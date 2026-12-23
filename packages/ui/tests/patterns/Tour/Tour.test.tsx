@@ -750,7 +750,7 @@ describe('Tour (#456)', () => {
       /:global\(\[data-tour-surface='navy'\] \[data-tour-active\]\) \{\s*outline-color: var\(--mish-color-focus-on-navy\);/,
     );
     const header = readFileSync('src/patterns/AppHeader/AppHeader.tsx', 'utf8');
-    expect(header).toContain('<header className={styles.header} data-tour-surface="navy">');
+    expect(header).toMatch(/<header [^>]*className=\{styles\.header\} data-tour-surface="navy">/);
   });
   // #482: the page the tour ends on may still be loading (a lazy page's placeholder has its own header): the element
   // the focus went back to leaves with the placeholder, and the focus follows to the one of the page that replaced it.

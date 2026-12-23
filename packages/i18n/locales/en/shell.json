@@ -11,7 +11,8 @@
     "models": "Models",
     "quizzes": "Quizzes",
     "menu": "Menu",
-    "menuLabel": "Menu: navigation and account"
+    "menuLabel": "Menu: navigation and account",
+    "menuLabelAt": "{current} – menu: navigation and account"
   },
   "account": {
     "menu": "Account",
@@ -158,7 +159,7 @@
     "settings": "Settings",
     "appearance": "Appearance",
     "theme": "{mode, select, light {Light} dark {Dark} other {System}}",
-    "themeHint": "You can also switch quickly with the icon in the header.",
+    "themeHint": "You can also switch quickly in the header, on a phone in the menu.",
     "language": "Language",
     "languageName": "{language, select, cs {Čeština} en {English} other {{language}}}",
     "signOut": "Sign out",
@@ -269,6 +270,7 @@
     "offer": {
       "title": "Would you like a tour of the system?",
       "text": "A short tour shows where to find things in MISH. Nothing changes during it and you can end it at any time. You can also start it later from the account menu (System tour).",
+      "textPhone": "A short tour shows where to find things in MISH. Nothing changes during it and you can end it at any time. You can also start it later from the menu in the header (System tour).",
       "start": "Take the tour",
       "dismiss": "Not now"
     },

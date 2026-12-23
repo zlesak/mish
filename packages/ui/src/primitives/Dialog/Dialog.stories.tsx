@@ -52,3 +52,23 @@ export const WithTrigger: Story = {
     </DialogTrigger>
   ),
 };
+const MODULES = ['Přehled', 'Kapitoly'];
+
+/** #655: placed at the bottom edge, the sheet of the header's phone menu (its rows are the app's). */
+export const Sheet: Story = {
+  args: {
+    placement: 'sheet',
+    title: 'Alice Nováková',
+    children: (
+      <ul>
+        {MODULES.map((name) => (
+          <li key={name}>
+            <a href="#modules">{name}</a>
+          </li>
+        ))}
+      </ul>
+    ),
+  },
+  render: ({ cancelLabel: _cancel, confirmLabel: _confirm, ...args }) => <Dialog {...args} />,
+  tags: ['viewport-320'],
+};

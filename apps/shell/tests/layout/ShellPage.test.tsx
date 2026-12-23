@@ -88,3 +88,29 @@ describe('header navigation (R54)', () => {
     ).toBeNull();
   });
 });
+
+// #655: on a narrow header one button stands for the navigation and the account.
+describe('header menu button on a phone (#655)', () => {
+  const menuName = (current?: string) =>
+    current
+      ? i18n.t('nav.menuLabelAt', { ns: 'shell', current: label(current, { ns: 'shell' }) })
+      : label('nav.menuLabel', { ns: 'shell' });
+
+  it('carries the name of the current module', async () => {
+    await renderPage(tokensFor('bart-sub', ['student'], 'Bart'), '/courses/groups');
+    const button = screen.getByRole('button', { name: menuName('nav.courses') });
+    expect(button.textContent).toBe(label('nav.courses', { ns: 'shell' }));
+  });
+
+  it('is "Menu" outside the modules', async () => {
+    await renderPage(tokensFor('bart-sub', ['student'], 'Bart'), '/info');
+    expect(screen.getByRole('button', { name: menuName() }).textContent).toBe(label('nav.menu', { ns: 'shell' }));
+  });
+
+  it('a visitor has none: help, colour mode and sign-in stay in the header', async () => {
+    await renderPage(null, '/info');
+    const banner = screen.getByRole('banner');
+    expect(within(banner).queryByRole('button', { name: menuName() })).toBeNull();
+    expect(banner.querySelector('[aria-haspopup="dialog"]')).toBeNull();
+  });
+});
