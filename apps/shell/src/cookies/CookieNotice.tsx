@@ -12,17 +12,28 @@ const HEIGHT_VAR = '--mish-cookie-bar-height';
 /**
  * While the bar is shown, the page reserves its height at the bottom (CSS in the module keyed on
  * `html[data-cookie-bar]`: padding-block-end and scroll-padding-block-end, so a focused element is scrolled clear of
- * the fixed bar, WCAG 2.4.11). The height is tracked with a ResizeObserver (the text wraps at 320 px).
+ * the fixed bar, WCAG 2.4.11). The height is tracked with a ResizeObserver (the text wraps at 320 px) and taken from
+ * its report, without measuring (#700): reading a size there lays the page out in the frame of the report, the bar's
+ * width may change with it, and the page reports a "ResizeObserver loop" error.
  */
 function useReserveSpace(ref: React.RefObject<HTMLElement | null>, active: boolean) {
   useLayoutEffect(() => {
     const el = ref.current;
     if (!active || !el) return undefined;
     const root = document.documentElement;
-    const apply = () => root.style.setProperty(HEIGHT_VAR, `${el.offsetHeight}px`);
-    apply();
+    const reserve = (height: number) => {
+      if (root.style.getPropertyValue(HEIGHT_VAR) !== `${height}px`) root.style.setProperty(HEIGHT_VAR, `${height}px`);
+    };
+    // In the first frame already, before the observer's first report.
+    reserve(el.offsetHeight);
     root.dataset['cookieBar'] = '';
-    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(apply);
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? undefined
+        : new ResizeObserver((entries) => {
+            const height = Math.round(entries.at(-1)?.borderBoxSize[0]?.blockSize ?? 0);
+            if (height) reserve(height);
+          });
     observer?.observe(el);
     return () => {
       observer?.disconnect();
