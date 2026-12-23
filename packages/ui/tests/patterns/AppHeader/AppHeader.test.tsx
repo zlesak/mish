@@ -325,6 +325,57 @@ describe('AppHeader on scrolling (#655: on a narrow window it leaves and comes b
     vi.unstubAllGlobals();
   });
 
+  it('rounds the height and ignores a report without one', () => {
+    let callback: (entries: unknown[]) => void = () => undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(onResize: (entries: unknown[]) => void) {
+          callback = onResize;
+        }
+        observe = () => undefined;
+        disconnect = () => undefined;
+      },
+    );
+    render(<AppHeader {...props} />);
+    act(() => callback([{ borderBoxSize: [{ blockSize: 60.6 }] }]));
+    act(() => callback([{ borderBoxSize: [] }]));
+    act(() => callback([]));
+    expect(row()).toBe('61px');
+    vi.unstubAllGlobals();
+  });
+
+  // #703: the header may grow or shrink while the panel is open, and keeps its size when that closes: no report comes.
+  it('takes the height anew when the panel closes', async () => {
+    const observing = new Map<Element, (entries: unknown[]) => void>();
+    let height = 56;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly callback: (entries: unknown[]) => void) {}
+        private target?: Element;
+        observe = (target: Element) => {
+          this.target = target;
+          observing.set(target, this.callback);
+          // A new observation reports the size at once.
+          if (target.tagName === 'HEADER') this.callback([{ borderBoxSize: [{ blockSize: height }] }]);
+        };
+        disconnect = () => void (this.target && observing.delete(this.target));
+      },
+    );
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const sheet = phoneMenu();
+    render(<AppHeader {...props} phoneMenu={sheet.menu} />);
+    const button = screen.getByRole('button', { name: sheet.menu.name });
+    fireEvent.click(button);
+    await sheet.fail();
+    height = 72;
+    expect(row()).toBe('56px');
+    fireEvent.click(button);
+    expect(row()).toBe('72px');
+    vi.unstubAllGlobals();
+  });
+
   // Before the first paint: only then is the first report, and with it the real height, part of the first frame.
   it('observes its size before the first paint', () => {
     const observe = vi.fn();

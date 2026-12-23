@@ -89,17 +89,19 @@ function useAwayOnScroll(ref: RefObject<HTMLElement | null>) {
 
 /**
  * The header's height for what sticks under it and for anchors (`--header-row`; the stylesheet's own value assumes one
- * row of default text). The open panel is not part of it.
+ * row of default text). The open panel is not part of it: it is watched again once that closes, as the header may have
+ * changed under it and keep that size, with no report to tell it (#703).
  *
  * The height is the report's own, nothing is measured (#700): reading a size lays the page out, in WebKit also while a
  * stylesheet is on its way, and a header just reported without a box would get one in the same frame (the page then
  * reports a "ResizeObserver loop" error). The next report brings the height, before the header is painted.
  */
-function useHeaderHeight(ref: RefObject<HTMLElement | null>) {
+function useHeaderHeight(ref: RefObject<HTMLElement | null>, panelOpen: boolean) {
+  useLayoutEffect(() => () => void document.documentElement.style.removeProperty('--header-row'), []);
   // Before the first paint: the first report then belongs to the first frame.
   useLayoutEffect(() => {
     const header = ref.current;
-    if (!header || typeof ResizeObserver === 'undefined') return undefined;
+    if (!header || panelOpen || typeof ResizeObserver === 'undefined') return undefined;
     const root = document.documentElement;
     const observer = new ResizeObserver((entries) => {
       const height = Math.round(entries.at(-1)?.borderBoxSize[0]?.blockSize ?? 0);
@@ -108,11 +110,8 @@ function useHeaderHeight(ref: RefObject<HTMLElement | null>) {
         root.style.setProperty('--header-row', `${height}px`);
     });
     observer.observe(header);
-    return () => {
-      observer.disconnect();
-      root.style.removeProperty('--header-row');
-    };
-  }, [ref]);
+    return () => observer.disconnect();
+  }, [ref, panelOpen]);
 }
 
 /** The loaded sheet (its renderer comes in props, so no component is created during render). */
@@ -160,7 +159,7 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
   const brandRef = useRef<HTMLAnchorElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   useAwayOnScroll(headerRef);
-  useHeaderHeight(headerRef);
+  useHeaderHeight(headerRef, open);
   // The page under the header stays where it is (the button itself is in sight).
   const focusButton = () => buttonRef.current?.focus({ preventScroll: true });
   const close = () => {

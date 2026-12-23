@@ -93,7 +93,7 @@ const withAreas = {
     { id: 't-sv', name: 'Svaly', textureFileId: 's-sv', csvContent: null, areas: [] },
   ],
 };
-let impactAnswer: () => Response = () => json(NOTHING);
+let impactAnswer: () => Response | Promise<Response> = () => json(NOTHING);
 /** PV-7: answers of the preview in order (the first opens the dialog, the next ones answer the assignment). */
 let impactAnswers: (() => Response)[] = [];
 const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -189,6 +189,32 @@ describe('MOD-019 impact dialog in the model form', () => {
     // The form keeps the uploaded file for another try.
     expect(screen.getAllByText('nova.obj').length).toBeGreaterThan(0);
   });
+
+  it.each(['Escape', 'form.impact.back'])(
+    '#703: after %s the focus returns to the pressed button, which was disabled while the form asked',
+    async (how) => {
+      impactAnswer = () => json(BROKEN);
+      const user = await replaceFiles();
+      const save = screen.getByRole('button', { name: t('form.save') });
+      const answer = impactAnswer;
+      let release = () => undefined as void;
+      const held = new Promise<void>((resolve) => {
+        release = () => resolve();
+      });
+      impactAnswer = async () => {
+        await held;
+        return answer();
+      };
+      await user.click(save);
+      // A browser drops the focus of a button that gets disabled; jsdom keeps it.
+      (document.activeElement as HTMLElement).blur();
+      release();
+      const dialog = await screen.findByRole('alertdialog', { name: t('form.impact.title') });
+      if (how === 'Escape') await user.keyboard('{Escape}');
+      else await user.click(within(dialog).getByRole('button', { name: t(how) }));
+      await waitFor(() => expect(document.activeElement).toBe(save));
+    },
+  );
 
   it('MOD-019 (DEVCR NIT-4): only chapter links affected → no text about questions and attempts', async () => {
     impactAnswer = () => json({ ...NOTHING, chapters: [{ chapterId: 'ch-1', name: 'Mozek', links: 1 }] });
