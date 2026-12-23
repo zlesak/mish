@@ -82,7 +82,7 @@ const fakeModels: ModelsPublicApi = {
     return ['m-pub', 'm-2', 'm-3', 'm-draft'].includes(id) ? {} : null;
   },
   findModelIdsByName: async () => [],
-  getModelNames: async () => new Map(),
+  getModelNames: async (ids) => new Map(ids.map((id) => [id, `Model ${id}`])),
 };
 
 @Global()
@@ -313,6 +313,40 @@ describe('CH-040, CH-041: replace takes the import as the content and keeps mode
     expect(versions).toHaveLength(1);
     expect(JSON.stringify(versions[0]!['content'])).toContain('Původní text mozkovny.');
   });
+
+  it('CH-041: the report says how many main areas the replace dropped', async () => {
+    const before = await aliceChapter();
+    // "Jiné" is not in the archive. Set in the store: the fake models of this file have no areas to choose from.
+    const mainAreas = [{ headingBlockId: 'h-jin', textureId: 't1', areaId: 'a1' }];
+    await chapters().updateOne({ _id: before._id }, { $set: { mainAreas } });
+    const res = await importInto({ targetChapterId: before._id, targetVersion: 1, mode: 'replace' });
+    const op = await settle(res.body.id);
+    expect(op.error).toBeNull();
+    expect((op.result as { skipped: unknown[] }).skipped).toContainEqual({
+      code: 'MAIN_AREAS_DROPPED',
+      params: { count: 1 },
+    });
+    expect((await chapters().findOne({ _id: before._id }))!.mainAreas).toEqual([]);
+  });
+
+  it.each(['replace', 'append'])(
+    'CH-051: %s with a main area lost already is refused, naming the subchapter and the model',
+    async (mode) => {
+      const before = await aliceChapter();
+      const mainAreas = [{ headingBlockId: 'h-moz', textureId: 't1', areaId: 'gone' }];
+      await chapters().updateOne({ _id: before._id }, { $set: { mainAreas } });
+      const res = await importInto({ targetChapterId: before._id, targetVersion: 1, mode });
+      const op = await settle(res.body.id);
+      expect([op.state, op.error?.code]).toEqual(['failed', 'CONTENT_INVALID']);
+      expect((op.error as unknown as { errors: unknown[] }).errors).toMatchObject([
+        {
+          pointer: '/mainAreas/0',
+          code: 'MAIN_AREA_MISSING',
+          params: { place: 'subchapter', title: 'Mozkovna', modelName: 'Model m-2', areaId: 'gone' },
+        },
+      ]);
+    },
+  );
 
   it('#388: replace over an earlier append, then restoring the state before it: the model stays on the own heading', async () => {
     // v1: alice's own "Mozkovna" (m-2) and "Jiné" (m-3); v2: the same archive appended (its own "Mozkovna" too).

@@ -1144,6 +1144,16 @@ describe('editing a stored quiz', () => {
     expect(notice.closest('[role="alert"]')).toBeNull();
   });
 
+  // #676: signing out asks the same way before it drops anything.
+  it('a name typed by keyboard counts as unsaved for whoever asks', async () => {
+    const unsaved = () => !window.dispatchEvent(new Event('mish:leave-guard-check', { cancelable: true }));
+    await openStored();
+    expect(unsaved()).toBe(false);
+    field(t('basics.name')).focus();
+    await user().keyboard('!');
+    expect(unsaved()).toBe(true);
+  });
+
   it('unsaved changes: "Zrušit" asks "Odejít bez uložení?", staying keeps the form and leaving goes to the quiz', async () => {
     await openStored();
     const u = user();

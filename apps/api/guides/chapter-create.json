@@ -99,6 +99,13 @@
       }
     },
     {
+      "id": "p6a",
+      "type": "paragraph",
+      "data": {
+        "text": "U každé podkapitoly i u úvodu kapitoly můžete tlačítkem <b>Vybrat oblast</b> zvolit <b>hlavní oblast</b> modelu, který se tam ukáže; po výběru se na ni model v náhledu pro studenty natočí. Když model změníte, oblast starého modelu se odebere a <b>Vrátit zpět</b> vrátí obojí. Když oblast z modelu zmizí, Kontrola to ohlásí a před uložením vyberte jinou, nebo ji zrušte."
+      }
+    },
+    {
       "id": "h7",
       "type": "header",
       "data": {

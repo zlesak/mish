@@ -149,4 +149,52 @@ describe('OIDC port (oidc-client-ts OidcClient, R16)', () => {
     // Keycloak adds it to the way back only once it has ended the session.
     expect(url.searchParams.get('state')).toBe('signed-out');
   });
+
+  // Keycloak's metadata is read once and kept, so the URL can be built while Keycloak cannot be reached.
+  describe('sign-out asks for Keycloak first', () => {
+    async function ready(answer: (init?: RequestInit) => Promise<Response>) {
+      const p = port();
+      await p.signoutUrl('id-token');
+      const fetchNow = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => answer(init));
+      vi.stubGlobal('fetch', fetchNow);
+      return { p, fetchNow };
+    }
+
+    it('one request past every cache, without credentials', async () => {
+      const { p, fetchNow } = await ready(async () => Response.json(metadata));
+      await p.signoutUrl('id-token');
+      expect(fetchNow).toHaveBeenCalledExactlyOnceWith(
+        `${authority}/.well-known/openid-configuration`,
+        expect.objectContaining({ cache: 'no-store', credentials: 'omit' }),
+      );
+    });
+
+    it('no connection: rejects', async () => {
+      const { p } = await ready(async () => Promise.reject(new TypeError('Failed to fetch')));
+      await expect(p.signoutUrl('id-token')).rejects.toThrow('Failed to fetch');
+    });
+
+    it('a gateway error instead of Keycloak: rejects', async () => {
+      const { p } = await ready(async () => new Response(null, { status: 502 }));
+      await expect(p.signoutUrl('id-token')).rejects.toThrow('502');
+    });
+
+    it('no answer within five seconds: rejects', async () => {
+      const { p } = await ready(
+        (init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+          }),
+      );
+      vi.useFakeTimers();
+      try {
+        const out = p.signoutUrl('id-token');
+        const rejected = expect(out).rejects.toThrow('aborted');
+        await vi.advanceTimersByTimeAsync(5_000);
+        await rejected;
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
 });

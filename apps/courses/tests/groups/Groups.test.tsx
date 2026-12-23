@@ -277,6 +277,29 @@ describe('the listing', () => {
     await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
   });
 
+  // #676: signing out asks every form on the page; a link does not (the listing has no leave dialog).
+  it('a typed new group counts as unsaved until it is cancelled or created, typed by keyboard', async () => {
+    const unsaved = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }));
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups'));
+    (await screen.findByRole('button', { name: t('list.create.open') })).focus();
+    await user.keyboard('{Enter}');
+    expect(unsaved()).toBe(false);
+    await user.click(screen.getByLabelText(t('list.create.description')));
+    await user.keyboard('Popis');
+    expect(unsaved()).toBe(true);
+    await user.click(screen.getByRole('button', { name: t('list.create.cancel') }));
+    await user.click(await screen.findByRole('button', { name: t('list.leave.leave') }));
+    expect(unsaved()).toBe(false);
+    await user.click(screen.getByRole('button', { name: t('list.create.open') }));
+    await user.click(screen.getByLabelText(new RegExp(t('list.create.name'))));
+    await user.keyboard('Kroužek');
+    expect(unsaved()).toBe(true);
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
+    expect(unsaved()).toBe(false);
+  });
+
   it('the fields take no typing while the group is created: nothing typed there is lost', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));

@@ -6,6 +6,16 @@ import { isTourSeen, markTourSeen, TourOffer } from '@mish/ui/tour';
 import { composeTour } from './definitions';
 import { startTour, tourRunning } from './state';
 
+/** The width under which the header has the menu button (AppHeader.module.css). */
+const PHONE = '(width < 40rem)';
+
+const onPhoneChange = (listener: () => void) => {
+  const query = window.matchMedia?.(PHONE);
+  query?.addEventListener('change', listener);
+  return () => query?.removeEventListener('change', listener);
+};
+const isPhone = () => window.matchMedia?.(PHONE).matches ?? false;
+
 /**
  * The offer of the guided tour on the overview (#456), where the first sign-in lands (R54): "Chcete si prohlédnout
  * systém?" with "Prohlédnout systém" and "Teď ne". Shown until the user starts the tour or declines it (remembered per
@@ -19,6 +29,7 @@ export function TourOfferSlot() {
   const { user } = useAuth();
   const running = useSyncExternalStore(tourRunning.subscribe, tourRunning.get, () => false);
   const [declined, setDeclined] = useState(false);
+  const phone = useSyncExternalStore(onPhoneChange, isPhone, () => false);
 
   if (!user || running || declined) return null;
   const { versions } = composeTour(user.roles);
@@ -27,7 +38,7 @@ export function TourOfferSlot() {
     <section aria-label={t('tour.offer.title')}>
       <TourOffer
         title={t('tour.offer.title')}
-        text={t('tour.offer.text')}
+        text={phone ? t('tour.offer.textPhone') : t('tour.offer.text')}
         startLabel={t('tour.offer.start')}
         dismissLabel={t('tour.offer.dismiss')}
         onStart={() => {

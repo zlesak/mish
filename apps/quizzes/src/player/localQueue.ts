@@ -8,16 +8,24 @@
 // (never a token, the key or a result), deleted after the submission, the closing, the sign-out (@mish/auth
 // LOCAL_DATABASES) and at the latest after the deadline + tolerance or 24 h (ASM-064, S9). Nothing here is ever logged.
 import { isEmptyAnswer } from '@mish/quiz-core';
-import { describeError, type LOCAL_DATABASES } from '@mish/auth';
+import {
+  describeError,
+  isQueueExpired,
+  QUEUE_MAX_AGE_MS,
+  QUEUE_STORE,
+  QUEUE_TOLERANCE_MS,
+  type LOCAL_DATABASES,
+  type StoredAnswers,
+} from '@mish/auth';
 import type { SavedAnswer, StudentAnswer } from '@mish/api-client/assessment';
 
 /** The database (deleted by signOut, @mish/auth). */
 export const QUEUE_DB: (typeof LOCAL_DATABASES)[number] = 'mish-attempts';
-const STORE = 'queue';
+const STORE = QUEUE_STORE;
 /** R44: the server accepts writes up to `deadline + 15 s` (apps/api assessment/time.ts TOLERANCE_MS). */
-export const TOLERANCE_MS = 15_000;
+export const TOLERANCE_MS = QUEUE_TOLERANCE_MS;
 /** R65: a record lives at most this long, with or without a time limit. */
-export const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+export const MAX_AGE_MS = QUEUE_MAX_AGE_MS;
 /** Bounds (hostile or broken data must not grow the store): records kept in all, answers per record (≤ 100 questions). */
 export const MAX_RECORDS = 20;
 export const MAX_ENTRIES = 100;
@@ -30,19 +38,12 @@ export interface QueuedAnswer {
 
 export type QueuedAnswers = Record<string, QueuedAnswer>;
 
-export interface QueueRecord {
+/** What the sign-out reads of it is declared in @mish/auth ({@link StoredAnswers}). */
+export interface QueueRecord extends StoredAnswers {
   key: string;
-  userId: string;
-  attemptId: string;
   /** The tab (one page load) that owns the record: tabs never write each other's record (#234). */
   tabId: string;
   quizId: string;
-  /** The attempt's deadline (server time), null without a limit. */
-  deadline: string | null;
-  /** serverNow − Date.now() when written: the expiry check uses the server's time, not the device's. */
-  skewMs: number;
-  /** Date.now() of the last write (the 24 h limit). */
-  updatedAt: number;
   entries: QueuedAnswers;
 }
 
@@ -70,13 +71,7 @@ export function mergeEntries(records: readonly Pick<QueueRecord, 'entries'>[]): 
   return out;
 }
 
-/** Past `deadline + 15 s` (server time) or older than 24 h: the server would not take these answers any more. */
-export function isExpired(record: QueueRecord, nowMs: number): boolean {
-  if (!(nowMs - record.updatedAt < MAX_AGE_MS)) return true;
-  if (record.deadline === null) return false;
-  const deadline = Date.parse(record.deadline);
-  return !Number.isFinite(deadline) || deadline + TOLERANCE_MS < nowMs + record.skewMs;
-}
+export const isExpired = isQueueExpired;
 
 /** Same answer, whatever the order of object keys (the server copies answers with its own key order). */
 export function sameAnswer(a: StudentAnswer | null | undefined, b: StudentAnswer | null | undefined): boolean {
@@ -266,6 +261,19 @@ export class AttemptQueue {
     this.chain = written.then(async () => {
       if (this.closed || this.failed) return;
       for (const key of others) await this.store.delete(key).catch(() => undefined);
+    });
+  }
+
+  /** The attempt has closed, and the record stays until what it lost can be said: signing out asks nobody about it. */
+  markClosed(): void {
+    this.chain = this.chain.then(async () => {
+      if (this.closed) return;
+      try {
+        const record = await this.store.get(this.key);
+        if (record) await this.store.put({ ...record, closed: true });
+      } catch (error) {
+        console.warn('[quizzes] offline queue: write failed', describeError(error));
+      }
     });
   }
 

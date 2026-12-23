@@ -3,8 +3,8 @@
 // place in the document, the `blockId` the panel links to. Texts are not here (FE-06): the UI turns codes into texts.
 import { blockTexts } from '../text/index.js';
 import { inlineText, parseInline, type InlineNode } from '../sanitize/inline.js';
-import { buildOutline, orphanedSubchapterModels, type SubchapterModels } from '../outline/index.js';
-import type { AreaRef, ChapterContent, ContentBlock, ListItem } from '../types.js';
+import { buildOutline, orphanedSubchapterModels, type Outline, type SubchapterModels } from '../outline/index.js';
+import type { AreaRef, ChapterContent, ContentBlock, ListItem, MainArea } from '../types.js';
 
 export type CheckSeverity = 'error' | 'warning';
 
@@ -13,12 +13,14 @@ export type CheckCode =
   | 'CHAPTER_TITLE_EMPTY'
   | 'CHAPTER_CONTENT_EMPTY'
   | 'AREA_LINK_MISSING'
+  | 'MAIN_AREA_MISSING'
   // warnings: publishing asks first
   | 'LINK_TEXT_NOT_DESCRIPTIVE'
   | 'IMAGE_ALT_MISSING'
   | 'SUBCHAPTER_WITHOUT_MODEL'
   | 'SUBCHAPTER_WITHOUT_TEXT'
   | 'SUBCHAPTER_MODEL_ORPHANED'
+  | 'SUBCHAPTER_MAIN_AREA_ORPHANED'
   | 'INTERNAL_LINK_MISSING'
   | 'TABLE_HEADINGS_MISSING'
   | 'TABLE_CAPTION_MISSING'
@@ -43,6 +45,9 @@ export interface CheckContext {
   title: string;
   areas: AreaIndex;
   subchapterModels?: SubchapterModels;
+  /** The default model: what a subchapter without its own (and the introduction) shows, for `mainAreas` (CH-020). */
+  mainModelId?: string | undefined;
+  mainAreas?: readonly MainArea[] | undefined;
   /** The document as last saved: names the subchapter whose header was deleted (SUBCHAPTER_MODEL_ORPHANED). */
   previous?: ChapterContent;
   /**
@@ -87,11 +92,13 @@ export const SEVERITY: Readonly<Record<CheckCode, CheckSeverity>> = {
   CHAPTER_TITLE_EMPTY: 'error',
   CHAPTER_CONTENT_EMPTY: 'error',
   AREA_LINK_MISSING: 'error',
+  MAIN_AREA_MISSING: 'error',
   LINK_TEXT_NOT_DESCRIPTIVE: 'warning',
   IMAGE_ALT_MISSING: 'warning',
   SUBCHAPTER_WITHOUT_MODEL: 'warning',
   SUBCHAPTER_WITHOUT_TEXT: 'warning',
   SUBCHAPTER_MODEL_ORPHANED: 'warning',
+  SUBCHAPTER_MAIN_AREA_ORPHANED: 'warning',
   INTERNAL_LINK_MISSING: 'warning',
   TABLE_HEADINGS_MISSING: 'warning',
   TABLE_CAPTION_MISSING: 'warning',
@@ -180,6 +187,37 @@ export const areaExists = (areas: AreaIndex, { modelId, textureId, areaId }: Are
 
 const hasText = (block: ContentBlock) => blockTexts(block).length > 0;
 
+/**
+ * CH-050: the main area of a subchapter belongs to the model it shows. One whose heading is gone goes with it (saving
+ * drops it), so it is only announced; without a default model (the editor, CH-004) there is nothing to judge it by.
+ */
+function checkMainAreas(
+  ctx: CheckContext,
+  outline: Outline,
+  add: (code: CheckCode, blockId?: string, params?: CheckFinding['params']) => void,
+) {
+  if (!ctx.mainAreas?.length) return;
+  const titles = new Map(outline.subchapters.map((s) => [s.id, s.title]));
+  const before = new Map(ctx.previous ? buildOutline(ctx.previous).subchapters.map((s) => [s.id, s.title]) : []);
+  for (const { headingBlockId, textureId, areaId } of ctx.mainAreas) {
+    const own =
+      headingBlockId !== null && Object.hasOwn(ctx.subchapterModels ?? {}, headingBlockId)
+        ? ctx.subchapterModels![headingBlockId]
+        : undefined;
+    const modelId = own ?? ctx.mainModelId;
+    if (modelId === undefined) continue;
+    const params = { modelId, textureId, areaId };
+    if (headingBlockId !== null && !titles.has(headingBlockId)) {
+      add('SUBCHAPTER_MAIN_AREA_ORPHANED', headingBlockId, { title: before.get(headingBlockId) ?? '', ...params });
+    } else if (!areaExists(ctx.areas, params)) {
+      const title = headingBlockId === null ? '' : titles.get(headingBlockId)!;
+      // The introduction and a heading without text are told apart, also where only the params travel (an operation).
+      const place = headingBlockId === null ? 'intro' : title === '' ? 'untitled' : 'subchapter';
+      add('MAIN_AREA_MISSING', headingBlockId ?? undefined, { place, title, ...params });
+    }
+  }
+}
+
 export function checkChapter(content: ChapterContent, ctx: CheckContext): CheckFinding[] {
   const findings: CheckFinding[] = [];
   const add = (code: CheckCode, blockId?: string, params?: CheckFinding['params']) =>
@@ -245,6 +283,7 @@ export function checkChapter(content: ChapterContent, ctx: CheckContext): CheckF
   for (const orphan of orphanedSubchapterModels(content, ctx.subchapterModels ?? {}, ctx.previous)) {
     add('SUBCHAPTER_MODEL_ORPHANED', orphan.blockId, { title: orphan.title, modelId: orphan.modelId });
   }
+  checkMainAreas(ctx, outline, add);
   return findings;
 }
 

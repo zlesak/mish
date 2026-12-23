@@ -14,6 +14,8 @@ export const NOT_A_KEY = new Set([
   // model.yaml (ADR 0009 R88): the stable id of an area of the model (as visible as the CSV); which area is correct is
   // only in TextureClickAnswerKey.
   'TextureArea.properties.areaId',
+  // chapter.yaml (CH-050, #615): the same area id as the area the text opens on; no quiz is involved.
+  'MainArea.properties.areaId',
 ]);
 
 /**
