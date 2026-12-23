@@ -22,6 +22,7 @@ import {
   type RefusedGlbCompression,
   type UploadedFileType,
 } from '@mish/model-files';
+import { pngBroken } from './png';
 
 /** What the form needs of a picked file (a `File`, or a Blob with a name in tests). */
 export interface PickedFile {
@@ -129,22 +130,6 @@ const drawsAsImage = (blob: Blob) =>
   });
 
 /**
- * Whether the chunks of a PNG lead from its header over some data to IEND: a cut file does not, and not every browser
- * refuses to decode it. Only the 8 bytes in front of each chunk are read.
- */
-async function pngChunksComplete(file: PickedFile): Promise<boolean> {
-  let data = false;
-  for (let at = 8; at + 8 <= file.size;) {
-    const head = await readBytes(file, at, at + 8);
-    const type = String.fromCharCode(...head.subarray(4));
-    if (type === 'IEND') return data;
-    data ||= type === 'IDAT';
-    at += 12 + new DataView(head.buffer).getUint32(0);
-  }
-  return false;
-}
-
-/**
  * Whether the browser can draw the picture: a sound header says nothing about the data behind it. Only up to
  * LARGE_TEXTURE_PX a side (the decoding bound of the colour check) and where the browser can decode off the page.
  */
@@ -154,7 +139,7 @@ async function decodes(
   size: { width: number; height: number } | undefined,
 ): Promise<boolean> {
   if (typeof createImageBitmap === 'undefined') return true;
-  if (type === 'png' && !(await pngChunksComplete(file))) return false;
+  if (type === 'png' && (await pngBroken(file))) return false;
   if (size && Math.max(size.width, size.height) > LARGE_TEXTURE_PX) return true;
   try {
     (await createImageBitmap(file.slice(), { resizeWidth: 1, resizeHeight: 1 })).close();

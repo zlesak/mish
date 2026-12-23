@@ -204,6 +204,8 @@
     "exactMatch": "Musí sedět i velikost písmen.",
     "area": "Oblast {letter}",
     "scene": "3D model s vaší odpovědí",
-    "sceneHint": "V modelu je vaše označení. Správnou oblast model obtáhne, jen když vyučující zobrazení správných odpovědí povolil."
+    "sceneHint": "V modelu je vaše označení. Správnou oblast model obtáhne, jen když vyučující zobrazení správných odpovědí povolil.",
+    "sceneUnanswered": "3D model k otázce",
+    "sceneHintUnanswered": "Na otázku jste neodpověděli. Správnou oblast model obtáhne, jen když vyučující zobrazení správných odpovědí povolil."
   }
 }

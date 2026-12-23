@@ -1,5 +1,7 @@
+/* Fixed: the window's, so focusing it never scrolls the page to it (#710). The browser decides about scrolling as the
+   focus arrives: the link must be in its place at once, so it has no transition. */
 .skipLink {
-  position: absolute;
+  position: fixed;
   inset-block-start: var(--mish-space-2);
   inset-inline-start: var(--mish-space-2);
   z-index: var(--mish-z-toast);
@@ -9,10 +11,18 @@
   color: var(--mish-color-navy);
   font-weight: var(--mish-text-body-strong-weight);
   transform: translateY(-200%);
+  transition: none;
 }
 
 .skipLink:focus {
   transform: none;
+}
+
+/* A fixed box is printed on every page, over the content of the one before (#710). */
+@media print {
+  .skipLink {
+    display: none;
+  }
 }
 
 :root {
@@ -319,6 +329,15 @@
 
   .header[data-away]:not(:has(:focus-visible, [data-tour-active], [aria-expanded='true'])) {
     translate: 0 -100%;
+  }
+
+  /* A moved header would carry the fixed skip link with it: back at once, or the page scrolls to the link (#710). */
+  .header:has(.skipLink:focus) {
+    translate: none;
+    transition: none;
+
+    /* The link is in the header's layer: above what overlays the header, a docked bubble of the tour included. */
+    z-index: var(--mish-z-toast);
   }
 
   /* Anchors and focused controls of the page land below the header … */
