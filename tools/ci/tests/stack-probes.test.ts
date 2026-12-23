@@ -108,6 +108,7 @@ describe('rate-limit-probe.mjs with a certificate it verifies', () => {
     const result = await probes['rate-limit-probe.mjs'](`https://127.0.0.1:${port}`, 'localhost', cert);
     expect(result.code).toBe(0);
     expect(JSON.parse(result.stdout)).toMatchObject({ rate: '30r/s', burst: 1, under429: 2 });
+    expect(JSON.parse(result.stdout)).not.toHaveProperty('connectionEnded');
   });
 });
 
@@ -128,7 +129,9 @@ describe('rate-limit-probe.mjs when the server ends the connection', () => {
     expect(result.stderr).not.toContain('error:');
     expect(result.code).toBe(0);
     const measured = JSON.parse(result.stdout) as { first429: unknown; variants: Record<string, number> };
-    expect(measured).toMatchObject({ under429: 0, first429: null });
+    // `sent` is what reached the server, not what the probe went on to try on the ended connection.
+    expect(measured).toMatchObject({ sent: answered, under429: 0, first429: null });
+    expect(measured).toHaveProperty('connectionEnded', expect.stringMatching(/^ERR_HTTP2_/));
     expect(Object.values(measured.variants)).toEqual([0, 0, 0, 0, 0]);
   });
 

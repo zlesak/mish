@@ -92,7 +92,10 @@ describe('smoke.sh', () => {
   it('on a release: checks its root files, skips what only the placeholder has and runs to the end', () => {
     const out = run(0, '1.2.3');
     expect(out).toContain('/page-init.js: a file of release 1.2.3');
-    expect(out).toContain("(skip the checks of the placeholder's own files: current is 1.2.3)");
+    expect(out).toContain(
+      '(skip, current is 1.2.3: cache headers, security headers, gzip and MIME types of its hashed files and remotes ' +
+        'are not checked)',
+    );
     for (const check of placeholderChecks) expect(out).not.toContain(check);
     for (const check of probeChecks) expect(out).toContain(check);
     expect(out).toMatch(/SMOKE FAILED: \d+ check/);

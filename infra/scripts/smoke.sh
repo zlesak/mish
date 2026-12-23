@@ -26,8 +26,9 @@
 # Usage: docker compose -f infra/compose.yaml up -d --wait && infra/scripts/smoke.sh
 # Needs: docker compose, curl, jq, python3. Reads infra/.env. Exit code = number of failed checks.
 # A probe that could not connect (or verify the certificate) is one failed check naming that error; the checks it would
-# have measured are not run. The checks of the files only the placeholder release has are skipped once a release is
-# deployed (infra/deploy/verify.sh checks a release).
+# have measured are not run. Once a release is deployed, the checks that use the placeholder's own files are skipped:
+# cache headers, security headers, gzip and MIME types of hashed files and remotes are then not checked, neither here nor
+# by infra/deploy/verify.sh (of a release's files it asks only that each remoteEntry.js and the shell page are served).
 set -euo pipefail
 
 INFRA="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -245,7 +246,7 @@ if [ "$CURRENT_RELEASE" = placeholder ]; then
   done
   check "remoteEntry.js is served as JavaScript" bash -c '[[ "$1" == *javascript* ]]' _ "$(hval Content-Type "$(headers "$BASE/remotes/placeholder/remoteEntry.js")")"
 else
-  echo "  (skip the checks of the placeholder's own files: current is $CURRENT_RELEASE)"
+  echo "  (skip, current is $CURRENT_RELEASE: cache headers, security headers, gzip and MIME types of its hashed files and remotes are not checked)"
 fi
 for path in /static/js/missing.0000.js /remotes/placeholder/static/js/missing.0000.js /remotes/nope/remoteEntry.js; do
   check "missing asset $path -> 404, not the shell's index.html" test "$(status "$BASE$path")" = 404

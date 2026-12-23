@@ -14,7 +14,8 @@
 // Prints one JSON line. HTTP/2, one connection: the volley arrives within a few milliseconds.
 // No connection, or a certificate that does not verify: the error on stderr and exit 3 (probe-error.mjs). Only while no
 // request has been answered: a connection the gateway ends later (nginx does after 1000 requests, keepalive_requests,
-// which a login limit that never answers 429 reaches) leaves the rest unanswered, and the measurement says so.
+// which a login limit that never answers 429 reaches) leaves the rest unanswered; `sent` leaves them out and
+// `connectionEnded` names the error, and the measurement says the rest.
 import http2 from 'node:http2';
 import { rootCertificates } from 'node:tls';
 import { noConnection } from './probe-error.mjs';
@@ -42,6 +43,7 @@ const client = http2.connect(base, { servername: host, ca });
 let answered = false;
 const failed = (error) => {
   if (!answered) noConnection(error);
+  result.connectionEnded ??= error.code ?? error.name;
 };
 client.on('error', failed);
 let xff = 0;
@@ -84,7 +86,7 @@ const cap = burst + 1 + Math.ceil(perSecond * 30) + 100;
 let under429 = 0;
 for (let i = 1; i <= cap; i++) {
   const status = await post(token);
-  result.sent = i;
+  if (status) result.sent += 1; // 0: the connection had ended, nothing was answered
   if (status === 429) {
     if (i <= burst + 1) under429 += 1;
     else {

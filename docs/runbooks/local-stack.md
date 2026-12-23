@@ -17,12 +17,16 @@ infra/scripts/smoke.sh                    # ověří Mongo, Keycloak, hlavičky,
 
 Na čerstvém stacku servíruje nginx zástupné vydání (`current` → `placeholder`), které nemá `page-init.js` ani
 `mf-manifest.json`: `smoke.sh` to napíše a kontrolu hlaviček těchto dvou souborů přeskočí. U každého jiného vydání
-musí oba soubory existovat, jinak je to chyba; kontroly souborů, které má jen zástupné vydání (`/static/probe/*`,
-`/remotes/placeholder/*`), se u něj přeskočí (vydání kontroluje `infra/deploy/verify.sh`). Když některá sonda
-(`rate-limit-probe.mjs`, `sse-probe.mjs`, `clamd-instream.pl`) nedostane žádnou odpověď (nepřipojí se nebo neověří
-certifikát), skončí kódem 3 a `smoke.sh` ohlásí jednu chybu s hláškou `connection error:` / `certificate error:`
-místo kontrol, které na ní závisí: nic se nezměřilo. Spojení, které brána ukončí až po první odpovědi, taková chyba
-není; sonda výsledek změří a selžou jednotlivé kontroly (např. přihlášení bez jediné `429`).
+musí oba soubory existovat, jinak je to chyba. U vydání se přeskočí kontroly, které potřebují soubory zástupného
+vydání (`/static/probe/*`, `/remotes/placeholder/*`): cache hlavičky, bezpečnostní hlavičky, gzip a MIME typy
+hashovaných souborů a remotů se pak nezkontrolují. Nedělá to ani `infra/deploy/verify.sh` (ze souborů vydání ověří
+jen, že se servíruje `remoteEntry.js` každého remotu a stránka shellu). Když některá sonda (`rate-limit-probe.mjs`,
+`sse-probe.mjs`, `clamd-instream.pl`) nedostane žádnou odpověď (nepřipojí se nebo neověří certifikát), skončí kódem 3
+a `smoke.sh` ohlásí jednu chybu s hláškou `connection error:` / `certificate error:` místo kontrol, které na ní
+závisí: nic se nezměřilo. Spojení, které brána ukončí až po první odpovědi, taková chyba není: `rate-limit-probe.mjs`
+výsledek změří (v JSON `connectionEnded`) a selžou jednotlivé kontroly (např. přihlášení bez jediné `429`). Když
+`sse-probe.mjs` po odpovězeném prvním požadavku nedostane odpověď na druhý (SSE), skončí kódem 1 bez naměřených
+hodnot a kontroly SSE selžou.
 
 ```bash
 docker compose -f infra/compose.yaml down        # zastaví, data zůstanou
