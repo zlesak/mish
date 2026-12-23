@@ -26,6 +26,13 @@ const AccessForm = lazyRetry(() => import('@mish/access/form'));
 const isInherited = (error: unknown) => isApiError(error) && error.status === 409 && error.code === 'GRANT_INHERITED';
 const isGone = (error: unknown) => isApiError(error) && error.status === 404;
 
+/** The limit of a refused grant over it (422 ACCESS_GRANT_LIMIT); null for any other failure. */
+const grantLimit = (error: unknown): number | null => {
+  const limit =
+    isApiError(error) && error.status === 422 ? error.errors?.find((e) => e.code === 'ACCESS_GRANT_LIMIT') : undefined;
+  return limit ? Number(limit.params?.['max'] ?? 500) : null;
+};
+
 /**
  * "Zpřístupnění" of a chapter (#120, V11-8): who may read it, add and remove (the owner teacher and the admin, the
  * page is only rendered for them and the API decides anyway, CRS-019). The page holds no access logic: it shows what
@@ -194,6 +201,10 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
             id="access-form"
             chapterId={chapterId}
             groupsHref={COURSE_GROUPS_HREF}
+            describeError={(error) => {
+              const max = grantLimit(error);
+              return max === null ? null : t('add.limit', { max });
+            }}
             onAdded={(userId, name) => {
               if (userId && name) setNames((current) => new Map(current).set(userId, name));
               setAdding(false);

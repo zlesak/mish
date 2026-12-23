@@ -130,6 +130,13 @@
       "copy": "Copy the code",
       "copied": "The code is copied.",
       "copyFailed": "The code could not be copied, write it down by hand."
+    },
+    "leave": {
+      "title": "Leave without saving?",
+      "text": "The group has unsaved changes. They will be lost if you leave.",
+      "stay": "Stay",
+      "leave": "Leave without saving",
+      "close": "Close the question"
     }
   },
   "join": {

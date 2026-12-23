@@ -85,7 +85,8 @@
     "submit": "Zpřístupnit",
     "pending": "Přidávám",
     "done": "Zpřístupnění přidáno.",
-    "groupGone": "Tuto skupinu nemůžete použít. Vyberte jinou."
+    "groupGone": "Tuto skupinu nemůžete použít. Vyberte jinou.",
+    "limit": "Kapitola má nejvýš {max} zpřístupnění. Odeberte nepotřebné."
   },
   "picker": {
     "title": "Vybrat studenta",

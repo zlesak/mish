@@ -1808,3 +1808,27 @@ describe('a save that ends after the author left the form (#574)', () => {
     });
   });
 });
+
+describe('a save over the rate limit (429 of the gateway, no problem body)', () => {
+  const limited = () => new Response('<html>429 Too Many Requests</html>', { status: 429 });
+
+  it('creating: says the server is busy and keeps the input', async () => {
+    const user = await fillForm(objWithUv());
+    api.mockImplementationOnce(async () => limited());
+    await user.click(screen.getByRole('button', { name: t('form.saveDraft') }));
+    expect(await screen.findByText(i18n.t('common:serverBusy'))).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>('textbox', { name: t('form.name') }).value).toBe('Koule');
+  });
+
+  it('updating: says the server is busy and keeps the input', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    const name = await screen.findByRole<HTMLInputElement>('textbox', { name: t('form.name') });
+    await user.clear(name);
+    await user.type(name, 'Koule 2');
+    api.mockImplementationOnce(async () => limited());
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    expect(await screen.findByText(i18n.t('common:serverBusy'))).toBeTruthy();
+    expect(name.value).toBe('Koule 2');
+  });
+});

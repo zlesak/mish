@@ -11,7 +11,7 @@ import {
   type Group,
 } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
-import { useIsOpen } from '@mish/ui/leave-guard';
+import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, LazyDialog } from '@mish/ui/notification';
@@ -166,6 +166,10 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
       if (description === base.description) setDescription(newer.description);
     }
   }
+
+  const changed = name.trim() !== base.name.trim() || description.trim() !== base.description.trim();
+  // Not while a request runs, nor before the redirect after a delete.
+  const guard = useLeaveGuard(!busy && manual && changed, navigate);
 
   const reload = () => queryClient.invalidateQueries({ queryKey: getGetGroupQueryKey(groupId) });
 
@@ -372,6 +376,17 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
         <p>{t('detail.delete.text', { name: group.name ?? '' })}</p>
         {deleteError ? <p role="alert">{deleteError}</p> : null}
       </LazyDialog>
+
+      <LeaveGuardDialog
+        isOpen={guard.pending !== null}
+        title={t('detail.leave.title')}
+        text={t('detail.leave.text')}
+        closeLabel={t('detail.leave.close')}
+        stayLabel={t('detail.leave.stay')}
+        leaveLabel={t('detail.leave.leave')}
+        onStay={guard.stay}
+        onLeave={guard.leave}
+      />
     </Page>
   );
 }

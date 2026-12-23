@@ -26,6 +26,20 @@ describe('problem texts from the catalog (KD-02)', () => {
     expect(text).not.toContain('stack trace');
   });
 
+  // The gateway refuses over its rate limit without a problem body (INTERNAL_ERROR by status) or with a generic code.
+  it.each(['INTERNAL_ERROR', 'REQUEST_INVALID'])('a 429 as %s says the server is busy', async (code) => {
+    const instance = await createI18n({ language: 'cs' });
+    expect(problemMessage(instance, { code, status: 429 })).toBe(
+      'Server je teď vytížený. Zkuste to prosím za chvíli znovu.',
+    );
+  });
+
+  it('TOO_MANY_ATTEMPTS keeps its own text with the wait', async () => {
+    const instance = await createI18n({ language: 'cs' });
+    const problem = { code: 'TOO_MANY_ATTEMPTS', status: 429, params: { retryAfterSeconds: 30 } };
+    expect(problemMessage(instance, problem)).toBe('Příliš mnoho neúspěšných pokusů. Zkuste to znovu za 30 sekund.');
+  });
+
   it('adds <name>Count for list params', () => {
     expect(problemValues({ roles: ['teacher'], currentVersion: 7 })).toEqual({
       roles: ['teacher'],

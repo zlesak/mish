@@ -11,6 +11,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { getGetCourseQueryKey } from '@mish/api-client/courses';
 import { COURSE_PROGRESS_KEY } from '@mish/course-context';
 import type { I18n } from '@mish/i18n';
+import { LEAVE_GUARD_CHECK_EVENT } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from './auth';
 import { currentLocation, goTo, loadI18n, remote, testQueryClient } from './render';
@@ -1268,5 +1269,169 @@ describe('a request that ends after the author left the page (#584)', () => {
     await hold(method, path, run, away);
     expect(currentLocation()).toBe(away);
     expect(toasts()).toStrictEqual(toast('warning', key, name));
+  });
+});
+
+describe('the course editor: a rate-limited save and leaving with unsaved changes', () => {
+  const name = () => screen.getByLabelText<HTMLInputElement>(new RegExp(t('editor.name')));
+  const openEditor = async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    await orderList();
+    return user;
+  };
+  const backToList = () => screen.getByRole('link', { name: t('page.backToList') });
+  const leaveDialog = () => screen.queryByRole('alertdialog', { name: t('editor.leave.title') });
+
+  it('a 429 says the server is busy and keeps what was typed', async () => {
+    putAnswer = () => new Response(null, { status: 429 });
+    const user = await openEditor();
+    await user.type(name(), ' 2');
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    expect(await screen.findByText(i18n.t('common:serverBusy'))).toBeTruthy();
+    expect(name().value).toBe('Mozek 2');
+  });
+
+  it('asks after a changed name; stay keeps it, leave goes', async () => {
+    const user = await openEditor();
+    await user.type(name(), ' 2');
+    await user.click(backToList());
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    await user.click(within(dialog).getByRole('button', { name: t('editor.leave.stay') }));
+    expect(currentLocation()).toBe('/courses/K/edit');
+    expect(name().value).toBe('Mozek 2');
+    await user.click(backToList());
+    await user.click(await screen.findByRole('button', { name: t('editor.leave.leave') }));
+    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+  });
+
+  it('asks after a changed order of chapters', async () => {
+    const user = await openEditor();
+    await user.click(screen.getByRole('button', { name: t('editor.chapters.down', { name: 'Mozeček' }) }));
+    await user.click(backToList());
+    expect(await screen.findByRole('alertdialog', { name: t('editor.leave.title') })).toBeTruthy();
+  });
+
+  it('asks on a new course with a typed name, not after creating it', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/new'));
+    await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava');
+    await user.click(backToList());
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    await user.click(within(dialog).getByRole('button', { name: t('editor.leave.stay') }));
+    await user.click(screen.getByRole('button', { name: t('editor.create') }));
+    await waitFor(() => expect(currentLocation()).toBe('/courses/NEW/edit'));
+  });
+
+  it('does not ask without changes, nor after a save', async () => {
+    const user = await openEditor();
+    await user.click(backToList());
+    expect(leaveDialog()).toBeNull();
+    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+    cleanup();
+    const again = await openEditor();
+    await again.type(name(), ' 2 ');
+    await again.click(screen.getByRole('button', { name: t('editor.save') }));
+    await waitFor(() => expect(name().value).toBe('Mozek 2'));
+    await again.click(backToList());
+    expect(leaveDialog()).toBeNull();
+    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+  });
+});
+
+describe('the course editor: what counts as unsaved', () => {
+  const name = () => screen.getByLabelText<HTMLInputElement>(new RegExp(t('editor.name')));
+  const openEditor = async (queryClient = testQueryClient()) => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit', queryClient));
+    await orderList();
+    return user;
+  };
+  const backToList = () => screen.getByRole('link', { name: t('page.backToList') });
+  const leaveDialog = () => screen.queryByRole('alertdialog', { name: t('editor.leave.title') });
+  /** What a closed tab or the shell's tour would be told (the delete dialog covers the links). */
+  const wouldAsk = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }));
+  const addOwner = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: t('owners.add') }));
+    const dialog = await screen.findByRole('dialog', { name: t('owners.picker.title') });
+    await user.type(within(dialog).getByRole('searchbox'), 'dan');
+    await user.click(await within(dialog).findByRole('button', { name: /Dana Učitelová/ }));
+    await user.click(within(dialog).getByRole('button', { name: t('owners.picker.pick') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  };
+
+  it('a changed description', async () => {
+    const user = await openEditor();
+    await user.type(screen.getByLabelText(t('editor.description')), 'Popis');
+    expect(wouldAsk()).toBe(true);
+  });
+
+  it('a changed state', async () => {
+    const user = await openEditor();
+    await user.click(screen.getByRole('button', { name: new RegExp(t('editor.state')) }));
+    await user.click(await screen.findByRole('option', { name: t('state.published') }));
+    expect(wouldAsk()).toBe(true);
+  });
+
+  it('a changed set of owners, not their order', async () => {
+    serverCourse = { ...baseCourse(), ownerIds: ['dana-sub', 'alice-sub'] };
+    const user = await openEditor();
+    await user.click(
+      screen.getByRole('button', { name: t('owners.remove', { name: t('owners.unknown', { tail: 'na-sub' }) }) }),
+    );
+    expect(wouldAsk()).toBe(true);
+    await addOwner(user);
+    expect(wouldAsk()).toBe(false);
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
+    expect(sent('PUT', '/api/courses/K')).not.toHaveProperty('ownerIds');
+  });
+
+  it('does not ask while a save runs; what was typed meanwhile stays and is unsaved afterwards', async () => {
+    let answer!: () => void;
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    const usual = putAnswer;
+    putAnswer = (body) => gate.then(() => usual(body) as Response) as unknown as Response;
+    const user = await openEditor();
+    await user.type(name(), ' 2');
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    expect(wouldAsk()).toBe(false);
+    await user.type(name(), '3');
+    await act(async () => answer());
+    await waitFor(() => expect(wouldAsk()).toBe(true));
+    expect(name().value).toBe('Mozek 23');
+    await user.click(backToList());
+    expect(leaveDialog()).toBeTruthy();
+  });
+
+  it('asks again after a failed save', async () => {
+    putAnswer = () => problem(503, 'SERVICE_UNAVAILABLE');
+    const user = await openEditor();
+    await user.type(name(), ' 2');
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await screen.findByRole('alert');
+    expect(wouldAsk()).toBe(true);
+  });
+
+  it('does not ask between a created course and its page', async () => {
+    const client = testQueryClient();
+    vi.spyOn(client, 'invalidateQueries').mockReturnValue(new Promise<void>(() => undefined));
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/new', client));
+    await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava');
+    await user.click(screen.getByRole('button', { name: t('editor.create') }));
+    await waitFor(() => expect(client.invalidateQueries).toHaveBeenCalled());
+    expect(wouldAsk()).toBe(false);
+  });
+
+  it('does not ask between a deleted course and the listing', async () => {
+    const client = testQueryClient();
+    const user = await openEditor(client);
+    await user.type(name(), ' 2');
+    vi.spyOn(client, 'invalidateQueries').mockReturnValue(new Promise<void>(() => undefined));
+    await user.click(screen.getByRole('button', { name: t('editor.delete.button') }));
+    await user.click(await screen.findByRole('button', { name: t('editor.delete.confirm') }));
+    await waitFor(() => expect(client.invalidateQueries).toHaveBeenCalled());
+    expect(wouldAsk()).toBe(false);
   });
 });

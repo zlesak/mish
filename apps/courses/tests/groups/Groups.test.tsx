@@ -6,6 +6,7 @@ import { act, cleanup, render, screen, waitFor, within } from '@testing-library/
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
+import { LEAVE_GUARD_CHECK_EVENT } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
 import { currentLocation, goTo, loadI18n, remote, testQueryClient } from '../render';
 import { fakeAuth, tokensFor } from '../auth';
@@ -41,12 +42,13 @@ let putAnswer: () => Response;
 let serverName = 'Anatomie 1. ročník';
 let serverDescription: string | null = null;
 let serverVersion = 3;
+let serverSource = 'manual';
 const group = () => ({
   id: 'g1',
   name: serverName,
   description: serverDescription,
   version: serverVersion,
-  source: 'manual',
+  source: serverSource,
   ownerId: 'alice-sub',
   memberCount: members.length,
   members,
@@ -117,6 +119,7 @@ beforeEach(() => {
   serverName = 'Anatomie 1. ročník';
   serverDescription = null;
   serverVersion = 3;
+  serverSource = 'manual';
   joinCode = null;
   listStatus = 200;
   lostCreates = 0;
@@ -1031,5 +1034,127 @@ describe('the version a save sends belongs to the fields it sends (#604)', () =>
     await user.click(submit());
     await waitFor(() => expect(sent()).toHaveLength(3));
     expect(sent()[2]).toMatchObject({ name: 'Anatomie 1. ročník B', version: 5 });
+  });
+});
+
+describe('the group form and a rate-limited save', () => {
+  const description = () => screen.getByLabelText<HTMLInputElement>(t('detail.edit.description'));
+  const openForm = async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    await screen.findByRole('list', { name: t('detail.members.list') });
+    return user;
+  };
+  const backToList = () => screen.getByRole('link', { name: t('detail.backToList') });
+  const leaveDialog = () => screen.queryByRole('alertdialog', { name: t('detail.leave.title') });
+
+  it('a 429 says the server is busy and keeps what was typed', async () => {
+    putAnswer = () => new Response(null, { status: 429 });
+    const user = await openForm();
+    await user.type(description(), 'Nový popis');
+    await user.click(screen.getByRole('button', { name: t('detail.edit.submit') }));
+    expect(await screen.findByText(i18n.t('common:serverBusy'))).toBeTruthy();
+    expect(description().value).toBe('Nový popis');
+  });
+
+  it('leaving with unsaved changes asks first: stay keeps them, leave goes', async () => {
+    const user = await openForm();
+    await user.type(description(), 'Nový popis');
+    await user.click(backToList());
+    const dialog = await screen.findByRole('alertdialog', { name: t('detail.leave.title') });
+    await user.click(within(dialog).getByRole('button', { name: t('detail.leave.stay') }));
+    expect(currentLocation()).toBe('/courses/groups/g1');
+    expect(description().value).toBe('Nový popis');
+    await user.click(backToList());
+    await user.click(await screen.findByRole('button', { name: t('detail.leave.leave') }));
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups'));
+  });
+
+  it('does not ask without changes', async () => {
+    const user = await openForm();
+    await user.click(backToList());
+    expect(leaveDialog()).toBeNull();
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups'));
+  });
+
+  it('does not ask after a save', async () => {
+    putAnswer = () => {
+      serverDescription = 'Nový popis';
+      serverVersion++;
+      return json(group());
+    };
+    const user = await openForm();
+    await user.type(description(), 'Nový popis ');
+    await user.click(screen.getByRole('button', { name: t('detail.edit.submit') }));
+    await waitFor(() => expect(showToast).toHaveBeenCalled());
+    await waitFor(() => expect(description().value).toBe('Nový popis'));
+    await user.click(backToList());
+    expect(leaveDialog()).toBeNull();
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups'));
+  });
+});
+
+describe('the group form: what counts as unsaved', () => {
+  const description = () => screen.getByLabelText<HTMLInputElement>(t('detail.edit.description'));
+  const openForm = async (queryClient = testQueryClient()) => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1', queryClient));
+    await screen.findByRole('list', { name: t('detail.members.list') });
+    return user;
+  };
+  const wouldAsk = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }));
+  const save = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole('button', { name: t('detail.edit.submit') }));
+
+  it('a changed name', async () => {
+    const user = await openForm();
+    await user.type(screen.getByLabelText(new RegExp(t('detail.edit.name'))), ' B');
+    expect(wouldAsk()).toBe(true);
+  });
+
+  it('nothing once the group is synchronised from Moodle and has no form', async () => {
+    const client = testQueryClient();
+    const user = await openForm(client);
+    await user.type(description(), 'Nový popis');
+    serverSource = 'moodle';
+    serverVersion++;
+    await act(() => client.invalidateQueries());
+    await screen.findByText(t('detail.synced'));
+    expect(wouldAsk()).toBe(false);
+  });
+
+  it('does not ask while a save runs; what was typed meanwhile is unsaved afterwards', async () => {
+    let answer!: (response: Response) => void;
+    putAnswer = () => new Promise<Response>((resolve) => (answer = resolve)) as unknown as Response;
+    const user = await openForm();
+    await user.type(description(), 'Popis');
+    await save(user);
+    expect(wouldAsk()).toBe(false);
+    await user.type(description(), ' dál');
+    serverDescription = 'Popis';
+    serverVersion++;
+    await act(async () => answer(json(group())));
+    await waitFor(() => expect(wouldAsk()).toBe(true));
+    expect(description().value).toBe('Popis dál');
+  });
+
+  it('asks again after a failed save', async () => {
+    putAnswer = () => problem(503, 'SERVICE_UNAVAILABLE');
+    const user = await openForm();
+    await user.type(description(), 'Popis');
+    await save(user);
+    await screen.findByRole('alert');
+    expect(wouldAsk()).toBe(true);
+  });
+
+  it('does not ask between a deleted group and the listing', async () => {
+    const client = testQueryClient();
+    const user = await openForm(client);
+    await user.type(description(), 'Popis');
+    vi.spyOn(client, 'invalidateQueries').mockReturnValue(new Promise<void>(() => undefined));
+    await user.click(screen.getByRole('button', { name: t('detail.delete.button') }));
+    await user.click(await screen.findByRole('button', { name: t('detail.delete.confirm') }));
+    await waitFor(() => expect(client.invalidateQueries).toHaveBeenCalled());
+    expect(wouldAsk()).toBe(false);
   });
 });
