@@ -17,6 +17,7 @@ import {
 } from '@mish/service-kit';
 import { OperationsService, operationLocation, type OperationView } from '../../operations';
 import { learningExportInputSchema, validateExportInput, type LearningExportInput } from './export-input';
+import { sendDownload } from '../../../shared/send-download';
 import { exportFiles, exportsBucket, isObjectIdHex } from './export-store';
 import { EXPORT_KIND, LearningExportService, type LearningExportResult } from './export.service';
 
@@ -99,8 +100,6 @@ export class LearningExportController {
     res.setHeader('Content-Disposition', `attachment; filename="${file.filename}"`);
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    const stream = exportsBucket(this.mongo.db()).openDownloadStream(id);
-    stream.on('error', () => res.destroy());
-    stream.pipe(res);
+    sendDownload(exportsBucket(this.mongo.db()).openDownloadStream(id), res);
   }
 }

@@ -3,7 +3,7 @@ import type { Readable } from 'node:stream';
 import { Global, Module, type INestApplication } from '@nestjs/common';
 import { ExpressAdapter } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
-import { ObjectId, type GridFSFile } from 'mongodb';
+import { GridFSBucket, ObjectId, type GridFSFile } from 'mongodb';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { defaultFlagValues } from '@mish/flags';
@@ -48,6 +48,19 @@ import {
 } from '../../../../src/modules/chapters/import/options';
 import { failFinalWrite } from '../../../shared/final-write';
 import { bookArchive, buildZip, manifest, type FixtureEntry } from './zip.fixture';
+import {
+  loseBeforeRead,
+  loseUnreadBody,
+  openMultipart,
+  over,
+  PART_END,
+  holdCall,
+  holdWrite,
+  partHead,
+  sendEndingEarly,
+  stopReading,
+  watchUpload,
+} from '../../../shared/lost-connection';
 
 // importChapterFromMoodle end to end on a Testcontainers Mongo replica set (M2-11): upload with the model first, the
 // operation with VIRUS_SCAN (fake scanner here; real clamd with EICAR in import-clamd.test.ts), the bounded import,
@@ -332,6 +345,123 @@ describe('the request is refused before an operation exists', () => {
       .field('mainModelId', 'm-pub')
       .attach('file', bookArchive(), 'kniha.zip');
     expect(anon.status).toBe(401);
+  });
+});
+
+describe('#696: the connection closes before the archive is read', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  const HEAD = partHead('kniha.zip', { mainModelId: 'm-pub' });
+  const open = async (length: number) =>
+    openMultipart(app, '/api/chapters/imports/moodle', { ...(await auth('alice')), 'Idempotency-Key': key() }, length);
+  const watch = (hooks?: Parameters<typeof watchUpload>[2]) =>
+    watchUpload(app.get(MoodleImportService), 'receive', hooks);
+  const expectNothingStored = async () => {
+    const chunks = t.db.collection(`${IMPORT_FILES_BUCKET}.chunks`);
+    await expect.poll(() => chunks.countDocuments(), { timeout: ciMs(5_000) }).toBe(0);
+    expect(await archives().countDocuments()).toBe(0);
+    expect(await ops().countDocuments()).toBe(0);
+  };
+
+  it('after the part ended and before the store answered: the archive is deleted', async () => {
+    const server = watch();
+    const hold = holdWrite(`${IMPORT_FILES_BUCKET}.files`);
+    const client = await open(MAX_BYTES);
+    client.write(Buffer.concat([HEAD, Buffer.alloc(600 * 1024, 7), PART_END.subarray(0, PART_END.length - 4)]));
+    await hold.held;
+    client.destroy();
+    await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(1);
+    hold.release();
+    await expectNothingStored();
+  });
+
+  it('a failed delete of an archive stored too late is logged; the cleanup takes the file later', async () => {
+    const server = watch();
+    const hold = holdWrite(`${IMPORT_FILES_BUCKET}.files`);
+    vi.spyOn(GridFSBucket.prototype, 'delete').mockRejectedValueOnce(new Error('delete failed'));
+    const client = await open(MAX_BYTES);
+    client.write(Buffer.concat([HEAD, Buffer.alloc(1024, 7), PART_END.subarray(0, PART_END.length - 4)]));
+    await hold.held;
+    client.destroy();
+    await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(1);
+    hold.release();
+    await expect
+      .poll(() => log.lines().filter((l) => l['event.action'] === 'upload-delete-failed'), { timeout: ciMs(5_000) })
+      .toHaveLength(1);
+  });
+
+  it('after the store answered and before the record is written: nothing is kept', async () => {
+    const server = watch();
+    const hold = holdCall(app.get(OperationsService), 'start');
+    const client = await open(MAX_BYTES);
+    client.write(Buffer.concat([HEAD, Buffer.alloc(600 * 1024, 7), PART_END.subarray(0, PART_END.length - 4)]));
+    await hold.held;
+    client.destroy();
+    await over(server.request()!);
+    hold.release();
+    await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(1);
+    await expectNothingStored();
+    expect(await t.db.collection(IMPORTS_COLLECTION).countDocuments()).toBe(0);
+  });
+
+  it('the whole body has arrived and is not yet read: the handler ends, nothing is stored', async () => {
+    const server = watch({ started: stopReading });
+    const body = Buffer.concat([HEAD, Buffer.alloc(1024, 7), PART_END]);
+    await loseUnreadBody(await open(body.length), server, body);
+    await expectNothingStored();
+  });
+
+  it('before the handler reads the body: the handler ends, nothing is stored', async () => {
+    const server = watch({ before: over });
+    await loseBeforeRead(await open(MAX_BYTES), server, HEAD);
+    await expectNothingStored();
+  });
+
+  it('while the right to import is being decided: the handler ends, nothing is stored', async () => {
+    const server = watch();
+    const service = app.get(MoodleImportService) as unknown as { authorize: (...args: unknown[]) => Promise<unknown> };
+    const authorize = service.authorize.bind(service);
+    let asked = false;
+    vi.spyOn(service, 'authorize').mockImplementation(async (...args: unknown[]) => {
+      asked = true;
+      await over(server.request()!);
+      return authorize(...args);
+    });
+    const client = await open(MAX_BYTES);
+    client.write(Buffer.concat([HEAD, Buffer.alloc(1024, 7)]));
+    await expect.poll(() => asked, { timeout: ciMs(5_000) }).toBe(true);
+    client.destroy();
+    await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(1);
+    await expectNothingStored();
+  });
+});
+
+describe('a multipart body that ends early', () => {
+  const part = (name: string, fields: Record<string, string> = {}) =>
+    `${partHead('kniha.zip', fields).toString().replace('name="file"', `name="${name}"`)}abc`;
+  const send = async (body: string) =>
+    sendEndingEarly(
+      app,
+      '/api/chapters/imports/moodle',
+      { ...(await auth('alice')), 'Idempotency-Key': key() },
+      Buffer.from(body),
+    );
+
+  it('a part with another name: 400 REQUIRED, and the upload ends cleanly', async () => {
+    const res = await send(part('x', { mainModelId: 'm-pub' }));
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'REQUIRED' }] });
+    expect(res.uncaught).toEqual([]);
+  });
+
+  it('a file part without mainModelId: 400 MAIN_MODEL_BEFORE_FILE, and the upload ends cleanly', async () => {
+    const res = await send(part('file'));
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({
+      code: 'REQUEST_INVALID',
+      errors: [{ pointer: '/mainModelId', code: 'MAIN_MODEL_BEFORE_FILE' }],
+    });
+    expect(res.uncaught).toEqual([]);
   });
 });
 
