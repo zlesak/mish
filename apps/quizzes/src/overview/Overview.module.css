@@ -93,6 +93,11 @@
   .table tbody th {
     min-inline-size: 9rem;
   }
+
+  /* The tables of the details have less room: beside a long number they still fit at 320 px. */
+  .detail .table tbody th {
+    min-inline-size: 8rem;
+  }
 }
 
 .table .number {
@@ -175,7 +180,19 @@
   background: var(--mish-color-surface-tint);
 }
 
+/* The headings inside the details are in the outer table's body too: they take no width of its first column, and they
+   do not inherit its breaking inside words. */
+.detail .table thead th {
+  min-inline-size: 0;
+  overflow-wrap: normal;
+  white-space: normal;
+}
+
 .detailGrid {
+  /* The details span the whole table and their button is at its far end: they stay in the box that is seen. */
+  position: sticky;
+  inset-inline-start: var(--mish-space-3);
+  max-inline-size: calc(100cqi - 2 * var(--mish-space-3));
   display: grid;
   gap: var(--mish-space-4);
   grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));

@@ -48,6 +48,7 @@ vi.mock('@mish/3d-viewer', async (original) => {
   };
 });
 
+type Node = { uploadId: string; name: string; fileSenseType: string; relatedFiles?: Node[] };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -349,6 +350,236 @@ describe('#244 editing keeps the stored files', () => {
       screen.getByRole('button', { name: t('form.save') }).hasAttribute('disabled') ||
         screen.getByRole('button', { name: t('form.save') }).getAttribute('aria-disabled') === 'true',
     ).toBe(true);
+  });
+
+  it('a picture of areas with the name of a stored one offers to replace it; the areas file stays with it', async () => {
+    const user = await openEdit();
+    await user.upload(fileInput(), jpg('femur.1001-parts1.jpg'));
+    const dialog = await screen.findByRole('dialog', {
+      name: t('conflict.duplicate.title', { name: 'femur.1001-parts1' }),
+    });
+    await user.click(within(dialog).getByRole('button', { name: t('conflict.replace') }));
+    await allClean(1);
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
+    const tree = (sent('PUT', '/api/models/m9')[0]!.body as { files: { relatedFiles: Node[] } }).files;
+    expect(tree.relatedFiles.map((n) => [n.name, n.fileSenseType, n.relatedFiles?.map((c) => c.uploadId)])).toEqual([
+      ['Povrch', 'MAIN_TEXTURE', []],
+      ['femur.1001-parts1', 'OTHER_TEXTURE', ['s-csv1']],
+    ]);
+    expect(tree.relatedFiles[1]!.uploadId).not.toBe('s-parts1');
+  });
+
+  it('a replaced main texture stays the main one', async () => {
+    const user = await openEdit();
+    await user.upload(fileInput(), jpg('Povrch.jpg'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await allClean(1);
+    expect((mainRadio('Povrch.jpg') as HTMLInputElement).checked).toBe(true);
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
+    const tree = (sent('PUT', '/api/models/m9')[0]!.body as { files: { relatedFiles: Node[] } }).files;
+    expect(tree.relatedFiles[0]).toMatchObject({ name: 'Povrch', fileSenseType: 'MAIN_TEXTURE' });
+    expect(tree.relatedFiles[0]!.uploadId).not.toBe('s-main');
+  });
+
+  /** Renames the stored areas picture, then replaces it by a file of that name: its areas file is named otherwise. */
+  async function replaceRenamed(file = 'Úpony.jpg') {
+    const user = await openEdit();
+    const name = screen.getByRole('textbox', { name: t('file.textureName', { name: 'femur.1001-parts1' }) });
+    await user.clear(name);
+    await user.type(name, 'Úpony');
+    await user.upload(fileInput(), jpg(file));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await allClean(1);
+    return user;
+  }
+  async function savedAreas(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
+    const tree = (sent('PUT', '/api/models/m9')[0]!.body as { files: { relatedFiles: Node[] } }).files;
+    expect(tree.relatedFiles).toHaveLength(2);
+    const areas = tree.relatedFiles[1]!;
+    expect(areas.uploadId).not.toBe('s-parts1');
+    return [areas.name, areas.relatedFiles?.map((c) => c.uploadId)];
+  }
+
+  it('a replaced picture of areas that was renamed keeps its areas file', async () => {
+    const user = await replaceRenamed();
+    expect(await savedAreas(user)).toEqual(['Úpony', ['s-csv1']]);
+  });
+
+  it('…also when it is renamed again afterwards', async () => {
+    const user = await replaceRenamed();
+    const name = screen.getByRole('textbox', { name: t('file.textureName', { name: 'Úpony.jpg' }) });
+    await user.clear(name);
+    await user.type(name, 'Svaly');
+    expect(await savedAreas(user)).toEqual(['Svaly', ['s-csv1']]);
+  });
+
+  it.each(['Úpony.csv', 'femur.1001-parts1.csv'])('…and a new areas file %s replaces the old one', async (file) => {
+    const user = await replaceRenamed();
+    await user.upload(fileInput(), csv(file));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await allClean(2);
+    const [, areas] = await savedAreas(user);
+    expect(areas).toHaveLength(1);
+    expect(areas).not.toEqual(['s-csv1']);
+  });
+
+  it.each(['infected', 'broken off'])(
+    'a replacing upload that is %s: removing it brings the stored picture back',
+    async (how) => {
+      if (how === 'broken off') vi.mocked(uploadFile).mockRejectedValueOnce(new Error('network'));
+      else
+        vi.mocked(followOperation).mockResolvedValueOnce({
+          reason: 'finished',
+          operation: { id: 'x', state: 'failed', error: { code: 'MALWARE_DETECTED' } },
+        } as never);
+      const user = await openEdit();
+      await user.upload(fileInput(), jpg('femur.1001-parts1.jpg'));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+      await screen.findByText(t(how === 'infected' ? 'file.status.blocked' : 'file.status.interrupted'));
+      await user.click(removeButton('femur.1001-parts1.jpg'));
+      expect(screen.getByRole('list', { name: t('form.group.textures') }).textContent).toContain('femur.1001-parts1');
+      const name = screen.getByRole('textbox', { name: t('form.name') });
+      await user.type(name, ' 2');
+      await user.click(screen.getByRole('button', { name: t('form.save') }));
+      await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
+      // The stored tree again: nothing about the files is sent.
+      expect(sent('PUT', '/api/models/m9')[0]!.body).not.toHaveProperty('files');
+    },
+  );
+
+  // A file can pass the checks and still be unusable: removing it takes the replacement back all the same.
+  it('a replacing picture that passed the checks: removing it brings the stored one back, with its areas file', async () => {
+    const user = await openEdit();
+    await user.upload(fileInput(), jpg('femur.1001-parts1.jpg'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await allClean(1);
+    await user.click(removeButton('femur.1001-parts1.jpg'));
+    await user.type(screen.getByRole('textbox', { name: t('form.name') }), ' 2');
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
+    expect(sent('PUT', '/api/models/m9')[0]!.body).not.toHaveProperty('files');
+  });
+
+  const infect = () =>
+    vi.mocked(followOperation).mockResolvedValueOnce({
+      reason: 'finished',
+      operation: { id: 'x', state: 'failed', error: { code: 'MALWARE_DETECTED' } },
+    } as never);
+  const replace = async (user: ReturnType<typeof userEvent.setup>, file: File) => {
+    await user.upload(fileInput(), file);
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+  };
+  const blocked = (count: number) =>
+    waitFor(() => expect(screen.getAllByText(t('file.status.blocked'))).toHaveLength(count));
+  async function renameStored(user: ReturnType<typeof userEvent.setup>) {
+    const name = screen.getByRole('textbox', { name: t('file.textureName', { name: 'femur.1001-parts1' }) });
+    await user.clear(name);
+    await user.type(name, 'Úpony');
+  }
+  const stored9 = [
+    ['Povrch', ['s-main', []]],
+    ['Úpony', ['s-parts1', ['s-csv1']]],
+  ];
+  async function savedTextures(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
+    const tree = (sent('PUT', '/api/models/m9')[0]!.body as { files: { relatedFiles: Node[] } }).files;
+    return tree.relatedFiles.map((n) => [n.name, [n.uploadId, n.relatedFiles?.map((c) => c.uploadId)]]);
+  }
+
+  it.each([
+    ['picture', 'areas file', 'picture', 'areas file'],
+    ['picture', 'areas file', 'areas file', 'picture'],
+    ['areas file', 'picture', 'picture', 'areas file'],
+    ['areas file', 'picture', 'areas file', 'picture'],
+  ])('both infected (%s, %s), removed (%s, %s): the stored pair is back', async (a, b, c, d) => {
+    const user = await openEdit();
+    await renameStored(user);
+    const files = { picture: () => jpg('Úpony.jpg'), 'areas file': () => csv('Úpony.csv') };
+    const names = { picture: 'Úpony.jpg', 'areas file': 'Úpony.csv' };
+    for (const which of [a, b] as (keyof typeof files)[]) {
+      infect();
+      await replace(user, files[which]());
+    }
+    await blocked(2);
+    for (const which of [c, d] as (keyof typeof files)[]) await user.click(removeButton(names[which]));
+    expect(await savedTextures(user)).toEqual(stored9);
+  });
+
+  it('an infected areas file and then a new picture: removing the areas file leaves the stored one with it', async () => {
+    const user = await openEdit();
+    await renameStored(user);
+    infect();
+    await replace(user, csv('Úpony.csv'));
+    await blocked(1);
+    await replace(user, jpg('Úpony.jpg'));
+    await allClean(1);
+    await user.click(removeButton('Úpony.csv'));
+    const [, areas] = await savedTextures(user);
+    expect(areas).toEqual(['Úpony', [expect.not.stringMatching('s-parts1'), ['s-csv1']]]);
+  });
+
+  it.each(['m9', 'm8'])(
+    'an infected model file in place of the stored one (%s): removing it brings that back',
+    async (id) => {
+      const user = userEvent.setup();
+      render(remote(i18n, `/models/${id}/edit`));
+      const name = await screen.findByRole('textbox', { name: t('form.name') });
+      infect();
+      await replace(user, new File([obj()], 'jiny.obj'));
+      await blocked(1);
+      await user.click(removeButton('jiny.obj'));
+      await user.type(name, ' 2');
+      await user.click(screen.getByRole('button', { name: t('form.save') }));
+      await waitFor(() => expect(sent('PUT', `/api/models/${id}`)).toHaveLength(1));
+      // Also a GLB that keeps its own texture: the stored tree again, nothing about the files is sent.
+      expect(sent('PUT', `/api/models/${id}`)[0]!.body).not.toHaveProperty('files');
+    },
+  );
+
+  it('a replacement keeps the name for students', async () => {
+    const user = await openEdit();
+    await user.upload(fileInput(), jpg('FEMUR.1001-parts1.jpg'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await allClean(1);
+    expect(await savedAreas(user)).toEqual(['femur.1001-parts1', ['s-csv1']]);
+  });
+
+  /** A GLB with `images` textures of its own, from its JSON chunk alone. */
+  const glb = (images: number) => {
+    const chunk = JSON.stringify({ asset: { version: '2.0' }, images: Array(images).fill({ uri: 'x' }) });
+    const body = new TextEncoder().encode(chunk.padEnd(120, ' '));
+    const bytes = new Uint8Array(20 + body.length);
+    const view = new DataView(bytes.buffer);
+    [0x46546c67, 2, bytes.length, body.length, 0x4e4f534a].forEach((word, i) => view.setUint32(i * 4, word, true));
+    bytes.set(body, 20);
+    return new File([bytes], 'femur.glb');
+  };
+
+  it('the form says how many textures of its own a GLB has, beside the added ones', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.upload(fileInput(), glb(1));
+    await allClean(1);
+    expect(await screen.findByText(t('check.recognisedOwn', { own: 1, count: 0 }))).toBeTruthy();
+    await user.upload(fileInput(), jpg('nova.jpg'));
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.glb.additional') }),
+    );
+    await allClean(2);
+    expect(await screen.findByText(t('check.recognisedOwn', { own: 1, count: 1 }))).toBeTruthy();
+  });
+
+  it('a stored GLB, whose own textures the form cannot count, is not said to have none', async () => {
+    render(remote(i18n, '/models/m8/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    expect(await screen.findByText(t('check.recognisedStored', { count: 2 }))).toBeTruthy();
+    expect(screen.queryByText(t('check.recognised', { type: 'GLB', count: 0 }))).toBeNull();
   });
 
   it('#262: replacing the GLB that kept its own texture by an OBJ asks for the main texture again; the choice reaches the tree', async () => {

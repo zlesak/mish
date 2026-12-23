@@ -134,17 +134,17 @@
     "deleteDialog": {
       "title": "Delete model",
       "text": "Do you really want to delete model {name}? This cannot be undone.",
-      "used": "{count, plural, one {# chapter uses the model; until you remove it there, it cannot be deleted:} other {# chapters use the model; until you remove it there, it cannot be deleted:}}",
+      "used": "{count, plural, one {# chapter uses the model; until you remove it there, it cannot be deleted.} other {# chapters use the model; until you remove it there, it cannot be deleted.}}",
       "confirm": "Delete model",
-      "usedQuizzes": "{count, plural, one {# quiz uses the model; it cannot be deleted until its model question is removed:} other {# quizzes use the model; it cannot be deleted until their model questions are removed:}}"
+      "usedQuizzes": "{count, plural, one {# quiz uses the model; it cannot be deleted until its model question is removed.} other {# quizzes use the model; it cannot be deleted until their model questions are removed.}}"
     },
     "unpublishDialog": {
       "title": "Unpublish model",
       "text": "Model {name} becomes a draft and students stop seeing it.",
-      "used": "{count, plural, one {Students stop seeing it in # chapter:} other {Students stop seeing it in # chapters:}}",
+      "used": "{count, plural, one {Students stop seeing it in # chapter.} other {Students stop seeing it in # chapters.}}",
       "unused": "No chapter or quiz uses the model yet.",
       "confirm": "Unpublish",
-      "usedQuizzes": "{count, plural, one {The model question in # quiz can no longer be answered:} other {The model questions in # quizzes can no longer be answered:}}"
+      "usedQuizzes": "{count, plural, one {The model question in # quiz can no longer be answered.} other {The model questions in # quizzes can no longer be answered.}}"
     },
     "left": {
       "notPublished": "The model was not published",
@@ -246,7 +246,7 @@
     },
     "warningsDialog": {
       "title": "Publish the model with warnings?",
-      "text": "{count, plural, one {The model can be published, but students will run into this (# warning):} other {The model can be published, but students will run into these (# warnings):}}",
+      "text": "{count, plural, one {The model can be published, but students will run into # warning.} other {The model can be published, but students will run into # warnings.}}",
       "later": "You can fix the warnings later by editing the model.",
       "back": "Back to editing",
       "publish": "Publish anyway"
@@ -383,6 +383,8 @@
     "hintErrors": "While there are errors, the model cannot be saved or published. Warnings do not prevent it; we ask about them before publishing.",
     "hintWarnings": "Warnings do not prevent saving. We ask about them before publishing.",
     "recognised": "Model recognised: {type} with {count, plural, =0 {no texture} one {# texture} other {# textures}}",
+    "recognisedOwn": "Model recognised: GLB. Textures of its own in the file: {own}. Added textures: {count}.",
+    "recognisedStored": "Model recognised: GLB. Added textures: {count}.",
     "FORM_NAME_MISSING": "Fill in the model name.",
     "FORM_MODEL_MISSING": "The model file (.obj or .glb) is missing.",
     "FILE_TOO_LARGE": "{file}: the file has {sizeMb} MB, the limit is {maxMb} MB. Reduce the polygons or the texture resolution.",
@@ -439,6 +441,8 @@
     "done": "{owner} is now the owner of “{name}”",
     "notTeacher": "The selected user is not a teacher who has signed in. Choose someone else.",
     "unknown": "We could not tell whether the owner was changed",
-    "offline": "You are offline, so nothing was sent. Try again once you are connected."
+    "offline": "You are offline, so nothing was sent. Try again once you are connected.",
+    "earlier": "Your earlier try already changed the owner: it is now {owner}. To choose somebody else, confirm the change again.",
+    "conflict": "Someone else changed this content in the meantime. The current version is loaded, confirm the change again."
   }
 }

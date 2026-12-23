@@ -595,6 +595,27 @@ describe('creating a chapter (#25, #50)', () => {
     });
     await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
   });
+
+  it('the first publication with warnings is described with them and their count, not with the form of access', async () => {
+    await openNew();
+    const u = user();
+    await u.type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), 'Kapitola');
+    await type(threeSubchapters());
+    await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    await u.click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.publishDialog.title') });
+    await within(dialog).findByText(i18n.t('access:publish.title'));
+    const count = within(dialog).getAllByRole('listitem').length;
+    const read = () =>
+      (dialog.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id)?.textContent)
+        .join(' ');
+    await waitFor(() => expect(read()).toContain(t('editor.publishDialog.warnings', { count })));
+    expect(read()).toContain(t('editor.findings.SUBCHAPTER_WITHOUT_MODEL', { title: 'Tělo kosti' }));
+    expect(read()).not.toContain(i18n.t('access:publish.title'));
+    expect(read()).not.toContain(i18n.t('access:publish.quizzes'));
+  });
 });
 
 describe('editing a chapter', () => {
@@ -1150,6 +1171,20 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
       ).toBe('Stehenní kost (dřív)'),
     );
     expect(editor.props!.initial).toEqual(savedVersion2.content);
+  });
+
+  it('after a restored version the keyboard is on "Historie verzí" of the editor started again', async () => {
+    await openStored();
+    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
+    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
+    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    await user().click(within(dialog).getByRole('button', { name: t('editor.history.confirm') }));
+    await waitFor(() => expect(editor.props!.initial).toEqual(savedVersion2.content));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: t('editor.history.title') })).toBeNull());
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: t('editor.actions.history') })),
+    );
   });
 
   it('a co-author stays in the editor after restoring: the answer of a write leaves myRight out', async () => {

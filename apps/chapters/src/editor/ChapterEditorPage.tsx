@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { editorQuery, editorQueryKey, isApiError } from '@mish/api-client';
 import { getGetChapterQueryKey, useGetChapter } from '@mish/api-client/chapters';
@@ -34,6 +34,7 @@ export function ChapterEditorPage(props: RemoteAppProps) {
   });
   // The version "Načíst aktuální verzi" read: the editor it starts says so and takes the focus.
   const [reloadedVersion, setReloadedVersion] = useState<number>();
+  const openerRef = useRef<string>(undefined);
   // #443: after a pressed "Zkusit znovu" that brought the data, the keyboard goes to the page's h1 (one that failed
   // again: to the new button), not to <body>.
   const retryFocus = usePageRetryFocus(query.data !== undefined, query.isError && query.data === undefined);
@@ -91,6 +92,7 @@ export function ChapterEditorPage(props: RemoteAppProps) {
       reloaded={reloadedVersion !== undefined && reloadedVersion === chapter.version}
       onCreated={form.setCreated}
       reload={reload}
+      openerRef={openerRef}
     />
   );
 }

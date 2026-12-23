@@ -623,6 +623,17 @@ describe('#571: the import dialog does not hide that an import succeeded', () =>
     }
   }, 30_000);
 
+  it('"another file" pressed by keyboard: the keyboard is on the choice of the file', async () => {
+    upload.answer = cutOff;
+    upload.percent = 40;
+    const { dialog, user } = await startAnImport();
+    (await within(dialog).findByRole('button', { name: tx('failed.again') })).focus();
+    await user.keyboard('{Enter}');
+    const choose = within(dialog).getByRole('button', { name: tx('file.button') });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).toBe(choose);
+  });
+
   it('once sent whole without a result, a later try that is cut or refused does not settle it', async () => {
     upload.answer = cutOff;
     const { dialog, user } = await startAnImport();

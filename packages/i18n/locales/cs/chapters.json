@@ -332,7 +332,7 @@
       "close": "Zavřít",
       "titlePlain": "Publikovat kapitolu",
       "confirmPlain": "Publikovat",
-      "warnings": "{count, plural, one {Kontrola našla # upozornění:} few {Kontrola našla # upozornění:} other {Kontrola našla # upozornění:}}"
+      "warnings": "{count, plural, one {Kontrola našla # upozornění.} few {Kontrola našla # upozornění.} other {Kontrola našla # upozornění.}}"
     },
     "conflict": {
       "title": "Kapitola se mezitím změnila",
@@ -373,7 +373,7 @@
       "cancel": "Zrušit",
       "confirm": "Smazat kapitolu",
       "close": "Zavřít",
-      "quizzes": "{count, plural, one {Ke kapitole je navázaný # kvíz. Odpojí se, ale zůstane v knihovně kvízů:} few {Ke kapitole jsou navázané # kvízy. Odpojí se, ale zůstanou v knihovně kvízů:} other {Ke kapitole je navázaných # kvízů. Odpojí se, ale zůstanou v knihovně kvízů:}}",
+      "quizzes": "{count, plural, one {Ke kapitole je navázaný # kvíz. Odpojí se, ale zůstane v knihovně kvízů.} few {Ke kapitole jsou navázané # kvízy. Odpojí se, ale zůstanou v knihovně kvízů.} other {Ke kapitole je navázaných # kvízů. Odpojí se, ale zůstanou v knihovně kvízů.}}",
       "quizzesMore": "{count, plural, one {a # další} few {a # další} other {a # dalších}}",
       "quizzesUnknown": "Navázané kvízy se nepodařilo načíst. Kvízy se smazáním kapitoly odpojí, ale zůstanou.",
       "history": "Smaže se i historie verzí kapitoly."
@@ -527,7 +527,7 @@
       "restore": "Obnovit tuto verzi",
       "confirmTitle": "Obnovit verzi {version}?",
       "confirmText": "Název a obsah kapitoly se nahradí verzí {version}; popis, výchozí model a zpřístupnění zůstanou. Současný název a obsah se uloží do historie.",
-      "confirmModels": "{count, plural, one {Verze {version} nemá nadpis, u kterého je model podkapitoly. Model se odebere a obnovení novější verze ho nevrátí:} few {Verze {version} nemá # nadpisy, u kterých je model podkapitoly. Modely se odeberou a obnovení novější verze je nevrátí:} other {Verze {version} nemá # nadpisů, u kterých je model podkapitoly. Modely se odeberou a obnovení novější verze je nevrátí:}}",
+      "confirmModels": "{count, plural, one {Verze {version} nemá nadpis, u kterého je model podkapitoly. Model se odebere a obnovení novější verze ho nevrátí.} few {Verze {version} nemá # nadpisy, u kterých je model podkapitoly. Modely se odeberou a obnovení novější verze je nevrátí.} other {Verze {version} nemá # nadpisů, u kterých je model podkapitoly. Modely se odeberou a obnovení novější verze je nevrátí.}}",
       "confirmModel": "„{title}“: {model}",
       "confirmUnsaved": "Neuložené změny v editoru se ztratí.",
       "confirm": "Obnovit",
@@ -639,7 +639,9 @@
     "close": "Zavřít",
     "unknown": "Nepodařilo se zjistit, jestli byl vlastník změněn",
     "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla.",
-    "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení."
+    "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení.",
+    "earlier": "Vlastníka už změnil váš předchozí pokus: teď je to {owner}. Chcete-li určit někoho jiného, potvrďte změnu znovu.",
+    "conflict": "Obsah mezitím upravil někdo jiný. Aktuální verze je načtená, potvrďte změnu znovu."
   },
   "import": {
     "open": "Importovat z Moodle",

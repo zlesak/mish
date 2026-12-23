@@ -245,7 +245,7 @@ describe('removing', () => {
     expect(screen.getAllByText(t('target.all')).length).toBeGreaterThan(0);
   });
 
-  it('a 404 (already removed elsewhere) reloads the list and says so', async () => {
+  it('a 404 (already removed elsewhere) closes the dialog, reloads the list and leaves the keyboard on the heading', async () => {
     grants = [grant('a')];
     deleteAnswer = (id) => {
       grants = grants.filter((g) => g.id !== id);
@@ -256,7 +256,9 @@ describe('removing', () => {
     await user.click(await screen.findByRole('button', { name: new RegExp(`^${t('remove.button')}`) }));
     const dialog = await screen.findByRole('alertdialog');
     await user.click(within(dialog).getByRole('button', { name: t('remove.confirm') }));
-    expect((await within(dialog).findByRole('alert')).textContent).toBe(t('remove.gone'));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByText(t('target.all'))).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: t('title') })));
   });
 });
 

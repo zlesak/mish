@@ -48,6 +48,27 @@ describe('conflicts of a dropped file (board MStavy2)', () => {
     expect(conflictFor([existing], entry('FEMUR.JPG', 'jpeg'), 'undecided')?.kind).toBe('duplicate');
   });
 
+  it('a picture named like a stored texture (the stored name has no extension) asks too', () => {
+    const stored = storedEntries(storedFemur());
+    const ask = (name: string, type: UploadedFileType) => conflictFor(stored, entry(name, type), 'undecided');
+    for (const name of ['femur.1001-parts1.png', 'FEMUR.1001-PARTS1.jpg'])
+      expect(ask(name, 'png')).toMatchObject({ kind: 'duplicate', existing: { key: 'stored-s-parts1' } });
+    expect(ask('povrch.jpg', 'jpeg')).toMatchObject({ kind: 'duplicate', existing: { key: 'stored-s-main' } });
+    expect(ask('femur.1001-parts2.png', 'png')).toBeUndefined();
+    // Only a picture replaces a texture: an areas file of its name is its CSV's business.
+    expect(ask('Povrch.csv', 'csv')).toBeUndefined();
+  });
+
+  it('the name of a stored texture matches whatever the spaces around it and the Unicode form', () => {
+    const tree = storedFemur();
+    tree.relatedFiles[1]!.name = ' Úpony svalů '.normalize('NFC');
+    const stored = storedEntries(tree);
+    for (const name of ['úpony svalů .png', 'Úpony svalů.png'.normalize('NFD')])
+      expect(conflictFor(stored, entry(name, 'png'), 'undecided')).toMatchObject({
+        existing: { key: 'stored-s-parts1' },
+      });
+  });
+
   it('an image next to a GLB with its own texture asks once what to do', () => {
     const model = entry('femur.glb', 'glb', { check: { embeddedTextures: 1 } });
     expect(conflictFor([model], entry('upony.jpg', 'jpeg'), 'undecided')).toEqual({

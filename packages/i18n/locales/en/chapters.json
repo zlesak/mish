@@ -332,7 +332,7 @@
       "close": "Close",
       "titlePlain": "Publish the chapter",
       "confirmPlain": "Publish",
-      "warnings": "{count, plural, one {The check found # warning:} other {The check found # warnings:}}"
+      "warnings": "{count, plural, one {The check found # warning.} other {The check found # warnings.}}"
     },
     "conflict": {
       "title": "The chapter has changed meanwhile",
@@ -373,7 +373,7 @@
       "cancel": "Cancel",
       "confirm": "Delete chapter",
       "close": "Close",
-      "quizzes": "{count, plural, one {# quiz is linked to the chapter. It is detached but stays in the quiz library:} other {# quizzes are linked to the chapter. They are detached but stay in the quiz library:}}",
+      "quizzes": "{count, plural, one {# quiz is linked to the chapter. It is detached but stays in the quiz library.} other {# quizzes are linked to the chapter. They are detached but stay in the quiz library.}}",
       "quizzesMore": "{count, plural, one {and # more} other {and # more}}",
       "quizzesUnknown": "The linked quizzes could not be loaded. Deleting the chapter detaches its quizzes, but they stay.",
       "history": "The chapter's version history is deleted too."
@@ -527,7 +527,7 @@
       "restore": "Restore this version",
       "confirmTitle": "Restore version {version}?",
       "confirmText": "The chapter's name and content are replaced by version {version}; the description, main model and access stay. The current name and content are kept in the history.",
-      "confirmModels": "{count, plural, one {Version {version} does not have a heading that has a subchapter model. The model is removed, and restoring a newer version will not bring it back:} other {Version {version} does not have # headings that have a subchapter model. The models are removed, and restoring a newer version will not bring them back:}}",
+      "confirmModels": "{count, plural, one {Version {version} does not have a heading that has a subchapter model. The model is removed, and restoring a newer version will not bring it back.} other {Version {version} does not have # headings that have a subchapter model. The models are removed, and restoring a newer version will not bring them back.}}",
       "confirmModel": "“{title}”: {model}",
       "confirmUnsaved": "Unsaved changes in the editor are lost.",
       "confirm": "Restore",
@@ -639,7 +639,9 @@
     "close": "Close",
     "unknown": "We could not tell whether the owner was changed",
     "checkState": "The server did not answer. Reload the page and check whether the action was done.",
-    "offline": "You are offline, so nothing was sent. Try again once you are connected."
+    "offline": "You are offline, so nothing was sent. Try again once you are connected.",
+    "earlier": "Your earlier try already changed the owner: it is now {owner}. To choose somebody else, confirm the change again.",
+    "conflict": "Someone else changed this content in the meantime. The current version is loaded, confirm the change again."
   },
   "import": {
     "open": "Import from Moodle",
