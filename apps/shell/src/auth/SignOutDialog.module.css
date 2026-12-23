@@ -1,0 +1,18 @@
+/* "Odhlašuji vás…": at the top of the page, because the cookie notice lies at its bottom. */
+.running {
+  position: fixed;
+  inset-inline: var(--mish-space-4);
+  inset-block-start: var(--mish-space-4);
+  z-index: var(--mish-z-toast);
+  max-width: 40rem;
+  margin-inline: auto;
+  padding: var(--mish-space-3) var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-info);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-info-bg);
+}
+
+/* Out of the flow: nothing to see and no room taken. */
+.unseen {
+  position: absolute;
+}

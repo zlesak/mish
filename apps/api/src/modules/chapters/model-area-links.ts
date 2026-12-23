@@ -4,7 +4,7 @@ import { checkChapter, type AreaIndex, type ChapterContent } from '@mish/content
 import { KIT_MONGO } from '@mish/service-kit';
 import { ModelChapterAreaLinks, type ChapterAreaLinkLoss, type ModelAreas } from '../models';
 import { CHAPTERS_COLLECTION, type ChapterDocument } from './chapter';
-import { areaIdIndex } from './validate';
+import { areaIdIndex, shownModels } from './validate';
 
 /** Chapters read for one preview (index `modelIds`); the impact list itself stops at 200 (model.yaml). */
 export const MODEL_CHAPTERS_LIMIT = 500;
@@ -24,15 +24,23 @@ function intersect(before: ModelAreas, after: ModelAreas): Record<string, string
   return out;
 }
 
-/** Area links of `content` to `modelId` that do not resolve against `areas` (the chapter check, CH-037 / #49). */
+/** The chapter's fields that place its main areas; without them only the links of the text are counted. */
+type ModelsOfChapter = Partial<Pick<ChapterDocument, 'mainModelId' | 'subchapterModels' | 'mainAreas'>>;
+
+/**
+ * Area links of `content` and main areas (CH-051) to `modelId` that do not resolve against `areas` (the chapter check,
+ * CH-037 / #49).
+ */
 function missingLinks(
   content: ChapterContent,
   modelId: string,
   areas: Readonly<Record<string, readonly string[]>>,
+  { mainModelId = '', subchapterModels = [], mainAreas }: ModelsOfChapter,
 ): number {
   const index: AreaIndex = { [modelId]: areas };
-  return checkChapter(content, { title: 'x', areas: index }).filter(
-    (f) => f.code === 'AREA_LINK_MISSING' && f.params?.['modelId'] === modelId,
+  const placed = shownModels({ mainModelId, subchapterModels, mainAreas });
+  return checkChapter(content, { title: 'x', areas: index, ...placed }).filter(
+    (f) => (f.code === 'AREA_LINK_MISSING' || f.code === 'MAIN_AREA_MISSING') && f.params?.['modelId'] === modelId,
   ).length;
 }
 
@@ -41,8 +49,17 @@ function missingLinks(
  * the links missing against I are those missing against before OR after; minus those missing against before leaves
  * exactly the ones that work now and break. A link that is broken already is not this replacement's doing.
  */
-export function lostLinks(content: ChapterContent, modelId: string, before: ModelAreas, after: ModelAreas): number {
-  return missingLinks(content, modelId, intersect(before, after)) - missingLinks(content, modelId, areaIdIndex(before));
+export function lostLinks(
+  content: ChapterContent,
+  modelId: string,
+  before: ModelAreas,
+  after: ModelAreas,
+  chapter: ModelsOfChapter = {},
+): number {
+  return (
+    missingLinks(content, modelId, intersect(before, after), chapter) -
+    missingLinks(content, modelId, areaIdIndex(before), chapter)
+  );
 }
 
 /**
@@ -65,12 +82,15 @@ export class ModelChapterAreaLinksImpl extends ModelChapterAreaLinks {
     const cursor = this.mongo
       .db()
       .collection<ChapterDocument>(CHAPTERS_COLLECTION)
-      .find({ modelIds: modelId }, { projection: { name: 1, content: 1 } })
+      .find(
+        { modelIds: modelId },
+        { projection: { name: 1, content: 1, mainModelId: 1, subchapterModels: 1, mainAreas: 1 } },
+      )
       .sort({ nameKey: 1, _id: 1 })
       .limit(MODEL_CHAPTERS_LIMIT);
     // One chapter in memory at a time: a chapter's content may be up to the document limit.
     for await (const doc of cursor) {
-      const links = lostLinks(doc.content, modelId, before, after);
+      const links = lostLinks(doc.content, modelId, before, after, doc);
       if (links > 0) out.push({ chapterId: doc._id, name: doc.name === '' ? null : doc.name, links });
     }
     return out;

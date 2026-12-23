@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { queryText } from '../../shared/query-text';
-import type { ChapterContent } from '@mish/content';
+import type { ChapterContent, MainArea } from '@mish/content';
 import { queryValues } from '../../shared/query-values';
 import type { Principal } from '@mish/service-kit';
 
@@ -74,6 +74,8 @@ export interface ChapterDocument {
   content: ChapterContent;
   mainModelId: string;
   subchapterModels: SubchapterModel[];
+  /** CH-050: a main area of the shown model per subchapter (or the introduction). Missing = none (D8: no backfill). */
+  mainAreas?: MainArea[];
   /** Derived (CH-017): main model first, then distinct subchapter models in document order. */
   modelIds: string[];
   state: PublicationState;
@@ -157,6 +159,7 @@ export type MyRight = 'owner' | CollaboratorRight | null;
 export interface ChapterView extends QuickChapterView {
   readonly content: ChapterContent;
   readonly subchapterModels: readonly SubchapterModel[];
+  readonly mainAreas: readonly MainArea[];
 }
 
 export interface AccessGrantView {
@@ -194,7 +197,7 @@ export const sharingIds = (doc: Pick<ChapterDocument, 'collaborators'>): string[
 
 /** `principal`: the caller, for `myRight` (teacher and admin only); without it the view has none. */
 export function toQuickView(
-  doc: Omit<ChapterDocument, 'content' | 'accessGrants' | 'subchapterModels'>,
+  doc: Omit<ChapterDocument, 'content' | 'accessGrants' | 'subchapterModels' | 'mainAreas'>,
   principal?: Principal,
 ): QuickChapterView {
   const right = myRight(doc, principal);
@@ -217,7 +220,8 @@ export function toQuickView(
 
 /** Detail: no `models`, no `quizzes` (CH-011, R25, #73). */
 export function toView(doc: ChapterDocument, principal?: Principal): ChapterView {
-  return { ...toQuickView(doc, principal), content: doc.content, subchapterModels: doc.subchapterModels };
+  const { content, subchapterModels, mainAreas = [] } = doc;
+  return { ...toQuickView(doc, principal), content, subchapterModels, mainAreas };
 }
 
 /** Fields a list reads: never the content or the grants (CH-014). */
@@ -225,6 +229,7 @@ export const LIST_PROJECTION = {
   content: 0,
   accessGrants: 0,
   subchapterModels: 0,
+  mainAreas: 0,
   nameKey: 0,
   issueSync: 0,
 } as const;
@@ -255,6 +260,17 @@ export const chapterInputSchema = z.object({
   subchapterModels: z
     .array(z.object({ headingBlockId: blockIdSchema, modelId: idSchema }))
     .max(200)
+    .optional(),
+  /** CH-050: at most one per subchapter and one for the introduction (`headingBlockId` null). */
+  mainAreas: z
+    .array(
+      z.object({
+        headingBlockId: blockIdSchema.nullable(),
+        textureId: z.string().min(1).max(64),
+        areaId: z.string().min(1).max(64),
+      }),
+    )
+    .max(201)
     .optional(),
 });
 export type ChapterInput = z.infer<typeof chapterInputSchema>;

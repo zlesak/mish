@@ -257,6 +257,26 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
         : target
           ? t('import.target.title')
           : t('import.title');
+  /**
+   * #615, CH-041: main areas lost already refuse the import; the catalogue's "fix the highlighted places" has nothing to
+   * highlight here, so each is named with what to do in the editor.
+   */
+  const lostAreas = (problem: Problem | { code: string }): string | null => {
+    const errors = ('errors' in problem ? problem.errors : undefined) ?? [];
+    const lost = errors.filter((e) => e.code === 'MAIN_AREA_MISSING');
+    if (lost.length === 0) return null;
+    const sentences = lost.map((e) => {
+      const param = (key: string) => String(e.params?.[key] ?? '');
+      return t('import.target.lostArea', {
+        place: param('place'),
+        title: param('title'),
+        hasModel: param('modelName') ? 'yes' : 'no',
+        model: param('modelName'),
+      });
+    });
+    if (lost.length < errors.length) sentences.push(problemMessage(i18n, problem));
+    return sentences.join(' ');
+  };
   const failedTitle =
     phase.kind === 'failed' && target && CHAPTER_PROBLEMS.has(phase.problem.code)
       ? t('import.target.failedTitle')
@@ -445,7 +465,7 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
                     {target && phase.problem.code === 'VERSION_CONFLICT'
                       ? // Not the catalogue's "make your changes again": an earlier attempt may be what changed it.
                         t('import.target.conflict')
-                      : (phase.text ?? problemMessage(i18n, phase.problem))}
+                      : (phase.text ?? lostAreas(phase.problem) ?? problemMessage(i18n, phase.problem))}
                   </p>
                   {phase.problem.code === 'ARCHIVE_REJECTED' && (
                     <p className={styles['text']}>{t('import.failed.guide')}</p>

@@ -11,7 +11,9 @@
    over a sticky bar without a z-index). */
 .actionBar {
   position: sticky;
-  inset-block-start: 0;
+
+  /* Under the app header where that one stays at the top (#655). */
+  inset-block-start: var(--mish-header-offset, 0);
   z-index: var(--mish-z-header);
   display: flex;
   flex-wrap: wrap;

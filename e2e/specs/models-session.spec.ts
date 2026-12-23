@@ -2,11 +2,14 @@
 // (invalid_grant: Keycloak ended the session), the shell's dialog asks to sign in again in a popup, and after it the
 // upload is repeated with the same Idempotency-Key; the form keeps the name and every picked file. Keycloak's end of
 // the session is simulated at the token endpoint only; the re-login itself is the real popup flow against the stack.
-// Another person signing in there starts the page over, on their overview. Signing out in one tab ends the other tabs.
+// Another person signing in there starts the page over, on their overview. Signing out in one tab ends the other tabs,
+// and with unsaved changes it asks first.
 import { expect, test, type BrowserContext, type Request } from '@playwright/test';
+import { apiAs, createChapterViaApi } from '../lib/api';
 import { signIn } from '../lib/keycloak';
 import { draftKeys } from '../lib/local-draft';
 import { allModelFiles, expectFilesClean, fileInput, fileRow } from '../lib/models';
+import { readSeed } from '../lib/seed';
 import { signInFromShell, useSession } from '../lib/session';
 import { texts } from '../lib/texts';
 
@@ -187,5 +190,55 @@ test(
     const databases = await editor.evaluate(async () => (await indexedDB.databases()).map((db) => db.name));
     expect(databases.filter((db) => db?.startsWith('mish-'))).toEqual([]);
     expect(new URL(page.url()).search).toBe('');
+  },
+);
+
+test(
+  'signing out with unsaved changes asks first: "stay" keeps everything and the form saves',
+  { tag: ['@auth', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    test.setTimeout(120_000);
+    // A sign-in of its own: the second half of the scenario ends the session in Keycloak.
+    await signInFromShell(page, 'alice');
+    let asked = 0;
+    page.on('dialog', (question) => {
+      asked++;
+      void question.dismiss();
+    });
+    // A chapter that can be saved: a new one without a model and content is refused.
+    const api = await apiAs('alice');
+    const chapter = await createChapterViaApi(api, { name: 'Kapitola před odhlášením', modelId: readSeed().model! });
+    await api.dispose();
+    await page.goto(`/chapters/${chapter.id}/edit`);
+    const name = page.getByRole('textbox', { name: new RegExp(`^${texts.chapters.editor.basics.name}`) });
+    await name.click();
+    await name.fill('Kapitola uložená po zůstání');
+    await expect.poll(() => draftKeys(page), { timeout: 20_000 }).toHaveLength(1);
+
+    const signOut = async () => {
+      await page.getByRole('button', { name: /alice/i }).click();
+      await page.getByRole('menuitem', { name: texts.shell.account.signOut }).click();
+    };
+    await signOut();
+    const question = page.getByRole('alertdialog', { name: texts.shell.account.signOutAsk.title });
+    await expect(question).toContainText(texts.shell.account.signOutAsk.unsaved);
+    await question.getByRole('button', { name: texts.shell.account.signOutAsk.stay }).click();
+    await expect(question).toHaveCount(0);
+    await expect(name).toHaveValue('Kapitola uložená po zůstání');
+    expect(await draftKeys(page)).toHaveLength(1);
+    await page.getByRole('button', { name: texts.chapters.editor.actions.saveDraft }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Kapitola uložená po zůstání', {
+      timeout: 30_000,
+    });
+
+    // Changed again, and this time signed out: the app has asked, the browser does not ask again.
+    await page.goto(`/chapters/${chapter.id}/edit`);
+    await name.click();
+    await name.fill('Neuložená změna');
+    await signOut();
+    await question.getByRole('button', { name: texts.shell.account.signOut }).click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe('/');
+    await expect(page.getByRole('banner').getByRole('link', { name: texts.shell.account.signIn })).toBeVisible();
+    expect(asked).toBe(0);
   },
 );

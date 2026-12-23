@@ -15,6 +15,11 @@
   transform: none;
 }
 
+:root {
+  /* The height of the one row: a target and its padding. */
+  --header-row: calc(var(--mish-size-target-min) + 2 * var(--mish-space-2));
+}
+
 .header {
   container-type: inline-size;
   background: var(--mish-color-navy);
@@ -102,31 +107,83 @@
   margin-inline-start: auto;
 }
 
-@container (min-width: 48rem) {
+/* One row from 40rem of the header (#655): the longest names (English) fit from 39rem. */
+@container (width >= 40rem) {
   .inner {
     flex-wrap: nowrap;
-    padding-inline: var(--mish-space-6);
+    padding-inline: var(--mish-space-4);
+  }
+
+  .brand {
+    flex: none;
   }
 
   .nav {
     order: 0;
-    flex-basis: auto;
+    flex: none;
+  }
+
+  .navList {
+    flex-wrap: nowrap;
+  }
+
+  /* What gives way in a full row: the account's name (the shell shortens it), never the navigation. */
+  .actions {
+    min-inline-size: 0;
   }
 }
 
-/* Mobile menu (#61, opt-in with `mobileMenu`). On a wide header the panel has no box of its own, so navigation and
-   actions sit in the header row exactly as without the menu. */
+/* Between the phone and the full padding the row is tight. */
+@container (40rem <= width < 48rem) {
+  .inner {
+    gap: var(--mish-space-2);
+  }
+
+  .navList {
+    gap: 0;
+  }
+
+  .navLink {
+    padding-inline: var(--mish-space-2);
+  }
+
+  .actions {
+    gap: 0;
+  }
+}
+
+@container (width >= 48rem) {
+  .inner {
+    padding-inline: var(--mish-space-6);
+  }
+}
+
+@container (48rem <= width < 56rem) {
+  .inner {
+    gap: var(--mish-space-4);
+  }
+}
+
+/* Phone menu (#655). On a wide header the panel has no box of its own, so navigation and actions sit in the header row
+   and there is no button. */
 .panel {
   display: contents;
 }
 
-.menuButton {
+.phoneMenu {
   display: none;
+  min-inline-size: 0;
+  margin-inline-start: auto;
+}
+
+.menuButton {
+  display: inline-flex;
+  gap: var(--mish-space-2);
   align-items: center;
+  justify-content: center;
   min-block-size: var(--mish-size-target-min);
   min-inline-size: var(--mish-size-target-min);
-  margin-inline-start: auto;
-  padding-inline: var(--mish-space-4);
+  padding-inline: var(--mish-space-4) var(--mish-space-3);
   border: var(--mish-border-width) solid var(--mish-color-on-navy);
   border-radius: var(--mish-radius-md);
   background: transparent;
@@ -149,9 +206,50 @@
   outline-offset: 0;
 }
 
-@container (width < 48rem) {
-  .collapsible .menuButton {
-    display: inline-flex;
+.menuLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The sheet is on its way: in place of the icon, at its size. */
+.spinner {
+  flex: none;
+  inline-size: 1.25em;
+  block-size: 1.25em;
+  border: calc(2 * var(--mish-border-width)) solid currentcolor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: spin 0.8s linear infinite;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* For a screen reader only. */
+.announced {
+  position: absolute;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@container (width < 40rem) {
+  .collapsible {
+    flex-wrap: wrap;
+    gap: var(--mish-space-2);
+  }
+
+  .collapsible .phoneMenu {
+    display: flex;
   }
 
   /* Closed: hidden from everyone (display: none), not only visually. */
@@ -159,6 +257,7 @@
     display: none;
   }
 
+  /* Only when the sheet's code did not arrive: the same navigation and actions, under the header's row. */
   .collapsible .panel[data-open='true'] {
     display: flex;
     flex-direction: column;
@@ -167,8 +266,8 @@
     padding-block-end: var(--mish-space-3);
   }
 
-  /* Navigation first, then the tools and the account under a rule (#255); the wrapped-row order of the wide-less
-     header (nav after the actions) does not apply in the open panel. */
+  /* Navigation first, then the tools and the account under a rule (#255); the wrapped-row order of the header without
+     a menu (nav after the actions) does not apply in the open panel. */
   .collapsible .nav {
     order: 0;
     flex-basis: auto;
@@ -185,5 +284,66 @@
     margin-inline-start: 0;
     padding-block-start: var(--mish-space-3);
     border-block-start: var(--mish-border-width) solid var(--mish-color-navy-strong);
+  }
+}
+
+/* On the narrowest phones a visitor's row (name, help, colour mode, sign-in) keeps its one line (#655). Only a header
+   with no navigation in the row (a visitor, the phone menu): navigation keeps the inset of the page's content. */
+@container (width < 24rem) {
+  .bare {
+    column-gap: var(--mish-space-2);
+    padding-inline: var(--mish-space-3);
+  }
+
+  .bare .actions {
+    gap: 0;
+  }
+}
+
+/* On a narrow window that is tall enough the header stays at the top, leaves while the page is scrolled down and comes
+   back after a short scroll up (#655); never while it holds the keyboard, an open menu or the tour's target. Sticky bars
+   of a page stick under it: they take --mish-header-offset. In a low window it scrolls away with the page. */
+@media (width < 48rem) and (height >= 30rem) {
+  .header {
+    position: sticky;
+    inset-block-start: 0;
+
+    /* Above the sticky bars of a page (--mish-z-header), which lie under it; overlays come later in the document and
+       stay above. */
+    z-index: var(--mish-z-overlay);
+
+    /* With the panel open it may be taller than the window: then it scrolls by itself. */
+    max-block-size: 100dvh;
+    overflow-y: auto;
+  }
+
+  .header[data-away]:not(:has(:focus-visible, [data-tour-active], [aria-expanded='true'])) {
+    translate: 0 -100%;
+  }
+
+  /* Anchors and focused controls of the page land below the header … */
+  :root:not(:has(.header [data-open='true'])) {
+    scroll-padding-block-start: var(--header-row);
+  }
+
+  /* … and its own controls are in sight where they are: focusing one must not scroll the page. */
+  .header:not(:has([data-open='true'])) :where(a, button) {
+    scroll-margin-block-start: calc(-1 * var(--header-row));
+  }
+
+  /* The same condition as for the translate above: whenever the header is in sight. */
+  :root:has(
+    .header:not([data-away]),
+    .header :focus-visible,
+    .header [data-tour-active],
+    .header [aria-expanded='true']
+  ) {
+    --mish-header-offset: var(--header-row);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .header {
+    transition: translate 0.2s;
   }
 }

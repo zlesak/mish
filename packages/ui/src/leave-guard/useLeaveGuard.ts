@@ -18,6 +18,17 @@ function inEditableArea(element: Element): boolean {
 export const LEAVE_GUARD_CHECK_EVENT = 'mish:leave-guard-check';
 
 /**
+ * Asked on `window` by the shell before it signs out: what would end besides unsaved forms, which answer
+ * {@link LEAVE_GUARD_CHECK_EVENT}. Whoever holds such a thing writes it into the event's `detail`.
+ */
+export const SIGN_OUT_CHECK_EVENT = 'mish:sign-out-check';
+
+export interface SignOutCheck {
+  /** A quiz attempt that is not submitted: `unsent` = answers the server does not have; `timed` = it has a limit. */
+  attempt?: { unsent: boolean; timed: boolean };
+}
+
+/**
  * "Odejít bez uložení?" (NAV-006; boards MStavy2, KStavy, KvizStavy): while a form has unsaved changes or uploads run,
  * leaving asks first. A reload or closing the tab gets the browser's own question (`beforeunload`); a link inside the
  * app (header, footer, breadcrumbs, any `<a>` of this origin), Back and Forward (historyGuard.ts) and the form's own

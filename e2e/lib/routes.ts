@@ -5,6 +5,7 @@
 // fails the sweep instead of being swept silently. That every rendered <Route> comes from a list is a unit test in
 // each app (@mish/mf-config/route-table). The list itself is assembled in route-list.ts.
 import { expect, type Page } from '@playwright/test';
+import { openAccountMenu } from './session';
 
 /** A route of a remote, relative to its base path (`@mish/mf-config/contract` RemoteRoute). */
 export interface ListedRemoteRoute {
@@ -166,9 +167,7 @@ export async function linksOnPage(page: Page): Promise<string[]> {
  * the closed page never sees them (DEVCR-V5 M2: a page linked only from the menu).
  */
 export async function accountMenuLinks(page: Page, trigger: string | RegExp): Promise<string[]> {
-  await page.getByRole('button', { name: trigger }).click();
-  const menu = page.getByRole('menu');
-  await expect(menu).toBeVisible();
+  const menu = await openAccountMenu(page, trigger);
   const origin = new URL(page.url()).origin;
   const hrefs = await menu
     .locator('[href]')
