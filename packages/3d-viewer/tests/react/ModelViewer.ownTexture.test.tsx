@@ -130,6 +130,15 @@ describe('a model with its texture inside the file', () => {
     expect(screen.queryByText('Vybraná oblast: Krček')).toBeNull();
   });
 
+  it('announces an area with its texture only where two offered ones share the name (#677)', async () => {
+    const same = areas.map((area, i) => ({ ...area, label: 'Hlavice', textureName: ['Kosti', 'Úpony'][i] }));
+    const view = await show({ areas: same, highlightedArea: same[0] });
+    await drawn();
+    expect(screen.getByText('Vybraná oblast: Hlavice (Kosti)')).toBeTruthy();
+    view.update(viewer({ areas: same, highlightedArea: same[0], activeTextureId: 'parts' }));
+    expect(screen.getByText('Vybraná oblast: Hlavice')).toBeTruthy();
+  });
+
   it('with an areas texture chosen only its areas are offered', async () => {
     const user = userEvent.setup();
     await show({ activeTextureId: 'parts' });

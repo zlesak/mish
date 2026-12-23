@@ -200,4 +200,14 @@ describe('Model', () => {
     expect(restoredMaterial.map ?? null).toBeNull();
     expect(restoredMaterial.color.getHex()).toBe(0x123456);
   });
+
+  it('reads a glTF without a map from the top of a picture, an OBJ from its bottom (#677)', () => {
+    const model = new Model('m', '/m.glb');
+    const object = new THREE.Group();
+    object.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial()));
+    model.modelLoader = object;
+    expect(model.uvSampling().flipY).toBe(true);
+    object.userData['flipY'] = false;
+    expect(model.uvSampling().flipY).toBe(false);
+  });
 });

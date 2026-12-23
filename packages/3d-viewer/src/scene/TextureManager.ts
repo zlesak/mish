@@ -149,7 +149,7 @@ export class TextureManager {
     try {
       model.addOtherTexture(textureId, await this.loadTextureWithAuth(textureUrl, auth, onProgress, signal));
     } catch (error) {
-      model.failedTextures.add(textureId);
+      if (!signal?.aborted) model.failedTextures.add(textureId);
       throw error;
     }
   }
