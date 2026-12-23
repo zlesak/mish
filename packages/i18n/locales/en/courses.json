@@ -153,6 +153,13 @@
       "confirm": "Delete",
       "pending": "Deleting",
       "done": "The course is deleted"
+    },
+    "leave": {
+      "title": "Leave without saving?",
+      "text": "The course has unsaved changes. They will be lost if you leave.",
+      "stay": "Stay",
+      "leave": "Leave without saving",
+      "close": "Close the question"
     }
   },
   "errors": {

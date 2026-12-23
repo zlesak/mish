@@ -85,7 +85,8 @@
     "submit": "Grant access",
     "pending": "Adding",
     "done": "Access added.",
-    "groupGone": "You cannot use this group. Choose another one."
+    "groupGone": "You cannot use this group. Choose another one.",
+    "limit": "A chapter has at most {max} grants. Remove the ones you do not need."
   },
   "picker": {
     "title": "Choose a student",

@@ -14,7 +14,7 @@ import {
   type Course,
 } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
-import { useIsOpen } from '@mish/ui/leave-guard';
+import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { usePageRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
@@ -123,6 +123,12 @@ const toItems = (course: Course | null): EditorChapter[] =>
     ...(c.grantingOwnerIds === undefined ? {} : { grantingOwnerIds: c.grantingOwnerIds }),
   }));
 
+const sameIds = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id, i) => id === b[i]);
+/** The owners are a set: their order says nothing (the API compares them so too). */
+const sameOwners = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((id) => b.includes(id));
+
 /** Field errors of a refused save (422 `errors[]`, 400 on `/ownerIds`) as the user's sentences. */
 function useSaveErrors() {
   const { t } = useTranslation('courses');
@@ -170,6 +176,8 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
   // #584: a request can outlive the page. Its end then moves nobody, and a message with the course's name says it.
   const isOpen = useIsOpen();
   const editing = course !== null;
+  // What the fields were last filled from; fields that differ from it are unsaved changes.
+  const [stored, setStored] = useState(course);
   const [name, setName] = useState(course?.name ?? '');
   const [description, setDescription] = useState(course?.description ?? '');
   const [state, setState] = useState<'draft' | 'published'>(course?.state ?? 'draft');
@@ -197,18 +205,39 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
   // is marked; a teacher's grants reach the chapters she owns or has a right to.
   const reachesAll = viewer.isAdmin;
 
+  const dirty =
+    name.trim() !== (stored?.name ?? '').trim() ||
+    description.trim() !== (stored?.description ?? '').trim() ||
+    state !== (stored?.state ?? 'draft') ||
+    !sameIds(
+      chapters.map((c) => c.chapterId),
+      toItems(stored).map((c) => c.chapterId),
+    ) ||
+    !sameOwners(ownerIds, stored?.ownerIds ?? []);
+  // Not while a request runs, nor before the redirect after a create or a delete.
+  const guard = useLeaveGuard(!busy && dirty, navigate);
+
   const reload = async () => {
     if (!course?.id) return;
     await queryClient.invalidateQueries({ queryKey: getGetCourseQueryKey(course.id) });
   };
 
-  /** The server's state of the course into the fields (after a save, or the other editor's after a conflict). */
-  const take = (fresh: Course, fallbackVersion: number) => {
-    setName(fresh.name ?? '');
-    setDescription(fresh.description ?? '');
-    setState(fresh.state);
-    setChapters(toItems(fresh));
-    setOwnerIds(fresh.ownerIds);
+  /**
+   * The server's state of the course into the fields (after a save, or the other editor's after a conflict). After a
+   * save (`keepTyped`), a field changed while the request ran stays as it is.
+   */
+  const take = (fresh: Course, fallbackVersion: number, keepTyped = false) => {
+    // `sent` = the field as this render had it, which is what the save sent.
+    const unlessTyped =
+      <T,>(sent: T, next: T) =>
+      (now: T) =>
+        keepTyped && now !== sent ? now : next;
+    setStored(fresh);
+    setName(unlessTyped(name, fresh.name ?? ''));
+    setDescription(unlessTyped(description, fresh.description ?? ''));
+    setState(unlessTyped(state, fresh.state));
+    setChapters(unlessTyped(chapters, toItems(fresh)));
+    setOwnerIds(unlessTyped(ownerIds, fresh.ownerIds));
     setServerNames(courseNames(fresh));
     setVersion(fresh.version ?? fallbackVersion);
   };
@@ -236,8 +265,7 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
         if (isOpen()) void navigate(hrefs.edit(basePath, created.id ?? ''));
         return;
       }
-      const ownersChanged =
-        ownerIds.length !== course.ownerIds.length || ownerIds.some((id, i) => id !== course.ownerIds[i]);
+      const ownersChanged = !sameOwners(ownerIds, course.ownerIds);
       const saved = await updateCourse(course.id, {
         ...input,
         state,
@@ -245,7 +273,7 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
         version,
       });
       // The fields take the server's state (e.g. which chapters the new owners own) in place: the focus stays put.
-      take(saved, version + 1);
+      take(saved, version + 1, true);
       done(t('editor.saved'), trimmed);
       // The listings and this course (its title and the owners a next save compares with).
       await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
@@ -462,6 +490,17 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
         <p>{t('editor.delete.text', { name: course?.name ?? '' })}</p>
         {deleteError ? <p role="alert">{deleteError}</p> : null}
       </LazyDialog>
+
+      <LeaveGuardDialog
+        isOpen={guard.pending !== null}
+        title={t('editor.leave.title')}
+        text={t('editor.leave.text')}
+        closeLabel={t('editor.leave.close')}
+        stayLabel={t('editor.leave.stay')}
+        leaveLabel={t('editor.leave.leave')}
+        onStay={guard.stay}
+        onLeave={guard.leave}
+      />
     </Page>
   );
 }

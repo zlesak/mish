@@ -14,5 +14,6 @@
     "text": "Uložte si práci a obnovte stránku (mohla vyjít nová verze).",
     "retry": "Zkusit znovu",
     "close": "Zavřít"
-  }
+  },
+  "serverBusy": "Server je teď vytížený. Zkuste to prosím za chvíli znovu."
 }

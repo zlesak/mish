@@ -130,6 +130,13 @@
       "copy": "Zkopírovat kód",
       "copied": "Kód je zkopírovaný.",
       "copyFailed": "Kód se nepodařilo zkopírovat, opište ho ručně."
+    },
+    "leave": {
+      "title": "Odejít bez uložení?",
+      "text": "Skupina má neuložené změny. Po odchodu se ztratí.",
+      "stay": "Zůstat",
+      "leave": "Odejít bez uložení",
+      "close": "Zavřít dotaz"
     }
   },
   "join": {

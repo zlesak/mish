@@ -14,5 +14,6 @@
     "text": "Save your work and reload the page (a new version may be out).",
     "retry": "Try again",
     "close": "Close"
-  }
+  },
+  "serverBusy": "The server is busy right now. Try again in a moment."
 }

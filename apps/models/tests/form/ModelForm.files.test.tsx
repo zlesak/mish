@@ -5,6 +5,7 @@
 import { cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { followOperation, uploadFile } from '@mish/api-client';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
 import { loadI18n, remote } from '../render';
@@ -428,5 +429,114 @@ describe('#244 editing keeps the stored files', () => {
     await waitFor(() => expect(sent('PUT', '/api/models/m8')).toHaveLength(1));
     expect(sent('PUT', '/api/models/m8')[0]!.body).not.toHaveProperty('files');
     expect(sent('POST', '/api/models/m8/impact')).toHaveLength(0);
+  });
+});
+
+describe('removing a file', () => {
+  const png = () => new File(['x'], 'femur_cevy.gif', { type: 'image/gif' });
+  /** An OBJ named .glb: the form reads a model in it and refuses it. */
+  const refusedObj = () => new File(['v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n'], 'velky.glb');
+  const rowOf = (name: string) => removeButton(name).closest('li');
+
+  it('a refused file goes at once, without the dialog, also when it is a model and another model file is chosen', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.upload(fileInput(), [obj(), refusedObj()]);
+    await allClean(1);
+    await user.click(removeButton('velky.glb'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByText('velky.glb')).toBeNull();
+  });
+
+  it('a refused model file goes at once even when it is the only one', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.upload(fileInput(), refusedObj());
+    await user.click(removeButton('velky.glb'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('velky.glb')).toBeNull());
+  });
+
+  it('the focus goes to the next file row, after the last one to "Vybrat soubory"', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    render(remote(i18n, '/models/new'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.upload(fileInput(), [obj(), jpg('a.jpg'), png()]);
+    await allClean(2);
+    const next = rowOf('femur_cevy.gif');
+    await user.click(removeButton('a.jpg'));
+    await waitFor(() => expect(document.activeElement).toBe(next));
+    await user.click(removeButton('femur_cevy.gif'));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: t('form.drop.button') })),
+    );
+  });
+
+  it('after the confirmed removal of the model file the focus goes to the next file row', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    const next = rowOf('Povrch');
+    await user.click(removeButton('femur.obj'));
+    await user.click(await screen.findByRole('button', { name: t('file.removeModel.remove') }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(next));
+    // React Aria gives the focus back a frame after the dialog closed: it must not take it away.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(document.activeElement).toBe(next);
+  });
+
+  it('removing a refused model file keeps the answer about the textures of a GLB', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m8/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.upload(fileInput(), refusedObj());
+    await user.click(removeButton('velky.glb'));
+    // Still a GLB with its own texture: no main texture to choose.
+    expect(screen.queryAllByRole('radio')).toEqual([]);
+  });
+});
+
+describe('removing a model file the form took: asked unless the server refused it', () => {
+  async function pickModel() {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.upload(fileInput(), obj());
+    return user;
+  }
+  const failedCheck = (code: string) =>
+    vi.mocked(followOperation).mockResolvedValueOnce({
+      reason: 'finished',
+      operation: { id: 'chk', kind: 'file-check', state: 'failed', created: 'x', error: { code } },
+    } as never);
+
+  it.each([
+    ['blocked', 'MALWARE_DETECTED'],
+    ['rejected', 'FILE_TYPE_MISMATCH'],
+  ] as const)('a %s one goes at once', async (status, code) => {
+    failedCheck(code);
+    const user = await pickModel();
+    await screen.findByText(t(`file.status.${status}`));
+    await user.click(removeButton('femur.obj'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('femur.obj')).toBeNull());
+  });
+
+  it.each([
+    ['uploading', () => vi.mocked(uploadFile).mockReturnValueOnce(new Promise(() => undefined))],
+    ['checking', () => vi.mocked(followOperation).mockReturnValueOnce(new Promise(() => undefined))],
+    ['interrupted', () => vi.mocked(uploadFile).mockRejectedValueOnce(new TypeError('Failed to fetch'))],
+  ] as const)('one that is %s is removed only after the question', async (status, arrange) => {
+    arrange();
+    const user = await pickModel();
+    await screen.findByText(
+      status === 'uploading' ? t('file.status.uploading', { percent: 0 }) : t(`file.status.${status}`),
+    );
+    await user.click(removeButton('femur.obj'));
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+    expect(screen.getByRole('list', { name: t('form.group.model'), hidden: true }).textContent).toContain('femur.obj');
   });
 });

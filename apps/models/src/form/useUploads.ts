@@ -93,7 +93,7 @@ export function useUploads(
     controllersRef.current.delete(key);
     // #262: the answer about a GLB's own textures belongs to that model file; the next model file is asked afresh.
     const removed = entriesRef.current.find((e) => e.key === key);
-    if (removed && (removed.check.type === 'glb' || removed.check.type === 'obj')) {
+    if (removed && removed.status !== 'invalid' && (removed.check.type === 'glb' || removed.check.type === 'obj')) {
       modeRef.current = 'undecided';
       setMode('undecided');
     }

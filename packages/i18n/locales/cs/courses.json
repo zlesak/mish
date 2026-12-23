@@ -153,6 +153,13 @@
       "confirm": "Smazat",
       "pending": "Mažu",
       "done": "Kurz je smazaný"
+    },
+    "leave": {
+      "title": "Odejít bez uložení?",
+      "text": "Kurz má neuložené změny. Po odchodu se ztratí.",
+      "stay": "Zůstat",
+      "leave": "Odejít bez uložení",
+      "close": "Zavřít dotaz"
     }
   },
   "errors": {

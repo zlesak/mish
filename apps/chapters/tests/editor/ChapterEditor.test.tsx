@@ -189,6 +189,8 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       content: { blocks: [p('p1', 'Text.')] },
     });
   if (url.pathname === '/api/chapters/new1/access-grants') return json([]);
+  if (url.pathname === '/api/chapters/c1' && method === 'PUT' && updateStatus === 429)
+    return new Response(null, { status: 429 });
   if (url.pathname === '/api/chapters/c1' && method === 'PUT')
     return updateStatus === 200
       ? json({ ...stored, version: 4 })
@@ -1272,6 +1274,16 @@ describe('ADR 0010 R106, O1, O3 (#394): the co-author in the editor', () => {
     await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
     expect(await screen.findByText(t('editor.saveFailed'))).toBeTruthy();
     expect(screen.queryByText(t('editor.saveForbidden'))).toBeNull();
+  });
+
+  it('a save over the rate limit (429, no problem body) says the server is busy and keeps the text', async () => {
+    await openStored();
+    updateStatus = 429;
+    await type(threeSubchapters());
+    const typed = editor.current;
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    expect(await screen.findByText(i18n.t('common:serverBusy'))).toBeTruthy();
+    expect(editor.current).toEqual(typed);
   });
 
   it('a 403 on creating a new chapter gets the generic text (nothing was being edited)', async () => {

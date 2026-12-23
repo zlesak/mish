@@ -501,3 +501,19 @@ describe('#443 "Zkusit znovu" of the groups in the form keeps the keyboard in th
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('retry') })));
   });
 });
+
+describe('the limit of grants of one chapter', () => {
+  it('a refused 501st grant names the limit and says what to do', async () => {
+    postAnswer = () =>
+      problem(422, 'VALIDATION_FAILED', {
+        errors: [{ pointer: '', code: 'ACCESS_GRANT_LIMIT', params: { max: 500 } }],
+      });
+    const user = userEvent.setup();
+    panel();
+    await user.click(await screen.findByRole('button', { name: t('add.title') }));
+    await user.click(await screen.findByRole('button', { name: new RegExp(t('add.kind')) }));
+    await user.click(await screen.findByRole('option', { name: t('add.kinds.all') }));
+    await user.click(screen.getByRole('button', { name: t('add.submit') }));
+    expect(await screen.findByText('Kapitola má nejvýš 500 zpřístupnění. Odeberte nepotřebné.')).toBeTruthy();
+  });
+});

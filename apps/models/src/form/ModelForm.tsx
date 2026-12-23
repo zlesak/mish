@@ -234,6 +234,19 @@ function ModelForm({
     if (entry?.status === 'interrupted' && document.activeElement === document.getElementById(removeButtonId(key)))
       document.getElementById(retryButtonId(key))?.focus();
   });
+  // A removed row takes the focus with it: it goes to the row that followed, after the last one to "Vybrat soubory".
+  const filesRef = useRef<HTMLElement>(null);
+  const removedRef = useRef<{ next: string | undefined } | null>(null);
+  useEffect(() => {
+    const removed = removedRef.current;
+    if (!removed) return;
+    removedRef.current = null;
+    // The drop zone's button is the first one of the section.
+    const target = removed.next
+      ? document.getElementById(rowId(removed.next))
+      : filesRef.current?.querySelector('button');
+    target?.focus();
+  });
   /**
    * "Přejít na soubor" (#241): the row of the file takes the focus (it is announced) and stays marked for a while,
    * so the eye finds it among the others – the link alone only scrolled to the group.
@@ -546,8 +559,6 @@ function ModelForm({
 
   const tryPublish = () => (warnings.length > 0 ? setAskPublish(true) : void requestSave(true));
   const totalSize = entries.reduce((sum, e) => sum + e.file.size, 0);
-  const removeAsked = (entry: FileEntry) =>
-    entry.check.type === 'obj' || entry.check.type === 'glb' ? setConfirmRemove(entry) : uploads.remove(entry.key);
   // #241: a preview once every file passed the checks and the tree has no error.
   const previewReady = built !== null && errors.length === 0 && pending === 0;
   const groups = {
@@ -558,6 +569,13 @@ function ModelForm({
     invalid: entries.filter((e) => e.status === 'invalid'),
   };
   const choosable = groups.textures.filter((e) => !isBackground(e));
+  const removeFile = (key: string) => {
+    const shown = [...groups.model, ...groups.textures, ...groups.areas, ...groups.invalid];
+    removedRef.current = { next: shown[shown.findIndex((e) => e.key === key) + 1]?.key };
+    uploads.remove(key);
+  };
+  /** Removing the model file the model could be saved with asks first (there is one, FILE-013). */
+  const removeAsked = (entry: FileEntry) => (isUsableModel(entry) ? setConfirmRemove(entry) : removeFile(entry.key));
   const sizeText = (bytes: number) =>
     bytes >= MB
       ? t('form.sizeMb', { size: format.number(bytes / MB, { maximumFractionDigits: 1 }) })
@@ -757,7 +775,7 @@ function ModelForm({
         <OrientationField value={orientation} onChange={setOrientation} />
       </section>
 
-      <section aria-labelledby={`${baseId}-files`} className={styles.panel}>
+      <section ref={filesRef} aria-labelledby={`${baseId}-files`} className={styles.panel}>
         <h2 id={`${baseId}-files`} className={styles.h2}>
           {t('form.filesTitle')}
         </h2>
@@ -873,7 +891,7 @@ function ModelForm({
             </Button>
             <Button
               onPress={() => {
-                if (confirmRemove) uploads.remove(confirmRemove.key);
+                if (confirmRemove) removeFile(confirmRemove.key);
                 setConfirmRemove(null);
               }}
             >
@@ -973,6 +991,10 @@ function ModelForm({
     </Page>
   );
 }
+
+/** A model file the model could be saved with: not one the form or the server refused. */
+const isUsableModel = ({ check, status }: FileEntry) =>
+  (check.type === 'obj' || check.type === 'glb') && !['invalid', 'blocked', 'rejected'].includes(status);
 
 /** The dialogs of board MStavy2 "Soubory při nahrávání": second model / same name, and a GLB with its own textures. */
 function ConflictDialog({ pending, sizeText }: { pending: PendingConflict | null; sizeText: (n: number) => string }) {

@@ -2224,3 +2224,18 @@ describe('what the editor says after a publish that did not end well', () => {
     LONG,
   );
 });
+
+describe('a save over the rate limit (429 of the gateway, no problem body)', () => {
+  it(
+    'says the server is busy and keeps what was typed',
+    async () => {
+      await openStored();
+      replies.update = () => new Response(null, { status: 429 });
+      enter(field(t('basics.name')), ' 2');
+      await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+      expect(await screen.findByText(i18n.t('common:serverBusy'))).toBeTruthy();
+      expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Kosti stehna 2');
+    },
+    LONG,
+  );
+});

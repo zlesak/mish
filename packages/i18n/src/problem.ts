@@ -8,6 +8,7 @@ export { problemCodes, type ProblemCode };
 /** The part of `Problem` (docs/api/common.yaml) the UI text is built from. */
 export interface ProblemLike {
   code: string;
+  status?: number;
   params?: Readonly<Record<string, unknown>>;
 }
 
@@ -38,6 +39,8 @@ export function problemValues(params: Readonly<Record<string, unknown>> = {}): R
  * no `{placeholder}` ever reaches the user (M2-1 re-review NIT C). No catalog text contains a brace (check in the test).
  */
 export function problemMessage(instance: Pick<i18n, 't'>, problem: ProblemLike): string {
+  // The gateway's rate limit answers without a code of its own. TOO_MANY_ATTEMPTS is the API's refusal, with its wait.
+  if (problem.status === 429 && problem.code !== 'TOO_MANY_ATTEMPTS') return instance.t('common:serverBusy');
   const code: ProblemCode = isProblemCode(problem.code) ? problem.code : 'INTERNAL_ERROR';
   const text = instance.t(problemKey(code), problemValues(problem.params));
   return /[{}]/.test(text) ? instance.t(problemKey(code), problemValues()) : text;
