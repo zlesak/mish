@@ -46,19 +46,12 @@ export class Model {
     this.question = questionId;
   }
 
-  removeQuestion(questionId: string): void {
-    this.questions = this.questions.filter((id) => id !== questionId);
-    this.question = null;
-  }
-
-  hasQuestions(): boolean {
-    return this.questions.length > 0;
-  }
-
   setMainTexture(textureUrl: string, texture: THREE.Texture): void {
     this.mainTexture = textureUrl;
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.needsUpdate = true;
+    // The one it replaces may be on no material (another texture shown): freed here.
+    if (this.loadedMainTexture !== texture) this.loadedMainTexture?.dispose();
     this.loadedMainTexture = texture;
   }
 

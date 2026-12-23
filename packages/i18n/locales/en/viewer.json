@@ -104,7 +104,9 @@
   "error": {
     "title": "The model could not be displayed",
     "body": "Try again. The rest of the page keeps working.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "textureTitle": "The texture could not be loaded",
+    "textureBody": "The model is shown, but not all of its textures loaded. Try again."
   },
   "unavailable": {
     "title": "The model is not available now",

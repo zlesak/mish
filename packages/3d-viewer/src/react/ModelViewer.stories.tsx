@@ -76,6 +76,38 @@ export const LoadError: Story = {
   play: async ({ canvasElement }) => expectNoticeOverStage(canvasElement),
 };
 
+/** A model that never arrives: the progress with its cancel button lies over the canvas and takes the click. */
+export const Loading: Story = {
+  args: { models: [{ id: 'slow', url: 'fixtures/never.glb' }], activeModelId: 'slow' },
+  beforeEach: () => {
+    const fetch = window.fetch;
+    window.fetch = (input, init) =>
+      input === 'fixtures/never.glb' ? new Promise(() => undefined) : fetch(input, init);
+    return () => {
+      window.fetch = fetch;
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const cancel = await within(canvasElement).findByRole('button', { name: 'Zrušit načítání' });
+    cancel.scrollIntoView({ block: 'center' });
+    const box = cancel.getBoundingClientRect();
+    await expect(cancel.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))).toBe(true);
+  },
+};
+
+/** A texture that cannot be read: the model is drawn without it and the notice says which of the two failed. */
+export const TextureError: Story = {
+  tags: ['settled'],
+  parameters: { viewerState: 'error' },
+  args: {
+    models: [{ id: 'sample', url: 'fixtures/sample_model.glb', mainTextureUrl: 'data:image/png;base64,AAAA' }],
+  },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByText('Texturu se nepodařilo načíst', {}, { timeout: 10_000 });
+    await expect(canvasElement.querySelector('[data-rendered-model="sample"]')).not.toBeNull();
+  },
+};
+
 /** #614 on a phone: the notice above the stage, the tools for the model away. */
 export const LoadErrorPhone: Story = { ...LoadError, tags: ['settled', 'viewport-393'] };
 

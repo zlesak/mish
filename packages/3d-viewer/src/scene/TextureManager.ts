@@ -155,12 +155,6 @@ export class TextureManager {
     return null;
   }
 
-  async removeOtherTextures(model: Model): Promise<void> {
-    for (const textureId of model.otherTextures.map((t) => t.textureId)) {
-      await this.removeOtherTexture(model, textureId);
-    }
-  }
-
   /** Shows another texture; an unknown id falls back to the main texture. */
   async switchOtherTexture(textureId: string, model: Model): Promise<ModelSwitchResult<Model>> {
     const entry = model.getOtherTexture(textureId);

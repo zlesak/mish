@@ -248,6 +248,9 @@ describe('#251 quiz: highlights on the question texture, explained', () => {
         highlightOn: 'shown',
       }),
     );
+    // Nothing about a model that is not drawn yet.
+    expect(screen.queryByTestId('selection-legend')).toBeNull();
+    act(() => scene.callbacks!.onModelRendered!('femur'));
     expect(screen.getByTestId('selection-legend').textContent).toBe(
       'Vybraná oblast zůstává v barvě, ostatní oblasti jsou ztlumené.',
     );

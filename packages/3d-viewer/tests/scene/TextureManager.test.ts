@@ -40,15 +40,12 @@ describe('TextureManager', () => {
     model.addOtherTexture('second', new THREE.Texture());
 
     const loadTexture = vi.spyOn(manager, 'loadTextureWithAuth');
-    const removeOtherTexture = vi.spyOn(manager, 'removeOtherTexture');
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     await manager.addOtherTexture('/textures/existing.png', 'existing', model, {});
-    await manager.removeOtherTextures(model);
 
     expect(loadTexture).not.toHaveBeenCalled();
     expect(error).toHaveBeenCalledWith('addOtherTexture: textureId already present', 'existing');
-    expect(removeOtherTexture).toHaveBeenCalledTimes(2);
   });
 
   it('switches to main texture when missing secondary texture and applies available textures', async () => {

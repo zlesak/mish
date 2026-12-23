@@ -144,7 +144,7 @@ describe('F3: GPU resources on A -> B -> A', () => {
 });
 
 describe('F1: what a cancel leaves behind', () => {
-  it('after cancel the same models load completely on the next sync (nothing is lost for good)', async () => {
+  it('a cancelled model stays unloaded until it is asked for again, then loads completely', async () => {
     fakeImages();
     let hold = true;
     const net = fakeFetch((url) => hold && url.endsWith('/texture'));
@@ -156,6 +156,10 @@ describe('F1: what a cancel leaves behind', () => {
     controller.cancelLoading();
     await controller.idle();
     hold = false;
+    controller.sync([{ ...m }], { activeModelId: 'm' });
+    await controller.idle();
+    expect(net.calls).toHaveLength(1);
+    controller.sync([m], { activeModelId: null });
     controller.sync([m], { activeModelId: 'm' });
     await controller.idle();
 
