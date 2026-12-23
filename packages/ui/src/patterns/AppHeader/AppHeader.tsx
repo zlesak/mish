@@ -1,4 +1,5 @@
 import {
+  Component,
   useEffect,
   useId,
   useRef,
@@ -10,6 +11,7 @@ import {
 } from 'react';
 import { cx } from '../../internal/cx';
 import { Icon } from '../../internal/Icon';
+import { noteFailedLoad } from '../LazySection/lazyRetry';
 import { MAIN_CONTENT_ID } from '../Page/ids';
 import styles from './AppHeader.module.css';
 
@@ -38,15 +40,23 @@ export interface AppHeaderProps {
   /**
    * On a narrow header (below 40rem, #655) the navigation and the actions give way to one button. `label` is its visible
    * text (the current module, "Menu"), `name` its accessible name (it starts with the label). `load` fetches the sheet
-   * the button opens and resolves to what renders it; the header keeps it open until `close`. When it does not arrive,
-   * the button opens the navigation and the actions under the header instead. Without `phoneMenu` they stay in the row.
+   * the button opens and resolves to what renders it; the header keeps it open until `close`. When it does not arrive
+   * or cannot be rendered, the button opens the navigation and the actions under the header instead. `loadingLabel` is
+   * said while a slow load runs. Without `phoneMenu` they stay in the row.
    */
   phoneMenu?: {
     label: string;
     name: string;
+    loadingLabel: string;
     load: () => Promise<(close: () => void) => ReactNode>;
   };
 }
+
+/** A load that takes longer is shown on the button and said. */
+const SLOW_MS = 500;
+
+/** A load that takes longer yet is not waited for: the panel opens instead. */
+const GIVE_UP_MS = 5_000;
 
 /** Scrolling up this far brings the header back (not every jitter of a finger). */
 const SHOW_AFTER_UP_PX = 48;
@@ -62,7 +72,9 @@ function useAwayOnScroll(ref: RefObject<HTMLElement | null>) {
     const onScroll = () => {
       const header = ref.current;
       if (!header) return;
-      const y = Math.max(0, window.scrollY);
+      // Past the end (a bounce) counts as the end: the way back from there is no scroll up.
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const y = Math.max(0, max > 0 ? Math.min(window.scrollY, max) : window.scrollY);
       const moved = y - last;
       last = y;
       up = moved < 0 ? up - moved : 0;
@@ -74,9 +86,50 @@ function useAwayOnScroll(ref: RefObject<HTMLElement | null>) {
   }, [ref]);
 }
 
+/**
+ * The header's height for what sticks under it and for anchors (`--header-row`; the stylesheet's own value assumes one
+ * row of default text). The open panel is not part of it.
+ */
+function useHeaderHeight(ref: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const header = ref.current;
+    if (!header || typeof ResizeObserver === 'undefined') return undefined;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => {
+      if (header.querySelector('[data-open="true"]') || !header.offsetHeight) return;
+      root.style.setProperty('--header-row', `${header.offsetHeight}px`);
+    });
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--header-row');
+    };
+  }, [ref]);
+}
+
 /** The loaded sheet (its renderer comes in props, so no component is created during render). */
 function Sheet({ render, close }: { render: (close: () => void) => ReactNode; close: () => void }) {
   return render(close);
+}
+
+/**
+ * A sheet that throws must not take the page with it: after a failed load the bundler may answer with a module whose
+ * dependency is missing, which shows only when it renders.
+ */
+class SheetBoundary extends Component<{ onError: (error: unknown) => void; children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+
+  static getDerivedStateFromError(): { failed: boolean } {
+    return { failed: true };
+  }
+
+  override componentDidCatch(error: unknown): void {
+    this.props.onError(error);
+  }
+
+  override render(): ReactNode {
+    return this.state.failed ? null : this.props.children;
+  }
 }
 
 /**
@@ -88,31 +141,77 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
   const [sheet, setSheet] = useState<((close: () => void) => ReactNode) | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [slow, setSlow] = useState(false);
   const loadingRef = useRef(false);
+  // Read where the state of the last render is too old: a load on hover may fail while one on click runs.
+  const failedRef = useRef(false);
+  const widenedRef = useRef(false);
   const panelId = useId();
   const headerRef = useRef<HTMLElement>(null);
+  const brandRef = useRef<HTMLAnchorElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   useAwayOnScroll(headerRef);
+  useHeaderHeight(headerRef);
+  // The page under the header stays where it is (the button itself is in sight).
+  const focusButton = () => buttonRef.current?.focus({ preventScroll: true });
   const close = () => {
     setSheet(null);
-    buttonRef.current?.focus();
+    focusButton();
+  };
+  // Never back from here: what a later load answers with cannot be trusted.
+  const giveUp = (error: unknown) => {
+    console.error('phone menu failed', error);
+    noteFailedLoad(error);
+    failedRef.current = true;
+    setFailed(true);
+  };
+  const openPanel = () => {
+    setSheet(null);
+    setOpen(true);
+  };
+  const prefetch = () => {
+    if (!failedRef.current) phoneMenu?.load().catch(giveUp);
   };
   const openSheet = () => {
     if (!phoneMenu || loadingRef.current) return;
     loadingRef.current = true;
+    setLoading(true);
+    setSlow(false);
+    const done = () => {
+      loadingRef.current = false;
+      setLoading(false);
+    };
+    // A file that neither arrives nor fails: the panel opens, and what comes after that does not replace it.
+    let late = false;
+    const timer = setTimeout(() => {
+      late = true;
+      done();
+      openPanel();
+    }, GIVE_UP_MS);
     phoneMenu.load().then(
       (render) => {
-        loadingRef.current = false;
-        setSheet(() => render);
+        clearTimeout(timer);
+        if (late) return;
+        done();
+        if (failedRef.current) openPanel();
+        else setSheet(() => render);
       },
       (error: unknown) => {
-        console.error('phone menu failed to load', error);
-        loadingRef.current = false;
-        setFailed(true);
-        setOpen(true);
+        clearTimeout(timer);
+        giveUp(error);
+        if (late) return;
+        done();
+        openPanel();
       },
     );
   };
+  useEffect(() => {
+    if (!loading) return undefined;
+    const timer = setTimeout(() => setSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, [loading]);
+  const busy = loading && slow;
   // A header that grew wide (a phone turned to its side) has no button: the sheet would belong to nothing.
   const expanded = sheet !== null || open;
   useEffect(() => {
@@ -120,16 +219,28 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
     if (!expanded || !button || typeof ResizeObserver === 'undefined') return undefined;
     const observer = new ResizeObserver(() => {
       if (button.getClientRects().length > 0) return;
+      widenedRef.current = sheet !== null || document.activeElement === button;
       setSheet(null);
       setOpen(false);
     });
     observer.observe(button);
     return () => observer.disconnect();
+  }, [expanded, sheet]);
+  // What had the focus is gone with the narrow header: it goes to where the user is in the navigation.
+  useEffect(() => {
+    if (expanded || !widenedRef.current) return;
+    widenedRef.current = false;
+    const at = document.activeElement;
+    if (at && at !== document.body && at !== buttonRef.current) return;
+    const header = headerRef.current;
+    const link =
+      header?.querySelector<HTMLElement>('nav a[aria-current]') ?? header?.querySelector<HTMLElement>('nav a');
+    (link ?? brandRef.current)?.focus({ preventScroll: true });
   }, [expanded]);
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || !open) return;
     setOpen(false);
-    buttonRef.current?.focus();
+    focusButton();
   };
   // A followed link leaves the page (or the app navigates): the next page starts with the menu closed.
   const onClick = (event: MouseEvent) => {
@@ -144,7 +255,7 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
       </a>
       {/* Escape closes the open menu from anywhere in it, the button included. */}
       <div className={cx(styles.inner, phoneMenu && styles.collapsible)} onKeyDown={onKeyDown}>
-        <a href={brand.href} className={styles.brand}>
+        <a ref={brandRef} href={brand.href} className={styles.brand}>
           {brand.logo ? (
             <img
               src={brand.logo.src}
@@ -167,18 +278,23 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
               aria-expanded={expanded}
               aria-controls={failed ? panelId : undefined}
               aria-label={phoneMenu.name}
+              aria-busy={busy || undefined}
               data-tour="nav"
-              onPointerEnter={() => void phoneMenu.load().catch(() => undefined)}
-              onClick={(event) => {
+              onPointerEnter={prefetch}
+              onClick={() => {
                 // Safari gives a clicked button no focus: the sheet returns it to what had it.
-                event.currentTarget.focus();
-                if (failed) setOpen((value) => !value);
+                focusButton();
+                if (open) setOpen(false);
+                else if (failed) setOpen(true);
                 else openSheet();
               }}
             >
               <span className={styles.menuLabel}>{phoneMenu.label}</span>
-              <Icon name="menu" />
+              {busy ? <span className={styles.spinner} aria-hidden="true" /> : <Icon name="menu" />}
             </button>
+            <span role="status" className={styles.announced}>
+              {busy ? phoneMenu.loadingLabel : null}
+            </span>
           </span>
         ) : null}
         {/* display: contents on a wide header (no box of its own); the collapsible panel on a narrow one. */}
@@ -203,7 +319,17 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
           {actions ? <div className={styles.actions}>{actions}</div> : null}
         </div>
       </div>
-      {sheet ? <Sheet render={sheet} close={close} /> : null}
+      {sheet ? (
+        <SheetBoundary
+          onError={(error) => {
+            giveUp(error);
+            openPanel();
+            focusButton();
+          }}
+        >
+          <Sheet render={sheet} close={close} />
+        </SheetBoundary>
+      ) : null}
     </header>
   );
 }

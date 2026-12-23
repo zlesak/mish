@@ -100,6 +100,18 @@
   border-radius: var(--mish-radius-lg) var(--mish-radius-lg) 0 0;
 }
 
+/* Forced colours: the dimming alone does not separate the sheet from the page there. */
+@media (forced-colors: active) {
+  .overlay[data-placement='sheet'] .modal {
+    border-block-start: var(--mish-border-width) solid CanvasText;
+  }
+}
+
+/* With a toast on the window, the toast has the upper part (Toast.module.css) and the sheet, which scrolls, the rest. */
+:root:has([data-mish-toast]) .overlay[data-placement='sheet'] {
+  padding-block-start: 45dvh;
+}
+
 .overlay[data-placement='sheet'] .dialog {
   gap: var(--mish-space-2);
   padding: var(--mish-space-3) var(--mish-space-3) calc(var(--mish-space-3) + env(safe-area-inset-bottom, 0rem));

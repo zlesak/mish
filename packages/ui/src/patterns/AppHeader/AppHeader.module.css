@@ -212,6 +212,36 @@
   white-space: nowrap;
 }
 
+/* The sheet is on its way: in place of the icon, at its size. */
+.spinner {
+  flex: none;
+  inline-size: 1.25em;
+  block-size: 1.25em;
+  border: calc(2 * var(--mish-border-width)) solid currentcolor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .spinner {
+    animation: spin 0.8s linear infinite;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* For a screen reader only. */
+.announced {
+  position: absolute;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 @container (width < 40rem) {
   .collapsible {
     flex-wrap: wrap;
@@ -258,7 +288,7 @@
 }
 
 /* On the narrowest phones a visitor's row (name, help, colour mode, sign-in) keeps its one line (#655). */
-@container (width < 23rem) {
+@container (width < 24rem) {
   .inner {
     column-gap: var(--mish-space-2);
     padding-inline: var(--mish-space-3);
@@ -269,25 +299,41 @@
   }
 }
 
-/* On a narrow window the header stays at the top, leaves while the page is scrolled down and comes back after a short
-   scroll up (#655); never while it holds the keyboard, an open menu or the tour's target. Sticky bars of a page stick
-   under it: they take --mish-header-offset. */
-@media (width < 48rem) {
+/* On a narrow window that is tall enough the header stays at the top, leaves while the page is scrolled down and comes
+   back after a short scroll up (#655); never while it holds the keyboard, an open menu or the tour's target. Sticky bars
+   of a page stick under it: they take --mish-header-offset. In a low window it scrolls away with the page. */
+@media (width < 48rem) and (height >= 30rem) {
   .header {
     position: sticky;
     inset-block-start: 0;
     z-index: calc(var(--mish-z-header) + 1);
+
+    /* With the panel open it may be taller than the window: then it scrolls by itself. */
+    max-block-size: 100dvh;
+    overflow-y: auto;
   }
 
   .header[data-away]:not(:has(:focus-visible, [data-tour-active], [aria-expanded='true'])) {
     translate: 0 -100%;
   }
 
-  :root {
+  /* Anchors and focused controls of the page land below the header … */
+  :root:not(:has(.header [data-open='true'])) {
     scroll-padding-block-start: var(--header-row);
   }
 
-  :root:has(.header:not([data-away])) {
+  /* … and its own controls are in sight where they are: focusing one must not scroll the page. */
+  .header:not(:has([data-open='true'])) :where(a, button) {
+    scroll-margin-block-start: calc(-1 * var(--header-row));
+  }
+
+  /* The same condition as for the translate above: whenever the header is in sight. */
+  :root:has(
+    .header:not([data-away]),
+    .header :focus-visible,
+    .header [data-tour-active],
+    .header [aria-expanded='true']
+  ) {
     --mish-header-offset: var(--header-row);
   }
 }

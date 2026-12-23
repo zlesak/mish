@@ -141,7 +141,8 @@ test('the header has one row from 320 px up, for a visitor and for a signed-in u
   context,
 }) => {
   const oneRow = async (who: string) => {
-    for (const width of [320, 390, 640, 768, 1024, 1104, 1280]) {
+    // 368 px: where the narrowest phones' tighter row ends.
+    for (const width of [320, 367, 368, 390, 640, 768, 1024, 1104, 1280]) {
       await page.setViewportSize({ width, height: 800 });
       const header = await page.getByRole('banner').boundingBox();
       expect(header?.height, `${who} at ${width}px`).toBeLessThanOrEqual(61);
@@ -162,6 +163,102 @@ test('the header has one row from 320 px up, for a visitor and for a signed-in u
   await expectSignedIn(page, 'alice');
   await oneRow('teacher');
 });
+
+/** Scrolls down past `to` and back up to it, as a reader does: the header of a narrow window is in sight again. */
+async function scrollBackTo(page: Page, to: number) {
+  for (const y of [to + 300, to]) {
+    await page.evaluate((top) => window.scrollTo(0, top), y);
+    await page.waitForFunction((top) => Math.round(window.scrollY) === top, y);
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  }
+}
+
+const scrolled = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
+const headerTop = (page: Page) =>
+  page.evaluate(() => Math.round(document.querySelector('header')!.getBoundingClientRect().top));
+const offset = (page: Page) =>
+  page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--mish-header-offset').trim());
+
+test(
+  'narrow window: the header leaves and comes back, and walking it with the keyboard does not scroll the page (#655)',
+  { tag: ['@cross-browser'] },
+  async ({ page, browserName }) => {
+    // Safari's Tab leaves links out unless Option is held.
+    const tab = browserName === 'webkit' ? 'Alt+Tab' : 'Tab';
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.goto('/info');
+    await expect(h1(page)).toHaveText(shell.info.title);
+    await scrollBackTo(page, 900);
+    await expect.poll(() => headerTop(page)).toBe(0);
+    const header = page.getByRole('banner');
+    const height = `${(await header.boundingBox())!.height}px`;
+    expect(await offset(page)).toBe(height);
+    // Anchors of the page land below the header.
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).scrollPaddingTop)).toBe(height);
+
+    await page.evaluate(() => document.querySelector<HTMLElement>('header a')!.focus({ preventScroll: true }));
+    const controls = await header.locator('a:visible, button:visible').count();
+    for (let press = 1; press < controls; press += 1) {
+      await page.keyboard.press(tab);
+      expect(await scrolled(page), `after Tab ${press}`).toBe(900);
+    }
+    // While it holds the keyboard it stays, and so does what sticks under it.
+    await page.mouse.wheel(0, 200);
+    await expect.poll(() => scrolled(page)).toBeGreaterThan(900);
+    await expect.poll(() => headerTop(page)).toBe(0);
+    expect(await offset(page)).toBe(height);
+    // Without it, it leaves on the way down.
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await expect.poll(() => headerTop(page)).toBeLessThan(0);
+    expect(await offset(page)).toBe('');
+
+    // In a low window it scrolls away with the page and takes nothing from it.
+    await page.setViewportSize({ width: 390, height: 400 });
+    await scrollBackTo(page, 900);
+    await expect.poll(() => headerTop(page)).toBe(-900);
+    expect(await offset(page)).toBe('');
+  },
+);
+
+test(
+  'phone menu: opening the sheet leaves the page where it was; a toast and the sheet do not cover each other (#655)',
+  { tag: ['@stack'] },
+  async ({ page, context }) => {
+    await useSession(context, 'bart');
+    await page.setViewportSize({ width: 390, height: 700 });
+    await page.goto('/info');
+    await expectSignedIn(page, 'bart');
+    await scrollBackTo(page, 900);
+    // Once it has slid back in: a click on a header still on its way would make the test scroll to it.
+    await expect.poll(() => headerTop(page)).toBe(0);
+    const menu = phoneMenuButton(page);
+    await menu.click();
+    const sheet = page.getByRole('dialog', { name: /bart/i });
+    await expect(sheet).toBeVisible();
+    expect(await scrolled(page)).toBe(900);
+    await page.keyboard.press('Escape');
+    await expect(menu).toBeFocused();
+    expect(await scrolled(page)).toBe(900);
+    // A failed sign-out says so in a toast.
+    await page.route(/openid-configuration|\/protocol\/openid-connect\/(logout|revoke|token)/, (route) =>
+      route.abort(),
+    );
+    await menu.click();
+    await sheet.getByRole('button', { name: shell.account.signOut }).click();
+    const toast = page.getByRole('alertdialog', { name: shell.account.signOutFailed });
+    await expect(toast).toBeVisible();
+    await menu.click();
+    await expect(sheet).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
+    for (const item of await sheet.locator('a, button').all()) {
+      await item.scrollIntoViewIfNeeded();
+      await item.click({ trial: true });
+    }
+    const top = (await page.locator('[role="dialog"]').boundingBox())!.y;
+    const box = (await toast.boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(top);
+  },
+);
 
 test(
   'phone menu: when the sheet cannot be loaded, the button opens the navigation in the header (#655)',

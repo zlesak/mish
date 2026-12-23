@@ -76,6 +76,7 @@ function Header() {
         phoneMenu: {
           label: currentModule ?? t('nav.menu'),
           name: currentModule ? t('nav.menuLabelAt', { current: currentModule }) : t('nav.menuLabel'),
+          loadingLabel: t('common:lazyLoading'),
           load: () => loadPhoneMenu().then(({ PhoneMenu }) => (close) => <PhoneMenu items={navItems} close={close} />),
         },
       })}

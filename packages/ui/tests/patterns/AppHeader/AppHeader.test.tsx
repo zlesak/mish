@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { AppHeader, type AppHeaderProps } from '../../../src/patterns/AppHeader/AppHeader';
+import { hasLoadFailed } from '../../../src/patterns/LazySection/lazyRetry';
 
 const props: AppHeaderProps = {
   brand: { label: 'MISH', href: '/' },
@@ -33,7 +34,7 @@ function phoneMenu() {
     load,
     arrive: () => act(async () => arrive()),
     fail: () => act(async () => fail()),
-    menu: { label: 'Kapitoly', name: 'Kapitoly – menu: navigace a účet', load },
+    menu: { label: 'Kapitoly', name: 'Kapitoly – menu: navigace a účet', loadingLabel: 'Načítám…', load },
   };
 }
 const panelOf = () => screen.getByRole('link', { name: 'Modely' }).closest('[data-open]')!;
@@ -66,9 +67,14 @@ describe('AppHeader phone menu (#655: a narrow header has the logo and one butto
     expect(document.activeElement).toBe(button);
     await sheet.arrive();
     expect(button.getAttribute('aria-expanded')).toBe('true');
+    // The keyboard is in the sheet; a focus that does not scroll the page under it brings it back.
+    screen.getByRole('button', { name: 'zavřít list' }).focus();
+    const focus = vi.spyOn(button, 'focus');
     fireEvent.click(screen.getByRole('button', { name: 'zavřít list' }));
     expect(screen.queryByRole('button', { name: 'zavřít list' })).toBeNull();
     expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(button);
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
   });
 
   it('when the sheet does not arrive, the button opens navigation and actions in the header instead', async () => {
@@ -94,6 +100,115 @@ describe('AppHeader phone menu (#655: a narrow header has the logo and one butto
   });
 });
 
+describe('AppHeader phone menu that cannot be shown (#655: the page stays, the menu is in the header)', () => {
+  const chunkError = () => Object.assign(new Error('Loading chunk go failed.'), { name: 'ChunkLoadError' });
+  const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const Broken = (): ReactNode => {
+    throw new TypeError("Cannot read properties of undefined (reading 'Y')");
+  };
+
+  it('a load that failed on hover is not tried again: a bundler may answer with a half built module', async () => {
+    const consoleError = quiet();
+    // The second answer resolves although a dependency is missing: the renderer then throws.
+    const load = vi
+      .fn()
+      .mockRejectedValueOnce(chunkError())
+      .mockResolvedValue(() => <Broken />);
+    render(<AppHeader {...props} phoneMenu={{ ...phoneMenu().menu, load }} />);
+    const button = screen.getByRole('button');
+    await act(async () => void fireEvent.pointerEnter(button));
+    expect(panelOf().getAttribute('data-open')).toBe('false');
+    expect(button.hasAttribute('aria-haspopup')).toBe(false);
+    // What else loads later may be half built too: LazySection keeps its errors from now on.
+    expect(hasLoadFailed()).toBe(true);
+    await act(async () => void fireEvent.click(button));
+    expect(panelOf().getAttribute('data-open')).toBe('true');
+    expect(load).toHaveBeenCalledTimes(1);
+    consoleError.mockRestore();
+  });
+
+  it('a sheet that throws while it renders opens the menu in the header; nothing else is lost', async () => {
+    const consoleError = quiet();
+    const load = vi.fn().mockResolvedValue(() => <Broken />);
+    render(
+      <>
+        <AppHeader {...props} phoneMenu={{ ...phoneMenu().menu, load }} />
+        <input aria-label="rozepsáno" defaultValue="text" />
+      </>,
+    );
+    const button = screen.getByRole('button');
+    await act(async () => void fireEvent.click(button));
+    expect(panelOf().getAttribute('data-open')).toBe('true');
+    expect(button.getAttribute('aria-controls')).toBe(panelOf().id);
+    expect(document.activeElement).toBe(button);
+    expect((screen.getByLabelText('rozepsáno') as HTMLInputElement).value).toBe('text');
+    fireEvent.click(button);
+    expect(panelOf().getAttribute('data-open')).toBe('false');
+    consoleError.mockRestore();
+  });
+
+  it('a sheet that does not come in a few seconds gives way to the panel, and does not jump over it later', async () => {
+    vi.useFakeTimers();
+    const sheet = phoneMenu();
+    render(<AppHeader {...props} phoneMenu={sheet.menu} />);
+    const button = screen.getByRole('button');
+    fireEvent.click(button);
+    act(() => void vi.advanceTimersByTime(5000));
+    expect(panelOf().getAttribute('data-open')).toBe('true');
+    expect(button.hasAttribute('aria-busy')).toBe(false);
+    await sheet.arrive();
+    expect(screen.queryByRole('button', { name: 'zavřít list' })).toBeNull();
+    expect(panelOf().getAttribute('data-open')).toBe('true');
+    // The code is here now: the panel closes on a press, the next one opens the sheet.
+    fireEvent.click(button);
+    expect(panelOf().getAttribute('data-open')).toBe('false');
+    fireEvent.click(button);
+    await sheet.arrive();
+    expect(screen.getByRole('button', { name: 'zavřít list' })).toBeTruthy();
+    vi.useRealTimers();
+  });
+
+  it('says that the menu is loading once that takes a moment', async () => {
+    vi.useFakeTimers();
+    const sheet = phoneMenu();
+    render(<AppHeader {...props} phoneMenu={sheet.menu} />);
+    const button = screen.getByRole('button');
+    fireEvent.click(button);
+    expect(screen.getByRole('status').textContent).toBe('');
+    act(() => void vi.advanceTimersByTime(500));
+    expect(screen.getByRole('status').textContent).toBe('Načítám…');
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    await sheet.arrive();
+    expect(screen.getByRole('status').textContent).toBe('');
+    expect(button.hasAttribute('aria-busy')).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it('a header that grows wide under the open sheet gives the focus to the current page in the navigation', async () => {
+    let resized: () => void = () => undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe = () => undefined;
+        disconnect = () => undefined;
+      },
+    );
+    const sheet = phoneMenu();
+    render(<AppHeader {...props} phoneMenu={sheet.menu} />);
+    fireEvent.click(screen.getByRole('button'));
+    await sheet.arrive();
+    screen.getByRole('button', { name: 'zavřít list' }).focus();
+    // jsdom lays nothing out: the button has no box, as in a wide header.
+    act(() => resized());
+    expect(screen.queryByRole('button', { name: 'zavřít list' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'Kapitoly' }));
+    vi.unstubAllGlobals();
+  });
+});
+
 describe('AppHeader on scrolling (#655: on a narrow window it leaves and comes back)', () => {
   const scrollTo = (y: number) => {
     Object.defineProperty(window, 'scrollY', { value: y, configurable: true });
@@ -114,6 +229,49 @@ describe('AppHeader on scrolling (#655: on a narrow window it leaves and comes b
     expect(away()).toBe(true);
     scrollTo(0);
     expect(away()).toBe(false);
+  });
+
+  it('the way back from a bounce past the end of the page is not a scroll up', () => {
+    Object.defineProperty(document.documentElement, 'scrollHeight', { value: 2000, configurable: true });
+    const end = 2000 - window.innerHeight;
+    scrollTo(0);
+    render(<AppHeader {...props} />);
+    scrollTo(end);
+    scrollTo(end + 120);
+    scrollTo(end);
+    expect(away()).toBe(true);
+    Reflect.deleteProperty(document.documentElement, 'scrollHeight');
+  });
+
+  it('gives what sticks under it its real height, not that of the open panel', async () => {
+    let height = 112;
+    let resized: () => void = () => undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe = () => resized();
+        disconnect = () => undefined;
+      },
+    );
+    const offsetHeight = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockImplementation(() => height);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const row = () => document.documentElement.style.getPropertyValue('--header-row');
+    const { unmount } = render(<AppHeader {...props} />);
+    expect(row()).toBe('112px');
+    height = 60;
+    act(() => resized());
+    expect(row()).toBe('60px');
+    screen.getByRole('link', { name: 'Modely' }).closest('[data-open]')!.setAttribute('data-open', 'true');
+    height = 385;
+    act(() => resized());
+    expect(row()).toBe('60px');
+    unmount();
+    expect(row()).toBe('');
+    offsetHeight.mockRestore();
+    vi.unstubAllGlobals();
   });
 });
 

@@ -186,6 +186,19 @@ describe('the guided tour in the shell (#456)', () => {
     expect(screen.getByRole('region', { name: t('tour.offer.title') })).toBeTruthy();
   });
 
+  it('on a phone the offer names the button the account is behind there (#655)', () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(width < 40rem)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    render(<App />);
+    const offer = screen.getByRole('region', { name: t('tour.offer.title') });
+    expect(offer.textContent).toContain(t('tour.offer.textPhone'));
+    expect(t('tour.offer.textPhone')).toContain(t('nav.menu'));
+    vi.unstubAllGlobals();
+  });
+
   it('the overview offers the tour after the first sign-in; "Teď ne" declines it for this user and version', async () => {
     // #497: "later" is fake time, so it is far later however slow the runner (the offer is in the first render).
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
