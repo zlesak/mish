@@ -212,7 +212,7 @@ export class ReadingService {
         // The access filter again: a chapter turned back into a draft since the aggregation shows no title (NIT 4).
         .find(
           { $and: [access, { _id: { $in: pageIds } }] },
-          { projection: { accessGrants: 0, subchapterModels: 0, nameKey: 0 } },
+          { projection: { accessGrants: 0, subchapterModels: 0, mainAreas: 0, nameKey: 0 } },
         )
         .toArray(),
       this.collection.find({ userId: principal.sub, chapterId: { $in: pageIds } }).toArray(),

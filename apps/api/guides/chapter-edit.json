@@ -327,7 +327,7 @@
       "id": "p24",
       "type": "paragraph",
       "data": {
-        "text": "Když verze nemá nadpis podkapitoly, ke kterému je přiřazený model, dialog před obnovením upozorní, že se přiřazení modelu odebere."
+        "text": "Když verze nemá nadpis podkapitoly, ke kterému je přiřazený model, dialog před obnovením upozorní, že se přiřazení modelu odebere. Stejně vypíše hlavní oblasti podkapitol, které obnovit nejde zachovat."
       }
     },
     {

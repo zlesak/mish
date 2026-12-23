@@ -343,6 +343,13 @@ export const createChapterBodySubchapterModelsItemModelIdMax = 64;
 export const createChapterBodySubchapterModelsItemModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const createChapterBodySubchapterModelsMax = 200;
 
+export const createChapterBodyMainAreasItemHeadingBlockIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const createChapterBodyMainAreasItemTextureIdMax = 64;
+
+export const createChapterBodyMainAreasItemAreaIdMax = 64;
+
+export const createChapterBodyMainAreasMax = 201;
+
 export const CreateChapterBody = zod
   .object({
     name: zod
@@ -416,6 +423,37 @@ export const CreateChapterBody = zod
       .optional()
       .describe(
         'Modely podkapitol (#50), každý nadpis nejvýš jednou. Všechny modely musí existovat (CH-005);\npublikované musí být až při publikování (`MODEL_NOT_PUBLISHED`). Kapitola má nejvýš **20 různých\nmodelů** včetně výchozího (CH-029, `422` s `errors[].code` `CHAPTER_TOO_MANY_MODELS`), aby se\nvšechny daly načíst jedním `listModelsByIds`.\n',
+      ),
+    mainAreas: zod
+      .array(
+        zod
+          .object({
+            headingBlockId: zod
+              .string()
+              .regex(createChapterBodyMainAreasItemHeadingBlockIdRegExp)
+              .nullable()
+              .describe('`id` bloku nadpisu 1. úrovně; `null` = úvod kapitoly.'),
+            textureId: zod
+              .string()
+              .min(1)
+              .max(createChapterBodyMainAreasItemTextureIdMax)
+              .describe('`Texture.id` z modelu.'),
+            areaId: zod
+              .string()
+              .min(1)
+              .max(createChapterBodyMainAreasItemAreaIdMax)
+              .describe(
+                '`TextureArea.areaId` z textury. Není to klíč odpovědi kvízu: stejné id čtenář dostává v odkazech textu\na u modelu (AUTH-025).\n',
+              ),
+          })
+          .describe(
+            'Hlavní oblast (CH-050): oblast, na kterou se po otevření podkapitoly natočí model. Oblast je textura a\ntrvalé id oblasti (CH-037) modelu, který podkapitola ukazuje.\n',
+          ),
+      )
+      .max(createChapterBodyMainAreasMax)
+      .optional()
+      .describe(
+        'Hlavní oblasti (CH-050): nejvýš jedna na podkapitolu a jedna na úvod. Oblast patří modelu, který\npodkapitola ukazuje (CH-020), jinak `422 CONTENT_INVALID` s `errors[].code` `MAIN_AREA_MISSING` a\n`pointer` `/mainAreas/<i>`; neexistující nebo opakovaný nadpis je `422` jako u `subchapterModels`.\nVynechané pole znamená žádné.\n',
       ),
   })
   .describe('Data kapitoly zapisovaná klientem. Stav se mění jen `publishChapter` / `unpublishChapter`.');
@@ -749,7 +787,7 @@ export const ImportChapterFromMoodleResponse = zod
                     .string()
                     .regex(importChapterFromMoodleResponseResultTwoSkippedItemCodeRegExp)
                     .describe(
-                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.',
+                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`,\n`MAIN_AREAS_DROPPED` (`params.count`, CH-041: kolik hlavních oblastí `replace` odebral).\n',
                     ),
                   source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
                   params: zod.record(zod.string(), zod.unknown()).optional(),
@@ -1272,6 +1310,10 @@ export const getChapterResponseTwoSubchapterModelsItemHeadingBlockIdRegExp = new
 export const getChapterResponseTwoSubchapterModelsItemModelIdMax = 64;
 
 export const getChapterResponseTwoSubchapterModelsItemModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getChapterResponseTwoMainAreasItemHeadingBlockIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const getChapterResponseTwoMainAreasItemTextureIdMax = 64;
+
+export const getChapterResponseTwoMainAreasItemAreaIdMax = 64;
 
 export const GetChapterResponse = zod
   .object({
@@ -1413,6 +1455,34 @@ export const GetChapterResponse = zod
         )
         .optional()
         .describe('Modely podkapitol (#50).'),
+      mainAreas: zod
+        .array(
+          zod
+            .object({
+              headingBlockId: zod
+                .string()
+                .regex(getChapterResponseTwoMainAreasItemHeadingBlockIdRegExp)
+                .nullable()
+                .describe('`id` bloku nadpisu 1. úrovně; `null` = úvod kapitoly.'),
+              textureId: zod
+                .string()
+                .min(1)
+                .max(getChapterResponseTwoMainAreasItemTextureIdMax)
+                .describe('`Texture.id` z modelu.'),
+              areaId: zod
+                .string()
+                .min(1)
+                .max(getChapterResponseTwoMainAreasItemAreaIdMax)
+                .describe(
+                  '`TextureArea.areaId` z textury. Není to klíč odpovědi kvízu: stejné id čtenář dostává v odkazech textu\na u modelu (AUTH-025).\n',
+                ),
+            })
+            .describe(
+              'Hlavní oblast (CH-050): oblast, na kterou se po otevření podkapitoly natočí model. Oblast je textura a\ntrvalé id oblasti (CH-037) modelu, který podkapitola ukazuje.\n',
+            ),
+        )
+        .optional()
+        .describe('Hlavní oblasti podkapitol a úvodu (CH-050). Kapitola bez nich má prázdný seznam.'),
     }),
   )
   .describe(
@@ -1463,6 +1533,13 @@ export const updateChapterBodyOneSubchapterModelsItemModelIdMax = 64;
 
 export const updateChapterBodyOneSubchapterModelsItemModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
 export const updateChapterBodyOneSubchapterModelsMax = 200;
+
+export const updateChapterBodyOneMainAreasItemHeadingBlockIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const updateChapterBodyOneMainAreasItemTextureIdMax = 64;
+
+export const updateChapterBodyOneMainAreasItemAreaIdMax = 64;
+
+export const updateChapterBodyOneMainAreasMax = 201;
 
 export const UpdateChapterBody = zod
   .object({
@@ -1538,6 +1615,37 @@ export const UpdateChapterBody = zod
       .describe(
         'Modely podkapitol (#50), každý nadpis nejvýš jednou. Všechny modely musí existovat (CH-005);\npublikované musí být až při publikování (`MODEL_NOT_PUBLISHED`). Kapitola má nejvýš **20 různých\nmodelů** včetně výchozího (CH-029, `422` s `errors[].code` `CHAPTER_TOO_MANY_MODELS`), aby se\nvšechny daly načíst jedním `listModelsByIds`.\n',
       ),
+    mainAreas: zod
+      .array(
+        zod
+          .object({
+            headingBlockId: zod
+              .string()
+              .regex(updateChapterBodyOneMainAreasItemHeadingBlockIdRegExp)
+              .nullable()
+              .describe('`id` bloku nadpisu 1. úrovně; `null` = úvod kapitoly.'),
+            textureId: zod
+              .string()
+              .min(1)
+              .max(updateChapterBodyOneMainAreasItemTextureIdMax)
+              .describe('`Texture.id` z modelu.'),
+            areaId: zod
+              .string()
+              .min(1)
+              .max(updateChapterBodyOneMainAreasItemAreaIdMax)
+              .describe(
+                '`TextureArea.areaId` z textury. Není to klíč odpovědi kvízu: stejné id čtenář dostává v odkazech textu\na u modelu (AUTH-025).\n',
+              ),
+          })
+          .describe(
+            'Hlavní oblast (CH-050): oblast, na kterou se po otevření podkapitoly natočí model. Oblast je textura a\ntrvalé id oblasti (CH-037) modelu, který podkapitola ukazuje.\n',
+          ),
+      )
+      .max(updateChapterBodyOneMainAreasMax)
+      .optional()
+      .describe(
+        'Hlavní oblasti (CH-050): nejvýš jedna na podkapitolu a jedna na úvod. Oblast patří modelu, který\npodkapitola ukazuje (CH-020), jinak `422 CONTENT_INVALID` s `errors[].code` `MAIN_AREA_MISSING` a\n`pointer` `/mainAreas/<i>`; neexistující nebo opakovaný nadpis je `422` jako u `subchapterModels`.\nVynechané pole znamená žádné.\n',
+      ),
   })
   .describe('Data kapitoly zapisovaná klientem. Stav se mění jen `publishChapter` / `unpublishChapter`.')
   .and(
@@ -1570,6 +1678,10 @@ export const updateChapterResponseTwoSubchapterModelsItemHeadingBlockIdRegExp = 
 export const updateChapterResponseTwoSubchapterModelsItemModelIdMax = 64;
 
 export const updateChapterResponseTwoSubchapterModelsItemModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateChapterResponseTwoMainAreasItemHeadingBlockIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const updateChapterResponseTwoMainAreasItemTextureIdMax = 64;
+
+export const updateChapterResponseTwoMainAreasItemAreaIdMax = 64;
 
 export const UpdateChapterResponse = zod
   .object({
@@ -1711,6 +1823,34 @@ export const UpdateChapterResponse = zod
         )
         .optional()
         .describe('Modely podkapitol (#50).'),
+      mainAreas: zod
+        .array(
+          zod
+            .object({
+              headingBlockId: zod
+                .string()
+                .regex(updateChapterResponseTwoMainAreasItemHeadingBlockIdRegExp)
+                .nullable()
+                .describe('`id` bloku nadpisu 1. úrovně; `null` = úvod kapitoly.'),
+              textureId: zod
+                .string()
+                .min(1)
+                .max(updateChapterResponseTwoMainAreasItemTextureIdMax)
+                .describe('`Texture.id` z modelu.'),
+              areaId: zod
+                .string()
+                .min(1)
+                .max(updateChapterResponseTwoMainAreasItemAreaIdMax)
+                .describe(
+                  '`TextureArea.areaId` z textury. Není to klíč odpovědi kvízu: stejné id čtenář dostává v odkazech textu\na u modelu (AUTH-025).\n',
+                ),
+            })
+            .describe(
+              'Hlavní oblast (CH-050): oblast, na kterou se po otevření podkapitoly natočí model. Oblast je textura a\ntrvalé id oblasti (CH-037) modelu, který podkapitola ukazuje.\n',
+            ),
+        )
+        .optional()
+        .describe('Hlavní oblasti podkapitol a úvodu (CH-050). Kapitola bez nich má prázdný seznam.'),
     }),
   )
   .describe(
@@ -1985,6 +2125,11 @@ export const publishChapterResponseChapterTwoSubchapterModelsItemHeadingBlockIdR
 export const publishChapterResponseChapterTwoSubchapterModelsItemModelIdMax = 64;
 
 export const publishChapterResponseChapterTwoSubchapterModelsItemModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const publishChapterResponseChapterTwoMainAreasItemHeadingBlockIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const publishChapterResponseChapterTwoMainAreasItemTextureIdMax = 64;
+
+export const publishChapterResponseChapterTwoMainAreasItemAreaIdMax = 64;
+
 export const publishChapterResponseWarningsItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 
 export const PublishChapterResponse = zod
@@ -2129,6 +2274,34 @@ export const PublishChapterResponse = zod
             )
             .optional()
             .describe('Modely podkapitol (#50).'),
+          mainAreas: zod
+            .array(
+              zod
+                .object({
+                  headingBlockId: zod
+                    .string()
+                    .regex(publishChapterResponseChapterTwoMainAreasItemHeadingBlockIdRegExp)
+                    .nullable()
+                    .describe('`id` bloku nadpisu 1. úrovně; `null` = úvod kapitoly.'),
+                  textureId: zod
+                    .string()
+                    .min(1)
+                    .max(publishChapterResponseChapterTwoMainAreasItemTextureIdMax)
+                    .describe('`Texture.id` z modelu.'),
+                  areaId: zod
+                    .string()
+                    .min(1)
+                    .max(publishChapterResponseChapterTwoMainAreasItemAreaIdMax)
+                    .describe(
+                      '`TextureArea.areaId` z textury. Není to klíč odpovědi kvízu: stejné id čtenář dostává v odkazech textu\na u modelu (AUTH-025).\n',
+                    ),
+                })
+                .describe(
+                  'Hlavní oblast (CH-050): oblast, na kterou se po otevření podkapitoly natočí model. Oblast je textura a\ntrvalé id oblasti (CH-037) modelu, který podkapitola ukazuje.\n',
+                ),
+            )
+            .optional()
+            .describe('Hlavní oblasti podkapitol a úvodu (CH-050). Kapitola bez nich má prázdný seznam.'),
         }),
       )
       .describe(
@@ -2201,6 +2374,10 @@ export const unpublishChapterResponseTwoSubchapterModelsItemHeadingBlockIdRegExp
 export const unpublishChapterResponseTwoSubchapterModelsItemModelIdMax = 64;
 
 export const unpublishChapterResponseTwoSubchapterModelsItemModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const unpublishChapterResponseTwoMainAreasItemHeadingBlockIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const unpublishChapterResponseTwoMainAreasItemTextureIdMax = 64;
+
+export const unpublishChapterResponseTwoMainAreasItemAreaIdMax = 64;
 
 export const UnpublishChapterResponse = zod
   .object({
@@ -2342,6 +2519,34 @@ export const UnpublishChapterResponse = zod
         )
         .optional()
         .describe('Modely podkapitol (#50).'),
+      mainAreas: zod
+        .array(
+          zod
+            .object({
+              headingBlockId: zod
+                .string()
+                .regex(unpublishChapterResponseTwoMainAreasItemHeadingBlockIdRegExp)
+                .nullable()
+                .describe('`id` bloku nadpisu 1. úrovně; `null` = úvod kapitoly.'),
+              textureId: zod
+                .string()
+                .min(1)
+                .max(unpublishChapterResponseTwoMainAreasItemTextureIdMax)
+                .describe('`Texture.id` z modelu.'),
+              areaId: zod
+                .string()
+                .min(1)
+                .max(unpublishChapterResponseTwoMainAreasItemAreaIdMax)
+                .describe(
+                  '`TextureArea.areaId` z textury. Není to klíč odpovědi kvízu: stejné id čtenář dostává v odkazech textu\na u modelu (AUTH-025).\n',
+                ),
+            })
+            .describe(
+              'Hlavní oblast (CH-050): oblast, na kterou se po otevření podkapitoly natočí model. Oblast je textura a\ntrvalé id oblasti (CH-037) modelu, který podkapitola ukazuje.\n',
+            ),
+        )
+        .optional()
+        .describe('Hlavní oblasti podkapitol a úvodu (CH-050). Kapitola bez nich má prázdný seznam.'),
     }),
   )
   .describe(
@@ -2419,6 +2624,10 @@ export const changeChapterOwnerResponseTwoSubchapterModelsItemHeadingBlockIdRegE
 export const changeChapterOwnerResponseTwoSubchapterModelsItemModelIdMax = 64;
 
 export const changeChapterOwnerResponseTwoSubchapterModelsItemModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const changeChapterOwnerResponseTwoMainAreasItemHeadingBlockIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const changeChapterOwnerResponseTwoMainAreasItemTextureIdMax = 64;
+
+export const changeChapterOwnerResponseTwoMainAreasItemAreaIdMax = 64;
 
 export const ChangeChapterOwnerResponse = zod
   .object({
@@ -2560,6 +2769,34 @@ export const ChangeChapterOwnerResponse = zod
         )
         .optional()
         .describe('Modely podkapitol (#50).'),
+      mainAreas: zod
+        .array(
+          zod
+            .object({
+              headingBlockId: zod
+                .string()
+                .regex(changeChapterOwnerResponseTwoMainAreasItemHeadingBlockIdRegExp)
+                .nullable()
+                .describe('`id` bloku nadpisu 1. úrovně; `null` = úvod kapitoly.'),
+              textureId: zod
+                .string()
+                .min(1)
+                .max(changeChapterOwnerResponseTwoMainAreasItemTextureIdMax)
+                .describe('`Texture.id` z modelu.'),
+              areaId: zod
+                .string()
+                .min(1)
+                .max(changeChapterOwnerResponseTwoMainAreasItemAreaIdMax)
+                .describe(
+                  '`TextureArea.areaId` z textury. Není to klíč odpovědi kvízu: stejné id čtenář dostává v odkazech textu\na u modelu (AUTH-025).\n',
+                ),
+            })
+            .describe(
+              'Hlavní oblast (CH-050): oblast, na kterou se po otevření podkapitoly natočí model. Oblast je textura a\ntrvalé id oblasti (CH-037) modelu, který podkapitola ukazuje.\n',
+            ),
+        )
+        .optional()
+        .describe('Hlavní oblasti podkapitol a úvodu (CH-050). Kapitola bez nich má prázdný seznam.'),
     }),
   )
   .describe(
@@ -2948,6 +3185,10 @@ export const restoreChapterVersionResponseTwoSubchapterModelsItemHeadingBlockIdR
 export const restoreChapterVersionResponseTwoSubchapterModelsItemModelIdMax = 64;
 
 export const restoreChapterVersionResponseTwoSubchapterModelsItemModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const restoreChapterVersionResponseTwoMainAreasItemHeadingBlockIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const restoreChapterVersionResponseTwoMainAreasItemTextureIdMax = 64;
+
+export const restoreChapterVersionResponseTwoMainAreasItemAreaIdMax = 64;
 
 export const RestoreChapterVersionResponse = zod
   .object({
@@ -3089,6 +3330,34 @@ export const RestoreChapterVersionResponse = zod
         )
         .optional()
         .describe('Modely podkapitol (#50).'),
+      mainAreas: zod
+        .array(
+          zod
+            .object({
+              headingBlockId: zod
+                .string()
+                .regex(restoreChapterVersionResponseTwoMainAreasItemHeadingBlockIdRegExp)
+                .nullable()
+                .describe('`id` bloku nadpisu 1. úrovně; `null` = úvod kapitoly.'),
+              textureId: zod
+                .string()
+                .min(1)
+                .max(restoreChapterVersionResponseTwoMainAreasItemTextureIdMax)
+                .describe('`Texture.id` z modelu.'),
+              areaId: zod
+                .string()
+                .min(1)
+                .max(restoreChapterVersionResponseTwoMainAreasItemAreaIdMax)
+                .describe(
+                  '`TextureArea.areaId` z textury. Není to klíč odpovědi kvízu: stejné id čtenář dostává v odkazech textu\na u modelu (AUTH-025).\n',
+                ),
+            })
+            .describe(
+              'Hlavní oblast (CH-050): oblast, na kterou se po otevření podkapitoly natočí model. Oblast je textura a\ntrvalé id oblasti (CH-037) modelu, který podkapitola ukazuje.\n',
+            ),
+        )
+        .optional()
+        .describe('Hlavní oblasti podkapitol a úvodu (CH-050). Kapitola bez nich má prázdný seznam.'),
     }),
   )
   .describe(

@@ -122,6 +122,18 @@
   align-items: center;
 }
 
+.mainArea {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+}
+
+.lost {
+  color: var(--mish-color-danger);
+}
+
 .areaForm {
   display: grid;
   gap: var(--mish-space-3);

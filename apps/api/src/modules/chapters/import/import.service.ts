@@ -56,6 +56,7 @@ import {
 import { importMoodleArchive, type ImportSummary } from './importer';
 import {
   composeImport,
+  droppedMainAreas,
   FORM_FIELDS,
   parseTarget,
   type FormFields,
@@ -551,8 +552,15 @@ export class MoodleImportService implements OnModuleInit {
       const initiator: Principal = { sub: doc.ownerId, roles: new Set<Role>(doc.initiatorRoles ?? []) };
       written = await this.chapters.updateImported(
         { id: doc.chapterId, version: target.version, actorId: doc.ownerId, worker, check: this.writeCheck(initiator) },
-        (current, historyIds) =>
-          composeImport(current, imported.content, target.mode, ctx.payload.importId.slice(-6), historyIds),
+        (current, historyIds) => {
+          const tag = ctx.payload.importId.slice(-6);
+          const composed = composeImport(current, imported.content, target.mode, tag, historyIds);
+          const count = droppedMainAreas(current, composed);
+          // `outcome` is stored by `succeed` in the save's transaction, after this.
+          if (count > 0)
+            outcome.result.skipped = [...outcome.result.skipped, { code: 'MAIN_AREAS_DROPPED', params: { count } }];
+          return composed;
+        },
       );
       if (!written.ok && written.error.code === 'NOT_PERMITTED')
         this.audit.record({
@@ -565,7 +573,20 @@ export class MoodleImportService implements OnModuleInit {
           entity: { type: 'chapter', id: doc.chapterId },
         });
     }
-    if (!written.ok) throw new OperationFailedError(written.error);
+    if (!written.ok) throw new OperationFailedError(await this.namingModels(written.error));
     return outcome;
+  }
+
+  /** CH-041: the dialog of an import shows no places, so a lost main area's refusal also carries its model's name. */
+  private async namingModels(error: AppError): Promise<AppError> {
+    const lost = (error.errors ?? []).filter((e) => e.code === 'MAIN_AREA_MISSING');
+    if (lost.length === 0) return error;
+    const names = await this.models.getModelNames(lost.map((e) => String(e.params?.['modelId'])));
+    const named = error.errors!.map((e) =>
+      e.code === 'MAIN_AREA_MISSING'
+        ? { ...e, params: { ...e.params, modelName: names.get(String(e.params?.['modelId'])) ?? '' } }
+        : e,
+    );
+    return { ...error, errors: named };
   }
 }

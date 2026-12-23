@@ -43,6 +43,21 @@ describe('lostLinks (MOD-019)', () => {
   });
 });
 
+describe('lostLinks: main areas of subchapters (CH-051)', () => {
+  const main = (color: string, headingBlockId: string | null) => ({
+    headingBlockId,
+    textureId: 'T',
+    areaId: areaIdOf(color),
+  });
+
+  it('a removed main area counts like a link, a main area of another model does not', () => {
+    const chapter = { mainModelId: 'm-1', mainAreas: [main('#aabbcc', null)] };
+    expect(lostLinks(doc('text'), 'm-1', before, m({ T: ['#112233'] }), chapter)).toBe(1);
+    expect(lostLinks(doc('text'), 'm-1', before, before, chapter)).toBe(0);
+    expect(lostLinks(doc('text'), 'm-1', before, m({ T: [] }), { ...chapter, mainModelId: 'm-2' })).toBe(0);
+  });
+});
+
 describe('ModelChapterAreaLinksImpl over the chapters collection', () => {
   let t: TestDatabase;
   beforeAll(async () => {
@@ -65,5 +80,39 @@ describe('ModelChapterAreaLinksImpl over the chapters collection', () => {
       { chapterId: 'ch-1', name: 'Mozek', links: 3 },
     ]);
     expect(await impl.areaLinksLost('m-1', before, before)).toEqual([]);
+  });
+});
+
+describe('ModelChapterAreaLinksImpl: a chapter with only a main area (CH-051)', () => {
+  let t: TestDatabase;
+  beforeAll(async () => {
+    t = await testDatabase(inject('mongoUrl'));
+    const main = { headingBlockId: 'h1', textureId: 'T', areaId: areaIdOf('#aabbcc') };
+    const content = {
+      blocks: [{ id: 'h1', type: 'header' as const, data: { text: 'A', level: 1 as const } }],
+    };
+    const base = { content, mainModelId: 'm-2', modelIds: ['m-2', 'm-1'], mainAreas: [main] };
+    await t.db.collection(CHAPTERS_COLLECTION).insertMany([
+      // The subchapter shows m-1 by its own model: the area is lost with it.
+      {
+        _id: 'ch-own',
+        name: 'Vlastní',
+        nameKey: 'a',
+        ...base,
+        subchapterModels: [{ headingBlockId: 'h1', modelId: 'm-1' }],
+      },
+      // The same entry over the default m-2 is not this replacement's doing.
+      { _id: 'ch-default', name: 'Výchozí', nameKey: 'b', ...base, subchapterModels: [] },
+    ] as never[]);
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+
+  it('is in the preview of the replacement', async () => {
+    const impl = new ModelChapterAreaLinksImpl({ db: () => t.db } as unknown as MongoClient);
+    expect(await impl.areaLinksLost('m-1', before, m({ T: ['#112233'] }))).toEqual([
+      { chapterId: 'ch-own', name: 'Vlastní', links: 1 },
+    ]);
   });
 });

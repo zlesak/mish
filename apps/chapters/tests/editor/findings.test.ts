@@ -3,6 +3,7 @@ import type { ChapterContent } from '@mish/content';
 import {
   checkEditor,
   hasErrors,
+  mainAreasToSave,
   serverFindings,
   subchapterModelsToSave,
   subchapterTitles,
@@ -189,5 +190,41 @@ describe('serverFindings', () => {
         content,
       ),
     ).toEqual([{ severity: 'error', code: 'DOCUMENT_TOO_LARGE' }]);
+  });
+});
+
+describe('main areas (CH-050)', () => {
+  const choch = { textureId: 'mask', areaId: 'a-choch' };
+
+  it('saves those of existing subchapters and the introduction, in document order', () => {
+    const content: ChapterContent = { blocks: [h1('s1', 'A'), h1('s2', 'B')] };
+    expect(mainAreasToSave(content, { s2: choch, gone: choch, '': choch, s1: choch })).toEqual([
+      { headingBlockId: null, ...choch },
+      { headingBlockId: 's1', ...choch },
+      { headingBlockId: 's2', ...choch },
+    ]);
+  });
+
+  it('a lost area is an error once the models are read', () => {
+    const lost = { mainAreas: { s1: { textureId: 'mask', areaId: 'a-gone' } } };
+    expect(codes(input(lost))).toContain('error:MAIN_AREA_MISSING:s1');
+    expect(codes(input({ ...lost, areasReady: false }))).not.toContain('error:MAIN_AREA_MISSING:s1');
+  });
+
+  it('a field error of an entry of mainAreas goes to its subchapter', () => {
+    expect(
+      serverFindings([{ pointer: '/mainAreas/1', code: 'MAIN_AREA_MISSING' }], { blocks: [] }, [
+        { headingBlockId: null, ...choch },
+        { headingBlockId: 's1', ...choch },
+      ]),
+    ).toEqual([{ severity: 'error', code: 'MAIN_AREA_MISSING', blockId: 's1' }]);
+  });
+});
+
+describe('main areas taken away by a change of model (CH-050)', () => {
+  it('are neither saved nor judged', () => {
+    const gone = { textureId: 'mask', areaId: 'a-gone', dropped: { modelId: 'x', own: false, name: 'A' } };
+    expect(mainAreasToSave({ blocks: [h1('s1', 'A')] }, { s1: gone })).toEqual([]);
+    expect(codes(input({ mainAreas: { s1: gone } }))).not.toContain('error:MAIN_AREA_MISSING:s1');
   });
 });
