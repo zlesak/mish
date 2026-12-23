@@ -41,11 +41,11 @@ interface Env {
   silentSignin: Fn<(url: string) => Promise<string>>;
   clearLocalData: Fn<() => Promise<void>>;
   endPage: Fn<(otherUser: boolean, forget?: () => Promise<void>) => void>;
-  announce: Fn<(userId: string, signedOut?: boolean) => void>;
+  announce: Fn<(userId: string, signedOutAt?: number) => void>;
 }
 
-/** What another tab of this browser says: who signed in there, or (`signedOut`) out. */
-let signedInElsewhere: (userId: string, signedOut?: boolean) => void;
+/** What another tab of this browser says: who signed in there, or (with `signedOutAt`, when) out. */
+let signedInElsewhere: (userId: string, signedOutAt?: number) => void;
 
 let client: AuthClient;
 let env: Env;
@@ -60,7 +60,7 @@ function setup(portOverrides: Partial<PortMock> = {}) {
     silentSignin: vi.fn(async (_url: string) => 'https://app/auth-callback.html#error=login_required&state=s3'),
     clearLocalData: vi.fn(async () => undefined),
     endPage: vi.fn<(otherUser: boolean, forget?: () => Promise<void>) => void>(),
-    announce: vi.fn<(userId: string, signedOut?: boolean) => void>(),
+    announce: vi.fn<(userId: string, signedOutAt?: number) => void>(),
   };
   client = createAuthClient({
     loadPort: async () => port,
@@ -645,21 +645,64 @@ describe('another person signs in', () => {
 describe('AUTH-027: signing out ends the other tabs', () => {
   /** Where Keycloak sends the browser once it has ended the session. */
   const BACK = 'https://app/?state=signed-out';
-  const signedOutElsewhere = () => signedInElsewhere('u-1', true);
+  const signedOutElsewhere = (at: number = Date.now()) => signedInElsewhere('u-1', at);
 
   it('the other tabs hear of it once Keycloak is back from ending the session, not before', async () => {
     await signIn();
     env.announce.mockClear();
+    const clicked = Date.now();
     await client.signOut();
     expect(env.announce).not.toHaveBeenCalled();
     env.clearLocalData.mockClear();
+    vi.advanceTimersByTime(MINUTE);
 
     expect(client.finishSignOut(BACK)).toBe(true);
-    expect(env.announce.mock.calls).toEqual([['u-1', true]]);
+    expect(env.announce.mock.calls).toEqual([['u-1', clicked]]);
     // Whatever a tab wrote while the browser was away.
     await vi.waitFor(() => expect(env.clearLocalData).toHaveBeenCalledTimes(1));
     expect(client.finishSignOut(BACK)).toBe(false);
     expect(env.announce).toHaveBeenCalledTimes(1);
+  });
+
+  describe('nothing is deleted when the sign-out may be long past: somebody may have signed in since', () => {
+    const late: [string, () => void][] = [
+      ['more than a minute later', () => vi.advanceTimersByTime(MINUTE + 1)],
+      ['with the clock set back meanwhile', () => vi.setSystemTime(Date.now() - 1_000)],
+      ['with no time in the note', () => sessionStorage.setItem('mish.signed-out', 'u-1')],
+      ['with a broken time in the note', () => sessionStorage.setItem('mish.signed-out', 'soon u-1')],
+    ];
+
+    it.each(late)('back %s: the other tabs still hear of it', async (_name, happens) => {
+      await signIn();
+      env.announce.mockClear();
+      await client.signOut();
+      env.clearLocalData.mockClear();
+      happens();
+
+      expect(client.finishSignOut(BACK)).toBe(true);
+      expect(env.announce.mock.calls.map(([userId]) => userId)).toEqual(['u-1']);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(env.clearLocalData).not.toHaveBeenCalled();
+      // The receiving tabs get a time that they, too, take as old.
+      const at = env.announce.mock.calls[0]![1]!;
+      expect(Date.now() - at >= 0 && Date.now() - at <= MINUTE).toBe(false);
+    });
+
+    it.each([
+      ['late', () => Date.now() - MINUTE - 1],
+      ['from a clock ahead of this one', () => Date.now() + 1_000],
+      ['without a time', () => Number.NaN],
+    ])('a tab that hears of it %s ends, and deletes nothing', async (_name, at) => {
+      await signIn();
+      signedOutElsewhere(at());
+      expect(env.endPage).toHaveBeenCalledTimes(1);
+      const [otherUser, forget] = env.endPage.mock.calls[0]!;
+      expect(otherUser).toBe(false);
+      await forget!();
+      expect(env.clearLocalData).not.toHaveBeenCalled();
+      await expect(client.authFetch('/api/quizzes')).rejects.toBeInstanceOf(SessionUserChangedError);
+    });
   });
 
   it('a load that is not Keycloak’s way back says nothing, and neither does a later one', async () => {
@@ -726,7 +769,7 @@ describe('AUTH-027: signing out ends the other tabs', () => {
     signedOutElsewhere();
     expect(env.endPage).not.toHaveBeenCalled();
     await signIn();
-    signedInElsewhere('u-2', true);
+    signedInElsewhere('u-2', Date.now());
     expect(env.endPage).not.toHaveBeenCalled();
     expect((await client.authFetch('/api/quizzes')).status).toBe(200);
   });
@@ -746,7 +789,7 @@ describe('AUTH-027: signing out ends the other tabs', () => {
     const nothingEnded = () => {
       expect(env.endPage).not.toHaveBeenCalled();
       expect(env.clearLocalData).not.toHaveBeenCalled();
-      expect(env.announce.mock.calls.filter(([, signedOut]) => signedOut)).toEqual([]);
+      expect(env.announce.mock.calls.filter(([, signedOutAt]) => signedOutAt !== undefined)).toEqual([]);
       expect(client.finishSignOut(BACK)).toBe(false);
     };
 

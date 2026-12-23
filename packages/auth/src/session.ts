@@ -38,8 +38,16 @@ export class SessionUserChangedError extends Error {
 
 /** `state` of the end-session request: Keycloak adds it to the way back once it has ended the session. */
 export const SIGNED_OUT_STATE = 'signed-out';
-/** Who is signing out of this tab, until Keycloak brings it back. */
+/** When and who is signing out of this tab (`<ms> <userId>`), until Keycloak brings it back. */
 const SIGNED_OUT_KEY = 'mish.signed-out';
+/**
+ * How long after the click a sign-out still deletes what the browser keeps when it arrives (the way back from Keycloak,
+ * a tab that hears of it). A return takes seconds, on a slow network perhaps a minute; a tab frozen or a confirmation
+ * left open for longer may find somebody else's drafts there, as every tab shares them.
+ */
+const SIGN_OUT_FRESH_MS = 60_000;
+/** A missing or broken time, or one ahead of the clock, is not recent: in doubt nothing is deleted. */
+const isRecent = (at: number) => Date.now() - at >= 0 && Date.now() - at <= SIGN_OUT_FRESH_MS;
 
 /** redirect = the whole page goes to Keycloak; popup = re-login window; silent = prompt=none in a hidden frame. */
 export type SigninMode = 'redirect' | 'popup' | 'silent';
@@ -56,8 +64,8 @@ export type AuthState =
    */
   | { readonly status: 'expired'; readonly user: AuthUser; readonly dismissed?: boolean };
 
-/** What one tab tells the others: who signed in, or (`signedOut`) out. */
-export type TabListener = (userId: string, signedOut?: boolean) => void;
+/** What one tab tells the others: who signed in, or (with `signedOutAt`, when they clicked; NaN unknown) out. */
+export type TabListener = (userId: string, signedOutAt?: number) => void;
 
 export interface AuthClientOptions {
   loadPort: () => Promise<OidcPort>;
@@ -85,7 +93,7 @@ export interface AuthClient {
   joinOtherTabs(join: (heard: TabListener) => TabListener): void;
   /**
    * Start-up: whether `url` is Keycloak's way back from this tab's sign-out. The session has ended then: the other
-   * tabs are told, and what they stored meanwhile is deleted.
+   * tabs are told, and what was stored meanwhile is deleted unless the click is long past.
    */
   finishSignOut(url: string): boolean;
   /** Start-up: signs in from Keycloak's SSO session if there is one, else anonymous. Never navigates. */
@@ -195,10 +203,13 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     return replaced;
   }
 
-  function heard(userId: string, signedOut?: boolean) {
-    if (!signedOut) takenOver(userId);
+  function heard(userId: string, signedOutAt?: number) {
+    if (signedOutAt === undefined) takenOver(userId);
     else if (state.status === 'restoring') gone = userId;
-    else if (!replaced && currentUserId() === userId) giveUp(false, forget);
+    else if (!replaced && currentUserId() === userId) {
+      // Heard of late, the page still ends, but what is stored may be newer than the sign-out.
+      giveUp(false, isRecent(signedOutAt) ? forget : () => Promise.resolve());
+    }
   }
 
   let announce: TabListener | undefined;
@@ -338,11 +349,13 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       announce = join(heard);
     },
     finishSignOut(url) {
-      const userId = sessionStorage.getItem(SIGNED_OUT_KEY);
+      const note = sessionStorage.getItem(SIGNED_OUT_KEY);
       sessionStorage.removeItem(SIGNED_OUT_KEY);
-      if (userId === null || new URL(url).searchParams.get('state') !== SIGNED_OUT_STATE) return false;
-      announce?.(userId, true);
-      void forget();
+      if (note === null || new URL(url).searchParams.get('state') !== SIGNED_OUT_STATE) return false;
+      const space = note.indexOf(' ');
+      const at = space > 0 ? Number(note.slice(0, space)) : Number.NaN;
+      announce?.(note.slice(space + 1), at);
+      if (isRecent(at)) void forget();
       return true;
     },
     async clearStaleState() {
@@ -383,8 +396,8 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       }
     },
     async signOut() {
-      // The end-session URL first: if Keycloak cannot be reached the session stays as it was (DEVCR-V4 NIT 2) and the
-      // caller tells the user; requests never go out half signed-out.
+      // The end-session URL first: if it cannot be built (Keycloak unreachable before its metadata was read) the session
+      // stays as it was (DEVCR-V4 NIT 2) and the caller tells the user; requests never go out half signed-out.
       const url = await (await port()).signoutUrl(tokens?.idToken);
       const userId = currentUserId();
       clearTimeout(refreshTimer);
@@ -393,7 +406,7 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       options.endPage?.(false);
       await forget();
       // The other tabs hear of it only when Keycloak has ended the session (finishSignOut): until then it may stay.
-      if (userId !== undefined) sessionStorage.setItem(SIGNED_OUT_KEY, userId);
+      if (userId !== undefined) sessionStorage.setItem(SIGNED_OUT_KEY, `${Date.now()} ${userId}`);
       // The page leaves for Keycloak's end-session endpoint; the state stays until then, because an "anonymous" here
       // would make a route guard start a sign-in that races the logout (and Keycloak's session would still be alive).
       options.navigate(url);

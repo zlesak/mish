@@ -59,15 +59,15 @@ export function pageEnd(replace: (url: string) => void, url: string, label: () =
 
 /**
  * Tells the app's other tabs who signed in or out here; `heard` gets who does there. A sign-in is the bare user id, a
- * sign-out `{ signedOut: id }`, which a tab of an older version ignores.
+ * sign-out `{ signedOut: id, at: time of the click }`, which a tab of an older version ignores.
  */
 export function userChannel(heard: TabListener): TabListener {
   if (typeof BroadcastChannel === 'undefined') return () => undefined;
   const channel = new BroadcastChannel('mish-user');
   channel.onmessage = ({ data }) => {
-    const signedOut = (data as { signedOut?: unknown } | null | undefined)?.signedOut;
+    const { signedOut, at } = (data ?? {}) as { signedOut?: unknown; at?: unknown };
     if (typeof data === 'string' && data) heard(data);
-    else if (typeof signedOut === 'string' && signedOut) heard(signedOut, true);
+    else if (typeof signedOut === 'string' && signedOut) heard(signedOut, typeof at === 'number' ? at : Number.NaN);
   };
-  return (userId, signedOut) => channel.postMessage(signedOut ? { signedOut: userId } : userId);
+  return (userId, at) => channel.postMessage(at === undefined ? userId : { signedOut: userId, at });
 }

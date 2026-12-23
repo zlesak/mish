@@ -4,7 +4,7 @@ import { frameSignin, popupSignin } from './browser';
 import { clearLocalData } from './local-data';
 import { createOidcPort } from './oidc';
 import { safeReturnTo } from './return-to';
-import { createAuthClient, type AuthClient, type OidcPort } from './session';
+import { createAuthClient, SIGNED_OUT_STATE, type AuthClient, type OidcPort } from './session';
 import { pageEnd, userChannel } from './start-over';
 
 /** Full-page sign-in comes back here (the shell's sign-in route). */
@@ -84,7 +84,13 @@ export async function startAuth(): Promise<void> {
   auth.joinOtherTabs(userChannel);
   void auth.clearStaleState();
   const url = new URL(window.location.href);
-  if (auth.finishSignOut(url.href)) window.history.replaceState(null, '', url.pathname);
+  auth.finishSignOut(url.href);
+  // The mark of the way back from a sign-out goes from the address, whether or not this tab has anything to tell.
+  if (url.searchParams.get('state') === SIGNED_OUT_STATE) {
+    const clean = new URL(url);
+    clean.searchParams.delete('state');
+    window.history.replaceState(null, '', `${clean.pathname}${clean.search}${clean.hash}`);
+  }
   if (!isSigninCallback(url)) return auth.restore();
   const returnTo = await auth.completeSignIn(url.href);
   window.history.replaceState(null, '', safeReturnTo(returnTo, window.location.origin));

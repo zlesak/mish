@@ -361,7 +361,8 @@ Odpověď na #81 a otevřenou otázku 11 v [kontraktech](../api/README.md#otevř
   se vyprázdní (i při odhlášení). Totéž přihlášení stejného uživatele nic nemění. Odhlášení ukončí i ostatní záložky
   téže osoby (AUTH-027): odhlašující záložka jim ho oznámí tímtéž kanálem, až ji Keycloak po ukončení relace vrátí
   (`state` v požadavku na ukončení relace a poznámka v `sessionStorage`), ty se skryjí, zakážou si otevírat IndexedDB,
-  smažou lokální data a nahradí se úvodní stránkou. Do logu jde z chyby přihlášení jen
+  smažou lokální data a nahradí se úvodní stránkou. Mazání
+  při návratu i v ostatních záložkách proběhne jen do minuty od kliknutí (čas nese poznámka i zpráva). Do logu jde z chyby přihlášení jen
   `name`, `error` a `error_description` (formulář s refresh tokenem nebo kódem nikdy).
 - **Otevřít znovu:** nález XSS nebo kompromitované závislosti, kterou CSP nezastavilo (→ BFF s cookie),
   napojení univerzitního IdP, které vyžaduje jiný flow, nebo měření ukáže, že načítání přes `fetch`

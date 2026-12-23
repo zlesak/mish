@@ -170,9 +170,23 @@ describe('userChannel', () => {
     other.onmessage = ({ data }) => raw.push(data);
     const tell = userChannel(vi.fn());
     userChannel(theirs);
-    tell('u-1', true);
-    await vi.waitFor(() => expect(theirs.mock.calls).toEqual([['u-1', true]]));
-    expect(raw).toEqual([{ signedOut: 'u-1' }]);
+    tell('u-1', 1_000);
+    await vi.waitFor(() => expect(theirs.mock.calls).toEqual([['u-1', 1_000]]));
+    expect(raw).toEqual([{ signedOut: 'u-1', at: 1_000 }]);
+    other.close();
+  });
+
+  it('a sign-out without a usable time is still one, of an unknown time', async () => {
+    const heard = vi.fn();
+    userChannel(heard);
+    const other = new BroadcastChannel('mish-user');
+    other.postMessage({ signedOut: 'u-1' });
+    other.postMessage({ signedOut: 'u-2', at: '1000' });
+    await vi.waitFor(() => expect(heard).toHaveBeenCalledTimes(2));
+    expect(heard.mock.calls).toEqual([
+      ['u-1', Number.NaN],
+      ['u-2', Number.NaN],
+    ]);
     other.close();
   });
 

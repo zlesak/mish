@@ -161,17 +161,26 @@ test(
     });
     await editor.goto('/chapters/new');
     const name = editor.getByRole('textbox', { name: new RegExp(`^${texts.chapters.editor.basics.name}`) });
+    // Touched by the user first: without that the browser asks nobody whether to leave.
+    await name.click();
     await name.fill('Rozepsaná kapitola');
     await expect.poll(() => draftKeys(editor), { timeout: 20_000 }).toHaveLength(1);
     // Typed since the last write: still due when the sign-out comes.
     await name.fill('Rozepsaná kapitola, pokračování');
+    await expect(name).toHaveValue('Rozepsaná kapitola, pokračování');
+    // The editor's guard is up: leaving would ask.
+    expect(await editor.evaluate(() => !dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true);
 
     await page.getByRole('button', { name: /alice/i }).click();
     await page.getByRole('menuitem', { name: texts.shell.account.signOut }).click();
 
     await expect.poll(() => new URL(editor.url()).pathname).toBe('/');
     await expect(editor.getByRole('banner').getByRole('link', { name: texts.shell.account.signIn })).toBeVisible();
-    await expect(editor.getByText('Rozepsaná kapitola')).toHaveCount(0);
+    await expect(name).toHaveCount(0);
+    const values = await editor
+      .locator('input, textarea')
+      .evaluateAll((fields) => fields.map((f) => (f as HTMLInputElement).value));
+    expect(values.filter((value) => value.includes('Rozepsaná'))).toEqual([]);
     expect(asked).toBe(0);
     // Neither database is there, and a late write would have shown by now.
     await editor.waitForTimeout(6_000);

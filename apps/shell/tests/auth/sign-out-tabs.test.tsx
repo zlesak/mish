@@ -40,18 +40,37 @@ describe('AUTH-027: signing out and the other tabs', () => {
     const back = await freshAuth(null);
     await back.auth.startAuth();
 
-    await vi.waitFor(() => expect(other.heard).toEqual([{ signedOut: 'alice' }]));
+    await vi.waitFor(() => expect(other.heard).toEqual([{ signedOut: 'alice', at: expect.any(Number) }]));
     expect(window.location.search).toBe('');
     expect(back.client.getState().status).toBe('anonymous');
   });
 
   it('a tab that hears of it is hidden and replaced by the start page', async () => {
     const { environment } = await setup();
-    tab().channel.postMessage({ signedOut: 'alice' });
+    tab().channel.postMessage({ signedOut: 'alice', at: Date.now() });
     await vi.waitFor(() => expect(environment.replace).toHaveBeenCalledWith('/'));
     expect(document.body.style.display).toBe('none');
     expect(environment.navigate).not.toHaveBeenCalled();
     expect(environment.port.signinUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it('the mark of the way back leaves the address also when there is nothing to tell', async () => {
+    const other = tab();
+    window.history.replaceState(null, '', '/info?state=signed-out#help');
+    await setup();
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe('/info#help');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Only the sign-in of this page was told: no sign-out.
+    expect(other.heard).toEqual(['alice']);
+  });
+
+  it('a sign-in on its way back keeps its own answer', async () => {
+    window.history.replaceState(null, '', '/sign-in?state=signed-out#code=c&state=s');
+    const page = await freshAuth(tokensFor('alice', ['teacher']));
+    await page.auth.startAuth();
+    expect(page.port.completeSignin).toHaveBeenCalledWith(expect.stringContaining('#code=c&state=s'));
+    expect(page.client.getState().status).toBe('signed-in');
+    expect(window.location.pathname + window.location.search + window.location.hash).toBe('/');
   });
 
   it('a session that expires is not told to anybody', async () => {
