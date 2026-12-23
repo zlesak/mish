@@ -336,7 +336,8 @@
       "text": "The model created earlier has been deleted meanwhile, or can no longer be traced. Check the list. The chosen files are being uploaded again; once they are checked, save to create a new model."
     },
     "forbidden": {
-      "title": "You may no longer change this model"
+      "title": "You may no longer change this model",
+      "saved": "Your changes are saved; the model was not published."
     },
     "reloaded": {
       "title": "Current version loaded",

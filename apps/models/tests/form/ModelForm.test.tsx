@@ -2139,7 +2139,26 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     expect(screen.getByText(i18n.t('errors:NOT_PERMITTED'))).toBeTruthy();
     expect(screen.queryByText(t('form.publishFailed.title'))).toBeNull();
     expect(screen.queryByText(t('form.publishFailed.text'), { exact: false })).toBeNull();
+    expect(screen.queryByText(t('form.forbidden.saved'))).toBeNull();
     expect(document.activeElement).not.toBe(document.body);
+  });
+
+  it('#638: a conflict with nothing changed in the form says nothing about throwing changes away', async () => {
+    publishAnswers = [json({ type: 'x', title: 'x', status: 409, code: 'VERSION_CONFLICT' }, 409)];
+    const user = await open();
+    await press(user, 'form.publish');
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    expect(within(dialog).queryByText(t('conflict.lostText'))).toBeNull();
+  });
+
+  it('#638: a publish refused after the edit was stored says the edit is stored', async () => {
+    publishAnswers = [json({ type: 'x', title: 'x', status: 403, code: 'NOT_PERMITTED' }, 403)];
+    const user = await open();
+    await user.type(nameField(), ' moje');
+    await press(user, 'form.publish');
+    expect(await screen.findByText(t('form.forbidden.title'))).toBeTruthy();
+    expect(screen.getByText(t('form.forbidden.saved'))).toBeTruthy();
+    expect(server.name).toBe('Koule moje');
   });
 
   it.each(['Escape', 'conflict.back', 'common.close'])(
@@ -2148,10 +2167,14 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
       const user = await open();
       await user.type(nameField(), ' moje');
       server = { ...server, version: 9 };
+      // The disabled button loses the focus in a browser: the dialog has nothing to give it back to. Blurred while
+      // the save is held, as jsdom keeps the focus there.
+      const answer = hold();
       await press(user, 'form.save');
+      (document.activeElement as HTMLElement).blur();
+      await answer();
       const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
       expect(within(dialog).getByText(t('conflict.lostText'))).toBeTruthy();
-      // The disabled button lost the focus in a browser: the dialog has nothing to give it back to.
       if (how === 'Escape') await user.keyboard('{Escape}');
       else await user.click(within(dialog).getByRole('button', { name: t(how) }));
       await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('form.save') })));
@@ -2373,9 +2396,16 @@ describe('what is said and compared after a model save (#590, #583)', () => {
     expect(screen.getByRole('progressbar', { name: t('detail.loading') })).toBeTruthy();
     expect(document.activeElement).toBe(retry);
     await act(async () => release!());
-    api.mockImplementation(fake);
+    // A save that is refused keeps the form: what was said about reading goes all the same.
+    api.mockImplementation(async (input, init) =>
+      init?.method === 'PUT'
+        ? json({ type: 'x', title: 'x', status: 422, code: 'VALIDATION_FAILED' }, 422)
+        : fake(input, init),
+    );
     await press(user, 'form.save');
-    await waitFor(() => expect(screen.queryByText(t('detail.error'))).toBeNull());
+    expect(await screen.findByText(t('form.saveFailed'))).toBeTruthy();
+    expect(screen.queryByText(t('detail.error'))).toBeNull();
+    api.mockImplementation(fake);
   });
 
   it('#638: a loaded current version says so and takes the focus', async () => {
@@ -2386,6 +2416,17 @@ describe('what is said and compared after a model save (#590, #583)', () => {
     await waitFor(() => expect(nameField().value).toBe('Od Dany'));
     const notice = screen.getByText(t('form.reloaded.title'));
     await waitFor(() => expect(document.activeElement?.contains(notice)).toBe(true));
+    api.mockImplementation(async (input, init) =>
+      init?.method === 'PUT'
+        ? json({ type: 'x', title: 'x', status: 422, code: 'VALIDATION_FAILED' }, 422)
+        : fake(input, init),
+    );
+    const user = userEvent.setup();
+    await user.type(nameField(), ' dál');
+    await press(user, 'form.save');
+    expect(await screen.findByText(t('form.saveFailed'))).toBeTruthy();
+    expect(screen.queryByText(t('form.reloaded.title'))).toBeNull();
+    api.mockImplementation(fake);
   });
 
   it('typed during a publish: the message says it is published and the later changes are not saved', async () => {

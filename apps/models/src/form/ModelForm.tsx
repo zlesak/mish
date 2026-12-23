@@ -254,7 +254,8 @@ function ModelForm({
   /** A save without an answer: the next one first reads whether it was stored. */
   const lostRef = useRef<LostSave<Model>>(undefined);
   /** The model is saved and only publishing it failed (#525), with the error when it happened on this page. */
-  const [publishError, setPublishError] = useState<{ error?: unknown } | null>(null);
+  /** `edited`: the same press stored the author's changes before its publish failed. */
+  const [publishError, setPublishError] = useState<{ error?: unknown; edited?: boolean } | null>(null);
   /** #563: a publish of the author's `version` that had no answer; `known` = the model could be read after it. */
   const [unanswered, setUnanswered] = useState<{ version: number; known: boolean } | null>(null);
   const publishUnknown = unanswered?.known === false;
@@ -727,14 +728,14 @@ function ModelForm({
         if (late) showToast({ tone: 'warning', title: t('form.savedEarlier') });
         if (changed) setConflict({ saved: true });
         else {
-          setPublishError({ error });
+          setPublishError({ error, edited: true });
           void readPublishTarget(created, 1);
         }
       } else {
         if (accepted || saved) events.emit('content:changed', { kind: 'model', id: stored!.id! });
         if (changed) setConflict({ saved: accepted });
         else if (saved) {
-          setPublishError({ error });
+          setPublishError({ error, edited: accepted });
           if (accepted && guard.isOpen()) void readPublishTarget(stored!.id!, stored!.version!);
         } else setSaveError(error);
       }
@@ -964,7 +965,8 @@ function ModelForm({
         isApiError(publishError.error) && publishError.error.status === 403 ? (
           // #657: the model changed owners meanwhile: nothing about a draft or another try.
           <Notification tone="danger" title={t('form.forbidden.title')}>
-            {problemText(publishError.error)}
+            <p>{problemText(publishError.error)}</p>
+            {publishError.edited ? <p>{t('form.forbidden.saved')}</p> : null}
           </Notification>
         ) : (
           <Notification

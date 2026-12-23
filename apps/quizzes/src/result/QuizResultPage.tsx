@@ -9,7 +9,7 @@ import { Button } from '@mish/ui/button';
 import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import type { RemotePageProps } from '@mish/mf-config/contract';
-import { isApiError } from '@mish/api-client';
+import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetQuizResult } from '@mish/api-client/assessment';
 import { useProblemText } from '../player/problem';
 import { gradeOf } from '../common/grade';
@@ -30,6 +30,10 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
     document.getElementById('quiz-step')?.focus();
   }, [step]);
 
+  const gone = query.isError && isApiError(query.error) && [403, 404].includes(query.error.status);
+  // #638: once said to be gone, a later outage must not show the old copy again.
+  useDropGone(query.queryKey, gone);
+
   if (query.isPending) {
     return (
       <Page title={t('result.title')}>
@@ -40,7 +44,6 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
     );
   }
   // #638: a later read that fails keeps the loaded result, unless it says the result is not there any more.
-  const gone = isApiError(query.error) && [403, 404].includes(query.error.status);
   if (query.isError && (!query.data || gone)) {
     return (
       <Page title={t('result.title')}>

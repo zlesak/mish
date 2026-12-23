@@ -4,7 +4,7 @@
 // and error states.
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { LEAVE_GUARD_CHECK_EVENT } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
@@ -175,12 +175,48 @@ describe('#638: the form of a new group asks before it is left (NAV-006)', () =>
     },
   );
 
-  it('nothing typed, or the form cancelled: nothing asks', async () => {
+  it('"Zrušit" with something typed asks too; "Zůstat" keeps it, leaving closes the form', async () => {
     const user = await write('list.create.name');
+    const cancel = () => user.click(screen.getByRole('button', { name: t('list.create.cancel') }));
+    await cancel();
+    const dialog = await screen.findByRole('alertdialog', { name: t('list.leave.title') });
+    await user.click(within(dialog).getByRole('button', { name: t('list.leave.stay') }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(
+      screen.getByRole<HTMLInputElement>('textbox', { name: (n) => n.startsWith(t('list.create.name')) }).value,
+    ).toBe('Anatomie');
+    await cancel();
+    await user.click(await screen.findByRole('button', { name: t('list.leave.leave') }));
+    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
+    expect(currentLocation()).toBe('/courses/groups');
+    expect(unload()).toBe(false);
+  });
+
+  it('nothing typed: "Zrušit" closes the form without asking', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups'));
+    await user.click((await screen.findAllByRole('button', { name: t('list.create.open') }))[0]!);
     await user.click(screen.getByRole('button', { name: t('list.create.cancel') }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    await user.click(screen.getByRole('link', { name: t('list.back') }));
+    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+  });
+
+  // As the other editors while their request runs: only what was typed since it was sent would be asked about, and
+  // here nothing can be.
+  it('while the create runs, leaving does not ask', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (init?.method === 'POST') await gate;
+      return usualFetch(input, init);
+    });
+    const user = await write('list.create.name');
+    await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
     expect(unload()).toBe(false);
     await user.click(screen.getByRole('link', { name: t('list.back') }));
     await waitFor(() => expect(currentLocation()).toBe('/courses'));
+    await act(async () => release());
   });
 
   it('a founded group goes to its page without asking', async () => {
@@ -1465,6 +1501,8 @@ describe('a group created without an answer and changed since (#646)', () => {
     const reads = () => calls('GET', '/api/groups').filter(([u]) => !String(u).includes('/api/groups/')).length;
     const before = reads();
     await user.click(screen.getByRole('button', { name: t('list.create.cancel') }));
+    // The name is still typed: "Zrušit" asks (NAV-006).
+    await user.click(await screen.findByRole('button', { name: t('list.leave.leave') }));
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
     await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
     expect(screen.getByRole('list', { name: t('list.listLabel') })).toBeTruthy();
@@ -1477,6 +1515,8 @@ describe('a group created without an answer and changed since (#646)', () => {
     const reads = () => calls('GET', '/api/groups').filter(([u]) => !String(u).includes('/api/groups/')).length;
     const before = reads();
     await user.click(screen.getByRole('button', { name: t('list.create.cancel') }));
+    // The name is still typed: "Zrušit" asks (NAV-006).
+    await user.click(await screen.findByRole('button', { name: t('list.leave.leave') }));
     await waitFor(() => expect(reads()).toBeGreaterThan(before));
     await user.click(screen.getByRole('button', { name: t('list.create.open') }));
     expect(name().value).toBe('');
@@ -1645,5 +1685,24 @@ describe('#638: a group action without an answer is not called a failure', () =>
     lose('POST');
     await user.click(screen.getByRole('button', { name: t('detail.code.generate') }));
     expect(await screen.findByText(t('detail.code.firstUnknown'))).toBeTruthy();
+  });
+});
+
+describe('#638: a new code of a group asked for while offline', () => {
+  it('is not sent for certain: the code on screen stays and nothing says it may be dead', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    await user.click(await screen.findByRole('button', { name: t('detail.code.generate') }));
+    await screen.findByText(t('detail.code.issuedTitle'));
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    onTestFinished(() => online.mockRestore());
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (init?.method === 'POST') throw new TypeError('Failed to fetch');
+      return usualFetch(input, init);
+    });
+    await user.click(screen.getByRole('button', { name: t('detail.code.generate') }));
+    expect(await screen.findByText(t('detail.code.offline'))).toBeTruthy();
+    expect(screen.getByText(t('detail.code.issuedTitle'))).toBeTruthy();
+    expect(screen.queryByText(t('detail.code.generateUnknown'))).toBeNull();
   });
 });

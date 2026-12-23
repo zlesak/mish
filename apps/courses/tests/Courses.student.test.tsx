@@ -171,3 +171,35 @@ describe('#638: a read in the background that fails keeps the loaded course', ()
     expect(await screen.findByText(t('page.missing'))).toBeTruthy();
   });
 });
+
+describe('#638: a course once said to be gone stays gone until a read succeeds', () => {
+  const open = async () => {
+    const client = testQueryClient();
+    render(remote(i18n, '/courses/K', client));
+    await screen.findByRole('heading', { level: 1, name: 'Mozek' });
+    const read = () =>
+      act(async () => {
+        await client.refetchQueries();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    const answer = async (status: number) => {
+      courseStatus = status;
+      await read();
+    };
+    return { answer, read };
+  };
+
+  it.each([403, 404])(
+    '%s, then an outage: nothing of it comes back; a later successful read shows it',
+    async (status) => {
+      const { answer, read } = await open();
+      await answer(status);
+      expect(screen.queryByRole('heading', { level: 1, name: 'Mozek' })).toBeNull();
+      await answer(503);
+      await read();
+      expect(screen.queryByRole('heading', { level: 1, name: 'Mozek' })).toBeNull();
+      await answer(200);
+      expect(screen.queryByRole('heading', { level: 1, name: 'Mozek' })).toBeTruthy();
+    },
+  );
+});

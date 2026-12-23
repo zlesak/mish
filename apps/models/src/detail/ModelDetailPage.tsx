@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
-import { isApiError } from '@mish/api-client';
+import { isApiError, useDropGone } from '@mish/api-client';
 import {
   getGetModelQueryKey,
   getListModelsQueryKey,
@@ -70,6 +70,9 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
 
   // #638: a later read that fails keeps the loaded model, unless the viewer may not read it any more.
   const refused = query.isError && isApiError(query.error) && query.error.status === 403;
+  // Once said to be gone, a later outage must not show the old copy again.
+  useDropGone(query.queryKey, refused || gone);
+
   if (gone) return <NotFound />;
   if (!model || refused) {
     return (

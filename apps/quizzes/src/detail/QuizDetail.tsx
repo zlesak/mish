@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { isApiError } from '@mish/api-client';
+import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetQuizAttemptState, useListQuizResults } from '@mish/api-client/assessment';
 import { useGetQuiz, useGetQuizSummary, type ProblemFieldError, type QuickQuiz } from '@mish/api-client/quizzes';
 import { useFormat, useTranslation } from '@mish/i18n';
@@ -51,6 +51,10 @@ function Loader(props: PageProps) {
   // again: to the new button), not to <body>.
   const retryFocus = usePageRetryFocus(query.isSuccess, query.isError);
 
+  // #638: once said to be gone, a later outage must not show the old copy again.
+  const gone = query.isError && isMissing(query.error);
+  useDropGone(query.queryKey, gone);
+
   if (query.isPending)
     return (
       <Page title={t('detail.title')}>
@@ -58,7 +62,7 @@ function Loader(props: PageProps) {
       </Page>
     );
   // #638: a later read that fails keeps the loaded quiz, unless it says the quiz is not there any more.
-  if (query.isError && (!query.data || isMissing(query.error))) {
+  if (query.isError && (!query.data || gone)) {
     // No technical details (mishappfrontend#78): one page for "not there", the problem's catalogue text otherwise.
     const missing = isMissing(query.error);
     return (

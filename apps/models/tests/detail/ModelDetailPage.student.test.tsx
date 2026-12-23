@@ -93,3 +93,41 @@ describe('#638: a read in the background of an open model', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Pánev' })).toBeTruthy();
   });
 });
+
+describe('#638: a model once said to be gone stays gone until a read succeeds', () => {
+  const usual = api.getMockImplementation()!;
+  afterEach(() => void api.mockImplementation(usual));
+  const open = async () => {
+    const client = shellQueryClient();
+    render(remote(i18n, '/models/m2', client));
+    await screen.findByRole('heading', { level: 1, name: 'Pánev' });
+    const read = () =>
+      act(async () => {
+        await client.refetchQueries();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    const answer = async (status: number) => {
+      api.mockImplementation(async (input, init) =>
+        status !== 200 && new URL(String(input), 'https://app').pathname === '/api/models/m2'
+          ? json({ type: 'x', title: 'x', status, code: 'X' }, status)
+          : usual(input, init),
+      );
+      await read();
+    };
+    return { answer, read };
+  };
+
+  it.each([403, 404])(
+    '%s, then an outage: nothing of it comes back; a later successful read shows it',
+    async (status) => {
+      const { answer, read } = await open();
+      await answer(status);
+      expect(screen.queryByRole('heading', { level: 1, name: 'Pánev' })).toBeNull();
+      await answer(503);
+      await read();
+      expect(screen.queryByRole('heading', { level: 1, name: 'Pánev' })).toBeNull();
+      await answer(200);
+      expect(screen.queryByRole('heading', { level: 1, name: 'Pánev' })).toBeTruthy();
+    },
+  );
+});

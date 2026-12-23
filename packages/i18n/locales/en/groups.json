@@ -50,7 +50,7 @@
     },
     "leave": {
       "title": "Leave without saving?",
-      "text": "The group has not been created yet. What you typed will be lost.",
+      "text": "What you typed into the form will not be kept.",
       "stay": "Stay",
       "leave": "Leave without saving",
       "close": "Close the question"
@@ -159,7 +159,8 @@
       "copyFailed": "The code could not be copied, write it down by hand.",
       "disableUnknown": "We could not tell whether the code was turned off",
       "generateUnknown": "The server did not answer, so it is not certain whether a new code was created. The earlier code may no longer work and the new one was not shown. Generate a code again.",
-      "firstUnknown": "The server did not answer, so it is not certain whether the code was created. If it was, it was not shown. Generate a code again."
+      "firstUnknown": "The server did not answer, so it is not certain whether the code was created. If it was, it was not shown. Generate a code again.",
+      "offline": "You are offline, so nothing was sent and no new code was created. Try again once you are connected."
     },
     "leave": {
       "title": "Leave without saving?",

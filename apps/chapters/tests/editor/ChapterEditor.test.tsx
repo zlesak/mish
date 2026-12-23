@@ -2443,6 +2443,21 @@ describe('a delete or restore that fails after the author left the editor (#616)
     },
   );
 
+  it('#638: a failed delete after what refused the save was fixed: no "blocked" notice any more', async () => {
+    const answer = hold(actions.delete.method, actions.delete.path, () => problem(403, 'NOT_PERMITTED'));
+    await openStored();
+    const name = screen.getByRole('textbox', { name: new RegExp(`^${t('editor.basics.name')}`) });
+    await user().clear(name);
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    expect(await screen.findByText(t('editor.blocked.title'))).toBeTruthy();
+    await user().type(name, 'Stehenní kost');
+    await actions.delete.run();
+    await waitFor(() => expect(sent(actions.delete.method, actions.delete.path)).toHaveLength(1));
+    await answer();
+    expect(await screen.findByText(t('editor.deleteFailed'))).toBeTruthy();
+    expect(screen.queryByText(t('editor.blocked.title'))).toBeNull();
+  });
+
   it('#638: a refused delete names the deletion', async () => {
     const answer = hold(actions.delete.method, actions.delete.path, () => problem(403, 'NOT_PERMITTED'));
     await openStored();

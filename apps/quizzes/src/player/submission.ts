@@ -12,7 +12,8 @@ type Answers = AttemptSubmit['answers'];
 export type SubmissionState =
   | { kind: 'sending' }
   /** The time is up and a try failed: it is sent again until the server answers. */
-  | { kind: 'retrying'; error: unknown }
+  /** `unsure`: a try got no answer, so the server may hold the submission, whatever the latest one was told. */
+  | { kind: 'retrying'; error: unknown; unsure: boolean }
   | { kind: 'stored'; result: QuizResult; answers: Answers; auto: boolean }
   | { kind: 'closed'; resultId: string | undefined }
   /**
@@ -164,7 +165,7 @@ export class Submission {
     this.retry = again;
     this.timer = setTimeout(again, retryDelay(tries));
     window.addEventListener('online', again);
-    this.publish({ kind: 'retrying', error });
+    this.publish({ kind: 'retrying', error, unsure: unanswered.has(this.attemptId) });
   }
 
   private verdict(error: unknown, outcome: 'refused' | 'unanswered' | null): SubmissionState {

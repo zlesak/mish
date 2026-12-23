@@ -926,6 +926,17 @@ describe('#616: a submission that ends after the student left', () => {
       expect(titles()).toEqual([t('player.left.submitUnknown')]);
     });
 
+    it('while the time-up tries go on: a later refusal does not turn it into a failure', async () => {
+      let tried = 0;
+      const fake = await expire(() => (++tried === 1 ? lost() : problem(429, 'RATE_LIMITED')));
+      expect(await screen.findByText(t('player.left.submitUnknown'))).toBeTruthy();
+      window.dispatchEvent(new Event('online'));
+      await tries(fake, 2);
+      await settle();
+      expect(screen.getByText(t('player.left.submitUnknown'))).toBeTruthy();
+      expect(screen.queryByText(t('player.submit.failedTitle'))).toBeNull();
+    }, 20_000);
+
     it('with the page open: not certain, no end dialog, and submitting again shows the result', async () => {
       const { user } = await second(false, () => json(result(), 200));
       expect(screen.getByText(t('player.left.submitUnknown'))).toBeTruthy();

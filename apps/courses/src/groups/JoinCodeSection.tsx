@@ -60,6 +60,8 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
     setFailure('');
     if (Object.keys(next).length > 0) return;
     setBusy(true);
+    // Offline before anything is sent: the request surely does not reach the server.
+    const offline = !navigator.onLine;
     try {
       const result = await createGroupJoinCode(groupId, { ...(validFrom ? { validFrom } : {}), validTo });
       setIssued(result);
@@ -67,6 +69,7 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
       await onChanged();
     } catch (error) {
       if (!unanswered(error)) return setFailure(problemText(error));
+      if (offline) return setFailure(t('detail.code.offline'));
       // #638: the server may have replaced the code all the same: an earlier one shown here may be dead, and a new
       // one has never been shown. Only making another gives a code that is known to work.
       setIssued(null);

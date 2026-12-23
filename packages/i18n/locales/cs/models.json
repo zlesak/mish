@@ -336,7 +336,8 @@
       "text": "Model z dřívějšího vytvoření byl mezitím smazán, nebo už ho nelze dohledat. Zkontrolujte seznam. Vybrané soubory se nahrávají znovu; po jejich kontrole uložte a založí se nový model."
     },
     "forbidden": {
-      "title": "Model už nemůžete upravovat"
+      "title": "Model už nemůžete upravovat",
+      "saved": "Vaše změny jsou uložené, publikovat se model nepodařilo."
     },
     "reloaded": {
       "title": "Načtena aktuální verze",

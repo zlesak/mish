@@ -230,3 +230,46 @@ describe('#638: a read in the background that fails keeps the loaded result', ()
     expect(await screen.findByText(t('result.loadFailed'))).toBeTruthy();
   });
 });
+
+describe('#638: a result once said to be gone stays gone until a read succeeds', () => {
+  const open = async () => {
+    const client = testQueryClient();
+    serve(result());
+    render(remote(i18n, PATH, client));
+    await screen.findByRole('heading', { level: 1, name: t('result.heading', { name: 'Kosti stehna' }) });
+    const read = () =>
+      act(async () => {
+        await client.refetchQueries();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    const answer = async (status: number) => {
+      serve(
+        status === 200
+          ? result()
+          : () => new Response(JSON.stringify({ type: 'x', title: 'x', status, code: 'X' }), { status }),
+      );
+      await read();
+    };
+    return { answer, read };
+  };
+
+  it.each([403, 404])(
+    '%s, then an outage: nothing of it comes back; a later successful read shows it',
+    async (status) => {
+      const { answer, read } = await open();
+      await answer(status);
+      expect(
+        screen.queryByRole('heading', { level: 1, name: t('result.heading', { name: 'Kosti stehna' }) }),
+      ).toBeNull();
+      await answer(503);
+      await read();
+      expect(
+        screen.queryByRole('heading', { level: 1, name: t('result.heading', { name: 'Kosti stehna' }) }),
+      ).toBeNull();
+      await answer(200);
+      expect(
+        screen.queryByRole('heading', { level: 1, name: t('result.heading', { name: 'Kosti stehna' }) }),
+      ).toBeTruthy();
+    },
+  );
+});

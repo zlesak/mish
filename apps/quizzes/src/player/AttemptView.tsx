@@ -18,7 +18,6 @@ import {
   type AttemptQuestion,
   type StudentAnswer,
 } from '@mish/api-client/assessment';
-import { failureOutcome } from '@mish/api-client';
 import { AUTO_SUBMIT_AT_SECONDS, Countdown, playerClock } from './countdown';
 import { Submission, type SubmissionPage, type SubmissionState } from './submission';
 import { QuizTimer } from './TimeLeft';
@@ -283,7 +282,7 @@ export function AttemptView({
       }
       if (state.kind === 'retrying') {
         setSending(true); // a page that comes back joins here
-        setUnsure(failureOutcome(state.error) === 'unanswered');
+        setUnsure(state.unsure);
         return setSubmitError(state.error);
       }
       submissionRef.current = null;

@@ -50,7 +50,7 @@
     },
     "leave": {
       "title": "Odejít bez uložení?",
-      "text": "Skupina ještě není založená. Po odchodu se vyplněné údaje ztratí.",
+      "text": "Co jste do formuláře vyplnili, se nezachová.",
       "stay": "Zůstat",
       "leave": "Odejít bez uložení",
       "close": "Zavřít dotaz"
@@ -159,7 +159,8 @@
       "copyFailed": "Kód se nepodařilo zkopírovat, opište ho ručně.",
       "disableUnknown": "Nepodařilo se zjistit, jestli byl kód vypnut",
       "generateUnknown": "Server neodpověděl, takže není jisté, jestli vznikl nový kód. Dřívější kód už nemusí platit a nový se nezobrazil. Vygenerujte kód znovu.",
-      "firstUnknown": "Server neodpověděl, takže není jisté, jestli kód vznikl. Pokud ano, nezobrazil se. Vygenerujte kód znovu."
+      "firstUnknown": "Server neodpověděl, takže není jisté, jestli kód vznikl. Pokud ano, nezobrazil se. Vygenerujte kód znovu.",
+      "offline": "Jste offline, takže se nic neodeslalo a nový kód nevznikl. Zkuste to po připojení."
     },
     "leave": {
       "title": "Odejít bez uložení?",

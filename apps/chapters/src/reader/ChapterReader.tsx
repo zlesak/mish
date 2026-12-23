@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
-import { isApiError } from '@mish/api-client';
+import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetChapter, useGetChapterReadingProgress, type Chapter } from '@mish/api-client/chapters';
 import { useListModelsByIds } from '@mish/api-client/models';
 import type { ModelViewerHandle, ViewerArea } from '@mish/3d-viewer';
@@ -104,6 +104,13 @@ function Loader(props: RemoteAppProps) {
   // unknown.
   const courseId = params.get(COURSE_PARAM) || null;
 
+  // #638: once said to be gone, a later outage must not show the old copy again. `openedId` keeps what the copy said:
+  // the chapter was open here, so its being gone has its own page.
+  const gone = query.isError && isGone(query.error);
+  useDropGone(query.queryKey, gone);
+  const [openedId, setOpenedId] = useState('');
+  if (query.data !== undefined && openedId !== chapterId) setOpenedId(chapterId);
+
   if (query.isPending)
     return (
       <Page title={t('reader.title')}>
@@ -111,8 +118,7 @@ function Loader(props: RemoteAppProps) {
       </Page>
     );
   // The chapter was open and reading it again says it is gone (after a refetch, or a 404 of the progress): its own page.
-  if (query.data !== undefined && query.isError && isGone(query.error))
-    return <Unavailable Page={Page} basePath={basePath} courseId={courseId} />;
+  if (openedId === chapterId && gone) return <Unavailable Page={Page} basePath={basePath} courseId={courseId} />;
   // #638: any other later read that fails keeps the open chapter.
   if (query.isError && !query.data) {
     // No technical details (mishappfrontend#78): one page for "not there", the problem's catalogue text otherwise.

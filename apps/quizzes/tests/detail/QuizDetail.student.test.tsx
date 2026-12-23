@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
-import { loadI18n, remote } from '../render';
+import { loadI18n, remote, testQueryClient } from '../render';
 
 let i18n: I18n;
 const quiz = {
@@ -103,4 +103,43 @@ describe('quiz detail for a student (#40)', () => {
     expect(screen.getByText(t('detail.error.missing'))).toBeTruthy();
     expect(screen.getByRole('link', { name: t('detail.backToList') }).getAttribute('href')).toBe('/quizzes');
   });
+});
+
+describe('#638: a quiz once said to be gone stays gone until a read succeeds', () => {
+  const usual = fetchSpy.getMockImplementation()!;
+  afterEach(() => void fetchSpy.mockImplementation(usual));
+  const open = async () => {
+    const client = testQueryClient();
+    render(remote(i18n, '/quizzes/q1', client));
+    await screen.findByRole('heading', { level: 1, name: 'Kosti stehna' });
+    const read = () =>
+      act(async () => {
+        await client.refetchQueries();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    const answer = async (status: number) => {
+      fetchSpy.mockImplementation(async (input) => {
+        const { pathname } = new URL(String(input), 'https://app');
+        if (pathname === '/api/quizzes/q1/summary')
+          return status === 200 ? json(quiz) : json({ ...problem, status }, status);
+        return usual(input);
+      });
+      await read();
+    };
+    return { answer, read };
+  };
+
+  it.each([403, 404])(
+    '%s, then an outage: nothing of it comes back; a later successful read shows it',
+    async (status) => {
+      const { answer, read } = await open();
+      await answer(status);
+      expect(screen.queryByRole('heading', { level: 1, name: 'Kosti stehna' })).toBeNull();
+      await answer(503);
+      await read();
+      expect(screen.queryByRole('heading', { level: 1, name: 'Kosti stehna' })).toBeNull();
+      await answer(200);
+      expect(screen.queryByRole('heading', { level: 1, name: 'Kosti stehna' })).toBeTruthy();
+    },
+  );
 });
