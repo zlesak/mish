@@ -87,6 +87,13 @@ describe('nextVersion', () => {
   it('fails when the object cannot be read, so nothing is written', async () => {
     await expect(nextVersion(fail(lost), 3, 4)).rejects.toBe(lost);
   });
+
+  it('after a save over a later version that was not stored, it is that version, not the one opened with', async () => {
+    const sent: LostSave<{ version: number; state: string }> = { version: 2, state: 'draft', holds: () => false };
+    await expect(nextVersion(holds(2, 'draft'), 1, undefined, sent)).resolves.toBe(2);
+    // A version read since then is newer still.
+    await expect(nextVersion(holds(5, 'draft'), 5, undefined, sent)).resolves.toBe(5);
+  });
 });
 
 type Held = { version: number; state: string; name: string };

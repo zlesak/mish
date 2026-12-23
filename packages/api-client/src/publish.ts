@@ -160,7 +160,8 @@ export async function nextVersion<T extends Versioned>(
   if (saved === undefined && !lost) return opened;
   const found = await read();
   if (lost && isStored(found, lost)) return found.version!;
-  if (saved === undefined) return opened;
+  // A save without an answer may have gone over a later version than the one opened (an earlier lost save, found stored).
+  if (saved === undefined) return Math.max(opened, lost?.version ?? opened);
   if (found.version === saved && found.state === 'draft') return saved;
   throw conflict();
 }

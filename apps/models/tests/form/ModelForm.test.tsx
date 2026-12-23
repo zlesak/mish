@@ -308,6 +308,21 @@ describe('the Idempotency-Key of createModel (#524)', () => {
     },
   );
 
+  it('#646: the model deleted meanwhile: every chosen file goes again, not only the first', async () => {
+    lostAnswers = 1;
+    const user = await fillForm(objWithUv());
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, png('kost.png'));
+    await waitFor(() => expect(screen.getAllByText(t('file.status.clean'))).toHaveLength(2));
+    await save(user, 1);
+    await screen.findByRole('alert');
+    api.mockImplementationOnce(api.getMockImplementation()!);
+    api.mockImplementationOnce(async () => json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404));
+    const sentBefore = vi.mocked(uploadFile).mock.calls.length;
+    await save(user, 2);
+    await screen.findByText(t('form.createStale.text'));
+    expect(vi.mocked(uploadFile).mock.calls.length).toBe(sentBefore + 2);
+  });
+
   it('kept while the accepted processing has no outcome: the create is accepted, then following it breaks off', async () => {
     processingState = 'queued';
     const user = await fillForm(objWithUv());

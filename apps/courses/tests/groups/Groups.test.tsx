@@ -1353,6 +1353,78 @@ describe('a group created without an answer and changed since (#646)', () => {
     expect(new Set(posts().map((i) => new Headers(i.headers).get('Idempotency-Key'))).size).toBe(1);
   });
 
+  it('the edit unreadable, the next one lost and not stored: the one after goes over the right version', async () => {
+    server();
+    const stored = putAnswer;
+    putAnswer = () => {
+      const n = puts().length;
+      if (n === 2) throw new TypeError('Failed to fetch');
+      if (n !== 1) return stored();
+      stored();
+      groupStatus = 503;
+      throw new TypeError('Failed to fetch');
+    };
+    const user = await lostCreate();
+    await user.type(name(), ' B');
+    await submit(user);
+    await screen.findByText(t('detail.edit.saveUnknown.text'));
+    groupStatus = 200;
+    await user.type(name(), ' C');
+    await submit(user);
+    await screen.findByText(t('list.editNotSaved.text'));
+    await user.type(name(), ' D');
+    await submit(user);
+    await founded('Kroužek B C D');
+    expect(puts().map((p) => p['version'])).toEqual([1, 2, 2]);
+  });
+
+  it.each([
+    { what: 'not stored', stored: false, title: 'left.notSaved' },
+    { what: 'unreadable', stored: true, title: 'left.saveUnknown' },
+  ])('left while the edit of the found group ends $what: the message is about saving', async ({ stored, title }) => {
+    server();
+    const write = putAnswer;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    putAnswer = () => {
+      if (stored) {
+        write();
+        groupStatus = 503;
+      }
+      throw new TypeError('Failed to fetch');
+    };
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (init?.method === 'PUT') await gate;
+      return usualFetch(input, init);
+    });
+    const user = await lostCreate();
+    await user.type(name(), ' B');
+    await submit(user);
+    await waitFor(() => expect(calls('PUT')).toHaveLength(1));
+    await act(async () => void (await goTo('/courses/new')));
+    await act(() => {
+      release();
+      return new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(vi.mocked(showToast).mock.calls).toStrictEqual([
+      [{ tone: 'warning', title: t(title), description: 'Kroužek B' }],
+    ]);
+  });
+
+  it('cancelled while the list cannot be read: the list shown stays', async () => {
+    server();
+    const user = await lostCreate();
+    await screen.findByRole('list', { name: t('list.listLabel') });
+    listStatus = 503;
+    const reads = () => calls('GET', '/api/groups').filter(([u]) => !String(u).includes('/api/groups/')).length;
+    const before = reads();
+    await user.click(screen.getByRole('button', { name: t('list.create.cancel') }));
+    await waitFor(() => expect(reads()).toBeGreaterThan(before));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.getByRole('list', { name: t('list.listLabel') })).toBeTruthy();
+    expect(screen.queryByText(t('list.error'))).toBeNull();
+  });
+
   it('cancelled and started again: an empty form and a new group, and the list is read again', async () => {
     server();
     const user = await lostCreate();
@@ -1383,7 +1455,8 @@ describe('a group created without an answer and changed since (#646)', () => {
       return usualFetch(input, init);
     });
     await submit(user);
-    expect(screen.getByText(said)).toBeTruthy();
+    expect(screen.getByText(said).className).toContain('unseen');
+    expect(screen.getByRole('button', { name: t('list.create.cancel') })).toHaveProperty('disabled', true);
     await act(async () => release());
     await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
   });
@@ -1399,7 +1472,9 @@ describe('a group created without an answer and changed since (#646)', () => {
     await user.type(name(), ' B');
     await submit(user);
     await waitFor(() => expect(puts()).toHaveLength(1));
-    await screen.findByRole('alert');
+    expect(await screen.findByText(t('list.editNotSaved.text'))).toBeTruthy();
+    // The group exists: the list is read again to show it.
+    await waitFor(() => expect(calls('GET').filter(([u]) => /\/api\/groups(\?|$)/.test(String(u))).length).toBe(2));
     await submit(user);
     await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
     expect(posts()).toHaveLength(3);

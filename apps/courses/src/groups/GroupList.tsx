@@ -62,7 +62,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   const groups = useListGroups({ page: page - 1, size: PAGE_SIZE }, { query: { placeholderData: keepPreviousData } });
   // #443: the h1 names the listing: after a pressed "Zkusit znovu" that brought the groups, the keyboard goes there (one
   // that failed again: to the new button), not to <body>.
-  const retryFocus = usePageRetryFocus(groups.isSuccess, groups.isError);
+  const retryFocus = usePageRetryFocus(groups.data !== undefined, groups.isError && !groups.data);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -74,6 +74,8 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   /** The edit after such a create, sent without an answer: the next submit may find it stored. */
   const lostRef = useRef<LostSave<Group>>(undefined);
 
+  const refreshList = () => queryClient.invalidateQueries({ queryKey: getListGroupsQueryKey().slice(0, 1) });
+
   /** A cancelled form is over: the next one founds another group. */
   const cancel = () => {
     setCreating(false);
@@ -81,10 +83,10 @@ function Listing({ Page, basePath }: RemoteAppProps) {
     setDescription('');
     setNameError('');
     setFailure('');
+    // A create without an answer may have stored the group: the list is to show it.
+    if (createRef.current) void refreshList();
     createRef.current = undefined;
     lostRef.current = undefined;
-    // A create without an answer may have stored the group: the list is to show it.
-    void queryClient.invalidateQueries({ queryKey: getListGroupsQueryKey().slice(0, 1) });
   };
 
   // Founding is for teachers (group.create; the admin has none, the API refuses anyway).
@@ -97,6 +99,8 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       return setNameError(t('list.create.required'));
     }
     setBusy(true);
+    // The repeated create answered and the group was read: from here on only its edit can fail.
+    let founded = false;
     try {
       const input = { name: trimmed, ...(description.trim() ? { description: description.trim() } : {}) };
       const first = await sendCreate(
@@ -110,6 +114,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       if (first.repeated) {
         const open = createRef.current;
         const found = await createdItem(createRef, () => getGroup(group.id!));
+        founded = true;
         const holds = (held: Group) =>
           sameContent({ name: held.name, description: held.description || undefined }, input);
         if (holds(found)) group = found;
@@ -147,18 +152,22 @@ function Listing({ Page, basePath }: RemoteAppProps) {
             }
           : { tone: 'success', title: t('list.create.done'), ...named },
       );
-      await queryClient.invalidateQueries({ queryKey: getListGroupsQueryKey().slice(0, 1) });
+      await refreshList();
       if (isOpen()) void navigate(hrefs.group(basePath, group.id ?? ''));
     } catch (error) {
       const code = isApiError(error) ? error.code : '';
+      // Deleted meanwhile: what is known of its versions is not of the next group.
+      if (code === 'CREATE_STALE') lostRef.current = undefined;
+      // The group exists, under the text of the create: the list is to show it.
+      if (founded) void refreshList();
       if (!isOpen()) {
-        // NOT_SAVED: the group exists, only the edit after its create is not in it.
-        const title =
-          code === 'NOT_SAVED'
-            ? t('left.notSaved')
-            : unanswered(error)
-              ? t('left.createUnknown')
-              : t('left.notCreated');
+        const title = founded
+          ? code === 'SAVE_UNKNOWN' || (code !== 'NOT_SAVED' && unanswered(error))
+            ? t('left.saveUnknown')
+            : t('left.notSaved')
+          : unanswered(error)
+            ? t('left.createUnknown')
+            : t('left.notCreated');
         showToast({ tone: 'warning', title, description: trimmed });
       }
       setFailure(
@@ -167,7 +176,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           : code === 'CREATE_STALE'
             ? t('list.createStale.text')
             : code === 'NOT_SAVED'
-              ? t('detail.edit.notSaved.text')
+              ? t('list.editNotSaved.text')
               : code === 'SAVE_UNKNOWN'
                 ? t('detail.edit.saveUnknown.text')
                 : problemText(error),
@@ -243,7 +252,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         {createForm}
         {groups.isPending ? (
           <Skeleton label={t('list.loading')} rows={3} />
-        ) : groups.isError ? (
+        ) : groups.isError && !groups.data ? (
           <Notification
             tone="danger"
             title={t('list.error')}

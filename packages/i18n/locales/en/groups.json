@@ -38,6 +38,9 @@
     "createUnknown": {
       "text": "We can’t tell whether the previous attempt created the group. Nothing else was created; try again."
     },
+    "editNotSaved": {
+      "text": "The group was created, but the latest changes could not be saved in it. Submit the form again."
+    },
     "createStale": {
       "text": "The earlier group can no longer be traced. Check the list; trying again creates a new one."
     },

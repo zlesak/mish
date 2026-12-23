@@ -38,6 +38,9 @@
     "createUnknown": {
       "text": "Nevíme, jestli předchozí odeslání skupinu založilo. Nic dalšího nevzniklo, odešlete ji znovu."
     },
+    "editNotSaved": {
+      "text": "Skupina byla založena, ale poslední úpravy se do ní nepodařilo uložit. Odešlete formulář znovu."
+    },
     "createStale": {
       "text": "Dřívější vytvoření už nelze dohledat. Zkontrolujte seznam; další odeslání založí novou skupinu."
     },
