@@ -93,6 +93,11 @@
   .table tbody th {
     min-inline-size: 9rem;
   }
+
+  /* The tables of the details have less room: beside a long number they still fit at 320 px. */
+  .detail .table tbody th {
+    min-inline-size: 8rem;
+  }
 }
 
 .table .number {
@@ -175,9 +180,11 @@
   background: var(--mish-color-surface-tint);
 }
 
-/* The headings inside the details are in the outer table's body too: they take no width of its first column. */
+/* The headings inside the details are in the outer table's body too: they take no width of its first column, and they
+   do not inherit its breaking inside words. */
 .detail .table thead th {
   min-inline-size: 0;
+  overflow-wrap: normal;
   white-space: normal;
 }
 

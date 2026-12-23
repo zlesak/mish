@@ -451,6 +451,19 @@ describe('#244 editing keeps the stored files', () => {
     },
   );
 
+  // A file can pass the checks and still be unusable: removing it takes the replacement back all the same.
+  it('a replacing picture that passed the checks: removing it brings the stored one back, with its areas file', async () => {
+    const user = await openEdit();
+    await user.upload(fileInput(), jpg('femur.1001-parts1.jpg'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await allClean(1);
+    await user.click(removeButton('femur.1001-parts1.jpg'));
+    await user.type(screen.getByRole('textbox', { name: t('form.name') }), ' 2');
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
+    expect(sent('PUT', '/api/models/m9')[0]!.body).not.toHaveProperty('files');
+  });
+
   const infect = () =>
     vi.mocked(followOperation).mockResolvedValueOnce({
       reason: 'finished',

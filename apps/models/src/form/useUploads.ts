@@ -104,13 +104,13 @@ export function useUploads(
     });
   }, []);
 
-  /** "Odebrat": a replacement that never got clean gives way back to the stored file it was to replace. */
+  /** "Odebrat": removing a replacement, clean or not, brings back the stored file it was to replace. */
   const remove = useCallback(
     (key: string) => {
       const at = entriesRef.current.findIndex((e) => e.key === key);
       const removed = entriesRef.current[at];
       drop(key);
-      const back = removed?.status === 'clean' ? undefined : removed?.replaced;
+      const back = removed?.replaced;
       if (!back) return;
       if (removed?.replacedMode) {
         modeRef.current = removed.replacedMode;

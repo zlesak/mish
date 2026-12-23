@@ -46,7 +46,7 @@ export interface FileEntry {
   readonly stored?: { readonly role: FileSenseType; readonly parentKey?: string };
   /** The texture an areas file stays with after a replacement of either of the two (before `stored.parentKey`). */
   readonly csvOf?: string;
-  /** The stored file this new one takes the place of: it comes back when the new one is removed before it is clean. */
+  /** The stored file this new one takes the place of: it comes back when the new one is removed. */
   readonly replaced?: FileEntry;
   /** Of a new model file in a stored one's place: the answer about the GLB's own textures that comes back with it. */
   readonly replacedMode?: GlbTextureMode;
