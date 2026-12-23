@@ -3,50 +3,85 @@
 import type { TabListener } from './session';
 
 /**
- * Call once at start-up, before anything can guard against leaving. The returned function ends the page for its user:
- * what the tab kept for them goes, and a copy the browser cached loads anew. With `otherUser` the page is also hidden
- * at once and replaced by `url`; if that is long in coming, a button (`label`) loads it. With `forget` (they signed out
- * in another tab) it is replaced by the start page `/` in the same way, but nothing on it is stored any more.
+ * An editor or a queue would create a deleted database again, on a timer or on the real `pagehide`: from here on none
+ * can be opened.
  */
-export function pageEnd(replace: (url: string) => void, url: string, label: () => string) {
+function closeStorage(): void {
+  if (typeof IDBFactory === 'undefined') return;
+  IDBFactory.prototype.open = () => {
+    throw new DOMException('signed out', 'InvalidStateError');
+  };
+}
+
+/** Nothing of the person stays to be seen. */
+function hidePage(): void {
+  document.body.style.display = 'none';
+  // The title can name a person or their work, and a late answer may set it again at any time.
+  const unname = () => {
+    if (document.title !== 'MISH') document.title = 'MISH';
+  };
+  new MutationObserver(unname).observe(document.head, { subtree: true, childList: true });
+  unname();
+}
+
+/** The one way on from a hidden page: outside its body, and a button, as links are taken over by router and guards. */
+function offer(text: string, press: () => void): void {
+  const button = document.createElement('button');
+  button.textContent = text;
+  button.onclick = press;
+  document.documentElement.append(button);
+  button.focus();
+}
+
+/** How long a sign-out waits to be gone before the page offers to finish it. */
+const STAYED_MS = 3_000;
+
+/**
+ * Call once at start-up, before anything can guard against leaving. The returned function ends the page for its user:
+ * what the tab kept for them goes, and a copy the browser cached loads anew. When they sign out here (neither of the
+ * two below) the browser no longer asks whether to leave, and nothing on the page is stored any more: the app has asked
+ * before. Leaving for `signOutUrl` is the caller's; if the page is still here after some seconds, it is hidden and a
+ * button (`signOutLabel`) goes there again. With `otherUser` the page is also hidden at once and replaced by `url`; if
+ * that is long in coming, a button (`label`) loads it. With `forget` (they signed out in another tab) it is replaced by
+ * the start page `/` in the same way, but nothing on it is stored any more.
+ */
+export function pageEnd(
+  replace: (url: string) => void,
+  url: string,
+  label: () => string,
+  signOutLabel: () => string = label,
+) {
   let replacing = false;
   // No "leave the page?" then: staying would keep the previous person's page. Added first, because Chromium asks the
   // listeners of `window` in the order they came.
   window.addEventListener('beforeunload', (event) => {
     if (replacing) event.stopImmediatePropagation();
   });
-  return (otherUser: boolean, forget?: () => Promise<void>): void => {
+  return (otherUser: boolean, forget?: () => Promise<void>, signOutUrl?: string): void => {
     sessionStorage.clear();
     window.addEventListener('pageshow', (event) => {
       if (event.persisted) window.location.reload();
     });
-    if (!otherUser && !forget) return;
+    if (!otherUser && !forget) {
+      replacing = true;
+      closeStorage();
+      // The way to Keycloak can still fail: this page would then look signed in, with nothing left behind it.
+      if (signOutUrl !== undefined) {
+        setTimeout(() => {
+          hidePage();
+          offer(signOutLabel(), () => replace(signOutUrl));
+        }, STAYED_MS);
+      }
+      return;
+    }
     const next = forget ? '/' : url;
     replacing = true;
-    document.body.style.display = 'none';
-    // Outside the hidden body. A button: links are taken over by the router and by leave guards.
-    const button = document.createElement('button');
-    button.textContent = label();
-    button.onclick = () => replace(next);
-    // The title can name a person or their work, and a late answer may set it again at any time.
-    const unname = () => {
-      if (document.title !== 'MISH') document.title = 'MISH';
-    };
-    new MutationObserver(unname).observe(document.head, { subtree: true, childList: true });
-    unname();
-    setTimeout(() => {
-      document.documentElement.append(button);
-      button.focus();
-    }, 3_000);
+    hidePage();
+    setTimeout(() => offer(label(), () => replace(next)), 3_000);
     const leave = () => void setTimeout(() => replace(next));
     if (forget) {
-      // An editor or a queue would create a deleted database again, on a timer or on the real `pagehide`: from here on
-      // none can be opened. Only then are they deleted.
-      if (typeof IDBFactory !== 'undefined') {
-        IDBFactory.prototype.open = () => {
-          throw new DOMException('signed out', 'InvalidStateError');
-        };
-      }
+      // Only then are the databases deleted.
+      closeStorage();
       void forget().then(leave);
       return;
     }

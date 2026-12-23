@@ -28,7 +28,7 @@ export function ToastRegion({ label, closeLabel, queue = toastQueue }: ToastRegi
   return (
     <AriaToastRegion queue={queue} aria-label={label} className={styles.region}>
       {({ toast }) => (
-        <Toast toast={toast} className={cx(styles.toast, styles[toast.content.tone])}>
+        <Toast toast={toast} data-mish-toast="" className={cx(styles.toast, styles[toast.content.tone])}>
           <Icon name={toast.content.tone} className={styles.icon} />
           <ToastContentSlot className={styles.content}>
             <Text slot="title" className={styles.title}>

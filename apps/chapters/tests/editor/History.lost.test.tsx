@@ -69,6 +69,7 @@ function Harness() {
       chapterName="Stehenní kost"
       dirty={false}
       subchapterModels={[]}
+      mainAreas={[]}
       onRestored={restored}
       onConflict={conflict}
     />

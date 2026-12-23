@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, configure, getConfig, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useEffect } from 'react';
+import { useEffect, useImperativeHandle } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Model } from '@mish/api-client/models';
@@ -15,8 +15,10 @@ import { StudentPreview } from '../../src/editor/StudentPreview';
 // "Náhled pro studenty ukazuje stejný DOM jako čtení" (M2-10 Done): the preview and the reader render the same
 // chapter; the text of every step must be the same markup. The scene stand-in reports the same areas to both, so area
 // links are judged alike.
+const highlightArea = vi.hoisted(() => vi.fn(() => true));
 vi.mock('../../src/reader/SceneView', () => ({
-  default: function SceneStub({ activeModelId, onAreas }: SceneViewProps) {
+  default: function SceneStub({ activeModelId, onAreas, viewerRef }: SceneViewProps) {
+    useImperativeHandle(viewerRef, () => ({ highlightArea }) as never);
     useEffect(
       () => onAreas(activeModelId, [{ textureId: 'mask', color: '#ff0000', label: 'Chocholík' }]),
       [activeModelId, onAreas],
@@ -207,5 +209,30 @@ describe('Náhled pro studenty', () => {
     expect(nativeClicks).toEqual([true, true, true]); // other origin, http:host and the Ctrl-click: left to the browser
     await user.click(inner);
     expect(screen.getByTestId('where').textContent).toBe('/chapters/c2');
+  });
+});
+
+describe('Náhled pro studenty: the main area (#615)', () => {
+  it('turns the model to the main area of the step shown', async () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <StudentPreview
+            name="Stehenní kost"
+            description=""
+            content={content}
+            mainModelId="femur"
+            subchapterModels={{}}
+            mainAreas={{ s2: { textureId: 'mask', areaId: 'a-choch' } }}
+            models={models as Model[]}
+          />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    await screen.findByText('scene femur');
+    expect(highlightArea).not.toHaveBeenCalled();
+    const steps = screen.getAllByRole('button').filter((b) => b.closest('nav'));
+    await userEvent.setup().click(steps[2]!);
+    await waitFor(() => expect(highlightArea).toHaveBeenCalledWith('femur', 'mask', '#ff0000'));
   });
 });

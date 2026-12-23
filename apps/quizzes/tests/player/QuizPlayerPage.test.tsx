@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
+import { SIGN_OUT_CHECK_EVENT, type SignOutCheck } from '@mish/ui/leave-guard';
 import { showToast, type ToastContent } from '@mish/ui/toast';
 import { Submission } from '../../src/player/submission';
 import type {
@@ -499,6 +500,163 @@ describe('ordering and a submission on its way (#250, DEVCR-quiz-empty NIT-1, NI
   });
 });
 
+// #676: what signing out would end, as the shell asks for it.
+describe('signing out during an attempt', () => {
+  function asked() {
+    const detail: SignOutCheck = {};
+    window.dispatchEvent(new CustomEvent(SIGN_OUT_CHECK_EVENT, { detail }));
+    return detail.attempt;
+  }
+
+  it('a running attempt is reported, with its time limit; saved answers are not "unsent"', async () => {
+    vi.stubGlobal('fetch', api({ 'PUT /api/attempts/a1/answers/q1': saving() }).api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    const first = await question('Která kost je nejdelší?');
+    expect(asked()).toEqual({ unsent: false, timed: true });
+    within(first).getAllByRole('radio')[0]!.focus();
+    await user.keyboard(' ');
+    await waitFor(() => expect(asked()).toEqual({ unsent: false, timed: true }));
+  });
+
+  it('without a time limit: not timed', async () => {
+    vi.stubGlobal('fetch', api({ 'POST /api/attempts': () => json(attempt(timing(null)), 201) }).api);
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    expect(asked()).toEqual({ unsent: false, timed: false });
+  });
+
+  it('an answer the server does not have yet is reported, also after the student left the page', async () => {
+    let online = false;
+    const save = saving();
+    vi.stubGlobal(
+      'fetch',
+      api({
+        'PUT /api/attempts/a1/answers/q1': (call) => (online ? save(call) : Promise.reject(new TypeError('offline'))),
+      }).api,
+    );
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    const first = await question('Která kost je nejdelší?');
+    await user.click(within(first).getAllByRole('radio')[0]!);
+    expect(asked()).toEqual({ unsent: true, timed: true });
+
+    await act(async () => void (await goTo('/quizzes/results')));
+    expect(asked()).toEqual({ unsent: true, timed: true });
+    online = true;
+    // The page is gone, so no `online` sends at once: the saver's own retry does (1, 2, 4 s).
+    await waitFor(() => expect(asked()).toBeUndefined(), { timeout: 10_000 });
+  }, 20_000);
+
+  it('submitted on a newer page: the page left before speaks no more, and leaves no record', async () => {
+    const store = memoryStore();
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    let online = false;
+    const save = saving();
+    vi.stubGlobal(
+      'fetch',
+      api({
+        'PUT /api/attempts/a1/answers/q1': (call) => (online ? save(call) : Promise.reject(new TypeError('offline'))),
+        'GET /api/attempts/a1': () => json(attempt()),
+        'POST /api/attempts/a1/submit': () => json(result(), 201),
+      }).api,
+    );
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await user.click(within(await question('Která kost je nejdelší?')).getAllByRole('radio')[0]!);
+    await act(async () => void (await goTo('/quizzes/quiz9')));
+    online = true;
+    await act(async () => void (await goTo(PATH)));
+    await question('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r1'));
+    expect(asked()).toBeUndefined();
+    // Past the old page's first retries: nothing writes its record again.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1_200)));
+    expect(store.records.size).toBe(0);
+  });
+
+  it('the newer page takes over what the earlier one holds, also without a queue', async () => {
+    vi.spyOn(queueBackend, 'open').mockReturnValue(null);
+    let online = false;
+    const save = saving();
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q1': (call) => (online ? save(call) : Promise.reject(new TypeError('offline'))),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await user.click(within(await question('Která kost je nejdelší?')).getAllByRole('radio')[0]!);
+    await act(async () => void (await goTo('/quizzes/quiz9')));
+    online = true;
+    const before = fake.callsTo('PUT', '/api/attempts/a1/answers/q1').length;
+    await act(async () => void (await goTo(PATH)));
+    await question('Která kost je nejdelší?');
+    await waitFor(() => expect(asked()).toEqual({ unsent: false, timed: true }));
+    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1').length).toBeGreaterThan(before);
+  });
+
+  it('time over: a page that was left says nothing of an attempt that has ended', async () => {
+    vi.stubGlobal(
+      'fetch',
+      api({ 'PUT /api/attempts/a1/answers/q1': () => Promise.reject(new TypeError('offline')) }).api,
+    );
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await user.click(within(await question('Která kost je nejdelší?')).getAllByRole('radio')[0]!);
+    await act(async () => void (await goTo('/quizzes/quiz9')));
+    expect(asked()).toEqual({ unsent: true, timed: true });
+    const real = Date.now();
+    // Past the deadline, then past what the server still takes.
+    vi.spyOn(Date, 'now').mockReturnValue(real + 15 * 60_000 + 5_000);
+    expect(asked()).toEqual({ unsent: true, timed: false });
+    vi.mocked(Date.now).mockReturnValue(real + 16 * 60_000);
+    expect(asked()).toBeUndefined();
+  });
+
+  it('left with everything saved, or submitted: nothing to report', async () => {
+    vi.stubGlobal('fetch', api().api);
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    await act(async () => void (await goTo('/quizzes/results')));
+    expect(asked()).toBeUndefined();
+    cleanup();
+
+    vi.stubGlobal('fetch', api({ 'POST /api/attempts/a1/submit': () => json(result(), 201) }).api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r1'));
+    expect(asked()).toBeUndefined();
+  });
+});
+
+describe('a record of an attempt that is not the running one', () => {
+  it('is marked as closed when the attempt itself cannot be read', async () => {
+    const store = memoryStore([
+      {
+        key: queueKey('bart-sub', 'old', 'tab-0'),
+        userId: 'bart-sub',
+        attemptId: 'old',
+        tabId: 'tab-0',
+        quizId: 'quiz1',
+        deadline: null,
+        skewMs: 0,
+        updatedAt: Date.now(),
+        entries: { q1: { seq: 1, answer: { type: 'SINGLE_CHOICE', itemId: 'a1' } } },
+      },
+    ]);
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    vi.stubGlobal('fetch', api({ 'GET /api/attempts/old': () => problem(500, 'INTERNAL_ERROR') }).api);
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    await waitFor(() => expect(store.records.get(queueKey('bart-sub', 'old', 'tab-0'))?.closed).toBe(true));
+  });
+});
+
 describe('#584: a submission that ends after the student left', () => {
   it('moves nobody, and a message names the quiz', async () => {
     let release: (r: Response) => void = () => undefined;
@@ -719,6 +877,36 @@ describe('#616: a submission that ends after the student left', () => {
     expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')).toHaveLength(saves);
   });
 
+  it('a save finds the attempt closed on its page and the read fails: the record says it is closed', async () => {
+    const store = memoryStore();
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    server(() => json(result(), 201), {
+      'PUT /api/attempts/a1/answers/q1': () => problem(409, 'ATTEMPT_CLOSED', { params: { resultId: 'r1' } }),
+      'GET /api/attempts/a1': () => problem(500, 'INTERNAL_ERROR'),
+    });
+    const user = await open();
+    await user.click(within(await question('Která kost je nejdelší?')).getAllByRole('radio')[0]!);
+    await screen.findByRole('alertdialog');
+    await waitFor(() => expect([...store.records.values()]).toMatchObject([{ closed: true }]));
+  });
+
+  it('closed already, with an answer still waiting in the browser: its record says the attempt is closed', async () => {
+    const store = memoryStore();
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    const held = gate();
+    const fake = server(() => held.then(() => problem(409, 'ATTEMPT_CLOSED', { params: { resultId: 'r1' } })), {
+      'PUT /api/attempts/a1/answers/q1': () => lost() as unknown as Response,
+    });
+    const user = await open();
+    await user.click(within(await question('Která kost je nejdelší?')).getAllByRole('radio')[0]!);
+    await submitByHand(user);
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+    await leave();
+    held.open();
+    await settle();
+    await waitFor(() => expect([...store.records.values()]).toMatchObject([{ closed: true }]));
+  });
+
   it('a save found the attempt closed while the submission was on its way, which then failed: says closed', async () => {
     const held = gate();
     let answerSave = () => {};
@@ -782,6 +970,10 @@ describe('#616: a submission that ends after the student left', () => {
     ]);
     await press();
     expect(currentLocation()).toBe('/quizzes/results');
+    // Submitted: the answer the server never took is not waiting for anything any more.
+    const detail: SignOutCheck = {};
+    window.dispatchEvent(new CustomEvent(SIGN_OUT_CHECK_EVENT, { detail }));
+    expect(detail.attempt).toBeUndefined();
   });
 
   it('left while waiting for the next try: not certain at once, and the try still goes', async () => {

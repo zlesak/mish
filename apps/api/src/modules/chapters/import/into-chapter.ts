@@ -86,12 +86,17 @@ function freshIds(
   });
 }
 
+/** How many of the chapter's main areas the composed chapter no longer has (the import's report names the number). */
+export const droppedMainAreas = (current: ChapterDocument, composed: ChapterInput): number =>
+  (current.mainAreas?.length ?? 0) - (composed.mainAreas?.length ?? 0);
+
 /**
  * `replace`: the import is the content; CH-041 – a subchapter of the import whose heading has the name of a
  * subchapter of the chapter keeps that subchapter's model (the first such heading of the chapter counts); the first
  * such heading of the import takes over that heading's id, so it stays the same subchapter in the history (#388); the
- * other models go with their headings (CH-015). `append`: the chapter's content stays as it is, the import's
- * subchapters follow at the end, the subchapter models stay. In both modes the other imported ids that the chapter or
+ * other models go with their headings (CH-015). A main area goes with its heading in the same way, also for a
+ * subchapter that has no model of its own; the introduction keeps its area, the default model stays. `append`: the
+ * chapter's content stays as it is, the import's subchapters follow at the end, models and main areas stay. In both modes the other imported ids that the chapter or
  * its history (`historyIds`) already uses are made unique with `tag` (a short id of the import).
  */
 export function composeImport(
@@ -109,14 +114,19 @@ export function composeImport(
   const taken = new Set([...historyIds, ...current.content.blocks.map((b) => b.id)]);
   if (mode === 'append') {
     const blocks = [...current.content.blocks, ...freshIds(imported.blocks, taken, tag)];
-    return { ...own, content: { ...current.content, blocks }, subchapterModels: [...current.subchapterModels] };
+    const kept = { subchapterModels: [...current.subchapterModels], mainAreas: [...(current.mainAreas ?? [])] };
+    return { ...own, content: { ...current.content, blocks }, ...kept };
   }
   const modelByHeading = new Map(current.subchapterModels.map((s) => [s.headingBlockId, s.modelId]));
-  const byName = new Map<string, { readonly headingId: string; readonly modelId: string }>();
-  for (const heading of subchapterHeadings(current.content.blocks)) {
-    const modelId = modelByHeading.get(heading.id);
-    if (modelId !== undefined && !byName.has(heading.name))
-      byName.set(heading.name, { headingId: heading.id, modelId });
+  const areaByHeading = new Map((current.mainAreas ?? []).map((a) => [a.headingBlockId, a]));
+  const byName = new Map<string, { readonly headingId: string; readonly modelId: string | undefined }>();
+  const headings = subchapterHeadings(current.content.blocks);
+  // A heading with a model goes first; one with only a main area takes a name no model claimed.
+  for (const has of [modelByHeading, areaByHeading]) {
+    for (const heading of headings) {
+      if (has.has(heading.id) && !byName.has(heading.name))
+        byName.set(heading.name, { headingId: heading.id, modelId: modelByHeading.get(heading.id) });
+    }
   }
   const keep = new Map<number, string>();
   const modelAt = new Map<number, string>();
@@ -125,12 +135,13 @@ export function composeImport(
     if (block.type !== 'header' || block.data.level !== 1) return;
     const match = byName.get(headingName(block.data.text));
     if (match === undefined) return;
-    modelAt.set(i, match.modelId);
+    if (match.modelId !== undefined) modelAt.set(i, match.modelId);
     if (claimed.has(match.headingId)) return;
     claimed.add(match.headingId);
     keep.set(i, match.headingId);
   });
   const blocks = freshIds(imported.blocks, taken, tag, keep);
   const subchapterModels = [...modelAt].map(([i, modelId]) => ({ headingBlockId: blocks[i]!.id, modelId }));
-  return { ...own, content: { ...imported, blocks }, subchapterModels };
+  const mainAreas = (current.mainAreas ?? []).filter((a) => a.headingBlockId === null || claimed.has(a.headingBlockId));
+  return { ...own, content: { ...imported, blocks }, subchapterModels, mainAreas };
 }

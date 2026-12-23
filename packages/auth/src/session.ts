@@ -82,9 +82,10 @@ export interface AuthClientOptions {
   /**
    * The page is over for its user: they sign out here, or another person signed in (`otherUser`) and the page must be
    * replaced (its subscribers never see the new user), or they signed out in another tab (`forget` deletes what the
-   * browser kept for them; the page is replaced too).
+   * browser kept for them; the page is replaced too). `signOutUrl`: they sign out here and the page is about to leave
+   * for it.
    */
-  endPage?: (otherUser: boolean, forget?: () => Promise<void>) => void;
+  endPage?: (otherUser: boolean, forget?: () => Promise<void>, signOutUrl?: string) => void;
 }
 
 export interface AuthClient {
@@ -105,7 +106,12 @@ export interface AuthClient {
   signIn(returnTo: string): Promise<void>;
   /** Handles the redirect back from Keycloak; returns where to go next. */
   completeSignIn(url: string): Promise<string>;
-  signOut(): Promise<void>;
+  /**
+   * Ends the session here and in Keycloak. `stillWanted` is asked once, when Keycloak has answered and before anything
+   * is dropped: the page stayed usable meanwhile. False = it said no and nothing has changed. After true another call
+   * does nothing more; after false or a rejection it can be tried again.
+   */
+  signOut(stillWanted?: () => Promise<boolean>): Promise<boolean>;
   /** A valid access token (refreshed when about to expire), null when anonymous or expired. */
   getAccessToken(): Promise<string | null>;
   /** Refreshes now, even if the token still looks valid (a server refused it as expired); the new token or null. */
@@ -135,6 +141,9 @@ const unauthenticated = () =>
     JSON.stringify({ type: '/problems/unauthorized', title: 'Unauthorized', status: 401, code: 'UNAUTHENTICATED' }),
     { status: 401, headers: { 'Content-Type': 'application/problem+json' } },
   );
+
+/** A sign-out question answered later than this: Keycloak is asked once more before anything is dropped. */
+const SIGN_OUT_RECHECK_AFTER_MS = 10_000;
 
 export function createAuthClient(options: AuthClientOptions): AuthClient {
   let state: AuthState = { status: 'restoring' };
@@ -213,6 +222,37 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
   }
 
   let announce: TabListener | undefined;
+
+  /** The sign-out on its way or done: a second press joins it instead of starting another. */
+  let signingOut: Promise<boolean> | undefined;
+
+  async function leave(stillWanted?: () => Promise<boolean>): Promise<boolean> {
+    // The end-session URL first: if Keycloak cannot be reached the session stays as it was (DEVCR-V4 NIT 2), with what
+    // the browser keeps, and the caller tells the user; requests never go out half signed-out.
+    const ask = async () => (await port()).signoutUrl(tokens?.idToken);
+    let url = await ask();
+    // Another person signed in, or this one signed out in another tab, while Keycloak was asked: the page is over.
+    if (replaced) return false;
+    if (stillWanted) {
+      const asked = Date.now();
+      if (!(await stillWanted())) return false;
+      // A question stood open long enough for Keycloak to have gone meanwhile.
+      if (!replaced && Date.now() - asked > SIGN_OUT_RECHECK_AFTER_MS) url = await ask();
+    }
+    if (replaced) return false;
+    const userId = currentUserId();
+    clearTimeout(refreshTimer);
+    tokens = undefined;
+    releaseWaiting(false);
+    options.endPage?.(false, undefined, url);
+    await forget();
+    // The other tabs hear of it only when Keycloak has ended the session (finishSignOut): until then it may stay.
+    if (userId !== undefined) sessionStorage.setItem(SIGNED_OUT_KEY, `${Date.now()} ${userId}`);
+    // The page leaves for Keycloak's end-session endpoint; the state stays until then, because an "anonymous" here
+    // would make a route guard start a sign-in that races the logout (and Keycloak's session would still be alive).
+    options.navigate(url);
+    return true;
+  }
 
   /** Sets new tokens; undefined (and nothing set) when they carry no user, or not the user of this page. */
   function accept(next: TokenSet): AuthUser | undefined {
@@ -395,21 +435,19 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
         return '/';
       }
     },
-    async signOut() {
-      // The end-session URL first: if it cannot be built (Keycloak unreachable before its metadata was read) the session
-      // stays as it was (DEVCR-V4 NIT 2) and the caller tells the user; requests never go out half signed-out.
-      const url = await (await port()).signoutUrl(tokens?.idToken);
-      const userId = currentUserId();
-      clearTimeout(refreshTimer);
-      tokens = undefined;
-      releaseWaiting(false);
-      options.endPage?.(false);
-      await forget();
-      // The other tabs hear of it only when Keycloak has ended the session (finishSignOut): until then it may stay.
-      if (userId !== undefined) sessionStorage.setItem(SIGNED_OUT_KEY, `${Date.now()} ${userId}`);
-      // The page leaves for Keycloak's end-session endpoint; the state stays until then, because an "anonymous" here
-      // would make a route guard start a sign-in that races the logout (and Keycloak's session would still be alive).
-      options.navigate(url);
+    signOut(stillWanted) {
+      // Kept once it is done: the page is on its way, and a second round could only fail and claim nothing was deleted.
+      signingOut ??= leave(stillWanted).then(
+        (done) => {
+          if (!done) signingOut = undefined;
+          return done;
+        },
+        (error: unknown) => {
+          signingOut = undefined;
+          throw error;
+        },
+      );
+      return signingOut;
     },
     getAccessToken,
     async refreshAccessToken() {

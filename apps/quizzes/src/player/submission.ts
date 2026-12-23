@@ -33,6 +33,12 @@ export interface SubmissionPage {
   timeUp(): boolean;
 }
 
+/**
+ * A page of an attempt that was left with answers the server does not have: it goes on sending them and speaks for them
+ * to the sign-out, until the attempt is opened again and the newer page takes them over (one voice per attempt).
+ */
+export const leftPages = new Map<string, { saver: AnswerSaver; retire: () => void }>();
+
 const running = new Map<string, Submission>();
 /** The end of the last submission of an attempt, also once it has come. */
 const ends = new Map<string, Promise<void>>();
@@ -179,5 +185,7 @@ export class Submission {
     for (const submission of [...running.values()]) submission.drop();
     unanswered.clear();
     ends.clear();
+    for (const page of leftPages.values()) page.retire();
+    leftPages.clear();
   }
 }

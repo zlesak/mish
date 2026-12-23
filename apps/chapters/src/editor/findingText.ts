@@ -6,11 +6,19 @@ export type ModelNames = (modelId: string) => string;
 
 const text = (finding: EditorFinding, key: string) => String(finding.params?.[key] ?? '');
 
+/** The name of an area of a model, when a finding names one that still exists. */
+export type AreaNames = (modelId: string, textureId: string, areaId: string) => string;
+
 /**
  * The teacher's sentence for an editor finding or a field error of the API (FE-06: texts from the catalogue, literal
  * keys for check:i18n). A code this UI does not know yet falls back to the generic "block cannot be saved".
  */
-export function findingText(t: TFunction<'chapters'>, finding: EditorFinding, modelName: ModelNames): string {
+export function findingText(
+  t: TFunction<'chapters'>,
+  finding: EditorFinding,
+  modelName: ModelNames,
+  areaName: AreaNames,
+): string {
   switch (finding.code) {
     case 'CHAPTER_TITLE_EMPTY':
       return t('chapters:editor.findings.CHAPTER_TITLE_EMPTY');
@@ -36,6 +44,18 @@ export function findingText(t: TFunction<'chapters'>, finding: EditorFinding, mo
       return title
         ? t('chapters:editor.findings.SUBCHAPTER_MODEL_ORPHANED', { title, model })
         : t('chapters:editor.findings.SUBCHAPTER_MODEL_ORPHANED_UNTITLED', { model });
+    }
+    case 'MAIN_AREA_MISSING':
+      return t('chapters:editor.findings.MAIN_AREA_MISSING', {
+        place: text(finding, 'place'),
+        title: text(finding, 'title'),
+      });
+    case 'SUBCHAPTER_MAIN_AREA_ORPHANED': {
+      const area = areaName(text(finding, 'modelId'), text(finding, 'textureId'), text(finding, 'areaId'));
+      const title = text(finding, 'title');
+      return title
+        ? t('chapters:editor.findings.SUBCHAPTER_MAIN_AREA_ORPHANED', { title, area })
+        : t('chapters:editor.findings.SUBCHAPTER_MAIN_AREA_ORPHANED_UNTITLED', { area });
     }
     case 'INTERNAL_LINK_MISSING': {
       const kind = text(finding, 'kind');

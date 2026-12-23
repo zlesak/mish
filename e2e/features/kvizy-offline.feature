@@ -47,7 +47,7 @@ Požadavek: Výpadek spojení během kvízu
     A spojení se obnoví
     A otevře seznam kvízů a počká na obnovení přihlášení
     Pak v prohlížeči čekají 2 odpovědi pod jeho účtem a tímto pokusem
-    Když se odhlásí z menu účtu
+    Když se odhlásí z menu účtu a potvrdí ztrátu neodeslaných odpovědí
     Pak v prohlížeči nezůstala databáze odpovědí
 
   # Skutečný minutový limit (bez posouvání hodin, jako exit-m3): ~90 s. Po návratu sítě rozhodne, co dorazí dřív:

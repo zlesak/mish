@@ -359,6 +359,32 @@ export interface SubchapterModel {
 }
 
 /**
+ * Hlavní oblast (CH-050): oblast, na kterou se po otevření podkapitoly natočí model. Oblast je textura a
+ * trvalé id oblasti (CH-037) modelu, který podkapitola ukazuje.
+ */
+export interface MainArea {
+  /**
+   * `id` bloku nadpisu 1. úrovně; `null` = úvod kapitoly.
+   * @nullable
+   * @pattern ^[A-Za-z0-9_-]{1,64}$
+   */
+  headingBlockId: string | null;
+  /**
+   * `Texture.id` z modelu.
+   * @minLength 1
+   * @maxLength 64
+   */
+  textureId: string;
+  /**
+   * `TextureArea.areaId` z textury. Není to klíč odpovědi kvízu: stejné id čtenář dostává v odkazech textu
+   * a u modelu (AUTH-025).
+   * @minLength 1
+   * @maxLength 64
+   */
+  areaId: string;
+}
+
+/**
  * Detail kapitoly (`ChapterEntity`) s obsahem a modely podkapitol. Modely ani kvízy nenese
  * (ADR 0005 R25, #84, #73).
  */
@@ -366,6 +392,8 @@ export type Chapter = QuickChapter & {
   content?: ChapterContent;
   /** Modely podkapitol (#50). */
   subchapterModels?: SubchapterModel[];
+  /** Hlavní oblasti podkapitol a úvodu (CH-050). Kapitola bez nich má prázdný seznam. */
+  mainAreas?: MainArea[];
 };
 
 export type ContentFindingParams = { [key: string]: unknown };
@@ -666,6 +694,14 @@ export interface ChapterInput {
    * @maxItems 200
    */
   subchapterModels?: SubchapterModel[];
+  /**
+   * Hlavní oblasti (CH-050): nejvýš jedna na podkapitolu a jedna na úvod. Oblast patří modelu, který
+   * podkapitola ukazuje (CH-020), jinak `422 CONTENT_INVALID` s `errors[].code` `MAIN_AREA_MISSING` a
+   * `pointer` `/mainAreas/<i>`; neexistující nebo opakovaný nadpis je `422` jako u `subchapterModels`.
+   * Vynechané pole znamená žádné.
+   * @maxItems 201
+   */
+  mainAreas?: MainArea[];
 }
 
 /**
@@ -854,7 +890,8 @@ export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
 
 export type MoodleImportSummarySkippedItem = {
   /**
-   * Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.
+   * Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`,
+   * `MAIN_AREAS_DROPPED` (`params.count`, CH-041: kolik hlavních oblastí `replace` odebral).
    * @pattern ^[A-Z][A-Z0-9_]*$
    */
   code: string;

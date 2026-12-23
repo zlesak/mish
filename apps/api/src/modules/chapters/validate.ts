@@ -1,4 +1,4 @@
-import { checkChapter, type AreaIndex, type ChapterContent, type CheckFinding } from '@mish/content';
+import { checkChapter, type AreaIndex, type ChapterContent, type CheckFinding, type MainArea } from '@mish/content';
 import { parseContent } from '@mish/content/schema';
 import { err, ok, type AppError, type ProblemFieldError, type Result } from '@mish/service-kit';
 import { MAX_CHAPTER_MODELS, type ChapterInput, type SubchapterModel } from './chapter';
@@ -12,6 +12,7 @@ export interface PreparedChapter {
   readonly content: ChapterContent;
   readonly mainModelId: string;
   readonly subchapterModels: SubchapterModel[];
+  readonly mainAreas: MainArea[];
   readonly modelIds: string[];
   /** Check findings that do not block saving (warnings, #49). */
   readonly warnings: CheckFinding[];
@@ -26,10 +27,30 @@ function blockPointer(content: ChapterContent, blockId: string | undefined): str
   return index < 0 ? '/content/blocks' : `/content/blocks/${index}`;
 }
 
-/** Findings of `checkChapter` as field errors (code = the check code, pointer = the block). */
-export function findingErrors(content: ChapterContent, findings: readonly CheckFinding[]): ProblemFieldError[] {
+/** The stored fields that say which model each subchapter shows and where it turns, as `checkChapter` takes them. */
+export const shownModels = (chapter: {
+  readonly mainModelId: string;
+  readonly subchapterModels: readonly SubchapterModel[];
+  readonly mainAreas?: readonly MainArea[] | undefined;
+}) => ({
+  mainModelId: chapter.mainModelId,
+  subchapterModels: Object.fromEntries(chapter.subchapterModels.map((s) => [s.headingBlockId, s.modelId])),
+  mainAreas: chapter.mainAreas ?? [],
+});
+
+/**
+ * Findings of `checkChapter` as field errors (code = the check code, pointer = the block, or the entry of `mainAreas`).
+ */
+export function findingErrors(
+  content: ChapterContent,
+  findings: readonly CheckFinding[],
+  mainAreas: readonly MainArea[] = [],
+): ProblemFieldError[] {
   return findings.map((f) => ({
-    pointer: blockPointer(content, f.blockId),
+    pointer:
+      f.code === 'MAIN_AREA_MISSING'
+        ? `/mainAreas/${mainAreas.findIndex((a) => a.headingBlockId === (f.blockId ?? null))}`
+        : blockPointer(content, f.blockId),
     code: f.code,
     ...(f.params === undefined ? {} : { params: f.params }),
   }));
@@ -109,6 +130,20 @@ export async function prepareChapter(
     else if (seen.has(s.headingBlockId)) headingErrors.push({ pointer, code: 'SUBCHAPTER_HEADING_DUPLICATE' });
     seen.add(s.headingBlockId);
   });
+  // CH-050: the same for main areas; the introduction (null) is one more place, used at most once.
+  const mainAreas = (input.mainAreas ?? []).map(({ headingBlockId, textureId, areaId }) => ({
+    headingBlockId,
+    textureId,
+    areaId,
+  }));
+  const placed = new Set<string | null>();
+  mainAreas.forEach(({ headingBlockId }, i) => {
+    const pointer = `/mainAreas/${i}/headingBlockId`;
+    if (headingBlockId !== null && !headings.has(headingBlockId))
+      headingErrors.push({ pointer, code: 'SUBCHAPTER_HEADING_INVALID' });
+    else if (placed.has(headingBlockId)) headingErrors.push({ pointer, code: 'SUBCHAPTER_HEADING_DUPLICATE' });
+    placed.add(headingBlockId);
+  });
   if (headingErrors.length > 0) return fail('VALIDATION_FAILED', headingErrors);
 
   // CH-029 before anything asks the models module (bounds the calls below).
@@ -135,10 +170,10 @@ export async function prepareChapter(
   const findings = checkChapter(content, {
     title: name,
     areas,
-    subchapterModels: Object.fromEntries(subchapterModels.map((s) => [s.headingBlockId, s.modelId])),
+    ...shownModels({ mainModelId: input.mainModelId, subchapterModels, mainAreas }),
   });
   const errors = findings.filter((f) => f.severity === 'error');
-  if (errors.length > 0) return fail('CONTENT_INVALID', findingErrors(content, errors));
+  if (errors.length > 0) return fail('CONTENT_INVALID', findingErrors(content, errors, mainAreas));
 
   return ok({
     name,
@@ -146,6 +181,7 @@ export async function prepareChapter(
     content,
     mainModelId: input.mainModelId,
     subchapterModels: subchapterModels.map((s) => ({ headingBlockId: s.headingBlockId, modelId: s.modelId })),
+    mainAreas,
     modelIds,
     warnings: findings.filter((f) => f.severity === 'warning'),
   });

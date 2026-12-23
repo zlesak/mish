@@ -25,6 +25,17 @@ let loadFailed = false;
  */
 export const hasLoadFailed = (): boolean => loadFailed;
 
+/**
+ * For code loaded by hand, not through {@link lazyRetry}: after a load that did not arrive, later lazy parts keep their
+ * errors (see {@link hasLoadFailed}) and shared modules are asked for again.
+ */
+export function noteFailedLoad(cause: unknown): boolean {
+  if (!loadFailed && !isLoadError(cause)) return false;
+  loadFailed = true;
+  forgetRejectedShares();
+  return true;
+}
+
 /** A script or a stylesheet did not arrive: the bundler's errors and the Module Federation runtime's. */
 function isLoadError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
@@ -62,9 +73,7 @@ export function lazyRetry<T extends Loadable>(load: () => Promise<{ default: T }
   const attempt = (): Promise<{ default: T }> =>
     load().catch((cause: unknown) => {
       // Any other error before the first failed load is a bug of the module: it stays what it is.
-      if (!loadFailed && !isLoadError(cause)) throw cause;
-      loadFailed = true;
-      forgetRejectedShares();
+      if (!noteFailedLoad(cause)) throw cause;
       throw new LoadFailure(cause, renew, attempt);
     });
   let Current = lazy(attempt);

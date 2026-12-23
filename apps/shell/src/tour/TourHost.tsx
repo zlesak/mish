@@ -34,7 +34,7 @@ const unsavedChanges = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK, 
 /**
  * Where the focus goes at the end when the element focused before the tour left with its page: the account menu of the
  * page shown now, looked up again each time (#482: the tour asks again when a still-loading page is replaced right
- * after the end), and only when it is shown; on a phone it is in the collapsed menu, so the main content takes it.
+ * after the end), and only when it is shown; on a phone that is the header's menu button (#655).
  */
 const focusFallback = (module: TourModule) => () =>
   module.findTarget('account')?.querySelector<HTMLElement>('button') ?? document.getElementById(MAIN_CONTENT_ID);

@@ -27,6 +27,8 @@ export interface DialogProps extends Omit<ModalOverlayProps, 'className' | 'styl
    * warning. Fields and other containers stay out of the description.
    */
   described?: boolean;
+  /** sheet: full width at the bottom edge, within reach of the thumb (#655, the phone menu). */
+  placement?: 'center' | 'sheet';
 }
 
 /**
@@ -98,6 +100,7 @@ export function Dialog({
   actions,
   role = 'dialog',
   described: read,
+  placement = 'center',
   ...overlay
 }: DialogProps) {
   const dismissable = role === 'dialog';
@@ -108,7 +111,7 @@ export function Dialog({
     [],
   );
   return (
-    <ModalOverlay {...overlay} isDismissable={dismissable} className={styles.overlay}>
+    <ModalOverlay {...overlay} isDismissable={dismissable} className={styles.overlay} data-placement={placement}>
       <Modal className={styles.modal}>
         {/* Around the dialog, which takes no key handler of its own; no box, so the layout is the dialog's. */}
         <div className={styles.keys} onKeyDown={wrapAltTab}>

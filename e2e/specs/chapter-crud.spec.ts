@@ -8,7 +8,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { isEditorPackage } from '@mish/mf-config/checks';
 import { apiAs } from '../lib/api';
 import { acceptLeaveQuestion, draftKeys } from '../lib/local-draft';
-import { createOwnChapter, deleteChapters, editorBox, openEditor, type OwnChapter } from '../lib/editor';
+import { createOwnChapter, deleteChapters, editorBox, openEditor, rowLabel, type OwnChapter } from '../lib/editor';
+import { AREAS } from '../lib/models';
 import { apps, measure, recordJs } from '../lib/release';
 import { readSeed } from '../lib/seed';
 import { settle } from '../lib/routes';
@@ -283,5 +284,29 @@ test(
     // The reader may add the subchapter it opens.
     await expect(page).toHaveURL(new RegExp(`/chapters/${own.id}(\\?subchapter=[^&]*)?$`));
     await expect(name).toHaveCount(0);
+  },
+);
+
+// #615 (CH-050): the main area of a subchapter's model, chosen by hand, saved and there after opening the editor again.
+test(
+  'a main area chosen for a subchapter is saved and shown when the editor opens again',
+  { tag: ['@chapters', '@stack'] },
+  async ({ page }) => {
+    const chapter = await createOwnChapter(`Hlavní oblast (e2e) ${Date.now().toString(36)}`);
+    try {
+      const row = rowLabel(1, chapter.subchapters[0]!);
+      await openEditor(page, `/chapters/${chapter.id}/edit`);
+      await page.getByRole('button', { name: t.mainArea.chooseOf.replace('{row}', row) }).click();
+      const dialog = page.getByRole('dialog', { name: t.mainArea.title.replace('{row}', row) });
+      await dialog.getByRole('combobox', { name: t.area.texture, exact: true }).selectOption({ index: 1 });
+      await dialog.getByRole('combobox', { name: t.area.area, exact: true }).selectOption({ label: AREAS[0] });
+      await dialog.getByRole('button', { name: t.mainArea.confirm, exact: true }).click();
+      await page.getByRole('button', { name: t.actions.saveDraft, exact: true }).click();
+      await expect(page).toHaveURL(new RegExp(`/chapters/${chapter.id}$`));
+      await openEditor(page, `/chapters/${chapter.id}/edit`);
+      await expect(page.locator('[data-row="e1"]')).toContainText(AREAS[0]);
+    } finally {
+      await deleteChapters([chapter.id]);
+    }
   },
 );

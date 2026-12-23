@@ -10,6 +10,11 @@ export interface AreaLinkDialogProps {
   /** Open with the link the caret is in (null for a new link); closed when undefined. */
   request: { current: AreaRef | null } | undefined;
   choices: readonly AreaChoice[];
+  /**
+   * The main area of a subchapter (CH-050): the choices are of the one model it shows, so only the texture and the
+   * area are asked, under a title and a confirm button of their own.
+   */
+  oneModel?: { title: string; confirm: string };
   onConfirm: (area: AreaRef) => void;
   onClose: () => void;
 }
@@ -19,9 +24,9 @@ export interface AreaLinkDialogProps {
  * area of the chapter's models, three native selects, so the whole choice works by keyboard and screen reader. Only
  * areas that exist can be chosen, so a new link never becomes AREA_LINK_MISSING.
  */
-export function AreaLinkDialog({ request, choices, onConfirm, onClose }: AreaLinkDialogProps) {
+export function AreaLinkDialog({ request, ...props }: AreaLinkDialogProps) {
   if (!request) return null;
-  return <AreaForm current={request.current} choices={choices} onConfirm={onConfirm} onClose={onClose} />;
+  return <AreaForm current={request.current} {...props} />;
 }
 
 const unique = <T,>(items: readonly T[], key: (item: T) => string) => {
@@ -32,6 +37,7 @@ const unique = <T,>(items: readonly T[], key: (item: T) => string) => {
 function AreaForm({
   current,
   choices,
+  oneModel,
   onConfirm,
   onClose,
 }: Omit<AreaLinkDialogProps, 'request'> & { current: AreaRef | null }) {
@@ -42,7 +48,7 @@ function AreaForm({
         (c) => c.modelId === current.modelId && c.textureId === current.textureId && c.areaId === current.areaId,
       )
     : undefined;
-  const [modelId, setModelId] = useState(known?.modelId ?? '');
+  const [modelId, setModelId] = useState(known?.modelId ?? (oneModel ? (choices[0]?.modelId ?? '') : ''));
   const [textureId, setTextureId] = useState(known?.textureId ?? '');
   const [areaId, setAreaId] = useState(known?.areaId ?? '');
   const models = unique(choices, (c) => c.modelId);
@@ -57,7 +63,7 @@ function AreaForm({
     <LazyDialog
       isOpen
       onOpenChange={(open) => (open ? undefined : onClose())}
-      title={t('editor.area.title')}
+      title={oneModel?.title ?? t('editor.area.title')}
       closeLabel={t('editor.area.close')}
       actions={(close) => (
         <>
@@ -72,7 +78,7 @@ function AreaForm({
               close();
             }}
           >
-            {t('editor.area.confirm')}
+            {oneModel?.confirm ?? t('editor.area.confirm')}
           </Button>
         </>
       )}
@@ -81,30 +87,33 @@ function AreaForm({
         <p>{t('editor.area.none')}</p>
       ) : (
         <div className={styles.areaForm}>
-          <label className={styles.selectField} htmlFor={`${id}-model`}>
-            {t('editor.area.model')}
-            <select
-              id={`${id}-model`}
-              autoFocus
-              value={modelId}
-              onChange={(event) => {
-                setModelId(event.currentTarget.value);
-                setTextureId('');
-                setAreaId('');
-              }}
-            >
-              <option value="">{t('editor.area.choose')}</option>
-              {models.map((c) => (
-                <option key={c.modelId} value={c.modelId}>
-                  {c.modelName || c.modelId}
-                </option>
-              ))}
-            </select>
-          </label>
+          {oneModel ? null : (
+            <label className={styles.selectField} htmlFor={`${id}-model`}>
+              {t('editor.area.model')}
+              <select
+                id={`${id}-model`}
+                autoFocus
+                value={modelId}
+                onChange={(event) => {
+                  setModelId(event.currentTarget.value);
+                  setTextureId('');
+                  setAreaId('');
+                }}
+              >
+                <option value="">{t('editor.area.choose')}</option>
+                {models.map((c) => (
+                  <option key={c.modelId} value={c.modelId}>
+                    {c.modelName || c.modelId}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className={styles.selectField} htmlFor={`${id}-texture`}>
             {t('editor.area.texture')}
             <select
               id={`${id}-texture`}
+              autoFocus={oneModel !== undefined}
               value={textureId}
               disabled={!modelId}
               onChange={(event) => {

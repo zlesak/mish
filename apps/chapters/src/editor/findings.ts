@@ -10,6 +10,7 @@ import {
   type ChapterContent,
   type CheckCode,
   type CheckSeverity,
+  type MainArea,
   type SubchapterModels,
 } from '@mish/content';
 import { CONTENT_LIMITS, parseContent, utf8Length } from '@mish/content/schema';
@@ -31,12 +32,46 @@ export interface EditorFinding {
   params?: Record<string, string | number>;
 }
 
+export interface HeldArea {
+  readonly textureId: string;
+  readonly areaId: string;
+  /**
+   * Set while a change of model keeps the area out of the chapter (CH-050): the model it belongs to (it comes back
+   * when that model is shown again), whether that was the subchapter's own, and the area's name for the notice.
+   */
+  readonly dropped?: { readonly modelId: string; readonly own: boolean; readonly name: string };
+}
+
+/** Main areas as the editor holds them (CH-050): heading block id → area; `''` = the introduction. */
+export type MainAreas = Readonly<Record<string, HeldArea>>;
+
+/** Own keys only: a heading id may be the name of an object member (`constructor`). */
+export const areaAt = (areas: MainAreas | undefined, key: string): HeldArea | undefined =>
+  areas && Object.hasOwn(areas, key) ? areas[key] : undefined;
+
+/** The areas the chapter has now: without those a change of model keeps out. */
+export const activeAreas = (areas: MainAreas): MainAreas =>
+  Object.fromEntries(Object.entries(areas).filter(([, area]) => !area.dropped));
+
+export const mainAreasOf = (list: readonly MainArea[]): MainAreas =>
+  Object.fromEntries(
+    list.map(({ headingBlockId, textureId, areaId }) => [headingBlockId ?? '', { textureId, areaId }]),
+  );
+
+const mainAreaList = (areas: MainAreas): MainArea[] =>
+  Object.entries(activeAreas(areas)).map(([key, { textureId, areaId }]) => ({
+    headingBlockId: key || null,
+    textureId,
+    areaId,
+  }));
+
 export interface EditorCheckInput {
   title: string;
   /** The document from the editor (block JSON, not yet sanitized). */
   raw: ChapterContent;
   mainModelId: string | null;
   subchapterModels: SubchapterModels;
+  mainAreas?: MainAreas;
   areas: AreaIndex;
   /** False while the chapter's models are loading: area links are not judged yet (no false "missing area"). */
   areasReady: boolean;
@@ -101,10 +136,12 @@ export function checkEditor(input: EditorCheckInput): EditorCheck {
     title: input.title,
     areas: input.areas,
     subchapterModels: input.subchapterModels,
+    mainModelId: input.mainModelId ?? undefined,
+    mainAreas: mainAreaList(input.mainAreas ?? {}),
     previous,
     ...(input.missingTargets ? { missingTargets: input.missingTargets } : {}),
   })) {
-    if (finding.code === 'AREA_LINK_MISSING' && !input.areasReady) continue;
+    if ((finding.code === 'AREA_LINK_MISSING' || finding.code === 'MAIN_AREA_MISSING') && !input.areasReady) continue;
     findings.push(finding);
   }
   return { content: parsed.content, findings };
@@ -134,6 +171,12 @@ export function subchapterModelsToSave(content: ChapterContent, models: Subchapt
     .map((s) => ({ headingBlockId: s.id, modelId: s.modelId! }));
 }
 
+/** The main areas to save (CH-050): of the introduction and of the level-1 headings the document still has. */
+export function mainAreasToSave(content: ChapterContent, areas: MainAreas): MainArea[] {
+  const saved = new Map(mainAreaList(areas).map((area) => [area.headingBlockId ?? '', area]));
+  return ['', ...buildOutline(content).subchapters.map((s) => s.id)].flatMap((key) => saved.get(key) ?? []);
+}
+
 /**
  * Field errors of a refused save (422 CONTENT_INVALID / VALIDATION_FAILED: `errors[].code` + `pointer`) as findings
  * on their blocks (`/content/blocks/<i>`), so the Kontrola panel can show and link them like its own.
@@ -141,13 +184,20 @@ export function subchapterModelsToSave(content: ChapterContent, models: Subchapt
 export function serverFindings(
   errors: readonly { pointer?: string; code: string; params?: Record<string, unknown> }[] | undefined,
   content: ChapterContent,
+  mainAreas: readonly MainArea[] = [],
 ): EditorFinding[] {
   return (errors ?? []).map((error) => {
     // The stored-size refusal (2 MiB once images are ids, R58) is the document's, not a block's (DEVCR-V11-5 R2-1).
     if (error.params?.['reason'] === 'document-too-large')
       return { severity: 'error' as const, code: 'DOCUMENT_TOO_LARGE' };
     const index = /^\/content\/blocks\/(\d+)/.exec(error.pointer ?? '')?.[1];
-    const blockId = index === undefined ? undefined : content.blocks[Number(index)]?.id;
+    const entry = /^\/mainAreas\/(\d+)/.exec(error.pointer ?? '')?.[1];
+    const blockId =
+      index !== undefined
+        ? content.blocks[Number(index)]?.id
+        : entry === undefined
+          ? undefined
+          : (mainAreas[Number(entry)]?.headingBlockId ?? undefined);
     const params = Object.fromEntries(
       Object.entries(error.params ?? {}).filter(
         (entry): entry is [string, string | number] => typeof entry[1] === 'string' || typeof entry[1] === 'number',

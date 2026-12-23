@@ -85,15 +85,20 @@ describe('another person takes the page over', () => {
 });
 
 describe('signing out', () => {
-  it('clears what the tab kept and leaves the page as it is, with its guards', () => {
+  // #676: the app has asked before, and by now the session and the drafts are gone: "stay" could not bring them back.
+  it('clears what the tab kept, leaves the page as it is, and the browser no longer asks whether to leave', () => {
     const { replace, end } = setup();
-    window.addEventListener('beforeunload', (event) => event.preventDefault());
+    const guard = vi.fn((event: Event) => event.preventDefault());
+    window.addEventListener('beforeunload', guard);
+    expect(asksToStay()).toBe(true);
+    guard.mockClear();
     sessionStorage.setItem('mish.course-context', '{"c1":"k1"}');
     end(false);
     expect(sessionStorage.length).toBe(0);
     expect(replace).not.toHaveBeenCalled();
     expect(document.body.style.display).toBe('');
-    expect(asksToStay()).toBe(true);
+    expect(asksToStay()).toBe(false);
+    expect(guard).not.toHaveBeenCalled();
   });
 
   it('the left page loads anew when the browser brings it back from its cache', () => {
@@ -104,6 +109,58 @@ describe('signing out', () => {
     expect(reload).not.toHaveBeenCalled();
     window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the tab that signs out', () => {
+  it('can store nothing more: a draft due after the deletion is not written again', () => {
+    const opened = vi.fn();
+    class Factory {
+      open() {
+        opened();
+      }
+    }
+    vi.stubGlobal('IDBFactory', Factory);
+    setup().end(false);
+    expect(() => new Factory().open()).toThrow('signed out');
+    expect(opened).not.toHaveBeenCalled();
+  });
+});
+
+// The end-session page does not come: the session and the drafts are gone, so the page must not look signed in.
+describe('the way to Keycloak fails after the check', () => {
+  const button = () => document.querySelector<HTMLButtonElement>('html > button');
+  const out = () => {
+    vi.useFakeTimers();
+    const replace = vi.fn<(url: string) => void>();
+    const end = pageEnd(
+      replace,
+      '/dashboard',
+      () => 'Load again',
+      () => 'Finish signing out',
+    );
+    end(false, undefined, 'https://kc/logout');
+    return replace;
+  };
+
+  it('for three seconds the page stays as it is', () => {
+    out();
+    vi.advanceTimersByTime(2_900);
+    expect(document.body.style.display).toBe('');
+    expect(button()).toBeNull();
+  });
+
+  it('then it is hidden, unnamed, and offers to finish: a focused button that goes to Keycloak again', () => {
+    document.title = 'MISH – Dobrý den, Alice';
+    const replace = out();
+    vi.advanceTimersByTime(3_100);
+    expect(document.body.style.display).toBe('none');
+    expect(document.title).toBe('MISH');
+    expect(button()!.textContent).toBe('Finish signing out');
+    expect(document.activeElement).toBe(button());
+    expect(replace).not.toHaveBeenCalled();
+    button()!.click();
+    expect(replace.mock.calls).toEqual([['https://kc/logout']]);
   });
 });
 

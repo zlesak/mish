@@ -680,7 +680,7 @@ export const CreateModelResponse = zod
                     .string()
                     .regex(createModelResponseResultTwoSkippedItemCodeRegExp)
                     .describe(
-                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.',
+                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`,\n`MAIN_AREAS_DROPPED` (`params.count`, CH-041: kolik hlavních oblastí `replace` odebral).\n',
                     ),
                   source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
                   params: zod.record(zod.string(), zod.unknown()).optional(),
@@ -1049,7 +1049,7 @@ export const UploadModelFileResponse = zod
                     .string()
                     .regex(uploadModelFileResponseResultTwoSkippedItemCodeRegExp)
                     .describe(
-                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.',
+                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`,\n`MAIN_AREAS_DROPPED` (`params.count`, CH-041: kolik hlavních oblastí `replace` odebral).\n',
                     ),
                   source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
                   params: zod.record(zod.string(), zod.unknown()).optional(),
@@ -2536,7 +2536,7 @@ export const UpdateModelResponse = zod
                     .string()
                     .regex(updateModelResponseResultTwoSkippedItemCodeRegExp)
                     .describe(
-                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.',
+                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`,\n`MAIN_AREAS_DROPPED` (`params.count`, CH-041: kolik hlavních oblastí `replace` odebral).\n',
                     ),
                   source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
                   params: zod.record(zod.string(), zod.unknown()).optional(),

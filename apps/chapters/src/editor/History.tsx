@@ -48,6 +48,20 @@ export interface HistoryProps {
    * heading the version lacks, since the restore drops them and the history cannot bring them back (CH-043, CH-015).
    */
   subchapterModels: readonly SubchapterModelLabel[];
+  /** The saved chapter's main areas: the confirmation names those the restore cannot keep (CH-052). */
+  mainAreas: readonly MainAreaLabel[];
+}
+
+export interface MainAreaLabel {
+  /** null = the introduction, which every version has. */
+  headingBlockId: string | null;
+  /** The row's name: the heading's text, or "the introduction". */
+  row: string;
+  area: string;
+  /** The shown model no longer has the area. */
+  lost: boolean;
+  /** The model is not read (loading, or the lookup failed): the restore may remove this one too. */
+  unchecked: boolean;
 }
 
 export interface SubchapterModelLabel {
@@ -92,6 +106,7 @@ export function History(props: HistoryProps) {
       confirming={step.view === 'confirm'}
       dirty={dirty}
       subchapterModels={subchapterModels}
+      mainAreas={props.mainAreas}
       onBack={() => setStep({ view: 'list' })}
       onAsk={() => setStep({ view: 'confirm', version: step.version })}
       onCancel={() => setStep({ view: 'preview', version: step.version })}
@@ -153,6 +168,7 @@ interface PreviewProps {
   confirming: boolean;
   dirty: boolean;
   subchapterModels: readonly SubchapterModelLabel[];
+  mainAreas: readonly MainAreaLabel[];
   backLabel: string;
   onBack: () => void;
   onAsk: () => void;
@@ -268,6 +284,11 @@ function VersionPreview(props: PreviewProps) {
                   content={version.data.content as ChapterContent}
                   subchapterModels={props.subchapterModels}
                 />
+                <DroppedAreas
+                  versionNumber={versionNumber}
+                  content={version.data.content as ChapterContent}
+                  mainAreas={props.mainAreas}
+                />
               </Notification>
               <div className={styles.actionButtons}>
                 <Button variant="secondary" onPress={props.onCancel} isDisabled={restoring}>
@@ -312,6 +333,38 @@ function DroppedModels({
           <li key={s.headingBlockId}>{t('editor.history.confirmModel', { title: s.title, model: s.model })}</li>
         ))}
       </ul>
+    </>
+  );
+}
+
+/** CH-052: the main areas the restore removes (their heading is not in the version, or the model lost them). */
+function DroppedAreas({
+  versionNumber,
+  content,
+  mainAreas,
+}: {
+  versionNumber: number;
+  content: ChapterContent;
+  mainAreas: readonly MainAreaLabel[];
+}) {
+  const { t } = useTranslation('chapters');
+  const headings = subchapterHeadings(content);
+  const dropped = mainAreas.filter((a) => a.lost || (a.headingBlockId !== null && !headings.has(a.headingBlockId)));
+  const unchecked = mainAreas.some((a) => a.unchecked && !dropped.includes(a));
+  const text = t('editor.history.confirmAreas', { count: dropped.length, version: versionNumber });
+  return (
+    <>
+      {dropped.length > 0 ? (
+        <>
+          <p>{text}</p>
+          <ul className={styles.dialogList} aria-label={text}>
+            {dropped.map((a) => (
+              <li key={a.headingBlockId ?? ''}>{t('editor.history.confirmArea', { row: a.row, area: a.area })}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {unchecked ? <p>{t('editor.history.areasUnchecked')}</p> : null}
     </>
   );
 }

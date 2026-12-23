@@ -11,7 +11,8 @@
     "models": "Modely",
     "quizzes": "Kvízy",
     "menu": "Menu",
-    "menuLabel": "Menu: navigace a účet"
+    "menuLabel": "Menu: navigace a účet",
+    "menuLabelAt": "{current} – menu: navigace a účet"
   },
   "account": {
     "menu": "Účet",
@@ -20,9 +21,22 @@
     "tour": "Prohlídka systému",
     "signOut": "Odhlásit se",
     "signedInAs": "Účet: {name}",
-    "signOutFailed": "Odhlásit se nepodařilo. Zkuste to prosím za chvíli znovu.",
+    "signOutFailed": "Odhlásit se nepodařilo.",
     "profile": "Můj profil",
-    "myResults": "Moje výsledky"
+    "myResults": "Moje výsledky",
+    "signOutFailedText": "Nic se nesmazalo. Zkuste to prosím za chvíli znovu.",
+    "signOutRetry": "Zkusit znovu",
+    "signOutAsk": {
+      "title": "Odhlásit se?",
+      "stay": "Zůstat",
+      "unsaved": "Neuložené změny a rozpracované nahrávání se odhlášením ztratí.",
+      "attempt": "V tomto prohlížeči jste kvíz ještě neodevzdali. Odpovědi uložené na serveru v pokusu zůstanou.",
+      "timed": "Pokud pokus ještě není uzavřený, čas běží dál a po jeho konci se pokus uzavře z uložených odpovědí.",
+      "unsent": "Odpovědi, které se ještě nepodařilo uložit na server, se ztratí.",
+      "mayLose": "Nepodařilo se ověřit, jestli v prohlížeči nečekají neodeslané odpovědi z kvízu. Pokud ano, odhlášením se ztratí.",
+      "tabs": "Odhlásí se i ostatní záložky aplikace a neuložená práce v nich zanikne."
+    },
+    "signingOut": "Odhlašuji vás…"
   },
   "remote": {
     "loading": "Načítám…",
@@ -93,7 +107,8 @@
     "close": "Zavřít dialog",
     "failed": "Přihlášení se nepodařilo dokončit. Povolte vyskakovací okna pro tuto stránku a zkuste to znovu.",
     "dismissedText": "Rozpracovaný obsah zůstal na stránce. Uložit ho půjde po novém přihlášení.",
-    "reload": "Přihlásil se někdo jiný. Načíst stránku znovu"
+    "reload": "Přihlásil se někdo jiný. Načíst stránku znovu",
+    "finishSignOut": "Dokončit odhlášení"
   },
   "header": {
     "docs": "Dokumentace",
@@ -144,7 +159,7 @@
     "settings": "Nastavení",
     "appearance": "Vzhled",
     "theme": "{mode, select, light {Světlý} dark {Tmavý} other {Podle systému}}",
-    "themeHint": "Rychle přepnout jde i ikonou v hlavičce.",
+    "themeHint": "Rychle přepnout jde i v hlavičce, na telefonu v menu.",
     "language": "Jazyk",
     "languageName": "{language, select, cs {Čeština} en {English} other {{language}}}",
     "signOut": "Odhlásit se",
@@ -255,6 +270,7 @@
     "offer": {
       "title": "Chcete si prohlédnout systém?",
       "text": "Krátká prohlídka ukáže, kde co v MISH najdete. Nic se při ní nemění a můžete ji kdykoli ukončit. Spustit ji jde i později v nabídce účtu (Prohlídka systému).",
+      "textPhone": "Krátká prohlídka ukáže, kde co v MISH najdete. Nic se při ní nemění a můžete ji kdykoli ukončit. Spustit ji jde i později z nabídky v hlavičce (Prohlídka systému).",
       "start": "Prohlédnout systém",
       "dismiss": "Teď ne"
     },

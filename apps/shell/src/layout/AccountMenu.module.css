@@ -50,3 +50,67 @@
 .tourTarget {
   display: inline-flex;
 }
+
+/* A signed-in user's button (#655), the stand-in and the loaded menu alike: a long name is shortened (all of it is in
+   the tooltip); below 69rem of the header only the icon shows and the name is the accessible name. */
+.account {
+  min-inline-size: 0;
+}
+
+.account > button {
+  min-inline-size: 0;
+}
+
+.icon {
+  flex: none;
+  inline-size: var(--mish-size-icon);
+  block-size: var(--mish-size-icon);
+}
+
+.name {
+  overflow: hidden;
+  max-inline-size: 21rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@container (width >= 69rem) {
+  .icon {
+    display: none;
+  }
+}
+
+@container (width < 69rem) {
+  .account.account > button {
+    justify-content: center;
+    min-inline-size: var(--mish-size-target-min);
+    padding: 0;
+    border-color: transparent;
+  }
+
+  /* The chevron, of the stand-in and of MenuButton. */
+  .account.account > button > span[aria-hidden='true'] {
+    display: none;
+  }
+
+  .name {
+    position: absolute;
+    inline-size: var(--mish-border-width);
+    block-size: var(--mish-border-width);
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .icon {
+    inline-size: 1.5rem;
+    block-size: 1.5rem;
+  }
+}
+
+/* A visitor's row on the narrowest phones (#655): the sign-in link and its stand-in take only what their text needs. */
+@container (width < 23rem) {
+  .trigger {
+    min-inline-size: var(--mish-size-target-min);
+    padding-inline: var(--mish-space-2);
+  }
+}

@@ -219,7 +219,7 @@ export const ListOperationsResponse = zod
                             .string()
                             .regex(listOperationsResponseTwoElementsItemResultTwoSkippedItemCodeRegExp)
                             .describe(
-                              'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.',
+                              'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`,\n`MAIN_AREAS_DROPPED` (`params.count`, CH-041: kolik hlavních oblastí `replace` odebral).\n',
                             ),
                           source: zod
                             .string()
@@ -577,7 +577,7 @@ export const GetOperationResponse = zod
                     .string()
                     .regex(getOperationResponseResultTwoSkippedItemCodeRegExp)
                     .describe(
-                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.',
+                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`,\n`MAIN_AREAS_DROPPED` (`params.count`, CH-041: kolik hlavních oblastí `replace` odebral).\n',
                     ),
                   source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
                   params: zod.record(zod.string(), zod.unknown()).optional(),
@@ -959,7 +959,7 @@ export const CancelOperationResponse = zod
                     .string()
                     .regex(cancelOperationResponseResultTwoSkippedItemCodeRegExp)
                     .describe(
-                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.',
+                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`,\n`MAIN_AREAS_DROPPED` (`params.count`, CH-041: kolik hlavních oblastí `replace` odebral).\n',
                     ),
                   source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
                   params: zod.record(zod.string(), zod.unknown()).optional(),
@@ -1314,7 +1314,7 @@ export const RequestPersonalDataErasureResponse = zod
                     .string()
                     .regex(requestPersonalDataErasureResponseResultTwoSkippedItemCodeRegExp)
                     .describe(
-                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.',
+                      'Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`,\n`MAIN_AREAS_DROPPED` (`params.count`, CH-041: kolik hlavních oblastí `replace` odebral).\n',
                     ),
                   source: zod.string().optional().describe('Místo v archivu (cesta souboru nebo položka manifestu).'),
                   params: zod.record(zod.string(), zod.unknown()).optional(),

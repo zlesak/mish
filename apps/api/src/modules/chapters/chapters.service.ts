@@ -9,7 +9,7 @@ import {
   type MongoClient,
   type Sort,
 } from 'mongodb';
-import { checkChapter, type ChapterContent } from '@mish/content';
+import { areaExists, checkChapter, type ChapterContent } from '@mish/content';
 import {
   decide,
   DomainEventPublisher,
@@ -66,7 +66,14 @@ import { literalRegex } from '../../shared/query-text';
 import { deleteReadingOfChapter } from './reading/reading';
 import { forgetGroupInCourses, reconcileChapter } from './course-grants';
 import { storeChapterIssues } from './chapter-issues';
-import { findingErrors, loadAreas, prepareChapter, toContentFindings, type PreparedChapter } from './validate';
+import {
+  findingErrors,
+  loadAreas,
+  prepareChapter,
+  shownModels,
+  toContentFindings,
+  type PreparedChapter,
+} from './validate';
 import { blockIdsInHistory, deleteVersionsOfChapter, findVersion, recordVersion } from './versions/versions';
 
 /** Where a job (the Moodle import) writes: the worker's own pool and its lease fence (W7). */
@@ -506,6 +513,17 @@ export class ChaptersService {
     const headings = new Set(
       old.content.blocks.filter((b) => b.type === 'header' && b.data.level === 1).map((b) => b.id),
     );
+    const subchapterModels = current.subchapterModels.filter((s) => headings.has(s.headingBlockId));
+    // CH-052: a main area stays where the version has its heading and the model shown there still has the area.
+    // A Map: a heading id may be the name of an object member (`constructor`).
+    const own = new Map(subchapterModels.map((s) => [s.headingBlockId, s.modelId]));
+    const placed = (current.mainAreas ?? [])
+      .filter(({ headingBlockId }) => headingBlockId === null || headings.has(headingBlockId))
+      .map((area) => ({ area, modelId: own.get(area.headingBlockId ?? '') ?? current.mainModelId }));
+    const { areas } = await loadAreas(this.models, [...new Set(placed.map((p) => p.modelId))]);
+    const mainAreas = placed
+      .filter(({ area, modelId }) => areaExists(areas, { ...area, modelId }))
+      .map(({ area }) => area);
     return this.update(
       current,
       {
@@ -513,7 +531,8 @@ export class ChaptersService {
         description: current.description,
         content: old.content,
         mainModelId: current.mainModelId,
-        subchapterModels: current.subchapterModels.filter((s) => headings.has(s.headingBlockId)),
+        subchapterModels,
+        mainAreas,
         version: expected,
       },
       principal,
@@ -548,10 +567,11 @@ export class ChaptersService {
     const findings = checkChapter(current.content, {
       title: current.name,
       areas,
-      subchapterModels: Object.fromEntries(current.subchapterModels.map((s) => [s.headingBlockId, s.modelId])),
+      ...shownModels(current),
     });
     const errors = findings.filter((f) => f.severity === 'error');
-    if (errors.length > 0) return err({ code: 'CONTENT_INVALID', errors: findingErrors(current.content, errors) });
+    if (errors.length > 0)
+      return err({ code: 'CONTENT_INVALID', errors: findingErrors(current.content, errors, current.mainAreas) });
     const published = await this.requirePublished(current.modelIds, missing);
     if (!published.ok) return published;
     const warnings = toContentFindings(findings.filter((f) => f.severity === 'warning'));
@@ -1273,6 +1293,7 @@ function stored(p: PreparedChapter): {
   content: ChapterContent;
   mainModelId: string;
   subchapterModels: PreparedChapter['subchapterModels'];
+  mainAreas: PreparedChapter['mainAreas'];
   modelIds: string[];
 } {
   return {
@@ -1282,6 +1303,7 @@ function stored(p: PreparedChapter): {
     content: p.content,
     mainModelId: p.mainModelId,
     subchapterModels: p.subchapterModels,
+    mainAreas: p.mainAreas,
     modelIds: p.modelIds,
   };
 }

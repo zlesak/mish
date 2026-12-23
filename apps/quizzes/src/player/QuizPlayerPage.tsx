@@ -210,11 +210,13 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
         // Records of attempts that are not the running one closed meanwhile (ASM-063, newest first).
         const others = records.filter((r) => r.attemptId !== state.running?.attemptId);
         for (const attemptId of new Set(others.map((r) => r.attemptId))) {
+          const own = others.filter((r) => r.attemptId === attemptId);
           const lost = store
-            ? await lostOf(
-                store,
-                others.filter((r) => r.attemptId === attemptId),
-              ).catch(() => null)
+            ? await lostOf(store, own).catch(async () => {
+                // The attempt cannot be read, but it does not run: the record waits, and a sign-out asks nobody (NAV-006).
+                for (const r of own) await store.put({ ...r, closed: true }).catch(() => undefined);
+                return null;
+              })
             : null;
           if (cancelled) return;
           if (lost) return setPhase(lost);

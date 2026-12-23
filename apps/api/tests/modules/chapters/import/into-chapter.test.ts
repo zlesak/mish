@@ -173,3 +173,37 @@ describe('the target fields (IMPORT_TARGET_INCOMPLETE)', () => {
     expect(code({ targetChapterId: 'ch-1', targetVersion: '1', mode: 'merge' })?.code).toBe('INVALID_VALUE');
   });
 });
+
+describe('CH-041: main areas in an import', () => {
+  const main = (headingBlockId: string | null) => ({
+    headingBlockId,
+    textureId: 't',
+    areaId: headingBlockId ?? 'intro',
+  });
+  const current = {
+    ...chapter([h('a', 'Mozkovna'), h('b', 'Obličej'), h('c', 'Jiné')], [{ headingBlockId: 'a', modelId: 'm-a' }]),
+    mainAreas: [main(null), main('a'), main('b'), main('c')],
+  } as ChapterDocument;
+
+  it('a heading with a model goes before an earlier one of the same name with only a main area', () => {
+    const twice = {
+      ...chapter([h('a', 'Mozek'), h('b', 'Mozek')], [{ headingBlockId: 'b', modelId: 'm-b' }]),
+      mainAreas: [main('a'), main('b')],
+    } as ChapterDocument;
+    const out = composeImport(twice, content(h('x', 'Mozek')), 'replace', 't');
+    expect(out.subchapterModels).toEqual([{ headingBlockId: 'b', modelId: 'm-b' }]);
+    expect(out.mainAreas).toEqual([main('b')]);
+  });
+
+  it('append changes nothing', () => {
+    const out = composeImport(current, content(h('x', 'Nové')), 'append', 't');
+    expect(out.mainAreas).toEqual(current.mainAreas);
+  });
+
+  it('replace keeps the introduction and the subchapters of the same name, also with only a main area', () => {
+    const out = composeImport(current, content(h('x', 'Obličej'), h('y', 'Mozkovna')), 'replace', 't');
+    expect((out.content as ChapterContent).blocks.map((b) => b.id)).toEqual(['b', 'a']);
+    expect(out.subchapterModels).toEqual([{ headingBlockId: 'a', modelId: 'm-a' }]);
+    expect(out.mainAreas).toEqual([main(null), main('a'), main('b')]);
+  });
+});

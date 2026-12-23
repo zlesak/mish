@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentType } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { useIsOpen } from '@mish/ui/leave-guard';
+import { SIGN_OUT_CHECK_EVENT, useIsOpen, type SignOutCheck } from '@mish/ui/leave-guard';
 import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import {
@@ -19,12 +19,12 @@ import {
   type StudentAnswer,
 } from '@mish/api-client/assessment';
 import { AUTO_SUBMIT_AT_SECONDS, Countdown, playerClock } from './countdown';
-import { Submission, type SubmissionPage, type SubmissionState } from './submission';
+import { leftPages, Submission, type SubmissionPage, type SubmissionState } from './submission';
 import { QuizTimer } from './TimeLeft';
 import { useProblemText } from './problem';
 import { QuestionInput, shownOrder } from './questions';
 import { AnswerSaver, type SaveStatus } from './saves';
-import { notCounted, type AttemptQueue, type QueuedAnswers } from './localQueue';
+import { isExpired, notCounted, type AttemptQueue, type QueuedAnswers } from './localQueue';
 import { useTypeLabel } from './labels';
 import type { Ending, LostReason } from './EndingDialog';
 import styles from './Player.module.css';
@@ -159,6 +159,7 @@ export function AttemptView({
       setSubmitError(null);
       setEnding({ kind: 'closed', resultId });
       if (local.length === 0) return void queue?.clear();
+      queue?.markClosed();
       const finish = (closed: Pick<Attempt, 'state' | 'savedAnswers'>) => {
         const lost = numbersOf(notCounted(local, closed.savedAnswers));
         void queue?.clear();
@@ -323,8 +324,12 @@ export function AttemptView({
         return tell({ kind: 'refused', timeUp: countdown.hasLimit && (left ?? 0) <= AUTO_SUBMIT_AT_SECONDS });
       }
       saver.stop();
+      doneRef.current = true;
       // The local record of a closed attempt stays: the next visit says which answers were not counted.
-      if (state.kind === 'closed') return tell({ kind: 'closed' });
+      if (state.kind === 'closed') {
+        queue?.markClosed();
+        return tell({ kind: 'closed' });
+      }
       void queue?.clear();
       const numbers = uncountedOf(state);
       if (numbers.length > 0) tell({ kind: 'uncounted', numbers });
@@ -448,6 +453,49 @@ export function AttemptView({
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [saver]);
+
+  // Signing out asks about an attempt that is not submitted (NAV-006). Answers the server does not have go with it,
+  // also once the student has left the page: the saver goes on sending them, so the listener stays while it has some,
+  // until the server would take them no more or the attempt is opened again.
+  const onPageRef = useRef(false);
+  const timed = countdown.hasLimit;
+  /** serverNow − Date.now() as the attempt was read: the deadline is the server's. */
+  const [skewMs] = useState(() => Date.parse(initial.serverNow) - Date.now());
+  useEffect(() => {
+    onPageRef.current = true;
+    const unsent = () => saver.unsaved().length > 0;
+    const check = (event: Event) => {
+      if (doneRef.current || (!onPageRef.current && !unsent())) return;
+      const now = Date.now();
+      const { deadline } = initial;
+      if (!onPageRef.current && isExpired({ deadline, skewMs, updatedAt: now }, now)) return;
+      const running = timed && !(deadline !== null && Date.parse(deadline) < now + skewMs);
+      const found = (event as CustomEvent<SignOutCheck>).detail;
+      found.attempt = {
+        unsent: unsent() || found.attempt?.unsent === true,
+        timed: running || found.attempt?.timed === true,
+      };
+    };
+    const earlier = leftPages.get(initial.attemptId);
+    if (earlier && earlier.saver !== saver) {
+      saver.restore(earlier.saver.pendingQueue());
+      earlier.retire();
+    }
+    leftPages.delete(initial.attemptId);
+    window.addEventListener(SIGN_OUT_CHECK_EVENT, check);
+    return () => {
+      onPageRef.current = false;
+      if (!unsent()) return window.removeEventListener(SIGN_OUT_CHECK_EVENT, check);
+      leftPages.set(initial.attemptId, {
+        saver,
+        retire: () => {
+          saver.stop();
+          doneRef.current = true;
+          window.removeEventListener(SIGN_OUT_CHECK_EVENT, check);
+        },
+      });
+    };
+  }, [saver, timed, skewMs, initial]);
 
   const questions = attempt.questions;
   const total = questions.length;
