@@ -19,6 +19,11 @@ export interface PageProps {
    * is the part the fixed cookie bar never covers on a phone. In the first render, so it moves nothing after the paint.
    */
   notice?: ReactNode;
+  /**
+   * A screen with a scene (#659): the content runs from edge to edge, the h1 and the notice keep the page's side
+   * spacing, and the header stays at the top from 64rem (AppHeader.module.css). Content gives its text its own spacing.
+   */
+  scene?: boolean;
   /** The h1 (and its actions) centred, for a landing page whose content is centred too. */
   centered?: boolean;
   /** Content; headings inside start at h2. */
@@ -38,6 +43,7 @@ export function Page({
   headerActions,
   notice,
   centered = false,
+  scene = false,
   children,
 }: PageProps) {
   if (!title.trim()) throw new Error('Page: title must not be empty (one non-empty h1, #39)');
@@ -52,9 +58,14 @@ export function Page({
   });
 
   return (
-    <div className={styles.page}>
+    <div className={styles.page} data-page={scene ? 'scene' : undefined}>
       {header}
-      <main id={MAIN_CONTENT_ID} ref={mainRef} tabIndex={-1} className={styles.main}>
+      <main
+        id={MAIN_CONTENT_ID}
+        ref={mainRef}
+        tabIndex={-1}
+        className={scene ? `${styles.main} ${styles.scene}` : styles.main}
+      >
         {notice}
         <div className={centered ? `${styles.heading} ${styles.centered}` : styles.heading}>
           {/* #443: focusable from script (not by Tab), so a successful retry of the whole page can put the keyboard here. */}

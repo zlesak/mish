@@ -15,15 +15,19 @@
   transform: none;
 }
 
+.skipLink:focus-visible {
+  outline-color: var(--mish-color-on-stage);
+}
+
 :root {
-  /* The height of the one row: a target and its padding. */
-  --header-row: calc(var(--mish-size-target-min) + 2 * var(--mish-space-2));
+  /* The height of the one row until it is measured. */
+  --header-row: var(--mish-size-header);
 }
 
 .header {
   container-type: inline-size;
-  background: var(--mish-color-navy);
-  color: var(--mish-color-on-navy);
+  background: var(--mish-color-stage);
+  color: var(--mish-color-on-stage);
 }
 
 .inner {
@@ -40,7 +44,7 @@
   display: inline-flex;
   align-items: center;
   min-block-size: var(--mish-size-target-min);
-  color: var(--mish-color-on-navy);
+  color: var(--mish-color-on-stage);
   font-family: var(--mish-text-h2-family);
   font-size: var(--mish-text-h2-size);
   font-weight: var(--mish-text-h2-weight);
@@ -49,7 +53,7 @@
 }
 
 .brand:hover {
-  color: var(--mish-color-on-navy);
+  color: var(--mish-color-on-stage);
 }
 
 /* #254: the MISH icon before the word mark; the size comes from the width and height attributes. */
@@ -80,24 +84,24 @@
   min-block-size: var(--mish-size-target-min);
   padding-inline: var(--mish-space-3);
   border-block-end: var(--mish-border-width-strong) solid transparent;
-  color: var(--mish-color-on-navy);
+  color: var(--mish-color-on-stage);
   font-weight: var(--mish-text-body-strong-weight);
   text-decoration: none;
 }
 
 .navLink:hover {
-  border-block-end-color: var(--mish-color-on-navy);
-  color: var(--mish-color-on-navy);
+  border-block-end-color: var(--mish-color-on-stage);
+  color: var(--mish-color-on-stage);
 }
 
 .current {
-  border-block-end-color: var(--mish-color-on-navy);
+  border-block-end-color: var(--mish-color-on-stage);
   border-block-end-width: calc(2 * var(--mish-border-width-strong));
 }
 
 .brand:focus-visible,
 .navLink:focus-visible {
-  outline-color: var(--mish-color-focus-on-navy);
+  outline-color: var(--mish-color-on-stage);
 }
 
 .actions {
@@ -184,10 +188,10 @@
   min-block-size: var(--mish-size-target-min);
   min-inline-size: var(--mish-size-target-min);
   padding-inline: var(--mish-space-4) var(--mish-space-3);
-  border: var(--mish-border-width) solid var(--mish-color-on-navy);
+  border: var(--mish-border-width) solid var(--mish-color-on-stage);
   border-radius: var(--mish-radius-md);
   background: transparent;
-  color: var(--mish-color-on-navy);
+  color: var(--mish-color-on-stage);
   font-family: var(--mish-text-label-family);
   font-size: var(--mish-text-label-size);
   font-weight: var(--mish-text-label-weight);
@@ -196,13 +200,13 @@
 }
 
 .menuButton:hover {
-  background: var(--mish-color-navy-strong);
+  background: var(--mish-color-stage-strong);
 }
 
 .menuButton:focus-visible {
   /* One ring, not a ring around the border (#255): the border steps aside while the outline shows. */
   border-color: transparent;
-  outline-color: var(--mish-color-focus-on-navy);
+  outline-color: var(--mish-color-on-stage);
   outline-offset: 0;
 }
 
@@ -283,7 +287,7 @@
     gap: var(--mish-space-3);
     margin-inline-start: 0;
     padding-block-start: var(--mish-space-3);
-    border-block-start: var(--mish-border-width) solid var(--mish-color-navy-strong);
+    border-block-start: var(--mish-border-width) solid var(--mish-color-stage-strong);
   }
 }
 
@@ -339,6 +343,41 @@
     .header [aria-expanded='true']
   ) {
     --mish-header-offset: var(--header-row);
+  }
+}
+
+/* A screen with a scene (Page `scene`, #659): from 64rem the header stays at the top, in a window tall enough. Below
+   that it behaves as on every other page (above). */
+@media (width >= 64rem) and (height >= 30rem) {
+  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the page template */
+  :global([data-page='scene']) .header {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: var(--mish-z-overlay);
+  }
+
+  /* Focusing the skip link must not scroll the page: a box of the window's, not of the header's, is never scrolled to. */
+  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the page template */
+  :global([data-page='scene']) .skipLink {
+    position: fixed;
+  }
+
+  :root:has([data-page='scene'] .header) {
+    scroll-padding-block-start: var(--header-row);
+
+    --mish-header-offset: var(--header-row);
+  }
+
+  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the mark of the page template */
+  :global([data-page='scene']) .header :where(a, button) {
+    scroll-margin-block-start: calc(-1 * var(--header-row));
+  }
+}
+
+/* The system's colours take the header's surface away: a line keeps what scrolls under it apart. */
+@media (forced-colors: active) {
+  .header {
+    border-block-end: var(--mish-border-width) solid;
   }
 }
 

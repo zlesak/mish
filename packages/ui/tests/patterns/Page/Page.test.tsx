@@ -106,3 +106,22 @@ describe('AppFooter (#39 mandatory links)', () => {
     expect(screen.getByRole('link', { name: 'Kontakt' }).getAttribute('href')).toBe('mailto:x@example.invalid');
   });
 });
+
+describe('Page of a screen with a scene (#659)', () => {
+  const page = (scene: boolean) =>
+    render(
+      <Page title="Femur" siteName="MISH" header={null} footer={null} scene={scene}>
+        <p>Obsah</p>
+      </Page>,
+    ).container.firstElementChild!;
+
+  it('is marked for the header to stay at the top, and keeps its one h1 and main', () => {
+    expect(page(true).getAttribute('data-page')).toBe('scene');
+    expect(screen.getByRole('main').id).toBe('main-content');
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+  });
+
+  it('is not the default', () => {
+    expect(page(false).hasAttribute('data-page')).toBe(false);
+  });
+});

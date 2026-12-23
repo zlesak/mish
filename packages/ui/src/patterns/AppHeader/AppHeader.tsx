@@ -141,8 +141,8 @@ class SheetBoundary extends Component<{ onError: (error: unknown) => void; child
 }
 
 /**
- * Application header: skip link, word mark, main navigation, actions. Navy surface; the active item is marked by
- * an underline in on-navy, not red (red on navy has only ~2.5:1, #19).
+ * Application header: skip link, word mark, main navigation, actions. The stage's colour in both modes; the active item
+ * is marked by an underline in on-stage, not red (red on it has only ~2.5:1, #19).
  */
 export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, actions, phoneMenu }: AppHeaderProps) {
   // The panel in the header: the way to the menu when the sheet's code did not arrive.
@@ -257,8 +257,8 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
     if ((event.target as Element).closest('a')) setOpen(false);
   };
   return (
-    // #456: the tour's highlight of a target in the header takes the focus colour for navy (Tour.module.css).
-    <header ref={headerRef} className={styles.header} data-tour-surface="navy">
+    // #456: the tour's highlight of a target in the header takes a colour for the stage's (Tour.module.css).
+    <header ref={headerRef} className={styles.header} data-tour-surface="stage">
       {/* First focusable element of the page; inside the banner landmark so no content is outside landmarks. */}
       <a href={`#${MAIN_CONTENT_ID}`} className={styles.skipLink}>
         {skipLinkLabel}

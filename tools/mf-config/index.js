@@ -49,6 +49,7 @@ export const singletons = Object.freeze({
   '@mish/ui/app-header': '@mish/ui',
   '@mish/ui/app-footer': '@mish/ui',
   '@mish/ui/page': '@mish/ui',
+  '@mish/ui/entity-row': '@mish/ui',
   '@mish/ui/landing-art': '@mish/ui',
   // The callout of a point on a model (#302): the landing page's stage and the viewer's area callouts, one look.
   '@mish/ui/stage-callout': '@mish/ui',

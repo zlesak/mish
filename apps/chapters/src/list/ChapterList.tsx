@@ -8,6 +8,7 @@ import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
+import { EntityList, EntityRow } from '@mish/ui/entity-row';
 import {
   FilterBar,
   SearchNotice,
@@ -239,11 +240,11 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   } else {
     body = (
       <>
-        <ul className={styles.rows} aria-busy={query.isFetching} data-tour="chapters-list">
+        <EntityList busy={query.isFetching} data-tour="chapters-list">
           {elements.map((chapter) => (
             <ChapterRow key={chapter.id} chapter={chapter} basePath={basePath} teacher={teacher} />
           ))}
-        </ul>
+        </EntityList>
         <div className={styles.pager}>
           <p className={styles.range}>{t('list.range', { from, to, total })}</p>
           {pageCount > 1 ? (
@@ -332,39 +333,22 @@ function ChapterRow({ chapter, basePath, teacher }: { chapter: QuickChapter; bas
   // Name and description are the teacher's plain text (DEVCR-M2-5 note): rendered as text, never as markup.
   const name = chapter.name ?? t('common.unnamed');
   return (
-    <li className={styles.row}>
-      <div className={styles.main}>
-        <div className={styles.titleRow}>
-          <h2 className={styles.title}>
-            <Link to={hrefs.detail(basePath, chapter.id ?? '')}>{name}</Link>
-          </h2>
-          {teacher ? (
-            <StatusBadge
-              tone={chapter.state === 'published' ? 'success' : 'neutral'}
-              label={chapter.state === 'published' ? t('list.state.published') : t('list.state.draft')}
-            />
-          ) : null}
-        </div>
-        {chapter.description ? <p className={styles.description}>{chapter.description}</p> : null}
-        <dl className={styles.meta}>
-          <div>
-            <dt>{t('list.meta.models')}</dt>
-            <dd>{format.number(chapter.modelIds?.length ?? 0)}</dd>
-          </div>
-          {chapter.creatorName ? (
-            <div>
-              <dt>{t('list.meta.author')}</dt>
-              <dd>{chapter.creatorName}</dd>
-            </div>
-          ) : null}
-          {chapter.updated ? (
-            <div>
-              <dt>{t('list.meta.updated')}</dt>
-              <dd>{format.date(chapter.updated)}</dd>
-            </div>
-          ) : null}
-        </dl>
-      </div>
-    </li>
+    <EntityRow
+      title={<Link to={hrefs.detail(basePath, chapter.id ?? '')}>{name}</Link>}
+      badges={
+        teacher ? (
+          <StatusBadge
+            tone={chapter.state === 'published' ? 'success' : 'neutral'}
+            label={chapter.state === 'published' ? t('list.state.published') : t('list.state.draft')}
+          />
+        ) : undefined
+      }
+      description={chapter.description}
+      meta={[
+        { label: t('list.meta.models'), value: format.number(chapter.modelIds?.length ?? 0) },
+        chapter.creatorName ? { label: t('list.meta.author'), value: chapter.creatorName } : null,
+        chapter.updated ? { label: t('list.meta.updated'), value: format.date(chapter.updated) } : null,
+      ]}
+    />
   );
 }

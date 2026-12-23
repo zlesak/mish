@@ -1,4 +1,4 @@
-/* Icon actions of the header (design: Hlavička – .hicon): 44 px targets on navy, icon 20 px in currentcolor. */
+/* Icon actions of the header (design: Hlavička – .hicon): 44 px targets on the header (stage), icon 20 px in currentcolor. */
 .icon {
   display: inline-flex;
   align-items: center;
@@ -9,17 +9,17 @@
   border: 0;
   border-radius: var(--mish-radius-md);
   background: transparent;
-  color: var(--mish-color-on-navy);
+  color: var(--mish-color-on-stage);
   cursor: pointer;
 }
 
 .icon:hover {
-  background: var(--mish-color-navy-strong);
-  color: var(--mish-color-on-navy);
+  background: var(--mish-color-stage-strong);
+  color: var(--mish-color-on-stage);
 }
 
 .icon:focus-visible {
-  outline: var(--mish-focus-width) solid var(--mish-color-focus-on-navy);
+  outline: var(--mish-focus-width) solid var(--mish-color-on-stage);
   outline-offset: var(--mish-focus-offset);
 }
 

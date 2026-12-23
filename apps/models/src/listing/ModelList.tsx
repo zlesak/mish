@@ -6,6 +6,7 @@ import { useListModels, type QuickModel } from '@mish/api-client/models';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { EmptyState } from '@mish/ui/empty-state';
+import { EntityList, EntityRow } from '@mish/ui/entity-row';
 import {
   FilterBar,
   SearchNotice,
@@ -258,11 +259,11 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         )
       ) : (
         <>
-          <ul className={styles.rows} aria-busy={query.isFetching} data-tour="models-list">
+          <EntityList busy={query.isFetching} data-tour="models-list">
             {elements.map((model) => (
               <ModelRow key={model.id} model={model} basePath={basePath} teacher={teacher} />
             ))}
-          </ul>
+          </EntityList>
           <div className={styles.pager}>
             <p className={styles.range}>{t('list.range', { from, to, total })}</p>
             {pageCount > 1 ? (
@@ -292,38 +293,21 @@ function ModelRow({ model, basePath, teacher }: { model: QuickModel; basePath: s
   const name = model.name ?? t('common.unnamed');
   const id = model.id ?? '';
   return (
-    <li className={styles.row}>
-      <div className={styles.main}>
-        <div className={styles.titleRow}>
-          <h2 className={styles.title}>
-            <Link to={hrefs.detail(basePath, id)}>{name}</Link>
-          </h2>
-          {teacher ? (
-            <StatusBadge
-              tone={model.state === 'published' ? 'success' : 'neutral'}
-              label={model.state === 'published' ? t('state.published') : t('state.draft')}
-            />
-          ) : null}
-        </div>
-        <dl className={styles.meta}>
-          <div>
-            <dt>{t('list.meta.textures')}</dt>
-            <dd>{format.number(textures)}</dd>
-          </div>
-          {model.creatorName ? (
-            <div>
-              <dt>{t('list.meta.author')}</dt>
-              <dd>{model.creatorName}</dd>
-            </div>
-          ) : null}
-          {model.updated ? (
-            <div>
-              <dt>{t('list.meta.updated')}</dt>
-              <dd>{format.date(model.updated)}</dd>
-            </div>
-          ) : null}
-        </dl>
-      </div>
-    </li>
+    <EntityRow
+      title={<Link to={hrefs.detail(basePath, id)}>{name}</Link>}
+      badges={
+        teacher ? (
+          <StatusBadge
+            tone={model.state === 'published' ? 'success' : 'neutral'}
+            label={model.state === 'published' ? t('state.published') : t('state.draft')}
+          />
+        ) : undefined
+      }
+      meta={[
+        { label: t('list.meta.textures'), value: format.number(textures) },
+        model.creatorName ? { label: t('list.meta.author'), value: model.creatorName } : null,
+        model.updated ? { label: t('list.meta.updated'), value: format.date(model.updated) } : null,
+      ]}
+    />
   );
 }

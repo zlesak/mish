@@ -115,6 +115,7 @@ export function ShellPage({
   placeholder = false,
   atMountPoint = false,
   centered = false,
+  scene = false,
 }: RemotePageProps & {
   /** Before the h1: the overview's offer of the guided tour (#474), above what the cookie bar covers on a phone. */
   notice?: ReactNode;
@@ -138,6 +139,7 @@ export function ShellPage({
       headerActions={actions}
       notice={notice}
       centered={centered}
+      scene={scene}
     >
       {children}
       <ScrollToTop />

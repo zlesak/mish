@@ -69,13 +69,25 @@
       "fg": "focus-on-navy",
       "bg": ["navy"],
       "kind": "non-text",
-      "why": "focus ring in the app header"
+      "why": "focus ring on navy"
     },
     {
       "fg": "on-stage",
       "bg": ["stage", "stage-strong"],
       "kind": "text",
-      "why": "labels and hint on the landing stage (dark in both modes)"
+      "why": "labels and hint on the stage, text and focus ring of the app header (dark in both modes)"
+    },
+    {
+      "fg": "on-stage",
+      "bg": ["stage-accent", "stage-accent-strong"],
+      "kind": "text",
+      "why": "the red call to action on the stage and its hover"
+    },
+    {
+      "fg": "stage-muted",
+      "bg": ["stage", "stage-strong"],
+      "kind": "text",
+      "why": "secondary text on the stage"
     },
     {
       "fg": "on-highlight",

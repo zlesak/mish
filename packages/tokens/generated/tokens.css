@@ -17,6 +17,9 @@
   --mish-color-stage-strong: #002235;
   --mish-color-on-stage: #ffffff;
   --mish-color-stage-accent: #d22d40;
+  --mish-color-stage-muted: #c4d6e2;
+  --mish-color-stage-accent-strong: #a81f31;
+  --mish-color-model-image-bg: var(--mish-color-surface-sunken);
   --mish-color-steel: #43718b;
   --mish-color-red: #d22d40;
   --mish-color-red-strong: #a81f31;
@@ -55,6 +58,8 @@
   --mish-focus-width: 2px;
   --mish-focus-offset: 2px;
   --mish-size-target-min: 44px;
+  --mish-size-header: 60px;
+  --mish-size-stage-narrow: 40svh;
   --mish-size-icon: 20px;
   --mish-size-measure: 70ch;
   --mish-size-content-max: 1200px;
@@ -78,6 +83,16 @@
   --mish-text-display-line-height: 3rem;
   --mish-text-display-weight: var(--mish-font-weight-bold);
   --mish-text-display-letter-spacing: -0.01em;
+  --mish-text-title-stage-family: var(--mish-font-family-display);
+  --mish-text-title-stage-size: clamp(1.75rem, 1.2rem + 1.3vw, 2.375rem);
+  --mish-text-title-stage-line-height: 1.12;
+  --mish-text-title-stage-weight: var(--mish-font-weight-bold);
+  --mish-text-title-stage-letter-spacing: -0.02em;
+  --mish-text-display-hero-family: var(--mish-font-family-display);
+  --mish-text-display-hero-size: clamp(2.6rem, 1.4rem + 4.4vw, 5rem);
+  --mish-text-display-hero-line-height: 1.02;
+  --mish-text-display-hero-weight: var(--mish-font-weight-bold);
+  --mish-text-display-hero-letter-spacing: -0.035em;
   --mish-text-h1-family: var(--mish-font-family-display);
   --mish-text-h1-size: 1.875rem;
   --mish-text-h1-line-height: 2.375rem;

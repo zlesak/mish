@@ -744,13 +744,13 @@ describe('Tour (#456)', () => {
     }
   });
 
-  it('on the navy header (navigation, account menu) the highlight takes the focus colour for navy (3:1, WCAG 1.4.11)', () => {
+  it('on the header (navigation, account menu) the highlight takes the colour for the stage (3:1, WCAG 1.4.11)', () => {
     const css = readFileSync('src/patterns/Tour/Tour.module.css', 'utf8');
     expect(css).toMatch(
-      /:global\(\[data-tour-surface='navy'\] \[data-tour-active\]\) \{\s*outline-color: var\(--mish-color-focus-on-navy\);/,
+      /:global\(\[data-tour-surface='stage'\] \[data-tour-active\]\) \{\s*outline-color: var\(--mish-color-on-stage\);/,
     );
     const header = readFileSync('src/patterns/AppHeader/AppHeader.tsx', 'utf8');
-    expect(header).toMatch(/<header [^>]*className=\{styles\.header\} data-tour-surface="navy">/);
+    expect(header).toMatch(/<header [^>]*className=\{styles\.header\} data-tour-surface="stage">/);
   });
   // #482: the page the tour ends on may still be loading (a lazy page's placeholder has its own header): the element
   // the focus went back to leaves with the placeholder, and the focus follows to the one of the page that replaced it.

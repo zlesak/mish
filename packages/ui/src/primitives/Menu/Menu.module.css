@@ -7,18 +7,18 @@
 }
 
 .onNavy {
-  border-color: var(--mish-color-on-navy);
+  border-color: var(--mish-color-on-stage);
   background: transparent;
-  color: var(--mish-color-on-navy);
+  color: var(--mish-color-on-stage);
 }
 
 .onNavy[data-hovered],
 .onNavy[data-pressed] {
-  background: var(--mish-color-navy-strong);
+  background: var(--mish-color-stage-strong);
 }
 
 .onNavy[data-focus-visible] {
-  outline-color: var(--mish-color-focus-on-navy);
+  outline-color: var(--mish-color-on-stage);
 }
 
 .popover {

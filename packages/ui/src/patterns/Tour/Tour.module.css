@@ -10,11 +10,11 @@
   outline-offset: var(--mish-focus-offset);
 }
 
-/* On the navy header (the main navigation, the account menu) the red focus colour has only ~2.5:1: the header's own
-   focus colour for navy keeps the highlight at 3:1 (WCAG 1.4.11), as the header's focus ring does. */
+/* On the header in the stage's colour (the main navigation, the account menu) the red focus colour has only ~2.5:1: the
+   header's own focus colour keeps the highlight at 3:1 (WCAG 1.4.11), as the header's focus ring does. */
 /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the app header (AppHeader) */
-:global([data-tour-surface='navy'] [data-tour-active]) {
-  outline-color: var(--mish-color-focus-on-navy);
+:global([data-tour-surface='stage'] [data-tour-active]) {
+  outline-color: var(--mish-color-on-stage);
 }
 
 .bubble {
