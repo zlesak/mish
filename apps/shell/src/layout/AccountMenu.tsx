@@ -5,6 +5,7 @@ import { useTranslation } from '@mish/i18n';
 import type { MenuButtonProps } from '@mish/ui/menu';
 import { showToast } from '@mish/ui/toast';
 import { RETURN_PARAM } from '../auth/config';
+import { requestSignOut } from '../auth/signOut';
 import { paths } from '../paths';
 import { remotes } from '../remotes';
 import { startTour } from '../tour/state';
@@ -34,7 +35,7 @@ export function AccountMenu() {
   const { t } = useTranslation('shell');
   const [menuModule, setMenuModule] = useState<MenuModule | null>(null);
   const [loading, setLoading] = useState(false);
-  const { user, signOut, state } = useAuth();
+  const { user, state } = useAuth();
   // #234: the silent restore (~0.2-0.5 s after a page load) decides between sign-in and the user's menu, so the trigger
   // waits for it: a menu opened before would be rebuilt under the user's hands.
   const restoring = state.status === 'restoring';
@@ -108,9 +109,7 @@ export function AccountMenu() {
           module={menuModule}
           items={items}
           onAction={(id) => {
-            // A sign-out that cannot reach Keycloak keeps the session and says so (DEVCR-V4 NIT 2).
-            if (id === 'sign-out')
-              signOut().catch(() => showToast({ tone: 'danger', title: t('account.signOutFailed') }));
+            if (id === 'sign-out') requestSignOut(t);
             if (id === 'tour') startTour();
           }}
           onNavy

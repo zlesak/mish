@@ -20,9 +20,22 @@
     "tour": "System tour",
     "signOut": "Sign out",
     "signedInAs": "Account: {name}",
-    "signOutFailed": "Signing out did not work. Please try again in a moment.",
+    "signOutFailed": "Sign-out failed.",
     "profile": "My profile",
-    "myResults": "My results"
+    "myResults": "My results",
+    "signOutFailedText": "Nothing was deleted. Please try again in a moment.",
+    "signOutRetry": "Try again",
+    "signOutAsk": {
+      "title": "Sign out?",
+      "stay": "Stay",
+      "unsaved": "Signing out loses your unsaved changes and running uploads.",
+      "attempt": "The quiz is not submitted yet. The answers saved on the server stay in the attempt.",
+      "timed": "The time of the attempt keeps running: when it ends, the attempt is closed with the saved answers.",
+      "unsent": "Answers that could not be saved to the server yet will be lost.",
+      "mayLose": "We couldn't check whether quiz answers are still waiting in this browser. If there are, signing out loses them.",
+      "tabs": "The other tabs of the app are signed out too and unsaved work in them is lost."
+    },
+    "signingOut": "Signing you out…"
   },
   "remote": {
     "loading": "Loading…",
@@ -93,7 +106,8 @@
     "close": "Close dialog",
     "failed": "Sign-in could not be completed. Allow pop-up windows for this page and try again.",
     "dismissedText": "Your unsaved work is still on the page. You can save it after signing in again.",
-    "reload": "Someone else signed in. Load the page again"
+    "reload": "Someone else signed in. Load the page again",
+    "finishSignOut": "Finish signing out"
   },
   "header": {
     "docs": "Documentation",

@@ -20,6 +20,8 @@ export interface AuthSettings {
   clientId: string;
   /** Text of the button that loads the app when another person took over the page and it does not load by itself. */
   reloadText?: () => string;
+  /** Text of the button that finishes a sign-out whose way to Keycloak did not work. */
+  signOutText?: () => string;
 }
 
 /** Replaceable browser and protocol parts (component tests of the shell drive the whole flow without Keycloak). */
@@ -49,6 +51,7 @@ export function configureAuth(settings: AuthSettings, environment: Partial<AuthE
       environment.replace ?? ((url) => window.location.replace(url)),
       START_PATH,
       settings.reloadText ?? (() => 'MISH'),
+      settings.signOutText,
     ),
     popupSignin: environment.popupSignin ?? popupSignin,
     silentSignin: environment.silentSignin ?? ((url) => frameSignin(url)),

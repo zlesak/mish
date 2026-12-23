@@ -3,7 +3,15 @@ export { roles, type AuthUser, type Role } from './token';
 export { SessionUserChangedError, type AuthState, type OidcPort, type TokenSet } from './session';
 export { safeReturnTo } from './return-to';
 export { describeError } from './log';
-export { LOCAL_DATABASES } from './local-data';
+export {
+  findQueuedAnswers,
+  isQueueExpired,
+  LOCAL_DATABASES,
+  QUEUE_MAX_AGE_MS,
+  QUEUE_STORE,
+  QUEUE_TOLERANCE_MS,
+  type StoredAnswers,
+} from './local-data';
 export {
   authFetch,
   CALLBACK_PATH,
