@@ -251,5 +251,14 @@
       "count": "Platí pro {reached} z {total, plural, one {# kapitoly} few {# kapitol} other {# kapitol}}",
       "unreached": "Neplatí pro: {names}"
     }
+  },
+  "left": {
+    "notCreated": "Kurz nebyl založen",
+    "createUnknown": "Nepodařilo se zjistit, jestli byl kurz založen",
+    "notSaved": "Kurz nebyl uložen",
+    "saveConflict": "Kurz nebyl uložen: mezitím ho změnil někdo jiný",
+    "saveUnknown": "Nepodařilo se zjistit, jestli byl kurz uložen",
+    "notDeleted": "Kurz nebyl smazán",
+    "deleteUnknown": "Nepodařilo se zjistit, jestli byl kurz smazán"
   }
 }

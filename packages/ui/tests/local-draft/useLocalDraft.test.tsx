@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode, useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PAGE_TITLE_ID } from '../../src/patterns/Page/ids';
 import { LocalDraftOffer } from '../../src/local-draft/LocalDraftOffer';
 import { createMemoryStore, MAX_DRAFT_AGE_MS, type DraftStore } from '../../src/local-draft/store';
 import { useLocalDraft } from '../../src/local-draft/useLocalDraft';
@@ -115,6 +116,123 @@ describe('useLocalDraft', () => {
     );
     await act(async () => api.clear());
     expect(store.data.size).toBe(0);
+  });
+
+  it('#584: keep() of an editor that was left stamps its record anew and keeps the version it started from', async () => {
+    const store = createMemoryStore();
+    const server = { version: 3, updated: 0 };
+    const view = render(<Harness store={store} id="c1" server={server} current={{ text: 'a' }} dirty />);
+    const left = api;
+    view.unmount();
+    store.data.set('u1:chapter:c1', { baseVersion: 2, savedAt: 1, body: { text: 'a' } });
+    expect(await left.keep()).toBe(true);
+    expect(store.data.get('u1:chapter:c1')).toEqual({ baseVersion: 2, savedAt: NOW, body: { text: 'a' } });
+  });
+
+  it('#584: text typed just before the save is stored when the editor is left', async () => {
+    const store = createMemoryStore();
+    const view = render(<Harness store={store} current={{ text: 'a' }} dirty />);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    view.rerender(<Harness store={store} current={{ text: 'ab' }} dirty />);
+    const left = api;
+    view.unmount();
+    expect(await left.keep()).toBe(true);
+    expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'ab' });
+  });
+
+  it.each([
+    ['discarded', () => api.discard()],
+    ['saved', () => api.clear()],
+    ['signed out', (store: ReturnType<typeof createMemoryStore>) => store.data.clear()],
+  ])('#584: %s meanwhile: keep() says no and writes nothing back', async (_, meanwhile) => {
+    const store = createMemoryStore();
+    const first = render(<Harness store={store} current={{ text: 'a' }} dirty />);
+    await act(async () => {});
+    const left = api;
+    first.unmount();
+    render(<Harness store={store} current={START} dirty={false} />);
+    await screen.findByRole('button', { name: 'Obnovit' });
+    await act(async () => void meanwhile(store));
+    expect(await left.keep()).toBe(false);
+    expect(store.data.size).toBe(0);
+  });
+
+  it('#584: an offer is taken away when its record is deleted, and the editor then keeps its own text', async () => {
+    const store = createMemoryStore();
+    const first = render(<Harness store={store} current={{ text: 'a' }} dirty />);
+    await act(async () => {});
+    const saving = api;
+    first.unmount();
+    const second = render(<Harness store={store} current={START} dirty={false} />);
+    await screen.findByRole('button', { name: 'Obnovit' });
+    await act(async () => saving.clear());
+    expect(screen.queryByRole('button', { name: 'Obnovit' })).toBeNull();
+    second.rerender(<Harness store={store} current={{ text: 'moje' }} dirty />);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'moje' });
+  });
+
+  it('#584: text typed while an offer was open is stored once the offer is withdrawn or discarded', async () => {
+    for (const end of ['clear', 'discard'] as const) {
+      const store = createMemoryStore();
+      await store.put('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'sent' } });
+      const left = render(<Harness store={store} current={{ text: 'sent' }} dirty offerEnabled={false} />);
+      const sending = api;
+      const opened = render(<Harness store={store} current={START} dirty={false} />);
+      await screen.findByRole('button', { name: 'Obnovit' });
+      opened.rerender(<Harness store={store} current={{ text: 'typed' }} dirty />);
+      await act(() => vi.advanceTimersByTimeAsync(5000)); // the write that was due finds the offer still open
+      await act(async () => (end === 'clear' ? sending.clear() : api.discard()));
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(store.data.get('u1:chapter:new')?.body, end).toEqual({ text: 'typed' });
+      left.unmount();
+      opened.unmount();
+    }
+  });
+
+  it('#584: a withdrawn offer that held the keyboard focus hands it to the page title', async () => {
+    const store = createMemoryStore();
+    await store.put('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'sent' } });
+    render(
+      <>
+        <h1 id={PAGE_TITLE_ID} tabIndex={-1}>
+          Nadpis
+        </h1>
+        <Harness store={store} current={START} dirty={false} />
+      </>,
+    );
+    const restore = await screen.findByRole('button', { name: 'Obnovit' });
+    restore.focus();
+    await act(async () => api.clear());
+    expect(restore.isConnected).toBe(false);
+    expect(document.activeElement).toBe(screen.getByRole('heading'));
+  });
+
+  it('#584: a deleted record of another entity leaves the offer', async () => {
+    const store = createMemoryStore();
+    store.data.set('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'a' } });
+    render(<Harness store={store} current={START} dirty={false} />);
+    await screen.findByRole('button', { name: 'Obnovit' });
+    const other = render(<Harness store={store} id="c2" current={{ text: 'b' }} dirty />);
+    await act(async () => api.clear());
+    other.unmount();
+    expect(screen.getByRole('button', { name: 'Obnovit' })).toBeTruthy();
+  });
+
+  it('#584: keep() says no when the text is not stored: a newer text, a clean editor, a failing store, after clear()', async () => {
+    const store = createMemoryStore();
+    const view = render(<Harness store={store} current={{ text: 'a' }} dirty />);
+    store.data.set('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'newer' } });
+    expect(await api.keep()).toBe(false);
+    expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'newer' });
+    store.data.set('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'a' } });
+    view.rerender(<Harness store={store} current={{ text: 'a' }} dirty={false} />);
+    expect(await api.keep()).toBe(false);
+    view.rerender(<Harness store={store} current={{ text: 'a' }} dirty />);
+    vi.spyOn(store, 'put').mockRejectedValueOnce(new Error('QuotaExceededError'));
+    expect(await api.keep()).toBe(false);
+    act(() => api.clear());
+    expect(await api.keep()).toBe(false);
   });
 
   it('NAV-007: offers a stored newer version and restores it', async () => {

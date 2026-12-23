@@ -136,5 +136,14 @@
     "doneText": "Kurzy, které vyučující této skupině zpřístupnil, najdete v Kurzech, kapitoly mezi kapitolami.",
     "toCourses": "Přejít na kurzy",
     "another": "Zapsat se dalším kódem"
+  },
+  "left": {
+    "notCreated": "Skupina nebyla založena",
+    "createUnknown": "Nepodařilo se zjistit, jestli byla skupina založena",
+    "notSaved": "Skupina nebyla uložena",
+    "saveConflict": "Skupina nebyla uložena: mezitím ji změnil někdo jiný",
+    "saveUnknown": "Nepodařilo se zjistit, jestli byla skupina uložena",
+    "notDeleted": "Skupina nebyla smazána",
+    "deleteUnknown": "Nepodařilo se zjistit, jestli byla skupina smazána"
   }
 }

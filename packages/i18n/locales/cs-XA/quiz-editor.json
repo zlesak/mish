@@ -305,5 +305,11 @@
     "rowAdded": "⟦Řááďěk přííďáň.⟧",
     "rowRemoved": "⟦Řááďěk óóďšťřáňěěň.⟧",
     "rowMoved": "⟦Řááďěk přěěšůňůůť ňá póóžíčíí {n, number} ž {total, number}.⟧"
+  },
+  "left": {
+    "notSaved": "⟦Kvííž ňěbýýl ůlóóžěň⟧",
+    "saveConflict": "⟦Kvííž ňěbýýl ůlóóžěň: měěžíťíím hó žměěňíl ňěěkďó jííňý⟧",
+    "saveUnknown": "⟦Ňěěpóďáářílóó šě žjííšťíť, jěěšťlí býýl kvíž ůůlóžěěň⟧",
+    "draft": "⟦{name}. Řóóžěpšááňá věěřžě žůůšťáláá v ťómťóó přóhlíížěčíí: ňábííďňěměě jí, ááž fóřmůůlář žňóóvů óóťěvřěěťě.⟧"
   }
 }

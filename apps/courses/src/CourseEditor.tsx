@@ -14,6 +14,7 @@ import {
   type Course,
 } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
+import { useIsOpen } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { usePageRetryFocus } from '@mish/ui/notification';
@@ -24,6 +25,7 @@ import { showToast } from '@mish/ui/toast';
 import { LazyDialog } from './common/LazyDialog';
 import { useProblemText } from './common/problem';
 import { SignedIn } from './common/SignedIn';
+import { unanswered } from './common/unanswered';
 import { useViewer } from './common/viewer';
 import { hrefs } from './routes';
 import links from './common/links.module.css';
@@ -166,6 +168,8 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
   const viewer = useViewer();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  // #584: a request can outlive the page. Its end then moves nobody, and a message with the course's name says it.
+  const isOpen = useIsOpen();
   const editing = course !== null;
   const [name, setName] = useState(course?.name ?? '');
   const [description, setDescription] = useState(course?.description ?? '');
@@ -210,6 +214,9 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
     setVersion(fresh.version ?? fallbackVersion);
   };
 
+  const done = (title: string, course: string) =>
+    showToast({ tone: 'success', title, ...(isOpen() ? null : { description: course }) });
+
   const save = async () => {
     const trimmed = name.trim();
     setNameError('');
@@ -225,9 +232,9 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
       if (!course?.id) {
         const created = await createCourse(input, { headers: { 'Idempotency-Key': createKey.keyFor(input) } });
         createKey.done();
-        showToast({ tone: 'success', title: t('editor.created') });
+        done(t('editor.created'), trimmed);
         await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
-        void navigate(hrefs.edit(basePath, created.id ?? ''));
+        if (isOpen()) void navigate(hrefs.edit(basePath, created.id ?? ''));
         return;
       }
       const ownersChanged =
@@ -240,13 +247,25 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
       });
       // The fields take the server's state (e.g. which chapters the new owners own) in place: the focus stays put.
       take(saved, version + 1);
-      showToast({ tone: 'success', title: t('editor.saved') });
+      done(t('editor.saved'), trimmed);
       // The listings and this course (its title and the owners a next save compares with).
       await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
       await reload();
     } catch (error) {
       createKey.failed(error);
-      if (isApiError(error) && error.code === 'VERSION_CONFLICT' && course?.id) {
+      if (!isOpen()) {
+        const conflict = isApiError(error) && error.code === 'VERSION_CONFLICT';
+        const title = course?.id
+          ? unanswered(error)
+            ? t('left.saveUnknown')
+            : conflict
+              ? t('left.saveConflict')
+              : t('left.notSaved')
+          : unanswered(error)
+            ? t('left.createUnknown')
+            : t('left.notCreated');
+        showToast({ tone: 'warning', title, description: trimmed });
+      } else if (isApiError(error) && error.code === 'VERSION_CONFLICT' && course?.id) {
         setFailures([t('editor.conflict')]);
         // The fields show what the other editor saved; the next save sends their version, never a silent overwrite.
         try {
@@ -270,10 +289,14 @@ function EditorForm({ Page, basePath, course }: RemoteAppProps & { course: Cours
     setDeleteError('');
     try {
       await deleteCourse(course.id);
-      showToast({ tone: 'success', title: t('editor.delete.done') });
+      done(t('editor.delete.done'), course.name ?? '');
       await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
-      void navigate(hrefs.list(basePath));
+      if (isOpen()) void navigate(hrefs.list(basePath));
     } catch (error) {
+      if (!isOpen()) {
+        const title = unanswered(error) ? t('left.deleteUnknown') : t('left.notDeleted');
+        showToast({ tone: 'warning', title, description: course.name ?? '' });
+      }
       setDeleteError(problemText(error));
     } finally {
       setBusy(false);

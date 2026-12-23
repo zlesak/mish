@@ -223,7 +223,8 @@ function QuizEditorForm({
   const sentence = (f: EditorFinding) =>
     f.blocks === 'publish' && !published ? t('check.publishOnly', { text: findingText(t, f) }) : findingText(t, f);
 
-  const dirty = saving === null && JSON.stringify(draft) !== initialJson;
+  const changed = JSON.stringify(draft) !== initialJson;
+  const dirty = saving === null && changed;
   const guard = useLeaveGuard(dirty, navigate);
   // The local draft (R57, NAV-007): written every five seconds while there are unsaved changes, offered on the next start.
   const localDraft = useLocalDraft<Draft>({
@@ -233,7 +234,8 @@ function QuizEditorForm({
     server: quiz ? { version: quiz.version ?? 1, updated: quiz.updated ? Date.parse(quiz.updated) : null } : undefined,
     start: initial,
     current: draft,
-    dirty,
+    // Kept while the save runs: the author may leave, and the save may fail (#584).
+    dirty: changed,
     offerEnabled: restored === undefined,
     onRestore,
   });
@@ -442,6 +444,16 @@ function QuizEditorForm({
         copy.destroy();
         const failures = isApiError(error) && error.errors?.length ? serverFindings(error.errors, error.code) : [];
         guard.release(hrefs.edit(base, stored.id), { publishFailed: true, findings: failures }, true);
+      } else if (!guard.isOpen()) {
+        // #584: nothing on screen shows the failure any more. Without an answer the quiz may be saved all the same.
+        const title =
+          !isApiError(error) || error.status >= 500 || error.status === 408
+            ? t('left.saveUnknown')
+            : error.code === 'VERSION_CONFLICT'
+              ? t('left.saveConflict')
+              : t('left.notSaved');
+        const kept = await localDraft.keep();
+        showToast({ tone: 'warning', title, description: kept ? t('left.draft', { name: body.name }) : body.name });
       } else if (isApiError(error) && error.code === 'VERSION_CONFLICT')
         setConflict(intent === 'save' && !published ? 'draft' : 'main');
       else if (isApiError(error) && error.status === 422 && error.errors?.length) {

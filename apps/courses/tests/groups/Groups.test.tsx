@@ -2,12 +2,19 @@
 // Group management (V11-8, #120; R60–R62, CRS-014…019): the listing, founding, the detail with members (search from
 // 3 characters, add, remove with a dialog, GROUP_FULL), the join code (shown once, copy, off) and the empty, loading
 // and error states.
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
-import { currentLocation, loadI18n, remote } from '../render';
+import { showToast } from '@mish/ui/toast';
+import { currentLocation, goTo, loadI18n, remote } from '../render';
 import { fakeAuth, tokensFor } from '../auth';
+
+// #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
+vi.mock('@mish/ui/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mish/ui/toast')>()),
+  showToast: vi.fn(),
+}));
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -61,6 +68,8 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (key === 'POST /api/groups')
     return json({ id: 'g1', ...JSON.parse(String(init?.body)), version: 1, source: 'manual' }, 201);
+  // #584: a second group, to move to while a request of the first one runs.
+  if (key === 'GET /api/groups/g2') return json({ ...group(), id: 'g2', name: 'Fyziologie' });
   if (key === 'GET /api/groups/g1' && groupGate) await groupGate;
   if (key === 'GET /api/groups/g1') return groupStatus === 200 ? json(group()) : problem(groupStatus, 'NOT_FOUND');
   if (key === 'PUT /api/groups/g1') return putAnswer();
@@ -593,5 +602,101 @@ describe('#441 after adding a student the keyboard stays in "Přidat studenty"',
     );
     await waitFor(() => expect(document.activeElement).not.toBe(document.body));
     expect(document.activeElement).toBe(await addButton('Cyril Malý'));
+  });
+});
+
+describe('a request that ends after the author left the page (#584)', () => {
+  const lost = (): Response => {
+    throw new TypeError('Failed to fetch');
+  };
+  const toasts = () => vi.mocked(showToast).mock.calls;
+  const create = async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups'));
+    await user.click(await screen.findByRole('button', { name: t('list.create.open') }));
+    await user.type(screen.getByLabelText(new RegExp(t('list.create.name'))), 'Kroužek');
+    await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
+  };
+  const save = async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    await user.click(await screen.findByRole('button', { name: t('detail.edit.submit') }));
+  };
+  const remove = async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    await user.click(await screen.findByRole('button', { name: t('detail.delete.button') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('detail.delete.title') });
+    await user.click(within(dialog).getByRole('button', { name: t('detail.delete.confirm') }));
+  };
+  const G = '/api/groups/g1';
+  const anatomy = 'Anatomie 1. ročník';
+  const cases: [string, string, string, () => Promise<void>, (() => Response) | null, string, string][] = [
+    ['creating', 'POST', '/api/groups', create, null, 'list.create.done', 'Kroužek'],
+    ['saving', 'PUT', G, save, null, 'detail.edit.done', anatomy],
+    ['deleting', 'DELETE', G, remove, null, 'detail.delete.done', anatomy],
+    ['a refused create', 'POST', '/api/groups', create, () => problem(422, 'X'), 'left.notCreated', 'Kroužek'],
+    ['a lost create', 'POST', '/api/groups', create, lost, 'left.createUnknown', 'Kroužek'],
+    ['a refused save', 'PUT', G, save, () => problem(422, 'X'), 'left.notSaved', anatomy],
+    ['a conflicting save', 'PUT', G, save, () => problem(409, 'VERSION_CONFLICT'), 'left.saveConflict', anatomy],
+    ['a lost save', 'PUT', G, save, lost, 'left.saveUnknown', anatomy],
+    ['a refused delete', 'DELETE', G, remove, () => problem(403, 'X'), 'left.notDeleted', anatomy],
+    ['a delete met by an outage', 'DELETE', G, remove, () => problem(503, 'X'), 'left.deleteUnknown', anatomy],
+  ];
+
+  it.each(cases)('%s: the author stays and a message says it', async (_, method, path, run, reply, key, name) => {
+    const real = fetchSpy.getMockImplementation()!;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fetchSpy.mockImplementation(async (input, init) => {
+      if ((init?.method ?? 'GET') !== method || new URL(String(input), 'https://app').pathname !== path)
+        return real(input, init);
+      await gate;
+      return reply ? reply() : real(input, init);
+    });
+    try {
+      await run();
+      await waitFor(() => expect(calls(method, path).length).toBeGreaterThan(0));
+      await act(async () => void (await goTo('/courses/new')));
+      vi.mocked(showToast).mockClear();
+      await act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(currentLocation()).toBe('/courses/new');
+      expect(toasts()).toStrictEqual([[{ tone: reply ? 'warning' : 'success', title: t(key), description: name }]]);
+    } finally {
+      fetchSpy.mockImplementation(real);
+    }
+  });
+
+  it('a delete that ends on another group moves nobody from it', async () => {
+    const real = fetchSpy.getMockImplementation()!;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (init?.method === 'DELETE') await gate;
+      return real(input, init);
+    });
+    try {
+      const user = userEvent.setup();
+      // Both groups were read before: going to the other one shows it at once, on the same page component.
+      render(remote(i18n, '/courses/groups/g2'));
+      await screen.findByRole('heading', { level: 1, name: 'Fyziologie' });
+      await act(async () => void (await goTo('/courses/groups/g1')));
+      await user.click(await screen.findByRole('button', { name: t('detail.delete.button') }));
+      const dialog = await screen.findByRole('alertdialog', { name: t('detail.delete.title') });
+      await user.click(within(dialog).getByRole('button', { name: t('detail.delete.confirm') }));
+      await act(async () => void (await goTo('/courses/groups/g2')));
+      vi.mocked(showToast).mockClear();
+      await act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+      expect(currentLocation()).toBe('/courses/groups/g2');
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    } finally {
+      fetchSpy.mockImplementation(real);
+    }
   });
 });

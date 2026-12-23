@@ -1560,3 +1560,108 @@ describe('a save or publish that ends after the author left the editor (#574)', 
     },
   );
 });
+
+describe('a save that fails after the author left the editor (#584)', () => {
+  const nameField = () => screen.getByRole<HTMLInputElement>('textbox', { name: new RegExp(t('editor.basics.name')) });
+  const record = () => drafts.store!.data.get('alice-sub:chapter:c1')?.body as { name: string } | undefined;
+  const fake = fetchSpy.getMockImplementation()!;
+  afterEach(() => void fetchSpy.mockImplementation(fake));
+
+  /** Holds `method path`, leaves for a new chapter, then lets it end with `reply`. */
+  async function leaveBeforeTheAnswer(method: string, path: string, reply: () => Response, run: () => Promise<void>) {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      if ((init?.method ?? 'GET') !== method || url.pathname !== path) return fake(input, init);
+      calls.push({ method, url, body: undefined, headers: new Headers() });
+      await gate;
+      return reply();
+    });
+    await run();
+    await waitFor(() => expect(sent(method, path)).toHaveLength(1));
+    await act(async () => void (await goTo('/chapters/new')));
+    await screen.findByRole('heading', { level: 1, name: t('editor.title.create') });
+    vi.mocked(showToast).mockClear();
+    return async () => {
+      await act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+    };
+  }
+
+  const save = async () => {
+    await openStored({ subchapterModels: [], modelIds: ['femur'], content: { blocks: [p('p1', 'Text.')] } });
+    await screen.findByText(t('editor.check.areasOk'));
+    await user().type(nameField(), ' nově');
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+  };
+  const lost = (): Response => {
+    throw new TypeError('Failed to fetch');
+  };
+
+  it.each([
+    { what: 'refused', reply: () => problem(422, 'X'), title: 'editor.left.notSaved' },
+    {
+      what: 'met by someone else’s change',
+      reply: () => problem(409, 'VERSION_CONFLICT'),
+      title: 'editor.left.saveConflict',
+    },
+    { what: 'without an answer', reply: lost, title: 'editor.left.saveUnknown' },
+    { what: 'met by an outage', reply: () => problem(503, 'X'), title: 'editor.left.saveUnknown' },
+  ])('a save $what: a warning names the chapter, and its draft is offered again', async ({ reply, title }) => {
+    const open = await leaveBeforeTheAnswer('PUT', '/api/chapters/c1', reply, save);
+    await open();
+    await waitFor(() =>
+      expect(vi.mocked(showToast).mock.calls).toStrictEqual([
+        [{ tone: 'warning', title: t(title), description: t('editor.left.draft', { name: 'Stehenní kost nově' }) }],
+      ]),
+    );
+    expect(record()?.name).toBe('Stehenní kost nově');
+    await act(async () => void (await goTo('/chapters/c1/edit')));
+    await user().click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
+    expect(nameField().value).toBe('Stehenní kost nově');
+  });
+
+  const restore = async () => {
+    await openStored();
+    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
+    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
+    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    await user().click(within(dialog).getByRole('button', { name: t('editor.history.confirm') }));
+  };
+  const restored = () => json({ ...stored, name: 'Stehenní kost (dřív)', version: 4 });
+  const title = () => t('editor.history.restored', { version: 2 });
+
+  it('a restore that ends after the same chapter was opened again keeps what is typed there', async () => {
+    const open = await leaveBeforeTheAnswer('POST', '/api/chapters/c1/versions/2/restore', restored, restore);
+    await act(async () => void (await goTo('/chapters/c1/edit')));
+    await screen.findByRole('heading', { level: 1, name: t('editor.title.edit') });
+    await user().type(await screen.findByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' moje');
+    await open();
+    await waitFor(() =>
+      expect(vi.mocked(showToast).mock.calls).toStrictEqual([
+        [
+          {
+            tone: 'success',
+            title: title(),
+            description: t('editor.left.restoredOpen', { name: 'Stehenní kost (dřív)' }),
+          },
+        ],
+      ]),
+    );
+    expect(nameField().value).toBe('Stehenní kost moje');
+  });
+
+  it('a restore that ends elsewhere names the chapter', async () => {
+    const open = await leaveBeforeTheAnswer('POST', '/api/chapters/c1/versions/2/restore', restored, restore);
+    await open();
+    await waitFor(() =>
+      expect(vi.mocked(showToast).mock.calls).toStrictEqual([
+        [{ tone: 'success', title: title(), description: 'Stehenní kost (dřív)' }],
+      ]),
+    );
+  });
+});

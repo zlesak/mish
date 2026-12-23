@@ -136,5 +136,14 @@
     "doneText": "The courses your teacher granted to this group are in Courses, the chapters among the chapters.",
     "toCourses": "Go to courses",
     "another": "Join with another code"
+  },
+  "left": {
+    "notCreated": "The group was not created",
+    "createUnknown": "We could not tell whether the group was created",
+    "notSaved": "The group was not saved",
+    "saveConflict": "The group was not saved: someone else changed it",
+    "saveUnknown": "We could not tell whether the group was saved",
+    "notDeleted": "The group was not deleted",
+    "deleteUnknown": "We could not tell whether the group was deleted"
   }
 }

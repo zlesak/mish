@@ -11,9 +11,16 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { getGetCourseQueryKey } from '@mish/api-client/courses';
 import { COURSE_PROGRESS_KEY } from '@mish/course-context';
 import type { I18n } from '@mish/i18n';
+import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from './auth';
-import { currentLocation, loadI18n, remote, testQueryClient } from './render';
+import { currentLocation, goTo, loadI18n, remote, testQueryClient } from './render';
 import { move } from '../src/order';
+
+// #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
+vi.mock('@mish/ui/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mish/ui/toast')>()),
+  showToast: vi.fn(),
+}));
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -1125,5 +1132,96 @@ describe('#441 a successful "Zkusit znovu" of the course grants keeps the keyboa
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(document.activeElement).not.toBe(heading());
     expect(document.activeElement).toBe(screen.getByRole('button', { name: t('retry') }));
+  });
+});
+
+describe('a request that ends after the author left the page (#584)', () => {
+  const lost = () => {
+    throw new TypeError('Failed to fetch');
+  };
+  /** Holds the answer of `method path` until the returned function gives it. */
+  async function hold(method: string, path: string, run: () => Promise<void>, away = '/courses/new') {
+    const real = fetchSpy.getMockImplementation()!;
+    let release!: (answer?: () => Response) => void;
+    const gate = new Promise<(() => Response) | undefined>((resolve) => (release = resolve));
+    fetchSpy.mockImplementation(async (input, init) => {
+      if ((init?.method ?? 'GET') !== method || new URL(String(input), 'https://app').pathname !== path)
+        return real(input, init);
+      const answer = await gate;
+      return answer ? answer() : real(input, init);
+    });
+    await run();
+    await waitFor(() => expect(calls(method, path)).toHaveLength(1));
+    await act(async () => void (await goTo(away)));
+    vi.mocked(showToast).mockClear();
+    await act(async () => {
+      release(answer);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    fetchSpy.mockImplementation(real);
+  }
+  let answer: (() => Response) | undefined;
+  beforeEach(() => {
+    answer = undefined;
+  });
+  const toasts = () => vi.mocked(showToast).mock.calls;
+  const toast = (tone: string, key: string, description: string) => [[{ tone, title: t(key), description }]];
+
+  const create = async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/new'));
+    await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava');
+    await user.click(screen.getByRole('button', { name: t('editor.create') }));
+  };
+  const save = async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    await user.click(await screen.findByRole('button', { name: t('editor.save') }));
+  };
+  const remove = async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    await user.click(await screen.findByRole('button', { name: t('editor.delete.button') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.delete.title') });
+    await user.click(within(dialog).getByRole('button', { name: t('editor.delete.confirm') }));
+  };
+
+  it('creating: the author stays and the message names the course', async () => {
+    await hold('POST', '/api/courses', create, '/courses');
+    expect(currentLocation()).toBe('/courses');
+    expect(toasts()).toStrictEqual(toast('success', 'editor.created', 'Hlava'));
+  });
+
+  it.each([
+    ['saving', 'PUT', save, 'editor.saved'],
+    ['deleting', 'DELETE', remove, 'editor.delete.done'],
+  ])('%s: the author stays and the message names the course', async (_, method, run, key) => {
+    await hold(method, '/api/courses/K', run);
+    expect(currentLocation()).toBe('/courses/new');
+    expect(toasts()).toStrictEqual(toast('success', key, 'Mozek'));
+  });
+
+  it.each([
+    ['a refused create', 'POST', '/api/courses', create, () => problem(422, 'X'), 'left.notCreated', 'Hlava'],
+    ['a lost create', 'POST', '/api/courses', create, lost, 'left.createUnknown', 'Hlava'],
+    ['a refused save', 'PUT', '/api/courses/K', save, () => problem(422, 'X'), 'left.notSaved', 'Mozek'],
+    [
+      'a conflicting save',
+      'PUT',
+      '/api/courses/K',
+      save,
+      () => problem(409, 'VERSION_CONFLICT'),
+      'left.saveConflict',
+      'Mozek',
+    ],
+    ['a save met by an outage', 'PUT', '/api/courses/K', save, () => problem(503, 'X'), 'left.saveUnknown', 'Mozek'],
+    ['a refused delete', 'DELETE', '/api/courses/K', remove, () => problem(403, 'X'), 'left.notDeleted', 'Mozek'],
+    ['a lost delete', 'DELETE', '/api/courses/K', remove, lost, 'left.deleteUnknown', 'Mozek'],
+  ])('%s: a warning says what is known', async (_, method, path, run, reply, key, name) => {
+    answer = reply;
+    const away = method === 'POST' ? '/courses' : '/courses/new';
+    await hold(method, path, run, away);
+    expect(currentLocation()).toBe(away);
+    expect(toasts()).toStrictEqual(toast('warning', key, name));
   });
 });

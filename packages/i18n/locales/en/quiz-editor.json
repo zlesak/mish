@@ -305,5 +305,11 @@
     "rowAdded": "Row added.",
     "rowRemoved": "Row removed.",
     "rowMoved": "Row moved to position {n, number} of {total, number}."
+  },
+  "left": {
+    "notSaved": "The quiz was not saved",
+    "saveConflict": "The quiz was not saved: someone else changed it",
+    "saveUnknown": "We could not tell whether the quiz was saved",
+    "draft": "{name}. The version you were writing stays in this browser: it is offered when you open the same form again."
   }
 }

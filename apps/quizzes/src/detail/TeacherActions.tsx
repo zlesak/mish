@@ -10,6 +10,7 @@ import {
 } from '@mish/api-client/quizzes';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
+import { useIsOpen } from '@mish/ui/leave-guard';
 import { showToast } from '@mish/ui/toast';
 import { LazyDialog } from '../common/LazyDialog';
 import { hrefs } from '../routes';
@@ -39,6 +40,7 @@ export function TeacherActions({
   const { t } = useTranslation('quizzes');
   const viewer = useViewer();
   const navigate = useNavigate();
+  const isOpen = useIsOpen();
   const queryClient = useQueryClient();
   const [dialog, setDialog] = useState<Dialog>(null);
   const [busy, setBusy] = useState<null | 'publish' | 'unpublish' | 'delete'>(null);
@@ -87,7 +89,8 @@ export function TeacherActions({
       () => deleteQuiz(id, { version }),
       () => {
         showToast({ tone: 'success', title: t('detail.teacher.deleted', { name }) });
-        void navigate(hrefs.list(basePath));
+        // #584: the author who left meanwhile stays where they are; the message above names the quiz.
+        if (isOpen()) void navigate(hrefs.list(basePath));
       },
     );
 

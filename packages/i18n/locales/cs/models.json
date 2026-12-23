@@ -298,6 +298,13 @@
       "hide": "Skrýt náhled",
       "loading": "Načítáme náhled…",
       "notYet": "Náhled bude k dispozici, až všechny soubory projdou kontrolou bez chyb."
+    },
+    "left": {
+      "notSaved": "Model nebyl uložen",
+      "saveConflict": "Model nebyl uložen: mezitím ho změnil někdo jiný",
+      "saveUnknown": "Nepodařilo se zjistit, jestli byl model uložen",
+      "filesFailed": "Údaje o modelu jsou uložené, ale nové soubory se nepodařilo zpracovat",
+      "filesUnknown": "Údaje o modelu jsou uložené; nepodařilo se zjistit, jestli byly nové soubory zpracovány"
     }
   },
   "file": {

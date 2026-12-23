@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
+import { showToast } from '@mish/ui/toast';
 import type {
   AnswerSave,
   AttemptSubmit,
@@ -12,7 +13,7 @@ import type {
   StudentAnswer,
 } from '@mish/api-client/assessment';
 import { fakeAuth, tokensFor } from '../auth';
-import { currentLocation, loadI18n, remote, warmUp } from '../render';
+import { currentLocation, goTo, loadI18n, remote, warmUp } from '../render';
 import { playerClock } from '../../src/player/countdown';
 import { attempt, fakeApi, json, problem, questions, result, timing, type FakeCall } from './fakeApi';
 import { memoryStore, queueBackend, queueKey, type QueueRecord } from '../../src/player/localQueue';
@@ -21,6 +22,12 @@ import { I18nextProvider } from '@mish/i18n';
 import { Page } from '../render';
 import { AttemptView } from '../../src/player/AttemptView';
 import { AnswerSaver } from '../../src/player/saves';
+
+// #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
+vi.mock('@mish/ui/toast', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mish/ui/toast')>()),
+  showToast: vi.fn(),
+}));
 
 // The viewer as a stand-in that shows what it was given: letters only, the highlighted area, the correct area.
 const viewerProps = vi.hoisted(() => ({ last: null as null | Record<string, unknown> }));
@@ -207,6 +214,22 @@ describe('starting and resuming (R44, R48)', () => {
         }),
       'GET /api/attempts/a1': read,
     });
+
+  it('#584: "Pokračovat" that finds the attempt submitted after the student left moves nobody', async () => {
+    let release!: (r: Response) => void;
+    const fake = resumable(() => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response);
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await user.click(await screen.findByRole('button', { name: t('player.resume.continue') }));
+    await waitFor(() => expect(fake.callsTo('GET', '/api/attempts/a1')).toHaveLength(1));
+    await act(async () => void (await goTo('/quizzes/results')));
+    await act(async () => {
+      release(json(attempt({ state: 'submitted', resultId: 'r1' })));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(currentLocation()).toBe('/quizzes/results');
+  });
 
   it('#385 D: "Pokračovat v kvízu" by keyboard moves the focus to the first question\'s legend (#quiz-step), not to <body>', async () => {
     vi.stubGlobal('fetch', resumable(() => json(attempt())).api);
@@ -457,6 +480,32 @@ describe('ordering and a submission on its way (#250, DEVCR-quiz-empty NIT-1, NI
     release(json(result(), 201));
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r1'));
     expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(0);
+  });
+});
+
+describe('#584: a submission that ends after the student left', () => {
+  it('moves nobody, and a message names the quiz', async () => {
+    let release: (r: Response) => void = () => undefined;
+    const fake = api({
+      'POST /api/attempts/a1/submit': () => new Promise<Response>((resolve) => (release = resolve)),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+    await act(async () => void (await goTo('/quizzes/results')));
+    vi.mocked(showToast).mockClear();
+    await act(async () => {
+      release(json(result(), 201));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(currentLocation()).toBe('/quizzes/results');
+    expect(vi.mocked(showToast).mock.calls).toStrictEqual([
+      [{ tone: 'success', title: t('player.submit.done'), description: 'Kosti stehna' }],
+    ]);
   });
 });
 

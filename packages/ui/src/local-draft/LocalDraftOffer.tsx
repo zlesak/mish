@@ -1,3 +1,5 @@
+import { useLayoutEffect, useRef } from 'react';
+import { PAGE_TITLE_ID } from '../patterns/Page/ids';
 import { Button } from '../primitives/Button/Button';
 import { Notification } from '../primitives/Notification/Notification';
 
@@ -21,21 +23,31 @@ export function LocalDraftOffer({
   onRestore,
   onDiscard,
 }: LocalDraftOfferProps) {
+  const ref = useRef<HTMLDivElement>(null);
+  // The offer can go away by itself (#584): the keyboard must not fall to the body with it.
+  useLayoutEffect(() => {
+    const notice = ref.current;
+    return () => {
+      if (notice?.contains(document.activeElement)) document.getElementById(PAGE_TITLE_ID)?.focus();
+    };
+  }, []);
   return (
-    <Notification
-      tone={warning ? 'warning' : 'info'}
-      title={title}
-      live="polite"
-      action={
-        <>
-          <Button variant="secondary" onPress={onDiscard}>
-            {discardLabel}
-          </Button>
-          <Button onPress={onRestore}>{restoreLabel}</Button>
-        </>
-      }
-    >
-      {warning}
-    </Notification>
+    <div ref={ref}>
+      <Notification
+        tone={warning ? 'warning' : 'info'}
+        title={title}
+        live="polite"
+        action={
+          <>
+            <Button variant="secondary" onPress={onDiscard}>
+              {discardLabel}
+            </Button>
+            <Button onPress={onRestore}>{restoreLabel}</Button>
+          </>
+        }
+      >
+        {warning}
+      </Notification>
+    </div>
   );
 }

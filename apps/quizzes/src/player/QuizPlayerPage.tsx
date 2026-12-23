@@ -11,6 +11,8 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { useAuth } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
 import { Notification } from '@mish/ui/notification';
+import { useIsOpen } from '@mish/ui/leave-guard';
+import { showToast } from '@mish/ui/toast';
 import { Skeleton } from '@mish/ui/skeleton';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import {
@@ -113,6 +115,8 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
   const { t } = useTranslation('quiz-player');
   const problemText = useProblemText();
   const navigate = useNavigate();
+  // #584: a request can outlive the player; its end must then not take the student away from where they went.
+  const isOpen = useIsOpen();
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [busy, setBusy] = useState(false);
   const userId = useAuth().user?.id;
@@ -140,7 +144,8 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
         if (resumed && attempt.state === 'closed')
           return setPhase({ kind: 'ended', ending: { kind: 'closed', resultId: attempt.resultId ?? undefined } });
         // A closed attempt (submitted, or closed by the server on this read) has its result (ASM-048).
-        if (attempt.resultId) void navigate(resultPath(attempt.resultId), { relative: 'path', replace: true });
+        if (attempt.resultId && isOpen())
+          void navigate(resultPath(attempt.resultId), { relative: 'path', replace: true });
         return;
       }
       let queue: AttemptQueue | null = null;
@@ -165,7 +170,7 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
         );
       setPhase({ kind: 'playing', attempt, queue, queued, resumed });
     },
-    [navigate, store, userId],
+    [isOpen, navigate, store, userId],
   );
 
   useEffect(() => {
@@ -328,7 +333,10 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
           queue={phase.queue}
           queued={phase.queued}
           focusStep={phase.resumed}
-          onResult={(resultId) => void navigate(resultPath(resultId), { relative: 'path' })}
+          onResult={(resultId) => {
+            if (isOpen()) void navigate(resultPath(resultId), { relative: 'path' });
+            else showToast({ tone: 'success', title: t('player.submit.done'), description: phase.attempt.quizName });
+          }}
         />
       );
   }
