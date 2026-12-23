@@ -24,6 +24,8 @@ export class Model {
   model: string;
   mainTexture: string | null = null;
   otherTextures: TextureEntry[] = [];
+  /** Other textures that could not be loaded. */
+  readonly failedTextures = new Set<string>();
   questions: string[];
   question: string | null;
   /** The loaded object (glTF scene or OBJ group); `null` until shown. */
@@ -177,7 +179,7 @@ export class Model {
       texture.matrix.copy(reference.matrix);
       texture.matrixAutoUpdate = reference.matrixAutoUpdate;
     } else {
-      texture.flipY = true;
+      texture.flipY = this.formatFlipY();
       texture.wrapS = THREE.ClampToEdgeWrapping;
       texture.wrapT = THREE.ClampToEdgeWrapping;
       texture.repeat.set(1, 1);
@@ -187,6 +189,11 @@ export class Model {
       texture.matrixAutoUpdate = true;
     }
     texture.needsUpdate = true;
+  }
+
+  /** Without a map in the file: a glTF's rule (ModelManager says so), otherwise the rule of OBJ (#677). */
+  private formatFlipY(): boolean {
+    return this.modelLoader?.userData['flipY'] !== false;
   }
 
   /** The map of the file's own material (the first mesh with one), which loaded textures are aligned to. */
@@ -206,7 +213,7 @@ export class Model {
    */
   uvSampling(): UvSampling {
     const reference = this.referenceMap();
-    if (!reference) return { flipY: true, wrapU: false, wrapV: false };
+    if (!reference) return { flipY: this.formatFlipY(), wrapU: false, wrapV: false };
     const { wrapS, wrapT } = reference;
     if (reference.matrixAutoUpdate) reference.updateMatrix();
     const matrix = [...reference.matrix.elements];

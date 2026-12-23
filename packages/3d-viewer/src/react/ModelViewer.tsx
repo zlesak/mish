@@ -30,6 +30,7 @@ import { partsTextureAllowed, readPartsTexturePreference, writePartsTexturePrefe
 import { focusSelectedArea } from './focusArea';
 import { useFullscreen } from './fullscreen';
 import {
+  areaName,
   areaText,
   calloutAreas,
   findArea,
@@ -301,6 +302,13 @@ function ViewerFallback({
     setSelected(null);
   }
   const current = highlightedArea !== undefined ? highlightedArea : selected;
+  const offered = offeredAreas(
+    areas,
+    offeringTexture(
+      models.find((m) => m.id === activeModelId),
+      activeTextureId,
+    ),
+  );
   useImperativeHandle(
     ref,
     () => ({
@@ -327,13 +335,7 @@ function ViewerFallback({
       ) : null}
       {areaList === 'hidden' ? null : (
         <AreaList
-          areas={offeredAreas(
-            areas,
-            offeringTexture(
-              models.find((m) => m.id === activeModelId),
-              activeTextureId,
-            ),
-          )}
+          areas={offered}
           areaLabels={areaLabels}
           selected={current}
           onSelect={(area) => {
@@ -343,7 +345,7 @@ function ViewerFallback({
         />
       )}
       <p className={styles.announcement} role="status">
-        {selectedText(current, areaLabels, t)}
+        {selectedText(current, offered, areaLabels, t)}
       </p>
       <CorrectAreaNote areas={areas} correctArea={correctArea} areaLabels={areaLabels} onModel={false} />
     </div>
@@ -353,10 +355,15 @@ function ViewerFallback({
 type Translate = ReturnType<typeof useTranslation>['t'];
 
 /** "Vybraná oblast: …" in the mode's words; letters mode never reads `label`. */
-function selectedText(area: ViewerArea | null | undefined, mode: AreaLabels, t: Translate): string | null {
+function selectedText(
+  area: ViewerArea | null | undefined,
+  offered: readonly ViewerArea[],
+  mode: AreaLabels,
+  t: Translate,
+): string | null {
   if (!area) return null;
   if (mode === 'letters') return area.letter ? t('areas.selectedLetter', { letter: area.letter }) : null;
-  return area.label ? t('areas.selected', { name: area.label }) : null;
+  return area.label ? t('areas.selected', { name: areaName(area, offered, mode, t) }) : null;
 }
 
 /** The correct area in words, so a result does not rest on the outline alone (#40). */
@@ -914,7 +921,9 @@ function ViewerScene(
     [activeEntry?.mainTextureUrl, activeEntry?.textures?.find((t) => t.id === highlight.textureId)?.url].some(
       (url) => !!url && (lostTextures.has(url) || (cancelled && !textureSet.has(url))),
     );
-  const selection = selectedText(highlight, areaLabels, t) ?? (unmatchedPick ? t('areas.picked') : null);
+  const selection =
+    selectedText(highlight, offeredAreas(areas, offeredTexture), areaLabels, t) ??
+    (unmatchedPick ? t('areas.picked') : null);
   // What goes while it has the focus (a tool, a notice) passes it to "Zkusit znovu", or to the scene without a retry.
   useEffect(() => {
     noModelRef.current = noModel;
@@ -1097,9 +1106,7 @@ function ViewerScene(
           {/* In the fallback the selection line below is inert: a pick on the canvas is told from here. Native
             fullscreen leaves the page in the accessibility tree, so the line below speaks and this one stays empty. */}
           <p className={styles.visuallyHidden} role="status">
-            {fullscreen.mode === 'fallback'
-              ? (selectedText(highlight, areaLabels, t) ?? (unmatchedPick ? t('areas.picked') : ''))
-              : ''}
+            {fullscreen.mode === 'fallback' ? (selection ?? '') : ''}
           </p>
         </div>
         {/* #452: the control help is no paragraph under the scene any more but the panel of the "?" button in the camera

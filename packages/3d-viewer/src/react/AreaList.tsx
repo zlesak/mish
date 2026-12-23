@@ -1,5 +1,5 @@
 import { useTranslation } from '@mish/i18n';
-import { areaText, visibleAreas, type AreaLabels, type ViewerArea } from './areas';
+import { areaName, visibleAreas, type AreaLabels, type ViewerArea } from './areas';
 import { SearchCombobox } from './SearchCombobox';
 
 export interface AreaListProps {
@@ -23,19 +23,13 @@ export function AreaList({ areas: allAreas, selected, onSelect, areaLabels = 'na
   const { t } = useTranslation('viewer');
   const areas = visibleAreas(allAreas, areaLabels);
   if (areas.length === 0) return null;
-  const name = (area: ViewerArea) => {
-    if (areaLabels === 'letters') return t('areas.letterLabel', { letter: area.letter });
-    const text = areaText(area, 'names');
-    const repeated = areas.some((other) => other.textureId !== area.textureId && areaText(other, 'names') === text);
-    return repeated && area.textureName ? t('areas.inTexture', { name: text, texture: area.textureName }) : text;
-  };
   return (
     <SearchCombobox
       label={t('areas.label')}
       placeholder={t('areas.placeholder')}
       options={areas}
       optionKey={areaKey}
-      optionName={name}
+      optionName={(area) => areaName(area, areas, areaLabels, t)}
       swatch={areaColor}
       selected={selected}
       onSelect={onSelect}

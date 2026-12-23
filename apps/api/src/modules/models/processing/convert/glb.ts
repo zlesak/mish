@@ -5,9 +5,9 @@
 // Only JS/wasm tools (R29): @gltf-transform/core + /extensions and meshoptimizer's wasm encoder. Not
 // @gltf-transform/functions: it depends on ndarray-pixels → sharp, a native binary the app image must not carry.
 //
-// Texture coordinates are copied, never flipped or quantised: the viewer applies the model's textures itself with the
-// OBJ convention (flipY, EventManager samples at 1 − v), and the area highlight looks up texture pixels at exactly these
-// coordinates, so a converted model shows the same areas as its OBJ (convert.test.ts proves it on the reference model).
+// Texture coordinates are never quantised, and v is written as 1 − v: OBJ counts it from the bottom of a picture, glTF
+// from its top, and the viewer reads every GLB by the rule of glTF (#677). So a converted model shows the same areas as
+// its OBJ (convert.test.ts proves it on the reference model).
 import { Document, Logger, NodeIO, type Primitive } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTMeshoptCompression, KHRMeshQuantization } from '@gltf-transform/extensions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
@@ -124,6 +124,12 @@ function reorder<
   return out;
 }
 
+/** v → 1 − v in place (on the reordered copy): from the rule of OBJ to the rule of glTF (#677). */
+function turnV(uvs: Float32Array<ArrayBuffer>): Float32Array<ArrayBuffer> {
+  for (let i = 1; i < uvs.length; i += 2) uvs[i] = 1 - uvs[i]!;
+  return uvs;
+}
+
 /**
  * Above this many triangles on one vertex the vertex cache optimisation is skipped (only the linear fetch order is
  * applied), because it costs about Σ valence² (DEVCR-M2-12 round 3b, C1: a 40 MB OBJ with valence ~770 everywhere took
@@ -191,7 +197,7 @@ export async function geometryToGlb(geometry: ObjGeometry, name: string, budget:
       doc
         .createAccessor()
         .setType('VEC2')
-        .setArray(reorder(geometry.uvs, 2, remap, unique))
+        .setArray(turnV(reorder(geometry.uvs, 2, remap, unique)))
         .setBuffer(buffer),
     );
   if (geometry.normals)

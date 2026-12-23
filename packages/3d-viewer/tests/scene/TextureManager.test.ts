@@ -80,6 +80,19 @@ describe('TextureManager', () => {
     vi.useRealTimers();
   });
 
+  it('does not report a damaged mask texture a second time when its area is chosen (#677)', async () => {
+    const manager = new TextureManager();
+    const model = new Model('model-1', '/model.glb');
+    model.setMainTexture('/textures/main.png', new THREE.Texture());
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(manager, 'loadTextureWithAuth').mockRejectedValue(new Error('damaged'));
+
+    await expect(manager.addOtherTexture('/textures/mask.png', 'broken', model, {})).rejects.toThrow('damaged');
+
+    expect(await manager.applyMaskToMainTexture(model, 'broken', '#ff0000', vi.fn())).toBeNull();
+    expect(error).not.toHaveBeenCalled();
+  });
+
   it('handles early exits in mask application and converts hex colors', async () => {
     const manager = new TextureManager();
     const model = new Model('model-1', '/model.glb');
