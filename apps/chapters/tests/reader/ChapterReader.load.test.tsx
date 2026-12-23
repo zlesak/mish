@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The parts of the reader that load on their own: each one that does not is a message in its place, the text stays.
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { fakeAuth, tokensFor } from '../auth';
@@ -39,7 +39,14 @@ it('keeps the chapter: the search field, the quizzes and the three panels of its
   render(remote(i18n, '/chapters/c1'));
   const retry = { name: i18n.t('common:lazyFailed.retry') };
   await waitFor(() => expect(screen.queryAllByRole('button', retry)).toHaveLength(4));
-  await userEvent.setup().click(screen.getByRole('button', { name: i18n.t('chapters:reader.toc.open') }));
+  const user = userEvent.setup();
+  const toc = screen.getByRole('button', { name: i18n.t('chapters:reader.toc.open') });
+  await user.click(toc);
   await waitFor(() => expect(screen.queryAllByRole('button', retry)).toHaveLength(5));
+  // Enter on the retry in place of the search field is that button's, not the next match of a search.
+  const panel = within(document.getElementById(toc.getAttribute('aria-controls')!)!);
+  panel.getByRole('button', retry).focus();
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(panel.getByText(i18n.t('common:lazyFailed.text'), { exact: false })).toBeDefined());
   expect(screen.getByRole('heading', { level: 2, name: 'Head' })).toBeDefined();
 });

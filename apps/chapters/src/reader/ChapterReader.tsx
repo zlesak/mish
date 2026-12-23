@@ -451,7 +451,8 @@ function Reading({
             <div className={styles.tocMain}>
               <div
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
+                  // Only the search field's Enter: what stands for a field that did not load has buttons of its own.
+                  if (event.key === 'Enter' && event.target instanceof HTMLInputElement) {
                     event.preventDefault();
                     if (event.shiftKey) found.previous();
                     else found.next();
