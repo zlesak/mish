@@ -1,11 +1,19 @@
 // Renders the remote like the shell does: under its base path, with the shell's page template, 404 page and role guard
 // replaced by minimal stand-ins, one QueryClient and the real i18n catalogue. The current location is shown in a
 // `data-location` element, so tests can read the URL the remote navigated to.
-import { useEffect, type ReactNode } from 'react';
+import { act, useEffect, type ComponentType, type ReactNode } from 'react';
 import { vi } from 'vitest';
 import { render as rtlRender, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes, useLocation, useNavigate, type NavigateFunction } from 'react-router';
+import {
+  BrowserRouter,
+  MemoryRouter,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  type NavigateFunction,
+} from 'react-router';
 import { queryDefaults } from '@mish/api-client';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { AppLocaleProvider } from '@mish/ui/locale';
@@ -67,13 +75,18 @@ export const testQueryClient = () => new QueryClient({ defaultOptions: { queries
 export const shellQueryClient = () =>
   new QueryClient({ defaultOptions: { ...queryDefaults, queries: { ...queryDefaults.queries, retryDelay: 0 } } });
 
-export function remote(i18n: I18n, path: string, queryClient = testQueryClient()): ReactNode {
+export function remote(
+  i18n: I18n,
+  path: string,
+  queryClient = testQueryClient(),
+  Router: ComponentType<{ initialEntries?: string[]; children: ReactNode }> = MemoryRouter,
+): ReactNode {
   return (
     <I18nextProvider i18n={i18n}>
       {/* As in the shell's Root (#491): React Aria speaks the app language, not jsdom's en-US. */}
       <AppLocaleProvider>
         <QueryClientProvider client={queryClient}>
-          <MemoryRouter initialEntries={[path]}>
+          <Router initialEntries={[path]}>
             <Routes>
               <Route
                 path="/quizzes/*"
@@ -89,7 +102,7 @@ export function remote(i18n: I18n, path: string, queryClient = testQueryClient()
               />
             </Routes>
             <Location />
-          </MemoryRouter>
+          </Router>
         </QueryClientProvider>
       </AppLocaleProvider>
     </I18nextProvider>
@@ -125,4 +138,22 @@ export function stubEmptyApi(): void {
         headers: { 'Content-Type': 'application/json' },
       }),
   );
+}
+
+/** The same under the shell's router: the address bar, fragment links and history are the browser's own. */
+export function browserRemote(i18n: I18n, path: string): ReactNode {
+  // The state an in-app link leaves: its key is what a fragment link loses.
+  window.history.pushState({ usr: null, key: 'in-app', idx: 1 }, '', path);
+  return remote(i18n, path, undefined, BrowserRouter);
+}
+
+/** A fragment link (the header's "Přeskočit na obsah"): the browser follows it itself and the router hears popstate. */
+export async function followFragment(): Promise<void> {
+  const link = Object.assign(document.createElement('a'), { href: '#main-content' });
+  document.body.append(link);
+  await act(async () => {
+    link.click();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  link.remove();
 }

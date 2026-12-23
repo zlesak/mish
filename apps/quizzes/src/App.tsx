@@ -1,5 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { Route, Routes } from 'react-router';
+import { Route, Routes, useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Skeleton } from '@mish/ui/skeleton';
@@ -12,8 +12,7 @@ import { useViewer } from './common/viewer';
 // M3-9, results/ and overview/ M3-10; App.tsx and routes.ts stay M3-7's.
 const QuizList = lazy(() => import('./list/QuizList').then((m) => ({ default: m.QuizList })));
 const QuizDetail = lazy(() => import('./detail/QuizDetail').then((m) => ({ default: m.QuizDetail })));
-const QuizCreatePage = lazy(() => import('./editor/QuizEditorPage').then((m) => ({ default: m.QuizCreatePage })));
-const QuizEditPage = lazy(() => import('./editor/QuizEditorPage').then((m) => ({ default: m.QuizEditPage })));
+const QuizEditorPage = lazy(() => import('./editor/QuizEditorPage').then((m) => ({ default: m.QuizEditorPage })));
 const QuizPlayerPage = lazy(() => import('./player/QuizPlayerPage').then((m) => ({ default: m.QuizPlayerPage })));
 const QuizResultPage = lazy(() => import('./result/QuizResultPage').then((m) => ({ default: m.QuizResultPage })));
 const MyResultsPage = lazy(() => import('./results/MyResultsPage').then((m) => ({ default: m.MyResultsPage })));
@@ -34,11 +33,13 @@ function Loading({ Page }: RemoteAppProps) {
 /**
  * The edit route admits a teacher or an admin (an admin has no teacher role, D2), and the page decides per quiz
  * whether the user may edit it. Anyone else (anonymous, student) meets the shell's teacher guard: sign-in or the 403
- * page, before the editor's code downloads. Creating stays teacher-only.
+ * page, before the editor's code downloads. Creating stays teacher-only. One guard for both routes, and the same tree
+ * for a teacher on either, so that the form is not started again when a new quiz takes its edit address.
  */
-function EditGuard({ RequireRole, children }: RemoteAppProps & { children: ReactNode }) {
+function EditorGuard({ RequireRole, children }: RemoteAppProps & { children: ReactNode }) {
   const viewer = useViewer();
-  if (viewer.status === 'signed-in' && viewer.isAdmin) return children;
+  const { quizId } = useParams();
+  if (quizId && viewer.status === 'signed-in' && viewer.isAdmin && !viewer.isTeacher) return children;
   return <RequireRole role={routes.edit.role}>{children}</RequireRole>;
 }
 
@@ -54,7 +55,7 @@ function OverviewGuard({ RequireRole, children }: RemoteAppProps & { children: R
  * path is the shell's 404 page.
  */
 export default function QuizzesApp(props: RemoteAppProps) {
-  const { NotFound, RequireRole, Page } = props;
+  const { NotFound, Page } = props;
   const { t } = useTranslation('quizzes');
   // Quizzes are for signed-in users (anonymous may read nothing): an anonymous visitor gets the sign-in notice under the
   // title of the page asked for (the sweep requires a unique title per route); these titles live in this namespace so
@@ -64,19 +65,14 @@ export default function QuizzesApp(props: RemoteAppProps) {
       <Suspense fallback={<Loading {...props} />}>{page}</Suspense>
     </SignedIn>
   );
+  const editor = <EditorGuard {...props}>{lazyPage(<QuizEditorPage Page={Page} />)}</EditorGuard>;
   return (
     <div data-remote="quizzes" data-base-path={props.basePath}>
       <Routes>
         <Route index element={lazyPage(<QuizList Page={Page} basePath={props.basePath} />)} />
         {/* Role guards sit outside the lazy page: a student is turned away before the editor's code downloads. */}
-        <Route
-          path={routes.create.path}
-          element={<RequireRole role={routes.create.role}>{lazyPage(<QuizCreatePage Page={Page} />)}</RequireRole>}
-        />
-        <Route
-          path={routes.edit.path}
-          element={<EditGuard {...props}>{lazyPage(<QuizEditPage Page={Page} />)}</EditGuard>}
-        />
+        <Route path={routes.create.path} element={editor} />
+        <Route path={routes.edit.path} element={editor} />
         <Route
           path={routes.overview.path}
           element={

@@ -313,7 +313,15 @@
       "saveUnknown": "Nepodařilo se zjistit, jestli byl model uložen",
       "filesFailed": "Údaje o modelu jsou uložené, ale nové soubory se nepodařilo zpracovat",
       "filesUnknown": "Údaje o modelu jsou uložené; nepodařilo se zjistit, jestli byly nové soubory zpracovány"
-    }
+    },
+    "savedEarlier": "Uloženo bez změn provedených během ukládání. Ty ještě uložené nejsou.",
+    "notSaved": {
+      "text": "Uložení se nepodařilo potvrdit a zatím se nic neuložilo. Zkuste to znovu."
+    },
+    "saveUnknown": {
+      "text": "Server neodpověděl. Uložte znovu: formulář nejdřív zjistí, co se uložilo."
+    },
+    "publishedEarlier": "Publikováno bez změn provedených během ukládání. Ty ještě uložené nejsou."
   },
   "file": {
     "status": {

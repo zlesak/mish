@@ -1,55 +1,53 @@
-import { useMemo } from 'react';
+import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { editorQuery, editorQueryKey, isApiError } from '@mish/api-client';
 import { getGetChapterQueryKey, useGetChapter } from '@mish/api-client/chapters';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
+import { useCreatedForm } from '@mish/ui/leave-guard';
 import { Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useProblemText } from '../common/problem';
-import type { PublishChoice, PublishFailure } from '../access/publish-choice';
+import type { PublishChoice } from '../access/publish-choice';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { ChapterEditor } from './ChapterEditor';
 
-/** `/chapters/new` (teacher, guarded in App): a new chapter, saved as a draft or published (#25). */
-export function ChapterCreatePage(props: RemoteAppProps) {
-  return <ChapterEditor {...props} />;
-}
-
-/** `/chapters/:chapterId/edit` (teacher, guarded in App; only the owner or an admin may save, D1). */
-export function ChapterEditPage(props: RemoteAppProps) {
+/**
+ * `/chapters/new` (teacher, guarded in App): a new chapter, saved as a draft or published (#25).
+ * `/chapters/:chapterId/edit` (teacher, guarded in App; only the owner or an admin may save, D1). One page for both, so
+ * that the form which creates a chapter can go on under its edit address.
+ */
+export function ChapterEditorPage(props: RemoteAppProps) {
   const { t } = useTranslation('chapters');
   const { Page, NotFound, basePath } = props;
   const viewer = useViewer();
   const problemText = useProblemText();
-  const chapterId = useParams().chapterId ?? '';
-  const state = useLocation().state as {
-    publishFailed?: boolean;
-    version?: number;
-    publishProblem?: string | null;
-    publishChoice?: PublishChoice | null;
-  } | null;
-  const publishProblem = state?.publishProblem ?? null;
-  const publishChoice = state?.publishChoice ?? null;
+  const id = useParams().chapterId;
+  const chapterId = id ?? '';
+  const publishChoice = (useLocation().state as { publishChoice?: PublishChoice | null } | null)?.publishChoice ?? null;
+  // A chapter this form has just created is not read: the form has it.
+  const form = useCreatedForm(id);
   const query = useGetChapter(chapterId, {
-    query: editorQuery(editorQueryKey(getGetChapterQueryKey(chapterId))),
+    query: { ...editorQuery(editorQueryKey(getGetChapterQueryKey(chapterId))), enabled: id !== undefined && !form.own },
   });
-  // What a refused publish left belongs to the version it refused, not to a later one (#575). Until that version is read,
-  // the form still shows the one before.
-  const failed = state?.publishFailed === true && (query.data?.version ?? 0) <= (state.version ?? 0);
-  // One object per navigation (the form compares it to notice a new refusal).
-  const publishFailed = useMemo<PublishFailure | undefined>(
-    () => (failed ? { problem: publishProblem } : undefined),
-    [failed, publishProblem],
-  );
+  // The version "Načíst aktuální verzi" read: the editor it starts says so and takes the focus.
+  const [reloadedVersion, setReloadedVersion] = useState<number>();
   // #443: after a pressed "Zkusit znovu" that brought the data, the keyboard goes to the page's h1 (one that failed
   // again: to the new button), not to <body>.
   const retryFocus = usePageRetryFocus(query.data !== undefined, query.isError && query.data === undefined);
+  const chapter = query.data;
+  if (form.own && chapter) form.release();
+  const reload = () =>
+    query.refetch().then((result) => {
+      if (result.isSuccess) setReloadedVersion(result.data.version);
+      return result.isSuccess;
+    });
+  if (id === undefined || (form.own && !chapter))
+    return <ChapterEditor key={form.key} {...props} onCreated={form.setCreated} reload={reload} />;
   if (query.isError && isApiError(query.error) && [400, 403, 404, 410].includes(query.error.status))
     return <NotFound />;
-  const chapter = query.data;
   if (!chapter)
     return (
       <Page title={t('editor.title.edit')}>
@@ -88,9 +86,10 @@ export function ChapterEditPage(props: RemoteAppProps) {
       key={`${chapter.id}-${chapter.version}`}
       {...props}
       chapter={chapter}
-      publishFailed={publishFailed}
       choice={publishChoice}
-      reload={() => void query.refetch()}
+      reloaded={reloadedVersion !== undefined && reloadedVersion === chapter.version}
+      onCreated={form.setCreated}
+      reload={reload}
     />
   );
 }

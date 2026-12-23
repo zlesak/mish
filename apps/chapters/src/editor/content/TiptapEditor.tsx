@@ -158,12 +158,13 @@ export function TiptapEditor({
         await picturesStored(
           (editor.storage as unknown as Record<string, PastedImagesStorage | undefined>)['pastedImages'],
         );
+        const content = fromEditorHtml(editor.getHTML());
+        // Only a change the page has not heard of yet: reading an untouched document is no edit.
         if (pendingRef.current) {
           clearTimeout(pendingRef.current);
           pendingRef.current = null;
+          callbacksRef.current.onChange(content);
         }
-        const content = fromEditorHtml(editor.getHTML());
-        callbacksRef.current.onChange(content);
         return content;
       },
       focusBlock: (blockId, areaLink) => {

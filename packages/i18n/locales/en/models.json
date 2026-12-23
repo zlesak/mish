@@ -313,7 +313,15 @@
       "saveUnknown": "We could not tell whether the model was saved",
       "filesFailed": "The model’s details are saved, but the new files could not be processed",
       "filesUnknown": "The model’s details are saved; we could not tell whether the new files were processed"
-    }
+    },
+    "savedEarlier": "Saved without the changes made while saving. Those are not saved yet.",
+    "notSaved": {
+      "text": "The save could not be confirmed and nothing has been saved so far. Try again."
+    },
+    "saveUnknown": {
+      "text": "The server did not answer. Save again: the form first checks what was saved."
+    },
+    "publishedEarlier": "Published without the changes made while saving. Those are not saved yet."
   },
   "file": {
     "status": {

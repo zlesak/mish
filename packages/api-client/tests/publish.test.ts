@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ApiError, isUnanswered, nextVersion, publishSaved } from '../src';
+import { ApiError, isUnanswered, nextVersion, publishSaved, sameContent, sendSave, type LostSave } from '../src';
 
 const refused = (status: number, code: string) => Object.assign(Object.create(ApiError.prototype), { status, code });
 const lost = new TypeError('Failed to fetch');
@@ -75,5 +75,89 @@ describe('nextVersion', () => {
 
   it('fails when the object cannot be read, so nothing is written', async () => {
     await expect(nextVersion(fail(lost), 3, 4)).rejects.toBe(lost);
+  });
+});
+
+type Held = { version: number; state: string; name: string };
+const held = (version: number, name = 'mine', state = 'draft'): Held => ({ version, state, name });
+const sent: LostSave<Held> = { version: 3, state: 'draft', holds: (found) => found.name === 'mine' };
+
+describe('sendSave (#583)', () => {
+  const save = (write: () => Promise<Held>, found: Held | undefined) => {
+    const current: { current: LostSave<Held> | undefined } = { current: undefined };
+    const read = vi.fn(() => (found ? Promise.resolve(found) : Promise.reject(lost)));
+    return { current, read, result: sendSave(write, read, sent, current) };
+  };
+
+  it('an answered save is not read back', async () => {
+    const { read, result, current } = save(() => Promise.resolve(held(4)), undefined);
+    await expect(result).resolves.toEqual(held(4));
+    expect(read).not.toHaveBeenCalled();
+    expect(current.current).toBeUndefined();
+  });
+
+  it('a refusal is thrown without a read', async () => {
+    const error = refused(422, 'VALIDATION_FAILED');
+    const { read, result, current } = save(fail(error), held(4));
+    await expect(result).rejects.toBe(error);
+    expect(read).not.toHaveBeenCalled();
+    expect(current.current).toBeUndefined();
+  });
+
+  it('stored: what was sent, one version on and in the same state', async () => {
+    const { result, current } = save(fail(lost), held(4));
+    await expect(result).resolves.toEqual(held(4));
+    expect(current.current).toBeUndefined();
+  });
+
+  it.each([
+    { what: 'unchanged', found: held(3, 'old'), code: 'NOT_SAVED' },
+    { what: 'with another text', found: held(4, 'theirs'), code: 'VERSION_CONFLICT' },
+    { what: 'two versions on', found: held(5), code: 'VERSION_CONFLICT' },
+    { what: 'in another state', found: held(4, 'mine', 'published'), code: 'VERSION_CONFLICT' },
+    { what: 'unreadable', found: undefined, code: 'SAVE_UNKNOWN' },
+  ])('found $what: $code, and what was sent is kept for the next write', async ({ found, code }) => {
+    const { result, current } = save(fail(lost), found);
+    await expect(result).rejects.toMatchObject({ code });
+    expect(current.current).toBe(sent);
+  });
+
+  it('the next write reads first: a save stored later is written over, else the version is left to the server', async () => {
+    const read = (found: Held) => () => Promise.resolve(found);
+    await expect(nextVersion(read(held(4)), 3, undefined, sent)).resolves.toBe(4);
+    await expect(nextVersion(read(held(3)), 3, undefined, sent)).resolves.toBe(3);
+    await expect(nextVersion(read(held(4, 'theirs')), 3, undefined, sent)).resolves.toBe(3);
+  });
+});
+
+describe('sameContent', () => {
+  it('ignores the order of keys and the sizes of pictures, not the order of items', () => {
+    expect(sameContent({ a: 1, b: { c: 2 } }, { b: { c: 2, width: 9, height: 9 }, a: 1 })).toBe(true);
+    expect(sameContent({ a: [1, 2] }, { a: [2, 1] })).toBe(false);
+    expect(sameContent({ a: 'x' }, { a: 'y' })).toBe(false);
+  });
+});
+
+describe('sendSave after the session ended (#616)', () => {
+  const changed = Object.assign(new Error('other user'), { name: 'SessionUserChangedError' });
+  const attempt = (write: unknown, read: () => Promise<Held>) => {
+    const current: { current: LostSave<Held> | undefined } = { current: undefined };
+    return { current, result: sendSave<Held>(fail(write), read, sent, current) };
+  };
+
+  it.each([
+    { what: 'a 401', error: refused(401, 'UNAUTHENTICATED') },
+    { what: 'another user', error: changed },
+  ])('$what: nothing is read or guessed', async ({ error }) => {
+    const read = vi.fn(() => Promise.resolve(held(4)));
+    const { result, current } = attempt(error, read);
+    await expect(result).rejects.toBe(error);
+    expect(read).not.toHaveBeenCalled();
+    expect(current.current).toBeUndefined();
+  });
+
+  it('the session ends before the read: its error, not "not known"', async () => {
+    const { result } = attempt(lost, () => Promise.reject(changed));
+    await expect(result).rejects.toBe(changed);
   });
 });

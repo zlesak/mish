@@ -6,6 +6,7 @@ import {
   emptyDraft,
   fromQuiz,
   move,
+  sameQuiz,
   toInput,
   totalPoints,
   type DraftQuestion,
@@ -170,5 +171,15 @@ describe('draft: the stored quiz and the body to send', () => {
     expect(
       totalPoints({ ...draft, questions: draft.questions.map((q, i) => (i === 0 ? { ...q, points: 'x' } : q)) }),
     ).toBe(10);
+  });
+});
+
+describe('sameQuiz (#583)', () => {
+  const body = toInput(fromQuiz(stored(all)));
+  it('ignores the ids of items, not the hint of an open question', () => {
+    const renumbered = JSON.parse(JSON.stringify(body).replaceAll('"a"', '"z9"')) as typeof body;
+    expect(sameQuiz(renumbered, body)).toBe(true);
+    const hinted = { ...body, questions: body.questions.map((q) => ({ ...q, placeholder: 'jiná' })) };
+    expect(sameQuiz(hinted, body)).toBe(false);
   });
 });

@@ -142,6 +142,18 @@ export function storedMode(root: StoredFileNode | null | undefined): GlbTextureM
  * of the name or description alone is not a file replacement (MOD-019 preview, processing) – #244.
  */
 export function sameAsStored(tree: InputFileDesc | null, stored: StoredFileNode | null | undefined): boolean {
+  return sameStoredFiles(tree && toStoredShape(tree), stored);
+}
+
+const toStoredShape = (n: InputFileDesc): StoredFileNode => ({
+  id: n.uploadId,
+  name: n.name ?? null,
+  senseType: n.fileSenseType,
+  relatedFiles: (n.relatedFiles ?? []).map(toStoredShape),
+});
+
+/** The same files under the same roles and names, whatever their sizes and other details. */
+export function sameStoredFiles(a: StoredFileNode | null | undefined, b: StoredFileNode | null | undefined): boolean {
   const canonical = (node: { id: string; name: string | null; role: string; children: unknown[] }): string =>
     JSON.stringify(node);
   // Background images are kept after the textures (their place among siblings carries no meaning).
@@ -149,20 +161,14 @@ export function sameAsStored(tree: InputFileDesc | null, stored: StoredFileNode 
     ...nodes.filter((n) => role(n) !== 'BACKGROUND_IMAGE'),
     ...nodes.filter((n) => role(n) === 'BACKGROUND_IMAGE'),
   ];
-  const fromTree = (n: InputFileDesc): Parameters<typeof canonical>[0] => ({
-    id: n.uploadId,
-    name: n.name ?? null,
-    role: n.fileSenseType,
-    children: backgroundsLast(n.relatedFiles ?? [], (c) => c.fileSenseType).map(fromTree),
-  });
   const fromStored = (n: StoredFileNode): Parameters<typeof canonical>[0] => ({
     id: n.id ?? '',
     name: n.name ?? null,
     role: n.senseType ?? '',
     children: backgroundsLast(n.relatedFiles ?? [], (c) => c.senseType).map(fromStored),
   });
-  if (!tree || !stored) return !tree && !stored;
-  return canonical(fromTree(tree)) === canonical(fromStored(stored));
+  if (!a || !b) return !a && !b;
+  return canonical(fromStored(a)) === canonical(fromStored(b));
 }
 
 /** What to do with dropped images when the GLB carries its own textures (board MStavy2). */
