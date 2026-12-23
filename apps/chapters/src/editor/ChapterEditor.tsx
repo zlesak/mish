@@ -53,6 +53,8 @@ import { ContentEditor } from './content';
 import { useChapterImages } from '../common/useChapterImages';
 import { findingText } from './findingText';
 import {
+  activeAreas,
+  areaAt,
   checkEditor,
   hasErrors,
   mainAreasOf,
@@ -229,11 +231,7 @@ function ChapterEditorForm(props: FormProps) {
   );
   const [subModels, setSubModels] = useState<Record<string, string>>(restored?.subModels ?? initialModels);
   const [mainAreas, setMainAreas] = useState<MainAreas>(restored?.mainAreas ?? initialAreas);
-  // The last change of a model that took main areas with it (CH-050): what it was before, and which they were.
-  const [dropped, setDropped] = useState<{
-    before: { mainModelId: string | null; subModels: Record<string, string>; mainAreas: MainAreas };
-    areas: { key: string; area: string }[];
-  }>();
+  const shownAreas = useMemo(() => activeAreas(mainAreas), [mainAreas]);
   const [areaPick, setAreaPick] = useState<{ key: string; row: string; modelId: string }>();
   const [raw, setRaw] = useState<ChapterContent>(initialContent);
   const [contentChanged, setContentChanged] = useState(restored !== undefined);
@@ -400,27 +398,50 @@ function ChapterEditorForm(props: FormProps) {
     return index < 0 ? title : t('editor.models.row', { number: index + 1, title });
   };
 
-  /** A change of the default model or a subchapter's: main areas of a model no longer shown go with it (CH-050). */
+  /**
+   * A change of the default model or a subchapter's (CH-050): an area of a model no longer shown is kept out of the
+   * chapter until its model is shown again, the row gets another one, or the chapter is saved.
+   */
   function changeModels(nextMain: string | null, nextSub: Record<string, string>) {
     const shown = (key: string, main: string | null, own: Record<string, string>) =>
-      Object.hasOwn(own, key) ? own[key] : main;
-    const gone = Object.keys(mainAreas).filter(
-      (key) => shown(key, mainModelId, subModels) !== shown(key, nextMain, nextSub),
-    );
-    const areas = gone.map((key) => {
-      const { textureId, areaId } = mainAreas[key]!;
-      return { key, area: areaName(shown(key, mainModelId, subModels) ?? '', textureId, areaId) };
+      Object.hasOwn(own, key) ? own[key]! : main;
+    const next = Object.entries(mainAreas).map(([key, { textureId, areaId, dropped }]) => {
+      const area = { textureId, areaId };
+      const modelId = dropped?.modelId ?? shown(key, mainModelId, subModels);
+      if (modelId === null || modelId === shown(key, nextMain, nextSub)) return [key, area] as const;
+      const kept = dropped ?? {
+        modelId,
+        own: Object.hasOwn(subModels, key),
+        name: areaName(modelId, textureId, areaId),
+      };
+      return [key, { ...area, dropped: kept }] as const;
     });
-    setDropped(gone.length ? { before: { mainModelId, subModels, mainAreas }, areas } : undefined);
-    setMainAreas(Object.fromEntries(Object.entries(mainAreas).filter(([key]) => !gone.includes(key))));
+    setMainAreas(Object.fromEntries(next));
     setMainModelId(nextMain);
     setSubModels(nextSub);
+    setRefused([]);
+  }
+
+  const droppedAreas = Object.entries(mainAreas).flatMap(([key, { dropped }]) => (dropped ? [{ key, dropped }] : []));
+
+  /** "Vrátit zpět": every row that lost its area shows that area's model again. */
+  function undoDrop() {
+    // The introduction has no model of its own: its model is the default one, so it decides first.
+    const byDefault =
+      droppedAreas.find((a) => a.key === '') ?? droppedAreas.find((a) => !a.dropped.own && a.dropped.modelId);
+    const main = byDefault?.dropped.modelId ?? mainModelId;
+    const own = { ...subModels };
+    for (const { key, dropped } of droppedAreas) {
+      if (key === '') continue;
+      if (!dropped.own && dropped.modelId === main) delete own[key];
+      else own[key] = dropped.modelId;
+    }
+    changeModels(main, own);
   }
 
   function changeArea(key: string, area: AreaRef | null) {
     const rest = Object.fromEntries(Object.entries(mainAreas).filter(([k]) => k !== key));
     setMainAreas(area ? { ...rest, [key]: { textureId: area.textureId, areaId: area.areaId } } : rest);
-    setDropped(undefined);
     setRefused([]);
   }
 
@@ -605,6 +626,8 @@ function ChapterEditorForm(props: FormProps) {
     setFailure(undefined);
     conflictFromRef.current = intent === 'draft' ? 'draft' : 'main';
     const edits = editsRef.current;
+    // What a change of model kept out before this save is left out of it for good.
+    const forgotten = new Set(Object.values(mainAreas).flatMap((area) => area.dropped ?? []));
     const typed = async () => {
       // The last key strokes may not have been reported yet.
       await editorRef.current?.save();
@@ -694,13 +717,13 @@ function ChapterEditorForm(props: FormProps) {
           // A new chapter goes on under its edit address.
           await typed();
           if (!guard.isOpen()) await keepTyped();
-          else if (!editing) stay(stored, edits);
+          else if (!editing) stay(stored, edits, forgotten);
           return publishUnsettled(id, version, outcome === 'unknown');
         }
         current = { ...stored, state: 'published', version: version + 1 };
       }
       if ((await typed()) && guard.isOpen()) {
-        stay(current, edits);
+        stay(current, edits, forgotten);
         const title = intent === 'publish' ? t('editor.toast.publishedEarlier') : t('editor.toast.savedEarlier');
         return showToast({ tone: 'warning', title });
       }
@@ -714,7 +737,7 @@ function ChapterEditorForm(props: FormProps) {
         // The chapter is stored, only publishing failed (or was refused): the editor goes on from the stored version and
         // says what is left (a second save from the old one would hit VERSION_CONFLICT or a duplicate).
         if (guard.isOpen() && !gone) {
-          stay(stored, edits);
+          stay(stored, edits, forgotten);
           setRefusal(publishRefusalText(error));
           setFailure({ problem: publishRefusalText(error) });
           if (late) showToast({ tone: 'warning', title: t('editor.toast.savedEarlier') });
@@ -766,7 +789,10 @@ function ChapterEditorForm(props: FormProps) {
    * The editor stays open: the saved version is the stored state, what was typed since is unsaved. A new chapter takes
    * the address of its edit page.
    */
-  function stay(saved: Chapter, edits: number) {
+  function stay(saved: Chapter, edits: number, forgotten: ReadonlySet<unknown>) {
+    setMainAreas((areas) =>
+      Object.fromEntries(Object.entries(areas).filter(([, area]) => !(area.dropped && forgotten.has(area.dropped)))),
+    );
     setContentChanged(editsRef.current !== edits);
     goOn(saved);
     setSaving(null);
@@ -842,10 +868,14 @@ function ChapterEditorForm(props: FormProps) {
       const known = choices.find((c) => c.modelId === modelId && c.textureId === textureId && c.areaId === areaId);
       return {
         headingBlockId,
-        row: headingBlockId === null ? t('editor.models.intro') : (titles.get(headingBlockId) ?? ''),
+        row:
+          headingBlockId === null
+            ? t('editor.models.intro')
+            : titles.get(headingBlockId) || t('editor.models.untitled'),
         area: known?.areaName ?? t('editor.mainArea.unknown'),
         // Not judged while the model is not read.
         lost: models.some((m) => m.id === modelId) && !areaExists(index, { modelId, textureId, areaId }),
+        unchecked: !models.some((m) => m.id === modelId),
       };
     });
   }, [open, chapter, loadedModels, savedOnly.data, t]);
@@ -1188,7 +1218,7 @@ function ChapterEditorForm(props: FormProps) {
                 content={check.content}
                 mainModelId={mainModelId}
                 subchapterModels={subModels}
-                mainAreas={mainAreas}
+                mainAreas={shownAreas}
                 models={loadedModels}
               />
             </LazySection>
@@ -1267,18 +1297,12 @@ function ChapterEditorForm(props: FormProps) {
             orphans={findings
               .filter((f) => f.code === 'SUBCHAPTER_MODEL_ORPHANED' || f.code === 'SUBCHAPTER_MAIN_AREA_ORPHANED')
               .map(sentence)}
-            mainAreas={mainAreas}
+            mainAreas={shownAreas}
             choices={catalog.choices}
             areasReady={areasReady}
             intro={buildOutline(lastGood).introBlockIds.length > 0 || Object.hasOwn(mainAreas, '')}
-            dropped={dropped?.areas.map(({ key, area }) => ({ row: rowName(key), area })) ?? null}
-            onUndoDrop={() => {
-              if (!dropped) return;
-              setMainModelId(dropped.before.mainModelId);
-              setSubModels(dropped.before.subModels);
-              setMainAreas(dropped.before.mainAreas);
-              setDropped(undefined);
-            }}
+            dropped={droppedAreas.map(({ key, dropped }) => ({ key, row: rowName(key), area: dropped.name }))}
+            onUndoDrop={undoDrop}
             onChooseArea={(key, row, modelId) => setAreaPick({ key, row, modelId })}
             onRemoveArea={(key) => changeArea(key, null)}
             loadError={models.isError ? problemText(models.error) : null}
@@ -1315,7 +1339,9 @@ function ChapterEditorForm(props: FormProps) {
       {areaPick ? (
         <AreaLinkDialog
           request={{
-            current: mainAreas[areaPick.key] ? { modelId: areaPick.modelId, ...mainAreas[areaPick.key]! } : null,
+            current: areaAt(shownAreas, areaPick.key)
+              ? { modelId: areaPick.modelId, ...areaAt(shownAreas, areaPick.key)! }
+              : null,
           }}
           choices={catalog.choices.filter((c) => c.modelId === areaPick.modelId)}
           oneModel={{

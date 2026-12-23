@@ -573,7 +573,20 @@ export class MoodleImportService implements OnModuleInit {
           entity: { type: 'chapter', id: doc.chapterId },
         });
     }
-    if (!written.ok) throw new OperationFailedError(written.error);
+    if (!written.ok) throw new OperationFailedError(await this.namingModels(written.error));
     return outcome;
+  }
+
+  /** CH-041: the dialog of an import shows no places, so a lost main area's refusal also carries its model's name. */
+  private async namingModels(error: AppError): Promise<AppError> {
+    const lost = (error.errors ?? []).filter((e) => e.code === 'MAIN_AREA_MISSING');
+    if (lost.length === 0) return error;
+    const names = await this.models.getModelNames(lost.map((e) => String(e.params?.['modelId'])));
+    const named = error.errors!.map((e) =>
+      e.code === 'MAIN_AREA_MISSING'
+        ? { ...e, params: { ...e.params, modelName: names.get(String(e.params?.['modelId'])) ?? '' } }
+        : e,
+    );
+    return { ...error, errors: named };
   }
 }

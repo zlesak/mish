@@ -315,19 +315,30 @@ describe('main areas of the subchapters (CH-050)', () => {
       {
         severity: 'error',
         code: 'MAIN_AREA_MISSING',
-        params: { title: '', modelId: 'skull', textureId: 'tex1', areaId: 'a-gone' },
+        params: { place: 'intro', title: '', modelId: 'skull', textureId: 'tex1', areaId: 'a-gone' },
       },
       {
         severity: 'error',
         code: 'MAIN_AREA_MISSING',
         blockId: 's2',
-        params: { title: 'Krk', modelId: 'neck', textureId: 'tex1', areaId: 'a-red' },
+        params: { place: 'subchapter', title: 'Krk', modelId: 'neck', textureId: 'tex1', areaId: 'a-red' },
       },
     ]);
   });
 
   it('a chapter without a main model judges only the subchapters with a model of their own', () => {
     expect(run([main('s1', 'tex1', 'a-gone')], { mainModelId: undefined })).toEqual([]);
+  });
+
+  it('a heading without text is not taken for the introduction', () => {
+    const untitled = doc(h('s1', 1, ''), p('p1', 'Text.'));
+    const found = checkChapter(untitled, {
+      title: 'Kosti',
+      areas: two,
+      mainModelId: 'skull',
+      mainAreas: [main('s1', 'tex1', 'a-gone')],
+    }).find((f) => f.code === 'MAIN_AREA_MISSING');
+    expect(found?.params).toMatchObject({ place: 'untitled', title: '' });
   });
 
   it('the area of a deleted heading is announced, not an error', () => {

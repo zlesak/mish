@@ -6,7 +6,7 @@ import { Button } from '@mish/ui/button';
 import { Notification } from '@mish/ui/notification';
 import { Scene } from '../reader/Scene';
 import type { AreaChoice } from './adapter';
-import type { MainAreas } from './findings';
+import { areaAt, type MainAreas } from './findings';
 import styles from './Editor.module.css';
 
 export interface SubchapterRow {
@@ -34,7 +34,7 @@ export interface ModelsPanelProps {
   /** The chapter has an introduction (or a main area for it): it gets a row of its own. */
   intro: boolean;
   /** Main areas the last change of a model took away, by row and area name; null = none. */
-  dropped: readonly { row: string; area: string }[] | null;
+  dropped: readonly { key: string; row: string; area: string }[];
   onUndoDrop: () => void;
   onChooseArea: (key: string, row: string, modelId: string) => void;
   onRemoveArea: (key: string) => void;
@@ -77,14 +77,15 @@ export function ModelsPanel(props: ModelsPanelProps) {
 
   /** "Hlavní oblast" of the model a row shows (CH-050): chosen, lost with its model, or not there to choose. */
   const mainArea = (key: string, row: string, modelId: string | null) => {
-    const area = props.mainAreas[key];
+    const area = areaAt(props.mainAreas, key);
     const offered = props.choices.filter((c) => c.modelId === modelId);
     const known = props.areasReady && props.models.some((m) => m.id === modelId);
     if (!area && !offered.length && !known) return null;
     const chosen = area && offered.find((c) => c.textureId === area.textureId && c.areaId === area.areaId);
     let text = offered.length ? t('editor.mainArea.none') : t('editor.mainArea.noAreas');
     if (chosen) text = t('editor.mainArea.value', { texture: chosen.textureName, area: chosen.areaName });
-    else if (area && props.areasReady) text = t('editor.mainArea.lost');
+    // Not read (loading, or the lookup failed): nothing is said about what the model has.
+    else if (area) text = props.areasReady ? t('editor.mainArea.lost') : t('editor.mainArea.pending');
     return (
       <div className={styles.mainArea}>
         <span className={area && !chosen && props.areasReady ? styles.lost : styles.muted}>{text}</span>
@@ -131,18 +132,26 @@ export function ModelsPanel(props: ModelsPanelProps) {
           {props.orphans.length > 1 ? props.orphans.slice(1).join(' ') : null}
         </Notification>
       ) : null}
-      {props.dropped ? (
+      {props.dropped.length > 0 ? (
         <Notification
           tone="warning"
           title={t('editor.mainArea.dropped', { count: props.dropped.length })}
           live="polite"
           action={
-            <Button variant="secondary" onPress={props.onUndoDrop}>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                // The notice goes with its button: the focus moves to the first row that gets its area back.
+                const row = document.getElementById(modelRowId(props.id, props.dropped[0]!.key));
+                (row ?? document.getElementById(props.id))?.focus();
+                props.onUndoDrop();
+              }}
+            >
               {t('editor.mainArea.undo')}
             </Button>
           }
         >
-          {props.dropped.map((d) => t('editor.mainArea.droppedItem', d)).join(' ')}
+          {props.dropped.map(({ row, area }) => t('editor.mainArea.droppedItem', { row, area })).join(' ')}
         </Notification>
       ) : null}
       <ul className={styles.modelRows}>

@@ -60,6 +60,8 @@ export interface MainAreaLabel {
   area: string;
   /** The shown model no longer has the area. */
   lost: boolean;
+  /** The model is not read (loading, or the lookup failed): the restore may remove this one too. */
+  unchecked: boolean;
 }
 
 export interface SubchapterModelLabel {
@@ -348,16 +350,21 @@ function DroppedAreas({
   const { t } = useTranslation('chapters');
   const headings = subchapterHeadings(content);
   const dropped = mainAreas.filter((a) => a.lost || (a.headingBlockId !== null && !headings.has(a.headingBlockId)));
-  if (dropped.length === 0) return null;
+  const unchecked = mainAreas.some((a) => a.unchecked && !dropped.includes(a));
   const text = t('editor.history.confirmAreas', { count: dropped.length, version: versionNumber });
   return (
     <>
-      <p>{text}</p>
-      <ul className={styles.dialogList} aria-label={text}>
-        {dropped.map((a) => (
-          <li key={a.headingBlockId ?? ''}>{t('editor.history.confirmArea', { row: a.row, area: a.area })}</li>
-        ))}
-      </ul>
+      {dropped.length > 0 ? (
+        <>
+          <p>{text}</p>
+          <ul className={styles.dialogList} aria-label={text}>
+            {dropped.map((a) => (
+              <li key={a.headingBlockId ?? ''}>{t('editor.history.confirmArea', { row: a.row, area: a.area })}</li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      {unchecked ? <p>{t('editor.history.areasUnchecked')}</p> : null}
     </>
   );
 }

@@ -82,3 +82,37 @@ describe('ModelChapterAreaLinksImpl over the chapters collection', () => {
     expect(await impl.areaLinksLost('m-1', before, before)).toEqual([]);
   });
 });
+
+describe('ModelChapterAreaLinksImpl: a chapter with only a main area (CH-051)', () => {
+  let t: TestDatabase;
+  beforeAll(async () => {
+    t = await testDatabase(inject('mongoUrl'));
+    const main = { headingBlockId: 'h1', textureId: 'T', areaId: areaIdOf('#aabbcc') };
+    const content = {
+      blocks: [{ id: 'h1', type: 'header' as const, data: { text: 'A', level: 1 as const } }],
+    };
+    const base = { content, mainModelId: 'm-2', modelIds: ['m-2', 'm-1'], mainAreas: [main] };
+    await t.db.collection(CHAPTERS_COLLECTION).insertMany([
+      // The subchapter shows m-1 by its own model: the area is lost with it.
+      {
+        _id: 'ch-own',
+        name: 'Vlastní',
+        nameKey: 'a',
+        ...base,
+        subchapterModels: [{ headingBlockId: 'h1', modelId: 'm-1' }],
+      },
+      // The same entry over the default m-2 is not this replacement's doing.
+      { _id: 'ch-default', name: 'Výchozí', nameKey: 'b', ...base, subchapterModels: [] },
+    ] as never[]);
+  });
+  afterAll(async () => {
+    await t.close();
+  });
+
+  it('is in the preview of the replacement', async () => {
+    const impl = new ModelChapterAreaLinksImpl({ db: () => t.db } as unknown as MongoClient);
+    expect(await impl.areaLinksLost('m-1', before, m({ T: ['#112233'] }))).toEqual([
+      { chapterId: 'ch-own', name: 'Vlastní', links: 1 },
+    ]);
+  });
+});

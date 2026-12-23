@@ -45,15 +45,18 @@ export function findingText(
         ? t('chapters:editor.findings.SUBCHAPTER_MODEL_ORPHANED', { title, model })
         : t('chapters:editor.findings.SUBCHAPTER_MODEL_ORPHANED_UNTITLED', { model });
     }
-    case 'MAIN_AREA_MISSING': {
-      const title = text(finding, 'title');
-      return t('chapters:editor.findings.MAIN_AREA_MISSING', { hasTitle: title ? 'yes' : 'no', title });
-    }
-    case 'SUBCHAPTER_MAIN_AREA_ORPHANED':
-      return t('chapters:editor.findings.SUBCHAPTER_MAIN_AREA_ORPHANED', {
+    case 'MAIN_AREA_MISSING':
+      return t('chapters:editor.findings.MAIN_AREA_MISSING', {
+        place: text(finding, 'place'),
         title: text(finding, 'title'),
-        area: areaName(text(finding, 'modelId'), text(finding, 'textureId'), text(finding, 'areaId')),
       });
+    case 'SUBCHAPTER_MAIN_AREA_ORPHANED': {
+      const area = areaName(text(finding, 'modelId'), text(finding, 'textureId'), text(finding, 'areaId'));
+      const title = text(finding, 'title');
+      return title
+        ? t('chapters:editor.findings.SUBCHAPTER_MAIN_AREA_ORPHANED', { title, area })
+        : t('chapters:editor.findings.SUBCHAPTER_MAIN_AREA_ORPHANED_UNTITLED', { area });
+    }
     case 'INTERNAL_LINK_MISSING': {
       const kind = text(finding, 'kind');
       return t('chapters:editor.findings.INTERNAL_LINK_MISSING', {

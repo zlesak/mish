@@ -4,7 +4,7 @@ import { ExpressAdapter } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { ObjectId, type MongoClient } from 'mongodb';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { KIT_MONGO, loadMatrix, OUTBOX_COLLECTION, ServiceKitModule } from '@mish/service-kit';
 import { captureLogger, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
@@ -247,5 +247,42 @@ describe('restoring a version (CH-052)', () => {
     const restored = await restore(id, 1, 2);
     expect([restored.status, restored.body.mainAreas], JSON.stringify(restored.body)).toEqual([200, [all[0], all[2]]]);
     expect(await issueCount(id)).toBe(0);
+  });
+});
+
+describe('restore and the models it reads (CH-052)', () => {
+  const restore = async (id: string) =>
+    http()
+      .post(`/api/chapters/${id}/versions/1/restore?version=2`)
+      .set(await alice());
+
+  it('heading ids that are names of object members keep their area', async () => {
+    const headings = ['constructor', '__proto__', 'toString'];
+    const mainAreas = headings.map((id) => area('#00ff00', id));
+    const id = await create({ content: content(...headings), subchapterModels: [], mainAreas });
+    const changed = input({ content: content(...headings), subchapterModels: [], mainAreas, name: 'Nová' });
+    expect((await put(id, { ...changed, version: 1 })).status).toBe(200);
+    const res = await restore(id);
+    expect([res.status, res.body.mainAreas]).toEqual([200, mainAreas]);
+  });
+
+  it.each([
+    ['without main areas', []],
+    ['with a main area in each subchapter', ['s1', 's2', 's3', 's4', 's5', 's6']],
+  ])('%s: each model is read once per step, not once per subchapter', async (_name, placed) => {
+    const headings = ['s1', 's2', 's3', 's4', 's5', 's6'];
+    const over = {
+      content: content(...headings),
+      subchapterModels: headings.map((headingBlockId) => ({ headingBlockId, modelId: 'm-other' })),
+      mainAreas: placed.map((heading) => area('#0000ff', heading)),
+    };
+    const id = await create(over);
+    expect((await put(id, { ...input({ ...over, name: 'Nová' }), version: 1 })).status).toBe(200);
+    const read = vi.spyOn(fakeModels, 'getAreas');
+    expect((await restore(id)).status).toBe(200);
+    // The filter of the restore, the save's validation and its issue count: at most one read each.
+    for (const model of ['m-pub', 'm-other'])
+      expect(read.mock.calls.filter(([asked]) => asked === model).length, model).toBeLessThanOrEqual(3);
+    read.mockRestore();
   });
 });

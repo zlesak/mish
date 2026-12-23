@@ -3185,7 +3185,7 @@ describe('main area of a subchapter (#615, CH-050)', () => {
 
   it('a lost area is named at its row, blocks saving and another can be chosen', async () => {
     await openStored({ mainAreas: [{ headingBlockId: 's1', textureId: 'mask', areaId: 'a-gone' }] });
-    const lost = t('editor.findings.MAIN_AREA_MISSING', { hasTitle: 'yes', title: 'Hlavice' });
+    const lost = t('editor.findings.MAIN_AREA_MISSING', { place: 'subchapter', title: 'Hlavice' });
     await waitFor(() => expect(screen.getAllByText(lost).length).toBeGreaterThan(0));
     expect(within(panelRow('s1')).getByText(t('editor.mainArea.lost'))).toBeTruthy();
     await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
@@ -3239,6 +3239,202 @@ describe('main area of a subchapter (#615, CH-050)', () => {
     drafts.renew();
     await offer(body);
     expect((await saveDraft()).mainAreas).toEqual([{ headingBlockId: 's3', ...choch }]);
+  }, 30_000);
+
+  const notice = () => screen.queryByRole('button', { name: t('editor.mainArea.undo') });
+  const item = (row: string) => t('editor.mainArea.droppedItem', { row, area: 'Velký chocholík' });
+  const change = (row: string, model: string) => pickModel(t('editor.models.changeOf', { row }), model);
+  const choose = (row: string, model: string) => pickModel(t('editor.models.chooseOf', { row }), model);
+  /** Areas on subchapters 1 and 3, all on the default model. */
+  const two = async () => {
+    await openStored({
+      subchapterModels: [],
+      mainAreas: [
+        { headingBlockId: 's1', ...choch },
+        { headingBlockId: 's3', ...choch },
+      ],
+    });
+    await waitFor(() => expect(within(panelRow('s1')).getByText(value())).toBeTruthy());
+  };
+  const both = [
+    { headingBlockId: 's1', ...choch },
+    { headingBlockId: 's3', ...choch },
+  ];
+  const main = () => t('editor.models.main');
+
+  it('come back by themselves when the model is shown again (a wrong pick corrected)', async () => {
+    await two();
+    await change(main(), 'Holenní kost');
+    expect(screen.getByText(`${item(rowName(1, 'Hlavice'))} ${item(rowName(3, 'Distální konec'))}`)).toBeTruthy();
+    await change(main(), 'Stehenní kost');
+    expect(notice()).toBeNull();
+    expect((await saveDraft()).mainAreas).toEqual(both);
+  }, 30_000);
+
+  it('stay listed and undoable after a change of another subchapter or an area chosen elsewhere', async () => {
+    await openStored({ subchapterModels: [], mainAreas: [{ headingBlockId: 's1', ...choch }] });
+    await waitFor(() => expect(within(panelRow('s1')).getByText(value())).toBeTruthy());
+    await choose(rowName(1, 'Hlavice'), 'Holenní kost');
+    await choose(rowName(3, 'Distální konec'), 'Holenní kost');
+    await chooseArea(rowName(2, 'Tělo kosti'));
+    expect(screen.getByText(item(rowName(1, 'Hlavice')))).toBeTruthy();
+    await user().click(notice()!);
+    expect((await saveDraft()).mainAreas).toEqual([
+      { headingBlockId: 's1', ...choch },
+      { headingBlockId: 's2', ...choch },
+    ]);
+  }, 30_000);
+
+  it('from two changes are all listed and all come back with one undo', async () => {
+    await two();
+    await choose(rowName(1, 'Hlavice'), 'Holenní kost');
+    await choose(rowName(3, 'Distální konec'), 'Holenní kost');
+    expect(screen.getByText(`${item(rowName(1, 'Hlavice'))} ${item(rowName(3, 'Distální konec'))}`)).toBeTruthy();
+    await user().click(notice()!);
+    expect(notice()).toBeNull();
+    // The focus goes to the first row that got its area back, not to <body>.
+    expect(document.activeElement).toBe(panelRow('s1'));
+    expect((await saveDraft()).mainAreas).toEqual(both);
+  }, 30_000);
+
+  it('what a save left out is not listed any more when the editor stays open', async () => {
+    let release!: () => void;
+    writeGate = new Promise<void>((resolve) => (release = resolve));
+    await two();
+    await choose(rowName(1, 'Hlavice'), 'Holenní kost');
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' 2');
+    release();
+    await waitFor(() => expect(notice()).toBeNull());
+    expect(currentLocation()).toBe('/chapters/c1/edit');
+  }, 30_000);
+
+  it('come back row by row as the rows get their model again', async () => {
+    await two();
+    await choose(rowName(1, 'Hlavice'), 'Holenní kost');
+    await choose(rowName(3, 'Distální konec'), 'Holenní kost');
+    await change(rowName(1, 'Hlavice'), 'Stehenní kost');
+    await change(rowName(3, 'Distální konec'), 'Stehenní kost');
+    expect(notice()).toBeNull();
+    await change(main(), 'Holenní kost');
+    // Both rows have a model of their own, so the default does not touch them.
+    expect(notice()).toBeNull();
+  }, 30_000);
+
+  it('a choice in one dropped row leaves the other listed', async () => {
+    await two();
+    await change(main(), 'Holenní kost');
+    await choose(rowName(1, 'Hlavice'), 'Stehenní kost');
+    expect(screen.getByText(item(rowName(3, 'Distální konec')))).toBeTruthy();
+    await user().click(
+      screen.getByRole('button', { name: t('editor.mainArea.removeOf', { row: rowName(1, 'Hlavice') }) }),
+    );
+    await chooseArea(rowName(1, 'Hlavice'));
+    expect(screen.getByText(item(rowName(3, 'Distální konec')))).toBeTruthy();
+  }, 30_000);
+
+  it('are dirty when only an area changed (the leave guard and the local draft)', async () => {
+    await openStored();
+    await chooseArea(rowName(1, 'Hlavice'));
+    expect(screen.getByText(new RegExp(t('editor.status.dirty')))).toBeTruthy();
+  }, 30_000);
+
+  it('an area chosen while a save runs is kept as unsaved', async () => {
+    let release!: () => void;
+    writeGate = new Promise<void>((resolve) => (release = resolve));
+    await openStored();
+    await type(threeSubchapters());
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await chooseArea(rowName(1, 'Hlavice'));
+    release();
+    await waitFor(() =>
+      expect(vi.mocked(showToast).mock.calls.at(-1)?.[0]).toMatchObject({ title: t('editor.toast.savedEarlier') }),
+    );
+    expect(currentLocation()).toBe('/chapters/c1/edit');
+  }, 30_000);
+
+  it('a refusal of the server goes to its row, and goes away with a change of the model', async () => {
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    const refusal = {
+      pointer: '/mainAreas/0',
+      code: 'MAIN_AREA_MISSING',
+      params: { place: 'subchapter', title: 'Hlavice' },
+    };
+    fetchSpy.mockImplementation(async (input, init) => {
+      const response = await usual(input, init);
+      return init?.method === 'PUT' ? problem(422, 'CONTENT_INVALID', [refusal]) : response;
+    });
+    await openStored({ mainAreas: [{ headingBlockId: 's1', ...choch }] });
+    await waitFor(() => expect(within(panelRow('s1')).getByText(value())).toBeTruthy());
+    await saveDraft();
+    const lost = t('editor.findings.MAIN_AREA_MISSING', { place: 'subchapter', title: 'Hlavice' });
+    await waitFor(() => expect(screen.getAllByText(new RegExp(lost)).length).toBeGreaterThan(0));
+    await user().click(screen.getByRole('button', { name: t('editor.check.goTo') }));
+    expect(document.activeElement).toBe(panelRow('s1'));
+    await change(main(), 'Holenní kost');
+    expect(screen.queryByText(new RegExp(lost))).toBeNull();
+  }, 30_000);
+
+  it('while the models cannot be read, a stored area is not called missing areas', async () => {
+    batchStatus = 500;
+    await openStored({ mainAreas: [{ headingBlockId: 's1', ...choch }] });
+    await waitFor(() => expect(screen.getByText(t('editor.models.error'))).toBeTruthy());
+    expect(within(panelRow('s1')).getByText(t('editor.mainArea.pending'))).toBeTruthy();
+    expect(screen.queryByText(t('editor.mainArea.noAreas'))).toBeNull();
+  }, 30_000);
+
+  it('heading ids that name object members have no area out of nothing', async () => {
+    await openStored({
+      subchapterModels: [],
+      content: { blocks: [h1('constructor', 'A'), p('p1', 'x'), h1('toString', 'B'), p('p2', 'y')] },
+    });
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: t('editor.mainArea.chooseOf', { row: rowName(1, 'A') }) }),
+      ).toBeTruthy(),
+    );
+    expect(screen.queryByText(t('editor.mainArea.lost'))).toBeNull();
+  }, 30_000);
+
+  it('a lost area of a heading without text is not reported as the introduction', async () => {
+    await openStored({
+      content: { blocks: [h1('s1', ''), p('p1', 'x')] },
+      subchapterModels: [],
+      mainAreas: [{ headingBlockId: 's1', textureId: 'mask', areaId: 'a-gone' }],
+    });
+    const lost = t('editor.findings.MAIN_AREA_MISSING', { place: 'untitled', title: '' });
+    await waitFor(() => expect(screen.getAllByText(lost).length).toBeGreaterThan(0));
+    expect(lost).not.toBe(t('editor.findings.MAIN_AREA_MISSING', { place: 'intro', title: '' }));
+  }, 30_000);
+
+  const openRestore = async () => {
+    await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
+    const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
+    await user().click(await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }));
+    await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+    return dialog;
+  };
+
+  it('the restore judges the saved default model also when the form has another', async () => {
+    await openStored({
+      subchapterModels: [],
+      mainAreas: [{ headingBlockId: null, textureId: 'mask', areaId: 'a-gone' }],
+    });
+    await change(main(), 'Holenní kost');
+    const dialog = await openRestore();
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole('list', { name: t('editor.history.confirmAreas', { count: 1, version: 2 }) }),
+      ).toBeTruthy(),
+    );
+  }, 30_000);
+
+  it('the restore says it could not check the areas while the models are not read', async () => {
+    batchStatus = 500;
+    await openStored({ mainAreas: [{ headingBlockId: null, ...choch }] });
+    const dialog = await openRestore();
+    expect(within(dialog).getByText(t('editor.history.areasUnchecked'))).toBeTruthy();
   }, 30_000);
 
   it('the restore confirmation lists the main areas that cannot be kept (CH-052)', async () => {

@@ -249,8 +249,9 @@
       "CONTENT_INVALID": "Tento blok nejde uložit. Upravte ho nebo ho smažte.",
       "IMAGE_DATA_URL": "Obrázek není nahraný, vložený je jen jako data v textu. Nahrajte ho znovu přes tlačítko Obrázek.",
       "INTERNAL_LINK_MISSING": "Odkaz „{text}“ vede {kind, select, model {na model, který neexistuje nebo ho nevidíte} quiz {na kvíz, který neexistuje nebo ho nevidíte} other {na kapitolu, která neexistuje nebo ji nevidíte}}.",
-      "MAIN_AREA_MISSING": "{hasTitle, select, yes {Hlavní oblast podkapitoly „{title}“} other {Hlavní oblast úvodu kapitoly}} už v modelu není. Vyberte jinou, nebo ji zrušte.",
-      "SUBCHAPTER_MAIN_AREA_ORPHANED": "Podkapitola „{title}“ měla hlavní oblast „{area}“. Její nadpis už v obsahu není, při uložení se oblast odebere."
+      "MAIN_AREA_MISSING": "{place, select, intro {Hlavní oblast úvodu kapitoly} untitled {Hlavní oblast podkapitoly bez názvu} other {Hlavní oblast podkapitoly „{title}“}} už v modelu není. Vyberte jinou, nebo ji zrušte.",
+      "SUBCHAPTER_MAIN_AREA_ORPHANED": "Podkapitola „{title}“ měla hlavní oblast „{area}“. Její nadpis už v obsahu není, při uložení se oblast odebere.",
+      "SUBCHAPTER_MAIN_AREA_ORPHANED_UNTITLED": "Smazaná podkapitola měla hlavní oblast „{area}“. Při uložení se oblast odebere."
     },
     "blocked": {
       "title": "Kapitolu nejde uložit",
@@ -536,7 +537,8 @@
       "unknown": "Nepodařilo se zjistit, jestli byla starší verze obnovena. Server neodpověděl. Obnovte ji znovu: pokud už se obnovila, poznáme to.",
       "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení.",
       "confirmAreas": "{count, plural, one {Po obnovení verze {version} nejde zachovat hlavní oblast, odebere se:} few {Po obnovení verze {version} nejdou zachovat # hlavní oblasti, odeberou se:} other {Po obnovení verze {version} nejde zachovat # hlavních oblastí, odeberou se:}}",
-      "confirmArea": "{row}: {area}"
+      "confirmArea": "{row}: {area}",
+      "areasUnchecked": "Oblasti modelů se nepodařilo zkontrolovat, obnovení může odebrat i další hlavní oblasti."
     },
     "left": {
       "notSaved": "Kapitola nebyla uložena",
@@ -598,7 +600,8 @@
       "unknown": "neznámá oblast",
       "dropped": "{count, plural, one {Hlavní oblast k novému modelu nepatří, odebrali jsme ji} few {# hlavní oblasti k novému modelu nepatří, odebrali jsme je} other {# hlavních oblastí k novému modelu nepatří, odebrali jsme je}}",
       "droppedItem": "{row}: {area}.",
-      "undo": "Vrátit zpět"
+      "undo": "Vrátit zpět",
+      "pending": "Hlavní oblast je vybraná, oblasti modelu se zatím nenačetly"
     }
   },
   "owner": {
@@ -721,7 +724,7 @@
       "SUBCHAPTER_LIMIT": "Kapitola knihy nad limit 500 podkapitol",
       "MORE_SKIPPED": "{count, plural, one {a ještě # další} few {a ještě # další} other {a ještě # dalších}}",
       "other": "Nepřevedená část",
-      "MAIN_AREAS_DROPPED": "{count, plural, one {Odebrala se # hlavní oblast, protože import nemá podkapitolu se stejným názvem.} few {Odebraly se # hlavní oblasti, protože import nemá podkapitoly se stejným názvem.} other {Odebralo se # hlavních oblastí, protože import nemá podkapitoly se stejným názvem.}}"
+      "MAIN_AREAS_DROPPED": "{count, plural, one {Odebrala se # hlavní oblast: import pro ni nemá podkapitolu, která by ji převzala.} few {Odebraly se # hlavní oblasti: import pro ně nemá podkapitoly, které by je převzaly.} other {Odebralo se # hlavních oblastí: import pro ně nemá podkapitoly, které by je převzaly.}}"
     },
     "target": {
       "title": "Import z Moodle do kapitoly",
@@ -742,7 +745,8 @@
       "modelsHint": "Podkapitoly se stejným názvem jako dřív si nechaly svůj model; ostatním vyberte model v editoru.",
       "show": "Zobrazit v editoru",
       "unknown": "Od serveru nepřišla odpověď o výsledku, takže se obsah do kapitoly mohl zapsat. Zkuste to znovu: tlačítko Zkusit znovu obsah podruhé nezapíše. Pokud okno zavřete, před dalším importem načtěte kapitolu znovu a zkontrolujte její obsah.",
-      "sentText": "Soubor už byl celý odeslaný, takže ho server mohl převzít. Než ho nahrajete znovu, načtěte kapitolu a zkontrolujte její obsah."
+      "sentText": "Soubor už byl celý odeslaný, takže ho server mohl převzít. Než ho nahrajete znovu, načtěte kapitolu a zkontrolujte její obsah.",
+      "lostArea": "{place, select, intro {Hlavní oblast úvodu kapitoly} untitled {Hlavní oblast podkapitoly bez názvu} other {Hlavní oblast podkapitoly „{title}“}} už {hasModel, select, yes {v modelu „{model}“} other {v modelu}} není, proto se nic nenaimportovalo. V editoru pro ni nejdřív vyberte jinou oblast, nebo ji zrušte, a import zopakujte."
     }
   }
 }

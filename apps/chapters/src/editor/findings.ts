@@ -32,8 +32,26 @@ export interface EditorFinding {
   params?: Record<string, string | number>;
 }
 
-/** Main areas as the editor holds them (CH-050): heading block id → area of the shown model; `''` = the introduction. */
-export type MainAreas = Readonly<Record<string, { readonly textureId: string; readonly areaId: string }>>;
+export interface HeldArea {
+  readonly textureId: string;
+  readonly areaId: string;
+  /**
+   * Set while a change of model keeps the area out of the chapter (CH-050): the model it belongs to (it comes back
+   * when that model is shown again), whether that was the subchapter's own, and the area's name for the notice.
+   */
+  readonly dropped?: { readonly modelId: string; readonly own: boolean; readonly name: string };
+}
+
+/** Main areas as the editor holds them (CH-050): heading block id → area; `''` = the introduction. */
+export type MainAreas = Readonly<Record<string, HeldArea>>;
+
+/** Own keys only: a heading id may be the name of an object member (`constructor`). */
+export const areaAt = (areas: MainAreas | undefined, key: string): HeldArea | undefined =>
+  areas && Object.hasOwn(areas, key) ? areas[key] : undefined;
+
+/** The areas the chapter has now: without those a change of model keeps out. */
+export const activeAreas = (areas: MainAreas): MainAreas =>
+  Object.fromEntries(Object.entries(areas).filter(([, area]) => !area.dropped));
 
 export const mainAreasOf = (list: readonly MainArea[]): MainAreas =>
   Object.fromEntries(
@@ -41,7 +59,11 @@ export const mainAreasOf = (list: readonly MainArea[]): MainAreas =>
   );
 
 const mainAreaList = (areas: MainAreas): MainArea[] =>
-  Object.entries(areas).map(([key, area]) => ({ headingBlockId: key || null, ...area }));
+  Object.entries(activeAreas(areas)).map(([key, { textureId, areaId }]) => ({
+    headingBlockId: key || null,
+    textureId,
+    areaId,
+  }));
 
 export interface EditorCheckInput {
   title: string;
@@ -151,9 +173,8 @@ export function subchapterModelsToSave(content: ChapterContent, models: Subchapt
 
 /** The main areas to save (CH-050): of the introduction and of the level-1 headings the document still has. */
 export function mainAreasToSave(content: ChapterContent, areas: MainAreas): MainArea[] {
-  return ['', ...buildOutline(content).subchapters.map((s) => s.id)]
-    .filter((key) => Object.hasOwn(areas, key))
-    .map((key) => ({ headingBlockId: key || null, ...areas[key]! }));
+  const saved = new Map(mainAreaList(areas).map((area) => [area.headingBlockId ?? '', area]));
+  return ['', ...buildOutline(content).subchapters.map((s) => s.id)].flatMap((key) => saved.get(key) ?? []);
 }
 
 /**

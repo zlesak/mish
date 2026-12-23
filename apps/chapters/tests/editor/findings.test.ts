@@ -220,3 +220,11 @@ describe('main areas (CH-050)', () => {
     ).toEqual([{ severity: 'error', code: 'MAIN_AREA_MISSING', blockId: 's1' }]);
   });
 });
+
+describe('main areas taken away by a change of model (CH-050)', () => {
+  it('are neither saved nor judged', () => {
+    const gone = { textureId: 'mask', areaId: 'a-gone', dropped: { modelId: 'x', own: false, name: 'A' } };
+    expect(mainAreasToSave({ blocks: [h1('s1', 'A')] }, { s1: gone })).toEqual([]);
+    expect(codes(input({ mainAreas: { s1: gone } }))).not.toContain('error:MAIN_AREA_MISSING:s1');
+  });
+});

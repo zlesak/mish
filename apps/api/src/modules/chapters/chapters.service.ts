@@ -515,13 +515,15 @@ export class ChaptersService {
     );
     const subchapterModels = current.subchapterModels.filter((s) => headings.has(s.headingBlockId));
     // CH-052: a main area stays where the version has its heading and the model shown there still has the area.
-    const shown = shownModels({ mainModelId: current.mainModelId, subchapterModels });
-    const { areas } = await loadAreas(this.models, [current.mainModelId, ...Object.values(shown.subchapterModels)]);
-    const mainAreas = (current.mainAreas ?? []).filter(({ headingBlockId, textureId, areaId }) => {
-      if (headingBlockId !== null && !headings.has(headingBlockId)) return false;
-      const modelId = shown.subchapterModels[headingBlockId ?? ''] ?? current.mainModelId;
-      return areaExists(areas, { modelId, textureId, areaId });
-    });
+    // A Map: a heading id may be the name of an object member (`constructor`).
+    const own = new Map(subchapterModels.map((s) => [s.headingBlockId, s.modelId]));
+    const placed = (current.mainAreas ?? [])
+      .filter(({ headingBlockId }) => headingBlockId === null || headings.has(headingBlockId))
+      .map((area) => ({ area, modelId: own.get(area.headingBlockId ?? '') ?? current.mainModelId }));
+    const { areas } = await loadAreas(this.models, [...new Set(placed.map((p) => p.modelId))]);
+    const mainAreas = placed
+      .filter(({ area, modelId }) => areaExists(areas, { ...area, modelId }))
+      .map(({ area }) => area);
     return this.update(
       current,
       {

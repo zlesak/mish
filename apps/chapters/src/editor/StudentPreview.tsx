@@ -12,7 +12,7 @@ import { Scene } from '../reader/Scene';
 import { readingSteps } from '../reader/steps';
 import { STEP_CONTENT_ATTR } from '../reader/useChapterSearch';
 import readerStyles from '../reader/Reader.module.css';
-import type { MainAreas } from './findings';
+import { areaAt, type MainAreas } from './findings';
 import styles from './Editor.module.css';
 
 export interface StudentPreviewProps {
@@ -82,7 +82,7 @@ export function StudentPreview({
     [models],
   );
   // CH-050: once the model of the step shows its areas, it turns to the step's main area.
-  const main = mainAreas?.[step.id ?? ''];
+  const main = areaAt(mainAreas, step.id ?? '');
   const mainColor =
     main && step.modelId
       ? shownAreaColor(models, { modelId: step.modelId, areas }, { modelId: step.modelId, ...main })

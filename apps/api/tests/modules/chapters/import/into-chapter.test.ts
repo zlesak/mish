@@ -185,6 +185,16 @@ describe('CH-041: main areas in an import', () => {
     mainAreas: [main(null), main('a'), main('b'), main('c')],
   } as ChapterDocument;
 
+  it('a heading with a model goes before an earlier one of the same name with only a main area', () => {
+    const twice = {
+      ...chapter([h('a', 'Mozek'), h('b', 'Mozek')], [{ headingBlockId: 'b', modelId: 'm-b' }]),
+      mainAreas: [main('a'), main('b')],
+    } as ChapterDocument;
+    const out = composeImport(twice, content(h('x', 'Mozek')), 'replace', 't');
+    expect(out.subchapterModels).toEqual([{ headingBlockId: 'b', modelId: 'm-b' }]);
+    expect(out.mainAreas).toEqual([main('b')]);
+  });
+
   it('append changes nothing', () => {
     const out = composeImport(current, content(h('x', 'Nové')), 'append', 't');
     expect(out.mainAreas).toEqual(current.mainAreas);

@@ -208,7 +208,9 @@ function checkMainAreas(
       add('SUBCHAPTER_MAIN_AREA_ORPHANED', headingBlockId, { title: before.get(headingBlockId) ?? '', ...params });
     } else if (!areaExists(ctx.areas, params)) {
       const title = headingBlockId === null ? '' : titles.get(headingBlockId)!;
-      add('MAIN_AREA_MISSING', headingBlockId ?? undefined, { title, ...params });
+      // The introduction and a heading without text are told apart, also where only the params travel (an operation).
+      const place = headingBlockId === null ? 'intro' : title === '' ? 'untitled' : 'subchapter';
+      add('MAIN_AREA_MISSING', headingBlockId ?? undefined, { place, title, ...params });
     }
   }
 }
