@@ -37,9 +37,16 @@ export interface HeldArea {
   readonly areaId: string;
   /**
    * Set while a change of model keeps the area out of the chapter (CH-050): the model it belongs to (it comes back
-   * when that model is shown again), whether that was the subchapter's own, and the area's name for the notice.
+   * when that model is shown again), whether that was the subchapter's own, the own model the change left it with
+   * (`to`), the order of the changes (`at`) and the area's name for the notice.
    */
-  readonly dropped?: { readonly modelId: string; readonly own: boolean; readonly name: string };
+  readonly dropped?: {
+    readonly modelId: string;
+    readonly own: boolean;
+    readonly to?: string | undefined;
+    readonly at: number;
+    readonly name: string;
+  };
 }
 
 /** Main areas as the editor holds them (CH-050): heading block id → area; `''` = the introduction. */

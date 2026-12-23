@@ -4,7 +4,16 @@
 // by its block id (which survives renames and moves), with its level-2–4 headings as sections; the model of a
 // subchapter is its entry in `subchapterModels`, which the server accepts only for level-1 headings (CH-015), and the
 // chapter's main model otherwise (CH-020). Blocks before the first subchapter are an introduction step.
-import { buildOutline, plainText, type ChapterContent, type ContentBlock, type OutlineSection } from '@mish/content';
+import {
+  areaLinks,
+  buildOutline,
+  plainText,
+  type AreaRef,
+  type ChapterContent,
+  type ContentBlock,
+  type MainArea,
+  type OutlineSection,
+} from '@mish/content';
 
 export interface ReadingStep {
   /** Block id of the subchapter's heading; `null` for the introduction (no URL parameter). */
@@ -15,6 +24,11 @@ export interface ReadingStep {
   /** Level-2–4 headings of the subchapter (CH-019): entries under the subchapter in "Obsah kapitoly". */
   sections: OutlineSection[];
   blocks: ContentBlock[];
+  /**
+   * CH-053: what the model may open on, the first the model still has wins: the main area of the step (CH-050), then
+   * the areas its text links to. All in `modelId`.
+   */
+  areas: AreaRef[];
 }
 
 export interface StepInput {
@@ -22,27 +36,46 @@ export interface StepInput {
   content: ChapterContent | undefined;
   mainModelId: string | undefined;
   subchapterModels: readonly { headingBlockId: string; modelId: string }[] | undefined;
+  mainAreas?: readonly MainArea[] | undefined;
 }
 
 /** The chapter as reading steps; a chapter with no content at all is one empty step. */
-export function readingSteps({ name, content, mainModelId, subchapterModels = [] }: StepInput): ReadingStep[] {
+export function readingSteps({
+  name,
+  content,
+  mainModelId,
+  subchapterModels = [],
+  mainAreas = [],
+}: StepInput): ReadingStep[] {
   const blocks = Array.isArray(content?.blocks) ? content.blocks : [];
   const byId = new Map(blocks.map((b) => [b.id, b] as const));
   const pick = (ids: readonly string[]) => ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
   const models = Object.fromEntries(subchapterModels.map((s) => [s.headingBlockId, s.modelId]));
   const outline = buildOutline({ blocks }, models);
   const main = mainModelId ?? null;
+  const step = (
+    id: string | null,
+    title: string,
+    modelId: string | null,
+    sections: OutlineSection[],
+    ids: readonly string[],
+  ): ReadingStep => {
+    const blocks = pick(ids);
+    const areas = modelId
+      ? [
+          ...mainAreas
+            .filter((a) => a.headingBlockId === id)
+            .map(({ textureId, areaId }) => ({ modelId, textureId, areaId })),
+          ...areaLinks({ blocks }).filter((a) => a.modelId === modelId),
+        ]
+      : [];
+    return { id, title, modelId, sections, blocks, areas };
+  };
   const steps: ReadingStep[] = [];
   if (outline.introBlockIds.length > 0 || outline.subchapters.length === 0)
-    steps.push({ id: null, title: name, modelId: main, sections: [], blocks: pick(outline.introBlockIds) });
+    steps.push(step(null, name, main, [], outline.introBlockIds));
   for (const sub of outline.subchapters)
-    steps.push({
-      id: sub.id,
-      title: sub.title,
-      modelId: sub.modelId ?? main,
-      sections: sub.sections,
-      blocks: pick(sub.blockIds),
-    });
+    steps.push(step(sub.id, sub.title, sub.modelId ?? main, sub.sections, sub.blockIds));
   return steps;
 }
 

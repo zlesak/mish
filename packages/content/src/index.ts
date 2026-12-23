@@ -49,6 +49,7 @@ export {
 } from './outline/index.js';
 export {
   areaExists,
+  areaLinks,
   checkChapter,
   hasCheckErrors,
   internalHref,

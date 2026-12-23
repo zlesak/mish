@@ -3319,6 +3319,115 @@ describe('main area of a subchapter (#615, CH-050)', () => {
     expect(currentLocation()).toBe('/chapters/c1/edit');
   }, 30_000);
 
+  /** s1 with a model of its own and its area, s3 with an area only the other model could have (lost on femur). */
+  const lost = { textureId: 'mask', areaId: 'a-tibia' };
+  const removeOwn = (row: string) =>
+    user().click(screen.getByRole('button', { name: t('editor.models.removeOf', { row }) }));
+  const listed = (...rows: string[]) => screen.queryByText(rows.map(item).join(' '));
+
+  it('undo: the default goes back to the one of the first area still listed, not of the first row', async () => {
+    await openStored({
+      mainModelId: 'tibia',
+      subchapterModels: [{ headingBlockId: 's1', modelId: 'femur' }],
+      mainAreas: [
+        { headingBlockId: 's1', ...choch },
+        { headingBlockId: 's3', ...lost },
+      ],
+    });
+    await waitFor(() => expect(within(panelRow('s1')).getByText(value())).toBeTruthy());
+    await choose(rowName(3, 'Distální konec'), 'Stehenní kost'); // s3 is dropped first, under tibia
+    await change(main(), 'Stehenní kost');
+    await removeOwn(rowName(1, 'Hlavice'));
+    await change(main(), 'Holenní kost'); // then s1, under femur
+    await user().click(notice()!);
+    // s3 is back with tibia (its area is lost there, as before); s1 cannot come back without a model nobody chose.
+    expect(screen.getByText(item(rowName(1, 'Hlavice')))).toBeTruthy();
+    expect(within(panelRow('s3')).getByText(t('editor.mainArea.lost'))).toBeTruthy();
+    for (const row of [rowName(1, 'Hlavice'), rowName(3, 'Distální konec')])
+      expect(screen.queryByRole('button', { name: t('editor.models.removeOf', { row }) })).toBeNull();
+  }, 30_000);
+
+  it('undo does not replace a model just chosen for a subchapter; its area stays listed', async () => {
+    await openStored({
+      subchapterModels: [{ headingBlockId: 's3', modelId: 'tibia' }],
+      mainAreas: [
+        { headingBlockId: 's1', ...choch },
+        { headingBlockId: 's3', ...lost },
+      ],
+    });
+    await waitFor(() => expect(within(panelRow('s1')).getByText(value())).toBeTruthy());
+    await change(main(), 'Holenní kost'); // s1 dropped under femur
+    await removeOwn(rowName(3, 'Distální konec')); // s3 follows tibia, nothing lost
+    await choose(rowName(3, 'Distální konec'), 'Stehenní kost'); // s3 dropped under tibia
+    await user().click(notice()!);
+    expect(
+      screen.getByText(
+        t('editor.mainArea.droppedItem', { row: rowName(3, 'Distální konec'), area: t('editor.mainArea.unknown') }),
+      ),
+    ).toBeTruthy();
+    const saved = await saveDraft();
+    expect([(saved as Record<string, unknown>)['mainModelId'], saved.subchapterModels, saved.mainAreas]).toEqual([
+      'femur',
+      [{ headingBlockId: 's3', modelId: 'femur' }],
+      [{ headingBlockId: 's1', ...choch }],
+    ]);
+  }, 30_000);
+
+  it('undo keeps a model chosen for a subchapter after the default took its area', async () => {
+    await two();
+    await change(main(), 'Holenní kost'); // both dropped under femur
+    await choose(rowName(3, 'Distální konec'), 'Holenní kost');
+    await user().click(notice()!);
+    expect(listed(rowName(3, 'Distální konec'))).toBeTruthy();
+    const saved = await saveDraft();
+    expect([saved.subchapterModels, saved.mainAreas]).toEqual([
+      [{ headingBlockId: 's3', modelId: 'tibia' }],
+      [{ headingBlockId: 's1', ...choch }],
+    ]);
+  }, 30_000);
+
+  it('areas of deleted headings alone show no notice, and do not decide the default', async () => {
+    await two();
+    await change(main(), 'Holenní kost');
+    const blocks = threeSubchapters().blocks;
+    await type({ blocks: blocks.slice(2) }); // s1 gone, s3 still listed
+    expect(listed(rowName(2, 'Distální konec'))).toBeTruthy();
+    await type({ blocks: blocks.slice(2, 4) }); // both gone
+    expect(notice()).toBeNull();
+  }, 30_000);
+
+  it('undo gives a model of its own back to a heading with the id __proto__', async () => {
+    await openStored({
+      mainModelId: 'tibia',
+      content: { blocks: [h1('__proto__', 'A'), p('p1', 'x')] },
+      subchapterModels: [{ headingBlockId: '__proto__', modelId: 'femur' }],
+      mainAreas: [{ headingBlockId: '__proto__', ...choch }],
+    });
+    await waitFor(() => expect(within(panelRow('__proto__')).getByText(value())).toBeTruthy());
+    await removeOwn(rowName(1, 'A'));
+    await user().click(notice()!);
+    const saved = await saveDraft();
+    expect([saved.subchapterModels, saved.mainAreas]).toEqual([
+      [{ headingBlockId: '__proto__', modelId: 'femur' }],
+      [{ headingBlockId: '__proto__', ...choch }],
+    ]);
+  }, 30_000);
+
+  it('an area dropped while a save runs is not forgotten by it', async () => {
+    let release!: () => void;
+    writeGate = new Promise<void>((resolve) => (release = resolve));
+    await openStored({ subchapterModels: [], mainAreas: [{ headingBlockId: 's1', ...choch }] });
+    await waitFor(() => expect(within(panelRow('s1')).getByText(value())).toBeTruthy());
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' 2');
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await choose(rowName(1, 'Hlavice'), 'Holenní kost');
+    release();
+    await waitFor(() =>
+      expect(vi.mocked(showToast).mock.calls.at(-1)?.[0]).toMatchObject({ title: t('editor.toast.savedEarlier') }),
+    );
+    expect(screen.getByText(item(rowName(1, 'Hlavice')))).toBeTruthy();
+  }, 30_000);
+
   it('come back row by row as the rows get their model again', async () => {
     await two();
     await choose(rowName(1, 'Hlavice'), 'Holenní kost');

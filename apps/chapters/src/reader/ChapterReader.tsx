@@ -28,6 +28,7 @@ import { STEP_CONTENT_ATTR, useChapterSearch } from './useChapterSearch';
 import { STEP_END_ATTR, useReadingProgress } from './useReadingProgress';
 import { useFloatingNav, useWideLayout } from './useFloatingNav';
 import { useLearning } from './useLearning';
+import { useStepArea } from './useStepArea';
 // PV-13: "Kapitola už není dostupná" is part of this (lazy) reader chunk, not a chunk of its own: it is a few hundred
 // bytes, and every chunk costs the chapters remoteEntry a hash entry (~16 B gzip of the ~160 B left, PV-13.md).
 import Unavailable from './Unavailable';
@@ -178,8 +179,9 @@ function useSteps(chapter: Chapter): ReadingStep[] {
         content: chapter.content as Parameters<typeof readingSteps>[0]['content'],
         mainModelId: chapter.mainModelId,
         subchapterModels: chapter.subchapterModels,
+        mainAreas: chapter.mainAreas,
       }),
-    [name, chapter.content, chapter.mainModelId, chapter.subchapterModels],
+    [name, chapter.content, chapter.mainModelId, chapter.subchapterModels, chapter.mainAreas],
   );
 }
 
@@ -330,6 +332,7 @@ function Reading({
   const [shown, setShown] = useState<{ modelId: string; areas: readonly ViewerArea[] }>(NO_AREAS);
   const onAreas = useCallback((modelId: string, areas: readonly ViewerArea[]) => setShown({ modelId, areas }), []);
   const areas = useMemo(() => (shown.modelId === step.modelId ? shown.areas : []), [shown, step.modelId]);
+  const onViewerSelect = useStepArea({ step, models: models.data, shown, viewerRef });
   // The text re-renders with the step and the areas (area links): the search takes its ranges from it again.
   const found = useChapterSearch(articleRef, current, reveal, areas);
   const search = found.query;
@@ -633,6 +636,7 @@ function Reading({
                   activeModelId={step.modelId}
                   viewerRef={viewerRef}
                   onAreas={onAreas}
+                  onAreaSelect={onViewerSelect}
                   areaCallouts
                 />
               )}

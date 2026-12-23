@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useEffect, useImperativeHandle } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { QueryObserver } from '@tanstack/react-query';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
@@ -20,15 +20,41 @@ import { COURSE_PROGRESS_KEY } from '@mish/course-context';
 // shows which model is active, reports the areas of the model and records highlightArea calls (the viewer's own
 // behaviour is tested in @mish/3d-viewer).
 const highlighted = vi.fn();
+const whole = vi.fn();
+const refocused = vi.fn();
+/** The reader's own choice in the viewer's area list (`null` = cleared). */
+let chooseInViewer: (color: string | null) => void;
 vi.mock('../../src/reader/SceneView', () => ({
-  default: function SceneStub({ models, activeModelId, viewerRef, onAreas }: SceneViewProps) {
+  default: function SceneStub({ models, activeModelId, viewerRef, onAreas, onAreaSelect }: SceneViewProps) {
     const available = models.some((m) => m.id === activeModelId);
+    // Like the viewer: every selection is reported, and another model drops it (#476).
+    const selected = useRef(false);
+    const select = (color: string | null) => {
+      selected.current = color !== null;
+      onAreaSelect?.(color === null ? null : { textureId: 'mask', color });
+    };
+    useEffect(() => {
+      chooseInViewer = select;
+    });
+    useLayoutEffect(() => {
+      if (selected.current) select(null);
+    }, [activeModelId]);
     useImperativeHandle(viewerRef, () => ({
-      highlightArea: (...args: [string, string, string]) => (highlighted(...args), true),
+      highlightArea: (...args: [string, string, string]) => (highlighted(...args), select(args[2]), true),
+      showWholeModel: () => (whole(), select(null)),
+      focusSelectedArea: () => (refocused(), Promise.resolve(true)),
     }));
     useEffect(
       () =>
-        onAreas(activeModelId, available ? [{ textureId: 'mask', color: '#ff0000', label: 'Velký chocholík' }] : []),
+        onAreas(
+          activeModelId,
+          available
+            ? [
+                { textureId: 'mask', color: '#ff0000', label: 'Velký chocholík' },
+                { textureId: 'mask', color: '#00ff00', label: 'Krček' },
+              ]
+            : [],
+        ),
       [activeModelId, available, onAreas],
     );
     // Focusable like the real scene (the canvas is a keyboard target): the reader's Tab order can be checked (#392).
@@ -272,6 +298,8 @@ afterEach(() => {
   observers.length = 0;
   fetchSpy.mockClear();
   highlighted.mockClear();
+  whole.mockClear();
+  refocused.mockClear();
   chapterStatus = 200;
   batchStatus = 200;
   painted.clear();
@@ -675,6 +703,103 @@ describe('area links and unavailable models', () => {
     // The viewer is not mounted for a model the reader may not see.
     expect(screen.queryByTestId('scene')).toBeNull();
     expect(shownText().textContent).toContain('Malý CHOCHOLIK');
+  });
+});
+
+describe('the area a subchapter opens on (#615, CH-053)', () => {
+  const green = '#00ff00';
+  const red = '#ff0000';
+  const femurAreas = {
+    id: 'femur',
+    name: 'Stehenní kost',
+    model: { id: 'f1' },
+    otherTextures: [
+      {
+        id: 'mask',
+        areas: [
+          { areaId: 'a-choch', color: red, name: 'Velký chocholík' },
+          { areaId: 'a-neck', color: green, name: 'Krček' },
+        ],
+      },
+    ],
+  };
+  const main = (headingBlockId: string, areaId = 'a-neck') => ({ headingBlockId, textureId: 'mask', areaId });
+  /** Opens the chapter and waits for the viewer of its first step. */
+  async function openWith(mainAreas: unknown[], path = '/chapters/c1') {
+    chapterExtra = { mainAreas };
+    const view = open(path);
+    models = [femurAreas, models[1]!];
+    await screen.findByTestId('scene');
+    return view;
+  }
+  const next = async (title: string) => {
+    await userEvent.click(screen.getByRole('link', { name: new RegExp(`${t('reader.nav.next')}.*${title}`) }));
+    await waitFor(() => expect(screen.getByRole('region', { name: t('reader.text', { title }) })).toBeTruthy());
+  };
+  const back = async (title: string) => {
+    await userEvent.click(screen.getByRole('link', { name: new RegExp(`${t('reader.nav.previous')}.*${title}`) }));
+    await waitFor(() => expect(screen.getByRole('region', { name: t('reader.text', { title }) })).toBeTruthy());
+  };
+
+  it('its main area, once', async () => {
+    await openWith([main('s1')]);
+    await waitFor(() => expect(highlighted.mock.calls).toEqual([['femur', 'mask', green]]));
+  });
+
+  it('without one, or with a lost one, the first area its text links to', async () => {
+    await openWith([main('s1', 'a-gone')]);
+    await waitFor(() => expect(highlighted.mock.calls).toEqual([['femur', 'mask', red]]));
+  });
+
+  it('with neither, the whole model: the camera leaves the previous area', async () => {
+    await openWith([main('s1')]);
+    await waitFor(() => expect(highlighted).toHaveBeenCalledTimes(1));
+    expect(whole).not.toHaveBeenCalled();
+    await next('Tělo kosti');
+    await waitFor(() => expect(whole).toHaveBeenCalledTimes(1));
+    expect(highlighted).toHaveBeenCalledTimes(1);
+  });
+
+  it('two steps with the same model and area: the camera is flown to it again', async () => {
+    await openWith([main('s1'), main('s2')]);
+    await waitFor(() => expect(highlighted).toHaveBeenCalledTimes(1));
+    expect(refocused).not.toHaveBeenCalled();
+    await next('Tělo kosti');
+    await waitFor(() => expect(refocused).toHaveBeenCalledTimes(1));
+  });
+
+  it('a subchapter opened again shows what the reader chose there', async () => {
+    await openWith([main('s1')]);
+    await waitFor(() => expect(highlighted).toHaveBeenCalledTimes(1));
+    act(() => chooseInViewer(red));
+    await next('Tělo kosti');
+    await back('Hlavice a krček');
+    await waitFor(() => expect(highlighted.mock.calls.at(-1)).toEqual(['femur', 'mask', red]));
+  });
+
+  it('a choice cleared by the reader stays cleared', async () => {
+    await openWith([main('s1'), main('s2')]);
+    await waitFor(() => expect(highlighted).toHaveBeenCalledTimes(1));
+    act(() => chooseInViewer(null));
+    await next('Tělo kosti');
+    await waitFor(() => expect(highlighted).toHaveBeenCalledTimes(2));
+    await back('Hlavice a krček');
+    await waitFor(() => expect(whole).toHaveBeenCalledTimes(1));
+    expect(highlighted).toHaveBeenCalledTimes(2);
+  });
+
+  it('through another model and back: the main area again, the drop of the selection is no choice', async () => {
+    await openWith([main('s2')], '/chapters/c1?subchapter=s2');
+    await waitFor(() => expect(highlighted).toHaveBeenCalledTimes(1));
+    await next('Distální konec');
+    await back('Tělo kosti');
+    await waitFor(() => expect(highlighted).toHaveBeenCalledTimes(2));
+  });
+
+  it('is not an area the reader selected: nothing is collected for the heatmap', async () => {
+    await openWith([main('s1')]);
+    await waitFor(() => expect(highlighted).toHaveBeenCalledTimes(1));
+    expect(fetchSpy.mock.calls.filter(([url]) => String(url).includes('/api/analytics'))).toEqual([]);
   });
 });
 

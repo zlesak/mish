@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { Model } from '@mish/api-client/models';
 import type { ModelViewerHandle, ViewerArea } from '@mish/3d-viewer';
@@ -10,9 +10,10 @@ import { Notification } from '@mish/ui/notification';
 import { areaColorOf, shownAreaColor } from '../reader/areaColor';
 import { Scene } from '../reader/Scene';
 import { readingSteps } from '../reader/steps';
+import { useStepArea } from '../reader/useStepArea';
 import { STEP_CONTENT_ATTR } from '../reader/useChapterSearch';
 import readerStyles from '../reader/Reader.module.css';
-import { areaAt, type MainAreas } from './findings';
+import { mainAreasToSave, type MainAreas } from './findings';
 import styles from './Editor.module.css';
 
 export interface StudentPreviewProps {
@@ -58,8 +59,9 @@ export function StudentPreview({
           headingBlockId,
           modelId,
         })),
+        mainAreas: mainAreasToSave(content, mainAreas ?? {}),
       }),
-    [name, content, mainModelId, subchapterModels, t],
+    [name, content, mainModelId, subchapterModels, mainAreas, t],
   );
   // R58: images by id are fetched with the token and shown as blob: URLs.
   const [index, setIndex] = useState(0);
@@ -81,15 +83,7 @@ export function StudentPreview({
     },
     [models],
   );
-  // CH-050: once the model of the step shows its areas, it turns to the step's main area.
-  const main = areaAt(mainAreas, step.id ?? '');
-  const mainColor =
-    main && step.modelId
-      ? shownAreaColor(models, { modelId: step.modelId, areas }, { modelId: step.modelId, ...main })
-      : null;
-  useEffect(() => {
-    if (mainColor !== null) viewerRef.current?.highlightArea(step.modelId!, main!.textureId, mainColor);
-  }, [step.id, step.modelId, main, mainColor]);
+  const onViewerSelect = useStepArea({ step, models, shown, viewerRef });
   const available = models.some((m) => m.id === step.modelId);
   const modelName = models.find((m) => m.id === step.modelId)?.name ?? undefined;
 
@@ -138,7 +132,14 @@ export function StudentPreview({
             {modelName ? t('reader.model.title', { name: modelName }) : t('reader.model.untitled')}
           </h2>
           {available ? (
-            <Scene models={models} activeModelId={step.modelId} viewerRef={viewerRef} onAreas={onAreas} areaCallouts />
+            <Scene
+              models={models}
+              activeModelId={step.modelId}
+              viewerRef={viewerRef}
+              onAreas={onAreas}
+              onAreaSelect={onViewerSelect}
+              areaCallouts
+            />
           ) : (
             <Notification tone="info" title={t('reader.model.unavailable.title')}>
               {t('reader.model.unavailable.text')}

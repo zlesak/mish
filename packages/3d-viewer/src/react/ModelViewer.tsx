@@ -169,6 +169,8 @@ export interface ModelViewerHandle {
    * handle need not implement it.
    */
   focusSelectedArea?(): Promise<boolean>;
+  /** Clears the selection and shows the whole model (the default view): a subchapter without an area (#615). */
+  showWholeModel?(): void;
 }
 
 type Failure = { kind: 'unavailable' | 'error'; entry: string };
@@ -321,6 +323,10 @@ function ViewerFallback({
         return true;
       },
       focusSelectedArea: () => Promise.resolve(false),
+      showWholeModel() {
+        setSelected(null);
+        onAreaSelect?.(null);
+      },
     }),
     [activeModelId, areas, areaLabels, onAreaSelect],
   );
@@ -689,8 +695,12 @@ function ViewerScene(
         return !!area;
       },
       focusSelectedArea: () => controller?.focusSelectedArea() ?? Promise.resolve(false),
+      showWholeModel() {
+        selectArea(null);
+        actions?.reset();
+      },
     }),
-    [activeModelId, areas, areaLabels, selectArea, controller],
+    [activeModelId, areas, areaLabels, selectArea, controller, actions],
   );
 
   // The host made the model of a waiting highlight active: apply it now.
