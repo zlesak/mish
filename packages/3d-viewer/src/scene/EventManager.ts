@@ -55,6 +55,9 @@ export class EventManager {
   registerResizeObserver(onResize: () => void): ResizeObserver | null {
     const parent = this.element.parentElement;
     if (!parent || typeof ResizeObserver === 'undefined') return null;
+    // The handler writes the parent's size into the canvas: that must not size the parent back, also before the
+    // stylesheet is there ("ResizeObserver loop", WebKit).
+    this.element.style.contain = 'size';
     this.resizeObserver = new ResizeObserver(() => onResize());
     this.resizeObserver.observe(parent);
     return this.resizeObserver;

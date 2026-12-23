@@ -168,7 +168,8 @@ export class ModelManager {
       if (this.currentModel?.modelLoader) this.scene?.remove(this.currentModel.modelLoader);
 
       const source = await this.getOrCreateModelSource(targetModel, auth, abort.signal, onProgress);
-      if (textures) onProgress?.(50, 'downloading-texture');
+      // How much of them is still to come is not known.
+      if (textures) onProgress?.(-1, 'downloading-texture');
       await textures;
       if (generation !== this.displayGeneration) return { model: targetModel, lastSelectedTextureId: null };
       signal?.throwIfAborted(); // cancelled while the textures were waited for
@@ -180,7 +181,12 @@ export class ModelManager {
       // Between the removal above and here the file may have been removed or another model asked for. A stale result
       // must not touch the model: assigning it to modelLoader would replace the object that a newer display already
       // put into the scene, and the scene and the model would then disagree (mishappfrontend#77).
-      if (generation !== this.displayGeneration) return { model: targetModel, lastSelectedTextureId: null };
+      if (generation !== this.displayGeneration) {
+        // Never on the stage: nothing of it is kept.
+        disposeReplacedObject(loaded, targetModel);
+        targetModel.forgetBaseMaterialsOf(loaded);
+        return { model: targetModel, lastSelectedTextureId: null };
+      }
 
       if (targetModel.modelLoader && targetModel.modelLoader !== loaded) {
         // Shown again after another model (A → B → A): the bytes were parsed anew, so the previous object is

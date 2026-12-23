@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Model } from '../../src/scene/Model';
 import { ModelManager } from '../../src/scene/ModelManager';
+import { TextureManager } from '../../src/scene/TextureManager';
 import { ViewerController, type ViewerModel } from '../../src/scene/ViewerController';
 
-// What is in the scene while another model is being opened (#702). The real scene, only the renderer is replaced.
+// What is in the scene, and what is downloaded for it, while a model is being opened (#702). The real scene, only the renderer is replaced.
 
 vi.mock('../../src/scene/SceneSetup', async (importOriginal) => {
   const { SceneSetup } = await importOriginal<typeof import('../../src/scene/SceneSetup')>();
@@ -72,6 +74,7 @@ type Internals = {
     controls: { target: THREE.Vector3 };
     cameraAnimation: { active: boolean; targetPos: THREE.Vector3; controlsTargetTarget: THREE.Vector3 };
     holds(id: string): boolean;
+    modelManager: { findModel(id: string): Model | null };
   };
 };
 
@@ -104,7 +107,7 @@ describe('the stage while another model is opened', () => {
     'is empty while %s is downloaded, also after "Zrušit", and takes A back',
     async (file) => {
       const net = files(file);
-      const { controller, scene, drawn, open, askedFor } = await onA(net);
+      const { controller, scene, drawn, open, askedFor, onModelRendered } = await onA(net);
 
       open('b');
       expect(drawn()).toBe(0);
@@ -113,6 +116,7 @@ describe('the stage while another model is opened', () => {
       controller.cancelLoading();
       await controller.idle();
       expect(drawn()).toBe(0);
+      expect(onModelRendered.mock.calls).toEqual([['a']]);
 
       open('a');
       await controller.idle();
@@ -133,7 +137,17 @@ describe('the stage while another model is opened', () => {
     expect(scene().scene.children.filter((c) => !(c as THREE.Light).isLight)).toHaveLength(file === '/b.png' ? 1 : 0);
   });
 
-  it('does not get A back from a file still being processed', async () => {
+  it('drops the area still waiting to be focused, before anything of the next one arrives', async () => {
+    const net = files('/b.png', '/b.obj');
+    const { open } = await onA(net);
+    const dropped = vi.spyOn(TextureManager.prototype, 'cancelPendingFocus');
+
+    open('b');
+
+    expect(dropped).toHaveBeenCalled();
+  });
+
+  it('does not get A back from a file still being processed, and keeps nothing of it', async () => {
     let done!: () => void;
     const gate = new Promise<void>((resolve) => (done = resolve));
     const manager = ModelManager.prototype as unknown as { loadObjModel: (...args: unknown[]) => Promise<unknown> };
@@ -143,14 +157,17 @@ describe('the stage while another model is opened', () => {
       return original.apply(this, args);
     });
     files('/b.png');
-    const { drawn, open, onModelRendered } = await viewer();
-    open('a');
+    const { controller, scene, drawn, onModelRendered } = await viewer();
+    const pictured = { ...a, mainTextureUrl: '/a.png' };
+    controller.sync([pictured, b], { activeModelId: 'a' });
     await vi.waitFor(() => expect(spy).toHaveBeenCalled());
 
-    open('b');
+    controller.sync([pictured, b], { activeModelId: 'b' });
     done();
     await new Promise((resolve) => setTimeout(resolve, 20));
 
+    const left = scene().modelManager.findModel('a') as unknown as { baseMaterialsByMeshId: Map<string, unknown> };
+    expect(left.baseMaterialsByMeshId.size).toBe(0);
     expect(drawn()).toBe(0);
     expect(onModelRendered).not.toHaveBeenCalled();
   });
@@ -212,6 +229,47 @@ describe('the file of an opened model', () => {
     expect(scene().holds('b')).toBe(true);
   });
 
+  it('that fails ends the textures still on the way; they are asked for again when the model is opened', async () => {
+    const net = files('/b.png');
+    net.broken.add('/b.obj');
+    const { controller, scene, open, onError } = await onA(net);
+
+    open('b');
+    await controller.idle();
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(onError.mock.calls[0]![1]).toMatchObject({ modelId: 'b', stale: undefined });
+
+    net.broken.clear();
+    net.answer();
+    net.asked.length = 0;
+    open('a');
+    open('b');
+    await controller.idle();
+
+    expect(net.asked).toEqual(expect.arrayContaining(['/b.obj', '/b.png']));
+    expect(scene().holds('b')).toBe(true);
+    expect(scene().modelManager.findModel('b')!.loadedMainTexture).not.toBeNull();
+  });
+
+  it('that fails after it was asked for again leaves that request its textures', async () => {
+    const net = files('/b.obj', '/b.png');
+    net.broken.add('/b.obj');
+    const { controller, scene, open, askedFor, onError } = await onA(net);
+    open('b');
+    await askedFor(net.asked, '/b.obj');
+
+    const again = controller.showModel('b');
+    // The first answer is the failure, the one after it the file.
+    onError.mockImplementation(() => net.broken.clear());
+    net.answer();
+    await again;
+    await controller.idle();
+
+    expect(scene().holds('b')).toBe(true);
+    expect(scene().modelManager.findModel('b')!.loadedMainTexture).not.toBeNull();
+  });
+
   it('"Zrušit" while only a texture is missing leaves the model off the stage', async () => {
     const net = files('/b.png');
     const { controller, drawn, open, askedFor, onError } = await onA(net);
@@ -224,5 +282,56 @@ describe('the file of an opened model', () => {
 
     expect(drawn()).toBe(0);
     expect(onError).not.toHaveBeenCalled();
+  });
+});
+
+describe('a texture removed and put back while it is downloaded', () => {
+  it('is downloaded again and on the model', async () => {
+    const net = files('/b.png');
+    const { controller, scene, open, askedFor } = await onA(net);
+    open('b');
+    await askedFor(net.asked, '/b.png');
+
+    void controller.removeMainTexture('b');
+    void controller.addMainTexture('/b.png', 'b');
+    net.answer();
+    await controller.idle();
+
+    expect(net.asked.filter((url) => url === '/b.png')).toHaveLength(2);
+    expect(scene().modelManager.findModel('b')!.loadedMainTexture).not.toBeNull();
+  });
+});
+
+describe('one picture as the main texture and as an areas texture (a quiz question)', () => {
+  const question: ViewerModel = {
+    id: 'q',
+    url: '/q.obj',
+    mainTextureUrl: '/q.png',
+    textures: [{ id: 'mask', url: '/q.png' }],
+  };
+
+  it.each(['shown at once', 'opened later'])('is asked for once, %s', async (when) => {
+    const net = files();
+    const { controller, scene } = await viewer();
+    if (when === 'opened later') controller.sync([a, question], { activeModelId: 'a' });
+    controller.sync([a, question], { activeModelId: 'q' });
+    await controller.idle();
+
+    expect(net.asked.filter((url) => url === '/q.png')).toHaveLength(1);
+    const model = scene().modelManager.findModel('q')!;
+    expect(model.getOtherTexture('mask')!.texture.image).toBe(model.loadedMainTexture!.image);
+    // Each is freed by itself.
+    expect(model.getOtherTexture('mask')!.texture).not.toBe(model.loadedMainTexture);
+  });
+
+  it('that fails as the main texture is asked for again as the areas texture', async () => {
+    const net = files();
+    net.broken.add('/q.png');
+    const { controller, onError } = await viewer();
+    controller.sync([question], { activeModelId: 'q' });
+    await controller.idle();
+
+    expect(net.asked.filter((url) => url === '/q.png')).toHaveLength(2);
+    expect(onError).toHaveBeenCalledTimes(2);
   });
 });
