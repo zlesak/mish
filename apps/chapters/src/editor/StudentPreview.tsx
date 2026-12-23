@@ -1,4 +1,4 @@
-import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { Model } from '@mish/api-client/models';
 import type { ModelViewerHandle, ViewerArea } from '@mish/3d-viewer';
@@ -12,6 +12,7 @@ import { Scene } from '../reader/Scene';
 import { readingSteps } from '../reader/steps';
 import { STEP_CONTENT_ATTR } from '../reader/useChapterSearch';
 import readerStyles from '../reader/Reader.module.css';
+import type { MainAreas } from './findings';
 import styles from './Editor.module.css';
 
 export interface StudentPreviewProps {
@@ -21,6 +22,7 @@ export interface StudentPreviewProps {
   content: ChapterContent;
   mainModelId: string | null;
   subchapterModels: Readonly<Record<string, string>>;
+  mainAreas?: MainAreas;
   models: readonly Model[];
 }
 
@@ -38,6 +40,7 @@ export function StudentPreview({
   content,
   mainModelId,
   subchapterModels,
+  mainAreas,
   models,
 }: StudentPreviewProps) {
   const { t } = useTranslation('chapters');
@@ -78,6 +81,15 @@ export function StudentPreview({
     },
     [models],
   );
+  // CH-050: once the model of the step shows its areas, it turns to the step's main area.
+  const main = mainAreas?.[step.id ?? ''];
+  const mainColor =
+    main && step.modelId
+      ? shownAreaColor(models, { modelId: step.modelId, areas }, { modelId: step.modelId, ...main })
+      : null;
+  useEffect(() => {
+    if (mainColor !== null) viewerRef.current?.highlightArea(step.modelId!, main!.textureId, mainColor);
+  }, [step.id, step.modelId, main, mainColor]);
   const available = models.some((m) => m.id === step.modelId);
   const modelName = models.find((m) => m.id === step.modelId)?.name ?? undefined;
 

@@ -248,7 +248,9 @@
       "MODEL_NOT_FOUND": "The chosen model no longer exists. Choose another one.",
       "CONTENT_INVALID": "This block cannot be saved. Change it or delete it.",
       "IMAGE_DATA_URL": "The image is not uploaded, it is only embedded as data in the text. Upload it again with the Image button.",
-      "INTERNAL_LINK_MISSING": "The link “{text}” points to {kind, select, model {a model that does not exist or that you cannot see} quiz {a quiz that does not exist or that you cannot see} other {a chapter that does not exist or that you cannot see}}."
+      "INTERNAL_LINK_MISSING": "The link “{text}” points to {kind, select, model {a model that does not exist or that you cannot see} quiz {a quiz that does not exist or that you cannot see} other {a chapter that does not exist or that you cannot see}}.",
+      "MAIN_AREA_MISSING": "{hasTitle, select, yes {The main area of the subchapter “{title}”} other {The main area of the chapter introduction}} is no longer in the model. Choose another one or remove it.",
+      "SUBCHAPTER_MAIN_AREA_ORPHANED": "The subchapter “{title}” had the main area “{area}”. Its heading is no longer in the content; saving removes the area."
     },
     "blocked": {
       "title": "The chapter cannot be saved",
@@ -285,7 +287,8 @@
       "loading": "Loading the model name…",
       "hint": "Only published models can be chosen. A model is chosen from a searchable list.",
       "noSubchapters": "The chapter has no subchapters yet. A level-1 heading starts one.",
-      "error": "The chapter's models could not be loaded"
+      "error": "The chapter's models could not be loaded",
+      "intro": "Chapter introduction"
     },
     "picker": {
       "titleMain": "Choose the chapter's main model",
@@ -531,7 +534,9 @@
       "restored": "Version {version} is restored",
       "failed": "The version could not be restored. {reason}",
       "unknown": "We could not tell whether the older version was restored. The server did not answer. Restore it again: if it has been restored already, we will notice.",
-      "offline": "You are offline, so nothing was sent. Try again once you are connected."
+      "offline": "You are offline, so nothing was sent. Try again once you are connected.",
+      "confirmAreas": "{count, plural, one {Restoring version {version} cannot keep a main area, which is removed:} other {Restoring version {version} cannot keep # main areas, which are removed:}}",
+      "confirmArea": "{row}: {area}"
     },
     "left": {
       "notSaved": "The chapter was not saved",
@@ -576,6 +581,24 @@
     "deleteFailed": "The chapter could not be deleted",
     "deleteUnknown": {
       "text": "The server did not answer. Reload the page and check whether the chapter still exists."
+    },
+    "mainArea": {
+      "value": "Main area: {texture} – {area}",
+      "none": "No main area chosen",
+      "noAreas": "The model has no areas, so there is no main area to choose",
+      "lost": "The main area is no longer in the model",
+      "choose": "Choose area",
+      "chooseOf": "Choose area: {row}",
+      "change": "Change area",
+      "changeOf": "Change area: {row}",
+      "remove": "Remove area",
+      "removeOf": "Remove area: {row}",
+      "title": "Main area: {row}",
+      "confirm": "Use area",
+      "unknown": "unknown area",
+      "dropped": "{count, plural, one {A main area does not belong to the new model and was removed} other {# main areas do not belong to the new model and were removed}}",
+      "droppedItem": "{row}: {area}.",
+      "undo": "Undo"
     }
   },
   "owner": {
@@ -697,7 +720,8 @@
       "CONTENT_LIMIT": "The chapter reached its size limit, the rest was not converted",
       "SUBCHAPTER_LIMIT": "A chapter of the book over the limit of 500 subchapters",
       "MORE_SKIPPED": "{count, plural, one {and # more} other {and # more}}",
-      "other": "A part not converted"
+      "other": "A part not converted",
+      "MAIN_AREAS_DROPPED": "{count, plural, one {# main area was removed because the import has no subchapter of the same name.} other {# main areas were removed because the import has no subchapters of the same name.}}"
     },
     "target": {
       "title": "Import from Moodle into the chapter",

@@ -1,9 +1,9 @@
 import type { ClientSession, Db } from 'mongodb';
-import { checkChapter, type AreaIndex, type ChapterContent } from '@mish/content';
+import { checkChapter, type AreaIndex } from '@mish/content';
 import { touchIssueGuards } from '../../shared/issue-guard';
 import type { ModelsPublicApi } from '../models';
 import { CHAPTERS_COLLECTION, type ChapterDocument } from './chapter';
-import { areaIdIndex } from './validate';
+import { areaIdIndex, shownModels } from './validate';
 
 /**
  * CH-039 (PV-8, #233, ADR 0009 R88): chapters with broken links to a model area. A link is broken when its area id no
@@ -30,9 +30,17 @@ export interface ChapterIssueModelDocument {
   writes?: number;
 }
 
-/** Broken area links of `content` against `areas` (the models' areas by stable id; a missing model = no entry). */
-export const brokenAreaLinks = (content: ChapterContent, areas: AreaIndex): number =>
-  checkChapter(content, { title: 'x', areas }).filter((f) => f.code === 'AREA_LINK_MISSING').length;
+/** What the count reads of a chapter. */
+type CountedChapter = Pick<ChapterDocument, 'content' | 'mainModelId' | 'subchapterModels' | 'mainAreas'>;
+
+/**
+ * Broken area links of the content and lost main areas (CH-051) against `areas` (the models' areas by stable id; a
+ * missing model = no entry).
+ */
+export const brokenAreaLinks = (chapter: CountedChapter, areas: AreaIndex): number =>
+  checkChapter(chapter.content, { title: 'x', areas, ...shownModels(chapter) }).filter(
+    (f) => f.code === 'AREA_LINK_MISSING' || f.code === 'MAIN_AREA_MISSING',
+  ).length;
 
 /** Reads the areas of the models not read yet into `areas` (one getAreas per model; null = the model is gone). */
 async function readAreas(
@@ -60,13 +68,13 @@ export async function storeChapterIssues(
   db: Db,
   models: ModelsPublicApi,
   session: ClientSession,
-  doc: Pick<ChapterDocument, '_id' | 'content' | 'modelIds'>,
+  doc: CountedChapter & Pick<ChapterDocument, '_id' | 'modelIds'>,
 ): Promise<number> {
   await touchIssueGuards(db, CHAPTER_ISSUE_MODELS_COLLECTION, doc.modelIds, session);
   const collection = db.collection<ChapterDocument>(CHAPTERS_COLLECTION);
   const areas: Record<string, Readonly<Record<string, readonly string[]>>> = {};
   await readAreas(models, doc.modelIds, areas, new Set());
-  const issueCount = brokenAreaLinks(doc.content, areas);
+  const issueCount = brokenAreaLinks(doc, areas);
   await collection.updateOne({ _id: doc._id }, { $set: { issueCount } }, { session });
   return issueCount;
 }
@@ -96,13 +104,17 @@ export async function recomputeModelChapters(
   // A cursor over the index `modelIds`, in small batches: a chapter's content may be up to the document limit.
   const cursor = chapters.find(
     { modelIds: modelId },
-    { session, projection: { content: 1, modelIds: 1 }, batchSize: 16 },
+    {
+      session,
+      projection: { content: 1, mainModelId: 1, subchapterModels: 1, mainAreas: 1, modelIds: 1 },
+      batchSize: 16,
+    },
   );
   for await (const doc of cursor) {
     await readAreas(models, doc.modelIds, areas, read);
     await chapters.updateOne(
       { _id: doc._id },
-      { $set: { issueCount: brokenAreaLinks(doc.content, areas) }, $inc: { issueSync: 1 } },
+      { $set: { issueCount: brokenAreaLinks(doc, areas) }, $inc: { issueSync: 1 } },
       { session },
     );
     count++;

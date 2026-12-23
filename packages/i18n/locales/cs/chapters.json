@@ -248,7 +248,9 @@
       "MODEL_NOT_FOUND": "Vybraný model už neexistuje. Vyberte jiný.",
       "CONTENT_INVALID": "Tento blok nejde uložit. Upravte ho nebo ho smažte.",
       "IMAGE_DATA_URL": "Obrázek není nahraný, vložený je jen jako data v textu. Nahrajte ho znovu přes tlačítko Obrázek.",
-      "INTERNAL_LINK_MISSING": "Odkaz „{text}“ vede {kind, select, model {na model, který neexistuje nebo ho nevidíte} quiz {na kvíz, který neexistuje nebo ho nevidíte} other {na kapitolu, která neexistuje nebo ji nevidíte}}."
+      "INTERNAL_LINK_MISSING": "Odkaz „{text}“ vede {kind, select, model {na model, který neexistuje nebo ho nevidíte} quiz {na kvíz, který neexistuje nebo ho nevidíte} other {na kapitolu, která neexistuje nebo ji nevidíte}}.",
+      "MAIN_AREA_MISSING": "{hasTitle, select, yes {Hlavní oblast podkapitoly „{title}“} other {Hlavní oblast úvodu kapitoly}} už v modelu není. Vyberte jinou, nebo ji zrušte.",
+      "SUBCHAPTER_MAIN_AREA_ORPHANED": "Podkapitola „{title}“ měla hlavní oblast „{area}“. Její nadpis už v obsahu není, při uložení se oblast odebere."
     },
     "blocked": {
       "title": "Kapitolu nejde uložit",
@@ -285,7 +287,8 @@
       "loading": "Načítám název modelu…",
       "hint": "Vybírat jde jen publikované modely. Model se vybírá ze seznamu s hledáním.",
       "noSubchapters": "Kapitola zatím nemá podkapitoly. Podkapitolu začnete nadpisem 1. úrovně.",
-      "error": "Modely kapitoly se nepodařilo načíst"
+      "error": "Modely kapitoly se nepodařilo načíst",
+      "intro": "Úvod kapitoly"
     },
     "picker": {
       "titleMain": "Vybrat výchozí model kapitoly",
@@ -531,7 +534,9 @@
       "restored": "Verze {version} je obnovená",
       "failed": "Verzi se nepodařilo obnovit. {reason}",
       "unknown": "Nepodařilo se zjistit, jestli byla starší verze obnovena. Server neodpověděl. Obnovte ji znovu: pokud už se obnovila, poznáme to.",
-      "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení."
+      "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení.",
+      "confirmAreas": "{count, plural, one {Po obnovení verze {version} nejde zachovat hlavní oblast, odebere se:} few {Po obnovení verze {version} nejdou zachovat # hlavní oblasti, odeberou se:} other {Po obnovení verze {version} nejde zachovat # hlavních oblastí, odeberou se:}}",
+      "confirmArea": "{row}: {area}"
     },
     "left": {
       "notSaved": "Kapitola nebyla uložena",
@@ -576,6 +581,24 @@
     "deleteFailed": "Kapitolu se nepodařilo smazat",
     "deleteUnknown": {
       "text": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli kapitola ještě existuje."
+    },
+    "mainArea": {
+      "value": "Hlavní oblast: {texture} – {area}",
+      "none": "Hlavní oblast není vybraná",
+      "noAreas": "Model nemá oblasti, hlavní oblast nejde vybrat",
+      "lost": "Hlavní oblast už v modelu není",
+      "choose": "Vybrat oblast",
+      "chooseOf": "Vybrat oblast: {row}",
+      "change": "Změnit oblast",
+      "changeOf": "Změnit oblast: {row}",
+      "remove": "Zrušit oblast",
+      "removeOf": "Zrušit oblast: {row}",
+      "title": "Hlavní oblast: {row}",
+      "confirm": "Použít oblast",
+      "unknown": "neznámá oblast",
+      "dropped": "{count, plural, one {Hlavní oblast k novému modelu nepatří, odebrali jsme ji} few {# hlavní oblasti k novému modelu nepatří, odebrali jsme je} other {# hlavních oblastí k novému modelu nepatří, odebrali jsme je}}",
+      "droppedItem": "{row}: {area}.",
+      "undo": "Vrátit zpět"
     }
   },
   "owner": {
@@ -697,7 +720,8 @@
       "CONTENT_LIMIT": "Kapitola dosáhla limitu velikosti, zbytek nepřeveden",
       "SUBCHAPTER_LIMIT": "Kapitola knihy nad limit 500 podkapitol",
       "MORE_SKIPPED": "{count, plural, one {a ještě # další} few {a ještě # další} other {a ještě # dalších}}",
-      "other": "Nepřevedená část"
+      "other": "Nepřevedená část",
+      "MAIN_AREAS_DROPPED": "{count, plural, one {Odebrala se # hlavní oblast, protože import nemá podkapitolu se stejným názvem.} few {Odebraly se # hlavní oblasti, protože import nemá podkapitoly se stejným názvem.} other {Odebralo se # hlavních oblastí, protože import nemá podkapitoly se stejným názvem.}}"
     },
     "target": {
       "title": "Import z Moodle do kapitoly",

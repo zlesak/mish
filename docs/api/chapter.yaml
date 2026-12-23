@@ -1313,6 +1313,11 @@ components:
               description: Modely podkapitol (#50).
               items:
                 $ref: '#/components/schemas/SubchapterModel'
+            mainAreas:
+              type: array
+              description: Hlavní oblasti podkapitol a úvodu (CH-050). Kapitola bez nich má prázdný seznam.
+              items:
+                $ref: '#/components/schemas/MainArea'
 
     ChapterContent:
       type: object
@@ -1391,6 +1396,31 @@ components:
           description: '`id` bloku nadpisu 1. úrovně v `content.blocks`; jiný blok je `422`.'
         modelId:
           $ref: './common.yaml#/components/schemas/Id'
+
+    MainArea:
+      type: object
+      description: |
+        Hlavní oblast (CH-050): oblast, na kterou se po otevření podkapitoly natočí model. Oblast je textura a
+        trvalé id oblasti (CH-037) modelu, který podkapitola ukazuje.
+      required: [headingBlockId, textureId, areaId]
+      properties:
+        headingBlockId:
+          type: [string, 'null']
+          pattern: '^[A-Za-z0-9_-]{1,64}$'
+          description: '`id` bloku nadpisu 1. úrovně; `null` = úvod kapitoly.'
+        textureId:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: '`Texture.id` z modelu.'
+        areaId:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: |
+            `TextureArea.areaId` z textury. Není to klíč odpovědi kvízu: stejné id čtenář dostává v odkazech textu
+            a u modelu (AUTH-025).
+          x-mish-answer-key: false
 
     ContentFinding:
       type: object
@@ -1663,6 +1693,16 @@ components:
             všechny daly načíst jedním `listModelsByIds`.
           items:
             $ref: '#/components/schemas/SubchapterModel'
+        mainAreas:
+          type: array
+          maxItems: 201
+          description: |
+            Hlavní oblasti (CH-050): nejvýš jedna na podkapitolu a jedna na úvod. Oblast patří modelu, který
+            podkapitola ukazuje (CH-020), jinak `422 CONTENT_INVALID` s `errors[].code` `MAIN_AREA_MISSING` a
+            `pointer` `/mainAreas/<i>`; neexistující nebo opakovaný nadpis je `422` jako u `subchapterModels`.
+            Vynechané pole znamená žádné.
+          items:
+            $ref: '#/components/schemas/MainArea'
 
     ChapterUpdate:
       description: Úprava kapitoly s očekávanou verzí.

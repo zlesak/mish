@@ -343,7 +343,8 @@ export type MoodleImportSummarySkippedItemParams = { [key: string]: unknown };
 
 export type MoodleImportSummarySkippedItem = {
   /**
-   * Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.
+   * Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`,
+   * `MAIN_AREAS_DROPPED` (`params.count`, CH-041: kolik hlavních oblastí `replace` odebral).
    * @pattern ^[A-Z][A-Z0-9_]*$
    */
   code: string;

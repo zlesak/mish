@@ -314,6 +314,21 @@ describe('CH-040, CH-041: replace takes the import as the content and keeps mode
     expect(JSON.stringify(versions[0]!['content'])).toContain('Původní text mozkovny.');
   });
 
+  it('CH-041: the report says how many main areas the replace dropped', async () => {
+    const before = await aliceChapter();
+    // "Jiné" is not in the archive. Set in the store: the fake models of this file have no areas to choose from.
+    const mainAreas = [{ headingBlockId: 'h-jin', textureId: 't1', areaId: 'a1' }];
+    await chapters().updateOne({ _id: before._id }, { $set: { mainAreas } });
+    const res = await importInto({ targetChapterId: before._id, targetVersion: 1, mode: 'replace' });
+    const op = await settle(res.body.id);
+    expect(op.error).toBeNull();
+    expect((op.result as { skipped: unknown[] }).skipped).toContainEqual({
+      code: 'MAIN_AREAS_DROPPED',
+      params: { count: 1 },
+    });
+    expect((await chapters().findOne({ _id: before._id }))!.mainAreas).toEqual([]);
+  });
+
   it('#388: replace over an earlier append, then restoring the state before it: the model stays on the own heading', async () => {
     // v1: alice's own "Mozkovna" (m-2) and "Jiné" (m-3); v2: the same archive appended (its own "Mozkovna" too).
     const own = await aliceChapter();

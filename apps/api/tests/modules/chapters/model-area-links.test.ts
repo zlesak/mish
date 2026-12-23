@@ -43,6 +43,21 @@ describe('lostLinks (MOD-019)', () => {
   });
 });
 
+describe('lostLinks: main areas of subchapters (CH-051)', () => {
+  const main = (color: string, headingBlockId: string | null) => ({
+    headingBlockId,
+    textureId: 'T',
+    areaId: areaIdOf(color),
+  });
+
+  it('a removed main area counts like a link, a main area of another model does not', () => {
+    const chapter = { mainModelId: 'm-1', mainAreas: [main('#aabbcc', null)] };
+    expect(lostLinks(doc('text'), 'm-1', before, m({ T: ['#112233'] }), chapter)).toBe(1);
+    expect(lostLinks(doc('text'), 'm-1', before, before, chapter)).toBe(0);
+    expect(lostLinks(doc('text'), 'm-1', before, m({ T: [] }), { ...chapter, mainModelId: 'm-2' })).toBe(0);
+  });
+});
+
 describe('ModelChapterAreaLinksImpl over the chapters collection', () => {
   let t: TestDatabase;
   beforeAll(async () => {
