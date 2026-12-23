@@ -759,6 +759,16 @@ describe('editing a chapter', () => {
     await waitFor(() => expect(currentLocation()).toBe('/chapters'));
   });
 
+  // #676: signing out asks the same way before it drops anything.
+  it('a name typed by keyboard counts as unsaved for whoever asks', async () => {
+    const unsaved = () => !window.dispatchEvent(new Event('mish:leave-guard-check', { cancelable: true }));
+    await openStored();
+    expect(unsaved()).toBe(false);
+    screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }).focus();
+    await user().keyboard(' II');
+    expect(unsaved()).toBe(true);
+  });
+
   it('leaving with unsaved changes asks "Odejít ze stránky?"', async () => {
     await openStored();
     await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' II');

@@ -6,6 +6,7 @@ import { AppLocaleProvider } from '@mish/ui/locale';
 import { ToastRegion } from '@mish/ui/toast';
 import { App } from './App';
 import { SessionExpiredDialog } from './auth/SessionExpiredDialog';
+import { SignOutDialog } from './auth/SignOutDialog';
 import { AppError } from './AppError';
 import { ErrorBoundary } from './ErrorBoundary';
 import { MissingTexts } from './errors/MissingTexts';
@@ -39,6 +40,7 @@ export function Root({ i18n, queryClient }: { i18n: I18n; queryClient: QueryClie
             <Toasts />
             {/* Outside the router and the page: a re-login never unmounts what the user is working on. */}
             <SessionExpiredDialog />
+            <SignOutDialog />
           </QueryClientProvider>
         </AppLocaleProvider>
       </I18nextProvider>

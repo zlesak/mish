@@ -2,7 +2,7 @@ import { Suspense, useId } from 'react';
 import { useAuth } from '@mish/auth';
 import { useTranslation, type Language } from '@mish/i18n';
 import { Skeleton } from '@mish/ui/skeleton';
-import { showToast } from '@mish/ui/toast';
+import { requestSignOut } from '../auth/signOut';
 import actions from '../layout/actions.module.css';
 import { lazyOr, PartFailed } from '../errors/PartFailed';
 import { ShellPage } from '../layout/ShellPage';
@@ -44,7 +44,7 @@ const LearningData = lazyOr(() => import('./LearningData'), DataFailed);
  */
 export function ProfilePage() {
   const { t, i18n } = useTranslation('shell');
-  const { user, signOut, hasRole } = useAuth();
+  const { user, hasRole } = useAuth();
   const learner = !hasRole('teacher') && !hasRole('admin');
   const { mode } = useThemeMode();
   const accountId = useId();
@@ -97,11 +97,7 @@ export function ProfilePage() {
         </section>
 
         <div>
-          <button
-            type="button"
-            className={`${actions.button} ${actions.accent}`}
-            onClick={() => signOut().catch(() => showToast({ tone: 'danger', title: t('account.signOutFailed') }))}
-          >
+          <button type="button" className={`${actions.button} ${actions.accent}`} onClick={() => requestSignOut(t)}>
             {t('profile.signOut')}
           </button>
         </div>

@@ -181,6 +181,21 @@ beforeAll(async () => {
   }
 }, 60_000);
 
+// #676: signing out asks every form before it drops anything.
+describe('what signing out would lose', () => {
+  const unsaved = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }));
+
+  it('a running upload, chosen with nothing else typed', async () => {
+    vi.mocked(uploadFile).mockImplementationOnce(() => new Promise(() => undefined));
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    expect(unsaved()).toBe(false);
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, objWithUv());
+    expect(unsaved()).toBe(true);
+  });
+});
+
 describe('publishing with warnings (#46): "Publikovat model s upozorněními?"', () => {
   it('asks first; Zpět k úpravám saves nothing; Uložit jako koncept creates without publishing', async () => {
     const user = await fillForm(objWithoutUv());

@@ -607,10 +607,112 @@ describe('another person signs in', () => {
     expect(env.announce).toHaveBeenCalledTimes(1);
   });
 
+  it('a second sign-out while the first is still asking Keycloak does nothing of its own', async () => {
+    await signIn();
+    let answer: (url: string) => void = () => undefined;
+    port.signoutUrl.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const first = client.signOut();
+    const second = client.signOut();
+    await vi.advanceTimersByTimeAsync(0);
+    answer('https://kc/logout');
+    await Promise.all([first, second]);
+    expect(port.signoutUrl).toHaveBeenCalledTimes(1);
+    expect(env.navigate).toHaveBeenCalledTimes(1);
+    expect(env.clearLocalData).toHaveBeenCalledTimes(1);
+  });
+
+  it('after a completed sign-out another press does nothing: the page is on its way', async () => {
+    await signIn();
+    expect(await client.signOut()).toBe(true);
+    await client.signOut();
+    expect(port.signoutUrl).toHaveBeenCalledTimes(1);
+    expect(env.endPage).toHaveBeenCalledTimes(1);
+    expect(env.navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('the caller is asked once more right before anything is dropped, and "no" leaves everything', async () => {
+    await signIn();
+    const before = await client.getAccessToken();
+    const stillWanted = vi.fn(async () => false);
+    expect(await client.signOut(stillWanted)).toBe(false);
+    expect(stillWanted).toHaveBeenCalledTimes(1);
+    expect(env.clearLocalData).not.toHaveBeenCalled();
+    expect(env.endPage).not.toHaveBeenCalled();
+    expect(env.navigate).not.toHaveBeenCalled();
+    expect(await client.getAccessToken()).toBe(before);
+    expect(await client.signOut(async () => true)).toBe(true);
+    expect(env.navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('a sign-out that failed can be tried again', async () => {
+    await signIn();
+    port.signoutUrl.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(client.signOut()).rejects.toThrow();
+    await client.signOut();
+    expect(env.navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('another person took the page while Keycloak was asked: nothing of theirs is deleted', async () => {
+    await signIn();
+    let answer: (url: string) => void = () => undefined;
+    port.signoutUrl.mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    const out = client.signOut();
+    await vi.advanceTimersByTimeAsync(0);
+    signedInElsewhere('u-2');
+    answer('https://kc/logout');
+    await out;
+    expect(env.clearLocalData).not.toHaveBeenCalled();
+    expect(env.navigate).not.toHaveBeenCalled();
+    expect(env.endPage.mock.calls).toEqual([[true]]);
+  });
+
+  it('another person took the page while the second question was open: nothing of theirs is deleted', async () => {
+    await signIn();
+    let answer: (yes: boolean) => void = () => undefined;
+    const out = client.signOut(() => new Promise<boolean>((resolve) => (answer = resolve)));
+    await vi.advanceTimersByTimeAsync(0);
+    signedInElsewhere('u-2');
+    answer(true);
+    expect(await out).toBe(false);
+    expect(env.clearLocalData).not.toHaveBeenCalled();
+    expect(env.navigate).not.toHaveBeenCalled();
+    expect(env.endPage.mock.calls).toEqual([[true]]);
+  });
+
+  it.each([
+    [10_000, 1],
+    [10_001, 2],
+  ])('the second question answered after %i ms: Keycloak asked %i time(s) in all', async (ms, times) => {
+    await signIn();
+    const stillWanted = vi.fn(async () => {
+      vi.setSystemTime(Date.now() + ms);
+      return true;
+    });
+    expect(await client.signOut(stillWanted)).toBe(true);
+    expect(port.signoutUrl).toHaveBeenCalledTimes(times);
+    expect(stillWanted).toHaveBeenCalledTimes(1);
+    expect(env.navigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('Keycloak gone while the second question stood open: nothing is dropped', async () => {
+    await signIn();
+    port.signoutUrl.mockResolvedValueOnce('https://kc/logout').mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    const later = async () => {
+      vi.setSystemTime(Date.now() + 60_000);
+      return true;
+    };
+    await expect(client.signOut(later)).rejects.toThrow('Failed to fetch');
+    expect(env.clearLocalData).not.toHaveBeenCalled();
+    expect(env.endPage).not.toHaveBeenCalled();
+    expect(env.navigate).not.toHaveBeenCalled();
+    expect(await client.getAccessToken()).not.toBeNull();
+  });
+
   it('signing out says that this page is over', async () => {
     await signIn();
     await client.signOut();
-    expect(env.endPage.mock.calls).toEqual([[false]]);
+    // With the address it leaves for, to offer it again should the page stay.
+    expect(env.endPage.mock.calls).toEqual([[false, undefined, 'https://kc/logout']]);
   });
 
   it('in the re-login: the other tabs are told at once, before this page is replaced', async () => {

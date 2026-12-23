@@ -25,7 +25,12 @@ preloadActiveRemote(window.location.pathname);
 // leaves for returnTo); otherwise the session is restored in the background (hidden frame) while the page renders,
 // and protected routes wait for it (RequireRole).
 let reloadText: (() => string) | undefined;
-configureAuth({ ...authSettings(window.location.origin), reloadText: () => reloadText?.() ?? 'MISH' });
+let signOutText: (() => string) | undefined;
+configureAuth({
+  ...authSettings(window.location.origin),
+  reloadText: () => reloadText?.() ?? 'MISH',
+  signOutText: () => signOutText?.() ?? 'MISH',
+});
 const callback = isSigninCallback(new URL(window.location.href));
 const auth = startAuth();
 auth.catch((error: unknown) => console.warn('sign-in start-up failed', error));
@@ -40,6 +45,7 @@ void initWebFlags();
 void Promise.all([createI18n({ language: storedLanguage(), namespaces: ['shell'] }), callback ? auth : undefined]).then(
   ([i18n]) => {
     reloadText = () => i18n.t('session.reload', { ns: 'shell' });
+    signOutText = () => i18n.t('session.finishSignOut', { ns: 'shell' });
     createRoot(root).render(<Root i18n={i18n} queryClient={createQueryClient()} />);
     void startShellRum();
   },

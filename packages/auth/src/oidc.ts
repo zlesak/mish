@@ -10,6 +10,29 @@ import {
 } from 'oidc-client-ts';
 import { SIGNED_OUT_STATE, type OidcPort, type SigninMode, type TokenSet } from './session';
 
+/** How long a sign-out waits for Keycloak before it says that it cannot be reached. */
+const SIGN_OUT_CHECK_MS = 5_000;
+
+/**
+ * Rejects when Keycloak cannot be reached now. The end-session URL is built from metadata read at start-up, so building
+ * it proves nothing, and a page that has dropped its session and drafts cannot take that back when the way to Keycloak
+ * then fails. One small request past every cache, only when somebody signs out.
+ */
+async function reach(authority: string): Promise<void> {
+  const giveUp = new AbortController();
+  const timer = setTimeout(() => giveUp.abort(), SIGN_OUT_CHECK_MS);
+  try {
+    const response = await fetch(`${authority}/.well-known/openid-configuration`, {
+      cache: 'no-store',
+      credentials: 'omit',
+      signal: giveUp.signal,
+    });
+    if (!response.ok) throw new Error(`Keycloak answered ${response.status}`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export interface OidcSettings {
   /** Realm URL, e.g. https://mish.example/auth/realms/mish. */
   authority: string;
@@ -90,6 +113,7 @@ export function createOidcPort(settings: OidcSettings): OidcPort {
         post_logout_redirect_uri: `${settings.origin}/`,
         extraQueryParams: { state: SIGNED_OUT_STATE },
       });
+      await reach(settings.authority);
       return request.url;
     },
   };

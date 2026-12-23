@@ -93,6 +93,16 @@ When('se odhlásí z menu účtu', async ({ page }) => {
   expect((await logout).url()).toContain('id_token_hint=');
 });
 
+// NAV-006: answers waiting in the browser would be lost, so the app asks first.
+When('se odhlásí z menu účtu a potvrdí ztrátu neodeslaných odpovědí', async ({ page }) => {
+  const logout = page.waitForRequest(/\/protocol\/openid-connect\/logout\?/);
+  await chooseFromAccountMenu(page, /alice|bart/i, texts.shell.account.signOut);
+  const question = page.getByRole('alertdialog', { name: texts.shell.account.signOutAsk.title });
+  await expect(question).toContainText(texts.shell.account.signOutAsk.unsent);
+  await question.getByRole('button', { name: texts.shell.account.signOut }).click();
+  await logout;
+});
+
 Then('je zpět na stránce {string} s nadpisem {string}', async ({ page }, path: string, title: string) => {
   await expect.poll(() => new URL(page.url()).pathname).toBe(path);
   await expect(h1(page)).toHaveText(catalogText(title));
