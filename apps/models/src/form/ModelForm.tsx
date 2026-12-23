@@ -93,6 +93,18 @@ type Saving = null | { publish: boolean; operation?: Operation };
 const publishedAt = (model: Model, version: number) =>
   model.state === 'published' && (model.version === version || model.version === version + 1);
 
+/** A refusal of one file of the tree: it is unknown to the server, or the file it replaces is not current. */
+const isFileGone = (e: { code: string; params?: object }) =>
+  e.code === 'UPLOAD_UNKNOWN' ||
+  (e.code === 'REPLACES_UPLOAD_INVALID' && (e.params as { reason?: string })?.reason === 'NOT_CURRENT_TEXTURE');
+
+/** The upload of the node a field error's pointer leads to (`/files/relatedFiles/1/uploadId`); `/files` names none. */
+function uploadAt(tree: ApiFileNode, pointer: string): string | undefined {
+  if (!pointer.endsWith('UploadId') && !pointer.endsWith('/uploadId')) return undefined;
+  const steps = [...pointer.matchAll(/\/relatedFiles\/(\d+)/g)];
+  return steps.reduce<ApiFileNode | undefined>((node, step) => node?.relatedFiles?.[Number(step[1])], tree)?.uploadId;
+}
+
 /**
  * `/models/new` (teacher, guarded in App): upload a new model (#23, #44, #86, boards MNahrani, MAntivir, MStavy2).
  * `/models/:modelId/edit` (teacher or admin; only the owner or an admin may save, D1). One page for both, so
@@ -420,6 +432,28 @@ function ModelForm({
    * questions or links, removed areas, or areas relinked by more than a new texture file – MOD-032, S5) opens the
    * dialog; none saves straight away. A failed preview saves nothing (the teacher retries).
    */
+  /**
+   * A save or its preview refused because a file it names is not the model's any more (#695). A newer version on the
+   * server than `held` is somebody else's change: the conflict. Else the files are named. False for another refusal.
+   */
+  async function fileGone(error: unknown, held: Model, tree: ApiFileNode | null) {
+    const gone = isApiError(error) ? (error.errors ?? []).filter(isFileGone) : [];
+    if (gone.length === 0) return false;
+    const found = await getModel(held.id!).catch(() => undefined);
+    if (!guard.isOpen()) return false;
+    // A save of this form without an answer may have raised the version.
+    const own =
+      found &&
+      ((lostRef.current && isStored(found, lostRef.current)) || (unanswered && publishedAt(found, unanswered.version)));
+    if (found && !own && (found.version ?? 1) > (held.version ?? 1)) setConflict({ saved: false });
+    else {
+      const ids = tree ? gone.map((e) => uploadAt(tree, e.pointer ?? '')) : [];
+      const files = entries.filter((e) => e.uploadId && ids.includes(e.uploadId)).map((e) => e.file.name);
+      setSaveError({ code: 'FILE_GONE', files: files.join(', ') });
+    }
+    return true;
+  }
+
   async function requestSave(publish: boolean) {
     pressedButtonRef.current = publish ? 'main' : 'draft';
     setAskPublish(false);
@@ -427,8 +461,10 @@ function ModelForm({
     if (!editing || !built || !filesChanged) return save(publish);
     setSaveError(null);
     setCheckingImpact(true);
+    let tree: ApiFileNode | null = null;
     try {
-      const found = await previewModelImpact(model.id!, { files: filesOver(await storedTreeOf(model)) });
+      tree = filesOver(await storedTreeOf(model));
+      const found = await previewModelImpact(model.id!, { files: tree });
       // #584: the question cannot be asked once the form was left, so nothing is sent.
       if (!needsDialog(found)) await save(publish);
       else if (guard.isOpen())
@@ -443,6 +479,7 @@ function ModelForm({
         (await getModel(model.id!).catch(() => undefined))?.processingState === 'processing'
       )
         setSaveError({ code: 'MODEL_PROCESSING' });
+      else if (await fileGone(error, model, tree)) return;
       // Nothing was sent, so after leaving (#584) it is certain that nothing was saved.
       else if (!guard.isOpen()) toastLeft(t('form.left.notSaved'));
       // Nothing was sent: an unanswered preview does not replace "the result of publishing is not known".
@@ -820,7 +857,7 @@ function ModelForm({
         else if (saved) {
           setPublishError({ error, edited: accepted });
           if (accepted && guard.isOpen()) void readPublishTarget(stored!.id!, stored!.version!);
-        } else setSaveError(error);
+        } else if (!stored || !(await fileGone(error, stored, tree))) setSaveError(error);
       }
     }
   }
@@ -865,6 +902,7 @@ function ModelForm({
     setReloadFailed(error ? { error } : undefined);
   }
 
+  const goneFiles = (saveError as { files?: string } | null)?.files;
   const saveCode = isApiError(saveError) ? saveError.code : '';
   const saveUnknown = saveCode === 'SAVE_UNKNOWN';
   const createProblem =
@@ -1088,11 +1126,15 @@ function ModelForm({
         >
           {createProblem
             ? createProblem
-            : saveUnknown
-              ? t('form.saveUnknown.text')
-              : isApiError(saveError) && saveError.code === 'NOT_SAVED'
-                ? t('form.notSaved.text')
-                : problemText(saveError)}
+            : goneFiles !== undefined
+              ? goneFiles
+                ? t('form.fileGone.text', { files: goneFiles })
+                : t('form.fileGone.unnamed')
+              : saveUnknown
+                ? t('form.saveUnknown.text')
+                : isApiError(saveError) && saveError.code === 'NOT_SAVED'
+                  ? t('form.notSaved.text')
+                  : problemText(saveError)}
         </Notification>
       ) : null}
 

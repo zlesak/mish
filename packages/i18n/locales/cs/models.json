@@ -195,6 +195,10 @@
     "backToDetail": "Zpět na detail modelu"
   },
   "form": {
+    "fileGone": {
+      "text": "{files}: tento soubor už nejde použít. Odeberte ho a nahrajte znovu.",
+      "unnamed": "Některý z nových souborů už nejde použít. Odeberte nové soubory a nahrajte je znovu."
+    },
     "removedSaved": {
       "title": "Zkontrolujte soubory",
       "released": "Model po uložení nemá: {files}. Do formuláře se nevrátí.",

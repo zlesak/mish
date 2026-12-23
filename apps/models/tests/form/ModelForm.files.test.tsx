@@ -922,6 +922,34 @@ describe('a save that leaves the form open, or ends unknown', () => {
       operation: { id: 'proc', kind: 'model-processing', state: 'running', created: 'x' },
     } as never);
 
+  it('the own save without an answer is no conflict, even when its take-over could not read', async () => {
+    const user = await saveWithoutAnswer();
+    const previous = api.getMockImplementation()!;
+    let reads = 0;
+    api.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/impact'))
+        return json(
+          {
+            type: 'x',
+            title: 'x',
+            status: 422,
+            code: 'VALIDATION_FAILED',
+            errors: [{ pointer: '/files', code: 'UPLOAD_UNKNOWN' }],
+          },
+          422,
+        );
+      if (url.endsWith('/api/models/m9') && (init?.method ?? 'GET') === 'GET' && reads++ === 0)
+        throw new TypeError('Failed to fetch');
+      return previous(input, init);
+    });
+    await rename(user);
+    await pressSave(user);
+    await screen.findByText(t('form.fileGone.unnamed'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    api.mockImplementation(previous);
+  });
+
   it('a save refused meanwhile does not make the form forget the accepted one', async () => {
     const user = await replacePicture();
     server.running = true;
@@ -1066,6 +1094,111 @@ describe('a save that leaves the form open, or ends unknown', () => {
     await user.click(removeButton('oblasti.jpg'));
     expect(screen.queryAllByText('femur.1001-parts1')).toEqual([]);
   });
+});
+
+describe('a file the save names is not the model’s any more', () => {
+  type Tree = { uploadId: string; fileSenseType: string; replacesUploadId?: string; relatedFiles?: Tree[] };
+  const original = api.getMockImplementation()!;
+  /** The server: its version of the model, and why it refuses the files. */
+  let server: {
+    version: number;
+    refuse?: 'NOT_CURRENT_TEXTURE' | 'UPLOAD_UNKNOWN' | 'STILL_IN_TREE';
+    at: 'impact' | 'PUT';
+  };
+  beforeEach(() => {
+    server = { version: 3, at: 'impact' };
+    api.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      const method = init?.method ?? 'GET';
+      const impact = url.pathname === '/api/models/m9/impact';
+      const save = url.pathname === '/api/models/m9' && method === 'PUT';
+      if (url.pathname === '/api/models/m9' && method === 'GET') return json({ ...stored, version: server.version });
+      if (!impact && !save) return original(input, init);
+      const body = JSON.parse(String(init!.body)) as { version?: number; files: Tree };
+      // The version is checked before the files of a save; a preview knows none.
+      if (save && body.version !== server.version)
+        return json({ type: 'x', title: 'x', status: 409, code: 'VERSION_CONFLICT' }, 409);
+      const at = body.files.relatedFiles!.findIndex((n) => n.replacesUploadId !== undefined);
+      if (server.refuse && server.at === (impact ? 'impact' : 'PUT')) {
+        const replaces = server.refuse !== 'UPLOAD_UNKNOWN';
+        const error = {
+          pointer: `/files/relatedFiles/${at}/${replaces ? 'replacesUploadId' : 'uploadId'}`,
+          code: replaces ? 'REPLACES_UPLOAD_INVALID' : 'UPLOAD_UNKNOWN',
+          ...(replaces ? { params: { reason: server.refuse } } : {}),
+        };
+        return json({ type: 'x', title: 'x', status: 422, code: 'VALIDATION_FAILED', errors: [error] }, 422);
+      }
+      return impact ? json({ quizzes: [], chapters: [], relinked: [], removed: [], added: [] }) : original(input, init);
+    });
+  });
+  afterEach(() => void api.mockImplementation(original));
+
+  async function replaceAndPress() {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.upload(fileInput(), jpg('oblasti.jpg'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await allClean(1);
+    return user;
+  }
+  const press = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole('button', { name: t('form.save') }));
+  const conflictShown = () => screen.findByRole('alertdialog', { name: t('conflict.title') });
+
+  it.each([
+    ['NOT_CURRENT_TEXTURE', 'impact'],
+    ['UPLOAD_UNKNOWN', 'impact'],
+    ['NOT_CURRENT_TEXTURE', 'PUT'],
+  ] as const)('%s from the %s with a newer version is the conflict', async (refuse, at) => {
+    const user = await replaceAndPress();
+    Object.assign(server, { refuse, at });
+    // A newer version by the time the form reads the model: somebody else saved.
+    server.version = at === 'impact' ? 4 : 3;
+    if (at === 'PUT') {
+      const previous = api.getMockImplementation()!;
+      api.mockImplementation(async (input, init) => {
+        const answer = await previous(input, init);
+        if (init?.method === 'PUT') server.version = 4;
+        return answer;
+      });
+    }
+    await press(user);
+    const dialog = await conflictShown();
+    await user.click(within(dialog).getByRole('button', { name: t('conflict.back') }));
+    // The author's work stays, and another press asks once more: nothing runs by itself.
+    expect(
+      screen.getByRole('button', { name: (n) => n.includes('oblasti.jpg') && n.includes(t('file.remove')) }),
+    ).toBeTruthy();
+    const sends = () =>
+      api.mock.calls.filter(
+        ([input, init]) =>
+          /\/m9(\/impact)?$/.test(String(input)) && init?.method !== undefined && init.method !== 'GET',
+      ).length;
+    const before = sends();
+    await press(user);
+    await conflictShown();
+    expect(sends()).toBe(before + (at === 'PUT' ? 2 : 1));
+  });
+
+  it('another refusal of a replacement stays what it was', async () => {
+    const user = await replaceAndPress();
+    Object.assign(server, { refuse: 'STILL_IN_TREE', version: 4 });
+    await press(user);
+    await screen.findByText(t('form.saveFailed'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it.each(['NOT_CURRENT_TEXTURE', 'UPLOAD_UNKNOWN'] as const)(
+    '%s with the same version names the file, not marked fields',
+    async (refuse) => {
+      const user = await replaceAndPress();
+      server.refuse = refuse;
+      await press(user);
+      expect(await screen.findByText(t('form.fileGone.text', { files: 'oblasti.jpg' }))).toBeTruthy();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+    },
+  );
 });
 
 describe('removing a file', () => {
