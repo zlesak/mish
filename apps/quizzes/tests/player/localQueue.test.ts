@@ -38,6 +38,30 @@ function record(over: Partial<QueueRecord> = {}): QueueRecord {
   };
 }
 
+// NAV-006: signing out asks about answers that wait, not about what a closed attempt left behind.
+describe('a record of an attempt that closed', () => {
+  it('is kept and marked, and still goes with the clearing', async () => {
+    const store = memoryStore();
+    const queue = new AttemptQueue(store, {
+      userId: 'u1',
+      attemptId: 'a1',
+      quizId: 'quiz1',
+      tabId: 't1',
+      deadline: null,
+      skewMs: 0,
+    });
+    queue.write({ q1: { answer: single('a'), seq: 1 } });
+    queue.markClosed();
+    await queue.idle();
+    expect([...store.records.values()]).toMatchObject([{ closed: true, entries: { q1: { seq: 1 } } }]);
+    await queue.clear();
+    expect(store.records.size).toBe(0);
+    queue.markClosed();
+    await queue.idle();
+    expect(store.records.size).toBe(0);
+  });
+});
+
 describe('offline queue of answers (R65)', () => {
   it('ASM-062: replays only answers newer than the server holds, with their own clientSeq', () => {
     const entries = {

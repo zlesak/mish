@@ -419,6 +419,29 @@ describe('PV-12: Moodle import into the chapter from its editor', () => {
     expect(alert.textContent).not.toContain(t('import.failed.guide'));
   });
 
+  it('refused for a main area lost already: names the subchapter and the model and says what to do (#615)', async () => {
+    const lost = {
+      pointer: '/mainAreas/0',
+      code: 'MAIN_AREA_MISSING',
+      params: { place: 'subchapter', title: 'Mozkovna', modelName: 'Lebka' },
+    };
+    stream.final = {
+      ...succeeded('append'),
+      state: 'failed',
+      result: undefined,
+      error: { type: '/problems/content', title: 'x', status: 422, code: 'CONTENT_INVALID', errors: [lost] },
+    };
+    const { user, dialog } = await openImport();
+    const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
+    await user.upload(input, new File(['PK'], 'kniha.zip', { type: 'application/zip' }));
+    await user.click(within(dialog).getByRole('button', { name: t('import.target.append') }));
+    const alert = await focusedOutcome(dialog, { name: t('import.target.failedTitle') });
+    expect(alert.textContent).toContain(
+      t('import.target.lostArea', { place: 'subchapter', title: 'Mozkovna', hasModel: 'yes', model: 'Lebka' }),
+    );
+    expect(alert.textContent).not.toContain(i18n.t('errors:CONTENT_INVALID'));
+  });
+
   it('"Zobrazit v editoru": the editor reloads, the local draft of the old version is dropped, others are told', async () => {
     const { user, emit } = await importWithDraft();
     const done = await screen.findByRole('dialog', { name: t('import.done.title') });

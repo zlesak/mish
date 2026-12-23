@@ -53,6 +53,8 @@ export function skippedText(t: TFunction<'chapters'>, item: MoodleImportSummaryS
       return t('chapters:import.skipped.CONTENT_LIMIT');
     case 'SUBCHAPTER_LIMIT':
       return t('chapters:import.skipped.SUBCHAPTER_LIMIT');
+    case 'MAIN_AREAS_DROPPED':
+      return t('chapters:import.skipped.MAIN_AREAS_DROPPED', { count: num(item, 'count') });
     case 'MORE_SKIPPED':
       return t('chapters:import.skipped.MORE_SKIPPED', { count: num(item, 'count') });
     default:

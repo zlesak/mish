@@ -423,7 +423,9 @@ components:
               code:
                 type: string
                 pattern: '^[A-Z][A-Z0-9_]*$'
-                description: Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`.
+                description: |
+                  Důvod, např. `UNSUPPORTED_ELEMENT`, `MISSING_HTML`, `IMAGE_TOO_LARGE`, `SVG_SANITIZED`,
+                  `MAIN_AREAS_DROPPED` (`params.count`, CH-041: kolik hlavních oblastí `replace` odebral).
               source:
                 type: string
                 description: Místo v archivu (cesta souboru nebo položka manifestu).

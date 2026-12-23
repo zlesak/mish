@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { getAuthClient } from './auth';
-import type { AuthState } from './session';
+import type { AuthClient, AuthState } from './session';
 import type { AuthUser, Role } from './token';
 
 export interface UseAuth {
@@ -10,7 +10,7 @@ export interface UseAuth {
   hasRole(role: Role): boolean;
   /** Full-page sign-in, back to `returnTo` (default: the current page). */
   signIn(returnTo?: string): Promise<void>;
-  signOut(): Promise<void>;
+  signOut: AuthClient['signOut'];
   /** Re-login in a popup without leaving the page (call from a click). */
   reauthenticate(): Promise<boolean>;
   dismissReauthentication(): void;

@@ -110,3 +110,13 @@ export interface ChapterContent {
   version?: string;
   blocks: ContentBlock[];
 }
+
+/**
+ * The main area of a subchapter's model (CH-050, the chapter's `mainAreas`): an area of the model the subchapter shows
+ * (its own, otherwise the default one, CH-020). `headingBlockId` null = the introduction.
+ */
+export interface MainArea {
+  headingBlockId: string | null;
+  textureId: string;
+  areaId: string;
+}
