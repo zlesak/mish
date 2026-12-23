@@ -1849,6 +1849,9 @@ describe('models: every matrix cell over HTTP (generated; student / teacher / da
 // ------------------------------------------------------------------------------------------- round 2 (DEVCR-M2-4)
 
 const chunks = () => t.db.collection<{ files_id: ObjectId }>(`${FILES_BUCKET}.chunks`);
+/** Chunks of an upload still running or cut: a stored file (a conversion of an earlier test may end late) has its document. */
+const looseChunks = async () =>
+  chunks().countDocuments({ files_id: { $nin: (await gridFiles().find().toArray()).map((f) => f._id) } });
 const port = () => (app.getHttpServer().address() as { port: number }).port;
 
 /** A multipart upload that declares 4 MiB, sends `send` bytes, then destroys the socket (closed tab, lost network). */
@@ -1880,7 +1883,7 @@ function abortedUpload(headers: Record<string, string>, send: number): Promise<v
       }
       // Give the server time to store some chunks, then cut the connection.
       void expect
-        .poll(async () => chunks().countDocuments(), { timeout: 5_000 })
+        .poll(looseChunks, { timeout: 5_000 })
         .toBeGreaterThan(0)
         .finally(() => {
           req.destroy();
@@ -1892,14 +1895,18 @@ function abortedUpload(headers: Record<string, string>, send: number): Promise<v
 }
 
 describe('MAJOR-1: an aborted upload leaves no chunks (DEVCR P2, AS-06, T-B4-04)', () => {
-  it('a client that aborts mid-upload: the partial file is deleted at once, no chunk stays', async () => {
-    await abortedUpload({ ...(await auth('alice-sub')), 'Idempotency-Key': key() }, MAX_BYTES - 64 * 1024);
-    await expect.poll(async () => chunks().countDocuments(), { timeout: ciMs(10_000) }).toBe(0);
-    expect(await gridFiles().countDocuments()).toBe(0);
-    expect(await uploads().countDocuments()).toBe(0);
-    // The server is not stuck: the next upload works.
-    await cleanUpload('alice-sub', 'organ.glb');
-  });
+  it(
+    'a client that aborts mid-upload: the partial file is deleted at once, no chunk stays',
+    { timeout: ciMs(20_000) },
+    async () => {
+      await abortedUpload({ ...(await auth('alice-sub')), 'Idempotency-Key': key() }, MAX_BYTES - 64 * 1024);
+      await expect.poll(looseChunks, { timeout: ciMs(10_000) }).toBe(0);
+      expect(await gridFiles().countDocuments({ filename: 'a.glb' })).toBe(0);
+      expect(await uploads().countDocuments()).toBe(0);
+      // The server is not stuck: the next upload works.
+      await cleanUpload('alice-sub', 'organ.glb');
+    },
+  );
 
   it('the cleanup removes chunks without a file document once they are old, never young ones (an upload in progress)', async () => {
     const old = ObjectId.createFromTime(Math.floor(Date.now() / 1000) - 7 * 3600);
@@ -2416,8 +2423,8 @@ describe('R2-MINOR-2: the upload deadline cuts a trickling upload (DEVCR R2-DL)'
       expect(closedAfter).toBeGreaterThanOrEqual(1_800);
       expect(closedAfter).toBeLessThan(6_000);
       expect(sawChunks).toBe(true);
-      await expect.poll(async () => chunks().countDocuments(), { timeout: ciMs(10_000) }).toBe(0);
-      expect(await gridFiles().countDocuments()).toBe(0);
+      await expect.poll(looseChunks, { timeout: ciMs(10_000) }).toBe(0);
+      expect(await gridFiles().countDocuments({ filename: 'slow.glb' })).toBe(0);
       expect(await uploads().countDocuments()).toBe(0);
     } finally {
       options.MODEL_UPLOAD_MAX_DURATION_S = saved;
@@ -2911,43 +2918,47 @@ describe('V11-9: impact preview before a replacement (MOD-019, R63)', () => {
     expect(res.body).toEqual({ quizzes: [], chapters: [], relinked: [], removed: expect.any(Array), added: [] });
   });
 
-  it('MOD-019 (DEVCR MAJOR-1): one 1 MiB CSV under 64 × 64 nodes is read once; more than 64 distinct CSVs is 422', async () => {
-    const { id } = await createModel();
-    const big = await cleanUpload('alice-sub', 'big.csv', Buffer.from('#a1b2c3;Oblast\n'.repeat(69_000)));
-    const m = await cleanUpload('alice-sub', 'n.glb', glb(77));
-    const textures = await Promise.all(
-      Array.from({ length: 2 }, (_, i) => cleanUpload('alice-sub', `t${i}.jpg`, jpeg(10 + i))),
-    );
-    const node = (uploadId: string) => ({ uploadId, fileSenseType: 'CSV_FILE' });
-    const tree = (csv: (t: number, c: number) => string, perTexture: number, count = 64) => ({
-      uploadId: m,
-      fileSenseType: 'MODEL',
-      relatedFiles: Array.from({ length: count }, (_, t) => ({
-        uploadId: textures[t % 2]!,
-        fileSenseType: 'OTHER_TEXTURE',
-        relatedFiles: Array.from({ length: perTexture }, (__, c) => node(csv(t, c))),
-      })),
-    });
-    vi.mocked(readAll).mockClear();
-    const { value: res, cpuMs } = await cpuMsOf(() =>
-      impact(
+  it(
+    'MOD-019 (DEVCR MAJOR-1): one 1 MiB CSV under 64 × 64 nodes is read once; more than 64 distinct CSVs is 422',
+    { timeout: ciMs(20_000) },
+    async () => {
+      const { id } = await createModel();
+      const big = await cleanUpload('alice-sub', 'big.csv', Buffer.from('#a1b2c3;Oblast\n'.repeat(69_000)));
+      const m = await cleanUpload('alice-sub', 'n.glb', glb(77));
+      const textures = await Promise.all(
+        Array.from({ length: 2 }, (_, i) => cleanUpload('alice-sub', `t${i}.jpg`, jpeg(10 + i))),
+      );
+      const node = (uploadId: string) => ({ uploadId, fileSenseType: 'CSV_FILE' });
+      const tree = (csv: (t: number, c: number) => string, perTexture: number, count = 64) => ({
+        uploadId: m,
+        fileSenseType: 'MODEL',
+        relatedFiles: Array.from({ length: count }, (_, t) => ({
+          uploadId: textures[t % 2]!,
+          fileSenseType: 'OTHER_TEXTURE',
+          relatedFiles: Array.from({ length: perTexture }, (__, c) => node(csv(t, c))),
+        })),
+      });
+      vi.mocked(readAll).mockClear();
+      const { value: res, cpuMs } = await cpuMsOf(() =>
+        impact(
+          id,
+          tree(() => big, 64),
+        ),
+      );
+      expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
+      expect(vi.mocked(readAll).mock.calls.map(([, file]) => file.toHexString())).toEqual([big]);
+      // 4096 nodes of 1 MiB each were ~70 s before; the one read and parse take ~0.7 s of CPU locally. CPU time of this
+      // thread, not wall-clock (#497): on the parallel CI run the wait for a core made the wall-clock miss its bound.
+      expect(cpuMs).toBeLessThan(ciMs(5_000));
+      // The work is bounded by distinct files: 65 distinct CSV ids are refused before any of them is read.
+      const tooMany = await impact(
         id,
-        tree(() => big, 64),
-      ),
-    );
-    expect(res.status, JSON.stringify(res.body).slice(0, 300)).toBe(200);
-    expect(vi.mocked(readAll).mock.calls.map(([, file]) => file.toHexString())).toEqual([big]);
-    // 4096 nodes of 1 MiB each were ~70 s before; the one read and parse take ~0.7 s of CPU locally. CPU time of this
-    // thread, not wall-clock (#497): on the parallel CI run the wait for a core made the wall-clock miss its bound.
-    expect(cpuMs).toBeLessThan(ciMs(5_000));
-    // The work is bounded by distinct files: 65 distinct CSV ids are refused before any of them is read.
-    const tooMany = await impact(
-      id,
-      tree(() => new ObjectId().toHexString(), 2),
-    );
-    expect(tooMany.status).toBe(422);
-    expect(tooMany.body.errors).toEqual([{ pointer: '/files', code: 'CSV_FILE_COUNT', params: { max: 64 } }]);
-  });
+        tree(() => new ObjectId().toHexString(), 2),
+      );
+      expect(tooMany.status).toBe(422);
+      expect(tooMany.body.errors).toEqual([{ pointer: '/files', code: 'CSV_FILE_COUNT', params: { max: 64 } }]);
+    },
+  );
 
   it('MOD-019: a file still checking is 409 FILE_SCAN_PENDING, a foreign upload 422 UPLOAD_UNKNOWN, a bad CSV 422 CSV_INVALID', async () => {
     const { id } = await createModel();
