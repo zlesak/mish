@@ -35,7 +35,8 @@ export interface ModelsPanelProps {
   intro: boolean;
   /** Main areas the last change of a model took away, by row and area name; null = none. */
   dropped: readonly { key: string; row: string; area: string }[];
-  onUndoDrop: () => void;
+  /** "Vrátit zpět" and the first row it brings an area back to; absent when it could bring nothing back. */
+  undo?: { back: string; run: () => void } | undefined;
   onChooseArea: (key: string, row: string, modelId: string) => void;
   onRemoveArea: (key: string) => void;
   onPick: (target: { headingId: string | null; title: string | null; selectedId?: string }) => void;
@@ -138,17 +139,19 @@ export function ModelsPanel(props: ModelsPanelProps) {
           title={t('editor.mainArea.dropped', { count: props.dropped.length })}
           live="polite"
           action={
-            <Button
-              variant="secondary"
-              onPress={() => {
-                // The notice goes with its button: the focus moves to the first row that gets its area back.
-                const row = document.getElementById(modelRowId(props.id, props.dropped[0]!.key));
-                (row ?? document.getElementById(props.id))?.focus();
-                props.onUndoDrop();
-              }}
-            >
-              {t('editor.mainArea.undo')}
-            </Button>
+            props.undo ? (
+              <Button
+                variant="secondary"
+                onPress={() => {
+                  // The notice goes with its button: the focus moves to the first row that gets its area back.
+                  const row = document.getElementById(modelRowId(props.id, props.undo!.back));
+                  (row ?? document.getElementById(props.id))?.focus();
+                  props.undo!.run();
+                }}
+              >
+                {t('editor.mainArea.undo')}
+              </Button>
+            ) : undefined
           }
         >
           {props.dropped.map(({ row, area }) => t('editor.mainArea.droppedItem', { row, area })).join(' ')}

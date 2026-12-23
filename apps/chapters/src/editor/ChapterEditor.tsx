@@ -125,6 +125,11 @@ export interface ChapterEditorProps extends RemoteAppProps {
   reload: () => Promise<boolean>;
   /** Started from the version that `reload` read: the notice says so and takes the focus. */
   reloaded?: boolean;
+  /**
+   * Held by the page: the `data-opens` of the button whose dialog made a new version. The editor started from that
+   * version gives it the keyboard.
+   */
+  openerRef?: RefObject<string | undefined>;
   /** A new chapter was saved and the editor stays: the page then keeps it under the chapter's edit address. */
   onCreated: (id: string) => void;
 }
@@ -198,7 +203,7 @@ const tooLargeOnSave = (error: unknown) => isApiError(error) && error.status ===
 const forbiddenOnSave = (error: unknown) => isApiError(error) && error.status === 403;
 
 function ChapterEditorForm(props: FormProps) {
-  const { Page, basePath, events, chapter, reload, reloaded, restored, onRestore } = props;
+  const { Page, basePath, events, chapter, reload, reloaded, restored, onRestore, openerRef } = props;
   const { stayed, onStay, onCreated, unknownRef, lostRef, restoreRef, createRef } = props;
   const { t } = useTranslation('chapters');
   const navigate = useNavigate();
@@ -292,6 +297,13 @@ function ChapterEditorForm(props: FormProps) {
   useEffect(() => {
     if (returnFocus) document.querySelector<HTMLElement>(`[data-opens="${returnFocus.to}"]`)?.focus();
   }, [returnFocus]);
+  useEffect(() => {
+    const to = openerRef?.current;
+    if (!to) return;
+    openerRef.current = undefined;
+    // Not from something in use: an import finished in the background may start the editor again at any time.
+    if (document.activeElement === document.body) setReturnFocus({ to });
+  }, [openerRef]);
   // #638: after a save that failed, back to the pressed button (the content's `data-opens`).
   useFailureFocus(saveError, () => document.querySelector<HTMLElement>(`[data-opens="${conflictFromRef.current}"]`));
   // The button that had the focus is gone or was disabled meanwhile: the notice takes it instead of <body>.
@@ -405,6 +417,7 @@ function ChapterEditorForm(props: FormProps) {
   function changeModels(nextMain: string | null, nextSub: Record<string, string>) {
     const shown = (key: string, main: string | null, own: Record<string, string>) =>
       Object.hasOwn(own, key) ? own[key]! : main;
+    const at = 1 + Math.max(0, ...Object.values(mainAreas).map((area) => area.dropped?.at ?? 0));
     const next = Object.entries(mainAreas).map(([key, { textureId, areaId, dropped }]) => {
       const area = { textureId, areaId };
       const modelId = dropped?.modelId ?? shown(key, mainModelId, subModels);
@@ -412,6 +425,8 @@ function ChapterEditorForm(props: FormProps) {
       const kept = dropped ?? {
         modelId,
         own: Object.hasOwn(subModels, key),
+        to: Object.hasOwn(nextSub, key) ? nextSub[key] : undefined,
+        at,
         name: areaName(modelId, textureId, areaId),
       };
       return [key, { ...area, dropped: kept }] as const;
@@ -422,21 +437,29 @@ function ChapterEditorForm(props: FormProps) {
     setRefused([]);
   }
 
-  const droppedAreas = Object.entries(mainAreas).flatMap(([key, { dropped }]) => (dropped ? [{ key, dropped }] : []));
+  // Areas of deleted headings are not listed: there is no row to give them back to.
+  const droppedAreas = Object.entries(mainAreas).flatMap(([key, { dropped }]) =>
+    dropped && (key === '' || rows.some((row) => row.id === key)) ? [{ key, dropped }] : [],
+  );
 
-  /** "Vrátit zpět": every row that lost its area shows that area's model again. */
-  function undoDrop() {
-    // The introduction has no model of its own: its model is the default one, so it decides first.
-    const byDefault =
-      droppedAreas.find((a) => a.key === '') ?? droppedAreas.find((a) => !a.dropped.own && a.dropped.modelId);
+  /**
+   * "Vrátit zpět": takes back the changes of model that cost the listed areas, and nothing else. A model chosen for a
+   * subchapter since then stays. A subchapter that had no model of its own gets its area back through the default one,
+   * which goes back to what it was at the first such drop. An area this cannot bring back stays listed; `back` is the
+   * first row it does bring back, and none means there is nothing to offer.
+   */
+  function undoPlan() {
+    // A Map: a heading id may be the name of an object member (`__proto__`).
+    const own = new Map(Object.entries(subModels));
+    const untouched = droppedAreas.filter(({ key, dropped }) => own.get(key) === dropped.to);
+    const byDefault = untouched.filter((a) => !a.dropped.own).sort((a, b) => a.dropped.at - b.dropped.at)[0];
     const main = byDefault?.dropped.modelId ?? mainModelId;
-    const own = { ...subModels };
-    for (const { key, dropped } of droppedAreas) {
-      if (key === '') continue;
-      if (!dropped.own && dropped.modelId === main) delete own[key];
-      else own[key] = dropped.modelId;
+    for (const { key, dropped } of untouched) {
+      if (dropped.own) own.set(key, dropped.modelId);
+      else if (dropped.modelId === main) own.delete(key);
     }
-    changeModels(main, own);
+    const back = droppedAreas.find(({ key, dropped }) => (own.get(key) ?? main) === dropped.modelId)?.key;
+    return back === undefined ? undefined : { back, run: () => changeModels(main, Object.fromEntries(own)) };
   }
 
   function changeArea(key: string, area: AreaRef | null) {
@@ -887,10 +910,16 @@ function ChapterEditorForm(props: FormProps) {
    */
   function onImported(id: string) {
     localDraft.clear();
-    void invalidate(id);
+    void invalidate(id).then(() => {
+      // A read that failed starts no editor: a later one, for another reason, must not take the request up.
+      const key = editorQueryKey(getGetChapterQueryKey(id));
+      if (openerRef && queryClient.getQueryState(key)?.error) openerRef.current = undefined;
+    });
     events.emit('content:changed', { kind: 'chapter', id });
-    // The page of a chapter this form has just created reads nothing by itself.
+    // The page of a chapter this form has just created reads nothing by itself; after `reload` the notice of the new
+    // editor takes the keyboard.
     if (stayed) void reload();
+    else if (openerRef) openerRef.current = 'import';
   }
 
   /** "Kapitola se mezitím změnila", its differences folded. */
@@ -928,6 +957,7 @@ function ChapterEditorForm(props: FormProps) {
       const editorKey = editorQueryKey(pageKey);
       const copy = queryClient.getQueryData<Chapter>(editorKey);
       if (guard.isOpen()) {
+        if (openerRef) openerRef.current = 'history';
         // With its own `myRight`, or a co-author's restore would turn the editor into "not yours".
         if (queryClient.getQueryState(editorKey))
           queryClient.setQueryData<Chapter>(editorKey, { ...next, myRight: copy?.myRight });
@@ -1027,7 +1057,7 @@ function ChapterEditorForm(props: FormProps) {
               {t('editor.actions.history')}
             </Button>
             {moodleImport ? (
-              <Button variant="quiet" onPress={() => setOpen('import')}>
+              <Button variant="quiet" data-opens="import" onPress={() => setOpen('import')}>
                 {t('import.open')}
               </Button>
             ) : null}
@@ -1302,7 +1332,7 @@ function ChapterEditorForm(props: FormProps) {
             areasReady={areasReady}
             intro={buildOutline(lastGood).introBlockIds.length > 0 || Object.hasOwn(mainAreas, '')}
             dropped={droppedAreas.map(({ key, dropped }) => ({ key, row: rowName(key), area: dropped.name }))}
-            onUndoDrop={undoDrop}
+            undo={undoPlan()}
             onChooseArea={(key, row, modelId) => setAreaPick({ key, row, modelId })}
             onRemoveArea={(key) => changeArea(key, null)}
             loadError={models.isError ? problemText(models.error) : null}
@@ -1358,6 +1388,8 @@ function ChapterEditorForm(props: FormProps) {
         onOpenChange={(isOpen) => !isOpen && setOpen(null)}
         // A draft's dialog is a form (who reads it); a published chapter's only asks about the warnings.
         role={published ? 'alertdialog' : 'dialog'}
+        // Warnings are heard on opening also above the form of a draft, which stays out of the description.
+        described={published || warnings.length > 0}
         title={warnings.length > 0 ? t('editor.publishDialog.title') : t('editor.publishDialog.titlePlain')}
         closeLabel={t('editor.publishDialog.close')}
         actions={(close) => (

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, configure, getConfig, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, configure, getConfig, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useImperativeHandle } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
@@ -16,11 +16,32 @@ import { StudentPreview } from '../../src/editor/StudentPreview';
 // chapter; the text of every step must be the same markup. The scene stand-in reports the same areas to both, so area
 // links are judged alike.
 const highlightArea = vi.hoisted(() => vi.fn(() => true));
+/** The reader's own choice in the viewer's area list. */
+let chooseInViewer: (color: string) => void;
 vi.mock('../../src/reader/SceneView', () => ({
-  default: function SceneStub({ activeModelId, onAreas, viewerRef }: SceneViewProps) {
-    useImperativeHandle(viewerRef, () => ({ highlightArea }) as never);
+  default: function SceneStub({ activeModelId, onAreas, onAreaSelect, viewerRef }: SceneViewProps) {
+    useImperativeHandle(
+      viewerRef,
+      () =>
+        ({
+          highlightArea: (...args: [string, string, string]) => {
+            highlightArea(...(args as unknown as []));
+            onAreaSelect?.({ textureId: args[1], color: args[2] });
+            return true;
+          },
+          showWholeModel: () => onAreaSelect?.(null),
+          focusSelectedArea: () => Promise.resolve(true),
+        }) as never,
+    );
+    useEffect(() => {
+      chooseInViewer = (color) => onAreaSelect?.({ textureId: 'mask', color });
+    });
     useEffect(
-      () => onAreas(activeModelId, [{ textureId: 'mask', color: '#ff0000', label: 'Chocholík' }]),
+      () =>
+        onAreas(activeModelId, [
+          { textureId: 'mask', color: '#ff0000', label: 'Chocholík' },
+          { textureId: 'mask', color: '#00ff00', label: 'Krček' },
+        ]),
       [activeModelId, onAreas],
     );
     return <p>scene {activeModelId}</p>;
@@ -62,7 +83,15 @@ const models = [
     id: 'femur',
     name: 'Stehenní kost',
     model: { id: 'f1' },
-    otherTextures: [{ id: 'mask', areas: [{ areaId: 'a-choch', color: '#ff0000', name: 'Velký chocholík' }] }],
+    otherTextures: [
+      {
+        id: 'mask',
+        areas: [
+          { areaId: 'a-choch', color: '#ff0000', name: 'Velký chocholík' },
+          { areaId: 'a-neck', color: '#00ff00', name: 'Krček' },
+        ],
+      },
+    ],
   },
 ];
 const chapter = {
@@ -234,5 +263,47 @@ describe('Náhled pro studenty: the main area (#615)', () => {
     const steps = screen.getAllByRole('button').filter((b) => b.closest('nav'));
     await userEvent.setup().click(steps[2]!);
     await waitFor(() => expect(highlightArea).toHaveBeenCalledWith('femur', 'mask', '#ff0000'));
+  });
+
+  const preview = (areaId: string) => (
+    <I18nextProvider i18n={i18n}>
+      <MemoryRouter>
+        <StudentPreview
+          name="Stehenní kost"
+          description=""
+          content={content}
+          mainModelId="femur"
+          subchapterModels={{}}
+          mainAreas={{ s2: { textureId: 'mask', areaId } }}
+          models={models as Model[]}
+        />
+      </MemoryRouter>
+    </I18nextProvider>
+  );
+  const step = async (index: number) =>
+    userEvent.setup().click(screen.getAllByRole('button').filter((b) => b.closest('nav'))[index]!);
+
+  it('a step opened again shows what was chosen there, and only that was chosen', async () => {
+    highlightArea.mockClear();
+    render(preview('a-choch'));
+    await screen.findByText('scene femur');
+    await step(2);
+    await waitFor(() => expect(highlightArea).toHaveBeenCalledTimes(1));
+    act(() => chooseInViewer('#00ff00'));
+    await step(0);
+    await step(2);
+    await waitFor(() => expect(highlightArea).toHaveBeenLastCalledWith('femur', 'mask', '#00ff00'));
+  });
+
+  it('what the preview showed by itself is not a choice: a new main area is shown', async () => {
+    highlightArea.mockClear();
+    const view = render(preview('a-choch'));
+    await screen.findByText('scene femur');
+    await step(2);
+    await waitFor(() => expect(highlightArea).toHaveBeenLastCalledWith('femur', 'mask', '#ff0000'));
+    await step(0);
+    view.rerender(preview('a-neck'));
+    await step(2);
+    await waitFor(() => expect(highlightArea).toHaveBeenLastCalledWith('femur', 'mask', '#00ff00'));
   });
 });

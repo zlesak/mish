@@ -115,7 +115,12 @@ function createSubject() {
     applyMaskToMainTexture: vi.fn(
       async (
         ..._args: unknown[]
-      ): Promise<{ model: Model; lastSelectedTextureId: string; focus: Promise<AreaFocus | null> | null }> => ({
+      ): Promise<{
+        model: Model;
+        lastSelectedTextureId: string;
+        focus: Promise<AreaFocus | null> | null;
+        correctFocus?: Promise<AreaFocus | null>;
+      }> => ({
         model: currentModel,
         lastSelectedTextureId: 'mask-1',
         focus: null,
@@ -874,33 +879,90 @@ describe('#268 camera to the area', () => {
     subject.dispose();
   });
 
-  it('a result with the correct area keeps the view; "Zaměřit oblast" flies to the kept focus at the distance for the current view', async () => {
-    reducedMotion(false);
-    const { subject, currentModel, textureManager } = createSubject();
-    textureManager.applyMaskToMainTexture.mockResolvedValue({
-      model: currentModel,
-      lastSelectedTextureId: 'mask-1',
-      focus: Promise.resolve(focusAt([0, 0, 0], { radius: 0.5 })),
-    });
-    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000', 0.5, {
-      textureId: 'mask-1',
-      color: '#00ff00',
-    });
-    await subject.areaFocusSettled();
-    expect(animation(subject).active).toBe(false);
+  describe('a result with the correct area opens with that area in view', () => {
+    const result = (selected: string | null, keepView = false) => {
+      reducedMotion(false);
+      const made = createSubject();
+      let resolve: (focus: AreaFocus) => void = () => undefined;
+      made.textureManager.applyMaskToMainTexture.mockResolvedValue({
+        model: made.currentModel,
+        lastSelectedTextureId: 'mask-1',
+        focus: Promise.resolve(selected ? focusAt([0, 0, 0], { radius: 0.5 }) : null),
+        correctFocus: new Promise<AreaFocus>((done) => (resolve = done)),
+      });
+      const applied = made.subject.applyMaskToMainTexture(
+        'model-1',
+        'mask-1',
+        selected,
+        0.5,
+        { textureId: 'mask-1', color: '#00ff00' },
+        'shown',
+        keepView,
+      );
+      const settle = async () => {
+        await applied;
+        resolve(focusAt([0, 0, -1]));
+        await made.subject.areaFocusSettled();
+      };
+      return { ...made, applied, settle };
+    };
 
-    expect(subject.focusArea('model-1', 'mask-1', '#00ff00')).toBe(false); // another area
-    expect(subject.focusArea('model-2', 'mask-1', '#ff0000')).toBe(false); // another model
-    const camera = field<THREE.PerspectiveCamera>(subject, 'camera');
-    camera.fov = 45;
-    camera.aspect = 0.5; // a narrow (portrait) canvas: further away than the focus computed before
-    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
-    expect(subject.focusArea('model-1', 'mask-1', '#FF0000')).toBe(true);
-    const { focusDistance } = await import('../../src/scene/areaFocus');
-    const expected = focusDistance(0.5, { fovY: Math.PI / 4, aspect: 0.5, minDistance: 0.01, maxDistance: 100 });
-    expect(animation(subject).active).toBe(true);
-    expect(animation(subject).targetPos!.z).toBeCloseTo(expected, 6);
-    expect(subject.getLastAreaFocus()).toMatchObject({ modelId: 'model-1', textureId: 'mask-1', color: '#ff0000' });
+    it('flies to the correct area; "Zaměřit oblast" still flies to the student’s own', async () => {
+      const { subject, settle } = result('#ff0000');
+      await settle();
+      expect(animation(subject).active).toBe(true);
+      expect(animation(subject).controlsTargetTarget!.toArray()).toEqual([0, 0, -1]);
+      expect(subject.getLastAreaFocus()).toMatchObject({ color: '#ff0000' });
+      expect(subject.focusArea('model-1', 'mask-1', '#00ff00')).toBe(false); // another colour
+      expect(subject.focusArea('model-2', 'mask-1', '#ff0000')).toBe(false); // another model
+
+      const camera = field<THREE.PerspectiveCamera>(subject, 'camera');
+      camera.fov = 45;
+      camera.aspect = 0.5; // a narrow (portrait) canvas: further away than the focus computed before
+      vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+      expect(subject.focusArea('model-1', 'mask-1', '#FF0000')).toBe(true);
+      const { focusDistance } = await import('../../src/scene/areaFocus');
+      const expected = focusDistance(0.5, { fovY: Math.PI / 4, aspect: 0.5, minDistance: 0.01, maxDistance: 100 });
+      expect(animation(subject).targetPos!.z).toBeCloseTo(expected, 6);
+    });
+
+    it('also when the question was not answered', async () => {
+      const { subject, settle } = result(null);
+      await settle();
+      expect(animation(subject).controlsTargetTarget!.toArray()).toEqual([0, 0, -1]);
+    });
+
+    it('opens the next question on the same scene on its correct area, though the last one was turned', async () => {
+      const { subject, currentModel, textureManager, settle } = result('#ff0000');
+      await settle();
+      call(subject, 'userTakesCamera'); // the student turns the model of the first question
+      textureManager.applyMaskToMainTexture.mockResolvedValue({
+        model: currentModel,
+        lastSelectedTextureId: 'mask-1',
+        focus: Promise.resolve(null),
+        correctFocus: Promise.resolve(focusAt([0, 0, 5])),
+      });
+      const correct = { textureId: 'mask-1', color: '#0000ff' };
+      await subject.applyMaskToMainTexture('model-1', 'mask-1', null, 0.5, correct, 'shown');
+      await subject.areaFocusSettled();
+      expect(animation(subject).controlsTargetTarget!.toArray()).toEqual([0, 0, 5]);
+    });
+
+    it('keeps the view when the result is drawn again', async () => {
+      const { subject, settle } = result('#ff0000', true);
+      await settle();
+      expect(animation(subject).active).toBe(false);
+      expect(subject.getLastAreaFocus()).toMatchObject({ color: '#ff0000' });
+    });
+
+    it('keeps the view of a student who moved the camera meanwhile', async () => {
+      const { subject, applied, settle } = result('#ff0000');
+      await applied;
+      call(subject, 'userTakesCamera');
+      await settle();
+      expect(animation(subject).active).toBe(false);
+      expect(subject.getLastAreaFocus()).toMatchObject({ color: '#ff0000' });
+    });
   });
 
   it('a quiz texture question (highlight on the shown texture) flies to the selected area the same way (#251)', async () => {
@@ -1007,6 +1069,77 @@ describe('#268 camera to the area', () => {
     expect(field<{ target: THREE.Vector3 }>(subject, 'controls').target.toArray()).toEqual([0, 0.5, 0]);
   });
 
+  it('#615 a press after the highlight was asked for, before it is applied (model downloading), keeps the view', async () => {
+    reducedMotion(false);
+    const { currentModel, textureManager, modelManager } = createSubject();
+    const subject = new ThreeJSScene();
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+    const canvas = document.createElement('canvas');
+    await subject.init(canvas);
+    Object.assign(internals(subject), { modelManager, textureManager });
+    textureManager.applyMaskToMainTexture.mockResolvedValue({
+      model: currentModel,
+      lastSelectedTextureId: 'mask-1',
+      focus: Promise.resolve(focusAt([0, -5, 0])),
+    });
+
+    subject.holdView(); // the request
+    canvas.dispatchEvent(new Event('pointerdown'));
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
+    await subject.areaFocusSettled();
+    expect(animation(subject).active).toBe(false);
+    expect(subject.getLastAreaFocus()).toMatchObject({ color: '#ff0000' });
+
+    // The next request is its own: with no input since, it flies.
+    subject.holdView();
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
+    await subject.areaFocusSettled();
+    expect(animation(subject).active).toBe(true);
+    subject.dispose();
+  });
+
+  it('#615 the default view asked for by the app: the current model, no user input, a pending area focus dropped', async () => {
+    reducedMotion(true);
+    const { subject, textureManager, currentModel } = createSubject();
+    vi.mocked(SceneSetup.fitCameraToBox).mockClear();
+    let resolve: (focus: AreaFocus) => void = () => undefined;
+    textureManager.applyMaskToMainTexture.mockResolvedValueOnce({
+      model: currentModel,
+      lastSelectedTextureId: 'mask-1',
+      focus: new Promise<AreaFocus | null>((r) => (resolve = r)),
+    });
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
+    const still = subject.holdView();
+
+    subject.showDefaultView();
+
+    const [, , , , direction] = vi.mocked(SceneSetup.fitCameraToBox).mock.lastCall!;
+    expect(direction!.toArray()).toEqual(new THREE.Vector3(...DEFAULT_VIEW_DIRECTION).normalize().toArray());
+    // The next highlight asked for before this ran still flies: nobody took the camera.
+    expect(still()).toBe(true);
+    resolve(focusAt([0, -5, 0]));
+    await subject.areaFocusSettled();
+    expect(field<{ target: THREE.Vector3 }>(subject, 'controls').target.toArray()).not.toEqual([0, -5, 0]);
+  });
+
+  it('#615 a model switch during a flight keeps the direction the camera is heading to, not where it is', async () => {
+    reducedMotion(false);
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation(() => 1);
+    const { subject } = createSubject();
+    const camera = field<THREE.PerspectiveCamera>(subject, 'camera');
+    camera.position.set(0, 5, 0);
+    call(subject, 'startCameraAnimation', new THREE.Vector3(0, 0, 4), new THREE.Vector3());
+    vi.mocked(SceneSetup.fitCameraToBox).mockClear();
+
+    await subject.fitCameraToModel('model-1');
+
+    expect(vi.mocked(SceneSetup.fitCameraToBox).mock.lastCall![4]!.toArray()).toEqual([0, 0, 4]);
+    // Nothing flying (the user stopped it, or it arrived): the direction the camera has.
+    call(subject, 'cancelCameraAnimation');
+    await subject.fitCameraToModel('model-1');
+    expect(vi.mocked(SceneSetup.fitCameraToBox).mock.lastCall![4]).toBeUndefined();
+  });
+
   it.each([
     ['a camera operation (panel button)', (s: ThreeJSScene) => s.getCameraActions()!.rotateLeft()],
     [
@@ -1059,7 +1192,9 @@ describe('#268 camera to the area', () => {
       });
       await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
 
+      const still = subject.holdView();
       input(subject, canvas, controls);
+      expect(still()).toBe(false);
       resolve(focusAt([0, -5, 0]));
       await subject.areaFocusSettled();
       await new Promise((r) => setTimeout(r, 0));

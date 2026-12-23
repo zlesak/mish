@@ -490,3 +490,47 @@ describe('area combobox of the scene', () => {
     },
   );
 });
+
+describe('showWholeModel (#615: a subchapter without an area)', () => {
+  it('clears the selection and takes the camera to the default view', async () => {
+    serve({ [femur.url]: OBJ });
+    vi.spyOn(ViewerController.prototype, 'applyMaskToMainTexture').mockResolvedValue(undefined);
+    const reset = vi.spyOn(ViewerController.prototype, 'viewDefault').mockResolvedValue(undefined);
+    const onAreaSelect = vi.fn();
+    const ref = createRef<ModelViewerHandle>();
+    await renderWithI18n(
+      <ModelViewer
+        ref={ref}
+        models={[femur]}
+        activeModelId="femur"
+        areas={areas}
+        onAreaSelect={onAreaSelect}
+        detectWebGL2={() => true}
+      />,
+    );
+    await waitFor(() => expect(document.querySelector('[data-rendered-model="femur"]')).not.toBeNull());
+    act(() => void ref.current!.highlightArea('femur', 'mask', areas[0]!.color));
+    act(() => void ref.current!.showWholeModel!());
+    expect(onAreaSelect).toHaveBeenLastCalledWith(null, undefined);
+    expect(reset).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears the selection without WebGL 2 too', async () => {
+    const onAreaSelect = vi.fn();
+    const ref = createRef<ModelViewerHandle>();
+    await renderWithI18n(
+      <ModelViewer
+        ref={ref}
+        models={[femur]}
+        activeModelId="femur"
+        areas={areas}
+        onAreaSelect={onAreaSelect}
+        detectWebGL2={() => false}
+      />,
+    );
+    act(() => void ref.current!.highlightArea('femur', areas[0]!.textureId, areas[0]!.color));
+    act(() => void ref.current!.showWholeModel!());
+    expect(onAreaSelect).toHaveBeenLastCalledWith(null);
+    expect(screen.queryByText(new RegExp(areas[0]!.label!))?.getAttribute('role')).not.toBe('status');
+  });
+});

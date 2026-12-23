@@ -126,9 +126,37 @@ test(
   },
 );
 
+// #615 (CH-053): a subchapter without a main area opens on the first area its text links to, one with neither on the
+// whole model, and coming back shows the area again.
+test(
+  'a subchapter opens the model on the area its text links to, the next one without any on the whole model',
+  { tag: ['@chapters', '@stack', '@cross-browser'] },
+  async ({ page }) => {
+    await read(page);
+    const viewer = page.locator('[data-viewer-state]');
+    await expect(viewer).toHaveAttribute('data-viewer-state', /idle|fallback/, { timeout: 30_000 });
+    const box = page.getByRole('combobox', { name: text('viewer:areas.label') });
+    const selectedLine = text('viewer:areas.selected').replace('{name}', AREA_NAME);
+    await expect(box).toHaveValue(AREA_NAME);
+    await expect(page.getByRole('status').filter({ hasText: selectedLine })).toHaveCount(1);
+    await progress(page)
+      .getByRole('button', { name: `2. ${reading.subchapters[1]}` })
+      .click();
+    await expect(box).toHaveValue('');
+    await expect(page.getByRole('status').filter({ hasText: selectedLine })).toHaveCount(0);
+    await progress(page)
+      .getByRole('button', { name: new RegExp(`^1\\. ${reading.subchapters[0]}`) })
+      .click();
+    await expect(box).toHaveValue(AREA_NAME);
+  },
+);
+
 // #480: the reader shows the main texture until an area is selected, yet it offers the areas (combobox, labels, area
 // links), so the very first click on the model picks the area under the pointer – and so does a click after the
 // selection was cleared. In the default view the middle of the seeded sphere is "Rovník" (scene.spec #268).
+// The subchapter opens on the area its text links to, the north pole (#615): the selection is cleared and the camera put
+// back to the default view first. So this proves the pick after a clear, the state #480 broke in, not the very first
+// click of a viewer that never had a selection.
 // Read-only over the seeded chapter.
 test(
   'the first click on the model selects the area under the pointer, and so does a click after clearing it',
@@ -140,7 +168,10 @@ test(
     test.skip(!webgl2, 'no WebGL 2 here: the fallback has no model to click');
     await expectTexturedModel(page);
     const box = page.getByRole('combobox', { name: text('viewer:areas.label') });
+    await expect(box).toHaveValue(AREA_NAME);
+    await page.getByRole('button', { name: text('viewer:areas.clear') }).click();
     await expect(box).toHaveValue('');
+    await sceneCanvas(page).press('r');
     const area = AREAS[1];
     const selectedLine = text('viewer:areas.selected').replace('{name}', area);
     // Idle = the scene's queue is empty: the areas texture is loaded (it arrives beside the main one) and a clear has

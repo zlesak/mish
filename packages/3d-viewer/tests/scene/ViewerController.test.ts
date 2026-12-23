@@ -24,9 +24,11 @@ function sceneMock() {
     setBackground: vi.fn(async () => undefined),
     restoreDefaultBackground: vi.fn(async () => undefined),
     getThumbnail: vi.fn(async () => 'thumb-data'),
+    showDefaultView: vi.fn(),
     focusArea: vi.fn((_modelId: string, _textureId: string, _color: string) => true),
     getLastAreaFocus: vi.fn(() => null),
     areaFocusSettled: vi.fn(async () => undefined),
+    holdView: vi.fn((): (() => boolean) => () => true),
     computeAreaAnchors: vi.fn(async () => [] as unknown[] | null),
     setCallouts: vi.fn(),
     clearCallouts: vi.fn(),
@@ -62,6 +64,111 @@ describe('ViewerController (old three-javascript bridge)', () => {
     controller.dispose();
     expect(instances[1]!.dispose).toHaveBeenCalledTimes(1);
     expect(controller.getDebugState().hasInstance).toBe(false);
+  });
+
+  it('#615 notes the request for a highlight and a focus when it is asked for, not when its turn comes', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    const model = { id: 'm1', url: '/m1', textures: [{ id: 't1', url: '/t1' }] };
+    const selection = { activeModelId: 'm1', textureId: 't1', highlight: { textureId: 't1', color: '#ff0000' } };
+    controller.sync([model], selection);
+    expect(scene.holdView).toHaveBeenCalledTimes(1);
+    await controller.idle();
+    // Drawn again with another strength is no new request.
+    controller.setMaskOpacity(0.5, { modelId: 'm1', textureId: 't1', color: '#ff0000' });
+    expect(scene.holdView).toHaveBeenCalledTimes(1);
+    await controller.idle();
+
+    // The user takes the camera while the focus is still being computed: nothing flies.
+    let still = true;
+    scene.holdView.mockReturnValueOnce(() => still);
+    const focused = controller.focusSelectedArea();
+    still = false;
+    expect(await focused).toBe(false);
+    expect(scene.focusArea).not.toHaveBeenCalled();
+  });
+
+  it('#615 the default view waits for the model switch before it, and leaves a camera the user took meanwhile', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    scene.holds.mockReturnValue(true);
+    controller.sync([{ id: 'm1', url: '/m1' }], { activeModelId: 'm1' });
+    await controller.viewDefault();
+    expect(scene.showDefaultView).toHaveBeenCalledTimes(1);
+    expect(scene.showModelById.mock.invocationCallOrder[0]).toBeLessThan(
+      scene.showDefaultView.mock.invocationCallOrder[0]!,
+    );
+
+    scene.holdView.mockReturnValueOnce(() => false);
+    await controller.viewDefault();
+    // A model that failed to show leaves the one before it on screen, which is not moved.
+    scene.holds.mockReturnValue(false);
+    await controller.viewDefault();
+    expect(scene.showDefaultView).toHaveBeenCalledTimes(1);
+    // The view is owed to the next model that does get on screen, whichever it is, and once.
+    scene.holds.mockReturnValue(true);
+    await controller.showModel('m2');
+    expect(scene.showDefaultView).toHaveBeenCalledTimes(2);
+    await controller.showModel('m2');
+    expect(scene.showDefaultView).toHaveBeenCalledTimes(2);
+  });
+
+  it('#615 a new scene owes no view', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const models = [{ id: 'm1', url: '/m1' }];
+    controller.sync(models, { activeModelId: 'm1' });
+    await controller.viewDefault();
+
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[1]!;
+    scene.holds.mockReturnValue(true);
+    controller.sync(models, { activeModelId: 'm1' });
+    await controller.idle();
+    expect(scene.showDefaultView).not.toHaveBeenCalled();
+  });
+
+  it('#615 an area asked for after the default view failed is not overridden once the model is there', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    controller.sync([{ id: 'm1', url: '/m1' }], { activeModelId: 'm1' });
+    await controller.viewDefault();
+    await controller.applyMaskToMainTexture('m1', 't1', '#ff0000');
+    scene.holds.mockReturnValue(true);
+    await controller.showModel('m1');
+    expect(scene.showDefaultView).not.toHaveBeenCalled();
+  });
+
+  it('#615 a failed highlight is reported as one: the model itself is on screen', async () => {
+    const onError = vi.fn();
+    const scene = sceneMock();
+    const controller = new ViewerController({ onError, quietErrors: true }, () => scene as unknown as ThreeJSScene);
+    await controller.init(document.createElement('canvas'));
+    const error = new Error('worker');
+    scene.applyMaskToMainTexture.mockRejectedValueOnce(error);
+
+    await controller.applyMaskToMainTexture('m1', 't1', '#ff0000');
+
+    expect(onError).toHaveBeenCalledWith(error, expect.objectContaining({ modelId: 'm1', highlight: 't1:#ff0000::' }));
+  });
+
+  it('#615 the same area asked for again after its highlight failed is drawn again, once', async () => {
+    const scene = sceneMock();
+    const controller = new ViewerController({ quietErrors: true }, () => scene as unknown as ThreeJSScene);
+    await controller.init(document.createElement('canvas'));
+    const selection = { activeModelId: 'm1', textureId: 't1', highlight: { textureId: 't1', color: '#ff0000' } };
+    scene.applyMaskToMainTexture.mockRejectedValueOnce(new Error('worker'));
+    controller.sync([{ id: 'm1', url: '/m1', textures: [{ id: 't1', url: '/t1' }] }], selection);
+    await controller.idle();
+
+    expect(controller.retryHighlight('t1', '#00ff00')).toBe(false); // another area: the sync of the change does it
+    expect(controller.retryHighlight('t1', '#ff0000')).toBe(true);
+    expect(controller.retryHighlight('t1', '#ff0000')).toBe(false);
+    await controller.idle();
+    expect(scene.applyMaskToMainTexture).toHaveBeenCalledTimes(2);
   });
 
   it('does not initialise a scene disposed or replaced before its turn (#528)', async () => {

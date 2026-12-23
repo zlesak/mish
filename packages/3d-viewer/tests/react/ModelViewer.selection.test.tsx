@@ -1,9 +1,9 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useState } from 'react';
+import { startTransition, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AreaPick, SceneCallbacks } from '../../src/scene/types';
-import type { ViewerSelection } from '../../src/scene/ViewerController';
+import type { ViewerController, ViewerSelection } from '../../src/scene/ViewerController';
 import { areaCombobox, chooseArea, chosenOption, offeredAreaNames } from '../areas';
 import { renderWithI18n } from '../i18n';
 import type { ViewerArea } from '../../src/react/areas';
@@ -17,6 +17,8 @@ const scene = vi.hoisted(() => ({
   callbacks: null as null | (SceneCallbacks & { onAreaPicked?: (pick: AreaPick) => void }),
   syncs: [] as ViewerSelection[],
   focusCalls: 0,
+  retries: [] as string[],
+  retry: false,
 }));
 
 vi.mock('../../src/scene/ViewerController', () => ({
@@ -34,6 +36,10 @@ vi.mock('../../src/scene/ViewerController', () => ({
       scene.syncs.push(selection);
     }
     setMaskOpacity() {}
+    retryHighlight(textureId: string, color: string) {
+      scene.retries.push(`${textureId}:${color}`);
+      return scene.retry;
+    }
     setBackground() {
       return Promise.resolve();
     }
@@ -53,6 +59,8 @@ beforeEach(() => {
   scene.callbacks = null;
   scene.syncs = [];
   scene.focusCalls = 0;
+  scene.retries = [];
+  scene.retry = false;
 });
 
 /** femur.1001 (main, no areas), femur.1001-parts1 and -parts2 with their own areas – the user's model in #243. */
@@ -139,6 +147,87 @@ describe('#242 selection vs. clicks on the scene', () => {
     await viewer({ highlightedArea: areas[0]!, onAreaSelect });
     act(() => scene.callbacks!.onAreaPicked!(pick('#123456')));
     expect(onAreaSelect).not.toHaveBeenCalled();
+  });
+});
+
+describe('#615 a highlight that cannot be drawn (its worker does not load)', () => {
+  it('leaves the model as it is, says the area is not highlighted, and tries the next one', async () => {
+    const user = userEvent.setup();
+    const onError = vi.fn();
+    await viewer({ onError });
+    await chooseArea(user, 'Hlavice');
+    const error = new Error('Mask worker failed');
+
+    const { onError: viewerError } = scene.callbacks as unknown as Required<
+      NonNullable<ConstructorParameters<typeof ViewerController>[0]>
+    >;
+    act(() => viewerError(error, { modelId: 'femur', highlight: 'parts1:#ff0000::' }));
+
+    expect(screen.queryByText('Model se nepodařilo zobrazit')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Zkusit znovu' })).toBeNull();
+    expect(screen.getByText(/Vybraná oblast: Hlavice \(není zvýrazněná, zvýraznění se nepodařilo\)/)).toBeTruthy();
+    expect(onError).toHaveBeenCalledWith(error);
+
+    await chooseArea(user, 'Krček');
+    expect(screen.queryByText(/není zvýrazněná/)).toBeNull();
+    await chooseArea(user, 'Hlavice');
+    expect(screen.queryByText(/není zvýrazněná/)).toBeNull();
+  });
+
+  const fail = (highlight: string) => {
+    const { onError } = scene.callbacks as unknown as Required<
+      NonNullable<ConstructorParameters<typeof ViewerController>[0]>
+    >;
+    act(() => onError(new Error('Mask worker failed'), { modelId: 'femur', highlight }));
+  };
+
+  it('a late failure of the highlight before is not said of the next one', async () => {
+    const user = userEvent.setup();
+    await viewer();
+    await chooseArea(user, 'Hlavice');
+    await chooseArea(user, 'Krček');
+    fail('parts1:#ff0000::');
+    expect(screen.queryByText(/není zvýrazněná/)).toBeNull();
+  });
+
+  it('the same area picked again is tried again', async () => {
+    const user = userEvent.setup();
+    await viewer();
+    await chooseArea(user, 'Hlavice');
+    fail('parts1:#ff0000::');
+    scene.retry = true;
+
+    await chooseArea(user, 'Hlavice');
+
+    expect(scene.retries.at(-1)).toBe('parts1:#ff0000');
+    expect(screen.queryByText(/není zvýrazněná/)).toBeNull();
+    fail('parts1:#ff0000::');
+    expect(screen.getByText(/není zvýrazněná/)).toBeTruthy();
+  });
+
+  it('a result with only the correct area says that it is not drawn', async () => {
+    await viewer({ highlightedArea: null, correctArea: { textureId: 'parts1', color: '#ff0000' } });
+    fail('::parts1:#ff0000');
+    expect(screen.getByTestId('correct-area').textContent).toContain('zvýraznění se nepodařilo');
+  });
+
+  it('the failed drawing of one correct area is not said of the next question’s', async () => {
+    const correct = (color: string) => (
+      <ModelViewer
+        models={[femur]}
+        activeModelId="femur"
+        activeTextureId="parts1"
+        areas={areas}
+        highlightedArea={null}
+        correctArea={{ textureId: 'parts1', color }}
+        detectWebGL2={() => true}
+      />
+    );
+    const view = await renderWithI18n(correct('#ff0000'));
+    await waitFor(() => expect(scene.callbacks).not.toBeNull());
+    fail('::parts1:#ff0000');
+    view.update(correct('#00ff00'));
+    expect(screen.getByTestId('correct-area').textContent).not.toContain('nepodařilo');
   });
 });
 
@@ -290,6 +379,10 @@ describe('#476 another model drops the selection of the previous model', () => {
         <button type="button" onClick={() => setModel('sphere')}>
           sphere
         </button>
+        {/* As the reader switches: the router applies a change of the address in a transition. */}
+        <button type="button" onClick={() => startTransition(() => setModel('sphere'))}>
+          sphere later
+        </button>
         <button type="button" onClick={() => setModel('bare')}>
           bare
         </button>
@@ -384,6 +477,73 @@ describe('#476 another model drops the selection of the previous model', () => {
 
     expect(lastHighlight()).toEqual({ textureId: 'sphere-parts', color: '#ff0000' });
     expect((areaCombobox() as HTMLInputElement).value).toBe('Pól');
+  });
+
+  // The e2e failure of #699: the subchapter opens on the area and the reader presses its link. The press sets the area
+  // that is already set, which React keeps waiting; the switch's transition must not bring it back.
+  it.each([1, 2, 3, 4, 5])(
+    'highlighted %i time(s) by the host, it does not follow to the next model',
+    async (times) => {
+      const onAreaSelect = vi.fn();
+      const ref = { current: null as null | import('../../src/react/ModelViewer').ModelViewerHandle };
+      await renderWithI18n(<Reader viewerRef={ref} onAreaSelect={onAreaSelect} />);
+      await waitFor(() => expect(ref.current).not.toBeNull());
+      for (let i = 0; i < times; i++) act(() => void ref.current!.highlightArea('femur', 'parts1', '#ff0000'));
+
+      switchTo('sphere later');
+
+      await waitFor(() => expect((areaCombobox() as HTMLInputElement).value).toBe(''));
+      expect(lastHighlight()).toBeNull();
+      expect(onAreaSelect).toHaveBeenLastCalledWith(null);
+    },
+  );
+
+  it.each([3, 4])('without WebGL 2, highlighted %i times, it does not follow either', async (times) => {
+    const ref = { current: null as null | import('../../src/react/ModelViewer').ModelViewerHandle };
+    await renderWithI18n(<Reader viewerRef={ref} webgl={false} />);
+    await waitFor(() => expect(ref.current).not.toBeNull());
+    for (let i = 0; i < times; i++) act(() => void ref.current!.highlightArea('femur', 'parts1', '#ff0000'));
+
+    switchTo('sphere later');
+
+    await waitFor(() => expect((areaCombobox() as HTMLInputElement).value).toBe(''));
+    expect(screen.queryByRole('button', { name: 'Zrušit výběr oblasti' })).toBeNull();
+  });
+
+  it.each([true, false])('highlighted again and again, another area texture drops it too (WebGL %s)', async (webgl) => {
+    const ref = { current: null as null | import('../../src/react/ModelViewer').ModelViewerHandle };
+    function Detail() {
+      const [texture, setTexture] = useState('parts1');
+      return (
+        <>
+          <button type="button" onClick={() => startTransition(() => setTexture('parts2'))}>
+            parts2
+          </button>
+          <button type="button" onClick={() => startTransition(() => setTexture('parts1'))}>
+            parts1
+          </button>
+          <ModelViewer
+            ref={ref}
+            models={[femur]}
+            activeModelId="femur"
+            activeTextureId={texture}
+            areas={areas}
+            detectWebGL2={() => webgl}
+          />
+        </>
+      );
+    }
+    await renderWithI18n(<Detail />);
+    await waitFor(() => expect(ref.current).not.toBeNull());
+    if (webgl) await waitFor(() => expect(scene.callbacks).not.toBeNull());
+    for (let i = 0; i < 4; i++) act(() => void ref.current!.highlightArea('femur', 'parts1', '#ff0000'));
+
+    switchTo('parts2');
+    await waitFor(() => expect((areaCombobox() as HTMLInputElement).value).toBe(''));
+    // Back on the first texture nothing is selected: the drop is for good.
+    switchTo('parts1');
+    await act(() => Promise.resolve());
+    expect((areaCombobox() as HTMLInputElement).value).toBe('');
   });
 
   it('a controlled host (quiz) keeps its own highlight and is not told to clear it', async () => {

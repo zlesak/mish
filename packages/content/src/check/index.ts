@@ -179,6 +179,15 @@ export function internalLinks(content: ChapterContent): (InternalTarget & { bloc
   );
 }
 
+/** The areas the text links to (CH-037), in reading order. */
+export function areaLinks(content: ChapterContent): AreaRef[] {
+  return content.blocks.flatMap((block) =>
+    inlineFields(block)
+      .flatMap((html) => linksOf(parseInline(html)))
+      .flatMap((link) => (link.kind === 'area' ? [link.area] : [])),
+  );
+}
+
 /** CH-037: a link resolves when its model's texture still has an area with its stable id. */
 export const areaExists = (areas: AreaIndex, { modelId, textureId, areaId }: AreaRef): boolean =>
   Object.hasOwn(areas, modelId) &&

@@ -288,17 +288,19 @@ describe('#268 area focus: target on the surface', () => {
 
 describe('#268 area focus: the mask in UV space', () => {
   it('a triangle belongs to the area when at least two of its corners and centroid fall inside', () => {
-    // One triangle; mask 2 × 1: left pixel inside. Corners u = 0.2, 0.3 inside, 0.9 outside → in (3 of 4 with the
-    // centroid u ≈ 0.47); corners 0.2, 0.9, 0.9 → out (1 of 4, centroid 0.67).
+    // One triangle small enough to be judged whole; the mask's left half is inside. Corners u = 0.49, 0.495 inside,
+    // 0.52 outside → in (3 of 4 with the centroid u ≈ 0.50); corners 0.49, 0.52, 0.52 → out (1 of 4, centroid 0.51).
     const tri = (us: number[]): FocusMesh => ({
       name: 't',
       positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
       index: null,
       uvs: new Float32Array(us.flatMap((u) => [u, 0.5])),
     });
-    const mask = { inside: Uint8Array.from([1, 0]), width: 2, height: 1 };
-    expect(computeAreaFocus({ meshes: [tri([0.2, 0.3, 0.9])], mask, sampling: SAMPLING, view: VIEW })).not.toBeNull();
-    expect(computeAreaFocus({ meshes: [tri([0.2, 0.9, 0.9])], mask, sampling: SAMPLING, view: VIEW })).toBeNull();
+    const mask = maskOf((u) => u < 0.502, 1000);
+    expect(
+      computeAreaFocus({ meshes: [tri([0.49, 0.495, 0.52])], mask, sampling: SAMPLING, view: VIEW }),
+    ).not.toBeNull();
+    expect(computeAreaFocus({ meshes: [tri([0.49, 0.52, 0.52])], mask, sampling: SAMPLING, view: VIEW })).toBeNull();
   });
 
   it('flipY picks the image row: v = 0.9 is the top row with flipY (three default), the bottom row without (glTF)', () => {
@@ -838,5 +840,43 @@ describe('#453 area-index image', () => {
     const index = buildAreaIndex({ data: new Uint8ClampedArray([0, 0, 200, 255]), width: 1, height: 1 }, areas);
     expect(index.channels).toBe(2);
     expect([...index.data]).toEqual([300 & 255, 300 >> 8]);
+  });
+});
+
+describe('area focus on a very coarse model: a triangle far bigger than the area', () => {
+  // Two squares of 4 × 4 cells, front and back, each with its own half of the texture.
+  const half = (name: string, z: number, back: boolean, left: number): FocusMesh => {
+    const mesh = grid(name, square(2, z, 0, 0, back), 4, 4);
+    for (let i = 0; i < mesh.uvs!.length; i += 2) mesh.uvs![i] = left + mesh.uvs![i]! / 2;
+    return mesh;
+  };
+  const meshes = [half('front', 0.5, false, 0), half('back', -0.5, true, 0.5)];
+  const disc = (cu: number, cv: number, r: number) => (u: number, v: number) => Math.hypot(u - cu, v - cv) < r;
+
+  it('turns to the side of a spot that holds no two corners or centre of any triangle', () => {
+    const mask = maskOf(disc(0.79, 0.3, 0.04), 256);
+    const focus = computeAreaFocus({ meshes, mask, sampling: SAMPLING, view: VIEW })!;
+
+    expect(focus).not.toBeNull();
+    expect(focus.normal[2]).toBeCloseTo(-1, 5);
+    expect(focus.parts).toBe(1);
+    // u = 0.79 on the back half: x = (1 − 0.58 − 0.5) · 2; v = 0.3: y = (0.3 − 0.5) · 2.
+    expect(focus.target[0]).toBeCloseTo(-0.16, 1);
+    expect(focus.target[1]).toBeCloseTo(-0.4, 1);
+    expect(focus.radius).toBeLessThan(0.3);
+  });
+
+  it('of two such spots takes the side of the larger one', () => {
+    const big = disc(0.21, 0.3, 0.05);
+    const small = disc(0.79, 0.7, 0.02);
+    const focus = computeAreaFocus({
+      meshes,
+      mask: maskOf((u, v) => big(u, v) || small(u, v), 256),
+      sampling: SAMPLING,
+      view: VIEW,
+    })!;
+
+    expect(focus.parts).toBe(2);
+    expect(focus.normal[2]).toBeCloseTo(1, 5);
   });
 });

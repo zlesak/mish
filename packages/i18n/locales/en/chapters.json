@@ -83,7 +83,7 @@
         "model": "Contains model: {name}",
         "from": "Updated from {date}",
         "to": "Updated to {date}",
-        "issues": "With broken links"
+        "issues": "With model area problems"
       }
     },
     "create": "Create a chapter"
@@ -219,7 +219,7 @@
         "warning": "Warning:",
         "ok": "OK:"
       },
-      "hint": "Errors (empty name, empty content, a link to an area that does not exist, no main model) block saving. Warnings do not; we ask about them when you publish.",
+      "hint": "Errors (empty name, empty content, a link to an area that does not exist, a main area that is not in the model, no main model) block saving. Warnings do not; we ask about them when you publish.",
       "goTo": "Go to",
       "assign": "Assign",
       "areasOk": "All area links point to existing areas of the models.",
@@ -332,7 +332,7 @@
       "close": "Close",
       "titlePlain": "Publish the chapter",
       "confirmPlain": "Publish",
-      "warnings": "{count, plural, one {The check found # warning:} other {The check found # warnings:}}"
+      "warnings": "{count, plural, one {The check found # warning.} other {The check found # warnings.}}"
     },
     "conflict": {
       "title": "The chapter has changed meanwhile",
@@ -373,7 +373,7 @@
       "cancel": "Cancel",
       "confirm": "Delete chapter",
       "close": "Close",
-      "quizzes": "{count, plural, one {# quiz is linked to the chapter. It is detached but stays in the quiz library:} other {# quizzes are linked to the chapter. They are detached but stay in the quiz library:}}",
+      "quizzes": "{count, plural, one {# quiz is linked to the chapter. It is detached but stays in the quiz library.} other {# quizzes are linked to the chapter. They are detached but stay in the quiz library.}}",
       "quizzesMore": "{count, plural, one {and # more} other {and # more}}",
       "quizzesUnknown": "The linked quizzes could not be loaded. Deleting the chapter detaches its quizzes, but they stay.",
       "history": "The chapter's version history is deleted too."
@@ -527,7 +527,7 @@
       "restore": "Restore this version",
       "confirmTitle": "Restore version {version}?",
       "confirmText": "The chapter's name and content are replaced by version {version}; the description, main model and access stay. The current name and content are kept in the history.",
-      "confirmModels": "{count, plural, one {Version {version} does not have a heading that has a subchapter model. The model is removed, and restoring a newer version will not bring it back:} other {Version {version} does not have # headings that have a subchapter model. The models are removed, and restoring a newer version will not bring them back:}}",
+      "confirmModels": "{count, plural, one {Version {version} does not have a heading that has a subchapter model. The model is removed, and restoring a newer version will not bring it back.} other {Version {version} does not have # headings that have a subchapter model. The models are removed, and restoring a newer version will not bring them back.}}",
       "confirmModel": "“{title}”: {model}",
       "confirmUnsaved": "Unsaved changes in the editor are lost.",
       "confirm": "Restore",
@@ -639,7 +639,9 @@
     "close": "Close",
     "unknown": "We could not tell whether the owner was changed",
     "checkState": "The server did not answer. Reload the page and check whether the action was done.",
-    "offline": "You are offline, so nothing was sent. Try again once you are connected."
+    "offline": "You are offline, so nothing was sent. Try again once you are connected.",
+    "earlier": "Your earlier try already changed the owner: it is now {owner}. To choose somebody else, confirm the change again.",
+    "conflict": "Someone else changed this content in the meantime. The current version is loaded, confirm the change again."
   },
   "import": {
     "open": "Import from Moodle",
@@ -729,7 +731,7 @@
     "target": {
       "title": "Import from Moodle into the chapter",
       "intro": "The content of the Moodle book export (IMS CP package) is written into the chapter “{name}”. The chapters of the book become subchapters.",
-      "modes": "Add at the end: the chapter's content stays and the subchapters from Moodle follow it. Replace content: the import replaces the chapter's content; subchapters with the same name keep their model. The previous content stays in the version history. A published chapter changes at once.",
+      "modes": "Add at the end: the chapter's content stays and the subchapters from Moodle follow it. Replace content: the import replaces the chapter's content; subchapters with the same name keep their model. Either way, subchapters with the same name keep their main areas. The previous content stays in the version history. A published chapter changes at once.",
       "unsavedTitle": "You have unsaved changes",
       "unsaved": "The import starts from the saved version of the chapter. Unsaved changes in the editor are discarded after the import; save the chapter first if you want to keep them.",
       "append": "Add at the end",

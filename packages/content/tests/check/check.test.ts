@@ -3,6 +3,7 @@ import { describeScaling, MAX_GROWTH_4N, measureScaling } from '../scaling.js';
 import { area, doc, h, img, p, table } from '../../src/test/docs.js';
 import type { ChapterContent } from '../../src/types.js';
 import {
+  areaLinks,
   checkChapter,
   hasCheckErrors,
   internalHref,
@@ -374,5 +375,14 @@ describe('main areas of the subchapters (CH-050)', () => {
         params: { title: 'Zaniklá', modelId: 'skull', textureId: 'tex1', areaId: 'a-red' },
       },
     ]);
+  });
+});
+
+describe('areaLinks (#615)', () => {
+  it('lists the areas the text links to, in reading order', () => {
+    const link = (id: string) =>
+      `<mark class="texture-link" data-model-id="m" data-texture-id="t" data-area-id="${id}">x</mark>`;
+    const blocks = [p('a', `<b>${link('one')}</b> a ${link('two')}`), h('s', 1, link('three'))];
+    expect(areaLinks(doc(...blocks)).map((a) => a.areaId)).toEqual(['one', 'two', 'three']);
   });
 });

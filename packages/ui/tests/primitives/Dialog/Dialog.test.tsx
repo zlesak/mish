@@ -126,6 +126,11 @@ it.each([
   toast.remove();
 });
 
+it('marks an open dialog for a page that looks whether one is open', () => {
+  view('dialog');
+  expect(screen.getByRole('dialog').closest('[data-mish-dialog]')).not.toBeNull();
+});
+
 it('#655: placed as a sheet at the bottom edge, it stays a modal dialog with its title and close button', () => {
   render(
     <Dialog placement="sheet" title="Bart" closeLabel="Close" isOpen>

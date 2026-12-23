@@ -51,7 +51,9 @@ export function findingText(
         title: text(finding, 'title'),
       });
     case 'SUBCHAPTER_MAIN_AREA_ORPHANED': {
-      const area = areaName(text(finding, 'modelId'), text(finding, 'textureId'), text(finding, 'areaId'));
+      const area =
+        text(finding, 'area') ||
+        areaName(text(finding, 'modelId'), text(finding, 'textureId'), text(finding, 'areaId'));
       const title = text(finding, 'title');
       return title
         ? t('chapters:editor.findings.SUBCHAPTER_MAIN_AREA_ORPHANED', { title, area })

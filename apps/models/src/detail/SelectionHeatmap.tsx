@@ -210,7 +210,7 @@ function HeatmapView({ modelId, texture }: { modelId: string; texture: AreasText
         </figcaption>
       </figure>
       {picture.failed ? <p className={styles.intro}>{t('heatmap.imageError')}</p> : null}
-      <ScrollRegion aria-labelledby={captionId}>
+      <ScrollRegion className={styles.tableBox} aria-labelledby={captionId}>
         <table id={tableId} className={styles.table}>
           <caption id={captionId} className={styles.caption}>
             {t('heatmap.caption')}

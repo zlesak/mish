@@ -83,7 +83,7 @@
         "model": "Obsahuje model: {name}",
         "from": "Upraveno od {date}",
         "to": "Upraveno do {date}",
-        "issues": "S rozbitými odkazy"
+        "issues": "S problémy v oblastech modelu"
       }
     },
     "create": "Vytvořit kapitolu"
@@ -219,7 +219,7 @@
         "warning": "Upozornění:",
         "ok": "V pořádku:"
       },
-      "hint": "Chyby (prázdný název, prázdný obsah, odkaz na neexistující oblast, chybějící výchozí model) brání uložení. Upozornění ne; při publikování se na ně zeptáme.",
+      "hint": "Chyby (prázdný název, prázdný obsah, odkaz na neexistující oblast, hlavní oblast, která v modelu není, chybějící výchozí model) brání uložení. Upozornění ne; při publikování se na ně zeptáme.",
       "goTo": "Přejít",
       "assign": "Přiřadit",
       "areasOk": "Všechny odkazy na oblasti míří na existující oblasti modelů.",
@@ -332,7 +332,7 @@
       "close": "Zavřít",
       "titlePlain": "Publikovat kapitolu",
       "confirmPlain": "Publikovat",
-      "warnings": "{count, plural, one {Kontrola našla # upozornění:} few {Kontrola našla # upozornění:} other {Kontrola našla # upozornění:}}"
+      "warnings": "{count, plural, one {Kontrola našla # upozornění.} few {Kontrola našla # upozornění.} other {Kontrola našla # upozornění.}}"
     },
     "conflict": {
       "title": "Kapitola se mezitím změnila",
@@ -373,7 +373,7 @@
       "cancel": "Zrušit",
       "confirm": "Smazat kapitolu",
       "close": "Zavřít",
-      "quizzes": "{count, plural, one {Ke kapitole je navázaný # kvíz. Odpojí se, ale zůstane v knihovně kvízů:} few {Ke kapitole jsou navázané # kvízy. Odpojí se, ale zůstanou v knihovně kvízů:} other {Ke kapitole je navázaných # kvízů. Odpojí se, ale zůstanou v knihovně kvízů:}}",
+      "quizzes": "{count, plural, one {Ke kapitole je navázaný # kvíz. Odpojí se, ale zůstane v knihovně kvízů.} few {Ke kapitole jsou navázané # kvízy. Odpojí se, ale zůstanou v knihovně kvízů.} other {Ke kapitole je navázaných # kvízů. Odpojí se, ale zůstanou v knihovně kvízů.}}",
       "quizzesMore": "{count, plural, one {a # další} few {a # další} other {a # dalších}}",
       "quizzesUnknown": "Navázané kvízy se nepodařilo načíst. Kvízy se smazáním kapitoly odpojí, ale zůstanou.",
       "history": "Smaže se i historie verzí kapitoly."
@@ -527,7 +527,7 @@
       "restore": "Obnovit tuto verzi",
       "confirmTitle": "Obnovit verzi {version}?",
       "confirmText": "Název a obsah kapitoly se nahradí verzí {version}; popis, výchozí model a zpřístupnění zůstanou. Současný název a obsah se uloží do historie.",
-      "confirmModels": "{count, plural, one {Verze {version} nemá nadpis, u kterého je model podkapitoly. Model se odebere a obnovení novější verze ho nevrátí:} few {Verze {version} nemá # nadpisy, u kterých je model podkapitoly. Modely se odeberou a obnovení novější verze je nevrátí:} other {Verze {version} nemá # nadpisů, u kterých je model podkapitoly. Modely se odeberou a obnovení novější verze je nevrátí:}}",
+      "confirmModels": "{count, plural, one {Verze {version} nemá nadpis, u kterého je model podkapitoly. Model se odebere a obnovení novější verze ho nevrátí.} few {Verze {version} nemá # nadpisy, u kterých je model podkapitoly. Modely se odeberou a obnovení novější verze je nevrátí.} other {Verze {version} nemá # nadpisů, u kterých je model podkapitoly. Modely se odeberou a obnovení novější verze je nevrátí.}}",
       "confirmModel": "„{title}“: {model}",
       "confirmUnsaved": "Neuložené změny v editoru se ztratí.",
       "confirm": "Obnovit",
@@ -639,7 +639,9 @@
     "close": "Zavřít",
     "unknown": "Nepodařilo se zjistit, jestli byl vlastník změněn",
     "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla.",
-    "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení."
+    "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení.",
+    "earlier": "Vlastníka už změnil váš předchozí pokus: teď je to {owner}. Chcete-li určit někoho jiného, potvrďte změnu znovu.",
+    "conflict": "Obsah mezitím upravil někdo jiný. Aktuální verze je načtená, potvrďte změnu znovu."
   },
   "import": {
     "open": "Importovat z Moodle",
@@ -729,7 +731,7 @@
     "target": {
       "title": "Import z Moodle do kapitoly",
       "intro": "Obsah exportu knihy z Moodle (balíček IMS CP) se zapíše do kapitoly „{name}“. Kapitoly knihy se stanou podkapitolami.",
-      "modes": "Přidat na konec: obsah kapitoly zůstane a podkapitoly z Moodle přibudou za ním. Nahradit obsah: obsah kapitoly nahradí import; podkapitoly se stejným názvem si nechají svůj model. Předchozí obsah zůstane v historii verzí. Publikovaná kapitola se změní hned.",
+      "modes": "Přidat na konec: obsah kapitoly zůstane a podkapitoly z Moodle přibudou za ním. Nahradit obsah: obsah kapitoly nahradí import; podkapitoly se stejným názvem si nechají svůj model. Hlavní oblasti podkapitol se stejným názvem zůstanou v obou případech. Předchozí obsah zůstane v historii verzí. Publikovaná kapitola se změní hned.",
       "unsavedTitle": "Máte neuložené změny",
       "unsaved": "Import vychází z uložené verze kapitoly. Neuložené změny v editoru se po importu zahodí; pokud je chcete zachovat, nejdřív kapitolu uložte.",
       "append": "Přidat na konec",
