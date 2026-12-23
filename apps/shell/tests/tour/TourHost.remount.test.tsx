@@ -36,9 +36,16 @@ beforeEach(() => {
   window.localStorage.clear();
   Element.prototype.scrollIntoView = () => undefined;
   window.scrollTo = vi.fn() as typeof window.scrollTo;
+  // A wide header: jsdom applies no stylesheet, so the phone's menu button (#655) is told to be hidden.
+  Element.prototype.checkVisibility = function () {
+    return (
+      this.querySelector(':scope > [aria-haspopup="dialog"]') === null && !this.matches('[aria-haspopup="dialog"]')
+    );
+  };
 });
 afterEach(() => {
   cleanup();
+  delete (Element.prototype as Partial<Element>).checkVisibility;
   act(() => stopTour());
 });
 

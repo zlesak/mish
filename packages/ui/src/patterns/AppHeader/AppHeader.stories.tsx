@@ -48,8 +48,17 @@ export const WithLogo: Story = {
   tags: ['skip-visual'],
 };
 
-/** #61: a phone-width header collapses navigation and actions behind "Menu" (closed state, WCAG 1.4.10 at 320 px). */
+/**
+ * #655: a phone-width header is the word mark and one button with the current module (closed state, WCAG 1.4.10 at
+ * 320 px). The sheet it opens is the app's: a Dialog placed as a sheet (its own story there).
+ */
 export const MobileMenu: Story = {
-  args: { mobileMenu: { label: 'Menu', name: 'Menu: navigace a účet' } },
+  args: {
+    phoneMenu: {
+      label: 'Kapitoly',
+      name: 'Kapitoly – menu: navigace a účet',
+      load: () => Promise.resolve(() => null),
+    },
+  },
   tags: ['viewport-320'],
 };

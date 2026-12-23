@@ -92,11 +92,11 @@ describe('shell', () => {
     expect(render('/nope')).toContain(i18n.t('notFound.title', { ns: 'shell' }));
   });
 
-  it('the header has the documentation link, the mode switch (aria-pressed) and the mobile menu (#61)', () => {
+  it('a visitor’s header has the documentation link and the mode switch (aria-pressed), and no menu button (#61, #655)', () => {
     const html = render('/');
     expect(html).toContain(`href="/help" aria-label="${i18n.t('header.docs', { ns: 'shell' })}"`);
     expect(html).toMatch(/<button[^>]*aria-pressed="false"[^>]*aria-label="Tmavý režim"/);
-    expect(html).toContain(`aria-label="${i18n.t('nav.menuLabel', { ns: 'shell' })}"`);
+    expect(html).not.toContain(`aria-label="${i18n.t('nav.menuLabel', { ns: 'shell' })}"`);
     // Icons are decorative (the name is aria-label), Lucide renders inline SVG.
     expect(html).toMatch(/<svg[^>]*lucide[^>]*aria-hidden="true"/);
   });

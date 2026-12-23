@@ -11,7 +11,8 @@
     "models": "⟦Móóďělýý⟧",
     "quizzes": "⟦Kvíížý⟧",
     "menu": "⟦Měěňů⟧",
-    "menuLabel": "⟦Měěňů: ňáávígááčě áá účěěť⟧"
+    "menuLabel": "⟦Měěňů: ňáávígááčě áá účěěť⟧",
+    "menuLabelAt": "⟦{current} – měěňů: ňáávígááčě áá účěěť⟧"
   },
   "account": {
     "menu": "⟦ÚÚčěť⟧",
@@ -158,7 +159,7 @@
     "settings": "⟦Ňáášťávěěňí⟧",
     "appearance": "⟦Vžhlěěď⟧",
     "theme": "⟦{mode,select,dark{Ťmáávý} light{Švěěťlý} other{Póóďlě šýýšťémůů}}⟧",
-    "themeHint": "⟦Řýýčhlě přěěpňóůůť jďě íí íkóóňóůů v hlávííččě.⟧",
+    "themeHint": "⟦Řýýčhlě přěěpňóůůť jďě íí v hlávííččě, ňáá ťělěěfóňůů v měňůů.⟧",
     "language": "⟦Jáážýk⟧",
     "languageName": "⟦{language,select,cs{Čěěšťíňáá} en{ĚĚňglíšh} other{{language}}}⟧",
     "signOut": "⟦ÓÓďhlášííť šě⟧",

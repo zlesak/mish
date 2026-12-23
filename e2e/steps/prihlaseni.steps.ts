@@ -5,7 +5,7 @@ import { createBdd, test as base } from 'playwright-bdd';
 
 import { expectSignInError, KEYCLOAK_LOGIN, signIn, type TestUser } from '../lib/keycloak';
 import { settle } from '../lib/routes';
-import { expectSignedIn, useSession } from '../lib/session';
+import { accountItem, expectSignedIn, openAccountMenu, useSession } from '../lib/session';
 import { catalogText, texts } from '../lib/texts';
 
 const test = base.extend<{ tokens: string[]; pageErrors: string[] }>({
@@ -56,9 +56,7 @@ Given('otevře stránku {string}', async ({ page }, path: string) => {
 
 /** Opens the account menu once the button is there and waits for the open menu before its item is clicked. */
 async function chooseFromAccountMenu(page: Page, button: string | RegExp, item: string): Promise<void> {
-  await page.getByRole('button', { name: button }).click();
-  await expect(page.getByRole('menu')).toBeVisible();
-  await page.getByRole('menuitem', { name: item }).click();
+  await accountItem(await openAccountMenu(page, button), item).click();
 }
 
 When('se přihlásí z menu účtu jako {string}', async ({ page }, user: TestUser) => {

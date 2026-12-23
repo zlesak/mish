@@ -72,8 +72,10 @@ test(
     await page.getByRole('contentinfo').getByRole('link', { name: texts.shell.info.contact }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.info.title);
     await expect(page.locator('#contact')).toBeFocused();
+    // At the top, leaving room for the header that may come back over a narrow window (#655, scroll-padding).
     const top = await page.evaluate(() => document.getElementById('contact')!.getBoundingClientRect().top);
-    expect(Math.abs(top)).toBeLessThan(2);
+    expect(top).toBeGreaterThan(-2);
+    expect(top).toBeLessThan(62);
   },
 );
 
