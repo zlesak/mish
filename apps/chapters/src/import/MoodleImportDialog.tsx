@@ -96,8 +96,15 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
   // name arriving later does not move the focus again (a keyboard user may be on "Otevřít v editoru" by then).
   const outcomeRef = useRef<HTMLDivElement>(null);
   const outcomeTextId = `${useId()}-outcome`;
+  // "Zkusit jiný soubor" goes with its phase too: the keyboard goes to the choice of the file, the button before the input.
+  const againRef = useRef(false);
   useEffect(() => {
     if (phase.kind === 'done' || phase.kind === 'failed') outcomeRef.current?.focus();
+    if (phase.kind === 'form' && againRef.current) {
+      againRef.current = false;
+      const input = bodyRef.current?.querySelector('input[type="file"]');
+      (input?.previousElementSibling as HTMLElement | null | undefined)?.focus();
+    }
   }, [phase.kind]);
 
   const live = useOperation(operationStart, (finished) => {
@@ -190,6 +197,7 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
   };
 
   const reset = () => {
+    againRef.current = true;
     setFile(null);
     setOperationStart(null);
     setPhase({ kind: 'form' });

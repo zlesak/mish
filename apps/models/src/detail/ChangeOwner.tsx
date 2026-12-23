@@ -38,11 +38,12 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
    * whatever a later try is told or asks for.
    */
   const lostRef = useRef<{ ownerId: string; name: string; version: number }[]>([]);
-  // The dialog opens from the picker, which is gone by then: it has nothing to give the keyboard back to.
-  const [closed, setClosed] = useState<object>();
+  // Back on the button however the steps end: a picker reached by "Zpět" has nothing to give the keyboard back to.
+  const stepBeforeRef = useRef<Step>(null);
   useEffect(() => {
-    if (closed) document.querySelector<HTMLElement>('[data-opens="owner"]')?.focus();
-  }, [closed]);
+    if (step === null && stepBeforeRef.current) document.querySelector<HTMLElement>('[data-opens="owner"]')?.focus();
+    stepBeforeRef.current = step;
+  }, [step]);
   /** The model as this dialog has read it, while the page behind may still show an older one. */
   const [read, setRead] = useState<Model>();
   const now = read && (read.version ?? 1) > (model.version ?? 1) ? read : model;
@@ -65,7 +66,6 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
     setPicked(null);
     setError(null);
     setUnsure('');
-    setClosed({});
   };
   const confirm = async () => {
     if (!picked) return;

@@ -113,6 +113,20 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     expect(changed).toHaveBeenCalled();
   };
 
+  it.each(['cancel', 'x', 'Escape'])(
+    'the picker reached by "back" and closed by %s: the keyboard is on the button',
+    async (how) => {
+      const { user, dialog } = await confirm(() => (mode = 'outage'));
+      await said(dialog);
+      mode = 'ok';
+      await user.click(within(dialog).getByRole('button', { name: t('confirm.back') }));
+      const picker = await screen.findByRole('dialog', { name: t('title', { name: object.name }) });
+      if (how === 'Escape') await user.keyboard('{Escape}');
+      else await user.click(within(picker).getByRole('button', { name: how === 'x' ? t('close') : t('cancel') }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('button') })));
+    },
+  );
   it('a refusal stays a refusal', async () => {
     const { dialog } = await confirm(() => (mode = 'refused'));
     expect(await said(dialog)).toBe(i18n.t('errors:NOT_PERMITTED'));

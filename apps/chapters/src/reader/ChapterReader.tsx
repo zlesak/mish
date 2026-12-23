@@ -206,7 +206,8 @@ function keepFocusOverRestart(old: Element | null): void {
       (name ? named()[place] : undefined) ?? document.getElementById(heading) ?? document.getElementById(PAGE_TITLE_ID);
     if (!(next instanceof HTMLElement) || next === document.activeElement) return;
     held = next;
-    next.focus({ preventScroll: true });
+    // The page's heading stands for a panel that is gone: the shorter page may have it out of view.
+    next.focus({ preventScroll: next.id !== PAGE_TITLE_ID });
   });
   const taken = (event: Event) => {
     if (event.target !== held) stop();

@@ -46,11 +46,12 @@ export function ChangeOwner({
    * whatever a later try is told or asks for.
    */
   const lostRef = useRef<{ ownerId: string; name: string; version: number }[]>([]);
-  // The dialog opens from the picker, which is gone by then: it has nothing to give the keyboard back to.
-  const [closed, setClosed] = useState<object>();
+  // Back on the button however the steps end: a picker reached by "Zpět" has nothing to give the keyboard back to.
+  const stepBeforeRef = useRef<Step>(null);
   useEffect(() => {
-    if (closed) document.querySelector<HTMLElement>('[data-opens="owner"]')?.focus();
-  }, [closed]);
+    if (step === null && stepBeforeRef.current) document.querySelector<HTMLElement>('[data-opens="owner"]')?.focus();
+    stepBeforeRef.current = step;
+  }, [step]);
   /** The quiz as this dialog has read it, while the page behind may still show an older one. */
   const [read, setRead] = useState<QuickQuiz>();
   const now = read && (read.version ?? 1) > (quiz.version ?? 1) ? read : quiz;
@@ -73,7 +74,6 @@ export function ChangeOwner({
     setPicked(null);
     setError(null);
     setUnsure('');
-    setClosed({});
   };
   const confirm = async () => {
     if (!picked) return;

@@ -54,11 +54,12 @@ export function ChangeOwner({
    * whatever a later try is told or asks for.
    */
   const lostRef = useRef<{ ownerId: string; name: string; version: number; keep: string | null }[]>([]);
-  // The dialog opens from the picker, which is gone by then: it has nothing to give the keyboard back to.
-  const [closed, setClosed] = useState<object>();
+  // Back on the button however the steps end: a picker reached by "Zpět" has nothing to give the keyboard back to.
+  const stepBeforeRef = useRef<Step>(null);
   useEffect(() => {
-    if (closed) document.querySelector<HTMLElement>('[data-opens="owner"]')?.focus();
-  }, [closed]);
+    if (step === null && stepBeforeRef.current) document.querySelector<HTMLElement>('[data-opens="owner"]')?.focus();
+    stepBeforeRef.current = step;
+  }, [step]);
   /** The chapter as this dialog last read or changed it, while the page may show an older one: the next press goes from there. */
   const [read, setRead] = useState<Chapter>();
   const now = read && (read.version ?? 1) > (chapter.version ?? 1) ? read : chapter;
@@ -92,7 +93,6 @@ export function ChangeOwner({
     setError(null);
     setUnsure('');
     setKeep(false);
-    setClosed({});
   };
   // The option only means something for a previous owner other than the new one (the box is shown only then).
   const keepEffective = keep && !!now.ownerId && now.ownerId !== picked?.id;

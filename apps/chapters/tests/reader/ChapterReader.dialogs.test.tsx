@@ -195,6 +195,19 @@ it('a button that leaves the new page passes the keyboard to the heading of its 
   expect(document.activeElement).toBe(screen.getByRole('heading', { name: access('title') }));
 });
 
+it('when the whole panel is gone, the focused heading of the page is scrolled to', async () => {
+  const { client } = await restartedOnRemoval();
+  const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+  // An own chapter of an admin who does not teach: nothing to manage, both panels go.
+  stored = { ...stored, ownerId: 'carol-sub', version: stored.version + 1, name: 'Loketní kost' };
+  await act(() => client.invalidateQueries());
+  const heading = await title('Loketní kost');
+  await pause();
+  expect(document.activeElement).toBe(heading);
+  expect(focus.mock.calls[focus.mock.contexts.lastIndexOf(heading)]).toEqual([{ preventScroll: false }]);
+  focus.mockRestore();
+});
+
 it.each([
   ['a press somewhere', () => fireEvent.pointerDown(document.body)],
   [
