@@ -181,8 +181,8 @@ function Loader(props: RemoteAppProps) {
   );
 }
 
-/** A modal dialog; a toast is an `alertdialog` too, and says it is not modal. */
-const OPEN_DIALOG = ':is([role="dialog"], [role="alertdialog"]):not([aria-modal="false"])';
+/** A modal dialog of `@mish/ui`, or one on its way; not a toast or a bubble of the tour, which have the role too. */
+const OPEN_DIALOG = '[data-mish-dialog]';
 
 /**
  * The chapter the reader shows. A new version starts the reader again, and an open dialog of its page would be gone with

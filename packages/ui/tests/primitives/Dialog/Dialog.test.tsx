@@ -125,3 +125,8 @@ it.each([
   expect(document.activeElement).toBe(screen.getByRole('button', { name: to }));
   toast.remove();
 });
+
+it('marks an open dialog for a page that looks whether one is open', () => {
+  view('dialog');
+  expect(screen.getByRole('dialog').closest('[data-mish-dialog]')).not.toBeNull();
+});

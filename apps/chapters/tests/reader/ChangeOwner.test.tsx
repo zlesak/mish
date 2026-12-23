@@ -327,6 +327,41 @@ describe('the reader and its open dialogs', () => {
     expect(document.activeElement).toBe(field);
   });
 
+  /** A new version with another name arrives. */
+  async function newVersion(client: QueryClient) {
+    stored = { ...chapter, version: 6, name: 'Holenní kost' };
+    await act(() => client.invalidateQueries());
+  }
+  const renamed = () => screen.findByRole('heading', { level: 1, name: 'Holenní kost' });
+
+  it('a new version of a page with nothing open is shown, with nothing else changing on it', async () => {
+    stored = chapter;
+    const client = testQueryClient();
+    render(remote(i18n, '/chapters/c1', client));
+    await screen.findByRole('button', { name: t('owner.button') });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    await newVersion(client);
+    expect(await renamed()).toBeTruthy();
+  });
+
+  it.each([
+    ['a bubble of the tour', { role: 'dialog' }],
+    ['a toast', { role: 'alertdialog', 'aria-modal': 'false' }],
+  ])('%s does not keep the old version on the page', async (_, attributes) => {
+    stored = chapter;
+    const client = testQueryClient();
+    render(remote(i18n, '/chapters/c1', client));
+    await screen.findByRole('button', { name: t('owner.button') });
+    const other = document.body.appendChild(document.createElement('section'));
+    for (const [name, value] of Object.entries(attributes)) other.setAttribute(name, value);
+    try {
+      await newVersion(client);
+      expect(await renamed()).toBeTruthy();
+    } finally {
+      other.remove();
+    }
+  });
+
   it('a new version read while a dialog is open waits for the dialog to close', async () => {
     stored = chapter;
     const client = testQueryClient();

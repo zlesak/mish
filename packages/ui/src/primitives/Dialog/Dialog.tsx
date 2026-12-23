@@ -97,7 +97,8 @@ export function Dialog({ title, closeLabel, children, actions, role = 'dialog', 
     <ModalOverlay {...overlay} isDismissable={dismissable} className={styles.overlay}>
       <Modal className={styles.modal}>
         {/* Around the dialog, which takes no key handler of its own; no box, so the layout is the dialog's. */}
-        <div className={styles.keys} onKeyDown={wrapAltTab}>
+        {/* `data-mish-dialog`: a page may look whether a modal dialog is open (no `aria-modal` is set for one). */}
+        <div className={styles.keys} data-mish-dialog="" onKeyDown={wrapAltTab}>
           {/* An alert's sentences and short lists explain the choice: read on opening, not only the title. */}
           <AriaDialog role={role} aria-describedby={dismissable ? undefined : description} className={styles.dialog}>
             {({ close }) => (

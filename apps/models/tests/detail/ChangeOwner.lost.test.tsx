@@ -288,6 +288,12 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     await press();
     await done();
   });
+  it('after somebody else’s change the next press goes over the version read, also before the page has it', async () => {
+    const { dialog, press } = await confirm(() => (stored = { ...object, version: 7 }));
+    expect(await said(dialog)).toBe(conflict());
+    await press();
+    await done();
+  });
   it('a refusal for want of the right offers no other try', async () => {
     const { dialog } = await confirm(() => (mode = 'refused'));
     await said(dialog);
