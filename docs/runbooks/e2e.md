@@ -188,7 +188,7 @@ noční workflow se zatím nezakládá (CI běží na GitHub Actions, `.github/w
 ```bash
 infra/deploy/build-images.sh                      # nebo existující image
 e2e/scripts/stack.sh up <verze>
-node perf/upload-150mb.ts --base-url https://localhost:9543
+NODE_EXTRA_CA_CERTS=e2e/.stack/ca.pem node perf/upload-150mb.ts --base-url https://localhost:9543
 e2e/scripts/stack.sh down
 ```
 
@@ -220,7 +220,7 @@ K6="docker run --rm --network host -v $PWD/perf/k6:/k6:ro -e BASE_URL=https://lo
 $K6 run -e SCALE=0.05 -e USERS=20 /k6/exam.js
 $K6 run /k6/exam.js                                  # ~16 min: start 2 min, ukládání 10 min, uzavření úlohou
 $K6 run /k6/zones.js                                 # ~3 min
-perf/k6/bulkhead.sh https://localhost:9543           # ~4 min, potřebuje i Node 24 na hostiteli
+STATE_DIR=e2e/.stack perf/k6/bulkhead.sh https://localhost:9543           # ~4 min, potřebuje i Node 24 na hostiteli
 $K6 run /k6/search-cap.js                            # naposled: kapitoly po sobě nechává (stack se stejně zahodí)
 e2e/scripts/stack.sh down                            # uživatelé i data zmizí se svazky
 ```

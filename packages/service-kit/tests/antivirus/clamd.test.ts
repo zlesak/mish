@@ -2,6 +2,7 @@ import net from 'node:net';
 import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ClamdScanner, parseClamdReply, virusScanStep, VirusScanUnavailableError } from '../../src/antivirus/clamd';
+import { describeScaling, MAX_GROWTH_4N, measureScaling } from '../../src/testing/scaling';
 
 // A fake clamd speaking INSTREAM (zINSTREAM\0, <u32 length><bytes>…, <u32 0>), so the fail-closed contract is tested
 // without the real daemon: only "stream: OK" is clean (T-B4-03, brief W7).
@@ -235,5 +236,18 @@ describe('replies without the NUL terminator (DEVCR M1)', () => {
       verdict: 'error',
       reason: 'size-limit',
     });
+  });
+});
+
+describe('parseClamdReply: the cost of a reply', () => {
+  it('grows linearly with a run of NUL bytes that does not end the reply', () => {
+    const scaling = measureScaling((n) => parseClamdReply(`stream: ${'\0'.repeat(n)}x`), 4_000);
+    expect(scaling.growth, describeScaling('NUL run', 4_000, scaling)).toBeLessThan(MAX_GROWTH_4N);
+  });
+
+  it('drops the trailing NULs only, and stays not clean for anything else', () => {
+    expect(parseClamdReply('stream: OK\0\0\0').verdict).toBe('clean');
+    expect(parseClamdReply('stream: OK\0x').verdict).toBe('error');
+    expect(parseClamdReply('\0\0').verdict).toBe('error');
   });
 });

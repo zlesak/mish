@@ -56,8 +56,11 @@ What the dataset holds (`scripts/seed/docs-data.ts`):
 
    ```sh
    COMPOSE_PROJECT_NAME=mishv1-e2e2 STATE_DIR=e2e/.stack2 MISH_DOCS_ASSETS=… DOCS_PASSWORD=… \
-     node scripts/seed/seed.ts --dataset docs --base-url https://localhost:9443
+     NODE_EXTRA_CA_CERTS=e2e/.stack2/ca.pem node scripts/seed/seed.ts --dataset docs --base-url https://localhost:9443
    ```
+
+   `ca.pem` is the stack's certificate, written by `stack.sh up`; a stack started before that gets it with
+   `docker exec mishv1-e2e2-nginx-1 cat /etc/nginx/ssl/fullchain.pem > e2e/.stack2/ca.pem`.
 
    A second run reuses everything and replays no student.
 

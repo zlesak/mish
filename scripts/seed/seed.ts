@@ -5,12 +5,14 @@
 // changes nothing.
 // Runbook: docs/runbooks/deploy.md ("Seed data").
 //
-//   node scripts/seed/seed.ts [--base-url https://localhost:9543] [--user alice]
+//   NODE_EXTRA_CA_CERTS=<state folder>/ca.pem node scripts/seed/seed.ts [--base-url https://localhost:9543] [--user alice]
+//                     ca.pem = the certificate of the stack's gateway, written by infra/deploy/deploy.sh into its
+//                     state folder (infra/.deploy; e2e/.stack* for e2e/scripts/stack.sh)
 //   SEED_PASSWORD=…   the user's password; default: read from the test realm (infra/keycloak/realm-mish.json)
 //   SEED_STUDENT_PASSWORDS=bart:…   passwords of the group's students (they sign in once so the API knows them, R61);
 //                     default: read from the test realm
 //
-//   node scripts/seed/seed.ts --dataset docs --base-url https://localhost:9443
+//   NODE_EXTRA_CA_CERTS=e2e/.stack2/ca.pem node scripts/seed/seed.ts --dataset docs --base-url https://localhost:9443
 //                     the docs dataset of the guide screenshots (#488, docs-seed.ts) on a fresh, dedicated stack;
 //                     needs MISH_DOCS_ASSETS (the femur files), DOCS_PASSWORD (the docs personas, docs-personas.sh) and
 //                     COMPOSE_PROJECT_NAME=mishv1-e2e2 STATE_DIR=e2e/.stack2: the docs slot only (DOCS_STACK; the
@@ -21,7 +23,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { SeedApi } from './api.ts';
+import { certificateHint, SeedApi } from './api.ts';
 import { DOCS_PASSWORD_ENV, loadDocsAssets } from './docs-data.ts';
 import { jpegAreaUv, seedDocs, stackBackdate } from './docs-seed.ts';
 import {
@@ -238,9 +240,6 @@ async function main(): Promise<number> {
     return 2;
   }
   const baseUrl = values['base-url'] ?? 'https://localhost:9543';
-  const host = new URL(baseUrl).hostname;
-  // The local stacks have a self-signed certificate; certificate checks stay on for any other host.
-  if (['localhost', '127.0.0.1', '::1', '[::1]'].includes(host)) process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0';
   if (values.dataset === 'docs') return mainDocs(baseUrl);
   const user = values.user;
   const api = await SeedApi.signIn(baseUrl, user, process.env['SEED_PASSWORD'] ?? testRealmPassword(user));
@@ -346,7 +345,9 @@ if (import.meta.main) {
   main().then(
     (code) => process.exit(code),
     (error: unknown) => {
-      console.error(`seed failed: ${error instanceof Error ? error.message : String(error)}`);
+      console.error(
+        `seed failed: ${certificateHint(error) ?? (error instanceof Error ? error.message : String(error))}`,
+      );
       process.exit(1);
     },
   );

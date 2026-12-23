@@ -1,6 +1,12 @@
 // Seed data (D8, M2-14): the synthetic files are what the API accepts (checked with the same parsers the upload uses),
 // and the seed is idempotent against a fake API: a second run creates nothing and republishes what was unpublished.
 // Runs in the e2e package's Vitest (e2e/vitest.config.ts); the real run against a stack is in docs/runbooks/deploy.md.
+import { execFile, execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import https from 'node:https';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { detectFileType, SNIFF_BYTES } from '../../packages/model-files/src/classify.ts';
@@ -462,4 +468,70 @@ describe('nightly 150 MB upload file (perf/upload-150mb.ts)', () => {
     expect(findings.filter((f) => f.severity === 'error')).toEqual([]);
     expect(detectFileType(new Uint8Array(bytes.subarray(0, SNIFF_BYTES)), bytes.length).type).toBe('obj');
   });
+});
+
+// The local stacks have a self-signed certificate (infra/compose.yaml cert-init): the seed and the upload verify it,
+// given the certificate in NODE_EXTRA_CA_CERTS.
+describe('a stack with a self-signed certificate', () => {
+  /** A server with a certificate like the one cert-init makes, and the child processes that call it. */
+  const withStack = async (work: (base: string, cert: string, seen: string[]) => Promise<void>) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'seed-tls-'));
+    const seen: string[] = [];
+    let server: https.Server | undefined;
+    try {
+      const [key, cert] = [path.join(dir, 'key.pem'), path.join(dir, 'fullchain.pem')];
+      execFileSync(
+        'openssl',
+        ['req', '-x509', '-nodes', '-days', '825', '-newkey', 'rsa:2048', '-subj', '/O=MISH local/CN=localhost'].concat(
+          ['-addext', 'subjectAltName=DNS:localhost,DNS:localhost,IP:127.0.0.1', '-keyout', key, '-out', cert],
+        ),
+        { stdio: 'ignore' },
+      );
+      server = https.createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
+        seen.push(`${req.method} ${req.url}`);
+        req.resume();
+        res.writeHead(401, { 'content-type': 'text/plain' });
+        res.end('no such user');
+      });
+      await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+      await work(`https://127.0.0.1:${(server.address() as AddressInfo).port}`, cert, seen);
+    } finally {
+      server?.closeAllConnections();
+      server?.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  /** Asynchronous: the server above answers from this process. */
+  const run = (script: string, base: string, ca?: string) =>
+    new Promise<{ code: number; stderr: string }>((resolve) => {
+      const env: NodeJS.ProcessEnv = { ...process.env, SEED_PASSWORD: 'test-password' };
+      delete env['NODE_EXTRA_CA_CERTS'];
+      if (ca) env['NODE_EXTRA_CA_CERTS'] = ca;
+      execFile(
+        process.execPath,
+        [path.resolve(import.meta.dirname, script), '--base-url', base],
+        { env, timeout: 30_000 },
+        (error, _stdout, stderr) => resolve({ code: typeof error?.code === 'number' ? error.code : 0, stderr }),
+      );
+    });
+
+  it.each(['seed.ts', '../../perf/upload-150mb.ts'])(
+    '%s verifies it: with the certificate it reaches the API, without it one sentence says how to pass it',
+    async (script) => {
+      await withStack(async (base, cert, seen) => {
+        const refused = await run(script, base);
+        expect(refused.code).toBe(1);
+        expect(refused.stderr.trim().split('\n')).toEqual([
+          expect.stringContaining('run with NODE_EXTRA_CA_CERTS=<state folder>/ca.pem'),
+        ]);
+        expect(seen).toEqual([]);
+
+        const trusted = await run(script, base, cert);
+        expect(trusted.stderr).toContain('sign-in of alice: 401 no such user');
+        expect(seen).toEqual(['POST /auth/realms/mish/protocol/openid-connect/token']);
+      });
+    },
+    60_000,
+  );
 });

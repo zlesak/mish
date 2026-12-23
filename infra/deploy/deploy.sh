@@ -196,6 +196,16 @@ PHASE=verifying
 "$HERE/verify.sh" "$VERSION"
 step "release $VERSION is live${DEPLOY_STARTED:+ (took $(( $(date +%s) - DEPLOY_STARTED )) s)}"
 
+# The gateway's certificate (public), for tools on this machine that verify the stack's self-signed one
+# (NODE_EXTRA_CA_CERTS for scripts/seed and perf/upload-150mb.ts). The release is live whether this works or not.
+CA_FILE="$STATE_DIR/ca.pem"
+if dc exec -T nginx cat /etc/nginx/ssl/fullchain.pem </dev/null >"$CA_FILE.tmp" 2>/dev/null && [ -s "$CA_FILE.tmp" ]; then
+  mv -f "$CA_FILE.tmp" "$CA_FILE"
+else
+  rm -f "$CA_FILE.tmp"
+  step "could not write $CA_FILE (docs/runbooks/deploy.md, \"Seed data\")"
+fi
+
 # Seed data (D8, M2-14): only when asked (SEED=1) on a deploy, and only where the test realm is imported (the seed
 # signs in through its mish-e2e client: staging-like and e2e stacks; a production realm has no such client). The
 # release is already live and stays live; a failed seed is reported with its own exit code.
@@ -203,8 +213,8 @@ if [ "${SEED:-}" = 1 ] && [ "$MODE" = deploy ]; then
   PHASE=seeding
   base_url="$(sed -n 's/^EXTERNAL_BASE_URL=//p' "$ENV_FILE" | tail -1)"
   step "seeding $base_url (scripts/seed/seed.ts)"
-  if ! node "$INFRA/../scripts/seed/seed.ts" --base-url "$base_url"; then
-    step "seed FAILED; release $VERSION is live. Run it again: node scripts/seed/seed.ts --base-url $base_url"
+  if ! NODE_EXTRA_CA_CERTS="$CA_FILE" node "$INFRA/../scripts/seed/seed.ts" --base-url "$base_url"; then
+    step "seed FAILED; release $VERSION is live. Run it again: NODE_EXTRA_CA_CERTS='$CA_FILE' node scripts/seed/seed.ts --base-url $base_url"
     exit 4
   fi
   step "seed done"

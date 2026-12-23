@@ -139,7 +139,7 @@ function decodeXml(raw: string): string {
   if (!raw.includes('&')) return raw;
   return raw.replace(/&([^;&\s]{0,12});?/g, (whole, body: string) => {
     if (!whole.endsWith(';')) return refuse('bare ampersand');
-    if (body in XML_ENTITIES) return XML_ENTITIES[body]!;
+    if (Object.hasOwn(XML_ENTITIES, body)) return XML_ENTITIES[body]!;
     const num = /^#(?:x([0-9a-fA-F]{1,6})|([0-9]{1,7}))$/.exec(body);
     if (!num) return refuse(`entity ${body}`);
     const code = num[1] !== undefined ? Number.parseInt(num[1], 16) : Number(num[2]);

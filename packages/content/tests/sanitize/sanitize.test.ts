@@ -258,3 +258,28 @@ describe('the test oracle', () => {
     expect(unsafePartsOfHtml('<a href="javascript:alert(1)">x</a>')).toEqual(['href protocol javascript: on <a>']);
   });
 });
+
+// Tag and entity names are looked up in fixed tables: a name every JavaScript object has is not in them.
+describe('names that are properties of every object', () => {
+  it.each(['constructor', 'valueof', 'tostring', 'hasownproperty'])(
+    '<%s> is unwrapped like any unknown tag',
+    (name) => {
+      expect(sanitizeInline(`a<${name} onclick="x()">b</${name}>c`)).toBe('abc');
+    },
+  );
+
+  it('&constructor; is an unknown reference and stays literal text', () => {
+    expect(decodeEntities('&constructor;')).toBe('&constructor;');
+    expect(sanitizeInline('a &constructor; b')).toBe('a &amp;constructor; b');
+  });
+
+  it('nothing but the listed attributes is written, whatever the values hold', () => {
+    const value = '&quot; onclick=&quot;x() &gt;&lt;img src=x&gt;';
+    const out = sanitizeInline(
+      `<a href="https://example.org/${value}" onclick="x()"><b onmouseover="x()">t</b></a>` +
+        `<mark class="texture-link" data-model-id="m${value}" data-texture-id="t" data-area-id="a">u</mark>`,
+    );
+    expect(unsafePartsOfHtml(out)).toEqual([]);
+    expect(out).toBe('<a href="https://example.org/&quot; onclick=&quot;x() &gt;&lt;img src=x&gt;"><b>t</b></a>u');
+  });
+});

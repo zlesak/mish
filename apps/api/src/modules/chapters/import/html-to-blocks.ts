@@ -274,7 +274,7 @@ export async function htmlToBlocks(html: string, options: ConvertOptions = {}): 
       }
       if (depth > limits.htmlDepth) continue;
       const children = serializeInline(node.childNodes, depth + 1);
-      const format = INLINE_FORMAT[node.tagName];
+      const format = Object.hasOwn(INLINE_FORMAT, node.tagName) ? INLINE_FORMAT[node.tagName] : undefined;
       if (format) out += `<${format}>${children}</${format}>`;
       else if (node.tagName === 'a') {
         const href = (attr(node, 'href') ?? '').trim();

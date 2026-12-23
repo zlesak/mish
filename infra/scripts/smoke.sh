@@ -325,7 +325,7 @@ docker run -d --rm --name "$GATE" --network "$NET" --volumes-from "$NGINX_CID" \
   --tmpfs /etc/nginx/conf.d:uid=101,gid=101 --tmpfs /tmp:uid=101,gid=101 \
   "$(docker inspect -f '{{.Config.Image}}' "$NGINX_CID")" >/dev/null
 for _ in $(seq 1 20); do docker exec "$GATE" wget -q -O /dev/null http://127.0.0.1:8080/healthz 2>/dev/null && break; sleep 0.5; done
-SSE="$(docker exec "$PROBE" node /scripts/sse-probe.mjs client "https://$GATE:8443" "$EXTERNAL_HOSTNAME" 2>&1 || true)"
+SSE="$(docker exec -e PROBE_CA="$(cat "$TMP/ca.pem")" "$PROBE" node /scripts/sse-probe.mjs client "https://$GATE:8443" "$EXTERNAL_HOSTNAME" 2>&1 || true)"
 sse_cleanup
 echo "  SSE through nginx: $SSE"
 check "SSE location answers 200 text/event-stream" \
@@ -371,7 +371,7 @@ flood() {
 # although each request carries a different X-Forwarded-For; and every other spelling of the login endpoints lands
 # in the same zone. Sized for a class behind one NAT address, not "10 a minute" (threat model T-B5-03).
 LOGIN="$(dc exec -T nginx nginx -T 2>/dev/null | docker run -i --rm --network "$NET" -v "$INFRA/scripts:/scripts:ro" \
-  "$NODE_IMAGE" node /scripts/rate-limit-probe.mjs "https://$(docker inspect -f '{{.Name}}' "$NGINX_CID" | tr -d /):8443" \
+  -e PROBE_CA="$(cat "$TMP/ca.pem")" "$NODE_IMAGE" node /scripts/rate-limit-probe.mjs "https://$(docker inspect -f '{{.Name}}' "$NGINX_CID" | tr -d /):8443" \
   "$EXTERNAL_HOSTNAME" mish 2>&1 || true)"
 echo "  login: $LOGIN"
 check "login zone found in the running config ($(jq -r '"rate \(.rate), burst \(.burst), nodelay \(.nodelay)"' <<<"$LOGIN" 2>/dev/null))" \

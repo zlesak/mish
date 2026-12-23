@@ -6,7 +6,7 @@ Stav k 13. 12. 2026 (main `57927fe`). Zdroje: testovací realm `infra/keycloak/r
 ## Jak persony používat
 
 - **Prostředí:** lokální stack `https://localhost:9543` naplněný seedem (`SEED=1 infra/deploy/deploy.sh <verze>`
-  nebo `node scripts/seed/seed.ts --base-url https://localhost:9543`). Hesla účtů jsou v testovacím realmu, sem se
+  nebo `NODE_EXTRA_CA_CERTS=infra/.deploy/ca.pem node scripts/seed/seed.ts --base-url https://localhost:9543`). Hesla účtů jsou v testovacím realmu, sem se
   neopisují.
 - **Jedna session = jedna persona + jedna charta** (60–90 min). Na začátku si zapiš personu, chartu a stav dat, na
   konci nálezy, otázky a pokrytí. Kombinace person (např. Alice tvoří, Bart čte) testuj ve dvou oknech prohlížeče

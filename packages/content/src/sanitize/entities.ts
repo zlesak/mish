@@ -116,7 +116,7 @@ export function decodeEntities(input: string): string {
       const hex = body[1] === 'x' || body[1] === 'X';
       return fromCodePoint(Number.parseInt(body.slice(hex ? 2 : 1), hex ? 16 : 10));
     }
-    const value = NAMED[body];
+    const value = Object.hasOwn(NAMED, body) ? NAMED[body] : undefined;
     if (value === undefined) return whole;
     if (!semicolon && !LEGACY_WITHOUT_SEMICOLON.has(body)) return whole;
     return value;

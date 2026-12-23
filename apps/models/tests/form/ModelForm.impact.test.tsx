@@ -180,7 +180,7 @@ describe('MOD-019 impact dialog in the model form', () => {
     expect(quizLink.getAttribute('href')).toBe('/quizzes/qz-1/edit');
     expect(quizLink.getAttribute('target')).toBe('_blank');
     const chapterLink = within(dialog).getByRole('link', {
-      name: new RegExp(t('detail.usage.unnamedChapter', { id: 'ch-1' }).replace(/[()]/g, '\\$&')),
+      name: new RegExp(t('detail.usage.unnamedChapter', { id: 'ch-1' }).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
     });
     expect(chapterLink.getAttribute('href')).toBe('/chapters/ch-1/edit');
     await user.click(within(dialog).getByRole('button', { name: t('form.impact.back') }));

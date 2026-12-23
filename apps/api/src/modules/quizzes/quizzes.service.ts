@@ -343,7 +343,10 @@ export class QuizzesService {
     if (current.version !== version) return err(await this.conflictOrMissing(current._id));
     try {
       const deleted = await this.transaction(async (session) => {
-        const doc = await this.collection.findOneAndDelete({ _id: current._id, version }, { session });
+        const doc = await this.collection.findOneAndDelete(
+          { _id: current._id, version: { $eq: version } },
+          { session },
+        );
         if (doc === null) throw new Abort(await this.conflictOrMissing(current._id, session));
         await this.emit(session, 'QuizDeleted', doc, {
           quizId: doc._id,

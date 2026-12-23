@@ -8,6 +8,27 @@ const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
 export const FIND_PAGE_SIZE = 100;
 export const FIND_MAX_PAGES = 20;
 
+/** Node's codes for a certificate whose issuer it does not know, as the self-signed one of a local stack. */
+const UNKNOWN_ISSUER = new Set([
+  'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+]);
+
+/**
+ * What to do when `error` is a `fetch` that could not verify the stack's certificate, or null for any other error. Node
+ * reads NODE_EXTRA_CA_CERTS only when it starts, so the caller has to pass it.
+ */
+export function certificateHint(error: unknown): string | null {
+  const code = ((error as { cause?: { code?: unknown } } | null)?.cause?.code ?? '') as string;
+  if (!UNKNOWN_ISSUER.has(code)) return null;
+  return (
+    `the stack's certificate cannot be verified (${code}): run with NODE_EXTRA_CA_CERTS=<state folder>/ca.pem, ` +
+    `for example e2e/.stack/ca.pem or infra/.deploy/ca.pem (how to write it: docs/runbooks/deploy.md, "Seed data")`
+  );
+}
+
 interface Operation {
   id: string;
   state: string;

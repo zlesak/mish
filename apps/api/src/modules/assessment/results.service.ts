@@ -89,13 +89,13 @@ export class ResultsService {
   }
 
   async ownerOf(quizId: string): Promise<string | null> {
-    return (await this.owners.findOne({ _id: quizId }))?.ownerId ?? null;
+    return (await this.owners.findOne({ _id: { $eq: quizId } }))?.ownerId ?? null;
   }
 
   async quizKnown(quizId: string): Promise<boolean> {
     return (
-      (await this.owners.countDocuments({ _id: quizId }, { limit: 1 })) > 0 ||
-      (await this.results.countDocuments({ quizId }, { limit: 1 })) > 0
+      (await this.owners.countDocuments({ _id: { $eq: quizId } }, { limit: 1 })) > 0 ||
+      (await this.results.countDocuments({ quizId: { $eq: quizId } }, { limit: 1 })) > 0
     );
   }
 

@@ -19,7 +19,7 @@ Je idempotentní: položku najde podle přesného názvu a znovu ji použije, dr
 
 ```sh
 SEED=1 infra/deploy/deploy.sh <verze>                          # nasadit a hned naplnit
-node scripts/seed/seed.ts --base-url https://localhost:9543    # samostatně po nasazení (Node 24)
+NODE_EXTRA_CA_CERTS=infra/.deploy/ca.pem node scripts/seed/seed.ts --base-url https://localhost:9543    # samostatně po nasazení (Node 24)
 ```
 
 Volby `--user`, `SEED_PASSWORD` a `SEED_STUDENT_PASSWORDS` (výchozí hesla jsou v testovacím realmu) jsou popsané
@@ -29,7 +29,7 @@ seed dat a vztah k seedu e2e: [`docs/runbooks/deploy.md`](../../docs/runbooks/de
 
 ## Docs dataset (#488)
 
-`node scripts/seed/seed.ts --dataset docs --base-url <url>` builds the dataset of the guide screenshots (personas,
+`NODE_EXTRA_CA_CERTS=e2e/.stack2/ca.pem node scripts/seed/seed.ts --dataset docs --base-url <url>` builds the dataset of the guide screenshots (personas,
 a real femur model from the folder in `MISH_DOCS_ASSETS`, a course, quizzes and a class's learning records) on the
 dedicated docs slot only (`COMPOSE_PROJECT_NAME=mishv1-e2e2`, `STATE_DIR=e2e/.stack2`, `https://localhost:9443`;
 anything else is refused): `docs-data.ts`, `docs-seed.ts`, personas `docs-personas.sh`, test `docs-seed.test.ts`. Runbook:

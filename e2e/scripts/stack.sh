@@ -6,7 +6,9 @@
 #   e2e/scripts/stack.sh up <version>    images mish-app:<version> and mish-web:<version> must exist (build-images.sh,
 #                                        or `docker load` in CI); validates the compose files, deploys, then copies the
 #                                        release's files and build metadata out of the web image into release/<version>
-#                                        (the suite reads its chunk maps: RELEASE_DIR=release/<version>)
+#                                        (the suite reads its chunk maps: RELEASE_DIR=release/<version>). deploy.sh
+#                                        leaves the gateway's certificate in $STATE_DIR/ca.pem (NODE_EXTRA_CA_CERTS
+#                                        for scripts/seed and perf/upload-150mb.ts)
 #   e2e/scripts/stack.sh logs            compose logs of every service (CI uploads them when a run fails)
 #   e2e/scripts/stack.sh down            stops the stack and removes its volumes (always run it)
 #

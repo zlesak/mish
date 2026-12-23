@@ -8,9 +8,11 @@
 //     GET /api/probe.json: 4 KB of JSON (compression of proxied API answers).
 //
 //   node sse-probe.mjs client https://<nginx> <hostname>
+//     PROBE_CA = the gateway's certificate (PEM): the connection is verified against it, for <hostname>.
 //     prints one JSON line: {status, contentType, contentEncoding, firstMs, secondMs, events, jsonEncoding}
 import http from 'node:http';
 import https from 'node:https';
+import { rootCertificates } from 'node:tls';
 
 const [role, ...args] = process.argv.slice(2);
 
@@ -36,11 +38,12 @@ if (role === 'serve') {
     .listen(port, () => console.log(`sse-probe listening on ${port}`));
 } else if (role === 'client') {
   const [base, host] = args;
+  const ca = [...rootCertificates, process.env.PROBE_CA].filter(Boolean);
   const get = (path) =>
     new Promise((resolve, reject) => {
       const req = https.get(
         `${base}${path}`,
-        { headers: { Host: host, Accept: 'text/event-stream', 'Accept-Encoding': 'gzip' }, rejectUnauthorized: false },
+        { headers: { Host: host, Accept: 'text/event-stream', 'Accept-Encoding': 'gzip' }, ca, servername: host },
         resolve,
       );
       req.on('error', reject);

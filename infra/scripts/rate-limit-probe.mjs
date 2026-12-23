@@ -13,6 +13,7 @@
 //      are 429. A spelling the login location does not cover goes to Keycloak unlimited and gets no 429 at all.
 // Prints one JSON line. HTTP/2, one connection: the volley arrives within a few milliseconds.
 import http2 from 'node:http2';
+import { rootCertificates } from 'node:tls';
 
 const [base, host, realm = 'mish'] = process.argv.slice(2);
 const config = await new Promise((resolve) => {
@@ -31,7 +32,9 @@ const perSecond = Number(zone[1]) / (zone[2] === 'm' ? 60 : 1);
 const burst = Number(use[1] ?? 0);
 Object.assign(result, { rate: `${zone[1]}r/${zone[2]}`, burst, nodelay: Boolean(use[2]) });
 
-const client = http2.connect(base, { servername: host, rejectUnauthorized: false });
+// PROBE_CA = the gateway's certificate (PEM): the connection is verified against it, for <hostname>.
+const ca = [...rootCertificates, process.env.PROBE_CA].filter(Boolean);
+const client = http2.connect(base, { servername: host, ca });
 client.on('error', () => {});
 let xff = 0;
 const post = (path) =>
