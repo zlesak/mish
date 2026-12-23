@@ -8,6 +8,7 @@ import { App } from './App';
 import { SessionExpiredDialog } from './auth/SessionExpiredDialog';
 import { AppError } from './AppError';
 import { ErrorBoundary } from './ErrorBoundary';
+import { MissingTexts } from './errors/MissingTexts';
 
 function Toasts() {
   const { t } = useTranslation('shell');
@@ -25,6 +26,8 @@ export function Root({ i18n, queryClient }: { i18n: I18n; queryClient: QueryClie
       <I18nextProvider i18n={i18n}>
         <AppLocaleProvider>
           <QueryClientProvider client={queryClient}>
+            {/* Outside the page's boundaries: it has to show whatever of the page is missing its texts. */}
+            <MissingTexts i18n={i18n} />
             {/* Nothing the shell renders may blank the page: the last-resort boundary keeps a message and a way home. */}
             <ErrorBoundary name="shell" fallback={(error) => <AppError error={error} />}>
               <BrowserRouter>

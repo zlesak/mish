@@ -4,6 +4,7 @@ export { I18nextProvider, useTranslation } from 'react-i18next';
 export type { i18n as I18n, TFunction } from 'i18next';
 export { createI18n, platformNamespaces, type CreateI18nOptions } from './i18n';
 export { loadCatalog } from './catalog';
+export { catalogFailures, type CatalogFailures } from './failures';
 export {
   defaultLanguage,
   isUiLanguage,

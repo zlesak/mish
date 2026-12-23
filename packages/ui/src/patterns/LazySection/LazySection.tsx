@@ -1,4 +1,4 @@
-import { Component, Suspense, type ReactNode } from 'react';
+import { Component, Suspense, useEffect, type ReactNode } from 'react';
 import { useTranslation } from '@mish/i18n';
 import type { FAILURE_EVENT, FailureDetail } from '@mish/rum/failure';
 import { Notification } from '../../primitives/Notification/Notification';
@@ -47,6 +47,25 @@ interface State {
   pending?: boolean;
   /** The keyboard was on the retry that brought the part: it goes to the part. */
   refocus?: boolean;
+}
+
+/** Stands for a dialog on its way, seen only once that takes long (a delay in CSS). Escape gives the dialog up. */
+function Waiting({ onClose, text }: { onClose?: (() => void) | undefined; text: string }) {
+  useEffect(() => {
+    // Before the page's own handlers: the key is for the dialog that is not there yet.
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || !onClose) return;
+      event.stopPropagation();
+      onClose();
+    };
+    window.addEventListener('keydown', escape, true);
+    return () => window.removeEventListener('keydown', escape, true);
+  }, [onClose]);
+  return (
+    <div className={`${styles.floating} ${styles.waiting}`} role="status">
+      {text}
+    </div>
+  );
 }
 
 class Boundary extends Component<LazySectionProps & { t: (key: string) => string }, State> {
@@ -118,7 +137,11 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
     const { failure, tries, pending, refocus } = this.state;
     const { children, fallback, onClose, question, t } = this.props;
     if (!failure) {
-      const content = <Suspense fallback={fallback}>{children}</Suspense>;
+      const content = (
+        <Suspense fallback={fallback ?? (this.floats ? <Waiting onClose={onClose} text={t('lazyLoading')} /> : null)}>
+          {children}
+        </Suspense>
+      );
       // A focusable wrapper only for the keyboard of a retry: nothing changes around a part otherwise.
       return !refocus ? (
         content

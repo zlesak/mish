@@ -2,6 +2,7 @@ import i18next, { type i18n } from 'i18next';
 import ICU from 'i18next-icu';
 import { initReactI18next } from 'react-i18next';
 import { catalogBackend } from './catalog';
+import { watchCatalogs } from './failures';
 import { defaultLanguage, pseudoLanguage, uiLanguages, type UiLanguage } from './languages';
 
 /** Namespaces the shell loads at start; a remote's own namespace is loaded when it calls `useTranslation('<ns>')`. */
@@ -27,6 +28,8 @@ export async function createI18n({
   instance.on('languageChanged', (lng) => {
     if (typeof document !== 'undefined') document.documentElement.lang = lng === pseudoLanguage ? defaultLanguage : lng;
   });
+  // Before init: the first catalogues may be the ones that do not arrive.
+  watchCatalogs(instance);
   await instance
     .use(ICU)
     .use(catalogBackend)
@@ -43,7 +46,8 @@ export async function createI18n({
       returnEmptyString: false,
       // React escapes; ICU has no {{ }} interpolation.
       interpolation: { escapeValue: false },
-      react: { useSuspense: true },
+      // 'added': what a retry brings in replaces the keys on screen (failures.ts).
+      react: { useSuspense: true, bindI18nStore: 'added' },
     });
   return instance;
 }

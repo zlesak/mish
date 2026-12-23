@@ -11,6 +11,7 @@ import { lazyRetry } from './lazyRetry';
 const Missing = lazyRetry(() =>
   Promise.reject(Object.assign(new Error('Loading chunk 3 failed.'), { name: 'ChunkLoadError' })),
 );
+const Slow = lazyRetry(() => new Promise<{ default: () => null }>(() => undefined));
 const close = () => undefined;
 const toasts = { label: 'Oznámení', closeLabel: 'Zavřít oznámení' };
 
@@ -35,6 +36,18 @@ type Story = StoryObj<typeof meta>;
 
 /** The part of a page that did not load: the message stands where it would be. */
 export const InPlace: Story = {};
+
+/** A dialog whose code takes long: said after a moment (checked by the play function); Escape gives it up. */
+export const Loading: Story = {
+  args: { children: <Slow />, onClose: close },
+  play: async () => {
+    const status = () => document.querySelector<HTMLElement>('[role="status"]');
+    for (let i = 0; i < 100 && !status(); i++) await new Promise((resolve) => setTimeout(resolve, 10));
+    if (status()?.checkVisibility({ visibilityProperty: true })) throw new Error('said at once');
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    if (!status()?.checkVisibility({ visibilityProperty: true })) throw new Error('not said');
+  },
+};
 
 /** The question of a dialog whose code did not load, answered in the message. */
 export const Question: Story = {
