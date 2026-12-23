@@ -24,6 +24,8 @@ export function findingText(t: TFunction<'models'>, finding: FormFinding): strin
       return t('models:check.FILE_CORRUPTED', p);
     case 'FILE_UNREADABLE':
       return t('models:check.FILE_UNREADABLE', p);
+    case 'GLB_COMPRESSION_UNSUPPORTED':
+      return t('models:check.GLB_COMPRESSION_UNSUPPORTED', p);
     case 'OBJ_EXTERNAL_REFERENCE':
       return t('models:check.OBJ_EXTERNAL_REFERENCE', p);
     case 'OBJ_MATERIAL_IGNORED':

@@ -232,8 +232,8 @@ export const ModelConversionWarningCode = {
 
 /**
  * Proč převod skončil bez souboru: `TIMEOUT` = převod trval déle než limit, `RESOURCE_LIMIT` = potřeboval víc
- * paměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený nebo nepodporovaný obsah,
- * např. GLB s Draco), `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.
+ * paměti, než převodní vlákno smí, `INVALID_FILE` = soubor nejde převést (poškozený obsah nebo obsah mimo schéma glTF),
+ * `ERROR` = jiná chyba na straně serveru. Limity jsou v `docs/runbooks/local-stack.md`.
  */
 export type ModelConversionFailureReason =
   (typeof ModelConversionFailureReason)[keyof typeof ModelConversionFailureReason];
@@ -945,6 +945,7 @@ export const ProblemCode = {
   MALWARE_DETECTED: 'MALWARE_DETECTED',
   FILE_TOO_LARGE: 'FILE_TOO_LARGE',
   FILE_TYPE_MISMATCH: 'FILE_TYPE_MISMATCH',
+  MODEL_COMPRESSION_UNSUPPORTED: 'MODEL_COMPRESSION_UNSUPPORTED',
   FILE_SCAN_PENDING: 'FILE_SCAN_PENDING',
   MODEL_PROCESSING: 'MODEL_PROCESSING',
   CSV_INVALID: 'CSV_INVALID',
@@ -1010,7 +1011,7 @@ export interface Problem {
    * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,
    * `/problems/answer-invalid`, `/problems/area-not-found`,
    * `/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,
-   * `/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`,
+   * `/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`, `/problems/model-compression-unsupported`,
    * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
    * `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,
    * `/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,
@@ -1498,7 +1499,8 @@ export const getUploadModelFileUrl = () => {
  * Nahrání po souborech (ADR 0005 R30, desky MAntivir a MStavy2): jeden soubor (model, textura, CSV
  * oblastí, obrázek pozadí) na požadavek. Server tělo čte jako proud do odkládací oblasti (nikdy celé
  * do paměti) a vrátí `202` s operací `file-check`: velikost (nejvýš 150 MB, `FILE_TOO_LARGE`), typ
- * podle obsahu (`FILE_TYPE_MISMATCH`, #44) a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
+ * podle obsahu (`FILE_TYPE_MISMATCH`, #44), u GLB kompresi, kterou 3D prohlížeč
+ * neumí: Draco nebo povinné textury KTX2 (`MODEL_COMPRESSION_UNSUPPORTED`, #605), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
  * `result` operace (`FileCheckResult` s `uploadId`).
  *
  * **Antivirus fail-closed bez karantény (ADR 0005 R31):** infikovaný soubor se hned smaže, operace
@@ -1570,7 +1572,8 @@ export type UploadModelFileMutationVariables = { data: ModelFileUpload };
  * Nahrání po souborech (ADR 0005 R30, desky MAntivir a MStavy2): jeden soubor (model, textura, CSV
  * oblastí, obrázek pozadí) na požadavek. Server tělo čte jako proud do odkládací oblasti (nikdy celé
  * do paměti) a vrátí `202` s operací `file-check`: velikost (nejvýš 150 MB, `FILE_TOO_LARGE`), typ
- * podle obsahu (`FILE_TYPE_MISMATCH`, #44) a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
+ * podle obsahu (`FILE_TYPE_MISMATCH`, #44), u GLB kompresi, kterou 3D prohlížeč
+ * neumí: Draco nebo povinné textury KTX2 (`MODEL_COMPRESSION_UNSUPPORTED`, #605), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
  * `result` operace (`FileCheckResult` s `uploadId`).
  *
  * **Antivirus fail-closed bez karantény (ADR 0005 R31):** infikovaný soubor se hned smaže, operace

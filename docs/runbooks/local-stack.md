@@ -200,7 +200,7 @@ model zobrazí z nahraného souboru, bez upozornění. V logu app je `event.data
 |---|---|---|
 | `unchanged` | GLB větší než `MODEL_CONVERSION_GLB_RECODE_MAX_MB` (32 MB) | nic, model z originálu |
 | `unchanged` | GLB už je komprimovaný Meshopt, nebo by po převodu nebyl menší | nic |
-| `unchanged` | rozšíření mimo povolený seznam (např. `EXT_structural_metadata`, `EXT_mesh_features`, `KHR_draco_mesh_compression`, `KHR_accessor_float16/64`, neznámé) | nic |
+| `unchanged` | rozšíření mimo povolený seznam (např. `EXT_structural_metadata`, `EXT_mesh_features`, `KHR_accessor_float16/64`, neznámé; Draco a povinné textury KTX2 odmítne už kontrola nahrání) | nic |
 | `unchanged` | víc než 64 obrázků | nic |
 | `INVALID_FILE` | GLB s URI (externí soubor, URL, `data:`), dva obrázky na jednom bufferView, klíč nebo hodnota mimo schéma glTF 2.0 (např. přepsaný typ v `sparse.values`), `byteStride` mimo 4–252 / ne násobek 4 / menší než prvek, accessor mimo bufferView, poškozená hlavička nebo JSON | upozornění `MODEL_CONVERSION_FAILED`, model z originálu |
 | `RESOURCE_LIMIT` | deklarované velikosti (accessory, Meshopt, obrázky, zápis) přesahují rozpočet; u OBJ extrémně hustý soubor | upozornění, model z originálu |

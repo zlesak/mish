@@ -178,7 +178,7 @@ const chapterLinks = new FakeChapterLinks();
 class FakePortsModule {}
 
 // Small limit in this file (above the 1 MiB CSV limit, K2); the 150 MB edge is in models-clamd.test.ts.
-const MAX_BYTES = 2 * 1024 * 1024;
+const MAX_BYTES = 6 * 1024 * 1024;
 let t: TestDatabase;
 let app: INestApplication;
 let issuer: TestIssuer;
@@ -279,6 +279,21 @@ function glb(size = 64): Buffer {
   b.writeUInt32LE(size, 8);
   return b;
 }
+/** A GLB of nothing but its JSON chunk; `declared` lets the header lie about the chunk's length. */
+function gltf(json: string | Record<string, unknown>, declared?: number): Buffer {
+  const text = typeof json === 'string' ? json : JSON.stringify(json);
+  const chunk = Buffer.from(text.padEnd(Math.ceil(text.length / 4) * 4, ' '));
+  const b = Buffer.concat([glb(20), chunk]);
+  b.writeUInt32LE(b.length, 8);
+  b.writeUInt32LE(declared ?? chunk.length, 12);
+  b.writeUInt32LE(0x4e4f534a, 16);
+  return b;
+}
+const requiring = (...names: string[]) => ({
+  asset: { version: '2.0' },
+  extensionsUsed: names,
+  extensionsRequired: names,
+});
 const jpeg = (fill = 1) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60, fill)]);
 const FILES = {
   'organ.glb': glb(),
@@ -470,6 +485,55 @@ describe('uploadModelFile + file-check (R30, R31, #44)', () => {
     expect(op.error).toMatchObject({ code: 'FILE_TYPE_MISMATCH', params: { fileName: 'texture.jpg' } });
     expect(op.error?.errors?.[0]?.code).toBe('FILE_TYPE_UNKNOWN');
     expect(await gridFiles().countDocuments()).toBe(0);
+  });
+
+  const DRACO = 'KHR_draco_mesh_compression';
+  const KTX2 = 'KHR_texture_basisu';
+  const OVER_JSON_LIMIT = 'x'.repeat(4 * 1024 * 1024);
+
+  it.each([
+    ['requires Draco', requiring(DRACO), 'DRACO'],
+    ['uses Draco with a fallback (the loader fails on it too)', { extensionsUsed: [DRACO] }, 'DRACO'],
+    ['requires KTX2 textures', requiring(KTX2), 'KTX2'],
+    ['requires both', requiring(DRACO, KTX2), 'DRACO_AND_KTX2'],
+    ['has its JSON chunk beyond the sniffed head', { extras: 'x'.repeat(100_000), ...requiring(DRACO) }, 'DRACO'],
+  ])('a GLB that %s is refused (MODEL_COMPRESSION_UNSUPPORTED) and deleted', async (_, json, compression) => {
+    const res = await upload('alice-sub', 'organ.glb', gltf(json));
+    const op = await settle(res.body.id);
+    expect(op.state).toBe('failed');
+    expect(op.error).toMatchObject({
+      code: 'MODEL_COMPRESSION_UNSUPPORTED',
+      params: { fileName: 'organ.glb', compression },
+    });
+    expect((await uploads().findOne({ _id: new ObjectId(res.body.resource.id as string) }))?.state).toBe('failed');
+    expect(await gridFiles().countDocuments()).toBe(0);
+  });
+
+  it.each([
+    ['requires Meshopt and quantisation', gltf(requiring('EXT_meshopt_compression', 'KHR_mesh_quantization'))],
+    ['requires extensions the loader only warns about', gltf(requiring('VENDOR_magic', 'KHR_materials_variants'))],
+    ['uses KTX2 textures with a fallback', gltf({ extensionsUsed: [KTX2] })],
+    // A header that cannot be read cheaply or at all is left to the viewer, as before.
+    ['declares a JSON chunk far beyond the file', gltf(requiring(DRACO), 0xffffffff)],
+    ['has a truncated JSON chunk', gltf('{"extensionsRequired":["KHR_draco_mesh_compression"')],
+    ['has a JSON chunk that is not an object', gltf('null')],
+  ])('a GLB that %s passes', async (_, content) => {
+    await cleanUpload('alice-sub', 'organ.glb', content);
+  });
+
+  it('a GLB with a JSON chunk over the read limit passes unchecked, with a warning that names no file', async () => {
+    const before = log.lines().length;
+    const id = await cleanUpload(
+      'alice-sub',
+      'secret-name.glb',
+      gltf({ extras: OVER_JSON_LIMIT, ...requiring(DRACO) }),
+    );
+    const warning = log
+      .lines()
+      .slice(before)
+      .find((l) => l['event.action'] === 'glb-not-checked');
+    expect(warning).toMatchObject({ 'log.level': 'warn', 'mish.upload.id': id });
+    expect(JSON.stringify(warning)).not.toContain('secret-name');
   });
 
   it('OBJ: a path in mtllib is refused with its line; a plain mtllib name passes (warning only)', async () => {

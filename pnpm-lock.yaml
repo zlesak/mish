@@ -831,6 +831,9 @@ importers:
       '@mish/mf-config':
         specifier: workspace:*
         version: link:../../tools/mf-config
+      '@mish/model-files':
+        specifier: workspace:*
+        version: link:../model-files
       '@rsbuild/core':
         specifier: 2.3.5
         version: 2.3.5(@module-federation/runtime-tools@2.9.4)

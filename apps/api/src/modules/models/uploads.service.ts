@@ -21,8 +21,13 @@ import {
 } from '@mish/service-kit';
 import {
   detectFileType,
+  GLB_JSON_START,
+  glbJsonLength,
   MAX_CSV_BYTES,
+  MAX_GLB_JSON_BYTES,
   ObjInspector,
+  parseGlbJson,
+  refusedGlbCompression,
   safeFileName,
   SNIFF_BYTES,
   type FileFinding,
@@ -307,6 +312,22 @@ export class UploadsService implements OnModuleInit {
     const fileType = detection.type!;
     if (fileType === 'csv' && upload.size > MAX_CSV_BYTES)
       await refuse({ code: 'FILE_TOO_LARGE', params: { fileName, maxMegabytes: MAX_CSV_BYTES / MB } });
+    if (fileType === 'glb') {
+      // #605: a model the viewer cannot show is refused here, from its JSON chunk alone.
+      const length = glbJsonLength(head, upload.size);
+      if (length !== null && length > MAX_GLB_JSON_BYTES)
+        this.logger.warn(
+          { 'event.dataset': 'mish.models', 'event.action': 'glb-not-checked', 'mish.upload.id': ctx.payload.uploadId },
+          'GLB JSON chunk over the read limit: extensions not checked',
+        );
+      else if (length !== null) {
+        const end = GLB_JSON_START + length;
+        const bytes = end <= head.length ? head : await readHead(ctx.db, id, upload.size, end);
+        const compression = refusedGlbCompression(parseGlbJson(bytes.subarray(GLB_JSON_START, end)));
+        if (compression !== null)
+          await refuse({ code: 'MODEL_COMPRESSION_UNSUPPORTED', params: { fileName, compression } });
+      }
+    }
     if (fileType === 'obj') {
       // Streamed: a 150 MB OBJ is never decoded whole.
       const inspector = new ObjInspector();
