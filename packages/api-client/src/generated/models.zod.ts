@@ -865,7 +865,7 @@ export const CreateModelResponse = zod
  * oblastí, obrázek pozadí) na požadavek. Server tělo čte jako proud do odkládací oblasti (nikdy celé
  * do paměti) a vrátí `202` s operací `file-check`: velikost (nejvýš 150 MB, `FILE_TOO_LARGE`), typ
  * podle obsahu (`FILE_TYPE_MISMATCH`, #44), u GLB kompresi, kterou 3D prohlížeč
- * neumí: Draco nebo povinné textury KTX2 (`MODEL_COMPRESSION_UNSUPPORTED`, #605), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
+ * neumí: Draco, povinné textury KTX2 nebo KTX2 textura bez záložního obrázku (`MODEL_COMPRESSION_UNSUPPORTED`, #605), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
  * `result` operace (`FileCheckResult` s `uploadId`).
  *
  * **Antivirus fail-closed bez karantény (ADR 0005 R31):** infikovaný soubor se hned smaže, operace

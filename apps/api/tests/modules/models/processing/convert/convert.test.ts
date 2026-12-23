@@ -1213,7 +1213,11 @@ function png(): Buffer {
 function twoSourceGlb(
   extension: string,
   mimeType: string,
-  { fallback = true, required = false }: { fallback?: boolean; required?: boolean } = {},
+  {
+    fallback = true,
+    required = false,
+    fallbackType = 'image/png',
+  }: { fallback?: boolean; required?: boolean; fallbackType?: 'image/png' | 'image/jpeg' } = {},
 ): Buffer {
   const side = 40;
   const positions = Buffer.alloc(side * side * 12);
@@ -1233,7 +1237,8 @@ function twoSourceGlb(
     }
   // The other image is only carried along: its bytes are never decoded here.
   const other = Buffer.alloc(4096, 7);
-  const parts = [positions, uvs, indices, other, ...(fallback ? [png()] : [])];
+  const plain = fallbackType === 'image/png' ? png() : quadrantTexture().file;
+  const parts = [positions, uvs, indices, other, ...(fallback ? [plain] : [])];
   let length = 0;
   const bufferViews = parts.map((part) => {
     const view = { buffer: 0, byteOffset: length, byteLength: part.length };
@@ -1254,7 +1259,7 @@ function twoSourceGlb(
         { bufferView: 1, componentType: 5126, count: side * side, type: 'VEC2' },
         { bufferView: 2, componentType: 5123, count: indices.length / 2, type: 'SCALAR' },
       ],
-      images: [{ bufferView: 3, mimeType }, ...(fallback ? [{ bufferView: 4, mimeType: 'image/png' }] : [])],
+      images: [{ bufferView: 3, mimeType }, ...(fallback ? [{ bufferView: 4, mimeType: fallbackType }] : [])],
       textures: [{ ...(fallback ? { source: 1 } : {}), extensions: { [extension]: { source: 0 } } }],
       materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }],
       meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, indices: 2, material: 0 }] }],
@@ -1292,6 +1297,11 @@ describe('a re-coded GLB keeps a texture the viewer can load (#624)', () => {
     expect(json.images).toHaveLength(1);
     const doc = (await readGlb(glb)).doc;
     expect(Buffer.from(doc.getRoot().listTextures()[0]!.getImage()!)).toEqual(png());
+  });
+
+  it('KTX2 with a JPEG fallback is re-coded as well', async () => {
+    const source = twoSourceGlb('KHR_texture_basisu', 'image/ktx2', { fallbackType: 'image/jpeg' });
+    expect(viewerImage(converted(await convert(source, 'glb')))).toBe('image/jpeg');
   });
 
   it.each([

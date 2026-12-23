@@ -504,6 +504,16 @@ describe('uploadModelFile + file-check (R30, R31, #44)', () => {
     ['uses Draco with a fallback (the loader fails on it too)', { extensionsUsed: [DRACO] }, 'DRACO'],
     ['requires KTX2 textures', requiring(KTX2), 'KTX2'],
     ['requires both', requiring(DRACO, KTX2), 'DRACO_AND_KTX2'],
+    [
+      'uses a KTX2 texture without a fallback',
+      {
+        extensionsUsed: [KTX2],
+        images: [{ uri: 'a.ktx2' }],
+        textures: [{ extensions: { [KTX2]: { source: 0 } } }],
+        materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }],
+      },
+      'KTX2',
+    ],
     ['has its JSON chunk beyond the sniffed head', { extras: 'x'.repeat(100_000), ...requiring(DRACO) }, 'DRACO'],
   ])('a GLB that %s is refused (MODEL_COMPRESSION_UNSUPPORTED) and deleted', async (_, json, compression) => {
     const res = await upload('alice-sub', 'organ.glb', gltf(json));
@@ -4133,6 +4143,12 @@ describe(
           expect(JSON.stringify(res.body)).not.toContain('replacementError');
           expect(JSON.stringify(res.body)).not.toContain('oblasti.csv');
         }
+      });
+
+      it('an owner without the teacher role may not replace the files and gets null', async () => {
+        const { id } = await createModel();
+        await badReplacement(id);
+        expect((await read(id, 'alice-sub', ['admin'])).replacementError).toBeNull();
       });
 
       it('after an administrator replaced the files the owner learns the reason without the details', async () => {

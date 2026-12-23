@@ -42,6 +42,19 @@ describe('the viewer and the refused GLB extensions', () => {
     await FAILS[name]();
   });
 
+  it('the loader fails on an optional KTX2 texture only when there is no other image for it', async () => {
+    const texture = async (extra: Record<string, unknown>) => {
+      const gltf = await load({
+        extensionsUsed: ['KHR_texture_basisu'],
+        images: [{ uri: 'a.ktx2' }],
+        textures: [{ extensions: { KHR_texture_basisu: { source: 0 } }, ...extra }],
+      });
+      return gltf.parser.getDependency('texture', 0) as Promise<unknown>;
+    };
+    await expect(texture({})).rejects.toThrow('uri');
+    await expect(texture({ source: 7 })).rejects.toThrow('uri');
+  });
+
   it.each(['VENDOR_magic', 'KHR_materials_variants', 'KHR_xmp_json_ld'])(
     'the loader loads a file that requires %s, with a warning only',
     async (name) => {

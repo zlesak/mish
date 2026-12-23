@@ -2,8 +2,9 @@
 
 /**
  * The glTF extensions the viewer's loader fails on, as it has neither the Draco nor the KTX2 loader: Draco as soon as a
- * file uses it, KTX2 textures when the file requires them. Everything else loads, an unknown required extension with a
- * warning only. A test of @mish/3d-viewer proves both with the viewer's loader.
+ * file uses it, KTX2 textures when the file requires them – or when a material's KTX2 texture has no other image to
+ * show (hasKtx2OnlyTexture). Everything else loads, an unknown required extension with a warning only. A test of
+ * @mish/3d-viewer proves this with the viewer's loader.
  */
 export const REFUSED_GLB_EXTENSIONS = {
   KHR_draco_mesh_compression: { compression: 'DRACO', when: ['extensionsUsed', 'extensionsRequired'] },
@@ -39,14 +40,49 @@ export function parseGlbJson(chunk: Uint8Array): unknown {
   }
 }
 
+type Json = Record<string, unknown>;
+const asObject = (value: unknown): Json => (typeof value === 'object' && value !== null ? (value as Json) : {});
+const asList = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+/**
+ * Indexes of the textures the materials use: every `…Texture` entry, those of material extensions too. Walked with a
+ * list of its own, as a hostile file may nest deeper than the call stack.
+ */
+function materialTextures(materials: unknown): Set<unknown> {
+  const used = new Set<unknown>();
+  const open = [...asList(materials)];
+  while (open.length > 0) {
+    for (const [key, value] of Object.entries(asObject(open.pop()))) {
+      if (key.endsWith('Texture')) used.add(asObject(value)['index']);
+      open.push(value);
+    }
+  }
+  return used;
+}
+
+/**
+ * Whether a material uses a KTX2 texture the viewer has nothing else for: no `source` among the images and no WebP or
+ * AVIF one. Its loader fails on the whole file then, also when KTX2 is not required.
+ */
+function hasKtx2OnlyTexture(json: unknown): boolean {
+  const { textures, images, materials } = asObject(json);
+  const used = materialTextures(materials);
+  const count = asList(images).length;
+  return asList(textures).some((texture, index) => {
+    const { source, extensions } = asObject(texture);
+    const { KHR_texture_basisu: ktx2, EXT_texture_webp: webp, EXT_texture_avif: avif } = asObject(extensions);
+    if (!used.has(index) || ktx2 === undefined || webp !== undefined || avif !== undefined) return false;
+    return !(Number.isInteger(source) && (source as number) >= 0 && (source as number) < count);
+  });
+}
+
 /** Why the viewer cannot show the model with this (parsed) JSON chunk; null when it can. */
 export function refusedGlbCompression(json: unknown): RefusedGlbCompression | null {
   const found = Object.entries(REFUSED_GLB_EXTENSIONS)
-    .filter(([name, { when }]) =>
-      when.some((key) => {
-        const names = (json as Record<string, unknown> | null)?.[key];
-        return Array.isArray(names) && names.includes(name);
-      }),
+    .filter(
+      ([name, { when }]) =>
+        when.some((key) => asList(asObject(json)[key]).includes(name)) ||
+        (name === 'KHR_texture_basisu' && hasKtx2OnlyTexture(json)),
     )
     .map(([, { compression }]) => compression);
   return found.length > 1 ? 'DRACO_AND_KTX2' : (found[0] ?? null);

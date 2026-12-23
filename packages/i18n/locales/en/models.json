@@ -103,7 +103,7 @@
     "processingFailed": "Processing the model files failed",
     "conversionWarning": "The file conversion did not work",
     "replacementFailed": "The new files were not used",
-    "replacementKept": "The model still uses its original files.",
+    "replacementKept": "The model still uses its previous files.",
     "uploadAgain": "Upload the files again",
     "fixFiles": "Fix the files",
     "sceneLoading": "Loading the model viewer…",

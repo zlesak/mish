@@ -56,7 +56,8 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
   const seesUsage = viewer.isTeacher || viewer.isAdmin;
   const usage = useGetModelUsage(modelId, { query: { enabled: !!model && seesUsage } });
   const processingId = model?.processingState === 'processing' ? model.processingOperationId : null;
-  const processing = useOperation(processingId, () => void query.refetch());
+  const reload = () => void query.refetch();
+  const processing = useOperation(processingId, reload, reload);
 
   // #443: after a pressed "Zkusit znovu" the keyboard goes to the page's h1, or back to the button when it fails again.
   const retryFocus = usePageRetryFocus(model !== undefined, query.isError && !model);

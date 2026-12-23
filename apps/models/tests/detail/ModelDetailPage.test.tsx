@@ -3,7 +3,7 @@
 // its impact, against a fake API (fetch). The 3D viewer is replaced: it is @mish/3d-viewer's own business.
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, describe, expect, it, vi, onTestFinished } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../auth';
@@ -42,6 +42,9 @@ const notReplaced = {
   replacementError: { ...problem, code: 'CSV_INVALID', params: { fileName: 'oblasti.csv', lines: [2] } },
 };
 const replacingAgain = { ...notReplaced, id: 'm7', processingState: 'processing', processingOperationId: 'op-7' };
+// An administrator replaces the files: the owner may not read that operation (OPS-003).
+const byAdmin = { ...draft, id: 'm8', name: 'Klíček', processingState: 'processing', processingOperationId: 'op-8' };
+let byAdminNow: Record<string, unknown> = byAdmin;
 const conflict = () =>
   json(
     {
@@ -72,6 +75,8 @@ const { api, calls } = fakeApi({
   'GET /api/models/m6/usage': () => json({ chapters: [], quizzes: [], hiddenQuizzes: 0 }),
   'GET /api/models/m7': () => json(replacingAgain),
   'GET /api/models/m7/usage': () => json({ chapters: [], quizzes: [], hiddenQuizzes: 0 }),
+  'GET /api/models/m8': () => json(byAdminNow),
+  'GET /api/models/m8/usage': () => json({ chapters: [], quizzes: [], hiddenQuizzes: 0 }),
   // Never answers: the detail stays in its loading state.
   'GET /api/models/pending': (() => new Promise<Response>(() => {})) as unknown as () => Response,
 });
@@ -312,5 +317,46 @@ describe('#616: an action that fails after the teacher left', () => {
     await user.click(await screen.findByRole('button', { name: t('detail.publish') }));
     expect(await screen.findByText(/na naší straně/, { selector: 'p[role="alert"]' })).toBeTruthy();
     expect(showToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('model detail while someone else replaces the files', () => {
+  beforeEach(() => {
+    byAdminNow = byAdmin;
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'], shouldAdvanceTime: true });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const reads = () => calls('GET', '/api/models/m8');
+
+  it('reads the model itself at a calm interval until the processing ends', async () => {
+    render(remote(i18n, '/models/m8'));
+    await screen.findByText(t('detail.processing'));
+    await waitFor(() => expect(calls('GET', '/api/operations/op-8/events')).toBe(1));
+    const before = reads();
+    await wait(5_000);
+    expect(reads()).toBe(before);
+    byAdminNow = { ...draft, id: 'm8', replacementError: { ...problem, code: 'INTERNAL_ERROR' } };
+    await wait(5_000);
+    expect(await screen.findByText(t('detail.replacementFailed'))).toBeTruthy();
+    expect(screen.queryByText(t('detail.processing'))).toBeNull();
+    const after = reads();
+    await wait(60_000);
+    expect(reads()).toBe(after);
+  });
+
+  it('stops reading when the page is left', async () => {
+    const view = render(remote(i18n, '/models/m8'));
+    await screen.findByText(t('detail.processing'));
+    await waitFor(() => expect(calls('GET', '/api/operations/op-8/events')).toBe(1));
+    await wait(10_000);
+    view.unmount();
+    const after = reads();
+    await wait(60_000);
+    expect(reads()).toBe(after);
   });
 });
