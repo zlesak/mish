@@ -880,9 +880,12 @@ describe('#268 camera to the area', () => {
   });
 
   describe('a result with the correct area opens with that area in view', () => {
-    const result = (selected: string | null) => {
+    const result = (selected: string | null, before = () => undefined, turned = false, keepView = false) => {
       reducedMotion(false);
       const made = createSubject();
+      before();
+      // Before the highlight starts: the model and its textures are still on the way.
+      if (turned) call(made.subject, 'userTakesCamera');
       let resolve: (focus: AreaFocus) => void = () => undefined;
       made.textureManager.applyMaskToMainTexture.mockResolvedValue({
         model: made.currentModel,
@@ -897,6 +900,7 @@ describe('#268 camera to the area', () => {
         0.5,
         { textureId: 'mask-1', color: '#00ff00' },
         'shown',
+        keepView,
       );
       const settle = async () => {
         await applied;
@@ -912,6 +916,8 @@ describe('#268 camera to the area', () => {
       expect(animation(subject).active).toBe(true);
       expect(animation(subject).controlsTargetTarget!.toArray()).toEqual([0, 0, -1]);
       expect(subject.getLastAreaFocus()).toMatchObject({ color: '#ff0000' });
+      expect(subject.focusArea('model-1', 'mask-1', '#00ff00')).toBe(false); // another colour
+      expect(subject.focusArea('model-2', 'mask-1', '#ff0000')).toBe(false); // another model
 
       const camera = field<THREE.PerspectiveCamera>(subject, 'camera');
       camera.fov = 45;
@@ -927,6 +933,19 @@ describe('#268 camera to the area', () => {
       const { subject, settle } = result(null);
       await settle();
       expect(animation(subject).controlsTargetTarget!.toArray()).toEqual([0, 0, -1]);
+    });
+
+    it('keeps the view of a student who turned the model while its textures were still loading', async () => {
+      const { subject, settle } = result('#ff0000', undefined, true);
+      await settle();
+      expect(animation(subject).active).toBe(false);
+    });
+
+    it('keeps the view when the result is drawn again', async () => {
+      const { subject, settle } = result('#ff0000', undefined, false, true);
+      await settle();
+      expect(animation(subject).active).toBe(false);
+      expect(subject.getLastAreaFocus()).toMatchObject({ color: '#ff0000' });
     });
 
     it('keeps the view of a student who moved the camera meanwhile', async () => {

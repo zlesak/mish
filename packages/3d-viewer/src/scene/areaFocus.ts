@@ -91,7 +91,7 @@ export interface AreaFocus {
   radius: number;
   /** Connected parts of the area. */
   parts: number;
-  /** Triangles of the area (all parts). */
+  /** Pieces of the area (all parts): a triangle of a very coarse model is counted by the pieces it was cut into. */
   triangles: number;
   /** Even the least occluded direction has something in front of the area. */
   occluded: boolean;
@@ -256,14 +256,15 @@ const PIECE_UV = 1 / 32;
 /** Most cuts along an edge. */
 const MAX_CUTS = 32;
 /** Most pieces of one model; past it the remaining triangles stay whole, which bounds a model with tiled UVs. */
-const MAX_PIECES = 1_000_000;
+const MAX_PIECES = 250_000;
 
 /** Into how many parts each edge of a triangle is cut: a power of two, so neighbours' pieces meet at their corners. */
-function cutsFor(uv: readonly number[]): number {
-  const [u0, v0, u1, v1, u2, v2] = uv as [number, number, number, number, number, number];
-  const longest = Math.max(Math.hypot(u1 - u0, v1 - v0), Math.hypot(u2 - u1, v2 - v1), Math.hypot(u0 - u2, v0 - v2));
+function cutsFor(u0: number, v0: number, u1: number, v1: number, u2: number, v2: number): number {
+  // Squared lengths: this runs for every triangle of the model.
+  const squared = (du: number, dv: number) => du * du + dv * dv;
+  const longest = Math.max(squared(u1 - u0, v1 - v0), squared(u2 - u1, v2 - v1), squared(u0 - u2, v0 - v2));
   let cuts = 1;
-  while (cuts < MAX_CUTS && cuts * PIECE_UV < longest) cuts *= 2;
+  while (cuts < MAX_CUTS && (cuts * PIECE_UV) ** 2 < longest) cuts *= 2;
   return cuts;
 }
 
@@ -296,35 +297,51 @@ function collectAreaTriangles(
   const triangleOf: number[] = [];
   const cache = new Map<number, [number, number][][]>();
   let cut = 0;
+  const inArea = (u0: number, v0: number, u1: number, v1: number, u2: number, v2: number) => {
+    let hits = 0;
+    if (sampleMask(mask, sampling, u0, v0)) hits++;
+    if (sampleMask(mask, sampling, u1, v1)) hits++;
+    if (sampleMask(mask, sampling, u2, v2)) hits++;
+    if (hits < 2 && sampleMask(mask, sampling, (u0 + u1 + u2) / 3, (v0 + v1 + v2) / 3)) hits++;
+    return hits >= 2;
+  };
+  const take = (values: readonly number[], m: number, t: number) => {
+    if (!values.every(Number.isFinite)) return;
+    coords.push(...values);
+    meshOf.push(m);
+    triangleOf.push(t);
+  };
   meshes.forEach((source, m) => {
     const uvs = source.uvs;
     const mesh = world[m]!;
     if (!uvs) return;
+    const p = mesh.positions;
     for (let t = 0; t < mesh.triangles; t++) {
-      const at = [corner(mesh, t, 0), corner(mesh, t, 1), corner(mesh, t, 2)];
-      const uv = at.flatMap((i) => [uvs[i * 2]!, uvs[i * 2 + 1]!]);
-      let cuts = cutsFor(uv);
-      if (cut + cuts * cuts > MAX_PIECES) cuts = 1;
-      if (cuts > 1) cut += cuts * cuts;
+      const i0 = corner(mesh, t, 0);
+      const i1 = corner(mesh, t, 1);
+      const i2 = corner(mesh, t, 2);
+      const u0 = uvs[i0 * 2]!;
+      const v0 = uvs[i0 * 2 + 1]!;
+      const u1 = uvs[i1 * 2]!;
+      const v1 = uvs[i1 * 2 + 1]!;
+      const u2 = uvs[i2 * 2]!;
+      const v2 = uvs[i2 * 2 + 1]!;
+      const cuts = cutsFor(u0, v0, u1, v1, u2, v2);
+      // A whole triangle allocates nothing unless it is taken: most models have nothing else.
+      if (cuts === 1 || cut + cuts * cuts > MAX_PIECES) {
+        if (inArea(u0, v0, u1, v1, u2, v2)) take([...point(p, i0), ...point(p, i1), ...point(p, i2)], m, t);
+        continue;
+      }
+      cut += cuts * cuts;
       let parts = cache.get(cuts);
       if (!parts) cache.set(cuts, (parts = pieces(cuts)));
-      const [a, b, c] = at.map((i) => point(mesh.positions, i)) as [Vec3, Vec3, Vec3];
-      for (const piece of parts) {
-        const spots = piece.map(([wb, wc]) => [
-          uv[0]! + (uv[2]! - uv[0]!) * wb + (uv[4]! - uv[0]!) * wc,
-          uv[1]! + (uv[3]! - uv[1]!) * wb + (uv[5]! - uv[1]!) * wc,
-        ]) as [number, number][];
-        let hits = 0;
-        for (const [u, v] of spots) if (sampleMask(mask, sampling, u, v)) hits++;
-        const u = (spots[0]![0] + spots[1]![0] + spots[2]![0]) / 3;
-        const v = (spots[0]![1] + spots[1]![1] + spots[2]![1]) / 3;
-        if (hits < 2 && sampleMask(mask, sampling, u, v)) hits++;
-        if (hits < 2) continue;
-        const values = piece.flatMap(([wb, wc]) => add(a, add(scale(sub(b, a), wb), scale(sub(c, a), wc))));
-        if (!values.every(Number.isFinite)) continue;
-        coords.push(...values);
-        meshOf.push(m);
-        triangleOf.push(t);
+      const [a, b, c] = [point(p, i0), point(p, i1), point(p, i2)];
+      const u = (wb: number, wc: number) => u0 + (u1 - u0) * wb + (u2 - u0) * wc;
+      const v = (wb: number, wc: number) => v0 + (v1 - v0) * wb + (v2 - v0) * wc;
+      for (const [x, y, z] of parts as [[number, number], [number, number], [number, number]][]) {
+        if (!inArea(u(...x), v(...x), u(...y), v(...y), u(...z), v(...z))) continue;
+        const at = ([wb, wc]: [number, number]) => add(a, add(scale(sub(b, a), wb), scale(sub(c, a), wc)));
+        take([...at(x), ...at(y), ...at(z)], m, t);
       }
     }
   });

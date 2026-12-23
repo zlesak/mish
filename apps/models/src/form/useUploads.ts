@@ -4,7 +4,7 @@ import type { Operation } from '@mish/api-client/operations';
 import type { FileCheckResult } from '@mish/api-client/models';
 import { checkFollower, type CheckFollower } from './checkFollower';
 import { checkPickedFile } from './checks';
-import { conflictFor, defaultLabel, type Conflict, type FileEntry, type GlbTextureMode } from './files';
+import { conflictFor, defaultLabel, textureOf, type Conflict, type FileEntry, type GlbTextureMode } from './files';
 
 export const UPLOAD_URL = '/api/models/uploads';
 
@@ -177,7 +177,7 @@ export function useUploads(
   /** One dropped file: check, resolve its conflict, add, upload. Files are handled one after another. */
   const addOne = async (file: File) => {
     const check = await checkPickedFile(file);
-    const candidate: FileEntry = {
+    let candidate: FileEntry = {
       key: newKey(),
       file,
       check,
@@ -197,8 +197,18 @@ export function useUploads(
         setMode(next);
       } else if (choice === 'keep') return;
       else {
-        at = entriesRef.current.findIndex((e) => e.key === found.existing.key);
-        remove(found.existing.key);
+        const { existing } = found;
+        at = entriesRef.current.findIndex((e) => e.key === existing.key);
+        const type = candidate.check.type;
+        if (type === 'png' || type === 'jpeg') {
+          // The replacement keeps the name for students and the areas file of the picture it takes the place of.
+          candidate = { ...candidate, label: existing.label };
+          for (const e of entriesRef.current) if (textureOf(e) === existing.key) patch(e.key, { csvOf: candidate.key });
+        } else if (type === 'csv') {
+          const texture = textureOf(existing);
+          if (texture) candidate = { ...candidate, csvOf: texture };
+        }
+        remove(existing.key);
       }
     }
     setEntries((all) => {

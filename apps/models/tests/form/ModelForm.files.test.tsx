@@ -383,6 +383,58 @@ describe('#244 editing keeps the stored files', () => {
     expect(tree.relatedFiles[0]!.uploadId).not.toBe('s-main');
   });
 
+  /** Renames the stored areas picture, then replaces it by a file of that name: its areas file is named otherwise. */
+  async function replaceRenamed(file = 'Úpony.jpg') {
+    const user = await openEdit();
+    const name = screen.getByRole('textbox', { name: t('file.textureName', { name: 'femur.1001-parts1' }) });
+    await user.clear(name);
+    await user.type(name, 'Úpony');
+    await user.upload(fileInput(), jpg(file));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await allClean(1);
+    return user;
+  }
+  async function savedAreas(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await waitFor(() => expect(sent('PUT', '/api/models/m9')).toHaveLength(1));
+    const tree = (sent('PUT', '/api/models/m9')[0]!.body as { files: { relatedFiles: Node[] } }).files;
+    expect(tree.relatedFiles).toHaveLength(2);
+    const areas = tree.relatedFiles[1]!;
+    expect(areas.uploadId).not.toBe('s-parts1');
+    return [areas.name, areas.relatedFiles?.map((c) => c.uploadId)];
+  }
+
+  it('a replaced picture of areas that was renamed keeps its areas file', async () => {
+    const user = await replaceRenamed();
+    expect(await savedAreas(user)).toEqual(['Úpony', ['s-csv1']]);
+  });
+
+  it('…also when it is renamed again afterwards', async () => {
+    const user = await replaceRenamed();
+    const name = screen.getByRole('textbox', { name: t('file.textureName', { name: 'Úpony.jpg' }) });
+    await user.clear(name);
+    await user.type(name, 'Svaly');
+    expect(await savedAreas(user)).toEqual(['Svaly', ['s-csv1']]);
+  });
+
+  it.each(['Úpony.csv', 'femur.1001-parts1.csv'])('…and a new areas file %s replaces the old one', async (file) => {
+    const user = await replaceRenamed();
+    await user.upload(fileInput(), csv(file));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await allClean(2);
+    const [, areas] = await savedAreas(user);
+    expect(areas).toHaveLength(1);
+    expect(areas).not.toEqual(['s-csv1']);
+  });
+
+  it('a replacement keeps the name for students', async () => {
+    const user = await openEdit();
+    await user.upload(fileInput(), jpg('FEMUR.1001-parts1.jpg'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await allClean(1);
+    expect(await savedAreas(user)).toEqual(['femur.1001-parts1', ['s-csv1']]);
+  });
+
   /** A GLB with `images` textures of its own, from its JSON chunk alone. */
   const glb = (images: number) => {
     const chunk = JSON.stringify({ asset: { version: '2.0' }, images: Array(images).fill({ uri: 'x' }) });

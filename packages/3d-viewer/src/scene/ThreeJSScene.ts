@@ -804,7 +804,8 @@ export class ThreeJSScene {
           if (this.disposed || generation !== this.focusGeneration) return;
           // An area drawn again (`keepView`) keeps the view, and so does any camera input meanwhile (a preset, the
           // default view, a turn, a drag – the user took over after choosing the area).
-          const free = !keepView && view === this.viewGeneration;
+          // A result opens once: a camera turned while its textures were still loading stays too.
+          const free = !keepView && this.viewGeneration === (correct ? 0 : view);
           if (free && correct && correctFocus)
             this.animateCameraToMask(correctFocus, { modelId, textureId: correct.textureId, color: correct.color });
           if (!focus || !key) return;

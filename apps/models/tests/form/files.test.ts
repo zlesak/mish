@@ -59,6 +59,16 @@ describe('conflicts of a dropped file (board MStavy2)', () => {
     expect(ask('Povrch.csv', 'csv')).toBeUndefined();
   });
 
+  it('the name of a stored texture matches whatever the spaces around it and the Unicode form', () => {
+    const tree = storedFemur();
+    tree.relatedFiles[1]!.name = ' Úpony svalů '.normalize('NFC');
+    const stored = storedEntries(tree);
+    for (const name of ['úpony svalů .png', 'Úpony svalů.png'.normalize('NFD')])
+      expect(conflictFor(stored, entry(name, 'png'), 'undecided')).toMatchObject({
+        existing: { key: 'stored-s-parts1' },
+      });
+  });
+
   it('an image next to a GLB with its own texture asks once what to do', () => {
     const model = entry('femur.glb', 'glb', { check: { embeddedTextures: 1 } });
     expect(conflictFor([model], entry('upony.jpg', 'jpeg'), 'undecided')).toEqual({
