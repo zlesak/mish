@@ -447,7 +447,9 @@ function ModelForm({
     if (!openedProcessing)
       return (filesUnknown ? await getModel(held.id!).catch(() => undefined) : undefined)?.model ?? held.model;
     const found = await getModel(held.id!);
-    if (found.processingState === 'processing') throw refused('MODEL_PROCESSING');
+    // Without files it is a draft whose first processing failed (it stays 'processing' for good) or still runs, and
+    // then the server refuses the send itself.
+    if (found.processingState === 'processing' && found.model) throw refused('MODEL_PROCESSING');
     const own = unsettledRef.current.some(({ tree }) => sameStoredFiles(found.model, toStoredTree(tree)));
     if (!own && !sameStoredFiles(found.model, held.model)) throw refused('VERSION_CONFLICT');
     return found.model;

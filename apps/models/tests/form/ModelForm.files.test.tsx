@@ -1311,6 +1311,67 @@ describe('a file the save names is not the model’s any more', () => {
     expect(puts()).toBe(0);
   });
 
+  it('opened while processing: the form’s own save, stored by the time of the send, is no conflict', async () => {
+    const { user, state } = await openWhileProcessing();
+    state.processing = false;
+    type Sent = { uploadId: string; name?: string; fileSenseType: string; relatedFiles?: Sent[] };
+    const asStored = (n: Sent): unknown => ({
+      id: n.uploadId,
+      name: n.name ?? null,
+      senseType: n.fileSenseType,
+      relatedFiles: (n.relatedFiles ?? []).map(asStored),
+    });
+    let own: unknown;
+    let offline = false;
+    /** The reads that still find the save processing; later ones find its files. */
+    let processing = 0;
+    const previous = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) => {
+      const read = String(input).endsWith('/api/models/m9') && (init?.method ?? 'GET') === 'GET';
+      if (init?.method === 'PUT' && !own) {
+        own = asStored((JSON.parse(String(init.body)) as { files: Sent }).files);
+        offline = true;
+        throw new TypeError('Failed to fetch');
+      }
+      if (!read || !own) return previous(input, init);
+      if (offline) throw new TypeError('Failed to fetch');
+      if (processing-- > 0) return json({ ...stored, processingState: 'processing' });
+      return json({ ...stored, model: own });
+    });
+    await press(user);
+    await screen.findByText(t('form.left.saveUnknown'));
+    // The processing of the own save ends between the two reads of the next press.
+    offline = false;
+    processing = 1;
+    await press(user);
+    await waitFor(() => expect(puts()).toBe(2));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('a draft whose first processing failed has no files and can get new ones', async () => {
+    const draft = {
+      ...stored,
+      processingState: 'processing',
+      model: undefined,
+      mainTexture: null,
+      otherTextures: [],
+    };
+    const previous = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) =>
+      String(input).endsWith('/api/models/m9') && (init?.method ?? 'GET') === 'GET'
+        ? json(draft)
+        : previous(input, init),
+    );
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.upload(fileInput(), [obj()]);
+    await allClean(1);
+    await press(user);
+    await waitFor(() => expect(puts()).toBe(1));
+    expect(sends()).toBe(2);
+  });
+
   it('a stored file of the form that is not the model’s any more is the conflict: nothing to upload again', async () => {
     const user = await replaceAndPress();
     const previous = api.getMockImplementation()!;
