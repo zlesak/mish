@@ -102,7 +102,7 @@ describe('F1: cancel scope (models with textures)', () => {
     expect(sceneOf(controller).modelManager.findModel('b')?.loadedMainTexture).toBeTruthy();
   });
 
-  it('P2 cancel while the main texture downloads also stops the model download queued after it', async () => {
+  it('P2 cancel while the main texture downloads also keeps the model from being drawn', async () => {
     fakeImages();
     const net = fakeFetch((url) => url.endsWith('/texture'));
     const { controller } = await viewer();
@@ -112,8 +112,9 @@ describe('F1: cancel scope (models with textures)', () => {
     controller.cancelLoading(); // the "Zrušit načítání" button
     await controller.idle();
 
-    // Expected after cancel: nothing more is downloaded.
-    expect(net.calls.map((c) => c.url)).toEqual(['/m/texture']);
+    // Expected after cancel: nothing more is downloaded, and the file that came beside the texture is not drawn.
+    expect(net.calls.map((c) => c.url)).toEqual(['/m/texture', '/m.obj']);
+    expect(controller.getDebugState().currentModelId).toBeNull();
   });
 });
 
@@ -151,14 +152,14 @@ describe('F1: what a cancel leaves behind', () => {
     const { controller, onError } = await viewer();
     const m: ViewerModel = { id: 'm', url: '/m.obj', mainTextureUrl: '/m/texture' };
     controller.sync([m], { activeModelId: 'm' });
-    await vi.waitFor(() => expect(net.calls).toHaveLength(1));
+    await vi.waitFor(() => expect(net.calls).toHaveLength(2));
 
     controller.cancelLoading();
     await controller.idle();
     hold = false;
     controller.sync([{ ...m }], { activeModelId: 'm' });
     await controller.idle();
-    expect(net.calls).toHaveLength(1);
+    expect(net.calls).toHaveLength(2);
     controller.sync([m], { activeModelId: null });
     controller.sync([m], { activeModelId: 'm' });
     await controller.idle();

@@ -123,6 +123,13 @@ export class ModelManager {
     if (this.currentModel?.id === modelId) this.currentModel = null;
   }
 
+  /** Takes the model on screen off the stage (it stays registered and loaded); a display in flight is over. */
+  detachCurrent(): void {
+    this.invalidateDisplay();
+    if (this.currentModel?.modelLoader) this.scene?.remove(this.currentModel.modelLoader);
+    this.currentModel = null;
+  }
+
   /**
    * Forgets a model entirely (registration, downloaded bytes and its textures): the user deleted its file, or a new
    * version replaces it. Call after {@link removeModel}, which takes its object out of the scene. Disposing frees the
@@ -136,7 +143,8 @@ export class ModelManager {
 
   /**
    * Shows a model (falls back to the main model when the id is unknown). Downloads and parses it, then adds it to the
-   * scene, unless a removal or another display request came in the meantime.
+   * scene, unless a removal or another display request came in the meantime. The file is downloaded at once and parsed
+   * after `textures` settles.
    */
   async showModelById(
     modelId: string,
@@ -144,6 +152,7 @@ export class ModelManager {
     auth: AuthHeaders,
     onProgress?: ProgressCallback,
     signal?: AbortSignal,
+    textures?: Promise<unknown>,
   ): Promise<ModelSwitchResult<Model | null>> {
     const generation = this.invalidateDisplay();
     const abort = new AbortController();
@@ -159,7 +168,10 @@ export class ModelManager {
       if (this.currentModel?.modelLoader) this.scene?.remove(this.currentModel.modelLoader);
 
       const source = await this.getOrCreateModelSource(targetModel, auth, abort.signal, onProgress);
+      if (textures) onProgress?.(50, 'downloading-texture');
+      await textures;
       if (generation !== this.displayGeneration) return { model: targetModel, lastSelectedTextureId: null };
+      signal?.throwIfAborted(); // cancelled while the textures were waited for
 
       const loaded = source.isGltf
         ? await this.loadGltfModel(targetModel, auth, source, onProgress)

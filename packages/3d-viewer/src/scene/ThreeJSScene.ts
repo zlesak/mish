@@ -664,17 +664,30 @@ export class ThreeJSScene {
     return this.modelManager.getCurrentModel()?.id === modelId;
   }
 
+  /** Another model is chosen: the one on screen leaves the stage at once, before anything of the new one arrives. */
+  leaveStage(): void {
+    this.dropPendingAreaFocus();
+    this.modelManager.detachCurrent();
+    this.partsBlend?.sync();
+    this.render();
+  }
+
   /**
    * Shows a model. If it is already in the scene only the main texture and the camera are reset; otherwise it is
    * downloaded (or taken from the cache), parsed and added, and the perf mark `mish:model-rendered` is set after its
-   * first frame.
+   * first frame. `textures`: those of the model still downloading beside its file; it is drawn once they are there.
    */
-  async showModelById(modelId: string, signal?: AbortSignal): Promise<ModelSwitchResult<Model | null>> {
+  async showModelById(
+    modelId: string,
+    signal?: AbortSignal,
+    textures?: Promise<unknown>,
+  ): Promise<ModelSwitchResult<Model | null>> {
     this.dropPendingAreaFocus();
     const currentModel = this.modelManager.getCurrentModel();
     const attached = !!(currentModel?.modelLoader && this.scene?.children.includes(currentModel.modelLoader));
 
     if (currentModel && currentModel.id === modelId && attached) {
+      await textures;
       await this.textureManager.switchToMainTexture(currentModel);
       this.partsBlend?.sync();
       await this.fitCameraToModel(currentModel.id);
@@ -684,7 +697,14 @@ export class ThreeJSScene {
     return this.runWithAction('show-model', async () => {
       const auth = await this.getAuthHeaders();
       const result = await this.withSignal(signal, (linked) =>
-        this.modelManager.showModelById(modelId, (m) => void this.fitCameraToModel(m.id), auth, this.progress, linked),
+        this.modelManager.showModelById(
+          modelId,
+          (m) => void this.fitCameraToModel(m.id),
+          auth,
+          this.progress,
+          linked,
+          textures,
+        ),
       );
       this.callbacks.onProgress?.(100, 'done');
       this.lastSelectedTextureId = result.lastSelectedTextureId;
@@ -694,7 +714,8 @@ export class ThreeJSScene {
       const shown = result.model;
       if (shown?.modelLoader && this.scene?.children.includes(shown.modelLoader)) {
         await this.waitForNextFrame();
-        if (!this.disposed) {
+        // Not one left while the frame was waited for.
+        if (!this.disposed && this.modelManager.getCurrentModel() === shown) {
           this.render();
           performance.mark(MODEL_RENDERED_MARK, { detail: { modelId: shown.id } });
           this.callbacks.onModelRendered?.(shown.id);
@@ -710,7 +731,7 @@ export class ThreeJSScene {
       if (model) {
         const auth = await this.getAuthHeaders();
         await this.withSignal(signal, (linked) =>
-          this.textureManager.addMainTexture(textureUrl, model, auth, this.progress, linked),
+          this.textureManager.addMainTexture(textureUrl, model, auth, this.textureProgress, linked),
         );
       }
       this.doneUnlessBusy();
@@ -730,7 +751,7 @@ export class ThreeJSScene {
       if (model) {
         const auth = await this.getAuthHeaders();
         await this.withSignal(signal, (linked) =>
-          this.textureManager.addOtherTexture(textureUrl, textureId, model, auth, this.progress, linked),
+          this.textureManager.addOtherTexture(textureUrl, textureId, model, auth, this.textureProgress, linked),
         );
       }
       this.doneUnlessBusy();
@@ -1106,6 +1127,11 @@ export class ThreeJSScene {
   }
 
   private progress: ProgressCallback = (percent, phase) => this.callbacks.onProgress?.(percent, phase);
+
+  /** Beside a model file the progress is the file's, and says so itself when it goes on to wait for the textures. */
+  private textureProgress: ProgressCallback = (percent, phase) => {
+    if (!this.actionQueue.includes('show-model')) this.progress(percent, phase);
+  };
 
   /** Textures download side by side: the progress is over with the last of them. */
   private doneUnlessBusy(): void {

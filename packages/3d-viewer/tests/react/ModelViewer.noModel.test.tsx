@@ -591,6 +591,98 @@ describe('textures downloaded side by side', () => {
     await settle();
     expect(button('Zrušit načítání')).toBeTruthy();
   });
+
+  it.each([
+    // A file with no answer yet: "Připravuje se stahování".
+    ['the file', '/model.obj', /připravuje|model/i],
+    ['a texture', '/hanging.png', /textur/i],
+  ])('the progress names %s while only that is missing', async (_, missing, said) => {
+    const never = (signal: AbortSignal) =>
+      new Promise<never>((_, reject) =>
+        signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))),
+      );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, { signal }: RequestInit) =>
+        url === missing ? never(signal!) : Promise.resolve(new Response(OBJ)),
+      ),
+    );
+    vi.spyOn(TextureManager.prototype, 'loadTextureWithAuth').mockImplementation(
+      async (url, _auth, onProgress, signal) => {
+        onProgress?.(0, 'preparing');
+        // Its answer comes after the file has been asked for.
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        if (url === missing) await never(signal!);
+        onProgress?.(100, 'texture-loaded');
+        return new Texture();
+      },
+    );
+    await show([{ ...femur, url: '/model.obj', mainTextureUrl: missing === '/model.obj' ? '/ok.png' : missing }]);
+    await settle();
+    expect(screen.getByRole('progressbar').closest('div')!.textContent).toMatch(said);
+  });
+});
+
+describe('the stage while another model is opened', () => {
+  const tibia: ViewerModel = { id: 'tibia', url: '/api/models/tibia/file', mainTextureUrl: '/tibia.png' };
+  const both = (active: string) => (
+    <ModelViewer
+      models={[femur, tibia]}
+      activeModelId={active}
+      areas={areas}
+      correctArea={{ textureId: 'mask', color: '#ff0000' }}
+      detectWebGL2={() => true}
+    />
+  );
+  const drawnId = () => document.querySelector('[data-viewer-state]')!.getAttribute('data-rendered-model');
+
+  /** `tibia`'s texture gets no answer until the next one asked for. */
+  function unanswered() {
+    let hanging = true;
+    vi.spyOn(TextureManager.prototype, 'loadTextureWithAuth').mockImplementation(async (_url, _a, _p, signal) => {
+      if (hanging) {
+        await new Promise<never>((_, reject) =>
+          signal!.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))),
+        );
+      }
+      return new Texture();
+    });
+    return () => (hanging = false);
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it('says of no model that it is drawn: while loading, after "Zrušit", and takes the new one', async () => {
+    serve();
+    const answer = unanswered();
+    const { update } = await renderWithI18n(both('femur'));
+    await drawnModel();
+
+    update(both('tibia'));
+    await settle();
+    expect(drawnId()).toBeNull();
+    await state('loading');
+    await cancelLoad();
+    expect(drawnId()).toBeNull();
+    await state('cancelled');
+
+    answer();
+    await userEvent.click(button('Načíst znovu'));
+    await waitFor(() => expect(drawnId()).toBe('tibia'));
+  });
+
+  it('draws the first one again after going back', async () => {
+    serve();
+    unanswered();
+    const { update } = await renderWithI18n(both('femur'));
+    await drawnModel();
+
+    update(both('tibia'));
+    await settle();
+    update(both('femur'));
+
+    await waitFor(() => expect(drawnId()).toBe('femur'));
+    await state('idle');
+  });
 });
 
 describe('a failed texture', () => {

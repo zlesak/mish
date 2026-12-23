@@ -977,6 +977,11 @@ function ViewerScene(
     status === 'idle' && !!activeModelId && !unavailable && !failed && !stillCut && renderedModelId !== activeModelId;
   const shownStatus = stillCut ? 'cancelled' : awaitingModel ? 'loading' : status;
   const loading = shownStatus === 'loading' || shownStatus === 'starting';
+  // Another model is chosen: the one drawn has left the stage.
+  if (renderedModelId && renderedModelId !== activeModelId) {
+    setRenderedModelId(null);
+    setDrawn(undefined);
+  }
   // A model taken out of `models` leaves the scene.
   if (drawn && !models.some((m) => entryKey(m) === drawn)) setDrawn(undefined);
   // #614: the active model is not on screen and will not be: the stage's tools for it are off.
