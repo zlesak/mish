@@ -104,7 +104,9 @@
   "error": {
     "title": "Model se nepodařilo zobrazit",
     "body": "Zkuste to znovu. Ostatní obsah stránky funguje dál.",
-    "retry": "Zkusit znovu"
+    "retry": "Zkusit znovu",
+    "textureTitle": "Texturu se nepodařilo načíst",
+    "textureBody": "Model je zobrazený, ale ne všechny jeho textury se načetly. Zkuste to znovu."
   },
   "unavailable": {
     "title": "Model teď není dostupný",

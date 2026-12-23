@@ -255,7 +255,7 @@ describe('#455 the scene in each mode', () => {
     expect(freed).toHaveBeenCalled();
   });
 
-  it('a cleared model (its question unlinked, forced): its coverage is freed with it', async () => {
+  it('a removed model: its coverage is freed with it', async () => {
     const t = setup();
     await t.subject.switchOtherTexture('m1', 'parts');
     await t.over();
@@ -263,16 +263,13 @@ describe('#455 the scene in each mode', () => {
     let current: Model | null = t.model;
     Object.assign(t.internals['modelManager'] as object, {
       getCurrentModel: () => current,
-      removeQuestionId: vi.fn(async () => undefined),
       removeModel: vi.fn(async () => {
         current = null;
       }),
-      removeFromList: vi.fn(),
+      forgetModel: vi.fn(),
     });
-    vi.spyOn(t.internals['textureManager'] as TextureManager, 'removeMainTexture').mockResolvedValue(null);
-    vi.spyOn(t.internals['textureManager'] as TextureManager, 'removeOtherTextures').mockResolvedValue(undefined);
     freed.mockClear();
-    await t.subject.clearModel('m1', 'q1', true);
+    await t.subject.removeModel('m1');
     expect(freed).toHaveBeenCalled();
   });
 

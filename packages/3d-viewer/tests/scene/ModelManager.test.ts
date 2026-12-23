@@ -49,11 +49,10 @@ describe('ModelManager', () => {
     await manager.loadModel('/models/femur.glb', 'model-1', true, 'q-1');
     await manager.loadModel('/models/femur.glb', 'model-1', true, 'q-2');
     await manager.loadModel('/models/femur-v2.glb', 'model-1', true, null);
-    await manager.removeQuestionId('model-1', 'q-1');
 
     const model = manager.findModel('model-1');
     expect(model?.model).toBe('/models/femur-v2.glb');
-    expect(model?.questions).toEqual(['q-2']);
+    expect(model?.questions).toEqual(['q-1', 'q-2']);
     expect(manager.getAllModels()).toHaveLength(1);
   });
 

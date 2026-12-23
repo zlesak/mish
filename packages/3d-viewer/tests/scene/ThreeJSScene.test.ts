@@ -25,7 +25,6 @@ vi.mock('../../src/scene/ModelManager', () => ({
     getCurrentModel = vi.fn(() => null);
     findModel = vi.fn(() => null);
     showModelById = vi.fn();
-    removeQuestionId = vi.fn();
     removeModel = vi.fn();
     removeFromList = vi.fn();
     forgetModel = vi.fn();
@@ -100,7 +99,6 @@ function createSubject() {
     getCurrentModel: vi.fn(() => currentModel),
     findModel: vi.fn((id: string): Model | null => (id === 'model-1' ? currentModel : null)),
     showModelById: vi.fn(async () => ({ model: currentModel, lastSelectedTextureId: null })),
-    removeQuestionId: vi.fn(),
     removeModel: vi.fn(),
     removeFromList: vi.fn(),
     forgetModel: vi.fn(),
@@ -114,7 +112,6 @@ function createSubject() {
     removeMainTexture: vi.fn(async () => null),
     addOtherTexture: vi.fn(),
     removeOtherTexture: vi.fn(async () => null),
-    removeOtherTextures: vi.fn(),
     applyMaskToMainTexture: vi.fn(
       async (
         ..._args: unknown[]
@@ -626,19 +623,8 @@ describe('ThreeJSScene', () => {
     expect(host.onBusyChange).toHaveBeenLastCalledWith(null);
   });
 
-  it('handles clearModel branches, clear, animation helpers and the busy stack', async () => {
-    const { subject, host, currentModel, modelManager, textureManager, disposalManager } = createSubject();
-    currentModel.questions = ['q-1'];
-
-    await subject.clearModel('model-1', 'q-1', false);
-    expect(textureManager.removeMainTexture).not.toHaveBeenCalled();
-
-    currentModel.questions = [];
-    await subject.clearModel('model-1', 'q-1', true);
-    expect(textureManager.removeMainTexture).toHaveBeenCalledWith(currentModel);
-    expect(textureManager.removeOtherTextures).toHaveBeenCalledWith(currentModel);
-    expect(modelManager.removeModel).toHaveBeenCalledWith('model-1', expect.any(Function));
-    expect(modelManager.removeFromList).toHaveBeenCalledWith('model-1');
+  it('handles clear, animation helpers and the busy stack', async () => {
+    const { subject, host, disposalManager } = createSubject();
 
     await subject.clear();
     expect(disposalManager.clearScene).toHaveBeenCalledTimes(1);
@@ -1106,7 +1092,6 @@ describe('#268 camera to the area', () => {
     ['showModelById (another model)', (s: ThreeJSScene) => s.showModelById('model-2'), false],
     ['showModelById (the same model: view reset)', (s: ThreeJSScene) => s.showModelById('model-1'), true],
     ['removeModel', (s: ThreeJSScene) => s.removeModel('model-1'), false],
-    ['clearModel', (s: ThreeJSScene) => s.clearModel('model-1', 'q-1', true), false],
     ['clear', (s: ThreeJSScene) => s.clear(), false],
     [
       'switchOtherTexture (deselect back to a texture)',

@@ -62,6 +62,8 @@ export interface OperationContext {
   modelId: string | null;
   /** The operation had been cancelled (its model removed or replaced, loading stopped) when it failed. */
   stale?: boolean | undefined;
+  /** The texture that failed; absent for the model file. */
+  textureUrl?: string | undefined;
 }
 type SceneInternals = {
   modelManager?: { getCurrentModel?: () => { id: string; modelLoader: unknown } | null };
@@ -97,6 +99,11 @@ export class ViewerController {
   private generation = new AbortController();
   /** Models with loading operations queued or running, per number of operations. */
   private pendingLoads = new Map<string, number>();
+  /**
+   * Models whose loading was cancelled: nothing more is downloaded for one that is not in the scene, until another model
+   * or version is asked for.
+   */
+  private cancelled = new Set<string>();
   /** Area highlight strength 0–1 (the old `window.THREEJS_MASK_OPACITY`). */
   maskOpacity = 0.5;
   /** How an areas texture is shown (#455); kept for a scene made by a later {@link init}. */
@@ -105,6 +112,7 @@ export class ViewerController {
   constructor(
     private readonly callbacks: SceneCallbacks & {
       onError?: (error: unknown, context: OperationContext) => void;
+      onTextureLoaded?: (textureUrl: string) => void;
     } = {},
     private readonly createScene: SceneFactory = (cb) => new ThreeJSScene(cb),
   ) {}
@@ -119,6 +127,7 @@ export class ViewerController {
     this.generation = new AbortController();
     this.modelAborts.clear();
     this.pendingLoads.clear();
+    this.cancelled.clear();
     if (this.partsMode !== 'as-is') void scene.setPartsTextureMode(this.partsMode);
     // (#528) Disposed or replaced before its turn: the scene is not initialised at all.
     return this.enqueue(async () => this.scene === scene && scene.init(canvas));
@@ -134,23 +143,21 @@ export class ViewerController {
   }
 
   /**
-   * The cancel button: aborts the running download and skips every queued loading operation. The models concerned are
-   * forgotten, so the next {@link sync} (or retry) loads them completely again instead of leaving them half loaded.
+   * The cancel button: aborts the running download and skips every queued loading operation. What is on screen stays
+   * usable; nothing is downloaded for the other models concerned until {@link sync} is asked for another model or
+   * version.
    */
   cancelLoading(): void {
     this.generation.abort();
     this.generation = new AbortController();
-    for (const id of this.pendingLoads.keys()) {
-      this.known.delete(id);
-      if (this.shown.activeModelId === id)
-        this.shown = { activeModelId: null, textureId: null, highlight: null, correctArea: null };
-    }
+    for (const id of this.pendingLoads.keys()) this.cancelled.add(id);
   }
 
   /** Aborts the loading operations of one model (running or queued); other models are untouched. */
   private abortModel(id: string): void {
     this.modelAborts.get(id)?.abort();
     this.modelAborts.delete(id);
+    this.cancelled.delete(id);
   }
 
   private loadSignal(modelId: string) {
@@ -163,14 +170,21 @@ export class ViewerController {
   }
 
   /** A loading operation of `modelId`: skipped when cancelled before it starts, aborted when cancelled while running. */
-  private load(modelId: string, operation: (scene: ThreeJSScene, signal: AbortSignal) => Promise<unknown>) {
+  private load(
+    modelId: string,
+    operation: (scene: ThreeJSScene, signal: AbortSignal) => Promise<unknown>,
+    textureUrl?: string,
+  ) {
     const { signal, release } = this.loadSignal(modelId);
     this.pendingLoads.set(modelId, (this.pendingLoads.get(modelId) ?? 0) + 1);
     return this.enqueue(
       async () => {
         try {
           const scene = this.scene;
-          if (scene && !signal.aborted) await operation(scene, signal);
+          if (scene && !signal.aborted && (!this.cancelled.has(modelId) || scene.holds(modelId))) {
+            await operation(scene, signal);
+            if (textureUrl) this.callbacks.onTextureLoaded?.(textureUrl);
+          }
         } finally {
           release();
           const left = (this.pendingLoads.get(modelId) ?? 1) - 1;
@@ -180,6 +194,7 @@ export class ViewerController {
       },
       modelId,
       signal,
+      textureUrl,
     );
   }
 
@@ -202,17 +217,14 @@ export class ViewerController {
     this.abortModel(id);
     return this.run((s) => s.removeModel(id), id);
   }
-  clearModel(id: string, questionId: string, force: boolean) {
-    return this.run((s) => s.clearModel(id, questionId, force), id);
-  }
   addOtherTexture(url: string, textureId: string, modelId: string) {
-    return this.load(modelId, (s, signal) => s.addOtherTexture(url, textureId, modelId, signal));
+    return this.load(modelId, (s, signal) => s.addOtherTexture(url, textureId, modelId, signal), url);
   }
   removeOtherTexture(modelId: string, textureId: string) {
     return this.run((s) => s.removeOtherTexture(modelId, textureId), modelId);
   }
   addMainTexture(url: string, modelId: string) {
-    return this.load(modelId, (s, signal) => s.addMainTexture(url, modelId, signal));
+    return this.load(modelId, (s, signal) => s.addMainTexture(url, modelId, signal), url);
   }
   removeMainTexture(modelId: string) {
     return this.run((s) => s.removeMainTexture(modelId), modelId);
@@ -224,7 +236,11 @@ export class ViewerController {
     return this.run((s) => s.switchOtherTexture(modelId, textureId), modelId);
   }
   showModel(modelId: string) {
-    return this.load(modelId, (s, signal) => s.showModelById(modelId, signal));
+    return this.load(modelId, async (s, signal) => {
+      await s.showModelById(modelId, signal);
+      // Cancelled while the file was being processed: it is on screen after all.
+      if (s.holds(modelId)) this.cancelled.delete(modelId);
+    });
   }
   /** Highlights an area; `opacity` defaults to {@link maskOpacity}. */
   applyMaskToMainTexture(
@@ -364,10 +380,13 @@ export class ViewerController {
     if (!this.scene) return;
     const next = new Map(models.map((m) => [m.id, m]));
     let activeChanged = false;
+    // Asking for another model ends the cancel: the cancelled ones are loaded from the start.
+    const switched = selection.activeModelId !== this.shown.activeModelId;
 
     for (const [id, previous] of this.known) {
       const model = next.get(id);
-      if (model && model.url === previous.url && (model.version ?? null) === (previous.version ?? null)) continue;
+      const same = model && model.url === previous.url && (model.version ?? null) === (previous.version ?? null);
+      if (same && !(switched && this.cancelled.has(id))) continue;
       void this.removeModel(id);
       this.known.delete(id);
     }
@@ -391,7 +410,7 @@ export class ViewerController {
       void this.showModel(activeModelId);
       this.shown = { activeModelId, textureId: null, highlight: null, correctArea: null };
     } else if (!activeModelId || !next.has(activeModelId)) {
-      this.shown = { activeModelId: null, textureId: null, highlight: null, correctArea: null };
+      this.shown = { activeModelId, textureId: null, highlight: null, correctArea: null };
       return;
     }
 
@@ -467,6 +486,7 @@ export class ViewerController {
     operation: () => Promise<unknown>,
     modelId: string | null = null,
     signal?: AbortSignal,
+    textureUrl?: string,
   ): Promise<void> {
     const next = this.queue.then(operation).then(
       () => undefined,
@@ -474,7 +494,7 @@ export class ViewerController {
         if (isAbortError(error)) return;
         if (this.callbacks.quietErrors) console.debug('3D viewer operation failed:', error);
         else console.error('3D viewer operation failed:', error);
-        this.callbacks.onError?.(error, { modelId, stale: signal?.aborted || undefined });
+        this.callbacks.onError?.(error, { modelId, stale: signal?.aborted || undefined, textureUrl });
       },
     );
     this.queue = next;

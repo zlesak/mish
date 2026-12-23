@@ -8,11 +8,9 @@ describe('Model', () => {
 
     model.addQuestion('q-1');
     model.addQuestion('q-2');
-    model.removeQuestion('q-1');
 
-    expect(model.questions).toEqual(['q-2']);
-    expect(model.question).toBeNull();
-    expect(model.hasQuestions()).toBe(true);
+    expect(model.questions).toEqual(['q-1', 'q-2']);
+    expect(model.question).toBe('q-2');
   });
 
   it('manages main and additional textures including disposal', () => {

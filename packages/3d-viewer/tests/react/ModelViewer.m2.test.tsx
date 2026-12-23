@@ -132,7 +132,7 @@ describe('Model teď není dostupný (#50)', () => {
     expect(onUnavailable).toHaveBeenCalledWith('draft');
   });
 
-  it('DEVCR F1: a 404 on a texture of another model leaves the active one alone; that model is unavailable when shown', async () => {
+  it('DEVCR F1: a 404 on a texture of another model leaves the active one alone; that model says so when shown', async () => {
     const skullWithStaleMask = { ...skull, textures: [{ id: 'mask', url: '/api/models/skull/files/gone' }] };
     serve({ [femur.url]: OBJ, [skull.url]: OBJ });
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -163,33 +163,13 @@ describe('Model teď není dostupný (#50)', () => {
     expect(state()).not.toBe('error');
     expect(screen.queryByText('Model teď není dostupný')).toBeNull();
     expect(onUnavailable).not.toHaveBeenCalled();
-    expect(onError).not.toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledTimes(1);
 
     act(() => show('skull'));
 
-    await waitFor(() => expect(state()).toBe('unavailable'));
-    expect(screen.getAllByText('Model teď není dostupný').length).toBeGreaterThan(0);
-    expect(state()).toBe('unavailable');
-    expect(onUnavailable).toHaveBeenCalledWith('skull');
-    expect(onUnavailable).not.toHaveBeenCalledWith('femur');
-  });
-
-  it('a 404 on a texture of the active model makes it unavailable too (its detail is stale)', async () => {
-    serve({ [femur.url]: OBJ });
-    vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    const onUnavailable = vi.fn();
-    await renderWithI18n(
-      <ModelViewer
-        models={[{ ...femur, mainTextureUrl: '/api/models/femur/files/old-main' }]}
-        activeModelId="femur"
-        detectWebGL2={() => true}
-        onUnavailable={onUnavailable}
-      />,
-    );
-
-    await waitFor(() => expect(state()).toBe('unavailable'));
-    expect(screen.getAllByText('Model teď není dostupný').length).toBeGreaterThan(0);
-    expect(onUnavailable).toHaveBeenCalledWith('femur');
+    await screen.findByText('Texturu se nepodařilo načíst');
+    expect(document.querySelector('[data-rendered-model="skull"]')).not.toBeNull();
+    expect(onUnavailable).not.toHaveBeenCalled();
   });
 
   it('the state belongs to the failed version: a new version of the model is loaded and shown', async () => {

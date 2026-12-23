@@ -629,6 +629,14 @@ export class ThreeJSScene {
   }
 
   /**
+   * The model is the one in the scene. Switching its texture and highlighting do nothing otherwise: only
+   * {@link showModelById} downloads a model.
+   */
+  holds(modelId: string): boolean {
+    return this.modelManager.getCurrentModel()?.id === modelId;
+  }
+
+  /**
    * Shows a model. If it is already in the scene only the main texture and the camera are reset; otherwise it is
    * downloaded (or taken from the cache), parsed and added, and the perf mark `mish:model-rendered` is set after its
    * first frame.
@@ -714,7 +722,7 @@ export class ThreeJSScene {
   }
 
   async switchOtherTexture(modelId: string, textureId: string): Promise<void> {
-    if (this.modelManager.getCurrentModel()?.id !== modelId) await this.showModelById(modelId);
+    if (!this.holds(modelId)) return;
     await this.runWithAction('switch-other-texture', async () => {
       this.dropPendingAreaFocus();
       const model = this.modelManager.getCurrentModel();
@@ -729,7 +737,7 @@ export class ThreeJSScene {
   }
 
   async switchToMainTexture(modelId: string): Promise<void> {
-    if (this.modelManager.getCurrentModel()?.id !== modelId) await this.showModelById(modelId);
+    if (!this.holds(modelId)) return;
     await this.runWithAction('switch-main-texture', async () => {
       this.dropPendingAreaFocus();
       const model = this.modelManager.getCurrentModel();
@@ -753,7 +761,7 @@ export class ThreeJSScene {
     correct: { textureId: string; color: string } | null = null,
     base: HighlightBase = 'main',
   ): Promise<void> {
-    if (this.modelManager.getCurrentModel()?.id !== modelId) await this.showModelById(modelId);
+    if (!this.holds(modelId)) return;
 
     // Only the correct area (a result without a selected area): outline it on the main texture.
     const selected = textureId != null && maskColor != null;
@@ -939,27 +947,6 @@ export class ThreeJSScene {
       this.partsBlend?.sync();
       this.render();
     }
-  }
-
-  /**
-   * Unlinks a quiz question; when no question uses the model any more (or `force`), removes its textures and the
-   * model.
-   */
-  async clearModel(modelId: string, questionId: string, force: boolean): Promise<void> {
-    await this.runWithAction('clear-model', async () => {
-      this.dropPendingAreaFocus();
-      await this.modelManager.removeQuestionId(modelId, questionId);
-      const model = this.modelManager.findModel(modelId);
-      if (!force && model?.hasQuestions()) return;
-      if (model) {
-        await this.textureManager.removeMainTexture(model);
-        await this.textureManager.removeOtherTextures(model);
-      }
-      await this.modelManager.removeModel(modelId, (obj) => this.disposalManager.disposeObject(obj));
-      this.modelManager.removeFromList(modelId);
-      this.partsBlend?.sync();
-      this.render();
-    });
   }
 
   /** Removes everything from the scene except the light. */

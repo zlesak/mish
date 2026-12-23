@@ -107,12 +107,8 @@ export class ModelManager {
     }
   }
 
-  async removeQuestionId(modelId: string, questionId: string): Promise<void> {
-    this.findModel(modelId)?.removeQuestion(questionId);
-  }
-
   /**
-   * Takes a model out of the scene and disposes its GPU resources; it stays registered (quiz questions put it back).
+   * Takes a model out of the scene and disposes its GPU resources; it stays registered.
    * A display of any model still in flight is invalidated and its download cancelled.
    */
   async removeModel(modelId: string, disposeObjectFn: (obj: THREE.Object3D) => void): Promise<void> {

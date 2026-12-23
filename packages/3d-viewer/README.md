@@ -37,12 +37,23 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   pravidla nahrávání a starší uložené CSV prohlížeč nerozbije.
 - **Nová verze modelu pod stejným id** (`version` v `models`) se načte znovu i s texturami, znovu se zobrazí a znovu se
   použije zvýraznění oblasti – i když se URL nezměnily.
-- **„Model teď není dostupný“ (#50):** odpověď 404/410 na soubor modelu – na soubor modelu nebo kteroukoli jeho texturu
-  (koncept pro studenta, smazaný model, soubory nahrazené novou verzí: detail u hostitele je zastaralý) – a aktivní
-  model, který v `models` chybí (`listModelsByIds` ho vynechal), ukážou tento stav (`data-viewer-state="unavailable"`,
-  `onUnavailable(modelId)`), ne chybu prohlížeče. Selhání se přičítá **modelu, kterému soubor patří**: viewer stahuje
-  soubory všech modelů v `models`, chyba neaktivního modelu aktivní model neovlivní a ukáže se, až bude ten model
-  aktivní (jen pro tutéž URL a `version`). Jiné chyby zůstávají chybou s „Zkusit znovu“.
+- **„Model teď není dostupný“ (#50):** odpověď 404/410 na soubor modelu (koncept pro studenta, smazaný model, soubory
+  nahrazené novou verzí: detail u hostitele je zastaralý) a aktivní model, který v `models` chybí (`listModelsByIds` ho
+  vynechal), ukážou tento stav (`data-viewer-state="unavailable"`, `onUnavailable(modelId)`), ne chybu prohlížeče.
+  Selhání se přičítá **modelu, kterému soubor patří**: viewer stahuje soubory všech modelů v `models`, chyba
+  neaktivního modelu aktivní model neovlivní a ukáže se, až bude ten model aktivní (jen pro tutéž URL a `version`).
+  Jiné chyby zůstávají chybou s „Zkusit znovu“. Chyba souboru modelu zmizí, jakmile se model vykreslí.
+- **Chyba textury** (i 404/410) model neskryje: u vykresleného modelu hlásí „Texturu se nepodařilo načíst“; hostitel se
+  o ní dozví přes `onError` (404/410 bez hlášení selhání). Patří URL textury: zmizí, když ji hostitel vymění nebo odebere, nebo když se textura z téže URL později
+  načte.
+- **Model stahuje jen jeho zobrazení.** Volba textury nebo oblasti u modelu, který na scéně není (nepodařil se, nebo
+  je zrušený), nic nestahuje; použije se, až se model vykreslí („Zkusit znovu“, „Načíst znovu“, přepnutí na model, nová
+  verze).
+- **„Zrušit načítání“:** co je na scéně, zůstává použitelné (textury i oblasti se přepínají). Pro model, který na scéně
+  není, se po zrušení nestahuje nic – ani když hostitel předá nové pole `models` nebo jinou URL textury. Zrušení končí
+  „Načíst znovu“, přepnutím `activeModelId`, jinou URL modelu či `version`. Zrušíte-li až při zpracování staženého
+  souboru, model se vykreslí a oznámení o zrušení zmizí. U vykresleného modelu ho ukončí i nové stahování, o které si
+  řekne hostitel (vyměněná textura), s vlastním průběhem a „Zrušit načítání“.
 - **`highlightArea(modelId, textureId, color)`** (ref): barva se přiřadí oblasti se stejnou tolerancí jako klik na
   model a použije se barva oblasti, takže zvýraznění je pixel po pixelu stejné jako výběr v comboboxu; výběr se ohlásí
   a zavolá `onAreaSelect`; vrací `true`. Když `modelId` ještě není aktivní, požadavek počká, až ho hostitel zobrazí
@@ -99,7 +110,8 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   (chyba, zrušení, nedostupnost, se „Zkusit znovu“) stojí nad scénou, i v celé obrazovce (#614, tam nejvýš přes
   polovinu výšky), takže jsou vidět bez rolování a nic nezakrývají; v DOM jsou před scénou. Není-li aktivní model
   vykreslený, jsou výběry, „Vzhled“ a kostka pohledů skryté (`inert`), ovládání kamery vypnuté a fokus z nich přejde
-  na „Zkusit znovu“, bez něj na scénu; celá obrazovka funguje dál. Po chybě jen textury model i nástroje zůstávají.
+  na „Zkusit znovu“, bez něj na scénu; celá obrazovka funguje dál. Po chybě jen textury model i nástroje zůstávají
+  (oznámení o textuře se ukáže, až je model vykreslený).
   **Známé omezení:** toasty shellu jsou
   mimo – v náhradním režimu je `inert` umlčí, v nativním nejsou vidět; ukážou se po opuštění celé obrazovky.
 

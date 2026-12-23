@@ -12,7 +12,7 @@ function sceneMock() {
     getCameraActions: vi.fn(() => null),
     loadModel: vi.fn(async () => undefined),
     removeModel: vi.fn(async () => undefined),
-    clearModel: vi.fn(async () => undefined),
+    holds: vi.fn(() => false),
     addOtherTexture: vi.fn(async () => undefined),
     removeOtherTexture: vi.fn(async () => undefined),
     addMainTexture: vi.fn(async () => undefined),
@@ -128,7 +128,7 @@ describe('ViewerController (old three-javascript bridge)', () => {
     void controller.switchToMainTexture('model-1');
     void controller.switchOtherTexture('model-1', 'mask-1');
     void controller.removeModel('model-1');
-    await controller.clearModel('model-1', 'q-1', true);
+    await controller.idle();
 
     // The failure is attributed to the model of the operation (DEVCR-M2-6 F1).
     expect(onError).toHaveBeenCalledWith(expect.objectContaining({ message: '404' }), { modelId: 'model-1' });
@@ -140,7 +140,6 @@ describe('ViewerController (old three-javascript bridge)', () => {
     expect(scene.switchToMainTexture).toHaveBeenCalledWith('model-1');
     expect(scene.switchOtherTexture).toHaveBeenCalledWith('model-1', 'mask-1');
     expect(scene.removeModel).toHaveBeenCalledWith('model-1');
-    expect(scene.clearModel).toHaveBeenCalledWith('model-1', 'q-1', true);
 
     const missing = new ViewerController();
     await expect(missing.showModel('unknown')).resolves.toBeUndefined();
@@ -151,6 +150,40 @@ describe('ViewerController (old three-javascript bridge)', () => {
 
 describe('ViewerController.sync (React props → operations)', () => {
   const model = { id: 'm1', url: '/m1.glb', mainTextureUrl: '/main.png', textures: [{ id: 't1', url: '/t1.png' }] };
+
+  it('a new version of a cancelled model is loaded and gets the shown texture', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    controller.sync([model], { activeModelId: 'm1' });
+    controller.cancelLoading();
+    await controller.idle();
+
+    controller.sync([{ ...model, version: 2 }], { activeModelId: 'm1', textureId: 't1' });
+    await controller.idle();
+
+    expect(scene.showModelById).toHaveBeenCalledWith('m1', expect.any(AbortSignal));
+    expect(scene.switchOtherTexture).toHaveBeenCalledWith('m1', 't1');
+  });
+
+  it('after a cancelled texture download the drawn model still switches textures and areas', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    controller.sync([model], { activeModelId: 'm1' });
+    await controller.idle();
+    scene.holds.mockReturnValue(true);
+    const added = { ...model, textures: [...model.textures, { id: 't2', url: '/t2.png' }] };
+    controller.sync([added], { activeModelId: 'm1' });
+    controller.cancelLoading();
+
+    controller.sync([added], { activeModelId: 'm1', textureId: 't1' });
+    controller.sync([added], { activeModelId: 'm1', textureId: 't1', highlight: { textureId: 't1', color: '#f00' } });
+    await controller.idle();
+
+    expect(scene.switchOtherTexture).toHaveBeenCalledWith('m1', 't1');
+    expect(scene.applyMaskToMainTexture).toHaveBeenCalled();
+  });
 
   it('registers a new model with its textures and shows it when active', async () => {
     const { controller, instances } = controllerWithMocks();
