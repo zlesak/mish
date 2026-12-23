@@ -101,6 +101,8 @@ function Loader(props: RemoteAppProps) {
   const [reading, setReading] = useState(false);
   const [decidedId, setDecidedId] = useState<string>();
   const retryFocus = usePageRetryFocus(reading, query.isError);
+  // Another chapter decides for itself, and so does this one when the reader comes back to it.
+  if (decidedId !== undefined && decidedId !== chapterId) setDecidedId(undefined);
   // #389: read in a course (`?course=`): the pages below lead back to it. Only the URL's course (the one the reader
   // came from); whether the chapter exists is never told (D7): the same text for a chapter removed, withdrawn or
   // unknown.
@@ -176,38 +178,47 @@ function Loader(props: RemoteAppProps) {
 /** A modal dialog of `@mish/ui`, or one on its way; not a toast or a bubble of the tour, which have the role too. */
 const OPEN_DIALOG = '[data-mish-dialog]';
 
-/** How long after a restart for a new version the keyboard is looked after. */
-const FOLLOW_MS = 10_000;
+/** How long after a restart for a new version the keyboard is looked after: the new page draws what it has at once. */
+const FOLLOW_MS = 3_000;
+
+/** A control's name: its `aria-label`, its text, or its `<label>`. */
+const nameOf = (element: Element): string =>
+  element.getAttribute('aria-label') ||
+  element.textContent ||
+  Array.from((element as HTMLInputElement).labels ?? [], (label) => label.textContent).join(' ');
 
 /**
  * The reader starts again, and what has the keyboard (the button a closed dialog has just given it back to) goes with the
- * old page. It goes to the same control of the new one, known by its element and name; while there is none, to the
- * heading of its section, or else of the page. Until the reader moves on, or presses somewhere.
+ * old page. It goes to the same control of the new one, known by its element, its name and its place among those of that
+ * name; while there is none (or it has no name), to the heading of its section, or else of the page. Until the keyboard
+ * goes elsewhere, or somebody presses somewhere.
  */
 function keepFocusOverRestart(old: Element | null): void {
   if (!(old instanceof HTMLElement) || old === document.body) return;
-  const nameOf = (element: Element) => element.getAttribute('aria-label') ?? element.textContent;
   const name = nameOf(old);
+  const named = () => [...document.getElementsByTagName(old.tagName)].filter((element) => nameOf(element) === name);
+  const place = named().indexOf(old);
   const heading = old.closest('section[aria-labelledby]')?.getAttribute('aria-labelledby') ?? '';
   let held = old;
   const observer = new MutationObserver(() => {
-    const active = document.activeElement;
-    if (active !== held && active !== document.body) return stop();
     if (old.isConnected) return;
     const next =
-      [...document.getElementsByTagName(old.tagName)].find((element) => nameOf(element) === name) ??
-      document.getElementById(heading) ??
-      document.getElementById(PAGE_TITLE_ID);
-    if (!(next instanceof HTMLElement) || next === active) return;
+      (name ? named()[place] : undefined) ?? document.getElementById(heading) ?? document.getElementById(PAGE_TITLE_ID);
+    if (!(next instanceof HTMLElement) || next === document.activeElement) return;
     held = next;
     next.focus({ preventScroll: true });
   });
+  const taken = (event: Event) => {
+    if (event.target !== held) stop();
+  };
   const stop = () => {
     observer.disconnect();
     clearTimeout(timer);
+    document.removeEventListener('focusin', taken, true);
     document.removeEventListener('pointerdown', stop, true);
   };
   const timer = setTimeout(stop, FOLLOW_MS);
+  document.addEventListener('focusin', taken, true);
   document.addEventListener('pointerdown', stop, true);
   observer.observe(document.body, { childList: true, subtree: true });
 }
@@ -227,8 +238,8 @@ function useVersionAfterDialog(fresh: Chapter | undefined): Chapter | undefined 
       cancelAnimationFrame(frame);
       if (document.querySelector(OPEN_DIALOG)) return;
       // A frame later: a closed dialog has given the keyboard back by then.
+      // (A dialog that opens meanwhile is seen by the observer first, which calls the frame off.)
       frame = requestAnimationFrame(() => {
-        if (document.querySelector(OPEN_DIALOG)) return;
         observer.disconnect();
         keepFocusOverRestart(document.activeElement);
         setShown(fresh);

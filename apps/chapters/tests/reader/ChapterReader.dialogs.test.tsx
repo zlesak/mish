@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 // A new version of the chapter starts the reader again: it waits for an open dialog, also while the dialog's code is
 // still on its way. No dialog is opened before the test: its first opening is the one that waits for the code.
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
-import { currentLocation, loadI18n, remote, testQueryClient } from '../render';
+import { currentLocation, goTo, loadI18n, remote, testQueryClient } from '../render';
 
 const chapter = {
   id: 'c1',
@@ -99,6 +99,7 @@ async function versionUnder(open: (user: ReturnType<typeof userEvent.setup>) => 
   await pause();
   const at = currentLocation();
   return {
+    client,
     user,
     opener,
     restarted: async () => {
@@ -169,4 +170,101 @@ it('the new page stays where the reader was, also when the progress remembers an
   await title('Holenní kost');
   await pause();
   expect(currentLocation()).toBe(at);
+});
+
+/** After the removal dialog has closed over a new version: the keyboard is on the new page's "Odebrat". */
+async function restartedOnRemoval() {
+  const flow = await versionUnder(openRemoval);
+  await flow.user.keyboard('{Escape}');
+  await flow.restarted();
+  expect(document.activeElement).toBe(await removeButton());
+  return flow;
+}
+/** The row, and the button that has the keyboard, leaves the list. */
+async function loseTheRow(client: ReturnType<typeof testQueryClient>) {
+  grants = [];
+  await act(() => client.invalidateQueries());
+  await screen.findByText(access('empty.title'), { exact: false });
+  await pause();
+}
+const outside = (tag: string) => document.body.appendChild(document.createElement(tag));
+
+it('a button that leaves the new page passes the keyboard to the heading of its panel', async () => {
+  const { client } = await restartedOnRemoval();
+  await loseTheRow(client);
+  expect(document.activeElement).toBe(screen.getByRole('heading', { name: access('title') }));
+});
+
+it.each([
+  ['a press somewhere', () => fireEvent.pointerDown(document.body)],
+  [
+    'the keyboard taken by another part, which then closes',
+    () => {
+      const other = outside('button');
+      other.focus();
+      other.remove();
+    },
+  ],
+])('after %s the keyboard is not taken back', async (_, act_) => {
+  const { client } = await restartedOnRemoval();
+  act_();
+  (document.activeElement as HTMLElement).blur();
+  await loseTheRow(client);
+  expect(document.activeElement).toBe(document.body);
+});
+
+it('of two buttons of one name, the one at the same place keeps the keyboard', async () => {
+  grants = [grant, { ...grant, id: 'gr2' }];
+  const second = async () =>
+    (await screen.findAllByRole('button', { name: access('remove.label', { target: access('target.all') }) }))[1]!;
+  const { user, restarted } = await versionUnder(async (u) => {
+    const button = await second();
+    button.focus();
+    await u.keyboard('{Enter}');
+    await screen.findByRole('alertdialog');
+    return button;
+  });
+  await user.keyboard('{Escape}');
+  await restarted();
+  expect(document.activeElement).toBe(await second());
+});
+
+it('a field without a name of its own is not taken for another one', async () => {
+  const stray = document.body.insertBefore(document.createElement('input'), document.body.firstChild);
+  try {
+    const client = testQueryClient();
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/c1', client));
+    await title(chapter.name);
+    await user.click(screen.getByRole('button', { name: t('reader.toc.open') }));
+    const search = await screen.findByRole('searchbox');
+    search.focus();
+    stored = { ...chapter, version: 6, name: 'Holenní kost' };
+    await act(() => client.invalidateQueries());
+    const heading = await title('Holenní kost');
+    await pause();
+    expect(document.activeElement).toBe(heading);
+  } finally {
+    stray.remove();
+  }
+});
+
+it('a chapter opens on the saved subchapter again after one that never opened', async () => {
+  stored = {
+    ...chapter,
+    content: {
+      blocks: [...chapter.content.blocks, { id: 'h1', type: 'header', data: { text: 'Hlavice', level: 1 } }],
+    },
+  };
+  lastRead = 'h1';
+  render(remote(i18n, '/chapters/c1'));
+  await title(chapter.name);
+  await pause();
+  expect(currentLocation()).toBe('/chapters/c1?subchapter=h1');
+  await act(async () => void goTo('/chapters/missing'));
+  await pause();
+  await act(async () => void goTo('/chapters/c1'));
+  await title(chapter.name);
+  await pause();
+  expect(currentLocation()).toBe('/chapters/c1?subchapter=h1');
 });
