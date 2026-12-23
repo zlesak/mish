@@ -327,7 +327,8 @@
       "confirm": "Přesto publikovat",
       "close": "Zavřít",
       "titlePlain": "Publikovat kapitolu",
-      "confirmPlain": "Publikovat"
+      "confirmPlain": "Publikovat",
+      "warnings": "{count, plural, one {Kontrola našla # upozornění:} few {Kontrola našla # upozornění:} other {Kontrola našla # upozornění:}}"
     },
     "conflict": {
       "title": "Kapitola se mezitím změnila",

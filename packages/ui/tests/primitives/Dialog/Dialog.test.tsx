@@ -27,29 +27,62 @@ it('describes an alert dialog by its body, without the buttons', () => {
   expect(view('alertdialog')).toBe('It cannot be undone.');
 });
 
-const Alert = ({ first }: { first?: string }) => (
+const items = (count: number) => Array.from({ length: count }, (_, i) => <li key={i}>Quiz {i + 1}. </li>);
+
+const Alert = ({ first, listed = 0 }: { first?: string; listed?: number }) => (
   <Dialog title="Delete?" closeLabel="Close" role="alertdialog" isOpen>
     {first ? <p>{first}</p> : null}
-    <ul>
-      <li>One of many</li>
-    </ul>
+    {listed > 0 ? <ul>{items(listed)}</ul> : null}
     <p>After the list.</p>
   </Dialog>
 );
 
-it('describes it by its paragraphs, not by a list or an alert among them', () => {
+it('describes it by its paragraphs, not by an alert among them', () => {
   render(
     <Dialog title="Delete?" closeLabel="Close" role="alertdialog" isOpen>
       <p>Two quizzes use it.</p>
       <p>It cannot be undone.</p>
-      <ul>
-        <li>One of many</li>
-      </ul>
-      <p>After the list.</p>
       <p role="alert">It failed.</p>
     </Dialog>,
   );
-  expect(description('alertdialog')).toBe('Two quizzes use it. It cannot be undone. After the list.');
+  expect(description('alertdialog')).toBe('Two quizzes use it. It cannot be undone.');
+});
+
+// #681: a short list is the reason for the question; a long one is not read out whole on opening.
+it('reads a list of up to five items with the paragraphs, in their order', () => {
+  render(<Alert first="Used by:" listed={5} />);
+  expect(description('alertdialog')).toBe('Used by: Quiz 1. Quiz 2. Quiz 3. Quiz 4. Quiz 5.  After the list.');
+});
+
+it('leaves a longer list out: the paragraphs say how long it is', () => {
+  render(<Alert first="Six quizzes use it:" listed={6} />);
+  expect(description('alertdialog')).toBe('Six quizzes use it: After the list.');
+});
+
+it.each([
+  [
+    'a link',
+    <a key="a" href="/quizzes/1">
+      Quiz
+    </a>,
+  ],
+  ['a checkbox', <input key="i" type="checkbox" aria-label="Quiz" />],
+  [
+    'a button',
+    <button key="b" type="button">
+      Remove
+    </button>,
+  ],
+])('leaves out a short list with %s in it: it is used, not read on opening', (_, control) => {
+  render(
+    <Dialog title="Delete?" closeLabel="Close" role="alertdialog" isOpen>
+      <p>Choose.</p>
+      <ol>
+        <li>{control}</li>
+      </ol>
+    </Dialog>,
+  );
+  expect(description('alertdialog')).toBe('Choose.');
 });
 
 it('follows a paragraph that comes later', async () => {
@@ -57,6 +90,13 @@ it('follows a paragraph that comes later', async () => {
   expect(description('alertdialog')).toBe('After the list.');
   rerender(<Alert first="Checked again." />);
   await waitFor(() => expect(description('alertdialog')).toBe('Checked again. After the list.'));
+});
+
+it('drops a list that grows past five items', async () => {
+  const { rerender } = render(<Alert listed={1} />);
+  expect(description('alertdialog')).toBe('Quiz 1.  After the list.');
+  rerender(<Alert listed={6} />);
+  await waitFor(() => expect(description('alertdialog')).toBe('After the list.'));
 });
 
 it('keeps Alt+Shift+Tab from the dialog itself in the dialog', async () => {

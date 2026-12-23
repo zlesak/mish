@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Kapitolu napíšete v editoru, nebo ji importujete z knihy v Moodle. Nová kapitola je nejdřív koncept: studenti ji neuvidí, dokud ji nepublikujete."
+        "text": "Novou kapitolu zakládá učitel; správce bez role učitele může kapitoly jen upravovat. Kapitolu napíšete v editoru, nebo ji importujete z knihy v Moodle. Nová kapitola je nejdřív koncept: studenti ji neuvidí, dokud ji nepublikujete."
       }
     },
     {

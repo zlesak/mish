@@ -24,18 +24,18 @@
   },
   "areas": {
     "title": "Problémové oblasti",
-    "intro": "Oblasti textury tohoto modelu, ve kterých studenti chybují nejčastěji, z odpovědí v kvízech, které vlastníte. Ukazuje trend skupiny, ne hodnocení studenta.",
+    "intro": "Oblasti textury tohoto modelu, ve kterých studenti chybují nejčastěji, z dokončených pokusů v kvízech, které vlastníte. Otázka bez odpovědi se počítá jako chyba. Ukazuje trend skupiny, ne hodnocení studenta.",
     "loading": "Načítám problémové oblasti",
     "error": "Problémové oblasti se nepodařilo načíst",
     "empty": {
-      "title": "Zatím žádné odpovědi",
-      "text": "Na oblasti tohoto modelu se zatím nikdo ve vašich kvízech nezeptal."
+      "title": "Zatím žádné zadané otázky",
+      "text": "Na oblasti tohoto modelu zatím žádný student neměl otázku v dokončeném pokusu o váš kvíz."
     },
     "quizzes": "{count, plural, one {Z # vašeho kvízu.} few {Ze # vašich kvízů.} other {Z # vašich kvízů.}}",
-    "caption": "Problémové oblasti modelu: počet odpovědí a podíl chyb",
+    "caption": "Problémové oblasti modelu: kolikrát byly zadány otázky na oblast a podíl chyb",
     "area": "Oblast",
-    "answers": "Odpovědí",
-    "errors": "Podíl chyb",
+    "answers": "Zadáno otázek",
+    "errors": "Chybně nebo bez odpovědi",
     "chart": "Graf chyb",
     "unknownArea": "Oblast už v modelu není"
   },

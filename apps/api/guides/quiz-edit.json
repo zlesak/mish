@@ -183,7 +183,7 @@
       "id": "p15",
       "type": "paragraph",
       "data": {
-        "text": "Odchod z editoru s neuloženými změnami se zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo <b>Uložit jako koncept</b>. Rozepsanou verzi si editor průběžně ukládá v tomto prohlížeči a po zavření nebo pádu okna nabídne <b>Obnovit rozepsanou verzi</b>; smaže se po uložení, po odhlášení a po sedmi dnech. Když během ukládání píšete dál, zůstanete v editoru: uloženo je to, co bylo ve formuláři při stisku tlačítka, a novější změny uložíte znovu."
+        "text": "Odchod z editoru s neuloženými změnami se zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo uložit (u konceptu <b>Uložit jako koncept</b>, u publikovaného kvízu <b>Uložit změny</b>). Rozepsanou verzi si editor průběžně ukládá v tomto prohlížeči a po zavření nebo pádu okna nabídne <b>Obnovit rozepsanou verzi</b>; smaže se po uložení, po odhlášení a po sedmi dnech. Když během ukládání píšete dál, zůstanete v editoru: uloženo je to, co bylo ve formuláři při stisku tlačítka, a novější změny uložíte znovu."
       }
     }
   ]

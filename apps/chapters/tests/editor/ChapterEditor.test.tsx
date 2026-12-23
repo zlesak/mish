@@ -622,6 +622,25 @@ describe('editing a chapter', () => {
     });
   });
 
+  it('#681: the question before publishing changes is described with its warnings and how many there are', async () => {
+    await openStored({ state: 'published' });
+    await waitFor(() => expect(within(panelRow('s2')).getByText('Holenní kost')).toBeTruthy());
+    await type({ blocks: threeSubchapters().blocks.filter((b) => b.id !== 's2' && b.id !== 'p2') });
+    const warning = t('editor.findings.SUBCHAPTER_MODEL_ORPHANED', { title: 'Tělo kosti', model: 'Holenní kost' });
+    await waitFor(() => expect(screen.getAllByText(warning).length).toBeGreaterThanOrEqual(2));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.savePublished') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.publishDialog.title') });
+    const count = within(dialog).getAllByRole('listitem').length;
+    const read = () =>
+      (dialog.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id)?.textContent)
+        .join(' ');
+    await waitFor(() => expect(read()).toContain(warning));
+    expect(read()).toContain(t('editor.publishDialog.warnings', { count }));
+    expect(read()).toContain(t('editor.publishDialog.published'));
+  });
+
   it('#426: while the model names load, the rows say so, not "Model není dostupný"; then the names', async () => {
     let open!: () => void;
     batchGate = new Promise<void>((resolve) => (open = resolve));
@@ -1363,6 +1382,13 @@ describe('PV-13: version history, restore, the conflict’s differences and the 
     expect(within(dialog).getByText('Kvíz o těle')).toBeTruthy();
     expect(within(dialog).getByText(t('editor.deleteDialog.quizzesMore', { count: 10 }))).toBeTruthy();
     expect(within(dialog).getByText(t('editor.deleteDialog.history'))).toBeTruthy();
+    // #681: a short list is part of what is read with the question.
+    const read = () =>
+      (dialog.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id)?.textContent)
+        .join(' ');
+    await waitFor(() => expect(read()).toContain('Kvíz o hlavici'));
     const asked = sent('GET', '/api/quizzes')[0]!.url.searchParams;
     expect(asked.getAll('chapterId')).toEqual(['c1']);
   });

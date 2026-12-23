@@ -1249,6 +1249,8 @@ describe('a kind that ends its operation in its own transaction (#566)', () => {
     registration.timeoutMs = 50;
     try {
       kind.script = async (ctx) => {
+        // On a slow machine the limit is over before the handler starts: then no event comes any more.
+        if (ctx.signal.aborted) return;
         await new Promise<void>((r) => ctx.signal.addEventListener('abort', () => r(), { once: true }));
       };
       const id = (await startSample()).body.id as string;

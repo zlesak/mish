@@ -217,7 +217,7 @@ function Overview({
           {t('overview.distribution.title')}
         </h2>
         {/* On a 320 px screen the table is wider than the page: it scrolls itself, not the page, and the keyboard reaches it (#320). */}
-        <ScrollRegion aria-labelledby={distributionId}>
+        <ScrollRegion className={styles.tableBox} aria-labelledby={distributionId}>
           <table className={styles.table}>
             <caption id={distributionId} className={styles.caption}>
               {t('overview.distribution.caption')}
@@ -256,7 +256,7 @@ function Overview({
           {t('overview.questions.title')}
         </h2>
         <p className={styles.note}>{t('overview.questions.basis')}</p>
-        <ScrollRegion aria-labelledby={questionsId}>
+        <ScrollRegion className={styles.tableBox} aria-labelledby={questionsId}>
           <table className={styles.table}>
             <caption id={questionsId} className={styles.caption}>
               {t('overview.questions.caption')}

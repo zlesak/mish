@@ -1139,7 +1139,7 @@ function ModelForm({
           </>
         )}
       >
-        <p>{t('form.warningsDialog.text')}</p>
+        <p>{t('form.warningsDialog.text', { count: warnings.length })}</p>
         <ul>
           {warnings.map((w) => (
             <li key={`${w.code}-${w.fileKey ?? ''}-${JSON.stringify(w.params ?? {})}`}>{findingText(t, w)}</li>

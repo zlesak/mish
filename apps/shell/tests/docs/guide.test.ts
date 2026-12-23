@@ -174,6 +174,9 @@ describe('the shipped documentation', () => {
   it('M3-13: the quiz guides are for the roles that can do what they describe', () => {
     const role = (id: string) => store.find((e) => e.id === id)?.roles;
     expect(role('quiz-view')).toEqual(['student', 'teacher', 'admin']);
+    // #681: only a teacher creates; an administrator edits by the same steps, so the guide stays and says so.
+    for (const id of ['quiz-create', 'chapter-create', 'model-create'])
+      expect(JSON.stringify(readStore<DocsGuide>(`${id}.json`))).toContain('správce bez role učitele může');
     for (const id of ['quiz-create', 'quiz-edit', 'quiz-delete', 'quiz-results']) {
       expect(role(id), id).toEqual(['teacher', 'admin']);
       expect(
@@ -183,6 +186,27 @@ describe('the shipped documentation', () => {
     }
     expect(visibleEntries(store, ['student']).map((e) => e.id)).toContain('quiz-view');
     expect(visibleEntries(store, ['teacher']).map((e) => e.id)).toContain('quiz-results');
+  });
+
+  // #681: the guides name what the app's own texts name.
+  it('#681: the quiz guides offer what the app offers', () => {
+    const catalog = <T>(name: string) =>
+      JSON.parse(
+        readFileSync(path.resolve(import.meta.dirname, `../../../../packages/i18n/locales/cs/${name}.json`), 'utf8'),
+      ) as T;
+    const { leave } = catalog<{ leave: Record<string, string> }>('quiz-editor');
+    const { filters } = catalog<{
+      list: { filters: { state: { label: string }; updatedFrom: string; updatedTo: string } };
+    }>('quizzes').list;
+    const text = (id: string) => JSON.stringify(readStore<DocsGuide>(`${id}.json`));
+    // The question before leaving: a draft and a published quiz offer different saves.
+    expect(text('quiz-edit')).toContain(`u konceptu <b>${leave['saveDraft']}</b>`);
+    expect(text('quiz-edit')).toContain(`u publikovaného kvízu <b>${leave['savePublished']}</b>`);
+    // Teachers and administrators filter by the state and the dates too.
+    for (const label of [filters.state.label, filters.updatedFrom, filters.updatedTo])
+      expect(text('quiz-view')).toContain(`<b>${label}</b>`);
+    // A new quiz is kept in the browser like an edited one (R57).
+    expect(text('quiz-create')).not.toContain('se neukládá sám');
   });
 
   it('V11-11: the v1.1 guides are for the roles that can do what they describe', () => {

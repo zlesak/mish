@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Kvíz se skládá ze základních údajů a z otázek šesti druhů. Editor průběžně kontroluje, jestli je kvíz vyplněný správně, a ukazuje, která otázka je špatně a proč. Hotový kvíz nejdřív uložíte jako koncept. Studenti ho nevidí. Ostatní učitelé ho vidí, ale bez správných odpovědí. Správce ho vidí i se správnými odpověďmi. Studentům ho ukážete až publikováním."
+        "text": "Nový kvíz zakládá učitel; správce bez role učitele může kvízy jen upravovat. Kvíz se skládá ze základních údajů a z otázek šesti druhů. Editor průběžně kontroluje, jestli je kvíz vyplněný správně, a ukazuje, která otázka je špatně a proč. Hotový kvíz nejdřív uložíte jako koncept. Studenti ho nevidí. Ostatní učitelé ho vidí, ale bez správných odpovědí. Správce ho vidí i se správnými odpověďmi. Studentům ho ukážete až publikováním."
       }
     },
     {
@@ -183,7 +183,7 @@
       "id": "p13",
       "type": "paragraph",
       "data": {
-        "text": "Rozpracovaný formulář se neukládá sám: při odchodu bez uložení se editor zeptá, jestli změny zahodit."
+        "text": "Rozepsaný nový kvíz si editor průběžně ukládá jen v tomto prohlížeči; mezi kvízy ho uvidíte, až ho uložíte. Při odchodu s neuloženými změnami se editor zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo <b>Uložit jako koncept</b>."
       }
     }
   ]

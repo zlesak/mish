@@ -1216,6 +1216,8 @@ function ChapterEditorForm(props: FormProps) {
           </>
         )}
       >
+        {/* The count is said even where the list is too long to be read with it (#681). */}
+        {warnings.length > 0 ? <p>{t('editor.publishDialog.warnings', { count: warnings.length })}</p> : null}
         {warnings.length > 0 ? (
           <ul className={styles.dialogList}>
             {warnings.map((f) => (

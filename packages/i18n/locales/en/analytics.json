@@ -24,18 +24,18 @@
   },
   "areas": {
     "title": "Problem areas",
-    "intro": "The areas of this model's textures where students make the most mistakes, from answers in the quizzes you own. It shows a trend of the group, not an assessment of a student.",
+    "intro": "The areas of this model's textures where students make the most mistakes, from completed attempts at the quizzes you own. A question left without an answer counts as a mistake. It shows a trend of the group, not an assessment of a student.",
     "loading": "Loading the problem areas",
     "error": "The problem areas could not be loaded",
     "empty": {
-      "title": "No answers yet",
-      "text": "Nobody has been asked about this model's areas in your quizzes yet."
+      "title": "No questions asked yet",
+      "text": "No student has yet had a question on the areas of this model in a completed attempt at your quizzes."
     },
     "quizzes": "{count, plural, one {From # of your quizzes.} other {From # of your quizzes.}}",
-    "caption": "Problem areas of the model: number of answers and share of mistakes",
+    "caption": "Problem areas of the model: how often questions on the area were asked and share of mistakes",
     "area": "Area",
-    "answers": "Answers",
-    "errors": "Share of mistakes",
+    "answers": "Questions asked",
+    "errors": "Wrong or unanswered",
     "chart": "Mistakes chart",
     "unknownArea": "The area is no longer in the model"
   },
