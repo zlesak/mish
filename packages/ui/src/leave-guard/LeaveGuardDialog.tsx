@@ -34,6 +34,8 @@ export function LeaveGuardDialog(props: LeaveGuardDialogProps) {
   );
   return (
     <LazyDialog
+      // Its code did not arrive: the question is then asked in a plain message, so that the author can still leave.
+      question={props}
       isOpen
       onOpenChange={(open) => !open && props.onStay()}
       role="alertdialog"

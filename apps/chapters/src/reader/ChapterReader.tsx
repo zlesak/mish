@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { isApiError } from '@mish/api-client';
 import { useGetChapter, useGetChapterReadingProgress, type Chapter } from '@mish/api-client/chapters';
@@ -10,7 +10,7 @@ import { renderChapterImage } from '../common/ChapterImageById';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
-import { Notification, usePageRetryFocus, useRetryFocus } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus, useRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useProblemText } from '../common/problem';
 import { SignedIn } from '../common/SignedIn';
@@ -44,13 +44,13 @@ const TEXT_ID = 'chapter-text';
 const stepTarget = (step: ReadingStep): string => (step.id ? `content-${step.id}` : TEXT_ID);
 
 // The search field of "Obsah kapitoly" (React Aria text field) loads when the panel first opens.
-const TextField = lazy(() => import('@mish/ui/text-field').then((m) => ({ default: m.TextField })));
+const TextField = lazyRetry(() => import('@mish/ui/text-field').then((m) => ({ default: m.TextField })));
 // "Ověřte si znalosti" (M3-10) is its own chunk, after the text: the reader's first load does not grow.
-const QuizSection = lazy(() => import('./QuizSection'));
+const QuizSection = lazyRetry(() => import('./QuizSection'));
 // "Zpřístupnění" (V11-8) is a chunk only the chapter's owner teacher and an admin download.
-const AccessPanel = lazy(() => import('./AccessPanel'));
-const ReachPanel = lazy(() => import('./ReachPanel')); // AN-5, same audience
-const CollaboratorsPanel = lazy(() => import('./CollaboratorsPanel')); // ADR 0010 R103, same audience
+const AccessPanel = lazyRetry(() => import('./AccessPanel'));
+const ReachPanel = lazyRetry(() => import('./ReachPanel')); // AN-5, same audience
+const CollaboratorsPanel = lazyRetry(() => import('./CollaboratorsPanel')); // ADR 0010 R103, same audience
 
 const NO_AREAS = { modelId: '', areas: [] as readonly ViewerArea[] };
 
@@ -460,7 +460,7 @@ function Reading({
               >
                 {/* Loaded on the first opening of the panel: the closed panel costs the reader nothing (budget). */}
                 {tocOpen ? (
-                  <Suspense fallback={<div className={styles.fieldSlot} />}>
+                  <LazySection fallback={<div className={styles.fieldSlot} />}>
                     <TextField
                       type="search"
                       label={t('reader.search.label')}
@@ -468,7 +468,7 @@ function Reading({
                       value={search}
                       onChange={found.setQuery}
                     />
-                  </Suspense>
+                  </LazySection>
                 ) : null}
               </div>
               <div className={styles.searchStatus}>
@@ -634,16 +634,23 @@ function Reading({
         </div>
         {chapter.id && current === steps.length - 1 ? <NextInCourse chapterId={chapter.id} /> : null}
         {chapter.id && chapter.state === 'published' ? (
-          <Suspense fallback={null}>
+          <LazySection>
             <QuizSection chapterId={chapter.id} />
-          </Suspense>
+          </LazySection>
         ) : null}
         {viewer.canManage(chapter) && chapter.id ? (
-          <Suspense fallback={null}>
-            <AccessPanel chapter={chapter} />
-            <CollaboratorsPanel chapterId={chapter.id} ownerId={chapter.ownerId ?? null} />
-            <ReachPanel chapterId={chapter.id} />
-          </Suspense>
+          // A section each: one that does not load leaves the other two.
+          <>
+            <LazySection>
+              <AccessPanel chapter={chapter} />
+            </LazySection>
+            <LazySection>
+              <CollaboratorsPanel chapterId={chapter.id} ownerId={chapter.ownerId ?? null} />
+            </LazySection>
+            <LazySection>
+              <ReachPanel chapterId={chapter.id} />
+            </LazySection>
+          </>
         ) : chapter.myRight === 'share' || chapter.myRight === 'edit' ? (
           // ADR 0010 R103: a `share` collaborator sees only that the chapter is shared with her, never the list
           // (T-B9-12); a co-author (`edit`) sees the list read-only (O6), but no access or reach (O2, O4).
@@ -654,9 +661,9 @@ function Reading({
                 : t('reader.shared')}
             </p>
             {chapter.myRight === 'edit' && chapter.id && viewer.isTeacher ? (
-              <Suspense fallback={null}>
+              <LazySection>
                 <CollaboratorsPanel chapterId={chapter.id} ownerId={chapter.ownerId ?? null} readOnly />
-              </Suspense>
+              </LazySection>
             ) : null}
           </>
         ) : null}

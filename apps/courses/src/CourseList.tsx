@@ -1,4 +1,4 @@
-import { lazy, useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
@@ -15,7 +15,7 @@ import {
   writeFilters,
   type FilterChip,
 } from '@mish/ui/filter-bar';
-import { Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -43,7 +43,7 @@ import { useCourseManager } from './manage';
 import styles from './courses.module.css';
 
 // The panel's field (Stav) loads on the first open of "Filtry", never with the listing (as the chapters' listing).
-const FilterFields = lazy(() => import('./FilterFields'));
+const FilterFields = lazyRetry(() => import('./FilterFields'));
 
 const storage = () => (typeof window === 'undefined' ? undefined : window.localStorage);
 
@@ -282,7 +282,11 @@ function Listing({ Page, basePath }: RemoteAppProps) {
                   buttonLabel: t('list.filters.panel'),
                   activeCount: filters.activeCount(panelKeys),
                   activeCountLabel: (count: number) => t('list.filters.activeCount', { count }),
-                  children: <FilterFields values={values} onChange={(patch) => update(patch)} />,
+                  children: (
+                    <LazySection>
+                      <FilterFields values={values} onChange={(patch) => update(patch)} />
+                    </LazySection>
+                  ),
                 },
               }
             : {})}

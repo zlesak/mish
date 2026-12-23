@@ -1,4 +1,4 @@
-import { lazy, Suspense, useId, type ComponentType } from 'react';
+import { useId, type ComponentType } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { isApiError } from '@mish/api-client';
 import {
@@ -10,7 +10,7 @@ import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
-import { Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
 import { ScrollRegion } from '@mish/ui/scroll-region';
 import { Skeleton } from '@mish/ui/skeleton';
 import { useViewer } from '../common/viewer';
@@ -20,10 +20,10 @@ import links from '../results/links.module.css';
 import styles from './Overview.module.css';
 
 // "Kvalita otázek" and "Studium a výsledek" (AN-5) are their own chunks: the overview's first load does not grow.
-const QuestionQuality = lazy(() => import('./QuestionQuality'));
-const StudyImpact = lazy(() => import('./StudyImpact'));
+const QuestionQuality = lazyRetry(() => import('./QuestionQuality'));
+const StudyImpact = lazyRetry(() => import('./StudyImpact'));
 // PV-5: Skupina / Kurz (select and the two lists) in a chunk of their own as well.
-const OverviewScope = lazy(() => import('./OverviewScope'));
+const OverviewScope = lazyRetry(() => import('./OverviewScope'));
 
 /** The group / course of the overview from the URL (`?group=`, `?course=`, PV-5): the API's groupId / courseId. */
 function scopeParams(params: URLSearchParams): { groupId?: string; courseId?: string } {
@@ -84,13 +84,13 @@ export function QuizOverviewPage({
   const retryFocus = usePageRetryFocus(overview !== undefined, query.isError && !overview);
   const name = overview?.quizName?.trim() || undefined;
   const scopeBar = (
-    <Suspense fallback={null}>
+    <LazySection>
       <OverviewScope
         value={{ group: scope.groupId ?? '', course: scope.courseId ?? '' }}
         admin={viewer.isAdmin}
         onChange={setScope}
       />
-    </Suspense>
+    </LazySection>
   );
 
   if (!overview) {
@@ -295,10 +295,12 @@ function Overview({
         </ScrollRegion>
       </section>
 
-      <Suspense fallback={null}>
+      <LazySection>
         <QuestionQuality overview={overview} quizId={quizId} />
+      </LazySection>
+      <LazySection>
         <StudyImpact quizId={quizId} scoped={scope.groupId !== undefined || scope.courseId !== undefined} />
-      </Suspense>
+      </LazySection>
     </div>
   );
 }
