@@ -1,8 +1,4 @@
-import { ApiError, isApiError } from './problem';
-
-/** No answer, or only a server's or gateway's error: the request may have been done all the same. */
-export const isUnanswered = (error: unknown): boolean =>
-  !isApiError(error) || error.status >= 500 || error.status === 408;
+import { ApiError, isApiError, failureOutcome } from './problem';
 
 /**
  * Publishes the `version` the author has just saved. After a publish without an answer the object is read again.
@@ -18,7 +14,7 @@ export async function publishSaved(
     await publish();
   } catch (error) {
     if (isApiError(error) && error.code === 'VERSION_CONFLICT') return 'changed';
-    if (!isUnanswered(error)) throw error;
+    if (failureOutcome(error) !== 'unanswered') throw error;
     const found = await read().catch(() => undefined);
     if (!found) return 'unknown';
     // A publish adds one version.

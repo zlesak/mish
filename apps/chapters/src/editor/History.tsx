@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { isApiError } from '@mish/api-client';
+import { failureOutcome, isApiError } from '@mish/api-client';
 import {
   restoreChapterVersion,
   useGetChapterVersion,
@@ -10,8 +10,10 @@ import type { ChapterContent } from '@mish/content';
 import { ContentView } from '@mish/content/react';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
+import { useIsOpen } from '@mish/ui/leave-guard';
 import { Notification } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
+import { showToast } from '@mish/ui/toast';
 import { renderChapterImage } from '../common/ChapterImageById';
 import { useProblemText } from '../common/problem';
 import styles from './Editor.module.css';
@@ -26,6 +28,7 @@ export interface HistoryProps {
   chapterId: string;
   /** The chapter's current version (the restore is sent over it, `?version=`, CH-043). */
   version: number;
+  chapterName: string;
   /** The editor has unsaved changes: the confirmation says they are lost. */
   dirty: boolean;
   /** The restore succeeded: the editor starts again from the returned chapter. */
@@ -64,7 +67,8 @@ type Step = { view: 'list' } | { view: 'preview'; version: number } | { view: 'c
  * "Obnovit tuto verzi" behind a confirmation. Only the owner and an admin reach the editor (the API decides anyway,
  * CH-044).
  */
-export function History({ chapterId, version, dirty, onRestored, onConflict, subchapterModels }: HistoryProps) {
+export function History(props: HistoryProps) {
+  const { chapterId, version, dirty, onRestored, onConflict, subchapterModels } = props;
   const { t } = useTranslation('chapters');
   const [step, setStep] = useState<Step>({ view: 'list' });
   if (step.view === 'list')
@@ -74,6 +78,7 @@ export function History({ chapterId, version, dirty, onRestored, onConflict, sub
       chapterId={chapterId}
       versionNumber={step.version}
       currentVersion={version}
+      chapterName={props.chapterName}
       confirming={step.view === 'confirm'}
       dirty={dirty}
       subchapterModels={subchapterModels}
@@ -134,6 +139,7 @@ interface PreviewProps {
   chapterId: string;
   versionNumber: number;
   currentVersion: number;
+  chapterName: string;
   confirming: boolean;
   dirty: boolean;
   subchapterModels: readonly SubchapterModelLabel[];
@@ -152,6 +158,8 @@ function VersionPreview(props: PreviewProps) {
   const version = useGetChapterVersion(chapterId, versionNumber);
   const [restoring, setRestoring] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  // Also gone with a closed dialog while the editor stays open: the failure is said all the same.
+  const isOpen = useIsOpen();
 
   async function restore() {
     setRestoring(true);
@@ -160,6 +168,12 @@ function VersionPreview(props: PreviewProps) {
       const chapter = await restoreChapterVersion(chapterId, versionNumber, { version: currentVersion });
       props.onRestored(chapter, versionNumber);
     } catch (error) {
+      if (!isOpen()) {
+        const outcome = failureOutcome(error);
+        const title = outcome === 'refused' ? t('editor.left.notRestored') : t('editor.left.restoreUnknown');
+        if (outcome) showToast({ tone: 'warning', title, description: props.chapterName });
+        return;
+      }
       setRestoring(false);
       if (isApiError(error) && error.code === 'VERSION_CONFLICT') props.onConflict();
       else setFailure(t('editor.history.failed', { reason: problemText(error) }));

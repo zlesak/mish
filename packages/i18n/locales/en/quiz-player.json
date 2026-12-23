@@ -120,7 +120,8 @@
       "failedText": "Your answers are still filled in. Check the connection and submit again.",
       "again": "Submit again",
       "retrying": "Your answers are kept and the quiz is submitted by itself once the connection is back. Do not close the page.",
-      "done": "The quiz was submitted"
+      "done": "The quiz was submitted",
+      "unknownText": "Your answers are still filled in. Submit again: if the quiz was already submitted, you will see your result."
     },
     "expired": {
       "title": "Time is up",
@@ -129,7 +130,7 @@
     },
     "closed": {
       "title": "The attempt is already closed",
-      "text": "The attempt's time ran out and the server closed it from the saved answers.",
+      "text": "The server has closed the attempt in the meantime, for example because the time ran out or it was submitted elsewhere. The result is based on the answers the server received.",
       "show": "Show the result"
     },
     "lost": {
@@ -138,6 +139,16 @@
       "submitted": "The attempt was submitted elsewhere in the meantime (for example in another tab). Answers from this browser that the server had not received by then are not in it.",
       "list": "{count, plural, one {The answer to question {numbers} was not counted.} other {The answers to questions {numbers} were not counted.}}",
       "show": "Show the result"
+    },
+    "left": {
+      "notSubmitted": "The quiz was not submitted",
+      "notSubmittedText": "{name}. Nothing was handed in; your answers are still filled in.",
+      "timeRuns": "The time keeps running: when it ends, the attempt is closed from the saved answers.",
+      "toAttempt": "Back to the attempt",
+      "submitUnknown": "We could not tell whether the quiz was submitted",
+      "submitUnknownText": "{name}. Open the attempt: you will either continue it or see your results.",
+      "check": "Check",
+      "toResults": "My results"
     }
   },
   "result": {

@@ -533,7 +533,11 @@
       "saveConflict": "Kapitola nebyla uložena: mezitím ji změnil někdo jiný",
       "saveUnknown": "Nepodařilo se zjistit, jestli byla kapitola uložena",
       "draft": "{name}. Rozepsaná verze zůstala v tomto prohlížeči: nabídneme ji, až formulář znovu otevřete.",
-      "restoredOpen": "{name}. Otevřený editor dál ukazuje text z doby před obnovením; při jeho uložení se dozvíte, že se kapitola změnila."
+      "restoredOpen": "{name}. Otevřený editor dál ukazuje text z doby před obnovením; při jeho uložení se dozvíte, že se kapitola změnila.",
+      "notDeleted": "Kapitola nebyla smazána",
+      "deleteUnknown": "Nepodařilo se zjistit, jestli byla kapitola smazána",
+      "notRestored": "Starší verze nebyla obnovena",
+      "restoreUnknown": "Nepodařilo se zjistit, jestli byla starší verze obnovena"
     },
     "publishUnknown": {
       "title": "Nepodařilo se zjistit, jestli byla kapitola publikována",

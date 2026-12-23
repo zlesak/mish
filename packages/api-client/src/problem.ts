@@ -40,6 +40,21 @@ export class ApiError extends Error implements ProblemBody {
 
 export const isApiError = (error: unknown): error is ApiError => error instanceof ApiError;
 
+/** No answer, or only a server's or gateway's error: the request may have been done all the same. */
+export const isUnanswered = (error: unknown): boolean =>
+  !isApiError(error) || error.status >= 500 || error.status === 408;
+
+/**
+ * What may be said about a failed write once its page is gone: 'refused' = nothing changed, 'unanswered' = the server
+ * may have done it all the same, null = the session ended, so say nothing (someone else may be reading).
+ */
+export function failureOutcome(error: unknown): 'refused' | 'unanswered' | null {
+  // By name: the class is @mish/auth's, which this package does not load for it.
+  if (error instanceof Error && error.name === 'SessionUserChangedError') return null;
+  if (isUnanswered(error)) return 'unanswered';
+  return isApiError(error) && error.status === 401 ? null : 'refused';
+}
+
 const isProblemBody = (value: unknown): value is ProblemBody => {
   if (typeof value !== 'object' || value === null) return false;
   const v = value as Record<string, unknown>;

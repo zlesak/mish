@@ -2119,3 +2119,119 @@ describe('what the editor says after a publish that did not end well', () => {
     });
   });
 });
+
+describe('a delete or restore that fails after the author left the editor (#616)', () => {
+  const fake = fetchSpy.getMockImplementation()!;
+  afterEach(() => void fetchSpy.mockImplementation(fake));
+
+  /** Holds the request `method path`; the returned call lets it end with `reply`. */
+  function hold(method: string, path: string, reply: () => Response) {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    fetchSpy.mockImplementation(async (input, init) => {
+      const url = new URL(String(input), 'https://app');
+      if ((init?.method ?? 'GET') !== method || url.pathname !== path) return fake(input, init);
+      calls.push({ method, url, body: undefined, headers: new Headers() });
+      await gate;
+      return reply();
+    });
+    return async () => {
+      await act(async () => {
+        release();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      });
+    };
+  }
+  const leave = async () => {
+    await act(async () => void (await goTo('/chapters/new')));
+    await screen.findByRole('heading', { level: 1, name: t('editor.title.create') });
+    vi.mocked(showToast).mockClear();
+  };
+  const actions = {
+    delete: {
+      method: 'DELETE',
+      path: '/api/chapters/c1',
+      run: async () => {
+        await user().click(screen.getByRole('button', { name: t('editor.actions.delete') }));
+        const dialog = await screen.findByRole('alertdialog', { name: t('editor.deleteDialog.title') });
+        await user().click(within(dialog).getByRole('button', { name: t('editor.deleteDialog.confirm') }));
+      },
+      refused: 'editor.left.notDeleted',
+      unanswered: 'editor.left.deleteUnknown',
+    },
+    restore: {
+      method: 'POST',
+      path: '/api/chapters/c1/versions/2/restore',
+      run: async () => {
+        await user().click(screen.getByRole('button', { name: t('editor.actions.history') }));
+        const dialog = await screen.findByRole('dialog', { name: t('editor.history.title') });
+        await user().click(
+          await within(dialog).findByRole('button', { name: new RegExp(`^${t('editor.history.show')}`) }),
+        );
+        await user().click(await within(dialog).findByRole('button', { name: t('editor.history.restore') }));
+        await user().click(within(dialog).getByRole('button', { name: t('editor.history.confirm') }));
+      },
+      refused: 'editor.left.notRestored',
+      unanswered: 'editor.left.restoreUnknown',
+    },
+  } as const;
+  const lost = (): Response => {
+    throw new TypeError('Failed to fetch');
+  };
+
+  it('a restore failing after only its dialog was closed says so: the author believes it was restored', async () => {
+    const answer = hold(actions.restore.method, actions.restore.path, () => problem(503, 'X'));
+    await openStored();
+    await actions.restore.run();
+    await waitFor(() => expect(sent(actions.restore.method, actions.restore.path)).toHaveLength(1));
+    await user().keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    vi.mocked(showToast).mockClear();
+    await answer();
+    expect(vi.mocked(showToast).mock.calls).toStrictEqual([
+      [{ tone: 'warning', title: t('editor.left.restoreUnknown'), description: 'Stehenní kost' }],
+    ]);
+  });
+
+  it('a delete answered 404 does not claim that the chapter is still there', async () => {
+    const answer = hold(actions.delete.method, actions.delete.path, () => problem(404, 'NOT_FOUND'));
+    await openStored();
+    await actions.delete.run();
+    await waitFor(() => expect(sent(actions.delete.method, actions.delete.path)).toHaveLength(1));
+    await leave();
+    await answer();
+    expect(vi.mocked(showToast).mock.calls).toStrictEqual([
+      [{ tone: 'warning', title: i18n.t('errors:NOT_FOUND'), description: 'Stehenní kost' }],
+    ]);
+  });
+
+  describe.each(['delete', 'restore'] as const)('%s', (name) => {
+    const action = actions[name];
+    it.each([
+      { what: 'refused', reply: () => problem(409, 'VERSION_CONFLICT'), says: action.refused },
+      { what: 'without an answer', reply: lost, says: action.unanswered },
+      { what: 'met by an outage', reply: () => problem(503, 'X'), says: action.unanswered },
+    ])('$what: a warning names the chapter', async ({ reply, says }) => {
+      const answer = hold(action.method, action.path, reply);
+      await openStored();
+      await action.run();
+      await waitFor(() => expect(sent(action.method, action.path)).toHaveLength(1));
+      await leave();
+      await answer();
+      expect(vi.mocked(showToast).mock.calls).toStrictEqual([
+        [{ tone: 'warning', title: t(says), description: 'Stehenní kost' }],
+      ]);
+      expect(currentLocation()).toBe('/chapters/new');
+    });
+
+    it('answered with the session over: no message for whoever comes next', async () => {
+      const answer = hold(action.method, action.path, () => problem(401, 'UNAUTHENTICATED'));
+      await openStored();
+      await action.run();
+      await waitFor(() => expect(sent(action.method, action.path)).toHaveLength(1));
+      await leave();
+      await answer();
+      expect(showToast).not.toHaveBeenCalled();
+    });
+  });
+});

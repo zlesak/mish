@@ -4,7 +4,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
-import { showToast } from '@mish/ui/toast';
+import { showToast, type ToastContent } from '@mish/ui/toast';
+import { getAuthClient } from '@mish/auth';
+import { Submission } from '../../src/player/submission';
 import type {
   AnswerSave,
   AttemptSubmit,
@@ -24,10 +26,16 @@ import { AttemptView } from '../../src/player/AttemptView';
 import { AnswerSaver } from '../../src/player/saves';
 
 // #234: the toast entry is a light stand-in that loads the queue on the first toast; the notice is judged by the call.
+// What is on the screen: a toast of an id replaces the one before, `closeToast` takes it back (the queue's own tests
+// check that it does).
+const toasts = vi.hoisted(() => new Map<string, unknown>());
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mish/ui/toast')>()),
-  showToast: vi.fn(),
+  showToast: vi.fn((content: { id?: string; title: string }) => void toasts.set(content.id ?? content.title, content)),
+  closeToast: vi.fn((id: string) => void toasts.delete(id)),
 }));
+const onScreen = () => [...toasts.values()] as ToastContent[];
+const titles = () => onScreen().map((c) => c.title);
 
 // The viewer as a stand-in that shows what it was given: letters only, the highlighted area, the correct area.
 const viewerProps = vi.hoisted(() => ({ last: null as null | Record<string, unknown> }));
@@ -76,6 +84,7 @@ await import('../../src/player/TextureScene');
 await import('../../src/player/EndingDialog');
 
 let i18n: I18n;
+let auth: ReturnType<typeof fakeAuth>;
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`quiz-player:${key}`, options);
 const PATH = '/quizzes/quiz1/attempt';
 
@@ -119,7 +128,8 @@ afterAll(() => {
 });
 beforeAll(async () => {
   i18n = await loadI18n();
-  await fakeAuth(tokensFor('bart-sub', ['student'], 'Bart')).restore();
+  auth = fakeAuth(tokensFor('bart-sub', ['student'], 'Bart'));
+  await auth.restore();
   vi.stubGlobal('fetch', api().api);
   await warmUp(i18n, PATH);
 });
@@ -128,6 +138,8 @@ beforeAll(async () => {
 // Every saver a page set up is stopped after its test: retries cancelled, late responses ignored.
 const savers = new Set<AnswerSaver>();
 beforeEach(() => {
+  toasts.clear();
+  Submission.dropAll();
   viewerProps.last = null;
   learning.collector = null;
   const setEvents = AnswerSaver.prototype.setEvents;
@@ -326,7 +338,12 @@ describe('time (R44)', () => {
       };
       render(
         <I18nextProvider i18n={i18n}>
-          <AttemptView Page={CountingPage} attempt={attempt(timing(247))} onResult={() => undefined} />
+          <AttemptView
+            Page={CountingPage}
+            attempt={attempt(timing(247))}
+            onResult={() => undefined}
+            onLeft={() => undefined}
+          />
         </I18nextProvider>,
       );
       act(() => void vi.advanceTimersByTime(10)); // the effects after the first paint
@@ -504,8 +521,584 @@ describe('#584: a submission that ends after the student left', () => {
     });
     expect(currentLocation()).toBe('/quizzes/results');
     expect(vi.mocked(showToast).mock.calls).toStrictEqual([
-      [{ tone: 'success', title: t('player.submit.done'), description: 'Kosti stehna' }],
+      [{ id: 'quiz-submission:a1', tone: 'success', title: t('player.submit.done'), description: 'Kosti stehna' }],
     ]);
+  });
+});
+
+describe('#616: a submission that ends after the student left', () => {
+  const lost = () => Promise.reject(new TypeError('Failed to fetch'));
+  const running = {
+    ...timing(900),
+    attemptId: 'a1',
+    quizId: 'quiz1',
+    number: 1,
+    state: 'in-progress',
+    questionCount: 8,
+    answeredCount: 0,
+    resultId: null,
+  };
+  const attempts = (now: object | null) => json({ quizId: 'quiz1', attemptsUsed: 1, maxAttempts: 1, running: now });
+  const sleep = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+  const settle = () => sleep(50);
+  const leave = () => act(async () => void (await goTo('/quizzes/quiz9')));
+  const back = () => act(async () => void (await goTo(PATH)));
+  const press = () => act(async () => onScreen()[0]!.action!.onPress());
+  const gate = () => {
+    let open!: () => void;
+    const opened = new Promise<void>((resolve) => (open = resolve));
+    return { open, then: <T,>(answer: () => T) => opened.then(answer) as unknown as Response };
+  };
+  const notSubmitted = () => ({
+    id: 'quiz-submission:a1',
+    tone: 'warning',
+    title: t('player.left.notSubmitted'),
+    description: `${t('player.left.notSubmittedText', { name: 'Kosti stehna' })} ${t('player.left.timeRuns')}`,
+    action: { label: t('player.left.toAttempt'), onPress: expect.any(Function) },
+  });
+  const notCertain = () => ({
+    id: 'quiz-submission:a1',
+    tone: 'warning',
+    title: t('player.left.submitUnknown'),
+    description: t('player.left.submitUnknownText', { name: 'Kosti stehna' }),
+    action: { label: t('player.left.check'), onPress: expect.any(Function) },
+  });
+  /** The server has the attempt once it was started. */
+  function server(submit: () => Response | Promise<Response>, over = {}) {
+    let started = false;
+    const fake = api({
+      'GET /api/attempts': () => attempts(started ? running : null),
+      'POST /api/attempts': () => ((started = true), json(attempt(), 201)),
+      'GET /api/attempts/a1': () => json(attempt()),
+      'POST /api/attempts/a1/submit': () => submit() as Response,
+      ...over,
+    });
+    vi.stubGlobal('fetch', fake.api);
+    return fake;
+  }
+  const open = async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    return user;
+  };
+  const submitByHand = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+  };
+  /** Submits by hand, leaves, then lets the submission end with `answer`. */
+  async function submitLeaveAndAnswer(answer: () => Response | Promise<Response>, over = {}) {
+    const held = gate();
+    const fake = server(() => held.then(answer), over);
+    const user = await open();
+    await submitByHand(user);
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+    await leave();
+    held.open();
+    await settle();
+    return { fake, user };
+  }
+  /** The time runs out; returns once the first automatic try is on its way. */
+  async function expire(submit: () => Response | Promise<Response>, over = {}) {
+    let now = 1_000_000;
+    vi.spyOn(playerClock, 'now').mockImplementation(() => now);
+    const fake = server(submit, over);
+    await open();
+    now += 900_000;
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1), { timeout: 4000 });
+    return fake;
+  }
+  const tries = (fake: ReturnType<typeof fakeApi>, count: number) =>
+    waitFor(() => expect(submitCalls(fake)).toHaveLength(count), { timeout: 10_000 });
+  const keys = (fake: ReturnType<typeof fakeApi>) => submitCalls(fake).map((c) => c.headers.get('Idempotency-Key'));
+
+  it('refused: nothing was handed in, and the way back continues the attempt with the answers in it', async () => {
+    let saved: SavedAnswer[] = [];
+    const save = saving();
+    const held = gate();
+    const fake = server(() => held.then(() => problem(422, 'ANSWER_INVALID')), {
+      'PUT /api/attempts/a1/answers/q1': (call: FakeCall) => {
+        const { answer, clientSeq } = call.body as AnswerSave;
+        saved = [{ questionId: 'q1', answer, savedSeq: clientSeq }];
+        return save(call);
+      },
+      'GET /api/attempts/a1': () => json(attempt({ savedAnswers: saved })),
+    });
+    const user = await open();
+    await user.click(within(await question('Která kost je nejdelší?')).getAllByRole('radio')[1]!);
+    await submitByHand(user);
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+    await leave();
+    held.open();
+    await settle();
+    expect(onScreen()).toStrictEqual([notSubmitted()]);
+    expect(currentLocation()).toBe('/quizzes/quiz9');
+    await press();
+    await user.click(await screen.findByRole('button', { name: t('player.resume.continue') }));
+    const q1 = await question('Která kost je nejdelší?');
+    expect((within(q1).getAllByRole('radio')[1] as HTMLInputElement).checked).toBe(true);
+    expect(fake.callsTo('POST', '/api/attempts')).toHaveLength(1);
+  });
+
+  it('refused, and the attempt closed by the time of going back: to the results, no new attempt', async () => {
+    const { fake } = await submitLeaveAndAnswer(() => problem(422, 'ANSWER_INVALID'), {
+      'GET /api/attempts': () => attempts(null),
+    });
+    await press();
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/results'));
+    expect(fake.callsTo('POST', '/api/attempts')).toHaveLength(1);
+    expect(titles()).toEqual([]);
+  });
+
+  it('the way back pressed on the attempt’s own page continues from the resume question', async () => {
+    const held = gate();
+    const fake = server(() => held.then(() => problem(422, 'ANSWER_INVALID')));
+    const user = await open();
+    await submitByHand(user);
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+    await leave();
+    held.open();
+    await settle();
+    await back();
+    await screen.findByRole('button', { name: t('player.resume.continue') });
+    await press();
+    await question('Která kost je nejdelší?');
+    (document.activeElement as HTMLElement).blur();
+    await press(); // in the player: to the question
+    await waitFor(() => expect(document.activeElement?.id).toBe('quiz-step'));
+  });
+
+  it('the way back pressed on another quiz’s attempt page starts no attempt of this quiz either', async () => {
+    const { fake } = await submitLeaveAndAnswer(() => problem(422, 'ANSWER_INVALID'), {
+      'GET /api/attempts': () => attempts(null),
+    });
+    await act(async () => void (await goTo('/quizzes/quiz2/attempt')));
+    await question('Která kost je nejdelší?');
+    const starts = fake.callsTo('POST', '/api/attempts').length;
+    await press();
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/results'));
+    expect(fake.callsTo('POST', '/api/attempts')).toHaveLength(starts);
+  });
+
+  it('refused without a time limit: nothing about time', async () => {
+    await submitLeaveAndAnswer(() => problem(422, 'ANSWER_INVALID'), {
+      'POST /api/attempts': () => json(attempt(timing(null)), 201),
+    });
+    expect(onScreen()[0]!.description).toBe(t('player.left.notSubmittedText', { name: 'Kosti stehna' }));
+  });
+
+  it.each([
+    { what: 'lost', answer: lost },
+    { what: 'a 503', answer: () => problem(503, 'SERVICE_UNAVAILABLE') },
+    { what: 'a 408', answer: () => problem(408, 'X') },
+  ])('the answer $what: it is not certain', async ({ answer }) => {
+    await submitLeaveAndAnswer(answer);
+    expect(onScreen()).toStrictEqual([notCertain()]);
+  });
+
+  it('the session ended: no message for whoever comes next', async () => {
+    await submitLeaveAndAnswer(() => problem(401, 'UNAUTHENTICATED'));
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('closed already: says so, and no save goes on', async () => {
+    const save = () => lost() as unknown as Response;
+    const held = gate();
+    const fake = server(() => held.then(() => problem(409, 'ATTEMPT_CLOSED', { params: { resultId: 'r1' } })), {
+      'PUT /api/attempts/a1/answers/q1': save,
+    });
+    const user = await open();
+    await user.click(within(await question('Která kost je nejdelší?')).getAllByRole('radio')[0]!);
+    await submitByHand(user);
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+    await leave();
+    held.open();
+    await settle();
+    expect(titles()).toEqual([t('player.closed.title')]);
+    const saves = fake.callsTo('PUT', '/api/attempts/a1/answers/q1').length;
+    await sleep(1500); // past the save's first retry
+    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')).toHaveLength(saves);
+  });
+
+  it('a save found the attempt closed while the submission was on its way, which then failed: says closed', async () => {
+    const held = gate();
+    let answerSave = () => {};
+    const saveAnswered = new Promise<void>((resolve) => (answerSave = resolve));
+    const fake = server(() => held.then(lost), {
+      'PUT /api/attempts/a1/answers/q1': () =>
+        saveAnswered.then(() => problem(409, 'ATTEMPT_CLOSED')) as unknown as Response,
+    });
+    const user = await open();
+    await user.click(within(await question('Která kost je nejdelší?')).getAllByRole('radio')[0]!);
+    await submitByHand(user);
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+    await leave();
+    answerSave();
+    await settle();
+    held.open();
+    await settle();
+    expect(titles()).toEqual([t('player.closed.title')]);
+  });
+
+  it('automatic, not certain at first, then stored: the one message says it was submitted', async () => {
+    const held = gate();
+    let tried = 0;
+    const fake = await expire(() => {
+      tried += 1;
+      if (tried === 1) return held.then(lost);
+      return tried === 2 ? lost() : json(result(), 201);
+    });
+    await leave();
+    held.open();
+    await tries(fake, 2);
+    await settle();
+    expect(onScreen()).toStrictEqual([notCertain()]);
+    expect(showToast).toHaveBeenCalledTimes(1); // a further failed try does not say it again
+    await tries(fake, 3);
+    await settle();
+    expect(titles()).toEqual([t('player.submit.done')]);
+  }, 20_000);
+
+  it('stored with an answer left out: says which question', async () => {
+    const held = gate();
+    const fake = server(() => held.then(() => json(result({ completion: 'expired', items: [] }), 201)), {
+      'PUT /api/attempts/a1/answers/q1': () => lost() as unknown as Response,
+    });
+    const user = await open();
+    await user.click(within(await question('Která kost je nejdelší?')).getAllByRole('radio')[0]!);
+    await submitByHand(user);
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+    await leave();
+    held.open();
+    await settle();
+    const list = t('player.lost.list', { count: 1, numbers: '1' });
+    expect(onScreen()).toStrictEqual([
+      {
+        id: 'quiz-submission:a1',
+        tone: 'warning',
+        title: t('player.lost.title'),
+        description: `Kosti stehna. ${list}`,
+        action: { label: t('player.left.toResults'), onPress: expect.any(Function) },
+      },
+    ]);
+    await press();
+    expect(currentLocation()).toBe('/quizzes/results');
+  });
+
+  it('left while waiting for the next try: not certain at once, and the try still goes', async () => {
+    let tried = 0;
+    const fake = await expire(() => (++tried === 1 ? lost() : json(result(), 201)));
+    await screen.findByText(t('player.submit.retrying'));
+    await leave();
+    expect(onScreen()).toStrictEqual([notCertain()]);
+    await tries(fake, 2);
+    await settle();
+    expect(titles()).toEqual([t('player.submit.done')]);
+    expect(keys(fake)[1]).toBe(keys(fake)[0]);
+  }, 20_000);
+
+  it('back online, a left submission goes at once', async () => {
+    let tried = 0;
+    const fake = await expire(() => (++tried < 4 ? lost() : json(result(), 201)));
+    await leave();
+    for (const count of [2, 3, 4]) {
+      act(() => void window.dispatchEvent(new Event('online')));
+      await waitFor(() => expect(submitCalls(fake)).toHaveLength(count), { timeout: 500 });
+    }
+  });
+
+  it('a page that comes back joins the submission: no second one, and no message beside it', async () => {
+    const held = gate();
+    let tried = 0;
+    const fake = await expire(() => (++tried === 1 ? lost() : held.then(() => json(result(), 201))));
+    await leave();
+    await back();
+    await act(async () => screen.queryByRole('button', { name: t('player.resume.continue') })?.click());
+    expect(await screen.findByText(t('player.submit.retrying'))).toBeTruthy();
+    expect(titles()).toEqual([]);
+    await tries(fake, 2);
+    await sleep(1200); // the countdown of the new page has ticked: it sent nothing of its own
+    expect(submitCalls(fake)).toHaveLength(2);
+    held.open();
+    expect(await screen.findByRole('alertdialog', { name: t('player.expired.title') })).toBeTruthy();
+    expect(titles()).toEqual([]);
+  }, 20_000);
+
+  it('left while waiting after a 401: the tries end and nothing is said', async () => {
+    const fake = await expire(() => problem(401, 'UNAUTHENTICATED'));
+    await screen.findByText(t('player.submit.retrying'));
+    await leave();
+    await sleep(1500);
+    expect(submitCalls(fake)).toHaveLength(1);
+    expect(showToast).not.toHaveBeenCalled();
+  }, 20_000);
+
+  it('someone else signed in while it waits: nothing is sent as them, and nothing said to them', async () => {
+    const fake = await expire(lost);
+    await leave();
+    auth.port.completeSignin.mockResolvedValueOnce({
+      tokens: tokensFor('dana-sub', ['student'], 'Dana'),
+      returnTo: '/',
+    });
+    await act(async () => void (await getAuthClient().reauthenticate()));
+    try {
+      await sleep(1500);
+      expect(submitCalls(fake)).toHaveLength(1);
+      expect(titles()).toEqual([]);
+    } finally {
+      await act(async () => void (await getAuthClient().reauthenticate()));
+    }
+  }, 20_000);
+
+  it('stored, but someone else has signed in meanwhile: they are told nothing', async () => {
+    const held = gate();
+    const fake = server(() => held.then(() => json(result(), 201)));
+    const user = await open();
+    await submitByHand(user);
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+    await leave();
+    auth.port.completeSignin.mockResolvedValueOnce({
+      tokens: tokensFor('dana-sub', ['student'], 'Dana'),
+      returnTo: '/',
+    });
+    await act(async () => void (await getAuthClient().reauthenticate()));
+    try {
+      held.open();
+      await settle();
+      expect(titles()).toEqual([]);
+    } finally {
+      await act(async () => void (await getAuthClient().reauthenticate()));
+    }
+  });
+
+  it('a changed body goes under a new key, or the server would refuse a stored submission', async () => {
+    let release = () => {};
+    const saved = new Promise<void>((resolve) => (release = resolve));
+    const held = gate();
+    let now = 1_000_000;
+    vi.spyOn(playerClock, 'now').mockImplementation(() => now);
+    let tried = 0;
+    const fake = server(() => (++tried === 1 ? held.then(lost) : json(result(), 201)), {
+      'PUT /api/attempts/a1/answers/q1': (call: FakeCall) => saved.then(() => saving(0)(call)) as unknown as Response,
+    });
+    const user = await open();
+    await user.click(within(await question('Která kost je nejdelší?')).getAllByRole('radio')[0]!);
+    now += 900_000;
+    await tries(fake, 1);
+    release(); // the save on its way confirms: the next try no longer carries the answer
+    await settle();
+    held.open();
+    await tries(fake, 2);
+    const [first, second] = submitCalls(fake);
+    expect(second!.body).not.toEqual(first!.body);
+    expect(keys(fake)[1]).not.toBe(keys(fake)[0]);
+  }, 20_000);
+
+  describe('refused after a try that got no answer: the server may hold that one', () => {
+    /** A manual try without an answer, then one refused; without a time limit. */
+    async function second(away: boolean, third?: () => Response) {
+      let tried = 0;
+      const held = gate();
+      const submit = () => {
+        tried += 1;
+        if (tried === 1) return lost();
+        return tried === 2 ? held.then(() => problem(429, 'RATE_LIMITED')) : third!();
+      };
+      const fake = server(submit, { 'POST /api/attempts': () => json(attempt(timing(null)), 201) });
+      const user = await open();
+      await submitByHand(user);
+      await screen.findByText(t('player.submit.failedTitle'));
+      await user.click(screen.getAllByRole('button', { name: t('player.submit.again') })[0]!);
+      await tries(fake, 2);
+      if (away) await leave();
+      held.open();
+      await settle();
+      return { fake, user };
+    }
+
+    it('after leaving: not certain, never that nothing was handed in', async () => {
+      await second(true);
+      expect(titles()).toEqual([t('player.left.submitUnknown')]);
+    });
+
+    it('with the page open: not certain, no end dialog, and submitting again shows the result', async () => {
+      const { user } = await second(false, () => json(result(), 200));
+      expect(screen.getByText(t('player.left.submitUnknown'))).toBeTruthy();
+      expect(screen.getByText(t('player.submit.unknownText'), { exact: false })).toBeTruthy();
+      expect(screen.queryByText(t('player.submit.failedTitle'))).toBeNull();
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      await user.click(screen.getAllByRole('button', { name: t('player.submit.again') })[0]!);
+      await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r1'));
+    });
+  });
+
+  it('a refused submission saves the ordering answer it was holding, also after leaving', async () => {
+    const held = gate();
+    let now = 1_000_000;
+    vi.spyOn(playerClock, 'now').mockImplementation(() => now);
+    const fake = server(() => held.then(() => problem(422, 'ANSWER_INVALID')), {
+      'PUT /api/attempts/a1/answers/q5': saving(),
+    });
+    const user = await open();
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 5 }) }));
+    await question('Seřaďte od hlavy.');
+    now += 900_000;
+    await tries(fake, 1);
+    await leave();
+    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(0);
+    held.open();
+    await settle();
+    expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q5')).toHaveLength(1);
+  });
+
+  describe('a page that comes back, with no local queue', () => {
+    /** The earlier page holds the second option of q1 unsent; the server has `stored`. */
+    async function rejoin(stored: SavedAnswer) {
+      const held = gate();
+      let tried = 0;
+      let saves = 0;
+      let now = 1_000_000;
+      vi.spyOn(playerClock, 'now').mockImplementation(() => now);
+      const submitted = () => tried > 0;
+      const fake = server(() => (++tried === 1 ? held.then(lost) : json(result(), 201)), {
+        'PUT /api/attempts/a1/answers/q1': (call: FakeCall) =>
+          ++saves === 1 ? saving()(call) : (lost() as unknown as Response),
+        // The time is up by the server's word too, so the page that comes back keeps the retries going.
+        'GET /api/attempts/a1': () =>
+          json(attempt({ ...(submitted() ? timing(0) : timing(900)), savedAnswers: [stored] })),
+      });
+      const user = await open();
+      const radios = within(await question('Která kost je nejdelší?')).getAllByRole('radio');
+      await user.click(radios[0]!);
+      await settle();
+      await user.click(radios[1]!);
+      now += 900_000;
+      await tries(fake, 1);
+      await leave();
+      await back();
+      await user.click(await screen.findByRole('button', { name: t('player.resume.continue') }));
+      await question('Která kost je nejdelší?');
+      held.open();
+      await tries(fake, 2);
+      const sent = (submitCalls(fake)[1]!.body as AttemptSubmit).answers;
+      const first = (submitCalls(fake)[0]!.body as AttemptSubmit).answers;
+      return { first, sent };
+    }
+    const answer = (itemId: string): StudentAnswer => ({ type: 'SINGLE_CHOICE', itemId });
+
+    it('sends what the earlier page knew and the server does not', async () => {
+      const { first, sent } = await rejoin({ questionId: 'q1', savedSeq: 1, answer: answer('a1') });
+      expect(sent).toEqual(first);
+      expect(sent).toHaveLength(1);
+    }, 20_000);
+
+    it('a newer answer of the server wins over the earlier page’s', async () => {
+      const { sent } = await rejoin({ questionId: 'q1', savedSeq: 5, answer: answer('a3') });
+      expect(sent).toEqual([]);
+    }, 20_000);
+  });
+
+  it('a session that ends after "not certain" leaves that message; another user takes it away', async () => {
+    let tried = 0;
+    const fake = await expire(() => (++tried === 1 ? lost() : problem(401, 'UNAUTHENTICATED')));
+    await leave();
+    await tries(fake, 2);
+    await sleep(2500);
+    expect(submitCalls(fake)).toHaveLength(2);
+    expect(titles()).toEqual([t('player.left.submitUnknown')]);
+    auth.port.completeSignin.mockResolvedValueOnce({
+      tokens: tokensFor('dana-sub', ['student'], 'Dana'),
+      returnTo: '/',
+    });
+    try {
+      await act(async () => void (await getAuthClient().reauthenticate()));
+      expect(titles()).toEqual([]);
+    } finally {
+      await act(async () => void (await getAuthClient().reauthenticate()));
+    }
+  }, 20_000);
+
+  it('left while a try after a 401 is on its way: its answer is still said, and coming back sends no second one', async () => {
+    const held = gate();
+    let tried = 0;
+    const fake = await expire(() =>
+      ++tried === 1 ? problem(401, 'UNAUTHENTICATED') : held.then(() => json(result(), 201)),
+    );
+    await tries(fake, 2);
+    await leave();
+    await back();
+    await act(async () => screen.queryByRole('button', { name: t('player.resume.continue') })?.click());
+    await question('Která kost je nejdelší?');
+    await sleep(1200);
+    expect(submitCalls(fake)).toHaveLength(2);
+    held.open();
+    expect(await screen.findByRole('alertdialog', { name: t('player.expired.title') })).toBeTruthy();
+  }, 20_000);
+
+  it('the numbers of the uncounted answers stay while the attempt page is opened, until a new attempt starts', async () => {
+    let start = () => problem(403, 'ATTEMPTS_EXHAUSTED');
+    const held = gate();
+    let started = false;
+    const fake = server(() => held.then(() => json(result({ completion: 'expired', items: [] }), 201)), {
+      'PUT /api/attempts/a1/answers/q1': () => lost() as unknown as Response,
+      'GET /api/attempts': () => attempts(null),
+      'POST /api/attempts': () => (started ? start() : ((started = true), json(attempt(), 201))),
+    });
+    const user = await open();
+    await user.click(within(await question('Která kost je nejdelší?')).getAllByRole('radio')[0]!);
+    await submitByHand(user);
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+    await leave();
+    held.open();
+    await settle();
+    expect(titles()).toEqual([t('player.lost.title')]);
+    await back();
+    await screen.findByText(t('player.loadFailed'));
+    expect(titles()).toEqual([t('player.lost.title')]);
+    await leave();
+    start = () => json(attempt({ attemptId: 'a2' }), 201);
+    await back();
+    await question('Která kost je nejdelší?');
+    expect(titles()).toEqual([]);
+  });
+
+  it('a new submission takes back what was said about the earlier one', async () => {
+    let tried = 0;
+    const { user } = await submitLeaveAndAnswer(() =>
+      ++tried === 1 ? problem(422, 'ANSWER_INVALID') : json(result(), 201),
+    );
+    expect(titles()).toEqual([t('player.left.notSubmitted')]);
+    await back();
+    await user.click(await screen.findByRole('button', { name: t('player.resume.continue') }));
+    await question('Která kost je nejdelší?');
+    expect(titles()).toEqual([t('player.left.notSubmitted')]); // still true
+    await submitByHand(user);
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r1'));
+    expect(titles()).toEqual([]);
+  });
+
+  it('the attempt found closed takes back what was said', async () => {
+    let closed = false;
+    const { user } = await submitLeaveAndAnswer(() => problem(422, 'ANSWER_INVALID'), {
+      'GET /api/attempts/a1': () => json(closed ? attempt({ state: 'closed', resultId: 'r1' }) : attempt()),
+      'GET /api/attempts': (() => {
+        let asked = 0;
+        return () => attempts(asked++ === 0 ? null : running);
+      })(),
+    });
+    closed = true;
+    await back();
+    await user.click(await screen.findByRole('button', { name: t('player.resume.continue') }));
+    await screen.findByRole('alertdialog', { name: t('player.closed.title') });
+    expect(titles()).toEqual([]);
+  });
+
+  it('with the page open nothing is said beside it: the failure shows on it', async () => {
+    server(() => problem(422, 'ANSWER_INVALID'));
+    const user = await open();
+    await submitByHand(user);
+    expect(await screen.findByText(t('player.submit.failedTitle'))).toBeTruthy();
+    expect(showToast).not.toHaveBeenCalled();
   });
 });
 
@@ -2100,7 +2693,7 @@ describe('offline queue (R65, #137)', () => {
     }
     render(
       <I18nextProvider i18n={i18n}>
-        <AttemptView Page={Page} attempt={attempt()} onResult={() => undefined} />
+        <AttemptView Page={Page} attempt={attempt()} onResult={() => undefined} onLeft={() => undefined} />
         <Probe />
       </I18nextProvider>,
     );

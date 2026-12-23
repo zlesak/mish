@@ -8,23 +8,22 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentType } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
+import { useIsOpen } from '@mish/ui/leave-guard';
 import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
 import type { RemotePageProps } from '@mish/mf-config/contract';
-import { isApiError } from '@mish/api-client';
 import {
   getQuizAttempt,
   saveAttemptAnswer,
-  submitQuizAttempt,
   type Attempt,
   type AttemptQuestion,
-  type QuizResult,
   type StudentAnswer,
 } from '@mish/api-client/assessment';
 import { AUTO_SUBMIT_AT_SECONDS, Countdown, playerClock } from './countdown';
+import { Submission, type SubmissionPage, type SubmissionState } from './submission';
 import { QuizTimer } from './TimeLeft';
 import { useProblemText } from './problem';
 import { QuestionInput, shownOrder } from './questions';
-import { AnswerSaver, isTransient, retryDelay, type SaveStatus } from './saves';
+import { AnswerSaver, type SaveStatus } from './saves';
 import { notCounted, type AttemptQueue, type QueuedAnswers } from './localQueue';
 import { useTypeLabel } from './labels';
 import type { Ending, LostReason } from './EndingDialog';
@@ -37,11 +36,21 @@ const RESYNC_MIN_MS = 5000;
 /** The summary's number in the row of questions (a symbol, its accessible name comes from the catalogue). */
 const SUMMARY_MARK = '✓';
 
+/** What to say about a submission whose page is gone; `withdraw` takes back what was said. */
+export type LeftSubmission =
+  | { kind: 'refused' }
+  | { kind: 'unanswered' }
+  | { kind: 'closed' }
+  | { kind: 'withdraw' }
+  | { kind: 'uncounted'; numbers: number[] };
+
 export interface AttemptViewProps {
   Page: ComponentType<RemotePageProps>;
   attempt: Attempt;
   /** Go to the result of this attempt. */
   onResult: (resultId: string) => void;
+  /** A submission the student left did not simply succeed (a success goes to `onResult`). */
+  onLeft: (message: LeftSubmission) => void;
   /** R65: the local queue of this attempt (none without IndexedDB or a user). */
   queue?: AttemptQueue | null;
   /** R65: answers found in the local queue when the attempt was opened (sent again, ASM-062). */
@@ -73,6 +82,7 @@ export function AttemptView({
   Page,
   attempt: initial,
   onResult,
+  onLeft,
   queue = null,
   queued,
   focusStep = false,
@@ -98,23 +108,18 @@ export function AttemptView({
   const [refused, setRefused] = useState<{ writeLimit: boolean; number: number } | null>(null);
   const [sending, setSending] = useState(false);
   const [submitError, setSubmitError] = useState<unknown>(null);
+  /** An earlier try may be stored, whatever the last one was told (submission.ts). */
+  const [doubted, setDoubted] = useState(false);
   const [ending, setEnding] = useState<Ending | null>(null);
   /** A submission is on its way (or done): the one guard against a second one, manual or automatic (ASM-013). */
   const finishedRef = useRef(false);
   /** The attempt is over (result received, or closed): no more ticks, no more resyncs. */
   const doneRef = useRef(false);
-  /**
-   * A save refused as closed (409) while this page's submission was on its way (#338): the submission decides the end
-   * (its result, or its own 409). Kept only for a submission that ends with neither – then the closing is shown.
-   * Never cleared: once set, every way that submission ends (result, 409, or a failure read here) ends the attempt
-   * (doneRef), so no later submission can find it; the saver stopped on the 409.
-   */
-  const closedDuringSubmitRef = useRef<{ resultId: string | undefined } | null>(null);
-  /** Cancels a scheduled retry of the automatic submission (unmount). */
-  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /** Sends the waiting automatic submission now (back online). */
-  const retryNowRef = useRef<(() => void) | null>(null);
   const onResultRef = useRef(onResult);
+  const onLeftRef = useRef(onLeft);
+  const isOpen = useIsOpen();
+  /** The submission of this attempt on its way (submission.ts); it may be an earlier page's. */
+  const submissionRef = useRef<Submission | null>(null);
   const reloadRef = useRef<() => void>(() => undefined);
 
   // The countdown and the saver live as long as the page shows this attempt; both are plain objects (tested alone).
@@ -147,6 +152,7 @@ export function AttemptView({
   const closeWith = useCallback(
     (resultId: string | undefined, closed?: Pick<Attempt, 'state' | 'savedAnswers'>) => {
       saver.stop();
+      if (isOpen()) onLeftRef.current({ kind: 'withdraw' });
       const local = saver.unsaved();
       // #384: the attempt is over – a failure of an earlier try and its "Odeslat znovu" do not stay under the dialog.
       setSubmitError(null);
@@ -163,13 +169,14 @@ export function AttemptView({
         () => undefined,
       );
     },
-    [saver, queue, numbersOf, initial.attemptId],
+    [saver, queue, numbersOf, initial.attemptId, isOpen],
   );
 
   // A layout effect, not a passive one (DEVCR-V11-3 R3-MAJOR-1): the handlers are in place within the commit, before any
   // input or response can reach the saver – a 409 handled with no handlers would stop saving and show no dialog.
   useLayoutEffect(() => {
     onResultRef.current = onResult;
+    onLeftRef.current = onLeft;
     saver.setEvents({
       onTiming: (timing) => {
         countdown.sync(timing, playerClock.now());
@@ -178,10 +185,7 @@ export function AttemptView({
       onClosed: (resultId) => {
         // The page's own submission may have closed the attempt itself; a read for the dialog now could land after its
         // result and replace "Čas vypršel" with "closed" (#338, like the resync in DEVCR-M3-9 R2-3).
-        if (finishedRef.current && !doneRef.current) {
-          closedDuringSubmitRef.current = { resultId };
-          return;
-        }
+        if (finishedRef.current && !doneRef.current) return submissionRef.current?.noteClosed(resultId);
         finishedRef.current = true;
         doneRef.current = true;
         closeWith(resultId);
@@ -246,95 +250,126 @@ export function AttemptView({
     [initial.questions, saver],
   );
 
+  const uncountedOf = useCallback(
+    // Past deadline + 15 s the server closed the attempt from its saved answers and dropped these (ASM-063): the ones
+    // its result does not hold were not counted.
+    ({ result, answers }: Extract<SubmissionState, { kind: 'stored' }>) =>
+      result.completion === 'expired'
+        ? numbersOf(
+            notCounted(
+              answers,
+              result.items.map((i) => ({ questionId: i.questionId, answer: i.answer })),
+            ),
+          )
+        : [],
+    [numbersOf],
+  );
+
+  /** A draft kept for the submission (the ordering step left by it, NIT-1) is saved after a failed one. */
+  const flushStep = useCallback(() => {
+    const left = initial.questions[stepRef.current];
+    if (left) saver.flush(left.questionId);
+  }, [initial.questions, saver]);
+
+  /** The submission's state on this page. */
+  const show = useCallback(
+    (state: SubmissionState) => {
+      if (state.kind === 'sending') {
+        setSending(true);
+        setSubmitError(null);
+        return;
+      }
+      if (state.kind === 'retrying') {
+        setSending(true); // a page that comes back joins here
+        setDoubted(false);
+        return setSubmitError(state.error);
+      }
+      submissionRef.current = null;
+      setSending(false);
+      if (state.kind === 'failed') {
+        // ASM-022: nothing is lost, the player is enabled again and the student sends again.
+        setSubmitError(state.error);
+        setDoubted(state.doubted === true);
+        finishedRef.current = false;
+        flushStep();
+        return;
+      }
+      doneRef.current = true;
+      // Closed in the meantime: its result exists (the server names it, or the attempt does).
+      if (state.kind === 'closed') return closeWith(state.resultId);
+      saver.stop();
+      void queue?.clear();
+      setSubmitError(null); // #384: a failed try before this one (offline) is not shown under the end dialog
+      if (state.auto || state.result.completion === 'expired') {
+        setEnding({ kind: 'expired', resultId: state.result.id, uncounted: uncountedOf(state) });
+      } else if (state.result.id) onResultRef.current(state.result.id);
+    },
+    [saver, queue, closeWith, uncountedOf, flushStep],
+  );
+
+  /** The same, once this page is gone: a message says it. */
+  const whenLeft = useCallback(
+    (state: SubmissionState) => {
+      const tell = onLeftRef.current;
+      if (state.kind === 'sending') return;
+      if (state.kind === 'retrying') return tell({ kind: 'unanswered' });
+      if (state.kind === 'failed') {
+        // With the session over, what was said stays and nothing more is sent.
+        if (!state.outcome) return;
+        flushStep();
+        return tell({ kind: state.outcome });
+      }
+      saver.stop();
+      // The local record of a closed attempt stays: the next visit says which answers were not counted.
+      if (state.kind === 'closed') return tell({ kind: 'closed' });
+      void queue?.clear();
+      const numbers = uncountedOf(state);
+      if (numbers.length > 0) tell({ kind: 'uncounted', numbers });
+      else if (state.result.id) onResultRef.current(state.result.id);
+    },
+    [saver, queue, uncountedOf, flushStep],
+  );
+
+  const showRef = useRef(show);
+  const whenLeftRef = useRef(whenLeft);
+  const [page] = useState<SubmissionPage>(() => ({
+    show: (state) => showRef.current(state),
+    left: (state) => whenLeftRef.current(state),
+    withdraw: () => onLeftRef.current({ kind: 'withdraw' }),
+    saver,
+    timeUp: () => countdown.hasLimit && (countdown.left(playerClock.now()) ?? 0) <= AUTO_SUBMIT_AT_SECONDS,
+  }));
+  useLayoutEffect(() => {
+    showRef.current = show;
+    whenLeftRef.current = whenLeft;
+  });
+
+  const join = useCallback(
+    (submission: Submission) => {
+      finishedRef.current = true;
+      submissionRef.current = submission;
+      // What was said about an earlier try does not hold any more: the page shows this one.
+      onLeftRef.current({ kind: 'withdraw' });
+      submission.attach(page);
+      submission.start();
+    },
+    [page],
+  );
+
   const submit = useCallback(
-    async (auto: boolean) => {
+    (auto: boolean) => {
       if (finishedRef.current) return;
       leaveStep(false);
-      finishedRef.current = true;
-      setSending(true);
-      setSubmitError(null);
-      // One logical submission, one key, also across the automatic retries (the server is idempotent per attempt).
-      const key = crypto.randomUUID();
-      const send = async (tries: number): Promise<void> => {
-        retryNowRef.current = null;
-        const answers = saver.unsaved();
-        try {
-          const result: QuizResult = await submitQuizAttempt(
-            initial.attemptId,
-            { answers },
-            { headers: { 'Idempotency-Key': key } },
-          );
-          saver.stop();
-          void queue?.clear();
-          doneRef.current = true;
-          setSending(false);
-          setSubmitError(null); // #384: a failed try before this one (offline) is not shown under the end dialog
-          if (auto || result.completion === 'expired') {
-            // Past deadline + 15 s the server closed the attempt from its saved answers and dropped these (ASM-063):
-            // the ones its result does not hold were not counted.
-            const uncounted =
-              result.completion === 'expired'
-                ? numbersOf(
-                    notCounted(
-                      answers,
-                      result.items.map((i) => ({ questionId: i.questionId, answer: i.answer })),
-                    ),
-                  )
-                : [];
-            setEnding({ kind: 'expired', resultId: result.id, uncounted });
-          } else if (result.id) onResultRef.current(result.id);
-        } catch (error) {
-          if (isApiError(error) && error.status === 409) {
-            // Closed in the meantime: its result exists (the server answers with it, or the attempt names it).
-            doneRef.current = true;
-            setSending(false);
-            const resultId = error.params?.['resultId'];
-            closeWith(typeof resultId === 'string' ? resultId : undefined);
-            return;
-          }
-          setSubmitError(error);
-          // The time is up (automatic, or a manual one that the expiry was waiting for): keep trying, in memory, until
-          // the server answers – otherwise it closes the attempt from the saved answers only (DEVCR NIT-3).
-          const timeUp =
-            auto || (countdown.hasLimit && (countdown.left(playerClock.now()) ?? 0) <= AUTO_SUBMIT_AT_SECONDS);
-          if (timeUp && isTransient(error)) {
-            const again = () => {
-              if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
-              retryTimerRef.current = null;
-              retryNowRef.current = null;
-              void send(tries + 1);
-            };
-            retryTimerRef.current = setTimeout(again, retryDelay(tries));
-            retryNowRef.current = again;
-            return;
-          }
-          const closed = closedDuringSubmitRef.current;
-          if (closed) {
-            // A save found the attempt closed meanwhile (#338): that is the end, not a new try.
-            doneRef.current = true;
-            setSending(false);
-            setSubmitError(null);
-            closeWith(closed.resultId);
-            return;
-          }
-          // ASM-022: nothing is lost, the player is enabled again and the student sends again; a draft kept for the
-          // submission (the ordering step left by it, NIT-1) is saved now.
-          finishedRef.current = false;
-          const left = initial.questions[stepRef.current];
-          if (left) saver.flush(left.questionId);
-          setSending(false);
-        }
-      };
-      await send(0);
+      join(Submission.create(initial.attemptId, auto));
     },
-    [initial.attemptId, initial.questions, saver, countdown, queue, closeWith, numbersOf, leaveStep],
+    [initial.attemptId, join, leaveStep],
   );
-  useEffect(
-    () => () => {
-      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
-    },
-    [],
-  );
+  // A submission still on its way from an earlier visit goes on here; leaving hands it back to the messages.
+  useEffect(() => {
+    const earlier = Submission.running(initial.attemptId);
+    if (earlier) join(earlier);
+    return () => submissionRef.current?.detach(page);
+  }, [initial.attemptId, join, page]);
   const submitRef = useRef(submit);
   useEffect(() => {
     submitRef.current = submit;
@@ -396,7 +431,6 @@ export function AttemptView({
     const onOnline = () => {
       if (doneRef.current) return;
       saver.retryNow();
-      retryNowRef.current?.();
     };
     window.addEventListener('online', onOnline);
     // No saver.stop() or cancel on unmount (DEVCR-V11-3 R2-MAJOR-1): leaving the player inside the app fires no
@@ -510,7 +544,7 @@ export function AttemptView({
       {submitError ? (
         <Notification
           tone="danger"
-          title={t('player.submit.failedTitle')}
+          title={doubted ? t('player.left.submitUnknown') : t('player.submit.failedTitle')}
           action={
             sending ? undefined : (
               <Button variant="secondary" onPress={() => void submit(false)}>
@@ -519,7 +553,9 @@ export function AttemptView({
             )
           }
         >
-          {sending ? t('player.submit.retrying') : `${t('player.submit.failedText')} ${problemText(submitError)}`}
+          {sending
+            ? t('player.submit.retrying')
+            : `${doubted ? t('player.submit.unknownText') : t('player.submit.failedText')} ${problemText(submitError)}`}
         </Notification>
       ) : null}
 

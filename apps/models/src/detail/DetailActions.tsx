@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { isApiError } from '@mish/api-client';
+import { failureOutcome, isApiError } from '@mish/api-client';
 import { deleteModel, publishModel, unpublishModel, type Model, type ModelUsage } from '@mish/api-client/models';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
@@ -66,40 +66,56 @@ export function DetailActions({
     } else setError(failure);
   };
 
-  const run = async (action: () => Promise<void>) => {
+  /** `left`: what a failure says once the page is gone; `removes`: a 404 then means it is gone already. */
+  const run = async (action: () => Promise<void>, left: { refused: string; unanswered: string; removes?: boolean }) => {
     setBusy(true);
     setError(null);
     try {
       await action();
     } catch (failure) {
-      fail(failure);
+      if (isOpen()) fail(failure);
+      else {
+        const outcome = failureOutcome(failure);
+        const gone = left.removes && isApiError(failure) && failure.status === 404;
+        const title = gone ? problemText(failure) : outcome && left[outcome];
+        if (title) showToast({ tone: 'warning', title, description: name });
+      }
     } finally {
       setBusy(false);
     }
   };
 
   const publish = () =>
-    run(async () => {
-      const next = await publishModel(id, { version });
-      showToast({ tone: 'success', title: t('detail.published') });
-      onChanged(next);
-    });
+    run(
+      async () => {
+        const next = await publishModel(id, { version });
+        showToast({ tone: 'success', title: t('detail.published') });
+        onChanged(next);
+      },
+      { refused: t('detail.left.notPublished'), unanswered: t('detail.left.publishUnknown') },
+    );
   const unpublish = () =>
-    run(async () => {
-      const next = await unpublishModel(id, { version });
-      setOpen(null);
-      showToast({ tone: 'success', title: t('detail.unpublished') });
-      onChanged(next);
-    });
+    run(
+      async () => {
+        const next = await unpublishModel(id, { version });
+        setOpen(null);
+        showToast({ tone: 'success', title: t('detail.unpublished') });
+        onChanged(next);
+      },
+      { refused: t('detail.left.notUnpublished'), unanswered: t('detail.left.unpublishUnknown') },
+    );
   const remove = () =>
-    run(async () => {
-      await deleteModel(id, { version });
-      setOpen(null);
-      showToast({ tone: 'success', title: t('detail.deleted', { name }) });
-      onChanged(null);
-      // #584: the author who left meanwhile stays where they are; the message above names the model.
-      if (isOpen()) void navigate(hrefs.list(basePath));
-    });
+    run(
+      async () => {
+        await deleteModel(id, { version });
+        setOpen(null);
+        showToast({ tone: 'success', title: t('detail.deleted', { name }) });
+        onChanged(null);
+        // #584: the author who left meanwhile stays where they are; the message above names the model.
+        if (isOpen()) void navigate(hrefs.list(basePath));
+      },
+      { refused: t('detail.left.notDeleted'), unanswered: t('detail.left.deleteUnknown'), removes: true },
+    );
 
   const chapters = usage?.chapters ?? [];
   const quizzes = usage?.quizzes ?? [];

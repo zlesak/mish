@@ -33,6 +33,25 @@ export const AllTones: Story = {
   },
 };
 
+/** A warning with one way on (#616); pressing it closes the toast. */
+export const WithAction: Story = {
+  // No screenshot baseline yet: they are made in the Playwright image (visual/docker.sh).
+  tags: ['skip-visual'],
+  render: function Render(args) {
+    const [queue] = useState(() => {
+      const q = new ToastQueue<ToastContent>({ maxVisibleToasts: 5 });
+      q.add({
+        tone: 'warning',
+        title: 'Kvíz nebyl odevzdán',
+        description: 'Kosti stehna. Nic se neodevzdalo, vaše odpovědi zůstaly vyplněné.',
+        action: { label: 'Zpět k pokusu', onPress: () => undefined },
+      });
+      return q;
+    });
+    return <ToastRegion {...args} queue={queue} />;
+  },
+};
+
 /** The shared queue: success and info close after 6 s, errors and warnings stay (#66). */
 export const Interactive: Story = {
   render: (args) => (
