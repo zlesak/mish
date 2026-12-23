@@ -105,7 +105,9 @@ export function ModelFormPage(props: RemoteAppProps) {
   const model = query.data;
   // #443: after a pressed "Zkusit znovu" the keyboard goes to the page's h1, or back to the button when it fails again.
   const retryFocus = usePageRetryFocus(model !== undefined, query.isError && !model);
-  if (query.isError && isApiError(query.error) && [400, 404].includes(query.error.status)) return <NotFound />;
+  // Only without the model: a later read that fails never takes the form and its typed text away.
+  if (!model && query.isError && isApiError(query.error) && [400, 404].includes(query.error.status))
+    return <NotFound />;
   if (form.own && model) form.release();
   if (id === undefined || (form.own && !model))
     return <ModelForm key={form.key} {...props} onCreated={form.setCreated} reload={reload} />;

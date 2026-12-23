@@ -1348,3 +1348,19 @@ describe('a group created without an answer and changed since (#646)', () => {
     expect(serverName).toBe('Kroužek B');
   });
 });
+
+describe('a read in the background never takes the group form and its typed text away', () => {
+  it.each([503, 404, 403])('answered %d: the form stays and a message says it', async (status) => {
+    const client = testQueryClient();
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1', client));
+    const field = await screen.findByLabelText<HTMLInputElement>(new RegExp(t('detail.edit.name')));
+    await user.type(field, ' A');
+    groupStatus = status;
+    await act(() => client.invalidateQueries());
+    const notice = (await screen.findByText(t('detail.stale'))).closest<HTMLElement>('[role="alert"]')!;
+    if (status === 404) expect(notice.textContent).toContain(t('detail.missing'));
+    expect(field.isConnected).toBe(true);
+    expect(field.value).toBe('Anatomie 1. ročník A');
+  });
+});

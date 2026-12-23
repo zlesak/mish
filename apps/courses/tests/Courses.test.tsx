@@ -1859,3 +1859,34 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     expect(document.activeElement).toBe(screen.getByRole('link', { name: t('editor.open') }));
   });
 });
+
+describe('a read in the background never takes the editor and its typed text away (#635)', () => {
+  const real = fetchSpy.getMockImplementation()!;
+  afterEach(() => void fetchSpy.mockImplementation(real));
+
+  it.each([503, 404, 403])('after a conflict the read is answered %d: the form and the dialog stay', async (status) => {
+    let conflicted = false;
+    fetchSpy.mockImplementation(async (input, init) => {
+      if (conflicted && (init?.method ?? 'GET') === 'GET' && String(input).endsWith('/api/courses/K'))
+        return problem(status, 'X');
+      return real(input, init);
+    });
+    putAnswer = () => {
+      conflicted = true;
+      return problem(409, 'VERSION_CONFLICT');
+    };
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    await orderList();
+    await user.type(screen.getByLabelText(new RegExp(t('editor.name'))), ' 2');
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(screen.queryByText(t('page.errorTitle'))).toBeNull();
+    // "Načíst aktuální verzi" fails too: it says so and can be pressed again.
+    await user.click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
+    expect(await within(dialog).findByRole('alert')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: t('editor.conflict.back') }));
+    expect(screen.getByLabelText(new RegExp(t('editor.name')))).toHaveProperty('value', 'Mozek 2');
+  });
+});

@@ -95,14 +95,15 @@ function EditorLoader(props: RemoteAppProps) {
   const canManage = useCourseManager();
   // #443: after a pressed "Zkusit znovu" that brought the course, the keyboard goes to the page's h1 (one that failed
   // again: to the new button), not to <body>.
-  const retryFocus = usePageRetryFocus(courseId !== undefined && query.isSuccess, query.isError);
+  const retryFocus = usePageRetryFocus(query.data !== undefined, query.isError && !query.data);
   if (courseId !== undefined && query.isPending)
     return (
       <Page title={t('editor.editTitle')}>
         <Skeleton label={t('page.loading')} rows={6} />
       </Page>
     );
-  if (courseId !== undefined && (query.isError || !canManage(query.data!))) {
+  // Once the course is read, a later read that fails never takes the form and its typed text away (#635).
+  if (courseId !== undefined && (!query.data || !canManage(query.data))) {
     const missing = query.isError ? isCourseMissing(query.error) : false;
     return (
       <Page title={t('page.errorTitle')}>

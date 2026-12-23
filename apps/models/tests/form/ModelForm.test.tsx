@@ -526,6 +526,26 @@ describe('the edited model is read once (#523)', () => {
     expect(queryClient.getQueryData(listKey)).toBeUndefined();
   });
 
+  it.each([503, 404, 403])('after a conflict the read is answered %d: the form and its text stay', async (status) => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit', shellQueryClient()));
+    await user.type(await nameField(), ' 2');
+    server = { ...model, name: 'Koule od Dany', version: 2 };
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    const usual = api.getMockImplementation()!;
+    onTestFinished(() => void api.mockImplementation(usual));
+    api.mockImplementation(async (input, init) =>
+      (init?.method ?? 'GET') === 'GET' && String(input).endsWith('/api/models/m9')
+        ? json({ type: 'x', title: 'x', status, code: 'X' }, status)
+        : usual(input, init),
+    );
+    await user.click(within(dialog).getByRole('button', { name: t('conflict.reload') }));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(screen.queryByText('not found')).toBeNull();
+    expect(screen.getByRole('textbox', { name: t('form.name'), hidden: true })).toHaveProperty('value', 'Koule 2');
+  });
+
   it('opening the form reads the model again, whatever the detail or an earlier edit left in the cache', async () => {
     const user = userEvent.setup();
     const queryClient = shellQueryClient();

@@ -69,8 +69,8 @@ function Loader(props: RemoteAppProps) {
         <Skeleton label={t('detail.loading')} rows={5} />
       </Page>
     );
-  // A failed reload in the background keeps the form and what was typed in it, unless the group is gone (#604).
-  if (query.isError && (!query.data || isMissing(query.error))) {
+  // A failed reload in the background keeps the form and what was typed in it, also when the group is gone (#604).
+  if (query.isError && !query.data) {
     const missing = isMissing(query.error);
     return (
       <Page title={t('detail.errorTitle')}>
@@ -109,7 +109,7 @@ function Loader(props: RemoteAppProps) {
         </Button>
       }
     >
-      {problemText(query.error)}
+      {isMissing(query.error) ? t('detail.missing') : problemText(query.error)}
     </Notification>
   ) : null;
   // Keyed: another group gets its own form, and a request of this one does not move its reader (#584).

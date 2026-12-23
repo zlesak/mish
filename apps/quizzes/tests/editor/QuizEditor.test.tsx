@@ -17,10 +17,14 @@ import { fromQuiz } from '../../src/editor/draft';
 // The editor over a fake API: what the teacher types, what is sent, what the server answers. The 3D scene is not under
 // test here (the viewer package tests it); the stand-in lets a test click an area as a click on the model would.
 // The browser's IndexedDB does not exist in jsdom: the hook gets a memory store, the same interface (R57).
-const drafts = vi.hoisted(() => ({ store: null as null | (DraftStore & { data: Map<string, DraftRecord> }) }));
+const drafts = vi.hoisted(() => ({
+  store: null as null | (DraftStore & { data: Map<string, DraftRecord> }),
+  renew: () => {},
+}));
 vi.mock('@mish/ui/local-draft', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@mish/ui/local-draft')>();
-  drafts.store = actual.createMemoryStore();
+  drafts.renew = () => void (drafts.store = actual.createMemoryStore());
+  drafts.renew();
   return { ...actual, useLocalDraft: (o: object) => actual.useLocalDraft({ ...o, store: drafts.store! } as never) };
 });
 
@@ -196,7 +200,8 @@ beforeEach(() => {
   modelGate = null;
   m2State = null;
   modelBare = false;
-  drafts.store!.data.clear();
+  // A store of its own: an editor of an earlier test whose save ends late keeps writing to that test's store.
+  drafts.renew();
   replies = {
     update: () => json({ ...(stored as object), version: 4 }),
     publish: () => json({ id: 'new1', state: 'published', version: 2 }),
@@ -2685,6 +2690,8 @@ describe('a quiz left while its save runs (#590)', () => {
       version: 1,
       questions: [{ options: [{ itemId: 's1' }, { itemId: 's2' }] }],
     });
+    // The save has ended too: nothing of this test is still running.
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
   });
 
   it.each(['not stored', 'stored'] as const)(

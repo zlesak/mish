@@ -70,10 +70,14 @@ vi.mock('../../src/editor/content', () => ({
 vi.mock('../../src/reader/SceneView', () => ({ default: () => <p>scene</p> }));
 
 // The browser's IndexedDB does not exist in jsdom: the hook gets a memory store, the same interface (R57).
-const drafts = vi.hoisted(() => ({ store: null as null | (DraftStore & { data: Map<string, DraftRecord> }) }));
+const drafts = vi.hoisted(() => ({
+  store: null as null | (DraftStore & { data: Map<string, DraftRecord> }),
+  renew: () => {},
+}));
 vi.mock('@mish/ui/local-draft', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@mish/ui/local-draft')>();
-  drafts.store = actual.createMemoryStore();
+  drafts.renew = () => void (drafts.store = actual.createMemoryStore());
+  drafts.renew();
   return { ...actual, useLocalDraft: (o: object) => actual.useLocalDraft({ ...o, store: drafts.store! } as never) };
 });
 
@@ -288,7 +292,8 @@ beforeEach(() => {
   editor.focused = [];
   editor.focusedLinks = [];
   editor.props = undefined;
-  drafts.store!.data.clear();
+  // A store of its own: an editor of an earlier test whose save ends late keeps writing to that test's store.
+  drafts.renew();
 });
 afterEach(() => cleanup());
 
@@ -1508,6 +1513,23 @@ describe('the edited chapter is read once (#523)', () => {
       expect(queryClient.getQueryData(listKey)).toBeUndefined();
     },
   );
+
+  it.each([503, 404, 403])('after a conflict the read is answered %d: the form and its text stay', async (status) => {
+    await openStored({}, shellQueryClient());
+    const u = user();
+    await u.type(await nameField(), ' moje');
+    updateStatus = 409;
+    await saveDraft();
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    readStatus = status;
+    await u.click(within(dialog).getByRole('button', { name: t('editor.conflict.reload') }));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(screen.queryByText('not found')).toBeNull();
+    expect(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')), hidden: true })).toHaveProperty(
+      'value',
+      'Stehenní kost moje',
+    );
+  });
 
   it('opening the editor reads the chapter again, whatever the reader or an earlier edit left in the cache', async () => {
     const queryClient = shellQueryClient();
