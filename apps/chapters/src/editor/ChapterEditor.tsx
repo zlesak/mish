@@ -125,6 +125,11 @@ export interface ChapterEditorProps extends RemoteAppProps {
   reload: () => Promise<boolean>;
   /** Started from the version that `reload` read: the notice says so and takes the focus. */
   reloaded?: boolean;
+  /**
+   * Held by the page: the `data-opens` of the button whose dialog made a new version. The editor started from that
+   * version gives it the keyboard.
+   */
+  openerRef?: RefObject<string | undefined>;
   /** A new chapter was saved and the editor stays: the page then keeps it under the chapter's edit address. */
   onCreated: (id: string) => void;
 }
@@ -198,7 +203,7 @@ const tooLargeOnSave = (error: unknown) => isApiError(error) && error.status ===
 const forbiddenOnSave = (error: unknown) => isApiError(error) && error.status === 403;
 
 function ChapterEditorForm(props: FormProps) {
-  const { Page, basePath, events, chapter, reload, reloaded, restored, onRestore } = props;
+  const { Page, basePath, events, chapter, reload, reloaded, restored, onRestore, openerRef } = props;
   const { stayed, onStay, onCreated, unknownRef, lostRef, restoreRef, createRef } = props;
   const { t } = useTranslation('chapters');
   const navigate = useNavigate();
@@ -292,6 +297,13 @@ function ChapterEditorForm(props: FormProps) {
   useEffect(() => {
     if (returnFocus) document.querySelector<HTMLElement>(`[data-opens="${returnFocus.to}"]`)?.focus();
   }, [returnFocus]);
+  useEffect(() => {
+    const to = openerRef?.current;
+    if (!to) return;
+    openerRef.current = undefined;
+    // Not from something in use: an import finished in the background may start the editor again at any time.
+    if (document.activeElement === document.body) setReturnFocus({ to });
+  }, [openerRef]);
   // #638: after a save that failed, back to the pressed button (the content's `data-opens`).
   useFailureFocus(saveError, () => document.querySelector<HTMLElement>(`[data-opens="${conflictFromRef.current}"]`));
   // The button that had the focus is gone or was disabled meanwhile: the notice takes it instead of <body>.
@@ -887,10 +899,16 @@ function ChapterEditorForm(props: FormProps) {
    */
   function onImported(id: string) {
     localDraft.clear();
-    void invalidate(id);
+    void invalidate(id).then(() => {
+      // A read that failed starts no editor: a later one, for another reason, must not take the request up.
+      const key = editorQueryKey(getGetChapterQueryKey(id));
+      if (openerRef && queryClient.getQueryState(key)?.error) openerRef.current = undefined;
+    });
     events.emit('content:changed', { kind: 'chapter', id });
-    // The page of a chapter this form has just created reads nothing by itself.
+    // The page of a chapter this form has just created reads nothing by itself; after `reload` the notice of the new
+    // editor takes the keyboard.
     if (stayed) void reload();
+    else if (openerRef) openerRef.current = 'import';
   }
 
   /** "Kapitola se mezitím změnila", its differences folded. */
@@ -928,6 +946,7 @@ function ChapterEditorForm(props: FormProps) {
       const editorKey = editorQueryKey(pageKey);
       const copy = queryClient.getQueryData<Chapter>(editorKey);
       if (guard.isOpen()) {
+        if (openerRef) openerRef.current = 'history';
         // With its own `myRight`, or a co-author's restore would turn the editor into "not yours".
         if (queryClient.getQueryState(editorKey))
           queryClient.setQueryData<Chapter>(editorKey, { ...next, myRight: copy?.myRight });
@@ -1027,7 +1046,7 @@ function ChapterEditorForm(props: FormProps) {
               {t('editor.actions.history')}
             </Button>
             {moodleImport ? (
-              <Button variant="quiet" onPress={() => setOpen('import')}>
+              <Button variant="quiet" data-opens="import" onPress={() => setOpen('import')}>
                 {t('import.open')}
               </Button>
             ) : null}

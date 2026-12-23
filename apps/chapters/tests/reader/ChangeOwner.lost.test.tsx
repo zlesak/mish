@@ -113,6 +113,20 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     expect(changed).toHaveBeenCalled();
   };
 
+  it.each(['cancel', 'x', 'Escape'])(
+    'the picker reached by "back" and closed by %s: the keyboard is on the button',
+    async (how) => {
+      const { user, dialog } = await confirm(() => (mode = 'outage'));
+      await said(dialog);
+      mode = 'ok';
+      await user.click(within(dialog).getByRole('button', { name: t('confirm.back') }));
+      const picker = await screen.findByRole('dialog', { name: t('title', { name: object.name }) });
+      if (how === 'Escape') await user.keyboard('{Escape}');
+      else await user.click(within(picker).getByRole('button', { name: how === 'x' ? t('close') : t('cancel') }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('button') })));
+    },
+  );
   it('a refusal stays a refusal', async () => {
     const { dialog } = await confirm(() => (mode = 'refused'));
     expect(await said(dialog)).toBe(i18n.t('errors:NOT_PERMITTED'));
@@ -147,7 +161,7 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     await user.click(within(picker).getByRole('button', { name: t('pick') }));
     return screen.findByRole('alertdialog');
   }
-  const conflict = () => i18n.t('errors:VERSION_CONFLICT');
+  const conflict = () => t('conflict');
   const notDone = () => {
     expect(vi.mocked(showToast)).not.toHaveBeenCalled();
     expect(changed).not.toHaveBeenCalled();
@@ -194,15 +208,15 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     await done();
   });
   it('a refused try is forgotten', async () => {
-    const { dialog, press } = await confirm(() => (mode = 'outage'));
+    const { dialog, press, user } = await confirm(() => (mode = 'outage'));
     expect(await said(dialog)).toBe(unknown());
     mode = 'refused';
     await press();
     await waitFor(async () => expect(await said(dialog)).toContain(i18n.t('errors:NOT_PERMITTED')));
     mode = 'ok';
     stored = { ...object, ownerId: 'dana-sub', version: 6 };
-    await press();
-    await waitFor(async () => expect(await said(dialog)).toContain(conflict()));
+    const again = await reopen(user);
+    await waitFor(async () => expect(await said(again)).toContain(conflict()));
     notDone();
   });
   it('another version on the page forgets the lost try', async () => {
@@ -215,7 +229,7 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     await waitFor(async () => expect(await said(dialog)).toContain(conflict()));
     notDone();
   });
-  it('another pick forgets the lost try', async () => {
+  it('a pick that was not sent leaves the lost try remembered', async () => {
     const { dialog, user } = await confirm(() => (mode = 'outage'));
     expect(await said(dialog)).toBe(unknown());
     mode = 'ok';
@@ -225,8 +239,150 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     await user.click(within(other).getByRole('button', { name: t('confirm.back') }));
     const again = await pick(user, /Dana/);
     await user.click(within(again).getByRole('button', { name: t('confirm.button') }));
-    await waitFor(async () => expect(await said(again)).toContain(conflict()));
-    notDone();
+    await done();
+  });
+
+  /** The dialog closed, another person picked and confirmed. */
+  async function other(user: ReturnType<typeof userEvent.setup>) {
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await user.click(screen.getByRole('button', { name: t('button') }));
+    const again = await pick(user, /Eva/);
+    const press = () => user.click(within(again).getByRole('button', { name: t('confirm.button') }));
+    await press();
+    return { again, press };
+  }
+  const earlier = () => t('earlier', { owner: 'Dana Svobodová' });
+  const doneForEva = async () => {
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(vi.mocked(showToast)).toHaveBeenCalledWith({
+      tone: 'success',
+      title: t('done', { name: object.name, owner: 'Eva Třetí' }),
+    });
+    expect(stored.ownerId).toBe('eva-sub');
+  };
+  it.each([
+    ['', 'ok'],
+    [', also when its own answer got lost first', 'outage'],
+  ] as const)('another person after a lost but stored change: the earlier try is said%s', async (_, next) => {
+    const { dialog, user } = await confirm(() => (mode = 'unread'));
+    expect(await said(dialog)).toBe(unknown());
+    mode = next;
+    const { again, press } = await other(user);
+    if (next === 'outage') {
+      expect(await said(again)).toBe(unknown());
+      mode = 'ok';
+      await press();
+    }
+    await waitFor(async () => expect(await said(again)).toBe(earlier()));
+    // The page behind reads the chapter once the dialog closes: it starts again then.
+    expect(changed).not.toHaveBeenCalled();
+    expect(vi.mocked(showToast)).not.toHaveBeenCalled();
+    // The dialog has read the chapter again: the next press goes on.
+    await press();
+    await doneForEva();
+  });
+  it.each([
+    ['somebody else’s change', false],
+    ['the earlier try', true],
+  ])('"keep" is cleared after %s: the previous owner is another person now', async (_, lost) => {
+    const { dialog, user } = await confirm(
+      () => (mode = lost ? 'unread' : 'ok'),
+      async (u, d) => {
+        if (!lost) stored = { ...object, version: 7 };
+        if (!lost) await u.click(within(d).getByRole('checkbox'));
+      },
+    );
+    let shown = dialog;
+    if (lost) {
+      expect(await said(dialog)).toBe(unknown());
+      mode = 'ok';
+      await user.click(within(dialog).getByRole('button', { name: t('confirm.back') }));
+      shown = await pick(user, /Eva/);
+      await user.click(within(shown).getByRole('checkbox'));
+      await user.click(within(shown).getByRole('button', { name: t('confirm.button') }));
+    }
+    await waitFor(async () => expect(await said(shown)).toBe(lost ? earlier() : conflict()));
+    expect(within(shown).getByRole<HTMLInputElement>('checkbox').checked).toBe(false);
+  });
+  it('one read after "the earlier try" is enough', async () => {
+    const { dialog, user } = await confirm(() => (mode = 'unread'));
+    expect(await said(dialog)).toBe(unknown());
+    mode = 'ok';
+    fetchSpy.mockClear();
+    const { again } = await other(user);
+    await waitFor(async () => expect(await said(again)).toBe(earlier()));
+    expect(
+      fetchSpy.mock.calls.filter(([u, init]) => String(u).endsWith('/api/chapters/x1') && !init?.body),
+    ).toHaveLength(1);
+  });
+  it('right after "the earlier try", the next press goes over the version already read', async () => {
+    const { dialog, user } = await confirm(() => (mode = 'unread'));
+    expect(await said(dialog)).toBe(unknown());
+    mode = 'ok';
+    // The page behind has not read the object again (slow, or the read failed): it still shows the old version.
+    const { again, press } = await other(user);
+    await waitFor(async () => expect(await said(again)).toBe(earlier()));
+    await press();
+    await doneForEva();
+  });
+  it('another person after a lost try that changed nothing is simply made the owner', async () => {
+    const { dialog, user } = await confirm(() => (mode = 'outage'));
+    expect(await said(dialog)).toBe(unknown());
+    mode = 'ok';
+    await other(user);
+    await doneForEva();
+  });
+  it.each([
+    ['read', 'ok'],
+    ['lost', 'lost'],
+  ] as const)(
+    'a second change after one’s own (answer %s) goes on from it, whatever the page shows',
+    async (_, first) => {
+      const { user } = await confirm(() => (mode = first));
+      await done();
+      // The page has not read the object again (slow, or the read failed).
+      mode = 'ok';
+      vi.mocked(showToast).mockClear();
+      await user.click(screen.getByRole('button', { name: t('button') }));
+      const again = await pick(user, /Eva/);
+      await user.click(within(again).getByRole('button', { name: t('confirm.button') }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(stored.ownerId).toBe('eva-sub');
+      expect(vi.mocked(showToast)).toHaveBeenCalledWith({
+        tone: 'success',
+        title: t('done', { name: object.name, owner: 'Eva Třetí' }),
+      });
+    },
+  );
+  it('a refusal for want of the right offers no other try', async () => {
+    const { dialog } = await confirm(() => (mode = 'refused'));
+    await said(dialog);
+    expect(within(dialog).queryByRole('button', { name: t('confirm.button') })).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: t('confirm.back') })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(dialog)
+          .getAllByRole('button', { name: t('close') })
+          .at(-1),
+      ),
+    );
+  });
+  it('the keyboard goes back to the button after the change, also in a dialog opened again', async () => {
+    const { user } = await confirm(() => (mode = 'refused'));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    mode = 'ok';
+    await user.click(screen.getByRole('button', { name: t('button') }));
+    const again = await pick(user, /Dana/);
+    await user.click(within(again).getByRole('button', { name: t('confirm.button') }));
+    await done();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('button') })));
+  });
+  it('the keyboard goes back to the button after the change', async () => {
+    await confirm(() => (mode = 'ok'));
+    await done();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: t('button') })));
   });
   it('a lost try that was to keep the previous owner is not done by a change that did not keep them', async () => {
     const { dialog, press } = await confirm(

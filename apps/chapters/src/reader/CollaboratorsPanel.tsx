@@ -102,6 +102,19 @@ export default function CollaboratorsPanel({
     (button && !button.hasAttribute('disabled') ? button : document.getElementById(removeId(userId)))?.focus();
   }, [list.data]);
 
+  // As AccessPanel: a closed dialog whose "Odebrat" has gone meanwhile leaves the keyboard on the panel's heading.
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const goneRef = useRef(false);
+  useEffect(() => {
+    if (removing || !goneRef.current) return;
+    goneRef.current = false;
+    headingRef.current?.focus();
+  }, [removing]);
+  const closeRemove = () => {
+    goneRef.current = list.isError || !elements.some((c) => c.userId === removing?.userId);
+    setRemoving(null);
+  };
+
   const key = getListChapterCollaboratorsQueryKey(chapterId);
   const label = (c: ChapterCollaborator) =>
     c.name ?? c.login ?? t('collaborators.unknown', { tail: c.userId.slice(-6) });
@@ -219,7 +232,7 @@ export default function CollaboratorsPanel({
 
   return (
     <section className={styles.panel} aria-labelledby="collaborators-title">
-      <h2 id="collaborators-title" className={styles.title}>
+      <h2 id="collaborators-title" ref={headingRef} tabIndex={-1} className={styles.title}>
         {t('collaborators.title')}
       </h2>
       <p className={styles.intro}>{readOnly ? t('collaborators.readOnly') : t('collaborators.intro')}</p>
@@ -337,13 +350,13 @@ export default function CollaboratorsPanel({
 
       <LazyDialog
         isOpen={removing !== null}
-        onOpenChange={(open) => !open && setRemoving(null)}
+        onOpenChange={(open) => !open && closeRemove()}
         role="alertdialog"
         title={t('collaborators.remove.title')}
         closeLabel={t('collaborators.remove.close')}
         actions={() => (
           <>
-            <Button variant="secondary" onPress={() => setRemoving(null)}>
+            <Button variant="secondary" onPress={closeRemove}>
               {t('collaborators.remove.cancel')}
             </Button>
             <Button

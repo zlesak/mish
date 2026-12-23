@@ -251,7 +251,8 @@
         "saved": "The objection is saved. Your browser no longer sends anything and you are not counted in usage summaries. Quiz results are not affected, but you are left out of the quiz average and of Study and result.",
         "withdrawn": "The objection is taken back.",
         "failed": "The change could not be saved. Please try again.",
-        "unknown": "We could not tell whether the change was saved. Please try again."
+        "unknown": "We could not tell whether the change was saved. Please try again.",
+        "offline": "You are offline, so nothing was sent. Try again once you are connected."
       }
     }
   },

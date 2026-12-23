@@ -214,6 +214,21 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
     );
   }
 
+  /**
+   * A dialog counts as open (`data-mish-dialog`, as the dialog itself) also while its code is on its way, when the page
+   * holds nothing else of it.
+   */
+  private marked(part: ReactNode): ReactNode {
+    return this.floats ? (
+      <>
+        <span hidden data-mish-dialog="" />
+        {part}
+      </>
+    ) : (
+      part
+    );
+  }
+
   override render(): ReactNode {
     const { failure, tries, pending, refocus } = this.state;
     const { children, fallback, onClose, question, t } = this.props;
@@ -225,7 +240,7 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
       );
       // A focusable wrapper only for the keyboard of a retry: nothing changes around a part otherwise.
       return !refocus ? (
-        content
+        this.marked(content)
       ) : (
         <div
           ref={(node) => {
@@ -289,7 +304,7 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
         </Notification>
       </div>
     );
-    return this.floats ? overPage(message) : message;
+    return this.floats ? this.marked(overPage(message)) : message;
   }
 }
 
