@@ -83,7 +83,7 @@
         "model": "Obsahuje model: {name}",
         "from": "Upraveno od {date}",
         "to": "Upraveno do {date}",
-        "issues": "S rozbitými odkazy"
+        "issues": "S problémy v oblastech modelu"
       }
     },
     "create": "Vytvořit kapitolu"
@@ -219,7 +219,7 @@
         "warning": "Upozornění:",
         "ok": "V pořádku:"
       },
-      "hint": "Chyby (prázdný název, prázdný obsah, odkaz na neexistující oblast, chybějící výchozí model) brání uložení. Upozornění ne; při publikování se na ně zeptáme.",
+      "hint": "Chyby (prázdný název, prázdný obsah, odkaz na neexistující oblast, hlavní oblast, která v modelu není, chybějící výchozí model) brání uložení. Upozornění ne; při publikování se na ně zeptáme.",
       "goTo": "Přejít",
       "assign": "Přiřadit",
       "areasOk": "Všechny odkazy na oblasti míří na existující oblasti modelů.",
@@ -729,7 +729,7 @@
     "target": {
       "title": "Import z Moodle do kapitoly",
       "intro": "Obsah exportu knihy z Moodle (balíček IMS CP) se zapíše do kapitoly „{name}“. Kapitoly knihy se stanou podkapitolami.",
-      "modes": "Přidat na konec: obsah kapitoly zůstane a podkapitoly z Moodle přibudou za ním. Nahradit obsah: obsah kapitoly nahradí import; podkapitoly se stejným názvem si nechají svůj model. Předchozí obsah zůstane v historii verzí. Publikovaná kapitola se změní hned.",
+      "modes": "Přidat na konec: obsah kapitoly zůstane a podkapitoly z Moodle přibudou za ním. Nahradit obsah: obsah kapitoly nahradí import; podkapitoly se stejným názvem si nechají svůj model. Hlavní oblasti podkapitol se stejným názvem zůstanou v obou případech. Předchozí obsah zůstane v historii verzí. Publikovaná kapitola se změní hned.",
       "unsavedTitle": "Máte neuložené změny",
       "unsaved": "Import vychází z uložené verze kapitoly. Neuložené změny v editoru se po importu zahodí; pokud je chcete zachovat, nejdřív kapitolu uložte.",
       "append": "Přidat na konec",

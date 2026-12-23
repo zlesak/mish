@@ -83,7 +83,7 @@
         "model": "Contains model: {name}",
         "from": "Updated from {date}",
         "to": "Updated to {date}",
-        "issues": "With broken links"
+        "issues": "With model area problems"
       }
     },
     "create": "Create a chapter"
@@ -219,7 +219,7 @@
         "warning": "Warning:",
         "ok": "OK:"
       },
-      "hint": "Errors (empty name, empty content, a link to an area that does not exist, no main model) block saving. Warnings do not; we ask about them when you publish.",
+      "hint": "Errors (empty name, empty content, a link to an area that does not exist, a main area that is not in the model, no main model) block saving. Warnings do not; we ask about them when you publish.",
       "goTo": "Go to",
       "assign": "Assign",
       "areasOk": "All area links point to existing areas of the models.",
@@ -729,7 +729,7 @@
     "target": {
       "title": "Import from Moodle into the chapter",
       "intro": "The content of the Moodle book export (IMS CP package) is written into the chapter “{name}”. The chapters of the book become subchapters.",
-      "modes": "Add at the end: the chapter's content stays and the subchapters from Moodle follow it. Replace content: the import replaces the chapter's content; subchapters with the same name keep their model. The previous content stays in the version history. A published chapter changes at once.",
+      "modes": "Add at the end: the chapter's content stays and the subchapters from Moodle follow it. Replace content: the import replaces the chapter's content; subchapters with the same name keep their model. Either way, subchapters with the same name keep their main areas. The previous content stays in the version history. A published chapter changes at once.",
       "unsavedTitle": "You have unsaved changes",
       "unsaved": "The import starts from the saved version of the chapter. Unsaved changes in the editor are discarded after the import; save the chapter first if you want to keep them.",
       "append": "Add at the end",

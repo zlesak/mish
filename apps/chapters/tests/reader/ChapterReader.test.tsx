@@ -804,6 +804,27 @@ describe('the area a subchapter opens on (#615, CH-053)', () => {
     await waitFor(() => expect(whole).toHaveBeenCalledTimes(1));
   });
 
+  it('once the whole model is shown, the camera the reader turns there stays on the next one without an area', async () => {
+    chapterContent = {
+      blocks: [
+        h1('s1', 'Hlavice a krček'),
+        p('p1', 'x'),
+        h1('s2', 'Tělo kosti'),
+        p('p2', 'y'),
+        h1('s3', 'Distální konec'),
+        p('p3', 'z'),
+      ],
+    };
+    chapterExtra = { mainAreas: [main('s1')], subchapterModels: [] };
+    open('/chapters/c1');
+    models = [femurAreas];
+    await waitFor(() => expect(highlighted).toHaveBeenCalledTimes(1));
+    await next('Tělo kosti');
+    await waitFor(() => expect(whole).toHaveBeenCalledTimes(1));
+    await next('Distální konec');
+    expect(whole).toHaveBeenCalledTimes(1);
+  });
+
   it('where no area was ever shown, a camera the reader turned stays', async () => {
     chapterContent = { blocks: [h1('s1', 'Hlavice a krček'), p('p1', 'x'), h1('s2', 'Tělo kosti'), p('p2', 'y')] };
     await openWith([]);

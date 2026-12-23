@@ -3198,6 +3198,8 @@ describe('main area of a subchapter (#615, CH-050)', () => {
     const lost = t('editor.findings.MAIN_AREA_MISSING', { place: 'subchapter', title: 'Hlavice' });
     await waitFor(() => expect(screen.getAllByText(lost).length).toBeGreaterThan(0));
     expect(within(panelRow('s1')).getByText(t('editor.mainArea.lost'))).toBeTruthy();
+    // The hint under "Kontrola" names it among what blocks saving.
+    expect(screen.getByText(t('editor.check.hint')).textContent).toContain('hlavní oblast');
     await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
     expect(await screen.findByText(t('editor.blocked.title'))).toBeTruthy();
     expect(sent('PUT', '/api/chapters/c1')).toHaveLength(0);
@@ -3388,6 +3390,38 @@ describe('main area of a subchapter (#615, CH-050)', () => {
     ]);
   }, 30_000);
 
+  it('a model of its own changed and the heading then deleted: nothing to undo, only the warning', async () => {
+    await openStored({
+      mainModelId: 'tibia',
+      subchapterModels: [{ headingBlockId: 's1', modelId: 'femur' }],
+      mainAreas: [{ headingBlockId: 's1', ...choch }],
+    });
+    await waitFor(() => expect(within(panelRow('s1')).getByText(value())).toBeTruthy());
+    await change(rowName(1, 'Hlavice'), 'Holenní kost');
+    expect(notice()).toBeTruthy();
+    await type({ blocks: threeSubchapters().blocks.filter((b) => b.id !== 's1') });
+    expect(notice()).toBeNull();
+    expect(listed(rowName(1, 'Hlavice'))).toBeNull();
+    const warning = t('editor.findings.SUBCHAPTER_MAIN_AREA_ORPHANED', { title: 'Hlavice', area: 'Velký chocholík' });
+    // One warning, shown in "Kontrola" and in the panel of models.
+    await waitFor(() => expect(screen.getAllByText(new RegExp(warning.slice(0, 30)))).toHaveLength(2));
+  }, 30_000);
+
+  it('without a default model, a dropped area of a deleted heading is still announced', async () => {
+    await openStored({
+      mainModelId: undefined,
+      subchapterModels: [{ headingBlockId: 's1', modelId: 'femur' }],
+      mainAreas: [{ headingBlockId: 's1', ...choch }],
+    });
+    await waitFor(() => expect(within(panelRow('s1')).getByText(value())).toBeTruthy());
+    await removeOwn(rowName(1, 'Hlavice'));
+    expect(notice()).toBeTruthy();
+    await type({ blocks: threeSubchapters().blocks.filter((b) => b.id !== 's1') });
+    const warning = t('editor.findings.SUBCHAPTER_MAIN_AREA_ORPHANED', { title: 'Hlavice', area: 'Velký chocholík' });
+    // One warning, shown in "Kontrola" and in the panel of models.
+    await waitFor(() => expect(screen.getAllByText(new RegExp(warning.slice(0, 30)))).toHaveLength(2));
+  }, 30_000);
+
   it('areas of deleted headings alone show no notice, and do not decide the default', async () => {
     await two();
     await change(main(), 'Holenní kost');
@@ -3404,7 +3438,8 @@ describe('main area of a subchapter (#615, CH-050)', () => {
     await change(main(), 'Holenní kost');
     await type({ blocks: threeSubchapters().blocks.slice(2) });
     const warning = t('editor.findings.SUBCHAPTER_MAIN_AREA_ORPHANED', { title: 'Hlavice', area: 'Velký chocholík' });
-    await waitFor(() => expect(screen.getAllByText(new RegExp(warning.slice(0, 30))).length).toBeGreaterThan(0));
+    // One warning, shown in "Kontrola" and in the panel of models.
+    await waitFor(() => expect(screen.getAllByText(new RegExp(warning.slice(0, 30)))).toHaveLength(2));
     expect(screen.queryByText(new RegExp(t('editor.mainArea.unknown')))).toBeNull();
   }, 30_000);
 

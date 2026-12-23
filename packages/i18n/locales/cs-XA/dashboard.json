@@ -81,8 +81,8 @@
     "item": "⟦Kvííž „{name}“ máá {count,plural,one{# ňáálěž} few{# ňáálěžýý} other{# ňáálěžůů}} kěě kóňťřóólě⟧",
     "hint": "⟦ÓÓťážkáá óďkáážůjěě ňá móóďěl ňěěbó óóblášť, kťěěřá šěě žměňíílá ňěěbó ůůž ňěěěxíšťůůjě.⟧",
     "fix": "⟦ÓÓpřávííť⟧",
-    "chapterItem": "⟦Káápíťóólá „{name}“ máá {count,plural,one{# řóóžbíťýý óďkááž} few{# řóóžbíťéé óďkáážý} other{# řóóžbíťýýčh óďkáážů}} ňáá óbláášť móďěělů⟧",
-    "chapterHint": "⟦ÓÓďkáž v ťěěxťů věěďě ňáá óbláášť móďěělů, kťěěřá ůůž ňěěěxíšťůůjě.⟧",
+    "chapterItem": "⟦Káápíťóólá „{name}“ máá {count,plural,one{# přóóblém} few{# přóóblémýý} other{# přóóblémůů}} š óóblášťmíí móďěělů⟧",
+    "chapterHint": "⟦ÓÓďkáž v ťěěxťů ňěěbó hláávňí óóblášť věěďě ňáá óbláášť móďěělů, kťěěřá ůůž ňěěěxíšťůůjě.⟧",
     "total": "⟦Čěělkěm k óópřávěě: {count}⟧",
     "allQuizzes": "⟦Žóóbřážííť všěčhňýý kvížýý ({count})⟧",
     "allChapters": "⟦Žóóbřážííť všěčhňýý kápííťólýý ({count})⟧"
