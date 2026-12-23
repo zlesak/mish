@@ -36,6 +36,13 @@ export const RECODE_EXTENSIONS: ReadonlySet<string> = new Set([
   'KHR_mesh_primitive_restart',
   'KHR_xmp_json_ld',
 ]);
+/**
+ * The viewer has no loader for KTX2 (#605), so a KTX2 texture is shown from its plain `source`. The re-coding does not
+ * register the extension, which makes the library read that source, and drops the KTX2 images: one texture cannot carry
+ * both through it. planGlb leaves a file whose KTX2 texture has no such source as uploaded.
+ */
+export const BASISU_EXTENSION = 'KHR_texture_basisu';
+const KTX2_MIME_TYPE = 'image/ktx2';
 export const isRecodeExtension = (name: string): boolean =>
   RECODE_EXTENSIONS.has(name) || /^KHR_materials_[a-z_]+$/.test(name);
 
@@ -43,7 +50,9 @@ async function io(): Promise<NodeIO> {
   await Promise.all([MeshoptEncoder.ready, MeshoptDecoder.ready]);
   return new NodeIO()
     .setLogger(new Logger(Logger.Verbosity.ERROR))
-    .registerExtensions(ALL_EXTENSIONS.filter((e) => isRecodeExtension(e.EXTENSION_NAME)))
+    .registerExtensions(
+      ALL_EXTENSIONS.filter((e) => e.EXTENSION_NAME !== BASISU_EXTENSION && isRecodeExtension(e.EXTENSION_NAME)),
+    )
     .registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 }
 
@@ -225,8 +234,9 @@ export type GlbOptimization = { readonly kind: 'optimized'; readonly glb: Uint8A
 
 /**
  * A GLB on input is only optimised (R28): its data re-coded with Meshopt, nothing else touched (embedded textures stay
- * byte for byte). Already Meshopt-compressed, or not smaller after the re-coding: unchanged, the viewer keeps the
- * original. Unreadable (damaged, Draco or another extension without a decoder here): InvalidModelError.
+ * byte for byte, KTX2 ones with a plain fallback left out). Already Meshopt-compressed, or not smaller after the
+ * re-coding: unchanged, the viewer keeps the original. Unreadable (damaged, Draco or another extension without a decoder
+ * here): InvalidModelError.
  */
 export async function optimizeGlb(source: Uint8Array): Promise<GlbOptimization> {
   const reader = await io();
@@ -243,6 +253,7 @@ export async function optimizeGlb(source: Uint8Array): Promise<GlbOptimization> 
       .some((e) => MESHOPT_EXTENSIONS.has(e.extensionName))
   )
     return { kind: 'unchanged' };
+  for (const texture of doc.getRoot().listTextures()) if (texture.getMimeType() === KTX2_MIME_TYPE) texture.dispose();
   meshopt(doc);
   const glb = await reader.writeBinary(doc);
   return glb.byteLength < source.byteLength ? { kind: 'optimized', glb } : { kind: 'unchanged' };

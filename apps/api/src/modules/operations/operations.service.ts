@@ -20,6 +20,7 @@ import {
   type Logger,
   type PendingFilter,
   type Principal,
+  type Problem,
   type Result,
 } from '@mish/service-kit';
 import {
@@ -99,8 +100,9 @@ export interface OperationKindDefinition<P> {
    * check calls it again. It runs without a lease, possibly twice and in two processes at once, late, and while a stale
    * attempt still runs: every write must be conditional on the data still belonging to this operation, and what an
    * attempt has committed stays. A final failure thrown by `run` (OperationFailedError) does not come here.
+   * `error` is the reason the operation is about to fail with.
    */
-  onFailed?(failure: OperationFailure<P>): Promise<void>;
+  onFailed?(failure: OperationFailure<P> & { readonly error: Problem }): Promise<void>;
   /**
    * Removes what only an unfinished operation needs, e.g. the uploaded file. Called after a job wrote the final state,
    * and again when a repeated job finds the operation finished or is dead-lettered after it, so it must be safe to
@@ -460,6 +462,7 @@ export class OperationsService implements OnModuleInit, OnApplicationBootstrap {
     await definition.onFailed?.({
       operationId: operation._id,
       payload: operation.input,
+      error,
       ...pool,
     });
     await this.finish(operation._id, 'failed', { error });

@@ -3,11 +3,11 @@
 // its impact, against a fake API (fetch). The 3D viewer is replaced: it is @mish/3d-viewer's own business.
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, describe, expect, it, vi, onTestFinished } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../auth';
-import { goTo, loadI18n, remote } from '../render';
+import { goTo, loadI18n, remote, shellQueryClient } from '../render';
 import { fakeApi, json } from '../fakeApi';
 
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
@@ -34,6 +34,17 @@ const warned = {
   name: 'Lebka',
   conversionWarning: { code: 'MODEL_CONVERSION_FAILED', params: { reason: 'RESOURCE_LIMIT', fileName: 'lebka.obj' } },
 };
+const problem = { type: 'about:blank', title: 'x', status: 422 };
+const notReplaced = {
+  ...draft,
+  id: 'm6',
+  name: 'Lopatka',
+  replacementError: { ...problem, code: 'CSV_INVALID', params: { fileName: 'oblasti.csv', lines: [2] } },
+};
+const replacingAgain = { ...notReplaced, id: 'm7', processingState: 'processing', processingOperationId: 'op-7' };
+// An administrator replaces the files: the owner may not read that operation (OPS-003).
+const byAdmin = { ...draft, id: 'm8', name: 'Klíček', processingState: 'processing', processingOperationId: 'op-8' };
+let byAdminNow: Record<string, unknown> = byAdmin;
 const conflict = () =>
   json(
     {
@@ -60,6 +71,12 @@ const { api, calls } = fakeApi({
   'GET /api/models/m2': () => json(published),
   'GET /api/models/m2/usage': () => json(usage),
   'POST /api/models/m2/unpublish': () => json({ ...published, state: 'draft', version: 4 }),
+  'GET /api/models/m6': () => json(notReplaced),
+  'GET /api/models/m6/usage': () => json({ chapters: [], quizzes: [], hiddenQuizzes: 0 }),
+  'GET /api/models/m7': () => json(replacingAgain),
+  'GET /api/models/m7/usage': () => json({ chapters: [], quizzes: [], hiddenQuizzes: 0 }),
+  'GET /api/models/m8': () => json(byAdminNow),
+  'GET /api/models/m8/usage': () => json({ chapters: [], quizzes: [], hiddenQuizzes: 0 }),
   // Never answers: the detail stays in its loading state.
   'GET /api/models/pending': (() => new Promise<Response>(() => {})) as unknown as () => Response,
 });
@@ -96,6 +113,24 @@ describe('model detail for its owner', () => {
     render(remote(i18n, '/models/m1'));
     await screen.findByRole('button', { name: t('detail.publish') });
     expect(screen.queryByText(t('detail.conversionWarning'))).toBeNull();
+  });
+
+  it('#586: after a failed replacement says that the old files are in use, why, and where to upload again', async () => {
+    render(remote(i18n, '/models/m6'));
+    expect(await screen.findByText(t('detail.replacementFailed'))).toBeTruthy();
+    expect(screen.getByText(new RegExp(t('detail.replacementKept')))).toBeTruthy();
+    expect(screen.getByText(/oblasti\.csv/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: t('detail.uploadAgain') }).getAttribute('href')).toBe('/models/m6/edit');
+  });
+
+  it('#586: no such notice without a failure, nor while the next replacement is being processed', async () => {
+    render(remote(i18n, '/models/m1'));
+    await screen.findByRole('button', { name: t('detail.publish') });
+    expect(screen.queryByText(t('detail.replacementFailed'))).toBeNull();
+    cleanup();
+    render(remote(i18n, '/models/m7'));
+    expect(await screen.findByText(t('detail.processing'))).toBeTruthy();
+    expect(screen.queryByText(t('detail.replacementFailed'))).toBeNull();
   });
 
   it('the owner (a teacher) has no "Změnit vlastníka": it is the administrator\'s action (#113)', async () => {
@@ -282,5 +317,69 @@ describe('#616: an action that fails after the teacher left', () => {
     await user.click(await screen.findByRole('button', { name: t('detail.publish') }));
     expect(await screen.findByText(/na naší straně/, { selector: 'p[role="alert"]' })).toBeTruthy();
     expect(showToast).not.toHaveBeenCalled();
+  });
+});
+
+describe('model detail while someone else replaces the files', () => {
+  beforeEach(() => {
+    byAdminNow = byAdmin;
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'], shouldAdvanceTime: true });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+  const reads = () => calls('GET', '/api/models/m8');
+
+  it('reads the model itself at a calm interval until the processing ends', async () => {
+    render(remote(i18n, '/models/m8'));
+    await screen.findByText(t('detail.processing'));
+    await waitFor(() => expect(calls('GET', '/api/operations/op-8/events')).toBe(1));
+    const before = reads();
+    await wait(5_000);
+    expect(reads()).toBe(before);
+    byAdminNow = { ...draft, id: 'm8', replacementError: { ...problem, code: 'INTERNAL_ERROR' } };
+    await wait(5_000);
+    expect(await screen.findByText(t('detail.replacementFailed'))).toBeTruthy();
+    expect(screen.queryByText(t('detail.processing'))).toBeNull();
+    const after = reads();
+    await wait(60_000);
+    expect(reads()).toBe(after);
+  });
+
+  it('stops reading when the model is deleted meanwhile', async () => {
+    render(remote(i18n, '/models/m8', shellQueryClient()));
+    await screen.findByText(t('detail.processing'));
+    await waitFor(() => expect(calls('GET', '/api/operations/op-8/events')).toBe(1));
+    const real = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) => {
+      const answer = await real(input, init);
+      return new URL(String(input), 'https://app').pathname === '/api/models/m8'
+        ? json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404)
+        : answer;
+    });
+    try {
+      // The refused stream may end a moment after its request: the first read comes within two intervals.
+      await wait(20_000);
+      expect(await screen.findByText('not found')).toBeTruthy();
+      const after = reads();
+      await wait(60_000);
+      expect(reads()).toBe(after);
+    } finally {
+      api.mockImplementation(real);
+    }
+  });
+
+  it('stops reading when the page is left', async () => {
+    const view = render(remote(i18n, '/models/m8'));
+    await screen.findByText(t('detail.processing'));
+    await waitFor(() => expect(calls('GET', '/api/operations/op-8/events')).toBe(1));
+    await wait(10_000);
+    view.unmount();
+    const after = reads();
+    await wait(60_000);
+    expect(reads()).toBe(after);
   });
 });

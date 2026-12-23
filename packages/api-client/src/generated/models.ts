@@ -293,7 +293,8 @@ export type ModelBase = EntityBase & {
   model?: ModelFile;
   /**
    * Soubor, který načte prohlížeč: GLB převedený ze souboru modelu (krok `CONVERT` zpracování, ADR 0005
-   * R28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny). Stahuje se
+   * R28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny, z KTX2 textury
+   * se záložním PNG nebo JPEG zůstane záložní obrázek). Stahuje se
    * přes `downloadModelFile` se stejnými pravidly jako ostatní soubory modelu (FILE-019, koncept D7).
    * `null` = prohlížeč načte originál `model.id`: převod je vypnutý (příznak `models.conversion`),
    * nic by nepřinesl, nebo se nepovedl (pak `conversionWarning`). Originál zůstává v `model` ke stažení.
@@ -326,10 +327,154 @@ export type QuickModel = ModelBase & {
 };
 
 /**
+ * Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,
+ * validace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu
+ * (`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí
+ * ADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu
+ * se uzavře, R44). Kódy v1.1 (`TOO_MANY_ATTEMPTS`, `JOIN_CODE_INVALID`, `GROUP_FULL`, `IMAGE_INVALID`, `IMAGE_TOO_LARGE`)
+ * zavádí [ADR 0007](../adr/0007-rozsireni-v11.md) (R58, R62).
+ */
+export type ProblemCode = (typeof ProblemCode)[keyof typeof ProblemCode];
+
+export const ProblemCode = {
+  REQUEST_INVALID: 'REQUEST_INVALID',
+  UNAUTHENTICATED: 'UNAUTHENTICATED',
+  ROLE_REQUIRED: 'ROLE_REQUIRED',
+  NOT_PERMITTED: 'NOT_PERMITTED',
+  NOT_FOUND: 'NOT_FOUND',
+  VERSION_CONFLICT: 'VERSION_CONFLICT',
+  MODEL_IN_USE: 'MODEL_IN_USE',
+  VALIDATION_FAILED: 'VALIDATION_FAILED',
+  ATTEMPT_CLOSED: 'ATTEMPT_CLOSED',
+  ATTEMPT_LIMIT_REACHED: 'ATTEMPT_LIMIT_REACHED',
+  QUIZ_NEEDS_REPAIR: 'QUIZ_NEEDS_REPAIR',
+  ANSWER_INVALID: 'ANSWER_INVALID',
+  AREA_NOT_FOUND: 'AREA_NOT_FOUND',
+  GROUP_SYNCED: 'GROUP_SYNCED',
+  GROUP_FULL: 'GROUP_FULL',
+  GRANT_INHERITED: 'GRANT_INHERITED',
+  ACCESS_ALL_EXISTS: 'ACCESS_ALL_EXISTS',
+  ALREADY_PUBLISHED: 'ALREADY_PUBLISHED',
+  JOIN_CODE_INVALID: 'JOIN_CODE_INVALID',
+  TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
+  IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
+  OPERATION_FINISHED: 'OPERATION_FINISHED',
+  MALWARE_DETECTED: 'MALWARE_DETECTED',
+  FILE_TOO_LARGE: 'FILE_TOO_LARGE',
+  FILE_TYPE_MISMATCH: 'FILE_TYPE_MISMATCH',
+  MODEL_COMPRESSION_UNSUPPORTED: 'MODEL_COMPRESSION_UNSUPPORTED',
+  FILE_SCAN_PENDING: 'FILE_SCAN_PENDING',
+  MODEL_PROCESSING: 'MODEL_PROCESSING',
+  CSV_INVALID: 'CSV_INVALID',
+  MODEL_NOT_PUBLISHED: 'MODEL_NOT_PUBLISHED',
+  CONTENT_INVALID: 'CONTENT_INVALID',
+  IMAGE_INVALID: 'IMAGE_INVALID',
+  IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
+  IMAGE_QUOTA_EXCEEDED: 'IMAGE_QUOTA_EXCEEDED',
+  GROUP_LIMIT_REACHED: 'GROUP_LIMIT_REACHED',
+  COURSE_LIMIT_REACHED: 'COURSE_LIMIT_REACHED',
+  CHAPTER_TOO_LARGE: 'CHAPTER_TOO_LARGE',
+  ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
+  MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
+  OPERATION_TIMED_OUT: 'OPERATION_TIMED_OUT',
+  INTERNAL_ERROR: 'INTERNAL_ERROR',
+  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
+} as const;
+
+/**
+ * Parametry textu (např. číslo otázky od 1).
+ */
+export type ProblemFieldErrorParams = { [key: string]: unknown };
+
+/**
+ * Jedna chyba validace.
+ */
+export interface ProblemFieldError {
+  /** JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`. */
+  pointer?: string;
+  /** Název parametru dotazu nebo cesty, pokud se chyba týká parametru. */
+  parameter?: string;
+  /**
+   * Kód porušeného pravidla pro text z katalogu (např. `QUESTION_TOO_FEW_OPTIONS`).
+   * Seznam kódů validace vzniká s katalogem textů (zlesak/mish#109) a pravidly
+   * v `docs/domain-rules.md`.
+   * @pattern ^[A-Z][A-Z0-9_]*$
+   */
+  code: string;
+  /** Parametry textu (např. číslo otázky od 1). */
+  params?: ProblemFieldErrorParams;
+  /** Technický popis pro vývojáře; uživateli se nezobrazuje. */
+  detail?: string;
+}
+
+/**
+ * Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`
+ * u `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,
+ * `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,
+ * ne hotové věty.
+ */
+export type ProblemParams = { [key: string]: unknown };
+
+/**
+ * Chybová odpověď podle RFC 9457 (`application/problem+json`) rozšířená o `code` a
+ * `params`. Text pro uživatele skládá UI z katalogu textů podle `code` a `params`;
+ * `detail` je jen pro vývojáře a logy a UI ho nezobrazuje.
+ */
+export interface Problem {
+  /**
+   * Identifikátor typu chyby. Používané hodnoty: `about:blank`,
+   * `/problems/validation`, `/problems/not-found`, `/problems/forbidden`,
+   * `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
+   * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,
+   * `/problems/answer-invalid`, `/problems/area-not-found`,
+   * `/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,
+   * `/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`, `/problems/model-compression-unsupported`,
+   * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
+   * `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,
+   * `/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,
+   * `/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`,
+   * `/problems/operation-timed-out`.
+   * Význam a `params` nových kódů
+   * v `docs/api/README.md` (tabulka Chyby).
+   */
+  type: string;
+  /** Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se). */
+  title: string;
+  /**
+   * HTTP status kód.
+   * @minimum 400
+   * @maximum 599
+   */
+  status: number;
+  code: ProblemCode;
+  /**
+   * Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`
+   * u `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,
+   * `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,
+   * ne hotové věty.
+   */
+  params?: ProblemParams;
+  /** Technický popis pro vývojáře a logy. Nezobrazuje se uživateli a nenese osobní údaje. */
+  detail?: string;
+  /** Identifikátor konkrétního výskytu chyby (korelační ID požadavku, `X-Request-Id`); UI ho ukáže u chyby 500 pro hlášení správci (zlesak/mish#64). */
+  instance?: string;
+  /** Jednotlivé chyby validace. Ukazatel míří do těla požadavku, např. `/questions/2`, aby autor věděl, která otázka je špatně. */
+  errors?: ProblemFieldError[];
+  [key: string]: unknown;
+}
+
+/**
  * Detail modelu (`ModelEntity` bez přechodných polí formuláře), textury s obsahem CSV oblastí;
  * soubory se stahují přes `downloadModelFile`.
  */
 export type Model = ModelBase & {
+  /**
+   * Důvod posledního nepovedeného nahrazení souborů, po kterém model dál používá původní soubory
+   * (MOD-037); další povedené nahrazení ho smaže. Dostane ho jen ten, kdo smí soubory nahradit
+   * (vlastník s rolí `teacher`, u cizího modelu `admin`), ostatní vždy `null`. `params` a `errors`
+   * (názvy souborů, čísla řádků) jen ten, kdo nahrazení spustil, a `admin` (OPS-003).
+   */
+  readonly replacementError?: Problem | null;
   mainTexture?: Texture | null;
   otherTextures?: Texture[];
 };
@@ -910,143 +1055,6 @@ export interface LearningExportResult {
 }
 
 /**
- * Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,
- * validace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu
- * (`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí
- * ADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu
- * se uzavře, R44). Kódy v1.1 (`TOO_MANY_ATTEMPTS`, `JOIN_CODE_INVALID`, `GROUP_FULL`, `IMAGE_INVALID`, `IMAGE_TOO_LARGE`)
- * zavádí [ADR 0007](../adr/0007-rozsireni-v11.md) (R58, R62).
- */
-export type ProblemCode = (typeof ProblemCode)[keyof typeof ProblemCode];
-
-export const ProblemCode = {
-  REQUEST_INVALID: 'REQUEST_INVALID',
-  UNAUTHENTICATED: 'UNAUTHENTICATED',
-  ROLE_REQUIRED: 'ROLE_REQUIRED',
-  NOT_PERMITTED: 'NOT_PERMITTED',
-  NOT_FOUND: 'NOT_FOUND',
-  VERSION_CONFLICT: 'VERSION_CONFLICT',
-  MODEL_IN_USE: 'MODEL_IN_USE',
-  VALIDATION_FAILED: 'VALIDATION_FAILED',
-  ATTEMPT_CLOSED: 'ATTEMPT_CLOSED',
-  ATTEMPT_LIMIT_REACHED: 'ATTEMPT_LIMIT_REACHED',
-  QUIZ_NEEDS_REPAIR: 'QUIZ_NEEDS_REPAIR',
-  ANSWER_INVALID: 'ANSWER_INVALID',
-  AREA_NOT_FOUND: 'AREA_NOT_FOUND',
-  GROUP_SYNCED: 'GROUP_SYNCED',
-  GROUP_FULL: 'GROUP_FULL',
-  GRANT_INHERITED: 'GRANT_INHERITED',
-  ACCESS_ALL_EXISTS: 'ACCESS_ALL_EXISTS',
-  ALREADY_PUBLISHED: 'ALREADY_PUBLISHED',
-  JOIN_CODE_INVALID: 'JOIN_CODE_INVALID',
-  TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
-  IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
-  OPERATION_FINISHED: 'OPERATION_FINISHED',
-  MALWARE_DETECTED: 'MALWARE_DETECTED',
-  FILE_TOO_LARGE: 'FILE_TOO_LARGE',
-  FILE_TYPE_MISMATCH: 'FILE_TYPE_MISMATCH',
-  MODEL_COMPRESSION_UNSUPPORTED: 'MODEL_COMPRESSION_UNSUPPORTED',
-  FILE_SCAN_PENDING: 'FILE_SCAN_PENDING',
-  MODEL_PROCESSING: 'MODEL_PROCESSING',
-  CSV_INVALID: 'CSV_INVALID',
-  MODEL_NOT_PUBLISHED: 'MODEL_NOT_PUBLISHED',
-  CONTENT_INVALID: 'CONTENT_INVALID',
-  IMAGE_INVALID: 'IMAGE_INVALID',
-  IMAGE_TOO_LARGE: 'IMAGE_TOO_LARGE',
-  IMAGE_QUOTA_EXCEEDED: 'IMAGE_QUOTA_EXCEEDED',
-  GROUP_LIMIT_REACHED: 'GROUP_LIMIT_REACHED',
-  COURSE_LIMIT_REACHED: 'COURSE_LIMIT_REACHED',
-  CHAPTER_TOO_LARGE: 'CHAPTER_TOO_LARGE',
-  ARCHIVE_REJECTED: 'ARCHIVE_REJECTED',
-  MODEL_CONVERSION_FAILED: 'MODEL_CONVERSION_FAILED',
-  OPERATION_TIMED_OUT: 'OPERATION_TIMED_OUT',
-  INTERNAL_ERROR: 'INTERNAL_ERROR',
-  SERVICE_UNAVAILABLE: 'SERVICE_UNAVAILABLE',
-} as const;
-
-/**
- * Parametry textu (např. číslo otázky od 1).
- */
-export type ProblemFieldErrorParams = { [key: string]: unknown };
-
-/**
- * Jedna chyba validace.
- */
-export interface ProblemFieldError {
-  /** JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`. */
-  pointer?: string;
-  /** Název parametru dotazu nebo cesty, pokud se chyba týká parametru. */
-  parameter?: string;
-  /**
-   * Kód porušeného pravidla pro text z katalogu (např. `QUESTION_TOO_FEW_OPTIONS`).
-   * Seznam kódů validace vzniká s katalogem textů (zlesak/mish#109) a pravidly
-   * v `docs/domain-rules.md`.
-   * @pattern ^[A-Z][A-Z0-9_]*$
-   */
-  code: string;
-  /** Parametry textu (např. číslo otázky od 1). */
-  params?: ProblemFieldErrorParams;
-  /** Technický popis pro vývojáře; uživateli se nezobrazuje. */
-  detail?: string;
-}
-
-/**
- * Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`
- * u `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,
- * `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,
- * ne hotové věty.
- */
-export type ProblemParams = { [key: string]: unknown };
-
-/**
- * Chybová odpověď podle RFC 9457 (`application/problem+json`) rozšířená o `code` a
- * `params`. Text pro uživatele skládá UI z katalogu textů podle `code` a `params`;
- * `detail` je jen pro vývojáře a logy a UI ho nezobrazuje.
- */
-export interface Problem {
-  /**
-   * Identifikátor typu chyby. Používané hodnoty: `about:blank`,
-   * `/problems/validation`, `/problems/not-found`, `/problems/forbidden`,
-   * `/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,
-   * `/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,
-   * `/problems/answer-invalid`, `/problems/area-not-found`,
-   * `/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,
-   * `/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`, `/problems/model-compression-unsupported`,
-   * `/problems/idempotency-key-mismatch`, `/problems/operation-finished`,
-   * `/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,
-   * `/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,
-   * `/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`,
-   * `/problems/operation-timed-out`.
-   * Význam a `params` nových kódů
-   * v `docs/api/README.md` (tabulka Chyby).
-   */
-  type: string;
-  /** Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se). */
-  title: string;
-  /**
-   * HTTP status kód.
-   * @minimum 400
-   * @maximum 599
-   */
-  status: number;
-  code: ProblemCode;
-  /**
-   * Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`
-   * u `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,
-   * `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,
-   * ne hotové věty.
-   */
-  params?: ProblemParams;
-  /** Technický popis pro vývojáře a logy. Nezobrazuje se uživateli a nenese osobní údaje. */
-  detail?: string;
-  /** Identifikátor konkrétního výskytu chyby (korelační ID požadavku, `X-Request-Id`); UI ho ukáže u chyby 500 pro hlášení správci (zlesak/mish#64). */
-  instance?: string;
-  /** Jednotlivé chyby validace. Ukazatel míří do těla požadavku, např. `/questions/2`, aby autor věděl, která otázka je špatně. */
-  errors?: ProblemFieldError[];
-  [key: string]: unknown;
-}
-
-/**
  * Asynchronní operace (zlesak/mish#117, #123). Dlouhá operace vrátí `202 Accepted`,
  * hlavičku `Location` na `/operations/{operationId}` a tento zdroj. Průběh se sleduje
  * přes SSE (`/operations/{operationId}/events`), záložně dotazováním na detail.
@@ -1500,7 +1508,7 @@ export const getUploadModelFileUrl = () => {
  * oblastí, obrázek pozadí) na požadavek. Server tělo čte jako proud do odkládací oblasti (nikdy celé
  * do paměti) a vrátí `202` s operací `file-check`: velikost (nejvýš 150 MB, `FILE_TOO_LARGE`), typ
  * podle obsahu (`FILE_TYPE_MISMATCH`, #44), u GLB kompresi, kterou 3D prohlížeč
- * neumí: Draco nebo povinné textury KTX2 (`MODEL_COMPRESSION_UNSUPPORTED`, #605), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
+ * neumí: Draco, povinné textury KTX2 nebo KTX2 textura bez záložního obrázku (`MODEL_COMPRESSION_UNSUPPORTED`, #605), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
  * `result` operace (`FileCheckResult` s `uploadId`).
  *
  * **Antivirus fail-closed bez karantény (ADR 0005 R31):** infikovaný soubor se hned smaže, operace
@@ -1573,7 +1581,7 @@ export type UploadModelFileMutationVariables = { data: ModelFileUpload };
  * oblastí, obrázek pozadí) na požadavek. Server tělo čte jako proud do odkládací oblasti (nikdy celé
  * do paměti) a vrátí `202` s operací `file-check`: velikost (nejvýš 150 MB, `FILE_TOO_LARGE`), typ
  * podle obsahu (`FILE_TYPE_MISMATCH`, #44), u GLB kompresi, kterou 3D prohlížeč
- * neumí: Draco nebo povinné textury KTX2 (`MODEL_COMPRESSION_UNSUPPORTED`, #605), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
+ * neumí: Draco, povinné textury KTX2 nebo KTX2 textura bez záložního obrázku (`MODEL_COMPRESSION_UNSUPPORTED`, #605), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
  * `result` operace (`FileCheckResult` s `uploadId`).
  *
  * **Antivirus fail-closed bez karantény (ADR 0005 R31):** infikovaný soubor se hned smaže, operace

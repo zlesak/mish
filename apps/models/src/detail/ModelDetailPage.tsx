@@ -55,13 +55,20 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
   const manage = model ? viewer.canManage(model) : false;
   const seesUsage = viewer.isTeacher || viewer.isAdmin;
   const usage = useGetModelUsage(modelId, { query: { enabled: !!model && seesUsage } });
-  const processingId = model?.processingState === 'processing' ? model.processingOperationId : null;
-  const processing = useOperation(processingId, () => void query.refetch());
+  // A model deleted meanwhile stays in `data` beside the error.
+  const gone = query.isError && isNotFound(query.error);
+  const processingId = !gone && model?.processingState === 'processing' ? model.processingOperationId : null;
+  const processing = useOperation(
+    processingId,
+    () => void query.refetch(),
+    // A slow read is not cut off by the next one.
+    () => void query.refetch({ cancelRefetch: false }),
+  );
 
   // #443: after a pressed "Zkusit znovu" the keyboard goes to the page's h1, or back to the button when it fails again.
   const retryFocus = usePageRetryFocus(model !== undefined, query.isError && !model);
 
-  if (query.isError && isNotFound(query.error)) return <NotFound />;
+  if (gone) return <NotFound />;
   if (!model) {
     return (
       <Page title={t('detail.title')}>
@@ -153,6 +160,14 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
             {t('detail.processingText')}
           </Notification>
         )
+      ) : null}
+
+      {/* The model works with its old files; a running replacement says what happens to the next ones. */}
+      {manage && !processingId && model.replacementError ? (
+        <Notification tone="warning" title={t('detail.replacementFailed')}>
+          {t('detail.replacementKept')} {problemText(model.replacementError)}{' '}
+          <Link to={hrefs.edit(basePath, modelId)}>{t('detail.uploadAgain')}</Link>
+        </Notification>
       ) : null}
 
       {/* The warning of the last processing is the owner's (and the administrator's): the model works, only slower. */}

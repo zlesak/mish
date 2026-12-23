@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import jpeg from 'jpeg-js';
@@ -1183,5 +1184,139 @@ describe('every generator of the audit: memory used ≤ charged + constant, CPU 
     const r = await run(make(), kind, budget);
     expect(budgetRefused(r.result), JSON.stringify({ ...r.result, glb: undefined })).toBe(true);
     expectBounded(r);
+  });
+});
+
+// ------------------------------------------------------------------------------------- textures with a plain fallback
+
+/** A 2 × 2 red PNG. */
+function png(): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.from([0, 0, 0, 2, 0, 0, 0, 2, 8, 2, 0, 0, 0]);
+  const row = [0, 255, 0, 0, 255, 0, 0];
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(Buffer.from([...row, ...row]))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
+
+/** A grid of float triangles (re-coded smaller) with one texture: a PNG and, through `extension`, another image. */
+function twoSourceGlb(
+  extension: string,
+  mimeType: string,
+  {
+    fallback = true,
+    required = false,
+    fallbackType = 'image/png',
+  }: { fallback?: boolean; required?: boolean; fallbackType?: 'image/png' | 'image/jpeg' } = {},
+): Buffer {
+  const side = 40;
+  const positions = Buffer.alloc(side * side * 12);
+  const uvs = Buffer.alloc(side * side * 8);
+  for (let i = 0; i < side * side; i++) {
+    positions.writeFloatLE(i % side, i * 12);
+    positions.writeFloatLE(Math.floor(i / side), i * 12 + 4);
+    uvs.writeFloatLE((i % side) / side, i * 8);
+    uvs.writeFloatLE(Math.floor(i / side) / side, i * 8 + 4);
+  }
+  const indices = Buffer.alloc((side - 1) * (side - 1) * 6 * 2);
+  let at = 0;
+  for (let y = 0; y < side - 1; y++)
+    for (let x = 0; x < side - 1; x++) {
+      const v = y * side + x;
+      for (const i of [v, v + 1, v + side, v + 1, v + side + 1, v + side]) at = indices.writeUInt16LE(i, at);
+    }
+  // The other image is only carried along: its bytes are never decoded here.
+  const other = Buffer.alloc(4096, 7);
+  const plain = fallbackType === 'image/png' ? png() : quadrantTexture().file;
+  const parts = [positions, uvs, indices, other, ...(fallback ? [plain] : [])];
+  let length = 0;
+  const bufferViews = parts.map((part) => {
+    const view = { buffer: 0, byteOffset: length, byteLength: part.length };
+    length += Math.ceil(part.length / 4) * 4;
+    return view;
+  });
+  const bin = Buffer.alloc(length);
+  parts.forEach((part, i) => part.copy(bin, bufferViews[i]!.byteOffset));
+  return glbOf(
+    {
+      asset: { version: '2.0' },
+      extensionsUsed: [extension],
+      ...(required ? { extensionsRequired: [extension] } : {}),
+      buffers: [{ byteLength: length }],
+      bufferViews,
+      accessors: [
+        { bufferView: 0, componentType: 5126, count: side * side, type: 'VEC3', min: [0, 0, 0], max: [39, 39, 0] },
+        { bufferView: 1, componentType: 5126, count: side * side, type: 'VEC2' },
+        { bufferView: 2, componentType: 5123, count: indices.length / 2, type: 'SCALAR' },
+      ],
+      images: [{ bufferView: 3, mimeType }, ...(fallback ? [{ bufferView: 4, mimeType: fallbackType }] : [])],
+      textures: [{ ...(fallback ? { source: 1 } : {}), extensions: { [extension]: { source: 0 } } }],
+      materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, indices: 2, material: 0 }] }],
+      nodes: [{ mesh: 0 }],
+      scenes: [{ nodes: [0] }],
+      scene: 0,
+    },
+    bin,
+  );
+}
+
+/**
+ * The MIME type of the image the viewer's loader takes for the base colour texture: the WebP or AVIF one (the browser
+ * shows both), else the plain `source`; never KTX2, for which the viewer has no loader (#605).
+ */
+function viewerImage(glb: Uint8Array): string | undefined {
+  const json = glbJson(glb) as unknown as {
+    images: { mimeType: string }[];
+    textures: { source?: number; extensions?: Record<string, { source: number }> }[];
+    materials: { pbrMetallicRoughness: { baseColorTexture: { index: number } } }[];
+  };
+  const texture = json.textures[json.materials[0]!.pbrMetallicRoughness.baseColorTexture.index]!;
+  const source =
+    texture.extensions?.EXT_texture_webp?.source ?? texture.extensions?.EXT_texture_avif?.source ?? texture.source;
+  return source === undefined ? undefined : json.images[source]?.mimeType;
+}
+
+describe('a re-coded GLB keeps a texture the viewer can load (#624)', () => {
+  it('KTX2 with a PNG fallback: the served file has the PNG and no KTX2', async () => {
+    const source = twoSourceGlb('KHR_texture_basisu', 'image/ktx2');
+    const glb = converted(await convert(source, 'glb'));
+    const json = glbJson(glb);
+    expect(viewerImage(glb)).toBe('image/png');
+    expect(json.extensionsUsed).not.toContain('KHR_texture_basisu');
+    expect(json.images).toHaveLength(1);
+    const doc = (await readGlb(glb)).doc;
+    expect(Buffer.from(doc.getRoot().listTextures()[0]!.getImage()!)).toEqual(png());
+  });
+
+  it('KTX2 with a JPEG fallback is re-coded as well', async () => {
+    const source = twoSourceGlb('KHR_texture_basisu', 'image/ktx2', { fallbackType: 'image/jpeg' });
+    expect(viewerImage(converted(await convert(source, 'glb')))).toBe('image/jpeg');
+  });
+
+  it.each([
+    ['KTX2 without a fallback', { fallback: false }],
+    ['required KTX2', { required: true }],
+  ])('%s is left as uploaded', async (_, options) => {
+    const source = twoSourceGlb('KHR_texture_basisu', 'image/ktx2', options);
+    expect((await convert(source, 'glb')).kind).toBe('unchanged');
+  });
+
+  it.each([
+    ['EXT_texture_webp', 'image/webp'],
+    ['EXT_texture_avif', 'image/avif'],
+  ])('%s with a PNG fallback: the viewer can load the texture of the result', async (extension, mimeType) => {
+    const glb = converted(await convert(twoSourceGlb(extension, mimeType), 'glb'));
+    expect(viewerImage(glb)).toBe(mimeType);
   });
 });

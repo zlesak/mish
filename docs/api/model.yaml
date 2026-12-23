@@ -148,7 +148,7 @@ paths:
         oblastí, obrázek pozadí) na požadavek. Server tělo čte jako proud do odkládací oblasti (nikdy celé
         do paměti) a vrátí `202` s operací `file-check`: velikost (nejvýš 150 MB, `FILE_TOO_LARGE`), typ
         podle obsahu (`FILE_TYPE_MISMATCH`, #44), u GLB kompresi, kterou 3D prohlížeč
-        neumí: Draco nebo povinné textury KTX2 (`MODEL_COMPRESSION_UNSUPPORTED`, #605), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
+        neumí: Draco, povinné textury KTX2 nebo KTX2 textura bez záložního obrázku (`MODEL_COMPRESSION_UNSUPPORTED`, #605), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
         `result` operace (`FileCheckResult` s `uploadId`).
 
         **Antivirus fail-closed bez karantény (ADR 0005 R31):** infikovaný soubor se hned smaže, operace
@@ -890,7 +890,8 @@ components:
               readOnly: true
               description: |
                 Soubor, který načte prohlížeč: GLB převedený ze souboru modelu (krok `CONVERT` zpracování, ADR 0005
-                R28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny). Stahuje se
+                R28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny, z KTX2 textury
+                se záložním PNG nebo JPEG zůstane záložní obrázek). Stahuje se
                 přes `downloadModelFile` se stejnými pravidly jako ostatní soubory modelu (FILE-019, koncept D7).
                 `null` = prohlížeč načte originál `model.id`: převod je vypnutý (příznak `models.conversion`),
                 nic by nepřinesl, nebo se nepovedl (pak `conversionWarning`). Originál zůstává v `model` ke stažení.
@@ -940,6 +941,16 @@ components:
         - $ref: '#/components/schemas/ModelBase'
         - type: object
           properties:
+            replacementError:
+              oneOf:
+                - $ref: './common.yaml#/components/schemas/Problem'
+                - type: 'null'
+              readOnly: true
+              description: |
+                Důvod posledního nepovedeného nahrazení souborů, po kterém model dál používá původní soubory
+                (MOD-037); další povedené nahrazení ho smaže. Dostane ho jen ten, kdo smí soubory nahradit
+                (vlastník s rolí `teacher`, u cizího modelu `admin`), ostatní vždy `null`. `params` a `errors`
+                (názvy souborů, čísla řádků) jen ten, kdo nahrazení spustil, a `admin` (OPS-003).
             mainTexture:
               oneOf:
                 - $ref: '#/components/schemas/Texture'

@@ -8,9 +8,11 @@ import {
   KIT_AUDIT,
   KIT_MONGO,
   ok,
+  toProblem,
   type AppError,
   type PendingFilter,
   type Principal,
+  type Problem,
   type ProblemFieldError,
   type Result,
 } from '@mish/service-kit';
@@ -435,6 +437,7 @@ export class ModelsService implements OnModuleInit {
             pending: {
               files: input.files,
               operationId: operation.id,
+              initiatorId: principal.sub,
               ...(areaMapping.length > 0 ? { areaMapping } : {}),
             },
           });
@@ -580,7 +583,11 @@ export class ModelsService implements OnModuleInit {
     const csv = await readCsvs(tree, files, (id) => readAll(ctx.db, new ObjectId(id)));
     if (!csv.ok) {
       // With the compensation: without its `pending` a later run could not tell why it failed (#566).
-      await this.failProcessing({ ...ctx, record: (session) => ctx.fail(session, csv.error) });
+      await this.failProcessing({
+        ...ctx,
+        error: toProblem(csv.error),
+        record: (session) => ctx.fail(session, csv.error),
+      });
       throw new OperationFailedError(csv.error);
     }
     const csvText = csv.value;
@@ -638,6 +645,7 @@ export class ModelsService implements OnModuleInit {
             processingState: 'ready',
             processingOperationId: null,
             pending: null,
+            failedReplacement: null,
           },
         },
         { session, returnDocument: 'after' },
@@ -750,13 +758,16 @@ export class ModelsService implements OnModuleInit {
    * Compensation of a failed processing (OPS-004): a new model disappears, a replacement keeps the old files. Called by
    * the attempt that refuses its input (with its lease fence) and as the kind's onFailed (#522: without one, late or
    * twice). The model is read inside the transaction and touched only while it still waits for this operation: nothing
-   * happens to a model already switched, compensated or given a newer replacement.
+   * happens to a model already switched, compensated or given a newer replacement. A replacement that leaves old files
+   * in use records its reason in the same write (MOD-037), so an older failure never overwrites a newer success.
    */
   private async failProcessing(failed: {
     readonly operationId: string;
     readonly payload: ProcessingPayload;
     readonly client: MongoClient;
     readonly db: Db;
+    /** Why the operation fails. */
+    readonly error: Problem;
     fence?(session: ClientSession): Promise<void>;
     /** The operation's final state, written with the compensation (an attempt's own, not onFailed). */
     record?(session: ClientSession): Promise<void>;
@@ -803,7 +814,12 @@ export class ModelsService implements OnModuleInit {
             $set:
               model.files === null
                 ? { pending: null, processingOperationId: operationId }
-                : { pending: null, processingState: 'ready', processingOperationId: null },
+                : {
+                    pending: null,
+                    processingState: 'ready',
+                    processingOperationId: null,
+                    failedReplacement: { operationId, initiatorId: model.pending.initiatorId, error: failed.error },
+                  },
           },
           { session },
         );

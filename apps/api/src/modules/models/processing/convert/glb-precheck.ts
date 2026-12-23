@@ -15,7 +15,7 @@
 //      them (defence in depth: should a library change or an allowlist gap let a key through, the charge follows it);
 //      anything it cannot size is refused.
 // Duplicate keys need no check: gltf-transform parses the same JSON text with the same JSON.parse (last key wins).
-import { isRecodeExtension, writerBytes } from './glb.ts';
+import { BASISU_EXTENSION, isRecodeExtension, writerBytes } from './glb.ts';
 import { InvalidModelError } from './obj-geometry.ts';
 
 const COMPONENT_BYTES: Readonly<Record<string, number>> = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
@@ -253,6 +253,18 @@ export function planGlb(source: Uint8Array): GlbPlan {
     if (imageViews.has(index)) fail(`images[${i}] shares its bufferView with another image`);
     imageViews.add(index);
     imageBytes += bufferViews[index]!.byteLength;
+  }
+  // The re-coded file shows a KTX2 texture from its plain source only (BASISU_EXTENSION): without one, or when the file
+  // requires KTX2, it stays as uploaded.
+  if (Array.isArray(json['extensionsRequired']) && json['extensionsRequired'].includes(BASISU_EXTENSION))
+    return { kind: 'unchanged', reason: 'KTX2 textures are required' };
+  for (const [i, texture] of list(json, 'textures').entries()) {
+    const extensions = texture['extensions'];
+    if (!isObj(extensions) || extensions[BASISU_EXTENSION] === undefined) continue;
+    const source = texture['source'];
+    const fallback = isInt(source, 0, images.length - 1) ? images[source as number]!['mimeType'] : undefined;
+    if (fallback !== 'image/png' && fallback !== 'image/jpeg')
+      return { kind: 'unchanged', reason: `textures[${i}] is KTX2 without a PNG or JPEG fallback` };
   }
   return {
     kind: 'recode',

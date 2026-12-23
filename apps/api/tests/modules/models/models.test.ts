@@ -504,6 +504,16 @@ describe('uploadModelFile + file-check (R30, R31, #44)', () => {
     ['uses Draco with a fallback (the loader fails on it too)', { extensionsUsed: [DRACO] }, 'DRACO'],
     ['requires KTX2 textures', requiring(KTX2), 'KTX2'],
     ['requires both', requiring(DRACO, KTX2), 'DRACO_AND_KTX2'],
+    [
+      'uses a KTX2 texture without a fallback',
+      {
+        extensionsUsed: [KTX2],
+        images: [{ uri: 'a.ktx2' }],
+        textures: [{ extensions: { [KTX2]: { source: 0 } } }],
+        materials: [{ pbrMetallicRoughness: { baseColorTexture: { index: 0 } } }],
+      },
+      'KTX2',
+    ],
     ['has its JSON chunk beyond the sniffed head', { extras: 'x'.repeat(100_000), ...requiring(DRACO) }, 'DRACO'],
   ])('a GLB that %s is refused (MODEL_COMPRESSION_UNSUPPORTED) and deleted', async (_, json, compression) => {
     const res = await upload('alice-sub', 'organ.glb', gltf(json));
@@ -4068,6 +4078,165 @@ describe(
       release();
       await app.get(QueueWorker).idle();
       await expectUsableAgain(id, doc.fileIds, file);
+    });
+
+    describe('the model says why its last replacement failed (#586)', () => {
+      /** getModel as `sub`; the reason is read from the response the contract describes. */
+      const read = async (id: string, sub = 'alice-sub', roles = ['teacher']) => {
+        const res = await http()
+          .get(`/api/models/${id}`)
+          .set(await auth(sub, roles));
+        expect(res.status, JSON.stringify(res.body)).toBe(200);
+        expectShape(MODEL, res.body);
+        return res.body as { version: number; replacementError: Record<string, unknown> | null };
+      };
+      /** A replacement by `sub` that model-processing refuses because of its areas CSV. */
+      async function badReplacement(id: string, sub = 'alice-sub', roles = ['teacher']) {
+        const file = async (name: string, content: Buffer) => {
+          const res = await upload(sub, name, content, key(), roles);
+          return ((await settle(res.body.id)).result as { uploadId: string }).uploadId;
+        };
+        const files = {
+          uploadId: await file('new.glb', glb(96)),
+          fileSenseType: 'MODEL',
+          relatedFiles: [
+            {
+              uploadId: await file('new.jpg', jpeg(5)),
+              fileSenseType: 'OTHER_TEXTURE',
+              relatedFiles: [
+                { uploadId: await file('oblasti.csv', Buffer.from('#ff0000;Head\nbad\n')), fileSenseType: 'CSV_FILE' },
+              ],
+            },
+          ],
+        };
+        const res = await http()
+          .put(`/api/models/${id}`)
+          .set(await auth(sub, roles))
+          .set('Idempotency-Key', key())
+          .send({ name: 'Lebka', version: (await modelOf(id)).version, files });
+        expect(res.status, JSON.stringify(res.body)).toBe(202);
+        const op = await settle(res.body.id);
+        expect(op.error).toMatchObject({ code: 'CSV_INVALID' });
+        return op;
+      }
+      const csvError = { code: 'CSV_INVALID', status: 422, params: { fileName: 'oblasti.csv', lines: [2] } };
+
+      it('tells the owner and the administrator; a student and another teacher get null', async () => {
+        const { id } = await createModel();
+        expect((await read(id)).replacementError).toBeNull();
+        await badReplacement(id);
+        await models().updateOne({ _id: new ObjectId(id) }, { $set: { state: 'published' } });
+
+        expect((await read(id)).replacementError).toMatchObject(csvError);
+        expect((await read(id, 'carol-sub', ['admin'])).replacementError).toMatchObject(csvError);
+        expect((await read(id, 'bart-sub', ['student'])).replacementError).toBeNull();
+        expect((await read(id, 'dana-sub')).replacementError).toBeNull();
+        const batch = await http()
+          .get(`/api/models/batch?ids=${id}`)
+          .set(await auth('bart-sub', ['student']));
+        expect(batch.body[0].replacementError).toBeNull();
+        // The list and the summary do not carry it at all.
+        for (const url of ['/api/models', `/api/models/${id}/summary`]) {
+          const res = await http()
+            .get(url)
+            .set(await auth('alice-sub'));
+          expect(JSON.stringify(res.body)).not.toContain('replacementError');
+          expect(JSON.stringify(res.body)).not.toContain('oblasti.csv');
+        }
+      });
+
+      it('an owner without the teacher role may not replace the files and gets null', async () => {
+        const { id } = await createModel();
+        await badReplacement(id);
+        expect((await read(id, 'alice-sub', ['admin'])).replacementError).toBeNull();
+      });
+
+      it('after an administrator replaced the files the owner learns the reason without the details', async () => {
+        const { id } = await createModel();
+        await badReplacement(id, 'carol-sub', ['admin']);
+        const owner = (await read(id)).replacementError;
+        expect(owner).toMatchObject({ code: 'CSV_INVALID' });
+        expect(owner).not.toHaveProperty('params');
+        expect((await read(id, 'carol-sub', ['admin'])).replacementError).toMatchObject(csvError);
+      });
+
+      it('a new owner learns the reason without the details, the former owner gets null', async () => {
+        const { id } = await createModel();
+        await badReplacement(id);
+        await models().updateOne({ _id: new ObjectId(id) }, { $set: { ownerId: 'dana-sub', state: 'published' } });
+        const next = (await read(id, 'dana-sub')).replacementError;
+        expect(next).toMatchObject({ code: 'CSV_INVALID' });
+        expect(next).not.toHaveProperty('params');
+        expect((await read(id)).replacementError).toBeNull();
+      });
+
+      it('stays through an edit without files and a running replacement; a success clears it', async () => {
+        const { id } = await createModel();
+        await badReplacement(id);
+        const edit = await http()
+          .put(`/api/models/${id}`)
+          .set(await auth('alice-sub'))
+          .set('Idempotency-Key', key())
+          .send({ name: 'Jiná lebka', version: (await modelOf(id)).version });
+        expect(edit.status).toBe(202);
+        expect((await read(id)).replacementError).toMatchObject(csvError);
+
+        const gate = new Promise<void>((r) => (release = r));
+        conversion().mockImplementation(async () => {
+          await gate;
+          return converted;
+        });
+        const { res } = await replace(id, (await modelOf(id)).version);
+        await expect.poll(() => vi.mocked(app.get(ModelConversion).convert).mock.calls.length).toBe(1);
+        expect((await read(id)).replacementError).toMatchObject(csvError);
+        release();
+        expect((await settle(res.body.id)).state).toBe('succeeded');
+        expect((await read(id)).replacementError).toBeNull();
+      });
+
+      it('a timeout, then a lost job: the last failure is told', async () => {
+        const { id, doc } = await createModel();
+        registration('operation:model-processing').timeoutMs = 150;
+        conversion().mockImplementation(
+          (ctx) =>
+            new Promise((_, reject) => ctx.signal.addEventListener('abort', () => reject(ctx.signal.reason as Error))),
+        );
+        const timedOut = await replace(id, doc.version);
+        await settle(timedOut.res.body.id);
+        expect((await read(id)).replacementError).toMatchObject({ code: 'OPERATION_TIMED_OUT' });
+        registration('operation:model-processing').timeoutMs = saved.timeoutMs;
+        await app.get(QueueWorker).idle();
+
+        const gate = new Promise<void>((r) => (release = r));
+        vi.restoreAllMocks();
+        conversion().mockImplementation(async () => {
+          await gate;
+          return converted;
+        });
+        const lost = await replace(id, (await modelOf(id)).version);
+        await expect.poll(() => vi.mocked(app.get(ModelConversion).convert).mock.calls.length).toBe(1);
+        await jobs().deleteOne({ kind: 'operation:model-processing', state: 'running' });
+        await sweep();
+        expect((await settle(lost.res.body.id)).state).toBe('failed');
+        expect((await read(id)).replacementError).toMatchObject({ code: 'INTERNAL_ERROR' });
+      });
+
+      it('a late clean-up of an older operation writes nothing over a newer success', async () => {
+        const { id } = await createModel();
+        await badReplacement(id);
+        const older = (await ops().findOne({ state: 'failed' }))!._id;
+        const { res } = await replace(id, (await modelOf(id)).version);
+        expect((await settle(res.body.id)).state).toBe('succeeded');
+        await onFailed(older, id, 'replace');
+        expect((await read(id)).replacementError).toBeNull();
+      });
+
+      it('a failed draft has no old files in use: nothing is told', async () => {
+        const doc = await seedModel({ processingState: 'processing', files: null, fileIds: [] });
+        const id = doc._id.toHexString();
+        await badReplacement(id);
+        expect((await read(id)).replacementError).toBeNull();
+      });
     });
 
     describe('file-check', () => {
