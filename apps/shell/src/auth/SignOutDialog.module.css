@@ -1,8 +1,8 @@
-/* "Odhlašuji vás…": over the page, out of the way of nothing that can still be used. */
+/* "Odhlašuji vás…": at the top of the page, because the cookie notice lies at its bottom. */
 .running {
   position: fixed;
   inset-inline: var(--mish-space-4);
-  inset-block-end: var(--mish-space-4);
+  inset-block-start: var(--mish-space-4);
   z-index: var(--mish-z-toast);
   max-width: 40rem;
   margin-inline: auto;

@@ -29,8 +29,8 @@
       "title": "Sign out?",
       "stay": "Stay",
       "unsaved": "Signing out loses your unsaved changes and running uploads.",
-      "attempt": "The quiz is not submitted yet. The answers saved on the server stay in the attempt.",
-      "timed": "The time of the attempt keeps running: when it ends, the attempt is closed with the saved answers.",
+      "attempt": "You haven't submitted the quiz in this browser yet. The answers saved on the server stay in the attempt.",
+      "timed": "If the attempt isn't closed yet, its time keeps running, and when it ends, the attempt is closed with the saved answers.",
       "unsent": "Answers that could not be saved to the server yet will be lost.",
       "mayLose": "We couldn't check whether quiz answers are still waiting in this browser. If there are, signing out loses them.",
       "tabs": "The other tabs of the app are signed out too and unsaved work in them is lost."

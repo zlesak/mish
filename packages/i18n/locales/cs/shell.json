@@ -29,8 +29,8 @@
       "title": "Odhlásit se?",
       "stay": "Zůstat",
       "unsaved": "Neuložené změny a rozpracované nahrávání se odhlášením ztratí.",
-      "attempt": "Kvíz ještě není odevzdaný. Odpovědi uložené na serveru v pokusu zůstanou.",
-      "timed": "Čas na pokus běží dál: po jeho konci se pokus uzavře z uložených odpovědí.",
+      "attempt": "V tomto prohlížeči jste kvíz ještě neodevzdali. Odpovědi uložené na serveru v pokusu zůstanou.",
+      "timed": "Pokud pokus ještě není uzavřený, čas běží dál a po jeho konci se pokus uzavře z uložených odpovědí.",
       "unsent": "Odpovědi, které se ještě nepodařilo uložit na server, se ztratí.",
       "mayLose": "Nepodařilo se ověřit, jestli v prohlížeči nečekají neodeslané odpovědi z kvízu. Pokud ano, odhlášením se ztratí.",
       "tabs": "Odhlásí se i ostatní záložky aplikace a neuložená práce v nich zanikne."

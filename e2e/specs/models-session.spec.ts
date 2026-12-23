@@ -5,9 +5,11 @@
 // Another person signing in there starts the page over, on their overview. Signing out in one tab ends the other tabs,
 // and with unsaved changes it asks first.
 import { expect, test, type BrowserContext, type Request } from '@playwright/test';
+import { apiAs, createChapterViaApi } from '../lib/api';
 import { signIn } from '../lib/keycloak';
 import { draftKeys } from '../lib/local-draft';
 import { allModelFiles, expectFilesClean, fileInput, fileRow } from '../lib/models';
+import { readSeed } from '../lib/seed';
 import { signInFromShell, useSession } from '../lib/session';
 import { texts } from '../lib/texts';
 
@@ -203,7 +205,11 @@ test(
       asked++;
       void question.dismiss();
     });
-    await page.goto('/chapters/new');
+    // A chapter that can be saved: a new one without a model and content is refused.
+    const api = await apiAs('alice');
+    const chapter = await createChapterViaApi(api, { name: 'Kapitola před odhlášením', modelId: readSeed().model! });
+    await api.dispose();
+    await page.goto(`/chapters/${chapter.id}/edit`);
     const name = page.getByRole('textbox', { name: new RegExp(`^${texts.chapters.editor.basics.name}`) });
     await name.click();
     await name.fill('Kapitola uložená po zůstání');
@@ -226,7 +232,7 @@ test(
     });
 
     // Changed again, and this time signed out: the app has asked, the browser does not ask again.
-    await page.goto(`${new URL(page.url()).pathname}/edit`);
+    await page.goto(`/chapters/${chapter.id}/edit`);
     await name.click();
     await name.fill('Neuložená změna');
     await signOut();
