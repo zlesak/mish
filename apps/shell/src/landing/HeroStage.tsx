@@ -1,14 +1,29 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
+import type { StageViewerProps } from '@mish/3d-viewer';
 import { useTranslation } from '@mish/i18n';
 import { StageCallout } from '@mish/ui/stage-callout';
+import { reportBoundaryError } from '../observability/rum';
 import { ModelPreview } from './ModelPreview';
 import { POSTER_SIZE, type HeroStageModel, type StageLabel } from './stage';
 import { watchStage } from './stageGate';
 import styles from './HeroStage.module.css';
 
+// No message on the landing page: the poster stays (a visitor needs nothing here).
+const notShown = (error: unknown) => console.debug('landing stage: the live model is not shown', error);
+
 // The viewer and `three` come in only here, after the gate (stageGate.ts): this import() is the one place of the shell
 // that refers to them, so the first load of `/` has none of their code (budgets.spec.ts).
-const StageViewer = lazy(() => import('@mish/3d-viewer').then((module) => ({ default: module.StageViewer })));
+// A viewer whose code does not load leaves the poster, like any other failure of the live model.
+const StageViewer = lazy(() =>
+  import('@mish/3d-viewer').then(
+    (module) => ({ default: module.StageViewer }),
+    (error: Error): { default: ComponentType<StageViewerProps> } => {
+      notShown(error);
+      reportBoundaryError(error);
+      return { default: () => null };
+    },
+  ),
+);
 
 type Projection = { x: number; y: number; visible: boolean };
 
@@ -39,8 +54,7 @@ export function HeroStage({ stage, hint }: { stage: HeroStageModel; hint: string
   }, []);
 
   const onError = useCallback((error: unknown) => {
-    // No message on the landing page: the poster stays (a visitor needs nothing here).
-    console.debug('landing stage: the live model is not shown', error);
+    notShown(error);
     setFailed(true);
   }, []);
 

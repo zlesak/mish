@@ -1,24 +1,51 @@
+/*
+ * The region reaches from the top of the window to what lies under it, so that toasts which do not fit scroll. It lets
+ * the pointer through; only the toasts take it. It goes to the window's edges, and its padding is the toasts' distance
+ * from them: room for their shadow, which scrolling would cut off.
+ */
 .region {
   position: fixed;
-  inset-block-end: var(--mish-space-4);
-  inset-inline-end: var(--mish-space-4);
+  inset-block: 0;
+  inset-inline-end: 0;
   z-index: var(--mish-z-toast);
   display: flex;
   flex-direction: column-reverse;
   gap: var(--mish-space-2);
-  inline-size: min(var(--mish-size-toast-max), calc(100vw - 2 * var(--mish-space-4)));
-  margin: 0;
-  padding: 0;
+  inline-size: calc(min(var(--mish-size-toast-max), calc(100vw - 2 * var(--mish-space-4))) + 2 * var(--mish-space-4));
+
+  /* With less room than this the toasts lie over the messages under them. */
+  min-block-size: 12rem;
+  margin-inline: 0;
+  margin-block: 0;
+  padding: var(--mish-space-4);
+  overflow-y: auto;
   list-style: none;
+  pointer-events: none;
 }
 
-.region[data-focus-visible] {
-  outline: var(--mish-focus-width) solid var(--mish-color-focus);
-  outline-offset: var(--mish-focus-offset);
+/*
+ * The frame of the focus (F6) goes around the toasts, not around the region, which is as high as the window. None at
+ * all, not a transparent one: forced colours would paint that.
+ */
+.region:focus-visible {
+  /* stylelint-disable-next-line declaration-property-value-disallowed-list -- FE-05: the toasts carry the frame */
+  outline: none;
+}
+
+/* Above the message of a dialog that did not load (LazySection), never over its buttons while there is room. */
+@supports (anchor-name: --a) {
+  .region {
+    inset-block-end: anchor(--mish-floating start, var(--mish-space-2));
+
+    /* The padding reaches over the message below: the toasts end up one step above it, without one two. */
+    margin-block-end: calc(-1 * var(--mish-space-2));
+  }
 }
 
 .toast {
   display: flex;
+  flex: none;
+  pointer-events: auto;
   gap: var(--mish-space-3);
   align-items: flex-start;
   padding: var(--mish-space-3) var(--mish-space-2) var(--mish-space-3) var(--mish-space-4);
@@ -134,4 +161,9 @@
 
 .danger .icon {
   color: var(--mish-color-danger);
+}
+
+.region[data-focus-visible] .toast {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
 }

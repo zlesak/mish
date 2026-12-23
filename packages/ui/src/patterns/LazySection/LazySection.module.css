@@ -1,8 +1,13 @@
-/* The failure of a dialog: over the page, wherever in it the dialog is rendered. */
+/*
+ * The message of a dialog that did not load: over the page, wherever in it the dialog is rendered. Several stack
+ * upwards, each anchored to the one before it in the document.
+ */
 .floating {
   position: fixed;
   inset-inline: var(--mish-space-4);
-  inset-block-end: var(--mish-space-4);
+  inset-block-end: var(--mish-space-2);
+  margin-block-end: var(--mish-space-2);
+  anchor-name: --mish-floating;
   z-index: var(--mish-z-toast);
   max-width: 40rem;
   margin-inline: auto;
@@ -10,10 +15,23 @@
   background: var(--mish-color-surface);
 }
 
+/*
+ * Not in the rule above: without anchor positioning the value there stands. A window too low for all of them: the
+ * upper ones lie over the lower ones, none leaves it.
+ */
+@supports (anchor-name: --a) {
+  .floating {
+    inset-block-end: min(anchor(--mish-floating start, var(--mish-space-2)), max(var(--mish-space-2), 100% - 14rem));
+  }
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--mish-space-2);
+
+  /* The notification's action does not shrink: three answers wrap inside it on a narrow screen. */
+  max-inline-size: 100cqi;
 }
 
 /* The look of the design system's secondary and quiet buttons. */
@@ -45,8 +63,17 @@
   cursor: progress;
 }
 
-/* The wrapper a retry leaves around the part keeps the distances between its elements. */
+/*
+ * Around the message in the page, and around the part a retry brought: in a grid (the panel of a list's filters) the
+ * whole row, with the grid's columns and distances. The message itself takes all the columns.
+ */
 .part {
   display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: inherit;
   gap: inherit;
+}
+
+.part > [role='alert'] {
+  grid-column: 1 / -1;
 }

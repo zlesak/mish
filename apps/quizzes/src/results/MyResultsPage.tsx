@@ -1,4 +1,4 @@
-import { lazy, useState, type ComponentType, type ReactNode } from 'react';
+import { useState, type ComponentType, type ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { isApiError, MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
@@ -15,7 +15,7 @@ import {
   writeFilters,
   type FilterChip,
 } from '@mish/ui/filter-bar';
-import { Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus, LazySection, lazyRetry } from '@mish/ui/notification';
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -39,7 +39,7 @@ import styles from './Results.module.css';
 
 // The panel's fields (date fields, the quiz and chapter queries) load on the first open of "Filtry", never with the
 // listing: the listing budget (nfr.md) holds only without them.
-const FilterFields = lazy(() => import('./FilterFields'));
+const FilterFields = lazyRetry(() => import('./FilterFields'));
 
 /** The quizzes remote's base path (apps/shell/src/remotes.ts) when App.tsx does not pass it. */
 const BASE_PATH = '/quizzes';
@@ -281,13 +281,15 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
           activeCount: filters.activeCount(teacher ? panelKeys : studentPanelKeys),
           activeCountLabel: (count) => t('results.filters.activeCount', { count }),
           children: (
-            <FilterFields
-              values={values}
-              teacher={teacher}
-              admin={viewer.isAdmin}
-              students={[...seen.students].map(([id, label]) => ({ id, label }))}
-              onChange={(patch) => update(patch)}
-            />
+            <LazySection>
+              <FilterFields
+                values={values}
+                teacher={teacher}
+                admin={viewer.isAdmin}
+                students={[...seen.students].map(([id, label]) => ({ id, label }))}
+                onChange={(patch) => update(patch)}
+              />
+            </LazySection>
           ),
         }}
         sort={{

@@ -8,6 +8,18 @@ import styles from './LazySection.module.css';
 // Typed by @mish/rum, not imported: the module's code would come with every editor for one constant.
 const failureEvent: typeof FAILURE_EVENT = 'mish:failure';
 
+/**
+ * What a dialog asks, for a message that can stand for it: "Close" (which closes the dialog) is then the safe answer,
+ * with its own label and the focus, and the other answer stands next to it.
+ */
+export interface LazyQuestion {
+  title: string;
+  text: string;
+  stayLabel: string;
+  leaveLabel: string;
+  onLeave: () => void;
+}
+
 export interface LazySectionProps {
   /** Lazy parts made by `lazyRetry`. */
   children: ReactNode;
@@ -20,6 +32,7 @@ export interface LazySectionProps {
   onClose?: (() => void) | undefined;
   /** Shown over the page like a dialog's, for a dialog that cannot be closed. */
   floating?: boolean;
+  question?: LazyQuestion | undefined;
   /**
    * True once the part holds input that its parent does not have, which a retry would not bring back: from then on what
    * it throws goes to the next boundary.
@@ -103,7 +116,7 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
 
   override render(): ReactNode {
     const { failure, tries, pending, refocus } = this.state;
-    const { children, fallback, onClose, t } = this.props;
+    const { children, fallback, onClose, question, t } = this.props;
     if (!failure) {
       const content = <Suspense fallback={fallback}>{children}</Suspense>;
       // A focusable wrapper only for the keyboard of a retry: nothing changes around a part otherwise.
@@ -124,16 +137,16 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
     const { error } = failure;
     if (!this.keeps(error)) throw error;
     return (
-      <div className={this.floats ? styles.floating : undefined}>
+      <div className={this.floats ? styles.floating : styles.part}>
         <Notification
           tone="warning"
-          title={t('lazyFailed.title')}
+          title={question?.title ?? t('lazyFailed.title')}
           // Plain buttons: the Button component here would ship React Aria's button a second time with every editor.
           action={
             <div className={styles.actions}>
               <button
                 type="button"
-                ref={this.holdFocus}
+                ref={question ? undefined : this.holdFocus}
                 aria-disabled={pending}
                 // Safari gives a clicked button no focus and takes it away from a focused one: the retry keeps it (#527).
                 onMouseDown={(event) => {
@@ -147,19 +160,26 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
               {onClose ? (
                 <button
                   type="button"
+                  ref={question && this.holdFocus}
                   onClick={() => {
                     this.back();
                     onClose();
                   }}
                 >
-                  {t('lazyFailed.close')}
+                  {question?.stayLabel ?? t('lazyFailed.close')}
+                </button>
+              ) : null}
+              {question ? (
+                <button type="button" onClick={question.onLeave}>
+                  {question.leaveLabel}
                 </button>
               ) : null}
             </div>
           }
         >
+          {question?.text}
           {/* Once a retry did not help, or nothing was left to fetch. A new node each time: announced again. */}
-          {tries > 0 || !(error instanceof LoadFailure) ? <span key={tries}>{t('lazyFailed.text')}</span> : null}
+          {tries > 0 || !(error instanceof LoadFailure) ? <span key={tries}> {t('lazyFailed.text')}</span> : null}
         </Notification>
       </div>
     );

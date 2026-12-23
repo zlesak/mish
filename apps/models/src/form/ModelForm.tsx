@@ -1098,6 +1098,13 @@ function ModelForm({
       />
 
       <LazyDialog
+        question={{
+          title: t('form.leave.title'),
+          text: pending > 0 ? t('form.leave.uploading', { count: pending }) : t('form.leave.text'),
+          stayLabel: t('form.leave.stay'),
+          leaveLabel: t('form.leave.leave'),
+          onLeave: guard.leave,
+        }}
         isOpen={guard.pending !== null}
         onOpenChange={(open) => !open && guard.stay()}
         role="alertdialog"

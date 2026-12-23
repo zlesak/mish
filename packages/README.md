@@ -25,6 +25,11 @@ Sdílené knihovny monorepa.
   (změřeno 244,9 kB z 245); e2e výpisů to ověří `unexpectedListingUiEntries(uiEntriesIn(requested))`. Stavy souborů
   oznamuje `FileList` ve vlastním live regionu; hlášky o celém formuláři (průběh kontroly, nedostupný antivir) dává
   stránka (`notification`).
+  **Líně načítané části** se píší přes `lazyRetry` a `LazySection` / `LazyDialog` z `@mish/ui/notification`, ne přes
+  `React.lazy`: nedorazí-li kód, stojí místo části zpráva s opakováním a zbytek stránky funguje. Otázka před odchodem
+  se bez kódu dialogu zeptá přímo ve zprávě (`question`). Zprávy nad stránkou a toasty se skládají nad sebe (CSS
+  anchor positioning). Vlastní líné stránky a části shellu tuhle zprávu nemají, aby `notification` nebyla v prvním
+  načtení každé routy.
 
 - `quiz-core/` (`@mish/quiz-core`, #26, #27, ADR 0006 R40–R45, R50): jádro kvízů jako čisté funkce bez I/O (AR-05).
   Hlavní vstup (prohlížeč i server): typy, limity R42 (`QUIZ_LIMITS`), `normalizeQuiz` (id otázek podle QZ-025…027,

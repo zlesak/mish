@@ -2,15 +2,16 @@
 // `correctAnswer` – the correct one. Everything comes from the item itself (the question snapshot of the attempt, matched
 // by `questionId`, never by its text); the page derives nothing of the key (a texture's correct area is outlined only
 // from `correctAnswer.letter`). Plain text only (R42, S12).
-import { lazy, Suspense, useId } from 'react';
+import { useId } from 'react';
 import { useTranslation } from '@mish/i18n';
+import { LazySection, lazyRetry } from '@mish/ui/notification';
 import { ScrollRegion } from '@mish/ui/scroll-region';
 import type { CorrectAnswer, QuizItem, QuizResultItem, StudentAnswer } from '@mish/api-client/assessment';
 import { useTypeLabel } from '../player/labels';
 import styles from '../player/Player.module.css';
 
 // The model only for a texture item on screen (R51): the same lazy chunk as in the player.
-const TextureScene = lazy(() => import('../player/TextureScene'));
+const TextureScene = lazyRetry(() => import('../player/TextureScene'));
 
 const textOf = (items: readonly QuizItem[], itemId: string) => items.find((i) => i.itemId === itemId)?.text ?? '';
 
@@ -124,7 +125,7 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
       {q.type === 'TEXTURE_CLICK' ? (
         <>
           <section className={styles.sceneSlot} aria-label={t('result.scene')}>
-            <Suspense fallback={<p className={styles.muted}>{t('common.loading')}</p>}>
+            <LazySection fallback={<p className={styles.muted}>{t('common.loading')}</p>}>
               <TextureScene
                 model={q.model}
                 textureId={q.textureId}
@@ -132,7 +133,7 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
                 selectedLetter={item.answer?.type === 'TEXTURE_CLICK' ? item.answer.letter : null}
                 correctLetter={correct?.type === 'TEXTURE_CLICK' ? correct.letter : null}
               />
-            </Suspense>
+            </LazySection>
           </section>
           <p className={styles.hint}>{t('result.sceneHint')}</p>
         </>

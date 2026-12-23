@@ -1,4 +1,3 @@
-import { lazy, Suspense } from 'react';
 import { Link, useParams } from 'react-router';
 import { isApiError } from '@mish/api-client';
 import { useGetModel, useGetModelUsage, type Model, type ModelUsage } from '@mish/api-client/models';
@@ -6,7 +5,7 @@ import { parseAreasCsv } from '@mish/model-files';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
-import { Notification, usePageRetryFocus } from '@mish/ui/notification';
+import { LazySection, lazyRetry, Notification, usePageRetryFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { useProblemText } from '../common/problem';
@@ -19,9 +18,9 @@ import { DetailActions } from './DetailActions';
 import styles from './ModelDetail.module.css';
 
 // The viewer and three load only here (nfr.md: 250 kB scene row, 600 kB route), never with the listing.
-const Scene = lazy(() => import('./Scene'));
-const ProblemAreas = lazy(() => import('./ProblemAreas')); // AN-5, for whoever manages the model
-const SelectionHeatmap = lazy(() => import('./SelectionHeatmap')); // PV-9 (#326), likewise
+const Scene = lazyRetry(() => import('./Scene'));
+const ProblemAreas = lazyRetry(() => import('./ProblemAreas')); // AN-5, for whoever manages the model
+const SelectionHeatmap = lazyRetry(() => import('./SelectionHeatmap')); // PV-9 (#326), likewise
 
 /** 404 and a malformed id are the same to the user: the shell's 404 page (a student's draft too, D7). */
 const isNotFound = (error: unknown) => isApiError(error) && (error.status === 404 || error.status === 400);
@@ -150,7 +149,7 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
       ) : null}
 
       {model.model?.id ? (
-        <Suspense
+        <LazySection
           fallback={
             <div className={styles.slot} data-scene-slot>
               <p role="status">{t('detail.sceneLoading')}</p>
@@ -158,7 +157,7 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
           }
         >
           <Scene model={model} />
-        </Suspense>
+        </LazySection>
       ) : null}
 
       {model.studentDescription ? (
@@ -211,10 +210,14 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
         </section>
       ) : null}
       {manage ? (
-        <Suspense fallback={null}>
-          <ProblemAreas modelId={modelId} />
-          <SelectionHeatmap model={model} />
-        </Suspense>
+        <>
+          <LazySection>
+            <ProblemAreas modelId={modelId} />
+          </LazySection>
+          <LazySection>
+            <SelectionHeatmap model={model} />
+          </LazySection>
+        </>
       ) : null}
     </Page>
   );
