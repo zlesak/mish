@@ -40,7 +40,7 @@ import {
   toView,
   type OperationView,
 } from '../operations';
-import { onRequestLost } from '../../shared/request-lost';
+import { onRequestLost, RequestLostError } from '../../shared/request-lost';
 import { deleteFile, FileTooLargeError, openDownload, readHead, storeStream } from './file-store';
 import { UPLOADS_COLLECTION, type UploadDocument } from './model';
 import { MODELS_OPTIONS, VIRUS_SCANNER, type ModelsOptions } from './options';
@@ -122,6 +122,8 @@ export class UploadsService implements OnModuleInit {
       return err({ code: 'REQUEST_INVALID', errors: [{ pointer: '', code: 'MULTIPART_REQUIRED' }] });
 
     const max = this.options.MODEL_UPLOAD_MAX_BYTES;
+    // The part can be stored before the whole body is read: the connection may still close until the record is written.
+    let lost = false;
     const stored = await new Promise<
       Result<{ id: ObjectId; size: number; sha256: string; fileName: string }, AppError>
     >((resolve) => {
@@ -154,6 +156,8 @@ export class UploadsService implements OnModuleInit {
         resolve(r);
       };
       bb.on('file', (field, stream, info) => {
+        // First: a body that ends early fails this stream on every path below, also the ones that only drain it.
+        stream.on('error', () => undefined);
         if (field !== 'file' || handled) {
           stream.resume();
           return settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'REQUIRED' }] }));
@@ -162,7 +166,11 @@ export class UploadsService implements OnModuleInit {
         current = stream;
         const fileName = safeFileName(info.filename);
         storeStream(this.mongo.db(), stream, { ownerId, fileName }, max).then(
-          (r) => settle(ok({ ...r, fileName })),
+          (r) => {
+            if (!handled) return settle(ok({ ...r, fileName }));
+            // Refused or interrupted after the part ended: nobody will use what was just stored.
+            void deleteFile(this.mongo.db(), r.id).catch((e: unknown) => this.leftForCleanup(e));
+          },
           (e: unknown) =>
             settle(
               e instanceof FileTooLargeError
@@ -177,7 +185,10 @@ export class UploadsService implements OnModuleInit {
       bb.on('close', () => {
         if (!fileSeen) settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'REQUIRED' }] }));
       });
-      onRequestLost(request, () => abort('UPLOAD_INTERRUPTED'));
+      onRequestLost(request, () => {
+        lost = true;
+        abort('UPLOAD_INTERRUPTED');
+      });
       request.pipe(bb);
     });
     if (!stored.ok) {
@@ -219,6 +230,7 @@ export class UploadsService implements OnModuleInit {
           input: { uploadId: file.id.toHexString() } satisfies FileCheckPayload,
           resource: { type: 'model-upload', id: file.id.toHexString() },
         });
+        if (lost) throw new RequestLostError();
         await this.uploads().insertOne({ ...doc, operationId: view.id }, { session });
         return view;
       });
@@ -226,6 +238,8 @@ export class UploadsService implements OnModuleInit {
     } catch (e) {
       if (!isDuplicateKey(e)) {
         await deleteFile(this.mongo.db(), file.id);
+        if (e instanceof RequestLostError)
+          return err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] });
         throw e;
       }
       // Same key from the same owner: the first upload wins, this copy is dropped either way.
@@ -240,6 +254,13 @@ export class UploadsService implements OnModuleInit {
     } finally {
       await session.endSession();
     }
+  }
+
+  private leftForCleanup(error: unknown): void {
+    this.logger.warn(
+      { 'event.dataset': 'mish.models', 'event.action': 'upload-delete-failed', err: error },
+      'file of an unfinished upload not deleted: left for the cleanup',
+    );
   }
 
   /**

@@ -47,6 +47,7 @@ import {
   storeImageWithinQuota,
   unusedImagesOf,
   type ImagePolicy,
+  discardImage,
 } from './image-store';
 
 /** clamd client of chapter images: the import's (one clamd, one client in this module); tests override this token. */
@@ -194,6 +195,9 @@ export class ImagesService {
       return err({ code: 'REQUEST_INVALID', errors: [{ parameter: 'Idempotency-Key', code: 'PATTERN' }] });
     if (!/^multipart\/form-data/i.test(request.headers['content-type'] ?? ''))
       return err({ code: 'REQUEST_INVALID', errors: [{ pointer: '', code: 'MULTIPART_REQUIRED' }] });
+    // The part is read before the whole body: the connection may still close while the picture is being stored.
+    let lost = false;
+    onRequestLost(request, () => (lost = true));
     const body = await readFilePart(request, MAX_UPLOAD_BYTES);
     if (!body.ok) return body;
     if (key !== undefined) {
@@ -202,7 +206,12 @@ export class ImagesService {
     }
     try {
       const stored = await this.ingest(body.value, { uploaderId, policy: 'upload', origin: 'upload', key });
-      return stored.ok ? ok({ image: toView(stored.value), replay: false }) : stored;
+      if (!stored.ok) return stored;
+      if (lost) {
+        await discardImage(this.db, stored.value._id);
+        return err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] });
+      }
+      return ok({ image: toView(stored.value), replay: false });
     } catch (e) {
       // Two concurrent uploads with one key: the unique index lets one in; the other answers like a repeat.
       if (!isDuplicateKey(e) || key === undefined) throw e;
@@ -386,6 +395,8 @@ function readFilePart(request: Request, max: number): Promise<Result<Buffer, App
       resolve(r);
     };
     bb.on('file', (field, stream) => {
+      // First: a body that ends early fails this stream on every path below, also the ones that only drain it.
+      stream.on('error', () => undefined);
       if (field !== 'file' || done) {
         stream.resume();
         return settle(err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'REQUIRED' }] }));

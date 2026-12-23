@@ -23,6 +23,7 @@ import {
 } from '@mish/service-kit';
 import type { MongoClient } from 'mongodb';
 import { operationLocation, type OperationView } from '../operations';
+import { sendDownload } from '../../shared/send-download';
 import { fileInfo, openDownload } from './file-store';
 import {
   idSchema,
@@ -300,9 +301,7 @@ export class ModelsController {
     res.setHeader('Content-Disposition', contentDisposition(node?.name ?? null));
     if (sha !== undefined) res.setHeader('ETag', `"${sha}"`);
     res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
-    const stream = openDownload(this.mongo.db(), info._id as ObjectId);
-    stream.on('error', () => res.destroy());
-    stream.pipe(res);
+    sendDownload(openDownload(this.mongo.db(), info._id as ObjectId), res);
   }
 }
 

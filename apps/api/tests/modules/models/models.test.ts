@@ -83,10 +83,14 @@ import {
   openMultipart,
   over,
   PART_END,
+  holdCall,
+  holdInsert,
   partHead,
+  sendEndingEarly,
   stopReading,
   watchUpload,
 } from '../../shared/lost-connection';
+import { leaveDownload, stalledDownload } from '../../shared/download.fixture';
 import { failFinalWrite } from '../../shared/final-write';
 import { uploadDeadlineMs, UploadsService } from '../../../src/modules/models/uploads.service';
 import { UsageConsumer } from '../../../src/modules/models/usage.consumer';
@@ -1461,6 +1465,12 @@ describe('downloadModelFile (FILE-014..019, R16)', () => {
     expect(contentDisposition(null)).toBe('attachment');
   });
 
+  it('a client gone in the middle of a download: the source is closed', async () => {
+    const { id, uploads: u } = await createModel();
+    const source = stalledDownload();
+    await leaveDownload(app, `/api/models/${id}/files/${u.m}`, await auth('alice-sub'), source);
+  });
+
   it('serves a file of the model with type, length, ETag = SHA-256 and private immutable caching', async () => {
     const { id, uploads: u } = await createModel();
     const res = await http()
@@ -1883,6 +1893,17 @@ async function expectNothingLeft(): Promise<void> {
   await cleanUpload('alice-sub', 'organ.glb');
 }
 
+describe('a multipart body that ends early (#696)', () => {
+  it('a part with another name: 400 REQUIRED, and the upload ends cleanly', async () => {
+    const headers = { ...(await auth('alice-sub')), 'Idempotency-Key': key() };
+    const body = Buffer.from('--lostboundary\r\nContent-Disposition: form-data; name="x"; filename="a.bin"\r\n\r\nabc');
+    const res = await sendEndingEarly(app, '/api/models/uploads', headers, body);
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'REQUIRED' }] });
+    expect(res.uncaught).toEqual([]);
+  });
+});
+
 describe('MAJOR-1: an aborted upload leaves no chunks (DEVCR P2, AS-06, T-B4-04)', () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -1925,6 +1946,45 @@ describe('MAJOR-1: an aborted upload leaves no chunks (DEVCR P2, AS-06, T-B4-04)
     async () => {
       const server = watch({ before: over });
       await loseBeforeRead(await openUpload(4 * 1024 * 1024), server, Buffer.alloc(1024, 7));
+      await expectNothingLeft();
+    },
+  );
+
+  it(
+    '#696: the connection closes after the part ended and before the store answered: the file is deleted',
+    { timeout: ciMs(20_000) },
+    async () => {
+      const server = watch();
+      const hold = holdInsert(`${FILES_BUCKET}.files`);
+      // The part ends at its boundary; the rest of the declared body never comes.
+      const end = PART_END.subarray(0, PART_END.length - 4);
+      const client = await openUpload(4 * 1024 * 1024);
+      client.write(Buffer.concat([Buffer.alloc(600 * 1024, 7), end]));
+      await hold.held;
+      client.destroy();
+      await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(1);
+      hold.release();
+      await expect.poll(() => chunks().countDocuments(), { timeout: ciMs(5_000) }).toBe(0);
+      await expect.poll(() => gridFiles().countDocuments(), { timeout: ciMs(5_000) }).toBe(0);
+      await expectNothingLeft();
+    },
+  );
+
+  it(
+    '#696: the connection closes after the store answered and before the record is written: nothing is kept',
+    { timeout: ciMs(20_000) },
+    async () => {
+      const server = watch();
+      const hold = holdCall(app.get(OperationsService), 'start');
+      const client = await openUpload(4 * 1024 * 1024);
+      client.write(Buffer.concat([Buffer.alloc(600 * 1024, 7), PART_END.subarray(0, PART_END.length - 4)]));
+      await hold.held;
+      client.destroy();
+      await over(server.request()!);
+      hold.release();
+      await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(1);
+      expect(await gridFiles().countDocuments()).toBe(0);
+      expect(await ops().countDocuments()).toBe(0);
       await expectNothingLeft();
     },
   );

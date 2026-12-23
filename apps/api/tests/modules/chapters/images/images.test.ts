@@ -57,10 +57,13 @@ import {
   openMultipart,
   over,
   PART_END,
+  holdInsert,
   partHead,
+  sendEndingEarly,
   stopReading,
   watchUpload,
 } from '../../../shared/lost-connection';
+import { leaveDownload, stalledDownload } from '../../../shared/download.fixture';
 
 // Chapter images end to end on a Testcontainers Mongo replica set (V11-5, ADR 0007 R58): upload with its checks
 // (FILE-023…025), access through the chapter (FILE-026, S1), the images of a chapter save (CH-033), the cleanup
@@ -425,6 +428,34 @@ describe('#696: the connection closes before the picture is read', () => {
   const open = async (length: number) => openMultipart(app, '/api/chapters/images', await alice(), length);
   const watch = (hooks: Parameters<typeof watchUpload>[2]) => watchUpload(app.get(ImagesService), 'upload', hooks);
 
+  it('after the part ended and before the store answered: the picture is deleted', async () => {
+    const server = watch({});
+    const hold = holdInsert(`${CHAPTER_IMAGES_BUCKET}.files`);
+    const client = await open(1024 * 1024);
+    client.write(Buffer.concat([HEAD, makePng(), PART_END.subarray(0, PART_END.length - 4)]));
+    await hold.held;
+    client.destroy();
+    await over(server.request()!);
+    hold.release();
+    await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(1);
+    expect(await images().countDocuments()).toBe(0);
+    expect(await gridFiles().countDocuments()).toBe(0);
+  });
+
+  it('after the store answered and before the record is written: nothing is kept', async () => {
+    const server = watch({});
+    const hold = holdInsert(CHAPTER_IMAGES_COLLECTION);
+    const client = await open(1024 * 1024);
+    client.write(Buffer.concat([HEAD, makePng(), PART_END.subarray(0, PART_END.length - 4)]));
+    await hold.held;
+    client.destroy();
+    await over(server.request()!);
+    hold.release();
+    await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(1);
+    expect(await images().countDocuments()).toBe(0);
+    expect(await gridFiles().countDocuments()).toBe(0);
+  });
+
   it('the whole body has arrived and is not yet read: the handler ends, nothing is stored', async () => {
     const server = watch({ started: stopReading });
     const body = Buffer.concat([HEAD, makePng(), PART_END]);
@@ -439,7 +470,23 @@ describe('#696: the connection closes before the picture is read', () => {
   });
 });
 
+describe('a multipart body that ends early', () => {
+  it('a part with another name: 400 REQUIRED, and the upload ends cleanly', async () => {
+    const body = Buffer.from('--lostboundary\r\nContent-Disposition: form-data; name="x"; filename="a.bin"\r\n\r\nabc');
+    const res = await sendEndingEarly(app, '/api/chapters/images', await alice(), body);
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'REQUIRED' }] });
+    expect(res.uncaught).toEqual([]);
+  });
+});
+
 describe('getChapterImage (FILE-026, S1)', () => {
+  it('a client gone in the middle of a download: the source is closed', async () => {
+    const id = await uploaded();
+    const source = stalledDownload();
+    await leaveDownload(app, `/api/chapters/images/${id}`, await alice(), source);
+  });
+
   it('FILE-026: an unused image is the uploader’s only; another teacher and a student get 404 like a missing id', async () => {
     const id = await uploaded();
     const own = await download(id);

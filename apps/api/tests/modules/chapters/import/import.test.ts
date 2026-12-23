@@ -54,7 +54,10 @@ import {
   openMultipart,
   over,
   PART_END,
+  holdCall,
+  holdInsert,
   partHead,
+  sendEndingEarly,
   stopReading,
   watchUpload,
 } from '../../../shared/lost-connection';
@@ -360,6 +363,32 @@ describe('#696: the connection closes before the archive is read', () => {
     expect(await ops().countDocuments()).toBe(0);
   };
 
+  it('after the part ended and before the store answered: the archive is deleted', async () => {
+    const server = watch();
+    const hold = holdInsert(`${IMPORT_FILES_BUCKET}.files`);
+    const client = await open(MAX_BYTES);
+    client.write(Buffer.concat([HEAD, Buffer.alloc(600 * 1024, 7), PART_END.subarray(0, PART_END.length - 4)]));
+    await hold.held;
+    client.destroy();
+    await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(1);
+    hold.release();
+    await expectNothingStored();
+  });
+
+  it('after the store answered and before the record is written: nothing is kept', async () => {
+    const server = watch();
+    const hold = holdCall(app.get(OperationsService), 'start');
+    const client = await open(MAX_BYTES);
+    client.write(Buffer.concat([HEAD, Buffer.alloc(600 * 1024, 7), PART_END.subarray(0, PART_END.length - 4)]));
+    await hold.held;
+    client.destroy();
+    await over(server.request()!);
+    hold.release();
+    await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(1);
+    await expectNothingStored();
+    expect(await t.db.collection(IMPORTS_COLLECTION).countDocuments()).toBe(0);
+  });
+
   it('the whole body has arrived and is not yet read: the handler ends, nothing is stored', async () => {
     const server = watch({ started: stopReading });
     const body = Buffer.concat([HEAD, Buffer.alloc(1024, 7), PART_END]);
@@ -389,6 +418,35 @@ describe('#696: the connection closes before the archive is read', () => {
     client.destroy();
     await expect.poll(server.ended, { timeout: ciMs(5_000) }).toBe(1);
     await expectNothingStored();
+  });
+});
+
+describe('a multipart body that ends early', () => {
+  const part = (name: string, fields: Record<string, string> = {}) =>
+    `${partHead('kniha.zip', fields).toString().replace('name="file"', `name="${name}"`)}abc`;
+  const send = async (body: string) =>
+    sendEndingEarly(
+      app,
+      '/api/chapters/imports/moodle',
+      { ...(await auth('alice')), 'Idempotency-Key': key() },
+      Buffer.from(body),
+    );
+
+  it('a part with another name: 400 REQUIRED, and the upload ends cleanly', async () => {
+    const res = await send(part('x', { mainModelId: 'm-pub' }));
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'REQUIRED' }] });
+    expect(res.uncaught).toEqual([]);
+  });
+
+  it('a file part without mainModelId: 400 MAIN_MODEL_BEFORE_FILE, and the upload ends cleanly', async () => {
+    const res = await send(part('file'));
+    expect(res.status).toBe(400);
+    expect(res.body).toMatchObject({
+      code: 'REQUEST_INVALID',
+      errors: [{ pointer: '/mainModelId', code: 'MAIN_MODEL_BEFORE_FILE' }],
+    });
+    expect(res.uncaught).toEqual([]);
   });
 });
 

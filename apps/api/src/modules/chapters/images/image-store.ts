@@ -204,6 +204,12 @@ export async function readImage(db: Db, id: string): Promise<Buffer> {
   return Buffer.concat(parts);
 }
 
+/** Removes an image just stored for an upload that did not finish, unless a chapter took it meanwhile. */
+export async function discardImage(db: Db, id: string): Promise<void> {
+  const deleted = await imagesCollection(db).deleteOne({ _id: id, chapterIds: [] });
+  if (deleted.deletedCount === 1) await deleteImageFile(db, id);
+}
+
 /** Removes the GridFS file of an image; a file that is already gone is not an error. */
 export async function deleteImageFile(db: Db, id: string): Promise<void> {
   try {

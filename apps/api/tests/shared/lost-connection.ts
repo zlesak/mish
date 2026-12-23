@@ -4,7 +4,8 @@ import http, { type IncomingMessage } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { finished } from 'node:stream';
 import type { INestApplication } from '@nestjs/common';
-import { expect, vi } from 'vitest';
+import { expect, onTestFinished, vi } from 'vitest';
+import { Collection } from 'mongodb';
 import { ciMs } from '@mish/service-kit/testing';
 
 const BOUNDARY = 'lostboundary';
@@ -39,6 +40,8 @@ export function openMultipart(
     },
   });
   request.on('error', () => undefined);
+  // The socket goes away with the test, also when an assertion fails first.
+  onTestFinished(() => void request.destroy());
   return request;
 }
 
@@ -106,4 +109,78 @@ export async function loseBeforeRead(
   await expect.poll(watched.request, { timeout: ciMs(5_000) }).toBeDefined();
   client.destroy();
   await expect.poll(watched.ended, { timeout: ciMs(5_000) }).toBe(1);
+}
+
+/**
+ * A complete request (its Content-Length is exact) whose multipart body ends early, without the closing boundary:
+ * the answer, and every error nothing listened to while the request was handled.
+ */
+export async function sendEndingEarly(
+  app: INestApplication,
+  path: string,
+  headers: Record<string, string>,
+  body: Buffer,
+): Promise<{ status: number | undefined; body: unknown; uncaught: unknown[] }> {
+  const uncaught: unknown[] = [];
+  const note = (error: unknown) => uncaught.push(error);
+  process.on('uncaughtException', note);
+  onTestFinished(() => void process.off('uncaughtException', note));
+  const server = app.getHttpServer() as http.Server;
+  let handled: Promise<void> | undefined;
+  server.once('request', (incoming: IncomingMessage) => (handled = over(incoming)));
+  const client = openMultipart(app, path, headers, body.length);
+  const answer = new Promise<{ status: number | undefined; body: unknown }>((resolve, reject) => {
+    client.on('error', reject);
+    client.on('response', (response) => {
+      const parts: Buffer[] = [];
+      response.on('data', (chunk: Buffer) => parts.push(chunk));
+      response.on('end', () =>
+        resolve({ status: response.statusCode, body: JSON.parse(String(Buffer.concat(parts))) }),
+      );
+    });
+  });
+  client.end(body);
+  const result = await answer;
+  await handled;
+  // An 'error' event is emitted on a later tick than the one that destroys its stream.
+  await new Promise((resolve) => setImmediate(resolve));
+  return { ...result, uncaught };
+}
+
+/** Holds the first insert into `collection` until `release`; `held` resolves once it waits. */
+export function holdInsert(collection: string): { held: Promise<void>; release: () => void } {
+  const insertOne = Collection.prototype.insertOne;
+  let onHold!: () => void;
+  const held = new Promise<void>((resolve) => (onHold = resolve));
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let first = true;
+  vi.spyOn(Collection.prototype, 'insertOne').mockImplementation(async function (this: Collection, ...args: unknown[]) {
+    if (first && this.collectionName === collection) {
+      first = false;
+      onHold();
+      await released;
+    }
+    return insertOne.apply(this, args as never) as never;
+  });
+  return { held, release };
+}
+
+/** Holds the first call of `method` of a service until `release`; `held` resolves once it waits. */
+export function holdCall<M extends string>(
+  service: Record<M, (...args: never[]) => Promise<unknown>>,
+  method: M,
+): { held: Promise<void>; release: () => void } {
+  const target = service as Record<string, (...args: unknown[]) => Promise<unknown>>;
+  const real = target[method]!.bind(service);
+  let onHold!: () => void;
+  const held = new Promise<void>((resolve) => (onHold = resolve));
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  vi.spyOn(target, method).mockImplementationOnce(async (...args: unknown[]) => {
+    onHold();
+    await released;
+    return real(...args);
+  });
+  return { held, release };
 }

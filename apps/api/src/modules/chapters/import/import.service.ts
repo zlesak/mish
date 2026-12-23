@@ -40,7 +40,7 @@ import {
   type OperationView,
 } from '../../operations';
 import { ModelsPublicApi } from '../../models';
-import { onRequestLost } from '../../../shared/request-lost';
+import { onRequestLost, RequestLostError } from '../../../shared/request-lost';
 import { chapterFacts } from '../access';
 import { chapterLocation, idSchema, type ChapterDocument } from '../chapter';
 import { ChaptersService, type WriteCheck } from '../chapters.service';
@@ -270,6 +270,8 @@ export class MoodleImportService implements OnModuleInit {
       mainModelId: string | null;
       target: ImportTarget | null;
     };
+    // The part can be stored before the whole body is read: the connection may still close until the record is written.
+    let lost = false;
     const stored = await new Promise<Result<Stored, AppError>>((resolve, reject) => {
       let bb: busboy.Busboy;
       try {
@@ -308,6 +310,8 @@ export class MoodleImportService implements OnModuleInit {
         fields[field] ??= value;
       });
       bb.on('file', (field, stream, info) => {
+        // First: a body that ends early fails this stream on every path below, also the ones that only drain it.
+        stream.on('error', () => undefined);
         if (field !== 'file' || handled) {
           stream.resume();
           return settle(invalid('/file', 'REQUIRED'));
@@ -326,8 +330,6 @@ export class MoodleImportService implements OnModuleInit {
           if (!idSchema.safeParse(mainModelId).success) return refuse(invalid('/mainModelId', 'PATTERN'));
         }
         current = stream;
-        // Until the archive is stored nothing else listens: an abort while the right is being decided would throw.
-        stream.on('error', () => undefined);
         const fileName = safeName(info.filename);
         // PV-12: decided before a byte is stored (the stream waits meanwhile).
         this.authorize(principal, target.value, key)
@@ -336,6 +338,8 @@ export class MoodleImportService implements OnModuleInit {
             if (handled) return;
             try {
               const r = await storeArchive(this.mongo.db(), stream, { ownerId, fileName }, max);
+              // Refused or interrupted after the part ended: nobody will use what was just stored.
+              if (handled) return await deleteArchive(this.mongo.db(), r.id);
               settle(ok({ ...r, fileName, mainModelId: mainModelId ?? null, target: target.value }));
             } catch (e) {
               settle(
@@ -367,7 +371,10 @@ export class MoodleImportService implements OnModuleInit {
           );
         }
       });
-      onRequestLost(request, () => abort('UPLOAD_INTERRUPTED'));
+      onRequestLost(request, () => {
+        lost = true;
+        abort('UPLOAD_INTERRUPTED');
+      });
       request.pipe(bb);
     });
     if (!stored.ok) {
@@ -397,6 +404,7 @@ export class MoodleImportService implements OnModuleInit {
           input: { importId: file.id.toHexString() } satisfies ImportPayload,
           resource: { type: 'chapter', id: chapterId },
         });
+        if (lost) throw new RequestLostError();
         await this.imports().insertOne(
           {
             _id: file.id,
@@ -420,6 +428,7 @@ export class MoodleImportService implements OnModuleInit {
       return ok({ operation, replay: false });
     } catch (e) {
       await deleteArchive(db, file.id);
+      if (e instanceof RequestLostError) return invalid('/file', 'UPLOAD_INTERRUPTED');
       if (!isDuplicateKey(e)) throw e;
       const first = await this.imports().findOne({ ownerId, key });
       if (first === null) throw e;
