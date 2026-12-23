@@ -120,13 +120,12 @@ export default function CollaboratorsPanel({
   const add = async (userId: string) => {
     setPicking(false);
     setFailure(null);
-    const offline = !navigator.onLine;
-    const added = () => {
-      addedRef.current = userId;
-      showToast({ tone: 'success', title: t('collaborators.added') });
-    };
+    // Offline before anything is sent: nothing reaches the server.
+    if (!navigator.onLine) return setFailure({ title: t('collaborators.failed'), text: t('offline') });
+    const added = () => showToast({ tone: 'success', title: t('collaborators.added') });
     try {
       const after = await putChapterCollaborator(chapterId, userId, { right: 'share' });
+      addedRef.current = userId;
       queryClient.setQueryData(key, after);
       added();
     } catch (error) {
@@ -134,11 +133,14 @@ export default function CollaboratorsPanel({
       const title = t('collaborators.failed');
       if (failureOutcome(error) !== 'unanswered')
         setFailure({ title, text: refused ? refusalText(refused) : problemText(error) });
-      else if (offline) setFailure({ title, text: t('offline') });
       else {
+        // Before the read, which puts the list on the page; an add that is not confirmed takes no focus later.
         addedRef.current = userId;
         if (await confirmed((now) => now.some((c) => c.userId === userId))) added();
-        else setFailure({ title: t('collaborators.addUnknown'), text: t('retrySafe') });
+        else {
+          addedRef.current = null;
+          setFailure({ title: t('collaborators.addUnknown'), text: t('retrySafe') });
+        }
       }
     }
   };
@@ -146,7 +148,7 @@ export default function CollaboratorsPanel({
   const changeRight = async (c: ChapterCollaborator, right: CollaboratorRight) => {
     if (right === c.right) return;
     setFailure(null);
-    const offline = !navigator.onLine;
+    if (!navigator.onLine) return setFailure({ title: t('collaborators.changeFailed'), text: t('offline') });
     const changed = () => showToast({ tone: 'success', title: t('collaborators.rightChanged', { name: label(c) }) });
     try {
       const after = await putChapterCollaborator(chapterId, c.userId, { right });
@@ -158,8 +160,7 @@ export default function CollaboratorsPanel({
       if (failureOutcome(error) !== 'unanswered') {
         setFailure({ title, text: refused ? refusalText(refused) : problemText(error) });
         await queryClient.invalidateQueries({ queryKey: key });
-      } else if (offline) setFailure({ title, text: t('offline') });
-      else if (await confirmed((now) => now.some((n) => n.userId === c.userId && n.right === right))) changed();
+      } else if (await confirmed((now) => now.some((n) => n.userId === c.userId && n.right === right))) changed();
       else setFailure({ title: t('collaborators.changeUnknown'), text: t('retrySafe') });
     }
   };
@@ -177,9 +178,9 @@ export default function CollaboratorsPanel({
 
   const confirmRemove = async () => {
     if (!removing) return;
-    setBusy(true);
     setRemoveError('');
-    const offline = !navigator.onLine;
+    if (!navigator.onLine) return setRemoveError(t('offline'));
+    setBusy(true);
     const at = elements.findIndex((c) => c.userId === removing.userId);
     const removed = () => {
       setRemoving(null);
@@ -194,7 +195,6 @@ export default function CollaboratorsPanel({
       if (at < 0) document.getElementById(ADD_ID)?.focus();
     } catch (error) {
       if (failureOutcome(error) !== 'unanswered') setRemoveError(problemText(error));
-      else if (offline) setRemoveError(t('offline'));
       else {
         removedAtRef.current = at;
         if (await confirmed((now) => !now.some((c) => c.userId === removing.userId))) removed();

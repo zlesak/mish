@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // #679: adding a member without an answer: no claim of a failure; the group is read again, and what it shows is said.
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
@@ -21,6 +21,8 @@ const erik = { id: 'erik-sub', name: 'Erik Dvořák', login: 'erik' };
 type Mode = 'ok' | 'refused' | 'outage' | 'offline' | 'lost';
 let mode: Mode;
 let members: (typeof erik)[];
+/** The group cannot be read. */
+let unreadable: boolean;
 const group = () => ({
   id: 'g1',
   name: 'Anatomie',
@@ -33,10 +35,10 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   if (mode === 'offline') throw new TypeError('Failed to fetch');
   if (url.pathname === '/api/users/students') return json([erik]);
-  if ((init?.method ?? 'GET') === 'GET') return json(group());
+  if ((init?.method ?? 'GET') === 'GET') return unreadable ? problem(503, 'SERVICE_UNAVAILABLE') : json(group());
   if (mode === 'refused') return problem(403, 'NOT_PERMITTED');
   if (mode === 'outage') return problem(503, 'SERVICE_UNAVAILABLE');
-  members = [erik];
+  members = init?.method === 'DELETE' ? [] : [erik];
   if (mode === 'lost') throw new TypeError('Failed to fetch');
   return json(group());
 });
@@ -61,6 +63,8 @@ describe.each(['cs', 'en'])('#679: adding a member, %s', (language) => {
   beforeEach(() => {
     mode = 'ok';
     members = [];
+    unreadable = false;
+    fetchSpy.mockClear();
     vi.mocked(showToast).mockClear();
   });
   async function add(next: () => void) {
@@ -95,5 +99,46 @@ describe.each(['cs', 'en'])('#679: adding a member, %s', (language) => {
     );
     expect(await screen.findByText(t('detail.add.already'))).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  async function remove(next: () => void) {
+    members = [erik];
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    await user.click(await screen.findByRole('button', { name: t('detail.members.removeLabel', { name: erik.name }) }));
+    const dialog = await screen.findByRole('alertdialog');
+    next();
+    await user.click(within(dialog).getByRole('button', { name: t('detail.members.removeConfirm') }));
+  }
+  const removeUnknown = () => `${t('detail.members.removeUnknown')}. ${t('left.checkState')}`;
+  const removed = async () => {
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(vi.mocked(showToast)).toHaveBeenCalledWith({ tone: 'success', title: t('detail.members.removed') });
+    expect(await screen.findByText(t('detail.members.empty'))).toBeTruthy();
+  };
+
+  it('removing: a lost answer of a removal that happened ends as removed', async () => {
+    await remove(() => (mode = 'lost'));
+    await removed();
+  });
+  it('removing: an outage says that the result is not known', async () => {
+    await remove(() => (mode = 'outage'));
+    expect(await said()).toBe(removeUnknown());
+  });
+  it('removing: a lost answer with a group that cannot be read is not said as removed', async () => {
+    await remove(() => {
+      mode = 'lost';
+      unreadable = true;
+    });
+    expect(await said()).toBe(removeUnknown());
+    expect(vi.mocked(showToast)).not.toHaveBeenCalled();
+  });
+  it('removing: offline sends nothing and says so', async () => {
+    await remove(() => {
+      mode = 'offline';
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    });
+    expect(await said()).toBe(t('left.offline'));
+    expect(fetchSpy.mock.calls.filter(([, init]) => init?.method === 'DELETE')).toHaveLength(0);
   });
 });

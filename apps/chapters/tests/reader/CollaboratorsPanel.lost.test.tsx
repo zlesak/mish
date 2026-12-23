@@ -167,4 +167,24 @@ describe.each(['cs', 'en'])('#679: the collaborators of a chapter, %s', (languag
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(await screen.findByText(t('collaborators.empty'))).toBeTruthy();
   });
+
+  it('adding: an add that is not confirmed does not take the keyboard at a later change of the list', async () => {
+    await add(() => (mode = 'outage'));
+    await screen.findByRole('group', { name: t('collaborators.addUnknown') });
+    mode = 'ok';
+    const user = userEvent.setup();
+    const right = screen.getByRole('button', {
+      name: new RegExp(t('collaborators.right.label', { name: dana.name })),
+    });
+    await user.click(right);
+    await user.click(await screen.findByRole('option', { name: t('collaborators.right.option.edit') }));
+    await waitFor(() => expect(right.textContent).toContain(t('collaborators.right.option.edit')));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(document.activeElement).not.toBe(screen.getByRole('button', { name: t('collaborators.add') }));
+  });
+  it('offline sends no change', async () => {
+    fetchSpy.mockClear();
+    await change(goOffline);
+    expect(fetchSpy.mock.calls.filter(([, init]) => init?.method && init.method !== 'GET')).toHaveLength(0);
+  });
 });

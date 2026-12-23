@@ -86,9 +86,10 @@ export function MembersSection({
   const nameOf = (m: { name?: string | null; login?: string | null }) => m.name ?? t('detail.members.unnamed');
 
   const add = async (student: StudentSummary) => {
-    setBusyId(student.id);
     setFailure('');
-    const offline = !navigator.onLine;
+    // Offline before anything is sent: nothing reaches the server.
+    if (!navigator.onLine) return setFailure(t('left.offline'));
+    setBusyId(student.id);
     const added = () => showToast({ tone: 'success', title: t('detail.add.done') });
     try {
       await addGroupMembers(groupId, { userIds: [student.id] });
@@ -97,7 +98,6 @@ export function MembersSection({
       await onChanged();
     } catch (error) {
       if (unanswered(error)) {
-        if (offline) return setFailure(t('left.offline'));
         // #679: the group is read again; with the student in it, the add is done.
         const found = await getGroup(groupId).catch(() => undefined);
         addedRef.current = student.id;
@@ -116,19 +116,26 @@ export function MembersSection({
 
   const confirmRemove = async () => {
     if (!removing) return;
-    setRemoveBusy(true);
     setRemoveError('');
-    try {
-      await removeGroupMember(groupId, removing.id);
+    if (!navigator.onLine) return setRemoveError(t('left.offline'));
+    setRemoveBusy(true);
+    const removed = async () => {
       removedRef.current = { id: removing.id, at: members.findIndex((m) => m.id === removing.id) };
       showToast({ tone: 'success', title: t('detail.members.removed') });
       setRemoving(null);
       await onChanged();
+    };
+    try {
+      await removeGroupMember(groupId, removing.id);
+      await removed();
     } catch (error) {
-      // #638: without an answer the member may be removed all the same.
-      setRemoveError(
-        unanswered(error) ? `${t('detail.members.removeUnknown')}. ${t('left.checkState')}` : problemText(error),
-      );
+      if (!unanswered(error)) return setRemoveError(problemText(error));
+      // #679: the group is read again; without the member in it, they were removed.
+      const found = await getGroup(groupId).catch(() => undefined);
+      if (found) queryClient.setQueryData(getGetGroupQueryKey(groupId), found);
+      if (found && !found.members?.some((m) => m.id === removing.id)) return await removed();
+      setRemoveError(`${t('detail.members.removeUnknown')}. ${t('left.checkState')}`);
+      if (!found) void onChanged();
     } finally {
       setRemoveBusy(false);
     }

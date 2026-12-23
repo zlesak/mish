@@ -105,11 +105,11 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       setFailure('');
       return setNameError(t('list.create.required'));
     }
+    // Offline before anything is sent: nothing reaches the server, and an open create stays as it was.
+    if (!navigator.onLine) return setFailure(t('left.offline'));
     setBusy(true);
     // The repeated create answered and the group was read: from here on only its edit can fail.
     let founded = false;
-    const offline = !navigator.onLine;
-    const open = createRef.current !== undefined;
     try {
       const input = { name: trimmed, ...(description.trim() ? { description: description.trim() } : {}) };
       const first = await sendCreate(
@@ -167,9 +167,6 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       const code = isApiError(error) ? error.code : '';
       // Deleted meanwhile: what is known of its versions is not of the next group.
       if (code === 'CREATE_STALE') lostRef.current = undefined;
-      // Offline before the first create: nothing was sent, so there is nothing to repeat.
-      const notSent = offline && !open && unanswered(error);
-      if (notSent) createRef.current = undefined;
       // The group exists, under the text of the create: the list is to show it.
       if (founded) void refreshList();
       if (!isOpen()) {
@@ -177,7 +174,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           ? code === 'SAVE_UNKNOWN' || (code !== 'NOT_SAVED' && unanswered(error))
             ? t('left.saveUnknown')
             : t('left.notSaved')
-          : unanswered(error) && !notSent
+          : unanswered(error)
             ? t('left.createUnknown')
             : t('left.notCreated');
         showToast({ tone: 'warning', title, description: trimmed });
@@ -193,11 +190,9 @@ function Listing({ Page, basePath }: RemoteAppProps) {
                 ? t('detail.edit.saveUnknown.text')
                 : !unanswered(error)
                   ? problemText(error)
-                  : notSent
-                    ? t('left.offline')
-                    : founded
-                      ? t('detail.edit.saveUnknown.text')
-                      : t('list.createLost.text'),
+                  : founded
+                    ? t('detail.edit.saveUnknown.text')
+                    : t('list.createLost.text'),
       );
     } finally {
       setBusy(false);

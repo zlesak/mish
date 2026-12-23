@@ -287,6 +287,7 @@
     "saveUnknown": "Nepodařilo se zjistit, jestli byl kurz uložen",
     "notDeleted": "Kurz nebyl smazán",
     "deleteUnknown": "Nepodařilo se zjistit, jestli byl kurz smazán",
-    "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla."
+    "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla.",
+    "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení."
   }
 }

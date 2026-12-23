@@ -22,6 +22,9 @@ let waiting: ToastContent[] = [];
 /** The next try after a failed load: the wait doubles up to a minute, and coming online tries at once. */
 let timer: ReturnType<typeof setTimeout> | undefined;
 let wait = 5_000;
+let failed = 0;
+/** Loads that may fail while online (about six minutes): then the chunk is taken to be gone (a release switch). */
+const MAX_FAILED = 10;
 
 const listeners = new Set<() => void>();
 const subscribe = (listener: () => void) => {
@@ -29,6 +32,16 @@ const subscribe = (listener: () => void) => {
   return () => void listeners.delete(listener);
 };
 const region = () => runtime?.ToastRegion;
+
+/** Ends the tries and forgets what waits. */
+function stopWaiting(): void {
+  clearTimeout(timer);
+  window.removeEventListener('online', load);
+  window.removeEventListener('pagehide', stopWaiting);
+  waiting = [];
+  wait = 5_000;
+  failed = 0;
+}
 
 function load(): void {
   if (runtime || loading) return;
@@ -38,14 +51,17 @@ function load(): void {
     (loaded) => {
       runtime = loaded;
       loading = false;
-      window.removeEventListener('online', load);
-      for (const content of waiting.splice(0)) loaded.showToast(content);
+      const late = waiting;
+      stopWaiting();
+      for (const content of late) loaded.showToast(content);
       for (const listener of [...listeners]) listener();
     },
     (error: unknown) => {
       loading = false;
       console.error('toast runtime failed to load', error);
       if (waiting.length === 0) return;
+      // Offline is no sign that the chunk is gone.
+      if (navigator.onLine && ++failed >= MAX_FAILED) return stopWaiting();
       // The same listener is added once.
       window.addEventListener('online', load);
       timer = setTimeout(load, wait);
@@ -55,13 +71,15 @@ function load(): void {
 }
 
 /**
- * Shows a toast: the region appears with the first one. While the runtime does not arrive (offline, a tab left open over
- * a release switch) the message waits and is shown once it does (#679).
+ * Shows a toast: the region appears with the first one. While the runtime does not arrive the message waits (#679): it
+ * is shown if a later try brings the code, and dropped after MAX_FAILED tries online or when the page is left or given
+ * up for another person (@mish/auth fires `pagehide`), so it never reaches someone else.
  */
 export function showToast(content: ToastContent): void {
   if (runtime) return void runtime.showToast(content);
   if (content.id !== undefined) closeToast(content.id);
   waiting.push(content);
+  window.addEventListener('pagehide', stopWaiting);
   load();
 }
 

@@ -287,6 +287,7 @@
     "saveUnknown": "We could not tell whether the course was saved",
     "notDeleted": "The course was not deleted",
     "deleteUnknown": "We could not tell whether the course was deleted",
-    "checkState": "The server did not answer. Reload the page and check whether the action was done."
+    "checkState": "The server did not answer. Reload the page and check whether the action was done.",
+    "offline": "You are offline, so nothing was sent. Try again once you are connected."
   }
 }

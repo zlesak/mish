@@ -35,7 +35,7 @@ const learningData = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-let data: () => Response;
+let data: () => Response | Promise<Response>;
 let save: (body: { objection: boolean }) => Response | Promise<Response>;
 const calls: { method: string; path: string; body: unknown; search: string }[] = [];
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -274,5 +274,23 @@ describe.each(['cs', 'en'])('#679: the objection without an answer, %s', (langua
     expect(await screen.findByText(t('objection.saved'))).toBeTruthy();
     expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(true);
     expect(announced).toEqual([true]);
+  });
+
+  it('a press while the lost change is still being read sends nothing', async () => {
+    let answer = (_: Response) => {};
+    save = () => {
+      data = () => new Promise<Response>((resolve) => (answer = resolve));
+      throw new TypeError('Failed to fetch');
+    };
+    await object();
+    await vi.waitFor(() => expect(calls.filter((c) => c.path === DATA)).toHaveLength(2));
+    save = ({ objection }) => json({ objection, since: null });
+    fireEvent.click(screen.getByRole('checkbox'));
+    await act(async () => {
+      answer(json(learningData()));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
+    expect(screen.getByText(t('objection.unknown'))).toBeTruthy();
   });
 });

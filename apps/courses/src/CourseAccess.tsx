@@ -5,6 +5,7 @@ import {
   createCourseAccessGrant,
   deleteCourseAccessGrant,
   getListCourseAccessGrantsQueryKey,
+  listCourseAccessGrants,
   useListCourseAccessGrants,
   useListGroups,
   type CourseAccessGrant,
@@ -64,7 +65,6 @@ export function CourseAccess({
   const [removing, setRemoving] = useState<CourseAccessGrant | null>(null);
   const [removeError, setRemoveError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [removals, setRemovals] = useState(0);
   const [names, setNames] = useState<ReadonlyMap<string, string>>(() => new Map());
   // #437 (as OwnersSection, ChapterOrder): the removed row takes the "Odebrat" the dialog would return focus to, so the
   // keyboard moves to the row now in its place (or the one above), or to "Přidat zpřístupnění" – never <body>.
@@ -133,18 +133,25 @@ export function CourseAccess({
 
   const confirmRemove = async () => {
     if (!removing) return;
-    setBusy(true);
     setRemoveError('');
-    try {
-      await deleteCourseAccessGrant(courseId, removing.id);
+    if (!navigator.onLine) return setRemoveError(t('left.offline'));
+    setBusy(true);
+    const removed = async () => {
       removedRef.current = { id: removing.id, at: (grants.data ?? []).findIndex((g) => g.id === removing.id) };
       showToast({ tone: 'success', title: t('access.remove.done') });
-      setRemovals((count) => count + 1);
       setRemoving(null);
       await reload();
+    };
+    try {
+      await deleteCourseAccessGrant(courseId, removing.id);
+      await removed();
     } catch (error) {
-      // #638: without an answer the grant may be removed all the same.
-      setRemoveError(unanswered(error) ? `${t('access.remove.unknown')}. ${t('left.checkState')}` : problemText(error));
+      if (!unanswered(error)) return setRemoveError(problemText(error));
+      // #679: the list is read again; without the grant there, it was removed.
+      const found = await listCourseAccessGrants(courseId).catch(() => undefined);
+      if (found && !found.some((g) => g.id === removing.id)) return await removed();
+      setRemoveError(`${t('access.remove.unknown')}. ${t('left.checkState')}`);
+      void reload();
     } finally {
       setBusy(false);
     }
@@ -227,7 +234,8 @@ export function CourseAccess({
             id="course-access-form"
             groupsHref={groupsHref}
             create={(input, options) => createCourseAccessGrant(courseId, input, options)}
-            removals={removals}
+            list={() => listCourseAccessGrants(courseId)}
+            known={grants.data}
             onUnanswered={() => void reload()}
             describeError={(error) => {
               const limit = grantLimit(error);

@@ -1,8 +1,8 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { failureOutcome, isApiError } from '@mish/api-client';
-import { useIdempotencyKey } from '@mish/api-client/idempotency';
-import { createChapterAccessGrant, type AccessGrantInput } from '@mish/api-client/chapters';
+import { createIdempotencyKey, type IdempotencyKey } from '@mish/api-client/idempotency';
+import { createChapterAccessGrant, listChapterAccessGrants, type AccessGrantInput } from '@mish/api-client/chapters';
 import { useListGroups } from '@mish/api-client/courses';
 import { problemMessage, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
@@ -25,6 +25,31 @@ const isKind = (key: unknown): key is Kind => key === 'all' || key === 'group' |
 const isGroupNotFound = (error: unknown) =>
   isApiError(error) && error.status === 422 && !!error.errors?.some((e) => e.code === 'GROUP_NOT_FOUND');
 
+/** What the form needs of a listed grant of a chapter or a course. */
+type ListedGrant = Pick<AccessGrantInput, 'target' | 'validFrom' | 'validTo'> & {
+  id: string;
+  /** A chapter's only: `course` = inherited from a course, never made by this form. */
+  origin?: { type: string };
+};
+
+/** The grant asks for the same target and days as `input` and is this form's kind (not an inherited one). */
+function isAsked(grant: ListedGrant, input: AccessGrantInput): boolean {
+  const time = (value?: string | null) => (value ? Date.parse(value) : null);
+  const target = (t: AccessGrantInput['target']) => JSON.stringify([t.type, t.groupId ?? null, t.userId ?? null]);
+  return (
+    grant.origin?.type !== 'course' &&
+    target(grant.target) === target(input.target) &&
+    time(grant.validFrom) === time(input.validFrom) &&
+    time(grant.validTo) === time(input.validTo)
+  );
+}
+
+/** #679: a create whose outcome is not known: its key, and the grants that were there before it was first sent. */
+interface Open {
+  key: IdempotencyKey;
+  before: ReadonlySet<string> | undefined;
+}
+
 /**
  * The form of "Přidat zpřístupnění": all signed-in users, a group of the teacher (the groups the API lists for them)
  * or one student found by name or login, with optional days from and until. The server validates everything again.
@@ -36,22 +61,25 @@ export default function AccessForm({
   id,
   chapterId,
   create,
+  list,
+  known,
   describeError,
   groupsHref,
-  removals = 0,
   onAdded,
   onUnanswered,
 }: {
   id: string;
   chapterId?: string;
   /** Makes the grant; default: a grant of `chapterId`. */
-  create?: (input: AccessGrantInput, options: RequestInit) => Promise<unknown>;
+  create?: (input: AccessGrantInput, options: RequestInit) => Promise<{ id: string }>;
   /** The user's text of a refusal this form does not know (e.g. a course's grant limit); null = the generic text. */
   describeError?: (error: unknown) => string | null;
   /** "Založit skupinu" when the caller has none: the groups page of the remote chapters. */
   groupsHref: string;
-  /** How many grants were removed since: the same form sent after a removal makes a new grant. */
-  removals?: number;
+  /** Reads the grants anew; default: those of `chapterId`. */
+  list?: () => Promise<readonly ListedGrant[]>;
+  /** The grants the page shows now (undefined: not read), to tell a grant of a lost try from one there before. */
+  known: readonly ListedGrant[] | undefined;
   /** No answer: the grant may be there all the same, so the list is read again. */
   onUnanswered: () => void;
   /** The grant is made; for a student the chosen id and name, so the list can name them. */
@@ -77,8 +105,9 @@ export default function AccessForm({
   }>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // #679: one key for one create: sent again after a lost answer, the server answers with the grant it made then.
-  const createKey = useIdempotencyKey();
+  // #679: the creates without an answer, by what they ask for: sent again (also after the form was changed and back),
+  // each keeps its key, so the server answers with the grant it made then instead of making a second one.
+  const [open] = useState(() => new Map<string, Open>());
 
   const groups = useListGroups({ size: GROUP_SELECT_LIMIT }, { query: { enabled: kind === 'group' } });
   // #443: after a pressed "Zkusit znovu" that brought the groups, the keyboard goes to the control they restored – the
@@ -120,22 +149,48 @@ export default function AccessForm({
       ...(interval.validFrom ? { validFrom: interval.validFrom } : {}),
       ...(interval.validTo ? { validTo: interval.validTo } : {}),
     };
+    // Offline before anything is sent: nothing reaches the server.
+    if (!navigator.onLine) return setFailure(t('offline'));
     setBusy(true);
-    // Offline before anything is sent: the request surely does not reach the server.
-    const offline = !navigator.onLine;
-    try {
-      const send =
-        create ?? ((body: AccessGrantInput, o: RequestInit) => createChapterAccessGrant(chapterId ?? '', body, o));
-      await send(input, { headers: { 'Idempotency-Key': createKey.keyFor({ input, removals }) } });
-      createKey.done();
+    const read = list ?? (() => listChapterAccessGrants(chapterId ?? ''));
+    const send =
+      create ?? ((body: AccessGrantInput, o: RequestInit) => createChapterAccessGrant(chapterId ?? '', body, o));
+    const request = JSON.stringify(input);
+    const held = open.get(request);
+    const attempt: Open = held ?? { key: createIdempotencyKey(), before: known && new Set(known.map((g) => g.id)) };
+    const post = () => send(input, { headers: { 'Idempotency-Key': attempt.key.keyFor(input) } });
+    const added = () => {
+      open.delete(request);
       showToast({ tone: 'success', title: t('add.done') });
       if (kind === 'user' && student) onAdded(student.id, student.name);
       else onAdded();
+    };
+    const unknown = () => {
+      open.set(request, attempt);
+      setFailure(t('add.unknown'));
+      onUnanswered();
+    };
+    try {
+      const made = await post();
+      // A key sent before is answered with the grant made then, also one that was removed since.
+      if (held) {
+        const now = await read().catch(() => undefined);
+        if (!now) return unknown();
+        if (!now.some((g) => g.id === made.id)) {
+          // Removed: once more, as a new create (a new key: never a third time).
+          attempt.key.done();
+          await post();
+        }
+      }
+      added();
     } catch (error) {
-      createKey.failed(error);
+      attempt.key.failed(error);
       if (failureOutcome(error) === 'unanswered') {
-        setFailure(offline ? t('offline') : t('add.unknown'));
-        if (!offline) onUnanswered();
+        // The list decides: the grant asked for, not there before, is the one of this create.
+        const now = await read().catch(() => undefined);
+        const { before } = attempt;
+        if (before && now?.some((g) => !before.has(g.id) && isAsked(g, input))) added();
+        else unknown();
       } else if (isGroupNotFound(error)) {
         setProblems({ group: t('add.groupGone') });
         setGroupId(null);

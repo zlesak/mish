@@ -24,7 +24,7 @@ const old = {
 };
 const current = { id: 'c1', name: 'Stehenní kost', version: 3, state: 'draft', content: { blocks: [] } };
 
-type Mode = 'ok' | 'refused' | 'outage' | 'offline' | 'lost' | 'unread';
+type Mode = 'ok' | 'refused' | 'outage' | 'offline' | 'lost' | 'unread' | 'blind';
 let mode: Mode;
 let stored: Record<string, unknown> & { version: number };
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -35,7 +35,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.pathname === '/api/chapters/c1/versions/2') return json(old);
   if (mode === 'offline') throw new TypeError('Failed to fetch');
   if (method === 'GET')
-    return mode === 'unread' || mode === 'outage' ? problem(503, 'SERVICE_UNAVAILABLE') : json(stored);
+    return ['unread', 'outage', 'blind'].includes(mode) ? problem(503, 'SERVICE_UNAVAILABLE') : json(stored);
   if (mode === 'refused') return problem(403, 'NOT_PERMITTED');
   if (mode === 'outage') return problem(503, 'SERVICE_UNAVAILABLE');
   if (url.searchParams.get('version') !== String(stored.version)) return problem(409, 'VERSION_CONFLICT');
@@ -142,5 +142,24 @@ describe.each(['cs', 'en'])('#679: restoring a version, %s', (language) => {
     await press();
     await waitFor(() => expect(conflict).toHaveBeenCalled());
     expect(restored).not.toHaveBeenCalled();
+  });
+  it('a 409 after a lost try, when nothing can be read, is not said to be somebody else’s change', async () => {
+    const press = await restore(() => (mode = 'unread'));
+    await said(t('unknown'));
+    mode = 'blind';
+    await press();
+    await said(t('unknown'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(conflict).not.toHaveBeenCalled();
+    expect(restored).not.toHaveBeenCalled();
+  });
+  it('offline sends nothing', async () => {
+    fetchSpy.mockClear();
+    await restore(() => {
+      mode = 'offline';
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    });
+    await said(t('offline'));
+    expect(fetchSpy.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
   });
 });

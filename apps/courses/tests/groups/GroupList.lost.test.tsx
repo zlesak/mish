@@ -90,4 +90,19 @@ describe.each(['cs', 'en'])('#679: founding a group, %s', (language) => {
     await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
     expect(creates).toHaveLength(1);
   });
+
+  it('offline after a lost create: nothing is sent, and the next send still repeats that create', async () => {
+    const { send, online } = await create('outage');
+    await screen.findByRole('alert');
+    online.mockReturnValue(false);
+    fetchSpy.mockClear();
+    await send();
+    expect((await screen.findByRole('alert')).textContent).toBe(t('left.offline'));
+    expect(fetchSpy).not.toHaveBeenCalled();
+    online.mockReturnValue(true);
+    mode = 'ok';
+    await send();
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
+    expect(creates[1]!.key).toBe(creates[0]!.key);
+  });
 });

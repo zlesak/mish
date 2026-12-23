@@ -21,15 +21,18 @@ const json = (body: unknown, status = 200) =>
 const problem = (status: number, code: string) => json({ type: 'about:blank', title: code, status, code }, status);
 const object = { id: 'x1', name: 'Stehenní kost', version: 5, ownerId: 'alice-sub' };
 const teachers = {
-  elements: [{ id: 'dana-sub', name: 'Dana Svobodová', roles: ['teacher'], lastSeen: '2026-11-29T10:00:00Z' }],
+  elements: [
+    { id: 'dana-sub', name: 'Dana Svobodová', roles: ['teacher'], lastSeen: '2026-11-29T10:00:00Z' },
+    { id: 'eva-sub', name: 'Eva Třetí', roles: ['teacher'], lastSeen: '2026-11-29T10:00:00Z' },
+  ],
   page: 0,
   size: 50,
-  totalElements: 1,
+  totalElements: 2,
   totalPages: 1,
 };
 
 /** What a write meets; `unread`: the answer is lost and the object cannot be read either. */
-type Mode = 'ok' | 'refused' | 'outage' | 'offline' | 'lost' | 'unread';
+type Mode = 'ok' | 'refused' | 'outage' | 'offline' | 'lost' | 'unread' | 'blind';
 let mode: Mode;
 let stored: typeof object;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -37,7 +40,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.pathname === '/api/users') return json(teachers);
   if (mode === 'offline') throw new TypeError('Failed to fetch');
   if ((init?.method ?? 'GET') === 'GET')
-    return mode === 'unread' || mode === 'outage' ? problem(503, 'SERVICE_UNAVAILABLE') : json(stored);
+    return ['unread', 'outage', 'blind'].includes(mode) ? problem(503, 'SERVICE_UNAVAILABLE') : json(stored);
   if (mode === 'refused') return problem(403, 'NOT_PERMITTED');
   if (mode === 'outage') return problem(503, 'SERVICE_UNAVAILABLE');
   const body = JSON.parse(String(init?.body)) as { ownerId: string; version: number };
@@ -93,7 +96,7 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     next();
     const press = () => user.click(within(dialog).getByRole('button', { name: t('confirm.button') }));
     await press();
-    return { dialog, press };
+    return { dialog, press, user };
   }
   const said = async (dialog: HTMLElement) => (await within(dialog).findByRole('alert')).textContent;
   const done = async () => {
@@ -130,5 +133,70 @@ describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
     mode = 'ok';
     await press();
     await done();
+  });
+
+  /** "Zpět", then another pick. */
+  async function pick(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
+    const picker = await screen.findByRole('dialog', { name: t('title', { name: object.name }) });
+    await user.click(await within(picker).findByRole('button', { name }));
+    await user.click(within(picker).getByRole('button', { name: t('pick') }));
+    return screen.findByRole('alertdialog');
+  }
+  const conflict = () => i18n.t('errors:VERSION_CONFLICT');
+  const notDone = () => {
+    expect(vi.mocked(showToast)).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+  };
+
+  it('offline sends nothing', async () => {
+    fetchSpy.mockClear();
+    await confirm(() => {
+      mode = 'offline';
+      vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    });
+    expect(fetchSpy.mock.calls.filter(([, init]) => init?.method && init.method !== 'GET')).toHaveLength(0);
+  });
+  it('a 409 after a lost try, when nothing can be read, is not said to be somebody else’s change', async () => {
+    const { dialog, press } = await confirm(() => (mode = 'unread'));
+    expect(await said(dialog)).toBe(unknown());
+    mode = 'blind';
+    await press();
+    await waitFor(async () => expect(await said(dialog)).toBe(unknown()));
+    notDone();
+  });
+  it('the same owner two versions on is somebody else’s change, not the lost try', async () => {
+    const { dialog, press } = await confirm(() => (mode = 'outage'));
+    expect(await said(dialog)).toBe(unknown());
+    mode = 'ok';
+    stored = { ...object, ownerId: 'dana-sub', version: 7 };
+    await press();
+    await waitFor(async () => expect(await said(dialog)).toContain(conflict()));
+    notDone();
+  });
+  it('a closed dialog forgets the lost try', async () => {
+    const { dialog, user } = await confirm(() => (mode = 'outage'));
+    expect(await said(dialog)).toBe(unknown());
+    mode = 'ok';
+    stored = { ...object, ownerId: 'dana-sub', version: 6 };
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    await user.click(screen.getByRole('button', { name: t('button') }));
+    const again = await pick(user, /Dana/);
+    await user.click(within(again).getByRole('button', { name: t('confirm.button') }));
+    await waitFor(async () => expect(await said(again)).toContain(conflict()));
+    notDone();
+  });
+  it('another pick forgets the lost try', async () => {
+    const { dialog, user } = await confirm(() => (mode = 'outage'));
+    expect(await said(dialog)).toBe(unknown());
+    mode = 'ok';
+    stored = { ...object, ownerId: 'dana-sub', version: 6 };
+    await user.click(within(dialog).getByRole('button', { name: t('confirm.back') }));
+    const other = await pick(user, /Eva/);
+    await user.click(within(other).getByRole('button', { name: t('confirm.back') }));
+    const again = await pick(user, /Dana/);
+    await user.click(within(again).getByRole('button', { name: t('confirm.button') }));
+    await waitFor(async () => expect(await said(again)).toContain(conflict()));
+    notDone();
   });
 });

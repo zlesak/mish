@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // #679 (from #638): the first code of a group, its answer lost: the section reads the group again and says the code was
 // made, not that it is uncertain whether it was, beside "valid until".
-import { cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -23,9 +23,18 @@ beforeAll(async () => {
 }, 60_000);
 afterEach(() => cleanup());
 
+/** The group is read again only when the test lets it. */
+let read = () => {};
 function Section() {
   const [group, setGroup] = useState<Group>({ id: 'g1', name: 'Anatomie', version: 1, source: 'manual' });
-  return <JoinCodeSection group={group} onChanged={async () => setGroup({ ...group, joinCode: code })} />;
+  const onChanged = () =>
+    new Promise<void>((resolve) => {
+      read = () => {
+        setGroup({ ...group, joinCode: code });
+        resolve();
+      };
+    });
+  return <JoinCodeSection group={group} onChanged={onChanged} />;
 }
 
 describe.each(['cs', 'en'])('#679: the first join code, %s', (language) => {
@@ -37,6 +46,10 @@ describe.each(['cs', 'en'])('#679: the first join code, %s', (language) => {
       </I18nextProvider>,
     );
     await userEvent.click(await screen.findByRole('button', { name: i18n.t('groups:detail.code.generate') }));
+    // One message, once the group has been read: not "not known" and then "made".
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(screen.queryByRole('alert')).toBeNull();
+    act(() => read());
     expect((await screen.findByRole('alert')).textContent).toBe(i18n.t('groups:detail.code.firstMade'));
   });
 });

@@ -174,9 +174,10 @@ function VersionPreview(props: PreviewProps) {
   const isOpen = useIsOpen();
 
   async function restore() {
-    setRestoring(true);
     setFailure(null);
-    const offline = !navigator.onLine;
+    // Offline before anything is sent: nothing reaches the server.
+    if (!navigator.onLine) return setFailure(t('editor.history.offline'));
+    setRestoring(true);
     const old = version.data;
     const sent: LostRestore | undefined = old && {
       versionNumber,
@@ -184,12 +185,16 @@ function VersionPreview(props: PreviewProps) {
       state: props.state,
       holds: (found) => found.name === old.name && sameContent(found.content, old.content),
     };
-    /** The chapter, when it is the restore of this version that was sent without an answer. */
+    /**
+     * The chapter, when it holds the restore of this version that was sent without an answer; 'unread' when there was
+     * such a try and the chapter cannot be read.
+     */
     const restoredNow = async () => {
       const lost = lostRef.current;
       if (lost?.versionNumber !== versionNumber) return undefined;
       const found = await getChapter(chapterId).catch(() => undefined);
-      return found && isStored(found, lost) ? found : undefined;
+      if (!found) return 'unread';
+      return isStored(found, lost) ? found : undefined;
     };
     const done = (chapter: Chapter) => {
       lostRef.current = undefined;
@@ -199,22 +204,21 @@ function VersionPreview(props: PreviewProps) {
       done(await restoreChapterVersion(chapterId, versionNumber, { version: currentVersion }));
     } catch (error) {
       const outcome = failureOutcome(error);
-      if (outcome === 'unanswered' && !offline) lostRef.current = sent;
+      if (outcome === 'unanswered') lostRef.current = sent;
+      const conflicted = isApiError(error) && error.code === 'VERSION_CONFLICT';
       // #679: a lost answer, or a conflict that may be with the restore itself: the chapter is read.
-      const found =
-        !offline && (outcome === 'unanswered' || (isApiError(error) && error.code === 'VERSION_CONFLICT'))
-          ? await restoredNow()
-          : undefined;
-      if (found) return done(found);
+      const found = outcome === 'unanswered' || conflicted ? await restoredNow() : undefined;
+      if (found && found !== 'unread') return done(found);
+      // Nothing is known: without an answer, or a conflict that may be with the lost try and nothing can be read.
+      const unknown = outcome === 'unanswered' || (conflicted && found === 'unread');
       if (!isOpen()) {
-        const title = outcome === 'refused' ? t('editor.left.notRestored') : t('editor.left.restoreUnknown');
+        const title = unknown ? t('editor.left.restoreUnknown') : t('editor.left.notRestored');
         if (outcome) showToast({ tone: 'warning', title, description: props.chapterName });
         return;
       }
       setRestoring(false);
-      if (isApiError(error) && error.code === 'VERSION_CONFLICT') props.onConflict();
-      else if (outcome === 'unanswered')
-        setFailure(offline ? t('editor.history.offline') : t('editor.history.unknown'));
+      if (unknown) setFailure(t('editor.history.unknown'));
+      else if (conflicted) props.onConflict();
       else setFailure(t('editor.history.failed', { reason: problemText(error) }));
     }
   }

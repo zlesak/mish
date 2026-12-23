@@ -114,4 +114,49 @@ describe('@mish/ui/toast entry (#234)', () => {
     await act(() => vi.advanceTimersByTimeAsync(6_000));
     expect(await screen.findByText('Počká')).toBeTruthy();
   });
+
+  const gone = () => {
+    let missing = true;
+    vi.doMock('../../src/primitives/Toast/runtime', async (importOriginal) => {
+      if (missing) throw new Error('chunk gone');
+      return importOriginal();
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    return () => (missing = false);
+  };
+
+  // #679: a tab left open over a release switch never gets the chunk: the tries end.
+  it('gives a waiting message up after a number of tries', async () => {
+    const back = gone();
+    const error = vi.mocked(console.error);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    onTestFinished(() => void vi.useRealTimers());
+    const { ToastRegion, showToast } = await freshEntry();
+    render(<ToastRegion label="Oznámení" closeLabel="Zavřít" />);
+    act(() => showToast({ tone: 'warning', title: 'Starý' }));
+    for (let i = 0; i < 20; i++) await act(() => vi.advanceTimersByTimeAsync(60_000));
+    const tries = error.mock.calls.length;
+    expect(tries).toBeLessThanOrEqual(10);
+    for (let i = 0; i < 5; i++) await act(() => vi.advanceTimersByTimeAsync(60_000));
+    expect(error.mock.calls.length).toBe(tries);
+    back();
+    act(() => showToast({ tone: 'warning', title: 'Nový' }));
+    expect(await screen.findByText('Nový')).toBeTruthy();
+    expect(screen.queryByText('Starý')).toBeNull();
+  });
+
+  // #679: the page is over (left, or given up because another person signed in: @mish/auth fires `pagehide`).
+  it('drops a waiting message when the page is left', async () => {
+    const back = gone();
+    const { ToastRegion, showToast } = await freshEntry();
+    render(<ToastRegion label="Oznámení" closeLabel="Zavřít" />);
+    act(() => showToast({ tone: 'warning', title: 'Cizí' }));
+    await vi.waitFor(() => expect(console.error).toHaveBeenCalled());
+    act(() => void window.dispatchEvent(new Event('pagehide')));
+    back();
+    act(() => void window.dispatchEvent(new Event('online')));
+    act(() => showToast({ tone: 'warning', title: 'Další' }));
+    expect(await screen.findByText('Další')).toBeTruthy();
+    expect(screen.queryByText('Cizí')).toBeNull();
+  });
 });

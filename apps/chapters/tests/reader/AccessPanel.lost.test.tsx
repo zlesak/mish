@@ -27,20 +27,42 @@ const grant = {
 /** What a write meets: a refusal, a server that does not answer, no connection, an answer lost after the write. */
 type Mode = 'ok' | 'refused' | 'outage' | 'offline' | 'lost';
 let mode: Mode;
-let grants: unknown[];
+type Grant = typeof grant & Record<string, unknown>;
+let grants: Grant[];
+/** The list cannot be read. */
+let unreadable: boolean;
+/** As the server's idempotency: a key answers with the grant it made then, also after that grant was removed. */
+const answered = new Map<string, Grant>();
 const keys: (string | null)[] = [];
+let made = 0;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const method = init?.method ?? 'GET';
   if (mode === 'offline') throw new TypeError('Failed to fetch');
-  if (method === 'GET' && url.pathname === '/api/chapters/c1/access-grants') return json(grants);
+  if (method === 'GET' && url.pathname === '/api/chapters/c1/access-grants')
+    return unreadable ? problem(503, 'SERVICE_UNAVAILABLE') : json(grants);
+  if (method === 'GET' && url.pathname === '/api/groups')
+    return json({ total: 1, page: 0, elements: [{ id: 'g1', name: 'Kroužek' }] });
   if (method === 'GET') return problem(404, 'NOT_FOUND');
-  if (method === 'POST') keys.push(new Headers(init?.headers).get('Idempotency-Key'));
+  const key = new Headers(init?.headers).get('Idempotency-Key');
+  if (method === 'POST') keys.push(key);
   if (mode === 'refused') return problem(403, 'NOT_PERMITTED');
   if (mode === 'outage') return problem(503, 'SERVICE_UNAVAILABLE');
-  grants = method === 'POST' ? [grant] : [];
+  if (method === 'DELETE') {
+    const id = url.pathname.split('/').pop();
+    if (!grants.some((g) => g.id === id)) return problem(404, 'NOT_FOUND');
+    grants = grants.filter((g) => g.id !== id);
+    if (mode === 'lost') throw new TypeError('Failed to fetch');
+    return new Response(null, { status: 204 });
+  }
+  let held = key ? answered.get(key) : undefined;
+  if (!held) {
+    held = { ...grant, ...(JSON.parse(String(init?.body)) as object), id: `gr${++made}` } as Grant;
+    grants = [...grants, held];
+    if (key) answered.set(key, held);
+  }
   if (mode === 'lost') throw new TypeError('Failed to fetch');
-  return method === 'POST' ? json(grant, 201) : new Response(null, { status: 204 });
+  return json(held, 201);
 });
 
 let i18n: I18n;
@@ -77,20 +99,146 @@ describe.each(['cs', 'en'])('#679: the access of a chapter, %s', (language) => {
   });
   beforeEach(() => {
     mode = 'ok';
+    unreadable = false;
     grants = [];
+    answered.clear();
     keys.length = 0;
+    made = 0;
   });
 
   async function fill() {
     const user = userEvent.setup();
     panel();
-    await screen.findByText(t('empty.text'), { exact: false });
-    await user.click(screen.getByRole('button', { name: t('add.title') }));
-    await user.click(await screen.findByRole('button', { name: new RegExp(t('add.kind')) }));
-    await user.click(await screen.findByRole('option', { name: t('add.kinds.all') }));
+    if (grants.length === 0) await screen.findByText(t('empty.text'), { exact: false });
+    else await screen.findByRole('list', { name: t('list') });
+    const open = async (kind: 'all' | 'group' = 'all') => {
+      if (!screen.queryByRole('button', { name: t('add.submit') }))
+        await user.click(screen.getByRole('button', { name: t('add.title') }));
+      await user.click(await screen.findByRole('button', { name: new RegExp(t('add.kind')) }));
+      await user.click(await screen.findByRole('option', { name: t(`add.kinds.${kind}`) }));
+      if (kind === 'group') {
+        await user.click(await screen.findByRole('button', { name: new RegExp(t('add.group.label')) }));
+        await user.click(await screen.findByRole('option', { name: 'Kroužek' }));
+      }
+    };
+    await open();
     const send = () => user.click(screen.getByRole('button', { name: t('add.submit') }));
-    return { user, send };
+    return { user, send, open };
   }
+  const closed = () => waitFor(() => expect(screen.queryByRole('button', { name: t('add.submit') })).toBeNull());
+  const posted = (count: number) => waitFor(() => expect(keys).toHaveLength(count));
+  const ofType = (type: string) => grants.filter((g) => g.target.type === type);
+  const removeAll = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole('button', { name: new RegExp(`^${t('remove.button')}`) }));
+    const dialog = await screen.findByRole('alertdialog');
+    await user.click(within(dialog).getByRole('button', { name: t('remove.confirm') }));
+    await screen.findByText(t('empty.text'), { exact: false });
+  };
+
+  it('add, remove, add the same again: a new key, and the grant is there', async () => {
+    const { user, send, open } = await fill();
+    await send();
+    await closed();
+    await removeAll(user);
+    await open();
+    await send();
+    await closed();
+    expect(grants).toHaveLength(1);
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).not.toBe(keys[0]);
+  });
+
+  it('adding: a lost answer of a grant that the list shows ends as added', async () => {
+    const { send } = await fill();
+    mode = 'lost';
+    await send();
+    await closed();
+    const list = await screen.findByRole('list', { name: t('list') });
+    expect(list.textContent).toContain(t('target.all'));
+    expect(screen.queryByText(t('add.unknown'))).toBeNull();
+    expect(keys).toHaveLength(1);
+  });
+
+  /** A lost answer after which the list cannot be read: nothing is known. */
+  async function lostUnread() {
+    const form = await fill();
+    mode = 'lost';
+    unreadable = true;
+    await form.send();
+    expect(await screen.findByText(t('add.unknown'))).toBeTruthy();
+    mode = 'ok';
+    return form;
+  }
+
+  it('adding: sent again after a lost answer, one grant and the same key', async () => {
+    const { send } = await lostUnread();
+    unreadable = false;
+    await send();
+    await closed();
+    expect(keys).toEqual([keys[0], keys[0]]);
+    expect(grants).toHaveLength(1);
+  });
+
+  it('adding: a grant that was there before is not the one of this try', async () => {
+    grants = [{ ...grant, id: 'old' } as Grant];
+    const { send } = await fill();
+    mode = 'outage';
+    await send();
+    expect(await screen.findByText(t('add.unknown'))).toBeTruthy();
+  });
+
+  it('adding: a grant of other days is not the one asked for', async () => {
+    const { send } = await fill();
+    mode = 'outage';
+    grants = [{ ...grant, id: 'other', validFrom: '2027-01-01T00:00:00.000Z' } as Grant];
+    await send();
+    expect(await screen.findByText(t('add.unknown'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('add.submit') })).toBeTruthy();
+  });
+
+  it('adding: the grant of the lost answer was removed meanwhile: sent again, it is made anew', async () => {
+    const { send } = await lostUnread();
+    unreadable = false;
+    grants = [];
+    await send();
+    await closed();
+    expect(grants).toHaveLength(1);
+    expect(keys).toHaveLength(3);
+    expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it('adding: a resend whose grant cannot be checked is not said as added', async () => {
+    const { send } = await lostUnread();
+    await send();
+    await posted(2);
+    expect(await screen.findByText(t('add.unknown'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('add.submit') })).toBeTruthy();
+  });
+
+  it('adding: a form changed and back while the first try is undecided makes no second grant', async () => {
+    const { send, open } = await lostUnread();
+    mode = 'lost';
+    await open('group');
+    await send();
+    await posted(2);
+    mode = 'ok';
+    unreadable = false;
+    await open('all');
+    await send();
+    await closed();
+    expect(ofType('all-authenticated')).toHaveLength(1);
+    expect(keys[2]).toBe(keys[0]);
+  });
+
+  it('adding: an inherited grant of a course is not the one asked for', async () => {
+    const { send } = await fill();
+    mode = 'outage';
+    grants = [{ ...grant, id: 'course', origin: { type: 'course' } } as Grant];
+    await send();
+    expect(await screen.findByText(t('add.unknown'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: t('add.submit') })).toBeTruthy();
+  });
 
   it('adding: a refusal stays a refusal', async () => {
     const { send } = await fill();
@@ -111,20 +259,12 @@ describe.each(['cs', 'en'])('#679: the access of a chapter, %s', (language) => {
     expect(keys[1]).toBe(keys[0]);
   });
 
-  it('adding: a lost answer reads the list again', async () => {
-    const { send } = await fill();
-    mode = 'lost';
-    await send();
-    const list = await screen.findByRole('list', { name: t('list') });
-    expect(list.textContent).toContain(t('target.all'));
-    expect(screen.getByRole('alert').textContent).toBe(t('add.unknown'));
-  });
-
   it('adding: offline says that nothing was sent', async () => {
     const { send } = await fill();
     goOffline();
     await send();
     expect((await screen.findByRole('alert')).textContent).toBe(t('offline'));
+    expect(keys).toHaveLength(0);
   });
 
   async function removing(next: () => void) {

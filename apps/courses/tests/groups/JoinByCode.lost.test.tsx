@@ -68,4 +68,10 @@ describe.each(['cs', 'en'])('#679: joining a group by its code, %s', (language) 
     expect((await screen.findByRole('alert')).textContent).toBe(t('left.offline'));
     expect(field.getAttribute('aria-invalid')).not.toBe('true');
   });
+
+  it('offline sends nothing', async () => {
+    fetchSpy.mockClear();
+    await join('offline');
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
 });

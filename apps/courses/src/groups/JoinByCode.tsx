@@ -56,14 +56,15 @@ function Join({ Page, basePath }: RemoteAppProps) {
     setError('');
     setUnsure('');
     if (!code.trim()) return setError(t('join.required'));
+    // Offline before anything is sent: nothing reaches the server.
+    if (!navigator.onLine) return setUnsure(t('left.offline'));
     setBusy(true);
-    const offline = !navigator.onLine;
     try {
       setJoined(await joinGroup({ code: code.trim() }));
       setCode('');
     } catch (failure) {
       // Sent again, a join that happened is answered as the first one (the server: already a member).
-      if (unanswered(failure)) setUnsure(offline ? t('left.offline') : t('join.unknown'));
+      if (unanswered(failure)) setUnsure(t('join.unknown'));
       else setError(failureText(failure));
     } finally {
       setBusy(false);
