@@ -365,6 +365,43 @@ describe('cancelled loading stays cancelled', () => {
     update(viewer([femur, tibia], 'femur'));
     await waitFor(() => expect(document.querySelector('[data-rendered-model="femur"]')).not.toBeNull());
   });
+
+  it('cancelled by a click, then another model is asked for: the reset lasts', async () => {
+    textureFiles();
+    vi.mocked(TextureManager.prototype.loadTextureWithAuth).mockImplementation(
+      (_url, _auth, onProgress, signal) =>
+        new Promise((_, reject) => {
+          onProgress?.(10, 'downloading-texture');
+          signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        }),
+    );
+    serve();
+    const both = (active: string, mainTextureUrl?: string) => (
+      <ModelViewer
+        models={[
+          { ...femur, ...(mainTextureUrl ? { mainTextureUrl } : {}) },
+          { id: 'tibia', url: '/api/models/tibia/file' },
+        ]}
+        activeModelId={active}
+        areas={areas}
+        detectWebGL2={() => true}
+      />
+    );
+    const { update } = await renderWithI18n(both('femur'));
+    await drawnModel();
+    update(both('femur', '/slow.png'));
+    const cancel = await screen.findByRole('button', { name: 'Zrušit načítání' });
+    // As in a browser: what the abort brings about runs inside the click, so React counts it as part of it.
+    const clicking = vi.spyOn(window, 'event', 'get').mockReturnValue(new MouseEvent('click'));
+    await userEvent.click(cancel);
+    await settle();
+    clicking.mockRestore();
+    await state('cancelled');
+    update(both('tibia', '/slow.png'));
+    await settle();
+    expect(screen.queryByRole('button', { name: 'Načíst znovu' })).toBeNull();
+    expect(document.querySelector('[data-viewer-state="cancelled"]')).toBeNull();
+  });
 });
 
 describe('the message of a failure', () => {
@@ -639,18 +676,54 @@ describe('a file that failed', () => {
     vi.restoreAllMocks();
   });
 
-  it('the focus on "Zkusit znovu" goes to the scene when the model arrives after all', async () => {
+  it.each([
+    ['failed', 500],
+    ['was gone', 404],
+  ])('a file that %s is loading again: progress, no old message', async (_, status) => {
     const net = held();
     const { update } = await renderWithI18n(both('femur'));
-    await (await net.next(0)).answer(500);
-    await state('error');
+    await (await net.next(0)).answer(status);
+    await state(status === 404 ? 'unavailable' : 'error');
     update(both('tibia'));
     await (await net.next(1)).answer();
     await state('idle');
     update(both('femur'));
+    await net.next(2);
+    await state('loading');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('Model teď není dostupný')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Zrušit načítání' })).toBeTruthy();
+    await (await net.next(2)).answer(500);
+    await state('error');
+    expect(screen.getByRole('alert').textContent).toContain('Model se nepodařilo zobrazit');
+  });
+
+  it.each([500, 404])(
+    'asked for again while loading, then answering %s: the drawn model has no message',
+    async (status) => {
+      const net = held();
+      const { update } = await renderWithI18n(both('femur'));
+      await net.next(0);
+      update(both('tibia'));
+      update(both('femur'));
+      await (await net.next(0)).answer(status);
+      await (await net.next(1)).answer();
+      await (await net.next(2)).answer();
+      await drawnModel();
+      await state('idle');
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.queryByText('Model teď není dostupný')).toBeNull();
+    },
+  );
+
+  it('the focus on "Zkusit znovu" goes to the scene when a new version loads', async () => {
+    const net = held();
+    const { update } = await show();
+    await (await net.next(0)).answer(500);
     act(() => button('Zkusit znovu').focus());
-    await (await net.next(2)).answer();
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Zkusit znovu' })).toBeNull());
+    update(viewer([{ ...femur, version: 2 }]));
+    await net.next(1);
+    expect(screen.queryByRole('button', { name: 'Zkusit znovu' })).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('application'));
   });
 
@@ -668,20 +741,6 @@ describe('a file that failed', () => {
     await state('error');
     expect(document.activeElement).toBe(outside);
     outside.remove();
-  });
-
-  it('"not available" stays over a later error of the same file', async () => {
-    const net = held();
-    const { update } = await renderWithI18n(both('femur'));
-    await (await net.next(0)).answer(404);
-    await state('unavailable');
-    update(both('tibia'));
-    await (await net.next(1)).answer();
-    await state('idle');
-    update(both('femur'));
-    await (await net.next(2)).answer(500);
-    await settle();
-    await state('unavailable');
   });
 });
 
@@ -709,5 +768,157 @@ describe('a new download after a cancel', () => {
     await act(async () => arrive(new Texture()));
     await state('idle');
     vi.restoreAllMocks();
+  });
+});
+
+describe('a texture replaced on a drawn model', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** The first texture arrives, the next ones wait for `arrive()`. */
+  function slowTextures() {
+    const first = new Texture();
+    const freed = vi.spyOn(first, 'dispose');
+    let arrive!: () => void;
+    vi.spyOn(TextureManager.prototype, 'loadTextureWithAuth').mockImplementation(
+      (url, _auth, onProgress, signal) =>
+        new Promise((resolve, reject) => {
+          onProgress?.(10, 'downloading-texture');
+          signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+          if (url === '/first.png') resolve(first);
+          else arrive = () => resolve(new Texture());
+        }),
+    );
+    return {
+      freed,
+      arrive: async () => {
+        await waitFor(() => expect(arrive).toBeDefined());
+        await act(async () => arrive());
+      },
+    };
+  }
+  const main = (url: string) => ({ ...femur, mainTextureUrl: url });
+
+  it('the old picture stays until the new one is there', async () => {
+    const textures = slowTextures();
+    serve();
+    const { update } = await show([main('/first.png')]);
+    await drawnModel();
+    update(viewer([main('/second.png')]));
+    await screen.findByRole('button', { name: 'Zrušit načítání' });
+    expect(textures.freed).not.toHaveBeenCalled();
+    await textures.arrive();
+    await waitFor(() => expect(textures.freed).toHaveBeenCalled());
+  });
+
+  it('cancelled: the old picture stays', async () => {
+    const textures = slowTextures();
+    serve();
+    const { update } = await show([main('/first.png')]);
+    await drawnModel();
+    update(viewer([main('/second.png')]));
+    await cancelLoad();
+    await state('cancelled');
+    expect(textures.freed).not.toHaveBeenCalled();
+  });
+
+  const question = (id: string) => ({
+    ...femur,
+    mainTextureUrl: `/${id}.png`,
+    textures: [{ id, url: `/${id}.png` }],
+  });
+  const asked = (id: string) =>
+    picked([question(id)], {
+      activeTextureId: id,
+      highlightOn: 'shown',
+      areaLabels: 'letters',
+      areas: [{ textureId: id, color: '#ff0000', letter: 'B' }],
+      correctArea: { textureId: id, color: '#ff0000' },
+      highlightedArea: { textureId: id, color: '#ff0000', letter: 'B' },
+    });
+
+  it('another question of a quiz never shows the previous one', async () => {
+    vi.spyOn(TextureManager.prototype, 'loadTextureWithAuth').mockImplementation(
+      (url, _auth, onProgress, signal) =>
+        new Promise((resolve, reject) => {
+          onProgress?.(10, 'downloading-texture');
+          signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+          if (url === '/first.png') resolve(new Texture());
+        }),
+    );
+    serve();
+    const { update } = await renderWithI18n(asked('first'));
+    await drawnModel();
+    expect(screen.getByTestId('correct-area').textContent).toContain('obtažená');
+    expect(screen.getByTestId('selection-legend')).toBeTruthy();
+    const before = screen.getByRole('application');
+    update(asked('second'));
+    await cancelLoad();
+    await state('cancelled');
+    expect(screen.getByRole('application')).not.toBe(before);
+    expect(document.querySelector('[data-rendered-model]')).toBeNull();
+    expect(button('Načíst znovu')).toBeTruthy();
+    // No claim about a model that is not drawn.
+    expect(screen.getByTestId('correct-area').textContent).toBe('Správná oblast: B');
+    expect(screen.queryByTestId('selection-legend')).toBeNull();
+  });
+
+  it('a main texture replaced while another texture is shown is freed', async () => {
+    const textures = slowTextures();
+    serve();
+    const shown = (url: string) =>
+      picked([{ ...main(url), textures: [{ id: 'mask', url: '/first.png?mask' }] }], { activeTextureId: 'mask' });
+    const { update } = await renderWithI18n(shown('/first.png'));
+    await textures.arrive();
+    await drawnModel();
+    update(shown('/second.png'));
+    await textures.arrive();
+    await waitFor(() => expect(textures.freed).toHaveBeenCalled());
+  });
+
+  it('a later download does not leave the old picture without a message', async () => {
+    const textures = slowTextures();
+    serve();
+    const { update } = await show([main('/first.png')]);
+    await drawnModel();
+    update(viewer([main('/second.png')]));
+    await cancelLoad();
+    await state('cancelled');
+    update(viewer([{ ...main('/second.png'), textures: [{ id: 'mask', url: '/mask.png' }] }]));
+    await screen.findByRole('button', { name: 'Zrušit načítání' });
+    await textures.arrive();
+    await state('cancelled');
+    expect(button('Načíst znovu')).toBeTruthy();
+  });
+
+  it('back to an earlier texture and cancelled: a later download does not take the notice away', async () => {
+    textureFiles();
+    const waiting: (() => void)[] = [];
+    vi.mocked(TextureManager.prototype.loadTextureWithAuth).mockImplementation(
+      (_url, _auth, onProgress, signal) =>
+        new Promise((resolve, reject) => {
+          onProgress?.(10, 'downloading-texture');
+          signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+          waiting.push(() => resolve(new Texture()));
+        }),
+    );
+    const arrive = async () => {
+      await waitFor(() => expect(waiting.length).toBeGreaterThan(0));
+      await act(async () => waiting.shift()!());
+    };
+    serve();
+    const { update } = await show([main('/first.png')]);
+    await arrive();
+    await drawnModel();
+    update(viewer([main('/second.png')]));
+    await arrive();
+    await state('idle');
+    update(viewer([main('/first.png')]));
+    await cancelLoad();
+    await state('cancelled');
+    waiting.length = 0;
+    update(viewer([{ ...main('/first.png'), textures: [{ id: 'mask', url: '/mask.png' }] }]));
+    await screen.findByRole('button', { name: 'Zrušit načítání' });
+    await arrive();
+    await state('cancelled');
   });
 });

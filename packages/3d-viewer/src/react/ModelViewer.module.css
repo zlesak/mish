@@ -159,7 +159,10 @@
   display: none;
 }
 
+/* Positioned: unpositioned, WebKit paints the canvas over it and the cancel button takes no click. */
 .progress {
+  position: relative;
+  z-index: var(--controls-layer);
   display: grid;
   gap: var(--mish-space-2);
 
@@ -750,7 +753,8 @@
 }
 
 .field {
-  min-block-size: var(--mish-size-target-min);
+  /* A height, not a minimum: WebKit ignores the minimum of a select. */
+  block-size: var(--mish-size-target-min);
   inline-size: 100%;
   font: inherit;
   color: var(--mish-color-ink);

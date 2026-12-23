@@ -419,8 +419,9 @@ export class ViewerController {
 
   private syncTextures(previous: ViewerModel, model: ViewerModel): void {
     if ((previous.mainTextureUrl ?? null) !== (model.mainTextureUrl ?? null)) {
-      if (previous.mainTextureUrl) void this.removeMainTexture(model.id);
+      // A new one takes the old one's place when it arrives, so the model keeps its picture until then.
       if (model.mainTextureUrl) void this.addMainTexture(model.mainTextureUrl, model.id);
+      else void this.removeMainTexture(model.id);
       if (this.shown.activeModelId === model.id) void this.switchToMainTexture(model.id);
     }
     if (sameTextures(previous.textures, model.textures)) return;

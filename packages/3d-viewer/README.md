@@ -42,7 +42,11 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   vynechal), ukážou tento stav (`data-viewer-state="unavailable"`, `onUnavailable(modelId)`), ne chybu prohlížeče.
   Selhání se přičítá **modelu, kterému soubor patří**: viewer stahuje soubory všech modelů v `models`, chyba
   neaktivního modelu aktivní model neovlivní a ukáže se, až bude ten model aktivní (jen pro tutéž URL a `version`).
-  Jiné chyby zůstávají chybou s „Zkusit znovu“. Chyba souboru modelu zmizí, jakmile se model vykreslí.
+  Jiné chyby zůstávají chybou s „Zkusit znovu“. Když se o soubor žádá znovu (přepnutí zpět na model, nová verze),
+  stará hláška zmizí a je vidět průběh.
+- **Vyměněná hlavní textura** (stejný model, jiná `mainTextureUrl`): původní obraz zůstává, dokud nová nedorazí – i po
+  zrušení nebo chybě. **Otázka kvízu** (`highlightOn="shown"`) s jinou zobrazenou texturou je naopak nová scéna:
+  barvy a obtažení předchozí otázky za ni nikdy nestojí (soubor modelu se žádá znovu).
 - **Chyba textury** (i 404/410) model neskryje: u vykresleného modelu hlásí „Texturu se nepodařilo načíst“; hostitel se
   o ní dozví přes `onError` (404/410 bez hlášení selhání). Patří URL textury: zmizí, když ji hostitel vymění nebo odebere, nebo když se textura z téže URL později
   načte.

@@ -50,6 +50,8 @@ export class Model {
     this.mainTexture = textureUrl;
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.needsUpdate = true;
+    // The one it replaces may be on no material (another texture shown): freed here.
+    if (this.loadedMainTexture !== texture) this.loadedMainTexture?.dispose();
     this.loadedMainTexture = texture;
   }
 

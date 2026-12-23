@@ -170,6 +170,8 @@ export interface ModelViewerHandle {
 }
 
 type Failure = { kind: 'unavailable' | 'error'; entry: string };
+const textureUrls = (model: ViewerModel | undefined) =>
+  [model?.mainTextureUrl, ...(model?.textures ?? []).map((texture) => texture.url)].filter((url) => !!url) as string[];
 const entryKey = (model: ViewerModel | undefined) => (model ? `${model.url} ${model.version ?? ''}` : '');
 
 /** A 404/410 of a model file: the model is not available (any more), not a failure of the viewer. */
@@ -213,6 +215,12 @@ type Progress = { percent: number; phase: LoadPhase };
  * the keyboard alternative of clicking, load progress with cancel, an error state and a fallback without WebGL 2.
  */
 export function ModelViewer(props: ModelViewerProps) {
+  // A quiz question shows its own texture (`highlightOn="shown"`): another one is another scene, so the previous
+  // question's colours and outline never stand for it, also while loading or after a cancel.
+  return <Viewer key={props.highlightOn === 'shown' ? props.activeTextureId : ''} {...props} />;
+}
+
+function Viewer(props: ModelViewerProps) {
   const { detectWebGL2 = isWebGL2Available } = props;
   const [webgl2] = useState(() => detectWebGL2());
   const [attempt, setAttempt] = useState(0);
@@ -444,6 +452,13 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   /** Addresses of the textures that failed and have not loaded since. */
   const [lostTextures, setLostTextures] = useState<ReadonlySet<string>>(() => new Set());
 
+  /** Addresses of the textures in the scene. */
+  const [textureSet, setTextureSet] = useState<ReadonlySet<string>>(() => new Set());
+  /** The main texture a cancel left out. */
+  const [cut, setCut] = useState<string>();
+  /** The model and version the cancel was said of. */
+  const [cancelledKey, setCancelledKey] = useState<string>();
+
   useEffect(() => {
     latestRef.current = props;
   });
@@ -534,7 +549,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
       onModelRendered: (modelId) => {
         setRenderedModelId(modelId);
         setDrawn(entryKey(latestRef.current.models.find((m) => m.id === modelId)));
-        // The model file has arrived after all, also when it was cancelled while being processed.
+        // Drawn also when cancelled while being processed.
         setStatus((s) => (s === 'cancelled' ? 'idle' : s));
         setFailures((previous) => {
           const next = new Map(previous);
@@ -542,11 +557,13 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
         });
         latestRef.current.onModelRendered?.(modelId);
       },
-      onTextureLoaded: (url) =>
+      onTextureLoaded: (url) => {
+        setTextureSet((previous) => (previous.has(url) ? previous : new Set(previous).add(url)));
         setLostTextures((previous) => {
           const next = new Set(previous);
           return next.delete(url) ? next : previous;
-        }),
+        });
+      },
       onError: (error, { modelId, stale, textureUrl }) => {
         setProgress(null);
         const unavailable = isModelUnavailable(error);
@@ -568,13 +585,8 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
           return;
         }
         const entry = entryKey(latestRef.current.models.find((m) => m.id === modelId));
-        setFailures((previous) => {
-          const known = previous.get(modelId);
-          // "Not available" wins over a later error of the same file.
-          const kind =
-            unavailable || (known?.entry === entry && known.kind === 'unavailable') ? 'unavailable' : 'error';
-          return new Map(previous).set(modelId, { kind, entry });
-        });
+        const kind = unavailable ? 'unavailable' : 'error';
+        setFailures((previous) => new Map(previous).set(modelId, { kind, entry }));
       },
     });
     instance.init(canvas).then(
@@ -602,21 +614,30 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   const unavailable = activeMissing || activeFailure === 'unavailable';
   // Only a texture is missing: said once the model is drawn without it.
   const textureOnly =
-    status !== 'error' &&
-    !activeFailure &&
-    [activeEntry?.mainTextureUrl, ...(activeEntry?.textures ?? []).map((texture) => texture.url)].some(
-      (url) => !!url && lostTextures.has(url),
-    );
+    status !== 'error' && !activeFailure && textureUrls(activeEntry).some((url) => lostTextures.has(url));
+  // A texture taken out of `models` leaves the scene.
+  const listed = new Set(models.flatMap(textureUrls));
+  if ([...textureSet].some((url) => !listed.has(url))) {
+    setTextureSet(new Set([...textureSet].filter((url) => listed.has(url))));
+  }
   const failed =
     !unavailable && (textureOnly ? drawn === entryKey(activeEntry) : status === 'error' || activeFailure === 'error');
 
-  // "Cancelled" belongs to the model and version it was said of; another one is loaded.
+  // "Cancelled" and a failed file belong to what was on screen then; another model or version, or this one asked for
+  // again, is loading.
   const activeKey = `${activeModelId} ${entryKey(activeEntry)}`;
   const [shownKey, setShownKey] = useState(activeKey);
   if (shownKey !== activeKey) {
     setShownKey(activeKey);
-    setStatus((s) => (s === 'cancelled' ? 'idle' : s));
+    setCut(undefined);
+    setFailures((previous) => {
+      const next = new Map(previous);
+      return next.delete(activeModelId ?? '') ? next : previous;
+    });
   }
+  // Asked of the state on every render, not once per switch: React can drop an update made while rendering when the
+  // updates of a click (those a cancel brings) are still waiting.
+  if (status === 'cancelled' && cancelledKey !== activeKey) setStatus('idle');
 
   // Reported for the model on screen only, with its own id.
   useEffect(() => {
@@ -808,6 +829,9 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
     controller?.cancelLoading();
     setProgress(null);
     setStatus('cancelled');
+    setCancelledKey(activeKey);
+    const main = activeEntry?.mainTextureUrl;
+    if (main && !textureSet.has(main)) setCut(main);
   };
 
   const phaseText = useMemo(() => {
@@ -832,17 +856,21 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   // "idle" – the model the host asked for is not on screen yet. Settled means the active model rendered or failed, so
   // hosts and tests waiting for a settled state never stop at that gap (CI fix after M2-6: the LoadError story read
   // "loading" after catching it).
+  // A later download does not end "cancelled" for good while the texture it left out is still missing.
+  const stillCut =
+    status === 'idle' && !!cut && cut === activeEntry?.mainTextureUrl && !textureSet.has(cut) && !lostTextures.has(cut);
+  const cancelled = status === 'cancelled' || stillCut;
   const awaitingModel =
-    status === 'idle' && !!activeModelId && !unavailable && !failed && renderedModelId !== activeModelId;
-  const shownStatus = awaitingModel ? 'loading' : status;
+    status === 'idle' && !!activeModelId && !unavailable && !failed && !stillCut && renderedModelId !== activeModelId;
+  const shownStatus = stillCut ? 'cancelled' : awaitingModel ? 'loading' : status;
   const loading = shownStatus === 'loading' || shownStatus === 'starting';
   // A model taken out of `models` leaves the scene.
   if (drawn && !models.some((m) => entryKey(m) === drawn)) setDrawn(undefined);
   // #614: the active model is not on screen and will not be: the stage's tools for it are off.
-  const noModel =
-    (unavailable || failed || status === 'cancelled') && (!activeEntry || entryKey(activeEntry) !== drawn);
+  const noModel = (unavailable || failed || cancelled) && (!activeEntry || entryKey(activeEntry) !== drawn);
+  // What is said about the model on screen is said once it is there.
+  const onScreen = !!activeModelId && renderedModelId === activeModelId && !noModel && !failed;
   // What goes while it has the focus (a tool, a notice) passes it to "Zkusit znovu", or to the scene without a retry.
-  const cancelled = status === 'cancelled';
   useEffect(() => {
     noModelRef.current = noModel;
   }, [noModel]);
@@ -886,7 +914,7 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
   // (native) or reachable (the fallback's inert page). Shell toasts stay outside: a known limitation (README).
   const notices = (
     <>
-      {status === 'cancelled' ? (
+      {cancelled ? (
         <Notification
           tone="info"
           title={t('cancelled.title')}
@@ -1039,8 +1067,8 @@ function ViewerScene(props: ModelViewerProps & { onRetry: () => void; focusOnSta
       <p className={styles.announcement} role="status">
         {selectedText(highlight, areaLabels, t) ?? (unmatchedPick ? t('areas.picked') : null)}
       </p>
-      <SelectionLegend shown={highlightOn === 'shown'} selected={!!highlight} />
-      <CorrectAreaNote areas={areas} correctArea={correctArea} areaLabels={areaLabels} />
+      <SelectionLegend shown={highlightOn === 'shown' && onScreen} selected={!!highlight} />
+      <CorrectAreaNote areas={areas} correctArea={correctArea} areaLabels={areaLabels} onModel={onScreen} />
     </div>
   );
 }

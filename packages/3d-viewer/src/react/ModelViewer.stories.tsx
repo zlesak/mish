@@ -76,6 +76,25 @@ export const LoadError: Story = {
   play: async ({ canvasElement }) => expectNoticeOverStage(canvasElement),
 };
 
+/** A model that never arrives: the progress with its cancel button lies over the canvas and takes the click. */
+export const Loading: Story = {
+  args: { models: [{ id: 'slow', url: 'fixtures/never.glb' }], activeModelId: 'slow' },
+  beforeEach: () => {
+    const fetch = window.fetch;
+    window.fetch = (input, init) =>
+      input === 'fixtures/never.glb' ? new Promise(() => undefined) : fetch(input, init);
+    return () => {
+      window.fetch = fetch;
+    };
+  },
+  play: async ({ canvasElement }) => {
+    const cancel = await within(canvasElement).findByRole('button', { name: 'Zrušit načítání' });
+    cancel.scrollIntoView({ block: 'center' });
+    const box = cancel.getBoundingClientRect();
+    await expect(cancel.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2))).toBe(true);
+  },
+};
+
 /** A texture that cannot be read: the model is drawn without it and the notice says which of the two failed. */
 export const TextureError: Story = {
   tags: ['settled'],
