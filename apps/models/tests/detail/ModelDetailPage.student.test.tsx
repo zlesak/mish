@@ -19,6 +19,7 @@ const { api, calls } = fakeApi({
       processingState: 'ready',
       ownerId: 'alice-sub',
       version: 1,
+      replacementError: { type: 'about:blank', title: 'x', status: 500, code: 'INTERNAL_ERROR' },
       conversionWarning: { code: 'MODEL_CONVERSION_FAILED', params: { reason: 'TIMEOUT', fileName: 'panev.obj' } },
     }),
   'GET /api/models/m2/usage': () => json({ type: 'x', title: 'x', status: 403, code: 'NOT_PERMITTED' }, 403),
@@ -42,5 +43,6 @@ describe('model detail for a student', () => {
     expect(calls('GET', '/api/models/m2/usage')).toBe(0);
     // M3-3: the conversion warning is the teacher's, even when the API happens to carry it.
     expect(screen.queryByText(i18n.t('models:detail.conversionWarning'))).toBeNull();
+    expect(screen.queryByText(i18n.t('models:detail.replacementFailed'))).toBeNull();
   });
 });

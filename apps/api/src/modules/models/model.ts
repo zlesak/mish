@@ -1,5 +1,6 @@
 import { ObjectId } from 'mongodb';
 import { z } from 'zod';
+import type { Problem } from '@mish/service-kit';
 import { queryText } from '../../shared/query-text';
 import type { AreaMapping, DerivedTexture, InputFileDesc, ModelFileNode, UploadedFileType } from '@mish/model-files';
 import { queryValues } from '../../shared/query-values';
@@ -77,7 +78,15 @@ export interface ModelDocument {
    * A tree waiting for model-processing (first upload or replacement, MOD-008), with the teacher's manual area mapping
    * of a replacement (MOD-031; checked by updateModel, applied when the textures get their ids).
    */
-  pending: { files: InputFileDesc; operationId: string; areaMapping?: readonly AreaMapping[] } | null;
+  pending: {
+    files: InputFileDesc;
+    operationId: string;
+    areaMapping?: readonly AreaMapping[];
+    /** Who started the replacement: the reason of its failure carries details only for them (FailedReplacement). */
+    initiatorId?: string;
+  } | null;
+  /** The last replacement of files that failed, while the model keeps its old files (MOD-037); null/absent = none. */
+  failedReplacement?: FailedReplacement | null;
   /**
    * Usage projection (ADR 0005 R27, ADR 0006 extension): chapters and quizzes using the model, kept by the usage
    * consumer. `quizzes` is absent on documents written before M3; every reader treats absent as empty.
@@ -96,6 +105,16 @@ export interface ModelDocument {
    * front and which up; null = none (the cube shows axes only). Absent on documents written before PV-14 = null.
    */
   orientation?: ModelOrientation | null;
+}
+
+/**
+ * MOD-037: written with the compensation of the failed processing, removed by the next successful replacement. The
+ * reason is a copy, so it does not depend on how long the operation is kept or who may read it.
+ */
+export interface FailedReplacement {
+  readonly operationId: string;
+  readonly initiatorId?: string;
+  readonly error: Problem;
 }
 
 /** model.yaml `ModelAxis`: an axis of the model's coordinates with its direction. */
@@ -312,9 +331,22 @@ const fullTexture = (t: StoredTexture) => ({
  * the files, so only a teacher or an administrator gets it; a student (or a reader the guard did not resolve) gets
  * `null`, as if there were none (M3-3 follow-up: the API, not only the UI, hides it).
  */
-export type ViewReader = { readonly roles: ReadonlySet<string> } | null | undefined;
+export type ViewReader = { readonly sub: string; readonly roles: ReadonlySet<string> } | null | undefined;
 const seesConversionWarning = (reader: ViewReader): boolean =>
   reader?.roles.has('teacher') === true || reader?.roles.has('admin') === true;
+
+/**
+ * MOD-037: why the last replacement failed, for whoever may replace the files (model.edit-own / -others: the teacher who
+ * owns the model, or an administrator for someone else's). Its `params` and `errors` (file names, lines) only for those
+ * the operation itself shows them to: who started it, and an administrator (OPS-003).
+ */
+function replacementError(doc: ModelDocument, reader: ViewReader): Problem | null {
+  const failed = doc.failedReplacement;
+  if (!failed || !reader?.roles.has(doc.ownerId === reader.sub ? 'teacher' : 'admin')) return null;
+  if (reader.roles.has('admin') || reader.sub === failed.initiatorId) return failed.error;
+  const { type, title, status, code } = failed.error;
+  return { type, title, status, code };
+}
 
 function baseView(doc: ModelDocument, reader: ViewReader) {
   return {
@@ -342,6 +374,7 @@ function baseView(doc: ModelDocument, reader: ViewReader) {
 /** model.yaml `Model`: textures with their areas CSV (R38: detail only). */
 export const toModelView = (doc: ModelDocument, reader: ViewReader) => ({
   ...baseView(doc, reader),
+  replacementError: replacementError(doc, reader),
   mainTexture: doc.mainTexture === null ? null : fullTexture(doc.mainTexture),
   otherTextures: doc.otherTextures.map(fullTexture),
 });

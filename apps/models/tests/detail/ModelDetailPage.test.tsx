@@ -34,6 +34,14 @@ const warned = {
   name: 'Lebka',
   conversionWarning: { code: 'MODEL_CONVERSION_FAILED', params: { reason: 'RESOURCE_LIMIT', fileName: 'lebka.obj' } },
 };
+const problem = { type: 'about:blank', title: 'x', status: 422 };
+const notReplaced = {
+  ...draft,
+  id: 'm6',
+  name: 'Lopatka',
+  replacementError: { ...problem, code: 'CSV_INVALID', params: { fileName: 'oblasti.csv', lines: [2] } },
+};
+const replacingAgain = { ...notReplaced, id: 'm7', processingState: 'processing', processingOperationId: 'op-7' };
 const conflict = () =>
   json(
     {
@@ -60,6 +68,10 @@ const { api, calls } = fakeApi({
   'GET /api/models/m2': () => json(published),
   'GET /api/models/m2/usage': () => json(usage),
   'POST /api/models/m2/unpublish': () => json({ ...published, state: 'draft', version: 4 }),
+  'GET /api/models/m6': () => json(notReplaced),
+  'GET /api/models/m6/usage': () => json({ chapters: [], quizzes: [], hiddenQuizzes: 0 }),
+  'GET /api/models/m7': () => json(replacingAgain),
+  'GET /api/models/m7/usage': () => json({ chapters: [], quizzes: [], hiddenQuizzes: 0 }),
   // Never answers: the detail stays in its loading state.
   'GET /api/models/pending': (() => new Promise<Response>(() => {})) as unknown as () => Response,
 });
@@ -96,6 +108,24 @@ describe('model detail for its owner', () => {
     render(remote(i18n, '/models/m1'));
     await screen.findByRole('button', { name: t('detail.publish') });
     expect(screen.queryByText(t('detail.conversionWarning'))).toBeNull();
+  });
+
+  it('#586: after a failed replacement says that the old files are in use, why, and where to upload again', async () => {
+    render(remote(i18n, '/models/m6'));
+    expect(await screen.findByText(t('detail.replacementFailed'))).toBeTruthy();
+    expect(screen.getByText(new RegExp(t('detail.replacementKept')))).toBeTruthy();
+    expect(screen.getByText(/oblasti\.csv/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: t('detail.uploadAgain') }).getAttribute('href')).toBe('/models/m6/edit');
+  });
+
+  it('#586: no such notice without a failure, nor while the next replacement is being processed', async () => {
+    render(remote(i18n, '/models/m1'));
+    await screen.findByRole('button', { name: t('detail.publish') });
+    expect(screen.queryByText(t('detail.replacementFailed'))).toBeNull();
+    cleanup();
+    render(remote(i18n, '/models/m7'));
+    expect(await screen.findByText(t('detail.processing'))).toBeTruthy();
+    expect(screen.queryByText(t('detail.replacementFailed'))).toBeNull();
   });
 
   it('the owner (a teacher) has no "Změnit vlastníka": it is the administrator\'s action (#113)', async () => {

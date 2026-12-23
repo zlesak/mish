@@ -300,7 +300,7 @@ export const ListModelsResponse = zod
                 ])
                 .optional()
                 .describe(
-                  'Soubor, který načte prohlížeč: GLB převedený ze souboru modelu (krok `CONVERT` zpracování, ADR 0005\nR28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny). Stahuje se\npřes `downloadModelFile` se stejnými pravidly jako ostatní soubory modelu (FILE-019, koncept D7).\n`null` = prohlížeč načte originál `model.id`: převod je vypnutý (příznak `models.conversion`),\nnic by nepřinesl, nebo se nepovedl (pak `conversionWarning`). Originál zůstává v `model` ke stažení.\n',
+                  'Soubor, který načte prohlížeč: GLB převedený ze souboru modelu (krok `CONVERT` zpracování, ADR 0005\nR28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny, z KTX2 textury\nse záložním PNG nebo JPEG zůstane záložní obrázek). Stahuje se\npřes `downloadModelFile` se stejnými pravidly jako ostatní soubory modelu (FILE-019, koncept D7).\n`null` = prohlížeč načte originál `model.id`: převod je vypnutý (příznak `models.conversion`),\nnic by nepřinesl, nebo se nepovedl (pak `conversionWarning`). Originál zůstává v `model` ke stažení.\n',
                 ),
               conversionWarning: zod
                 .union([
@@ -1277,6 +1277,11 @@ export const listModelsByIdsResponseOneTwoModelSizeMin = 0;
 export const listModelsByIdsResponseOneTwoViewerFileIdOneMax = 64;
 
 export const listModelsByIdsResponseOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listModelsByIdsResponseTwoReplacementErrorOneTypeDefault = `about:blank`;
+export const listModelsByIdsResponseTwoReplacementErrorOneStatusMin = 400;
+export const listModelsByIdsResponseTwoReplacementErrorOneStatusMax = 599;
+
+export const listModelsByIdsResponseTwoReplacementErrorOneErrorsItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const listModelsByIdsResponseTwoMainTextureOneOneIdMax = 64;
 
 export const listModelsByIdsResponseTwoMainTextureOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -1418,7 +1423,7 @@ export const ListModelsByIdsResponseItem = zod
         ])
         .optional()
         .describe(
-          'Soubor, který načte prohlížeč: GLB převedený ze souboru modelu (krok `CONVERT` zpracování, ADR 0005\nR28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny). Stahuje se\npřes `downloadModelFile` se stejnými pravidly jako ostatní soubory modelu (FILE-019, koncept D7).\n`null` = prohlížeč načte originál `model.id`: převod je vypnutý (příznak `models.conversion`),\nnic by nepřinesl, nebo se nepovedl (pak `conversionWarning`). Originál zůstává v `model` ke stažení.\n',
+          'Soubor, který načte prohlížeč: GLB převedený ze souboru modelu (krok `CONVERT` zpracování, ADR 0005\nR28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny, z KTX2 textury\nse záložním PNG nebo JPEG zůstane záložní obrázek). Stahuje se\npřes `downloadModelFile` se stejnými pravidly jako ostatní soubory modelu (FILE-019, koncept D7).\n`null` = prohlížeč načte originál `model.id`: převod je vypnutý (příznak `models.conversion`),\nnic by nepřinesl, nebo se nepovedl (pak `conversionWarning`). Originál zůstává v `model` ke stažení.\n',
         ),
       conversionWarning: zod
         .union([
@@ -1470,6 +1475,131 @@ export const ListModelsByIdsResponseItem = zod
   .describe('Pole společná výpisu i detailu modelu.')
   .and(
     zod.object({
+      replacementError: zod
+        .union([
+          zod
+            .looseObject({
+              type: zod
+                .string()
+                .default(listModelsByIdsResponseTwoReplacementErrorOneTypeDefault)
+                .describe(
+                  'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`, `/problems/model-compression-unsupported`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`,\n`/problems/operation-timed-out`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                ),
+              title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
+              status: zod
+                .int()
+                .min(listModelsByIdsResponseTwoReplacementErrorOneStatusMin)
+                .max(listModelsByIdsResponseTwoReplacementErrorOneStatusMax)
+                .describe('HTTP status kód.'),
+              code: zod
+                .enum([
+                  'REQUEST_INVALID',
+                  'UNAUTHENTICATED',
+                  'ROLE_REQUIRED',
+                  'NOT_PERMITTED',
+                  'NOT_FOUND',
+                  'VERSION_CONFLICT',
+                  'MODEL_IN_USE',
+                  'VALIDATION_FAILED',
+                  'ATTEMPT_CLOSED',
+                  'ATTEMPT_LIMIT_REACHED',
+                  'QUIZ_NEEDS_REPAIR',
+                  'ANSWER_INVALID',
+                  'AREA_NOT_FOUND',
+                  'GROUP_SYNCED',
+                  'GROUP_FULL',
+                  'GRANT_INHERITED',
+                  'ACCESS_ALL_EXISTS',
+                  'ALREADY_PUBLISHED',
+                  'JOIN_CODE_INVALID',
+                  'TOO_MANY_ATTEMPTS',
+                  'IDEMPOTENCY_KEY_MISMATCH',
+                  'OPERATION_FINISHED',
+                  'MALWARE_DETECTED',
+                  'FILE_TOO_LARGE',
+                  'FILE_TYPE_MISMATCH',
+                  'MODEL_COMPRESSION_UNSUPPORTED',
+                  'FILE_SCAN_PENDING',
+                  'MODEL_PROCESSING',
+                  'CSV_INVALID',
+                  'MODEL_NOT_PUBLISHED',
+                  'CONTENT_INVALID',
+                  'IMAGE_INVALID',
+                  'IMAGE_TOO_LARGE',
+                  'IMAGE_QUOTA_EXCEEDED',
+                  'GROUP_LIMIT_REACHED',
+                  'COURSE_LIMIT_REACHED',
+                  'CHAPTER_TOO_LARGE',
+                  'ARCHIVE_REJECTED',
+                  'MODEL_CONVERSION_FAILED',
+                  'OPERATION_TIMED_OUT',
+                  'INTERNAL_ERROR',
+                  'SERVICE_UNAVAILABLE',
+                ])
+                .describe(
+                  'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu\n(`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí\nADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu\nse uzavře, R44). Kódy v1.1 (`TOO_MANY_ATTEMPTS`, `JOIN_CODE_INVALID`, `GROUP_FULL`, `IMAGE_INVALID`, `IMAGE_TOO_LARGE`)\nzavádí [ADR 0007](../adr/0007-rozsireni-v11.md) (R58, R62).\n',
+                ),
+              params: zod
+                .record(zod.string(), zod.unknown())
+                .optional()
+                .describe(
+                  'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,\nne hotové věty.\n',
+                ),
+              detail: zod
+                .string()
+                .optional()
+                .describe('Technický popis pro vývojáře a logy. Nezobrazuje se uživateli a nenese osobní údaje.'),
+              instance: zod
+                .string()
+                .optional()
+                .describe(
+                  'Identifikátor konkrétního výskytu chyby (korelační ID požadavku, `X-Request-Id`); UI ho ukáže u chyby 500 pro hlášení správci (zlesak/mish#64).',
+                ),
+              errors: zod
+                .array(
+                  zod
+                    .object({
+                      pointer: zod
+                        .string()
+                        .optional()
+                        .describe(
+                          'JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`.',
+                        ),
+                      parameter: zod
+                        .string()
+                        .optional()
+                        .describe('Název parametru dotazu nebo cesty, pokud se chyba týká parametru.'),
+                      code: zod
+                        .string()
+                        .regex(listModelsByIdsResponseTwoReplacementErrorOneErrorsItemCodeRegExp)
+                        .describe(
+                          'Kód porušeného pravidla pro text z katalogu (např. `QUESTION_TOO_FEW_OPTIONS`).\nSeznam kódů validace vzniká s katalogem textů (zlesak/mish#109) a pravidly\nv `docs/domain-rules.md`.\n',
+                        ),
+                      params: zod
+                        .record(zod.string(), zod.unknown())
+                        .optional()
+                        .describe('Parametry textu (např. číslo otázky od 1).'),
+                      detail: zod
+                        .string()
+                        .optional()
+                        .describe('Technický popis pro vývojáře; uživateli se nezobrazuje.'),
+                    })
+                    .describe('Jedna chyba validace.'),
+                )
+                .optional()
+                .describe(
+                  'Jednotlivé chyby validace. Ukazatel míří do těla požadavku, např. `/questions/2`, aby autor věděl, která otázka je špatně.',
+                ),
+            })
+            .describe(
+              'Chybová odpověď podle RFC 9457 (`application/problem+json`) rozšířená o `code` a\n`params`. Text pro uživatele skládá UI z katalogu textů podle `code` a `params`;\n`detail` je jen pro vývojáře a logy a UI ho nezobrazuje.\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Důvod posledního nepovedeného nahrazení souborů, po kterém model dál používá původní soubory\n(MOD-037); další povedené nahrazení ho smaže. Dostane ho jen ten, kdo smí soubory nahradit\n(vlastník s rolí `teacher`, u cizího modelu `admin`), ostatní vždy `null`. `params` a `errors`\n(názvy souborů, čísla řádků) jen ten, kdo nahrazení spustil, a `admin` (OPS-003).\n',
+        ),
       mainTexture: zod
         .union([
           zod
@@ -1640,6 +1770,11 @@ export const getModelResponseOneTwoModelSizeMin = 0;
 export const getModelResponseOneTwoViewerFileIdOneMax = 64;
 
 export const getModelResponseOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelResponseTwoReplacementErrorOneTypeDefault = `about:blank`;
+export const getModelResponseTwoReplacementErrorOneStatusMin = 400;
+export const getModelResponseTwoReplacementErrorOneStatusMax = 599;
+
+export const getModelResponseTwoReplacementErrorOneErrorsItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const getModelResponseTwoMainTextureOneOneIdMax = 64;
 
 export const getModelResponseTwoMainTextureOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -1781,7 +1916,7 @@ export const GetModelResponse = zod
         ])
         .optional()
         .describe(
-          'Soubor, který načte prohlížeč: GLB převedený ze souboru modelu (krok `CONVERT` zpracování, ADR 0005\nR28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny). Stahuje se\npřes `downloadModelFile` se stejnými pravidly jako ostatní soubory modelu (FILE-019, koncept D7).\n`null` = prohlížeč načte originál `model.id`: převod je vypnutý (příznak `models.conversion`),\nnic by nepřinesl, nebo se nepovedl (pak `conversionWarning`). Originál zůstává v `model` ke stažení.\n',
+          'Soubor, který načte prohlížeč: GLB převedený ze souboru modelu (krok `CONVERT` zpracování, ADR 0005\nR28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny, z KTX2 textury\nse záložním PNG nebo JPEG zůstane záložní obrázek). Stahuje se\npřes `downloadModelFile` se stejnými pravidly jako ostatní soubory modelu (FILE-019, koncept D7).\n`null` = prohlížeč načte originál `model.id`: převod je vypnutý (příznak `models.conversion`),\nnic by nepřinesl, nebo se nepovedl (pak `conversionWarning`). Originál zůstává v `model` ke stažení.\n',
         ),
       conversionWarning: zod
         .union([
@@ -1833,6 +1968,131 @@ export const GetModelResponse = zod
   .describe('Pole společná výpisu i detailu modelu.')
   .and(
     zod.object({
+      replacementError: zod
+        .union([
+          zod
+            .looseObject({
+              type: zod
+                .string()
+                .default(getModelResponseTwoReplacementErrorOneTypeDefault)
+                .describe(
+                  'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`, `/problems/model-compression-unsupported`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`,\n`/problems/operation-timed-out`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                ),
+              title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
+              status: zod
+                .int()
+                .min(getModelResponseTwoReplacementErrorOneStatusMin)
+                .max(getModelResponseTwoReplacementErrorOneStatusMax)
+                .describe('HTTP status kód.'),
+              code: zod
+                .enum([
+                  'REQUEST_INVALID',
+                  'UNAUTHENTICATED',
+                  'ROLE_REQUIRED',
+                  'NOT_PERMITTED',
+                  'NOT_FOUND',
+                  'VERSION_CONFLICT',
+                  'MODEL_IN_USE',
+                  'VALIDATION_FAILED',
+                  'ATTEMPT_CLOSED',
+                  'ATTEMPT_LIMIT_REACHED',
+                  'QUIZ_NEEDS_REPAIR',
+                  'ANSWER_INVALID',
+                  'AREA_NOT_FOUND',
+                  'GROUP_SYNCED',
+                  'GROUP_FULL',
+                  'GRANT_INHERITED',
+                  'ACCESS_ALL_EXISTS',
+                  'ALREADY_PUBLISHED',
+                  'JOIN_CODE_INVALID',
+                  'TOO_MANY_ATTEMPTS',
+                  'IDEMPOTENCY_KEY_MISMATCH',
+                  'OPERATION_FINISHED',
+                  'MALWARE_DETECTED',
+                  'FILE_TOO_LARGE',
+                  'FILE_TYPE_MISMATCH',
+                  'MODEL_COMPRESSION_UNSUPPORTED',
+                  'FILE_SCAN_PENDING',
+                  'MODEL_PROCESSING',
+                  'CSV_INVALID',
+                  'MODEL_NOT_PUBLISHED',
+                  'CONTENT_INVALID',
+                  'IMAGE_INVALID',
+                  'IMAGE_TOO_LARGE',
+                  'IMAGE_QUOTA_EXCEEDED',
+                  'GROUP_LIMIT_REACHED',
+                  'COURSE_LIMIT_REACHED',
+                  'CHAPTER_TOO_LARGE',
+                  'ARCHIVE_REJECTED',
+                  'MODEL_CONVERSION_FAILED',
+                  'OPERATION_TIMED_OUT',
+                  'INTERNAL_ERROR',
+                  'SERVICE_UNAVAILABLE',
+                ])
+                .describe(
+                  'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu\n(`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí\nADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu\nse uzavře, R44). Kódy v1.1 (`TOO_MANY_ATTEMPTS`, `JOIN_CODE_INVALID`, `GROUP_FULL`, `IMAGE_INVALID`, `IMAGE_TOO_LARGE`)\nzavádí [ADR 0007](../adr/0007-rozsireni-v11.md) (R58, R62).\n',
+                ),
+              params: zod
+                .record(zod.string(), zod.unknown())
+                .optional()
+                .describe(
+                  'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,\nne hotové věty.\n',
+                ),
+              detail: zod
+                .string()
+                .optional()
+                .describe('Technický popis pro vývojáře a logy. Nezobrazuje se uživateli a nenese osobní údaje.'),
+              instance: zod
+                .string()
+                .optional()
+                .describe(
+                  'Identifikátor konkrétního výskytu chyby (korelační ID požadavku, `X-Request-Id`); UI ho ukáže u chyby 500 pro hlášení správci (zlesak/mish#64).',
+                ),
+              errors: zod
+                .array(
+                  zod
+                    .object({
+                      pointer: zod
+                        .string()
+                        .optional()
+                        .describe(
+                          'JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`.',
+                        ),
+                      parameter: zod
+                        .string()
+                        .optional()
+                        .describe('Název parametru dotazu nebo cesty, pokud se chyba týká parametru.'),
+                      code: zod
+                        .string()
+                        .regex(getModelResponseTwoReplacementErrorOneErrorsItemCodeRegExp)
+                        .describe(
+                          'Kód porušeného pravidla pro text z katalogu (např. `QUESTION_TOO_FEW_OPTIONS`).\nSeznam kódů validace vzniká s katalogem textů (zlesak/mish#109) a pravidly\nv `docs/domain-rules.md`.\n',
+                        ),
+                      params: zod
+                        .record(zod.string(), zod.unknown())
+                        .optional()
+                        .describe('Parametry textu (např. číslo otázky od 1).'),
+                      detail: zod
+                        .string()
+                        .optional()
+                        .describe('Technický popis pro vývojáře; uživateli se nezobrazuje.'),
+                    })
+                    .describe('Jedna chyba validace.'),
+                )
+                .optional()
+                .describe(
+                  'Jednotlivé chyby validace. Ukazatel míří do těla požadavku, např. `/questions/2`, aby autor věděl, která otázka je špatně.',
+                ),
+            })
+            .describe(
+              'Chybová odpověď podle RFC 9457 (`application/problem+json`) rozšířená o `code` a\n`params`. Text pro uživatele skládá UI z katalogu textů podle `code` a `params`;\n`detail` je jen pro vývojáře a logy a UI ho nezobrazuje.\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Důvod posledního nepovedeného nahrazení souborů, po kterém model dál používá původní soubory\n(MOD-037); další povedené nahrazení ho smaže. Dostane ho jen ten, kdo smí soubory nahradit\n(vlastník s rolí `teacher`, u cizího modelu `admin`), ostatní vždy `null`. `params` a `errors`\n(názvy souborů, čísla řádků) jen ten, kdo nahrazení spustil, a `admin` (OPS-003).\n',
+        ),
       mainTexture: zod
         .union([
           zod
@@ -2657,7 +2917,7 @@ export const GetModelSummaryResponse = zod
         ])
         .optional()
         .describe(
-          'Soubor, který načte prohlížeč: GLB převedený ze souboru modelu (krok `CONVERT` zpracování, ADR 0005\nR28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny). Stahuje se\npřes `downloadModelFile` se stejnými pravidly jako ostatní soubory modelu (FILE-019, koncept D7).\n`null` = prohlížeč načte originál `model.id`: převod je vypnutý (příznak `models.conversion`),\nnic by nepřinesl, nebo se nepovedl (pak `conversionWarning`). Originál zůstává v `model` ke stažení.\n',
+          'Soubor, který načte prohlížeč: GLB převedený ze souboru modelu (krok `CONVERT` zpracování, ADR 0005\nR28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny, z KTX2 textury\nse záložním PNG nebo JPEG zůstane záložní obrázek). Stahuje se\npřes `downloadModelFile` se stejnými pravidly jako ostatní soubory modelu (FILE-019, koncept D7).\n`null` = prohlížeč načte originál `model.id`: převod je vypnutý (příznak `models.conversion`),\nnic by nepřinesl, nebo se nepovedl (pak `conversionWarning`). Originál zůstává v `model` ke stažení.\n',
         ),
       conversionWarning: zod
         .union([
@@ -2832,6 +3092,11 @@ export const publishModelResponseOneTwoModelSizeMin = 0;
 export const publishModelResponseOneTwoViewerFileIdOneMax = 64;
 
 export const publishModelResponseOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const publishModelResponseTwoReplacementErrorOneTypeDefault = `about:blank`;
+export const publishModelResponseTwoReplacementErrorOneStatusMin = 400;
+export const publishModelResponseTwoReplacementErrorOneStatusMax = 599;
+
+export const publishModelResponseTwoReplacementErrorOneErrorsItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const publishModelResponseTwoMainTextureOneOneIdMax = 64;
 
 export const publishModelResponseTwoMainTextureOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -2973,7 +3238,7 @@ export const PublishModelResponse = zod
         ])
         .optional()
         .describe(
-          'Soubor, který načte prohlížeč: GLB převedený ze souboru modelu (krok `CONVERT` zpracování, ADR 0005\nR28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny). Stahuje se\npřes `downloadModelFile` se stejnými pravidly jako ostatní soubory modelu (FILE-019, koncept D7).\n`null` = prohlížeč načte originál `model.id`: převod je vypnutý (příznak `models.conversion`),\nnic by nepřinesl, nebo se nepovedl (pak `conversionWarning`). Originál zůstává v `model` ke stažení.\n',
+          'Soubor, který načte prohlížeč: GLB převedený ze souboru modelu (krok `CONVERT` zpracování, ADR 0005\nR28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny, z KTX2 textury\nse záložním PNG nebo JPEG zůstane záložní obrázek). Stahuje se\npřes `downloadModelFile` se stejnými pravidly jako ostatní soubory modelu (FILE-019, koncept D7).\n`null` = prohlížeč načte originál `model.id`: převod je vypnutý (příznak `models.conversion`),\nnic by nepřinesl, nebo se nepovedl (pak `conversionWarning`). Originál zůstává v `model` ke stažení.\n',
         ),
       conversionWarning: zod
         .union([
@@ -3025,6 +3290,131 @@ export const PublishModelResponse = zod
   .describe('Pole společná výpisu i detailu modelu.')
   .and(
     zod.object({
+      replacementError: zod
+        .union([
+          zod
+            .looseObject({
+              type: zod
+                .string()
+                .default(publishModelResponseTwoReplacementErrorOneTypeDefault)
+                .describe(
+                  'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`, `/problems/model-compression-unsupported`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`,\n`/problems/operation-timed-out`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                ),
+              title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
+              status: zod
+                .int()
+                .min(publishModelResponseTwoReplacementErrorOneStatusMin)
+                .max(publishModelResponseTwoReplacementErrorOneStatusMax)
+                .describe('HTTP status kód.'),
+              code: zod
+                .enum([
+                  'REQUEST_INVALID',
+                  'UNAUTHENTICATED',
+                  'ROLE_REQUIRED',
+                  'NOT_PERMITTED',
+                  'NOT_FOUND',
+                  'VERSION_CONFLICT',
+                  'MODEL_IN_USE',
+                  'VALIDATION_FAILED',
+                  'ATTEMPT_CLOSED',
+                  'ATTEMPT_LIMIT_REACHED',
+                  'QUIZ_NEEDS_REPAIR',
+                  'ANSWER_INVALID',
+                  'AREA_NOT_FOUND',
+                  'GROUP_SYNCED',
+                  'GROUP_FULL',
+                  'GRANT_INHERITED',
+                  'ACCESS_ALL_EXISTS',
+                  'ALREADY_PUBLISHED',
+                  'JOIN_CODE_INVALID',
+                  'TOO_MANY_ATTEMPTS',
+                  'IDEMPOTENCY_KEY_MISMATCH',
+                  'OPERATION_FINISHED',
+                  'MALWARE_DETECTED',
+                  'FILE_TOO_LARGE',
+                  'FILE_TYPE_MISMATCH',
+                  'MODEL_COMPRESSION_UNSUPPORTED',
+                  'FILE_SCAN_PENDING',
+                  'MODEL_PROCESSING',
+                  'CSV_INVALID',
+                  'MODEL_NOT_PUBLISHED',
+                  'CONTENT_INVALID',
+                  'IMAGE_INVALID',
+                  'IMAGE_TOO_LARGE',
+                  'IMAGE_QUOTA_EXCEEDED',
+                  'GROUP_LIMIT_REACHED',
+                  'COURSE_LIMIT_REACHED',
+                  'CHAPTER_TOO_LARGE',
+                  'ARCHIVE_REJECTED',
+                  'MODEL_CONVERSION_FAILED',
+                  'OPERATION_TIMED_OUT',
+                  'INTERNAL_ERROR',
+                  'SERVICE_UNAVAILABLE',
+                ])
+                .describe(
+                  'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu\n(`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí\nADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu\nse uzavře, R44). Kódy v1.1 (`TOO_MANY_ATTEMPTS`, `JOIN_CODE_INVALID`, `GROUP_FULL`, `IMAGE_INVALID`, `IMAGE_TOO_LARGE`)\nzavádí [ADR 0007](../adr/0007-rozsireni-v11.md) (R58, R62).\n',
+                ),
+              params: zod
+                .record(zod.string(), zod.unknown())
+                .optional()
+                .describe(
+                  'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,\nne hotové věty.\n',
+                ),
+              detail: zod
+                .string()
+                .optional()
+                .describe('Technický popis pro vývojáře a logy. Nezobrazuje se uživateli a nenese osobní údaje.'),
+              instance: zod
+                .string()
+                .optional()
+                .describe(
+                  'Identifikátor konkrétního výskytu chyby (korelační ID požadavku, `X-Request-Id`); UI ho ukáže u chyby 500 pro hlášení správci (zlesak/mish#64).',
+                ),
+              errors: zod
+                .array(
+                  zod
+                    .object({
+                      pointer: zod
+                        .string()
+                        .optional()
+                        .describe(
+                          'JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`.',
+                        ),
+                      parameter: zod
+                        .string()
+                        .optional()
+                        .describe('Název parametru dotazu nebo cesty, pokud se chyba týká parametru.'),
+                      code: zod
+                        .string()
+                        .regex(publishModelResponseTwoReplacementErrorOneErrorsItemCodeRegExp)
+                        .describe(
+                          'Kód porušeného pravidla pro text z katalogu (např. `QUESTION_TOO_FEW_OPTIONS`).\nSeznam kódů validace vzniká s katalogem textů (zlesak/mish#109) a pravidly\nv `docs/domain-rules.md`.\n',
+                        ),
+                      params: zod
+                        .record(zod.string(), zod.unknown())
+                        .optional()
+                        .describe('Parametry textu (např. číslo otázky od 1).'),
+                      detail: zod
+                        .string()
+                        .optional()
+                        .describe('Technický popis pro vývojáře; uživateli se nezobrazuje.'),
+                    })
+                    .describe('Jedna chyba validace.'),
+                )
+                .optional()
+                .describe(
+                  'Jednotlivé chyby validace. Ukazatel míří do těla požadavku, např. `/questions/2`, aby autor věděl, která otázka je špatně.',
+                ),
+            })
+            .describe(
+              'Chybová odpověď podle RFC 9457 (`application/problem+json`) rozšířená o `code` a\n`params`. Text pro uživatele skládá UI z katalogu textů podle `code` a `params`;\n`detail` je jen pro vývojáře a logy a UI ho nezobrazuje.\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Důvod posledního nepovedeného nahrazení souborů, po kterém model dál používá původní soubory\n(MOD-037); další povedené nahrazení ho smaže. Dostane ho jen ten, kdo smí soubory nahradit\n(vlastník s rolí `teacher`, u cizího modelu `admin`), ostatní vždy `null`. `params` a `errors`\n(názvy souborů, čísla řádků) jen ten, kdo nahrazení spustil, a `admin` (OPS-003).\n',
+        ),
       mainTexture: zod
         .union([
           zod
@@ -3211,6 +3601,11 @@ export const unpublishModelResponseOneTwoModelSizeMin = 0;
 export const unpublishModelResponseOneTwoViewerFileIdOneMax = 64;
 
 export const unpublishModelResponseOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const unpublishModelResponseTwoReplacementErrorOneTypeDefault = `about:blank`;
+export const unpublishModelResponseTwoReplacementErrorOneStatusMin = 400;
+export const unpublishModelResponseTwoReplacementErrorOneStatusMax = 599;
+
+export const unpublishModelResponseTwoReplacementErrorOneErrorsItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const unpublishModelResponseTwoMainTextureOneOneIdMax = 64;
 
 export const unpublishModelResponseTwoMainTextureOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -3352,7 +3747,7 @@ export const UnpublishModelResponse = zod
         ])
         .optional()
         .describe(
-          'Soubor, který načte prohlížeč: GLB převedený ze souboru modelu (krok `CONVERT` zpracování, ADR 0005\nR28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny). Stahuje se\npřes `downloadModelFile` se stejnými pravidly jako ostatní soubory modelu (FILE-019, koncept D7).\n`null` = prohlížeč načte originál `model.id`: převod je vypnutý (příznak `models.conversion`),\nnic by nepřinesl, nebo se nepovedl (pak `conversionWarning`). Originál zůstává v `model` ke stažení.\n',
+          'Soubor, který načte prohlížeč: GLB převedený ze souboru modelu (krok `CONVERT` zpracování, ADR 0005\nR28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny, z KTX2 textury\nse záložním PNG nebo JPEG zůstane záložní obrázek). Stahuje se\npřes `downloadModelFile` se stejnými pravidly jako ostatní soubory modelu (FILE-019, koncept D7).\n`null` = prohlížeč načte originál `model.id`: převod je vypnutý (příznak `models.conversion`),\nnic by nepřinesl, nebo se nepovedl (pak `conversionWarning`). Originál zůstává v `model` ke stažení.\n',
         ),
       conversionWarning: zod
         .union([
@@ -3404,6 +3799,131 @@ export const UnpublishModelResponse = zod
   .describe('Pole společná výpisu i detailu modelu.')
   .and(
     zod.object({
+      replacementError: zod
+        .union([
+          zod
+            .looseObject({
+              type: zod
+                .string()
+                .default(unpublishModelResponseTwoReplacementErrorOneTypeDefault)
+                .describe(
+                  'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`, `/problems/model-compression-unsupported`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`,\n`/problems/operation-timed-out`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                ),
+              title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
+              status: zod
+                .int()
+                .min(unpublishModelResponseTwoReplacementErrorOneStatusMin)
+                .max(unpublishModelResponseTwoReplacementErrorOneStatusMax)
+                .describe('HTTP status kód.'),
+              code: zod
+                .enum([
+                  'REQUEST_INVALID',
+                  'UNAUTHENTICATED',
+                  'ROLE_REQUIRED',
+                  'NOT_PERMITTED',
+                  'NOT_FOUND',
+                  'VERSION_CONFLICT',
+                  'MODEL_IN_USE',
+                  'VALIDATION_FAILED',
+                  'ATTEMPT_CLOSED',
+                  'ATTEMPT_LIMIT_REACHED',
+                  'QUIZ_NEEDS_REPAIR',
+                  'ANSWER_INVALID',
+                  'AREA_NOT_FOUND',
+                  'GROUP_SYNCED',
+                  'GROUP_FULL',
+                  'GRANT_INHERITED',
+                  'ACCESS_ALL_EXISTS',
+                  'ALREADY_PUBLISHED',
+                  'JOIN_CODE_INVALID',
+                  'TOO_MANY_ATTEMPTS',
+                  'IDEMPOTENCY_KEY_MISMATCH',
+                  'OPERATION_FINISHED',
+                  'MALWARE_DETECTED',
+                  'FILE_TOO_LARGE',
+                  'FILE_TYPE_MISMATCH',
+                  'MODEL_COMPRESSION_UNSUPPORTED',
+                  'FILE_SCAN_PENDING',
+                  'MODEL_PROCESSING',
+                  'CSV_INVALID',
+                  'MODEL_NOT_PUBLISHED',
+                  'CONTENT_INVALID',
+                  'IMAGE_INVALID',
+                  'IMAGE_TOO_LARGE',
+                  'IMAGE_QUOTA_EXCEEDED',
+                  'GROUP_LIMIT_REACHED',
+                  'COURSE_LIMIT_REACHED',
+                  'CHAPTER_TOO_LARGE',
+                  'ARCHIVE_REJECTED',
+                  'MODEL_CONVERSION_FAILED',
+                  'OPERATION_TIMED_OUT',
+                  'INTERNAL_ERROR',
+                  'SERVICE_UNAVAILABLE',
+                ])
+                .describe(
+                  'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu\n(`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí\nADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu\nse uzavře, R44). Kódy v1.1 (`TOO_MANY_ATTEMPTS`, `JOIN_CODE_INVALID`, `GROUP_FULL`, `IMAGE_INVALID`, `IMAGE_TOO_LARGE`)\nzavádí [ADR 0007](../adr/0007-rozsireni-v11.md) (R58, R62).\n',
+                ),
+              params: zod
+                .record(zod.string(), zod.unknown())
+                .optional()
+                .describe(
+                  'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,\nne hotové věty.\n',
+                ),
+              detail: zod
+                .string()
+                .optional()
+                .describe('Technický popis pro vývojáře a logy. Nezobrazuje se uživateli a nenese osobní údaje.'),
+              instance: zod
+                .string()
+                .optional()
+                .describe(
+                  'Identifikátor konkrétního výskytu chyby (korelační ID požadavku, `X-Request-Id`); UI ho ukáže u chyby 500 pro hlášení správci (zlesak/mish#64).',
+                ),
+              errors: zod
+                .array(
+                  zod
+                    .object({
+                      pointer: zod
+                        .string()
+                        .optional()
+                        .describe(
+                          'JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`.',
+                        ),
+                      parameter: zod
+                        .string()
+                        .optional()
+                        .describe('Název parametru dotazu nebo cesty, pokud se chyba týká parametru.'),
+                      code: zod
+                        .string()
+                        .regex(unpublishModelResponseTwoReplacementErrorOneErrorsItemCodeRegExp)
+                        .describe(
+                          'Kód porušeného pravidla pro text z katalogu (např. `QUESTION_TOO_FEW_OPTIONS`).\nSeznam kódů validace vzniká s katalogem textů (zlesak/mish#109) a pravidly\nv `docs/domain-rules.md`.\n',
+                        ),
+                      params: zod
+                        .record(zod.string(), zod.unknown())
+                        .optional()
+                        .describe('Parametry textu (např. číslo otázky od 1).'),
+                      detail: zod
+                        .string()
+                        .optional()
+                        .describe('Technický popis pro vývojáře; uživateli se nezobrazuje.'),
+                    })
+                    .describe('Jedna chyba validace.'),
+                )
+                .optional()
+                .describe(
+                  'Jednotlivé chyby validace. Ukazatel míří do těla požadavku, např. `/questions/2`, aby autor věděl, která otázka je špatně.',
+                ),
+            })
+            .describe(
+              'Chybová odpověď podle RFC 9457 (`application/problem+json`) rozšířená o `code` a\n`params`. Text pro uživatele skládá UI z katalogu textů podle `code` a `params`;\n`detail` je jen pro vývojáře a logy a UI ho nezobrazuje.\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Důvod posledního nepovedeného nahrazení souborů, po kterém model dál používá původní soubory\n(MOD-037); další povedené nahrazení ho smaže. Dostane ho jen ten, kdo smí soubory nahradit\n(vlastník s rolí `teacher`, u cizího modelu `admin`), ostatní vždy `null`. `params` a `errors`\n(názvy souborů, čísla řádků) jen ten, kdo nahrazení spustil, a `admin` (OPS-003).\n',
+        ),
       mainTexture: zod
         .union([
           zod
@@ -3599,6 +4119,11 @@ export const changeModelOwnerResponseOneTwoModelSizeMin = 0;
 export const changeModelOwnerResponseOneTwoViewerFileIdOneMax = 64;
 
 export const changeModelOwnerResponseOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const changeModelOwnerResponseTwoReplacementErrorOneTypeDefault = `about:blank`;
+export const changeModelOwnerResponseTwoReplacementErrorOneStatusMin = 400;
+export const changeModelOwnerResponseTwoReplacementErrorOneStatusMax = 599;
+
+export const changeModelOwnerResponseTwoReplacementErrorOneErrorsItemCodeRegExp = new RegExp('^[A-Z][A-Z0-9_]*$');
 export const changeModelOwnerResponseTwoMainTextureOneOneIdMax = 64;
 
 export const changeModelOwnerResponseTwoMainTextureOneOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -3740,7 +4265,7 @@ export const ChangeModelOwnerResponse = zod
         ])
         .optional()
         .describe(
-          'Soubor, který načte prohlížeč: GLB převedený ze souboru modelu (krok `CONVERT` zpracování, ADR 0005\nR28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny). Stahuje se\npřes `downloadModelFile` se stejnými pravidly jako ostatní soubory modelu (FILE-019, koncept D7).\n`null` = prohlížeč načte originál `model.id`: převod je vypnutý (příznak `models.conversion`),\nnic by nepřinesl, nebo se nepovedl (pak `conversionWarning`). Originál zůstává v `model` ke stažení.\n',
+          'Soubor, který načte prohlížeč: GLB převedený ze souboru modelu (krok `CONVERT` zpracování, ADR 0005\nR28/R29: OBJ → GLB s Meshopt, GLB jen znovu zakódovaný s Meshopt; textury beze změny, z KTX2 textury\nse záložním PNG nebo JPEG zůstane záložní obrázek). Stahuje se\npřes `downloadModelFile` se stejnými pravidly jako ostatní soubory modelu (FILE-019, koncept D7).\n`null` = prohlížeč načte originál `model.id`: převod je vypnutý (příznak `models.conversion`),\nnic by nepřinesl, nebo se nepovedl (pak `conversionWarning`). Originál zůstává v `model` ke stažení.\n',
         ),
       conversionWarning: zod
         .union([
@@ -3792,6 +4317,131 @@ export const ChangeModelOwnerResponse = zod
   .describe('Pole společná výpisu i detailu modelu.')
   .and(
     zod.object({
+      replacementError: zod
+        .union([
+          zod
+            .looseObject({
+              type: zod
+                .string()
+                .default(changeModelOwnerResponseTwoReplacementErrorOneTypeDefault)
+                .describe(
+                  'Identifikátor typu chyby. Používané hodnoty: `about:blank`,\n`/problems/validation`, `/problems/not-found`, `/problems/forbidden`,\n`/problems/unauthorized`, `/problems/stale-update`, `/problems/model-in-use`,\n`/problems/attempt-closed`, `/problems/attempt-limit-reached`, `/problems/quiz-needs-repair`,\n`/problems/answer-invalid`, `/problems/area-not-found`,\n`/problems/group-synced`, `/problems/group-full`, `/problems/grant-inherited`, `/problems/join-code-invalid`,\n`/problems/too-many-attempts`, `/problems/image-invalid`, `/problems/image-too-large`, `/problems/model-compression-unsupported`,\n`/problems/idempotency-key-mismatch`, `/problems/operation-finished`,\n`/problems/malware-detected`, `/problems/file-too-large`, `/problems/file-type-mismatch`,\n`/problems/file-scan-pending`, `/problems/model-processing`, `/problems/csv-invalid`, `/problems/model-not-published`,\n`/problems/content-invalid`, `/problems/archive-rejected`, `/problems/model-conversion-failed`,\n`/problems/operation-timed-out`.\nVýznam a `params` nových kódů\nv `docs/api/README.md` (tabulka Chyby).\n',
+                ),
+              title: zod.string().describe('Krátký popis typu chyby pro vývojáře (anglicky, nepřekládá se).'),
+              status: zod
+                .int()
+                .min(changeModelOwnerResponseTwoReplacementErrorOneStatusMin)
+                .max(changeModelOwnerResponseTwoReplacementErrorOneStatusMax)
+                .describe('HTTP status kód.'),
+              code: zod
+                .enum([
+                  'REQUEST_INVALID',
+                  'UNAUTHENTICATED',
+                  'ROLE_REQUIRED',
+                  'NOT_PERMITTED',
+                  'NOT_FOUND',
+                  'VERSION_CONFLICT',
+                  'MODEL_IN_USE',
+                  'VALIDATION_FAILED',
+                  'ATTEMPT_CLOSED',
+                  'ATTEMPT_LIMIT_REACHED',
+                  'QUIZ_NEEDS_REPAIR',
+                  'ANSWER_INVALID',
+                  'AREA_NOT_FOUND',
+                  'GROUP_SYNCED',
+                  'GROUP_FULL',
+                  'GRANT_INHERITED',
+                  'ACCESS_ALL_EXISTS',
+                  'ALREADY_PUBLISHED',
+                  'JOIN_CODE_INVALID',
+                  'TOO_MANY_ATTEMPTS',
+                  'IDEMPOTENCY_KEY_MISMATCH',
+                  'OPERATION_FINISHED',
+                  'MALWARE_DETECTED',
+                  'FILE_TOO_LARGE',
+                  'FILE_TYPE_MISMATCH',
+                  'MODEL_COMPRESSION_UNSUPPORTED',
+                  'FILE_SCAN_PENDING',
+                  'MODEL_PROCESSING',
+                  'CSV_INVALID',
+                  'MODEL_NOT_PUBLISHED',
+                  'CONTENT_INVALID',
+                  'IMAGE_INVALID',
+                  'IMAGE_TOO_LARGE',
+                  'IMAGE_QUOTA_EXCEEDED',
+                  'GROUP_LIMIT_REACHED',
+                  'COURSE_LIMIT_REACHED',
+                  'CHAPTER_TOO_LARGE',
+                  'ARCHIVE_REJECTED',
+                  'MODEL_CONVERSION_FAILED',
+                  'OPERATION_TIMED_OUT',
+                  'INTERNAL_ERROR',
+                  'SERVICE_UNAVAILABLE',
+                ])
+                .describe(
+                  'Strojový kód chyby, podle kterého UI vybere text z katalogu textů (zlesak/mish#109,\nvalidace F06). Kód je stabilní; nový kód se přidává sem i do katalogu textů. Kódy pokusu a kvízu\n(`ATTEMPT_CLOSED`, `ATTEMPT_LIMIT_REACHED`, `QUIZ_NEEDS_REPAIR`, `ANSWER_INVALID`, `AREA_NOT_FOUND`) zavádí\nADR 0006; dřívější `ATTEMPT_NOT_STARTED` a `ATTEMPT_EXPIRED` zanikly (pokus má `attemptId` v cestě a po termínu\nse uzavře, R44). Kódy v1.1 (`TOO_MANY_ATTEMPTS`, `JOIN_CODE_INVALID`, `GROUP_FULL`, `IMAGE_INVALID`, `IMAGE_TOO_LARGE`)\nzavádí [ADR 0007](../adr/0007-rozsireni-v11.md) (R58, R62).\n',
+                ),
+              params: zod
+                .record(zod.string(), zod.unknown())
+                .optional()
+                .describe(
+                  'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,\nne hotové věty.\n',
+                ),
+              detail: zod
+                .string()
+                .optional()
+                .describe('Technický popis pro vývojáře a logy. Nezobrazuje se uživateli a nenese osobní údaje.'),
+              instance: zod
+                .string()
+                .optional()
+                .describe(
+                  'Identifikátor konkrétního výskytu chyby (korelační ID požadavku, `X-Request-Id`); UI ho ukáže u chyby 500 pro hlášení správci (zlesak/mish#64).',
+                ),
+              errors: zod
+                .array(
+                  zod
+                    .object({
+                      pointer: zod
+                        .string()
+                        .optional()
+                        .describe(
+                          'JSON Pointer (RFC 6901) do těla požadavku, např. `/content/blocks/3` nebo `/files/relatedFiles/0`.',
+                        ),
+                      parameter: zod
+                        .string()
+                        .optional()
+                        .describe('Název parametru dotazu nebo cesty, pokud se chyba týká parametru.'),
+                      code: zod
+                        .string()
+                        .regex(changeModelOwnerResponseTwoReplacementErrorOneErrorsItemCodeRegExp)
+                        .describe(
+                          'Kód porušeného pravidla pro text z katalogu (např. `QUESTION_TOO_FEW_OPTIONS`).\nSeznam kódů validace vzniká s katalogem textů (zlesak/mish#109) a pravidly\nv `docs/domain-rules.md`.\n',
+                        ),
+                      params: zod
+                        .record(zod.string(), zod.unknown())
+                        .optional()
+                        .describe('Parametry textu (např. číslo otázky od 1).'),
+                      detail: zod
+                        .string()
+                        .optional()
+                        .describe('Technický popis pro vývojáře; uživateli se nezobrazuje.'),
+                    })
+                    .describe('Jedna chyba validace.'),
+                )
+                .optional()
+                .describe(
+                  'Jednotlivé chyby validace. Ukazatel míří do těla požadavku, např. `/questions/2`, aby autor věděl, která otázka je špatně.',
+                ),
+            })
+            .describe(
+              'Chybová odpověď podle RFC 9457 (`application/problem+json`) rozšířená o `code` a\n`params`. Text pro uživatele skládá UI z katalogu textů podle `code` a `params`;\n`detail` je jen pro vývojáře a logy a UI ho nezobrazuje.\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Důvod posledního nepovedeného nahrazení souborů, po kterém model dál používá původní soubory\n(MOD-037); další povedené nahrazení ho smaže. Dostane ho jen ten, kdo smí soubory nahradit\n(vlastník s rolí `teacher`, u cizího modelu `admin`), ostatní vždy `null`. `params` a `errors`\n(názvy souborů, čísla řádků) jen ten, kdo nahrazení spustil, a `admin` (OPS-003).\n',
+        ),
       mainTexture: zod
         .union([
           zod

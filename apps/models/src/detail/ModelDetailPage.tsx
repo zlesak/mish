@@ -155,6 +155,14 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
         )
       ) : null}
 
+      {/* The model works with its old files; a running replacement says what happens to the next ones. */}
+      {manage && !processingId && model.replacementError ? (
+        <Notification tone="warning" title={t('detail.replacementFailed')}>
+          {t('detail.replacementKept')} {problemText(model.replacementError)}{' '}
+          <Link to={hrefs.edit(basePath, modelId)}>{t('detail.uploadAgain')}</Link>
+        </Notification>
+      ) : null}
+
       {/* The warning of the last processing is the owner's (and the administrator's): the model works, only slower. */}
       {(manage || viewer.isAdmin) && model.conversionWarning ? (
         <Notification tone="warning" title={t('detail.conversionWarning')}>
