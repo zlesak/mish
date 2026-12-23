@@ -11,6 +11,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INFRA="$(cd "$HERE/.." && pwd)"
 STATE_DIR="${STATE_DIR:-$INFRA/.deploy}"
+case "$STATE_DIR" in /*) ;; *) STATE_DIR="$INFRA/../$STATE_DIR" ;; esac
 export STATE_DIR
 # shellcheck source=lock.sh
 . "$HERE/lock.sh"

@@ -8,14 +8,16 @@
 #   STATE_DIR=e2e/.stack perf/k6/bulkhead.sh [https://localhost:9543]       needs the seed (alice, bart) and a free upload zone (30 r/m)
 #
 # The uploads verify the stack's certificate: ca.pem of STATE_DIR (default infra/.deploy; e2e/.stack* for an e2e
-# stack), whatever NODE_EXTRA_CA_CERTS says before.
+# stack), whatever NODE_EXTRA_CA_CERTS says before. A relative STATE_DIR is taken from the repository root, as stack.sh.
 #
 # Needs Docker (k6 image grafana/k6:1.0.0) and Node 24. Output files go to a fresh directory under perf/k6/.out/ (git-ignored).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 BASE_URL="${1:-https://localhost:9543}"
 LOADED_S="${LOADED_S:-150}"
-export NODE_EXTRA_CA_CERTS="${STATE_DIR:-$ROOT/infra/.deploy}/ca.pem"
+STATE_DIR="${STATE_DIR:-$ROOT/infra/.deploy}"
+case "$STATE_DIR" in /*) ;; *) STATE_DIR="$ROOT/$STATE_DIR" ;; esac
+export NODE_EXTRA_CA_CERTS="$STATE_DIR/ca.pem"
 OUT="$ROOT/perf/k6/.out/bulkhead-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$OUT"
 echo "== output in $OUT"
