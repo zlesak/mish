@@ -13,7 +13,7 @@ import { detectFileType, SNIFF_BYTES } from '../../packages/model-files/src/clas
 import { parseAreasCsv } from '../../packages/model-files/src/csv.ts';
 import { inspectObj } from '../../packages/model-files/src/obj.ts';
 import { checkQuizForPublish, parseQuiz, type QuizInput } from '../../packages/quiz-core/src/index.ts';
-import { FIND_MAX_PAGES, FIND_PAGE_SIZE, SeedApi } from './api.ts';
+import { FIND_MAX_PAGES, FIND_PAGE_SIZE, SeedApi, stackFetch } from './api.ts';
 import { SEED_CHAPTERS, SEED_IMAGE, SEED_MODELS, SEED_QUIZZES, type SeedFile } from './data.ts';
 import { docsStackProblem, mainDocs, seed } from './seed.ts';
 import { gradientTexture, hex, png } from './synthetic.ts';
@@ -497,6 +497,7 @@ describe('the local stack over its self-signed certificate', () => {
         req.on('end', () => {
           const type = (req.headers['content-type'] ?? '').split(';')[0];
           seen.push(`${req.method} ${req.url} ${type} ${Buffer.concat(chunks).toString('utf8')}`);
+          if (req.url === '/silent') return;
           res.writeHead(200, { 'content-type': 'application/json' });
           res.end(JSON.stringify({ access_token: 'test-token-1', name: 'Lebka' }));
         });
@@ -526,6 +527,13 @@ describe('the local stack over its self-signed certificate', () => {
       );
       expect(process.env['NODE_TLS_REJECT_UNAUTHORIZED']).toBeUndefined();
       await expect(fetch(base)).rejects.toThrow('fetch failed');
+    });
+  });
+
+  it('gives up when the stack does not answer', async () => {
+    await withServer(async (base) => {
+      const signal = AbortSignal.timeout(200);
+      await expect(stackFetch(new URL('/silent', base), { signal })).rejects.toMatchObject({ code: 'ABORT_ERR' });
     });
   });
 });

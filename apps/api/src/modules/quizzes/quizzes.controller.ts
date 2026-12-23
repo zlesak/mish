@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Post, Put, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import type { z } from 'zod';
 import {
@@ -12,8 +12,6 @@ import {
   type PendingFilter,
   type Principal,
   type ResourceFacts,
-  KIT_MATRIX,
-  type PermissionMatrix,
 } from '@mish/service-kit';
 import {
   deleteQuerySchema,
@@ -31,7 +29,6 @@ import {
   type QuizInputShape,
   type QuizUpdateShape,
 } from './quiz';
-import { operationFilter } from '../../shared/action-filter';
 import { IssuesListing } from './issues-listing';
 import { QuizLoader } from './quiz.loader';
 import { QuizzesService } from './quizzes.service';
@@ -58,24 +55,20 @@ export class QuizzesController {
   constructor(
     private readonly quizzes: QuizzesService,
     private readonly issuesListing: IssuesListing,
-    @Inject(KIT_MATRIX) private readonly matrix: PermissionMatrix,
   ) {}
 
   @Get()
   @Operation('listQuizzes', { filter: true })
   list(
     @Query() raw: Record<string, unknown>,
-    // The kit binds a filter route to its @ListFilter; neither list below uses the guard's filter as is.
-    @ListFilter() _filter: PendingFilter,
+    @ListFilter() filter: PendingFilter,
     @CurrentPrincipal() principal: Principal,
   ): Promise<{ total: number; page: number; elements: QuickQuizView[] }> {
     const query = parseQuery(listQuerySchema, raw);
-    // QZ-047: `hasIssues=true` is the list of quizzes to repair, decided by quiz.list-issues alone. The plain list is
-    // what getQuizSummary would answer: the guard's filter of the operation would also carry quiz.list-issues, whose
-    // unconditional admin cell is not a read of quizzes (#374).
+    // QZ-047: `hasIssues=true` is the list of quizzes to repair, decided by quiz.list-issues alone.
     return query.hasIssues === true
       ? this.issuesListing.list(query, principal)
-      : this.quizzes.list(query, operationFilter(this.matrix, 'getQuizSummary', principal), principal);
+      : this.quizzes.list(query, filter, principal);
   }
 
   @Post()

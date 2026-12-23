@@ -26,7 +26,14 @@ export async function stackFetch(url: URL, init: RequestInit = {}): Promise<Resp
   return new Promise((resolve, reject) => {
     const outgoing = https.request(
       url,
-      { method: request.method, headers, rejectUnauthorized: !LOCAL_HOSTS.has(url.hostname) },
+      {
+        method: request.method,
+        headers,
+        // The stack's own certificate, on this machine: any other host has left above.
+        rejectUnauthorized: false,
+        // A stack that never answers must not hold the seed for good; `fetch` gives up after the same time.
+        signal: init.signal ?? AbortSignal.timeout(300_000),
+      },
       (answer) => {
         const chunks: Buffer[] = [];
         answer.on('data', (chunk: Buffer) => chunks.push(chunk));
