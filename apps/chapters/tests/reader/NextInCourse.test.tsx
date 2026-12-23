@@ -293,6 +293,19 @@ describe('#389 a stale "Další kapitola": the course changed while the chapter 
     expect(requests('/api/chapters/c3')).toHaveLength(0);
   });
 
+  it('#638: the course is gone (404): its old copy is not offered in the next chapter', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/c1?course=K'));
+    const stale = await nextLink('Koncový mozek');
+    delete courses['K'];
+    visibleCourses = [];
+    await user.click(stale);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Koncový mozek' })).toBeTruthy();
+    await waitFor(() =>
+      expect(screen.queryByRole('navigation', { name: t('reader.course.label', { name: 'Mozek' }) })).toBeNull(),
+    );
+  });
+
   it('a slow course read: the link is busy meanwhile; when the reader went elsewhere, nothing moves them afterwards', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/chapters/c1?course=K'));

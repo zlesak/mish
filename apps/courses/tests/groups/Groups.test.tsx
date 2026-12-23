@@ -2,7 +2,7 @@
 // Group management (V11-8, #120; R60–R62, CRS-014…019): the listing, founding, the detail with members (search from
 // 3 characters, add, remove with a dialog, GROUP_FULL), the join code (shown once, copy, off) and the empty, loading
 // and error states.
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
 import type { I18n } from '@mish/i18n';
@@ -190,6 +190,16 @@ describe('#638: the form of a new group asks before it is left (NAV-006)', () =>
     await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
     expect(currentLocation()).toBe('/courses/groups');
     expect(unload()).toBe(false);
+  });
+
+  it('a step elsewhere while the question of "Zrušit" is open: leaving goes there', async () => {
+    const user = await write('list.create.name');
+    const link = screen.getByRole('link', { name: t('list.back') });
+    await user.click(screen.getByRole('button', { name: t('list.create.cancel') }));
+    await screen.findByRole('alertdialog', { name: t('list.leave.title') });
+    fireEvent.click(link);
+    await user.click(await screen.findByRole('button', { name: t('list.leave.leave') }));
+    await waitFor(() => expect(currentLocation()).toBe('/courses'));
   });
 
   it('nothing typed: "Zrušit" closes the form without asking', async () => {

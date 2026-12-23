@@ -335,7 +335,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         stayLabel={t('list.leave.stay')}
         leaveLabel={t('list.leave.leave')}
         onStay={() => (setAskCancel(false), guard.stay())}
-        onLeave={askCancel ? cancel : guard.leave}
+        onLeave={guard.pending !== null ? guard.leave : cancel}
       />
     </Page>
   );
