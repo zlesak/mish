@@ -147,7 +147,12 @@ export class TextureManager {
       return;
     }
     try {
-      model.addOtherTexture(textureId, await this.loadTextureWithAuth(textureUrl, auth, onProgress, signal));
+      // A clone shares the picture and is disposed by itself.
+      const main = model.mainTexture === textureUrl ? model.loadedMainTexture : null;
+      model.addOtherTexture(
+        textureId,
+        main ? main.clone() : await this.loadTextureWithAuth(textureUrl, auth, onProgress, signal),
+      );
     } catch (error) {
       if (!signal?.aborted) model.failedTextures.add(textureId);
       throw error;

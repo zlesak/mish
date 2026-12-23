@@ -118,9 +118,12 @@ export class ViewerController {
   private cancelled = new Set<string>();
   /**
    * Textures not loaded yet, per model and texture id (`''` = main). No `signal`: not asked for, its model has not been
-   * on screen; an aborted one: see {@link leaveModel}.
+   * on screen; an aborted one: see {@link leaveModel}. `wanted` stays when it is asked for again, not when the
+   * texture was removed in between.
    */
-  private textureLoads = new Map<string, Map<string, { url: string; signal?: AbortSignal }>>();
+  private textureLoads = new Map<string, Map<string, { url: string; signal?: AbortSignal; wanted: object }>>();
+  /** The main texture asked for last, per model. */
+  private mainLoads = new Map<string, { url: string; done: Promise<void> }>();
   /** The loads queued last, of one model: they run side by side, and what comes after waits for all of them. */
   private together: { modelId: string; after: Promise<unknown>; end: Promise<unknown> } | null = null;
   /** The number of the latest request to show each model. */
@@ -218,11 +221,14 @@ export class ViewerController {
     const { signal, release } = this.loadSignal(modelId);
     const textureUrl = texture?.url;
     const loads = texture && this.loadsOf(modelId);
-    if (texture) loads?.set(texture.id, { url: texture.url, signal });
+    const known = texture && loads?.get(texture.id);
+    const wanted = known && known.url === textureUrl ? known.wanted : {};
+    if (texture) loads?.set(texture.id, { url: texture.url, signal, wanted });
     this.pendingLoads.set(modelId, (this.pendingLoads.get(modelId) ?? 0) + 1);
     return this.enqueue(
       async () => {
         let done = false;
+        let fileFailed = false;
         // A requeued texture whose first load arrived after all has nothing left to do.
         const needed = () => !texture || loads?.has(texture.id);
         try {
@@ -232,10 +238,16 @@ export class ViewerController {
             done = true;
             if (textureUrl) this.callbacks.onTextureLoaded?.(textureUrl);
           }
+        } catch (error) {
+          fileFailed = !texture && !isAbortError(error);
+          throw error;
         } finally {
           release();
+          // Without its file there is nothing to put the textures on. After release(), so this is no cancel of the
+          // failed load; not when the model has been asked for again meanwhile.
+          if (fileFailed && !superseded?.()) this.leaveModel(modelId);
           // Only an aborted one is asked for again: after release() nothing can abort a load that failed by itself.
-          if (done && texture && loads?.get(texture.id)?.url === texture.url) loads.delete(texture.id);
+          if (done && texture && loads?.get(texture.id)?.wanted === wanted) loads.delete(texture.id);
           const left = (this.pendingLoads.get(modelId) ?? 1) - 1;
           if (left > 0) this.pendingLoads.set(modelId, left);
           else this.pendingLoads.delete(modelId);
@@ -277,14 +289,26 @@ export class ViewerController {
   }
   addOtherTexture(url: string, textureId: string, modelId: string) {
     const texture = { id: textureId, url };
-    return this.load(modelId, (s, signal) => s.addOtherTexture(url, textureId, modelId, signal), texture);
+    // The same picture as the main texture (a quiz question): it waits for that one and takes its result.
+    const main = this.mainLoads.get(modelId);
+    const first = main?.url === url ? main.done : undefined;
+    return this.load(
+      modelId,
+      async (s, signal) => {
+        if (first) await first;
+        await s.addOtherTexture(url, textureId, modelId, signal);
+      },
+      texture,
+    );
   }
   removeOtherTexture(modelId: string, textureId: string) {
     this.textureLoads.get(modelId)?.delete(textureId);
     return this.run((s) => s.removeOtherTexture(modelId, textureId), modelId);
   }
   addMainTexture(url: string, modelId: string) {
-    return this.load(modelId, (s, signal) => s.addMainTexture(url, modelId, signal), { id: '', url });
+    const done = this.load(modelId, (s, signal) => s.addMainTexture(url, modelId, signal), { id: '', url });
+    this.mainLoads.set(modelId, { url, done });
+    return done;
   }
   removeMainTexture(modelId: string) {
     this.textureLoads.get(modelId)?.delete('');
@@ -575,7 +599,7 @@ export class ViewerController {
 
   /** A texture of the model on screen is downloaded now, one of another model when that is opened. */
   private wantTexture(modelId: string, textureId: string, url: string, now: boolean): void {
-    if (!now) this.loadsOf(modelId).set(textureId, { url });
+    if (!now) this.loadsOf(modelId).set(textureId, { url, wanted: {} });
     else if (textureId) void this.addOtherTexture(url, textureId, modelId);
     else void this.addMainTexture(url, modelId);
   }
