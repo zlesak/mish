@@ -8,16 +8,19 @@ for (const width of [390, 1280]) {
     await page.goto('/iframe.html?id=patterns-appheader--mobile-menu&viewMode=story');
     const header = page.locator('header');
     await header.waitFor();
-    // The story is the header alone: a page's content long enough to scroll.
+    // The story is the header alone: a page's content long enough to scroll, beside the header as on a page (a sticky
+    // header stays only within its parent).
     await page.evaluate(() => {
       const main = document.createElement('main');
       main.id = 'main-content';
       main.tabIndex = -1;
       main.style.blockSize = '3000px';
-      document.body.append(main);
+      document.querySelector('header')!.parentElement!.append(main);
     });
     await page.evaluate(() => window.scrollTo(0, 1000));
-    // On the phone the header has left; on a wide window it has scrolled away with the page.
+    // On the phone the header has left (it marks that after the scroll event); on a wide window it has scrolled away
+    // with the page.
+    if (width === 390) await expect(header).toHaveAttribute('data-away', '');
     await expect
       .poll(() => header.evaluate((element) => element.getBoundingClientRect().bottom))
       .toBeLessThanOrEqual(0);
