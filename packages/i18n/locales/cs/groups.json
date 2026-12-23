@@ -54,6 +54,9 @@
       "stay": "Zůstat",
       "leave": "Odejít bez uložení",
       "close": "Zavřít dotaz"
+    },
+    "createLost": {
+      "text": "Nepodařilo se zjistit, jestli byla skupina založena. Server neodpověděl. Odešlete formulář znovu: pokud už vznikla, druhá se nezaloží."
     }
   },
   "detail": {
@@ -131,7 +134,8 @@
       "already": "Už je členem",
       "done": "Člen je přidán.",
       "pending": "Přidávám",
-      "unknown": "Tento student už mezi známými uživateli není. Požádejte ho, ať se zapíše kódem."
+      "unknown": "Tento student už mezi známými uživateli není. Požádejte ho, ať se zapíše kódem.",
+      "unknownResult": "Nepodařilo se zjistit, jestli byl student přidán"
     },
     "code": {
       "title": "Kód pro zápis",
@@ -160,7 +164,8 @@
       "disableUnknown": "Nepodařilo se zjistit, jestli byl kód vypnut",
       "generateUnknown": "Server neodpověděl, takže není jisté, jestli vznikl nový kód. Dřívější kód už nemusí platit a nový se nezobrazil. Vygenerujte kód znovu.",
       "firstUnknown": "Server neodpověděl, takže není jisté, jestli kód vznikl. Pokud ano, nezobrazil se. Vygenerujte kód znovu.",
-      "offline": "Jste offline, takže se nic neodeslalo a nový kód nevznikl. Zkuste to po připojení."
+      "offline": "Jste offline, takže se nic neodeslalo a nový kód nevznikl. Zkuste to po připojení.",
+      "firstMade": "Server neodpověděl, ale kód vznikl. Nezobrazil se, proto vygenerujte nový."
     },
     "leave": {
       "title": "Odejít bez uložení?",
@@ -182,7 +187,8 @@
     "done": "Zapsáno do skupiny {name}",
     "doneText": "Kurzy, které vyučující této skupině zpřístupnil, najdete v Kurzech, kapitoly mezi kapitolami.",
     "toCourses": "Přejít na kurzy",
-    "another": "Zapsat se dalším kódem"
+    "another": "Zapsat se dalším kódem",
+    "unknown": "Nepodařilo se zjistit, jestli jste do skupiny zapsáni. Server neodpověděl. Odešlete stejný kód znovu: pokud zápis už proběhl, jen se potvrdí. Kdyby aplikace kód odmítla, ověřte u vyučujícího, jestli ve skupině jste."
   },
   "left": {
     "notCreated": "Skupina nebyla založena",
@@ -192,6 +198,8 @@
     "saveUnknown": "Nepodařilo se zjistit, jestli byla skupina uložena",
     "notDeleted": "Skupina nebyla smazána",
     "deleteUnknown": "Nepodařilo se zjistit, jestli byla skupina smazána",
-    "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla."
+    "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla.",
+    "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení.",
+    "retrySafe": "Server neodpověděl. Zkuste to znovu: co už se provedlo, se neprovede podruhé."
   }
 }

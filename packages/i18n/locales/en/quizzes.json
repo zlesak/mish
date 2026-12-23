@@ -219,7 +219,9 @@
       "done": "The new owner of “{name}” is {owner}",
       "notTeacher": "The chosen user is not a teacher who has signed in. Choose another one.",
       "cancel": "Cancel",
-      "close": "Close"
+      "close": "Close",
+      "unknown": "We could not tell whether the owner was changed",
+      "offline": "You are offline, so nothing was sent. Try again once you are connected."
     }
   },
   "attempt": {

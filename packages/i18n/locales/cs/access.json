@@ -46,7 +46,8 @@
     "pending": "Odebírám",
     "done": "Zpřístupnění odebráno.",
     "gone": "Zpřístupnění už neexistuje, seznam je znovu načtený.",
-    "inherited": "Toto zpřístupnění je zděděné z kurzu, odebírá se v kurzu."
+    "inherited": "Toto zpřístupnění je zděděné z kurzu, odebírá se v kurzu.",
+    "unknown": "Nepodařilo se zjistit, jestli bylo zpřístupnění odebráno"
   },
   "add": {
     "title": "Přidat zpřístupnění",
@@ -86,7 +87,8 @@
     "pending": "Přidávám",
     "done": "Zpřístupnění přidáno.",
     "groupGone": "Tuto skupinu nemůžete použít. Vyberte jinou.",
-    "limit": "Kapitola má nejvýš {max} zpřístupnění. Odeberte nepotřebné."
+    "limit": "Kapitola má nejvýš {max} zpřístupnění. Odeberte nepotřebné.",
+    "unknown": "Nepodařilo se zjistit, jestli bylo zpřístupnění přidáno. Server neodpověděl. Formulář nechte otevřený a odešlete ho znovu beze změny: pokud už zpřístupnění vzniklo, druhé nevznikne."
   },
   "picker": {
     "title": "Vybrat studenta",
@@ -196,7 +198,12 @@
       "cancel": "Ponechat",
       "confirm": "Odebrat",
       "pending": "Odebírám",
-      "done": "Spolupracovník je odebraný"
-    }
-  }
+      "done": "Spolupracovník je odebraný",
+      "unknown": "Nepodařilo se zjistit, jestli byl spolupracovník odebrán"
+    },
+    "addUnknown": "Nepodařilo se zjistit, jestli byl spolupracovník přidán",
+    "changeUnknown": "Nepodařilo se zjistit, jestli se právo spolupracovníka změnilo"
+  },
+  "offline": "Jste offline, takže se nic neodeslalo. Zkuste to po připojení.",
+  "retrySafe": "Server neodpověděl. Zkuste to znovu: co už se provedlo, se neprovede podruhé."
 }

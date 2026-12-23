@@ -33,6 +33,8 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
   const [to, setTo] = useState(() => dayFromNow(30));
   const [problems, setProblems] = useState<{ to?: string; from?: string }>({});
   const [failure, setFailure] = useState('');
+  /** #679: the first code of the group, its answer lost: the group read again tells whether it was made. */
+  const [firstLost, setFirstLost] = useState(false);
   const [busy, setBusy] = useState(false);
   const [disabling, setDisabling] = useState(false);
   // When the page was opened: the state text compares the code's start with it (no clock read while rendering).
@@ -58,10 +60,11 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
     if (!next.from && !next.to && validFrom && validTo && validTo <= validFrom) next.to = t('detail.code.order');
     setProblems(next);
     setFailure('');
+    setFirstLost(false);
     if (Object.keys(next).length > 0) return;
+    // Offline before anything is sent: nothing reaches the server.
+    if (!navigator.onLine) return setFailure(t('detail.code.offline'));
     setBusy(true);
-    // Offline before anything is sent: the request surely does not reach the server.
-    const offline = !navigator.onLine;
     try {
       const result = await createGroupJoinCode(groupId, { ...(validFrom ? { validFrom } : {}), validTo });
       setIssued(result);
@@ -69,12 +72,13 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
       await onChanged();
     } catch (error) {
       if (!unanswered(error)) return setFailure(problemText(error));
-      if (offline) return setFailure(t('detail.code.offline'));
       // #638: the server may have replaced the code all the same: an earlier one shown here may be dead, and a new
       // one has never been shown. Only making another gives a code that is known to work.
       setIssued(null);
-      setFailure(state ? t('detail.code.generateUnknown') : t('detail.code.firstUnknown'));
+      // One message, after the group is read: a first code then shows whether it was made.
       await onChanged();
+      if (state) setFailure(t('detail.code.generateUnknown'));
+      else setFirstLost(true);
     } finally {
       setBusy(false);
     }
@@ -83,6 +87,7 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
   const disable = async () => {
     setDisabling(true);
     setFailure('');
+    setFirstLost(false);
     try {
       await deleteGroupJoinCode(groupId);
       setIssued(null);
@@ -118,6 +123,8 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
       return t('detail.code.notYet', { from: fromText ?? '', to });
     return t('detail.code.expired', { to });
   };
+
+  const said = firstLost ? (state ? t('detail.code.firstMade') : t('detail.code.firstUnknown')) : failure;
 
   return (
     <section className={styles.card} aria-labelledby="group-code">
@@ -168,9 +175,9 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
             {...(problems.to ? { errorMessage: problems.to } : {})}
           />
         </LazySection>
-        {failure ? (
+        {said ? (
           <p role="alert" className={styles.error}>
-            {failure}
+            {said}
           </p>
         ) : null}
         <div className={styles.actions}>
