@@ -7,7 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinis
 import type { I18n } from '@mish/i18n';
 import { showToast } from '@mish/ui/toast';
 import { fakeAuth, tokensFor } from '../auth';
-import { goTo, loadI18n, remote } from '../render';
+import { goTo, loadI18n, remote, shellQueryClient } from '../render';
 import { fakeApi, json } from '../fakeApi';
 
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
@@ -347,6 +347,29 @@ describe('model detail while someone else replaces the files', () => {
     const after = reads();
     await wait(60_000);
     expect(reads()).toBe(after);
+  });
+
+  it('stops reading when the model is deleted meanwhile', async () => {
+    render(remote(i18n, '/models/m8', shellQueryClient()));
+    await screen.findByText(t('detail.processing'));
+    await waitFor(() => expect(calls('GET', '/api/operations/op-8/events')).toBe(1));
+    const real = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) => {
+      const answer = await real(input, init);
+      return new URL(String(input), 'https://app').pathname === '/api/models/m8'
+        ? json({ type: 'x', title: 'x', status: 404, code: 'NOT_FOUND' }, 404)
+        : answer;
+    });
+    try {
+      // The refused stream may end a moment after its request: the first read comes within two intervals.
+      await wait(20_000);
+      expect(await screen.findByText('not found')).toBeTruthy();
+      const after = reads();
+      await wait(60_000);
+      expect(reads()).toBe(after);
+    } finally {
+      api.mockImplementation(real);
+    }
   });
 
   it('stops reading when the page is left', async () => {
