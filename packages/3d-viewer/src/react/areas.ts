@@ -1,4 +1,7 @@
+import type { useTranslation } from '@mish/i18n';
 import { hexColorMatch } from '../scene/textureMask';
+
+type Translate = ReturnType<typeof useTranslation<'viewer'>>['t'];
 
 /** A named part of a texture identified by its colour in that texture (glossary: oblast / area). */
 export interface ViewerArea {
@@ -26,6 +29,17 @@ export type AreaLabels = 'names' | 'letters';
 /** The text of an area for the given mode; `''` for an area without a letter in letters mode (it is not shown). */
 export const areaText = (area: ViewerArea, mode: AreaLabels): string =>
   mode === 'letters' ? (area.letter ?? '') : (area.label ?? '');
+
+/**
+ * An area's name in the list and the announcement: in names mode with its texture where another of the `offered` textures
+ * has an area of the same name; in letters mode nothing but the letter is read.
+ */
+export function areaName(area: ViewerArea, offered: readonly ViewerArea[], mode: AreaLabels, t: Translate): string {
+  const text = areaText(area, mode);
+  if (mode === 'letters') return t('viewer:areas.letterLabel', { letter: text });
+  const repeated = offered.some((other) => other.textureId !== area.textureId && areaText(other, mode) === text);
+  return repeated && area.textureName ? t('viewer:areas.inTexture', { name: text, texture: area.textureName }) : text;
+}
 
 /** Areas as the viewer shows them: in letters mode only those that have a letter. */
 export const visibleAreas = (areas: readonly ViewerArea[], mode: AreaLabels): readonly ViewerArea[] =>

@@ -56,9 +56,15 @@ export const DISPATCHED_ONLY = [
 
 /**
  * Jobs with an `if:` that is always true on a PR (`event_name == 'pull_request'`, chromium is always planned: its three
- * shards, the two perf halves and the check `E2E (chromium)` that sums them up, #336).
+ * shards, the two perf halves and the check `E2E (chromium)` that sums them up, #336; `check` of ci.yml sums up its parts).
  */
-export const ALWAYS_ON_PR = ['ci.yml/dependency-review', 'e2e.yml/chromium', 'e2e.yml/perf', 'e2e.yml/e2e'];
+export const ALWAYS_ON_PR = [
+  'ci.yml/check',
+  'ci.yml/dependency-review',
+  'e2e.yml/chromium',
+  'e2e.yml/perf',
+  'e2e.yml/e2e',
+];
 
 /** @param {string} file */
 export const readWorkflow = (file) => /** @type {Workflow} */ (parse(readFileSync(path.join(WORKFLOWS, file), 'utf8')));

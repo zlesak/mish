@@ -17,7 +17,17 @@ import {
 } from '../expected-checks.mjs';
 
 const script = path.resolve(import.meta.dirname, '../expected-checks.mjs');
-const BASE = ['Lint, typecheck, test, build', 'Secret scan (KD-05)', 'Dependency review'];
+// `Lint, typecheck, test, build` sums up the parts before it (the check of the branch ruleset).
+const BASE = [
+  'Lint, typecheck, build',
+  'Tests (server)',
+  'Tests (chapters and quizzes)',
+  'Tests (models and courses)',
+  'Tests (rest)',
+  'Lint, typecheck, test, build',
+  'Secret scan (KD-05)',
+  'Dependency review',
+];
 // #336: three chromium shards and two perf halves in parallel; `E2E (chromium)` sums them up (the check of the branch ruleset).
 const E2E = [
   'Release images',

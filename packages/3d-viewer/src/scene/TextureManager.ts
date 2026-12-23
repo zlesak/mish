@@ -146,8 +146,12 @@ export class TextureManager {
       console.error('addOtherTexture: textureId already present', textureId);
       return;
     }
-    const texture = await this.loadTextureWithAuth(textureUrl, auth, onProgress, signal);
-    model.addOtherTexture(textureId, texture);
+    try {
+      model.addOtherTexture(textureId, await this.loadTextureWithAuth(textureUrl, auth, onProgress, signal));
+    } catch (error) {
+      if (!signal?.aborted) model.failedTextures.add(textureId);
+      throw error;
+    }
   }
 
   async removeOtherTexture(model: Model, textureId: string): Promise<string | null> {
@@ -205,7 +209,8 @@ export class TextureManager {
 
     const maskEntry = model.getOtherTexture(textureId);
     if (!maskEntry) {
-      console.error('Mask texture not found:', textureId);
+      // A damaged one was reported when it failed to load (#677).
+      if (!model.failedTextures.has(textureId)) console.error('Mask texture not found:', textureId);
       return null;
     }
 

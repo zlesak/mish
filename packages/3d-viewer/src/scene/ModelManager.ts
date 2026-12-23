@@ -267,6 +267,8 @@ export class ModelManager {
       }
     }
     assertGeometry(gltf.scene);
+    // glTF counts v from the top of a picture: loaded textures follow it, whether the file has one or not (#677).
+    gltf.scene.userData['flipY'] = false;
     this.applyMainTexture(model, gltf.scene);
     onProgress?.(100, 'model-loaded');
     return gltf.scene;

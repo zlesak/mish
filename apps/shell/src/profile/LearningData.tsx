@@ -1,7 +1,9 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { failureOutcome } from '@mish/api-client';
 import {
   getGetMyLearningDataQueryKey,
+  getMyLearningData,
   useGetMyLearningData,
   useUpdateMyLearningPreferences,
   type LearningData as LearningDataBody,
@@ -154,20 +156,34 @@ function Objection({ state }: { state: LearningDataBody['objection'] }) {
   const queryClient = useQueryClient();
   const mutation = useUpdateMyLearningPreferences();
   const [status, setStatus] = useState('');
+  /** #679: the data is being read after a lost answer: still saving, so nothing else is sent. */
+  const readingRef = useRef(false);
   const change = (objection: boolean) => {
-    if (mutation.isPending) return;
+    if (mutation.isPending || readingRef.current) return;
     setStatus(t('profile.data.objection.saving'));
+    const done = (saved: LearningDataBody['objection']) => {
+      queryClient.setQueryData<LearningDataBody>(getGetMyLearningDataQueryKey(), (old) =>
+        old === undefined ? old : { ...old, objection: saved },
+      );
+      announceLearningPreferences(saved.objection);
+      setStatus(saved.objection ? t('profile.data.objection.saved') : t('profile.data.objection.withdrawn'));
+    };
     mutation.mutate(
       { data: { objection } },
       {
-        onSuccess: (saved) => {
-          queryClient.setQueryData<LearningDataBody>(getGetMyLearningDataQueryKey(), (old) =>
-            old === undefined ? old : { ...old, objection: saved },
-          );
-          announceLearningPreferences(saved.objection);
-          setStatus(saved.objection ? t('profile.data.objection.saved') : t('profile.data.objection.withdrawn'));
+        onSuccess: done,
+        onError: (error) => {
+          if (failureOutcome(error) !== 'unanswered') return setStatus(t('profile.data.objection.failed'));
+          // #679: the change may be saved all the same; the server's data tells.
+          readingRef.current = true;
+          void getMyLearningData()
+            .catch(() => undefined)
+            .then((now) => {
+              readingRef.current = false;
+              if (now?.objection.objection === objection) done(now.objection);
+              else setStatus(t('profile.data.objection.unknown'));
+            });
         },
-        onError: () => setStatus(t('profile.data.objection.failed')),
       },
     );
   };

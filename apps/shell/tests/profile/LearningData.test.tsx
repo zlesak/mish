@@ -35,7 +35,7 @@ const learningData = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-let data: () => Response;
+let data: () => Response | Promise<Response>;
 let save: (body: { objection: boolean }) => Response | Promise<Response>;
 const calls: { method: string; path: string; body: unknown; search: string }[] = [];
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -173,7 +173,7 @@ describe('Data o mém učení in the profile (AN-8)', () => {
   });
 
   it('AN-050: when saving fails the checkbox stays as the server has it, the failure is said, and the collectors are not told', async () => {
-    save = () => problem(500);
+    save = () => problem(400);
     await renderProfile();
     fireEvent.click(await checkbox());
     await vi.waitFor(async () =>
@@ -239,5 +239,58 @@ describe('#441 a successful "Zkusit znovu" keeps the keyboard in the section', (
     expect(await within(panel).findByRole('checkbox', { name: t('objection.label') })).toBeTruthy();
     await vi.waitFor(() => expect(document.activeElement).not.toBe(document.body));
     expect(document.activeElement).toBe(within(panel).getByRole('heading', { level: 2, name: t('title') }));
+  });
+});
+
+describe.each(['cs', 'en'])('#679: the objection without an answer, %s', (language) => {
+  beforeAll(async () => {
+    await i18n.changeLanguage(language);
+  });
+  const object = async () => {
+    await renderProfile();
+    fireEvent.click(await screen.findByRole('checkbox', { name: (n) => n.startsWith(t('objection.label')) }));
+  };
+
+  it('a refusal stays a refusal', async () => {
+    save = () => problem(403, 'NOT_PERMITTED');
+    await object();
+    expect(await screen.findByText(t('objection.failed'))).toBeTruthy();
+  });
+
+  it('an outage does not say that the change was not saved', async () => {
+    save = () => problem(503, 'SERVICE_UNAVAILABLE');
+    await object();
+    expect(await screen.findByText(t('objection.unknown'))).toBeTruthy();
+    expect(screen.queryByText(t('objection.failed'))).toBeNull();
+    expect(announced).toEqual([]);
+  });
+
+  it('a lost answer of a saved objection is read and said as saved, and the collectors are told', async () => {
+    save = ({ objection }) => {
+      data = () => json(learningData({ objection: { objection, since: '2026-12-11T08:30:00Z' } }));
+      throw new TypeError('Failed to fetch');
+    };
+    await object();
+    expect(await screen.findByText(t('objection.saved'))).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(true);
+    expect(announced).toEqual([true]);
+  });
+
+  it('a press while the lost change is still being read sends nothing', async () => {
+    let answer = (_: Response) => {};
+    save = () => {
+      data = () => new Promise<Response>((resolve) => (answer = resolve));
+      throw new TypeError('Failed to fetch');
+    };
+    await object();
+    await vi.waitFor(() => expect(calls.filter((c) => c.path === DATA)).toHaveLength(2));
+    save = ({ objection }) => json({ objection, since: null });
+    fireEvent.click(screen.getByRole('checkbox'));
+    await act(async () => {
+      answer(json(learningData()));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
+    expect(screen.getByText(t('objection.unknown'))).toBeTruthy();
   });
 });

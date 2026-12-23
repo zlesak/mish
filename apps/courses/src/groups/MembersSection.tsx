@@ -1,6 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { isApiError } from '@mish/api-client';
-import { addGroupMembers, removeGroupMember, type Group } from '@mish/api-client/courses';
+import {
+  addGroupMembers,
+  getGetGroupQueryKey,
+  getGroup,
+  removeGroupMember,
+  type Group,
+} from '@mish/api-client/courses';
 import type { StudentSummary } from '@mish/api-client/users';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
@@ -34,6 +41,7 @@ export function MembersSection({
 }) {
   const { t } = useTranslation('groups');
   const problemText = useProblemText();
+  const queryClient = useQueryClient();
   const groupId = group.id ?? '';
   const members = group.members ?? [];
   const memberIds = new Set(members.map((m) => m.id));
@@ -78,14 +86,26 @@ export function MembersSection({
   const nameOf = (m: { name?: string | null; login?: string | null }) => m.name ?? t('detail.members.unnamed');
 
   const add = async (student: StudentSummary) => {
-    setBusyId(student.id);
     setFailure('');
+    // Offline before anything is sent: nothing reaches the server.
+    if (!navigator.onLine) return setFailure(t('left.offline'));
+    setBusyId(student.id);
+    const added = () => showToast({ tone: 'success', title: t('detail.add.done') });
     try {
       await addGroupMembers(groupId, { userIds: [student.id] });
       addedRef.current = student.id;
-      showToast({ tone: 'success', title: t('detail.add.done') });
+      added();
       await onChanged();
     } catch (error) {
+      if (unanswered(error)) {
+        // #679: the group is read again; with the student in it, the add is done.
+        const found = await getGroup(groupId).catch(() => undefined);
+        addedRef.current = student.id;
+        if (found) queryClient.setQueryData(getGetGroupQueryKey(groupId), found);
+        else void onChanged();
+        if (found?.members?.some((m) => m.id === student.id)) return added();
+        return setFailure(`${t('detail.add.unknownResult')}. ${t('left.retrySafe')}`);
+      }
       // A student who is not (any more) a known user is a field error of VALIDATION_FAILED (R61): say it plainly.
       const unknown = isApiError(error) && !!error.errors?.some((e) => e.code === 'USER_UNKNOWN');
       setFailure(unknown ? t('detail.add.unknown') : problemText(error));
@@ -96,19 +116,26 @@ export function MembersSection({
 
   const confirmRemove = async () => {
     if (!removing) return;
-    setRemoveBusy(true);
     setRemoveError('');
-    try {
-      await removeGroupMember(groupId, removing.id);
+    if (!navigator.onLine) return setRemoveError(t('left.offline'));
+    setRemoveBusy(true);
+    const removed = async () => {
       removedRef.current = { id: removing.id, at: members.findIndex((m) => m.id === removing.id) };
       showToast({ tone: 'success', title: t('detail.members.removed') });
       setRemoving(null);
       await onChanged();
+    };
+    try {
+      await removeGroupMember(groupId, removing.id);
+      await removed();
     } catch (error) {
-      // #638: without an answer the member may be removed all the same.
-      setRemoveError(
-        unanswered(error) ? `${t('detail.members.removeUnknown')}. ${t('left.checkState')}` : problemText(error),
-      );
+      if (!unanswered(error)) return setRemoveError(problemText(error));
+      // #679: the group is read again; without the member in it, they were removed.
+      const found = await getGroup(groupId).catch(() => undefined);
+      if (found) queryClient.setQueryData(getGetGroupQueryKey(groupId), found);
+      if (found && !found.members?.some((m) => m.id === removing.id)) return await removed();
+      setRemoveError(`${t('detail.members.removeUnknown')}. ${t('left.checkState')}`);
+      if (!found) void onChanged();
     } finally {
       setRemoveBusy(false);
     }

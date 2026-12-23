@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 // Two textures may carry an area of the same name: the list says which texture each one belongs to.
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { fromModelDetail } from '../../src/adapter/modelDetail';
 import { AreaList } from '../../src/react/AreaList';
+import { ModelViewer } from '../../src/react/ModelViewer';
 import { offeredAreaNames } from '../areas';
 import { renderWithI18n } from '../i18n';
 
@@ -21,6 +23,14 @@ describe('areas of the same name', () => {
     const user = userEvent.setup();
     await renderWithI18n(<AreaList areas={areas} selected={null} onSelect={() => undefined} />);
     expect(await offeredAreaNames(user)).toEqual(['Hlavice (Kosti)', 'Krček', 'Hlavice (Úpony)']);
+  });
+
+  it('are announced with their texture too (#677)', async () => {
+    // jsdom has no WebGL: the fallback announces the selection like the stage does.
+    await renderWithI18n(
+      <ModelViewer models={[{ id: 'm', url: '/m.glb' }]} activeModelId="m" areas={areas} highlightedArea={areas[0]} />,
+    );
+    expect(await screen.findByText('Vybraná oblast: Hlavice (Kosti)')).toBeTruthy();
   });
 
   it('need no texture name when only one of them is offered', async () => {

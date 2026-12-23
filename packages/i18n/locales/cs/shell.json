@@ -249,7 +249,8 @@
         "saving": "Ukládám změnu…",
         "saved": "Námitka je uložená. Váš prohlížeč už nic neposílá a do souhrnů o používání aplikace se nezapočítáte. Výsledků kvízů se to netýká, jen vás vynechá z průměru kvízu a ze Studia a výsledku.",
         "withdrawn": "Námitka je vzatá zpět.",
-        "failed": "Změnu se nepodařilo uložit. Zkuste to prosím znovu."
+        "failed": "Změnu se nepodařilo uložit. Zkuste to prosím znovu.",
+        "unknown": "Nepodařilo se zjistit, jestli se změna uložila. Zkuste to prosím znovu."
       }
     }
   },

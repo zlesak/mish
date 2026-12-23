@@ -25,3 +25,17 @@ engineStrict: true
 overrides:
   # GHSA-37g9-w4hg-h9qr (memory exhaustion via unbounded pong replies); @module-federation/dts-plugin pins 8.21.3.
   'ws@<8.23.0': '>=8.23.0 <9'
+  # GHSA-3924-r96c-gp9w (and GHSA-g3hv-75wg-m249, GHSA-c859-jr93-m5j4, both fixed only in 11.x): eslint and
+  # typescript-estree lock 11.0.9, @stryker-mutator/core and test-exclude ask for 10.x. Same named exports.
+  'minimatch@>=7.0.0 <11.0.10': '>=11.0.10 <12'
+  # GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c: jest 30.5.2 (latest) pins ^13, test-exclude 7 ^10. Same API, CJS kept.
+  'glob@>=9.0.0 <14.0.6': '>=14.0.9 <15'
+  # GHSA-6pq8-jhm2-2vcw and earlier: typed-rest-client 2.3.x (Stryker) pins qs 6.15.1 exactly.
+  'typed-rest-client>qs': '6.17.1'
+  # GHSA-w5hq-g745-h8pq: @storybook/test-runner, jest-junit 16 and nyc's istanbul-lib-processinfo ask for ^8; 11.x
+  # still has CommonJS.
+  'uuid@<11.1.1': '>=11.1.1 <12'
+  # GHSA-42h4-gpjh-8xhf and others in domutils <4.1.0, reached only by diffable-html > htmlparser2 3, which cannot
+  # take the ESM-only domutils 4. diffable-html serves jest's HTML snapshots; we have none, so it is removed and every
+  # test-runner-jest.config.js sets `snapshotSerializers: []`. Adding snapshot tests needs another serializer.
+  'jest-serializer-html>diffable-html': '-'
