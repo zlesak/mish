@@ -1,12 +1,13 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListModels } from '@mish/api-client/models';
 import { useTranslation } from '@mish/i18n';
+import { LazySection, lazyRetry } from '@mish/ui/notification';
 import styles from './Editor.module.css';
 
 // The dialog (React Aria overlay, ~40 kB gzip) loads when the teacher first opens it, never with the editor page.
-const SelectDialog = lazy(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
+const SelectDialog = lazyRetry(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
 
 /** Where the models remote takes uploads (its route `new`; the shell mounts it at /models). */
 const MODEL_UPLOAD_HREF = '/models/new';
@@ -27,9 +28,9 @@ export interface ModelDialogProps {
 export function ModelDialog(props: ModelDialogProps) {
   if (!props.isOpen) return null;
   return (
-    <Suspense fallback={null}>
+    <LazySection onClose={props.onClose} fallback={null}>
       <Picker {...props} />
-    </Suspense>
+    </LazySection>
   );
 }
 

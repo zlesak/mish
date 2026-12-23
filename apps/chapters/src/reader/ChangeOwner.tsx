@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import { changeChapterOwner, type Chapter } from '@mish/api-client/chapters';
 import { useListUsers } from '@mish/api-client/users';
@@ -6,22 +6,11 @@ import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Checkbox } from '@mish/ui/checkbox';
 import { showToast } from '@mish/ui/toast';
-import type { DialogProps } from '@mish/ui/dialog';
+import { LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { useProblemText } from '../common/problem';
 
-// The dialog's overlay stack loads on first open, like the picker, so the reader's route keeps its budget.
-const Dialog = lazy(() => import('@mish/ui/dialog').then((m) => ({ default: m.Dialog })));
-function LazyDialog(props: DialogProps) {
-  if (!props.isOpen) return null;
-  return (
-    <Suspense fallback={null}>
-      <Dialog {...props} />
-    </Suspense>
-  );
-}
-
 // The picker (React Aria list box and dialog) loads when an administrator first opens it, never with the page.
-const SelectDialog = lazy(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
+const SelectDialog = lazyRetry(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
 
 type Step = null | 'pick' | 'confirm';
 
@@ -116,7 +105,7 @@ export function ChangeOwner({
         {t('owner.button')}
       </Button>
       {step === 'pick' ? (
-        <Suspense fallback={null}>
+        <LazySection onClose={() => setStep((current) => (current === 'pick' ? null : current))} fallback={null}>
           <SelectDialog
             isOpen
             onOpenChange={(open) => !open && setStep((current) => (current === 'pick' ? null : current))}
@@ -143,7 +132,7 @@ export function ChangeOwner({
             }}
             hint={t('owner.hint')}
           />
-        </Suspense>
+        </LazySection>
       ) : null}
       <LazyDialog
         isOpen={step === 'confirm'}

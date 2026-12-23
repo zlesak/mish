@@ -1,14 +1,14 @@
-import { lazy, Suspense, useState } from 'react';
+import { useState } from 'react';
 import { createGroupJoinCode, deleteGroupJoinCode, type Group, type JoinCodeIssued } from '@mish/api-client/courses';
 import { endOfLocalDay, startOfLocalDay, useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { Notification } from '@mish/ui/notification';
+import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
 import { showToast } from '@mish/ui/toast';
 import { useProblemText } from '../common/problem';
 import styles from './groups.module.css';
 
 // The day fields load with the section's first render of the form (`date-field` is only ever a lazy chunk, nfr.md).
-const DateField = lazy(() => import('@mish/ui/date-field').then((m) => ({ default: m.DateField })));
+const DateField = lazyRetry(() => import('@mish/ui/date-field').then((m) => ({ default: m.DateField })));
 
 const DAY_MS = 86_400_000;
 /** A local calendar day (YYYY-MM-DD) `days` from now. */
@@ -139,7 +139,7 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
           void generate();
         }}
       >
-        <Suspense fallback={<div role="status">…</div>}>
+        <LazySection fallback={<div role="status">…</div>}>
           <DateField
             label={t('detail.code.from')}
             value={from}
@@ -156,7 +156,7 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
             description={t('detail.code.toHelp')}
             {...(problems.to ? { errorMessage: problems.to } : {})}
           />
-        </Suspense>
+        </LazySection>
         {failure ? (
           <p role="alert" className={styles.error}>
             {failure}

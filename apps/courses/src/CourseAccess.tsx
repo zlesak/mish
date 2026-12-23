@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { isApiError } from '@mish/api-client';
 import {
@@ -13,15 +13,14 @@ import {
 import { useFormat, useTranslation } from '@mish/i18n';
 import { useViewer } from './common/viewer';
 import { Button } from '@mish/ui/button';
-import { Notification, useRetryFocus } from '@mish/ui/notification';
+import { Notification, useRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { showToast } from '@mish/ui/toast';
-import { LazyDialog } from './common/LazyDialog';
 import { useProblemText } from './common/problem';
 import styles from './courses.module.css';
 
 // The same form as a chapter's "Přidat zpřístupnění" (@mish/access, its own chunk, loaded when first opened).
-const AccessForm = lazy(() => import('@mish/access/form'));
+const AccessForm = lazyRetry(() => import('@mish/access/form'));
 
 const ADD_ID = 'course-access-add';
 const removeId = (grantId: string) => `course-access-remove-${grantId}`;
@@ -219,7 +218,7 @@ export function CourseAccess({
         </Button>
       </div>
       {adding ? (
-        <Suspense fallback={<Skeleton label={t('access.loading')} rows={2} />}>
+        <LazySection fallback={<Skeleton label={t('access.loading')} rows={2} />}>
           <AccessForm
             id="course-access-form"
             groupsHref={groupsHref}
@@ -235,7 +234,7 @@ export function CourseAccess({
               void reload();
             }}
           />
-        </Suspense>
+        </LazySection>
       ) : null}
       <p className={styles.muted}>{t('access.delay')}</p>
 

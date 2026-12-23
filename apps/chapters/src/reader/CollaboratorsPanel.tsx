@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import {
@@ -14,15 +14,14 @@ import { isSearchable } from '@mish/access';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { useDebouncedValue } from '@mish/ui/filter-combo-box';
-import { Notification } from '@mish/ui/notification';
+import { Notification, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { Select } from '@mish/ui/select';
 import { Skeleton } from '@mish/ui/skeleton';
 import { showToast } from '@mish/ui/toast';
-import { LazyDialog } from '../common/LazyDialog';
 import { useProblemText } from '../common/problem';
 import styles from './AccessPanel.module.css';
 
-const SelectDialog = lazy(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
+const SelectDialog = lazyRetry(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
 
 /** CRS-034: at most 50 collaborators (ChapterCollaboratorList maxItems). */
 const MAX_COLLABORATORS = 50;
@@ -276,7 +275,7 @@ export default function CollaboratorsPanel({
       )}
 
       {picking ? (
-        <Suspense fallback={null}>
+        <LazySection onClose={() => setPicking(false)} fallback={null}>
           <SelectDialog
             isOpen
             onOpenChange={(open) => !open && setPicking(false)}
@@ -299,7 +298,7 @@ export default function CollaboratorsPanel({
             }
             hint={t('collaborators.picker.hint')}
           />
-        </Suspense>
+        </LazySection>
       ) : null}
 
       <LazyDialog

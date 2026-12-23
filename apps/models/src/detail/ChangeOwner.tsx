@@ -1,15 +1,15 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import { changeModelOwner, type Model } from '@mish/api-client/models';
 import { useListUsers } from '@mish/api-client/users';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { showToast } from '@mish/ui/toast';
-import { LazyDialog } from '../common/LazyDialog';
+import { LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { useProblemText } from '../common/problem';
 
 // The picker (React Aria list box and dialog) loads when an administrator first opens it, never with the page.
-const SelectDialog = lazy(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
+const SelectDialog = lazyRetry(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
 
 type Step = null | 'pick' | 'confirm';
 
@@ -80,7 +80,7 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
         {t('owner.button')}
       </Button>
       {step === 'pick' ? (
-        <Suspense fallback={null}>
+        <LazySection onClose={() => setStep((current) => (current === 'pick' ? null : current))} fallback={null}>
           <SelectDialog
             isOpen
             onOpenChange={(open) => !open && setStep((current) => (current === 'pick' ? null : current))}
@@ -105,7 +105,7 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
             }}
             hint={t('owner.hint')}
           />
-        </Suspense>
+        </LazySection>
       ) : null}
       <LazyDialog
         isOpen={step === 'confirm'}

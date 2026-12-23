@@ -4,6 +4,7 @@
 // never wraps and the page never scrolls sideways. No font, size, colour or alignment tools: chapters have no text
 // styling (M2), the students' renderer would ignore it. The editor commands stay in TiptapEditor.tsx.
 import {
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -17,37 +18,51 @@ import {
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import type { MenuAction, MenuButtonProps } from '@mish/ui/menu';
+import { LazySection, lazyRetry } from '@mish/ui/notification';
 import { ToolbarIcon, type ToolbarIconName } from './ToolbarIcons';
 
-type MenuModule = typeof import('@mish/ui/menu');
-const loadMenu = () => import('@mish/ui/menu');
+// React Aria's popover stack, loaded with the first menu pressed. `onShown` says that the real trigger is there.
+const Menu = lazyRetry(async () => {
+  const { MenuButton } = await import('@mish/ui/menu');
+  return {
+    default: function Menu({ onShown, ...props }: MenuButtonProps & { onShown: () => void }) {
+      useLayoutEffect(onShown, [onShown]);
+      return <MenuButton {...props} openOnMount />;
+    },
+  };
+});
 
 /**
- * A menu trigger whose code (React Aria's popover stack) is loaded when it is first needed: the editor route's first load
- * stays inside its budget (nfr.md: the menu is not part of any first load). Until then a plain button of the same look
- * stands in; pressing it loads the menu, which opens on mount as if the user had pressed the real trigger.
+ * A menu trigger whose code is loaded when it is first needed: the editor route's first load stays inside its budget
+ * (nfr.md: the menu is not part of any first load). Until then a plain button of the same look stands in; pressing it
+ * loads the menu, which opens on mount as if the user had pressed the real trigger.
  */
 function ToolbarMenu({ children, ...props }: MenuButtonProps) {
-  const [menu, setMenu] = useState<MenuModule | null>(null);
-  const [failure, setFailure] = useState<unknown>(null);
-  // A chunk that cannot be loaded goes to the error boundary around the editor (no silent failure).
-  if (failure) throw failure;
-  if (menu)
-    return (
-      <menu.MenuButton {...props} openOnMount>
-        {children}
-      </menu.MenuButton>
-    );
+  const [asked, setAsked] = useState(false);
+  const [shown, setShown] = useState(false);
+  const onShown = useCallback(() => setShown(true), []);
   return (
-    <Button
-      variant="quiet"
-      aria-haspopup="menu"
-      aria-expanded={false}
-      onPress={() => loadMenu().then(setMenu, setFailure)}
-    >
-      {children}
-      <span className="mish-editor-chevron" aria-hidden="true" />
-    </Button>
+    <>
+      {shown ? null : (
+        <Button variant="quiet" aria-haspopup="menu" aria-expanded={false} onPress={() => setAsked(true)}>
+          {children}
+          <span className="mish-editor-chevron" aria-hidden="true" />
+        </Button>
+      )}
+      {/* A section of its own (#527): a menu that does not load is a message over the page, the editor stays. */}
+      {asked ? (
+        <LazySection
+          onClose={() => {
+            setAsked(false);
+            setShown(false);
+          }}
+        >
+          <Menu {...props} onShown={onShown}>
+            {children}
+          </Menu>
+        </LazySection>
+      ) : null}
+    </>
   );
 }
 
@@ -125,10 +140,14 @@ interface Item {
 }
 /** The row's focusable items in DOM order: buttons and the select; menu popovers live outside the row. */
 function itemsOf(bar: HTMLElement): Item[] {
-  return [...bar.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('select, button')].map((el) => ({
-    el,
-    key: el.dataset['toolItem'] ?? el.closest<HTMLElement>('[data-tool-wrap]')?.dataset['toolWrap'] ?? '',
-  }));
+  // Not the buttons of a menu's failure message, which floats over the page.
+  const found = [...bar.querySelectorAll<HTMLButtonElement | HTMLSelectElement>('select, button')];
+  return found
+    .filter((el) => !el.closest('[role=alert]'))
+    .map((el) => ({
+      el,
+      key: el.dataset['toolItem'] ?? el.closest<HTMLElement>('[data-tool-wrap]')?.dataset['toolWrap'] ?? '',
+    }));
 }
 
 interface Tip {

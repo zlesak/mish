@@ -1,14 +1,15 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import { useSearchTeachers } from '@mish/api-client/users';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { isSearchable } from '@mish/access';
+import { LazySection, lazyRetry } from '@mish/ui/notification';
 import { useProblemText } from './common/problem';
 import { useDebounced } from './manage';
 import styles from './courses.module.css';
 
-const SelectDialog = lazy(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
+const SelectDialog = lazyRetry(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
 
 /** The most owners a course has (CourseUpdate.ownerIds maxItems 50, CRS-031). */
 const MAX_OWNERS = 50;
@@ -100,7 +101,7 @@ export function OwnersSection({
         </Button>
       </div>
       {picking ? (
-        <Suspense fallback={null}>
+        <LazySection onClose={() => setPicking(false)} fallback={null}>
           <SelectDialog
             isOpen
             onOpenChange={(open) => !open && setPicking(false)}
@@ -130,7 +131,7 @@ export function OwnersSection({
             }
             hint={t('owners.picker.hint')}
           />
-        </Suspense>
+        </LazySection>
       ) : null}
     </section>
   );

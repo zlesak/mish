@@ -11,7 +11,7 @@ info:
     neukládá do databáze.
 
     **Selhání 3D prohlížeče.** Prohlížeč běží v remotech, ty shell importovat nesmějí, proto selhání
-    hlásí událostí `mish:viewer-failure` na `window` (`@mish/rum/viewer`) a shell ji pošle jako
+    hlásí událostí `mish:failure` na `window` (`@mish/rum/failure`) a shell ji pošle jako
     chybu se `source: boundary`: `name` je třída chyby, `message` jen `3D viewer: <druh>` (u odmítnutého
     stažení i HTTP status), druh je `render`, `webgl-unavailable`, `webgl-lost`, `download` nebo `load`.
     Text původní chyby, jméno modelu ani adresa souboru se neposílají. Nehlásí se zrušené stahování,
@@ -26,6 +26,11 @@ info:
     30 s). Ztratí se tak i skutečné selhání, po kterém uživatel do té doby odejde. Pomalý odchod ve
     WebKitu přesto může poslat falešnou událost, nejvýš jednu na model a prohlížeč. Zdrženou událost
     nese routa zobrazená v okamžiku odeslání, ne v okamžiku selhání.
+
+    **Nenačtená část stránky.** Stejnou událostí hlásí `LazySection` z `@mish/ui`, že kód dialogu nebo jiné
+    líně načítané části nedorazil (druh `chunk`, `message` je `lazy section: chunk`, `name` třída chyby). Po prvním
+    takovém selhání takto hlásí i každou další chybu líně načítané části, protože modul stránky mohl zůstat
+    nedokončený. Na `pagehide` tyto události nečekají.
 
     **Bez tokenu.** `sendBeacon` neumí poslat hlavičku `Authorization` a chyby vznikají i před
     přihlášením, proto je operace veřejná (`x-mish-public: true`, seznam `public` v

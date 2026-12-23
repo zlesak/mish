@@ -1,4 +1,4 @@
-// VO-03, FE-07: what the viewer reports to the shell's RUM (the `mish:viewer-failure` event). Only the WebGL renderer is
+// VO-03, FE-07: what the viewer reports to the shell's RUM (the `mish:failure` event). Only the WebGL renderer is
 // replaced, as in ModelViewer.test.tsx; scene, loaders and downloads are real.
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -81,7 +81,7 @@ beforeEach(() => {
   broken.areaList = false;
   reported.length = 0;
   canvases.length = 0;
-  window.addEventListener('mish:viewer-failure', collect);
+  window.addEventListener('mish:failure', collect);
   // Frames stay on the real clock, below.
   const [realSetTimeout, realClearTimeout] = [setTimeout, clearTimeout];
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => realSetTimeout(() => cb(performance.now()), 0));
@@ -91,7 +91,7 @@ beforeEach(() => {
   vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
 });
 afterEach(() => {
-  window.removeEventListener('mish:viewer-failure', collect);
+  window.removeEventListener('mish:failure', collect);
   window.dispatchEvent(new Event('pagehide'));
   window.dispatchEvent(new Event('pageshow'));
 });
@@ -308,7 +308,7 @@ describe('ModelViewer reports its failures', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const dispatch = window.dispatchEvent.bind(window);
     vi.spyOn(window, 'dispatchEvent').mockImplementation((event) => {
-      if (event.type === 'mish:viewer-failure') throw new Error('reporting broke');
+      if (event.type === 'mish:failure') throw new Error('reporting broke');
       return dispatch(event);
     });
     const onError = vi.fn();

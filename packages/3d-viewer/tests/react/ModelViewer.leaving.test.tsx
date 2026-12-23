@@ -107,9 +107,9 @@ beforeEach(() => {
     getImageData: () => ({ data: new Uint8ClampedArray(16) }),
   } as never);
   error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  window.addEventListener('mish:viewer-failure', collect);
+  window.addEventListener('mish:failure', collect);
 });
-afterEach(() => window.removeEventListener('mish:viewer-failure', collect));
+afterEach(() => window.removeEventListener('mish:failure', collect));
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 

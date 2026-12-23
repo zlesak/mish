@@ -3,7 +3,7 @@
 // the keyboard alone (#39). Texts of the quiz are plain text and rendered as text, never as HTML (R42, S12). An answer is
 // reported on every change (`onChange`, saved at once) or, for the open answer while typing, as a draft that is saved
 // after a pause and when the field is left (ASM-014).
-import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type {
@@ -16,11 +16,12 @@ import type {
   StudentAnswer,
   TextureClickAttemptQuestion,
 } from '@mish/api-client/assessment';
+import { LazySection, lazyRetry } from '@mish/ui/notification';
 import styles from './Player.module.css';
 
 // The 3D viewer is downloaded only when a texture question is shown (R51, nfr.md: a quiz without one never fetches
 // three): its own chunk, imported on first render.
-const TextureScene = lazy(() => import('./TextureScene'));
+const TextureScene = lazyRetry(() => import('./TextureScene'));
 
 /** Longest open answer the server accepts (R42, assessment.yaml OpenTextAnswer.text). */
 export const OPEN_ANSWER_MAX = 1000;
@@ -255,7 +256,7 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
     <>
       <p className={styles.hint}>{t('player.texture.hint')}</p>
       <section className={styles.sceneSlot} aria-label={t('player.texture.scene')}>
-        <Suspense fallback={<p className={styles.muted}>{t('player.texture.loadingScene')}</p>}>
+        <LazySection fallback={<p className={styles.muted}>{t('player.texture.loadingScene')}</p>}>
           <TextureScene
             model={question.model}
             textureId={question.textureId}
@@ -264,7 +265,7 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
             onSelectLetter={pick}
             {...(quizId ? { quizId } : {})}
           />
-        </Suspense>
+        </LazySection>
       </section>
       {/* The keyboard alternative of clicking the model (#41): a radio per letter, names of areas never shown (R50). */}
       <fieldset className={styles.letters}>

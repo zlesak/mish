@@ -1,12 +1,12 @@
 // The rich-text editor of a chapter over Tiptap (user decision after the editor spike, SPIKE-editor.md; MIT packages
 // only): the adapter of ../adapter.ts. The page sees block JSON only; this module and ./convert.ts are the only ones
 // that know Tiptap. Loaded lazily (./index.ts), so no other route downloads it.
-import { lazy, Suspense, useEffect, useImperativeHandle, useReducer, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useReducer, useRef, useState } from 'react';
 import { getMarkRange, type Editor } from '@tiptap/core';
 import { NodeSelection } from '@tiptap/pm/state';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { Notification } from '@mish/ui/notification';
+import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
 import { showToast, SUCCESS_TIMEOUT_MS } from '@mish/ui/toast';
 import { useProblemText } from '../../common/problem';
 import type { AreaLinkTarget, ContentEditorProps } from '../adapter';
@@ -20,8 +20,8 @@ import { picturesStored, type PastedImagesStorage } from './pastedImages';
 import './editor.css';
 
 // The dialogs with the heavy parts (tabs, select, progress) load on the first press (nfr.md editor route).
-const LinkDialog = lazy(() => import('./Dialogs').then((m) => ({ default: m.LinkDialog })));
-const ImageDialog = lazy(() => import('./Dialogs').then((m) => ({ default: m.ImageDialog })));
+const LinkDialog = lazyRetry(() => import('./Dialogs').then((m) => ({ default: m.LinkDialog })));
+const ImageDialog = lazyRetry(() => import('./Dialogs').then((m) => ({ default: m.ImageDialog })));
 
 /** How long typing may go on before the page hears about the change (Kontrola and the models list re-check). */
 const CHANGE_DELAY_MS = 150;
@@ -473,28 +473,31 @@ export function TiptapEditor({
         tableItems={tableItems}
       />
       <div ref={hostRef} className="mish-editor-host" data-editor-ready={editor ? 'true' : 'false'} />
-      <Suspense fallback={null}>
-        {dialog?.kind === 'link' ? (
-          <LinkDialog href={dialog.href} onClose={() => setDialog(null)} onConfirm={setLink} onRemove={removeLink} />
-        ) : null}
-        {dialog?.kind === 'image' ? (
-          <ImageDialog
-            // A new dialog (and upload) for each picture of a batch.
-            key={dialog.file ? `${dialog.file.name}:${dialog.rest?.length ?? 0}` : 'chosen'}
-            current={imageCurrent}
-            file={dialog.file}
-            failureText={failureText}
-            // After a confirm the dialog closes itself too: that must not close the next picture's dialog.
-            onClose={() => setDialog((open) => (open === dialog ? null : open))}
-            onConfirm={(image) => {
-              putImage(image);
-              // The next picture of the batch; cancelling (onClose without a confirm) leaves the rest.
-              const [next, ...rest] = dialog.rest ?? [];
-              if (next) setDialog({ kind: 'image', editing: false, file: next, rest });
-            }}
-          />
-        ) : null}
-      </Suspense>
+      {/* Only while a dialog is open: closing the message of a failed one takes the message away (#527). */}
+      {dialog ? (
+        <LazySection onClose={() => setDialog(null)} fallback={null}>
+          {dialog.kind === 'link' ? (
+            <LinkDialog href={dialog.href} onClose={() => setDialog(null)} onConfirm={setLink} onRemove={removeLink} />
+          ) : null}
+          {dialog.kind === 'image' ? (
+            <ImageDialog
+              // A new dialog (and upload) for each picture of a batch.
+              key={dialog.file ? `${dialog.file.name}:${dialog.rest?.length ?? 0}` : 'chosen'}
+              current={imageCurrent}
+              file={dialog.file}
+              failureText={failureText}
+              // After a confirm the dialog closes itself too: that must not close the next picture's dialog.
+              onClose={() => setDialog((open) => (open === dialog ? null : open))}
+              onConfirm={(image) => {
+                putImage(image);
+                // The next picture of the batch; cancelling (onClose without a confirm) leaves the rest.
+                const [next, ...rest] = dialog.rest ?? [];
+                if (next) setDialog({ kind: 'image', editing: false, file: next, rest });
+              }}
+            />
+          ) : null}
+        </LazySection>
+      ) : null}
     </div>
   );
 }

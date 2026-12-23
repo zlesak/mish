@@ -70,7 +70,7 @@
   flex: none;
 }
 
-.mish-editor-menu button {
+.mish-editor-menu > button {
   padding-inline: var(--mish-space-2);
 }
 

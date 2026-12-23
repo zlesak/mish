@@ -57,6 +57,7 @@
   },
   "dependencies": {
     "@mish/i18n": "workspace:*",
+    "@mish/rum": "workspace:*",
     "@mish/tokens": "workspace:*",
     "react-aria-components": "1.22.1"
   },

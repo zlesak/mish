@@ -1,9 +1,7 @@
-import { lazy, Suspense } from 'react';
 import type { DialogProps } from '../primitives/Dialog/Dialog';
 import { Button } from '../primitives/Button/Button';
-
-// The dialog's overlay stack is downloaded when the dialog first opens, never with the editor page (M2-7 measurement).
-const Dialog = lazy(() => import('../primitives/Dialog/Dialog').then((module) => ({ default: module.Dialog })));
+// By the package's name, so that the shell takes the shared module and does not bundle it a second time.
+import { LazyDialog } from '@mish/ui/notification';
 
 export interface LeaveGuardDialogProps {
   isOpen: boolean;
@@ -35,17 +33,15 @@ export function LeaveGuardDialog(props: LeaveGuardDialogProps) {
     </>
   );
   return (
-    <Suspense fallback={null}>
-      <Dialog
-        isOpen
-        onOpenChange={(open) => !open && props.onStay()}
-        role="alertdialog"
-        title={props.title}
-        closeLabel={props.closeLabel}
-        actions={actions}
-      >
-        <p>{props.text}</p>
-      </Dialog>
-    </Suspense>
+    <LazyDialog
+      isOpen
+      onOpenChange={(open) => !open && props.onStay()}
+      role="alertdialog"
+      title={props.title}
+      closeLabel={props.closeLabel}
+      actions={actions}
+    >
+      <p>{props.text}</p>
+    </LazyDialog>
   );
 }

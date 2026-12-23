@@ -1299,6 +1299,9 @@ importers:
       '@mish/i18n':
         specifier: workspace:*
         version: link:../i18n
+      '@mish/rum':
+        specifier: workspace:*
+        version: link:../rum
       '@mish/tokens':
         specifier: workspace:*
         version: link:../tokens

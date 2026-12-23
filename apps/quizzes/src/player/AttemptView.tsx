@@ -5,20 +5,10 @@
 // R65 (#137): answers not confirmed yet are also kept in the local queue (IndexedDB, localQueue.ts) and come back after
 // a reload; `online` sends them (and a waiting submission) at once. The server's time rules are unchanged: what it
 // did not take before `deadline + 15 s` is named in the end dialog as not counted (ASM-063).
-import {
-  lazy,
-  Suspense,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useReducer,
-  useRef,
-  useState,
-  type ComponentType,
-} from 'react';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentType } from 'react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { Notification } from '@mish/ui/notification';
+import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
 import type { RemotePageProps } from '@mish/mf-config/contract';
 import { isApiError } from '@mish/api-client';
 import {
@@ -66,7 +56,7 @@ export interface AttemptViewProps {
 
 // The end-of-attempt dialog (time up, closed elsewhere) is rare: its own chunk, so the dialog stack of @mish/ui is not
 // part of the attempt route's first load (nfr.md shared 270 kB).
-const EndingDialog = lazy(() => import('./EndingDialog'));
+const EndingDialog = lazyRetry(() => import('./EndingDialog'));
 
 /** A closed attempt's state as the reason its missing answers are missing (EndingDialog). */
 export const reasonOf = (state: Attempt['state']): LostReason => (state === 'submitted' ? 'elsewhere' : 'time');
@@ -653,9 +643,9 @@ export function AttemptView({
       </div>
 
       {ending ? (
-        <Suspense fallback={null}>
+        <LazySection floating fallback={null}>
           <EndingDialog ending={ending} onResult={onResult} />
-        </Suspense>
+        </LazySection>
       ) : null}
     </Page>
   );
