@@ -66,6 +66,8 @@ export interface OperationContext {
   textureUrl?: string | undefined;
   /** The same model file has been asked for again since: that answer decides what is shown. */
   superseded?: boolean | undefined;
+  /** An area highlight failed (e.g. its worker did not load): the model itself is as it was (#615). */
+  highlight?: true | undefined;
 }
 type SceneInternals = {
   modelManager?: { getCurrentModel?: () => { id: string; modelLoader: unknown } | null };
@@ -284,6 +286,7 @@ export class ViewerController {
               ? s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity, correct)
               : s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity),
       modelId,
+      true,
     );
   }
   /**
@@ -304,6 +307,18 @@ export class ViewerController {
       if (!untouched?.()) return;
       focused = s.focusArea(modelId, highlight.textureId, highlight.color);
     }, modelId).then(() => focused);
+  }
+  /**
+   * The default view of the model on screen, for the app (#615): after the switch asked for before it, so the switch
+   * does not keep the direction of an area; a camera the user takes meanwhile stays theirs.
+   */
+  viewDefault(): Promise<void> {
+    const modelId = this.shown.activeModelId;
+    if (!modelId) return Promise.resolve();
+    const untouched = this.scene?.holdView();
+    return this.run(async (s) => {
+      if (untouched?.() && s.holds(modelId)) s.showDefaultView();
+    }, modelId);
   }
   /** Alias of {@link focusSelectedArea} (#268). */
   focusArea(): Promise<boolean> {
@@ -521,11 +536,22 @@ export class ViewerController {
     this.shown = { activeModelId: modelId, textureId, highlight, correctArea: correct };
   }
 
-  private run(operation: (scene: ThreeJSScene) => Promise<unknown>, modelId: string | null = null): Promise<void> {
-    return this.enqueue(async () => {
-      const scene = this.scene;
-      if (scene) await operation(scene);
-    }, modelId);
+  private run(
+    operation: (scene: ThreeJSScene) => Promise<unknown>,
+    modelId: string | null = null,
+    highlight?: true,
+  ): Promise<void> {
+    return this.enqueue(
+      async () => {
+        const scene = this.scene;
+        if (scene) await operation(scene);
+      },
+      modelId,
+      undefined,
+      undefined,
+      undefined,
+      highlight,
+    );
   }
 
   private enqueue(
@@ -534,6 +560,7 @@ export class ViewerController {
     signal?: AbortSignal,
     textureUrl?: string,
     superseded?: () => boolean,
+    highlight?: true,
   ): Promise<void> {
     const next = this.queue.then(operation).then(
       () => undefined,
@@ -542,7 +569,7 @@ export class ViewerController {
         if (this.callbacks.quietErrors) console.debug('3D viewer operation failed:', error);
         else console.error('3D viewer operation failed:', error);
         const context = { modelId, stale: signal?.aborted || undefined, textureUrl };
-        this.callbacks.onError?.(error, { ...context, superseded: superseded?.() || undefined });
+        this.callbacks.onError?.(error, { ...context, superseded: superseded?.() || undefined, highlight });
       },
     );
     this.queue = next;

@@ -24,6 +24,7 @@ function sceneMock() {
     setBackground: vi.fn(async () => undefined),
     restoreDefaultBackground: vi.fn(async () => undefined),
     getThumbnail: vi.fn(async () => 'thumb-data'),
+    showDefaultView: vi.fn(),
     focusArea: vi.fn((_modelId: string, _textureId: string, _color: string) => true),
     getLastAreaFocus: vi.fn(() => null),
     areaFocusSettled: vi.fn(async () => undefined),
@@ -86,6 +87,39 @@ describe('ViewerController (old three-javascript bridge)', () => {
     still = false;
     expect(await focused).toBe(false);
     expect(scene.focusArea).not.toHaveBeenCalled();
+  });
+
+  it('#615 the default view waits for the model switch before it, and leaves a camera the user took meanwhile', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    scene.holds.mockReturnValue(true);
+    controller.sync([{ id: 'm1', url: '/m1' }], { activeModelId: 'm1' });
+    await controller.viewDefault();
+    expect(scene.showDefaultView).toHaveBeenCalledTimes(1);
+    expect(scene.showModelById.mock.invocationCallOrder[0]).toBeLessThan(
+      scene.showDefaultView.mock.invocationCallOrder[0]!,
+    );
+
+    scene.holdView.mockReturnValueOnce(() => false);
+    await controller.viewDefault();
+    // A model that failed to show leaves the one before it on screen, which is not moved.
+    scene.holds.mockReturnValue(false);
+    await controller.viewDefault();
+    expect(scene.showDefaultView).toHaveBeenCalledTimes(1);
+  });
+
+  it('#615 a failed highlight is reported as one: the model itself is on screen', async () => {
+    const onError = vi.fn();
+    const scene = sceneMock();
+    const controller = new ViewerController({ onError, quietErrors: true }, () => scene as unknown as ThreeJSScene);
+    await controller.init(document.createElement('canvas'));
+    const error = new Error('worker');
+    scene.applyMaskToMainTexture.mockRejectedValueOnce(error);
+
+    await controller.applyMaskToMainTexture('m1', 't1', '#ff0000');
+
+    expect(onError).toHaveBeenCalledWith(error, expect.objectContaining({ modelId: 'm1', highlight: true }));
   });
 
   it('does not initialise a scene disposed or replaced before its turn (#528)', async () => {

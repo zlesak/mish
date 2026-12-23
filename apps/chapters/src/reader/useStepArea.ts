@@ -29,8 +29,11 @@ export function useStepArea({
   /** The reader's choice per step: an area, or `null` for one they cleared. */
   const choicesRef = useRef(new Map<string, Selected | null>());
   const selectionRef = useRef<{ modelId: string; area: Selected } | null>(null);
-  /** The model whose camera an area moved (the app's or a link's): it stays there also when the selection is cleared. */
-  const flownRef = useRef<string | null>(null);
+  /**
+   * An area moved the camera (the app's or a link's) since it was last in the default view. A switch of the model keeps
+   * the direction, so it holds for every model, and also when the selection is cleared.
+   */
+  const flownRef = useRef(false);
   /** The step on screen is decided: the app does not move its model any more. */
   const decidedRef = useRef(false);
   const byAppRef = useRef(false);
@@ -56,9 +59,9 @@ export function useStepArea({
       // The viewer does not fly to the area it already has selected: asked for it.
       if (before?.textureId === target.textureId && before.color.toLowerCase() === target.color.toLowerCase())
         void viewer.focusSelectedArea?.();
-    } else if (flownRef.current === modelId) {
+    } else if (flownRef.current) {
       viewer.showWholeModel?.();
-      flownRef.current = null;
+      flownRef.current = false;
     }
     byAppRef.current = false;
   }, [key, step, models, shown, viewerRef]);
@@ -67,7 +70,7 @@ export function useStepArea({
     (area: ViewerArea | null) => {
       const before = selectionRef.current;
       selectionRef.current = area && step.modelId ? { modelId: step.modelId, area } : null;
-      if (area) flownRef.current = step.modelId;
+      if (area) flownRef.current = true;
       if (byAppRef.current) return;
       // The viewer drops its selection when the model changes: not the reader's doing.
       if (!area && before?.modelId !== step.modelId) return;

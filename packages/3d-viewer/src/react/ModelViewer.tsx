@@ -281,8 +281,8 @@ function ViewerFailed({ onRetry }: { onRetry: () => void }) {
 
 /**
  * The drop of the own selection on another model or area texture, a second time as an update of its own: the one made
- * while rendering does not last. An area set again as it already is (a pressed link to the selected area) stays queued
- * in React; a switch rendered as a transition (the router's) skips it and replays it afterwards, over the drop (#476).
+ * while rendering does not last. An area set again as it already is (a pressed link to the selected area) can stay
+ * queued in React, and is then replayed over that drop, with or without a transition (#476).
  */
 function useDropForGood(
   modelId: string | null | undefined,
@@ -504,6 +504,9 @@ function ViewerScene(
   /** Addresses of the textures that failed and have not loaded since. */
   const [lostTextures, setLostTextures] = useState<ReadonlySet<string>>(() => new Set());
 
+  /** The highlight asked for last could not be drawn; the model is as it was. */
+  const [highlightFailed, setHighlightFailed] = useState(false);
+
   /** Addresses of the textures in the scene. */
   const [textureSet, setTextureSet] = useState<ReadonlySet<string>>(() => new Set());
   /** The textures a cancel left out. */
@@ -516,6 +519,13 @@ function ViewerScene(
   });
 
   const highlight = highlightedArea !== undefined ? highlightedArea : selected;
+  // Said of one highlight: another one is tried anew.
+  const highlightKey = highlight ? `${activeModelId}:${highlight.textureId}:${highlight.color}` : '';
+  const [triedKey, setTriedKey] = useState(highlightKey);
+  if (triedKey !== highlightKey) {
+    setTriedKey(highlightKey);
+    setHighlightFailed(false);
+  }
 
   const selectArea = useCallback((area: ViewerArea | null, pick?: AreaPick) => {
     pendingHighlightRef.current = null;
@@ -620,7 +630,13 @@ function ViewerScene(
           return next.delete(url) ? next : previous;
         });
       },
-      onError: (error, { modelId, stale, textureUrl, superseded }) => {
+      onError: (error, { modelId, stale, textureUrl, superseded, highlight }) => {
+        if (highlight) {
+          report(error, `highlight:${modelId}`, stale);
+          latestRef.current.onError?.(error);
+          setHighlightFailed(true);
+          return;
+        }
         const unavailable = isModelUnavailable(error);
         if (!unavailable) {
           // A model no longer in `models` has no entry: its id stands in, `''` would mean the whole scene.
@@ -716,10 +732,10 @@ function ViewerScene(
       focusSelectedArea: () => controller?.focusSelectedArea() ?? Promise.resolve(false),
       showWholeModel() {
         selectArea(null);
-        actions?.reset();
+        void controller?.viewDefault();
       },
     }),
-    [activeModelId, areas, areaLabels, selectArea, controller, actions],
+    [activeModelId, areas, areaLabels, selectArea, controller],
   );
 
   // The host made the model of a waiting highlight active: apply it now.
@@ -1154,7 +1170,9 @@ function ViewerScene(
       </div>
 
       <p className={styles.announcement} role="status">
-        {notHighlighted && selection ? `${selection} ${t('areas.notHighlighted')}` : selection}
+        {selection && (notHighlighted || highlightFailed)
+          ? `${selection} ${notHighlighted ? t('areas.notHighlighted') : t('areas.highlightFailed')}`
+          : selection}
       </p>
       <SelectionLegend shown={highlightOn === 'shown' && onScreen} selected={!!highlight} />
       <CorrectAreaNote areas={areas} correctArea={correctArea} areaLabels={areaLabels} onModel={onScreen} />

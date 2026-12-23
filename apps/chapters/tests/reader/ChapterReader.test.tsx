@@ -825,6 +825,17 @@ describe('the area a subchapter opens on (#615, CH-053)', () => {
     expect(whole).toHaveBeenCalledTimes(1);
   });
 
+  it('a model an area moved the camera on: the next one without an area is whole, on another model', async () => {
+    const tibia = { ...femurAreas, id: 'tibia', name: 'Holenní kost', model: { id: 'f2' } };
+    chapterContent = { blocks: [h1('s1', 'Hlavice a krček'), p('p1', 'x'), h1('s2', 'Tělo kosti'), p('p2', 'y')] };
+    chapterExtra = { mainAreas: [main('s1')], subchapterModels: [{ headingBlockId: 's2', modelId: 'tibia' }] };
+    open('/chapters/c1');
+    models = [femurAreas, tibia];
+    await waitFor(() => expect(highlighted).toHaveBeenCalledTimes(1));
+    await next('Tělo kosti');
+    await waitFor(() => expect(whole).toHaveBeenCalledTimes(1));
+  });
+
   it('where no area was ever shown, a camera the reader turned stays', async () => {
     chapterContent = { blocks: [h1('s1', 'Hlavice a krček'), p('p1', 'x'), h1('s2', 'Tělo kosti'), p('p2', 'y')] };
     await openWith([]);

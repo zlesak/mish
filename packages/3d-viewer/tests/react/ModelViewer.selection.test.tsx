@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { startTransition, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AreaPick, SceneCallbacks } from '../../src/scene/types';
-import type { ViewerSelection } from '../../src/scene/ViewerController';
+import type { ViewerController, ViewerSelection } from '../../src/scene/ViewerController';
 import { areaCombobox, chooseArea, chosenOption, offeredAreaNames } from '../areas';
 import { renderWithI18n } from '../i18n';
 import type { ViewerArea } from '../../src/react/areas';
@@ -139,6 +139,31 @@ describe('#242 selection vs. clicks on the scene', () => {
     await viewer({ highlightedArea: areas[0]!, onAreaSelect });
     act(() => scene.callbacks!.onAreaPicked!(pick('#123456')));
     expect(onAreaSelect).not.toHaveBeenCalled();
+  });
+});
+
+describe('#615 a highlight that cannot be drawn (its worker does not load)', () => {
+  it('leaves the model as it is, says the area is not highlighted, and tries the next one', async () => {
+    const user = userEvent.setup();
+    const onError = vi.fn();
+    await viewer({ onError });
+    await chooseArea(user, 'Hlavice');
+    const error = new Error('Mask worker failed');
+
+    const { onError: viewerError } = scene.callbacks as unknown as Required<
+      NonNullable<ConstructorParameters<typeof ViewerController>[0]>
+    >;
+    act(() => viewerError(error, { modelId: 'femur', highlight: true }));
+
+    expect(screen.queryByText('Model se nepodařilo zobrazit')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Zkusit znovu' })).toBeNull();
+    expect(screen.getByText(/Vybraná oblast: Hlavice \(není zvýrazněná, zvýraznění se nepodařilo\)/)).toBeTruthy();
+    expect(onError).toHaveBeenCalledWith(error);
+
+    await chooseArea(user, 'Krček');
+    expect(screen.queryByText(/není zvýrazněná/)).toBeNull();
+    await chooseArea(user, 'Hlavice');
+    expect(screen.queryByText(/není zvýrazněná/)).toBeNull();
   });
 });
 
