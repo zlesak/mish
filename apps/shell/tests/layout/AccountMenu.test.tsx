@@ -33,4 +33,18 @@ describe('account menu of a signed-in user', () => {
     expect(results.getAttribute('href')).toBe('/quizzes/results');
     expect(screen.getByRole('menuitem', { name: i18n.t('account.profile', { ns: 'shell' }) })).toBeTruthy();
   });
+
+  it('#655: the whole name is in the tooltip of the button, which may show it shortened or as an icon', () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <AccountMenu />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    const name = i18n.t('account.signedInAs', { ns: 'shell', name: 'Bart' });
+    const button = screen.getByRole('button', { name });
+    expect(button.closest('[title]')!.getAttribute('title')).toBe(name);
+    expect(button.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
+  });
 });

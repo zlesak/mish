@@ -5,6 +5,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, type Locator, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { settle } from '../lib/routes';
+import { accountItem, openAccountMenu } from '../lib/session';
 import { catalogText, texts } from '../lib/texts';
 import { test } from './prihlaseni.steps';
 
@@ -17,6 +18,8 @@ const offer = (page: Page): Locator => page.getByRole('region', { name: tour.off
 const step = (page: Page, title: string): Locator => page.getByRole('dialog', { name: title });
 const ACCOUNT = texts.shell.account.signedInAs.split('{name}')[0]!;
 const accountButton = (page: Page): Locator => page.getByRole('banner').getByRole('button', { name: ACCOUNT });
+/** The scenarios that start the tour from the menu sign in as one of these. */
+const ACCOUNT_OF = 'alice|bart|carol|erik';
 
 type TourStepCheck = { id: keyof typeof tour.steps; path: string; target?: string };
 
@@ -139,9 +142,8 @@ Then('přehled prohlídku nenabízí', async ({ page }) => {
 
 When('v nabídce účtu zvolí prohlídku systému', async ({ page }) => {
   await settle(page);
-  await accountButton(page).click();
-  await expect(page.getByRole('menu')).toBeVisible();
-  await page.getByRole('menuitem', { name: t('account.tour') }).click();
+  const menu = await openAccountMenu(page, new RegExp(ACCOUNT_OF, 'i'));
+  await accountItem(menu, t('account.tour')).click();
 });
 
 Then('prohlídka začne uvítáním na přehledu a uvítání je bez porušení přístupnosti', async ({ page }) => {
@@ -182,8 +184,8 @@ Then('projde kroky prohlídky {string} a každý krok je bez porušení přístu
   }
 });
 
-// #474: a phone. The main navigation and the account menu are behind "Menu" (collapsed), so their steps are skipped;
-// the cookie notice is up (the warm-up session carries cookies only, nothing in localStorage). 320 × 568 is the
+// #474: a phone, where the navigation and the account are behind the header's menu button (#655): their steps point at
+// it. The cookie notice is up (the warm-up session carries cookies only, nothing in localStorage). 320 × 568 is the
 // smallest 320 px phone (iPhone SE 1st gen); 320 × 800 the size the other 320 px scenarios use.
 const PHONES = [
   { width: 320, height: 800 },
@@ -238,25 +240,22 @@ Then('nabídku prohlídky nezakrývá informace o cookies a jde ovládat', async
   }
 });
 
-/** The teacher's tour on a phone: the navigation and account steps are skipped (behind the collapsed menu). */
-const PHONE_TEACHER_STEPS = TEACHER_STEPS.filter(({ id }) => id !== 'nav' && id !== 'account');
-
-Then('projde prohlídku učitele na telefonu a „Krok X z Y“ počítá jen ukázané kroky tam i zpátky', async ({ page }) => {
-  const total = PHONE_TEACHER_STEPS.length;
-  for (const [index, check] of PHONE_TEACHER_STEPS.entries()) {
+Then('projde prohlídku učitele na telefonu a „Krok X z Y“ počítá všechny kroky tam i zpátky', async ({ page }) => {
+  const total = TEACHER_STEPS.length;
+  for (const [index, check] of TEACHER_STEPS.entries()) {
     const dialog = step(page, tour.steps[check.id].title);
     await expectStep(page, dialog, check, index + 1, total);
     if (index < total - 1) await dialog.getByRole('button', { name: tour.next }).click();
   }
   // The last step says it is the last: Dokončit, no Další.
-  const last = step(page, tour.steps[PHONE_TEACHER_STEPS[total - 1]!.id].title);
+  const last = step(page, tour.steps[TEACHER_STEPS[total - 1]!.id].title);
   await expect(last.getByRole('button', { name: tour.next })).toHaveCount(0);
   await expect(last.getByRole('button', { name: tour.finish })).toBeVisible();
-  // Back over the pages and the skipped steps to the welcome: the same numbers on the way back.
+  // Back over the pages to the welcome: the same numbers on the way back.
   for (let index = total - 2; index >= 0; index -= 1) {
-    const from = step(page, tour.steps[PHONE_TEACHER_STEPS[index + 1]!.id].title);
+    const from = step(page, tour.steps[TEACHER_STEPS[index + 1]!.id].title);
     await from.getByRole('button', { name: tour.back }).click();
-    const check = PHONE_TEACHER_STEPS[index]!;
+    const check = TEACHER_STEPS[index]!;
     await expectStep(page, step(page, tour.steps[check.id].title), check, index + 1, total);
   }
   const welcome = step(page, tour.steps.welcome.title);

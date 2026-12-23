@@ -4,7 +4,7 @@ import type { ReactElement } from 'react';
 
 export type Tone = 'info' | 'success' | 'warning' | 'danger';
 
-const paths: Record<Tone | 'close' | 'empty' | 'search', ReactElement> = {
+const paths: Record<Tone | 'close' | 'empty' | 'menu' | 'search', ReactElement> = {
   info: (
     <>
       <circle cx="12" cy="12" r="9" />
@@ -30,6 +30,7 @@ const paths: Record<Tone | 'close' | 'empty' | 'search', ReactElement> = {
     </>
   ),
   close: <path d="M6 6l12 12M18 6 6 18" />,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   empty: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="2" />

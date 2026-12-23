@@ -1,0 +1,85 @@
+/* The rows of the phone's sheet (#655): the modules one under another, under a rule the rest in two columns. */
+.modules,
+.second {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.second {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-block-start: var(--mish-space-2);
+  padding-block-start: var(--mish-space-2);
+  border-block-start: var(--mish-border-width) solid var(--mish-color-border-strong);
+}
+
+.row {
+  display: flex;
+  gap: var(--mish-space-2);
+  align-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+  min-block-size: var(--mish-size-target-min);
+  padding: var(--mish-space-2);
+  border: 0;
+  border-radius: var(--mish-radius-md);
+  background: transparent;
+  color: var(--mish-color-ink);
+  font: inherit;
+  text-align: start;
+  text-decoration: none;
+  overflow-wrap: break-word;
+  cursor: pointer;
+}
+
+.row:hover {
+  background: var(--mish-color-surface-tint);
+  color: var(--mish-color-ink);
+}
+
+.row:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: calc(-1 * var(--mish-focus-width));
+}
+
+.row[aria-pressed='true'] {
+  background: var(--mish-color-surface-tint);
+  font-weight: var(--mish-text-body-strong-weight);
+}
+
+.module {
+  gap: var(--mish-space-3);
+  min-block-size: 3rem;
+  padding-inline: var(--mish-space-3);
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+}
+
+.module[aria-current='page'],
+.module[aria-current='page']:hover {
+  background: var(--mish-color-navy);
+  color: var(--mish-color-on-navy);
+}
+
+.glyph {
+  flex: none;
+  inline-size: var(--mish-size-icon);
+  block-size: var(--mish-size-icon);
+}
+
+/* Two columns in 320 px: the small text, so that "Documentation" stays one word. */
+.second .row {
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+/* Colours are the system's here: the current page and the mode that is on keep a mark of their own. */
+@media (forced-colors: active) {
+  .module[aria-current='page'],
+  .row[aria-pressed='true'] {
+    text-decoration: underline;
+    text-decoration-thickness: var(--mish-border-width-strong);
+  }
+}

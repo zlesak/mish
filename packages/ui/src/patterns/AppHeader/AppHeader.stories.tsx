@@ -1,3 +1,4 @@
+import { expect, userEvent, within } from 'storybook/test';
 import type { Meta, StoryObj } from '@storybook/react';
 import { headerProps } from '../../../.storybook/fixtures';
 import { MenuButton } from '../../primitives/Menu/Menu';
@@ -48,8 +49,45 @@ export const WithLogo: Story = {
   tags: ['skip-visual'],
 };
 
-/** #61: a phone-width header collapses navigation and actions behind "Menu" (closed state, WCAG 1.4.10 at 320 px). */
+/**
+ * #655: a phone-width header is the word mark and one button with the current module (closed state, WCAG 1.4.10 at
+ * 320 px). The sheet it opens is the app's: a Dialog placed as a sheet (its own story there).
+ */
 export const MobileMenu: Story = {
-  args: { mobileMenu: { label: 'Menu', name: 'Menu: navigace a účet' } },
+  args: {
+    phoneMenu: {
+      label: 'Kapitoly',
+      name: 'Kapitoly – menu: navigace a účet',
+      loadingLabel: 'Načítám…',
+      load: () => Promise.resolve(() => null),
+    },
+  },
   tags: ['viewport-320'],
+};
+
+/** The sheet's code is slow: the button shows it after half a second and a status says it. */
+export const MobileMenuLoading: Story = {
+  args: {
+    phoneMenu: {
+      label: 'Kapitoly',
+      name: 'Kapitoly – menu: navigace a účet',
+      loadingLabel: 'Načítám…',
+      load: () => new Promise<never>(() => undefined),
+    },
+  },
+  // The spinner moves; the state is asserted, not photographed.
+  tags: ['viewport-320', 'skip-visual'],
+  // The header decides by its own width: narrow also where the test runner's window is wide.
+  decorators: [
+    (Story) => (
+      <div style={{ inlineSize: '20rem' }}>
+        <Story />
+      </div>
+    ),
+  ],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Kapitoly – menu: navigace a účet' }));
+    await expect(await canvas.findByText('Načítám…')).toBeInTheDocument();
+  },
 };

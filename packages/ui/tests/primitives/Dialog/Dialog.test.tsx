@@ -125,3 +125,13 @@ it.each([
   expect(document.activeElement).toBe(screen.getByRole('button', { name: to }));
   toast.remove();
 });
+
+it('#655: placed as a sheet at the bottom edge, it stays a modal dialog with its title and close button', () => {
+  render(
+    <Dialog placement="sheet" title="Bart" closeLabel="Close" isOpen>
+      <a href="/x">x</a>
+    </Dialog>,
+  );
+  expect(screen.getByRole('dialog', { name: 'Bart' }).closest('[data-placement="sheet"]')).not.toBeNull();
+  expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+});
