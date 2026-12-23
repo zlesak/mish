@@ -270,7 +270,7 @@
     "offer": {
       "title": "Would you like a tour of the system?",
       "text": "A short tour shows where to find things in MISH. Nothing changes during it and you can end it at any time. You can also start it later from the account menu (System tour).",
-      "textPhone": "A short tour shows where to find things in MISH. Nothing changes during it and you can end it at any time. You can also start it later from “Menu” (System tour).",
+      "textPhone": "A short tour shows where to find things in MISH. Nothing changes during it and you can end it at any time. You can also start it later from the menu in the header (System tour).",
       "start": "Take the tour",
       "dismiss": "Not now"
     },

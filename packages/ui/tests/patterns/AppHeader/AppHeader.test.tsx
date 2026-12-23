@@ -127,6 +127,21 @@ describe('AppHeader phone menu that cannot be shown (#655: the page stays, the m
     consoleError.mockRestore();
   });
 
+  it('a load on hover that fails while the one of the press runs wins over it', async () => {
+    const consoleError = quiet();
+    const answers: { resolve: (render: () => ReactNode) => void; reject: (error: unknown) => void }[] = [];
+    const load = vi.fn(() => new Promise<() => ReactNode>((resolve, reject) => void answers.push({ resolve, reject })));
+    render(<AppHeader {...props} phoneMenu={{ ...phoneMenu().menu, load }} />);
+    const button = screen.getByRole('button');
+    fireEvent.pointerEnter(button);
+    fireEvent.click(button);
+    await act(async () => answers[0]!.reject(chunkError()));
+    await act(async () => answers[1]!.resolve(() => <p>list</p>));
+    expect(screen.queryByText('list')).toBeNull();
+    expect(panelOf().getAttribute('data-open')).toBe('true');
+    consoleError.mockRestore();
+  });
+
   it('a sheet that throws while it renders opens the menu in the header; nothing else is lost', async () => {
     const consoleError = quiet();
     const load = vi.fn().mockResolvedValue(() => <Broken />);
@@ -155,6 +170,9 @@ describe('AppHeader phone menu that cannot be shown (#655: the page stays, the m
     fireEvent.click(button);
     act(() => void vi.advanceTimersByTime(5000));
     expect(panelOf().getAttribute('data-open')).toBe('true');
+    // The button names what it shows now.
+    expect(button.hasAttribute('aria-haspopup')).toBe(false);
+    expect(button.getAttribute('aria-controls')).toBe(panelOf().id);
     expect(button.hasAttribute('aria-busy')).toBe(false);
     await sheet.arrive();
     expect(screen.queryByRole('button', { name: 'zavřít list' })).toBeNull();
@@ -229,6 +247,18 @@ describe('AppHeader on scrolling (#655: on a narrow window it leaves and comes b
     expect(away()).toBe(true);
     scrollTo(0);
     expect(away()).toBe(false);
+  });
+
+  it('stays until the page is scrolled past its own height', () => {
+    const offsetHeight = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(60);
+    scrollTo(0);
+    render(<AppHeader {...props} />);
+    scrollTo(90);
+    expect(away()).toBe(true);
+    // Within its own height of the top the page has nothing to gain from it leaving.
+    scrollTo(50);
+    expect(away()).toBe(false);
+    offsetHeight.mockRestore();
   });
 
   it('the way back from a bounce past the end of the page is not a scroll up', () => {

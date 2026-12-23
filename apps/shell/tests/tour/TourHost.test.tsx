@@ -186,7 +186,7 @@ describe('the guided tour in the shell (#456)', () => {
     expect(screen.getByRole('region', { name: t('tour.offer.title') })).toBeTruthy();
   });
 
-  it('on a phone the offer names the button the account is behind there (#655)', () => {
+  it('on a phone the offer points at the menu button without its text, which is the current page (#655)', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(width < 40rem)',
       addEventListener: () => undefined,
@@ -195,7 +195,7 @@ describe('the guided tour in the shell (#456)', () => {
     render(<App />);
     const offer = screen.getByRole('region', { name: t('tour.offer.title') });
     expect(offer.textContent).toContain(t('tour.offer.textPhone'));
-    expect(t('tour.offer.textPhone')).toContain(t('nav.menu'));
+    expect(t('tour.offer.textPhone')).not.toContain('„');
     vi.unstubAllGlobals();
   });
 

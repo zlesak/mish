@@ -212,6 +212,8 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
     return () => clearTimeout(timer);
   }, [loading]);
   const busy = loading && slow;
+  // What the button stands for: the panel once that shows or nothing else can, the sheet otherwise.
+  const panel = failed || open;
   // A header that grew wide (a phone turned to its side) has no button: the sheet would belong to nothing.
   const expanded = sheet !== null || open;
   useEffect(() => {
@@ -254,7 +256,14 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
         {skipLinkLabel}
       </a>
       {/* Escape closes the open menu from anywhere in it, the button included. */}
-      <div className={cx(styles.inner, phoneMenu && styles.collapsible)} onKeyDown={onKeyDown}>
+      <div
+        className={cx(
+          styles.inner,
+          phoneMenu && styles.collapsible,
+          (phoneMenu || navItems.length === 0) && styles.bare,
+        )}
+        onKeyDown={onKeyDown}
+      >
         <a ref={brandRef} href={brand.href} className={styles.brand}>
           {brand.logo ? (
             <img
@@ -274,9 +283,9 @@ export function AppHeader({ brand, navigationLabel, navItems, skipLinkLabel, act
               ref={buttonRef}
               type="button"
               className={styles.menuButton}
-              aria-haspopup={failed ? undefined : 'dialog'}
+              aria-haspopup={panel ? undefined : 'dialog'}
               aria-expanded={expanded}
-              aria-controls={failed ? panelId : undefined}
+              aria-controls={panel ? panelId : undefined}
               aria-label={phoneMenu.name}
               aria-busy={busy || undefined}
               data-tour="nav"

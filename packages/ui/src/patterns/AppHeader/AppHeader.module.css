@@ -287,14 +287,15 @@
   }
 }
 
-/* On the narrowest phones a visitor's row (name, help, colour mode, sign-in) keeps its one line (#655). */
+/* On the narrowest phones a visitor's row (name, help, colour mode, sign-in) keeps its one line (#655). Only a header
+   with no navigation in the row (a visitor, the phone menu): navigation keeps the inset of the page's content. */
 @container (width < 24rem) {
-  .inner {
+  .bare {
     column-gap: var(--mish-space-2);
     padding-inline: var(--mish-space-3);
   }
 
-  .actions {
+  .bare .actions {
     gap: 0;
   }
 }
@@ -306,7 +307,10 @@
   .header {
     position: sticky;
     inset-block-start: 0;
-    z-index: calc(var(--mish-z-header) + 1);
+
+    /* Above the sticky bars of a page (--mish-z-header), which lie under it; overlays come later in the document and
+       stay above. */
+    z-index: var(--mish-z-overlay);
 
     /* With the panel open it may be taller than the window: then it scrolls by itself. */
     max-block-size: 100dvh;
