@@ -105,6 +105,25 @@ describe('EventManager', () => {
     expect(disconnect).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the drawing buffer it writes out of the layout of the size it observes, stylesheet or not', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = vi.fn();
+        disconnect = vi.fn();
+      },
+    );
+    const host = document.createElement('div');
+    const element = document.createElement('canvas');
+    host.append(element);
+    const renderer = { domElement: element } as unknown as THREE.WebGLRenderer;
+    const manager = new EventManager(new THREE.PerspectiveCamera(), new THREE.Scene(), renderer, element);
+
+    manager.registerResizeObserver(vi.fn());
+
+    expect(element.style.getPropertyValue('contain')).toBe('size');
+  });
+
   it('samples clicked texture color and forwards it to the server', () => {
     const element = document.createElement('canvas');
     const onAreaPicked = vi.fn();

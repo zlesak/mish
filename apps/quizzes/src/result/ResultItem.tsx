@@ -59,6 +59,7 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
       : item.outcome === 'incorrect'
         ? t('result.outcome.incorrect')
         : t('result.outcome.unanswered');
+  const answeredArea = item.answer?.type === 'TEXTURE_CLICK';
 
   return (
     <article className={styles.card} data-outcome={item.outcome} aria-labelledby="quiz-step">
@@ -124,7 +125,10 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
 
       {q.type === 'TEXTURE_CLICK' ? (
         <>
-          <section className={styles.sceneSlot} aria-label={t('result.scene')}>
+          <section
+            className={styles.sceneSlot}
+            aria-label={answeredArea ? t('result.scene') : t('result.sceneUnanswered')}
+          >
             <LazySection fallback={<p className={styles.muted}>{t('common.loading')}</p>}>
               <TextureScene
                 model={q.model}
@@ -135,7 +139,7 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
               />
             </LazySection>
           </section>
-          <p className={styles.hint}>{t('result.sceneHint')}</p>
+          <p className={styles.hint}>{answeredArea ? t('result.sceneHint') : t('result.sceneHintUnanswered')}</p>
         </>
       ) : null}
     </article>

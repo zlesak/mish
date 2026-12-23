@@ -130,6 +130,22 @@ describe('result items (R45, R47)', () => {
     expect(viewerProps.last).not.toHaveProperty('correctArea');
   });
 
+  it('#703: a texture question without an answer does not say the model shows one', async () => {
+    const base = result();
+    serve(
+      result({
+        items: base.items.map((item) =>
+          item.questionId === 'q6' ? { ...item, answer: null, outcome: 'unanswered', points: 0 } : item,
+        ),
+      }),
+    );
+    render(remote(i18n, PATH));
+    const item = await goToQuestion(6, 'Unanswered');
+    expect(within(item).getByText(t('result.sceneHintUnanswered'))).toBeTruthy();
+    expect(within(item).queryByText(t('result.sceneHint'))).toBeNull();
+    expect(within(item).getByRole('region', { name: t('result.sceneUnanswered') })).toBeTruthy();
+  });
+
   it('R47: with correctAnswer the correct answer is shown and the texture’s correct area outlined (#40)', async () => {
     const base = result();
     serve(

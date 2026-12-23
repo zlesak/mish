@@ -19,13 +19,14 @@ describe('cookie notice: the room it keeps at the bottom', () => {
   // width (a scrollbar appears): the page then reports a "ResizeObserver loop" error.
   it('takes the height from the report without measuring, and writes it only when it changed', () => {
     let callback: (entries: unknown[]) => void = () => undefined;
+    const observe = vi.fn();
     vi.stubGlobal(
       'ResizeObserver',
       class {
         constructor(onResize: (entries: unknown[]) => void) {
           callback = onResize;
         }
-        observe = () => undefined;
+        observe = observe;
         disconnect = () => undefined;
       },
     );
@@ -39,10 +40,13 @@ describe('cookie notice: the room it keeps at the bottom', () => {
     );
     const offsetHeight = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(48);
     const write = vi.spyOn(document.documentElement.style, 'setProperty');
+    // The bar itself is watched: its text wraps with the width.
+    expect(observe.mock.calls).toEqual([[document.querySelector('section, aside, [role="region"]')]]);
     report(0);
-    report(80.4);
-    report(80.4);
-    expect(row()).toBe('80px');
+    act(() => callback([{ borderBoxSize: [] }]));
+    report(80.6);
+    report(80.6);
+    expect(row()).toBe('81px');
     expect(write).toHaveBeenCalledTimes(1);
     expect(offsetHeight).not.toHaveBeenCalled();
   });

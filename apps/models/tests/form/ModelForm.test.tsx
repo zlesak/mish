@@ -2410,7 +2410,7 @@ describe('what is said and compared after a model save (#590, #583)', () => {
     let release: (() => void) | undefined;
     let held = false;
     const user = await reloadAfterConflict(() =>
-      held ? new Promise<Response>((resolve) => (release = () => resolve(unreadable()))) : unreadable(),
+      held && !release ? new Promise<Response>((resolve) => (release = () => resolve(unreadable()))) : unreadable(),
     );
     const notice = await screen.findByText(t('detail.error'));
     await waitFor(() => expect(document.activeElement?.contains(notice)).toBe(true));
@@ -2422,6 +2422,10 @@ describe('what is said and compared after a model save (#590, #583)', () => {
     expect(screen.getByRole('progressbar', { name: t('detail.loading') })).toBeTruthy();
     expect(document.activeElement).toBe(retry);
     await act(async () => release!());
+    // The read is over with its retry: one that succeeded later would start the form anew.
+    await waitFor(() => expect(screen.queryByRole('progressbar', { name: t('detail.loading') })).toBeNull(), {
+      timeout: 5000,
+    });
     // A save that is refused keeps the form: what was said about reading goes all the same.
     api.mockImplementation(async (input, init) =>
       init?.method === 'PUT'

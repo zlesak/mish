@@ -43,6 +43,10 @@ export function DropZone({
   compact = false,
 }: DropZoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // A dialog about the files returns the focus to what had it: a drop leaves it on the page, and so does a click on a
+  // button in WebKit.
+  const holdFocus = () => buttonRef.current?.focus({ preventScroll: true });
   const [dragging, setDragging] = useState(false);
   const descriptionId = useId();
 
@@ -71,6 +75,7 @@ export function DropZone({
         if (isDisabled) return;
         event.preventDefault();
         setDragging(false);
+        holdFocus();
         take(event.dataTransfer.files);
       }}
     >
@@ -82,11 +87,15 @@ export function DropZone({
         </p>
       ) : null}
       <button
+        ref={buttonRef}
         type="button"
         className={styles.button}
         disabled={isDisabled}
         aria-describedby={description ? descriptionId : undefined}
-        onClick={() => inputRef.current?.click()}
+        onClick={() => {
+          holdFocus();
+          inputRef.current?.click();
+        }}
       >
         {buttonLabel}
       </button>

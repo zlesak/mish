@@ -1,3 +1,4 @@
+import { deflateSync } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MAX_FILE_BYTES } from '@mish/model-files';
 import { MAX_GLB_JSON_BYTES } from '@mish/model-files';
@@ -24,16 +25,27 @@ function jpeg(width: number, height: number): Uint8Array<ArrayBuffer> {
   ]); // prettier-ignore
 }
 
-/** PNG signature + IHDR with width × height, an empty IDAT and IEND. */
+/** A grey PNG of width × height: signature, IHDR, its data and IEND. */
 function png(width: number, height: number): Uint8Array<ArrayBuffer> {
-  const bytes = new Uint8Array(57);
-  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
-  bytes.set([0, 0, 0, 0, 0x49, 0x44, 0x41, 0x54], 33);
-  bytes.set([0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44], 45);
-  const view = new DataView(bytes.buffer);
-  view.setUint32(16, width);
-  view.setUint32(20, height);
-  return bytes;
+  const chunk = (type: string, data: Uint8Array) => {
+    const bytes = new Uint8Array(12 + data.length);
+    new DataView(bytes.buffer).setUint32(0, data.length);
+    bytes.set(new TextEncoder().encode(type), 4);
+    bytes.set(data, 8);
+    return bytes;
+  };
+  const header = new Uint8Array(13);
+  const view = new DataView(header.buffer);
+  view.setUint32(0, width);
+  view.setUint32(4, height);
+  header[8] = 8;
+  const data = new Uint8Array(deflateSync(new Uint8Array(height * (width + 1))));
+  return new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ...chunk('IHDR', header),
+    ...chunk('IDAT', data),
+    ...chunk('IEND', new Uint8Array()),
+  ]); // prettier-ignore
 }
 
 /** A minimal GLB 2.0 with a JSON chunk (padded to 4 bytes) and nothing else. */
@@ -237,15 +249,11 @@ describe('a picture the browser cannot decode', () => {
     expect(codes((await checkPickedFile(file('femur.png', [png(64, 64)]))).errors)).toEqual(['IMAGE_BROKEN']);
   });
 
-  it('a PNG whose chunks do not reach its end is broken, though the decoder takes it', async () => {
+  it('a PNG that the check of the file itself finds broken is not left to the decoder', async () => {
     const whole = png(64, 64);
-    const cut = [whole.slice(0, 33), whole.slice(0, 45), whole.slice(0, 41), whole.slice(0, 50)];
-    const noData = new Uint8Array([...whole.slice(0, 33), ...whole.slice(45)]);
-    for (const bytes of [...cut, noData])
-      expect(codes((await checkPickedFile(file('femur.png', [bytes]))).errors)).toEqual(['IMAGE_BROKEN']);
-    // Whatever follows IEND, and its checksum, is nobody's business.
-    for (const bytes of [whole.slice(0, 53), new Uint8Array([...whole, 1, 2, 3])])
-      expect((await checkPickedFile(file('femur.png', [bytes]))).errors).toEqual([]);
+    // Cut inside the data: the case of the decoder that takes it (WebKit). png.test.ts has the other cases.
+    expect(codes((await checkPickedFile(file('femur.png', [whole.slice(0, 45)]))).errors)).toEqual(['IMAGE_BROKEN']);
+    expect(decode).not.toHaveBeenCalled();
   });
 
   it('a sound picture passes and its bitmap is released', async () => {

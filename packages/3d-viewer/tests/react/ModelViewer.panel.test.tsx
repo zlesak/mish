@@ -641,6 +641,7 @@ describe('VUI overlay controls in the scene', () => {
       const watched = observers.flatMap((o) => o.targets);
       expect(watched).toEqual(expect.arrayContaining([stage, panel]));
       const resize = () => act(() => observers.forEach((o) => o.callback()));
+      rail.style.position = 'relative'; // the stylesheet's, which jsdom doesn't apply
       // 640 px stage (1280 px at 200 %): the rail (8..296) reaches over the open panel (269..632, from y 322).
       vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(new DOMRect(8, 8, 288, 464));
       const panelBox = vi.spyOn(panel, 'getBoundingClientRect').mockReturnValue(new DOMRect(269, 322, 363, 150));
@@ -655,6 +656,15 @@ describe('VUI overlay controls in the scene', () => {
       vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 0, 0));
       resize();
       expect(rail.style.getPropertyValue('--rail-room')).toBe('');
+    });
+
+    it('reads no geometry while the rail has no styles yet (WebKit: "ResizeObserver loop")', async () => {
+      await viewer();
+      const rail = screen.getByTestId('scene-pickers').parentElement!;
+      rail.style.position = 'static';
+      const measured = vi.spyOn(rail, 'getBoundingClientRect');
+      act(() => observers.forEach((o) => o.callback()));
+      expect(measured).not.toHaveBeenCalled();
     });
   });
 

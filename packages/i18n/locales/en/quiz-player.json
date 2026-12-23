@@ -204,6 +204,8 @@
     "exactMatch": "Letter case must match too.",
     "area": "Area {letter}",
     "scene": "3D model with your answer",
-    "sceneHint": "The model shows your answer. The correct area is outlined only when the teacher allowed showing correct answers."
+    "sceneHint": "The model shows your answer. The correct area is outlined only when the teacher allowed showing correct answers.",
+    "sceneUnanswered": "3D model of the question",
+    "sceneHintUnanswered": "You did not answer this question. The correct area is outlined only when the teacher allowed showing correct answers."
   }
 }

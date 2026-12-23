@@ -7,7 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { followOperation, uploadFile } from '@mish/api-client';
 import { showToast } from '@mish/ui/toast';
-import type { I18n } from '@mish/i18n';
+import { problemMessage, type I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
 import { goTo, loadI18n, remote } from '../render';
 
@@ -835,9 +835,9 @@ describe('a save that leaves the form open, or ends unknown', () => {
       }
       if (url.pathname !== '/api/models/m9') return answer;
       if (method === 'PUT') {
+        if (server.drop) throw new TypeError('Failed to fetch');
         if (server.busy) return json({ type: 'x', title: 'x', status: 409, code: 'MODEL_PROCESSING' }, 409);
         const lost = server.offline;
-        if (server.drop) throw new TypeError('Failed to fetch');
         server.tree = body.files!;
         if (lost) throw new TypeError('Failed to fetch');
         if (server.running) return json({ id: 'proc', kind: 'model-processing', state: 'running', created: 'x' }, 202);
@@ -962,6 +962,23 @@ describe('a save that leaves the form open, or ends unknown', () => {
     await pressSave(user);
     await waitFor(() => expect(puts()).toHaveLength(2));
     Object.assign(server, { busy: false, running: false, tree: sentTree });
+    await pressSave(user);
+    await toasted(t('form.removedSaved.title'));
+    expect(screen.queryAllByText('femur.1001-parts1')).toEqual([]);
+  });
+
+  it('a save without an answer meanwhile does not make the form forget the accepted one', async () => {
+    const user = await replacePicture();
+    server.running = true;
+    endUnknown();
+    await pressSave(user);
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    const sentTree = server.tree;
+    Object.assign(server, { busy: true, drop: true });
+    await user.click(removeButton('oblasti.jpg'));
+    await pressSave(user);
+    await screen.findByText(t('form.notSaved.text'));
+    Object.assign(server, { busy: false, drop: false, running: false, tree: sentTree });
     await pressSave(user);
     await toasted(t('form.removedSaved.title'));
     expect(screen.queryAllByText('femur.1001-parts1')).toEqual([]);
@@ -1101,6 +1118,7 @@ describe('a file the save names is not the model’s any more', () => {
   const original = api.getMockImplementation()!;
   /** The server: its version of the model, and why it refuses the files. */
   let server: {
+    dialog?: boolean;
     version: number;
     refuse?: 'NOT_CURRENT_TEXTURE' | 'UPLOAD_UNKNOWN' | 'STILL_IN_TREE';
     at: 'impact' | 'PUT';
@@ -1128,7 +1146,8 @@ describe('a file the save names is not the model’s any more', () => {
         };
         return json({ type: 'x', title: 'x', status: 422, code: 'VALIDATION_FAILED', errors: [error] }, 422);
       }
-      return impact ? json({ quizzes: [], chapters: [], relinked: [], removed: [], added: [] }) : original(input, init);
+      const chapters = server.dialog ? [{ chapterId: 'ch-1', name: 'Mozek', links: 1 }] : [];
+      return impact ? json({ quizzes: [], chapters, relinked: [], removed: [], added: [] }) : original(input, init);
     });
   });
   afterEach(() => void api.mockImplementation(original));
@@ -1179,6 +1198,294 @@ describe('a file the save names is not the model’s any more', () => {
     await press(user);
     await conflictShown();
     expect(sends()).toBe(before + (at === 'PUT' ? 2 : 1));
+  });
+
+  const gone = () => screen.queryByText(t('form.fileGone.text', { files: 'oblasti.jpg' }));
+  /** The reads of the model from now on wait for this. */
+  function holdReads() {
+    let release = () => undefined as void;
+    const held = new Promise<void>((resolve) => {
+      release = () => resolve();
+    });
+    const previous = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/api/models/m9') && (init?.method ?? 'GET') === 'GET') await held;
+      return previous(input, init);
+    });
+    return () => release();
+  }
+
+  /**
+   * The form is opened while another save is processed: it gets the raised version with the files from before it.
+   * `ends` finishes that processing with the files the server has then.
+   */
+  async function openWhileProcessing() {
+    const [main, picture] = stored.model.relatedFiles;
+    const added = { ...picture!, id: 's-added', name: 'Přidaný', relatedFiles: [] };
+    const state = { processing: true, offline: false, files: stored.model.relatedFiles as unknown[] };
+    const previous = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/api/models/m9') && (init?.method ?? 'GET') === 'GET') {
+        if (state.offline) throw new TypeError('Failed to fetch');
+        return json({
+          ...stored,
+          processingState: state.processing ? 'processing' : 'ready',
+          model: { ...stored.model, relatedFiles: state.files },
+        });
+      }
+      return previous(input, init);
+    });
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.upload(fileInput(), jpg('oblasti.jpg'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await allClean(1);
+    return {
+      user,
+      state,
+      files: {
+        /** The other save replaced the picture of areas and added one. */
+        replaced: [main, { ...picture!, id: 's-other' }, added],
+        added: [main, picture, added],
+      },
+    };
+  }
+  const sends = () =>
+    api.mock.calls.filter(([url, init]) => String(url).endsWith('/impact') || init?.method === 'PUT').length;
+  const puts = () => api.mock.calls.filter(([, init]) => init?.method === 'PUT').length;
+
+  it.each(['replaced', 'added'] as const)(
+    'opened while a save that %s pictures was processed: the conflict, nothing is sent',
+    async (what) => {
+      const { user, state, files } = await openWhileProcessing();
+      Object.assign(state, { processing: false, files: files[what] });
+      await press(user);
+      await conflictShown();
+      expect(sends()).toBe(0);
+    },
+  );
+
+  it('"Načíst aktuální verzi" then shows what the server holds, also at the same version', async () => {
+    const { user, state, files } = await openWhileProcessing();
+    Object.assign(state, { processing: false, files: files.added });
+    await press(user);
+    await user.click(within(await conflictShown()).getByRole('button', { name: t('conflict.reload') }));
+    await screen.findByText(t('form.reloaded.title'));
+    expect(screen.getAllByText('Přidaný').length).toBeGreaterThan(0);
+    expect(screen.queryAllByText('oblasti.jpg')).toEqual([]);
+    await user.type(screen.getByRole('textbox', { name: t('form.name') }), ' 2');
+    await press(user);
+    await waitFor(() => expect(puts()).toBe(1));
+  });
+
+  it('opened while processing, which left the files as they were: saved without a question', async () => {
+    const { user, state } = await openWhileProcessing();
+    state.processing = false;
+    await press(user);
+    await waitFor(() => expect(puts()).toBe(1));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it.each(['processing', 'offline'] as const)('opened while processing: nothing is sent while %s', async (why) => {
+    const { user, state } = await openWhileProcessing();
+    state.processing = why === 'processing';
+    state.offline = why === 'offline';
+    await press(user);
+    await screen.findByText(t('form.saveFailed'));
+    if (why === 'processing')
+      expect(screen.getByText(problemMessage(i18n, { code: 'MODEL_PROCESSING' }), { exact: false })).toBeTruthy();
+    expect(sends()).toBe(0);
+  });
+
+  it('opened while processing that ends between the preview and "Uložit i tak": the conflict, no save', async () => {
+    const { user, state, files } = await openWhileProcessing();
+    state.processing = false;
+    server.dialog = true;
+    await press(user);
+    const save = await screen.findByRole('button', { name: t('form.impact.save') });
+    state.files = files.added;
+    await user.click(save);
+    await conflictShown();
+    expect(puts()).toBe(0);
+  });
+
+  it('opened while processing: the form’s own save, stored by the time of the send, is no conflict', async () => {
+    const { user, state } = await openWhileProcessing();
+    state.processing = false;
+    type Sent = { uploadId: string; name?: string; fileSenseType: string; relatedFiles?: Sent[] };
+    const asStored = (n: Sent): unknown => ({
+      id: n.uploadId,
+      name: n.name ?? null,
+      senseType: n.fileSenseType,
+      relatedFiles: (n.relatedFiles ?? []).map(asStored),
+    });
+    let own: unknown;
+    let offline = false;
+    /** The reads that still find the save processing; later ones find its files. */
+    let processing = 0;
+    const previous = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) => {
+      const read = String(input).endsWith('/api/models/m9') && (init?.method ?? 'GET') === 'GET';
+      if (init?.method === 'PUT' && !own) {
+        own = asStored((JSON.parse(String(init.body)) as { files: Sent }).files);
+        offline = true;
+        throw new TypeError('Failed to fetch');
+      }
+      if (!read || !own) return previous(input, init);
+      if (offline) throw new TypeError('Failed to fetch');
+      if (processing-- > 0) return json({ ...stored, processingState: 'processing' });
+      return json({ ...stored, model: own });
+    });
+    await press(user);
+    await screen.findByText(t('form.left.saveUnknown'));
+    // The processing of the own save ends between the two reads of the next press.
+    offline = false;
+    processing = 1;
+    await press(user);
+    await waitFor(() => expect(puts()).toBe(2));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('a draft whose first processing failed has no files and can get new ones', async () => {
+    const draft = {
+      ...stored,
+      processingState: 'processing',
+      model: undefined,
+      mainTexture: null,
+      otherTextures: [],
+    };
+    const previous = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) =>
+      String(input).endsWith('/api/models/m9') && (init?.method ?? 'GET') === 'GET'
+        ? json(draft)
+        : previous(input, init),
+    );
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.upload(fileInput(), [obj()]);
+    await allClean(1);
+    await press(user);
+    await waitFor(() => expect(puts()).toBe(1));
+    expect(sends()).toBe(2);
+  });
+
+  it('a stored file of the form that is not the model’s any more is the conflict: nothing to upload again', async () => {
+    const user = await replaceAndPress();
+    const previous = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) =>
+      String(input).endsWith('/impact')
+        ? json(
+            {
+              type: 'x',
+              title: 'x',
+              status: 422,
+              code: 'VALIDATION_FAILED',
+              errors: [{ pointer: '/files/relatedFiles/0/uploadId', code: 'UPLOAD_UNKNOWN' }],
+            },
+            422,
+          )
+        : previous(input, init),
+    );
+    await press(user);
+    await conflictShown();
+  });
+
+  it('a model that cannot be read after the refusal gives no advice about the file', async () => {
+    const user = await replaceAndPress();
+    server.refuse = 'NOT_CURRENT_TEXTURE';
+    const previous = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/api/models/m9') && (init?.method ?? 'GET') === 'GET') throw new TypeError('offline');
+      return previous(input, init);
+    });
+    await press(user);
+    await screen.findByText(t('form.saveFailed'));
+    expect(gone()).toBeNull();
+    expect(screen.queryByText(problemMessage(i18n, { code: 'VALIDATION_FAILED' }), { exact: false })).toBeNull();
+  });
+
+  it.each(['impact', 'PUT'] as const)(
+    'the buttons wait while the model is read after the %s was refused',
+    async (at) => {
+      const user = await replaceAndPress();
+      // A save refused after the dialog: the preview, during which the buttons wait anyway, is over by then.
+      Object.assign(server, { refuse: 'UPLOAD_UNKNOWN', at, dialog: at === 'PUT' });
+      const release = holdReads();
+      await press(user);
+      if (at === 'PUT') await user.click(await screen.findByRole('button', { name: t('form.impact.save') }));
+      const readAfter = (sent: (call: (typeof api.mock.calls)[number]) => boolean) => {
+        const from = api.mock.calls.findIndex(sent);
+        return (
+          from >= 0 &&
+          api.mock.calls
+            .slice(from + 1)
+            .some(([url, init]) => String(url).endsWith('/api/models/m9') && (init?.method ?? 'GET') === 'GET')
+        );
+      };
+      await waitFor(() =>
+        expect(
+          readAfter(([url, init]) => (at === 'PUT' ? init?.method === 'PUT' : String(url).endsWith('/impact'))),
+        ).toBe(true),
+      );
+      await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+      expect(screen.getByRole('button', { name: t('form.publish') })).toHaveProperty('disabled', true);
+      release();
+      await waitFor(() => expect(gone()).toBeTruthy());
+      expect(screen.getByRole('button', { name: t('form.publish') })).toHaveProperty('disabled', false);
+    },
+  );
+
+  it('a form left while the model is read after the refusal says that nothing was saved', async () => {
+    const user = await replaceAndPress();
+    server.refuse = 'UPLOAD_UNKNOWN';
+    server.version = 4;
+    const release = holdReads();
+    await press(user);
+    await waitFor(() => expect(api.mock.calls.filter(([url]) => String(url).endsWith('/impact'))).toHaveLength(1));
+    act(() => void goTo('/info'));
+    const leave = screen.queryByRole('button', { name: t('form.leave.leave') });
+    if (leave) await user.click(leave);
+    await waitFor(() => expect(screen.queryByRole('textbox', { name: t('form.name') })).toBeNull());
+    release();
+    await waitFor(() =>
+      expect(vi.mocked(showToast).mock.calls.map(([toast]) => toast.title)).toContain(t('form.left.notSaved')),
+    );
+  });
+
+  it('the own publish without an answer before the refusal is no conflict', async () => {
+    let published = false;
+    let offline = false;
+    const previous = api.getMockImplementation()!;
+    api.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/publish')) {
+        offline = true;
+        throw new TypeError('Failed to fetch');
+      }
+      if (url.endsWith('/api/models/m9') && (init?.method ?? 'GET') === 'GET') {
+        if (offline) throw new TypeError('Failed to fetch');
+        return json(published ? { ...stored, state: 'published', version: 4 } : stored);
+      }
+      return previous(input, init);
+    });
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.click(screen.getByRole('button', { name: t('form.publish') }));
+    await screen.findByText(t('form.publishUnknown.title'));
+    // It was stored after all.
+    Object.assign(server, { refuse: 'UPLOAD_UNKNOWN', version: 4 });
+    offline = false;
+    published = true;
+    await user.upload(fileInput(), jpg('oblasti.jpg'));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: t('conflict.replace') }));
+    await allClean(1);
+    await press(user);
+    await waitFor(() => expect(gone()).toBeTruthy());
+    expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
   it('another refusal of a replacement stays what it was', async () => {
