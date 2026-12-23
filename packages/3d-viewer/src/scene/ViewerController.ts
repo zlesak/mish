@@ -87,7 +87,8 @@ const sameTextures = (a: readonly ViewerTexture[] = [], b: readonly ViewerTextur
 /**
  * Drives one {@link ThreeJSScene}: runs its operations one after another (port of the old `three-javascript.ts`
  * bridge with its per-element queue, without `window` globals) and reconciles the declarative props of the React
- * component (`models`, selection) into those operations.
+ * component (`models`, selection) into those operations. Only the downloads of one model run side by side: its
+ * textures, and its file while they come.
  *
  * A failed operation does not stop the queue; a cancelled download (leaving the page, the cancel button, removing the
  * model being loaded) is not an error.
@@ -115,6 +116,13 @@ export class ViewerController {
    * or version is asked for.
    */
   private cancelled = new Set<string>();
+  /**
+   * Textures not loaded yet, per model and texture id (`''` = main). No `signal`: not asked for, its model has not been
+   * on screen; an aborted one: see {@link leaveModel}.
+   */
+  private textureLoads = new Map<string, Map<string, { url: string; signal?: AbortSignal }>>();
+  /** The loads queued last, of one model: they run side by side, and what comes after waits for all of them. */
+  private together: { modelId: string; after: Promise<unknown>; end: Promise<unknown> } | null = null;
   /** The number of the latest request to show each model. */
   private shows = new Map<string, number>();
   /** Area highlight strength 0–1 (the old `window.THREEJS_MASK_OPACITY`). */
@@ -145,6 +153,7 @@ export class ViewerController {
     this.modelAborts.clear();
     this.pendingLoads.clear();
     this.cancelled.clear();
+    this.textureLoads.clear();
     this.defaultView = null;
     if (this.partsMode !== 'as-is') void scene.setPartsTextureMode(this.partsMode);
     // (#528) Disposed or replaced before its turn: the scene is not initialised at all.
@@ -158,6 +167,7 @@ export class ViewerController {
     this.known.clear();
     this.generation.abort();
     this.modelAborts.clear();
+    this.textureLoads.clear();
   }
 
   /**
@@ -176,6 +186,17 @@ export class ViewerController {
     this.modelAborts.get(id)?.abort();
     this.modelAborts.delete(id);
     this.cancelled.delete(id);
+    this.textureLoads.delete(id);
+  }
+
+  /**
+   * The model on screen is left for another one: its loading operations end, so a download with no answer does not
+   * hold the queue. What it has loaded stays; textures still missing are asked for when it is opened again.
+   * (Textures of a model not on screen are not asked for at all, so they never hold it.)
+   */
+  private leaveModel(id: string): void {
+    this.modelAborts.get(id)?.abort();
+    this.modelAborts.delete(id);
   }
 
   private loadSignal(modelId: string) {
@@ -191,21 +212,30 @@ export class ViewerController {
   private load(
     modelId: string,
     operation: (scene: ThreeJSScene, signal: AbortSignal) => Promise<unknown>,
-    textureUrl?: string,
+    texture?: { id: string; url: string },
     superseded?: () => boolean,
   ) {
     const { signal, release } = this.loadSignal(modelId);
+    const textureUrl = texture?.url;
+    const loads = texture && this.loadsOf(modelId);
+    if (texture) loads?.set(texture.id, { url: texture.url, signal });
     this.pendingLoads.set(modelId, (this.pendingLoads.get(modelId) ?? 0) + 1);
     return this.enqueue(
       async () => {
+        let done = false;
+        // A requeued texture whose first load arrived after all has nothing left to do.
+        const needed = () => !texture || loads?.has(texture.id);
         try {
           const scene = this.scene;
-          if (scene && !signal.aborted && (!this.cancelled.has(modelId) || scene.holds(modelId))) {
+          if (scene && !signal.aborted && needed() && (!this.cancelled.has(modelId) || scene.holds(modelId))) {
             await operation(scene, signal);
+            done = true;
             if (textureUrl) this.callbacks.onTextureLoaded?.(textureUrl);
           }
         } finally {
           release();
+          // Only an aborted one is asked for again: after release() nothing can abort a load that failed by itself.
+          if (done && texture && loads?.get(texture.id)?.url === texture.url) loads.delete(texture.id);
           const left = (this.pendingLoads.get(modelId) ?? 1) - 1;
           if (left > 0) this.pendingLoads.set(modelId, left);
           else this.pendingLoads.delete(modelId);
@@ -215,7 +245,15 @@ export class ViewerController {
       signal,
       textureUrl,
       superseded,
+      undefined,
+      modelId,
     );
+  }
+
+  private loadsOf(modelId: string) {
+    let loads = this.textureLoads.get(modelId);
+    if (!loads) this.textureLoads.set(modelId, (loads = new Map()));
+    return loads;
   }
 
   /** The landing page stage's extra controls (#295); `null` before {@link init}. */
@@ -238,15 +276,18 @@ export class ViewerController {
     return this.run((s) => s.removeModel(id), id);
   }
   addOtherTexture(url: string, textureId: string, modelId: string) {
-    return this.load(modelId, (s, signal) => s.addOtherTexture(url, textureId, modelId, signal), url);
+    const texture = { id: textureId, url };
+    return this.load(modelId, (s, signal) => s.addOtherTexture(url, textureId, modelId, signal), texture);
   }
   removeOtherTexture(modelId: string, textureId: string) {
+    this.textureLoads.get(modelId)?.delete(textureId);
     return this.run((s) => s.removeOtherTexture(modelId, textureId), modelId);
   }
   addMainTexture(url: string, modelId: string) {
-    return this.load(modelId, (s, signal) => s.addMainTexture(url, modelId, signal), url);
+    return this.load(modelId, (s, signal) => s.addMainTexture(url, modelId, signal), { id: '', url });
   }
   removeMainTexture(modelId: string) {
+    this.textureLoads.get(modelId)?.delete('');
     return this.run((s) => s.removeMainTexture(modelId), modelId);
   }
   switchToMainTexture(modelId: string) {
@@ -258,10 +299,12 @@ export class ViewerController {
   showModel(modelId: string) {
     const show = (this.shows.get(modelId) ?? 0) + 1;
     this.shows.set(modelId, show);
-    return this.load(
+    // Textures queued just before: the file is downloaded beside them, the model is drawn after them.
+    const textures = this.together?.modelId === modelId && this.together.end === this.queue ? this.queue : undefined;
+    const shown = this.load(
       modelId,
       async (s, signal) => {
-        await s.showModelById(modelId, signal);
+        await (textures ? s.showModelById(modelId, signal, textures) : s.showModelById(modelId, signal));
         this.showOwedView(s, modelId);
         // Cancelled while the file was being processed: it is on screen after all.
         if (s.holds(modelId)) this.cancelled.delete(modelId);
@@ -269,6 +312,8 @@ export class ViewerController {
       undefined,
       () => this.shows.get(modelId) !== show,
     );
+    this.together = null; // what is queued after a show waits for it
+    return shown;
   }
   /**
    * Highlights an area; `opacity` defaults to {@link maskOpacity}. `keepView`: the same area drawn again (another
@@ -457,7 +502,8 @@ export class ViewerController {
 
   /**
    * Brings the scene to `models` + `selection`: removed models are removed (aborting their own downloads if they are
-   * being loaded), new or changed ones registered with their textures, and the active model shown again whenever it
+   * being loaded), new or changed ones registered, and on a switch the model left goes off the stage at once. The
+   * textures of the active model are asked for (those of another one are noted), and it is shown again whenever it
    * is not the one on screen — including a model that was removed and added back with the same id
    * (mishappfrontend#77).
    */
@@ -467,6 +513,10 @@ export class ViewerController {
     let activeChanged = false;
     // Asking for another model ends the cancel: the cancelled ones are loaded from the start.
     const switched = selection.activeModelId !== this.shown.activeModelId;
+    if (switched && this.shown.activeModelId) {
+      this.leaveModel(this.shown.activeModelId);
+      this.scene.leaveStage();
+    }
 
     for (const [id, previous] of this.known) {
       const model = next.get(id);
@@ -480,12 +530,14 @@ export class ViewerController {
       const previous = this.known.get(model.id);
       if (!previous) {
         void this.loadModel(model.url, model.id, !!model.main, model.questionId ?? null);
-        if (model.mainTextureUrl) void this.addMainTexture(model.mainTextureUrl, model.id);
-        for (const t of model.textures ?? []) void this.addOtherTexture(t.url, t.id, model.id);
+        const now = model.id === selection.activeModelId;
+        if (model.mainTextureUrl) this.wantTexture(model.id, '', model.mainTextureUrl, now);
+        for (const t of model.textures ?? []) this.wantTexture(model.id, t.id, t.url, now);
         // A model added back under the id on screen (removed in this or an earlier update) must be shown again.
         if (this.shown.activeModelId === model.id) activeChanged = true;
       } else {
-        this.syncTextures(previous, model);
+        this.syncTextures(previous, model, model.id === selection.activeModelId);
+        if (switched && model.id === selection.activeModelId) this.loadMissingTextures(model.id);
       }
       this.known.set(model.id, model);
     }
@@ -502,10 +554,10 @@ export class ViewerController {
     this.syncSelection(activeModelId, selection);
   }
 
-  private syncTextures(previous: ViewerModel, model: ViewerModel): void {
+  private syncTextures(previous: ViewerModel, model: ViewerModel, active: boolean): void {
     if ((previous.mainTextureUrl ?? null) !== (model.mainTextureUrl ?? null)) {
       // A new one takes the old one's place when it arrives, so the model keeps its picture until then.
-      if (model.mainTextureUrl) void this.addMainTexture(model.mainTextureUrl, model.id);
+      if (model.mainTextureUrl) this.wantTexture(model.id, '', model.mainTextureUrl, active);
       else void this.removeMainTexture(model.id);
       if (this.shown.activeModelId === model.id) void this.switchToMainTexture(model.id);
     }
@@ -516,7 +568,21 @@ export class ViewerController {
     }
     const prevIds = new Map((previous.textures ?? []).map((t) => [t.id, t]));
     for (const t of model.textures ?? []) {
-      if (prevIds.get(t.id)?.url !== t.url) void this.addOtherTexture(t.url, t.id, model.id);
+      if (prevIds.get(t.id)?.url !== t.url) this.wantTexture(model.id, t.id, t.url, active);
+    }
+  }
+
+  /** A texture of the model on screen is downloaded now, one of another model when that is opened. */
+  private wantTexture(modelId: string, textureId: string, url: string, now: boolean): void {
+    if (!now) this.loadsOf(modelId).set(textureId, { url });
+    else if (textureId) void this.addOtherTexture(url, textureId, modelId);
+    else void this.addMainTexture(url, modelId);
+  }
+
+  /** The textures of a model being opened that were not asked for yet, or were cut off when it was left. */
+  private loadMissingTextures(modelId: string): void {
+    for (const [textureId, { url, signal }] of this.textureLoads.get(modelId) ?? []) {
+      if (!signal || signal.aborted) this.wantTexture(modelId, textureId, url, true);
     }
   }
 
@@ -596,8 +662,12 @@ export class ViewerController {
     textureUrl?: string,
     superseded?: () => boolean,
     highlight?: string,
+    together?: string,
   ): Promise<void> {
-    const next = this.queue.then(operation).then(
+    // The loads of one model run side by side.
+    const joins = together && this.together?.modelId === together && this.together.end === this.queue;
+    const after = joins ? this.together!.after : this.queue;
+    const next = after.then(operation).then(
       () => undefined,
       (error: unknown) => {
         if (isAbortError(error)) return;
@@ -608,7 +678,8 @@ export class ViewerController {
         this.callbacks.onError?.(error, { ...context, superseded: superseded?.() || undefined, highlight });
       },
     );
-    this.queue = next;
+    this.queue = together ? Promise.all([this.queue, next]) : next;
+    if (together) this.together = { modelId: together, after, end: this.queue };
     return next;
   }
 }

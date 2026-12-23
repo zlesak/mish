@@ -194,6 +194,7 @@ describe('ThreeJSScene', () => {
       { Authorization: 'Bearer token-1' },
       expect.any(Function),
       expect.any(AbortSignal),
+      undefined, // no textures on their way
     );
     expect(textureManager.switchToMainTexture).not.toHaveBeenCalled();
     expect(fitCameraToModel).not.toHaveBeenCalledWith(currentModel.id);

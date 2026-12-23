@@ -13,6 +13,7 @@ function sceneMock() {
     loadModel: vi.fn(async () => undefined),
     removeModel: vi.fn(async () => undefined),
     holds: vi.fn(() => false),
+    leaveStage: vi.fn(),
     addOtherTexture: vi.fn(async () => undefined),
     removeOtherTexture: vi.fn(async () => undefined),
     addMainTexture: vi.fn(async () => undefined),
@@ -269,7 +270,7 @@ describe('ViewerController.sync (React props → operations)', () => {
     controller.sync([{ ...model, version: 2 }], { activeModelId: 'm1', textureId: 't1' });
     await controller.idle();
 
-    expect(scene.showModelById).toHaveBeenCalledWith('m1', expect.any(AbortSignal));
+    expect(scene.showModelById).toHaveBeenCalledWith('m1', expect.any(AbortSignal), expect.any(Promise));
     expect(scene.switchOtherTexture).toHaveBeenCalledWith('m1', 't1');
   });
 
@@ -303,7 +304,7 @@ describe('ViewerController.sync (React props → operations)', () => {
     expect(scene.loadModel).toHaveBeenCalledWith('/m1.glb', 'm1', false, null);
     expect(scene.addMainTexture).toHaveBeenCalledWith('/main.png', 'm1', expect.any(AbortSignal));
     expect(scene.addOtherTexture).toHaveBeenCalledWith('/t1.png', 't1', 'm1', expect.any(AbortSignal));
-    expect(scene.showModelById).toHaveBeenCalledWith('m1', expect.any(AbortSignal));
+    expect(scene.showModelById).toHaveBeenCalledWith('m1', expect.any(AbortSignal), expect.any(Promise));
     expect(scene.addOtherTexture.mock.invocationCallOrder[0]).toBeLessThan(
       scene.showModelById.mock.invocationCallOrder[0]!,
     );
@@ -477,7 +478,7 @@ describe('ViewerController.sync (React props → operations)', () => {
     // not on that model, so the scene is not asked (TextureManager would log "Mask texture not found").
     controller.sync([model, other], { activeModelId: 'm2', highlight: stale, correctArea: stale });
     await controller.idle();
-    expect(scene.showModelById).toHaveBeenLastCalledWith('m2', expect.any(AbortSignal));
+    expect(scene.showModelById).toHaveBeenLastCalledWith('m2', expect.any(AbortSignal), expect.any(Promise));
     expect(scene.applyMaskToMainTexture).toHaveBeenCalledTimes(1);
     expect(await controller.focusSelectedArea()).toBe(false);
 
@@ -532,6 +533,295 @@ describe('ViewerController.sync (React props → operations)', () => {
     expect(scene.showModelById.mock.invocationCallOrder[1]).toBeLessThan(
       scene.applyMaskToMainTexture.mock.invocationCallOrder[1]!,
     );
+  });
+});
+
+describe('switching away from a model whose download hangs', () => {
+  const a = { id: 'a', url: '/a.glb', mainTextureUrl: '/a.png', textures: [{ id: 'ta', url: '/ta.png' }] };
+  const b = { id: 'b', url: '/b.glb', mainTextureUrl: '/b.png', textures: [{ id: 'tb', url: '/tb.png' }] };
+
+  /** A download with no answer: it ends only when its signal aborts it. */
+  const unanswered = (signal: AbortSignal) =>
+    new Promise<undefined>((_, reject) => {
+      signal.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')));
+    });
+
+  /** `hangs` names the files of `b` that get no answer until `answer()`; `asked` lists the textures asked for. */
+  async function reader(hangs?: 'model' | 'main' | 'areas') {
+    const onError = vi.fn();
+    const onTextureLoaded = vi.fn();
+    const scene = sceneMock();
+    const controller = new ViewerController({ onError, onTextureLoaded }, () => scene as unknown as ThreeJSScene);
+    await controller.init(document.createElement('canvas'));
+    const asked: string[] = [];
+    const shown: string[] = [];
+    let hanging = true;
+    let waiting = false;
+    const file = (kind: 'model' | 'main' | 'areas', id: string, signal: AbortSignal) => {
+      if (!hanging || id !== 'b' || kind !== hangs) return Promise.resolve(undefined);
+      waiting = true;
+      return unanswered(signal);
+    };
+    scene.showModelById.mockImplementation((async (id: string, signal: AbortSignal, textures?: Promise<unknown>) => {
+      await file('model', id, signal);
+      await textures;
+      signal.throwIfAborted();
+      shown.push(id);
+    }) as never);
+    scene.addMainTexture.mockImplementation((async (url: string, id: string, signal: AbortSignal) => {
+      asked.push(url);
+      await file('main', id, signal);
+    }) as never);
+    scene.addOtherTexture.mockImplementation((async (url: string, _t: string, id: string, signal: AbortSignal) => {
+      asked.push(url);
+      await file('areas', id, signal);
+    }) as never);
+    return {
+      controller,
+      scene,
+      asked,
+      shown,
+      onError,
+      onTextureLoaded,
+      waits: () => vi.waitFor(() => expect(waiting).toBe(true)),
+      answer: () => (hanging = false),
+    };
+  }
+
+  it.each(['model', 'main', 'areas'] as const)('(%s file) shows the other model at once', async (hangs) => {
+    const { controller, shown, onError, onTextureLoaded, waits } = await reader(hangs);
+    controller.sync([a, b], { activeModelId: 'b' });
+    await waits();
+
+    controller.sync([a, b], { activeModelId: 'a' });
+    await controller.idle();
+
+    expect(shown).toEqual(['a']);
+    expect(onError).not.toHaveBeenCalled();
+    if (hangs !== 'model') expect(onTextureLoaded).not.toHaveBeenCalledWith(`/${hangs === 'main' ? 'b' : 'tb'}.png`);
+  });
+
+  it.each(['model', 'main', 'areas'] as const)(
+    'opened on the other model, its %s file does not keep this one from showing',
+    async (hangs) => {
+      const { controller, asked, shown } = await reader(hangs);
+      controller.sync([a, b], { activeModelId: 'a' });
+      await controller.idle();
+
+      expect(asked).toEqual(['/a.png', '/ta.png']);
+      expect(shown).toEqual(['a']);
+    },
+  );
+
+  it('asks for the textures of a model when it is opened, all at once and before it is shown', async () => {
+    const { controller, asked, shown, waits } = await reader('main');
+    controller.sync([a, b], { activeModelId: 'a' });
+    await controller.idle();
+    asked.length = 0;
+
+    controller.sync([a, b], { activeModelId: 'b' });
+    await waits();
+
+    expect(asked).toEqual(['/b.png', '/tb.png']);
+    expect(shown).toEqual(['a']);
+  });
+
+  it('a texture removed before its model was ever opened is not asked for', async () => {
+    const { controller, asked } = await reader('main');
+    controller.sync([a, b], { activeModelId: 'a' });
+    controller.sync([a, { ...b, mainTextureUrl: null }], { activeModelId: 'a' });
+    asked.length = 0;
+    controller.sync([a, { ...b, mainTextureUrl: null }], { activeModelId: 'b' });
+    await controller.idle();
+
+    expect(asked).toEqual(['/tb.png']);
+  });
+
+  it.each(['model', 'main'] as const)('the same model asked for again aborts nothing (%s file)', async (hangs) => {
+    const { controller, scene, waits } = await reader(hangs);
+    controller.sync([a, b], { activeModelId: 'b' });
+    await waits();
+
+    controller.sync([{ ...a }, { ...b }], { activeModelId: 'b' });
+
+    const load = hangs === 'model' ? scene.showModelById : scene.addMainTexture;
+    const signal = (load.mock.calls[0] as unknown[]).find((arg) => arg instanceof AbortSignal) as AbortSignal;
+    expect(signal.aborted).toBe(false);
+  });
+
+  it.each([
+    ['main', ['/b.png']],
+    ['areas', ['/tb.png']],
+  ] as const)('(%s file) loads what was left out when the model is opened again', async (hangs, missing) => {
+    const { controller, asked, shown, waits, answer } = await reader(hangs);
+    controller.sync([a, b], { activeModelId: 'b' });
+    await waits();
+    controller.sync([a, b], { activeModelId: 'a' });
+    await controller.idle();
+    answer();
+    asked.length = 0;
+
+    controller.sync([a, b], { activeModelId: 'b' });
+    await controller.idle();
+
+    expect(asked).toEqual(missing);
+    expect(shown).toEqual(['a', 'b']);
+    // Loaded now, so not asked for a third time.
+    controller.sync([a, b], { activeModelId: 'a' });
+    controller.sync([a, b], { activeModelId: 'b' });
+    await controller.idle();
+    expect(asked).toEqual(missing);
+  });
+
+  it('a texture removed or replaced while its model was left is not loaded in its old form', async () => {
+    const { controller, asked, waits, answer } = await reader('main');
+    controller.sync([a, b], { activeModelId: 'b' });
+    await waits();
+    controller.sync([a, b], { activeModelId: 'a' });
+    await controller.idle();
+    answer();
+    asked.length = 0;
+
+    const changed = { ...b, mainTextureUrl: '/b2.png', textures: [] };
+    controller.sync([a, changed], { activeModelId: 'a' });
+    controller.sync([a, changed], { activeModelId: 'b' });
+    await controller.idle();
+
+    expect(asked).toEqual(['/b2.png']);
+  });
+
+  it('a texture changed on a model that is not on screen waits until that model is opened', async () => {
+    const { controller, asked } = await reader();
+    const changed = { ...b, mainTextureUrl: '/b2.png', textures: [{ id: 'tb', url: '/tb2.png' }] };
+    controller.sync([a, b], { activeModelId: 'a' });
+    controller.sync([a, changed], { activeModelId: 'a' });
+    await controller.idle();
+    expect(asked).toEqual(['/a.png', '/ta.png']);
+
+    asked.length = 0;
+    controller.sync([a, changed], { activeModelId: 'b' });
+    await controller.idle();
+    expect(asked).toEqual(['/b2.png', '/tb2.png']);
+  });
+
+  it('a texture that failed is not asked for again each time its model is opened', async () => {
+    const { controller, scene, asked } = await reader();
+    scene.addMainTexture.mockImplementation((async (url: string) => {
+      asked.push(url);
+      if (url === '/b.png') throw new Error('500');
+    }) as never);
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    for (const activeModelId of ['b', 'a', 'b']) {
+      controller.sync([a, b], { activeModelId });
+      await controller.idle();
+    }
+
+    expect(asked.filter((url) => url === '/b.png')).toHaveLength(1);
+  });
+
+  it.each([
+    ['removed', [], ['/b.png', '/tb.png']],
+    ['replaced by a version without it', [{ ...b, version: 2, mainTextureUrl: null }], ['/tb.png']],
+  ])('nothing stays noted of a model that was %s', async (_, between, expected) => {
+    const { controller, asked } = await reader();
+    controller.sync([a, b], { activeModelId: 'a' });
+    controller.sync([a, ...between], { activeModelId: 'a' });
+    await controller.idle();
+    asked.length = 0;
+    const back = between.length ? between : [b];
+    controller.sync([a, ...back], { activeModelId: 'b' });
+    await controller.idle();
+
+    expect(asked).toEqual(expected);
+  });
+
+  it('a removed and re-added model has only its new textures', async () => {
+    const { controller, asked } = await reader();
+    controller.sync([a, b], { activeModelId: 'a' });
+    controller.sync([a], { activeModelId: 'a' });
+    await controller.idle();
+    controller.sync([a, { ...b, mainTextureUrl: null }], { activeModelId: 'a' });
+    asked.length = 0;
+    controller.sync([a, { ...b, mainTextureUrl: null }], { activeModelId: 'b' });
+    await controller.idle();
+
+    expect(asked).toEqual(['/tb.png']);
+  });
+
+  it('an area texture removed before its model was ever opened is not asked for', async () => {
+    const { controller, asked } = await reader();
+    controller.sync([a, b], { activeModelId: 'a' });
+    controller.sync([a, { ...b, textures: [] }], { activeModelId: 'a' });
+    asked.length = 0;
+    controller.sync([a, { ...b, textures: [] }], { activeModelId: 'b' });
+    await controller.idle();
+
+    expect(asked).toEqual(['/b.png']);
+  });
+
+  it('a texture changed as its model is opened is asked for once, like the others', async () => {
+    const { controller, asked } = await reader();
+    controller.sync([a, b], { activeModelId: 'a' });
+    await controller.idle();
+    asked.length = 0;
+
+    controller.sync([a, { ...b, mainTextureUrl: '/b2.png' }], { activeModelId: 'b' });
+    await controller.idle();
+
+    expect(asked).toEqual(['/b2.png', '/tb.png']);
+  });
+
+  it('a texture that arrives although its model was left is not downloaded again', async () => {
+    const { controller, scene, asked, onTextureLoaded } = await reader();
+    let decoded!: () => void;
+    scene.addMainTexture.mockImplementation((async (url: string) => {
+      asked.push(url);
+      if (url === '/b.png') await new Promise<void>((resolve) => (decoded = resolve));
+    }) as never);
+    controller.sync([a, b], { activeModelId: 'b' });
+    await vi.waitFor(() => expect(asked).toContain('/b.png'));
+    for (const activeModelId of ['a', 'b']) controller.sync([a, b], { activeModelId });
+    decoded();
+    await controller.idle();
+
+    expect(asked.filter((url) => url === '/b.png')).toHaveLength(1);
+    expect(onTextureLoaded.mock.calls.filter(([url]) => url === '/b.png')).toHaveLength(1);
+  });
+
+  it('a texture added while the model is being shown is asked for after it', async () => {
+    const { controller, asked, waits } = await reader('model');
+    controller.sync([a, b], { activeModelId: 'b' });
+    await waits();
+
+    controller.sync([a, { ...b, mainTextureUrl: '/b2.png' }], { activeModelId: 'b' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(asked).not.toContain('/b2.png');
+  });
+
+  it('the cancel button still leaves nothing to download until another model is asked for', async () => {
+    const { controller, asked, shown, waits } = await reader('main');
+    controller.sync([a, b], { activeModelId: 'b' });
+    await waits();
+    controller.cancelLoading();
+    await controller.idle();
+    asked.length = 0;
+
+    controller.sync([a, b], { activeModelId: 'b', textureId: 'tb' });
+    await controller.idle();
+
+    expect(asked).toEqual([]);
+    expect(shown).toEqual([]);
+  });
+
+  it('reports a failed drawing of the correct area under a key that names it', async () => {
+    const { controller, scene, onError } = await reader('model');
+    scene.applyMaskToMainTexture.mockRejectedValueOnce(new Error('worker'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await controller.applyMaskToMainTexture('a', null, null, undefined, { textureId: 'ta', color: '#00ff00' });
+
+    expect(onError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ highlight: '::ta:#00ff00' }));
   });
 });
 

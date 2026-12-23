@@ -97,6 +97,9 @@ describe('DEVCR-M2-6 F2: versions A → A′ → A″ free the textures of the r
     };
     const replaced: THREE.Texture[] = [];
     let otherModel: THREE.Texture[] = [];
+    // Its textures are loaded once it has been on screen.
+    controller.sync([version(1), other], { activeModelId: 'b' });
+    await controller.idle();
     for (const v of [1, 2, 3]) {
       if (v > 1) replaced.push(...owned());
       if (v === 2) otherModel = owned('b');

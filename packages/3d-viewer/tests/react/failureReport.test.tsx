@@ -264,11 +264,13 @@ describe('ModelViewer reports its failures', () => {
     const requests = lateNetwork();
     const first = { id: 'femur', url: '/api/models/femur/old', mainTextureUrl: '/api/models/femur/texture' };
     const { update } = await show({ models: [first] });
-    await waitFor(() => expect(requests).toHaveLength(1));
+    // Its texture and its file are asked for together.
+    await waitFor(() => expect(requests).toHaveLength(2));
     update(viewer({ models: [next], activeModelId: next.id }));
     requests[0]!.answer(500);
-    await waitFor(() => expect(requests).toHaveLength(2));
-    requests[1]!.answer(503);
+    requests[1]!.answer(200);
+    await waitFor(() => expect(requests).toHaveLength(3));
+    requests[2]!.answer(503);
     await screen.findByRole('button', { name: 'Zkusit znovu' });
     await settle();
     expect(reported.map((detail) => (detail as { status: number }).status)).toEqual([500, 503]);
@@ -284,10 +286,8 @@ describe('ModelViewer reports its failures', () => {
     const first = { id: 'femur', url: '/api/models/femur/file', textures: [{ id: 'a', url: '/api/models/femur/a' }] };
     const area = { textureId: 'a', color: '#ff0000', label: 'Hlavice' };
     const { update } = await show({ models: [first], highlightedArea: area });
-    for (const n of [1, 2]) {
-      await waitFor(() => expect(requests).toHaveLength(n));
-      requests[n - 1]!.answer(404);
-    }
+    await waitFor(() => expect(requests).toHaveLength(2));
+    for (const request of requests) request.answer(404);
     await waitFor(() => expect(highlight).toHaveBeenCalled());
     const next = { id: 'tibia', url: '/api/models/tibia/file' };
     update(viewer({ models: [next], activeModelId: next.id, highlightedArea: null }));

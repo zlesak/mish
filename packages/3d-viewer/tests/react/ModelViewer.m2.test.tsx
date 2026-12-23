@@ -153,21 +153,20 @@ describe('Model teď není dostupný (#50)', () => {
       );
     }
     await renderWithI18n(<Host />);
-    // The failed mask download of skull has gone through the viewer's error handling.
-    await waitFor(() =>
-      expect(logged.mock.calls.some(([message]) => String(message).includes('3D viewer operation failed'))).toBe(true),
-    );
     await waitFor(() => expect(document.querySelector('[data-rendered-model="femur"]')).not.toBeNull());
 
     expect(state()).not.toBe('unavailable');
     expect(state()).not.toBe('error');
     expect(screen.queryByText('Model teď není dostupný')).toBeNull();
     expect(onUnavailable).not.toHaveBeenCalled();
-    expect(onError).toHaveBeenCalledTimes(1);
+    // The textures of a model are asked for only when it is shown.
+    expect(logged).not.toHaveBeenCalled();
+    expect(onError).not.toHaveBeenCalled();
 
     act(() => show('skull'));
 
     await screen.findByText('Texturu se nepodařilo načíst');
+    expect(onError).toHaveBeenCalledTimes(1);
     expect(document.querySelector('[data-rendered-model="skull"]')).not.toBeNull();
     expect(onUnavailable).not.toHaveBeenCalled();
   });
