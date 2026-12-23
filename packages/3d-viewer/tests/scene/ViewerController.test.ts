@@ -101,12 +101,31 @@ describe('ViewerController (old three-javascript bridge)', () => {
       scene.showDefaultView.mock.invocationCallOrder[0]!,
     );
 
+    // The user's camera stays theirs: nothing more to do, said as done.
     scene.holdView.mockReturnValueOnce(() => false);
-    await controller.viewDefault();
+    expect(await controller.viewDefault()).toBe(true);
     // A model that failed to show leaves the one before it on screen, which is not moved.
     scene.holds.mockReturnValue(false);
-    await controller.viewDefault();
+    expect(await controller.viewDefault()).toBe(false);
     expect(scene.showDefaultView).toHaveBeenCalledTimes(1);
+    // It is shown in the default view once it does get on screen (loaded after a cancel).
+    scene.holds.mockReturnValue(true);
+    await controller.showModel('m1');
+    expect(scene.showDefaultView).toHaveBeenCalledTimes(2);
+    await controller.showModel('m1');
+    expect(scene.showDefaultView).toHaveBeenCalledTimes(2);
+  });
+
+  it('#615 an area asked for after the default view failed is not overridden once the model is there', async () => {
+    const { controller, instances } = controllerWithMocks();
+    await controller.init(document.createElement('canvas'));
+    const scene = instances[0]!;
+    controller.sync([{ id: 'm1', url: '/m1' }], { activeModelId: 'm1' });
+    expect(await controller.viewDefault()).toBe(false);
+    await controller.applyMaskToMainTexture('m1', 't1', '#ff0000');
+    scene.holds.mockReturnValue(true);
+    await controller.showModel('m1');
+    expect(scene.showDefaultView).not.toHaveBeenCalled();
   });
 
   it('#615 a failed highlight is reported as one: the model itself is on screen', async () => {
@@ -119,7 +138,23 @@ describe('ViewerController (old three-javascript bridge)', () => {
 
     await controller.applyMaskToMainTexture('m1', 't1', '#ff0000');
 
-    expect(onError).toHaveBeenCalledWith(error, expect.objectContaining({ modelId: 'm1', highlight: true }));
+    expect(onError).toHaveBeenCalledWith(error, expect.objectContaining({ modelId: 'm1', highlight: 't1:#ff0000' }));
+  });
+
+  it('#615 the same area asked for again after its highlight failed is drawn again, once', async () => {
+    const scene = sceneMock();
+    const controller = new ViewerController({ quietErrors: true }, () => scene as unknown as ThreeJSScene);
+    await controller.init(document.createElement('canvas'));
+    const selection = { activeModelId: 'm1', textureId: 't1', highlight: { textureId: 't1', color: '#ff0000' } };
+    scene.applyMaskToMainTexture.mockRejectedValueOnce(new Error('worker'));
+    controller.sync([{ id: 'm1', url: '/m1', textures: [{ id: 't1', url: '/t1' }] }], selection);
+    await controller.idle();
+
+    expect(controller.retryHighlight('t1', '#00ff00')).toBe(false); // another area: the sync of the change does it
+    expect(controller.retryHighlight('t1', '#ff0000')).toBe(true);
+    expect(controller.retryHighlight('t1', '#ff0000')).toBe(false);
+    await controller.idle();
+    expect(scene.applyMaskToMainTexture).toHaveBeenCalledTimes(2);
   });
 
   it('does not initialise a scene disposed or replaced before its turn (#528)', async () => {

@@ -30,10 +30,11 @@ export function useStepArea({
   const choicesRef = useRef(new Map<string, Selected | null>());
   const selectionRef = useRef<{ modelId: string; area: Selected } | null>(null);
   /**
-   * An area moved the camera (the app's or a link's) since it was last in the default view. A switch of the model keeps
-   * the direction, so it holds for every model, and also when the selection is cleared.
+   * An area moved the camera (the app's or a link's) since it was last in the default view: a count of those moves, 0
+   * when in it. A switch of the model keeps the direction, so it holds for every model, and also when the selection is
+   * cleared.
    */
-  const flownRef = useRef(false);
+  const flownRef = useRef(0);
   /** The step on screen is decided: the app does not move its model any more. */
   const decidedRef = useRef(false);
   const byAppRef = useRef(false);
@@ -60,8 +61,11 @@ export function useStepArea({
       if (before?.textureId === target.textureId && before.color.toLowerCase() === target.color.toLowerCase())
         void viewer.focusSelectedArea?.();
     } else if (flownRef.current) {
-      viewer.showWholeModel?.();
-      flownRef.current = false;
+      const flown = flownRef.current;
+      // Not shown (the model failed to load): asked again by the next step without an area.
+      void Promise.resolve(viewer.showWholeModel?.()).then((done) => {
+        if (done && flownRef.current === flown) flownRef.current = 0;
+      });
     }
     byAppRef.current = false;
   }, [key, step, models, shown, viewerRef]);
@@ -70,7 +74,7 @@ export function useStepArea({
     (area: ViewerArea | null) => {
       const before = selectionRef.current;
       selectionRef.current = area && step.modelId ? { modelId: step.modelId, area } : null;
-      if (area) flownRef.current = true;
+      if (area) flownRef.current += 1;
       if (byAppRef.current) return;
       // The viewer drops its selection when the model changes: not the reader's doing.
       if (!area && before?.modelId !== step.modelId) return;

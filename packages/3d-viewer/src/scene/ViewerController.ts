@@ -66,8 +66,11 @@ export interface OperationContext {
   textureUrl?: string | undefined;
   /** The same model file has been asked for again since: that answer decides what is shown. */
   superseded?: boolean | undefined;
-  /** An area highlight failed (e.g. its worker did not load): the model itself is as it was (#615). */
-  highlight?: true | undefined;
+  /**
+   * An area highlight failed (e.g. its worker did not load), `texture:colour` of the one asked for: the model itself is
+   * as it was (#615).
+   */
+  highlight?: string | undefined;
 }
 type SceneInternals = {
   modelManager?: { getCurrentModel?: () => { id: string; modelLoader: unknown } | null };
@@ -115,6 +118,9 @@ export class ViewerController {
   /** How an areas texture is shown (#455); kept for a scene made by a later {@link init}. */
   private partsMode: PartsTextureMode = 'as-is';
 
+  private failedHighlight: string | null = null;
+  private defaultView: { modelId: string; untouched: () => boolean } | null = null;
+
   constructor(
     private readonly callbacks: SceneCallbacks & {
       onError?: (error: unknown, context: OperationContext) => void;
@@ -134,6 +140,8 @@ export class ViewerController {
     this.modelAborts.clear();
     this.pendingLoads.clear();
     this.cancelled.clear();
+    this.failedHighlight = null;
+    this.defaultView = null;
     if (this.partsMode !== 'as-is') void scene.setPartsTextureMode(this.partsMode);
     // (#528) Disposed or replaced before its turn: the scene is not initialised at all.
     return this.enqueue(async () => this.scene === scene && scene.init(canvas));
@@ -250,6 +258,7 @@ export class ViewerController {
       modelId,
       async (s, signal) => {
         await s.showModelById(modelId, signal);
+        this.showOwedView(s, modelId);
         // Cancelled while the file was being processed: it is on screen after all.
         if (s.holds(modelId)) this.cancelled.delete(modelId);
       },
@@ -274,6 +283,9 @@ export class ViewerController {
     const base = model && !model.mainTextureUrl ? 'shown' : this.highlightOn;
     // The same area drawn again is no new request: it must not forget input since the one still waiting.
     if (!keepView) this.scene?.holdView();
+    this.failedHighlight = null;
+    // An area asked for now wins over a default view still owed to a model that has not been shown.
+    if (maskColor !== null) this.defaultView = null;
     return this.run(
       (s) =>
         // The fifth (sixth) argument only when there is a correct area (another base), so the call of every other
@@ -286,7 +298,7 @@ export class ViewerController {
               ? s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity, correct)
               : s.applyMaskToMainTexture(modelId, textureId, maskColor, opacity ?? this.maskOpacity),
       modelId,
-      true,
+      `${textureId ?? ''}:${maskColor ?? ''}`,
     );
   }
   /**
@@ -310,15 +322,37 @@ export class ViewerController {
   }
   /**
    * The default view of the model on screen, for the app (#615): after the switch asked for before it, so the switch
-   * does not keep the direction of an area; a camera the user takes meanwhile stays theirs.
+   * does not keep the direction of an area; a camera the user takes meanwhile stays theirs. Resolves `false` when the
+   * model is not on screen (its load failed or was cancelled): it gets the view once it is shown.
    */
-  viewDefault(): Promise<void> {
+  viewDefault(): Promise<boolean> {
     const modelId = this.shown.activeModelId;
-    if (!modelId) return Promise.resolve();
     const untouched = this.scene?.holdView();
+    if (!modelId || !untouched) return Promise.resolve(false);
+    let done = false;
     return this.run(async (s) => {
-      if (untouched?.() && s.holds(modelId)) s.showDefaultView();
-    }, modelId);
+      this.defaultView = { modelId, untouched };
+      done = this.showOwedView(s, modelId);
+    }, modelId).then(() => done);
+  }
+  /** A default view asked for and not shown yet; `true` once there is nothing left to do about it. */
+  private showOwedView(scene: ThreeJSScene, modelId: string): boolean {
+    const owed = this.defaultView;
+    if (owed?.modelId !== modelId || !scene.holds(modelId)) return false;
+    this.defaultView = null;
+    if (owed.untouched()) scene.showDefaultView();
+    return true;
+  }
+  /**
+   * The area on screen is asked for again by the user: drawn again if it could not be (#615). Another area needs no
+   * call, its change is applied by {@link sync}.
+   */
+  retryHighlight(textureId: string, color: string): boolean {
+    const { activeModelId, highlight } = this.shown;
+    if (this.failedHighlight !== `${textureId}:${color}`) return false;
+    if (!activeModelId || highlight?.textureId !== textureId || highlight.color !== color) return false;
+    void this.applyMaskToMainTexture(activeModelId, textureId, color);
+    return true;
   }
   /** Alias of {@link focusSelectedArea} (#268). */
   focusArea(): Promise<boolean> {
@@ -539,7 +573,7 @@ export class ViewerController {
   private run(
     operation: (scene: ThreeJSScene) => Promise<unknown>,
     modelId: string | null = null,
-    highlight?: true,
+    highlight?: string,
   ): Promise<void> {
     return this.enqueue(
       async () => {
@@ -560,12 +594,13 @@ export class ViewerController {
     signal?: AbortSignal,
     textureUrl?: string,
     superseded?: () => boolean,
-    highlight?: true,
+    highlight?: string,
   ): Promise<void> {
     const next = this.queue.then(operation).then(
       () => undefined,
       (error: unknown) => {
         if (isAbortError(error)) return;
+        if (highlight) this.failedHighlight = highlight;
         if (this.callbacks.quietErrors) console.debug('3D viewer operation failed:', error);
         else console.error('3D viewer operation failed:', error);
         const context = { modelId, stale: signal?.aborted || undefined, textureUrl };

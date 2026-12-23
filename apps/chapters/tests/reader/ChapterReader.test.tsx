@@ -21,6 +21,8 @@ import { COURSE_PROGRESS_KEY } from '@mish/course-context';
 // behaviour is tested in @mish/3d-viewer).
 const highlighted = vi.fn();
 const whole = vi.fn();
+/** Whether the viewer could show the default view (`showWholeModel`). */
+const wholeShown = vi.fn(() => true);
 const refocused = vi.fn();
 /** The reader's own choice in the viewer's area list (`null` = cleared). */
 let chooseInViewer: (color: string | null) => void;
@@ -41,7 +43,7 @@ vi.mock('../../src/reader/SceneView', () => ({
     }, [activeModelId]);
     useImperativeHandle(viewerRef, () => ({
       highlightArea: (...args: [string, string, string]) => (highlighted(...args), select(args[2]), true),
-      showWholeModel: () => (whole(), select(null)),
+      showWholeModel: () => (whole(), select(null), Promise.resolve(wholeShown())),
       focusSelectedArea: () => (refocused(), Promise.resolve(true)),
     }));
     useEffect(
@@ -802,6 +804,28 @@ describe('the area a subchapter opens on (#615, CH-053)', () => {
     act(() => chooseInViewer(null));
     await next('Tělo kosti');
     await waitFor(() => expect(whole).toHaveBeenCalledTimes(1));
+  });
+
+  it('a default view that could not be shown is asked for again on the next step without an area', async () => {
+    wholeShown.mockReturnValueOnce(false);
+    chapterContent = {
+      blocks: [
+        h1('s1', 'Hlavice a krček'),
+        p('p1', 'x'),
+        h1('s2', 'Tělo kosti'),
+        p('p2', 'y'),
+        h1('s3', 'Distální konec'),
+        p('p3', 'z'),
+      ],
+    };
+    chapterExtra = { mainAreas: [main('s1')], subchapterModels: [] };
+    open('/chapters/c1');
+    models = [femurAreas];
+    await waitFor(() => expect(highlighted).toHaveBeenCalledTimes(1));
+    await next('Tělo kosti');
+    await waitFor(() => expect(whole).toHaveBeenCalledTimes(1));
+    await next('Distální konec');
+    await waitFor(() => expect(whole).toHaveBeenCalledTimes(2));
   });
 
   it('once the whole model is shown, the camera the reader turns there stays on the next one without an area', async () => {

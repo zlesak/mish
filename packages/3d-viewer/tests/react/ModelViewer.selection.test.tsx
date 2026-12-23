@@ -17,6 +17,8 @@ const scene = vi.hoisted(() => ({
   callbacks: null as null | (SceneCallbacks & { onAreaPicked?: (pick: AreaPick) => void }),
   syncs: [] as ViewerSelection[],
   focusCalls: 0,
+  retries: [] as string[],
+  retry: false,
 }));
 
 vi.mock('../../src/scene/ViewerController', () => ({
@@ -34,6 +36,10 @@ vi.mock('../../src/scene/ViewerController', () => ({
       scene.syncs.push(selection);
     }
     setMaskOpacity() {}
+    retryHighlight(textureId: string, color: string) {
+      scene.retries.push(`${textureId}:${color}`);
+      return scene.retry;
+    }
     setBackground() {
       return Promise.resolve();
     }
@@ -53,6 +59,8 @@ beforeEach(() => {
   scene.callbacks = null;
   scene.syncs = [];
   scene.focusCalls = 0;
+  scene.retries = [];
+  scene.retry = false;
 });
 
 /** femur.1001 (main, no areas), femur.1001-parts1 and -parts2 with their own areas – the user's model in #243. */
@@ -153,7 +161,7 @@ describe('#615 a highlight that cannot be drawn (its worker does not load)', () 
     const { onError: viewerError } = scene.callbacks as unknown as Required<
       NonNullable<ConstructorParameters<typeof ViewerController>[0]>
     >;
-    act(() => viewerError(error, { modelId: 'femur', highlight: true }));
+    act(() => viewerError(error, { modelId: 'femur', highlight: 'parts1:#ff0000' }));
 
     expect(screen.queryByText('Model se nepodařilo zobrazit')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Zkusit znovu' })).toBeNull();
@@ -164,6 +172,43 @@ describe('#615 a highlight that cannot be drawn (its worker does not load)', () 
     expect(screen.queryByText(/není zvýrazněná/)).toBeNull();
     await chooseArea(user, 'Hlavice');
     expect(screen.queryByText(/není zvýrazněná/)).toBeNull();
+  });
+
+  const fail = (highlight: string) => {
+    const { onError } = scene.callbacks as unknown as Required<
+      NonNullable<ConstructorParameters<typeof ViewerController>[0]>
+    >;
+    act(() => onError(new Error('Mask worker failed'), { modelId: 'femur', highlight }));
+  };
+
+  it('a late failure of the highlight before is not said of the next one', async () => {
+    const user = userEvent.setup();
+    await viewer();
+    await chooseArea(user, 'Hlavice');
+    await chooseArea(user, 'Krček');
+    fail('parts1:#ff0000');
+    expect(screen.queryByText(/není zvýrazněná/)).toBeNull();
+  });
+
+  it('the same area picked again is tried again', async () => {
+    const user = userEvent.setup();
+    await viewer();
+    await chooseArea(user, 'Hlavice');
+    fail('parts1:#ff0000');
+    scene.retry = true;
+
+    await chooseArea(user, 'Hlavice');
+
+    expect(scene.retries.at(-1)).toBe('parts1:#ff0000');
+    expect(screen.queryByText(/není zvýrazněná/)).toBeNull();
+    fail('parts1:#ff0000');
+    expect(screen.getByText(/není zvýrazněná/)).toBeTruthy();
+  });
+
+  it('a result with only the correct area says that it is not drawn', async () => {
+    await viewer({ highlightedArea: null, correctArea: { textureId: 'parts1', color: '#ff0000' } });
+    fail(':');
+    expect(screen.getByTestId('correct-area').textContent).toContain('zvýraznění se nepodařilo');
   });
 });
 
