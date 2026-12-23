@@ -84,6 +84,7 @@ export async function startAuth(): Promise<void> {
   auth.joinOtherTabs(userChannel);
   void auth.clearStaleState();
   const url = new URL(window.location.href);
+  if (auth.finishSignOut(url.href)) window.history.replaceState(null, '', url.pathname);
   if (!isSigninCallback(url)) return auth.restore();
   const returnTo = await auth.completeSignIn(url.href);
   window.history.replaceState(null, '', safeReturnTo(returnTo, window.location.origin));

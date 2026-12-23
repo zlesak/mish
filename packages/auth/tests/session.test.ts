@@ -40,12 +40,12 @@ interface Env {
   popupSignin: Fn<(url: string) => Promise<string>>;
   silentSignin: Fn<(url: string) => Promise<string>>;
   clearLocalData: Fn<() => Promise<void>>;
-  endPage: Fn<(otherUser: boolean) => void>;
-  announce: Fn<(userId: string) => void>;
+  endPage: Fn<(otherUser: boolean, forget?: () => Promise<void>) => void>;
+  announce: Fn<(userId: string, signedOut?: boolean) => void>;
 }
 
-/** What another tab of this browser says: who signed in there. */
-let signedInElsewhere: (userId: string) => void;
+/** What another tab of this browser says: who signed in there, or (`signedOut`) out. */
+let signedInElsewhere: (userId: string, signedOut?: boolean) => void;
 
 let client: AuthClient;
 let env: Env;
@@ -59,8 +59,8 @@ function setup(portOverrides: Partial<PortMock> = {}) {
     popupSignin: vi.fn(async (_url: string) => 'https://app/sign-in#code=c2&state=s2'),
     silentSignin: vi.fn(async (_url: string) => 'https://app/auth-callback.html#error=login_required&state=s3'),
     clearLocalData: vi.fn(async () => undefined),
-    endPage: vi.fn<(otherUser: boolean) => void>(),
-    announce: vi.fn<(userId: string) => void>(),
+    endPage: vi.fn<(otherUser: boolean, forget?: () => Promise<void>) => void>(),
+    announce: vi.fn<(userId: string, signedOut?: boolean) => void>(),
   };
   client = createAuthClient({
     loadPort: async () => port,
@@ -639,5 +639,139 @@ describe('another person signs in', () => {
     expect(vi.getTimerCount()).toBe(1);
     signedInElsewhere('u-2');
     expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('AUTH-027: signing out ends the other tabs', () => {
+  /** Where Keycloak sends the browser once it has ended the session. */
+  const BACK = 'https://app/?state=signed-out';
+  const signedOutElsewhere = () => signedInElsewhere('u-1', true);
+
+  it('the other tabs hear of it once Keycloak is back from ending the session, not before', async () => {
+    await signIn();
+    env.announce.mockClear();
+    await client.signOut();
+    expect(env.announce).not.toHaveBeenCalled();
+    env.clearLocalData.mockClear();
+
+    expect(client.finishSignOut(BACK)).toBe(true);
+    expect(env.announce.mock.calls).toEqual([['u-1', true]]);
+    // Whatever a tab wrote while the browser was away.
+    await vi.waitFor(() => expect(env.clearLocalData).toHaveBeenCalledTimes(1));
+    expect(client.finishSignOut(BACK)).toBe(false);
+    expect(env.announce).toHaveBeenCalledTimes(1);
+  });
+
+  it('a load that is not Keycloak’s way back says nothing, and neither does a later one', async () => {
+    await signIn();
+    env.announce.mockClear();
+    await client.signOut();
+    env.clearLocalData.mockClear();
+    expect(client.finishSignOut('https://app/')).toBe(false);
+    expect(client.finishSignOut(BACK)).toBe(false);
+    expect(env.announce).not.toHaveBeenCalled();
+    expect(env.clearLocalData).not.toHaveBeenCalled();
+  });
+
+  it('a link that only looks like the way back says nothing', async () => {
+    await signIn();
+    env.announce.mockClear();
+    expect(client.finishSignOut(BACK)).toBe(false);
+    expect(env.announce).not.toHaveBeenCalled();
+    expect(env.clearLocalData).not.toHaveBeenCalled();
+  });
+
+  it('a sign-out that cannot start leaves nothing to announce', async () => {
+    await signIn();
+    env.announce.mockClear();
+    port.signoutUrl.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(client.signOut()).rejects.toThrow();
+    expect(client.finishSignOut(BACK)).toBe(false);
+    expect(env.announce).not.toHaveBeenCalled();
+  });
+
+  it('this tab is over: it is told to forget what it kept, and sends nothing more', async () => {
+    await signIn();
+    signedOutElsewhere();
+    expect(env.endPage).toHaveBeenCalledTimes(1);
+    const [otherUser, forget] = env.endPage.mock.calls[0]!;
+    expect(otherUser).toBe(false);
+    env.clearLocalData.mockRejectedValueOnce(new Error('quota'));
+    await expect(forget!()).resolves.toBeUndefined();
+    expect(env.clearLocalData).toHaveBeenCalledTimes(1);
+    expect(await client.getAccessToken()).toBeNull();
+    await expect(client.authFetch('/api/quizzes')).rejects.toBeInstanceOf(SessionUserChangedError);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+    // Not anonymous: a protected page would start a sign-in of its own.
+    expect(client.getState().status).toBe('signed-in');
+    signedOutElsewhere();
+    expect(env.endPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('an expired tab of the same person is over too, and its waiting requests are not sent', async () => {
+    await signIn();
+    port.refresh.mockRejectedValueOnce(tokenEndpointError('invalid_grant'));
+    await client.refreshAccessToken();
+    const waiting = client.authFetch('/api/quizzes');
+    const refused = expect(waiting).rejects.toBeInstanceOf(SessionUserChangedError);
+    signedOutElsewhere();
+    await refused;
+    expect(env.endPage).toHaveBeenCalledTimes(1);
+  });
+
+  it('another person’s tab and an anonymous one stay', async () => {
+    port.completeSignin.mockRejectedValueOnce(new Error('login_required'));
+    await client.restore();
+    signedOutElsewhere();
+    expect(env.endPage).not.toHaveBeenCalled();
+    await signIn();
+    signedInElsewhere('u-2', true);
+    expect(env.endPage).not.toHaveBeenCalled();
+    expect((await client.authFetch('/api/quizzes')).status).toBe(200);
+  });
+
+  it('a tab still restoring the session that was signed out ends up anonymous', async () => {
+    env.silentSignin.mockImplementationOnce(async () => {
+      signedOutElsewhere();
+      return 'https://app/auth-callback.html#code=c9&state=s9';
+    });
+    await client.restore();
+    expect(client.getState()).toEqual({ status: 'anonymous' });
+    expect(env.endPage).not.toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  describe('a session that only ends by itself ends no page and deletes nothing', () => {
+    const nothingEnded = () => {
+      expect(env.endPage).not.toHaveBeenCalled();
+      expect(env.clearLocalData).not.toHaveBeenCalled();
+      expect(env.announce.mock.calls.filter(([, signedOut]) => signedOut)).toEqual([]);
+      expect(client.finishSignOut(BACK)).toBe(false);
+    };
+
+    it('the refresh is refused, the dialog is dismissed, the same person signs in again', async () => {
+      await signIn();
+      port.refresh.mockRejectedValueOnce(tokenEndpointError('invalid_grant'));
+      await client.refreshAccessToken();
+      expect(client.getState().status).toBe('expired');
+      client.dismissReauthentication();
+      expect(await client.reauthenticate()).toBe(true);
+      nothingEnded();
+    });
+
+    it('Keycloak stays unreachable until the token expires', async () => {
+      await signIn();
+      port.refresh.mockRejectedValue(new TypeError('Failed to fetch'));
+      await vi.advanceTimersByTimeAsync(10 * MINUTE);
+      expect(client.getState().status).toBe('expired');
+      nothingEnded();
+    });
+
+    it('the client is disposed with the tab', async () => {
+      await signIn();
+      client.dispose();
+      nothingEnded();
+    });
   });
 });

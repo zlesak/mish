@@ -103,6 +103,7 @@ describe('another person signs in', () => {
     sessionStorage.setItem('mish.course-context', '{"c1":"k1"}');
     await client.signOut();
     expect(environment.navigate).toHaveBeenCalledWith('https://kc/logout');
-    expect(sessionStorage.length).toBe(0);
+    // Only the note for the way back from Keycloak is left.
+    expect(Object.keys(sessionStorage)).toEqual(['mish.signed-out']);
   });
 });
