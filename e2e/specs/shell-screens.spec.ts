@@ -119,7 +119,7 @@ test('mobile menu: at 320 px navigation and account are behind "Menu" with aria-
   await expect(nav).toBeVisible();
 });
 
-test('pre-rendered landing (VO-06): "/" has its content without the app's scripts; another path never exposes it', async ({
+test('pre-rendered landing (VO-06): "/" has its content without the scripts of the app; another path never exposes it', async ({
   page,
 }) => {
   await page.route('**/static/js/**', (route) => route.abort());
