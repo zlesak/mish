@@ -65,10 +65,10 @@ describe('verify-lib.sh wait_services_healthy (stub compose and docker)', () => 
       dc() { case "$1" in config) echo '${config}';; ps) echo "cid-$3";; esac; }
       docker() { case "$*" in *cid-clamd*) echo '${clamdState}';; *) echo 'running healthy';; esac; }
       HEALTH_WAIT_S=0
-      . "${libFile}"
+      . "$1"
       wait_services_healthy
       exit "$FAILED"`;
-    const r = spawnSync('bash', ['-c', harness], { encoding: 'utf8' });
+    const r = spawnSync('bash', ['-c', harness, 'bash', libFile], { encoding: 'utf8' });
     return { code: r.status, out: r.stdout + r.stderr };
   }
 
@@ -116,7 +116,8 @@ describe('verify-lib.sh wait_services_healthy (stub compose and docker)', () => 
 describe('verify-lib.sh init_running (tree lines are "pid uid args")', () => {
   const lib = path.join(root, 'infra/deploy/verify-lib.sh');
   const running = (tree: string, libFile = lib) =>
-    spawnSync('bash', ['-c', `. "${libFile}"; init_running <<'EOF'\n${tree}\nEOF`], { encoding: 'utf8' }).status === 0;
+    spawnSync('bash', ['-c', `. "$1"; init_running <<'EOF'\n${tree}\nEOF`, 'bash', libFile], { encoding: 'utf8' })
+      .status === 0;
   const starting = '1 0 /bin/bash /usr/local/bin/clamd-supervise.sh\n7 0 sh /init\n9 1000 clamd --foreground';
   const settled = '1 0 /bin/bash /usr/local/bin/clamd-supervise.sh\n7 0 tail -f /dev/null\n9 1000 clamd --foreground';
 

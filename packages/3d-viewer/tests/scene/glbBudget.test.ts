@@ -117,6 +117,13 @@ describe('bytes a GLB makes the browser allocate', () => {
   });
 });
 
+describe('an accessor type named like a property of every object', () => {
+  it.each(['constructor', 'toString', '__proto__'])('"%s" is unknown: it counts as the largest', (type) => {
+    const bytes = glbAllocationBytes(glb({ accessors: [{ componentType: 5126, type, count: 10 }] }));
+    expect(bytes).toBe(glbAllocationBytes(glb({ accessors: [{ componentType: 5126, type: 'NO_SUCH', count: 10 }] })));
+  });
+});
+
 describe('ModelManager refuses an over-budget GLB before GLTFLoader and the Meshopt decoder', () => {
   it('error state, no parse, no decoder loaded', async () => {
     const manager = new ModelManager(null);

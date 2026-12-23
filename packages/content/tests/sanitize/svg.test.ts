@@ -125,6 +125,12 @@ describe('sanitizeSvg: no DTD, no entities (refused outright)', () => {
   });
 });
 
+describe('sanitizeSvg: a reference named like a property of every object is unknown', () => {
+  it.each(['constructor', 'toString', '__proto__'])('&%s; is refused', (name) => {
+    expect(sanitizeSvg(`<svg xmlns="http://www.w3.org/2000/svg"><text>&${name};</text></svg>`)).toBeNull();
+  });
+});
+
 describe('sanitizeSvg: well-formedness and limits', () => {
   it.each([
     ['not svg root', '<html><body/></html>'],

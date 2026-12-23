@@ -18,7 +18,7 @@ const stateDir = () => {
 };
 /** Runs `script` in bash with lock.sh sourced and STATE_DIR set. */
 const bash = (state: string, script: string) =>
-  spawnSync('bash', ['-c', `set -euo pipefail; . "${lib}"; ${script}`], {
+  spawnSync('bash', ['-c', `set -euo pipefail; . "$1"; ${script}`, 'bash', lib], {
     encoding: 'utf8',
     env: { ...process.env, STATE_DIR: state },
   });
@@ -26,7 +26,7 @@ const bash = (state: string, script: string) =>
 describe('deploy lock', () => {
   it('a second run fails fast and names the holder while the first one holds the lock', async () => {
     const state = stateDir();
-    const holder = spawn('bash', ['-c', `. "${lib}"; take_deploy_lock "deploy.sh v1"; echo taken; sleep 5`], {
+    const holder = spawn('bash', ['-c', '. "$1"; take_deploy_lock "deploy.sh v1"; echo taken; sleep 5', 'bash', lib], {
       env: { ...process.env, STATE_DIR: state },
     });
     await new Promise<void>((resolve) => holder.stdout.on('data', () => resolve()));

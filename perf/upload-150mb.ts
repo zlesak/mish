@@ -51,8 +51,6 @@ async function main(): Promise<number> {
     return 2;
   }
   const baseUrl = values['base-url'];
-  if (['localhost', '127.0.0.1', '::1', '[::1]'].includes(new URL(baseUrl).hostname))
-    process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0';
   const api = await SeedApi.signIn(
     baseUrl,
     values.user,

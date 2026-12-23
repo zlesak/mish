@@ -1,12 +1,47 @@
 // The stack's API for the seed (fetch, no dependencies): a token from the test realm, uploads through the staging
 // area with their file-check operation, models and chapters created, published and found again by name.
 import { randomUUID } from 'node:crypto';
+import https from 'node:https';
 import type { SeedFile } from './data.ts';
 
 const TERMINAL = new Set(['succeeded', 'failed', 'cancelled']);
 /** The largest page the listings allow (common.yaml `Size`), and how many pages a lookup by name may read. */
 export const FIND_PAGE_SIZE = 100;
 export const FIND_MAX_PAGES = 20;
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+/**
+ * `fetch` for the stack's address. The local stacks have a self-signed certificate, so a request to this machine goes
+ * over node:https with the certificate unchecked for that request only; any other host is fetched as usual, and the
+ * process keeps its certificate checks. No redirects are followed for a local address: the stack sends none here.
+ */
+export async function stackFetch(url: URL, init: RequestInit = {}): Promise<Response> {
+  if (url.protocol !== 'https:' || !LOCAL_HOSTS.has(url.hostname)) return fetch(url, init);
+  // `Request` writes the body (JSON, form, multipart) and its Content-Type exactly as `fetch` would.
+  const request = new Request(url, init);
+  const body = request.body === null ? undefined : Buffer.from(await request.arrayBuffer());
+  const headers = Object.fromEntries(request.headers);
+  if (body) headers['content-length'] = String(body.length);
+  return new Promise((resolve, reject) => {
+    const outgoing = https.request(
+      url,
+      { method: request.method, headers, rejectUnauthorized: !LOCAL_HOSTS.has(url.hostname) },
+      (answer) => {
+        const chunks: Buffer[] = [];
+        answer.on('data', (chunk: Buffer) => chunks.push(chunk));
+        answer.on('error', reject);
+        answer.on('end', () => {
+          const status = answer.statusCode!;
+          const content = [204, 205, 304].includes(status) ? null : Buffer.concat(chunks);
+          resolve(new Response(content, { status, headers: { 'content-type': answer.headers['content-type'] ?? '' } }));
+        });
+      },
+    );
+    outgoing.on('error', reject);
+    outgoing.end(body);
+  });
+}
 
 interface Operation {
   id: string;
@@ -38,7 +73,7 @@ export class SeedApi {
    * neither, so the seed cannot run there by accident.
    */
   static async signIn(baseUrl: string, username: string, password: string): Promise<SeedApi> {
-    const response = await fetch(new URL('/auth/realms/mish/protocol/openid-connect/token', baseUrl), {
+    const response = await stackFetch(new URL('/auth/realms/mish/protocol/openid-connect/token', baseUrl), {
       method: 'POST',
       body: new URLSearchParams({ grant_type: 'password', client_id: 'mish-e2e', username, password }),
     });
@@ -56,7 +91,7 @@ export class SeedApi {
     }
     // POST and the model update (updateModel) require one; other PUTs ignore it.
     if (method === 'POST' || method === 'PUT') headers['Idempotency-Key'] = randomUUID();
-    const response = await fetch(new URL(path, this.baseUrl), { method, headers, body: payload });
+    const response = await stackFetch(new URL(path, this.baseUrl), { method, headers, body: payload });
     if (!expected.includes(response.status))
       throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`);
     const text = await response.text();

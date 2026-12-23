@@ -257,7 +257,8 @@ export function parseInline(html: string): InlineNode[] {
     const inLink = parent?.inLink ?? false;
     let node: ParentNode | null = null;
     const tooDeep = kept >= MAX_INLINE_DEPTH;
-    const format = FORMAT[name];
+    // Own entries only: `<constructor>` is an unknown tag, not the property every object has.
+    const format = Object.hasOwn(FORMAT, name) ? FORMAT[name] : undefined;
     if (format && !tooDeep) node = { kind: 'format', tag: format, children: [] };
     else if ((name === 'mark' || name === 'a') && !tooDeep && !inLink) {
       // Area link: mark.texture-link with the stable ids (CH-037). The old editor's <a data-texture-id data-hex-color>

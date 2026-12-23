@@ -30,7 +30,7 @@ afterEach(() => {
 
 describe('page-init.js', () => {
   it('index.html loads it from its own origin before the body, and has no inline script', () => {
-    const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)];
+    const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script\b[^>]*>/gi)];
     expect(scripts.map(([tag]) => tag)).toEqual(['<script src="/page-init.js"></script>']);
     expect(scripts.every(([, body]) => body!.trim() === '')).toBe(true);
     expect(html.indexOf('/page-init.js')).toBeLessThan(html.indexOf('<body'));

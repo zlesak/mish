@@ -1,6 +1,12 @@
 // Seed data (D8, M2-14): the synthetic files are what the API accepts (checked with the same parsers the upload uses),
 // and the seed is idempotent against a fake API: a second run creates nothing and republishes what was unpublished.
 // Runs in the e2e package's Vitest (e2e/vitest.config.ts); the real run against a stack is in docs/runbooks/deploy.md.
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import https from 'node:https';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { detectFileType, SNIFF_BYTES } from '../../packages/model-files/src/classify.ts';
@@ -461,5 +467,65 @@ describe('nightly 150 MB upload file (perf/upload-150mb.ts)', () => {
     const findings = inspectObj(bytes.toString('utf8'));
     expect(findings.filter((f) => f.severity === 'error')).toEqual([]);
     expect(detectFileType(new Uint8Array(bytes.subarray(0, SNIFF_BYTES)), bytes.length).type).toBe('obj');
+  });
+});
+
+// The local stacks have a self-signed certificate (infra/compose.yaml cert-init): the seed reaches them without
+// switching certificate checks off for the process.
+describe('the local stack over its self-signed certificate', () => {
+  const withServer = async (work: (base: string, seen: string[]) => Promise<void>) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'seed-tls-'));
+    const seen: string[] = [];
+    let server: https.Server | undefined;
+    try {
+      const [key, cert] = [path.join(dir, 'key.pem'), path.join(dir, 'cert.pem')];
+      execFileSync(
+        'openssl',
+        ['req', '-x509', '-nodes', '-days', '1', '-newkey', 'rsa:2048', '-subj', '/CN=localhost'].concat([
+          '-addext',
+          'subjectAltName=DNS:localhost,IP:127.0.0.1',
+          '-keyout',
+          key,
+          '-out',
+          cert,
+        ]),
+        { stdio: 'ignore' },
+      );
+      server = https.createServer({ key: readFileSync(key), cert: readFileSync(cert) }, (req, res) => {
+        const chunks: Buffer[] = [];
+        req.on('data', (chunk: Buffer) => chunks.push(chunk));
+        req.on('end', () => {
+          const type = (req.headers['content-type'] ?? '').split(';')[0];
+          seen.push(`${req.method} ${req.url} ${type} ${Buffer.concat(chunks).toString('utf8')}`);
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify({ access_token: 'test-token-1', name: 'Lebka' }));
+        });
+      });
+      await new Promise<void>((resolve) => server!.listen(0, '127.0.0.1', resolve));
+      await work(`https://127.0.0.1:${(server.address() as AddressInfo).port}`, seen);
+    } finally {
+      server?.closeAllConnections();
+      server?.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it('signs in and calls the API, while every other connection still checks certificates', async () => {
+    await withServer(async (base, seen) => {
+      const api = await SeedApi.signIn(base, 'alice', 'test-password');
+      expect(api.token).toBe('test-token-1');
+      expect(await api.call('PUT', '/api/models/m1', { name: 'Lebka' })).toMatchObject({ name: 'Lebka' });
+      const form = new FormData();
+      form.append('file', new Blob(['v 0 0 0'], { type: 'model/obj' }), 'a.obj');
+      await api.call('POST', '/api/models/uploads', form);
+
+      expect(seen[0]).toMatch(/^POST \/auth\/realms\/mish\/protocol\/openid-connect\/token application\/x-www-form/);
+      expect(seen[1]).toBe('PUT /api/models/m1 application/json {"name":"Lebka"}');
+      expect(seen[2]).toMatch(
+        /^POST \/api\/models\/uploads multipart\/form-data [\s\S]*filename="a\.obj"[\s\S]*v 0 0 0/,
+      );
+      expect(process.env['NODE_TLS_REJECT_UNAUTHORIZED']).toBeUndefined();
+      await expect(fetch(base)).rejects.toThrow('fetch failed');
+    });
   });
 });

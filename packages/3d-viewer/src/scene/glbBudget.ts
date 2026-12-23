@@ -25,15 +25,18 @@ const MESHOPT = ['EXT_meshopt_compression', 'KHR_meshopt_compression'];
 export const MAX_GLB_ALLOCATION_BYTES = 256 * 1024 * 1024;
 
 const COMPONENT_BYTES: Readonly<Record<number, number>> = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
-const TYPE_COMPONENTS: Readonly<Record<string, number>> = {
-  SCALAR: 1,
-  VEC2: 2,
-  VEC3: 3,
-  VEC4: 4,
-  MAT2: 4,
-  MAT3: 9,
-  MAT4: 16,
-};
+// A Map, not an object: a type such as "constructor" must count as unknown.
+const TYPE_COMPONENTS: ReadonlyMap<string, number> = new Map(
+  Object.entries({
+    SCALAR: 1,
+    VEC2: 2,
+    VEC3: 3,
+    VEC4: 4,
+    MAT2: 4,
+    MAT3: 9,
+    MAT4: 16,
+  }),
+);
 /** An element of an unknown type or component type counts as the largest one (MAT4 of floats). */
 const WORST_ELEMENT = 16 * 4;
 /** A sparse index is at most a 32-bit integer. */
@@ -60,7 +63,7 @@ function glbJson(data: ArrayBuffer): Obj | null {
 }
 
 const elementBytes = (accessor: Obj): number => {
-  const components = TYPE_COMPONENTS[String(accessor['type'])];
+  const components = TYPE_COMPONENTS.get(String(accessor['type']));
   const bytes = COMPONENT_BYTES[Number(accessor['componentType'])];
   return components !== undefined && bytes !== undefined ? components * bytes : WORST_ELEMENT;
 };

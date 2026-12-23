@@ -21,7 +21,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { SeedApi } from './api.ts';
+import { SeedApi, stackFetch } from './api.ts';
 import { DOCS_PASSWORD_ENV, loadDocsAssets } from './docs-data.ts';
 import { jpegAreaUv, seedDocs, stackBackdate } from './docs-seed.ts';
 import {
@@ -200,7 +200,7 @@ export async function seed(
   }
   // Guides ship with the release (apps/shell/public/docs, M2-13): nothing to create, but a seeded stack without them
   // would be a broken release, so the seed says so.
-  const index = await fetch(new URL('/docs/index.json', api.baseUrl));
+  const index = await stackFetch(new URL('/docs/index.json', api.baseUrl));
   if (!index.ok) throw new Error(`guides: /docs/index.json answered ${index.status}`);
   const listed = (await index.json()) as unknown;
   const guides = Array.isArray(listed) ? listed.length : 0;
@@ -238,9 +238,6 @@ async function main(): Promise<number> {
     return 2;
   }
   const baseUrl = values['base-url'] ?? 'https://localhost:9543';
-  const host = new URL(baseUrl).hostname;
-  // The local stacks have a self-signed certificate; certificate checks stay on for any other host.
-  if (['localhost', '127.0.0.1', '::1', '[::1]'].includes(host)) process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0';
   if (values.dataset === 'docs') return mainDocs(baseUrl);
   const user = values.user;
   const api = await SeedApi.signIn(baseUrl, user, process.env['SEED_PASSWORD'] ?? testRealmPassword(user));
@@ -325,7 +322,7 @@ export async function mainDocs(baseUrl: string, env: Env = process.env): Promise
   const assets = loadDocsAssets();
   const password = env[DOCS_PASSWORD_ENV];
   if (!password) throw new Error(`set ${DOCS_PASSWORD_ENV} (the docs personas' password, docs-personas.sh)`);
-  const release = ((await (await fetch(new URL('/release.json', baseUrl))).json()) as { version: string }).version;
+  const release = ((await (await stackFetch(new URL('/release.json', baseUrl))).json()) as { version: string }).version;
   const started = Date.now();
   const result = await seedDocs({
     signIn: (login) => SeedApi.signIn(baseUrl, login, password),

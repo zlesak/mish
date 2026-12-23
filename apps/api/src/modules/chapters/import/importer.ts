@@ -89,7 +89,7 @@ export async function importMoodleArchive(
       const source_ = entry?.name ?? src.slice(0, 200);
       if (entry === undefined) return { skip: { code: 'MISSING_IMAGE', source: source_ } };
       const ext = extension(entry.name);
-      const mime = MIME[ext];
+      const mime = Object.hasOwn(MIME, ext) ? MIME[ext] : undefined;
       // BMP (and anything else) is not converted (decision D3): the teacher adds it in the editor as PNG.
       if (mime === undefined)
         return { skip: { code: 'IMAGE_UNSUPPORTED_TYPE', source: source_, params: { type: ext } } };

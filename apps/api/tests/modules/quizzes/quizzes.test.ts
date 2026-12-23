@@ -1510,9 +1510,19 @@ describe('quizzes: every matrix cell over HTTP (generated)', () => {
     if (c.expected.allowed) expect(rows[0]!.issueCount).toBe(1);
   });
 
+  // Likewise quiz.list-issues never shadows a read cell in the plain list, which answers as getQuizSummary (#374).
+  const listIssuesShadow = (c: CellCase) => c.operationId === 'listQuizzes' && c.shadowedBy === 'quiz.list-issues';
+
+  it.each(cases.filter(listIssuesShadow).map((c) => [`${c.name} (plain list)`, c] as const))('%s', async (_, c) => {
+    const { res } = await callCase(c);
+    expect(res.status).toBe(200);
+    expect((res.body.elements as { id: string }[]).map((e) => e.id)).not.toContain('q-1');
+    expect(res.body.total).toBe(0);
+  });
+
   it.each(
     cases
-      .filter((c) => c.shadowedBy !== undefined && c.action !== 'quiz.list-issues')
+      .filter((c) => c.shadowedBy !== undefined && c.action !== 'quiz.list-issues' && !listIssuesShadow(c))
       .map((c) => [`${c.name} → allowed by ${c.shadowedBy}`, c] as const),
   )('%s', async (_, c) => {
     const { res } = await callCase(c);

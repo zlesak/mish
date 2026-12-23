@@ -22,7 +22,7 @@ function collect(modules: StatsModule[] | undefined, info: { components: Set<str
       const found = component?.[1] ?? component?.[2];
       if (found) info.components.add(found.toLowerCase());
       const pkg = PACKAGE.exec(name ?? '')?.[1];
-      if (pkg) info.packages.add(pkg.replace('\\', '/'));
+      if (pkg) info.packages.add(pkg.replaceAll('\\', '/'));
     }
     collect(m.modules, info);
   }

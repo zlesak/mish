@@ -18,3 +18,15 @@ export function actionFilter(matrix: PermissionMatrix, actionId: string, princip
   }
   return { unrestricted: false, anyOf };
 }
+
+/**
+ * The same for the actions of an operation, evaluated for a list that answers as that operation does: the plain list of
+ * quizzes is what getQuizSummary would answer, without the other actions of listQuizzes (#374).
+ */
+export function operationFilter(matrix: PermissionMatrix, operationId: string, principal: Principal): PendingFilter {
+  const actions = matrix.operations.get(operationId);
+  if (actions === undefined) throw new Error(`operation ${operationId} is not in the permission matrix`);
+  const filters = actions.map((id) => actionFilter(matrix, id, principal));
+  if (filters.some((f) => f.unrestricted)) return { unrestricted: true, anyOf: [] };
+  return { unrestricted: false, anyOf: filters.flatMap((f) => f.anyOf) };
+}

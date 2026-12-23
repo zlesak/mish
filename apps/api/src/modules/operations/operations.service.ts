@@ -331,8 +331,8 @@ export class OperationsService implements OnModuleInit, OnApplicationBootstrap {
       if (alternatives.length === 0) return { elements: [], total: 0, page: query.page };
       where.$or = alternatives;
     }
-    if (query.state !== undefined) where.state = query.state;
-    if (query.kind !== undefined) where.kind = query.kind;
+    if (query.state !== undefined) where.state = { $eq: query.state };
+    if (query.kind !== undefined) where.kind = { $eq: query.kind };
     const [docs, total] = await Promise.all([
       this.collection
         .find(where)

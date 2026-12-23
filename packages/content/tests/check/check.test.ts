@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { describeScaling, MAX_GROWTH_4N, measureScaling } from '../scaling.js';
 import { area, doc, h, img, p, table } from '../../src/test/docs.js';
 import type { ChapterContent } from '../../src/types.js';
 import {
@@ -279,5 +280,27 @@ describe('checkChapter (#49)', () => {
 
   it('warnings alone do not block saving', () => {
     expect(hasCheckErrors(checkChapter(doc(h('s1', 1, 'L'), p('p', 'x'), img('i', '')), ctx()))).toBe(false);
+  });
+});
+
+describe('the generic link text check: the cost of a link text', () => {
+  it('grows linearly with a run of punctuation that does not end the text', () => {
+    const check = (n: number) =>
+      checkChapter(
+        {
+          blocks: [{ id: 'p1', type: 'paragraph', data: { text: `<a href="/x">${'.'.repeat(n)}x</a>` } }],
+        },
+        { title: 'T', areas: {} },
+      );
+    const scaling = measureScaling(check, 5_000);
+    expect(scaling.growth, describeScaling('punctuation run', 5_000, scaling)).toBeLessThan(MAX_GROWTH_4N);
+  });
+
+  it.each(['zde.', 'zde …!?', 'here:;, '])('still reads "%s" without its trailing punctuation', (text) => {
+    const findings = checkChapter(
+      { blocks: [{ id: 'p1', type: 'paragraph', data: { text: `<a href="/x">${text}</a>` } }] },
+      { title: 'T', areas: {} },
+    );
+    expect(findings.map((f) => f.code)).toContain('LINK_TEXT_NOT_DESCRIPTIVE');
   });
 });

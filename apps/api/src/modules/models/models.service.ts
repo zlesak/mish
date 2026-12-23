@@ -924,7 +924,10 @@ export class ModelsService implements OnModuleInit {
     let deleted: ModelDocument;
     try {
       deleted = await this.inTransaction(async (session) => {
-        const gone = await this.models().findOneAndDelete({ _id: doc._id, version, ...NOT_IN_USE }, { session });
+        const gone = await this.models().findOneAndDelete(
+          { _id: doc._id, version: { $eq: version }, ...NOT_IN_USE },
+          { session },
+        );
         if (gone === null) {
           const current = await this.models().findOne({ _id: doc._id }, { session });
           if (current === null) throw new Abort({ code: 'NOT_FOUND' });

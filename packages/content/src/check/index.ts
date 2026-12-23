@@ -119,12 +119,15 @@ export const NON_DESCRIPTIVE_LINK_TEXTS: ReadonlySet<string> = new Set([
   'read more',
 ]);
 
-const linkKey = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/[\s.,;:!?…]+$/u, '');
+const TRAILING_PUNCTUATION = /[\s.,;:!?…]/u;
+
+function linkKey(text: string): string {
+  const key = text.toLowerCase().replace(/\s+/g, ' ').trim();
+  // From the end, one character at a time: a `…+$` pattern takes quadratic time on a long run that is not at the end.
+  let end = key.length;
+  while (end > 0 && TRAILING_PUNCTUATION.test(key[end - 1]!)) end -= 1;
+  return key.slice(0, end);
+}
 
 /** Inline-HTML fields of a block. */
 function inlineFields(block: ContentBlock): string[] {

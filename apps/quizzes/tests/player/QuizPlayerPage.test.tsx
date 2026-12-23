@@ -108,7 +108,7 @@ function api(over: Record<string, (call: FakeCall) => Response | Promise<Respons
 
 const question = async (text: string) => {
   await screen.findByText(text);
-  return screen.getByRole('group', { name: new RegExp(text.replace(/[.?]/g, '\\$&')) });
+  return screen.getByRole('group', { name: new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) });
 };
 const submitCalls = (fake: ReturnType<typeof fakeApi>) => fake.callsTo('POST', '/api/attempts/a1/submit');
 /** What the timer shows to the eye (#450): "Zbývá m:ss"; its words for screen readers are a hidden sibling. */

@@ -49,9 +49,16 @@ const FOUND = /^stream: (.+) FOUND$/;
 const SIZE_LIMIT = /size limit exceeded/i;
 const LIMITS_EXCEEDED = /^Heuristics\.Limits\.Exceeded(\.|$)/;
 
+/** Without the NULs that end a z-reply; a loop, because `/\0+$/` takes quadratic time on a run that is not at the end. */
+function withoutTrailingNul(reply: string): string {
+  let end = reply.length;
+  while (end > 0 && reply[end - 1] === '\0') end -= 1;
+  return reply.slice(0, end);
+}
+
 /** Maps clamd's reply (without the trailing NUL) to a verdict. Anything unrecognised is NOT clean. */
 export function parseClamdReply(reply: string): ScanVerdict {
-  const line = reply.replace(/\0+$/, '').trim();
+  const line = withoutTrailingNul(reply).trim();
   if (OK.test(line)) return { verdict: 'clean' };
   const found = FOUND.exec(line);
   // AlertExceedsMax (infra clamd.conf): clamd reports a file over its scan limits as a heuristic "signature". The file
@@ -180,7 +187,7 @@ export class ClamdScanner implements VirusScanner {
  */
 class ReplyError extends ClientError {
   constructor(readonly reply: string) {
-    super(`clamd replied early: ${reply.replace(/\0+$/, '')}`);
+    super(`clamd replied early: ${withoutTrailingNul(reply)}`);
     this.name = 'ReplyError';
   }
 }

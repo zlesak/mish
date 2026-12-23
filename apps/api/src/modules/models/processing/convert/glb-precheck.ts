@@ -18,17 +18,22 @@
 import { BASISU_EXTENSION, isRecodeExtension, writerBytes } from './glb.ts';
 import { InvalidModelError } from './obj-geometry.ts';
 
-const COMPONENT_BYTES: Readonly<Record<string, number>> = { 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 };
+// Maps, not objects: a type or componentType such as "constructor" must have no size.
+const COMPONENT_BYTES: ReadonlyMap<string, number> = new Map(
+  Object.entries({ 5120: 1, 5121: 1, 5122: 2, 5123: 2, 5125: 4, 5126: 4 }),
+);
 const SPARSE_INDEX_TYPES = new Set([5121, 5123, 5125]);
-const TYPE_COMPONENTS: Readonly<Record<string, number>> = {
-  SCALAR: 1,
-  VEC2: 2,
-  VEC3: 3,
-  VEC4: 4,
-  MAT2: 4,
-  MAT3: 9,
-  MAT4: 16,
-};
+const TYPE_COMPONENTS: ReadonlyMap<string, number> = new Map(
+  Object.entries({
+    SCALAR: 1,
+    VEC2: 2,
+    VEC3: 3,
+    VEC4: 4,
+    MAT2: 4,
+    MAT3: 9,
+    MAT4: 16,
+  }),
+);
 const MESHOPT = ['EXT_meshopt_compression', 'KHR_meshopt_compression'] as const;
 const MAX_INT = 2 ** 32;
 
@@ -173,8 +178,8 @@ export function planGlb(source: Uint8Array): GlbPlan {
   // ---------------------------------------------------------------------------------------------------- accessors
   /** One definition as the library will read it (after any merge): its allocation, checked to fit its bufferView. */
   const sized = (def: Obj, what: string): number => {
-    const component = COMPONENT_BYTES[String(def['componentType'])];
-    const components = TYPE_COMPONENTS[String(def['type'])];
+    const component = COMPONENT_BYTES.get(String(def['componentType']));
+    const components = TYPE_COMPONENTS.get(String(def['type']));
     const count = def['count'];
     if (component === undefined || components === undefined || !isInt(count, 1))
       return fail(`${what}: type, componentType or count cannot be sized`);
@@ -194,7 +199,7 @@ export function planGlb(source: Uint8Array): GlbPlan {
   };
   const paddedOf = (def: Obj): number =>
     (def['count'] as number) *
-    pad4(COMPONENT_BYTES[String(def['componentType'])]! * TYPE_COMPONENTS[String(def['type'])]!);
+    pad4(COMPONENT_BYTES.get(String(def['componentType']))! * TYPE_COMPONENTS.get(String(def['type']))!);
 
   for (const [i, accessor] of list(json, 'accessors').entries()) {
     const what = `accessors[${i}]`;

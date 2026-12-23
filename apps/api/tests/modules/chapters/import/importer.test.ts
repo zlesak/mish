@@ -118,6 +118,17 @@ describe('a Moodle book becomes a draft chapter', () => {
     expect(svg[0]).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
   });
 
+  it('an extension named like a property of every object is not an image type', async () => {
+    const zip = oneChapter(
+      page('<p><img src="a.constructor" alt="a"></p><p>t</p>'),
+      [{ name: 'a.constructor', data: PNG_1PX }],
+      ['a.constructor'],
+    );
+    const { summary } = await run(zip);
+    expect(summary.skipped.map((s) => s.code)).toContain('IMAGE_UNSUPPORTED_TYPE');
+    expect(summary.skipped.map((s) => s.code)).not.toContain('IMAGE_INVALID');
+  });
+
   it('BMP is not converted (IMAGE_UNSUPPORTED_TYPE), an external image is never fetched (EXTERNAL_IMAGE)', async () => {
     const zip = oneChapter(
       page('<p><img src="a.bmp" alt="a"></p><p><img src="https://evil.example/t.png" alt="b"></p><p>t</p>'),
