@@ -46,13 +46,13 @@
     "@nestjs/platform-express": "12.6.3",
     "@nestjs/testing": "12.6.3",
     "@swc/core": "1.16.22",
-    "@testcontainers/mongodb": "12.2.2",
+    "@testcontainers/mongodb": "12.2.3",
     "@types/express": "5.0.6",
     "@types/supertest": "7.2.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",
     "supertest": "7.3.2",
-    "testcontainers": "12.2.2",
+    "testcontainers": "12.2.3",
     "unplugin-swc": "2.0.0"
   },
   "peerDependencies": {

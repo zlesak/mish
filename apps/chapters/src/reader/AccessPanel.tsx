@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { isApiError } from '@mish/api-client';
+import { failureOutcome, isApiError } from '@mish/api-client';
 import {
   deleteChapterAccessGrant,
   getListChapterAccessGrantsQueryKey,
+  listChapterAccessGrants,
   useListChapterAccessGrants,
   type Chapter,
   type ChapterAccessGrant,
 } from '@mish/api-client/chapters';
+import { useAuth } from '@mish/auth';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Notification, useRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
@@ -56,6 +58,7 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
     refocusRef.current = target;
     setFocusTick((tick) => tick + 1);
   };
+  const { user } = useAuth();
   const headingRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (refocusRef.current)
@@ -94,17 +97,27 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
   };
   const confirmRemove = async () => {
     if (!removing) return;
-    setBusy(true);
     setRemoveError(null);
-    try {
-      await deleteChapterAccessGrant(chapterId, removing.id);
+    if (!navigator.onLine) return setRemoveError(t('offline'));
+    setBusy(true);
+    const removed = async () => {
       showToast({ tone: 'success', title: t('remove.done') });
       closeRemove();
       await reload();
       askFocus('heading');
+    };
+    try {
+      await deleteChapterAccessGrant(chapterId, removing.id);
+      await removed();
     } catch (failure) {
       // An inherited grant is never offered, but a stale list may still ask: the server's word wins (CRS-016…019).
-      if (isInherited(failure)) setRemoveError(t('remove.inherited'));
+      if (failureOutcome(failure) === 'unanswered') {
+        // #679: the list is read again; without the grant there, it was removed.
+        const found = await listChapterAccessGrants(chapterId).catch(() => undefined);
+        if (found && !found.some((g) => g.id === removing.id)) return await removed();
+        setRemoveError(`${t('remove.unknown')}. ${t('retrySafe')}`);
+        void reload();
+      } else if (isInherited(failure)) setRemoveError(t('remove.inherited'));
       else if (isGone(failure)) {
         setRemoveError(t('remove.gone'));
         await reload();
@@ -201,6 +214,9 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
             id="access-form"
             chapterId={chapterId}
             groupsHref={COURSE_GROUPS_HREF}
+            known={grants.data}
+            userId={user?.id}
+            onUnanswered={() => void reload()}
             describeError={(error) => {
               const max = grantLimit(error);
               return max === null ? null : t('add.limit', { max });

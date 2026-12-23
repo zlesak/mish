@@ -73,6 +73,7 @@ import {
   type PublishChoice,
   type PublishFailure,
 } from '../access/publish-choice';
+import type { LostRestore } from './History';
 import styles from './Editor.module.css';
 
 // The student preview (content renderer, reading steps, the scene) is downloaded when the teacher first asks for it, not
@@ -140,6 +141,7 @@ export function ChapterEditor(props: ChapterEditorProps) {
   const createRef = useRef<OpenCreate<ChapterInput>>(undefined);
   const unknownRef = useRef<number>(undefined);
   const lostRef = useRef<LostSave<Chapter>>(undefined);
+  const restoreRef = useRef<LostRestore>(undefined);
   const chapter = saved ?? props.chapter;
   return (
     <ChapterEditorForm
@@ -151,6 +153,7 @@ export function ChapterEditor(props: ChapterEditorProps) {
       onStay={setSaved}
       unknownRef={unknownRef}
       lostRef={lostRef}
+      restoreRef={restoreRef}
       createRef={createRef}
       restored={restored?.body}
       onRestore={(body) => setRestored({ body, n: (restored?.n ?? 0) + 1 })}
@@ -165,6 +168,7 @@ interface FormProps extends ChapterEditorProps {
   onStay: (saved: Chapter) => void;
   unknownRef: RefObject<number | undefined>;
   lostRef: RefObject<LostSave<Chapter> | undefined>;
+  restoreRef: RefObject<LostRestore | undefined>;
   createRef: RefObject<OpenCreate<ChapterInput> | undefined>;
 }
 
@@ -187,7 +191,7 @@ const forbiddenOnSave = (error: unknown) => isApiError(error) && error.status ==
 
 function ChapterEditorForm(props: FormProps) {
   const { Page, basePath, events, chapter, reload, reloaded, restored, onRestore } = props;
-  const { stayed, onStay, onCreated, unknownRef, lostRef, createRef } = props;
+  const { stayed, onStay, onCreated, unknownRef, lostRef, restoreRef, createRef } = props;
   const { t } = useTranslation('chapters');
   const navigate = useNavigate();
   const format = useFormat();
@@ -1320,6 +1324,8 @@ function ChapterEditorForm(props: FormProps) {
             <History
               chapterId={chapter.id}
               version={chapter.version ?? 1}
+              state={chapter.state}
+              lostRef={restoreRef}
               chapterName={chapter.name ?? ''}
               dirty={dirty}
               onRestored={onVersionRestored}

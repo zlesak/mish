@@ -105,6 +105,8 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       setFailure('');
       return setNameError(t('list.create.required'));
     }
+    // Offline before anything is sent: nothing reaches the server, and an open create stays as it was.
+    if (!navigator.onLine) return setFailure(t('left.offline'));
     setBusy(true);
     // The repeated create answered and the group was read: from here on only its edit can fail.
     let founded = false;
@@ -186,7 +188,11 @@ function Listing({ Page, basePath }: RemoteAppProps) {
               ? t('list.editNotSaved.text')
               : code === 'SAVE_UNKNOWN'
                 ? t('detail.edit.saveUnknown.text')
-                : problemText(error),
+                : !unanswered(error)
+                  ? problemText(error)
+                  : founded
+                    ? t('detail.edit.saveUnknown.text')
+                    : t('list.createLost.text'),
       );
     } finally {
       setBusy(false);
