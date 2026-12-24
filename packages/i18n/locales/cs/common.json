@@ -17,5 +17,13 @@
     "close": "Zavřít"
   },
   "noConnection": "Nepodařilo se spojit se serverem. Zkontrolujte připojení a zkuste to znovu.",
-  "serverBusy": "Server je teď vytížený. Zkuste to prosím za chvíli znovu."
+  "serverBusy": "Server je teď vytížený. Zkuste to prosím za chvíli znovu.",
+  "partial": {
+    "chapters": "Zobrazeno {shown, number} z {total, plural, one {# kapitoly} few {# kapitol} other {# kapitol}}, zpřesněte hledání.",
+    "models": "Zobrazeno {shown, number} z {total, plural, one {# modelu} few {# modelů} other {# modelů}}, zpřesněte hledání.",
+    "quizzes": "Zobrazeno {shown, number} z {total, plural, one {# kvízu} few {# kvízů} other {# kvízů}}, zpřesněte hledání.",
+    "teachers": "Zobrazeno {shown, number} z {total, plural, one {# učitele} few {# učitelů} other {# učitelů}}, zpřesněte hledání.",
+    "groups": "Zobrazeno {shown, number} z {total, plural, one {# skupiny} few {# skupin} other {# skupin}}, zpřesněte hledání.",
+    "quizzesOnly": "Zobrazeno {shown, number} z {total, plural, one {# kvízu} few {# kvízů} other {# kvízů}}."
+  }
 }

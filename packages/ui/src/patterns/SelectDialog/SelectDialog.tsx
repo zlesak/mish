@@ -30,6 +30,11 @@ export interface SelectDialogProps {
   listLabel: string;
   /** Number of shown items for the live region (ICU plural from the catalogue), e.g. (n) => `${n} modelů`. */
   resultCount: (count: number) => string;
+  /**
+   * `items` are a part of a longer list: how many of how many, and to narrow the search. Shown above the list and
+   * said by the live region in place of `resultCount`.
+   */
+  note?: string | undefined;
   /** Shown when nothing matches; `action` e.g. a link to upload a model. */
   empty: { title: string; description?: string; action?: ReactNode };
   /** Note under the list, e.g. "Koncepty modelů se nenabízejí." */
@@ -63,6 +68,7 @@ export function SelectDialog({
   confirmLabel,
   listLabel,
   resultCount,
+  note,
   empty,
   hint,
   onSearchChange,
@@ -143,8 +149,8 @@ export function SelectDialog({
             }}
           />
         </div>
-        <p role="status" aria-live="polite" aria-atomic="true" className={hidden.visuallyHidden}>
-          {resultCount(shown.length)}
+        <p role="status" aria-live="polite" aria-atomic="true" className={note ? styles.hint : hidden.visuallyHidden}>
+          {note ?? resultCount(shown.length)}
         </p>
         {shown.length ? (
           <ul className={styles.list} aria-label={listLabel}>

@@ -196,3 +196,20 @@ describe('FilterComboBox', () => {
     expect(screen.queryByText(texts.emptyLabel)).toBeNull();
   });
 });
+
+describe('#719 FilterComboBox with a part of a longer list', () => {
+  it('shows the note in the open list and says it in a status that stays outside the hidden page', async () => {
+    const user = userEvent.setup();
+    const note = 'Zobrazeno 3 z 65';
+    render(<Harness onSearch={() => undefined} note={note} />);
+    expect(screen.queryByText(note)).toBeNull();
+    await user.click(input());
+    await screen.findByRole('listbox');
+    const shown = screen.getAllByText(note);
+    const status = shown.map((e) => e.closest('[role="status"]')).find(Boolean)!;
+    expect(status.closest('[aria-hidden="true"], [inert]')).toBeNull();
+    expect(shown.some((e) => !e.closest('[role="status"]'))).toBe(true);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByText(note)).toBeNull();
+  });
+});
