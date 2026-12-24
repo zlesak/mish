@@ -54,6 +54,7 @@
   "signIn": {
     "redirecting": "Redirecting to sign-in…",
     "unavailableHint": "General information about the application works without signing in.",
+    "unavailableNote": "Signing in doesn't work right now. You can still read the public content.",
     "retry": "Try again",
     "info": "About the application",
     "title": "Sign-in is not working right now"
@@ -108,8 +109,10 @@
     "later": "Close",
     "close": "Close dialog",
     "failed": "Sign-in could not be completed. Allow pop-up windows for this page and try again.",
+    "unavailable": "Signing in doesn't work right now. Please try again in a while.",
     "dismissedText": "Your unsaved work is still on the page. You can save it after signing in again.",
     "reload": "Someone else signed in. Load the page again",
+    "signedOutReload": "You have signed out. Reload the page",
     "finishSignOut": "Finish signing out"
   },
   "header": {

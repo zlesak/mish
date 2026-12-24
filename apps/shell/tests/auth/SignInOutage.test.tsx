@@ -1,0 +1,104 @@
+// @vitest-environment jsdom
+// The sign-in service does not answer: the pages and the re-login say so.
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+// Each test imports a fresh @mish/auth (vi.resetModules); on a loaded machine the first import can take seconds.
+vi.setConfig({ testTimeout: 30_000, hookTimeout: 60_000 });
+import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
+import { freshAuth, tokensFor } from '../auth';
+
+let i18n: I18n;
+beforeAll(async () => {
+  i18n = await createI18n({ namespaces: ['shell'] });
+  await Promise.all([import('@mish/ui/dialog'), import('@mish/ui/button'), import('@mish/ui/notification')]);
+}, 60_000);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const shell = (key: string) => i18n.t(key, { ns: 'shell' });
+
+async function visit(outage: boolean) {
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  const setup = await freshAuth(null);
+  const { ShellPage } = await import('../../src/layout/ShellPage');
+  if (outage) setup.port.signinUrl.mockRejectedValue(new setup.auth.SignInServiceError());
+  render(
+    <I18nextProvider i18n={i18n}>
+      <MemoryRouter>
+        <ShellPage title="Stránka">
+          <p>veřejný obsah</p>
+        </ShellPage>
+      </MemoryRouter>
+    </I18nextProvider>,
+  );
+  await act(() => setup.client.restore());
+}
+
+describe('a page opened while signing in does not work', () => {
+  it('says so and keeps its content', async () => {
+    await visit(true);
+    expect(screen.getByText(shell('signIn.unavailableNote')).closest('[role="status"]')).not.toBeNull();
+    expect(screen.getByText('veřejný obsah')).toBeTruthy();
+  });
+
+  it('a visitor who is just signed out reads no such note', async () => {
+    await visit(false);
+    expect(screen.queryByText(shell('signIn.unavailableNote'))).toBeNull();
+  });
+});
+
+describe('signing in again while signing in does not work', () => {
+  async function expired(protectedPage: boolean) {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(null, { status: 401 })),
+    );
+    const setup = await freshAuth(tokensFor('alice', ['teacher']));
+    // As the browser's: the window waits for its address.
+    setup.environment.popupSignin.mockImplementation(async (url: string | Promise<string>) => url);
+    const { SessionExpiredDialog } = await import('../../src/auth/SessionExpiredDialog');
+    const { RequireRole } = await import('../../src/auth/RequireRole');
+    await setup.client.restore();
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          {/* No role: any signed-in user, as the quiz player uses it. */}
+          {protectedPage ? (
+            <RequireRole>
+              <p>kvíz</p>
+            </RequireRole>
+          ) : null}
+          <SessionExpiredDialog />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    setup.port.signinUrl.mockRejectedValue(new setup.auth.SignInServiceError());
+    await act(async () => {
+      void setup.client.authFetch('/api/x');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    return setup;
+  }
+
+  it('the dialog says that, not the advice about pop-up windows', async () => {
+    await expired(false);
+    fireEvent.click(await screen.findByRole('button', { name: shell('session.signInAgain') }));
+    expect(await screen.findByText(shell('session.unavailable'))).toBeTruthy();
+    expect(screen.queryByText(shell('session.failed'))).toBeNull();
+  });
+
+  it('the notice too, on a page any signed-in user opens', async () => {
+    const setup = await expired(true);
+    await screen.findByRole('alertdialog');
+    await act(async () => setup.client.dismissReauthentication());
+    expect(screen.getByText('kvíz')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: shell('session.signInAgain') }));
+    expect(await screen.findByText(shell('session.unavailable'))).toBeTruthy();
+  });
+});

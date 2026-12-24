@@ -79,6 +79,24 @@ describe('popupSignin (re-login)', () => {
     await expect(result).rejects.toThrow('popup closed');
   });
 
+  // The window opens with the click, before the address is known, so that it is not blocked.
+  it('an address still to come: the window opens empty at once and goes there', async () => {
+    const popup = Object.assign(fakePopup(), { location: { replace: vi.fn() } });
+    const result = popupSignin(Promise.resolve(request));
+    expect(window.open).toHaveBeenCalledWith('', 'mish-signin', expect.any(String));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(popup.location.replace).toHaveBeenCalledWith(request);
+    post(popup as unknown as Window, { type: CALLBACK_MESSAGE, url: callback });
+    await expect(result).resolves.toBe(callback);
+  });
+
+  it('no address comes: the empty window is closed', async () => {
+    const popup = Object.assign(fakePopup(), { location: { replace: vi.fn() } });
+    await expect(popupSignin(Promise.reject(new Error('down')))).rejects.toThrow('down');
+    expect(popup.close).toHaveBeenCalled();
+    expect(popup.location.replace).not.toHaveBeenCalled();
+  });
+
   it('a blocked popup rejects at once', async () => {
     vi.spyOn(window, 'open').mockReturnValue(null);
     await expect(popupSignin(request)).rejects.toThrow('popup blocked');

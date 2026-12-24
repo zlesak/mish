@@ -8,19 +8,20 @@ import {
   type SigninResponse,
   type UserProfile,
 } from 'oidc-client-ts';
-import { SIGNED_OUT_STATE, type OidcPort, type SigninMode, type TokenSet } from './session';
+import { SignInServiceError, SIGNED_OUT_STATE, type OidcPort, type SigninMode, type TokenSet } from './session';
 
-/** How long a sign-out waits for Keycloak before it says that it cannot be reached. */
-const SIGN_OUT_CHECK_MS = 5_000;
+/** How long a sign-in or a sign-out waits for Keycloak before it says that it cannot be reached. */
+const REACH_MS = 5_000;
 
 /**
- * Rejects when Keycloak cannot be reached now. The end-session URL is built from metadata read at start-up, so building
- * it proves nothing, and a page that has dropped its session and drafts cannot take that back when the way to Keycloak
- * then fails. One small request past every cache, only when somebody signs out.
+ * Rejects when Keycloak cannot be reached now. The sign-in and end-session URLs are built from metadata that may have
+ * been read long before, so building them proves nothing: a window would open on a gateway's error page, and a page
+ * that has dropped its session and drafts cannot take that back when the way to Keycloak then fails. One small request
+ * past every cache, only on the way to Keycloak.
  */
 async function reach(authority: string): Promise<void> {
   const giveUp = new AbortController();
-  const timer = setTimeout(() => giveUp.abort(), SIGN_OUT_CHECK_MS);
+  const timer = setTimeout(() => giveUp.abort(), REACH_MS);
   try {
     const response = await fetch(`${authority}/.well-known/openid-configuration`, {
       cache: 'no-store',
@@ -81,6 +82,9 @@ export function createOidcPort(settings: OidcSettings): OidcPort {
 
   return {
     async signinUrl({ returnTo, mode }) {
+      await reach(settings.authority).catch((error: unknown) => {
+        throw new SignInServiceError(error);
+      });
       const request = await client.createSigninRequest({
         state: { returnTo },
         redirect_uri: redirectUri(mode),

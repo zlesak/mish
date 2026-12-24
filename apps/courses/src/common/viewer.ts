@@ -7,17 +7,17 @@ export interface Viewer {
   /** Teacher (MISH-ucitele): founds courses, sees drafts and the Moje / Všechny kurzy scope (PV-4). */
   isTeacher: boolean;
   isAdmin: boolean;
-  /** Full-page sign-in that comes back to this URL. */
+  /** Full-page sign-in that comes back to this URL; a failure is said on `/sign-in`. */
   signIn: () => Promise<void>;
 }
 
 export function useViewer(): Viewer {
-  const { state, user, hasRole, signIn } = useAuth();
+  const { state, user, hasRole, signInFromPage } = useAuth();
   return {
     status: state.status === 'restoring' ? 'restoring' : user ? 'signed-in' : 'anonymous',
     user,
     isTeacher: hasRole('teacher'),
     isAdmin: hasRole('admin'),
-    signIn: () => signIn(),
+    signIn: () => signInFromPage(),
   };
 }

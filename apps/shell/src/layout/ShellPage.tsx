@@ -10,6 +10,7 @@ import { useRumRoute } from '../observability/route-template';
 import { infoHref, paths } from '../paths';
 import { remoteForPath, remoteList, remotes } from '../remotes';
 import { AccountMenu } from './AccountMenu';
+import styles from './actions.module.css';
 import { DocsLink } from './DocsLink';
 import { useFocusAfterNavigation } from './navigationFocus';
 import type { ModuleItem } from './PhoneMenu';
@@ -115,7 +116,10 @@ export function ShellPage({
   placeholder = false,
   atMountPoint = false,
   centered = false,
+  saysSignInOutage = false,
 }: RemotePageProps & {
+  /** The page is about signing in not working itself. */
+  saysSignInOutage?: boolean;
   /** Before the h1: the overview's offer of the guided tour (#474), above what the cookie bar covers on a phone. */
   notice?: ReactNode;
   /** Centred h1, for the landing page. */
@@ -126,6 +130,9 @@ export function ShellPage({
   placeholder?: boolean;
 }) {
   const { t } = useTranslation('shell');
+  const { state } = useAuth();
+  // Only a visitor the start-up could not ask about: one who is signed out reads nothing of it.
+  const outage = !saysSignInOutage && state.status === 'anonymous' && state.unavailable === true;
   useFocusAfterNavigation(!placeholder);
   // RUM (FE-07): the template of the route this page is shown on; a loading placeholder only its mount point.
   useRumRoute(remoteForPath(useLocation().pathname) ?? 'shell', placeholder, atMountPoint);
@@ -136,7 +143,18 @@ export function ShellPage({
       header={<Header />}
       footer={<Footer />}
       headerActions={actions}
-      notice={notice}
+      notice={
+        outage ? (
+          <>
+            <p className={styles.hint} role="status">
+              {t('signIn.unavailableNote')}
+            </p>
+            {notice}
+          </>
+        ) : (
+          notice
+        )
+      }
       centered={centered}
     >
       {children}

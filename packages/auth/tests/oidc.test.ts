@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createOidcPort } from '../src/oidc';
+import { SignInServiceError } from '../src/session';
 import { fakeJwt } from './fake-jwt';
 
 const origin = 'https://app.test';
@@ -196,5 +197,27 @@ describe('OIDC port (oidc-client-ts OidcClient, R16)', () => {
         vi.useRealTimers();
       }
     });
+  });
+});
+
+describe('the sign-in service does not answer', () => {
+  it.each(['redirect', 'silent', 'popup'] as const)('no %s address is handed out', async (mode) => {
+    vi.stubGlobal('fetch', async () => new Response('Bad Gateway', { status: 502 }));
+    await expect(port().signinUrl({ returnTo: '/', mode })).rejects.toBeInstanceOf(SignInServiceError);
+  });
+
+  it('nor one when it says nothing for five seconds', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))),
+    );
+    const refused = expect(port().signinUrl({ returnTo: '/', mode: 'silent' })).rejects.toBeInstanceOf(
+      SignInServiceError,
+    );
+    await vi.advanceTimersByTimeAsync(5_000);
+    await refused;
+    vi.useRealTimers();
   });
 });

@@ -325,6 +325,24 @@ describe('the Moodle import from the chapter listing', () => {
     expect(alert.textContent).not.toContain(tx('failed.guide'));
   });
 
+  it('a session that ended: the message is about signing in, the file stays chosen and the same button works', async () => {
+    const { ApiError } = await import('@mish/api-client');
+    upload.answer = async () => {
+      throw new ApiError({ type: '/problems/unauthorized', title: 'x', status: 401, code: 'UNAUTHENTICATED' });
+    };
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(i18n.t('errors:UNAUTHENTICATED'));
+    expect(within(dialog).queryByText(tx('failed.title'))).toBeNull();
+    expect(within(dialog).getByText(tx('file.chosen', { name: 'kniha.zip' }))).toBeTruthy();
+    upload.answer = async () => queued();
+    stream.hang = true;
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    await waitFor(() => expect(upload.calls).toHaveLength(2));
+    expect(upload.calls[1]!.fileName).toBe('kniha.zip');
+  });
+
   it('M3-3: closing the dialog while the server is processing says that the import continues in the background', async () => {
     upload.answer = async () => queued();
     stream.hang = true;

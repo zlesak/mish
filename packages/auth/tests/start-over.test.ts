@@ -187,6 +187,14 @@ describe('AUTH-027: signed out in another tab', () => {
     return new Factory();
   };
 
+  it('a button that shows says that they signed out, not that another person came', () => {
+    vi.useFakeTimers();
+    const end = pageEnd(vi.fn(), '/dashboard', (signedOut) => (signedOut ? 'You signed out' : 'Another person'));
+    end(false, () => new Promise<void>(() => undefined));
+    vi.advanceTimersByTime(3_100);
+    expect(document.querySelector('html > button')!.textContent).toBe('You signed out');
+  });
+
   it('the page is hidden at once, asks nobody, writes nothing and then loads the start page', async () => {
     const factory = stubFactory();
     const { replace, end } = setup();

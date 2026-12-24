@@ -78,21 +78,36 @@ export function frameSignin(url: string, timeoutMs = SILENT_TIMEOUT_MS): Promise
   return result;
 }
 
-/** Re-login: opens the request in a popup (call from a click). Rejects when blocked or closed by the user. */
-export function popupSignin(url: string): Promise<string> {
-  const popup = window.open(url, 'mish-signin', 'popup,width=520,height=680');
+/**
+ * Re-login: opens the request in a popup (call from a click). With an address still to come the popup opens empty, so
+ * that the click still allows it, and closes again if none comes. Rejects when blocked or closed by the user.
+ */
+export function popupSignin(url: string | Promise<string>): Promise<string> {
+  const popup = window.open(typeof url === 'string' ? url : '', 'mish-signin', 'popup,width=520,height=680');
   if (popup === null) return Promise.reject(new Error('popup blocked'));
-  return awaitCallback(
-    url,
-    () => popup,
-    (fail) => {
-      const poll = setInterval(() => {
-        if (popup.closed) fail(new Error('popup closed'));
-      }, POPUP_POLL_MS);
-      return () => {
-        clearInterval(poll);
-        if (!popup.closed) popup.close();
-      };
+  const answered = (request: string) =>
+    awaitCallback(
+      request,
+      () => popup,
+      (fail) => {
+        const poll = setInterval(() => {
+          if (popup.closed) fail(new Error('popup closed'));
+        }, POPUP_POLL_MS);
+        return () => {
+          clearInterval(poll);
+          if (!popup.closed) popup.close();
+        };
+      },
+    );
+  if (typeof url === 'string') return answered(url);
+  return url.then(
+    (request) => {
+      popup.location.replace(request);
+      return answered(request);
+    },
+    (error: unknown) => {
+      popup.close();
+      throw error;
     },
   );
 }

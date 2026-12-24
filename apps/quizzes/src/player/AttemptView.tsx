@@ -7,6 +7,8 @@
 // did not take before `deadline + 15 s` is named in the end dialog as not counted (ASM-063).
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentType } from 'react';
 import { useTranslation } from '@mish/i18n';
+import { ApiError } from '@mish/api-client';
+import { getAuthClient, useAuth } from '@mish/auth';
 import { Button } from '@mish/ui/button';
 import { SIGN_OUT_CHECK_EVENT, useIsOpen, type SignOutCheck } from '@mish/ui/leave-guard';
 import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
@@ -33,6 +35,12 @@ import styles from './Player.module.css';
 const TICK_MS = 1000;
 /** At most one time check with the server per this interval when the page comes back (focus, visible again). */
 const RESYNC_MIN_MS = 5000;
+
+/** The re-login dialog was closed: any request would open it again, so what the player sends by itself waits. */
+const loginPutOff = () => {
+  const state = getAuthClient().getState();
+  return state.status === 'expired' && state.dismissed === true;
+};
 /** The longest a press of "Odevzdat" waits for the server's stored answers before it hands in (#716). */
 const READ_BEFORE_HAND_IN_MS = 3000;
 /** A notice that takes the focus is read by that: not announced as well. */
@@ -162,7 +170,11 @@ export function AttemptView({
   const [saver] = useState(
     () =>
       new AnswerSaver(initial.savedAnswers, {
-        send: (questionId, body) => saveAttemptAnswer(initial.attemptId, questionId, body),
+        send: (questionId, body) =>
+          loginPutOff()
+            ? // As the refused request would end: the saver tries again.
+              Promise.reject(new ApiError({ type: 'about:blank', title: '', status: 401, code: 'UNAUTHENTICATED' }))
+            : saveAttemptAnswer(initial.attemptId, questionId, body),
         persist: (pending) => queue?.write(pending),
         schedule: (fn, ms) => {
           const id = setTimeout(fn, ms);
@@ -492,7 +504,7 @@ export function AttemptView({
       // already submitted and flash the "closed" dialog before the result page (DEVCR-M3-9 R2-3).
       if (doneRef.current || finishedRef.current || document.visibilityState !== 'visible') return;
       // A press is asking already, and decides with what it reads (#716).
-      if (checkingRef.current) return;
+      if (checkingRef.current || loginPutOff()) return;
       const at = playerClock.now();
       if (at - last < RESYNC_MIN_MS) return;
       last = at;
@@ -547,6 +559,12 @@ export function AttemptView({
     // beforeunload, so the retries in memory keep running and still deliver the answers once the network is back.
     return () => window.removeEventListener('online', onOnline);
   }, [saver]);
+
+  // Signed in again: what waited goes at once.
+  const signedIn = useAuth().state.status === 'signed-in';
+  useEffect(() => {
+    if (signedIn && !doneRef.current) saver.retryNow();
+  }, [signedIn, saver]);
 
   // Unsaved answers may not reach the server (the queue is a backup, R65): the browser asks before leaving.
   useEffect(() => {

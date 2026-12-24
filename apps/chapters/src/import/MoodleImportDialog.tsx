@@ -134,6 +134,7 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
 
   const start = (mode?: ImportTarget['mode']) => {
     if (!file || (target ? !mode : !model)) return;
+    setFileError(null);
     const into =
       target && mode ? { chapterId: target.chapterId, version: target.version, mode } : { mainModelId: model!.id };
     const controller = new AbortController();
@@ -165,7 +166,12 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
         const refused = isApiError(error) && error.status < 500 && error.status !== 408;
         if (!refused && sent) unsureKeyRef.current = key;
         // A changed target has its own advice, which holds whether or not an earlier try was what changed it.
-        if (unsureKeyRef.current === key && !(isApiError(error) && error.code === 'VERSION_CONFLICT')) {
+        const unsure = unsureKeyRef.current === key && !(isApiError(error) && error.code === 'VERSION_CONFLICT');
+        if (!unsure && isApiError(error) && error.status === 401) {
+          // The session, not the file: the form as it was, and the same button works after signing in.
+          setFileError(problemMessage(i18n, error));
+          setPhase({ kind: 'form' });
+        } else if (unsure) {
           setPhase({
             kind: 'failed',
             problem: { code: 'INTERNAL_ERROR' },

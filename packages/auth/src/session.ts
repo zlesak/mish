@@ -55,7 +55,8 @@ export type SigninMode = 'redirect' | 'popup' | 'silent';
 export type AuthState =
   /** Start-up: asking Keycloak whether the browser still has a session. */
   | { readonly status: 'restoring' }
-  | { readonly status: 'anonymous' }
+  /** `unavailable`: the start-up restore got no answer from the sign-in service, so who is here is not known. */
+  | { readonly status: 'anonymous'; readonly unavailable?: true }
   | { readonly status: 'signed-in'; readonly user: AuthUser }
   /**
    * Keycloak ended the session (refresh refused): requests wait until the user signs in again in place. `dismissed`:
@@ -63,6 +64,14 @@ export type AuthState =
    * re-login inline; the next request opens the dialog again.
    */
   | { readonly status: 'expired'; readonly user: AuthUser; readonly dismissed?: boolean };
+
+/** The sign-in service does not answer: no address of it is handed out. */
+export class SignInServiceError extends Error {
+  constructor(cause?: unknown) {
+    super('the sign-in service does not answer', { cause });
+    this.name = 'SignInServiceError';
+  }
+}
 
 /** What one tab tells the others: who signed in, or (with `signedOutAt`, when they clicked; NaN unknown) out. */
 export type TabListener = (userId: string, signedOutAt?: number) => void;
@@ -72,7 +81,7 @@ export interface AuthClientOptions {
   /** Full-page navigation (sign-in, sign-out). */
   navigate: (url: string) => void;
   /** Re-login without leaving the page: opens the authorization URL in a popup, resolves with its callback URL. */
-  popupSignin: (url: string) => Promise<string>;
+  popupSignin: (url: string | Promise<string>) => Promise<string>;
   /** Session restore: loads the prompt=none authorization URL in a hidden frame, resolves with its callback URL. */
   silentSignin: (url: string) => Promise<string>;
   /** This app's origin (returnTo must stay on it). */
@@ -104,6 +113,8 @@ export interface AuthClient {
   subscribe(listener: () => void): () => void;
   /** Leaves for Keycloak; comes back to `returnTo` (path + query of this app). */
   signIn(returnTo: string): Promise<void>;
+  /** `signIn` for a button: a failure goes to `/sign-in`, which says so. */
+  signInFromPage(returnTo: string): Promise<void>;
   /** Handles the redirect back from Keycloak; returns where to go next. */
   completeSignIn(url: string): Promise<string>;
   /**
@@ -119,7 +130,7 @@ export interface AuthClient {
   /** `fetch` with `Authorization` and `X-Request-Id`; survives an ended session by waiting for re-login (#64). */
   authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
   /** Re-login in a popup (the expired-session dialog's button); true when the same user is signed in again. */
-  reauthenticate(): Promise<boolean>;
+  reauthenticate(onUnavailable?: () => void): Promise<boolean>;
   /** The user closed the expired-session dialog: waiting requests get their 401, the user stays expired (dismissed). */
   dismissReauthentication(): void;
   dispose(): void;
@@ -372,10 +383,20 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     return send(input, init, await getAccessToken());
   }
 
-  async function reauthenticate(): Promise<boolean> {
+  async function signIn(returnTo: string): Promise<void> {
+    const p = await port();
+    options.navigate(await p.signinUrl({ returnTo: safeReturnTo(returnTo, options.origin), mode: 'redirect' }));
+  }
+
+  async function reauthenticate(onUnavailable?: () => void): Promise<boolean> {
     try {
+      // The window opens now, with the click still counting; the address follows.
+      const address = port().then((p) => p.signinUrl({ returnTo: '/', mode: 'popup' }));
+      address.catch((error: unknown) => {
+        if (error instanceof SignInServiceError) onUnavailable?.();
+      });
+      const callback = await options.popupSignin(address);
       const p = await port();
-      const callback = await options.popupSignin(await p.signinUrl({ returnTo: '/', mode: 'popup' }));
       const { tokens: next } = await p.completeSignin(callback);
       const user = accept(next);
       if (user === undefined) return false;
@@ -418,6 +439,8 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       } catch (error) {
         // No Keycloak session (login_required), Keycloak unreachable, frame blocked or timed out: simply anonymous.
         console.warn('[@mish/auth] no session restored', describeError(error));
+        if (error instanceof SignInServiceError && state.status === 'restoring')
+          setState({ status: 'anonymous', unavailable: true });
       }
       if (state.status === 'restoring') setState({ status: 'anonymous' });
     },
@@ -425,9 +448,14 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    async signIn(returnTo) {
-      const p = await port();
-      options.navigate(await p.signinUrl({ returnTo: safeReturnTo(returnTo, options.origin), mode: 'redirect' }));
+    signIn,
+    async signInFromPage(returnTo) {
+      try {
+        await signIn(returnTo);
+      } catch (error) {
+        console.warn('[@mish/auth] sign-in did not start', describeError(error));
+        options.navigate(`/sign-in?return=${encodeURIComponent(safeReturnTo(returnTo, options.origin))}`);
+      }
     },
     async completeSignIn(url) {
       try {

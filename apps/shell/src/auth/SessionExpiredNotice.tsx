@@ -1,8 +1,7 @@
-import { useState } from 'react';
-import { useAuth } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
 import { ErrorBoundary } from '../ErrorBoundary';
 import { PlainSessionNotice } from './PlainSessionExpired';
+import { useReauthentication, type Failure } from './useReauthentication';
 import { useSessionParts } from './useSessionParts';
 
 // Loaded only after the user closed the re-login dialog (not part of any first load, nfr.md).
@@ -19,12 +18,7 @@ type Parts = Awaited<ReturnType<typeof loadParts>>;
  */
 export function SessionExpiredNotice() {
   const { parts, missing } = useSessionParts(true, loadParts, 'session notice');
-  const { reauthenticate } = useAuth();
-  const [failed, setFailed] = useState(false);
-  const signInAgain = () => {
-    setFailed(false);
-    void reauthenticate().then((ok) => setFailed(!ok));
-  };
+  const { failed, signInAgain } = useReauthentication();
   const plain = <PlainSessionNotice failed={failed} onSignIn={signInAgain} />;
   if (!parts) return missing ? plain : null;
   return (
@@ -34,7 +28,7 @@ export function SessionExpiredNotice() {
   );
 }
 
-function Notice({ parts, failed, onSignIn }: { parts: Parts; failed: boolean; onSignIn: () => void }) {
+function Notice({ parts, failed, onSignIn }: { parts: Parts; failed: Failure; onSignIn: () => void }) {
   const { t } = useTranslation('shell');
   const { Notification } = parts.notification;
   const { Button } = parts.button;
@@ -44,7 +38,7 @@ function Notice({ parts, failed, onSignIn }: { parts: Parts; failed: boolean; on
       title={t('session.expiredTitle')}
       action={<Button onPress={onSignIn}>{t('session.signInAgain')}</Button>}
     >
-      {failed ? t('session.failed') : t('session.dismissedText')}
+      {failed === 'unavailable' ? t('session.unavailable') : failed ? t('session.failed') : t('session.dismissedText')}
     </Notification>
   );
 }

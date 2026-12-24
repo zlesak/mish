@@ -9,6 +9,7 @@ export function SignInUnavailable() {
   return (
     <ErrorView
       title={t('signIn.title')}
+      saysSignInOutage
       text={<span role="alert">{problemMessage(i18n, { code: 'SERVICE_UNAVAILABLE' })}</span>}
       hint={t('signIn.unavailableHint')}
     >

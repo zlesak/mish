@@ -3,10 +3,11 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from '@mish/i18n';
 import actions from '../layout/actions.module.css';
 import styles from './PlainSessionExpired.module.css';
+import type { Failure } from './useReauthentication';
 
 interface DialogProps {
   busy: boolean;
-  failed: boolean;
+  failed: Failure;
   onSignIn: () => void;
   onClose: () => void;
 }
@@ -55,7 +56,7 @@ export function PlainSessionDialog({ busy, failed, onSignIn, onClose }: DialogPr
     >
       <h2 id={titleId}>{t('session.expiredTitle')}</h2>
       <p id={textId}>{t('session.expiredText')}</p>
-      {failed ? <p role="alert">{t('session.failed')}</p> : null}
+      {failed ? <p role="alert">{failed === 'unavailable' ? t('session.unavailable') : t('session.failed')}</p> : null}
       <div className={actions.row}>
         <button type="button" className={`${actions.button} ${actions.secondary}`} onClick={onClose}>
           {t('session.later')}
@@ -83,7 +84,13 @@ export function PlainSessionNotice({ failed, onSignIn }: Pick<DialogProps, 'fail
   return (
     <div className={styles.notice} role="alert">
       <h2>{t('session.expiredTitle')}</h2>
-      <p>{failed ? t('session.failed') : t('session.dismissedText')}</p>
+      <p>
+        {failed === 'unavailable'
+          ? t('session.unavailable')
+          : failed
+            ? t('session.failed')
+            : t('session.dismissedText')}
+      </p>
       <button type="button" className={`${actions.button} ${actions.primary}`} onClick={onSignIn}>
         {t('session.signInAgain')}
       </button>
