@@ -1,7 +1,10 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { StrictMode, useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { LeaveGuardDialog } from '../../src/leave-guard/LeaveGuardDialog';
+import { Dialog } from '../../src/primitives/Dialog/Dialog';
+import { MenuButton } from '../../src/primitives/Menu/Menu';
 import { LEAVE_GUARD_CHECK_EVENT, useLeaveGuard } from '../../src/leave-guard/useLeaveGuard';
 
 const navigate = vi.fn();
@@ -34,6 +37,64 @@ function Page({ dirty }: { dirty: boolean }) {
     </>
   );
 }
+
+// The account menu: React Aria keeps a press on an item to itself and closes on it, which a held link never gets to.
+describe('#762: a held link in an open menu', () => {
+  function Editor() {
+    const own = useLeaveGuard(true, navigate);
+    useEffect(() => {
+      guard = own;
+    });
+    return (
+      <MenuButton aria-label="Účet" items={[{ id: 'profile', label: 'Můj profil', href: '/profile' }]}>
+        Účet
+      </MenuButton>
+    );
+  }
+
+  it.each(['the pointer', 'the keyboard'])('closes the menu and gives its button the focus (%s)', async (by) => {
+    const user = userEvent.setup();
+    render(<Editor />);
+    const button = screen.getByRole('button', { name: 'Účet' });
+    if (by === 'the pointer') {
+      await user.click(button);
+      await user.click(screen.getByRole('menuitem', { name: 'Můj profil' }));
+    } else {
+      button.focus();
+      await user.keyboard('{Enter}');
+      await user.keyboard('{Enter}');
+    }
+    expect(guard.pending).toBe('/profile');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  // Only a menu: Escape would close a dialog with what is in it.
+  it('sends no Escape to a held link in something else, so a dialog with it stays open', async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    const onKeyDown = vi.fn();
+    function InDialog() {
+      const own = useLeaveGuard(true, navigate);
+      useEffect(() => {
+        guard = own;
+      });
+      return (
+        <Dialog isOpen onOpenChange={onOpenChange} title="Nápověda" closeLabel="Zavřít">
+          <a href="/profile" onKeyDown={onKeyDown}>
+            Můj profil
+          </a>
+        </Dialog>
+      );
+    }
+    render(<InDialog />);
+    await user.click(screen.getByRole('link', { name: 'Můj profil' }));
+    expect(guard.pending).toBe('/profile');
+    expect(onKeyDown).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+});
 
 const somethingUnsaved = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }));
 
@@ -245,5 +306,74 @@ describe('useLeaveGuard', () => {
   it('a link to another origin is left alone', () => {
     render(<Page dirty />);
     expect(fireEvent.click(screen.getByText('Ven'))).toBe(true);
+  });
+});
+
+describe('#763: a saved form takes nothing more while the next page is on its way', () => {
+  let own: ReturnType<typeof useLeaveGuard>;
+  function Form() {
+    const g = useLeaveGuard(false, navigate);
+    useEffect(() => {
+      own = g;
+    });
+    return null;
+  }
+  const form = () => {
+    const main = document.body.appendChild(document.createElement('main'));
+    main.id = 'main-content';
+    return { main, view: render(<Form />) };
+  };
+
+  it('from the release until the form is gone', () => {
+    const { main, view } = form();
+    act(() => own.release('/chapters/c1'));
+    expect(main.hasAttribute('inert')).toBe(true);
+    view.unmount();
+    expect(main.hasAttribute('inert')).toBe(false);
+    main.remove();
+  });
+
+  it('at Back, leaves a focus that is somewhere else than <body> where it is', async () => {
+    const { main, view } = form();
+    main.tabIndex = -1;
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    act(() => own.release('/chapters/c1'));
+    elsewhere.focus();
+    await act(async () => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+    expect(document.activeElement).toBe(elsewhere);
+    view.unmount();
+    main.remove();
+    elsewhere.remove();
+  });
+
+  it('or until Back returns to it, with the keyboard on it', async () => {
+    const { main, view } = form();
+    main.tabIndex = -1;
+    act(() => own.release('/chapters/c1'));
+    // WebKit still takes the content for inert while the step is being dispatched, and ignores focus() then.
+    const focus = main.focus.bind(main);
+    vi.spyOn(main, 'focus').mockImplementation((options) => {
+      if (window.event?.type !== 'popstate') focus(options);
+    });
+    await act(async () => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+    expect(main.hasAttribute('inert')).toBe(false);
+    // What had the focus lost it when the content was taken out of reach.
+    expect(document.activeElement).toBe(main);
+    view.unmount();
+    main.remove();
+  });
+
+  it('not when it goes on under the address it has', () => {
+    const { main, view } = form();
+    act(() => own.release(window.location.pathname, undefined, true));
+    expect(main.hasAttribute('inert')).toBe(false);
+    view.unmount();
+    main.remove();
   });
 });

@@ -155,4 +155,15 @@ describe('Moje výsledky of a student', () => {
     expect(next.getAttribute('href')).toContain('quiz=q1');
     expect(next.getAttribute('href')).toContain('page=2');
   });
+
+  it.each(['results.pagination.previous', 'page 1'])(
+    '#764: from page 2 without a filter, "%s" leads to page 1 of the results',
+    async (control) => {
+      listing = () => json(page([result()], 45));
+      render(remote(i18n, '/quizzes/results?page=2'));
+      await screen.findByRole('link', { name: 'Kosti stehna' });
+      const name = control === 'page 1' ? t('results.pagination.page', { page: 1 }) : t(control);
+      expect(screen.getByRole('link', { name }).getAttribute('href')).toBe('/quizzes/results');
+    },
+  );
 });

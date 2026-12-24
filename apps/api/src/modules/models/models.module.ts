@@ -9,7 +9,6 @@ import { MODELS_OPTIONS, modelsOptionsSchema, OwnerDirectory, VIRUS_SCANNER, typ
 import { ModelConversion } from './processing/convert/conversion';
 import { ModelAreaNames, ModelAreaNamesImpl } from './area-names';
 import { ModelOwnerSource, ModelOwnerSourceImpl } from './owner-source';
-import { ModelsPublishedCount } from './published-count';
 import { ModelsPublicApi } from './public-api';
 import { ModelsPublicApiImpl } from './public-api.impl';
 import { UploadsService } from './uploads.service';
@@ -46,10 +45,9 @@ import { UsageConsumer } from './usage.consumer';
     ModelsCleanup,
     PreviousTreesCleanup,
     { provide: ModelsPublicApi, useClass: ModelsPublicApiImpl },
-    { provide: ModelsPublishedCount, useExisting: ModelsService },
     { provide: ModelAreaNames, useClass: ModelAreaNamesImpl },
     { provide: ModelOwnerSource, useClass: ModelOwnerSourceImpl },
   ],
-  exports: [ModelsPublicApi, ModelsPublishedCount, ModelAreaNames, ModelOwnerSource],
+  exports: [ModelsPublicApi, ModelAreaNames, ModelOwnerSource],
 })
 export class ModelsModule {}

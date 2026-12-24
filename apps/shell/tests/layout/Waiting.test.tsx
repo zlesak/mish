@@ -44,4 +44,20 @@ describe('#756: one wait over two loading pages (the shell’s, then the remote�
     await pass(9000);
     expect(retry()).toBeNull();
   });
+
+  it('#764: what arrives while the reload has the focus hands it to the content of the page', async () => {
+    const page = (arrived: boolean) => (
+      <I18nextProvider i18n={i18n}>
+        <main id="main-content" tabIndex={-1}>
+          {arrived ? <p>arrived</p> : <Waiting label="Načítání" />}
+        </main>
+      </I18nextProvider>
+    );
+    const view = render(page(false));
+    await pass(10_000);
+    retry()!.focus();
+    view.rerender(page(true));
+    await pass(1);
+    expect(document.activeElement?.id).toBe('main-content');
+  });
 });

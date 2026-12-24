@@ -11,6 +11,7 @@ export const QUESTION_TYPES = [
   'TEXTURE_CLICK',
 ] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
+export const isQuestionType = (v: unknown): v is QuestionType => (QUESTION_TYPES as readonly unknown[]).includes(v);
 
 /** An option, an ordering item or one side of a matching pair. `itemId` is server-assigned and opaque (R41). */
 export interface Item {
@@ -104,6 +105,20 @@ export interface QuizInput {
   readonly maxAttempts?: number | null;
   readonly showCorrectAnswers?: boolean;
   readonly questions: readonly QuestionInput[];
+}
+
+/**
+ * What normalizeQuiz returns: tidied and with ids, but NOT validated. Every field is `unknown`, so it cannot be passed
+ * where a Quiz is expected; it is one only when validateQuiz finds nothing (parseQuiz does both).
+ */
+export interface NormalizedQuiz {
+  readonly name: unknown;
+  readonly description: unknown;
+  readonly chapterId: unknown;
+  readonly timeLimit: unknown;
+  readonly maxAttempts: unknown;
+  readonly showCorrectAnswers: unknown;
+  readonly questions: unknown;
 }
 
 /**

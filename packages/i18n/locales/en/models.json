@@ -438,6 +438,7 @@
     "unknown": "{file}: the file cannot be used."
   },
   "owner": {
+    "loading": "Loading teachers…",
     "button": "Change owner",
     "title": "Hand over the model “{name}” to another teacher",
     "search": "Search teachers by name",

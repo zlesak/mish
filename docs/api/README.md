@@ -16,9 +16,8 @@ a z backendových služeb starého systému, které ho implementují. Z těchto 
 | [`operations.yaml`](operations.yaml) | `operations` (společný zdroj pro všechny moduly) | `/operations/**`, zástupně `/personal-data/**` |
 | [`rum.yaml`](rum.yaml) | `rum` (veřejné, R23) | `/rum` |
 | [`flags.yaml`](flags.yaml) | `flags` (veřejné, R22) | `/flags` |
-| [`summary.yaml`](summary.yaml) | `summary` (veřejné, #254) | `/summary` |
 | [`users.yaml`](users.yaml) | `users` (nový v M2, [ADR 0005](../adr/0005-obsah-v1.md) R32) | `/users`, `/users/students` (v1.1) |
-| [`docs.yaml`](docs.yaml) | `docs` (návody dokumentace pro role, M2-14a) | `/docs/**` |
+| [`docs.yaml`](docs.yaml) | `docs` (návody dokumentace pro role, jen česky, M2-14a) | `/docs/**` |
 | [`analytics.yaml`](analytics.yaml) | `analytics` (fáze 3, [ADR 0008](../adr/0008-analytika-uceni.md)) | `/learning-events`, `/analytics/**` |
 | [`common.yaml`](common.yaml) | – | sdílené komponenty pro `$ref` |
 
@@ -26,7 +25,7 @@ Označení D1–D8 v textu jsou rozhodnutí M0 zapsaná v issues, přehled v
 [`docs/adr/README.md`](../adr/README.md#rozhodnutí-m0).
 
 Všechny soubory jsou OpenAPI 3.1. Názvy modulů jsou podle README repa a ADR 0001 (`models`,
-`chapters`, `quizzes`, `assessment`, `search`, `docs`, `courses`, `operations`): množné číslo jako
+`chapters`, `quizzes`, `assessment`, `search`, `docs`, `courses`, `operations`, `analytics`, `users`, …): množné číslo jako
 cesta API (glosář, „Moduly a remoty“). Soubory kontraktů mají historicky jednotná jména
 (`model.yaml` → modul `models`, `course.yaml` → modul `courses`). nginx předává celé `/api/**` jedné aplikaci; dělení souborů podle modulů
 drží hranice, ne směrování.
@@ -68,7 +67,7 @@ pro dvojici uživatel + kvíz, `createEnrollment`, `addGroupMembers`) jsou idemp
 **Zástupné operace.** `x-mish-placeholder: '#N'` označuje operaci, jejíž tvar je pevný jen v tom,
 co už je rozhodnuté (zde asynchronnost), a obsah doplní uvedené issue: výmaz osobních dat (#110).
 Import kapitoly z Moodlu už zástupný není (do nové kapitoly ve v1, [ADR 0005](../adr/0005-obsah-v1.md) R33;
-do existující kapitoly popsán dopředu, implementuje PV-12, [ADR 0009](../adr/0009-po-v1.md) R93). Generovaný klient je smí vystavit, implementace ne dřív než issue.
+do existující kapitoly od PV-12, [ADR 0009](../adr/0009-po-v1.md) R93). Generovaný klient je smí vystavit, implementace ne dřív než issue.
 
 **Kontrakty dopředu (`x-mish-status: planned`, v1.1).** Operace, parametr nebo vlastnost, kterou kontrakt popisuje
 dřív, než ji aplikace implementuje, nese `x-mish-status: planned` a popis jmenuje položku, která ji implementuje
@@ -77,7 +76,9 @@ PV-3**“), nebo „po Po v1“ (zápisy do kurzů, [ADR 0009](../adr/0009-po-v1
 generovaný klient ji vystavit smí. Nová akce matice u operace, kterou aplikace už obsluhuje, má do implementace
 `operations: []` a `contractGap` (matice by jinak platila nad starým kódem). Implementující položka značku odstraní.
 Jediná povolená hodnota hlídá Spectral (`mish-status-known`); důvod v [ADR 0007](../adr/0007-rozsireni-v11.md)
-„Kontrakty dopředu“.
+„Kontrakty dopředu“. Dnes jsou plánované jen zápisy do kurzů (`listEnrollments`, `createEnrollment`,
+`deleteEnrollment`, `listMyEnrollments`) a u `getModelSelectionHeatmap` parametry `context` (hodnota `quiz`) a
+`quizId`.
 
 **ID.** Řetězec `^[A-Za-z0-9_-]+$` (pravidlo z `ModelFileUrl.of`), max. 64 znaků. Ve starém
 systému Mongo ObjectId. Čas je `date-time` (ISO 8601, UTC).
@@ -257,13 +258,12 @@ model 6 (`uploadModelFile`, `listModelsByIds`, `publishModel`, `unpublishModel`,
 = **65**; docs 3 (M2-14a) = **68**; v M3 ([ADR 0006](../adr/0006-kvizy-v1.md)) quiz 3 (`publishQuiz`, `unpublishQuiz`,
 `changeQuizOwner`), assessment 4 (`getQuizAttemptState`, `getQuizAttempt`, `saveAttemptAnswer`,
 `getQuizResultsOverview`) = **75** celkem, plus veřejné `ingestRumEvents` a `getWebFlags`. Ve fázi 3 přibylo v
-`analytics.yaml` 9 plánovaných operací (`ingestLearningEvents`, `getMyLearningSummary`, `getMyLearningData`,
+`analytics.yaml` 9 operací (všechny už obsluhované: `ingestLearningEvents`, `getMyLearningSummary`, `getMyLearningData`,
 `updateMyLearningPreferences`, `getChapterReach`, `getModelProblemAreas`, `getQuizStudyImpact`, `startLearningExport`,
 `downloadLearningExport`; [ADR 0008](../adr/0008-analytika-uceni.md)). Po v1 ([ADR 0009](../adr/0009-po-v1.md), PV-1)
-přidává 5 plánovaných operací: users 1 (`searchTeachers`), chapter 3 (`listChapterVersions`, `getChapterVersion`,
-`restoreChapterVersion`), analytics 1 (`getModelSelectionHeatmap`); operace kurzů (8) zůstávají `planned` s položkou
-PV-3 a zápisy (4) s odkazem na R85. PV-3 obsluhuje kurzy a `searchTeachers`, PV-13 historii verzí kapitoly (3 operace
-bez `planned`). [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) (#393) přidává 3 obsluhované operace chapter
+přidal 5 operací napřed jako plánované: users 1 (`searchTeachers`), chapter 3 (`listChapterVersions`, `getChapterVersion`,
+`restoreChapterVersion`), analytics 1 (`getModelSelectionHeatmap`). PV-3 obsluhuje kurzy (8 operací) a `searchTeachers`,
+PV-13 historii verzí kapitoly; zápisy (4) zůstávají `planned` s odkazem na R85. [ADR 0010](../adr/0010-spoluprace-na-kapitolach.md) (#393) přidává 3 obsluhované operace chapter
 (`listChapterCollaborators`, `putChapterCollaborator`, `deleteChapterCollaborator`).
 
 ### Schémata

@@ -19,6 +19,7 @@
     "@mish/course-context": "workspace:*",
     "@mish/flags": "workspace:*",
     "@mish/i18n": "workspace:*",
+    "@mish/remote-kit": "workspace:*",
     "@mish/ui": "workspace:*",
     "@tanstack/react-query": "5.108.4",
     "react": "19.3.1",

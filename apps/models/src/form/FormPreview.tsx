@@ -7,6 +7,7 @@ import { defaultFileUrl, type ModelDetailInput } from '@mish/3d-viewer';
 import type { Model, ModelOrientation } from '@mish/api-client/models';
 import Scene from '../detail/Scene';
 import { buildTree, type FileEntry, type GlbTextureMode } from './files';
+import { useObjectUrls } from './useObjectUrls';
 
 export interface FormPreviewProps {
   entries: readonly FileEntry[];
@@ -29,20 +30,13 @@ export default function FormPreview({ entries, mode, mainKey, model, name, orien
   const { tree } = buildTree(entries, mode, mainKey);
   const byUpload = useMemo(() => new Map(entries.map((e) => [e.uploadId, e])), [entries]);
 
-  // Object URLs of the new files (made with the files, never uploaded again), revoked when they change or the preview
-  // closes.
-  const urls = useMemo(() => {
-    const made = new Map<string, string>();
-    for (const entry of entries)
-      if (isLocal(entry) && entry.uploadId && entry.status === 'clean')
-        made.set(entry.uploadId, URL.createObjectURL(entry.file as unknown as Blob));
-    return made;
-  }, [entries]);
-  useEffect(
-    () => () => {
-      for (const url of urls.values()) URL.revokeObjectURL(url);
-    },
-    [urls],
+  // Object URLs of the new files (never uploaded again): each file keeps its own while it is in the form.
+  const local = useMemo(() => entries.filter(isLocal).map((e) => e.file as unknown as Blob), [entries]);
+  const urlOf = useObjectUrls(local);
+  const urls = new Map(
+    entries
+      .filter((e) => isLocal(e) && e.uploadId && e.status === 'clean')
+      .map((e) => [e.uploadId!, urlOf(e.file as unknown as Blob)]),
   );
 
   // CSV texts: new files read in the browser, kept ones from the detail's csvContent.

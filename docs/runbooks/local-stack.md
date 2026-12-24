@@ -336,7 +336,7 @@ hodnoty jsou první odhad; **kalibrace k6 (M3-11, 30. 11. 2026) je potvrdila**, 
 |---|---|---|
 | `api` | každý požadavek na `/api/` | 100/s, burst 500 |
 | `login` | `/auth/realms/*/login-actions/…` a token endpoint (heslo, výměna a obnova tokenu), bez ohledu na velikost písmen a koncové lomítko | 30/s, burst 300 (třída 300 studentů ≈ 600 požadavků; ne „10 za minutu“, [T-B5-03](../security/threat-model.md)) |
-| `upload` | `POST /api/models`, `POST /api/models/uploads`, `PUT /api/models/{id}`, `POST /api/chapters/images` | 30/min na adresu, burst 40; šablona `default.conf.template` je zdroj pravdy, dřívější „10/min, burst 5“ v této tabulce byla zastaralá |
+| `upload` | `POST /api/models`, `POST /api/models/uploads`, `PUT /api/models/{id}`, `POST /api/chapters/images` | 30/min na adresu, burst 40; zdroj pravdy je šablona `default.conf.template` |
 | `import` | `POST /api/chapters/imports/moodle` | 30/min na adresu, burst 5; vlastní bucket, nahrávání souborů ho nevyčerpá (#356) |
 | `submit` | `POST /api/attempts` (spuštění pokusu) a `POST /api/attempts/{id}/submit` (odevzdání) | 20/s, burst 300 |
 | `attempt-write` | `PUT /api/attempts/{id}/answers/{questionId}` (průběžné uložení odpovědi, R48) – klíčem je **podpis tokenu bez posledního znaku** (z hlavičky `Authorization`, „Bearer“ v libovolné velikosti písmen jako v app; poslední znak podpisu má volné bity a jde zapsat čtyřmi platnými způsoby), ne adresa, takže třída za jednou NAT adresou se nesčítá; token jen ve sdílené paměti zóny, do logu se nepíše; bez tokenu ve tvaru JWT se nepočítá (app vrátí 401) | 5/s, burst 20 na token; app navíc strop 2000 uložení na pokus (R52, `422 ANSWER_INVALID` / `ATTEMPT_WRITE_LIMIT`) |
@@ -370,8 +370,9 @@ a uložení odpovědí (jeden token omezen i se schématem `bearer`, druhý toke
 - **Apple Silicon:** `clamav/clamav` nemá image pro arm64, proto `clamav/clamav-debian`.
 - **Realm se neaktualizuje:** změna `realm-mish.json` se do běžícího Keycloaku nepropíše (import jen
   do prázdné DB) — `down -v`.
-- **SPA:** klient `mish-spa` přijímá redirect na `https://localhost:9443/*` (shell za nginx) a
-  `http://localhost:3000/*` (vývojový server Rsbuild); web origins a odhlášení se odvozují z nich (`+`).
+- **SPA:** klient `mish-spa` přijímá redirect na `https://localhost:9443/*` (shell za nginx),
+  `https://localhost:9543/*` (staging-like), `http://localhost:3000/*` (vývojový server Rsbuild), `https://localhost/*` a
+  `https://mish/*`; web origins a odhlášení se odvozují z nich (`+`).
 - **Zamčená `alice`:** spadne-li `smoke.sh` uprostřed, `trap` ji odemkne; jinak viz „Ochrana proti
   hrubé síle“.
 

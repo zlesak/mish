@@ -7,7 +7,7 @@ export const json = (body: unknown, status = 200) =>
     headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' },
   });
 
-export function fakeApi(routes: Record<string, (url: URL) => Response>) {
+export function fakeApi(routes: Record<string, (url: URL) => Response | Promise<Response>>) {
   const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'https://app');
     const answer = routes[`${init?.method ?? 'GET'} ${url.pathname}`];

@@ -26,6 +26,11 @@ export interface MenuButtonProps {
   'aria-label'?: string;
   items: MenuAction[];
   onAction?: (id: Key) => void;
+  /**
+   * The host's router, for items with an `href`. React Aria keeps a press on an item to itself, so no listener on the
+   * document hears of it: without this the browser loads the page anew (#762).
+   */
+  onNavigate?: (href: string) => void;
   variant?: 'secondary' | 'quiet';
   /** A trigger whose content already says that it opens a menu ("⋯"). */
   noChevron?: boolean;
@@ -45,6 +50,7 @@ export function MenuButton({
   children,
   items,
   onAction,
+  onNavigate,
   variant = 'secondary',
   noChevron,
   onNavy,
@@ -82,7 +88,19 @@ export function MenuButton({
           className={styles.menu}
         >
           {(item) => (
-            <MenuItem id={item.id} href={item.href} textValue={item.label} className={styles.item}>
+            <MenuItem
+              id={item.id}
+              href={item.href}
+              textValue={item.label}
+              className={styles.item}
+              onClick={(event) => {
+                // A modified press opens the page elsewhere.
+                if (!onNavigate || !item.href || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+                  return;
+                event.preventDefault();
+                onNavigate(item.href);
+              }}
+            >
               {item.label}
             </MenuItem>
           )}

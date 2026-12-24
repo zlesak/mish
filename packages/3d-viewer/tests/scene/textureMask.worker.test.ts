@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AnchorsRequest } from '../../src/scene/areaFocus';
+import type { AnchorsRequest } from '../../src/scene/areaMessages';
 import type { MaskRequest } from '../../src/scene/textureMask';
 
 // #268: the worker answers the highlight first and then, when asked, the camera focus of the area – two messages, so

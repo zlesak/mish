@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
 import * as THREE from 'three';
 import { AreaIdPass, MAX_PASS_PIXELS, visibleAreas } from '../scene/AreaIdPass';
-import type { AreaIndexImage } from '../scene/areaFocus';
+import type { AreaIndexImage } from '../scene/areaIndex';
 
 // #453: what the area-ID pass costs in a real browser – one draw of a 200 000-triangle sphere with three areas,
 // the read back and the analysis – for canvases of 400 × 300, 1280 × 720 and 1920 × 1080, at full size and scaled down
