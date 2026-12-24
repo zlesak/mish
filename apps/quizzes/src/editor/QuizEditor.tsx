@@ -13,6 +13,7 @@ import {
   sendSave,
   type LostSave,
   type OpenCreate,
+  useTakesLong,
 } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
@@ -282,7 +283,10 @@ function QuizEditorForm({
 
   const changed = JSON.stringify(draft) !== initialJson;
   const dirty = saving === null && changed;
-  const guard = useLeaveGuard(dirty, navigate);
+  // #715: a save on its way is unsaved work until the server has answered.
+  const sending = saving !== null;
+  const guard = useLeaveGuard(dirty, navigate, sending, conflict !== null);
+  const takesLong = useTakesLong(sending);
   // The local draft (R57, NAV-007): written every five seconds while there are unsaved changes, offered on the next start.
   const localDraft = useLocalDraft<Draft>({
     sub: viewer.user?.id,
@@ -542,6 +546,8 @@ function QuizEditorForm({
       if (!kept) localDraft.clear();
       return kept;
     };
+    // #715: the text is in the browser before the request leaves it.
+    localDraft.writeNow(from);
     let stored: QuizWithAnswers | undefined;
     // What the text is stored over; a new quiz has none until its create is known.
     let target = quiz;
@@ -853,6 +859,11 @@ function QuizEditorForm({
             </Notification>
           </div>
         ) : null}
+        {takesLong ? (
+          <Notification tone="warning" title={t('common:save.slow.title')}>
+            <p>{t('common:save.slow.text')}</p>
+          </Notification>
+        ) : null}
         {saveError && !(blocked && refusal) ? (
           <Notification tone="danger" title={saveUnknown ? t('left.saveUnknown') : t('saveFailed')}>
             {errorText(saveError)}
@@ -1012,9 +1023,18 @@ function QuizEditorForm({
         leaveLabel={t('leave.leave')}
         saveLabel={published ? t('leave.savePublished') : t('leave.saveDraft')}
         onStay={guard.stay}
+        {...(sending
+          ? {
+              title: t('common:save.leave.title'),
+              text: t('common:save.leave.text'),
+              leaveLabel: t('common:save.leave.leave'),
+              saveLabel: undefined,
+            }
+          : {})}
         // An explicit "Odejít bez uložení" is a deliberate discard: the local record goes too (a closed tab keeps it).
         onLeave={() => {
-          localDraft.clear();
+          // #715: left during a save, the text is not discarded: the save may still fail.
+          if (!sending) localDraft.clear();
           guard.leave();
         }}
         onSave={() => void guard.saveThenLeave(() => requestSave('save'))}

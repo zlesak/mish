@@ -11,6 +11,7 @@ import {
   sendSave,
   type LostSave,
   type OpenCreate,
+  useTakesLong,
 } from '@mish/api-client';
 import {
   createGroup,
@@ -73,7 +74,8 @@ function Listing({ Page, basePath }: RemoteAppProps) {
   // NAV-006: what is typed into the form of a new group is not dropped without asking. Not while it is created: the
   // fields take no typing then, so nothing is there that was not sent (as the other editors).
   const unsaved = creating && !busy && (name.trim() !== '' || description.trim() !== '');
-  const guard = useLeaveGuard(unsaved, navigate);
+  const guard = useLeaveGuard(unsaved, navigate, busy);
+  const takesLong = useTakesLong(busy);
   /** "Zrušit" asked about what is typed. */
   const [askCancel, setAskCancel] = useState(false);
   /** A create without an answer: the next submit repeats it instead of founding a second group (#646). */
@@ -244,6 +246,11 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           {t('list.create.cancel')}
         </Button>
       </div>
+      {takesLong ? (
+        <Notification tone="warning" title={t('common:save.slow.title')}>
+          <p>{t('common:save.slow.text')}</p>
+        </Notification>
+      ) : null}
     </form>
   ) : null;
 
@@ -345,6 +352,13 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         leaveLabel={t('list.leave.leave')}
         onStay={() => (setAskCancel(false), guard.stay())}
         onLeave={guard.pending !== null ? guard.leave : cancel}
+        {...(busy
+          ? {
+              title: t('common:save.leave.title'),
+              text: t('common:save.leave.text'),
+              leaveLabel: t('common:save.leave.leave'),
+            }
+          : {})}
       />
     </Page>
   );

@@ -592,3 +592,61 @@ describe('a reload keeps what the server has nothing newer for (#724)', () => {
     expect(saver.answer('q')).toEqual(single('c'));
   });
 });
+
+describe('one attempt in two windows, close timings (#738)', () => {
+  const inServer = (server: ReturnType<typeof fakeServer>, seq: number, itemId: string) => {
+    server.saved.set('q', { seq, answer: single(itemId) });
+    return [{ questionId: 'q', savedSeq: seq, answer: single(itemId) }];
+  };
+
+  /** An older save is answered as stale while a newer answer is being typed. */
+  async function staleWhileTyping() {
+    const server = fakeServer();
+    const { saver, events } = saverWith(server.send);
+    const snapshot = inServer(server, 5, 'other');
+    server.holdNext();
+    saver.set('q', single('a'));
+    saver.draft('q', single('typed'));
+    server.releaseAll();
+    await settle();
+    expect(events.onStale).toHaveBeenCalledOnce();
+    return { server, saver, snapshot };
+  }
+
+  it('the typed answer is not overruled: it stays through the reload and is stored', async () => {
+    const { server, saver, snapshot } = await staleWhileTyping();
+    expect(saver.reset(snapshot)).toBe(false);
+    expect(saver.answer('q')).toEqual(single('typed'));
+    saver.flush('q');
+    await settle();
+    expect(server.saved.get('q')).toEqual({ seq: 6, answer: single('typed') });
+    expect(saver.status('q')).toBe('saved');
+  });
+
+  it('the typed answer is sent before the reload arrives: the form still shows what the server has', async () => {
+    const { server, saver, snapshot } = await staleWhileTyping();
+    saver.flush('q');
+    await settle();
+    expect(saver.reset(snapshot)).toBe(false);
+    expect(saver.answer('q')).toEqual(single('typed'));
+    expect(server.saved.get('q')).toEqual({ seq: 6, answer: single('typed') });
+  });
+
+  it.each([
+    ['holds the older answer', true],
+    ['has no answer yet', false],
+  ])('a stored answer does not go back when the answers read before it %s', async (_, had) => {
+    const server = fakeServer();
+    const snapshot = had ? inServer(server, 1, 'a') : [];
+    const { saver } = saverWith(server.send, {}, snapshot);
+    saver.set('q', single('b'));
+    await settle();
+    expect(saver.reset(snapshot)).toBe(false);
+    expect(saver.answer('q')).toEqual(single('b'));
+    expect(saver.status('q')).toBe('saved');
+    // The next change takes the next number, so the server stores it.
+    saver.set('q', single('c'));
+    await settle();
+    expect(server.saved.get('q')?.answer).toEqual(single('c'));
+  });
+});

@@ -96,7 +96,8 @@ export class AnswerSaver {
 
   /**
    * Starts over from the server's saved answers (after a reload of the attempt). A change the server has nothing newer
-   * for stays: on its way, waiting for a retry or not sent yet. True if a change gave way to another answer.
+   * for stays: on its way, waiting for a retry, not sent yet, or stored after those answers were read. True if a change
+   * gave way to another answer.
    */
   reset(saved: readonly SavedAnswer[]): boolean {
     let dropped = false;
@@ -104,7 +105,7 @@ export class AnswerSaver {
     for (const [questionId, e] of this.entries) {
       const server = saved.find((s) => s.questionId === questionId);
       const unsent = e.draft || e.confirmed < e.seq;
-      if (unsent && !e.lost && !(server && isNewer(server, e))) {
+      if (!e.lost && !(server && isNewer(server, e)) && (unsent || e.seq > (server?.savedSeq ?? 0))) {
         own.push([questionId, e]);
         continue;
       }
@@ -343,7 +344,8 @@ export class AnswerSaver {
         if (saved.savedSeq > e.seq) {
           // The server holds an answer this page never sent: another tab wrote it (ASM-054).
           e.seq = saved.savedSeq;
-          e.lost = true;
+          // An answer still being typed is newer than that one: it goes with the next number.
+          if (!e.draft) e.lost = true;
           this.options.onStale();
         }
         this.changed();

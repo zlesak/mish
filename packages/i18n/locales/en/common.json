@@ -30,5 +30,16 @@
     "coursesOnly": "Showing {shown, number} of {total, plural, one {# course} other {# courses}}.",
     "groupNames": "Names are loaded for {shown, number} of {total, plural, one {# group} other {# groups}}.",
     "people": "A search gives at most {max, number} names. If you don't see the person, narrow it."
+  },
+  "save": {
+    "slow": {
+      "title": "Saving is taking longer than usual",
+      "text": "The server has not answered yet, so we don't know whether your changes were saved. Keep the page open. If no answer comes, we will say so here in a while and you can try again."
+    },
+    "leave": {
+      "title": "Leave while saving?",
+      "text": "The server has not confirmed yet that your changes are saved. If you leave, they may not be. If you stay, you will see here how the save ended.",
+      "leave": "Leave"
+    }
   }
 }
