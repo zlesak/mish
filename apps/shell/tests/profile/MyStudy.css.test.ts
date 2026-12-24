@@ -41,13 +41,18 @@ describe('the profile while its panels load (#666)', () => {
 
   it('draws nothing under a waiting panel, so nothing seen moves when the answer comes; not for ever', () => {
     expect(css).toMatch(
-      /\.anchor:has\(\[data-pending\]\) ~ \* \{[^}]*visibility: hidden;[^}]*animation: reveal 0s 3s forwards/,
+      /\.anchor:has\(\[data-profile-waiting\]\) ~ \* \{[^}]*visibility: hidden;[^}]*animation: reveal 0s 3s forwards/,
     );
     expect(css).toMatch(/@keyframes reveal \{\s*to \{[^}]*visibility: visible/);
   });
 
   it('does not draw the footer either while a panel waits: an address of a section may scroll to it', () => {
-    expect(css).toMatch(/:global\(main:has\(\[data-pending\]\) ~ footer\) \{\s*visibility: hidden/);
+    expect(css).toMatch(/:global\(main:has\(\[data-profile-waiting\]\) ~ footer\) \{\s*visibility: hidden/);
+  });
+
+  it('prints everything, also while a panel waits', () => {
+    expect(css).toMatch(/@media screen \{\s*\.anchor:has\(/);
+    expect(css.match(/visibility: hidden/g)).toHaveLength(2);
   });
 
   it('keeps the footer under the window, so it does not come up where a panel ends short', () => {

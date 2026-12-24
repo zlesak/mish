@@ -63,7 +63,8 @@ export default function MyStudy() {
     );
   else if (q.data === undefined)
     body = (
-      <div data-pending>
+      // Only the first time: asked again after an error, what is shown below stays.
+      <div data-profile-waiting={q.errorUpdateCount === 0 || undefined}>
         <Skeleton label={t('profile.study.loading')} rows={3} />
       </div>
     );

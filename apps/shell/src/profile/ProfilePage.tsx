@@ -57,7 +57,7 @@ export function ProfilePage() {
         <div id="study" className={styles.anchor} tabIndex={-1}>
           <Suspense
             fallback={
-              <div data-pending>
+              <div data-profile-waiting>
                 <Skeleton label={t('profile.study.loading')} rows={3} />
               </div>
             }
@@ -71,7 +71,7 @@ export function ProfilePage() {
         <div id="learning-data" className={styles.anchor} tabIndex={-1}>
           <Suspense
             fallback={
-              <div data-pending>
+              <div data-profile-waiting>
                 <Skeleton label={t('profile.data.loading')} rows={3} />
               </div>
             }

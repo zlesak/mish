@@ -99,17 +99,19 @@
 
 /* What is under a panel that waits for its answer (an error is one) is drawn with it, so nothing seen moves (CLS),
    whatever height the panel takes. It keeps its place, so an address of a section still arrives. An answer that does not
-   come holds it back for 3 s only. The panels mark themselves with data-pending. */
-.anchor:has([data-pending]) ~ * {
-  visibility: hidden;
-  animation: reveal 0s 3s forwards;
-}
+   come holds it back for 3 s only. The panels mark themselves with data-profile-waiting. Print has it all. */
+@media screen {
+  .anchor:has([data-profile-waiting]) ~ * {
+    visibility: hidden;
+    animation: reveal 0s 3s forwards;
+  }
 
-/* The footer too: the address of a section near the end scrolls the window down to it. */
-/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the footer is the page's */
-:global(main:has([data-pending]) ~ footer) {
-  visibility: hidden;
-  animation: reveal 0s 3s forwards;
+  /* The footer too: the address of a section near the end scrolls the window down to it. */
+  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the footer is the page's */
+  :global(main:has([data-profile-waiting]) ~ footer) {
+    visibility: hidden;
+    animation: reveal 0s 3s forwards;
+  }
 }
 
 @keyframes reveal {

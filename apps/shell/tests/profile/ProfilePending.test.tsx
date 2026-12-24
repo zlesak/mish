@@ -25,8 +25,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 it('marks a panel as waiting until it has its answer, an error too', async () => {
   const i18n = await createI18n({ namespaces: ['shell'] });
+  const client = new QueryClient();
   const { container } = render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <I18nextProvider i18n={i18n}>
         <MemoryRouter>
           <ProfilePage />
@@ -34,9 +35,15 @@ it('marks a panel as waiting until it has its answer, an error too', async () =>
       </I18nextProvider>
     </QueryClientProvider>,
   );
-  const waiting = () => [...container.querySelectorAll('[data-pending]')].map((e) => e.closest('[id]')!.id);
+  const waiting = () => [...container.querySelectorAll('[data-profile-waiting]')].map((e) => e.closest('[id]')!.id);
   expect(waiting()).toEqual(['study', 'learning-data']);
   await waitFor(() => expect(answers).toHaveLength(2));
   answers.forEach((answer) => answer());
   await waitFor(() => expect(waiting()).toEqual([]));
+
+  // Asked again (the window got the focus, "Zkusit znovu"): what is already shown below stays there.
+  void client.refetchQueries();
+  await waitFor(() => expect(answers).toHaveLength(4));
+  await waitFor(() => expect(container.querySelectorAll('[role="alert"]')).toHaveLength(0));
+  expect(waiting()).toEqual([]);
 });
