@@ -2,12 +2,14 @@
 // it asks "Pokračovat v kvízu? 4 z 8 otázek" and reads the attempt (getQuizAttempt), never a repeated start, because a
 // quiz whose publishing was cancelled or that was deleted answers the start with 404 while its running attempt goes on
 // (ASM-058) – and otherwise starts one (POST /attempts, idempotent on the server, ASM-004). Then the player.
+// #714: an attempt is started only when the student has just asked for it (START_STATE); opened any other way (Back,
+// Forward, a reload, a bookmark, a new tab) the page without a running attempt says what a start means (StartView).
 // R65: answers of this quiz still in the local queue (localQueue.ts) go back to the player of a running attempt; for an
 // attempt that closed meanwhile the page says which of them were not counted (ASM-063) instead of starting a new one.
 // #384: the resume question (ResumeView) already sends them and counts the time down; an attempt that ended while it
 // was shown ends with the same dialog as in the player, not with a silent jump to the result.
 import { useCallback, useEffect, useRef, useState, type ComponentType } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useNavigationType, useParams } from 'react-router';
 import { useAuth } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
 import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
@@ -22,9 +24,13 @@ import {
   type Attempt,
   type AttemptSummary,
 } from '@mish/api-client/assessment';
+import { getQuiz, getQuizSummary, type ProblemFieldError, type QuickQuiz } from '@mish/api-client/quizzes';
 import { AttemptView, reasonOf, type LeftSubmission } from './AttemptView';
 import type { Ending, LostReason } from './EndingDialog';
 import { ResumeView } from './ResumeView';
+import { StartView } from './StartView';
+import { START_STATE } from '../routes';
+import { useViewer } from '../common/viewer';
 import { useProblemText } from './problem';
 import {
   AttemptQueue,
@@ -42,6 +48,7 @@ import styles from './Player.module.css';
 
 type Phase =
   | { kind: 'loading' }
+  | { kind: 'start'; quiz: QuickQuiz & { issues?: readonly ProblemFieldError[] }; used: number }
   | { kind: 'resume'; running: AttemptSummary }
   | {
       kind: 'playing';
@@ -136,8 +143,21 @@ export function QuizPlayerPage({ Page }: { Page: ComponentType<RemotePageProps> 
 function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId: string }) {
   const { t } = useTranslation('quiz-player');
   const problemText = useProblemText();
+  const viewer = useViewer();
+  // As in the detail: only staff read the quiz with its findings (`issues`), which keep it from being started.
+  const staff = viewer.isTeacher || viewer.isAdmin;
   const navigate = useNavigate();
-  const { pathname, state: navigation, key: navigationKey } = useLocation();
+  const { pathname, search, hash, state: navigation, key: navigationKey } = useLocation();
+  // #714: asked by a press just now. The state of a history entry survives a reload and Back, so it is removed at once;
+  // a step through the history (POP) never asks, also onto an entry left before this page could remove it.
+  const navigationType = useNavigationType();
+  const [asked] = useState(
+    () => (navigation as Partial<typeof START_STATE> | null)?.start === true && navigationType !== 'POP',
+  );
+  const asksStill = (navigation as Partial<typeof START_STATE> | null)?.start === true;
+  useEffect(() => {
+    if (asksStill) void navigate({ pathname, search, hash }, { replace: true, state: null });
+  }, [asksStill, pathname, search, hash, navigate]);
   // The way back from a failed submission only returns to a running attempt: it never starts (and spends) another one.
   const [resumeOnly] = useState(() => (navigation as { resumeOnly?: boolean } | null)?.resumeOnly === true);
   // #584: a request can outlive the player; its end must then not take the student away from where they went.
@@ -229,6 +249,11 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
         }
         // The results list it, also for a quiz that is not published or there any more.
         if (resumeOnly) return void navigate('../../results', { relative: 'path', replace: true });
+        if (!asked) {
+          const quiz = staff ? await getQuiz(quizId) : await getQuizSummary(quizId);
+          if (!cancelled) setPhase({ kind: 'start', quiz, used: state.attemptsUsed });
+          return;
+        }
         const attempt = await startQuizAttempt({ quizId });
         takeBack(quizId, true);
         if (!cancelled) await play(attempt);
@@ -239,12 +264,26 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
     return () => {
       cancelled = true;
     };
-  }, [quizId, play, store, userId, resumeOnly, navigate]);
+  }, [quizId, play, store, userId, resumeOnly, asked, staff, navigate]);
 
   const resume = async (attemptId: string) => {
     setBusy(true);
     try {
       await play(await getQuizAttempt(attemptId), true);
+    } catch (error) {
+      setPhase({ kind: 'error', error, focus: true });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const start = async () => {
+    setBusy(true);
+    try {
+      const attempt = await startQuizAttempt({ quizId });
+      takeBack(quizId, true);
+      // As after "Pokračovat": the pressed button is gone, the first question takes the focus.
+      await play(attempt, true);
     } catch (error) {
       setPhase({ kind: 'error', error, focus: true });
     } finally {
@@ -346,6 +385,8 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
           </div>
         </Page>
       );
+    case 'start':
+      return <StartView Page={Page} quiz={phase.quiz} used={phase.used} busy={busy} onStart={() => void start()} />;
     case 'resume':
       return (
         <ResumeView
@@ -398,7 +439,7 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
             </p>
             <div className={styles.actionsRow}>
               {phase.resultId ? (
-                <Link className={styles.linkButton} to={resultPath(phase.resultId)} relative="path">
+                <Link className={styles.linkButton} to={resultPath(phase.resultId)} relative="path" replace>
                   {t('player.lost.show')}
                 </Link>
               ) : null}
@@ -419,7 +460,8 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
           queued={phase.queued}
           focusStep={phase.resumed}
           onResult={(resultId) => {
-            if (isOpen()) void navigate(resultPath(resultId), { relative: 'path' });
+            // #714: the result takes the finished attempt's place in the history.
+            if (isOpen()) void navigate(resultPath(resultId), { relative: 'path', replace: true });
             else {
               const id = submissionToast(phase.attempt.attemptId);
               showToast({ id, tone: 'success', title: t('player.submit.done'), description: phase.attempt.quizName });

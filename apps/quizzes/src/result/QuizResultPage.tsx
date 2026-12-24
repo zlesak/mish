@@ -13,6 +13,7 @@ import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetQuizResult } from '@mish/api-client/assessment';
 import { useProblemText } from '../player/problem';
 import { gradeOf } from '../common/grade';
+import { START_STATE } from '../routes';
 import { ResultItem } from './ResultItem';
 import styles from '../player/Player.module.css';
 
@@ -180,7 +181,7 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
             </>
           ) : null}
           <div className={styles.actionsRow}>
-            <Link className={styles.linkButton} to={`${quizPath}/attempt`} relative="path">
+            <Link className={styles.linkButton} to={`${quizPath}/attempt`} relative="path" state={START_STATE}>
               {t('result.tryAgain')}
             </Link>
             <Link className={styles.linkButtonSecondary} to={quizPath} relative="path">

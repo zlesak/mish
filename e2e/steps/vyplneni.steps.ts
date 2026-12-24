@@ -6,7 +6,7 @@ import { expect, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { apiAs } from '../lib/api';
 import type { TestUser } from '../lib/keycloak';
-import { attemptPath, createQuizViaApi, questionCard, type QuizFixture } from '../lib/quiz-player-fixture';
+import { attemptPath, createQuizViaApi, pressStart, questionCard, type QuizFixture } from '../lib/quiz-player-fixture';
 import { useSession } from '../lib/session';
 import { catalogText, texts } from '../lib/texts';
 import { test as base } from './prihlaseni.steps';
@@ -47,6 +47,7 @@ async function goToQuestion(page: Page, n: number) {
 
 async function openAttempt(page: Page, quiz: QuizFixture) {
   await page.goto(attemptPath(quiz));
+  await pressStart(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(quiz.name);
 }
 

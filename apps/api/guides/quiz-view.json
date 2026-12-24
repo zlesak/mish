@@ -109,7 +109,7 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Spustit kvíz</b>. U kvízu s časovým limitem se v tu chvíli začne odpočítávat čas; než ho spustíte, nic neběží. Kvíz, který jste nedopsali, nabídne <b>Pokračovat v kvízu</b> se stejnými odpověďmi a se zbývajícím časem.",
+            "content": "Zvolte <b>Spustit kvíz</b>. U kvízu s časovým limitem se v tu chvíli začne odpočítávat čas; než ho spustíte, nic neběží. Pokus začne jen po tomto tlačítku (nebo po <b>Zkusit znovu</b> u výsledku): když stránku vyplňování otevřete jinak (tlačítkem Zpět, obnovením stránky, ze záložky) a žádný pokus neběží, ukáže časový limit a pokusy a na spuštění se nejdřív zeptá. Kvíz, který jste nedopsali, nabídne <b>Pokračovat v kvízu</b> se stejnými odpověďmi a se zbývajícím časem.",
             "meta": {},
             "items": []
           },

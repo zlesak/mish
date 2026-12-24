@@ -6,6 +6,7 @@ import { createBdd } from 'playwright-bdd';
 import { apiAs } from '../lib/api';
 import {
   attemptPath,
+  pressStart,
   createQuizViaApi,
   hasLocalQueueDatabase,
   localQueue,
@@ -101,6 +102,7 @@ Given(
   async ({ page, quiz }, user: TestUser) => {
     quiz.user = user;
     await signInFromShell(page, user, attemptPath(quiz.current!));
+    await pressStart(page);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(quiz.current!.name);
   },
 );
