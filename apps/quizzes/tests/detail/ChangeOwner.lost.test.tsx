@@ -34,10 +34,20 @@ const teachers = {
 /** What a write meets; `unread`: the answer is lost and the object cannot be read either. */
 type Mode = 'ok' | 'refused' | 'outage' | 'offline' | 'lost' | 'unread' | 'blind';
 let mode: Mode;
+/** 101 teachers, the present owner on the second page. */
+let manyTeachers = false;
 let stored: typeof object;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
-  if (url.pathname === '/api/users') return json(teachers);
+  if (url.pathname === '/api/users') {
+    if (!manyTeachers) return json(teachers);
+    const page = Number(url.searchParams.get('page'));
+    const elements =
+      page === 0
+        ? Array.from({ length: 100 }, (_, i) => ({ id: `t${i}`, name: `Učitel ${i}` }))
+        : [{ id: 'alice-sub', name: 'Alice Nováková' }];
+    return json({ total: 101, page, elements });
+  }
   if (mode === 'offline') throw new TypeError('Failed to fetch');
   if ((init?.method ?? 'GET') === 'GET')
     return ['unread', 'outage', 'blind'].includes(mode) ? problem(503, 'SERVICE_UNAVAILABLE') : json(stored);
@@ -62,6 +72,29 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`quizzes:detail.owner.${key}`, options);
+
+describe('more teachers than one page (#724)', () => {
+  it('the present owner from the second page is listed and marked', async () => {
+    await i18n.changeLanguage('cs');
+    manyTeachers = true;
+    const user = userEvent.setup();
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={new QueryClient()}>
+          <ChangeOwner
+            quiz={object as unknown as Parameters<typeof ChangeOwner>[0]['quiz']}
+            isAdmin
+            onChanged={() => undefined}
+          />
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: t('button') }));
+    const owner = await screen.findByRole('button', { name: 'Alice Nováková' }, { timeout: 15_000 });
+    expect(owner.getAttribute('aria-pressed')).toBe('true');
+    manyTeachers = false;
+  }, 30_000);
+});
 
 describe.each(['cs', 'en'])('#679: changing the owner, %s', (language) => {
   beforeAll(async () => {

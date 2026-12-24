@@ -2958,6 +2958,58 @@ describe('one attempt in two windows (#716)', () => {
     expect(screen.getByText(t('player.stale.text'))).toBeTruthy();
   });
 
+  it('#724: a change not sent gives way on coming back: that is said, and no weaker notice replaces it', async () => {
+    const clock = vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
+    let stored = attempt();
+    const fake = api({
+      [PUT]: () => Promise.reject(new TypeError('Failed to fetch')),
+      'GET /api/attempts/a1': () => json(stored),
+      'POST /api/attempts/a1/submit': () => json(result(), 201),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(started(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    await waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')).not.toHaveLength(0));
+    stored = attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 2, answer: answerOfA2 }] });
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(chosen().checked).toBe(true));
+    expect(screen.getByText(t('player.stale.gaveWay'))).toBeTruthy();
+    expect(screen.queryByText(t('player.stale.text'))).toBeNull();
+
+    // A later reading with nothing lost does not take the notice back; a press then says it is not handed in.
+    stored = attempt({
+      savedAnswers: [{ questionId: 'q1', savedSeq: 3, answer: { type: 'SINGLE_CHOICE', itemId: 'a1' } }],
+    });
+    clock.mockReturnValue(1_100_000);
+    await act(async () => void window.dispatchEvent(new Event('blur')));
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(chosen().checked).toBe(false));
+    expect(screen.getByText(t('player.stale.gaveWay'))).toBeTruthy();
+    stored = attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 4, answer: answerOfA2 }] });
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    expect(await screen.findByText(t('player.stale.replaced'))).toBeTruthy();
+    expect(submitCalls(fake)).toHaveLength(0);
+  });
+
+  it('#724: a reload of the answers that drops a change says so', async () => {
+    let reads = 0;
+    const fake = api({
+      // The server holds a newer answer than this window sent: the page reloads the attempt.
+      [PUT]: () => json({ ...timing(900), questionId: 'q1', savedSeq: 5 }),
+      'GET /api/attempts/a1': () => ((reads += 1), elsewhere(5)),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(started(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    expect(await screen.findByText(t('player.stale.gaveWay'))).toBeTruthy();
+    expect(reads).toBe(1);
+  });
+
   it('both wrote the same number: the server kept the other answer, which is shown', async () => {
     vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
     await answeredThenElsewhere(1);
@@ -3097,7 +3149,8 @@ describe('one attempt in two windows (#716)', () => {
       return json(attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 5, answer: answerOfA2 }] }));
     });
     await user.click(confirm);
-    await screen.findByText(t('player.stale.held'));
+    // The change sent from here gave way with that reload (#724).
+    await screen.findByText(t('player.stale.replaced'));
     expect(submitCalls(fake)).toHaveLength(0);
   });
 

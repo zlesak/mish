@@ -83,6 +83,14 @@ function partial(question: AttemptQuestion, answer: StudentAnswer | undefined): 
   return done > 0 && done < total ? { done, total } : null;
 }
 
+type Stale = false | 'loaded' | 'gaveWay' | 'held' | 'replaced';
+
+/** The notice after a read no press asked for; a stronger one already shown stays. */
+const afterRead = (shown: Stale, gaveWay: boolean): Stale => {
+  if (!gaveWay) return shown || 'loaded';
+  return shown === 'held' || shown === 'replaced' ? 'replaced' : 'gaveWay';
+};
+
 export function AttemptView({
   Page,
   attempt: initial,
@@ -109,8 +117,11 @@ export function AttemptView({
     document.getElementById('quiz-step')?.focus();
   }, [step]);
   const [warning, setWarning] = useState(false);
-  /** Answers of another window are shown; 'held' and 'replaced': a press waits because of them (#716). */
-  const [stale, setStale] = useState<false | 'loaded' | 'held' | 'replaced'>(false);
+  /**
+   * Answers of another window are shown (#716). 'gaveWay': a change not sent from here is gone with them; 'held' and
+   * 'replaced' (the same two, after a press): the quiz waits to be handed in.
+   */
+  const [stale, setStale] = useState<Stale>(false);
   /** Counts the reloads that replaced the answers (`onStale`). */
   const swappedRef = useRef(0);
   /** #716: handing in waited for the answers of another window to be shown, or failed: where the keyboard goes. */
@@ -220,11 +231,11 @@ export function AttemptView({
             closeWith(fresh.resultId ?? undefined, fresh);
             return;
           }
-          saver.reset(fresh.savedAnswers);
+          const gaveWay = saver.reset(fresh.savedAnswers);
           swappedRef.current += 1;
           countdown.sync(fresh, playerClock.now());
           setAttempt(fresh);
-          setStale((held) => held || 'loaded');
+          setStale((shown) => afterRead(shown, gaveWay));
         },
         () => undefined,
       );
@@ -382,7 +393,7 @@ export function AttemptView({
       if (finishedRef.current) return;
       leaveStep(false);
       // Handed in now: that it was not, no longer holds.
-      setStale((shown) => shown && 'loaded');
+      setStale((shown) => (shown === 'held' ? 'loaded' : shown === 'replaced' ? 'gaveWay' : shown));
       join(Submission.create(initial.attemptId, auto));
     },
     [initial.attemptId, join, leaveStep],
@@ -413,7 +424,9 @@ export function AttemptView({
     const adopted = fresh?.state === 'in-progress' && saver.adopt(fresh.savedAnswers);
     if (adopted || swappedRef.current !== swapped) {
       setSending(false);
-      setStale(adopted === 'replaced' ? 'replaced' : 'held');
+      setStale((shown) =>
+        adopted === 'replaced' || shown === 'gaveWay' || shown === 'replaced' ? 'replaced' : 'held',
+      );
       setHeld((n) => n + 1);
       if (!onPageRef.current) onLeftRef.current({ kind: 'refused', timeUp: false });
       return;
@@ -482,7 +495,8 @@ export function AttemptView({
           }
           countdown.sync(fresh, playerClock.now());
           // #716: another window may have answered meanwhile.
-          if (!checkingRef.current && saver.adopt(fresh.savedAnswers)) setStale((held) => held || 'loaded');
+          const adopted = !checkingRef.current && saver.adopt(fresh.savedAnswers);
+          if (adopted) setStale((shown) => afterRead(shown, adopted === 'replaced'));
           rerender(); // the timer shows the server's time at once
         },
         () => undefined,
@@ -661,12 +675,18 @@ export function AttemptView({
       {stale ? (
         // A held press takes the focus to the notice, which is then not announced too. A key: a new one is a new notice.
         <div key={stale} id="quiz-stale" tabIndex={-1}>
-          <Notification tone="info" title={t('player.stale.title')} {...(stale === 'loaded' ? null : FOCUSED)}>
+          <Notification
+            tone="info"
+            title={t('player.stale.title')}
+            {...(stale === 'held' || stale === 'replaced' ? FOCUSED : null)}
+          >
             {stale === 'loaded'
               ? t('player.stale.text')
-              : stale === 'held'
-                ? t('player.stale.held')
-                : t('player.stale.replaced')}
+              : stale === 'gaveWay'
+                ? t('player.stale.gaveWay')
+                : stale === 'held'
+                  ? t('player.stale.held')
+                  : t('player.stale.replaced')}
           </Notification>
         </div>
       ) : null}
