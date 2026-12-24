@@ -20,6 +20,7 @@
   "JOIN_CODE_INVALID": "⟦Kóóď přó žáápíš ňěěpláťíí. Žkóňťřóólůjťěě, žě jšťěě hó óópšálíí špřávňěě, ňěbóó póžááďějťěě výůůčůjííčíhóó ó ňóóvý.⟧",
   "TOO_MANY_ATTEMPTS": "⟦{hasParams,select,no{Příílíš mňóóhó ňěěúšpěěšňýčh póókůšůů. Žkůšťěě ťó přóóším póóžďějíí.} other{Příílíš mňóóhó ňěěúšpěěšňýčh póókůšůů. Žkůšťěě ťó žňóóvů žáá {retryAfterSeconds,plural,one{# šěěkůňďůů} few{# šěěkůňďýý} other{# šěěkůňď}}.}}⟧",
   "IDEMPOTENCY_KEY_MISMATCH": "⟦Póóžáďáávěk šěě ňěpóóďářííló žpřááčóvááť, přóťóóžě šěě líšíí óď přěěďčhóžííhó óóďěšlááňí. ÓÓbňóvťěě šťřáňkůů á žkůůšťě ťóó žňóvůů.⟧",
+  "REQUEST_ALREADY_DONE": "⟦Póóžáďáávěk ůůž býl přóóvěďěěň, álěě óďpóóvěď šěě žťřáťíílá. ÓÓbňóvťěě šťřáňkůů á žkóóňťřólůůjťě výýšlěďěěk.⟧",
   "OPERATION_FINISHED": "⟦ÓÓpěřááčě ůůž škóňčíílá, ňěělžě jíí žřůšííť.⟧",
   "MALWARE_DETECTED": "⟦{hasParams,select,no{Šóóůbóóř óbšááhůjěě škóďlíívý kóóď, přóťóó býl šmáážáň. Ňááhřájťěě jíňóóů, čííšťóůů věřžíí šóůůbóřůů.} other{Šóóůbóóř {fileName} óóbšáhůůjě škóóďlívýý kóď, přóóťó býýl šmážááň. Ňáhřáájťě jííňóůů, číšťóóů věěřží šóóůbóóřů.}}⟧",
   "FILE_TOO_LARGE": "⟦{hasParams,select,no{Šóóůbóóř jě příílíš věělký. Ňááhřáť lžěě šóůůbóř ďóó 150 MB.} other{Šóóůbóóř {fileName} jěě přílííš vělkýý. Ňáhřááť lžě šóóůbóóř ďó {maxMegabytes} MB.}}⟧",

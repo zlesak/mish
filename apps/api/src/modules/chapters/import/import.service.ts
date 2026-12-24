@@ -24,6 +24,7 @@ import {
   ok,
   ROLES,
   virusScanStep,
+  isCommitUnknown,
   isDatabaseUnavailable,
   DATABASE_RETRY_AFTER_S,
   type AppError,
@@ -436,7 +437,9 @@ export class MoodleImportService implements OnModuleInit {
       });
       return ok({ operation, replay: false });
     } catch (e) {
-      await deleteArchive(db, file.id);
+      // #737: after an unknown commit the import may be on its way and needs its archive. It stays; the cleanup removes
+      // an archive that no record names (AS-06).
+      if (!isCommitUnknown(e)) await deleteArchive(db, file.id);
       if (e instanceof RequestLostError) return invalid('/file', 'UPLOAD_INTERRUPTED');
       if (!isDuplicateKey(e)) throw e;
       const first = await this.imports().findOne({ ownerId, key });

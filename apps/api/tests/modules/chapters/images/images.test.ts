@@ -1,4 +1,7 @@
 import 'reflect-metadata';
+import type { MongoClient } from 'mongodb';
+import { KIT_MONGO } from '@mish/service-kit';
+import { loseCommitAnswer } from '../../../lost-commit';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Global, Module, type INestApplication } from '@nestjs/common';
@@ -937,6 +940,23 @@ describe('chapter images: every matrix cell over HTTP (generated)', () => {
       for (const [role, cell] of Object.entries(matrix.actions.get(action)!.cells)) {
         if (cell.effect !== 'undecided') expect(covered.has(`${action}/${role}`), `${action}/${role}`).toBe(true);
       }
+    }
+  });
+});
+
+describe('a picture whose commit is not answered keeps its bytes (#737)', () => {
+  it('the record points to a stored file, and the repeat returns the same picture', async () => {
+    const commit = loseCommitAnswer(app.get<MongoClient>(KIT_MONGO), async () => (await images().countDocuments()) > 0);
+    try {
+      const lost = await upload(makePng(), alice, { key: 'lost-commit-image' });
+      expect(commit.lost()).toBe(true);
+      expect(lost.status).toBe(503);
+      expect(await gridFiles().countDocuments()).toBe(1);
+      const again = await upload(makePng(), alice, { key: 'lost-commit-image' });
+      expect([again.status, again.headers['idempotent-replay']]).toEqual([201, 'true']);
+      expect((await download(again.body.imageId)).status).toBe(200);
+    } finally {
+      commit.restore();
     }
   });
 });

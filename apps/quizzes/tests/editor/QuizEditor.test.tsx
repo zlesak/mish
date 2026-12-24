@@ -2928,6 +2928,17 @@ describe('a create without an answer: the next save finds out what happened (#64
     },
   );
 
+  it('a repeat answered REQUEST_ALREADY_DONE: the made quiz is read and the change is its edit (#737)', async () => {
+    await fillAndSave();
+    enter(nameField(), ' dál');
+    replies.create = () =>
+      json({ type: 'x', title: 'x', status: 409, code: 'REQUEST_ALREADY_DONE', params: { id: 'new1' } }, 409);
+    await save();
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
+    expect(posts()).toHaveLength(2);
+    expect(puts()).toEqual([expect.objectContaining({ name: 'Nový dál', version: 1 })]);
+  });
+
   it('says it cannot be found out and creates nothing, as often as the author saves', async () => {
     lose = ['stored', 'not stored', 'not stored'];
     await fillAndSave();

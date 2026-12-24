@@ -1,4 +1,7 @@
 import 'reflect-metadata';
+import type { MongoClient } from 'mongodb';
+import { KIT_MONGO } from '@mish/service-kit';
+import { loseCommitAnswer, repeatAfterLostCommit } from '../../lost-commit';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Global, Module, type INestApplication } from '@nestjs/common';
@@ -359,6 +362,52 @@ describe('createChapter with Idempotency-Key (#524)', () => {
     expect(again.headers['idempotent-replay']).toBe('true');
     expect(again.body).toEqual(first.body);
     expect(await chapters().countDocuments()).toBe(1);
+  });
+
+  it('a chapter whose commit is not answered is not created a second time by the repeat (#737)', async () => {
+    const commit = loseCommitAnswer(
+      app.get<MongoClient>(KIT_MONGO),
+      async () => (await chapters().countDocuments()) > 0,
+    );
+    const send = async () =>
+      http()
+        .post('/api/chapters')
+        .set(await alice())
+        .set('Idempotency-Key', 'lost-commit-chapter')
+        .send(input());
+    try {
+      expect((await send()).status).toBe(503);
+      expect(commit.lost()).toBe(true);
+      const again = await send();
+      expect(await chapters().countDocuments()).toBe(1);
+      expect(again.status).toBe(409);
+      expect(again.body.code).toBe('REQUEST_ALREADY_DONE');
+      expect(again.body.params).toEqual({ id: (await chapters().findOne({}))!._id });
+    } finally {
+      commit.restore();
+    }
+  });
+});
+
+describe('restoreChapterVersion with Idempotency-Key (#737)', () => {
+  it('a restore whose commit is not answered is not applied a second time', async () => {
+    const id = await createId();
+    const saved = await http()
+      .put(`/api/chapters/${id}`)
+      .set(await alice())
+      .send(input({ name: 'Lebka 2', version: 1 }));
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    const made = await repeatAfterLostCommit(
+      app.get<MongoClient>(KIT_MONGO),
+      async () => (await chapters().findOne({ _id: id }))?.version === 3,
+      async () =>
+        http()
+          .post(`/api/chapters/${id}/versions/1/restore?version=2`)
+          .set(await alice())
+          .set('Idempotency-Key', 'lost-commit-restore'),
+    );
+    expect(made).toBe(id);
+    expect((await chapters().findOne({ _id: id }))?.version).toBe(3);
   });
 });
 

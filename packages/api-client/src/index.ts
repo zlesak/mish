@@ -9,6 +9,7 @@ export { queryDefaults, retryUnlessRefused } from './retry';
 export {
   answerWithin,
   createdItem,
+  madeId,
   isStored,
   nextVersion,
   publishSaved,

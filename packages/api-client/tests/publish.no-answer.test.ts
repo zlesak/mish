@@ -60,10 +60,24 @@ describe('a write that gets no answer (#715)', () => {
   it('a create is kept with its key and repeated, never made twice', async () => {
     const keys: string[] = [];
     const open = { current: undefined };
-    const first = watch(sendCreate((_, key) => (keys.push(key), never()), 'body', open));
+    const first = watch(
+      sendCreate(
+        (_, key) => (keys.push(key), never()),
+        'body',
+        open,
+        async () => 'item',
+      ),
+    );
     await vi.advanceTimersByTimeAsync(SAVE_GIVE_UP_MS);
     expect(first.end).toBe('CREATE_UNKNOWN');
-    const again = watch(sendCreate(async (_, key) => (keys.push(key), 'item'), 'changed', open));
+    const again = watch(
+      sendCreate(
+        async (_, key) => (keys.push(key), 'item'),
+        'changed',
+        open,
+        async () => 'item',
+      ),
+    );
     await vi.advanceTimersByTimeAsync(0);
     expect(again.end).toEqual({ created: 'item', body: 'body', repeated: true });
     expect(keys[1]).toBe(keys[0]);

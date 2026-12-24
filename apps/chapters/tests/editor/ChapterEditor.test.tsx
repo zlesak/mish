@@ -455,6 +455,40 @@ describe('creating a chapter (#25, #50)', () => {
     ]);
   }, 30_000);
 
+  it('a repeat answered REQUEST_ALREADY_DONE after a reload: the made chapter gets the text, the draft ends (#737)', async () => {
+    lostCreates = 1;
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    let posted = 0;
+    fetchSpy.mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'https://app').pathname;
+      const repeat = path === '/api/chapters' && init?.method === 'POST' && ++posted > 1;
+      const response = await usual(input, init);
+      if (!repeat) return response;
+      return json({ type: 'x', title: 'x', status: 409, code: 'REQUEST_ALREADY_DONE', params: { id: 'new1' } }, 409);
+    });
+    const name = () => screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }) as HTMLInputElement;
+    const save = () => user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await openNew();
+    await user().type(name(), 'Femur');
+    await type(threeSubchapters());
+    await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    await save();
+    await screen.findByRole('alert');
+    await user().type(name(), ' dál');
+    cleanup();
+    await openNew();
+    await user().click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
+    await waitFor(() => expect(name().value).toBe('Femur dál'));
+    await save();
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
+    expect(sent('POST', '/api/chapters')).toHaveLength(2);
+    expect(sent('PUT', '/api/chapters/new1').map((c) => c.body)).toEqual([
+      expect.objectContaining({ name: 'Femur dál', version: 1 }),
+    ]);
+    await waitFor(() => expect([...drafts.store!.data.keys()]).toEqual([]));
+  }, 30_000);
+
   it('a create without an answer, changed by someone else since: a conflict over version 1, the text stays (#646)', async () => {
     lostCreates = 1;
     const usual = fetchSpy.getMockImplementation()!;

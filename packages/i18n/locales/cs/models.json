@@ -423,6 +423,7 @@
     "FILE_CHECKING": "{file} se ještě kontroluje.",
     "FILE_BLOCKED": "{file} obsahuje škodlivý kód a byl zablokován. Odeberte ho, jinak model nejde uložit.",
     "FILE_REJECTED": "{file} server odmítl. Odeberte ho nebo nahrajte opravený soubor.",
+    "FILE_FAILED": "{file}: {reason}",
     "FILE_INTERRUPTED": "Nahrávání {file} se přerušilo. Zkuste ho nahrát znovu.",
     "UNPLACED_CSV_WITHOUT_TEXTURE": "{file}: k souboru oblastí chybí textura se stejným názvem.",
     "UNPLACED_CSV_FOR_MAIN_TEXTURE": "{file}: hlavní textura oblasti nemá; oblasti patří k dalším texturám.",

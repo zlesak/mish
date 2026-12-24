@@ -36,6 +36,8 @@ let grants: Grant[];
 let unreadable: boolean;
 /** As the server's idempotency: a key answers with the grant it made then, also after that grant was removed. */
 const answered = new Map<string, Grant>();
+/** #737: the answer of a stored key was not stored: a repeat gets only the id of the grant. */
+let answerUnstored = false;
 const keys: (string | null)[] = [];
 let made = 0;
 /** 0: one group; else so many groups, in pages of 100. */
@@ -67,6 +69,10 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     return new Response(null, { status: 204 });
   }
   let held = key ? answered.get(key) : undefined;
+  if (held && answerUnstored) {
+    const done = { type: 'x', title: 'x', status: 409, code: 'REQUEST_ALREADY_DONE', params: { id: held.id } };
+    return json(done, 409);
+  }
   if (!held) {
     held = {
       ...grant,
@@ -153,6 +159,7 @@ describe.each(['cs', 'en'])('#679: the access of a course, %s', (language) => {
     unreadable = false;
     grants = [];
     answered.clear();
+    answerUnstored = false;
     keys.length = 0;
     made = 0;
     vi.mocked(showToast).mockClear();
@@ -275,6 +282,28 @@ describe.each(['cs', 'en'])('#679: the access of a course, %s', (language) => {
     expect(grants).toHaveLength(1);
     expect(keys).toHaveLength(3);
     expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it('adding: a repeat answered REQUEST_ALREADY_DONE ends as added, no second grant (#737)', async () => {
+    const { send } = await lostUnread();
+    unreadable = false;
+    answerUnstored = true;
+    await send();
+    await closed();
+    expect(keys).toEqual([keys[0], keys[0]]);
+    expect(grants).toHaveLength(1);
+  });
+
+  it('adding: REQUEST_ALREADY_DONE for a grant removed meanwhile: it is made anew (#737)', async () => {
+    const { send } = await lostUnread();
+    unreadable = false;
+    answerUnstored = true;
+    grants = [];
+    await send();
+    await closed();
+    expect(grants).toHaveLength(1);
+    expect(keys).toHaveLength(3);
     expect(keys[2]).not.toBe(keys[0]);
   });
 

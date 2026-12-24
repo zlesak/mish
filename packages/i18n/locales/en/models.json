@@ -423,6 +423,7 @@
     "FILE_CHECKING": "{file} is still being checked.",
     "FILE_BLOCKED": "{file} contains malicious code and was blocked. Remove it, or the model cannot be saved.",
     "FILE_REJECTED": "The server refused {file}. Remove it or upload a fixed file.",
+    "FILE_FAILED": "{file}: {reason}",
     "FILE_INTERRUPTED": "Uploading {file} broke off. Try to upload it again.",
     "UNPLACED_CSV_WITHOUT_TEXTURE": "{file}: no texture of the same name for this areas file.",
     "UNPLACED_CSV_FOR_MAIN_TEXTURE": "{file}: the main texture has no areas; areas belong to the other textures.",

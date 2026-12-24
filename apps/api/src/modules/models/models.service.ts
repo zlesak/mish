@@ -15,6 +15,7 @@ import {
   type Problem,
   type ProblemFieldError,
   type Result,
+  noteIdempotentWrite,
 } from '@mish/service-kit';
 import {
   areasOf,
@@ -369,6 +370,7 @@ export class ModelsService implements OnModuleInit {
           usage: { chapters: [], quizzes: [] },
         };
         await this.models().insertOne(doc, { session });
+        await noteIdempotentWrite(session, { id: operation.id });
         return operation;
       });
       this.audit.record({
@@ -454,6 +456,7 @@ export class ModelsService implements OnModuleInit {
         if (updated === null)
           throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
         if (input.files === undefined) await this.publish(session, 'ModelChanged', updated);
+        await noteIdempotentWrite(session, { id: operation.id });
         return operation;
       });
       this.audit.record({ action: 'update', outcome: 'success', entity: { type: 'model', id, name } });

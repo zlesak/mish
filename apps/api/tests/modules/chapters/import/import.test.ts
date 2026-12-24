@@ -1,4 +1,7 @@
 import 'reflect-metadata';
+import type { MongoClient } from 'mongodb';
+import { KIT_MONGO } from '@mish/service-kit';
+import { loseCommitAnswer } from '../../../lost-commit';
 import type { Readable } from 'node:stream';
 import { Global, Module, type INestApplication } from '@nestjs/common';
 import { ExpressAdapter } from '@nestjs/platform-express';
@@ -762,5 +765,27 @@ describe('cleanup of archives (AS-06)', () => {
     expect(await archives().countDocuments()).toBe(0);
     expect(await db.collection(IMPORTS_COLLECTION).countDocuments()).toBe(0);
     expect(app.get(CleanupRegistry)).toBeDefined();
+  });
+});
+
+describe('an import whose commit is not answered keeps its archive (#737)', () => {
+  it('the import goes on to its chapter, and the repeat returns the same operation', async () => {
+    const records = () => t.db.collection(IMPORTS_COLLECTION);
+    const commit = loseCommitAnswer(
+      app.get<MongoClient>(KIT_MONGO),
+      async () => (await records().countDocuments()) > 0,
+    );
+    try {
+      const archive = oneChapter('<p>Text</p>');
+      const lost = await importZip(archive, { idem: 'lost-commit-import' });
+      expect(commit.lost()).toBe(true);
+      expect(lost.status).toBe(503);
+      const again = await importZip(archive, { idem: 'lost-commit-import' });
+      expect(again.status).toBe(202);
+      expect((await settle(again.body.id)).state).toBe('succeeded');
+      expect(await chapters().countDocuments()).toBe(1);
+    } finally {
+      commit.restore();
+    }
   });
 });

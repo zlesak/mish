@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { loseCommitAnswer, repeatAfterLostCommit } from '../../lost-commit';
 import fs from 'node:fs';
 import { deflateSync } from 'node:zlib';
 import http_ from 'node:http';
@@ -1356,6 +1357,42 @@ describe('publication (#46), versions (MOD-018, R36), owner (#113)', () => {
     expect(ok.body).toMatchObject({ ownerId: 'dana-sub', creatorId: 'alice-sub', version: 2 });
     expect(log.lines().some((l) => l['event.action'] === 'owner-changed' && l['mish.entity.id'] === id)).toBe(true);
     expect(await outbox().findOne({ type: 'ModelChanged' })).toMatchObject({ data: { ownerId: 'dana-sub' } });
+  });
+});
+
+describe('createModel and updateModel with a lost commit (#737)', () => {
+  it('createModel: the repeat names the operation of the one model', async () => {
+    const uploadId = await cleanUpload('alice-sub', 'organ.glb');
+    const idempotency = key();
+    const made = await repeatAfterLostCommit(
+      appClient(),
+      async () => (await models().countDocuments()) > 0,
+      async () =>
+        http()
+          .post('/api/models')
+          .set(await auth('alice-sub'))
+          .set('Idempotency-Key', idempotency)
+          .send({ name: 'Lebka', files: { uploadId, fileSenseType: 'MODEL' } }),
+    );
+    expect(await models().countDocuments()).toBe(1);
+    expect((await ops().findOne({ _id: made! }))?.kind).toBe('model-processing');
+  });
+
+  it('updateModel: the repeat names the operation and raises no version again', async () => {
+    const m = await seedModel({ version: 4 });
+    const idempotency = key();
+    const made = await repeatAfterLostCommit(
+      appClient(),
+      async () => (await models().findOne({ _id: m._id }))?.version === 5,
+      async () =>
+        http()
+          .put(`/api/models/${m._id.toHexString()}`)
+          .set(await auth('alice-sub'))
+          .set('Idempotency-Key', idempotency)
+          .send({ name: 'B', version: 4 }),
+    );
+    expect((await models().findOne({ _id: m._id }))?.version).toBe(5);
+    expect(await ops().findOne({ _id: made! })).not.toBeNull();
   });
 });
 
@@ -4959,4 +4996,25 @@ describe('writes of a model deleted after the guard’s load', () => {
       expect([res.status, res.body.code], JSON.stringify(res.body)).toEqual([404, 'NOT_FOUND']);
     },
   );
+});
+
+describe('an upload whose commit is not answered keeps its file (#737)', () => {
+  it('the record points to a stored file, and the repeat returns the same upload', async () => {
+    const commit = loseCommitAnswer(
+      app.get<MongoClient>(KIT_MONGO),
+      async () => (await uploads().countDocuments()) > 0,
+    );
+    try {
+      const lost = await upload('alice-sub', 'organ.glb', FILES['organ.glb'], 'lost-commit-upload');
+      expect(commit.lost()).toBe(true);
+      expect(lost.status).toBe(503);
+      expect(await gridFiles().countDocuments({ _id: (await uploads().findOne())!._id })).toBe(1);
+      const again = await upload('alice-sub', 'organ.glb', FILES['organ.glb'], 'lost-commit-upload');
+      expect(again.status).toBe(202);
+      expect((await settle(again.body.id)).state).toBe('succeeded');
+      expect(await gridFiles().countDocuments()).toBe(1);
+    } finally {
+      commit.restore();
+    }
+  });
 });

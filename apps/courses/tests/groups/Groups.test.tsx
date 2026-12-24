@@ -1458,6 +1458,23 @@ describe('a group created without an answer and changed since (#646)', () => {
     ]);
   };
 
+  it('a repeat answered REQUEST_ALREADY_DONE: the made group is read and the change is its edit (#737)', async () => {
+    server();
+    const user = await lostCreate();
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    onTestFinished(() => void vi.mocked(fetch).mockImplementation(usual));
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const response = await usual(input, init);
+      if (new URL(String(input), 'https://app').pathname !== '/api/groups' || init?.method !== 'POST') return response;
+      return json({ type: 'x', title: 'x', status: 409, code: 'REQUEST_ALREADY_DONE', params: { id: 'g1' } }, 409);
+    });
+    await user.type(name(), ' B');
+    await submit(user);
+    await founded('Kroužek B');
+    expect(posts()).toHaveLength(2);
+    expect(puts()).toEqual([expect.objectContaining({ name: 'Kroužek B', version: 1 })]);
+  });
+
   it('renamed elsewhere: opens the group, says the edits were not saved, never overwrites', async () => {
     server();
     const user = await lostCreate();

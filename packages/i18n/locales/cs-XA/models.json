@@ -423,6 +423,7 @@
     "FILE_CHECKING": "⟦{file} šěě jěšťěě kóňťřóólůjěě.⟧",
     "FILE_BLOCKED": "⟦{file} óóbšáhůůjě škóóďlívýý kóď áá býl žááblókóóváň. ÓÓďěběěřťě hóó, jíňáák móďěěl ňějďěě ůlóóžíť.⟧",
     "FILE_REJECTED": "⟦{file} šěěřvěř óóďmíťl. ÓÓďěběěřťě hóó ňěbóó ňáhřáájťě óópřávěěňý šóóůbóóř.⟧",
+    "FILE_FAILED": "⟦{file}: {reason}⟧",
     "FILE_INTERRUPTED": "⟦Ňááhřávááňí {file} šěě přěřůůšílóó. Žkůšťěě hó ňááhřáť žňóóvů.⟧",
     "UNPLACED_CSV_WITHOUT_TEXTURE": "⟦{file}: k šóóůbóóřů óóblášťíí čhýbíí ťěxťůůřá šěě šťějňýým ňážvěěm.⟧",
     "UNPLACED_CSV_FOR_MAIN_TEXTURE": "⟦{file}: hláávňí ťěěxťůřáá óbláášťí ňěěmá; óóblášťíí páťříí k ďálšíím ťěxťůůřám.⟧",
