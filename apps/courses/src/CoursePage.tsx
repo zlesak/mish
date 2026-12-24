@@ -12,7 +12,8 @@ import { ErrorLayout, useHeadingFocusWhen } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterInCourseHref, COURSE_PROGRESS_KEY, rememberCourse } from '@mish/course-context';
-import { ChapterTimeline, type ChapterState, type TimelineStep } from './ChapterTimeline';
+import { readingState, useReadingText, type ReadingCount } from '@mish/course-context/reading';
+import { ChapterTimeline, type TimelineStep } from './ChapterTimeline';
 import { useProblemText } from './common/problem';
 import { SignedIn } from './common/SignedIn';
 import { hrefs } from './routes';
@@ -26,7 +27,7 @@ import styles from './courses.module.css';
 const PROGRESS_PAGES = 5;
 const PROGRESS_SIZE = 20;
 
-type Progress = ReadonlyMap<string, { read: number; total: number }>;
+type Progress = ReadonlyMap<string, ReadingCount>;
 
 /**
  * The reader's progress in the course's chapters, from the listing of chapters they have started (newest first): read
@@ -129,27 +130,13 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
   // zpřístupnění kurzu".
   const badge = (c: CourseChapter) => (canManage ? reachBadge(c.grantingOwnerIds, user?.id, isAdmin) : null);
   const hasForeign = canManage && chapters.some((c) => reachBadge(c.grantingOwnerIds, user?.id, false) !== null);
-  const done = (c: CourseChapter) => {
-    const p = progress.data?.get(c.chapterId);
-    return p !== undefined && p.total > 0 && p.read >= p.total;
-  };
+  const readingText = useReadingText();
+  const done = (c: CourseChapter) => readingState(progress.data?.get(c.chapterId)) === 'read';
   const readCount = chapters.filter(done).length;
   // "Začít" / "Pokračovat": the first chapter not read through yet; all read: "Číst znovu od začátku", the first one (#434).
   const unread = chapters.find((c) => !done(c));
   const resume = unread ?? chapters[0];
   const started = progress.data !== undefined && progress.data.size > 0;
-  // Without the progress (still loading or unreadable) a chapter says nothing about it (#663).
-  const stateOf = (c: CourseChapter): ChapterState | null => {
-    if (!progress.data) return null;
-    if (done(c)) return 'read';
-    return progress.data.has(c.chapterId) ? 'reading' : 'not-started';
-  };
-  const stateText = (c: CourseChapter) => {
-    const p = progress.data?.get(c.chapterId);
-    if (!p) return t('page.notStarted');
-    if (done(c)) return t('page.read');
-    return t('page.reading', { read: p.read, total: p.total });
-  };
   const open = (chapterId: string) => rememberCourse(chapterId, courseId);
   const steps: TimelineStep[] = chapters.map((c) => {
     const reach = badge(c);
@@ -158,8 +145,9 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
       name: c.name.trim() || t('common.unnamed'),
       href: chapterInCourseHref(c.chapterId, courseId),
       onOpen: () => open(c.chapterId),
-      state: stateOf(c),
-      stateText: stateText(c),
+      // Without the progress (still loading or unreadable) a chapter says nothing about it (#663).
+      state: progress.data ? readingState(progress.data.get(c.chapterId)) : null,
+      stateText: readingText(progress.data?.get(c.chapterId)),
       // All read: the main action starts over, which is no chapter to point at.
       current: progress.data !== undefined && c.chapterId === unread?.chapterId,
       badges: (

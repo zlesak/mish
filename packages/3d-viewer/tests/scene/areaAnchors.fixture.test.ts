@@ -3,7 +3,8 @@ import path from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { cpuMsOf } from '../cpu';
-import { computeAreaAnchors, type FocusMesh } from '../../src/scene/areaFocus';
+import { computeAreaAnchors } from '../../src/scene/areaAnchors';
+import type { FocusMesh } from '../../src/scene/worldMesh';
 
 // #286: the anchors of the callouts on the viewer's own fixture – the largest model there is (fixtures/sample_model.glb,
 // a UV sphere, 1 024 triangles) with its areas mask (fixtures/sample_areas.png, three patches) – read from the files, no

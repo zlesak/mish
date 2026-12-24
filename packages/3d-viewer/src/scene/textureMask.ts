@@ -1,4 +1,4 @@
-import type { FocusRequest } from './areaFocus';
+import type { FocusRequest } from './areaMessages';
 import type { RGB } from './types';
 
 /** Request to the mask worker (the old `textureMaskWorker.js` message, typed). */

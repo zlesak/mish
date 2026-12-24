@@ -9,7 +9,6 @@ import { QuizModelChangedConsumer } from './model-changed.consumer';
 import { ModelQuizQuestionsModule } from './model-questions';
 import { QuizOwnerDirectory } from './ports';
 import { QuizzesPublicApi, QuizzesPublicApiImpl } from './public-api';
-import { QuizzesPublishedCount } from './published-count';
 import { QuizLoader } from './quiz.loader';
 import { QuizzesController } from './quizzes.controller';
 import { QuizzesService } from './quizzes.service';
@@ -32,13 +31,12 @@ import { QuizzesService } from './quizzes.service';
     QuizIssueProjection,
     QuizModelChangedConsumer,
     { provide: QuizzesPublicApi, useClass: QuizzesPublicApiImpl },
-    { provide: QuizzesPublishedCount, useExisting: QuizzesService },
     {
       provide: QuizOwnerDirectory,
       inject: [UsersPublicApi],
       useFactory: (users: UsersPublicApi): QuizOwnerDirectory => ({ isTeacher: (sub) => users.isTeacher(sub) }),
     },
   ],
-  exports: [QuizzesPublicApi, QuizzesPublishedCount],
+  exports: [QuizzesPublicApi],
 })
 export class QuizzesModule {}

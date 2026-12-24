@@ -939,3 +939,77 @@ describe('#455 the areas texture mode', () => {
     expect(() => controller.setPartsTextureMode('as-is')).not.toThrow();
   });
 });
+
+it('#787 a new file of a texture not shown, or of another model, switches no texture (a highlight stays)', async () => {
+  const { controller, instances } = controllerWithMocks();
+  await controller.init(document.createElement('canvas'));
+  const scene = instances[0]!;
+  const models = (other: string, second: string) => [
+    {
+      id: 'm1',
+      url: '/m1',
+      textures: [
+        { id: 't1', url: '/t1' },
+        { id: 't2', url: other },
+      ],
+    },
+    { id: 'm2', url: '/m2', textures: [{ id: 't1', url: second }] },
+  ];
+  const selection = { activeModelId: 'm1', textureId: 't1' };
+  controller.sync(models('/t2', '/s1'), selection);
+  await controller.idle();
+  scene.switchOtherTexture.mockClear();
+
+  controller.sync(models('/t2b', '/s1b'), selection);
+  await controller.idle();
+
+  expect(scene.removeOtherTexture).toHaveBeenCalledTimes(2);
+  expect(scene.switchOtherTexture).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['its areas texture', '/main', '/t1b'],
+  ['the main texture', '/main2', '/t1'],
+])('#787 a result’s correct area is drawn again after a new file of %s', async (_name, main, areas) => {
+  const { controller, instances } = controllerWithMocks();
+  await controller.init(document.createElement('canvas'));
+  const scene = instances[0]!;
+  const models = (mainTextureUrl: string, url: string) => [
+    { id: 'm1', url: '/m1', mainTextureUrl, textures: [{ id: 't1', url }] },
+  ];
+  const selection = { activeModelId: 'm1', textureId: null, correctArea: { textureId: 't1', color: '#00ff00' } };
+  controller.sync(models('/main', '/t1'), selection);
+  await controller.idle();
+  scene.applyMaskToMainTexture.mockClear();
+
+  controller.sync(models(main, areas), selection);
+  await controller.idle();
+
+  expect(scene.applyMaskToMainTexture).toHaveBeenCalledTimes(1);
+  // The same area from a new file: the camera stays where the user has it.
+  expect((scene.applyMaskToMainTexture.mock.calls[0] as unknown[])[6]).toBe(true);
+});
+
+it.each([
+  ['area', 'highlight'],
+  ['correct area', 'correctArea'],
+] as const)('#787 another %s asked for along with the new file is flown to', async (_name, field) => {
+  const { controller, instances } = controllerWithMocks();
+  await controller.init(document.createElement('canvas'));
+  const scene = instances[0]!;
+  const models = (url: string) => [{ id: 'm1', url: '/m1', mainTextureUrl: '/main', textures: [{ id: 't1', url }] }];
+  const selection = (color: string) => ({
+    activeModelId: 'm1',
+    textureId: null,
+    [field]: { textureId: 't1', color },
+  });
+  controller.sync(models('/t1'), selection('#ff0000'));
+  await controller.idle();
+  scene.applyMaskToMainTexture.mockClear();
+
+  controller.sync(models('/t1b'), selection('#0000ff'));
+  await controller.idle();
+
+  expect(scene.applyMaskToMainTexture).toHaveBeenCalledTimes(1);
+  expect((scene.applyMaskToMainTexture.mock.calls[0] as unknown[])[6]).toBeUndefined();
+});

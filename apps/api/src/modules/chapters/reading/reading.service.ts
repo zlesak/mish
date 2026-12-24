@@ -183,7 +183,13 @@ export class ReadingService {
     if (access === null) return empty;
     const [result] = await this.collection
       .aggregate<{ total: { n: number }[]; page: Pick<ReadingDocument, '_id' | 'chapterId'>[] }>([
-        { $match: { userId: principal.sub } },
+        // Asked chapters are addressed by the caller's own row keys: the `_id` index, however many rows there are.
+        {
+          $match: {
+            userId: principal.sub,
+            ...(query.chapterId && { _id: { $in: query.chapterId.map((id) => readingId(principal.sub, id)) } }),
+          },
+        },
         { $sort: { lastVisited: -1, _id: 1 } },
         {
           $lookup: {
@@ -215,7 +221,8 @@ export class ReadingService {
           { projection: { accessGrants: 0, subchapterModels: 0, mainAreas: 0, nameKey: 0, creatorNameKey: 0 } },
         )
         .toArray(),
-      this.collection.find({ userId: principal.sub, chapterId: { $in: pageIds } }).toArray(),
+      // By key: an index on the chapter would read every student's row of it.
+      this.collection.find({ _id: { $in: pageIds.map((id) => readingId(principal.sub, id)) } }).toArray(),
     ]);
     const chapterById = new Map(docs.map((d) => [d._id, d]));
     const rowByChapter = new Map(rows.map((r) => [r.chapterId, r]));

@@ -1,17 +1,11 @@
 import * as THREE from 'three';
 import type { Model } from './Model';
 import { download, isAbortError, linkSignals } from './download';
-import type {
-  AnchorArea,
-  AnchorsRequest,
-  AnchorsResponse,
-  AreaAnchor,
-  AreaIndexImage,
-  AreaFocus,
-  FocusMesh,
-  FocusResponse,
-  FocusView,
-} from './areaFocus';
+import type { AreaAnchor } from './areaAnchors';
+import type { AreaFocus, FocusView } from './areaFocus';
+import type { AnchorArea, AreaIndexImage } from './areaIndex';
+import type { AnchorsRequest, AnchorsResponse, FocusResponse } from './areaMessages';
+import type { FocusMesh } from './worldMesh';
 import { meshBuffers } from './meshBuffers';
 import type { MaskRequest, MaskResponse } from './textureMask';
 import type { AuthHeaders, HighlightBase, MaskResult, ModelSwitchResult, ProgressCallback, RGB } from './types';
@@ -59,7 +53,7 @@ export class TextureManager {
   private anchorChain: Promise<void> = Promise.resolve();
   private anchorCache = new WeakMap<
     Model,
-    Map<string, { signature: string; anchors: AreaAnchor[]; areaIndex: AreaIndexImage }>
+    Map<string, { signature: string; image: unknown; anchors: AreaAnchor[]; areaIndex: AreaIndexImage }>
   >();
 
   /**
@@ -373,10 +367,11 @@ export class TextureManager {
     signal?: AbortSignal,
   ): Promise<AreaAnchor[] | null> {
     const signature = areas.map((area) => `${area.key}=${area.color.r},${area.color.g},${area.color.b}`).join(';');
-    const cached = this.anchorCache.get(model)?.get(textureId);
-    if (cached?.signature === signature) return cached.anchors;
-    if (signal?.aborted) return null;
     const image = model.getOtherTexture(textureId)?.texture.image as SizedImage | null | undefined;
+    const cached = this.anchorCache.get(model)?.get(textureId);
+    // Of this very picture: a new file under the same id is computed again (#787).
+    if (cached?.signature === signature && cached.image === image) return cached.anchors;
+    if (signal?.aborted) return null;
     if (!image || !image.width || !image.height || !model.modelLoader) return null;
 
     let worker: Worker | null = null;
@@ -408,7 +403,7 @@ export class TextureManager {
         let perTexture = this.anchorCache.get(model);
         if (!perTexture) this.anchorCache.set(model, (perTexture = new Map()));
         const anchors = answer.anchors.map((anchor) => ({ ...anchor, texture: textureId }));
-        perTexture.set(textureId, { signature, anchors, areaIndex: answer.areaIndex });
+        perTexture.set(textureId, { signature, image, anchors, areaIndex: answer.areaIndex });
         return anchors;
       }
       if ('anchorsError' in answer) console.warn('Area callouts failed:', answer.anchorsError);
@@ -428,7 +423,8 @@ export class TextureManager {
    * {@link computeAreaAnchors} has answered for that model and texture.
    */
   areaIndex(model: Model, textureId: string): AreaIndexImage | null {
-    return this.anchorCache.get(model)?.get(textureId)?.areaIndex ?? null;
+    const cached = this.anchorCache.get(model)?.get(textureId);
+    return cached && cached.image === model.getOtherTexture(textureId)?.texture.image ? cached.areaIndex : null;
   }
 
   /**

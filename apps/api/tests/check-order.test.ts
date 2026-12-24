@@ -122,6 +122,11 @@ describe('checkOrder method: 405 with Allow on a known path, after 401 (#368)', 
       http().delete('/api/nothing-here').set(as('teacher')),
       http().get(`/api/chapters/${ID}/nothing`).set(as('teacher')),
       http().options('/api/nothing-here').set(as('teacher')),
+      // #773: the removed public summary is an unknown path like any other.
+      http().get('/api/summary'),
+      http().get('/api/summary').set(as('student')),
+      http().post('/api/summary'),
+      http().post('/api/summary').set(as('teacher')),
     ]) {
       const res = await r;
       expect(res.status).toBe(404);

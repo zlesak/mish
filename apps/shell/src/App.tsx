@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Navigate, Route, useNavigate } from 'react-router';
 import { RequireRole } from './auth/RequireRole';
 import { SignInPage } from './auth/SignInPage';
@@ -6,9 +6,9 @@ import { CookieNotice } from './cookies/CookieNotice';
 import { NotFoundPage } from './errors/NotFoundPage';
 import { lazyOr, PageFailed } from './errors/PartFailed';
 import { createEventBus } from './events';
-import { InfoPage } from './info/InfoPage';
 import { LandingPage } from './landing/LandingPage';
 import { NavigationFocusRequest } from './layout/navigationFocus';
+import { holdPlaceOverReload } from './layout/place';
 import { useRenderedLocation } from './layout/renderedLocation';
 import { SteppedRoutes } from './layout/SlowStep';
 import { useLinkNavigation } from './layout/useLinkNavigation';
@@ -36,12 +36,18 @@ const docs = (
   </Suspense>
 );
 
+// And the information page with its contents: no other page needs them (bootstrap.tsx starts it early on `/info`).
+// It has no boundary of its own: the one above the routes (SlowStep.tsx) keeps the page before it until it is there.
+const InfoPage = lazyOr<object>(() => import('./info/InfoPage').then((m) => ({ default: m.InfoPage })), PageFailed);
+
 /** Routes of the shell: its own pages and every remote under its base path (routing through the URL, DS-02). */
 export function App() {
   const [events] = useState(createEventBus);
   useLinkNavigation(useNavigate());
   // #483: the location this commit shows, for the e2e suite's settle() (the URL changes before the page does).
   useRenderedLocation();
+  // #772: the place a reload left, once the application has taken over the pre-rendered markup.
+  useEffect(() => holdPlaceOverReload(), []);
   return (
     <>
       <NavigationFocusRequest />

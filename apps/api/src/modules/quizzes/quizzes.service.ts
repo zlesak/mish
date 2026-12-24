@@ -108,11 +108,6 @@ export class QuizzesService {
     return this.mongo.db().collection<QuizDocument>(QUIZZES_COLLECTION);
   }
 
-  /** NAV-008 (QuizzesPublishedCount): published quizzes. */
-  countPublished(): Promise<number> {
-    return this.collection.countDocuments({ state: 'published' });
-  }
-
   private get guards(): Collection<ChapterGuardDocument> {
     return this.mongo.db().collection<ChapterGuardDocument>(CHAPTER_GUARDS_COLLECTION);
   }

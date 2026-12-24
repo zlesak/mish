@@ -198,6 +198,7 @@
       "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla."
     },
     "owner": {
+      "loading": "Načítám učitele…",
       "button": "Změnit vlastníka",
       "title": "Předat kvíz „{name}“ jinému učiteli",
       "search": "Hledat učitele podle jména",

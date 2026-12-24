@@ -16,7 +16,6 @@ Složky v `src/modules/<modul>`; slovník pojmů a vlastnictví kolekcí viz [AR
 | `search` | hledání jako projekce z událostí ostatních modulů |
 | `docs` | návody (dokumentace v aplikaci) pro přihlášené z `guides/`, jen česky; veřejné jsou v `apps/shell/public/docs` |
 | `analytics` | analytika učení: příjem událostí z prohlížeče, přehledy pro učitele a studenta, export pro výzkum |
-| `summary` | veřejné počty publikovaného obsahu pro úvodní stránku, `GET /api/summary` |
 | `users` | známí uživatelé (hledání při přidávání do skupiny) |
 | `flags` | příznaky funkcí, `GET /api/flags` |
 | `rum` | příjem web-vitals a chyb z prohlížeče, `POST /api/rum` ([README modulu](src/modules/rum/README.md)) |

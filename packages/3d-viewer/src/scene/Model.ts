@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { UvSampling } from './areaFocus';
+import type { UvSampling } from './uvSampling';
 import type { TextureEntry } from './types';
 
 type MappedMaterial = THREE.Material & {

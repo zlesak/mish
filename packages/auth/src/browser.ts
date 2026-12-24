@@ -62,6 +62,9 @@ export function frameSignin(url: string, timeoutMs = SILENT_TIMEOUT_MS): Promise
   frame.hidden = true;
   frame.setAttribute('aria-hidden', 'true');
   frame.tabIndex = -1;
+  // A name no earlier frame had: after Back or Forward WebKit loads into a frame added before the page's load event what
+  // the frame of the same name showed then (the old callback page), not `url`.
+  frame.name = `mish-restore-${crypto.randomUUID()}`;
   const result = awaitCallback(
     url,
     () => frame.contentWindow,

@@ -4,6 +4,7 @@ import { Skeleton } from '@mish/ui/skeleton';
 import { reloadForRetry } from '../errors/retry';
 import actions from './actions.module.css';
 import { focusContent } from './navigationFocus';
+import { startAtTop } from './place';
 import styles from './PageLoading.module.css';
 import { ShellPage } from './ShellPage';
 
@@ -91,6 +92,7 @@ export function LoadingStatus({ text }: { text: string }) {
  */
 export function PageLoading() {
   const { t } = useTranslation('shell');
+  useLayoutEffect(startAtTop, []);
   return (
     <ShellPage title={t('shell:remote.loading')} titleHidden placeholder>
       <Waiting label={t('shell:remote.loading')} />

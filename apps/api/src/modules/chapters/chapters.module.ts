@@ -21,7 +21,6 @@ import { GroupDeletedConsumer } from './group-deleted.consumer';
 import { GroupDirectory, OwnerDirectory } from './ports';
 import { ChaptersPublicApi, ChaptersPublicApiImpl } from './public-api';
 import { ChapterOutlineSource, ChapterOutlineSourceImpl } from './outline-source';
-import { ChaptersPublishedCount } from './published-count';
 import { ReadingController } from './reading/reading.controller';
 import { ReadingLoader } from './reading/reading.loader';
 import { ReadingService } from './reading/reading.service';
@@ -70,7 +69,6 @@ import { ChapterVersionsController } from './versions/versions.controller';
     ReadingService,
     ReadingLoader,
     { provide: ChaptersPublicApi, useClass: ChaptersPublicApiImpl },
-    { provide: ChaptersPublishedCount, useExisting: ChaptersService },
     { provide: ChapterOutlineSource, useClass: ChapterOutlineSourceImpl },
     { provide: ReadingSummarySource, useClass: ReadingSummarySourceImpl },
     {
@@ -98,6 +96,6 @@ import { ChapterVersionsController } from './versions/versions.controller';
     // PV-8: model events → the stored issueCount of the chapters over the model (CH-039).
     ChapterIssuesConsumer,
   ],
-  exports: [ChaptersPublicApi, ChaptersPublishedCount, ChapterOutlineSource, ReadingSummarySource],
+  exports: [ChaptersPublicApi, ChapterOutlineSource, ReadingSummarySource],
 })
 export class ChaptersModule {}

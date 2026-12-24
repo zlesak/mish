@@ -19,7 +19,8 @@ import { renderChapterImage } from '../common/ChapterImageById';
 import { useProblemText } from '../common/problem';
 import styles from './Editor.module.css';
 
-// One chunk with the conflict's differences (ChapterEditor loads both from here: one remoteEntry hash entry, not two).
+// One chunk with the conflict's differences (the history and conflict dialogs load both from here: one remoteEntry hash
+// entry, not two).
 export { default as ConflictDiff } from './ConflictDiff';
 
 /** CH-042: the history holds at most 20 versions, so one page shows all of them. */

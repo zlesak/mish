@@ -65,6 +65,13 @@ describe('chapters listing for a teacher (#91)', () => {
     await fakeAuth(tokensFor('alice-sub', ['student', 'teacher'], 'alice')).restore();
   });
 
+  it('#669, CH-054: a teacher sees the list as before: no reading progress, and none asked for', async () => {
+    render(remote(i18n, '/chapters'));
+    await screen.findByRole('link', { name: 'Stehenní kost' });
+    expect(document.querySelector('[data-progress]')).toBeNull();
+    expect(fetchSpy.mock.calls.filter(([url]) => String(url).includes('reading-progress'))).toEqual([]);
+  });
+
   it('rows link to the reader, with state, models and author; the count right away', async () => {
     render(remote(i18n, '/chapters'));
     const link = await screen.findByRole('link', { name: 'Stehenní kost' });

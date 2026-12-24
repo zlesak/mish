@@ -14,6 +14,7 @@
   },
   "list": {
     "count": "⟦{count,plural,one{# káápíťóólá} few{# káápíťóólý} other{# káápíťóól} =0{Žááďňá káápíťóólá}}⟧",
+    "yourProgress": "⟦Vááš póšťůůp:⟧",
     "counting": "⟦Póóčíťáám kápííťólýý…⟧",
     "range": "⟦Žóóbřážěěňó {from, number}–{to, number} ž {total, number}⟧",
     "loading": "⟦Ňááčíťáám kápííťólýý⟧",
