@@ -465,8 +465,11 @@ describe('creating a chapter (#25, #50)', () => {
     fetchSpy.mockImplementation(async (input, init) => {
       const response = await usual(input, init);
       if (new URL(String(input), 'https://app').pathname !== '/api/chapters/new1') return response;
-      // Dana's version 2: a write over version 1 is refused.
-      if (init?.method === 'PUT') return problem(409, 'VERSION_CONFLICT');
+      // Dana's version 2: a write over version 1 is refused. Late enough for the editor to be the chapter's by then.
+      if (init?.method === 'PUT') {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return problem(409, 'VERSION_CONFLICT');
+      }
       return json({ ...((await response.json()) as object), name: 'Od Dany', version: 2 });
     });
     const name = () => screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }) as HTMLInputElement;
@@ -479,7 +482,10 @@ describe('creating a chapter (#25, #50)', () => {
     await screen.findByRole('alert');
     await user().type(name(), ' dál');
     await save();
-    expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    // The text is kept, and the dialog says so.
+    expect(within(dialog).getByText(t('editor.conflict.reloadNote'))).toBeTruthy();
+    expect(drafts.store!.data.get('alice-sub:chapter:new1')).toMatchObject({ kept: true });
     expect(sent('PUT', '/api/chapters/new1').map((c) => c.body)).toEqual([expect.objectContaining({ version: 1 })]);
     expect(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')), hidden: true })).toHaveProperty(
       'value',

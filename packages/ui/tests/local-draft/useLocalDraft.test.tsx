@@ -962,3 +962,16 @@ describe('useLocalDraft: offers, late saves and other tabs (#732)', () => {
     expect(texts(store)).toContain('typed');
   });
 });
+
+it('keep(saved) of a save sent before the new item got its id keeps the text of the open editor (#646)', async () => {
+  const store = createMemoryStore();
+  const view = render(<Harness store={store} current={{ text: 'a' }} dirty />);
+  await act(() => vi.advanceTimersByTimeAsync(5000));
+  const sending = api;
+  view.rerender(
+    <Harness store={store} current={{ text: 'ab' }} dirty id="c9" server={{ version: 1, updated: null }} />,
+  );
+  await act(async () => {});
+  await act(async () => expect(await sending.keep({ id: 'c9', version: 1 })).toBe(true));
+  expect(store.data.get('u1:chapter:c9')).toEqual({ baseVersion: 1, savedAt: NOW, body: { text: 'ab' }, kept: true });
+});

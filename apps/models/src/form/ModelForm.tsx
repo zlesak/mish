@@ -1125,7 +1125,8 @@ function ModelForm({
     resumeRef.current = undefined;
     // The author may have changed something while the server was read; a refused file is where the keyboard goes.
     if (blocked) {
-      if (errors[0]?.fileKey) document.getElementById(rowId(errors[0].fileKey))?.focus();
+      const refusedKey = errors.find((e) => e.fileKey)?.fileKey;
+      if (refusedKey) document.getElementById(rowId(refusedKey))?.focus();
     } else if (resume.publish && resume.seen && warnings.some((w) => !resume.seen!.includes(warningId(w))))
       tryPublish();
     else void requestSave(resume.publish);

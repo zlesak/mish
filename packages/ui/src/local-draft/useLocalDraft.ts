@@ -474,11 +474,12 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
               : parked && same(parked.body, bodyRef.current)
                 ? { at: aside, record: parked }
                 : undefined;
-          // Gone means deleted on purpose (discarded, saved since, signed out): it stays gone.
-          if (!mine) return [];
+          // Gone means deleted on purpose (discarded, saved since, signed out): it stays gone. An open editor's save
+          // may have been sent before a new item got its id: its text is under that key by now.
+          if (!mine && (left || !saved)) return [];
           const savedAt = now?.() ?? Date.now();
           if (!saved) {
-            stored = { from: mine.at, at: mine.at, record: { ...mine.record, savedAt, kept: true } };
+            stored = { from: mine!.at, at: mine!.at, record: { ...mine!.record, savedAt, kept: true } };
             return [[stored.at, stored.record]];
           }
           const record = {
@@ -489,13 +490,13 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
           } as const;
           // In place of a set-aside copy of this entity; under its key unless another editor's text is there.
           const at =
-            mine.at !== key && to === key
+            mine && mine.at !== key && to === key
               ? mine.at
               : there && isForeign(there) && !same(there.body, record.body)
                 ? parkedKey(to, savedAt)
                 : to;
-          stored = { from: mine.at, at, record };
-          return [[at, record], ...(mine.at !== at ? [[mine.at, undefined] satisfies DraftWrite] : [])];
+          stored = { from: mine?.at ?? at, at, record };
+          return [[at, record], ...(mine && mine.at !== at ? [[mine.at, undefined] satisfies DraftWrite] : [])];
         });
         if (!stored) return false;
         // A "new" editor opened meanwhile offers the old text: saving it there would create it twice.

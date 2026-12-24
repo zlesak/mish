@@ -2998,9 +2998,16 @@ describe('a create without an answer: the next save finds out what happened (#64
   it('the quiz was changed meanwhile: a conflict, the typed text stays', async () => {
     await fillAndSave();
     enter(nameField(), ' dál');
-    replies.update = () => problem(409, 'VERSION_CONFLICT');
+    // Late enough for the editor to be the quiz's by then.
+    replies.update = () =>
+      new Promise<Response>((resolve) =>
+        setTimeout(() => resolve(problem(409, 'VERSION_CONFLICT')), 200),
+      ) as unknown as Response;
     await save();
-    expect(await screen.findByRole('alertdialog', { name: t('conflict.title') })).toBeTruthy();
+    const dialog = await screen.findByRole('alertdialog', { name: t('conflict.title') });
+    // The text is kept, and the dialog says so.
+    expect(within(dialog).getByText(t('conflict.reloadNote'))).toBeTruthy();
+    expect(drafts.store!.data.get('alice-sub:quiz:new1')).toMatchObject({ kept: true });
     await user().click(screen.getByRole('button', { name: t('conflict.back') }));
     expect(nameField().value).toBe('Nový dál');
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1/edit'));
