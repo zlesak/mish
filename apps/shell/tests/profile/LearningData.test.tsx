@@ -90,6 +90,14 @@ async function renderProfile(roles: string[] = ['student']) {
 }
 const section = () => screen.findByRole('region', { name: t('title') });
 const checkbox = async () => within(await section()).findByRole('checkbox', { name: t('objection.label') });
+/** The message as the box says it: the first sentence as its title, the rest as its text. */
+const message = (key: string) => t(key).replace(/(?<=\.) /, '');
+const saying = async (key: string) =>
+  vi.waitFor(async () =>
+    expect((await screen.findByText(t(key).split(/(?<=\.) /)[0]!)).closest('[aria-live]')?.textContent).toBe(
+      message(key),
+    ),
+  );
 const requests = (p: string, method = 'GET') => calls.filter((c) => c.path === p && c.method === method);
 
 describe('Data o mém učení in the profile (AN-8)', () => {
@@ -112,10 +120,17 @@ describe('Data o mém učení in the profile (AN-8)', () => {
     const rows = within(table)
       .getAllByRole('row')
       .slice(1)
-      .map((row) => [...row.querySelectorAll('th, td')].map((c) => c.textContent?.replaceAll('\u00a0', ' ')));
+      // without the label a narrow window shows beside a value, which a screen reader does not hear
+      .map((row) =>
+        [...row.querySelectorAll('th, td')].map((c) => c.lastChild?.textContent?.replaceAll('\u00a0', ' ')),
+      );
     expect(rows[0]).toEqual([t('category', { category: 'chapterOpened' }), t('tier', { tier: 'T1' }), '3']);
     expect(rows[4]).toEqual([t('category', { category: 'subchapterDwell' }), t('tier', { tier: 'T2' }), '1 250']);
     expect(rows).toHaveLength(7);
+    // #666: where the columns have no room each row is its name with pairs under it
+    expect(table.className).toMatch(/pairs/);
+    const labels = [...table.querySelectorAll('tbody tr:first-child td > [aria-hidden]')];
+    expect(labels.map((l) => l.textContent)).toEqual([t('records.source'), t('records.count')]);
     // the catalog's select really resolves (a broken ICU message would render the same garbage on both sides)
     expect(rows[0]![0]).toBe('Otevření kapitoly');
     expect(rows[4]![1]).toBe('prohlížeč');
@@ -151,7 +166,7 @@ describe('Data o mém učení in the profile (AN-8)', () => {
     expect(((await checkbox()) as HTMLInputElement).checked).toBe(true);
     const panel = await section();
     expect(within(panel).getByText(t('objection.since', { date: '11. 12. 2026' }))).toBeTruthy();
-    expect(within(panel).getByRole('status').textContent).toBe(t('objection.saved'));
+    expect(within(panel).getByRole('status').textContent).toBe(message('objection.saved'));
     // the collection line no longer says the browser sends (DEVCR-AN-8 #2)
     expect(within(panel).getByText(t('collection', { state: 'objection' }))).toBeTruthy();
     expect(within(panel).queryByText(t('collection', { state: 'all' }))).toBeNull();
@@ -169,7 +184,32 @@ describe('Data o mém učení in the profile (AN-8)', () => {
     expect(requests(PREFS, 'PUT').map((r) => r.body)).toEqual([{ objection: false }]);
     await vi.waitFor(async () => expect(((await checkbox()) as HTMLInputElement).checked).toBe(false));
     expect(within(await section()).queryByText(/Námitka platí od/)).toBeNull();
-    expect(within(await section()).getByRole('status').textContent).toBe(t('objection.withdrawn'));
+    expect(within(await section()).getByRole('status').textContent).toBe(message('objection.withdrawn'));
+  });
+
+  it('#666: a message of more sentences has the first as its title and the rest as its text', async () => {
+    await renderProfile();
+    fireEvent.click(await checkbox());
+    const [first, ...rest] = t('objection.saved').split(/(?<=\.) /);
+    const title = await within(await section()).findByText(first!);
+    expect(title.textContent).toBe(first);
+    expect(within(await section()).getByText(rest.join(' '))).not.toBe(title);
+  });
+
+  it('#666: the confirmation stands before the long description, and a failure does not look like a success', async () => {
+    await renderProfile();
+    const box = await checkbox();
+    const status = within(await section()).getByRole('status');
+    const description = document.getElementById(box.getAttribute('aria-describedby')!)!;
+    expect(status.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(box);
+    await vi.waitFor(() => expect(status.textContent).toBe(message('objection.saved')));
+    expect(status.querySelector('svg')).not.toBeNull();
+    const saved = status.className;
+    save = () => problem(400);
+    fireEvent.click(box);
+    await vi.waitFor(() => expect(status.textContent).toBe(message('objection.failed')));
+    expect(status.className).not.toBe(saved);
   });
 
   it('AN-050: when saving fails the checkbox stays as the server has it, the failure is said, and the collectors are not told', async () => {
@@ -177,7 +217,7 @@ describe('Data o mém učení in the profile (AN-8)', () => {
     await renderProfile();
     fireEvent.click(await checkbox());
     await vi.waitFor(async () =>
-      expect(within(await section()).getByRole('status').textContent).toBe(t('objection.failed')),
+      expect(within(await section()).getByRole('status').textContent).toBe(message('objection.failed')),
     );
     expect(((await checkbox()) as HTMLInputElement).checked).toBe(false);
     expect(announced).toEqual([]);
@@ -191,7 +231,7 @@ describe('Data o mém učení in the profile (AN-8)', () => {
     box.focus();
     fireEvent.click(box);
     await vi.waitFor(async () =>
-      expect(within(await section()).getByRole('status').textContent).toBe(t('objection.saving')),
+      expect(within(await section()).getByRole('status').textContent).toBe(message('objection.saving')),
     );
     fireEvent.click(box);
     expect((box as HTMLInputElement).disabled).toBe(false);
@@ -254,14 +294,14 @@ describe.each(['cs', 'en'])('#679: the objection without an answer, %s', (langua
   it('a refusal stays a refusal', async () => {
     save = () => problem(403, 'NOT_PERMITTED');
     await object();
-    expect(await screen.findByText(t('objection.failed'))).toBeTruthy();
+    await saying('objection.failed');
   });
 
   it('an outage does not say that the change was not saved', async () => {
     save = () => problem(503, 'SERVICE_UNAVAILABLE');
     await object();
-    expect(await screen.findByText(t('objection.unknown'))).toBeTruthy();
-    expect(screen.queryByText(t('objection.failed'))).toBeNull();
+    await saying('objection.unknown');
+    expect(screen.queryByText(t('objection.failed').split(/(?<=\.) /)[0]!)).toBeNull();
     expect(announced).toEqual([]);
   });
 
@@ -271,7 +311,7 @@ describe.each(['cs', 'en'])('#679: the objection without an answer, %s', (langua
       throw new TypeError('Failed to fetch');
     };
     await object();
-    expect(await screen.findByText(t('objection.saved'))).toBeTruthy();
+    await saying('objection.saved');
     expect(screen.getByRole<HTMLInputElement>('checkbox').checked).toBe(true);
     expect(announced).toEqual([true]);
   });
@@ -284,7 +324,7 @@ describe.each(['cs', 'en'])('#679: the objection without an answer, %s', (langua
     // React Query keeps what the page last heard: the next test is online again, however this one ends.
     onTestFinished(() => void window.dispatchEvent(new Event('online')));
     fireEvent.click(box);
-    expect(await screen.findByText(t('objection.offline'))).toBeTruthy();
+    await saying('objection.offline');
     expect(box.checked).toBe(false);
     onLine.mockRestore();
     await act(async () => {
@@ -292,7 +332,7 @@ describe.each(['cs', 'en'])('#679: the objection without an answer, %s', (langua
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
     // Back online: the sentence about no connection is not true any more.
-    expect(screen.queryByText(t('objection.offline'))).toBeNull();
+    expect(screen.queryByText(t('objection.offline').split(/(?<=\.) /)[0]!)).toBeNull();
     expect(requests(PREFS, 'PUT')).toHaveLength(0);
     expect(announced).toEqual([]);
   });
@@ -312,6 +352,6 @@ describe.each(['cs', 'en'])('#679: the objection without an answer, %s', (langua
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
     expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
-    expect(screen.getByText(t('objection.unknown'))).toBeTruthy();
+    await saying('objection.unknown');
   });
 });

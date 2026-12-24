@@ -72,8 +72,16 @@ test(
     await page.getByRole('contentinfo').getByRole('link', { name: texts.shell.info.contact }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.info.title);
     await expect(page.locator('#contact')).toBeFocused();
-    const top = await page.evaluate(() => document.getElementById('contact')!.getBoundingClientRect().top);
-    expect(Math.abs(top)).toBeLessThan(2);
+    // At the top of the window, below the space a section keeps above itself (Contents.module.css).
+    const { top, gap } = await page.evaluate(() => {
+      const section = document.getElementById('contact')!;
+      return {
+        top: section.getBoundingClientRect().top,
+        gap: parseFloat(getComputedStyle(section).scrollMarginBlockStart),
+      };
+    });
+    expect(gap).toBeLessThanOrEqual(24);
+    expect(Math.abs(top - gap)).toBeLessThan(2);
   },
 );
 

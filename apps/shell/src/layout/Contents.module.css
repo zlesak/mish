@@ -1,0 +1,127 @@
+/* Contents at the side of a page (#666): from 52rem of the page a column that sticks next to the text, below it a
+   disclosure above the text. A container query, so larger text and zoom get the narrow form too. */
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mish-space-6);
+  align-items: start;
+}
+
+.text {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mish-space-6);
+  min-inline-size: 0;
+  max-inline-size: var(--mish-size-measure);
+}
+
+/* A section reached by its link stands a little under the top of the window (the header's height is in the root's
+   scroll padding). */
+.text > * {
+  scroll-margin-block-start: var(--mish-space-6);
+}
+
+.nav ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav a {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  padding-inline: var(--mish-space-3);
+  border-inline-start: calc(3 * var(--mish-border-width)) solid var(--mish-color-border);
+  color: var(--mish-color-ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.nav a:hover {
+  text-decoration: underline;
+}
+
+.nav a[aria-current] {
+  border-color: var(--mish-color-navy);
+  color: var(--mish-color-navy);
+  font-weight: 700;
+}
+
+.side {
+  display: none;
+}
+
+.disclosure {
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+.disclosure summary {
+  min-block-size: var(--mish-size-target-min);
+  padding: var(--mish-space-2) var(--mish-space-4);
+  box-sizing: border-box;
+  font-weight: var(--mish-text-label-weight);
+  cursor: pointer;
+}
+
+.nav a:focus-visible,
+.disclosure summary:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: var(--mish-focus-offset);
+}
+
+.disclosure ul {
+  padding: 0 var(--mish-space-3) var(--mish-space-3);
+}
+
+.wideOnly {
+  display: none;
+}
+
+@container (width >= 52rem) {
+  .layout {
+    grid-template-columns: 14rem minmax(0, 1fr);
+    gap: var(--mish-space-12);
+  }
+
+  .nav {
+    position: sticky;
+    inset-block-start: calc(var(--mish-header-offset, 0rem) + var(--mish-space-6));
+    max-block-size: calc(
+      100dvh - var(--mish-header-offset, 0rem) - var(--mish-cookie-bar-height, 0rem) - 2 * var(--mish-space-6)
+    );
+    overflow-y: auto;
+
+    /* Room for the focus ring inside the scrolling box. */
+    padding: var(--mish-space-1);
+  }
+
+  .wideOnly {
+    display: block;
+  }
+
+  .side {
+    display: block;
+  }
+
+  .disclosure {
+    display: none;
+  }
+}
+
+/* On paper the text takes the whole width. */
+@media print {
+  .layout {
+    display: block;
+  }
+
+  .nav {
+    display: none;
+  }
+
+  .text {
+    max-inline-size: none;
+  }
+}

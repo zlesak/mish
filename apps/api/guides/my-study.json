@@ -29,17 +29,17 @@
         },
         "items": [
           {
-            "content": "<b>Čtení</b> ukazuje, kolik kapitol máte rozečtených a kolik dočtených.",
-            "meta": {},
-            "items": []
-          },
-          {
             "content": "<b>Co si zopakovat</b> nabídne tipy podle vašeho posledního výsledku v každém kvízu: kapitolu, kterou si zopakovat, a oblast modelu, kterou si prohlédnout. Tlačítka <b>Otevřít kapitolu</b> a <b>Otevřít model</b> vás tam zavedou. Berte je jako pomůcku, ne jako hodnocení.",
             "meta": {},
             "items": []
           },
           {
             "content": "<b>Kvízy, ke kterým se vyplatí vrátit</b> vypíše kvízy s posledním výsledkem pod 60 % a oblasti k procvičení. Počítá se vždy poslední výsledek, takže další pokus to může změnit.",
+            "meta": {},
+            "items": []
+          },
+          {
+            "content": "<b>Čtení</b> ukazuje, kolik kapitol máte rozečtených a kolik dočtených.",
             "meta": {},
             "items": []
           },
@@ -58,7 +58,7 @@
         "file": {
           "url": "/api/docs/images/my-study-study.webp"
         },
-        "alt": "Část Moje studium s počty rozečtených a dočtených kapitol, zprávou, že ve všech kvízech je poslední výsledek aspoň 60 % a není co zopakovat, a tabulkou výsledků: procvičení 81 %, průměr kvízu v pásmu 60 až pod 65 %",
+        "alt": "Část Moje studium se zprávou, že ve všech kvízech je poslední výsledek aspoň 60 % a není co zopakovat, s počty rozečtených a dočtených kapitol a tabulkou výsledků: procvičení 81 %, průměr kvízu v pásmu 60 až pod 65 %",
         "caption": "Moje studium",
         "withBorder": true
       }

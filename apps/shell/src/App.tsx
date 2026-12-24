@@ -14,7 +14,6 @@ import { SteppedRoutes } from './layout/SlowStep';
 import { useLinkNavigation } from './layout/useLinkNavigation';
 import { legacyPaths, pathRoles, paths } from './paths';
 import { PageLoading } from './layout/PageLoading';
-import { ProfilePage } from './profile/ProfilePage';
 import { lazyRemotes, RemoteRoute } from './RemoteRoute';
 import { remoteList, remotes } from './remotes';
 import { TourGate } from './tour/TourGate';
@@ -23,6 +22,11 @@ import { TourGate } from './tour/TourGate';
 const DocsRoutes = lazyOr(() => import('./docs/DocsRoutes'), PageFailed);
 // So is the overview after sign-in (R54): its chunk (the API client of three modules) loads only for signed-in users.
 const DashboardPage = lazyOr(() => import('./dashboard/DashboardPage'), PageFailed);
+// And the profile (#666).
+const ProfilePage = lazyOr<object>(
+  () => import('./profile/ProfilePage').then((m) => ({ default: m.ProfilePage })),
+  PageFailed,
+);
 
 // Public like the "?" in the header: a guide without roles is for everyone, also before sign-in (DOC-002); the guides
 // for a role are listed only to users who have it (DOC-003).
@@ -56,7 +60,9 @@ export function App() {
           path={paths.profile}
           element={
             <RequireRole role={pathRoles[paths.profile]}>
-              <ProfilePage />
+              <Suspense fallback={<PageLoading />}>
+                <ProfilePage />
+              </Suspense>
             </RequireRole>
           }
         />

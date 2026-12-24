@@ -1,4 +1,4 @@
-/* Profile (#62, design "Můj profil"): panels with the account, the settings and sign-out. */
+/* Profile (#62, #666): the name, the panels of the sections and sign-out at the end. */
 .panel {
   display: grid;
   gap: var(--mish-space-4);
@@ -9,33 +9,27 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-.params {
+/* The name of the signed-in user, above the sections. */
+.name {
   display: grid;
-  gap: var(--mish-space-2);
-  margin: 0;
   grid-template-columns: minmax(0, 1fr);
-  min-inline-size: 0;
+  margin: 0;
 }
 
-/* Label and value side by side; where there is no room for both, the value goes under its label (#727). */
-.params div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-1) var(--mish-space-3);
-}
-
-.params dt {
+.name dt {
   color: var(--mish-color-ink-muted);
-  font-weight: var(--mish-text-label-weight);
-  flex: 0 0 10rem;
-  max-inline-size: 100%;
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
 }
 
-.params dd {
+.name dd {
   margin: 0;
   min-inline-size: 0;
+  font-family: var(--mish-text-h2-family);
+  font-size: var(--mish-text-h2-size);
+  font-weight: var(--mish-text-h2-weight);
+  line-height: var(--mish-text-h2-line-height);
   overflow-wrap: break-word;
-  flex: 1 1 10rem;
 }
 
 .fieldset {
@@ -87,12 +81,52 @@
   accent-color: currentcolor;
 }
 
-/* #246: centred column of the width of a panel; below that width it is the full width (reflow at 320 px). */
+/* Sign-out, apart from the settings. */
+.signOut {
+  padding-block-start: var(--mish-space-4);
+  border-block-start: var(--mish-border-width) solid var(--mish-color-border);
+}
+
+/* #246: a profile without contents is one column of the width of a panel, under the page's heading; below that width
+   it is the full width (reflow at 320 px). */
 .stack {
   display: grid;
   inline-size: 100%;
   max-inline-size: var(--mish-size-measure);
-  margin-inline: auto;
   gap: var(--mish-space-6);
   grid-template-columns: minmax(0, 1fr);
+}
+
+/* What is under a panel that waits for its answer (an error is one) is drawn with it, so nothing seen moves (CLS),
+   whatever height the panel takes. It keeps its place, so an address of a section still arrives. An answer that does not
+   come holds it back for 3 s only. The panels mark themselves with data-profile-waiting. Print has it all. */
+@media screen {
+  .anchor:has([data-profile-waiting]) ~ * {
+    visibility: hidden;
+    animation: reveal 0s 3s forwards;
+  }
+
+  /* The footer too: the address of a section near the end scrolls the window down to it. */
+  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the footer is the page's */
+  :global(main:has([data-profile-waiting]) ~ footer) {
+    visibility: hidden;
+    animation: reveal 0s 3s forwards;
+  }
+}
+
+@keyframes reveal {
+  to {
+    visibility: visible;
+  }
+}
+
+/* The footer stays under the window: it would come up into it where the panels end short. */
+.learner {
+  min-block-size: 100vh;
+}
+
+@media print {
+  .stack {
+    max-inline-size: none;
+  }
 }

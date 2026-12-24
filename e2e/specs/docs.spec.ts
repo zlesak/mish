@@ -10,7 +10,7 @@ import { catalogText } from '../lib/texts';
 
 const teacherGuide = { id: 'model-create', title: 'Nahrát model', text: /Přetáhněte do formuláře všechny soubory/ };
 
-const cards = (page: Page) => page.getByRole('list').getByRole('heading', { level: 2 });
+const cards = (page: Page) => page.getByRole('list').getByRole('heading', { level: 3 });
 
 test(
   'overview: cards by role, search ignoring diacritics, area filter, a guide with numbered steps and pictures',

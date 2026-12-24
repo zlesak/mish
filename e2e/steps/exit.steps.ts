@@ -305,7 +305,7 @@ Then(
 Then(
   'dokumentace ukáže návod {string} učitelce {string} a studentovi {string} ne',
   async ({ browser }, title: string, teacher: TestUser, student: TestUser) => {
-    const card = (page: Page) => page.getByRole('list').getByRole('heading', { level: 2, name: title });
+    const card = (page: Page) => page.getByRole('list').getByRole('heading', { level: 3, name: title });
     await withPage(browser, teacher, async (page) => {
       await page.goto('/help');
       await settle(page);
@@ -321,7 +321,7 @@ Then(
     await withPage(browser, student, async (page) => {
       await page.goto('/help');
       await settle(page);
-      await expect(page.getByRole('list').getByRole('heading', { level: 2 }).first()).toBeVisible();
+      await expect(page.getByRole('list').getByRole('heading', { level: 3 }).first()).toBeVisible();
       await expect(card(page)).toHaveCount(0);
       await page.goto('/help/chapter-create');
       await expect(h1(page)).toHaveText(catalogText('shell:notFound.title'));
