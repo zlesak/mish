@@ -5,6 +5,7 @@ export * from './types/index.js';
 export { QUIZ_LIMITS, ID_PATTERN, RESERVED_IDS, isValidId, MAX_FINDINGS } from './limits/index.js';
 export { normalizeQuiz, tidyAcceptableAnswers, foldAnswer, type NormalizeOptions } from './normalize/index.js';
 export { isEmptyAnswer } from './answer/empty.js';
+export { withoutInvisible } from './shared/text.js';
 export { newQuestion } from './normalize/new-question.js';
 export { validateQuiz, isValidQuiz, parseQuiz, maxScore, type ParseResult } from './validate/index.js';
 export {

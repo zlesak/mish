@@ -648,7 +648,7 @@ export const CreateQuizBody = zod
                         .min(1)
                         .max(createQuizBodyQuestionsItemThreeTwoKeyAcceptableAnswersMax)
                         .describe(
-                          'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné.\n',
+                          'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení\nnepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.\n',
                         ),
                       exactMatch: zod
                         .boolean()
@@ -1343,7 +1343,7 @@ export const CreateQuizResponse = zod
                         .min(1)
                         .max(createQuizResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersMax)
                         .describe(
-                          'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné.\n',
+                          'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení\nnepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.\n',
                         ),
                       exactMatch: zod
                         .boolean()
@@ -2584,7 +2584,7 @@ export const UpdateQuizBody = zod
                         .min(1)
                         .max(updateQuizBodyOneQuestionsItemThreeTwoKeyAcceptableAnswersMax)
                         .describe(
-                          'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné.\n',
+                          'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení\nnepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.\n',
                         ),
                       exactMatch: zod
                         .boolean()
@@ -3290,7 +3290,7 @@ export const UpdateQuizResponse = zod
                         .min(1)
                         .max(updateQuizResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersMax)
                         .describe(
-                          'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné.\n',
+                          'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení\nnepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.\n',
                         ),
                       exactMatch: zod
                         .boolean()
@@ -4193,7 +4193,7 @@ export const GetQuizWithAnswersResponse = zod
                         .min(1)
                         .max(getQuizWithAnswersResponseTwoQuestionsItemThreeTwoKeyAcceptableAnswersMax)
                         .describe(
-                          'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné.\n',
+                          'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení\nnepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.\n',
                         ),
                       exactMatch: zod
                         .boolean()
