@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { counterIds, sampleQuiz } from '../fixtures.js';
-import type { Quiz, QuizInput } from '../../src/types/index.js';
+import type { NormalizedQuiz, Quiz, QuizInput } from '../../src/types/index.js';
 import { normalizeQuiz, tidyAcceptableAnswers } from '../../src/normalize/index.js';
 import { newQuestion } from '../../src/normalize/new-question.js';
 
 type AnyQ = Record<string, unknown> & { key: Record<string, unknown> };
-const qs = (q: QuizInput) => q.questions as unknown as AnyQ[];
+const qs = (q: NormalizedQuiz) => q.questions as AnyQ[];
 
 const input = (questions: unknown[], extra: Record<string, unknown> = {}): QuizInput =>
   ({ name: ' Kvíz ', description: ' Popis ', timeLimit: 0, questions, ...extra }) as unknown as QuizInput;
@@ -167,7 +167,7 @@ describe('normalizeQuiz – texts and fields', () => {
     expect(n['name']).toBe('Kvíz');
     expect(n['description']).toBe('Popis');
     expect(n['ownerId']).toBeUndefined();
-    const q = qs(n as unknown as QuizInput)[0]!;
+    const q = qs(n as unknown as NormalizedQuiz)[0]!;
     expect(q['extra']).toBeUndefined();
     expect(q['questionText']).toBe('Q');
     expect(q['options']).toEqual([{ itemId: 'id1', text: 'o' }]);

@@ -23,6 +23,8 @@ export function letterName(index: number): string {
 export function shuffledItems(q: SnapshotQuestion): readonly Item[] | null {
   if (q.type === 'ORDERING') return q.items;
   if (q.type === 'MATCHING') return q.rightItems;
+  // A new type has to be placed here or above.
+  q.type satisfies 'SINGLE_CHOICE' | 'MULTIPLE_CHOICE' | 'OPEN_TEXT' | 'TEXTURE_CLICK';
   return null;
 }
 
