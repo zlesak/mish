@@ -66,7 +66,9 @@ export const ListModelsQueryParams = zod.object({
     .string()
     .max(listModelsQueryNameMax)
     .optional()
-    .describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).'),
+    .describe(
+      'Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).\nJen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).\n',
+    ),
   searchText: zod
     .string()
     .max(listModelsQuerySearchTextMax)

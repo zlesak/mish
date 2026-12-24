@@ -72,13 +72,17 @@ export const ListCoursesQueryParams = zod.object({
   sortBy: zod
     .enum(['name', 'created', 'updated', 'description', 'creatorId', 'creatorName'])
     .default(listCoursesQuerySortByDefault)
-    .describe('Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků).'),
+    .describe(
+      'Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí\nbez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.\n',
+    ),
   sortDir: zod.enum(['asc', 'desc']).default(listCoursesQuerySortDirDefault).describe('Směr řazení.'),
   name: zod
     .string()
     .max(listCoursesQueryNameMax)
     .optional()
-    .describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).'),
+    .describe(
+      'Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).\nJen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).\n',
+    ),
   searchText: zod
     .string()
     .max(listCoursesQuerySearchTextMax)
@@ -1464,7 +1468,9 @@ export const ListGroupsQueryParams = zod.object({
     .string()
     .max(listGroupsQueryNameMax)
     .optional()
-    .describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).'),
+    .describe(
+      'Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).\nJen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).\n',
+    ),
   source: zod.enum(['manual', 'moodle']).optional().describe('Jen skupiny daného zdroje.'),
 });
 

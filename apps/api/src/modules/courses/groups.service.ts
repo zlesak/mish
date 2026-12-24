@@ -88,8 +88,8 @@ export class GroupsService {
     const access = readFilter(filter, principal);
     if (access === null) return { total: 0, page: query.page, elements: [] };
     const and: Filter<GroupDocument>[] = [access];
-    const name = query.name?.trim();
-    if (name) and.push({ nameKey: { $regex: literalRegex(nameKey(name)) } });
+    const name = nameKey(query.name ?? '');
+    if (name) and.push({ nameKey: { $regex: literalRegex(name) } });
     if (query.source !== undefined) and.push({ source: query.source });
     const where: Filter<GroupDocument> = and.length === 1 ? and[0]! : { $and: and };
     const [docs, total] = await Promise.all([

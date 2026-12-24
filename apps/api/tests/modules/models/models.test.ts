@@ -49,7 +49,6 @@ import { deleteFiles, readAll, storeStream } from '../../../src/modules/models/f
 import {
   FILES_BUCKET,
   MODELS_COLLECTION,
-  nameKey,
   UPLOADS_COLLECTION,
   USAGE_COLLECTION,
   type ModelDocument,
@@ -96,6 +95,15 @@ import { failFinalWrite } from '../../shared/final-write';
 import { uploadDeadlineMs, UploadsService } from '../../../src/modules/models/uploads.service';
 import { UsageConsumer } from '../../../src/modules/models/usage.consumer';
 import { afterNextRead } from '../../shared/write-races';
+import {
+  AUTHORS,
+  AUTHORS_ASCENDING,
+  EMPTY_AFTER_FOLDING,
+  HITS,
+  MISSES,
+  SEARCHED_NAME,
+} from '../../shared/name-queries';
+import { normalizeSearchText } from '@mish/content';
 
 // The models module end to end on a Testcontainers Mongo replica set (M2-4): uploads by files with file-check (R30,
 // R31), models from checked uploads with model-processing (MOD-002, FILE-010), drafts and publication (#46, D7),
@@ -430,10 +438,11 @@ async function seedModel(overrides: Partial<ModelDocument> = {}): Promise<ModelD
     hasTextures: false,
     pending: null,
     usage: { chapters: [] },
-    ...(overrides.creatorName ? { creatorNameKey: nameKey(overrides.creatorName) } : {}),
+    ...(overrides.creatorName ? { creatorNameKey: normalizeSearchText(overrides.creatorName) } : {}),
     ...overrides,
   };
-  if (overrides.name !== undefined && overrides.nameKey === undefined) doc.nameKey = nameKey(overrides.name);
+  if (overrides.name !== undefined && overrides.nameKey === undefined)
+    doc.nameKey = normalizeSearchText(overrides.name);
   await models().insertOne(doc);
   return doc;
 }
@@ -2161,6 +2170,27 @@ describe('MINOR-3: a failed first processing keeps the usage invariant', () => {
   });
 });
 
+describe('#733: listModels searches names by the folded key', () => {
+  it('name, searchText and creatorName: without diacritics, any case and spacing, literally', async () => {
+    const found = (await seedModel({ name: SEARCHED_NAME, creatorName: SEARCHED_NAME }))._id.toHexString();
+    await seedModel({ name: 'Pánev', creatorName: 'Dana' });
+    const list = async (query: Record<string, string>) => {
+      const res = await http()
+        .get('/api/models')
+        .query(query)
+        .set(await auth('alice-sub'));
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return (res.body.elements as { id: string }[]).map((m) => m.id);
+    };
+    for (const param of ['name', 'searchText', 'creatorName']) {
+      for (const q of HITS) expect(await list({ [param]: q }), `${param}=${q}`).toEqual([found]);
+      for (const q of MISSES) expect(await list({ [param]: q }), `${param}=${q}`).toEqual([]);
+      for (const q of EMPTY_AFTER_FOLDING) expect(await list({ [param]: q }), `${param}=${q}`).toHaveLength(2);
+    }
+    for (const q of HITS) expect(await app.get(ModelsPublicApi).findModelIdsByName(q), q).toEqual([found]);
+  });
+});
+
 describe('DEVCR-M2-9 MINOR-3: listModels?creatorName is a case-insensitive part of the name (model.yaml)', () => {
   it('nováková, Alice and NOVÁKOVÁ find Alice’s model, not Dana’s; regex characters are literal', async () => {
     const a = (await seedModel({ name: 'A', creatorName: 'Alice Nováková' }))._id.toHexString();
@@ -2221,6 +2251,18 @@ describe('M3-3: listModels sorts by creatorName and finds authors without diacri
     expect(response.status).toBe(200);
     expect((response.body.elements as { id: string }[]).map((m) => m.id)).toEqual([a, c, d]);
     expect(await idsOf({ sortBy: 'creatorName', sortDir: 'desc' })).toEqual([d, c, a]);
+  });
+
+  it('sortBy=creatorName orders the authors without regard to diacritics and case', async () => {
+    for (const name of AUTHORS) await seedModel({ name: 'M', creatorName: name });
+    for (const sortDir of ['asc', 'desc']) {
+      const res = await http()
+        .get('/api/models')
+        .query({ sortBy: 'creatorName', sortDir })
+        .set(await auth('alice-sub'));
+      const names = (res.body.elements as { creatorName: string }[]).map((e) => e.creatorName);
+      expect(sortDir === 'asc' ? names : names.reverse()).toEqual(AUTHORS_ASCENDING);
+    }
   });
 
   it('MOD-LIST-creatorName: "novakova" and "DVORAKOVA" find the authors with diacritics', async () => {

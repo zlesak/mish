@@ -73,13 +73,17 @@ export const ListChaptersQueryParams = zod.object({
   sortBy: zod
     .enum(['name', 'created', 'updated', 'description', 'creatorId', 'creatorName'])
     .default(listChaptersQuerySortByDefault)
-    .describe('Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků).'),
+    .describe(
+      'Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí\nbez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.\n',
+    ),
   sortDir: zod.enum(['asc', 'desc']).default(listChaptersQuerySortDirDefault).describe('Směr řazení.'),
   name: zod
     .string()
     .max(listChaptersQueryNameMax)
     .optional()
-    .describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).'),
+    .describe(
+      'Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).\nJen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).\n',
+    ),
   searchText: zod
     .string()
     .max(listChaptersQuerySearchTextMax)
@@ -100,7 +104,7 @@ export const ListChaptersQueryParams = zod.object({
     .string()
     .max(listChaptersQueryCreatorNameMax)
     .optional()
-    .describe('Část jména autora, bez ohledu na velikost písmen. Nejvýš 200 znaků (#414).'),
+    .describe('Část jména autora, porovnává se jako `name` (SRC-008). Nejvýš 200 znaků (#414).'),
   createdFrom: zod.iso
     .datetime({ offset: true })
     .optional()

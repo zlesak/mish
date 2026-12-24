@@ -1776,11 +1776,18 @@ export type ListQuizResultsParams = {
    * @maximum 100
    */
   size?: number;
-  /** Pole pro řazení (#91 řazení podle skóre). */
+  /**
+   * Pole pro řazení (#91 řazení podle skóre). `name` a `userName` (jméno studenta uložené při vzniku výsledku) se řadí bez ohledu na
+   * diakritiku a velikost písmen (SRC-008);
+   * stejné hodnoty rozhodne id, takže pořadí drží i mezi stránkami.
+   */
   sortBy?: ListQuizResultsSortBy;
   /** Směr řazení. */
   sortDir?: ListQuizResultsSortDir;
-  /** Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414). */
+  /**
+   * Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).
+   * Jen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).
+   */
   name?: QueryText;
   /**
    * Spodní mez okamžiku vytvoření (včetně), okamžik v UTC. UI posílá UTC hranice lokálního dne uživatele
