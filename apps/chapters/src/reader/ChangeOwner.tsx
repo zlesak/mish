@@ -87,13 +87,10 @@ export function ChangeOwner({
       earlier: (owner) => t('owner.earlier', { owner }),
     },
   });
-  const { step, now, picked, busy, error, unsure, users, close } = flow;
+  const { step, now, picked, busy, error, unsure, users, loading, offline, close } = flow;
   useEffect(() => {
     if (step === null && staleRef.current) reread();
   });
-  // Offline the load waits for the connection: it is not under way.
-  const offline = users.isPending && users.isPaused;
-  const loading = users.isPending && !offline;
   if (!isAdmin) return null;
 
   const name = chapter.name ?? t('common.unnamed');

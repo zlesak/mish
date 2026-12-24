@@ -4,7 +4,8 @@
 // as a reason to keep editing (the API decides; the UI only asks).
 import { cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { onlineManager } from '@tanstack/react-query';
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
 import { loadI18n, remote } from '../render';
@@ -31,7 +32,7 @@ const teachers = {
   totalPages: 1,
 };
 let usersAnswer: (url: URL) => unknown = () => teachers;
-const answer = (body: unknown) => (body instanceof Response ? body : json(body));
+const answer = (body: unknown) => (body instanceof Response || body instanceof Promise ? body : json(body));
 let ownerAnswer: () => Response = () => json({ ...model, ownerId: 'dana-sub', version: 4 });
 const { api, calls } = fakeApi({
   'GET /api/models/m1': () => json(model),
@@ -196,8 +197,53 @@ describe('#724 more teachers than one page', () => {
     const note = i18n.t('common:partial.teachers', { shown: 100, total: 102 });
     expect(await within(picker).findByText(note, {}, { timeout: 20_000 })).toBeTruthy();
     // The present owner is chosen for the dialog, but their name did not come: nothing to confirm.
-    await user.click(within(picker).getByRole('button', { name: t('owner.pick') }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(within(picker).getByRole<HTMLButtonElement>('button', { name: t('owner.pick') }).disabled).toBe(true);
   }, 40_000);
+});
+
+describe('#789 the picker before a teacher can be chosen', () => {
+  afterEach(() => {
+    usersAnswer = () => teachers;
+  });
+  const open = async (user: ReturnType<typeof userEvent.setup>) => {
+    render(remote(i18n, '/models/m1'));
+    await user.click(await screen.findByRole('button', { name: t('owner.button') }));
+    return screen.findByRole('dialog', { name: t('owner.title', { name: 'Koule' }) });
+  };
+
+  it('while the teachers load it says that it is loading, not that none was found', async () => {
+    let arrive!: (response: Response) => void;
+    const held = new Promise<Response>((resolve) => (arrive = resolve));
+    usersAnswer = () => held;
+    const picker = await open(userEvent.setup());
+    expect(within(picker).getByRole('status').textContent).toBe(t('owner.loading'));
+    expect(within(picker).queryByText(t('owner.empty.title'))).toBeNull();
+    arrive(json(teachers));
+    await within(picker).findByRole('button', { name: /Dana Svobodová/ });
+  });
+
+  it('"Vybrat" waits for a choice with a name: the present owner who is not listed is none', async () => {
+    usersAnswer = () => ({ ...teachers, elements: teachers.elements.slice(1), totalElements: 1 });
+    const user = userEvent.setup();
+    const picker = await open(user);
+    const other = await within(picker).findByRole('button', { name: /Dana Svobodová/ });
+    const pick = within(picker).getByRole<HTMLButtonElement>('button', { name: t('owner.pick') });
+    expect(pick.disabled).toBe(true);
+    await user.click(other);
+    expect(pick.disabled).toBe(false);
+  });
+
+  it('offline, the load that cannot start is not said to be under way', async () => {
+    onTestFinished(() => onlineManager.setOnline(true));
+    render(remote(i18n, '/models/m1'));
+    const user = userEvent.setup();
+    const button = await screen.findByRole('button', { name: t('owner.button') });
+    onlineManager.setOnline(false);
+    await user.click(button);
+    const picker = await screen.findByRole('dialog', { name: t('owner.title', { name: 'Koule' }) });
+    await within(picker).findByText(i18n.t('common:noConnection'));
+    expect(within(picker).getByText(t('owner.error'))).toBeTruthy();
+    expect(within(picker).queryByText(t('owner.loading'))).toBeNull();
+    expect(within(picker).queryByText(t('owner.empty.title'))).toBeNull();
+  });
 });

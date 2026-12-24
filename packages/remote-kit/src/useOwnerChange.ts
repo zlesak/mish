@@ -100,6 +100,9 @@ export function useOwnerChange<T extends Owned, X = null>({
     (page) => getListUsersQueryOptions({ ...teacherParams, page }),
     { maxPages: TEACHER_PAGES, enabled: step === 'pick' },
   );
+  // Offline the load waits for the connection: it is not under way.
+  const offline = users.isPending && users.isPaused;
+  const loading = users.isPending && !offline;
   /** Names of the teachers listed before the last search: a choice made among them stays chosen. */
   const namesRef = useRef(new Map<string, string>());
 
@@ -219,6 +222,10 @@ export function useOwnerChange<T extends Owned, X = null>({
     /** Whether the name of this teacher is known, so that the choice can be confirmed. */
     isNamed: (ownerId: string) => teachers.some((u) => u.id === ownerId) || namesRef.current.has(ownerId),
     users,
+    /** The first answer for this search is on its way. */
+    loading,
+    /** There is no first answer to wait for until the connection is back. */
+    offline,
     items: teachers.map((user) => ({ id: user.id, label: user.name })),
     teachersRead,
     confirm,

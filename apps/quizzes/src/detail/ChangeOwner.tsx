@@ -46,7 +46,7 @@ export function ChangeOwner({
       earlier: (owner) => t('detail.owner.earlier', { owner }),
     },
   });
-  const { step, now, picked, busy, error, unsure, users, close } = flow;
+  const { step, now, picked, busy, error, unsure, users, loading, offline, close } = flow;
   if (!isAdmin) return null;
 
   const name = quiz.name ?? t('common.unnamed');
@@ -71,12 +71,20 @@ export function ChangeOwner({
             cancelLabel={t('detail.owner.cancel')}
             confirmLabel={t('detail.owner.pick')}
             listLabel={t('detail.owner.list')}
-            resultCount={(count) => t('detail.owner.count', { count })}
+            resultCount={(count) => (loading ? t('detail.owner.loading') : t('detail.owner.count', { count }))}
+            // "Vybrat" only for a choice whose name is known: the present owner may be on a page that is not there.
+            canSelect={flow.isNamed}
             note={partialNote('teachers', flow.teachersRead)}
-            empty={{
-              title: users.isError ? t('detail.owner.error') : t('detail.owner.empty.title'),
-              description: users.isError ? problemText(users.error) : t('detail.owner.empty.text'),
-            }}
+            empty={
+              loading
+                ? { title: t('detail.owner.loading') }
+                : offline
+                  ? { title: t('detail.owner.error'), description: t('common:noConnection') }
+                  : {
+                      title: users.isError ? t('detail.owner.error') : t('detail.owner.empty.title'),
+                      description: users.isError ? problemText(users.error) : t('detail.owner.empty.text'),
+                    }
+            }
             hint={t('detail.owner.hint')}
           />
         </LazySection>

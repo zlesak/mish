@@ -5,11 +5,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@mish/api-client';
 import { isNotTeacher, useOwnerChange, type OwnerChangeOptions, type OwnerTry } from '../src/useOwnerChange';
 
-const teachers = vi.hoisted(() => ({ list: [] as { id: string; name: string }[], asked: vi.fn() }));
+const teachers = vi.hoisted(() => ({
+  list: [] as { id: string; name: string }[],
+  asked: vi.fn(),
+  state: { isPending: false, isPaused: false },
+}));
 vi.mock('@mish/api-client/users', () => ({
   useListUsers: (params: unknown, options: { query: { enabled: boolean } }) => {
     teachers.asked(params, options.query.enabled);
-    return { data: { elements: teachers.list, page: 0, totalPages: 1, totalElements: teachers.list.length } };
+    const data = { elements: teachers.list, page: 0, totalPages: 1, totalElements: teachers.list.length };
+    return { data, ...teachers.state };
   },
   getListUsersQueryOptions: () => ({ queryKey: ['users'], queryFn: () => Promise.reject(new Error('one page')) }),
 }));
@@ -60,6 +65,7 @@ beforeEach(() => {
     { id: 'dana', name: 'Dana' },
     { id: 'eva', name: 'Eva' },
   ];
+  teachers.state = { isPending: false, isPaused: false };
   vi.resetAllMocks();
   read.mockResolvedValue(thing);
   send.mockImplementation((_id, { ownerId, version }) => Promise.resolve({ id: 'x1', ownerId, version: version + 1 }));
@@ -75,6 +81,17 @@ describe('the picker', () => {
     expect(teachers.asked).toHaveBeenLastCalledWith({ role: 'teacher', size: 100 }, false);
     act(() => result.current.open());
     expect(teachers.asked).toHaveBeenLastCalledWith({ role: 'teacher', size: 100 }, true);
+  });
+
+  it.each([
+    ['answered', false, false, false, false],
+    ['on its way', true, false, true, false],
+    ['waiting for the connection', true, true, false, true],
+  ])('says whether the list is %s', (_, isPending, isPaused, loading, offline) => {
+    teachers.state = { isPending, isPaused };
+    const { result } = start();
+    act(() => result.current.open());
+    expect(result.current).toMatchObject({ loading, offline });
   });
 
   it('asks for nothing for anyone else', () => {
