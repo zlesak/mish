@@ -394,6 +394,28 @@ describe('teacher overview: after a retry and on return (#662, NAV-016)', () => 
     expect(block('attention.title').className).not.toMatch(/line/);
   });
 
+  it('a refetch of a quiz’s numbers that fails leaves the loaded ones alone, with no date over them', async () => {
+    results = () => json(page([result('r1', 'q1', 'Kosti stehna', { userId: 'bart-sub' })]));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderDashboard(client);
+    await settled();
+    const row = () => within(block('submitted.title')).getByRole('listitem');
+    await waitFor(() => expect(within(row()).getAllByRole('term')).toHaveLength(3));
+    overviews = () => problem(500);
+    await act(() => client.invalidateQueries());
+    await waitFor(() =>
+      expect(
+        client
+          .getQueryCache()
+          .getAll()
+          .filter((q) => q.state.status === 'error'),
+      ).toHaveLength(1),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(within(row()).getAllByRole('term')).toHaveLength(3);
+    expect(row().textContent).not.toContain(t('submitted.last', { when: '' }).trim());
+  });
+
   it('all in order in its later place is one line', async () => {
     renderDashboard();
     expect((await answeredAttention()).className).toMatch(/line/);

@@ -41,7 +41,8 @@ function SubmittedRow({
     worst: t('submitted.stats.worst'),
   };
   // Numbers that failed leave their room too: the date stands where they would be.
-  const failed = withOverview && overview.isError;
+  // A later refetch that fails keeps the loaded numbers (`isError` with data): only a row without any is failed.
+  const failed = !data && overview.isError;
   const stats = data
     ? [
         { label: labels.count, value: String(data.attemptCount) },
