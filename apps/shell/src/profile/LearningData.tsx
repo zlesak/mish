@@ -135,7 +135,7 @@ export function DataFull({ data }: { data: LearningDataBody }) {
         </p>
       </section>
 
-      <section aria-labelledby={objectionId} className={styles.section}>
+      <section aria-labelledby={objectionId} className={`${styles.section} ${styles.objection}`}>
         <h3 id={objectionId} className={styles.heading}>
           {t('profile.data.objection.title')}
         </h3>

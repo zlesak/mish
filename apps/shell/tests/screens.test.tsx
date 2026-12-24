@@ -100,6 +100,21 @@ describe('cookie notice (#68)', () => {
   });
 });
 
+describe('information page: contents and sections (#666)', () => {
+  it('each section has its anchor, can take the focus and is in the contents', async () => {
+    await freshAuth(tokensFor('alice', ['student'], 'Alice'));
+    const { InfoPage } = await import('../src/info/InfoPage');
+    const { infoSections } = await import('../src/paths');
+    render(wrap(<InfoPage />, '/info'));
+    const contents = screen.getByRole('navigation', { name: t('info.contents') });
+    expect([...contents.querySelector('ul')!.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(
+      infoSections.map((id) => `#${id}`),
+    );
+    for (const id of infoSections) expect(document.getElementById(id)!.getAttribute('tabindex')).toBe('-1');
+    expect(screen.getAllByText(t('info.placeholder'))).toHaveLength(infoSections.length);
+  });
+});
+
 describe('information page: what the browser keeps (#474)', () => {
   it('the cookies section lists every key and database the app keeps in the browser, in each language', async () => {
     // The page is public: shown to a visitor (the session is never restored), its header still asks the auth client.
@@ -158,6 +173,25 @@ describe('profile (#62 for v1)', () => {
     await act(() => setup.client.restore());
     return setup;
   }
+
+  it('#666: the name stands above the page without a heading "Účet"; a teacher has no contents', async () => {
+    await renderProfile(['student', 'teacher']);
+    expect(screen.getByRole('term').textContent).toBe(t('profile.name'));
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([t('profile.settings')]);
+    expect(screen.queryByRole('navigation', { name: t('info.contents') })).toBeNull();
+  });
+
+  it('#666: a student has contents linking to each section of the profile', async () => {
+    await renderProfile(['student']);
+    const contents = screen.getByRole('navigation', { name: t('info.contents') });
+    const links = [...contents.querySelector('ul')!.querySelectorAll('a')];
+    expect(links.map((a) => [a.getAttribute('href'), a.textContent])).toEqual([
+      ['#study', t('profile.study.title')],
+      ['#learning-data', t('profile.data.title')],
+      ['#settings', t('profile.settings')],
+    ]);
+    for (const link of links) expect(document.querySelector(link.getAttribute('href')!)).not.toBeNull();
+  });
 
   it("account: only the name – no roles, no link to the identity provider's account console", async () => {
     await renderProfile(['student', 'teacher']);

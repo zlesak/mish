@@ -27,6 +27,12 @@ describe('EntityRow (#659)', () => {
     expect(screen.getAllByRole('definition').map((value) => value.textContent)).toEqual(['2', 'alice']);
   });
 
+  it('#666: takes an h3 in a list that stands under a heading of its own', () => {
+    render(<EntityRow titleLevel={3} title="Femur" meta={[]} />);
+    expect(screen.getByRole('heading', { level: 3 }).textContent).toBe('Femur');
+    expect(screen.queryByRole('heading', { level: 2 })).toBeNull();
+  });
+
   it('keeps no place for a picture it has not got', () => {
     render(<EntityRow title="Femur" meta={[]} />);
     const row = screen.getByRole('listitem');

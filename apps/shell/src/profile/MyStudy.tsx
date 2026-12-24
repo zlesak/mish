@@ -155,29 +155,6 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
         : t('profile.study.tips.emptyNoTip');
   return (
     <div className={styles.sections}>
-      <section aria-labelledby={readingId} className={styles.section}>
-        <h3 id={readingId} className={styles.heading}>
-          {t('profile.study.reading.title')}
-        </h3>
-        {noChapters ? (
-          <div className={styles.empty}>
-            <p>{t('profile.study.reading.empty')}</p>
-            <ButtonLink href={links.chapters}>{t('profile.study.reading.emptyAction')}</ButtonLink>
-          </div>
-        ) : (
-          <dl className={styles.counts}>
-            <div>
-              <dt>{t('profile.study.reading.inProgress')}</dt>
-              <dd>{chapters.inProgress}</dd>
-            </div>
-            <div>
-              <dt>{t('profile.study.reading.completed')}</dt>
-              <dd>{chapters.completed}</dd>
-            </div>
-          </dl>
-        )}
-      </section>
-
       <section aria-labelledby={tipsId} className={styles.section}>
         <h3 id={tipsId} className={styles.heading}>
           {t('profile.study.tips.title')}
@@ -207,6 +184,29 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
           </ul>
         </section>
       ) : null}
+
+      <section aria-labelledby={readingId} className={styles.section}>
+        <h3 id={readingId} className={styles.heading}>
+          {t('profile.study.reading.title')}
+        </h3>
+        {noChapters ? (
+          <div className={styles.empty}>
+            <p>{t('profile.study.reading.empty')}</p>
+            <ButtonLink href={links.chapters}>{t('profile.study.reading.emptyAction')}</ButtonLink>
+          </div>
+        ) : (
+          <dl className={styles.counts}>
+            <div>
+              <dt>{t('profile.study.reading.inProgress')}</dt>
+              <dd>{chapters.inProgress}</dd>
+            </div>
+            <div>
+              <dt>{t('profile.study.reading.completed')}</dt>
+              <dd>{chapters.completed}</dd>
+            </div>
+          </dl>
+        )}
+      </section>
 
       <section aria-labelledby={resultsId} className={styles.section}>
         <h3 id={resultsId} className={styles.heading}>

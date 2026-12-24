@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import { EmptyState } from '@mish/ui/empty-state';
+import { EntityList, EntityRow } from '@mish/ui/entity-row';
 import { TextField } from '@mish/ui/text-field';
 import { Button } from '@mish/ui/button';
 import { MAIN_CONTENT_ID } from '@mish/ui/page';
@@ -14,15 +15,15 @@ import { useVisibleEntries } from './useVisibleEntries';
 import styles from './Docs.module.css';
 
 /**
- * `/help`: the guides the user may read as cards, with search and an area filter (#60). A list that did not load has a
- * retry. While only the role list is asked again, the public guides stay with the notice and its busy button.
+ * `/help`: the guides the user may read as rows under their areas (#666), with search and an area filter (#60): buttons,
+ * on a narrow window a select. A list that did not load has a retry. While only the role list is asked again, the public guides stay with the notice and its busy button.
  */
 export function DocsOverviewPage() {
   const { t } = useTranslation('docs');
   const entries = useVisibleEntries();
   const [query, setQuery] = useState('');
   const [area, setArea] = useState<DocsArea | null>(null);
-  const statusId = useId();
+  const headingId = useId();
   // A retry pressed in the role notice: the list it was pressed in stays on the screen until the answer.
   const [roleRetried, setRoleRetried] = useState(false);
   const roleFailed = entries.status === 'ready' && entries.data.roleFailed;
@@ -52,11 +53,7 @@ export function DocsOverviewPage() {
     </Button>
   );
   const list =
-    entries.status === 'ready'
-      ? entries.data
-      : busy
-        ? { visible: entries.publicEntries, roleFailed: true }
-        : undefined;
+    entries.status === 'ready' ? entries.data : busy ? { visible: entries.publicEntries, roleFailed: true } : undefined;
   // A changed text makes the notice speak again; without one a second failure would pass in silence.
   const retryState = busy ? t('loading') : roleRetried && roleFailed ? t('roleRetryFailed') : null;
 
@@ -81,6 +78,20 @@ export function DocsOverviewPage() {
             value={query}
             onChange={setQuery}
           />
+          <label className={styles.areaSelect}>
+            {t('area.label')}
+            <select
+              value={area ?? ''}
+              onChange={(event) => setArea(docsAreas.find((a) => a === event.target.value) ?? null)}
+            >
+              <option value="">{t('area.all')}</option>
+              {areas.map((a) => (
+                <option key={a} value={a}>
+                  {areaLabel(t, a)}
+                </option>
+              ))}
+            </select>
+          </label>
           <div role="group" aria-label={t('area.label')} className={styles.areas}>
             {[null, ...areas].map((a) => (
               <button
@@ -95,7 +106,7 @@ export function DocsOverviewPage() {
             ))}
           </div>
         </div>
-        <p role="status" id={statusId} className={styles.count}>
+        <p role="status" className={styles.count}>
           {t('count', { count: shown.length })}
         </p>
         {shown.length === 0 ? (
@@ -105,20 +116,26 @@ export function DocsOverviewPage() {
             description={visible.length === 0 ? t('empty.text') : t('noMatch.text')}
           />
         ) : (
-          <ul className={styles.cards} aria-describedby={statusId}>
-            {shown.map((entry) => (
-              <li key={entry.id} className={styles.card}>
-                <p className={styles.meta}>
-                  <span>{areaLabel(t, entry.area)}</span>
-                  <span className={styles.role}>{audience(entry.roles, t)}</span>
-                </p>
-                <h2 className={styles.cardTitle}>
-                  <Link to={docsHref(entry.id)}>{entry.title}</Link>
-                </h2>
-                <p>{entry.summary}</p>
-              </li>
-            ))}
-          </ul>
+          areas
+            .filter((a) => shown.some((entry) => entry.area === a))
+            .map((a) => (
+              <section key={a} className={styles.group} aria-labelledby={`${headingId}-${a}`}>
+                <h2 id={`${headingId}-${a}`}>{areaLabel(t, a)}</h2>
+                <EntityList>
+                  {shown
+                    .filter((entry) => entry.area === a)
+                    .map((entry) => (
+                      <EntityRow
+                        key={entry.id}
+                        titleLevel={3}
+                        title={<Link to={docsHref(entry.id)}>{entry.title}</Link>}
+                        description={entry.summary}
+                        meta={[{ value: audience(entry.roles, t) }]}
+                      />
+                    ))}
+                </EntityList>
+              </section>
+            ))
         )}
       </>
     );
@@ -126,8 +143,10 @@ export function DocsOverviewPage() {
 
   return (
     <ShellPage title={t('title')}>
-      <p className={styles.intro}>{t('intro')}</p>
-      {body}
+      <div className={styles.overview}>
+        <p className={styles.intro}>{t('intro')}</p>
+        {body}
+      </div>
     </ShellPage>
   );
 }

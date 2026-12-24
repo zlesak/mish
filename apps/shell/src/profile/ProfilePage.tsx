@@ -4,6 +4,7 @@ import { useTranslation, type Language } from '@mish/i18n';
 import { Skeleton } from '@mish/ui/skeleton';
 import { requestSignOut } from '../auth/signOut';
 import actions from '../layout/actions.module.css';
+import { WithContents } from '../layout/Contents';
 import { lazyOr, PartFailed } from '../errors/PartFailed';
 import { ShellPage } from '../layout/ShellPage';
 import { chooseLanguage, offeredLanguages } from '../prefs/language';
@@ -37,71 +38,87 @@ const MyStudy = lazyOr(() => import('./MyStudy'), StudyFailed);
 const LearningData = lazyOr(() => import('./LearningData'), DataFailed);
 
 /**
- * Můj profil (#62 for v1): the account (name only: neither roles nor the identity provider's account console are shown or
+ * Můj profil (#62 for v1): the name above the page (name only: neither roles nor the identity provider's account console are shown or
  * linked to), appearance and language (remembered in this browser) and sign-out, and for a student "Moje studium"
  * (AN-6) and "Data o mém učení" with the objection (AN-8). A teacher or an admin has neither: the learning records of
- * their own use are never made (AN-012), so they would only ever be empty.
+ * their own use are never made (AN-012), so they would only ever be empty. A student's sections have contents at the
+ * side (#666).
  */
 export function ProfilePage() {
   const { t, i18n } = useTranslation('shell');
   const { user, hasRole } = useAuth();
   const learner = !hasRole('teacher') && !hasRole('admin');
   const { mode } = useThemeMode();
-  const accountId = useId();
   const settingsId = useId();
-  return (
-    <ShellPage title={t('profile.title')}>
-      <div className={styles.stack}>
-        <section className={styles.panel} aria-labelledby={accountId}>
-          <h2 id={accountId}>{t('profile.account')}</h2>
-          <dl className={styles.params}>
-            <div>
-              <dt>{t('profile.name')}</dt>
-              <dd>{user?.name}</dd>
-            </div>
-          </dl>
-        </section>
-
-        {learner ? (
+  const sections = (
+    <>
+      {/* The anchor stands outside the lazy part, so it is there while the code of the section is on its way. */}
+      {learner ? (
+        <div id="study" tabIndex={-1} role="group" aria-label={t('profile.study.title')}>
           <Suspense fallback={<Skeleton label={t('profile.study.loading')} rows={3} />}>
             <MyStudy />
           </Suspense>
-        ) : null}
+        </div>
+      ) : null}
 
-        {learner ? (
+      {learner ? (
+        <div id="learning-data" tabIndex={-1} role="group" aria-label={t('profile.data.title')}>
           <Suspense fallback={<Skeleton label={t('profile.data.loading')} rows={3} />}>
             <LearningData />
           </Suspense>
-        ) : null}
-
-        <section className={styles.panel} aria-labelledby={settingsId}>
-          <h2 id={settingsId}>{t('profile.settings')}</h2>
-          <Choice
-            legend={t('profile.appearance')}
-            name="theme"
-            options={themeModes.map((value) => ({ value, label: t('profile.theme', { mode: value }) }))}
-            value={mode}
-            onChange={(value) => setThemeMode(value as ThemeMode)}
-            hint={t('profile.themeHint')}
-          />
-          <Choice
-            legend={t('profile.language')}
-            name="language"
-            options={offeredLanguages.map((value) => ({
-              value,
-              label: t('profile.languageName', { language: value }),
-            }))}
-            value={i18n.language}
-            onChange={(value) => void chooseLanguage(i18n, value as Language)}
-          />
-        </section>
-
-        <div>
-          <button type="button" className={`${actions.button} ${actions.accent}`} onClick={() => requestSignOut(t)}>
-            {t('profile.signOut')}
-          </button>
         </div>
+      ) : null}
+
+      <section id="settings" tabIndex={-1} className={styles.panel} aria-labelledby={settingsId}>
+        <h2 id={settingsId}>{t('profile.settings')}</h2>
+        <Choice
+          legend={t('profile.appearance')}
+          name="theme"
+          options={themeModes.map((value) => ({ value, label: t('profile.theme', { mode: value }) }))}
+          value={mode}
+          onChange={(value) => setThemeMode(value as ThemeMode)}
+          hint={t('profile.themeHint')}
+        />
+        <Choice
+          legend={t('profile.language')}
+          name="language"
+          options={offeredLanguages.map((value) => ({
+            value,
+            label: t('profile.languageName', { language: value }),
+          }))}
+          value={i18n.language}
+          onChange={(value) => void chooseLanguage(i18n, value as Language)}
+        />
+      </section>
+
+      <div className={styles.signOut}>
+        <button type="button" className={`${actions.button} ${actions.secondary}`} onClick={() => requestSignOut(t)}>
+          {t('profile.signOut')}
+        </button>
       </div>
+    </>
+  );
+  return (
+    <ShellPage title={t('profile.title')}>
+      <dl className={styles.name}>
+        <dt>{t('profile.name')}</dt>
+        <dd>{user?.name}</dd>
+      </dl>
+      {learner ? (
+        <WithContents
+          label={t('info.contents')}
+          narrow="hidden"
+          items={[
+            { id: 'study', title: t('profile.study.title') },
+            { id: 'learning-data', title: t('profile.data.title') },
+            { id: 'settings', title: t('profile.settings') },
+          ]}
+        >
+          {sections}
+        </WithContents>
+      ) : (
+        <div className={styles.stack}>{sections}</div>
+      )}
     </ShellPage>
   );
 }

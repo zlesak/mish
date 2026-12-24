@@ -28,6 +28,13 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* The objection stands apart: it is the one thing here the student changes. */
+.objection {
+  padding: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+}
+
 .heading {
   margin: 0;
   font-family: var(--mish-text-h3-family);

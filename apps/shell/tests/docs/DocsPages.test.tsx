@@ -213,7 +213,7 @@ async function page(path: string, as: string[] | null = ['student'], client: Que
   return { ...view, again: () => view.rerender(tree()) };
 }
 
-const cards = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+const cards = () => screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
 
 describe('overview', () => {
   it('a student sees the guides for everyone, not the teacher-only one and not a planned topic', async () => {
@@ -227,14 +227,41 @@ describe('overview', () => {
     await page('/help', ['student', 'teacher']);
     await screen.findByText(t('count', { count: 4 }));
     expect(cards()).toContain('Vytvořit kapitolu');
-    const card = screen.getByRole('heading', { level: 2, name: 'Vytvořit kapitolu' }).closest('li')!;
+    const card = screen.getByRole('heading', { level: 3, name: 'Vytvořit kapitolu' }).closest('li')!;
     expect(within(card).getByText(t('audience.teacher'))).toBeTruthy();
     expect(
-      within(screen.getByRole('heading', { level: 2, name: 'Jak najít kapitolu' }).closest('li')!).getByText(
+      within(screen.getByRole('heading', { level: 3, name: 'Jak najít kapitolu' }).closest('li')!).getByText(
         t('audience.all'),
       ),
     ).toBeTruthy();
     expect(cards()).not.toContain('Upravit model');
+  });
+
+  it('#666: the guides stand in rows under the heading of their area', async () => {
+    await page('/help');
+    const chapters = await screen.findByRole('region', { name: t('area.chapter') });
+    expect(within(chapters).getByRole('heading', { level: 2, name: t('area.chapter') })).toBeTruthy();
+    expect(within(chapters).getByRole('link', { name: 'Jak najít kapitolu' })).toBeTruthy();
+    expect(within(chapters).queryByRole('link', { name: 'Zobrazit model' })).toBeNull();
+    const models = screen.getByRole('region', { name: t('area.model') });
+    expect(within(models).getByRole('link', { name: 'Zobrazit model' })).toBeTruthy();
+    // No area without a guide.
+    expect(screen.queryByRole('region', { name: t('area.quiz') })).toBeNull();
+  });
+
+  it('#666: the area is also a select (narrow windows), in step with the buttons', async () => {
+    await page('/help');
+    const select = await screen.findByRole('combobox', { name: t('area.label') });
+    fireEvent.change(select, { target: { value: 'model' } });
+    expect(cards()).toEqual(['Zobrazit model']);
+    const group = screen.getByRole('group', { name: t('area.label') });
+    expect(
+      within(group)
+        .getByRole('button', { name: t('area.model') })
+        .getAttribute('aria-pressed'),
+    ).toBe('true');
+    fireEvent.click(within(group).getByRole('button', { name: t('area.all') }));
+    expect((select as HTMLSelectElement).value).toBe('');
   });
 
   it('search narrows the cards (diacritics and case ignored) and says when nothing matches', async () => {
@@ -801,11 +828,11 @@ describe('an overview that could not be loaded (#592)', () => {
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'model' } });
     const models = screen.getByRole('button', { name: t('area.model') });
     fireEvent.click(models);
-    const card = screen.getByRole('heading', { level: 2, name: 'Zobrazit model' });
+    const card = screen.getByRole('heading', { level: 3, name: 'Zobrazit model' });
     const button = retryButton();
     await retryAndWait();
     expect(screen.getByRole('alert').textContent).toContain(t('roleFailed'));
-    expect(screen.getByRole('heading', { level: 2 })).toBe(card);
+    expect(screen.getByRole('heading', { level: 3 })).toBe(card);
     expect((screen.getByRole('searchbox') as HTMLInputElement).value).toBe('model');
     expect(models.getAttribute('aria-pressed')).toBe('true');
     expect(document.activeElement).toBe(button);
