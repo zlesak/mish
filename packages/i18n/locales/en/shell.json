@@ -106,6 +106,7 @@
     "expiredTitle": "Your session has expired",
     "expiredText": "Your unsaved work stays on the page. Sign in again in a new window, then continue.",
     "signInAgain": "Sign in again",
+    "signingIn": "Signing in…",
     "later": "Close",
     "close": "Close dialog",
     "failed": "Sign-in could not be completed. Allow pop-up windows for this page and try again.",

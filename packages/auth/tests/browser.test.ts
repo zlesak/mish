@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CALLBACK_MESSAGE, frameSignin, popupSignin } from '../src/browser';
+import { CALLBACK_MESSAGE, focusSignin, frameSignin, popupSignin } from '../src/browser';
 
 const origin = window.location.origin;
 const request = `${origin}/auth/realms/mish/protocol/openid-connect/auth?state=s-1&prompt=none`;
@@ -95,6 +95,18 @@ describe('popupSignin (re-login)', () => {
     await expect(popupSignin(Promise.reject(new Error('down')))).rejects.toThrow('down');
     expect(popup.close).toHaveBeenCalled();
     expect(popup.location.replace).not.toHaveBeenCalled();
+  });
+
+  it('the open window can be brought to the front; a closed or missing one is left alone', async () => {
+    const popup = Object.assign(fakePopup(), { focus: vi.fn() });
+    const result = popupSignin(request);
+    focusSignin();
+    expect(popup.focus).toHaveBeenCalledTimes(1);
+    post(popup as unknown as Window, { type: CALLBACK_MESSAGE, url: callback });
+    await result;
+    focusSignin();
+    expect(popup.focus).toHaveBeenCalledTimes(1);
+    expect(window.open).toHaveBeenCalledTimes(1);
   });
 
   it('a blocked popup rejects at once', async () => {

@@ -399,9 +399,8 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     try {
       // The window opens now, with the click still counting; the address follows.
       const address = port().then((p) => p.signinUrl({ returnTo: '/', mode: 'popup' }));
-      address.catch((error: unknown) => {
-        if (error instanceof SignInServiceError) onUnavailable?.();
-      });
+      // With a blocked window nobody waits for the address.
+      address.catch(() => undefined);
       const callback = await options.popupSignin(address);
       const p = await port();
       const { tokens: next } = await p.completeSignin(callback);
@@ -411,6 +410,8 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       return true;
     } catch (error) {
       console.warn('[@mish/auth] re-login did not complete', describeError(error));
+      // No address, or the code of the window could not be exchanged.
+      if (error instanceof SignInServiceError) onUnavailable?.();
       return false;
     }
   }

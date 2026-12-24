@@ -1008,3 +1008,15 @@ describe('signing in while the service fails or returns', () => {
     expect(env.navigate).toHaveBeenCalledWith('/sign-in?return=%2F');
   });
 });
+
+describe('a re-login whose code cannot be exchanged', () => {
+  it('says that signing in does not work, once', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    setup({ refresh: vi.fn(async () => Promise.reject(tokenEndpointError('invalid_grant'))) });
+    await signIn();
+    const said = vi.fn();
+    port.completeSignin.mockRejectedValueOnce(new SignInServiceError());
+    expect(await client.reauthenticate(said)).toBe(false);
+    expect(said).toHaveBeenCalledTimes(1);
+  });
+});

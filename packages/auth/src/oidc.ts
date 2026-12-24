@@ -33,11 +33,23 @@ async function reach(authority: string): Promise<Partial<OidcMetadata>> {
     if (!response.ok) throw new Error(`Keycloak answered ${response.status}`);
     // Within the time limit too: the body may never end.
     const document = (await response.json()) as Partial<OidcMetadata> | null;
-    if (typeof document?.issuer !== 'string') throw new Error('not the discovery document');
-    return document;
+    const fields = ['issuer', 'authorization_endpoint', 'token_endpoint'] as const;
+    if (!fields.every((field) => typeof document?.[field] === 'string')) throw new Error('not the discovery document');
+    return document!;
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** A code that is not exchanged in this time counts as the service not working. */
+const EXCHANGE_MS = 10_000;
+
+/** `work`, or a rejection after `ms`; what comes later is dropped. */
+function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`no answer in ${ms} ms`)), ms);
+    void work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
 }
 
 export interface OidcSettings {
@@ -106,13 +118,12 @@ export function createOidcPort(settings: OidcSettings): OidcPort {
     async completeSignin(url) {
       // Local: a state this tab never issued throws here, not as a failure of the service.
       await client().readSigninResponseState(url);
-      const response = await client()
-        .processSigninResponse(url)
-        .catch((error: unknown) => {
-          // An answer of OAuth (login_required, invalid_grant) came from a working service.
-          if (error instanceof Error && error.name === 'ErrorResponse') throw error;
-          throw new SignInServiceError(error);
-        });
+      // Only here: the library's own limit would also end every refresh on a slow line, until the session expired.
+      const response = await within(EXCHANGE_MS, client().processSigninResponse(url)).catch((error: unknown) => {
+        // An answer of OAuth (login_required, invalid_grant) came from a working service.
+        if (error instanceof Error && error.name === 'ErrorResponse') throw error;
+        throw new SignInServiceError(error);
+      });
       const state = response.userState as { returnTo?: unknown } | undefined;
       return { tokens: toTokens(response), returnTo: typeof state?.returnTo === 'string' ? state.returnTo : '/' };
     },

@@ -118,9 +118,33 @@ describe('signing in again while signing in does not work', () => {
     setup.environment.popupSignin.mockImplementation(() => new Promise<string>(() => undefined));
     fireEvent.click(await screen.findByRole('button', { name: shell('session.signInAgain') }));
     await act(async () => setup.client.dismissReauthentication());
-    fireEvent.click(await screen.findByRole('button', { name: shell('session.signInAgain') }));
+    fireEvent.click(await screen.findByRole('button', { name: shell('session.signingIn') }));
     expect(setup.environment.popupSignin).toHaveBeenCalledTimes(1);
     expect(screen.queryByText(shell('session.failed'))).toBeNull();
+  });
+
+  it('while the window is open both buttons say so, a press brings it to the front, and both learn the end', async () => {
+    const setup = await expired(true);
+    setup.port.signinUrl.mockResolvedValue('https://kc/auth?mode=popup&state=s');
+    // The browser's own window handling.
+    const { popupSignin } = await import('../../../../packages/auth/src/browser');
+    setup.environment.popupSignin.mockImplementation(popupSignin);
+    const popup = { closed: false, focus: vi.fn(), close: vi.fn(), location: { replace: vi.fn() } };
+    vi.spyOn(window, 'open').mockReturnValue(popup as unknown as Window);
+
+    fireEvent.click(await screen.findByRole('button', { name: shell('session.signInAgain') }));
+    const inDialog = await screen.findByRole('button', { name: shell('session.signingIn') });
+    fireEvent.click(inDialog);
+    expect(popup.focus).toHaveBeenCalledTimes(1);
+    await act(async () => setup.client.dismissReauthentication());
+    fireEvent.click(await screen.findByRole('button', { name: shell('session.signingIn') }));
+    expect(popup.focus).toHaveBeenCalledTimes(2);
+    expect(window.open).toHaveBeenCalledTimes(1);
+
+    // Closed by the person: the notice says what became of the dialog's try.
+    popup.closed = true;
+    expect(await screen.findByText(shell('session.failed'), {}, { timeout: 3000 })).toBeTruthy();
+    expect(screen.getByRole('button', { name: shell('session.signInAgain') })).toBeTruthy();
   });
 
   it('the notice too, on a page any signed-in user opens', async () => {

@@ -61,16 +61,9 @@ export function PlainSessionDialog({ busy, failed, onSignIn, onClose }: DialogPr
         <button type="button" className={`${actions.button} ${actions.secondary}`} onClick={onClose}>
           {t('session.later')}
         </button>
-        {/* Not `disabled`: that would take the focus away. */}
-        <button
-          type="button"
-          className={`${actions.button} ${actions.primary}`}
-          aria-disabled={busy}
-          onClick={() => {
-            if (!busy) onSignIn();
-          }}
-        >
-          {t('session.signInAgain')}
+        {/* Pressable while signing in: the press brings the window to the front. */}
+        <button type="button" className={`${actions.button} ${actions.primary}`} onClick={onSignIn}>
+          {busy ? t('session.signingIn') : t('session.signInAgain')}
         </button>
       </div>
     </dialog>,
@@ -79,7 +72,7 @@ export function PlainSessionDialog({ busy, failed, onSignIn, onClose }: DialogPr
 }
 
 /** The same for the notice on a protected page. */
-export function PlainSessionNotice({ failed, onSignIn }: Pick<DialogProps, 'failed' | 'onSignIn'>) {
+export function PlainSessionNotice({ busy, failed, onSignIn }: Omit<DialogProps, 'onClose'>) {
   const { t } = useTranslation('shell');
   return (
     <div className={styles.notice} role="alert">
@@ -92,7 +85,7 @@ export function PlainSessionNotice({ failed, onSignIn }: Pick<DialogProps, 'fail
             : t('session.dismissedText')}
       </p>
       <button type="button" className={`${actions.button} ${actions.primary}`} onClick={onSignIn}>
-        {t('session.signInAgain')}
+        {busy ? t('session.signingIn') : t('session.signInAgain')}
       </button>
     </div>
   );

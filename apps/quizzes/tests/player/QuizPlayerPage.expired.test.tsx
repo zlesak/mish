@@ -8,7 +8,7 @@ import { getAuthClient } from '@mish/auth';
 import type { AnswerSave, AttemptSubmit } from '@mish/api-client/assessment';
 import { fakeAuth, tokensFor } from '../auth';
 import { loadI18n, remote, started } from '../render';
-import { memoryStore, queueBackend, queueKey } from '../../src/player/localQueue';
+import { memoryStore, queueBackend, queueKey, type QueueRecord } from '../../src/player/localQueue';
 import { Submission } from '../../src/player/submission';
 import { attempt, fakeApi, json, problem, result, timing, type FakeCall, type Handler } from './fakeApi';
 
@@ -146,6 +146,18 @@ describe('the session ends while the quiz is filled in', () => {
   }, 20_000);
 });
 
+const record = (): QueueRecord => ({
+  key: queueKey('bart-sub', 'a1', 'tab-0'),
+  userId: 'bart-sub',
+  attemptId: 'a1',
+  tabId: 'tab-0',
+  quizId: 'quiz1',
+  deadline: null,
+  skewMs: 0,
+  updatedAt: Date.now(),
+  entries: { q1: { seq: 1, answer: { type: 'SINGLE_CHOICE', itemId: 'a1' } } },
+});
+
 describe('the session ends on "Pokračovat v kvízu?"', () => {
   it('the closed dialog stays closed, and a waiting answer goes out after signing in', async () => {
     const { i18n, client } = await signedIn();
@@ -161,17 +173,7 @@ describe('the session ends on "Pokračovat v kvízu?"', () => {
     render(remote(i18n, '/quizzes/quiz1/attempt'));
     await screen.findByRole('heading', { level: 2, name: i18n.t('quiz-player:player.resume.title') });
     await wait(50);
-    await store.put({
-      key: queueKey('bart-sub', 'a1', 'tab-0'),
-      userId: 'bart-sub',
-      attemptId: 'a1',
-      tabId: 'tab-0',
-      quizId: 'quiz1',
-      deadline: null,
-      skewMs: 0,
-      updatedAt: Date.now(),
-      entries: { q1: { seq: 1, answer: { type: 'SINGLE_CHOICE', itemId: 'a1' } } },
-    });
+    await store.put(record());
     ended = true;
     void client.authFetch('/api/x');
     await vi.waitFor(() => expect(client.getState().status).toBe('expired'));
@@ -188,4 +190,27 @@ describe('the session ends on "Pokračovat v kvízu?"', () => {
     await act(async () => void (await client.reauthenticate()));
     await vi.waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')).toHaveLength(1));
   }, 15_000);
+
+  it('a connection that returns twice while the dialog is open does not reopen it once closed', async () => {
+    const { i18n, client } = await signedIn();
+    const store = memoryStore();
+    vi.spyOn(queueBackend, 'open').mockReturnValue(store);
+    const running = { ...attempt(), questionCount: 8, answeredCount: 0 };
+    const fake = api({
+      'GET /api/attempts': () => json({ quizId: 'quiz1', attemptsUsed: 1, maxAttempts: null, running }),
+      'GET /api/attempts/a1': refused,
+    });
+    render(remote(i18n, '/quizzes/quiz1/attempt'));
+    await screen.findByRole('heading', { level: 2, name: i18n.t('quiz-player:player.resume.title') });
+    await wait(50);
+    await store.put(record());
+    act(() => void window.dispatchEvent(new Event('online')));
+    await vi.waitFor(() => expect(client.getState().status).toBe('expired'));
+    act(() => void window.dispatchEvent(new Event('online')));
+    const calls = fake.calls.length;
+    act(() => client.dismissReauthentication());
+    await wait(100);
+    expect(client.getState()).toMatchObject(DISMISSED);
+    expect(fake.calls).toHaveLength(calls);
+  });
 });

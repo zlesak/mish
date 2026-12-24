@@ -226,6 +226,7 @@ describe('a sign-in service that answers with something else', () => {
   it.each([
     ['a page', () => new Response('<title>Maintenance</title>', { headers: { 'content-type': 'text/html' } })],
     ['another document', () => Response.json({ flags: {} })],
+    ['a document without its endpoints', () => Response.json({ issuer: authority })],
   ])('%s with 200 hands out no address', async (_, answer) => {
     vi.stubGlobal('fetch', async () => answer());
     await expect(port().signinUrl({ returnTo: '/', mode: 'popup' })).rejects.toBeInstanceOf(SignInServiceError);
@@ -270,5 +271,45 @@ describe('a sign-in service that answers with something else', () => {
     const state = new URL(await p.signinUrl({ returnTo: '/', mode: 'redirect' })).searchParams.get('state')!;
     for (const url of [`${origin}/sign-in#code=abc&state=${state}`, `${origin}/sign-in#code=abc&state=forged`])
       await expect(p.completeSignin(url)).rejects.not.toBeInstanceOf(SignInServiceError);
+  });
+});
+
+describe('a token request that gets no answer', () => {
+  /** Keycloak whose token endpoint keeps silent from now on. */
+  async function silentExchange() {
+    const ok = keycloak();
+    let silent = false;
+    const unanswered = vi.fn(() => new Promise<Response>(() => undefined));
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+      silent && String(input) === metadata.token_endpoint ? unanswered() : ok(input, init),
+    );
+    const p = port();
+    const state = new URL(await p.signinUrl({ returnTo: '/', mode: 'popup' })).searchParams.get('state')!;
+    const url = `${origin}/auth-callback.html#code=abc&state=${state}`;
+    return { p, url, unanswered, silence: () => (silent = true) };
+  }
+  afterEach(() => vi.useRealTimers());
+
+  it('the exchange of a code ends after ten seconds', async () => {
+    const { p, url, silence, unanswered } = await silentExchange();
+    silence();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const done = expect(p.completeSignin(url)).rejects.toBeInstanceOf(SignInServiceError);
+    // The limit is set by the time the request goes.
+    await vi.waitFor(() => expect(unanswered).toHaveBeenCalled());
+    await vi.advanceTimersByTimeAsync(10_000);
+    await done;
+  });
+
+  // A limit would fail every try on a slow line, and the session would end at the token's expiry.
+  it('a refresh has no such limit', async () => {
+    const { p, url, silence } = await silentExchange();
+    await p.completeSignin(url);
+    silence();
+    vi.useFakeTimers();
+    let settled = false;
+    void p.refresh('rt-1').finally(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(settled).toBe(false);
   });
 });

@@ -150,7 +150,7 @@ export function ResumeView({
           again = false;
           // A failed read or store is not an error of the screen: the answers stay where they are.
           await deliver().catch(() => undefined);
-        } while (again && !cancelled);
+        } while (again && !cancelled && !loginPutOff());
         active = null;
       })();
     };

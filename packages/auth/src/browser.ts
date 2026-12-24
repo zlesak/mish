@@ -78,6 +78,13 @@ export function frameSignin(url: string, timeoutMs = SILENT_TIMEOUT_MS): Promise
   return result;
 }
 
+let loginWindow: Window | null = null;
+
+/** Brings the open re-login window to the front (call from a click); nothing when there is none. */
+export function focusSignin(): void {
+  if (loginWindow && !loginWindow.closed) loginWindow.focus();
+}
+
 /**
  * Re-login: opens the request in a popup (call from a click). With an address still to come the popup opens empty, so
  * that the click still allows it, and closes again if none comes. Rejects when blocked or closed by the user.
@@ -85,6 +92,7 @@ export function frameSignin(url: string, timeoutMs = SILENT_TIMEOUT_MS): Promise
 export function popupSignin(url: string | Promise<string>): Promise<string> {
   const popup = window.open(typeof url === 'string' ? url : '', 'mish-signin', 'popup,width=520,height=680');
   if (popup === null) return Promise.reject(new Error('popup blocked'));
+  loginWindow = popup;
   const answered = (request: string) =>
     awaitCallback(
       request,

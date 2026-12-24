@@ -70,9 +70,8 @@ function ExpiredDialog({
           <Button variant="secondary" onPress={close}>
             {t('session.later')}
           </Button>
-          <Button onPress={onSignIn} isDisabled={busy}>
-            {t('session.signInAgain')}
-          </Button>
+          {/* Pressable while signing in: the press brings the window to the front. */}
+          <Button onPress={onSignIn}>{busy ? t('session.signingIn') : t('session.signInAgain')}</Button>
         </>
       )}
     >
