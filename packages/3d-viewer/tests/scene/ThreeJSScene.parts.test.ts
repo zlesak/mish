@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import type { CameraRig } from '../../src/scene/CameraRig';
 import { Model } from '../../src/scene/Model';
 import { partsBlendState } from '../../src/scene/partsBlend';
 import { ThreeJSScene } from '../../src/scene/ThreeJSScene';
@@ -208,10 +209,13 @@ describe('#455 the scene in each mode', () => {
         },
       },
     };
+    (t.internals['rig'] as CameraRig).attach(
+      new THREE.PerspectiveCamera(),
+      { target: new THREE.Vector3(), update: vi.fn() } as never,
+      document.createElement('canvas'),
+    );
     Object.assign(t.internals, {
       renderer,
-      camera: new THREE.PerspectiveCamera(),
-      controls: { target: new THREE.Vector3(), update: vi.fn() },
     });
     vi.spyOn(t.subject, 'fitCameraToModel').mockResolvedValue(undefined);
     vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => {

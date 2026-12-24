@@ -109,7 +109,8 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
 - **Uživatel proti čekajícímu zaměření:** jakýkoli pohyb kamery od uživatele (předvolba, výchozí pohled, otočení,
   zoom, posun z panelu i klávesnice, stisk, kolečko nebo gesto na plátně), zatímco se zaměření vybrané oblasti ještě
   počítá, vyhraje – pozdní zaměření kameru nepřesune, jen se uloží pro „Zaměřit oblast“, které dál letí
-  (`viewGeneration`, `userTakesCamera` v `ThreeJSScene`). S `prefers-reduced-motion` předvolby i výchozí pohled skočí na místo bez letu.
+  (`viewGeneration`, `userTakesCamera` v `CameraRig`, `src/scene/CameraRig.ts`, kde jsou i lety, ořezové roviny
+  a vazba klávesnice a gest). S `prefers-reduced-motion` předvolby i výchozí pohled skočí na místo bez letu.
 - **Celá obrazovka** je Fullscreen API nad jedním prvkem (`data-fullscreen-root`), který drží scénu, nápovědu
   (skrytý popis plátna i panel „?“, #452) a oznámení prohlížeče; kde API chybí nebo je odmítnuto (iPhone Safari, iframe), prvek překryje okno
   (`data-fullscreen="fallback"`): zbytek stránky je `inert` a neroluje, Escape ji opustí (ne ten, který už spotřeboval
