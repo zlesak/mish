@@ -47,14 +47,14 @@ describe('PageLoading (#483)', () => {
       render(
         <I18nextProvider i18n={i18n}>
           <MemoryRouter initialEntries={['/help']}>
-            {kind === 'page' ? <PageLoading offerRetry /> : <LoadingStatus text={loading} />}
+            {kind === 'page' ? <PageLoading /> : <LoadingStatus text={loading} />}
           </MemoryRouter>
         </I18nextProvider>,
       );
       const status = screen.getAllByRole('status').find((node) => node.textContent === loading)!;
       await act(() => vi.advanceTimersByTimeAsync(10_000));
       expect(status.isConnected).toBe(true);
-      expect(status.textContent).toBe(i18n.t('remote.slow', { ns: 'shell' }));
+      expect(status.textContent).toBe(i18n.t('common:lazySlow'));
       expect(status.closest('[aria-busy="true"]')).toBeNull();
     },
   );

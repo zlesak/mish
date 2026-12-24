@@ -1,0 +1,19 @@
+/* The one template of the errors (#64, #667): the sentence, more about it, the ways out, a small detail. */
+.view {
+  display: grid;
+  gap: var(--mish-space-4);
+  justify-items: start;
+  max-inline-size: 60ch;
+  padding-block: var(--mish-space-4) var(--mish-space-12);
+}
+
+.text {
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2) var(--mish-space-3);
+}

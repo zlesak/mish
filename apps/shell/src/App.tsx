@@ -30,7 +30,7 @@ const ProfilePage = lazyOr<object>(
 // Public like the "?" in the header: a guide without roles is for everyone, also before sign-in (DOC-002); the guides
 // for a role are listed only to users who have it (DOC-003).
 const docs = (
-  <Suspense fallback={<PageLoading offerRetry />}>
+  <Suspense fallback={<PageLoading />}>
     <DocsRoutes />
   </Suspense>
 );

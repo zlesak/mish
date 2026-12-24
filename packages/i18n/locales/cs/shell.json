@@ -43,7 +43,6 @@
     "loading": "Načítám…",
     "failedTitle": "Část aplikace není dostupná",
     "failed": "Tuto část aplikace se nepodařilo načíst.",
-    "slow": "Načítání trvá déle než obvykle. Zkontrolujte připojení, nebo to zkuste znovu.",
     "failedSaved": "Změny jsou uložené, ale tuto část aplikace se nepodařilo načíst.",
     "partFailed": "Část „{part}“ se nepodařilo načíst."
   },
@@ -91,6 +90,7 @@
   "error": {
     "title": "Něco se pokazilo u nás",
     "text": "Nejde o chybu na vaší straně. Zkuste to za chvíli znovu.",
+    "textSaved": "Změny jsou uložené. Stránku se ale nepodařilo zobrazit, nejde o chybu na vaší straně. Zkuste to za chvíli znovu.",
     "code": "Kód chyby pro správce:",
     "retry": "Zkusit znovu",
     "home": "Na úvod"

@@ -1058,7 +1058,7 @@ describe('data that never arrive (#716)', () => {
     fetchMock.mockImplementationOnce(() => new Promise<Response>(() => undefined));
     await page(path);
     await act(() => vi.advanceTimersByTimeAsync(10_000));
-    expect(screen.getByText(i18n.t('shell:remote.slow'))).toBeTruthy();
+    expect(screen.getByText(i18n.t('common:lazySlow'))).toBeTruthy();
     expect(screen.getByRole('button', { name: i18n.t('shell:error.retry') })).toBeTruthy();
     vi.useRealTimers();
   });
