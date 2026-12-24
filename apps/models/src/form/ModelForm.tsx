@@ -78,7 +78,7 @@ import {
   type FormFinding,
   type GlbTextureMode,
 } from './files';
-import { findingText } from './findingText';
+import { findingText, serverReason } from './findingText';
 import { needsDialog, promotesOtherTexture } from './impact';
 import { ImpactDialog, type PendingImpact } from './ImpactDialog';
 import { OrientationField, sameOrientation } from './OrientationField';
@@ -1005,8 +1005,10 @@ function ModelForm({
       rejected: t('file.status.rejected'),
       interrupted: t('file.status.interrupted'),
     }[entry.status];
-    const error =
-      entry.status === 'invalid'
+    const reason = entry.status === 'rejected' ? serverReason(entry.problem) : undefined;
+    const error = reason
+      ? findingText(t, { code: reason, severity: 'error', fileName: entry.file.name })
+      : entry.status === 'invalid'
         ? entry.check.errors.map((f) => findingText(t, { ...f, fileName: entry.file.name })).join(' ')
         : entry.status === 'blocked' || entry.status === 'rejected' || entry.status === 'interrupted'
           ? entry.status === 'interrupted' && !isApiError(entry.problem)

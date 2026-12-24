@@ -714,6 +714,7 @@
     },
     "skipped": {
       "MISSING_HTML": "Kapitola knihy bez stránky",
+      "PAGE_ENCODING": "Stránka není v UTF-8 a své kódování neuvádí správně; některá písmena mohou být špatně",
       "HTML_TOO_LARGE": "Stránka nad {maxMegabytes, number} MB",
       "HTML_TOO_COMPLEX": "Stránka je na převod příliš složitá",
       "UNSUPPORTED_ELEMENT": "{element, select, video {Video} audio {Zvuk} iframe {Vložená stránka} h5p {Interaktivní H5P cvičení} svg {Vložená kresba SVG} math {Vzorec} form {Formulář} other {Vložený obsah}}{hasSrc, select, yes { ({src})} other {}}",

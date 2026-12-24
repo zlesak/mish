@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import fs from 'node:fs';
+import { deflateSync } from 'node:zlib';
 import http_ from 'node:http';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -314,11 +315,41 @@ function gltf(json: string | Record<string, unknown>, declared?: number): Buffer
   return b;
 }
 const requiring = (...names: string[]) => ({
-  asset: { version: '2.0' },
+  ...DRAWABLE,
   extensionsUsed: names,
   extensionsRequired: names,
 });
-const jpeg = (fill = 1) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60, fill)]);
+/** A JPEG as far as its structure goes: a frame, a scan of `fill` bytes and the end marker. */
+const jpeg = (fill = 1) =>
+  Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 1, 0, 1, 1, 1, 0x11, 0]),
+    Buffer.from([0xff, 0xda, 0, 8, 1, 1, 0, 0, 0x3f, 0]),
+    Buffer.alloc(40, fill),
+    Buffer.from([0xff, 0xd9]),
+  ]);
+/** The JSON of a GLB with one mesh to draw. */
+const DRAWABLE = {
+  asset: { version: '2.0' },
+  scenes: [{ nodes: [0] }],
+  nodes: [{ mesh: 0 }],
+  meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+  accessors: [{ componentType: 5126, count: 3, type: 'VEC3' }],
+};
+/** A PNG of 2 × 3 grey pixels; `raw` is what its data unpacks to (9 bytes in a sound one). */
+const png = (raw = 9, data?: Buffer) => {
+  const chunk = (type: string, content: Buffer) => {
+    const head = Buffer.alloc(8);
+    head.writeUInt32BE(content.length, 0);
+    head.write(type, 4, 'latin1');
+    return Buffer.concat([head, content, Buffer.alloc(4)]);
+  };
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', Buffer.from([0, 0, 0, 2, 0, 0, 0, 3, 8, 0, 0, 0, 0])),
+    chunk('IDAT', data ?? deflateSync(Buffer.alloc(raw))),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+};
 const FILES = {
   'organ.glb': glb(),
   'main.jpg': jpeg(1),
@@ -519,6 +550,46 @@ describe('uploadModelFile + file-check (R30, R31, #44)', () => {
     expect(await gridFiles().countDocuments()).toBe(0);
   });
 
+  it.each([
+    ['a PNG cut in half', png().subarray(0, 40)],
+    ['a PNG of its header only', png().subarray(0, 33)],
+    ['a PNG whose data unpacks to too little', png(5)],
+    ['a PNG whose data is not compressed data', png(9, Buffer.alloc(20, 7))],
+    ['a JPEG header followed by garbage', Buffer.concat([jpeg().subarray(0, 4), Buffer.alloc(60, 3)])],
+    ['a JPEG cut before its end', jpeg().subarray(0, 40)],
+  ])('%s is refused as a damaged picture and deleted', async (_, content) => {
+    const res = await upload('alice-sub', 'texture.png', content);
+    const op = await settle(res.body.id);
+    expect(op.state).toBe('failed');
+    expect(op.error).toMatchObject({ code: 'IMAGE_INVALID' });
+    expect(op.error?.errors?.[0]?.code).toBe('IMAGE_BROKEN');
+    expect(await gridFiles().countDocuments()).toBe(0);
+  });
+
+  it('a sound PNG passes', async () => {
+    await cleanUpload('alice-sub', 'texture.png', png());
+  });
+
+  it('a GLB with nothing to draw is refused with that reason and deleted', async () => {
+    const res = await upload('alice-sub', 'organ.glb', gltf({ ...DRAWABLE, meshes: [] }));
+    const op = await settle(res.body.id);
+    expect(op.state).toBe('failed');
+    expect(op.error).toMatchObject({ code: 'FILE_TYPE_MISMATCH', params: { fileName: 'organ.glb' } });
+    expect(op.error?.errors?.[0]?.code).toBe('GLB_NO_GEOMETRY');
+    expect(await gridFiles().countDocuments()).toBe(0);
+  });
+
+  it.each([
+    ['from its first line', Buffer.from('#ff0000;Kr\xe8ek\n', 'latin1')],
+    ['past the sniffed head', Buffer.from(`${'#ff0000;A\n'.repeat(7000)}#00ff00;Kr\xe8ek\n`, 'latin1')],
+  ])('an areas CSV that is not UTF-8 %s is refused with that reason', async (_, content) => {
+    const res = await upload('alice-sub', 'areas.csv', content);
+    const op = await settle(res.body.id);
+    expect(op.state).toBe('failed');
+    expect(op.error).toMatchObject({ code: 'FILE_TYPE_MISMATCH' });
+    expect(op.error?.errors?.[0]?.code).toBe('CSV_ENCODING');
+  });
+
   const DRACO = 'KHR_draco_mesh_compression';
   const KTX2 = 'KHR_texture_basisu';
   const OVER_JSON_LIMIT = 'x'.repeat(4 * 1024 * 1024);
@@ -554,7 +625,7 @@ describe('uploadModelFile + file-check (R30, R31, #44)', () => {
   it.each([
     ['requires Meshopt and quantisation', gltf(requiring('EXT_meshopt_compression', 'KHR_mesh_quantization'))],
     ['requires extensions the loader only warns about', gltf(requiring('VENDOR_magic', 'KHR_materials_variants'))],
-    ['uses KTX2 textures with a fallback', gltf({ extensionsUsed: [KTX2] })],
+    ['uses KTX2 textures with a fallback', gltf({ ...DRAWABLE, extensionsUsed: [KTX2] })],
     // A header that cannot be read cheaply or at all is left to the viewer, as before.
     ['declares a JSON chunk far beyond the file', gltf(requiring(DRACO), 0xffffffff)],
     ['has a truncated JSON chunk', gltf('{"extensionsRequired":["KHR_draco_mesh_compression"')],
