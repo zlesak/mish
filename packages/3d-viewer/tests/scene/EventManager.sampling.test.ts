@@ -2,7 +2,7 @@
 // A click reads the texel the material shows under the pointer, however the model's file samples its textures.
 import * as THREE from 'three';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { maskPixel, textureSpot } from '../../src/scene/areaFocus';
+import { maskPixel, textureSpot } from '../../src/scene/uvSampling';
 import { EventManager } from '../../src/scene/EventManager';
 import { Model } from '../../src/scene/Model';
 

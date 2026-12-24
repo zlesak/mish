@@ -1,17 +1,11 @@
 import * as THREE from 'three';
 import type { Model } from './Model';
 import { download, isAbortError, linkSignals } from './download';
-import type {
-  AnchorArea,
-  AnchorsRequest,
-  AnchorsResponse,
-  AreaAnchor,
-  AreaIndexImage,
-  AreaFocus,
-  FocusMesh,
-  FocusResponse,
-  FocusView,
-} from './areaFocus';
+import type { AreaAnchor } from './areaAnchors';
+import type { AreaFocus, FocusView } from './areaFocus';
+import type { AnchorArea, AreaIndexImage } from './areaIndex';
+import type { AnchorsRequest, AnchorsResponse, FocusResponse } from './areaMessages';
+import type { FocusMesh } from './worldMesh';
 import { meshBuffers } from './meshBuffers';
 import type { MaskRequest, MaskResponse } from './textureMask';
 import type { AuthHeaders, HighlightBase, MaskResult, ModelSwitchResult, ProgressCallback, RGB } from './types';

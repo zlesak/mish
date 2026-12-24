@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { focusDistance, type AreaAnchor, type AreaFocus, type FocusView } from './areaFocus';
+import type { AreaAnchor } from './areaAnchors';
+import { focusDistance, type AreaFocus, type FocusView } from './areaFocus';
 import type { AreaIdLayer, AreaIdPass } from './AreaIdPass';
 import type { CalloutFrame, CalloutTracker } from './CalloutTracker';
 import {
