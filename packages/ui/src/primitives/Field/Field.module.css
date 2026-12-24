@@ -31,6 +31,11 @@
   font: inherit;
 }
 
+/* A field of several lines: it can be made taller, never wider than its column. */
+.lines {
+  resize: vertical;
+}
+
 .control::placeholder {
   color: var(--mish-color-ink-muted);
   opacity: 1;

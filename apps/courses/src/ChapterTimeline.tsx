@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { LiHTMLAttributes, ReactNode } from 'react';
 import { Link } from 'react-router';
 import styles from './ChapterTimeline.module.css';
 
@@ -7,15 +7,20 @@ export type ChapterState = 'not-started' | 'reading' | 'read';
 export interface TimelineStep {
   id: string;
   name: string;
-  href: string;
-  onOpen: () => void;
-  /** Null while the reading progress is not known: the step then says nothing about it. */
-  state: ChapterState | null;
-  stateText: string;
+  /** Without it the name is not a link. */
+  href?: string;
+  onOpen?: () => void;
+  /** Null or left out while the reading progress is not known: the step then says nothing about it. */
+  state?: ChapterState | null;
+  stateText?: string;
   /** The chapter the page's main action leads to. */
-  current: boolean;
+  current?: boolean;
   /** `StatusBadge`s of the chapter. */
   badges?: ReactNode;
+  /** Controls of the step, beside its name; under it where there is no room. */
+  actions?: ReactNode;
+  /** What makes the whole step draggable and movable by keys. */
+  item?: LiHTMLAttributes<HTMLLIElement> & { 'data-dragging'?: '' | undefined; 'data-over'?: '' | undefined };
 }
 
 // A shape of its own for each state, so the state is not told by colour alone (WCAG 1.4.1).
@@ -48,26 +53,16 @@ export function ChapterTimeline({ label, steps }: { label: string; steps: readon
   return (
     // The role is stated: without bullets WebKit no longer reads an `ol` as a list.
     <ol className={styles.timeline} role="list" aria-label={label}>
-      {steps.map((step, index) => (
-        <li
-          key={step.id}
-          className={styles.step}
-          data-state={step.state ?? undefined}
-          aria-current={step.current ? 'step' : undefined}
-        >
-          <span className={styles.marker} aria-hidden="true">
-            {step.state === 'read' ? (
-              <Glyph>
-                <path d="m5 12 5 5 9-10" />
-              </Glyph>
-            ) : (
-              index + 1
-            )}
-          </span>
+      {steps.map((step, index) => {
+        const text = (
           <div className={styles.text}>
-            <Link className={styles.name} to={step.href} onClick={step.onOpen}>
-              {step.name}
-            </Link>
+            {step.href === undefined ? (
+              <p className={styles.name}>{step.name}</p>
+            ) : (
+              <Link className={styles.name} to={step.href} onClick={step.onOpen}>
+                {step.name}
+              </Link>
+            )}
             {step.state ? (
               <p className={styles.state}>
                 <Glyph>{stateIcons[step.state]}</Glyph>
@@ -76,8 +71,35 @@ export function ChapterTimeline({ label, steps }: { label: string; steps: readon
             ) : null}
             {step.badges}
           </div>
-        </li>
-      ))}
+        );
+        return (
+          <li
+            key={step.id}
+            {...step.item}
+            className={styles.step}
+            data-state={step.state ?? undefined}
+            aria-current={step.current ? 'step' : undefined}
+          >
+            <span className={styles.marker} aria-hidden="true">
+              {step.state === 'read' ? (
+                <Glyph>
+                  <path d="m5 12 5 5 9-10" />
+                </Glyph>
+              ) : (
+                index + 1
+              )}
+            </span>
+            {step.actions ? (
+              <div className={styles.row}>
+                {text}
+                <div className={styles.actions}>{step.actions}</div>
+              </div>
+            ) : (
+              text
+            )}
+          </li>
+        );
+      })}
     </ol>
   );
 }

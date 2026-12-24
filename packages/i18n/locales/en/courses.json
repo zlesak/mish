@@ -244,6 +244,7 @@
     "title": "Course access",
     "intro": "A course grant applies to the chapters you own or that their owner shared with you, including ones added later. Other chapters are granted by their owners.",
     "introAdmin": "A course grant you make as an administrator applies to every chapter of the course, including ones added later. Grants made by the course's owners apply only to chapters they own or that their owner shared with them.",
+    "savedAtOnce": "Saved at once, without “Save course”.",
     "loading": "Loading grants",
     "error": "The grants could not be loaded",
     "list": "Grants of the course",
