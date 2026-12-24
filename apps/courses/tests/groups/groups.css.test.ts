@@ -25,3 +25,11 @@ describe('#665: a new code on paper and in forced colours', () => {
     expect(forced).toMatch(/\.primaryLink \{[^}]*border: var\(--mish-border-width\) solid transparent/);
   });
 });
+
+describe('#665: the field for a code', () => {
+  it('shows a whole code also with a larger text on a phone', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../../src/groups/groups.module.css'), 'utf8');
+    expect(css).toMatch(/\.codeField \{[^}]*container-type: inline-size/);
+    expect(css).toMatch(/\.codeField input \{[^}]*font-size: min\(var\(--mish-text-h1-size\), 12\.5cqi\)/);
+  });
+});

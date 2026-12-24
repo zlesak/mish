@@ -261,10 +261,15 @@
   margin-inline: auto;
 }
 
+.codeField {
+  container-type: inline-size;
+}
+
+/* As large as the heading, but never larger than what shows a whole code: a larger text on a phone (WCAG 1.4.4). */
 .codeField input {
   min-block-size: 4rem;
   font-family: var(--mish-font-family-mono);
-  font-size: var(--mish-text-h1-size);
+  font-size: min(var(--mish-text-h1-size), 12.5cqi);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
