@@ -363,6 +363,22 @@ describe('the listing', () => {
 });
 
 describe('the detail', () => {
+  it('#764: a group just created whose page cannot be read says that it is saved', async () => {
+    const user = userEvent.setup();
+    groupStatus = 500;
+    render(remote(i18n, '/courses/groups'));
+    await user.click(await screen.findByRole('button', { name: t('list.create.open') }));
+    await user.type(screen.getByLabelText(new RegExp(t('list.create.name'))), 'Kroužek');
+    await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
+    expect(await screen.findByText(t('detail.savedUnread'))).toBeTruthy();
+    cleanup();
+    // Opened any other way, nothing was saved just now.
+    render(remote(i18n, '/courses/groups/g1'));
+    await screen.findByRole('heading', { name: t('detail.errorTitle') });
+    expect(screen.queryByText(t('detail.savedUnread'))).toBeNull();
+  });
+
   it('shows members with their login and the code state; a foreign or deleted group is the missing page', async () => {
     render(remote(i18n, '/courses/groups/g1'));
     const list = await screen.findByRole('list', { name: t('detail.members.list') });

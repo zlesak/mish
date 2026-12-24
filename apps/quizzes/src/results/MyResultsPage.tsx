@@ -157,7 +157,8 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
   const filtered = filters.activeCount(teacher ? ['q', ...panelKeys] : ['q', ...studentPanelKeys]) > 0;
   const pageHref = (n: number) => {
     const next = writeFilters(filterSchema, { page: n > 1 ? String(n) : '' }, params).toString();
-    return next ? `?${next}` : basePath;
+    // #764: without a criterion the first page is the results page itself, not the listing of the quizzes.
+    return next ? `?${next}` : `${basePath}/results`;
   };
 
   // R87: another teacher's group (404), course (403) or one that is gone – from an old or shared link. Shown instead of

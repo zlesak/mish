@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { configureAuth, getAuthClient } from '@mish/auth';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
@@ -19,7 +19,29 @@ beforeAll(async () => {
 });
 afterEach(() => cleanup());
 
+function Path() {
+  return <output>{useLocation().pathname}</output>;
+}
+
 describe('account menu of a signed-in user', () => {
+  it.each([
+    ['account.profile', '/profile'],
+    ['account.myResults', '/quizzes/results'],
+  ] as const)('#762: %s goes there in the application, not by a new page load', async (item, path) => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <AccountMenu />
+          <Path />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('account.signedInAs', { ns: 'shell', name: 'Bart' }) }));
+    const link = await screen.findByRole('menuitem', { name: i18n.t(item, { ns: 'shell' }) });
+    fireEvent.click(link);
+    expect(screen.getByRole('status').textContent).toBe(path);
+  });
+
   it('leads to Moje výsledky of the quizzes remote (#61) next to the profile', async () => {
     render(
       <I18nextProvider i18n={i18n}>

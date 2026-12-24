@@ -137,3 +137,61 @@ test.describe('#385 A: focus after a navigation into a remote page with a loadin
     },
   );
 });
+
+// #762: the header and the account menu, which the flows above never press. The menu loaded the whole application anew
+// (React Aria keeps the press to itself), so the focus stayed on <body>. A slow answer is a part that arrives late:
+// past a second the shell's loading page stands in for the old one (#763).
+test.describe('#762: focus after a navigation from the header, the account menu, Back and a link in the page', () => {
+  test.beforeEach(async ({ context }) => {
+    await useSession(context, STUDENT);
+  });
+
+  const header = (page: Page) =>
+    page.getByRole('banner').getByRole('link', { name: catalogText('shell:nav.chapters') });
+  const profile = (page: Page) => page.getByRole('menuitem', { name: catalogText('shell:account.profile') });
+  const account = (page: Page) =>
+    page.getByRole('banner').getByRole('button', {
+      name: new RegExp(`^${escape(catalogText('shell:account.signedInAs').split('{name}')[0]!)}`),
+    });
+
+  for (const [speed, delay] of [
+    ['a fast answer', 0],
+    ['a slow answer', 2000],
+  ] as const) {
+    test(`with ${speed}`, { tag: ['@shell', '@stack'] }, async ({ page }) => {
+      await openOverview(page);
+      // A mark that a new load of the application would drop.
+      await page.evaluate(() => Object.assign(window, { sameDocument: true }));
+      if (delay > 0)
+        await page.route(/\/static\/js\/async\/|\/remotes\/|\/api\//, async (route) => {
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          await route.continue();
+        });
+      const arrived = async (path: string | RegExp, heading: string | RegExp) => {
+        await expectFocusOnMain(page, path, heading);
+        expect(await page.evaluate(() => 'sameDocument' in window)).toBe(true);
+      };
+
+      await account(page).click();
+      await profile(page).click();
+      await arrived('/profile', catalogText('shell:profile.title'));
+
+      await enter(page, header(page));
+      await arrived('/chapters', catalogText('chapters:page.title'));
+
+      await page.getByRole('main').getByRole('link', { name: chapter.name }).click();
+      await expect(page.locator('#chapter-text')).toBeVisible();
+      await arrived(new RegExp(`/chapters/${chapter.id}`), chapter.name);
+
+      await page.goBack();
+      await arrived('/chapters', catalogText('chapters:page.title'));
+
+      // The menu by keyboard: it gives the focus back to its button, which the next page must not keep.
+      await account(page).focus();
+      await page.keyboard.press('Enter');
+      await expect(profile(page)).toBeVisible();
+      await enter(page, profile(page));
+      await arrived('/profile', catalogText('shell:profile.title'));
+    });
+  }
+});

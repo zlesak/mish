@@ -247,3 +247,45 @@ describe('useLeaveGuard', () => {
     expect(fireEvent.click(screen.getByText('Ven'))).toBe(true);
   });
 });
+
+describe('#763: a saved form takes nothing more while the next page is on its way', () => {
+  let own: ReturnType<typeof useLeaveGuard>;
+  function Form() {
+    const g = useLeaveGuard(false, navigate);
+    useEffect(() => {
+      own = g;
+    });
+    return null;
+  }
+  const form = () => {
+    const main = document.body.appendChild(document.createElement('main'));
+    main.id = 'main-content';
+    return { main, view: render(<Form />) };
+  };
+
+  it('from the release until the form is gone', () => {
+    const { main, view } = form();
+    act(() => own.release('/chapters/c1'));
+    expect(main.hasAttribute('inert')).toBe(true);
+    view.unmount();
+    expect(main.hasAttribute('inert')).toBe(false);
+    main.remove();
+  });
+
+  it('or until Back returns to it', () => {
+    const { main, view } = form();
+    act(() => own.release('/chapters/c1'));
+    act(() => void window.dispatchEvent(new PopStateEvent('popstate')));
+    expect(main.hasAttribute('inert')).toBe(false);
+    view.unmount();
+    main.remove();
+  });
+
+  it('not when it goes on under the address it has', () => {
+    const { main, view } = form();
+    act(() => own.release(window.location.pathname, undefined, true));
+    expect(main.hasAttribute('inert')).toBe(false);
+    view.unmount();
+    main.remove();
+  });
+});

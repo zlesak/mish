@@ -173,3 +173,20 @@ describe('#756: a modified click opens elsewhere', () => {
     },
   );
 });
+
+describe('#764: a press that disables its own arrow', () => {
+  function Buttons() {
+    const [page, setPage] = useState(2);
+    return <Pagination page={page} pageCount={3} labels={labels} onPageChange={setPage} />;
+  }
+
+  // A mouse press reaches the control before it takes the focus: the focus must still not be left on <body>.
+  it('moves the focus to the other arrow', async () => {
+    // jsdom's window has it, the test's global scope does not.
+    vi.stubGlobal('scrollY', 0);
+    const user = userEvent.setup();
+    render(<Buttons />);
+    await user.click(screen.getByRole('button', { name: 'Další' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Předchozí' }));
+  });
+});

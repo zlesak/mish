@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { MAIN_CONTENT_ID } from '../patterns/Page/ids';
 import { noteEntry, resumeStep, watchHistory, whenBack } from './historyGuard';
 import { useIsOpen } from './useIsOpen';
 
@@ -29,6 +30,23 @@ export interface SignOutCheck {
 }
 
 /**
+ * #763: the page of a saved form stays until the code of the next one has arrived; its content takes no press and no
+ * key meanwhile, so nothing is sent a second time. Returns what takes that back.
+ */
+function freezeContent(): () => void {
+  const content = document.getElementById(MAIN_CONTENT_ID);
+  if (!content) return () => undefined;
+  const thaw = () => {
+    content.removeAttribute('inert');
+    window.removeEventListener('popstate', thaw);
+  };
+  content.setAttribute('inert', '');
+  // Back before the next page came: the form's page is the one to use again.
+  window.addEventListener('popstate', thaw);
+  return thaw;
+}
+
+/**
  * "Odejít bez uložení?" (NAV-006; boards MStavy2, KStavy, KvizStavy): while a form has unsaved changes or uploads run,
  * leaving asks first. A reload or closing the tab gets the browser's own question (`beforeunload`); a link inside the
  * app (header, footer, breadcrumbs, any `<a>` of this origin), Back and Forward (historyGuard.ts) and the form's own
@@ -55,6 +73,9 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
   const afterSaveRef = useRef<string | number | null>(null);
   /** The editor is still on screen. A save can outlive it: its end must not move the author away (#574). */
   const isOpen = useIsOpen();
+  /** Gives the content of a saved form back, once the form is gone. */
+  const thawRef = useRef<() => void>(undefined);
+  useEffect(() => () => thawRef.current?.(), []);
   useEffect(() => {
     navigateRef.current = navigate;
     dirtyRef.current = armed && !releasedRef.current;
@@ -184,6 +205,11 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
       dirtyRef.current = false;
       // A plain successful save goes where the user was heading; a save with something left to do (state) goes to its page.
       const target = state === undefined ? (afterSaveRef.current ?? to) : to;
+      // Not for an address of this page itself: the form may stay under it.
+      if (typeof target === 'number' || new URL(target, window.location.href).pathname !== window.location.pathname) {
+        thawRef.current?.();
+        thawRef.current = freezeContent();
+      }
       // `savedAt` (#716): when the page it goes to does not load, the message there still says that the save worked.
       go(target, { state: { ...(state as object | undefined), savedAt: Date.now() }, ...(replace ? { replace } : {}) });
     },
