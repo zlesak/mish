@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useAuth } from '@mish/auth';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -70,12 +71,24 @@ function ReadingItem({ entry, first }: { entry: ReadingChapter; first: boolean }
   );
 }
 
-function AttemptItem({ attempt }: { attempt: MyAttempt }) {
+/** `askedAt`: when the server said how much time is left; counted down here once a minute, not asked again. */
+function AttemptItem({ attempt, askedAt }: { attempt: MyAttempt; askedAt: number }) {
   const { t } = useTranslation('dashboard');
-  const left =
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const tick = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(tick);
+  }, []);
+  const seconds =
     attempt.remainingSeconds === null || attempt.remainingSeconds === undefined
+      ? null
+      : attempt.remainingSeconds - Math.floor(Math.max(0, now - askedAt) / 1000);
+  const left =
+    seconds === null
       ? t('todo.noLimit')
-      : t('todo.remaining', { minutes: Math.max(1, Math.ceil(attempt.remainingSeconds / 60)) });
+      : seconds > 0
+        ? t('todo.remaining', { minutes: Math.ceil(seconds / 60) })
+        : t('todo.timeUp');
   return (
     <Item
       name={
@@ -175,15 +188,17 @@ export function StudentDashboard() {
   );
 
   // Everything but the news, which come last (NAV-016). An admin has neither courses nor "Moje studium".
-  const holding = useHold([
+  const above = [
     reading,
     todo,
     latest,
     ...(learner ? [blockState([q.courses], () => null), blockState([myStudy], () => null)] : []),
-  ]);
+  ];
+  const holding = useHold(above);
+  const offline = [...above, news].some((b) => b.status === 'loading' && b.offline);
 
   return (
-    <BlockGrid holding={holding}>
+    <BlockGrid holding={holding} offline={offline}>
       <Block
         title={t('reading.title')}
         className={`${styles.wide} ${styles.primary}`}
@@ -221,7 +236,7 @@ export function StudentDashboard() {
             ) : (
               <ul className={styles.list}>
                 {d.running.map((a) => (
-                  <AttemptItem key={a.attemptId} attempt={a} />
+                  <AttemptItem key={a.attemptId} attempt={a} askedAt={q.attempts.dataUpdatedAt} />
                 ))}
                 {d.open.map((quiz) => (
                   <QuizItem key={quiz.id} quiz={quiz} />

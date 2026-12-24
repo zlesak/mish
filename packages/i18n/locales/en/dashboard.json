@@ -8,8 +8,12 @@
   "loadingAll": "Loading the overview",
   "error": {
     "title": "“{title}” could not be loaded",
-    "text": "The rest of the overview works.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "again": "It failed again."
+  },
+  "offline": {
+    "title": "You are offline",
+    "text": "The missing blocks load once you are back online."
   },
   "reading": {
     "title": "Continue reading",
@@ -26,6 +30,7 @@
     "started": "In progress",
     "running": "{answered} of {total, plural, one {# question} other {# questions}}",
     "remaining": "{minutes, plural, one {# minute} other {# minutes}} left",
+    "timeUp": "time is up",
     "noLimit": "no time limit",
     "meta": "{questions, plural, one {# question} other {# questions}}",
     "metaTime": "{minutes} min",

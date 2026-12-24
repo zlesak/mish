@@ -8,8 +8,12 @@
   "loadingAll": "⟦Ňááčíťáám přěhlěěď⟧",
   "error": {
     "title": "⟦Blóók „{title}“ šěě ňěpóóďářííló ňááčíšť⟧",
-    "text": "⟦ÓÓšťáťňíí čášťíí přěhlěěďů fůůňgůjíí.⟧",
-    "retry": "⟦Žkůůšíť žňóóvů⟧"
+    "retry": "⟦Žkůůšíť žňóóvů⟧",
+    "again": "⟦Ňěěpóvěěďló šěě ťó ááňí ťěěď.⟧"
+  },
+  "offline": {
+    "title": "⟦Jšťěě ófflííňě⟧",
+    "text": "⟦Čhýýbějííčí blóóký šěě ňáčťóóů póó přípóójěňíí.⟧"
   },
   "reading": {
     "title": "⟦Póókřáčóóváť věě čťěňíí⟧",
@@ -26,6 +30,7 @@
     "started": "⟦Řóóžěpšááňý⟧",
     "running": "⟦{answered} ž {total,plural,one{# óóťážkýý} few{# óóťážěěk} other{# óóťážěěk}}⟧",
     "remaining": "⟦žbýývá {minutes,plural,one{# mííňůťáá} few{# mííňůťýý} other{# mííňůť}}⟧",
+    "timeUp": "⟦čááš výpřšěěl⟧",
     "noLimit": "⟦běěž čášóóvéhóó límííťů⟧",
     "meta": "⟦{questions,plural,one{# óóťážkáá} few{# óóťážkýý} other{# óóťážěěk}}⟧",
     "metaTime": "⟦{minutes} mííň⟧",

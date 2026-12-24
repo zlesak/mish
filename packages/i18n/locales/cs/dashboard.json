@@ -8,8 +8,12 @@
   "loadingAll": "Načítám přehled",
   "error": {
     "title": "Blok „{title}“ se nepodařilo načíst",
-    "text": "Ostatní části přehledu fungují.",
-    "retry": "Zkusit znovu"
+    "retry": "Zkusit znovu",
+    "again": "Nepovedlo se to ani teď."
+  },
+  "offline": {
+    "title": "Jste offline",
+    "text": "Chybějící bloky se načtou po připojení."
   },
   "reading": {
     "title": "Pokračovat ve čtení",
@@ -26,6 +30,7 @@
     "started": "Rozepsaný",
     "running": "{answered} z {total, plural, one {# otázky} few {# otázek} other {# otázek}}",
     "remaining": "zbývá {minutes, plural, one {# minuta} few {# minuty} other {# minut}}",
+    "timeUp": "čas vypršel",
     "noLimit": "bez časového limitu",
     "meta": "{questions, plural, one {# otázka} few {# otázky} other {# otázek}}",
     "metaTime": "{minutes} min",

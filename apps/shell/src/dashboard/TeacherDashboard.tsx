@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useFormat, useTranslation } from '@mish/i18n';
+import { MAIN_CONTENT_ID } from '@mish/ui/page';
 import type { QuickChapter } from '@mish/api-client/chapters';
 import type { QuickQuiz } from '@mish/api-client/quizzes';
 import actions from '../layout/actions.module.css';
@@ -128,19 +129,23 @@ const problemOf = (kind: Problem['kind'], e: (QuickChapter | QuickQuiz) & { issu
 function useAttentionPlace<T extends { rows: readonly unknown[] }>(state: BlockState<T>, holding: boolean) {
   const reports = state.status === 'ready' && state.data.rows.length > 0;
   const [place, setPlace] = useState<'first' | 'later' | null>(null);
-  /** The reader's retry, and whether the keyboard was on it. */
-  const [retried, setRetried] = useState<'keyboard' | 'pointer' | null>(null);
+  /** The reader asked again and the answer is not shown yet (or it moved the block). */
+  const [retried, setRetried] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   if (place === null && !holding) setPlace(reports ? 'first' : 'later');
-  else if (place === 'later' && retried !== null && reports) setPlace('first');
+  else if (place === 'later' && retried && reports) setPlace('first');
   // The retry's answer is shown and brings nothing to report: what a later refetch finds moves nothing.
-  else if (retried !== null && state.status === 'ready' && !reports) setRetried(null);
+  else if (retried && state.status === 'ready' && !reports) setRetried(false);
 
-  // The block is a new element in its new place: the keyboard that was on the retry goes to its heading (#441).
+  // The block is a new element in its new place: the keyboard and the view follow the reader's retry there (#441),
+  // unless the reader has moved on. <main> holds the focus after a click on nothing, which is nowhere too.
   useLayoutEffect(() => {
-    if (place !== 'first' || retried !== 'keyboard') return;
-    if (document.activeElement === null || document.activeElement === document.body) headingRef.current?.focus();
+    if (place !== 'first' || !retried) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.id !== MAIN_CONTENT_ID) return;
+    headingRef.current?.focus();
+    headingRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [place, retried]);
 
   const shown: BlockState<T> =
@@ -149,9 +154,9 @@ function useAttentionPlace<T extends { rows: readonly unknown[] }>(state: BlockS
       : {
           status: 'error',
           retry: async () => {
-            setRetried(document.activeElement === document.body ? 'pointer' : 'keyboard');
+            setRetried(true);
             const outcome = await state.retry();
-            if (outcome.isError) setRetried(null);
+            if (outcome.isError) setRetried(false);
             return outcome;
           },
         };
@@ -212,6 +217,7 @@ export function TeacherDashboard() {
   const attentionClass = [styles.wide, reports ? styles.warn : '', oneLine ? styles.line : '']
     .filter(Boolean)
     .join(' ');
+  const offline = [drafts, submitted, attention].some((b) => b.status === 'loading' && b.offline);
   const attentionBlock = (
     <Block
       title={t('attention.title')}
@@ -260,7 +266,7 @@ export function TeacherDashboard() {
   );
 
   return (
-    <BlockGrid holding={holding}>
+    <BlockGrid holding={holding} offline={offline}>
       {placed.place === 'first' ? attentionBlock : null}
       <Block
         title={t('drafts.title')}

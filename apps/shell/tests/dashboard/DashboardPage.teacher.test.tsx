@@ -380,6 +380,28 @@ describe('teacher overview: after a retry and on return (#662, NAV-016)', () => 
     expect(document.activeElement).toBe(document.body);
   });
 
+  it('a retry by pointer in WebKit (focus on <main>) that brings findings takes the keyboard and the view along', async () => {
+    quizzes = (u) => (isIssues(u) ? problem(500) : json(page([])));
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      renderDashboard();
+      const retry = await within(await answeredAttention()).findByRole('button', { name: t('error.retry') });
+      const gate = held(oneFinding);
+      quizzes = gate.handler;
+      fireEvent.click(retry);
+      // The press landed on <main>, as where a click gives a button no focus.
+      screen.getByRole('main').focus();
+      gate.open();
+      await waitFor(() => expect(order()[0]).toBe(t('attention.title')));
+      const heading = screen.getByRole('heading', { name: t('attention.title') });
+      await waitFor(() => expect(document.activeElement).toBe(heading));
+      expect(scrolled.mock.contexts).toContain(heading);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it('on return the cached answer decides the place; "all in order" first keeps the panel of that place', async () => {
     quizzes = oneFinding;
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

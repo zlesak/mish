@@ -8,8 +8,11 @@ import styles from './Dashboard.module.css';
 
 /** What one block shows: its data are on the way, one of them failed (R55: that block only), or it can be drawn. */
 export type BlockState<T> =
-  /** `again`: every query still on its way has answered before (a failed one that is asked again). */
-  | { readonly status: 'loading'; readonly again: boolean }
+  /**
+   * `again`: every query still on its way has answered before (a failed one that is asked again). `offline`: one of
+   * them waits for the connection.
+   */
+  | { readonly status: 'loading'; readonly again: boolean; readonly offline: boolean }
   | { readonly status: 'error'; readonly retry: () => Promise<RetryOutcome> }
   | { readonly status: 'ready'; readonly data: T };
 
@@ -27,7 +30,8 @@ export function blockState<T>(queries: readonly UseQueryResult<unknown, unknown>
         Promise.all(failed.map((q) => q.refetch())).then((results) => ({ isError: results.some((r) => r.isError) })),
     };
   const pending = queries.filter((q) => q.isPending);
-  if (pending.length > 0) return { status: 'loading', again: pending.every((q) => q.isFetched) };
+  if (pending.length > 0)
+    return { status: 'loading', again: pending.every((q) => q.isFetched), offline: pending.some((q) => q.isPaused) };
   return { status: 'ready', data: build() };
 }
 
@@ -55,19 +59,26 @@ export function useHold(above: readonly BlockState<unknown>[]): boolean {
 
 /**
  * The grid of the blocks. While it is held, the blocks are there but unseen (each asks for its data at once) under one
- * loading message.
+ * loading message. Offline, one note says why blocks are still empty; they load by themselves once back.
  */
-export function BlockGrid({ holding, children }: { holding: boolean; children: ReactNode }) {
+export function BlockGrid({ holding, offline, children }: { holding: boolean; offline: boolean; children: ReactNode }) {
   const { t } = useTranslation('dashboard');
   return (
-    <div className={styles.holder}>
-      {holding ? (
-        <div className={styles.waiting}>
-          <Skeleton label={t('loadingAll')} rows={4} />
-        </div>
+    <>
+      {offline ? (
+        <Notification tone="warning" live="polite" title={t('offline.title')}>
+          {t('offline.text')}
+        </Notification>
       ) : null}
-      <div className={holding ? `${styles.grid} ${styles.unseen}` : styles.grid}>{children}</div>
-    </div>
+      <div className={styles.holder}>
+        {holding ? (
+          <div className={styles.waiting}>
+            <Skeleton label={t('loadingAll')} rows={4} />
+          </div>
+        ) : null}
+        <div className={holding ? `${styles.grid} ${styles.unseen}` : styles.grid}>{children}</div>
+      </div>
+    </>
   );
 }
 
@@ -93,32 +104,54 @@ export function Block<T>({
 }) {
   const { t } = useTranslation('dashboard');
   const headingId = useId();
-  // #441: once a pressed "Zkusit znovu" has brought the data, the keyboard goes to the heading (after one that failed
-  // again, to the new button), not to <body>; nothing moves while it is pending (useRetryFocus).
+  // #441: once a pressed "Zkusit znovu" has brought the data, the keyboard goes to the heading, not to <body>.
   const ownHeadingRef = useRef<HTMLHeadingElement>(null);
   const headingRef = givenHeadingRef ?? ownHeadingRef;
   const retryFocus = useRetryFocus(state.status === 'ready', state.status === 'error', headingRef);
+  // A retry on its way keeps the message and its button, busy, so the keyboard stays in the block.
+  const [asked, setAsked] = useState<'no' | 'pending' | 'answered'>('no');
+  const [failures, setFailures] = useState(0);
+  const retrying = asked !== 'no';
+  // The answer is shown once the block's state has it, which may be a render after the request's own promise.
+  if (asked === 'answered' && state.status !== 'loading') {
+    setAsked('no');
+    if (state.status === 'error') setFailures(failures + 1);
+  }
+  const retry = (button: HTMLButtonElement) => {
+    if (state.status !== 'error' || retrying) return;
+    // WebKit gives a clicked button no focus.
+    button.focus();
+    setAsked('pending');
+    const outcome = state.retry();
+    retryFocus.arm(button, outcome);
+    void outcome.then(() => setAsked('answered'));
+  };
   let body: ReactNode;
-  if (state.status === 'loading') body = <Skeleton label={t('loading', { title })} rows={2} />;
-  else if (state.status === 'error')
+  if (state.status === 'error' || (retrying && state.status === 'loading'))
     body = (
-      <Notification
-        tone="danger"
-        title={t('error.title', { title })}
-        action={
-          <button
-            type="button"
-            className={`${actions.button} ${actions.secondary}`}
-            id={retryFocus.retryId}
-            onClick={(event) => retryFocus.arm(event.currentTarget, state.retry())}
-          >
-            {t('error.retry')}
-          </button>
-        }
-      >
-        {t('error.text')}
-      </Notification>
+      <>
+        <Notification
+          tone="danger"
+          title={t('error.title', { title })}
+          action={
+            <button
+              type="button"
+              className={`${actions.button} ${actions.secondary}`}
+              id={retryFocus.retryId}
+              aria-disabled={retrying || undefined}
+              onClick={(event) => retry(event.currentTarget)}
+            >
+              {t('error.retry')}
+            </button>
+          }
+        >
+          {/* A new node each time, so that a repeated failure is announced again. */}
+          {failures > 0 ? <span key={failures}>{t('error.again')}</span> : null}
+        </Notification>
+        {retrying ? <Skeleton label={t('loading', { title })} rows={0} /> : null}
+      </>
     );
+  else if (state.status === 'loading') body = <Skeleton label={t('loading', { title })} rows={2} />;
   else body = isEmpty(state.data) ? <div className={styles.empty}>{empty}</div> : children(state.data);
   return (
     <section className={[styles.panel, className].filter(Boolean).join(' ')} aria-labelledby={headingId}>
