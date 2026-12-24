@@ -2543,7 +2543,7 @@ describe('#715: leaving the model form while its save is on its way', () => {
 
 describe('#715: a model publish without an answer', () => {
   it('is told to take long after the processing, and ends as one without an answer', async () => {
-    publishAnswers = [() => new Promise<Response>(() => undefined) as unknown as Response];
+    publishAnswers = [() => new Promise<Response>(() => undefined)];
     render(remote(i18n, '/models/m9/edit'));
     const name = await screen.findByRole('textbox', { name: t('form.name') });
     await userEvent.setup().type(name, '!');
