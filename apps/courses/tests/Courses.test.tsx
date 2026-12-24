@@ -1415,6 +1415,33 @@ describe('the course editor: a rate-limited save and leaving with unsaved change
   });
 });
 
+describe('the course editor: the save bar (#660)', () => {
+  const bar = () => screen.getByRole('region', { name: t('editor.bar') });
+
+  it('holds the way back, the course and the save; the delete stands apart at the end of the page', async () => {
+    render(remote(i18n, '/courses/K/edit'));
+    await orderList();
+    expect(within(bar()).getByRole('link', { name: t('page.backToList') })).toBeTruthy();
+    expect(within(bar()).getByRole('link', { name: t('editor.open') })).toBeTruthy();
+    const save = within(bar()).getByRole('button', { name: t('editor.save') });
+    expect(save.closest('form')).toBeTruthy();
+    expect(screen.getAllByRole('link', { name: t('page.backToList') })).toHaveLength(1);
+    const remove = screen.getByRole('button', { name: t('editor.delete.button') });
+    expect(bar().contains(remove)).toBe(false);
+    expect(bar().compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('a refused save says so in the bar', async () => {
+    putAnswer = () => new Response(null, { status: 429 });
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    await orderList();
+    await user.type(screen.getByLabelText<HTMLInputElement>(new RegExp(t('editor.name'))), ' 2');
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    expect(await within(bar()).findByText(i18n.t('common:serverBusy'))).toBeTruthy();
+  });
+});
+
 describe('the course editor: what counts as unsaved', () => {
   const name = () => screen.getByLabelText<HTMLInputElement>(new RegExp(t('editor.name')));
   const openEditor = async (queryClient = testQueryClient()) => {
@@ -1648,7 +1675,7 @@ describe('the course editor: what is typed while the course is created', () => {
 
 describe('the course editor: a second submit and leaving while the create runs', () => {
   const name = () => screen.getByLabelText<HTMLInputElement>(new RegExp(t('editor.name')));
-  const cancel = () => screen.getByRole('link', { name: t('editor.cancel') });
+  const cancel = () => screen.getByRole('link', { name: t('page.backToList') });
   const leaveDialog = () => screen.queryByRole('alertdialog', { name: t('editor.leave.title') });
   const real = fetchSpy.getMockImplementation()!;
   afterEach(() => void fetchSpy.mockImplementation(real));
@@ -1955,7 +1982,7 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     await waitFor(() => expect(name().value).toBe('Od Dany'));
   });
 
-  it('the focus on "Zrušit" stays when the create ends', async () => {
+  it('#660: the focus on "Zpět na kurzy" stays when the create ends', async () => {
     let answer!: () => void;
     const gate = new Promise<void>((resolve) => (answer = resolve));
     fetchSpy.mockImplementation(async (input, init) => {
@@ -1966,11 +1993,16 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     render(remote(i18n, '/courses/new'));
     await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava');
     await press(user, 'editor.create');
-    const cancel = screen.getByRole('link', { name: t('editor.cancel') });
-    cancel.focus();
+    const back = screen.getByRole('link', { name: t('page.backToList') });
+    back.focus();
     await act(async () => answer());
     await screen.findByRole('button', { name: t('editor.save') });
-    expect(document.activeElement).toBe(screen.getByRole('link', { name: t('editor.open') }));
+    expect(document.activeElement).toBe(back);
+    expect(screen.getByRole('link', { name: t('editor.open') })).toBeTruthy();
+    // It stays in sight on a phone too: a narrow bar does not move it to the menu, where the keyboard would lose it.
+    await user.click(screen.getByRole('button', { name: i18n.t('common:saveBar.more') }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([t('editor.open')]);
   });
 });
 

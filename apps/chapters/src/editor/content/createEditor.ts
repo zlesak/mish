@@ -2,6 +2,7 @@
 // run exactly the configuration teachers get.
 import { Editor, type EditorOptions } from '@tiptap/core';
 import type { ChapterContent } from '@mish/content';
+import { bottomInset } from '@mish/ui/save-bar';
 import { toEditorHtml } from './convert';
 import { chapterExtensions, type ChapterExtensionsOptions } from './extensions';
 import { cleanPastedHtml, isPictureOnlyHtml } from './paste';
@@ -20,6 +21,19 @@ export interface ChapterEditorOptions extends ChapterExtensionsOptions {
   onTransaction?: EditorOptions['onTransaction'];
 }
 
+/** ProseMirror's distances from the window's edges: `space`, and at the bottom what covers the page there too. */
+const belowEdge = (space: number) => ({
+  top: space,
+  left: space,
+  right: space,
+  get bottom() {
+    const covered = bottomInset();
+    return covered ? covered + CARET_GAP_PX : space;
+  },
+});
+
+const CARET_GAP_PX = 8;
+
 export function createChapterEditor(options: ChapterEditorOptions): Editor {
   return new Editor({
     element: options.element,
@@ -31,6 +45,10 @@ export function createChapterEditor(options: ChapterEditorOptions): Editor {
     // them while parsing, which is not a lossless round trip (SPIKE-editor.md).
     parseOptions: { preserveWhitespace: 'full' },
     editorProps: {
+      // The caret is kept above the cookie strip and the save bar: ProseMirror scrolls by itself and does not see the
+      // page's scroll padding (#660). Asked at each scroll, so it follows the strip and the bar.
+      scrollThreshold: belowEdge(0),
+      scrollMargin: belowEdge(5),
       // CH-034: Word, Google Docs and web content become the editor's own blocks and marks before they are read.
       transformPastedHTML: (html) => {
         const report = { droppedImages: 0 };

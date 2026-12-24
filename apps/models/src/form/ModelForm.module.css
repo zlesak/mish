@@ -3,35 +3,6 @@
   color: var(--mish-color-navy);
 }
 
-/* The action bar (board "quizbar"): state, file summary, the check line and the buttons, kept in view. Above what
-   scrolls under it (#489, as the chapter editor's in #247: the preview's 3D stage and other positioned parts are later
-   in the DOM and would paint over a sticky bar without a z-index). */
-.bar {
-  position: sticky;
-
-  /* Under the app header where that one stays at the top (#655). */
-  inset-block-start: var(--mish-header-offset, 0);
-  z-index: var(--mish-z-header);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-2) var(--mish-space-4);
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--mish-space-3) var(--mish-space-4);
-  border: var(--mish-border-width) solid var(--mish-color-border);
-  border-radius: var(--mish-radius-md);
-  background: var(--mish-color-surface);
-  box-shadow: var(--mish-shadow-raised);
-}
-
-.barInfo,
-.barActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-2) var(--mish-space-3);
-  align-items: center;
-}
-
 .barErrors {
   color: var(--mish-color-danger);
   font-weight: var(--mish-text-body-strong-weight);

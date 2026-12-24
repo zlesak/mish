@@ -151,7 +151,7 @@
     "save": "Uložit kurz",
     "create": "Založit kurz",
     "open": "Zobrazit kurz",
-    "cancel": "Zrušit",
+    "bar": "Uložení kurzu",
     "delete": {
       "button": "Smazat kurz",
       "title": "Smazat kurz?",

@@ -371,6 +371,21 @@ describe('creating a quiz (#90)', () => {
     expect(sent('POST', '/api/quizzes')).toHaveLength(0);
   });
 
+  it('#660: the reasons stand in the save bar as links to their fields', async () => {
+    await openNew();
+    const u = user();
+    await u.click(screen.getByRole('button', { name: t('bar.publish') }));
+    const bar = screen.getByRole('region', { name: t('bar.label') });
+    expect(await within(bar).findByText(t('blocked.titlePublish'))).toBeTruthy();
+    const links = within(bar).getAllByRole('link');
+    expect(links.length).toBeGreaterThan(1);
+    // The second reason is the description: its link leads there, and the address does not change.
+    const before = currentLocation();
+    await u.click(links[1]!);
+    expect(document.activeElement).toBe(field(t('basics.description')));
+    expect(currentLocation()).toBe(before);
+  });
+
   it('M3-12 (DEVCR-M3-8 N2, N3): a number over the limit stays visible and is flagged, not cut to a valid one; the question text is multi-line', async () => {
     await openNew();
     const u = user();
