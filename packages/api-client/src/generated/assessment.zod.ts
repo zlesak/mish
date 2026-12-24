@@ -2443,7 +2443,7 @@ export const SubmitQuizAttemptResponse = zod
                       .min(1)
                       .max(submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneThreeAcceptableAnswersMax)
                       .describe(
-                        'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+200B–U+200D, U+2060, U+FEFF) se při tom ani při hodnocení nepočítají; text se ukládá, jak přišel.\n',
+                        'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení\nnepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.\n',
                       ),
                     exactMatch: zod
                       .boolean()
@@ -3757,7 +3757,7 @@ export const GetQuizResultResponse = zod
                       .min(1)
                       .max(getQuizResultResponseTwoItemsItemCorrectAnswerOneThreeAcceptableAnswersMax)
                       .describe(
-                        'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+200B–U+200D, U+2060, U+FEFF) se při tom ani při hodnocení nepočítají; text se ukládá, jak přišel.\n',
+                        'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení\nnepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.\n',
                       ),
                     exactMatch: zod
                       .boolean()

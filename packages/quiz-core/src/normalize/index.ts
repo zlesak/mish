@@ -24,10 +24,16 @@ export interface NormalizeOptions {
   readonly previous?: Quiz | null;
 }
 
-/** Comparison form of an open answer (ASM-034/035): no invisible characters, NFC, trimmed; lower case unless exact. */
+/**
+ * Comparison form of an open answer (ASM-034/035): no invisible characters, every kind of space (`Zs`, e.g. the no-break
+ * one) as a plain space – their number stays –, NFC, trimmed; lower case unless exact.
+ */
 export const foldAnswer = (s: string, exact: boolean): string => {
   // Removed first: one between a letter and its combining accent must not keep NFC from joining them.
-  const t = withoutInvisible(s).normalize('NFC').trim();
+  const t = withoutInvisible(s)
+    .replace(/\p{Zs}/gu, ' ')
+    .normalize('NFC')
+    .trim();
   return exact ? t : t.toLowerCase();
 };
 

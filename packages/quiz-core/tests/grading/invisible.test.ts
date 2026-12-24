@@ -16,6 +16,15 @@ const INVISIBLE = [
   ['zero-width joiner', '\u200D'],
   ['word joiner', '\u2060'],
   ['byte order mark', '\uFEFF'],
+  ['combining grapheme joiner', '\u034F'],
+  ['left-to-right mark', '\u200E'],
+  ['right-to-left mark', '\u200F'],
+  ['left-to-right embedding', '\u202A'],
+  ['right-to-left override', '\u202E'],
+  ['function application', '\u2061'],
+  ['invisible plus', '\u2064'],
+  ['left-to-right isolate', '\u2066'],
+  ['pop directional isolate', '\u2069'],
 ] as const;
 const ALL = INVISIBLE.map(([, c]) => c).join('');
 
@@ -64,6 +73,25 @@ describe.each(INVISIBLE)('%s', (_name, c) => {
   });
 });
 
+// Word and web pages put a no-break space after a one-letter preposition: it reads as a space, so it counts as one.
+describe.each([
+  ['no-break space', '\u00A0'],
+  ['narrow no-break space', '\u202F'],
+  ['en quad', '\u2000'],
+  ['thin space', '\u2009'],
+  ['ideographic space', '\u3000'],
+])('%s', (_name, space) => {
+  it.each([false, true])('counts as a space, in the answer and in the key (exactMatch %s)', (exact) => {
+    expect(graded('kost v noze', `kost v${space}noze`, exact).outcome).toBe('correct');
+    expect(graded(`kost v${space}noze`, 'kost v noze', exact).outcome).toBe('correct');
+    expect(graded('kost v noze', `kost v${space}${space}noze`, exact).outcome).toBe('incorrect');
+  });
+
+  it('merges keys that differ only by it, keeping the first as written', () => {
+    expect(tidyAcceptableAnswers([`a${space}b`, 'a b'], true)).toEqual([`a${space}b`]);
+  });
+});
+
 describe('what is written stays', () => {
   it('the result shows the answer and the key as written', () => {
     const item = graded('li\u00ADnea', 'lin\u200Bea');
@@ -96,9 +124,11 @@ describe('nothing else about the comparison changes', () => {
     ['diacritics', 'Mozeček', 'mozecek'],
     ['a space inside', 'collum femoris', 'collumfemoris'],
     ['two spaces inside', 'collum femoris', 'collum  femoris'],
-    ['a no-break space inside', 'collum femoris', 'collum\u00A0femoris'],
+    ['a no-break space more', 'collum femoris', 'collum \u00A0femoris'],
+    ['a tab for a space', 'collum femoris', 'collum\tfemoris'],
     ['a hyphen', 'mezi-mozek', 'mezimozek'],
-    ['a left-to-right mark', 'mozek', 'mo\u200Ezek'],
+    ['a variation selector', 'mozek', 'mo\uFE0Fzek'],
+    ['a ligature', 'fibula', '\uFB01bula'],
   ])('%s still decides', (_what, key, text) => {
     expect(graded(key, text).outcome).toBe('incorrect');
   });
@@ -108,10 +138,11 @@ describe('nothing else about the comparison changes', () => {
     expect(graded('Mozek', 'mo\u00ADzek', false).outcome).toBe('correct');
   });
 
-  it('a text without these characters is folded as before', () => {
+  it('a text without these characters and other spaces is folded as before', () => {
     fc.assert(
       fc.property(fc.string({ unit: 'binary' }), fc.boolean(), (s, exact) => {
-        fc.pre(!/[\u00AD\u200B-\u200D\u2060\uFEFF]/.test(s));
+        fc.pre(!/\u00AD|\u034F|[\u200B-\u200F]|[\u202A-\u202E]|[\u2060-\u2064]|[\u2066-\u2069]|\uFEFF/.test(s));
+        fc.pre(!/(?! )\p{Zs}/u.test(s));
         const t = s.normalize('NFC').trim();
         expect(foldAnswer(s, exact)).toBe(exact ? t : t.toLowerCase());
       }),
