@@ -31,11 +31,11 @@ export interface PaginationProps {
  *   Forward press nothing, and restore the position as elsewhere.
  * - the keyboard is never left out of sight. If that scrolled, the focus goes to the h1, which is read, and Tab goes on
  *   into the list. If nothing moved, it stays in the pagination: on the same control, or on the other arrow when this
- *   one is now disabled (a link also becomes a button). Only for a control that had the focus when pressed.
+ *   one is now disabled (a link also becomes a button). Only for a control that had the focus when pressed, or one the
+ *   press disabled (#764: a mouse reaches it before the focus does).
  */
 function usePageChange(navRef: { readonly current: HTMLElement | null }, page: number) {
-  // `from`: the pressed control, if it had the focus.
-  const pressedRef = useRef<{ id: number; from: Element | false } | null>(null);
+  const pressedRef = useRef<{ id: number; element: Element; had: boolean } | null>(null);
   useLayoutEffect(() => {
     const pressed = pressedRef.current;
     pressedRef.current = null;
@@ -46,7 +46,8 @@ function usePageChange(navRef: { readonly current: HTMLElement | null }, page: n
     // (the root's scroll-padding).
     heading?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
     const focused = document.activeElement;
-    if (!pressed.from || (focused !== document.body && focused !== pressed.from)) return;
+    const { element } = pressed;
+    if (!(pressed.had || element.matches(':disabled')) || (focused !== document.body && focused !== element)) return;
     // The heading when it was scrolled to; else the same control, and when that is now disabled, it was an arrow, and
     // the one enabled end is the other arrow.
     const nav = navRef.current;
@@ -58,7 +59,7 @@ function usePageChange(navRef: { readonly current: HTMLElement | null }, page: n
     target?.focus({ preventScroll: true });
   }, [navRef, page]);
   return (id: number, element: Element) => {
-    pressedRef.current = { id, from: element === document.activeElement && element };
+    pressedRef.current = { id, element, had: element === document.activeElement };
   };
 }
 

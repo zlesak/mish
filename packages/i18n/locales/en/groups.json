@@ -66,6 +66,7 @@
     "loading": "Loading the group",
     "missing": "We could not find this group. It may have been deleted or belong to another teacher.",
     "errorTitle": "The group could not be loaded",
+    "savedUnread": "The group is saved; it only cannot be shown right now.",
     "backToList": "Back to groups",
     "retry": "Try again",
     "synced": "The group is synchronised from Moodle and cannot be changed by hand.",
