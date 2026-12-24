@@ -12,6 +12,7 @@ import { useHeadingFocusWhen } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterInCourseHref, COURSE_PROGRESS_KEY, rememberCourse } from '@mish/course-context';
+import { ChapterTimeline, type ChapterState, type TimelineStep } from './ChapterTimeline';
 import { useProblemText } from './common/problem';
 import { SignedIn } from './common/SignedIn';
 import { hrefs } from './routes';
@@ -135,13 +136,40 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
   const unread = chapters.find((c) => !done(c));
   const resume = unread ?? chapters[0];
   const started = progress.data !== undefined && progress.data.size > 0;
-  const status = (c: CourseChapter) => {
+  // Without the progress (still loading or unreadable) a chapter says nothing about it (#663).
+  const stateOf = (c: CourseChapter): ChapterState | null => {
+    if (!progress.data) return null;
+    if (done(c)) return 'read';
+    return progress.data.has(c.chapterId) ? 'reading' : 'not-started';
+  };
+  const stateText = (c: CourseChapter) => {
     const p = progress.data?.get(c.chapterId);
     if (!p) return t('page.notStarted');
     if (done(c)) return t('page.read');
     return t('page.reading', { read: p.read, total: p.total });
   };
   const open = (chapterId: string) => rememberCourse(chapterId, courseId);
+  const steps: TimelineStep[] = chapters.map((c) => {
+    const reach = badge(c);
+    return {
+      id: c.chapterId,
+      name: c.name.trim() || t('common.unnamed'),
+      href: chapterInCourseHref(c.chapterId, courseId),
+      onOpen: () => open(c.chapterId),
+      state: stateOf(c),
+      stateText: stateText(c),
+      // All read: the main action starts over, which is no chapter to point at.
+      current: progress.data !== undefined && c.chapterId === unread?.chapterId,
+      badges: (
+        <>
+          {canManage && c.state === 'draft' ? <StatusBadge tone="neutral" label={t('state.draft')} /> : null}
+          {reach ? (
+            <StatusBadge tone="info" label={reach === 'coOwners' ? t('foreign.coOwners') : t('foreign.outside')} />
+          ) : null}
+        </>
+      ),
+    };
+  });
 
   return (
     <Page
@@ -157,30 +185,17 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
         : {})}
     >
       <div className={styles.page}>
-        {course.description ? <p className={styles.intro}>{course.description}</p> : null}
-        <p className={styles.meta}>
-          {course.state === 'draft' ? <StatusBadge tone="neutral" label={t('state.draft')} /> : null}
-          <span>{t('page.count', { count: chapters.length })}</span>
-          {progress.data && chapters.length > 0 ? (
-            <span>{t('page.progress', { read: readCount, total: chapters.length })}</span>
-          ) : null}
-        </p>
-        {chapters.length === 0 ? (
-          <EmptyState
-            title={t('page.empty.title')}
-            description={canManage ? t('page.empty.teacher') : t('page.empty.text')}
-            {...(canManage && courseId
-              ? {
-                  action: (
-                    <Link className={links.primaryLink} to={hrefs.edit(basePath, courseId)}>
-                      {t('page.edit')}
-                    </Link>
-                  ),
-                }
-              : {})}
-          />
-        ) : (
-          <>
+        {/* Wide: what the course is and where to go on beside its chapters; narrow: one after the other. */}
+        <div className={styles.overview}>
+          <div className={styles.summary}>
+            {course.description ? <p className={styles.intro}>{course.description}</p> : null}
+            <p className={styles.meta}>
+              {course.state === 'draft' ? <StatusBadge tone="neutral" label={t('state.draft')} /> : null}
+              <span>{t('page.count', { count: chapters.length })}</span>
+              {progress.data && chapters.length > 0 ? (
+                <span>{t('page.progress', { read: readCount, total: chapters.length })}</span>
+              ) : null}
+            </p>
             {resume ? (
               <p className={styles.resume}>
                 <Link
@@ -196,39 +211,33 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
                 </Link>
               </p>
             ) : null}
-            <ol className={styles.chapterList} aria-label={t('page.chapters')}>
-              {chapters.map((c, index) => (
-                <li key={c.chapterId} className={styles.row}>
-                  <span className={styles.position}>{index + 1}.</span>
-                  <div className={styles.main}>
-                    <p className={styles.rowTitle}>
-                      <Link to={chapterInCourseHref(c.chapterId, courseId)} onClick={() => open(c.chapterId)}>
-                        {c.name.trim() || t('common.unnamed')}
+          </div>
+          {chapters.length === 0 ? (
+            <EmptyState
+              title={t('page.empty.title')}
+              description={canManage ? t('page.empty.teacher') : t('page.empty.text')}
+              {...(canManage && courseId
+                ? {
+                    action: (
+                      <Link className={links.primaryLink} to={hrefs.edit(basePath, courseId)}>
+                        {t('page.edit')}
                       </Link>
-                    </p>
-                    <p className={styles.meta}>
-                      {progress.data ? <span>{status(c)}</span> : null}
-                      {canManage && c.state === 'draft' ? (
-                        <StatusBadge tone="neutral" label={t('state.draft')} />
-                      ) : null}
-                      {(() => {
-                        const b = badge(c);
-                        if (!b) return null;
-                        return (
-                          <StatusBadge
-                            tone="info"
-                            label={b === 'coOwners' ? t('foreign.coOwners') : t('foreign.outside')}
-                          />
-                        );
-                      })()}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </ol>
-            {hasForeign ? <p className={styles.muted}>{isAdmin ? t('foreign.helpAdmin') : t('foreign.help')}</p> : null}
-          </>
-        )}
+                    ),
+                  }
+                : {})}
+            />
+          ) : (
+            <section className={styles.section} aria-labelledby="course-chapters">
+              <h2 className={styles.sectionTitle} id="course-chapters">
+                {t('page.chapters')}
+              </h2>
+              <ChapterTimeline label={t('page.chapters')} steps={steps} />
+              {hasForeign ? (
+                <p className={styles.muted}>{isAdmin ? t('foreign.helpAdmin') : t('foreign.help')}</p>
+              ) : null}
+            </section>
+          )}
+        </div>
         <p className={styles.back}>
           <Link className={links.quietLink} to={hrefs.list(basePath)}>
             {t('page.backToList')}

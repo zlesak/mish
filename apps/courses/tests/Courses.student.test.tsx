@@ -44,16 +44,19 @@ let courseStatus: number;
 // What bart has started (newest first); c9 is a chapter of no course here.
 const partlyRead = () => [reading('c9', 1, 2), reading('c1', 4, 4), reading('c3', 1, 3)];
 let progress: ReturnType<typeof reading>[];
+let progressStatus: number;
+let listed: unknown[];
 const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
   const url = new URL(String(input), 'https://app');
-  if (url.pathname === '/api/courses')
-    return json({ total: 1, page: 0, elements: [{ ...course, chapters: undefined }] });
+  if (url.pathname === '/api/courses') return json({ total: listed.length, page: 0, elements: listed });
   if (url.pathname === '/api/courses/K') {
     if (courseStatus === 200) return json(course);
     return courseStatus === 404
       ? notFound()
       : json({ type: 'x', title: 'x', status: courseStatus, code: 'X' }, courseStatus);
   }
+  if (url.pathname === '/api/chapters/reading-progress' && progressStatus !== 200)
+    return json({ type: 'x', title: 'x', status: progressStatus, code: 'X' }, progressStatus);
   if (url.pathname === '/api/chapters/reading-progress')
     return json({ total: progress.length, page: 0, elements: progress });
   return notFound();
@@ -72,6 +75,8 @@ beforeAll(async () => {
 beforeEach(() => {
   courseStatus = 200;
   progress = partlyRead();
+  progressStatus = 200;
+  listed = [{ ...course, chapters: undefined }];
 });
 afterEach(() => {
   cleanup();
@@ -91,6 +96,16 @@ describe('Moje kurzy of a student (CRS-030)', () => {
     expect(screen.queryByRole('button', { name: new RegExp(`^${t('list.filters.scope.all')}$`) })).toBeNull();
     expect(within(list).queryByRole('link', { name: /Upravit/ })).toBeNull();
     expect(within(list).queryByText(t('state.published'))).toBeNull();
+    // #663: the description is kept to two lines.
+    expect(within(list).getByText('Stavba mozku').hasAttribute('data-clamp')).toBe(true);
+  });
+
+  it('#663: an empty listing offers "Zapsat se kódem" in the empty state itself', async () => {
+    listed = [];
+    render(remote(i18n, '/courses'));
+    const title = await screen.findByRole('heading', { level: 2, name: t('list.empty.studentTitle') });
+    const offer = within(title.parentElement!).getByRole('link', { name: t('list.joinByCode') });
+    expect(offer.getAttribute('href')).toBe('/courses/join');
   });
 });
 
@@ -120,6 +135,31 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
     expect(requests('/api/courses/K/access-grants')).toHaveLength(0);
   });
 
+  it('#663: each state has its own icon beside its text; the chapter the main action leads to is the current step', async () => {
+    render(remote(i18n, '/courses/K'));
+    const list = await screen.findByRole('list', { name: t('page.chapters') });
+    expect(await within(list).findByText(t('page.read'))).toBeTruthy();
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows.map((r) => r.getAttribute('data-state'))).toEqual(['read', 'reading', 'not-started']);
+    const icons = [t('page.read'), t('page.reading', { read: 1, total: 3 }), t('page.notStarted')].map(
+      (text) => within(list).getByText(text).querySelector('svg[aria-hidden="true"]')!.innerHTML,
+    );
+    expect(new Set(icons).size).toBe(3);
+    expect(rows.map((r) => r.getAttribute('aria-current'))).toEqual([null, 'step', null]);
+  });
+
+  it('#663: progress that cannot be read leaves the page without states and without a current step', async () => {
+    progressStatus = 500;
+    render(remote(i18n, '/courses/K'));
+    const list = await screen.findByRole('list', { name: t('page.chapters') });
+    await waitFor(() => expect(requests('/api/chapters/reading-progress')).toHaveLength(1));
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows.map((r) => r.getAttribute('data-state'))).toEqual([null, null, null]);
+    expect(rows.map((r) => r.getAttribute('aria-current'))).toEqual([null, null, null]);
+    expect(within(list).queryByText(t('page.notStarted'))).toBeNull();
+    expect(screen.getByRole('link', { name: t('page.start', { name: 'Mozeček' }) })).toBeTruthy();
+  });
+
   it('#434: every chapter read through, the link reads the course again from its first chapter, not "Pokračovat"', async () => {
     progress = [reading('c4', 2, 2), reading('c3', 3, 3), reading('c9', 1, 2), reading('c1', 4, 4)];
     render(remote(i18n, '/courses/K'));
@@ -128,6 +168,7 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
     expect(again.getAttribute('href')).toBe('/chapters/c1?course=K');
     expect(screen.queryByRole('link', { name: new RegExp(`^${t('page.continue', { name: '' })}`) })).toBeNull();
     expect(screen.queryByRole('link', { name: new RegExp(`^${t('page.start', { name: '' })}`) })).toBeNull();
+    expect(document.querySelector('[aria-current="step"]')).toBeNull();
   });
 
   it('nothing of the course started (only a chapter of another course), "Začít" at the first chapter', async () => {
