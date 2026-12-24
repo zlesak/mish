@@ -165,7 +165,13 @@
       "text": "Kapitolu mezitím někdo smazal nebo vám k ní skončil přístup. Ostatní kapitoly najdete ve výpisu."
     },
     "shared": "Tuto kapitolu s vámi sdílí její vlastník: smíte ji přidat do svých kurzů.",
-    "sharedBy": "Tuto kapitolu s vámi sdílí {name}: smíte ji přidat do svých kurzů."
+    "sharedBy": "Tuto kapitolu s vámi sdílí {name}: smíte ji přidat do svých kurzů.",
+    "parts": {
+      "scene": "3D model",
+      "access": "Zpřístupnění",
+      "collaborators": "Spolupracovníci",
+      "reach": "Dosah kapitoly"
+    }
   },
   "editor": {
     "title": {

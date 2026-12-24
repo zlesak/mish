@@ -1,12 +1,13 @@
 import { lazy, useState, type ComponentType } from 'react';
 import { useLocation } from 'react-router';
 import { useTranslation } from '@mish/i18n';
-import { ShellPage } from '../layout/ShellPage';
 import actions from '../layout/actions.module.css';
 import { reportBoundaryError } from '../observability/rum';
+import { ErrorView } from './ErrorView';
+import { reloadForRetry } from './retry';
 
 // The shell's parts retry by reloading the page: they hold nothing typed, and LazySection (@mish/ui/notification) would
-// add its entry to the first load of every route (nfr.md).
+// add its entry to the first load of every route (nfr.md). The content gets the focus afterwards (retry.ts).
 
 /** Longer than a chunk may take to fail (120 s). */
 const SAVED_SAYS_MS = 5 * 60_000;
@@ -22,16 +23,13 @@ export function lazyOr<P>(load: () => Promise<{ default: ComponentType<P> }>, Fa
 }
 
 /** A lazy part of a page of the shell that did not load. */
-export function PartFailed({ saved }: { saved?: boolean }) {
+export function PartFailed({ name }: { name?: string }) {
   const { t } = useTranslation('shell');
   return (
     <div>
-      <p role="alert">{saved ? t('remote.failedSaved') : t('remote.failed')}</p>
-      <button
-        type="button"
-        className={`${actions.button} ${actions.secondary}`}
-        onClick={() => window.location.reload()}
-      >
+      {/* A page with several parts says which one is missing (#667). */}
+      <p role="alert">{name ? t('remote.partFailed', { part: name }) : t('remote.failed')}</p>
+      <button type="button" className={`${actions.button} ${actions.secondary}`} onClick={reloadForRetry}>
         {t('error.retry')}
       </button>
     </div>
@@ -47,8 +45,14 @@ export function PageFailed({ atMountPoint }: { atMountPoint?: boolean }) {
   const [now] = useState(Date.now);
   const saved = savedAt !== undefined && now - savedAt < SAVED_SAYS_MS;
   return (
-    <ShellPage title={t('remote.failedTitle')} atMountPoint={atMountPoint}>
-      <PartFailed saved={saved} />
-    </ShellPage>
+    <ErrorView
+      title={t('remote.failedTitle')}
+      atMountPoint={atMountPoint}
+      text={<span role="alert">{saved ? t('remote.failedSaved') : t('remote.failed')}</span>}
+    >
+      <button type="button" className={`${actions.button} ${actions.primary}`} onClick={reloadForRetry}>
+        {t('error.retry')}
+      </button>
+    </ErrorView>
   );
 }

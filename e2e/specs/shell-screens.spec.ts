@@ -55,6 +55,8 @@ test('the cookie notice disappears after "Rozumím" and does not come back (#68)
   await expect(notice.getByRole('link', { name: shell.cookies.more })).toHaveAttribute('href', '/info#cookies');
   await notice.getByRole('button', { name: shell.cookies.ok }).click();
   await expect(notice).toHaveCount(0);
+  // #661: the keyboard goes on in the content.
+  await expect(page.locator('#main-content')).toBeFocused();
   await page.reload();
   await expect(h1(page)).toHaveText(shell.home.title);
   await expect(page.getByRole('region', { name: shell.cookies.label })).toHaveCount(0);

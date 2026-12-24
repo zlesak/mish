@@ -505,6 +505,32 @@ describe('Tour (#456)', () => {
     }
   });
 
+  it('#661: a bubble goes above its target when below it would lie on the cookie bar', async () => {
+    const box = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const top = this.hasAttribute('data-tour') ? 500 : 0;
+      const height = this.hasAttribute('data-tour') ? 60 : 150;
+      return { top, bottom: top + height, left: 0, right: 200, width: 200, height, x: 0, y: top } as DOMRect;
+    });
+    const placement = () => dialog().closest('[data-placement]')?.getAttribute('data-placement');
+    const user = userEvent.setup();
+    const view = render(<Harness />);
+    await start(user);
+    await user.click(screen.getByRole('button', { name: labels.next }));
+    await heading('Navigace');
+    await waitFor(() => expect(placement()).toBe('below'));
+    view.unmount();
+    document.documentElement.style.setProperty('--mish-cookie-bar-height', '100px');
+    render(<Harness />);
+    await start(user);
+    await user.click(screen.getByRole('button', { name: labels.next }));
+    await heading('Navigace');
+    await waitFor(() => expect(placement()).toBe('above'));
+    // The strip is closed while the step is shown: the bubble is placed again, without a scroll or a resize.
+    document.documentElement.style.removeProperty('--mish-cookie-bar-height');
+    await waitFor(() => expect(placement()).toBe('below'));
+    box.mockRestore();
+  });
+
   it('a step without a target (the welcome) is docked and shown without waiting', async () => {
     const user = userEvent.setup();
     render(<Harness />);

@@ -222,6 +222,7 @@
     "scene": "3D model s vaší odpovědí",
     "sceneHint": "V modelu je vaše označení. Správnou oblast model obtáhne, jen když vyučující zobrazení správných odpovědí povolil.",
     "sceneUnanswered": "3D model k otázce",
-    "sceneHintUnanswered": "Na otázku jste neodpověděli. Správnou oblast model obtáhne, jen když vyučující zobrazení správných odpovědí povolil."
+    "sceneHintUnanswered": "Na otázku jste neodpověděli. Správnou oblast model obtáhne, jen když vyučující zobrazení správných odpovědí povolil.",
+    "scenePart": "Model k otázce {n, number}"
   }
 }

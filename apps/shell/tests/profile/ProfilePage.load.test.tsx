@@ -26,10 +26,12 @@ it('keeps the page and says so twice', async () => {
     </I18nextProvider>,
   );
   await act(() => setup.client.restore());
-  expect(await screen.findAllByText(i18n.t('shell:remote.failed'))).toHaveLength(2);
-  // Each under the heading of the part that is missing.
+  expect(await screen.findAllByRole('alert')).toHaveLength(2);
+  // Each under the heading of the part that is missing, and each names it (#667).
   for (const title of ['profile.study.title', 'profile.data.title']) {
-    const section = screen.getByRole('region', { name: i18n.t(`shell:${title}`) });
+    const name = i18n.t(`shell:${title}`);
+    const section = screen.getByRole('region', { name });
+    expect(within(section).getByRole('alert').textContent).toBe(i18n.t('shell:remote.partFailed', { part: name }));
     expect(within(section).getByRole('button', { name: i18n.t('shell:error.retry') })).toBeDefined();
   }
   expect(screen.getByRole('heading', { level: 1, name: i18n.t('shell:profile.title') })).toBeDefined();

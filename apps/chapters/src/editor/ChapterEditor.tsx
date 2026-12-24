@@ -1268,7 +1268,10 @@ function ChapterEditorForm(props: FormProps) {
 
         {mode === 'preview' ? (
           check.content ? (
-            <LazySection fallback={<Skeleton label={t('editor.preview.loading')} rows={6} variant="text" />}>
+            <LazySection
+              name={t('editor.actions.preview')}
+              fallback={<Skeleton label={t('editor.preview.loading')} rows={6} variant="text" />}
+            >
               <StudentPreview
                 name={name}
                 description={description}
@@ -1323,6 +1326,7 @@ function ChapterEditorForm(props: FormProps) {
             ) : (
               // Only the editor's own load is retried: a running one would start again from the stored content (#527).
               <LazySection
+                name={t('editor.content.title')}
                 holdsInput={() => editorRef.current !== null}
                 fallback={<Skeleton label={t('editor.content.loading')} rows={6} variant="text" />}
               >

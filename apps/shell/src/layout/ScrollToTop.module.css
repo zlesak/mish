@@ -8,7 +8,7 @@
 @media (width >= 84.5rem) {
   .button {
     position: fixed;
-    inset-block-end: var(--mish-space-4);
+    inset-block-end: calc(var(--mish-space-4) + var(--mish-cookie-bar-height, 0rem));
     inset-inline-end: var(--mish-space-4);
     z-index: var(--mish-z-toast);
     display: grid;

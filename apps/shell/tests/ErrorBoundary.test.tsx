@@ -5,6 +5,7 @@ import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { AppError } from '../src/AppError';
 import { ErrorBoundary } from '../src/ErrorBoundary';
 import * as rum from '../src/observability/rum';
+import { LANGUAGE_KEY } from '../src/prefs/storage';
 
 let i18n: I18n;
 beforeAll(async () => {
@@ -57,6 +58,32 @@ describe('shell error boundaries', () => {
     top(error);
     expect(screen.queryByRole('code')).toBeNull();
     expect(document.querySelector('code')).toBeNull();
+  });
+
+  it('#667: the crash page needs no translations: it shows its own texts, the same as the catalogue', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    for (const language of ['cs', 'en'] as const) {
+      await i18n.changeLanguage(language);
+      localStorage.setItem(LANGUAGE_KEY, language);
+      const view = render(
+        <ErrorBoundary name="shell" fallback={(caught) => <AppError error={caught} />}>
+          <Broken error={{ status: 500, instance: '0000aaaa-1111-4222-8333-444455556666' }} />
+        </ErrorBoundary>,
+      );
+      const t = (key: string) => i18n.t(`shell:${key}`);
+      const heading = screen.getByRole('heading', { level: 1 });
+      expect(heading.textContent).toBe(t('error.title'));
+      expect(document.activeElement).toBe(heading);
+      expect(screen.getByRole('alert').textContent).toContain(t('error.text'));
+      expect(screen.getByRole('alert').textContent).toContain(t('error.code'));
+      expect(screen.getByRole('button').textContent).toBe(t('error.retry'));
+      expect(screen.getByRole('link').textContent).toBe(t('error.home'));
+      expect(document.title).toBe(`MISH – ${t('error.title')}`);
+      expect(screen.queryByRole('banner')).toBeNull();
+      view.unmount();
+    }
+    localStorage.clear();
+    await i18n.changeLanguage('cs');
   });
 
   it('every caught error goes to RUM as a boundary error (VO-03, FE-07)', () => {

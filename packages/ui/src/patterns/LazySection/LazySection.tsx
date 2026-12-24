@@ -44,6 +44,8 @@ export interface LazySectionProps {
   /** Shown over the page like a dialog's, for a dialog that cannot be closed. */
   floating?: boolean;
   question?: LazyQuestion | undefined;
+  /** What the part is, as its heading says: the message names it, so that several on one page are told apart (#667). */
+  name?: string | undefined;
   /**
    * True once the part holds input that its parent does not have, which a retry would not bring back: from then on what
    * it throws goes to the next boundary.
@@ -104,7 +106,9 @@ function Waiting({ onClose, text }: { onClose?: (() => void) | undefined; text: 
   );
 }
 
-class Boundary extends Component<LazySectionProps & { t: (key: string) => string }, State> {
+type Translate = (key: string, options?: Record<string, string>) => string;
+
+class Boundary extends Component<LazySectionProps & { t: Translate }, State> {
   override state: State = { tries: 0 };
   private part: HTMLDivElement | null = null;
   /** What had the keyboard before the message of a dialog took it: what opened the dialog. */
@@ -231,7 +235,7 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
 
   override render(): ReactNode {
     const { failure, tries, pending, refocus } = this.state;
-    const { children, fallback, onClose, question, t } = this.props;
+    const { children, fallback, onClose, question, name, t } = this.props;
     if (!failure) {
       const content = (
         <Suspense fallback={fallback ?? (this.floats ? <Waiting onClose={onClose} text={t('lazyLoading')} /> : null)}>
@@ -263,7 +267,7 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
       >
         <Notification
           tone="warning"
-          title={question?.title ?? t('lazyFailed.title')}
+          title={question?.title ?? (name ? t('lazyFailed.partTitle', { part: name }) : t('lazyFailed.title'))}
           // Plain buttons: the Button component here would ship React Aria's button a second time with every editor.
           action={
             <div className={styles.actions}>
@@ -315,5 +319,5 @@ class Boundary extends Component<LazySectionProps & { t: (key: string) => string
  */
 export function LazySection(props: LazySectionProps) {
   const { t } = useTranslation('common');
-  return <Boundary {...props} t={t as (key: string) => string} />;
+  return <Boundary {...props} t={t as unknown as Translate} />;
 }

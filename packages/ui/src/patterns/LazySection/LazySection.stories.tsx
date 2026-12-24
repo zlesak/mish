@@ -37,6 +37,20 @@ type Story = StoryObj<typeof meta>;
 /** The part of a page that did not load: the message stands where it would be. */
 export const InPlace: Story = {};
 
+/** Several parts of one page: each message says which one is missing (#667). */
+export const NamedParts: Story = {
+  render: () => (
+    <>
+      <LazySection name="Kvízy ke kapitole">
+        <Missing />
+      </LazySection>
+      <LazySection name="Zpřístupnění">
+        <Missing />
+      </LazySection>
+    </>
+  ),
+};
+
 /**
  * A dialog whose code takes long: said after a moment, and only then does the toast make room (checked by the play
  * function); Escape gives it up.

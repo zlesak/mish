@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 import { MAIN_CONTENT_ID, type SAME_PAGE_STATE } from '@mish/ui/page';
+import { takeRetryMark } from '../errors/retry';
 
 /**
  * Navigation state of a navigation that must not move the focus (#456: the guided tour walks the pages while the focus
@@ -91,14 +92,20 @@ export function NavigationFocusRequest(): null {
     pending = location.hash ? decodeURIComponent(location.hash.slice(1)) : MAIN_CONTENT_ID;
     samePage = previous === location.pathname;
   }, [location.key, location.hash, location.pathname, location.state, navigationType]);
+  // #667: a page reloaded by "Zkusit znovu" gives its content the focus, like a page reached by a navigation.
+  const retriedRef = useRef<boolean | null>(null);
   // Nothing outlives the routes (a remounted app, a test): no request and no listener is left behind.
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    retriedRef.current ??= takeRetryMark();
+    if (retriedRef.current) {
+      pending = MAIN_CONTENT_ID;
+      samePage = false;
+    }
+    return () => {
       release();
       pending = null;
-    },
-    [],
-  );
+    };
+  }, []);
   return null;
 }
 

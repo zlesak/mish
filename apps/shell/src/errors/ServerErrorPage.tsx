@@ -2,6 +2,7 @@ import { useTranslation } from '@mish/i18n';
 import actions from '../layout/actions.module.css';
 import { paths } from '../paths';
 import { ErrorView } from './ErrorView';
+import { reloadForRetry } from './retry';
 
 /** The correlation id of an API failure: Problem `instance` (= X-Request-Id, @mish/api-client) when it is one. */
 export function correlationIdOf(error: unknown): string | undefined {
@@ -33,7 +34,7 @@ export function ServerErrorPage({
       correlationId={correlationId}
       atMountPoint={atMountPoint}
     >
-      <button type="button" className={`${actions.button} ${actions.primary}`} onClick={() => window.location.reload()}>
+      <button type="button" className={`${actions.button} ${actions.primary}`} onClick={reloadForRetry}>
         {t('error.retry')}
       </button>
       <a className={`${actions.button} ${actions.secondary}`} href={paths.landing}>

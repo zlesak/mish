@@ -131,7 +131,10 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
             className={styles.sceneSlot}
             aria-label={answeredArea ? t('result.scene') : t('result.sceneUnanswered')}
           >
-            <LazySection fallback={<p className={styles.muted}>{t('common.loading')}</p>}>
+            <LazySection
+              name={t('result.scenePart', { n: number })}
+              fallback={<p className={styles.muted}>{t('common.loading')}</p>}
+            >
               <TextureScene
                 model={q.model}
                 textureId={q.textureId}
