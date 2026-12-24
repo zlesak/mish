@@ -161,7 +161,6 @@
   },
   "profile": {
     "title": "Můj profil",
-    "account": "Účet",
     "name": "Jméno",
     "role": "{role, select, student {Student} teacher {Učitel} admin {Správce} other {Jiná role}}",
     "settings": "Nastavení",

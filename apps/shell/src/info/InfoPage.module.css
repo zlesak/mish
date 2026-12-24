@@ -1,27 +1,31 @@
-/* Information page (#39, design "Informace o aplikaci"): chips to the sections, then one section per mandatory page. */
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.chips a {
-  display: inline-flex;
-  align-items: center;
-  min-block-size: var(--mish-size-target-min);
-  padding-inline: var(--mish-space-4);
-  border: var(--mish-border-width) solid var(--mish-color-border-strong);
-  border-radius: var(--mish-radius-pill);
-  background: var(--mish-color-surface);
-  text-decoration: none;
-}
-
+/* Information page (#39, #666): the contents at the side (layout/Contents), then one section per mandatory page, divided
+   by a line. */
 .section {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--mish-space-2);
-  max-inline-size: var(--mish-size-measure);
-  margin-block-start: var(--mish-space-6);
+  padding-block-end: var(--mish-space-6);
+  border-block-end: var(--mish-border-width) solid var(--mish-color-border);
+}
+
+.section:last-child {
+  border-block-end: 0;
+}
+
+.section h2 {
+  overflow-wrap: break-word;
+}
+
+.section p {
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+/* What marks a text as not final (#136). */
+.section .placeholder {
+  padding: var(--mish-space-2) var(--mish-space-3);
+  border-inline-start: calc(3 * var(--mish-border-width)) solid var(--mish-color-warning);
+  background: var(--mish-color-surface-tint);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
 }

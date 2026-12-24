@@ -438,7 +438,8 @@ Then('„Data o mém učení“ v profilu mu ukazují záznamy každého z těch
   for (const name of ['Otevření kapitoly', 'Dočtení podkapitoly', 'Začátek pokusu o kvíz', 'Doba čtení podkapitoly']) {
     const row = table.getByRole('row').filter({ hasText: name });
     await expect(row).toHaveCount(1);
-    await expect(row.getByRole('cell').last()).not.toHaveText('0');
+    // (the cell starts with its column's name, shown on a narrow window)
+    await expect(row.getByRole('cell').last()).not.toHaveText(/^\D*0$/);
   }
 });
 
@@ -631,7 +632,9 @@ const OBJECTOR = 'erik';
 When('zaškrtne námitku proti sběru', async ({ page, an }) => {
   await toggleObjection(page);
   await expect(objectionBox(page)).toBeChecked();
-  await expect(page.getByText(t('shell:profile.data.objection.saved'))).toBeVisible();
+  // The message has its first sentence as the title and the rest as its text.
+  const [title, ...rest] = t('shell:profile.data.objection.saved').split(/(?<=\.) /);
+  await expect(page.getByRole('status').filter({ hasText: title! })).toContainText(rest.join(' '));
   an.since = new Date();
 });
 
