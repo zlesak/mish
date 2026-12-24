@@ -6,8 +6,8 @@
 .region {
   position: fixed;
 
-  /* Above the shell's cookie bar (#661), which publishes its height. */
-  inset-block: 0 var(--mish-cookie-bar-height, 0);
+  /* Above the shell's cookie bar (#661) and an editor's save bar (#660), which publish their heights. */
+  inset-block: 0 calc(var(--mish-cookie-bar-height, 0rem) + var(--mish-save-bar-height, 0rem));
   inset-inline-end: 0;
   z-index: var(--mish-z-toast);
   display: flex;
@@ -16,7 +16,7 @@
   inline-size: calc(min(var(--mish-size-toast-max), calc(100vw - 2 * var(--mish-space-4))) + 2 * var(--mish-space-4));
 
   /* With less room than this the toasts lie over the messages under them. */
-  min-block-size: min(12rem, 100% - var(--mish-cookie-bar-height, 0rem));
+  min-block-size: min(12rem, 100% - var(--mish-cookie-bar-height, 0rem) - var(--mish-save-bar-height, 0rem));
   margin-inline: 0;
   margin-block: 0;
   padding: var(--mish-space-4);
@@ -37,7 +37,10 @@
 /* Above the message of a dialog that did not load (LazySection), never over its buttons while there is room. */
 @supports (anchor-name: --a) {
   .region {
-    inset-block-end: anchor(--mish-floating start, calc(var(--mish-cookie-bar-height, 0rem) + var(--mish-space-2)));
+    inset-block-end: anchor(
+      --mish-floating start,
+      calc(var(--mish-cookie-bar-height, 0rem) + var(--mish-save-bar-height, 0rem) + var(--mish-space-2))
+    );
 
     /* The padding reaches over the message below: the toasts end up one step above it, without one two. */
     margin-block-end: calc(-1 * var(--mish-space-2));

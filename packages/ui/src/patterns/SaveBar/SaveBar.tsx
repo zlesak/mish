@@ -1,0 +1,271 @@
+import {
+  useEffect,
+  useImperativeHandle,
+  useState,
+  type FocusEvent as ReactFocusEvent,
+  type ReactNode,
+  type Ref,
+} from 'react';
+import type { FAILURE_EVENT, FailureDetail } from '@mish/rum/failure';
+import { useTranslation } from '@mish/i18n';
+import { Button } from '../../primitives/Button/Button';
+import type { MenuButton } from '../../primitives/Menu/Menu';
+import { noteFailedLoad } from '../LazySection/lazyRetry';
+import { SAVE_BAR_HEIGHT_VAR } from './bottomInset';
+import styles from './SaveBar.module.css';
+
+// Typed by @mish/rum, not imported (as in LazySection).
+const failureEvent: typeof FAILURE_EVENT = 'mish:failure';
+
+/** An action that a narrow bar offers in its menu "Další akce" instead of beside the save buttons. */
+export interface SaveBarAction {
+  id: string;
+  label: string;
+  onAction: () => void;
+  /** What a wide bar shows. */
+  control: ReactNode;
+  /**
+   * False: shown at every width, not in the menu. An action whose place changes while the page stands is listed all
+   * along, so its control, and the keyboard on it, stay.
+   */
+  inMenu?: boolean;
+}
+
+export interface SaveBarProps {
+  /** Accessible name of the bar's landmark. */
+  label: string;
+  ref?: Ref<HTMLDivElement>;
+  /** First line: state badge, what is being edited, unsaved changes. */
+  status?: ReactNode;
+  /** Second line, left out on a narrow bar (the same is said elsewhere on the page). */
+  summary?: ReactNode;
+  /** Why a button is disabled; shown on every width. */
+  hint?: ReactNode;
+  /** Messages about saving, above the buttons. Scrolls on its own when long. */
+  notices?: ReactNode;
+  more?: readonly SaveBarAction[];
+  /** The buttons that stay at every width, the main one last. */
+  children: ReactNode;
+}
+
+/**
+ * A keyboard that takes more than this of the window: it lies over the bottom of the page, and the bar is let go so
+ * that it never stands over the field being written in.
+ */
+const KEYBOARD_PX = 150;
+/**
+ * The most of the window that the buttons and the state may take while the bar sticks: more (large text on a phone) and
+ * it is let go. The messages above them are not counted: they are capped and scroll (SaveBar.module.css).
+ */
+const ROW_SHARE = 0.4;
+
+/**
+ * Keeps the root's `--mish-save-bar-height`: the room that the bar takes at the bottom of the window while it sticks
+ * (0 in a low window or over an on-screen keyboard). Scrolling, toasts, the tour and the editor's caret keep clear of it.
+ */
+function useReservedHeight(element: HTMLDivElement | null): void {
+  useEffect(() => {
+    if (!element) return undefined;
+    const root = document.documentElement;
+    const viewport = window.visualViewport;
+    let height = element.offsetHeight;
+    const update = () => {
+      const covered = viewport ? window.innerHeight - viewport.height * viewport.scale : 0;
+      const row = element.lastElementChild as HTMLElement;
+      element.toggleAttribute(
+        'data-unstuck',
+        covered > KEYBOARD_PX || row.offsetHeight > window.innerHeight * ROW_SHARE,
+      );
+      const stuck = getComputedStyle(element).position === 'sticky';
+      root.style.setProperty(SAVE_BAR_HEIGHT_VAR, `${stuck ? height : 0}px`);
+    };
+    update();
+    // The height from the report, without measuring (#700, as the cookie strip does).
+    const observer =
+      typeof ResizeObserver === 'undefined'
+        ? undefined
+        : new ResizeObserver((entries) => {
+            height = Math.round(entries.at(-1)?.borderBoxSize?.[0]?.blockSize ?? element.offsetHeight);
+            update();
+          });
+    observer?.observe(element);
+    window.addEventListener('resize', update);
+    viewport?.addEventListener('resize', update);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', update);
+      viewport?.removeEventListener('resize', update);
+      root.style.removeProperty(SAVE_BAR_HEIGHT_VAR);
+    };
+  }, [element]);
+}
+
+/** Between the bar and what was scrolled out from under it. */
+const GAP_PX = 8;
+
+/**
+ * WebKit does not heed `scroll-padding` when the keyboard moves the focus, and leaves a field that is partly in the
+ * window where it is, under the bar. The page is scrolled by what the bar covers. A pointer only reaches what is seen,
+ * and scrolling under it would lose the click. The text of an editor follows its caret by itself (createEditor.ts).
+ * Only what the bar saves (its own container): a dialog, list or menu stands over the page, which stays where it is.
+ */
+function useUncoveredFocus(element: HTMLDivElement | null): void {
+  useEffect(() => {
+    if (!element) return undefined;
+    let byPointer = false;
+    let frame = 0;
+    const onPointer = () => (byPointer = true);
+    const onKey = () => (byPointer = false);
+    const onFocus = (event: FocusEvent) => {
+      const target = event.target as HTMLElement;
+      cancelAnimationFrame(frame);
+      const saved = element.parentElement?.contains(target) && !element.contains(target);
+      if (byPointer || !saved || target.isContentEditable) return;
+      // After the browser's own scrolling.
+      frame = requestAnimationFrame(() => {
+        const bar = element.getBoundingClientRect();
+        const field = target.getBoundingClientRect();
+        const covered = field.bottom > bar.top && field.top < bar.bottom;
+        // Never so far that the start of the field leaves the window.
+        if (covered) window.scrollBy(0, Math.max(0, Math.min(field.bottom - bar.top + GAP_PX, field.top)));
+      });
+    };
+    document.addEventListener('pointerdown', onPointer, true);
+    document.addEventListener('keydown', onKey, true);
+    document.addEventListener('focusin', onFocus);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('pointerdown', onPointer, true);
+      document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('focusin', onFocus);
+    };
+  }, [element]);
+}
+
+/** Long messages scroll inside the bar; the keyboard can scroll them only when they do. */
+function useScrollable(element: HTMLDivElement | null): boolean {
+  const [scrollable, setScrollable] = useState(false);
+  useEffect(() => {
+    if (!element || typeof ResizeObserver === 'undefined') return undefined;
+    // The box grows with its messages until it is as tall as it may be, and then it scrolls.
+    const observer = new ResizeObserver(() => setScrollable(element.scrollHeight > element.clientHeight + 1));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return scrollable;
+}
+
+/**
+ * Brings a focused link of a message into sight inside the box that scrolls it. The browser does not: the negative
+ * margin that keeps the page still when the bar's controls take the focus (SaveBar.module.css) holds in that box too.
+ */
+function showInBox(event: ReactFocusEvent<HTMLDivElement>): void {
+  const box = event.currentTarget;
+  const target = event.target;
+  if (target === box) return;
+  // With the box in the window there is nothing to move the page for; WebKit moves it all the same, after this event.
+  const around = box.getBoundingClientRect();
+  const page = around.top >= 0 && around.bottom <= window.innerHeight ? window.scrollY : undefined;
+  const show = () => {
+    // A click goes on to the field at once: the page is where it should be.
+    if (document.activeElement !== target) return;
+    if (page !== undefined && window.scrollY !== page) window.scrollTo(window.scrollX, page);
+    const seen = box.getBoundingClientRect();
+    const item = target.getBoundingClientRect();
+    // Never past the start of what took the focus: the whole message may be taller than the box.
+    if (item.bottom > seen.bottom) box.scrollTop += Math.min(item.bottom - seen.bottom, item.top - seen.top);
+    else if (item.top < seen.top) box.scrollTop -= seen.top - item.top;
+  };
+  // After the browser's own scrolling: WebKit does it after the next frame's callbacks, so the frame after that.
+  requestAnimationFrame(() => requestAnimationFrame(show));
+}
+
+/** The menu's sign; its name is said in words. */
+const MORE = '⋯';
+
+function More({ actions, onFailed }: { actions: readonly SaveBarAction[]; onFailed: () => void }) {
+  const { t } = useTranslation('common');
+  const [menu, setMenu] = useState<{ button: typeof MenuButton }>();
+  const label = t('saveBar.more');
+  // The menu's code comes only with its first press: it is not needed on a wide screen.
+  const load = () =>
+    void import('../../primitives/Menu/Menu').then(
+      (m) => setMenu({ button: m.MenuButton }),
+      (error: unknown) => {
+        noteFailedLoad(error);
+        const errorName = error instanceof Error ? error.name : 'NonError';
+        const detail: FailureDetail = { kind: 'chunk', errorName };
+        window.dispatchEvent(new CustomEvent(failureEvent, { detail }));
+        onFailed();
+      },
+    );
+  if (!menu) {
+    return (
+      <Button variant="secondary" aria-label={label} aria-haspopup="menu" aria-expanded={false} onPress={load}>
+        <span aria-hidden="true">{MORE}</span>
+      </Button>
+    );
+  }
+  return (
+    <menu.button
+      aria-label={label}
+      noChevron
+      openOnMount
+      items={actions.map(({ id, label }) => ({ id, label }))}
+      onAction={(key) => actions.find((a) => a.id === key)?.onAction()}
+    >
+      <span aria-hidden="true">{MORE}</span>
+    </menu.button>
+  );
+}
+
+/**
+ * The bar with "Uložit" at the bottom edge of the window, for every editor (#660). Put it right after what it saves, as
+ * the last thing of that container: it sticks above the cookie strip while the container is on screen. A landmark
+ * (`region`) of its own, so a screen reader reaches it from anywhere in a long form.
+ */
+export function SaveBar({ label, ref, status, summary, hint, notices, more = [], children }: SaveBarProps) {
+  const [bar, setBar] = useState<HTMLDivElement | null>(null);
+  const [noticeBox, setNoticeBox] = useState<HTMLDivElement | null>(null);
+  useReservedHeight(bar);
+  useUncoveredFocus(bar);
+  const scrollable = useScrollable(noticeBox);
+  // Without the menu's code the actions stand as buttons at every width: nothing is out of reach.
+  const [menuFailed, setMenuFailed] = useState(false);
+  const inMenu = menuFailed ? [] : more.filter((action) => action.inMenu !== false);
+  const [actions, setActions] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    // The trigger that was pressed is gone: the keyboard goes on at the first of the buttons that stand for it.
+    if (menuFailed && document.activeElement === document.body)
+      actions?.querySelector<HTMLElement>('a, button')?.focus();
+  }, [menuFailed, actions]);
+  useImperativeHandle(ref, () => bar!, [bar]);
+  return (
+    <div ref={setBar} className={styles.bar} role="region" aria-label={label} data-mish-save-bar="">
+      <div ref={setNoticeBox} className={styles.notices} tabIndex={scrollable ? 0 : undefined} onFocus={showInBox}>
+        {notices}
+      </div>
+      <div className={styles.row}>
+        <div className={styles.info}>
+          <div className={styles.status}>{status}</div>
+          <div className={styles.summary}>{summary}</div>
+          {hint}
+        </div>
+        {/* On a narrow bar beside the state, so the save buttons have their row to themselves. */}
+        {inMenu.length > 0 ? (
+          <div className={styles.narrow}>
+            <More actions={inMenu} onFailed={() => setMenuFailed(true)} />
+          </div>
+        ) : null}
+        <div ref={setActions} className={styles.actions}>
+          {more.map((action) => (
+            <span key={action.id} className={menuFailed || action.inMenu === false ? styles.kept : styles.wide}>
+              {action.control}
+            </span>
+          ))}
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}

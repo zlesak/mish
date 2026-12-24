@@ -34,6 +34,7 @@ import { QUESTION_TYPES, QUIZ_LIMITS, type QuestionType } from '@mish/quiz-core'
 import { Button } from '@mish/ui/button';
 import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
 import { LeaveGuardDialog, useLeaveGuard } from '@mish/ui/leave-guard';
+import { revealNotice, SaveBar } from '@mish/ui/save-bar';
 import { LocalDraftOffer, useLocalDraft } from '@mish/ui/local-draft';
 import { Notification, LazyDialog, useFailureFocus } from '@mish/ui/notification';
 import { StatusBadge } from '@mish/ui/status-badge';
@@ -719,57 +720,21 @@ function QuizEditorForm({
   const questionsError = messages.get('/questions');
   const title = editing ? t('edit.title') : t('create.title');
   const publishLabel = published ? t('bar.savePublished') : t('bar.publish');
+  const cancel = () => guard.go(quiz?.id ? hrefs.detail(base, quiz.id) : hrefs.list(base));
+  const cancelAction = {
+    id: 'cancel',
+    label: t('bar.cancel'),
+    onAction: cancel,
+    control: (
+      <Button variant="quiet" onPress={cancel}>
+        {t('bar.cancel')}
+      </Button>
+    ),
+  };
 
   return (
     <Page title={title}>
       <div className={styles.editor} ref={rootRef}>
-        <div className={styles.actionBar} role="group" aria-label={t('bar.label')}>
-          <div className={styles.actionStatus}>
-            <p className={styles.statusLine}>
-              {editing ? (
-                <StatusBadge
-                  tone={published ? 'success' : 'neutral'}
-                  label={published ? t('bar.state.published') : t('bar.state.draft')}
-                />
-              ) : null}
-              <span>{editing ? t('bar.editing') : t('bar.new')}</span>
-              {dirty ? <span className={styles.muted}>{`· ${t('bar.dirty')}`}</span> : null}
-            </p>
-            <p className={styles.muted}>{t('bar.summary', { questions: total, points })}</p>
-            {errorsNow.length > 0 ? (
-              <p className={styles.danger}>
-                {t('check.summary', { errors: errorsNow.length, warnings: warningsNow.length })}
-              </p>
-            ) : null}
-          </div>
-          <div className={styles.actionButtons}>
-            <Button variant="quiet" onPress={() => guard.go(quiz?.id ? hrefs.detail(base, quiz.id) : hrefs.list(base))}>
-              {t('bar.cancel')}
-            </Button>
-            {published ? null : (
-              <Button
-                variant="secondary"
-                data-save-button="draft"
-                isPending={busy === 'save'}
-                pendingLabel={t('bar.saving')}
-                isDisabled={busy !== null}
-                onPress={() => void requestSave('save')}
-              >
-                {t('bar.saveDraft')}
-              </Button>
-            )}
-            <Button
-              data-save-button="main"
-              isPending={busy === 'publish'}
-              pendingLabel={t('bar.saving')}
-              isDisabled={busy !== null}
-              onPress={() => void requestSave(published ? 'save' : 'publish')}
-            >
-              {publishLabel}
-            </Button>
-          </div>
-        </div>
-
         {/* One notice about where the form's content comes from, the newest event's: a failed read of the current
             version, the restored local draft, or the loaded current version. */}
         {reloadFailed ? (
@@ -851,36 +816,17 @@ function QuizEditorForm({
           </div>
         ) : null}
 
-        {blocked && (blockedFindings.length > 0 || refusal) ? (
-          <div ref={blockedRef} tabIndex={-1} className={styles.blocked}>
-            <Notification
-              tone="danger"
-              title={blocked === 'publish' ? t('blocked.titlePublish') : t('blocked.titleSave')}
-            >
-              {blockedFindings.length > 0 ? (
-                <>
-                  <ul className={styles.dialogList}>
-                    {blockedFindings.slice(0, 5).map((f) => (
-                      <li key={`${f.pointer}-${f.code}-${findingText(t, f)}`}>{findingText(t, f)}</li>
-                    ))}
-                  </ul>
-                  {t('blocked.text')}
-                </>
-              ) : (
-                errorText(saveError)
-              )}
-            </Notification>
-          </div>
-        ) : null}
         {takesLong ? (
           <Notification tone="warning" title={t('common:save.slow.title')}>
             <p>{t('common:save.slow.text')}</p>
           </Notification>
         ) : null}
         {saveError && !(blocked && refusal) ? (
-          <Notification tone="danger" title={resultUnknown ? t('left.saveUnknown') : t('saveFailed')}>
-            {errorText(saveError)}
-          </Notification>
+          <div ref={revealNotice}>
+            <Notification tone="danger" title={resultUnknown ? t('left.saveUnknown') : t('saveFailed')}>
+              {errorText(saveError)}
+            </Notification>
+          </div>
         ) : null}
 
         <CheckPanel
@@ -969,6 +915,90 @@ function QuizEditorForm({
             </Field>
           </section>
         </div>
+        <SaveBar
+          label={t('bar.label')}
+          status={
+            <>
+              {editing ? (
+                <StatusBadge
+                  tone={published ? 'success' : 'neutral'}
+                  label={published ? t('bar.state.published') : t('bar.state.draft')}
+                />
+              ) : null}
+              <span>{editing ? t('bar.editing') : t('bar.new')}</span>
+              {dirty ? <span className={styles.muted}>{`· ${t('bar.dirty')}`}</span> : null}
+            </>
+          }
+          summary={
+            <>
+              <span>{t('bar.summary', { questions: total, points })}</span>
+              {errorsNow.length > 0 ? (
+                <span className={styles.danger}>
+                  {t('check.summary', { errors: errorsNow.length, warnings: warningsNow.length })}
+                </span>
+              ) : null}
+            </>
+          }
+          notices={
+            blocked && (blockedFindings.length > 0 || refusal) ? (
+              <div ref={blockedRef} tabIndex={-1}>
+                <Notification
+                  tone="danger"
+                  title={blocked === 'publish' ? t('blocked.titlePublish') : t('blocked.titleSave')}
+                >
+                  {blockedFindings.length > 0 ? (
+                    <>
+                      <ul className={styles.dialogList}>
+                        {blockedFindings.slice(0, 5).map((f) => (
+                          <li key={`${f.pointer}-${f.code}-${findingText(t, f)}`}>
+                            {/* A link for where it leads: to the field, without an address of its own. */}
+                            <a
+                              className={styles.findingLink}
+                              href={`#${f.pointer}`}
+                              onClick={(event) => {
+                                event.preventDefault();
+                                showFinding(f.pointer);
+                              }}
+                            >
+                              {findingText(t, f)}
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                      {t('blocked.text')}
+                    </>
+                  ) : (
+                    errorText(saveError)
+                  )}
+                </Notification>
+              </div>
+            ) : null
+          }
+          // With two buttons only there is room for both; a draft has three.
+          more={[{ ...cancelAction, inMenu: !published }]}
+        >
+          {published ? null : (
+            <Button
+              variant="secondary"
+              data-save-button="draft"
+              isPending={busy === 'save'}
+              pendingLabel={t('bar.saving')}
+              isDisabled={busy !== null}
+              onPress={() => void requestSave('save')}
+            >
+              {t('bar.saveDraft')}
+            </Button>
+          )}
+          <Button
+            data-save-button="main"
+            isPending={busy === 'publish'}
+            pendingLabel={t('bar.saving')}
+            isDisabled={busy !== null}
+            onPress={() => void requestSave(published ? 'save' : 'publish')}
+          >
+            {publishLabel}
+          </Button>
+        </SaveBar>
       </div>
 
       <div className={styles.visuallyHidden} role="status" aria-live="polite" aria-atomic="true">

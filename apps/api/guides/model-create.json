@@ -150,7 +150,7 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Uložit jako koncept</b>, nebo <b>Publikovat</b>. Koncept studenti nevidí, publikovaný model ano. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
+            "content": "Zvolte <b>Uložit jako koncept</b>, nebo <b>Publikovat</b>. Koncept studenti nevidí, publikovaný model ano. Obě tlačítka jsou v liště u spodního okraje; na telefonu je <b>Zrušit</b> v nabídce <b>Další akce</b>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
             "meta": {},
             "items": []
           },

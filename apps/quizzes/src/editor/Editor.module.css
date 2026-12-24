@@ -6,41 +6,6 @@
   gap: var(--mish-space-4);
 }
 
-/* The action bar, kept in view while scrolling through a long quiz. Above what scrolls under it (#489, as the chapter
-   editor's in #247: the question cards' move arrows and other positioned parts are later in the DOM and would paint
-   over a sticky bar without a z-index). */
-.actionBar {
-  position: sticky;
-
-  /* Under the app header where that one stays at the top (#655). */
-  inset-block-start: var(--mish-header-offset, 0);
-  z-index: var(--mish-z-header);
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-2) var(--mish-space-4);
-  align-items: center;
-  justify-content: space-between;
-  padding: var(--mish-space-3) var(--mish-space-4);
-  border: var(--mish-border-width) solid var(--mish-color-border);
-  border-radius: var(--mish-radius-md);
-  background: var(--mish-color-surface);
-  box-shadow: var(--mish-shadow-raised);
-}
-
-.actionStatus {
-  display: grid;
-  gap: var(--mish-space-1);
-}
-
-.statusLine,
-.actionButtons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-2);
-  align-items: center;
-  margin: 0;
-}
-
 .muted,
 .hint {
   margin: 0;
@@ -52,11 +17,6 @@
 .danger {
   color: var(--mish-color-danger);
   font-weight: var(--mish-font-weight-semibold);
-}
-
-.blocked:focus-visible {
-  outline: var(--mish-focus-width) solid var(--mish-color-focus);
-  outline-offset: var(--mish-focus-offset);
 }
 
 .panel {
@@ -233,10 +193,6 @@
   font-weight: var(--mish-text-body-strong-weight);
 }
 
-[data-field] {
-  scroll-margin-block-start: 8rem;
-}
-
 .cardTitle:focus-visible,
 [data-field]:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
@@ -382,6 +338,11 @@
 .modelName {
   font-weight: var(--mish-text-body-strong-weight);
   overflow-wrap: anywhere;
+}
+
+/* A reason in the bar why saving is blocked: a link to the field it names. */
+.findingLink {
+  color: inherit;
 }
 
 .dialogList {

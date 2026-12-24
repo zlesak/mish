@@ -10,8 +10,14 @@ const files = (readdirSync(src, { recursive: true }) as string[]).map((f) => pat
 const css = files.filter((f) => f.endsWith('.css'));
 const code = files.filter((f) => /\.tsx?$/.test(f) && !f.endsWith('.test.ts') && !f.endsWith('.test.tsx'));
 const defined = new Set(Object.values(tokens).map((v) => v.slice('var('.length, -1)));
-// Not tokens: set while the page runs. The shell's cookie bar publishes its height, a page with a scene the height of it.
-const runtime = ['--mish-cookie-bar-height', '--mish-scene-height', '--mish-scene-height-narrow'];
+// Not tokens: set while the page runs. The shell's cookie bar and the save bar publish their height, a page with a
+// scene the height of it.
+const runtime = [
+  '--mish-cookie-bar-height',
+  '--mish-save-bar-height',
+  '--mish-scene-height',
+  '--mish-scene-height-narrow',
+];
 runtime.forEach((name) => defined.add(name));
 
 describe('@mish/ui CSS', () => {
