@@ -197,7 +197,9 @@ describe('result items (R45, R47)', () => {
     // #251: the result shows the question's texture too, with the selection and the outline drawn on it.
     expect(viewerProps.last?.['activeTextureId']).toBe('t-oblasti');
     expect(viewerProps.last?.['highlightOn']).toBe('shown');
-    expect(within(texture).getAllByText(t('result.areaNamed', { letter: 'C', name: 'trochanter' }))).toHaveLength(1);
+    expect(within(texture).getByText(t('result.correctAnswer')).nextElementSibling!.textContent).toBe(
+      'Oblast C: trochanter',
+    );
   });
 
   it('S12: texts of the snapshot and of the answer are plain text', async () => {
@@ -251,6 +253,8 @@ describe('#671: the name of the correct area (ASM-071)', () => {
         expect(answerOf(item, t('result.correctAnswer'))).toBe(lng === 'cs' ? `Oblast C: ${NAME}` : `Area C: ${NAME}`);
         expect(answerOf(item, t('result.answer'))).toBe(t('result.area', { letter: 'B' }));
         expect(item.querySelectorAll('[lang]')).toHaveLength(0);
+        // the name alone is isolated from the direction of the line
+        expect([...item.querySelectorAll('bdi')].map((e) => e.textContent)).toEqual([NAME]);
       } finally {
         await i18n.changeLanguage('cs');
       }
@@ -262,8 +266,9 @@ describe('#671: the name of the correct area (ASM-071)', () => {
     serve(withKey(odd));
     render(remote(i18n, PATH));
     const item = await goToQuestion(6, 'Incorrect');
-    expect(answerOf(item, t('result.correctAnswer'))).toBe(t('result.areaNamed', { letter: 'C', name: odd }));
-    expect(answerOf(item, t('result.correctAnswer'))).toContain(odd);
+    expect(answerOf(item, t('result.correctAnswer'))).toBe(`Oblast C: ${odd}`);
+    expect(item.querySelector('bdi')!.textContent).toBe(odd);
+    expect(item.querySelector('b')).toBeNull();
   });
 
   it('without a name the page says so in words after the letter', async () => {

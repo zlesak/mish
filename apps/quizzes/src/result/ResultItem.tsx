@@ -56,13 +56,18 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
   const captionId = useId();
   const q = item.question;
   const correct = item.correctAnswer;
-  // ASM-071: the correct area with its name, which the server sends only together with the key. The name is data.
+  // ASM-071: the correct area with its name, which the server sends only together with the key. The name is data,
+  // isolated so that a right-to-left one does not reorder the line around it.
   const correctText =
-    correct?.type !== 'TEXTURE_CLICK'
-      ? answerText(item, correct)
-      : correct.areaName
-        ? t('result.areaNamed', { letter: correct.letter, name: correct.areaName })
-        : t('result.areaUnnamed', { letter: correct.letter });
+    correct?.type !== 'TEXTURE_CLICK' ? (
+      answerText(item, correct)
+    ) : correct.areaName ? (
+      <>
+        {t('result.areaBeforeName', { letter: correct.letter })} <bdi>{correct.areaName}</bdi>
+      </>
+    ) : (
+      t('result.areaUnnamed', { letter: correct.letter })
+    );
   const outcome =
     item.outcome === 'correct'
       ? t('result.outcome.correct')

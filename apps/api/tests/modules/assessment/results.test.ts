@@ -46,6 +46,7 @@ import {
   expectShape,
   fakeAreaNames,
   fakeModelsApi,
+  letterFor,
   fullQuiz,
   K,
   matrix,
@@ -317,6 +318,7 @@ describe('the name of the correct area (#671, ASM-071, ASM-053)', () => {
           ] as const) {
             const res = await get(`/api/results/${id}`, who);
             expect(res.status).toBe(200);
+            expect(res.headers['cache-control']).toBe('no-store');
             expectShape('QuizResult', res.body);
             expect(res.body.showsCorrectAnswers).toBe(sees);
             const json = JSON.stringify(res.body);
@@ -334,8 +336,11 @@ describe('the name of the correct area (#671, ASM-071, ASM-053)', () => {
             expect(JSON.stringify(res.body)).not.toMatch(/JMENO|area/i);
           }
           for (const url of ['/api/results', `/api/results/${id}/summary`])
-            for (const who of [bart, alice, carol])
-              expect(JSON.stringify((await get(url, who)).body)).not.toMatch(/JMENO|areaName/);
+            for (const who of [bart, alice, carol]) {
+              const res = await get(url, who);
+              expect(res.headers['cache-control']).toBe('no-store');
+              expect(JSON.stringify(res.body)).not.toMatch(/JMENO|areaName/);
+            }
           // The name comes with the result itself: no read of any model, whatever happened to it.
           for (const read of modelReads) expect(read).not.toHaveBeenCalled();
           for (const read of modelReads) read.mockRestore();
@@ -346,6 +351,31 @@ describe('the name of the correct area (#671, ASM-071, ASM-053)', () => {
       });
     }
   }
+
+  it('a student who chose another area: the name belongs to the correct one, the chosen area has its letter only', async () => {
+    publish(true);
+    const started = await h
+      .http()
+      .post('/api/attempts')
+      .set(await bart())
+      .send({ quizId: 'quiz-1' });
+    const chosen = letterFor(started.body, AREAS[1]!.color);
+    const submitted = await h
+      .http()
+      .post(`/api/attempts/${started.body.attemptId}/submit`)
+      .set({ ...(await bart()), 'Idempotency-Key': 'key-another-area' })
+      .send({ answers: [{ questionId: 'q6', answer: { type: 'TEXTURE_CLICK', letter: chosen } }] });
+    expect(submitted.status).toBe(201);
+    expect(submitted.headers['cache-control']).toBe('no-store');
+    const read = await get(`/api/results/${submitted.body.id}`, bart);
+    for (const body of [submitted.body, read.body]) {
+      const item = body.items.find((i: { questionId: string }) => i.questionId === 'q6');
+      expect(item.outcome).toBe('incorrect');
+      expect(item.answer).toEqual({ type: 'TEXTURE_CLICK', letter: chosen });
+      expect(item.correctAnswer).toEqual({ type: 'TEXTURE_CLICK', letter: letterFor(started.body), areaName: NAME });
+      expect(JSON.stringify(body)).not.toMatch(OTHERS);
+    }
+  });
 
   it('a change of the setting applies to the name at the next reading', async () => {
     publish(false);
