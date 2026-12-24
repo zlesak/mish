@@ -160,11 +160,23 @@
 
 /* Paper cannot scroll (#727): there a wide table fits the page even if words break. */
 @media print {
+  /* The whole width of the paper, so a table of many columns breaks its words only when it has to. */
+  .content {
+    max-inline-size: none;
+  }
+
+  .table th,
+  .table td {
+    padding-inline: var(--mish-space-1);
+  }
+
   .scroll {
     overflow: visible;
   }
 
   .table {
+    inline-size: 100%;
+    font-size: var(--mish-text-small-size);
     overflow-wrap: anywhere;
   }
 

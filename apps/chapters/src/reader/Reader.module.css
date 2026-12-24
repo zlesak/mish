@@ -241,6 +241,13 @@
   max-inline-size: var(--mish-size-measure);
 }
 
+/* On paper the text takes the whole width, so a wide table keeps its words whole where it can (#727). */
+@media print {
+  .article {
+    max-inline-size: none;
+  }
+}
+
 .article section[hidden] {
   display: none;
 }

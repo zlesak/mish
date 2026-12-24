@@ -109,7 +109,13 @@
 .table tbody th {
   font-weight: 600;
   overflow-wrap: anywhere;
-  min-inline-size: 7rem;
+  min-inline-size: 9rem;
+}
+
+/* The names' column starts at the box's edge: 9rem then holds "Gastrointestinální" whole, and the own result beside it
+   is still in view at 320 px (#727). */
+.table tr > th:first-child {
+  padding-inline: 0 var(--mish-space-2);
 }
 
 .caption {

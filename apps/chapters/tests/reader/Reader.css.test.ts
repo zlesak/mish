@@ -70,6 +70,10 @@ describe('reader layout', () => {
     expect(declarations(wide, '.model')['position']).toBe('sticky');
   });
 
+  it('#727: on paper the text takes the whole width, for a table of many columns', () => {
+    expect(reader).toMatch(/@media print \{\s*\.article \{\s*max-inline-size: none;/);
+  });
+
   it('#727: the name of the current subchapter wraps when it is one long word', () => {
     expect(declarations(reader, '.current')['overflow-wrap']).toBe('break-word');
     expect(declarations(reader, '.position')['overflow-wrap']).toBeUndefined();

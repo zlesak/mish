@@ -6,7 +6,8 @@ import { describe, expect, it } from 'vitest';
 describe('"Moje studium" in the profile on a phone', () => {
   it('#727: a long name of a quiz wraps in its cell, a heading of the table breaks no word', () => {
     const css = fs.readFileSync(path.join(__dirname, '../../src/profile/MyStudy.module.css'), 'utf8');
-    expect(css).toMatch(/\.table tbody th \{[^}]*min-inline-size: 7rem/);
+    expect(css).toMatch(/\.table tbody th \{[^}]*min-inline-size: 9rem/);
+    expect(css).toMatch(/\.table tr > th:first-child \{[^}]*padding-inline: 0 var\(--mish-space-2\)/);
     expect(css).toMatch(/\.table thead th\.number \{[^}]*white-space: normal/);
     expect(css).toMatch(/\.table thead th \{[^}]*overflow-wrap: normal/);
     expect(css).not.toMatch(/\.panel \{[^}]*overflow-wrap/);
