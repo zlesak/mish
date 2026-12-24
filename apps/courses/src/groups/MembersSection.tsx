@@ -9,7 +9,7 @@ import {
   type Group,
 } from '@mish/api-client/courses';
 import type { StudentSummary } from '@mish/api-client/users';
-import { useTranslation } from '@mish/i18n';
+import { useFullSearchNote, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Notification, LazyDialog } from '@mish/ui/notification';
 import { TextField } from '@mish/ui/text-field';
@@ -40,6 +40,7 @@ export function MembersSection({
   onChanged: () => Promise<unknown>;
 }) {
   const { t } = useTranslation('groups');
+  const fullNote = useFullSearchNote();
   const problemText = useProblemText();
   const queryClient = useQueryClient();
   const groupId = group.id ?? '';
@@ -207,6 +208,7 @@ export function MembersSection({
           {found.searchable && !found.isError && !found.isFetching && found.data?.length === 0 ? (
             <p className={styles.muted}>{t('detail.add.none')}</p>
           ) : null}
+          {found.searchable && fullNote(found.data) ? <p className={styles.muted}>{fullNote(found.data)}</p> : null}
           {found.searchable && found.data && found.data.length > 0 ? (
             <ul className={styles.rows} aria-label={t('detail.add.results')}>
               {found.data.map((student) => (

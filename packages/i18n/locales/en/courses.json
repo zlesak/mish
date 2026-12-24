@@ -235,7 +235,8 @@
     "shared": "Shared with you",
     "allTaken": {
       "title": "The chapters shown are already in the course",
-      "text": "Find others by name."
+      "text": "Find others by name.",
+      "textWhole": "No other chapter matches."
     }
   },
   "access": {

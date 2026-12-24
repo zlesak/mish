@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useListChapterAccessGrants } from '@mish/api-client/chapters';
-import { useTranslation } from '@mish/i18n';
+import { useFullSearchNote, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Chip } from '@mish/ui/chip';
 import { DateField } from '@mish/ui/date-field';
@@ -38,6 +38,7 @@ export default function PublishAccess({
   onBlockedChange?: (blocked: boolean) => void;
 }) {
   const { t } = useTranslation('access');
+  const fullNote = useFullSearchNote();
   const problemText = useProblemText();
   const [picking, setPicking] = useState<null | 'group' | 'student'>(null);
   const [groupQuery, setGroupQuery] = useState('');
@@ -200,6 +201,7 @@ export default function PublishAccess({
           confirmLabel={t('picker.pick')}
           listLabel={t('picker.list')}
           resultCount={(count) => t('picker.count', { count })}
+          note={found.searchable ? fullNote(found.data) : undefined}
           empty={
             !found.searchable
               ? { title: t('picker.short.title'), description: t('picker.short.text') }

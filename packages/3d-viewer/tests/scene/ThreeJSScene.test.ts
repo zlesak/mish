@@ -1107,6 +1107,18 @@ describe('#268 camera to the area', () => {
     subject.dispose();
   });
 
+  it('#724 a view from before: a running flight ends, a view asked for meanwhile still comes', () => {
+    const { subject } = createSubject();
+    Object.assign(animation(subject), { active: true });
+    const still = subject.holdView(); // "show the whole model", pressed while the model of a retry loads
+
+    subject.setView({ position: new THREE.Vector3(1, 2, 3), target: new THREE.Vector3() });
+
+    expect(animation(subject).active).toBe(false);
+    expect(field<THREE.PerspectiveCamera>(subject, 'camera').position.toArray()).toEqual([1, 2, 3]);
+    expect(still()).toBe(true);
+  });
+
   it('#615 the default view asked for by the app: the current model, no user input, a pending area focus dropped', async () => {
     reducedMotion(true);
     const { subject, textureManager, currentModel } = createSubject();

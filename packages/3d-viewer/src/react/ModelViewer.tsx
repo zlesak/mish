@@ -1122,6 +1122,8 @@ function ViewerScene(
     // Only a camera that framed the model is worth keeping; before that the one kept earlier stays.
     const view = renderedModelId === activeModelId ? controller?.getView() : null;
     if (view && activeModelId) viewRef.current = { modelId: activeModelId, view };
+    // A view of another model would come back after a switch back to it (#724).
+    else if (viewRef.current?.modelId !== activeModelId) viewRef.current = null;
     focusRetriedRef.current = true;
     setController(null);
     setActions(null);

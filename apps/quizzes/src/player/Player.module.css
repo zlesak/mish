@@ -126,6 +126,12 @@
   background: var(--mish-color-surface);
 }
 
+/* A flex column, not a grid: WebKit keeps the old width of a `legend` of a grid after the window narrows (#724). */
+fieldset.card {
+  display: flex;
+  flex-direction: column;
+}
+
 .card[data-tone='warning'] {
   border: var(--mish-border-width-strong) solid var(--mish-color-warning);
 }
@@ -378,7 +384,8 @@
 }
 
 .letters {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--mish-space-2);
   margin: 0;
   padding: 0;

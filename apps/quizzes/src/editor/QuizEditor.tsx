@@ -59,7 +59,7 @@ import { Field, focusField, NativeSelect } from './fields';
 import { findingText, typeLabel } from './findingText';
 import { ModelDialog } from './ModelDialog';
 import { useProblemText } from '../common/problem';
-import { useChapterNames } from '../common/useChapterNames';
+import { useChapterGone, useChapterNames } from '../common/useChapterNames';
 import { useViewer } from '../common/viewer';
 import { FIELD_POINTER, QuestionCard } from './QuestionCard';
 import { modelStatuses, useModels } from './useModels';
@@ -234,7 +234,9 @@ function QuizEditorForm({
     (quiz?.chapterId === draft.chapterId ? quiz?.chapterName : undefined);
   // Neither (a restored local draft of a chapter past the list): read by its id; one that cannot be read shows by it.
   const otherName = useChapterNames(draft.chapterId && !linkedName && !chapterList.isPending ? [draft.chapterId] : []);
-  const chapterExists =
+  // #724: a restored draft may hold a chapter that was deleted since.
+  const chapterGone = useChapterGone(linkedName || draft.chapterId === quiz?.chapterId ? null : draft.chapterId);
+  const chapterMayExist =
     draft.chapterId === null ||
     // The quiz's own chapter and one just chosen stand, whether the list shows them or not.
     draft.chapterId === quiz?.chapterId ||
@@ -243,6 +245,7 @@ function QuizEditorForm({
     // Not judged while the list is loading, failed, or may not show everything.
     !chapterList.isSuccess ||
     chapterList.data.total > chapterList.data.elements.length;
+  const chapterExists = !chapterGone && chapterMayExist;
 
   const statusKey = [...models]
     .map(([id, m]) => `${id}:${m.status}:${m.model?.version ?? ''}:${m.model?.state ?? ''}`)
@@ -873,11 +876,17 @@ function QuizEditorForm({
             messages={messages}
             chapter={
               draft.chapterId
-                ? { id: draft.chapterId, name: linkedName ?? otherName(draft.chapterId) ?? draft.chapterId }
+                ? {
+                    id: draft.chapterId,
+                    name: chapterGone
+                      ? t('basics.chapterGone')
+                      : (linkedName ?? otherName(draft.chapterId) ?? draft.chapterId),
+                  }
                 : null
             }
             onChapter={(chapter) => {
-              setPickedChapter(chapter);
+              // The same one confirmed again says nothing new about it.
+              if (chapter?.id !== draft.chapterId) setPickedChapter(chapter);
               patch({ chapterId: chapter?.id ?? null });
             }}
             chaptersFailed={chapterList.isError}

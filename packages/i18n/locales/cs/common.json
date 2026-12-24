@@ -23,6 +23,10 @@
     "quizzes": "Zobrazeno {shown, number} z {total, plural, one {# kvízu} few {# kvízů} other {# kvízů}}, zpřesněte hledání.",
     "teachers": "Zobrazeno {shown, number} z {total, plural, one {# učitele} few {# učitelů} other {# učitelů}}, zpřesněte hledání.",
     "groups": "Zobrazeno {shown, number} z {total, plural, one {# skupiny} few {# skupin} other {# skupin}}, zpřesněte hledání.",
-    "quizzesOnly": "Zobrazeno {shown, number} z {total, plural, one {# kvízu} few {# kvízů} other {# kvízů}}."
+    "quizzesOnly": "Zobrazeno {shown, number} z {total, plural, one {# kvízu} few {# kvízů} other {# kvízů}}.",
+    "groupsOnly": "Zobrazeno {shown, number} z {total, plural, one {# skupiny} few {# skupin} other {# skupin}}.",
+    "coursesOnly": "Zobrazeno {shown, number} z {total, plural, one {# kurzu} few {# kurzů} other {# kurzů}}.",
+    "groupNames": "Názvy jsou načtené u {shown, number} z {total, plural, one {# skupiny} few {# skupin} other {# skupin}}.",
+    "people": "Hledání vrací nejvýš {max, number} jmen. Pokud hledaného nevidíte, zpřesněte ho."
   }
 }

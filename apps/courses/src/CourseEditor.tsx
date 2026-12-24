@@ -689,8 +689,8 @@ function ChapterPicker({
     ...(describe(c) ? { secondary: describe(c) } : {}),
   }));
   const note = partialNote('chapters', found.data, candidates.length);
-  // Every chapter of the part shown is in the course already: that is said instead of "0 of N".
-  const allTaken = note !== undefined && candidates.length === 0;
+  // Every chapter found is in the course already: that is said instead of "0 of N" (#719), or of "none matches" (#724).
+  const allTaken = candidates.length === 0 && (found.data?.elements.length ?? 0) > 0;
   return (
     <LazySection onClose={onClose} fallback={null}>
       <SelectDialog
@@ -721,7 +721,10 @@ function ChapterPicker({
           found.isError
             ? { title: t('picker.error'), description: problemText(found.error) }
             : allTaken
-              ? { title: t('picker.allTaken.title'), description: t('picker.allTaken.text') }
+              ? {
+                  title: t('picker.allTaken.title'),
+                  description: note ? t('picker.allTaken.text') : t('picker.allTaken.textWhole'),
+                }
               : {
                   title: t('picker.empty.title'),
                   description: reachesAll ? t('picker.empty.text') : t('picker.empty.textShared'),

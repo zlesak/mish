@@ -290,10 +290,13 @@ export class ThreeJSScene {
     return { position: this.camera.position.clone(), target: this.controls.target.clone() };
   }
 
-  /** Looks from `view` at once, over a running flight and a pending area focus. */
+  /**
+   * Looks from `view` at once, ending a running flight. It is not the user's camera input: a view asked for meanwhile
+   * ("the whole model", #724) still comes after it.
+   */
   setView({ position, target }: ViewPose): void {
     if (!this.camera || !this.controls) return;
-    this.userTakesCamera();
+    this.cancelCameraAnimation();
     this.camera.position.copy(position);
     this.controls.target.copy(target);
   }

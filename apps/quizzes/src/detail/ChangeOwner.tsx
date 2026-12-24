@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { useQueries } from '@tanstack/react-query';
 import { failureOutcome, isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import { changeQuizOwner, getQuiz, type QuickQuiz } from '@mish/api-client/quizzes';
-import { useListUsers } from '@mish/api-client/users';
+import { getListUsersQueryOptions, useListUsers } from '@mish/api-client/users';
 import { usePartialNote, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { showToast } from '@mish/ui/toast';
@@ -12,6 +13,9 @@ import { useProblemText } from '../common/problem';
 const SelectDialog = lazyRetry(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
 
 type Step = null | 'pick' | 'confirm';
+
+/** Pages of 100 teachers the picker reads at most (#724). */
+const TEACHER_PAGES = 5;
 
 /** The 422 of an owner who is not a known teacher (`errors[].code`, common.yaml OwnerChange). */
 export const isNotTeacher = (error: unknown): boolean =>
@@ -62,14 +66,22 @@ export function ChangeOwner({
     const timer = setTimeout(() => setDebounced(shortenQuery(search, MAX_USER_QUERY).text), 250);
     return () => clearTimeout(timer);
   }, [search]);
-  const users = useListUsers(
-    { role: 'teacher', size: 50, ...(debounced ? { q: debounced } : {}) },
-    { query: { enabled: isAdmin && step === 'pick' } },
-  );
+  const teacherParams = { role: 'teacher', size: 100, ...(debounced ? { q: debounced } : {}) } as const;
+  const users = useListUsers(teacherParams, { query: { enabled: isAdmin && step === 'pick' } });
+  // #724: the further pages too, so a teacher far down the list (the present owner) is there.
+  const pages = step === 'pick' ? Math.min(Math.ceil((users.data?.total ?? 0) / 100), TEACHER_PAGES) : 0;
+  const more = useQueries({
+    queries: Array.from({ length: Math.max(0, pages - 1) }, (_, i) =>
+      getListUsersQueryOptions({ ...teacherParams, page: i + 1 }),
+    ),
+  });
+  const teachers = [users.data, ...more.map((q) => q.data)].flatMap((page) => page?.elements ?? []);
+  /** Names of the teachers listed before the last search: a choice made among them stays chosen. */
+  const namesRef = useRef(new Map<string, string>());
   if (!isAdmin) return null;
 
   const name = quiz.name ?? t('common.unnamed');
-  const items = (users.data?.elements ?? []).map((user) => ({ id: user.id, label: user.name }));
+  const items = teachers.map((user) => ({ id: user.id, label: user.name }));
   const close = () => {
     setStep(null);
     setPicked(null);
@@ -169,18 +181,25 @@ export function ChangeOwner({
             items={items}
             {...(now.ownerId ? { selectedId: now.ownerId } : {})}
             onSelect={(id) => {
-              const user = users.data?.elements.find((u) => u.id === id);
-              setPicked({ id, name: user?.name ?? id });
+              const name = teachers.find((u) => u.id === id)?.name ?? namesRef.current.get(id);
+              setPicked({ id, name: name ?? id });
               setUnsure('');
               setError(null);
               setStep('confirm');
             }}
-            onSearchChange={setSearch}
+            onSearchChange={(value) => {
+              for (const user of teachers) namesRef.current.set(user.id, user.name);
+              setSearch(value);
+            }}
             cancelLabel={t('detail.owner.cancel')}
             confirmLabel={t('detail.owner.pick')}
             listLabel={t('detail.owner.list')}
             resultCount={(count) => t('detail.owner.count', { count })}
-            note={partialNote('teachers', users.data)}
+            note={
+              users.data && more.every((q) => q.data)
+                ? partialNote('teachers', { total: users.data.total, elements: teachers })
+                : undefined
+            }
             empty={{
               title: users.isError ? t('detail.owner.error') : t('detail.owner.empty.title'),
               description: users.isError ? problemText(users.error) : t('detail.owner.empty.text'),

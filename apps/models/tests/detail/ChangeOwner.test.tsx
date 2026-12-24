@@ -30,6 +30,7 @@ const teachers = {
   totalElements: 2,
   totalPages: 1,
 };
+let usersAnswer: (url: URL) => unknown = () => teachers;
 let ownerAnswer: () => Response = () => json({ ...model, ownerId: 'dana-sub', version: 4 });
 const { api, calls } = fakeApi({
   'GET /api/models/m1': () => json(model),
@@ -38,7 +39,7 @@ const { api, calls } = fakeApi({
   'GET /api/users': (url) =>
     (url.searchParams.get('q') ?? '').length > 100
       ? json({ type: '/problems/request-invalid', title: 'x', status: 400, code: 'REQUEST_INVALID' }, 400)
-      : json(teachers),
+      : json(usersAnswer(url)),
   'PUT /api/models/m1/owner': () => ownerAnswer(),
 });
 
@@ -149,4 +150,35 @@ describe('#415 the teacher search keeps within 100 characters', () => {
     expect(await within(picker).findByRole('button', { name: /Dana Svobodová/ })).toBeTruthy();
     expect(screen.queryByText(i18n.t('common:searchNotice.shortened', { max: 100 }))).toBeNull();
   });
+});
+
+describe('#724 more teachers than one page', () => {
+  const teacher = (id: string, name: string) => ({ id, name, roles: ['teacher'] });
+  afterEach(() => {
+    usersAnswer = () => teachers;
+  });
+
+  it('the present owner far down the list is there, and a name chosen before another search stays', async () => {
+    usersAnswer = (url) => {
+      if (url.searchParams.get('q')) return { total: 1, page: 0, elements: [teacher('z', 'Zora Malá')] };
+      const page = Number(url.searchParams.get('page'));
+      const elements =
+        page === 0
+          ? Array.from({ length: 100 }, (_, i) => teacher(`t${i}`, `Učitel ${i}`))
+          : [teacher('alice-sub', 'Alice Nováková'), teacher('dana-sub', 'Dana Svobodová')];
+      return { total: 102, page, elements };
+    };
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m1'));
+    await user.click(await screen.findByRole('button', { name: t('owner.button') }));
+    const picker = await screen.findByRole('dialog', { name: t('owner.title', { name: 'Koule' }) });
+    const owner = await within(picker).findByRole('button', { name: /Alice Nováková/ }, { timeout: 10_000 });
+    expect(owner.getAttribute('aria-pressed')).toBe('true');
+    await user.click(within(picker).getByRole('button', { name: /Dana Svobodová/ }));
+    await user.type(within(picker).getByRole('searchbox'), 'zora');
+    await within(picker).findByRole('button', { name: /Zora Malá/ });
+    await user.click(within(picker).getByRole('button', { name: t('owner.pick') }));
+    const confirm = await screen.findByRole('alertdialog', { name: t('owner.confirm.title') });
+    expect(within(confirm).getByText(t('owner.confirm.text', { name: 'Koule', owner: 'Dana Svobodová' }))).toBeTruthy();
+  }, 30_000);
 });

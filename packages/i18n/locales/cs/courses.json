@@ -235,7 +235,8 @@
     "shared": "Sdílená s vámi",
     "allTaken": {
       "title": "Zobrazené kapitoly už v kurzu jsou",
-      "text": "Další najdete podle názvu."
+      "text": "Další najdete podle názvu.",
+      "textWhole": "Hledání neodpovídá žádná jiná kapitola."
     }
   },
   "access": {

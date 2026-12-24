@@ -14,6 +14,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
   if (url.pathname === '/api/chapters') return listChapters(url);
   if (url.pathname === '/api/results' || url.pathname === '/api/quizzes')
     return json({ total: 0, page: 0, elements: [] });
+  if (url.pathname === '/api/quizzes/old/summary') return json({ id: 'old', name: 'Starý kvíz' });
   return chapterSummary(url);
 });
 
@@ -40,8 +41,14 @@ describe('#719 the chapter filter of the results', () => {
       ),
     );
     expect(await screen.findByRole('option', { name: 'Kapitola 304' })).toBeTruthy();
-    const note = i18n.t('common:partial.chapters', { shown: 100, total: 304 });
+    const note = i18n.t('common:partial.chapters', { shown: 101, total: 304 });
     expect((await screen.findAllByText(note)).some((e) => e.closest('[role="status"]'))).toBe(true);
+  });
+
+  it('#724: a quiz from the address with no result is named in its chip', async () => {
+    render(remote(i18n, '/quizzes/results?quiz=old'));
+    const chip = i18n.t('quiz-results:results.filters.chip.quiz', { name: 'Starý kvíz' });
+    expect(await screen.findByText(chip)).toBeTruthy();
   });
 
   it('an unknown value of the address is not offered under its id', async () => {

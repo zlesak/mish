@@ -96,6 +96,7 @@
     "maxAttemptsHint": "Prázdné = bez omezení, jinak 1 až 20",
     "chapter": "Spjatá kapitola",
     "chapterNone": "Bez kapitoly",
+    "chapterGone": "Kapitola už neexistuje",
     "chapterHint": "Kvíz se ukáže u kapitoly. Kvíz bez kapitoly vidí všichni přihlášení.",
     "chapterFailed": "Kapitoly se nepodařilo načíst. Kvíz můžete uložit s kapitolou, kterou už má.",
     "show": {

@@ -18,13 +18,25 @@
   background: var(--mish-color-surface);
 }
 
+/* A narrow screen: the actions under the rest. With large text the score goes above the name, which needs the whole
+   width for its badge (#724). */
 @media (width <= 40rem) {
   .row {
-    grid-template-columns: 4.5rem minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .row > .score {
+    flex: none;
+    min-inline-size: 4.5rem;
+  }
+
+  .row > .main {
+    flex: 1 1 9rem;
   }
 
   .actions {
-    grid-column: 1 / -1;
+    flex-basis: 100%;
   }
 }
 

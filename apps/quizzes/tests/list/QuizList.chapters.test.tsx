@@ -6,7 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
-import { chapterSummary, json, listChapters } from '../chapterApi';
+import { CHAPTERS, chapterSummary, json, listChapters } from '../chapterApi';
 import { loadI18n, remote } from '../render';
 
 let i18n: I18n;
@@ -40,9 +40,29 @@ describe('#719 the chapter filter of the quizzes', () => {
       await screen.findByRole('combobox', { name: i18n.t('quizzes:list.filters.chapter') }, { timeout: 10_000 }),
     );
     expect(await screen.findByRole('option', { name: 'Kapitola 304' })).toBeTruthy();
-    const note = i18n.t('common:partial.chapters', { shown: 100, total: 304 });
+    // The note counts what is listed: the part and the chosen one on top.
+    const note = i18n.t('common:partial.chapters', { shown: 101, total: 304 });
     expect((await screen.findAllByText(note)).some((e) => e.closest('[role="status"]'))).toBe(true);
   });
+
+  it('#724: no note when the chosen one on top makes the list whole', async () => {
+    const all = CHAPTERS.slice(0, 101);
+    fetchSpy.mockImplementation(async (input) => {
+      const url = new URL(String(input), 'https://app');
+      if (url.pathname === '/api/chapters') return listChapters(url, all);
+      if (url.pathname === '/api/quizzes' || url.pathname === '/api/results')
+        return json({ total: 0, page: 0, elements: [] });
+      return chapterSummary(url);
+    });
+    const user = userEvent.setup();
+    render(remote(i18n, `/quizzes?chapter=${all[100]!.id}`));
+    await user.click(screen.getByRole('button', { name: new RegExp(i18n.t('quizzes:list.filters.panel')) }));
+    await user.click(
+      await screen.findByRole('combobox', { name: i18n.t('quizzes:list.filters.chapter') }, { timeout: 10_000 }),
+    );
+    expect(await screen.findByRole('option', { name: all[100]!.name }, { timeout: 10_000 })).toBeTruthy();
+    expect(screen.queryByText(/Zobrazeno/)).toBeNull();
+  }, 30_000);
 
   it('an id of the address that cannot be an id is not asked for', async () => {
     render(remote(i18n, `/quizzes?chapter=${encodeURIComponent('../users')}&chapter=c304`));

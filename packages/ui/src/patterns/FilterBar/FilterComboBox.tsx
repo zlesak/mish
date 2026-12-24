@@ -163,7 +163,7 @@ export function FilterComboBox({
             <span className={select.chevron} aria-hidden="true" />
           </Button>
         </div>
-        <Popover className={note ? cx(select.popover, styles.partial) : select.popover}>
+        <Popover className={cx(select.popover, styles.popover, note && styles.partial)}>
           <ListBox
             items={ordered}
             className={select.listbox}
@@ -173,7 +173,7 @@ export function FilterComboBox({
           >
             {(option) => (
               <ListBoxItem id={option.id} textValue={option.label} className={select.option}>
-                {option.label}
+                <span className={styles.label}>{option.label}</span>
                 {shown.includes(option.id) ? <Icon name="success" /> : null}
               </ListBoxItem>
             )}
