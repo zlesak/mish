@@ -500,6 +500,7 @@
       "dismiss": "Rozumím"
     },
     "localDraft": {
+      "failed": "Obnovit se nepovedlo: to, co máte napsané, nejde uložit v prohlížeči. Nic se nezměnilo.",
       "title": "Obnovit rozepsanou verzi z {when}?",
       "outdated": "Kapitola se mezitím změnila. Rozepsaná verze ji při uložení přepíše, změny se neslučují.",
       "restore": "Obnovit",

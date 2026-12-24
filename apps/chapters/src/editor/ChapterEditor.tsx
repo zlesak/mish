@@ -1187,7 +1187,13 @@ function ChapterEditorForm(props: FormProps) {
             // The next offer is a new notice: a second press meant for this one does not answer it.
             key={localDraft.offer.savedAt}
             title={t('editor.localDraft.title', { when: format.dateTime(new Date(localDraft.offer.savedAt)) })}
-            warning={localDraft.offer.outdated ? t('editor.localDraft.outdated') : undefined}
+            warning={
+              localDraft.offer.failed
+                ? t('editor.localDraft.failed')
+                : localDraft.offer.outdated
+                  ? t('editor.localDraft.outdated')
+                  : undefined
+            }
             restoreLabel={t('editor.localDraft.restore')}
             discardLabel={t('editor.localDraft.discard')}
             onRestore={localDraft.restore}

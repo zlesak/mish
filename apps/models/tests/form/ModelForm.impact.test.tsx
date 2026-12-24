@@ -147,13 +147,45 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`models:${key}`, values);
-/** A JPEG the form takes: its header says 64 × 64. */
-const jpg = () =>
+/** A JPEG the form takes; `side` as its header says it. */
+const jpg = (side = 64) =>
   new File(
     [
       Uint8Array.from([
-        0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0, 64, 0, 64, 0x01, 0x01, 0x11,
-        0x00, 0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x12, 0xff, 0xd9,
+        0xff,
+        0xd8,
+        0xff,
+        0xe0,
+        0x00,
+        0x04,
+        0x00,
+        0x00,
+        0xff,
+        0xc0,
+        0x00,
+        0x0b,
+        0x08,
+        side >> 8,
+        side & 255,
+        side >> 8,
+        side & 255,
+        0x01,
+        0x01,
+        0x11,
+        0x00,
+        0xff,
+        0xda,
+        0x00,
+        0x08,
+        0x01,
+        0x01,
+        0x00,
+        0x00,
+        0x3f,
+        0x00,
+        0x12,
+        0xff,
+        0xd9,
       ]),
     ],
     'nova.jpg',
@@ -253,6 +285,37 @@ describe('MOD-019 impact dialog in the model form', () => {
     await act(async () => answer());
     await waitFor(() => expect(calls('PUT', '/api/models/m9')).toHaveLength(1));
     expect(String(calls('PUT', '/api/models/m9')[0]![1]!.body)).toContain('MAIN_TEXTURE');
+  });
+
+  /** "Uložit" or "Publikovat" pressed, and a file picked while the impact is asked. */
+  async function pickDuring(button: string, file: File) {
+    let answer!: () => void;
+    const held = new Promise<void>((resolve) => (answer = resolve));
+    impactAnswer = async () => {
+      await held;
+      return json(NOTHING);
+    };
+    const user = await replaceFiles();
+    await user.click(screen.getByRole('button', { name: t(button) }));
+    const warnings = screen.queryByRole('alertdialog', { name: t('form.warningsDialog.title') });
+    if (warnings) await user.click(within(warnings).getByRole('button', { name: t('form.warningsDialog.publish') }));
+    await waitFor(() => expect(calls('POST', '/api/models/m9/impact')).toHaveLength(1));
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, file);
+    impactAnswer = () => json(NOTHING);
+    await act(async () => answer());
+  }
+
+  it('#732: a picked file that is refused: nothing is saved, the check says why and the keyboard goes to it', async () => {
+    await pickDuring('form.save', new File(['x'], 'spatny.jpg'));
+    await waitFor(() => expect(document.activeElement?.textContent).toContain('spatny.jpg'));
+    expect(calls('PUT', '/api/models/m9')).toHaveLength(0);
+    expect(screen.getAllByRole('status').some((s) => /chyb/.test(s.textContent!))).toBe(true);
+  });
+
+  it('#732: a publish that waited for a file asks about the warning the file brought', async () => {
+    await pickDuring('form.publish', jpg(9000));
+    await screen.findByRole('alertdialog', { name: t('form.warningsDialog.title') });
+    expect(calls('PUT', '/api/models/m9')).toHaveLength(0);
   });
 
   it.each(['Escape', 'form.impact.back'])(

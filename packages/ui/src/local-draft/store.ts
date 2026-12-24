@@ -22,6 +22,8 @@ export interface DraftRecord<T = unknown> {
   create?: unknown;
   /** Written when the author was told the text stays: offered whatever the two clocks say, until the next write. */
   kept?: true;
+  /** Set aside by "Obnovit" on this page load, which does not offer it again: that would go round. */
+  shelvedOn?: string;
 }
 
 /** What a change writes: a record under a key, or undefined to delete it. Applied in order. */

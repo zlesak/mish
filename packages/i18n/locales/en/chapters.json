@@ -500,6 +500,7 @@
       "dismiss": "Got it"
     },
     "localDraft": {
+      "failed": "Restoring did not work: what you have typed cannot be stored in the browser. Nothing changed.",
       "title": "Restore the version you were writing from {when}?",
       "outdated": "The chapter has changed in the meantime. Saving the restored version replaces it; changes are not merged.",
       "restore": "Restore",

@@ -820,7 +820,13 @@ function QuizEditorForm({
             // The next offer is a new notice: a second press meant for this one does not answer it.
             key={localDraft.offer.savedAt}
             title={t('localDraft.title', { when: format.dateTime(new Date(localDraft.offer.savedAt)) })}
-            warning={localDraft.offer.outdated ? t('localDraft.outdated') : undefined}
+            warning={
+              localDraft.offer.failed
+                ? t('localDraft.failed')
+                : localDraft.offer.outdated
+                  ? t('localDraft.outdated')
+                  : undefined
+            }
             restoreLabel={t('localDraft.restore')}
             discardLabel={t('localDraft.discard')}
             onRestore={localDraft.restore}

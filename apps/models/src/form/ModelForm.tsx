@@ -295,7 +295,8 @@ function ModelForm({
    */
   const unsettledRef = useRef<readonly Unsettled[]>([]);
   /** A press that goes on once the form has taken over what the server holds. */
-  const resumeRef = useRef<{ publish: boolean }>(undefined);
+  /** `seen`: the warnings the author knew of when they pressed "Publikovat". */
+  const resumeRef = useRef<{ publish: boolean; seen?: readonly string[] }>(undefined);
   /** The model is saved and only publishing it failed (#525), with the error when it happened on this page. */
   /** `edited`: the same press stored the author's changes before its publish failed. */
   const [publishError, setPublishError] = useState<{ error?: unknown; edited?: boolean } | null>(null);
@@ -530,7 +531,7 @@ function ModelForm({
   function overtaken(publish: boolean) {
     const [, , , entriesNow, , pickedNow] = fieldsRef.current;
     if (!guard.isOpen() || (entriesNow === entries && pickedNow === picked)) return false;
-    resumeRef.current = { publish };
+    resumeRef.current = { publish, seen: warnings.map(warningId) };
     return true;
   }
 
@@ -1122,8 +1123,12 @@ function ModelForm({
     // A file that is still being checked or uploaded is waited for.
     if (!resume || pending > 0 || checkingImpact) return;
     resumeRef.current = undefined;
-    // The author may have changed something while the server was read.
-    if (!blocked) void requestSave(resume.publish);
+    // The author may have changed something while the server was read; a refused file is where the keyboard goes.
+    if (blocked) {
+      if (errors[0]?.fileKey) document.getElementById(rowId(errors[0].fileKey))?.focus();
+    } else if (resume.publish && resume.seen && warnings.some((w) => !resume.seen!.includes(warningId(w))))
+      tryPublish();
+    else void requestSave(resume.publish);
   });
   return (
     <Page title={title}>
@@ -1572,6 +1577,8 @@ function KeepsFocus({ rowId, onLeft, children }: { rowId: string; onLeft: () => 
   );
   return children;
 }
+
+const warningId = ({ code, fileKey }: FormFinding) => `${code} ${fileKey ?? ''}`;
 
 /** A model file the model could be saved with: not one the form or the server refused. */
 const isUsableModel = ({ check, status }: FileEntry) =>

@@ -5,8 +5,8 @@ import { createMemoryStore } from '../../src/local-draft/store';
 import { useLocalDraft, type LocalDraft } from '../../src/local-draft/useLocalDraft';
 
 // Random steps of two editors of one chapter over one store: the one that was left, whose save may end late, and the
-// one open now. Whatever the order, a typed text is in the open form or in the store, unless the author saved it,
-// discarded it or replaced it by restoring another one.
+// one open now. Whatever the order, a typed text is in the open form or in the store, unless the author saved it or
+// discarded it.
 
 type Body = { text: string };
 type Store = ReturnType<typeof createMemoryStore>;
@@ -136,7 +136,6 @@ async function run(seed: number) {
       await mount();
     } else if ((step === 'restore' || step === 'discard') && open && screen.queryByText(step)) {
       const before = new Set([...store.data.values()].map((r) => (r.body as Body).text));
-      const form = open.form;
       restoredNext = undefined;
       await act(async () => void fireEvent.click(screen.getByText(step)));
       await settle();
@@ -144,10 +143,7 @@ async function run(seed: number) {
         for (const text of before)
           if (![...store.data.values()].some((r) => (r.body as Body).text === text)) alive.delete(text);
       } else if (restoredNext) {
-        // A form that only shows what was restored before is replaced by the author's choice.
         const restored: Body = restoredNext;
-        if (shownByRestore.has(form.body.text)) alive.delete(form.body.text);
-        shownByRestore.add(restored.text);
         // As the apps: the editor is mounted anew from the restored text.
         for (const save of saves) if (save.from === open) save.left = true;
         open.unmount();
@@ -181,16 +177,13 @@ async function run(seed: number) {
   return undefined;
 }
 
-const shownByRestore = new Set<string>();
-
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('useLocalDraft: random steps of two editors (#732)', () => {
-  it('no typed text disappears without a save, a discard or a restore of another one', async () => {
+  it('no typed text disappears without a save or a discard', async () => {
     const failures: string[] = [];
     for (let seed = 1; seed <= RUNS && failures.length < 3; seed++) {
-      shownByRestore.clear();
       const failure = await run(seed);
       if (failure) failures.push(failure);
       cleanup();
