@@ -62,6 +62,7 @@ import { useProblemText } from '../common/problem';
 import { useViewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { useAreaColorChecks } from './areaColors';
+import { KeepFocus } from './KeepFocus';
 import { parseAreasCsv } from '@mish/model-files';
 import {
   buildTree,
@@ -69,6 +70,7 @@ import {
   isBackground,
   mainKeyFor,
   modelEntry,
+  previewOf,
   sameAsStored,
   sameStoredFiles,
   storedEntries,
@@ -284,6 +286,10 @@ function ModelForm({
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => clearTimeout(highlightTimerRef.current), []);
   const [previewOpen, setPreviewOpen] = useState(false);
+  /** #795: opened once, the preview stays on offer while files are added, checked or refused. */
+  const [previewSeen, setPreviewSeen] = useState(false);
+  const previewHeadingRef = useRef<HTMLHeadingElement>(null);
+  const [heldFiles, setHeldFiles] = useState<readonly FileEntry[]>([]);
   const [saving, setSaving] = useState<Saving>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
   /** The edit was taken, but the new files could not be processed. */
@@ -329,6 +335,10 @@ function ModelForm({
     if (reloaded) loadedNoticeRef.current?.focus();
   }, [reloaded]);
   const { tree: built, unplaced } = buildTree(entries, mode, mainKey);
+  // #795: the preview's files – checked ones only, a replaced one until its successor is checked.
+  const shown = previewOf(entries, heldFiles, mainChoice, mode);
+  if (shown.entries.length !== heldFiles.length || shown.entries.some((e, i) => e !== heldFiles[i]))
+    setHeldFiles(shown.entries);
   /** The files differ from the stored tree (#244): only then the save replaces files (MOD-008, MOD-019 preview). */
   const filesChanged = editing ? filesUnknown || !sameAsStored(built, model.model) : entries.length > 0;
 
@@ -1026,8 +1036,11 @@ function ModelForm({
         : undefined;
   const tryPublish = () => (warnings.length > 0 ? setAskPublish(true) : void requestSave(true));
   const totalSize = [...entries, ...picked].reduce((sum, e) => sum + e.file.size, 0);
-  // #241: a preview once every file passed the checks and the tree has no error.
+  // #241: a preview is offered once every file passed the checks and the tree has no error; then it stays (#795) as
+  // long as there is a checked model to show.
   const previewReady = built !== null && errors.length === 0 && pending === 0;
+  const previewAvailable =
+    previewReady || (previewSeen && buildTree(heldFiles, shown.mode, shown.mainKey).tree !== null);
   const groups = {
     model: entries.filter((e) => e.status !== 'invalid' && (e.check.type === 'obj' || e.check.type === 'glb')),
     textures: entries.filter((e) => e.status !== 'invalid' && (e.check.type === 'jpeg' || e.check.type === 'png')),
@@ -1363,27 +1376,35 @@ function ModelForm({
       </section>
 
       <section aria-labelledby={`${baseId}-preview`} className={styles.panel}>
-        <h2 id={`${baseId}-preview`} className={styles.h2}>
+        <h2 id={`${baseId}-preview`} ref={previewHeadingRef} tabIndex={-1} className={styles.h2}>
           {t('form.preview.title')}
         </h2>
-        {previewReady ? (
-          <>
-            <Button variant="secondary" aria-expanded={previewOpen} onPress={() => setPreviewOpen((v) => !v)}>
+        {previewAvailable ? (
+          <KeepFocus fallbackRef={previewHeadingRef}>
+            <Button
+              variant="secondary"
+              aria-expanded={previewOpen}
+              onPress={() => {
+                setPreviewSeen(true);
+                setPreviewOpen((v) => !v);
+              }}
+            >
               {previewOpen ? t('form.preview.hide') : t('form.preview.show')}
             </Button>
             {previewOpen ? (
               <LazySection fallback={<Skeleton label={t('form.preview.loading')} rows={3} />}>
                 <FormPreview
-                  entries={entries}
-                  mode={mode}
-                  mainKey={mainKey}
+                  // The kept array, not this render's: the preview reads its files again only when they change.
+                  entries={heldFiles}
+                  mode={shown.mode}
+                  mainKey={shown.mainKey}
                   model={model}
                   name={name}
                   orientation={orientation}
                 />
               </LazySection>
             ) : null}
-          </>
+          </KeepFocus>
         ) : (
           <p className={styles.hint}>{t('form.preview.notYet')}</p>
         )}

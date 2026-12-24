@@ -316,6 +316,43 @@ export function conflictFor(
   return undefined;
 }
 
+/** A file still on its way: it may yet become part of the model. */
+const onItsWay = (entry: FileEntry) =>
+  entry.status === 'uploading' || entry.status === 'checking' || entry.status === 'interrupted';
+
+/**
+ * What the preview shows (#795): the checked files and, in the place of a file whose successor (or own new upload) is
+ * on its way, the checked one shown until now (`before`). Never a file that is not checked, or refused.
+ */
+export function previewFiles(entries: readonly FileEntry[], before: readonly FileEntry[]): FileEntry[] {
+  return entries.flatMap((entry) => {
+    if (entry.status === 'clean') return [entry];
+    if (!onItsWay(entry)) return [];
+    const held =
+      before.find((e) => e.key === entry.key) ?? before.find((e) => entry.standsFor?.includes(e.uploadId ?? ''));
+    return held ? [held] : [];
+  });
+}
+
+/**
+ * The preview's {@link previewFiles}, with the answers that go with them: while a new model file is on its way, the one
+ * about textures given for the model still shown; the teacher's main texture while it is among them.
+ */
+export function previewOf(
+  entries: readonly FileEntry[],
+  before: readonly FileEntry[],
+  mainChoice: string | null,
+  mode: GlbTextureMode,
+): { entries: FileEntry[]; mode: GlbTextureMode; mainKey: string | null } {
+  const files = previewFiles(entries, before);
+  const held = entries.find((e) => e.replacedMode && onItsWay(e))?.replacedMode ?? mode;
+  return { entries: files, mode: held, mainKey: mainKeyFor(files, mainChoice, held) };
+}
+
+/** The id a texture keeps through replacements of its file, so that the viewer's choice of it holds. */
+export const firstUploadId = (entries: readonly FileEntry[], uploadId: string): string =>
+  entries.find((e) => e.uploadId === uploadId)?.standsFor?.at(-1) ?? uploadId;
+
 /**
  * The tree for createModel / updateModel from the clean files, in the order they were added (the first image is the
  * main texture, FILE-012). With `additional` (GLB keeps its own textures) every image is an other texture and the
