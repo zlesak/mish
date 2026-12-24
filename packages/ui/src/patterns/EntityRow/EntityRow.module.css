@@ -72,6 +72,10 @@
   color: var(--mish-color-navy);
 }
 
+.action {
+  min-inline-size: 0;
+}
+
 .badges {
   display: flex;
   flex-wrap: wrap;
@@ -84,7 +88,23 @@
   overflow-wrap: anywhere;
 }
 
+/* Two lines; the whole text is on the item's own page, and on paper. */
+.description[data-clamp] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+@media print {
+  .description[data-clamp] {
+    display: block;
+  }
+}
+
 .meta {
+  padding: 0;
+  list-style: none;
   min-inline-size: 0;
   display: flex;
   flex-wrap: wrap;
@@ -101,6 +121,11 @@
   flex-wrap: wrap;
   gap: var(--mish-space-1);
   min-inline-size: 0;
+}
+
+.meta li {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
 }
 
 .meta dd {

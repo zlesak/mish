@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "V hlavní navigaci zvolte <b>Kurzy</b> a ve výpisu kurzů <b>Zapsat se kódem</b>.",
+            "content": "V hlavní navigaci zvolte <b>Kurzy</b> a ve výpisu kurzů <b>Zapsat se kódem</b> (když zatím žádný kurz nemáte, i přímo v prázdném výpisu).",
             "meta": {},
             "items": []
           },

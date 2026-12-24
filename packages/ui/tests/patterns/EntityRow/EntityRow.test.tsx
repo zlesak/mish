@@ -45,4 +45,35 @@ describe('EntityRow (#659)', () => {
     expect(row.children).toHaveLength(2);
     expect(row.firstElementChild?.querySelector('img')).not.toBeNull();
   });
+
+  it('takes an action of the item after its text, outside the heading', () => {
+    render(<EntityRow title="Femur" meta={[]} action={<a href="#edit">Upravit</a>} />);
+    const row = screen.getByRole('listitem');
+    expect(row.lastElementChild!.textContent).toBe('Upravit');
+    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Femur');
+  });
+
+  it('shows details without labels as a plain list, not as terms and definitions', () => {
+    render(<EntityRow title="Femur" meta={[{ value: '2 kapitoly' }, null, { value: 'Vlastníte' }]} />);
+    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Femur2 kapitolyVlastníte',
+      '2 kapitoly',
+      'Vlastníte',
+    ]);
+    expect(screen.queryByRole('term')).toBeNull();
+  });
+
+  it('can keep the description to two lines', () => {
+    render(<EntityRow title="Femur" meta={[]} description="Stehenní kost" clampDescription />);
+    expect(screen.getByText('Stehenní kost').hasAttribute('data-clamp')).toBe(true);
+  });
+
+  it('names the list when asked to', () => {
+    render(
+      <EntityList aria-label="Kurzy">
+        <EntityRow title="Femur" meta={[]} />
+      </EntityList>,
+    );
+    expect(screen.getByRole('list', { name: 'Kurzy' })).toBeTruthy();
+  });
 });
