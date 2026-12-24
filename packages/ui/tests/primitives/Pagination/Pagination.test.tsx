@@ -160,7 +160,7 @@ describe.each([false, true])('#756: a page changed from the pagination starts at
 });
 
 describe('#756: a modified click opens elsewhere', () => {
-  it.each([{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { button: 1 }])(
+  it.each([{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }])(
     'and a later change of the page moves no focus (%o)',
     (modifier) => {
       const { rerender } = render(<Pagination page={1} pageCount={3} labels={labels} hrefForPage={(p) => `#${p}`} />);

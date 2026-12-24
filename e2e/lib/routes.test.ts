@@ -138,9 +138,8 @@ describe('settle() and what the apps render for it (#483)', () => {
 
   it('looks for data-loading, which the shell’s placeholder pages and the Skeleton of @mish/ui render', () => {
     expect(LOADING_SELECTOR).toBe('[data-loading]');
-    // #667, #756: the shell's loading page shows @mish/ui's Skeleton, which carries the mark, through SlowSkeleton.
-    expect(source('apps/shell/src/layout/PageLoading.tsx')).toMatch(/<SlowSkeleton /);
-    expect(source('packages/ui/src/primitives/Skeleton/SlowSkeleton.tsx')).toMatch(/<Skeleton \{\.\.\.shapes\} \/>/);
+    // #667: the shell's loading page shows @mish/ui's Skeleton, which carries the mark.
+    expect(source('apps/shell/src/layout/PageLoading.tsx')).toMatch(/<Skeleton \/>/);
     for (const file of ['apps/shell/src/auth/AuthPending.tsx', 'packages/ui/src/primitives/Skeleton/Skeleton.tsx'])
       expect(source(file), file).toMatch(/\sdata-loading=""/);
   });

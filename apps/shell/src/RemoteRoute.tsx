@@ -2,7 +2,7 @@ import { lazy, Suspense, useMemo, type ComponentType } from 'react';
 import type { RemoteAppProps, RemoteModule, ShellEventBus } from '@mish/mf-config/contract';
 import { isFailedLoad, noteFailedLoad } from '@mish/ui/app-header';
 import { RequireRole } from './auth/RequireRole';
-import { PageLoading } from './layout/PageLoading';
+import { PageLoading, Waiting } from './layout/PageLoading';
 import { ShellPage } from './layout/ShellPage';
 import { NotFoundPage } from './errors/NotFoundPage';
 import { PageFailed } from './errors/PartFailed';
@@ -58,7 +58,7 @@ export function RemoteRoute({
   events: ShellEventBus;
 }) {
   const props = useMemo<RemoteAppProps>(
-    () => ({ basePath: remotes[name].basePath, Page: ShellPage, NotFound: NotFoundPage, RequireRole, events }),
+    () => ({ basePath: remotes[name].basePath, Page: ShellPage, NotFound: NotFoundPage, RequireRole, Waiting, events }),
     [name, events],
   );
   return (

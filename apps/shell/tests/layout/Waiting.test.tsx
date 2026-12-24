@@ -1,20 +1,24 @@
-import { act, render, screen } from '@testing-library/react';
+// @vitest-environment jsdom
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider } from '@mish/i18n';
-import { SlowSkeleton } from '../../../src/primitives/Skeleton/SlowSkeleton';
+import { Waiting } from '../../src/layout/PageLoading';
 
-const i18n = await createI18n({ language: 'cs' });
+const i18n = await createI18n({ namespaces: ['shell'] });
 const ui = (of: string) => (
   <I18nextProvider i18n={i18n}>
-    <SlowSkeleton key={of} label="Načítání" />
+    <Waiting key={of} label="Načítání" />
   </I18nextProvider>
 );
 const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const retry = () => screen.queryByRole('button', { name: i18n.t('common:lazyFailed.retry') });
 
-describe('#756: one wait over two loading pages', () => {
+describe('#756: one wait over two loading pages (the shell’s, then the remote’s)', () => {
   beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
 
   it('counts from the first one when the next takes its place at once', async () => {
     const view = render(ui('shell'));

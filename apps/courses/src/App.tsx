@@ -2,7 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { Route, Routes, useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { SlowSkeleton } from '@mish/ui/skeleton';
+import { Skeleton } from '@mish/ui/skeleton';
 import { routes } from './routes';
 import { useViewer } from './common/viewer';
 
@@ -17,11 +17,11 @@ const GroupDetailPage = lazy(() => import('./groups/GroupDetail').then((m) => ({
 const JoinPage = lazy(() => import('./groups/JoinByCode').then((m) => ({ default: m.JoinPage })));
 
 /** While a page's chunk loads: the shell's template with a neutral title, so there is always one h1. */
-function Loading({ Page }: RemoteAppProps) {
+function Loading({ Page, Waiting = Skeleton }: RemoteAppProps) {
   const { t } = useTranslation('courses');
   return (
     <Page title={t('list.title')}>
-      <SlowSkeleton label={t('common.loading')} rows={3} />
+      <Waiting label={t('common.loading')} />
     </Page>
   );
 }

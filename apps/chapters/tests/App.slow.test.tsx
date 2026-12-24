@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-// #756: a page of the remote whose code takes long says so and offers a reload, as the shell does for the remote itself.
-import { act, cleanup, render, screen } from '@testing-library/react';
+// #756: a page of the remote whose code takes long shows the shell's waiting content, which says so after a while
+// and offers a reload (apps/shell/tests/layout/Waiting.test.tsx).
+import { cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -8,14 +9,10 @@ import { createI18n, I18nextProvider } from '@mish/i18n';
 import ChaptersApp from '../src/App';
 
 vi.mock('../src/list/ChapterList', () => new Promise(() => undefined));
-afterEach(() => {
-  cleanup();
-  vi.useRealTimers();
-});
+afterEach(cleanup);
 
-it('offers a reload after a while', async () => {
+it('waits with the content the shell hands over', async () => {
   const i18n = await createI18n({ namespaces: ['chapters'] });
-  vi.useFakeTimers();
   render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={new QueryClient()}>
@@ -32,6 +29,7 @@ it('offers a reload after a while', async () => {
                       {children}
                     </main>
                   )}
+                  Waiting={({ label }) => <p role="status">shell: {label}</p>}
                   NotFound={() => null}
                   RequireRole={({ children }) => <>{children}</>}
                   events={{ emit: () => undefined, on: () => () => undefined }}
@@ -43,10 +41,5 @@ it('offers a reload after a while', async () => {
       </QueryClientProvider>
     </I18nextProvider>,
   );
-  const region = screen.getByRole('status');
-  expect(screen.queryByRole('button')).toBeNull();
-  await act(() => vi.advanceTimersByTimeAsync(10_000));
-  expect(region.textContent).toBe(i18n.t('common:lazySlow'));
-  expect(region.closest('[aria-busy="true"]')).toBeNull();
-  expect(screen.getByRole('button', { name: i18n.t('common:lazyFailed.retry') })).toBeDefined();
+  expect(screen.getByRole('status').textContent).toBe(`shell: ${i18n.t('chapters:common.loading')}`);
 });

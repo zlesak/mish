@@ -104,6 +104,11 @@ describe('"Rozumím" on a page that is still loading (#756)', () => {
 });
 
 describe('a remote that takes long (#756)', () => {
+  it('gets the shell’s waiting content for its own pages', () => {
+    open(({ Page, Waiting }) => <Page title="Kurz">{Waiting ? <Waiting label="stránka" /> : null}</Page>);
+    expect(screen.getByRole('status').textContent).toBe('stránka');
+  });
+
   it('says so and offers a reload', async () => {
     vi.useFakeTimers();
     open(held().remote);

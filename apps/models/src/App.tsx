@@ -2,7 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { Route, Routes, useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { SlowSkeleton } from '@mish/ui/skeleton';
+import { Skeleton } from '@mish/ui/skeleton';
 import { ModelList } from './listing/ModelList';
 import { routes } from './routes';
 import { useViewer } from './common/viewer';
@@ -14,11 +14,11 @@ const ModelDetailPage = lazy(() => import('./detail/ModelDetailPage').then((m) =
 const ModelFormPage = lazy(() => import('./form/ModelForm').then((m) => ({ default: m.ModelFormPage })));
 
 /** While a page's chunk loads: the shell's template with a neutral title, so there is always one h1. */
-function Loading({ Page }: RemoteAppProps) {
+function Loading({ Page, Waiting = Skeleton }: RemoteAppProps) {
   const { t } = useTranslation('models');
   return (
     <Page title={t('page.title')}>
-      <SlowSkeleton label={t('common.loading')} rows={3} />
+      <Waiting label={t('common.loading')} />
     </Page>
   );
 }

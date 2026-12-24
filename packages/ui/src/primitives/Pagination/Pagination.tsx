@@ -34,33 +34,33 @@ export interface PaginationProps {
  *   one is now disabled (a link also becomes a button). Only for a control that had the focus when pressed.
  */
 function usePageChange(navRef: { readonly current: HTMLElement | null }, page: number) {
-  const pressedRef = useRef<{ id: string; element: Element; focused: boolean } | null>(null);
+  // `from`: the pressed control, if it had the focus.
+  const pressedRef = useRef<{ id: number; from: Element | false } | null>(null);
   useLayoutEffect(() => {
     const pressed = pressedRef.current;
     pressedRef.current = null;
     if (!pressed) return;
     const heading = document.getElementById(PAGE_TITLE_ID);
-    const before = window.scrollY;
+    const before = scrollY;
     // `nearest`: a heading in view moves nothing; one above it comes to the top, clear of the sticky header
     // (the root's scroll-padding).
     heading?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
     const focused = document.activeElement;
-    if (!pressed.focused || (focused && focused !== document.body && focused !== pressed.element)) return;
-    if (heading && window.scrollY !== before) {
-      heading.focus({ preventScroll: true });
-      return;
-    }
-    const find = (id: string) => navRef.current?.querySelector<HTMLElement>(`[data-control="${id}"]:not(:disabled)`);
-    const other = pressed.id === ARROW.next ? ARROW.previous : ARROW.next;
-    (find(pressed.id) ?? find(other))?.focus({ preventScroll: true });
+    if (!pressed.from || (focused !== document.body && focused !== pressed.from)) return;
+    // The heading when it was scrolled to; else the same control, and when that is now disabled, it was an arrow, and
+    // the one enabled end is the other arrow.
+    const nav = navRef.current;
+    const target =
+      heading && scrollY !== before
+        ? heading
+        : (nav?.querySelector<HTMLElement>(`[data-n="${pressed.id}"]:not(:disabled)`) ??
+          nav?.querySelector<HTMLElement>('li:is(:first-child,:last-child)>:not(:disabled)'));
+    target?.focus({ preventScroll: true });
   }, [navRef, page]);
-  return (id: string, element: Element) => {
-    pressedRef.current = { id, element, focused: element === document.activeElement };
+  return (id: number, element: Element) => {
+    pressedRef.current = { id, from: element === document.activeElement && element };
   };
 }
-
-/** The arrows' `data-control`, beside the page numbers. */
-const ARROW = { previous: 'previous', next: 'next' } as const;
 
 /** Pagination: a named `nav`, current page marked with `aria-current="page"`, targets 44 px. */
 export function Pagination({ page, pageCount, labels, hrefForPage, onPageChange }: PaginationProps) {
@@ -69,14 +69,14 @@ export function Pagination({ page, pageCount, labels, hrefForPage, onPageChange 
   if (pageCount <= 1) return null;
   const items = paginationRange(page, pageCount);
 
-  const control = (id: string, target: number, name: string, content: ReactNode, extra: { current?: boolean } = {}) => {
+  const control = (id: number, target: number, name: string, content: ReactNode, extra: { current?: boolean } = {}) => {
     const disabled = target < 1 || target > pageCount;
     const className = cx(styles.item, extra.current && styles.current);
     const common = {
       'aria-label': name,
       'aria-current': extra.current ? ('page' as const) : undefined,
       className,
-      'data-control': id,
+      'data-n': id,
     };
     if (hrefForPage && !disabled && !extra.current) {
       // A plain link, as the header's: the app's router takes the click. React Aria's Link would stop it, and the
@@ -86,8 +86,8 @@ export function Pagination({ page, pageCount, labels, hrefForPage, onPageChange 
           {...common}
           href={hrefForPage(target)}
           onClick={(event) => {
-            // A modified click opens the page elsewhere: nothing changes here.
-            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            // A modified click opens the page elsewhere: nothing changes here (another button makes no click).
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
             pressed(id, event.currentTarget);
             onPageChange?.(target);
           }}
@@ -112,7 +112,7 @@ export function Pagination({ page, pageCount, labels, hrefForPage, onPageChange 
       <ul className={styles.list}>
         <li>
           {control(
-            ARROW.previous,
+            0,
             page - 1,
             labels.previous,
             <span className={cx(styles.arrow, styles.previous)} aria-hidden="true" />,
@@ -125,19 +125,14 @@ export function Pagination({ page, pageCount, labels, hrefForPage, onPageChange 
             </li>
           ) : (
             <li key={item.page}>
-              {control(String(item.page), item.page, labels.page(item.page), item.page, {
+              {control(item.page, item.page, labels.page(item.page), item.page, {
                 current: item.page === page,
               })}
             </li>
           ),
         )}
         <li>
-          {control(
-            ARROW.next,
-            page + 1,
-            labels.next,
-            <span className={cx(styles.arrow, styles.next)} aria-hidden="true" />,
-          )}
+          {control(-1, page + 1, labels.next, <span className={cx(styles.arrow, styles.next)} aria-hidden="true" />)}
         </li>
       </ul>
     </nav>

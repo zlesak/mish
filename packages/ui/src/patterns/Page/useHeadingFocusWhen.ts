@@ -7,10 +7,11 @@ import { MAIN_CONTENT_ID, PAGE_TITLE_ID } from './ids';
  * `active` off and on again), and only from <body> or the main content, never from what the person focused.
  */
 export function useHeadingFocusWhen(active: boolean, of?: string): void {
-  const doneRef = useRef<{ of: string | undefined }>(undefined);
+  // null until it happened; `of` may be undefined.
+  const doneRef = useRef<string | undefined | null>(null);
   useEffect(() => {
-    if (!active || (doneRef.current && doneRef.current.of === of)) return;
-    doneRef.current = { of };
+    if (!active || doneRef.current === of) return;
+    doneRef.current = of;
     const focused = document.activeElement;
     if (focused && focused !== document.body && focused.id !== MAIN_CONTENT_ID) return;
     document.getElementById(PAGE_TITLE_ID)?.focus({ preventScroll: true });
