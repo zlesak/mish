@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { Button as AriaButton, type PressEvent } from 'react-aria-components';
 import { cx } from '../../internal/cx';
+import { PAGE_TITLE_ID } from '../../patterns/Page/ids';
 import { paginationRange } from './paginationRange';
 import styles from './Pagination.module.css';
 
@@ -25,23 +26,36 @@ export interface PaginationProps {
 }
 
 /**
- * The pressed control may be gone with the new page: an arrow is disabled at either end, and a link becomes a button.
- * The keyboard then stays in the pagination (#756): on the same control, or on the other arrow when this one is
- * disabled. Only a control that had the focus when pressed, and only while the focus is nowhere else.
+ * After a press here that changed the page (#756):
+ * - the new page starts where the list does: the page's h1 is brought under the header, at once (no motion). Back and
+ *   Forward press nothing, and restore the position as elsewhere.
+ * - the keyboard is never left out of sight. If that scrolled, the focus goes to the h1, which is read, and Tab goes on
+ *   into the list. If nothing moved, it stays in the pagination: on the same control, or on the other arrow when this
+ *   one is now disabled (a link also becomes a button). Only for a control that had the focus when pressed.
  */
-function useKeptFocus(navRef: { readonly current: HTMLElement | null }, page: number) {
-  const pressedRef = useRef<{ id: string; element: Element } | null>(null);
+function usePageChange(navRef: { readonly current: HTMLElement | null }, page: number) {
+  const pressedRef = useRef<{ id: string; element: Element; focused: boolean } | null>(null);
   useLayoutEffect(() => {
     const pressed = pressedRef.current;
     pressedRef.current = null;
+    if (!pressed) return;
+    const heading = document.getElementById(PAGE_TITLE_ID);
+    const before = window.scrollY;
+    // `nearest`: a heading in view moves nothing; one above it comes to the top, clear of the sticky header
+    // (the root's scroll-padding).
+    heading?.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
     const focused = document.activeElement;
-    if (!pressed || (focused && focused !== document.body && focused !== pressed.element)) return;
+    if (!pressed.focused || (focused && focused !== document.body && focused !== pressed.element)) return;
+    if (heading && window.scrollY !== before) {
+      heading.focus({ preventScroll: true });
+      return;
+    }
     const find = (id: string) => navRef.current?.querySelector<HTMLElement>(`[data-control="${id}"]:not(:disabled)`);
     const other = pressed.id === ARROW.next ? ARROW.previous : ARROW.next;
     (find(pressed.id) ?? find(other))?.focus({ preventScroll: true });
   }, [navRef, page]);
   return (id: string, element: Element) => {
-    if (element === document.activeElement) pressedRef.current = { id, element };
+    pressedRef.current = { id, element, focused: element === document.activeElement };
   };
 }
 
@@ -51,7 +65,7 @@ const ARROW = { previous: 'previous', next: 'next' } as const;
 /** Pagination: a named `nav`, current page marked with `aria-current="page"`, targets 44 px. */
 export function Pagination({ page, pageCount, labels, hrefForPage, onPageChange }: PaginationProps) {
   const navRef = useRef<HTMLElement>(null);
-  const keepFocus = useKeptFocus(navRef, page);
+  const pressed = usePageChange(navRef, page);
   if (pageCount <= 1) return null;
   const items = paginationRange(page, pageCount);
 
@@ -72,7 +86,9 @@ export function Pagination({ page, pageCount, labels, hrefForPage, onPageChange 
           {...common}
           href={hrefForPage(target)}
           onClick={(event) => {
-            keepFocus(id, event.currentTarget);
+            // A modified click opens the page elsewhere: nothing changes here.
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            pressed(id, event.currentTarget);
             onPageChange?.(target);
           }}
         >
@@ -81,7 +97,7 @@ export function Pagination({ page, pageCount, labels, hrefForPage, onPageChange 
       );
     }
     const press = {
-      onPressStart: (event: PressEvent) => keepFocus(id, event.target),
+      onPressStart: (event: PressEvent) => pressed(id, event.target),
       onPress: () => onPageChange?.(target),
     };
     return (

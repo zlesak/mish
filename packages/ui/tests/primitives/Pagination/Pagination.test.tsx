@@ -1,7 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Pagination } from '../../../src/primitives/Pagination/Pagination';
 import { paginationRange } from '../../../src/primitives/Pagination/paginationRange';
 
@@ -73,12 +73,20 @@ function Paged({ start, links }: { start: number; links: boolean }) {
     return () => document.removeEventListener('click', route);
   }, []);
   return (
-    <Pagination
-      page={page}
-      pageCount={3}
-      labels={labels}
-      {...(links ? { hrefForPage: (p: number) => `?page=${p}` } : { onPageChange: setPage })}
-    />
+    <>
+      <h1 id="page-title" tabIndex={-1}>
+        Seznam
+      </h1>
+      <button type="button" onClick={() => setPage(3)}>
+        jinudy
+      </button>
+      <Pagination
+        page={page}
+        pageCount={3}
+        labels={labels}
+        {...(links ? { hrefForPage: (p: number) => `?page=${p}` } : { onPageChange: setPage })}
+      />
+    </>
   );
 }
 
@@ -107,4 +115,61 @@ describe.each([false, true])('#756: the keyboard over a change of the page (link
     await press(1, 'Strana 2');
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Strana 2' }));
   });
+});
+
+describe.each([false, true])('#756: a page changed from the pagination starts at the list (links: %s)', (links) => {
+  const role = links ? 'link' : 'button';
+  const heading = () => screen.getByRole('heading', { name: 'Seznam' });
+  let scrollY = 0;
+
+  /** As a browser with `nearest`: a heading above the view is brought into it, a visible one moves nothing. */
+  const list = (start: number, scrolled: number) => {
+    scrollY = scrolled;
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => scrollY });
+    render(<Paged start={start} links={links} />);
+    const bring = vi.fn(() => {
+      scrollY = 0;
+    });
+    heading().scrollIntoView = bring;
+    return bring;
+  };
+  afterEach(() => {
+    Reflect.deleteProperty(window, 'scrollY');
+  });
+
+  it('scrolled down: the heading comes into view and takes the focus from the keyboard', async () => {
+    const bring = list(1, 900);
+    screen.getByRole(role, { name: 'Další' }).focus();
+    await userEvent.keyboard('{Enter}');
+    expect(bring).toHaveBeenCalledWith({ block: 'nearest', behavior: 'instant' });
+    expect(document.activeElement).toBe(heading());
+  });
+
+  it('scrolled down, pressed without the focus: scrolls, focus stays where it was', () => {
+    const bring = list(1, 900);
+    fireEvent.click(screen.getByRole(role, { name: 'Další' }));
+    expect(bring).toHaveBeenCalled();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('a change of the page from elsewhere (Back) scrolls nothing', async () => {
+    const bring = list(1, 900);
+    await userEvent.click(screen.getByRole('button', { name: 'jinudy' }));
+    expect(bring).not.toHaveBeenCalled();
+  });
+});
+
+describe('#756: a modified click opens elsewhere', () => {
+  it.each([{ metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { button: 1 }])(
+    'and a later change of the page moves no focus (%o)',
+    (modifier) => {
+      const { rerender } = render(<Pagination page={1} pageCount={3} labels={labels} hrefForPage={(p) => `#${p}`} />);
+      const link = screen.getByRole('link', { name: 'Strana 2' });
+      link.focus();
+      link.addEventListener('click', (event) => event.preventDefault());
+      fireEvent.click(link, modifier);
+      rerender(<Pagination page={2} pageCount={3} labels={labels} hrefForPage={(p) => `#${p}`} />);
+      expect(document.activeElement).toBe(document.body);
+    },
+  );
 });
