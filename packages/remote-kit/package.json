@@ -1,0 +1,39 @@
+{
+  "name": "@mish/remote-kit",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What the remotes do alike around their data (#551): who is looking at the page, the sign-in notice of a page for signed-in users and the workflow of the change of an owner. Texts, API calls and dialogs stay in the remotes. Bundled into each remote (never an MF shared module).",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    "./viewer": "./src/viewer.ts",
+    "./sign-in-gate": "./src/SignInGate.tsx",
+    "./owner-change": "./src/useOwnerChange.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@mish/api-client": "workspace:*",
+    "@mish/auth": "workspace:*",
+    "@mish/ui": "workspace:*"
+  },
+  "peerDependencies": {
+    "@tanstack/react-query": "5.108.4",
+    "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@mish/mf-config": "workspace:*",
+    "@tanstack/react-query": "5.108.4",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "jsdom": "31.0.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "6.0.3"
+  }
+}

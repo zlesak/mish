@@ -389,6 +389,9 @@ importers:
       '@mish/learning':
         specifier: workspace:*
         version: link:../../packages/learning
+      '@mish/remote-kit':
+        specifier: workspace:*
+        version: link:../../packages/remote-kit
       '@mish/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -483,6 +486,9 @@ importers:
       '@mish/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
+      '@mish/remote-kit':
+        specifier: workspace:*
+        version: link:../../packages/remote-kit
       '@mish/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -559,6 +565,9 @@ importers:
       '@mish/model-files':
         specifier: workspace:*
         version: link:../../packages/model-files
+      '@mish/remote-kit':
+        specifier: workspace:*
+        version: link:../../packages/remote-kit
       '@mish/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -638,6 +647,9 @@ importers:
       '@mish/quiz-core':
         specifier: workspace:*
         version: link:../../packages/quiz-core
+      '@mish/remote-kit':
+        specifier: workspace:*
+        version: link:../../packages/remote-kit
       '@mish/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -1206,6 +1218,49 @@ importers:
       fast-check:
         specifier: 4.11.0
         version: 4.11.0
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+
+  packages/remote-kit:
+    dependencies:
+      '@mish/api-client':
+        specifier: workspace:*
+        version: link:../api-client
+      '@mish/auth':
+        specifier: workspace:*
+        version: link:../auth
+      '@mish/ui':
+        specifier: workspace:*
+        version: link:../ui
+    devDependencies:
+      '@mish/mf-config':
+        specifier: workspace:*
+        version: link:../../tools/mf-config
+      '@tanstack/react-query':
+        specifier: 5.108.4
+        version: 5.108.4(@types/react@19.3.3)(react@19.3.1)
+      '@testing-library/dom':
+        specifier: 10.4.2
+        version: 10.4.2
+      '@testing-library/react':
+        specifier: 16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@types/react':
+        specifier: 19.3.3
+        version: 19.3.3
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.3)
+      jsdom:
+        specifier: 31.0.1
+        version: 31.0.1(@noble/hashes@1.8.0)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
       typescript:
         specifier: 6.0.3
         version: 6.0.3
