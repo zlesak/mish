@@ -7,6 +7,7 @@ import { createI18n } from '@mish/i18n';
 import { watchHistorySteps } from '@mish/ui/page';
 import { authSettings } from './auth/config';
 import { startShellRum } from './observability/rum';
+import { paths } from './paths';
 import { watchPlace } from './layout/place';
 import { storedLanguage } from './prefs/language';
 import { Root } from './Root';
@@ -23,6 +24,9 @@ watchPlace();
 
 // MF-05: the active route's remote starts loading while the shell initialises i18n.
 preloadActiveRemote(window.location.pathname);
+// The same for the information page, a part of its own (App.tsx).
+if (window.location.pathname === paths.info)
+  import('./info/InfoPage').catch((error: unknown) => console.warn('preload of the information page failed', error));
 
 // Sign-in (R16): one session for the page. Keycloak's redirect back is finished before the router reads the URL (it
 // leaves for returnTo); otherwise the session is restored in the background (hidden frame) while the page renders,

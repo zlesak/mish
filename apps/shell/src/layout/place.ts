@@ -27,17 +27,20 @@ export function startAtTop(): void {
 /** The longest a page is followed: by then what was on its way has arrived. */
 const FOLLOW_MS = 10_000;
 /** What shows that the person has taken over the page. */
-const TAKEN_OVER = ['wheel', 'touchstart', 'pointerdown', 'keydown', 'popstate'] as const;
+const TAKEN_OVER = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 
 const height = () => document.documentElement.scrollHeight;
 /** More than a sub-pixel difference of the scroll position. */
 const moved = (from: number) => Math.abs(window.scrollY - from) >= 2;
+/** The history entry on screen: its number (the router's) and its address. */
+const entry = () => `${(window.history.state as { idx?: number } | null)?.idx} ${window.location.href}`;
 
 /**
  * Calls `align` a frame from now and after every change of the size of the page or of `watched`, until the person takes
  * over: by an input, or by any scroll that is not from `align` (a drag of the scrollbar says nothing else). A scroll
- * that comes with a new height of the page is the browser holding its place, not the person. Returns what ends it;
- * `ended` is called when it ends.
+ * that comes with a new height of the page is the browser holding its place, not the person. It also ends on another
+ * entry of the history (the application moved on) and after {@link FOLLOW_MS}; `ended` is called for each of these.
+ * Returns what stops it.
  */
 export function followPlace(align: () => void, watched: readonly Element[] = [], ended?: () => void): () => void {
   let sizes: ResizeObserver | undefined;
@@ -48,50 +51,61 @@ export function followPlace(align: () => void, watched: readonly Element[] = [],
     clearTimeout(timer);
     sizes?.disconnect();
     listening.abort();
+  };
+  const end = () => {
+    stop();
     ended?.();
   };
+  const followed = entry();
   // Where the last alignment left the page.
   let left: { readonly top: number; readonly height: number } | undefined;
   const aligned = () => {
+    if (entry() !== followed) return end();
     align();
     left = { top: window.scrollY, height: height() };
   };
   const scrolled = () => {
-    if (left && height() === left.height && moved(left.top)) stop();
+    if (entry() !== followed || (left && height() === left.height && moved(left.top))) end();
   };
   // A frame later: after the focus and the scroll of a navigation inside the application.
   const frame = requestAnimationFrame(() => {
     aligned();
+    if (listening.signal.aborted) return;
     if (typeof ResizeObserver !== 'undefined') {
       sizes = new ResizeObserver(aligned);
       for (const element of [document.body, ...watched]) sizes.observe(element);
     }
-    timer = setTimeout(stop, FOLLOW_MS);
+    timer = setTimeout(end, FOLLOW_MS);
   });
-  TAKEN_OVER.forEach((type) => window.addEventListener(type, stop, { passive: true, signal: listening.signal }));
+  TAKEN_OVER.forEach((type) => window.addEventListener(type, end, { passive: true, signal: listening.signal }));
   window.addEventListener('scroll', scrolled, { passive: true, signal: listening.signal });
   return stop;
 }
 
 const KEY = 'mish.place';
-/** The history entry on screen: its number (the router's) and its address. */
-const entry = () => `${(window.history.state as { idx?: number } | null)?.idx} ${window.location.href}`;
+/** Where the reader was on the entries they left scrolled, the last one at the end: [entry, scrollY]. */
+const placesLeft = () => JSON.parse(window.sessionStorage.getItem(KEY) ?? '[]') as [string, number][];
+/** How many are kept: an older one is reopened at the top. */
+const KEPT = 50;
 
 const restoreByBrowser = (mode: ScrollRestoration) => {
   window.history.scrollRestoration = mode;
 };
+/** Chromium restores the noted place late if told to before the document has loaded, over the reader's own. */
+const restoreAgain = () => {
+  if (document.readyState === 'complete') restoreByBrowser('auto');
+  else window.addEventListener('load', () => setTimeout(restoreByBrowser, 0, 'auto'), { once: true });
+};
 
-/** Where the reader of a document opened again was, until they have scrolled themselves. */
-let reopened: number | undefined;
+/** Where a document opened again is still to go: until it is there, or the reader has taken over. */
+let pending: number | undefined;
 let early: AbortController | undefined;
 
 function placeLeft(): number | undefined {
-  if (window.location.hash) return undefined;
   const [opened] = (window.performance.getEntriesByType?.('navigation') ?? []) as PerformanceNavigationTiming[];
   if (opened?.type !== 'reload' && opened?.type !== 'back_forward') return undefined;
   try {
-    const [at, y] = JSON.parse(window.sessionStorage.getItem(KEY) ?? '[]') as [string?, number?];
-    return at === entry() && y ? y : undefined;
+    return placesLeft().find(([at]) => at === entry())?.[1];
   } catch (error) {
     // No storage (private mode, blocked site data): the browser does what it can.
     console.warn('the place on the page was not read', error);
@@ -99,45 +113,48 @@ function placeLeft(): number | undefined {
   }
 }
 
+function notePlace(): void {
+  // An address with a fragment has its own place, which the browser and the page find. A document left at the top
+  // before it was back at its place (reloaded twice in a row) keeps what is noted.
+  if (window.location.hash || (!window.scrollY && pending !== undefined)) return;
+  try {
+    const places = placesLeft().filter(([at]) => at !== entry());
+    if (window.scrollY) places.push([entry(), window.scrollY]);
+    window.sessionStorage.setItem(KEY, JSON.stringify(places.slice(-KEPT)));
+    if (window.scrollY) restoreByBrowser('manual');
+  } catch (error) {
+    // No storage (private mode, blocked site data): the browser does what it can.
+    console.warn('the place on the page was not saved', error);
+  }
+}
+
 /**
  * #772: notes the place of the page when the document is left, for the entry it is left at, and tells the browser not to
  * restore it: it would do so on the pre-rendered markup, or on a page still short of its content. Reads the place of a
- * document opened again. Called before the application renders, so that a reader who scrolls before that is left alone.
- * Returns what ends it.
+ * document opened again. Called before the application renders, so that a reader who has scrolled by then, or does
+ * before the page is there, is left alone. Returns what ends it.
  */
 export function watchPlace(): () => void {
   const listening = new AbortController();
   const { signal } = listening;
-  window.addEventListener(
-    'pagehide',
-    () => {
-      // An address with a fragment has its own place, which the browser and the page find.
-      if (window.location.hash || !window.scrollY) return;
-      try {
-        window.sessionStorage.setItem(KEY, JSON.stringify([entry(), window.scrollY]));
-        restoreByBrowser('manual');
-      } catch (error) {
-        // No storage (private mode, blocked site data): the browser does what it can.
-        console.warn('the place on the page was not saved', error);
-      }
-    },
-    { signal },
-  );
+  window.addEventListener('pagehide', notePlace, { signal });
   // A document kept, and shown again (the browser's Back from another site), has its place as it was.
   window.addEventListener('pageshow', (event) => event.persisted && restoreByBrowser('auto'), { signal });
-  reopened = placeLeft();
+  pending = placeLeft();
   early = new AbortController();
   // Steps within the document are restored by the browser: from here on, unless the place is still to be found.
   const taken = () => {
-    reopened = undefined;
-    restoreByBrowser('auto');
+    pending = undefined;
+    restoreAgain();
     early?.abort();
   };
-  if (reopened === undefined) restoreByBrowser('auto');
+  // Neither at the top (where the document starts, and replacing the pre-rendered markup puts it) nor at the place
+  // (where a browser that restored by itself has it): the reader has scrolled.
+  const elsewhere = () => pending !== undefined && moved(0) && moved(pending);
+  if (pending === undefined || elsewhere()) taken();
   const options = { passive: true, signal: early.signal };
   TAKEN_OVER.forEach((type) => window.addEventListener(type, taken, options));
-  // Not the top, where replacing the pre-rendered markup puts the page.
-  window.addEventListener('scroll', () => window.scrollY > 0 && taken(), options);
+  window.addEventListener('scroll', () => elsewhere() && taken(), options);
   return () => {
     listening.abort();
     early?.abort();
@@ -146,17 +163,23 @@ export function watchPlace(): () => void {
 
 /**
  * #772: once the application has rendered, goes back to that place as soon as the page is long enough. Returns what
- * ends it.
+ * stops it.
  */
 export function holdPlaceOverReload(): () => void {
   early?.abort();
-  const y = reopened;
+  const y = pending;
   if (y === undefined) return () => undefined;
+  const done = () => {
+    pending = undefined;
+    restoreAgain();
+  };
   return followPlace(
     () => {
-      if (height() - window.innerHeight >= y) goToPlace({ x: 0, y });
+      if (height() - window.innerHeight < y) return;
+      pending = undefined;
+      goToPlace({ x: 0, y });
     },
     [],
-    () => restoreByBrowser('auto'),
+    done,
   );
 }

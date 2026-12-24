@@ -6,7 +6,6 @@ import { CookieNotice } from './cookies/CookieNotice';
 import { NotFoundPage } from './errors/NotFoundPage';
 import { lazyOr, PageFailed } from './errors/PartFailed';
 import { createEventBus } from './events';
-import { InfoPage } from './info/InfoPage';
 import { LandingPage } from './landing/LandingPage';
 import { NavigationFocusRequest } from './layout/navigationFocus';
 import { holdPlaceOverReload } from './layout/place';
@@ -37,6 +36,9 @@ const docs = (
   </Suspense>
 );
 
+// And the information page with its contents: no other page needs them (bootstrap.tsx starts it early on `/info`).
+const InfoPage = lazyOr<object>(() => import('./info/InfoPage').then((m) => ({ default: m.InfoPage })), PageFailed);
+
 /** Routes of the shell: its own pages and every remote under its base path (routing through the URL, DS-02). */
 export function App() {
   const [events] = useState(createEventBus);
@@ -57,7 +59,14 @@ export function App() {
             element={<RemoteRoute name={name} remote={lazyRemotes[name]} events={events} />}
           />
         ))}
-        <Route path={paths.info} element={<InfoPage />} />
+        <Route
+          path={paths.info}
+          element={
+            <Suspense fallback={<PageLoading />}>
+              <InfoPage />
+            </Suspense>
+          }
+        />
         <Route path={paths.signIn} element={<SignInPage />} />
         <Route
           path={paths.profile}

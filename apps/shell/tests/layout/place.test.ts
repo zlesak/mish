@@ -16,14 +16,14 @@ const scrolled = (to: number) => {
   window.dispatchEvent(new Event('scroll'));
 };
 
-/** A document left at `left` pixels and opened again as `type` at `url`. */
-function reopen(left: number, type = 'reload', url = '/info') {
+/** A document left at `left` pixels and opened again as `type` at `url`, then `at` pixels by the time it starts. */
+function reopen(left: number, type = 'reload', url = '/info', at = 0) {
   window.history.replaceState({ idx: 3 }, '', '/info');
   const leaving = watchPlace();
   vi.stubGlobal('scrollY', left);
   window.dispatchEvent(new Event('pagehide'));
   leaving();
-  vi.stubGlobal('scrollY', 0);
+  vi.stubGlobal('scrollY', at);
   window.history.replaceState({ idx: 3 }, '', url);
   vi.spyOn(window.performance, 'getEntriesByType').mockReturnValue([{ type } as PerformanceNavigationTiming]);
   return watchPlace();
@@ -102,8 +102,10 @@ describe('the place on the page over a reload', () => {
   it('leaves the restoring of an address with a fragment to the browser', () => {
     window.history.replaceState({ idx: 3 }, '', '/info#cookies');
     stop.push(watchPlace());
+    vi.stubGlobal('scrollY', 700);
     window.dispatchEvent(new Event('pagehide'));
     expect(window.history.scrollRestoration).not.toBe('manual');
+    expect(sessionStorage.getItem('mish.place')).toBeNull();
   });
 
   it.each(['wheel', 'touchstart', 'keydown', 'pointerdown'])('leaves a reader who has used %s', (input) => {
@@ -111,6 +113,96 @@ describe('the place on the page over a reload', () => {
     window.dispatchEvent(new Event(input));
     grow(3000);
     expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('leaves a reader who had scrolled before the script ran', () => {
+    height = 3000;
+    start(1500, 'reload', '/info', 250);
+    grow(3200);
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(window.history.scrollRestoration).toBe('auto');
+  });
+
+  // A browser may have restored it by itself; a zoomed page is a fraction off the top.
+  it.each([1500, 1.5])('goes on for a document %s pixels down when the script runs', (at) => {
+    start(1500, 'reload', '/info', at);
+    grow(3000);
+    expect(window.scrollY).toBe(1500);
+  });
+
+  it('keeps the place of a document reloaded again before it was back there', () => {
+    stop.push(reopen(1500));
+    window.dispatchEvent(new Event('pagehide'));
+    stop.push(watchPlace());
+    stop.push(holdPlaceOverReload());
+    vi.advanceTimersByTime(50);
+    grow(3000);
+    expect(window.scrollY).toBe(1500);
+  });
+
+  it.each([
+    ['once it was back there', () => undefined],
+    ['by a reader who has taken over', () => window.dispatchEvent(new Event('wheel'))],
+  ])('forgets the place of a document left at the top %s', (_, before) => {
+    stop.push(reopen(1500));
+    stop.push(holdPlaceOverReload());
+    before();
+    vi.advanceTimersByTime(50);
+    grow(3000);
+    vi.stubGlobal('scrollY', 0);
+    window.dispatchEvent(new Event('pagehide'));
+    // That document is gone.
+    stop.splice(0).forEach((run) => run());
+    scrollTo.mockClear();
+    stop.push(watchPlace());
+    stop.push(holdPlaceOverReload());
+    vi.advanceTimersByTime(50);
+    grow(3200);
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('keeps the places of several entries, the last fifty', () => {
+    const leave = (idx: number) => {
+      window.history.replaceState({ idx }, '', '/info');
+      stop.push(watchPlace());
+      vi.stubGlobal('scrollY', 100 + idx);
+      window.dispatchEvent(new Event('pagehide'));
+      stop.pop()!();
+    };
+    for (let idx = 0; idx <= 50; idx++) leave(idx);
+    const kept = (JSON.parse(sessionStorage.getItem('mish.place')!) as [string, number][]).map(([, y]) => y);
+    expect(kept).toHaveLength(50);
+    expect([kept[0], kept.at(-1)]).toEqual([101, 150]);
+  });
+
+  // Chromium would restore the noted place then, over where the reader is.
+  it('has the browser restore again only once the document has loaded', () => {
+    const state = vi.spyOn(document, 'readyState', 'get').mockReturnValue('interactive');
+    stop.push(reopen(1500, 'reload', '/info', 250));
+    vi.advanceTimersByTime(50);
+    expect(window.history.scrollRestoration).toBe('manual');
+    window.dispatchEvent(new Event('load'));
+    vi.advanceTimersByTime(1);
+    expect(window.history.scrollRestoration).toBe('auto');
+    state.mockRestore();
+  });
+
+  it('stops following once the application is on another entry', () => {
+    start(500);
+    grow(3000);
+    window.history.pushState({ idx: 4 }, '', '/');
+    vi.stubGlobal('scrollY', 0);
+    grow(4000);
+    expect(window.scrollY).toBe(0);
+    expect(window.history.scrollRestoration).toBe('auto');
+  });
+
+  it('has the browser restore again in a document that was kept and is shown again', () => {
+    stop.push(watchPlace());
+    vi.stubGlobal('scrollY', 700);
+    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+    expect(window.history.scrollRestoration).toBe('auto');
   });
 
   it('leaves a reader who scrolled before the application started', () => {

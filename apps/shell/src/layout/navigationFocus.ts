@@ -108,12 +108,16 @@ export function NavigationFocusRequest(): null {
   // #667: a page reloaded by "Zkusit znovu" gives its content the focus, like a page reached by a navigation.
   const retriedRef = useRef<boolean | null>(null);
   // #775: a page that a loading page had covered is shown again with no effect of its own run: it gets the focus here.
+  // The event also comes for a page that is about to leave: when the next page of a slow step arrives, the loading page
+  // goes a moment before the page under it. So it is looked at after the commit: only the page then shown counts.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const again = () => {
+    const again = ({ target }: Event) => {
       clearTimeout(timer);
-      // After the commit and its effects: the loading page is gone, and a page that took the request is served.
+      // After the commit and its effects, which serve a page that takes the request itself.
       timer = setTimeout(() => {
+        if (!(target as Element).isConnected) return;
+        // Nothing of this navigation is to be taken by a later change of the query (the typing of a search).
         pending = null;
         if (document.activeElement === document.body) focusContent();
       });

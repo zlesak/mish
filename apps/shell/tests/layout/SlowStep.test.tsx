@@ -117,6 +117,17 @@ describe('#763: a slow step inside the application', () => {
     expect(screen.queryByText(/^loading page/)).toBeNull();
   });
 
+  // The loading page goes a moment before the page under it, which is shown again for that moment only (#775).
+  it('the page left by the arrival of the next one does not take the focus', async () => {
+    app();
+    await go('/next');
+    await pass(1100);
+    await act(async () => arrive());
+    await pass(500);
+    expect(screen.getByRole('heading').textContent).toBe('Next');
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it('a slow one puts the loading page where the old page was, until the new one is there', async () => {
     app();
     await go('/next');
