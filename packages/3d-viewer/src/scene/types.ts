@@ -94,6 +94,8 @@ export interface SceneCallbacks {
    * downloads and parses are logged at debug level (the landing page's stage, #295). Default: errors, as before.
    */
   quietErrors?: boolean;
+  /** A highlight computes no camera focus: the host frames the model itself (the landing page's stage, #611). */
+  noAreaFocus?: boolean;
   /** Access token for downloads; `null`/empty = no `Authorization` header. */
   getToken?: () => Promise<string | null> | string | null;
   /** `description` of the running operation, `null` when the scene is idle. */

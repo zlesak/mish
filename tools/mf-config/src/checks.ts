@@ -295,7 +295,7 @@ export const listingFirstLoadUiEntries: readonly string[] = Object.freeze([
   // The landing page's pictures (#281); the shell imports them eagerly (the page is pre-rendered), ~2 kB, so every
   // route downloads the entry although only `/` renders it.
   'landing-art',
-  // The stage's callouts (#302); HeroStage imports it eagerly like the pictures, so every route downloads the entry.
+  // The stage's callouts (#302); StageView imports it eagerly, so every route downloads the entry.
   'stage-callout',
   // React Aria's locale (#491): the shell's Root wraps every route in AppLocaleProvider, so every route downloads the
   // entry (~1.4 kB gzip: React Aria's I18nProvider and the language mapping).

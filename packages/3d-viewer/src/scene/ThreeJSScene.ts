@@ -272,11 +272,12 @@ export class ThreeJSScene {
    * the canvas. `null` before {@link init}. Nothing else uses it, so the viewer behaves as before everywhere else.
    */
   getStage(): StageControl | null {
-    if (!this.camera || !this.controls || !this.renderer) return null;
+    if (!this.camera || !this.controls || !this.renderer || !this.scene) return null;
     this.stage ??= createStageControl({
       camera: this.camera,
       controls: this.controls,
       canvas: this.renderer.domElement,
+      scene: this.scene,
       getModel: () => this.modelManager.getCurrentModel()?.modelLoader ?? null,
       pause: () => this.stopAnimation(),
       resume: () => this.startAnimation(),
@@ -346,6 +347,7 @@ export class ThreeJSScene {
       }
     }
     this.controls?.update(this.frameDelta());
+    this.stage?.beforeRender();
     this.reportCameraTurn();
     this.updateDynamicCameraClipping();
     this.updateCallouts();
@@ -588,7 +590,7 @@ export class ThreeJSScene {
 
   /** The camera the area focus is computed for (field of view, aspect, orbit limits). */
   private focusView(): FocusView | null {
-    if (!this.camera || !this.controls) return null;
+    if (!this.camera || !this.controls || this.callbacks.noAreaFocus) return null;
     return {
       fovY: THREE.MathUtils.degToRad(this.camera.fov),
       aspect: this.camera.aspect || 1,

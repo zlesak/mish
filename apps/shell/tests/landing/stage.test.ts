@@ -1,48 +1,56 @@
-// #295: every file of the landing stage exists in the release (apps/shell/public), like the showcase videos (videos.test.ts).
+// #295, #611: every file of the stand-in stage exists in the release (apps/shell/public); the scan's files come from
+// the build setting, and without it nothing of a scan is referred to.
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { heroStage, POSTER_SIZE, stageFiles, type HeroStageModel } from '../../src/landing/stage';
+import { SCAN_PATH, stageSource, stageSourceFor, type ScanManifest } from '../../src/landing/scan';
+import { NEUTRAL_VIEWS, STAND_IN_LABELS, standIn, stageFiles, type StageSource } from '../../src/landing/stage';
 
 const publicDir = path.resolve(import.meta.dirname, '../../public');
-const missing = (stage: HeroStageModel | undefined) =>
-  stageFiles(stage).filter((file) => !existsSync(path.join(publicDir, file)));
+const missing = (stage: StageSource) => stageFiles(stage).filter((file) => !existsSync(path.join(publicDir, file)));
 
-describe('landing stage registry', () => {
-  it('every referenced model, texture and poster file exists in apps/shell/public', () => {
-    expect(missing(heroStage)).toEqual([]);
+const manifest: ScanManifest = {
+  model: 'model.glb',
+  texture: 'surface.webp',
+  areasTexture: 'areas.webp',
+  areas: [{ name: 'caput femoris', color: '#123456' }],
+};
+
+describe('landing stage files', () => {
+  it('every file of the stand-in exists in apps/shell/public', () => {
+    expect(missing(standIn)).toEqual([]);
   });
 
-  it('mutant: files that were never committed are caught (all named)', () => {
-    const ghost: HeroStageModel = {
-      model: '/landing/stage/ghost.glb',
-      texture: '/landing/stage/ghost.png',
-      poster: '/landing/stage/ghost-poster.webp',
-      view: { tiltDegrees: 0, distanceScale: 1 },
-      secondsPerTurn: 40,
-      labels: [],
-    };
-    expect(missing(ghost)).toEqual([
-      '/landing/stage/ghost.glb',
-      '/landing/stage/ghost.png',
-      '/landing/stage/ghost-poster.webp',
+  it('a file that was never committed is caught', () => {
+    const ghost: StageSource = { scan: false, model: { url: '/landing/stage/ghost.glb', textureUrl: '/x.png' } };
+    expect(missing(ghost)).toEqual(['/landing/stage/ghost.glb', '/x.png']);
+  });
+
+  it('without the scan setting the stage is the stand-in: no model of a scan, no areas', () => {
+    expect(stageSource).toBe(standIn);
+    expect(stageSourceFor(null).areas).toBeUndefined();
+    expect(JSON.stringify(standIn)).not.toContain(SCAN_PATH);
+  });
+
+  it('with the setting every file comes from the scan folder and the areas carry their names', () => {
+    const source = stageSourceFor(manifest);
+    expect(source.scan).toBe(true);
+    expect([source.model.url, source.model.textureUrl, source.areas?.textureUrl]).toEqual([
+      '/landing/scan/model.glb',
+      '/landing/scan/surface.webp',
+      '/landing/scan/areas.webp',
     ]);
+    expect(source.areas?.list).toEqual([{ key: 'caput femoris', color: '#123456' }]);
+    expect(source.posters).toBeUndefined();
   });
 
-  it('without a model there is nothing to check (the drawing stays)', () => {
-    expect(stageFiles(undefined)).toEqual([]);
+  it('the views of the camera come from the manifest; what it leaves out is neutral', () => {
+    expect(stageSourceFor(manifest).views).toEqual(NEUTRAL_VIEWS);
+    const views = stageSourceFor({ ...manifest, views: { list: [1, 0, 0] } }).views;
+    expect(views).toEqual({ ...NEUTRAL_VIEWS, list: [1, 0, 0] });
   });
 
-  it('two or three labels, each with a unit-length normal and a poster point inside the poster', () => {
-    const labels = heroStage?.labels ?? [];
-    expect(labels.length).toBeGreaterThanOrEqual(2);
-    expect(labels.length).toBeLessThanOrEqual(3);
-    for (const { normal, poster, id } of labels) {
-      expect(Math.hypot(...normal), id).toBeCloseTo(1, 2);
-      expect(poster.x, id).toBeGreaterThan(0);
-      expect(poster.x, id).toBeLessThan(POSTER_SIZE.width);
-      expect(poster.y, id).toBeGreaterThan(0);
-      expect(poster.y, id).toBeLessThan(POSTER_SIZE.height);
-    }
+  it('the stand-in labels have unit normals', () => {
+    for (const { normal, id } of STAND_IN_LABELS) expect(Math.hypot(...normal), id).toBeCloseTo(1, 2);
   });
 });

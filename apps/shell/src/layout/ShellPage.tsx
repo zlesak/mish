@@ -119,11 +119,15 @@ export function ShellPage({
   scene = false,
   saysSignInOutage = false,
   titleHidden = false,
-}: RemotePageProps & {
+  sceneContent,
+}: Omit<RemotePageProps, 'children'> & {
+  children?: ReactNode;
   /** The h1 is read, not shown (a page that is on its way). */
   titleHidden?: boolean;
   /** The page is about signing in not working itself. */
   saysSignInOutage?: boolean;
+  /** The landing page: a scene whose content places the h1 (@mish/ui Page `sceneContent`). */
+  sceneContent?: (heading: ReactNode) => ReactNode;
   /** Before the h1: the overview's offer of the guided tour (#474), above what the cookie bar covers on a phone. */
   notice?: ReactNode;
   /** Centred h1, for the landing page. */
@@ -163,10 +167,12 @@ export function ShellPage({
       }
       centered={centered}
       scene={scene}
+      {...(sceneContent ? { sceneContent } : {})}
       titleHidden={titleHidden}
     >
       {children}
-      <ScrollToTop />
+      {/* Over a page from edge to edge the button would cover content; the footer's link leads up there. */}
+      {sceneContent ? null : <ScrollToTop />}
     </Page>
   );
 }

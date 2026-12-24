@@ -1,5 +1,5 @@
 /* The callout of a point on a model (#295, #302): a point on the surface, a short vertical white line and a dark pill
-   chip at the line's end, above or below the point. One look in two places – the landing page's stage (HeroStage, a dark
+   chip at the line's end, above or below the point. One look in two places – the landing page's stage (StageView, a dark
    panel) and the viewer's area callouts (AreaCallouts, over the scene, light or dark). The stage tokens are the same
    in both modes: the chip is navy with white text, so its contrast does not depend on what lies behind it.
 
