@@ -99,8 +99,7 @@ Plně to vyřeší jen modul, který uloží odpověď ve své transakci, nebo p
 `INSTREAM size limit exceeded` a `Heuristics.Limits.Exceeded.* FOUND` (AlertExceedsMax) = `size-limit` (soubor
 nikdy neprojde); odpověď bez NUL, useknutá, neznámá nebo předčasná odpověď, výpadek, timeout a otevřený obvod =
 chyba (DEVCR M1). `virusScanStep` z chyby (kromě `size-limit`) udělá výjimku, takže fronta úlohu zopakuje a
-nakonec ji pošle do dead-letter; cesta „chyba → čistý“ neexistuje (T-B4-02, T-B4-03). Skutečné nahrávání
-přijde s modulem `models` (M2).
+nakonec ji pošle do dead-letter; cesta „chyba → čistý“ neexistuje (T-B4-02, T-B4-03).
 
 **Úklid (AS-06).** Moduly registrují úklidové úlohy do `CleanupRegistry`; kit je spouští v opakované úloze
 `kit.cleanup` (`CLEANUP_INTERVAL_S`). Selhání jedné nezastaví ostatní, ale úloha pak selže, aby opakované
@@ -127,7 +126,7 @@ Každá route má `@Operation` nebo `@Public`, jinak app nenaběhne (RouteCheck)
 
 Veřejná route si musí sama omezit tvar a velikost vstupu. `applyServiceKit(app, { bodyLimits: { '/api/rum': '8kb' } })`
 dá cestě menší limit těla než výchozích 100 kB (větší tělo = `413` ještě před parsováním).
-**Větší** limit dává jen podoba `{ limit, roles }` (např. 16 MiB pro dokument kapitoly, T-B7-04): tělo se přečte a
+**Větší** limit dává jen podoba `{ limit, roles }` (např. 2 MiB pro dokument kapitoly, T-B7-04): tělo se přečte a
 parsuje až po ověření tokenu s jednou z rolí. Komukoli jinému zůstane výchozí limit a větší tělo se zahodí bez
 čtení do paměti a bez parsování (`UNREAD_BODY`), takže guard odpoví `401`/`403` podle `checkOrder` (DEVCR-M2-5 MAJOR-1).
 Holý řetězec větší než 100 kB by velké tělo četl od kohokoli ještě před autentizací, proto se tak nepoužívá.
