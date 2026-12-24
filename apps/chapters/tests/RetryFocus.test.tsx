@@ -19,6 +19,7 @@ vi.mock('../src/editor/content', () => ({
   ContentEditor: function FakeEditor(props: ContentEditorProps) {
     useImperativeHandle(props.ref, () => ({
       save: async () => ({ blocks: [] }),
+      flush: () => undefined,
       focusBlock: () => undefined,
       insertAreaLink: () => undefined,
     }));

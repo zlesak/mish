@@ -38,7 +38,7 @@ describe('the documentation on its way', () => {
     expect(screen.getByRole('status').textContent).toBe(t('remote.loading'));
     expect(screen.queryByRole('button', { name: t('error.retry') })).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(1_000));
-    expect(screen.getByText(t('remote.slow'))).toBeDefined();
+    expect(screen.getByText(i18n.t('common:lazySlow'))).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: t('error.retry') }));
     expect(reload).toHaveBeenCalledOnce();
   });

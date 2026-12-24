@@ -765,13 +765,14 @@ describe('the join code', () => {
       render(browserRemote(i18n, '/courses/groups/g1'));
       await user.click(await screen.findByRole('button', { name: t('detail.code.generate') }));
       await waitFor(() => expect(calls('POST', '/join-code')).toHaveLength(1));
+      // The request goes out a moment before the guard's effect has run.
+      await waitFor(() => expect(unload()).toBe(true));
       return user;
     };
 
     it('Back while the code is on its way asks too; after "Zůstat" it is shown when it arrives', async () => {
       const release = held();
       const user = await press();
-      expect(unload()).toBe(true);
       await browserStep(-1);
       const question = await screen.findByRole('alertdialog', { name: t('detail.code.leave.title') });
       await release();

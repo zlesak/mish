@@ -3,6 +3,7 @@ import actions from '../layout/actions.module.css';
 import { paths } from '../paths';
 import { ErrorView } from './ErrorView';
 import { reloadForRetry } from './retry';
+import { useJustSaved } from './saved';
 
 /** The correlation id of an API failure: Problem `instance` (= X-Request-Id, @mish/api-client) when it is one. */
 export function correlationIdOf(error: unknown): string | undefined {
@@ -26,11 +27,12 @@ export function ServerErrorPage({
   atMountPoint?: boolean;
 }) {
   const { t } = useTranslation('shell');
+  const saved = useJustSaved();
   return (
     <ErrorView
       title={t('error.title')}
       code="500"
-      text={t('error.text')}
+      text={saved ? t('error.textSaved') : t('error.text')}
       correlationId={correlationId}
       atMountPoint={atMountPoint}
     >

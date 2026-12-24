@@ -23,6 +23,8 @@ export interface AreaLinkTarget {
 export interface ContentEditorHandle {
   /** The document as it is now, as block JSON (not yet sanitized: the page runs `parseContent` on it). */
   save: () => Promise<ChapterContent>;
+  /** Reports a change still waiting to `onChange` at once: before the page replaces the document (#756). */
+  flush: () => void;
   /**
    * Moves the caret (and the view) to a block, e.g. from a Kontrola finding. Unknown ids are ignored. With `areaLink`
    * (a finding about a broken area link) the first link in the block to that very area with that text is selected, so
@@ -42,6 +44,8 @@ export interface ContentEditorProps {
   label: string;
   /** Called after every change with the current document. */
   onChange: (content: ChapterContent) => void;
+  /** The document changed and `onChange` will follow shortly: leaving has to ask from now on (#756). */
+  onPending?: () => void;
   /**
    * The user asked to link the selected text to an area (toolbar button or shortcut); `current` is the link the caret
    * is in. The page opens its area dialog and calls `insertAreaLink` with the choice.

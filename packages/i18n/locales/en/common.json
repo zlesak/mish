@@ -10,6 +10,7 @@
     "shortened": "The query is too long (at most {max, number} characters). Only its beginning is searched."
   },
   "lazyLoading": "Loading…",
+  "lazySlow": "Loading is taking longer than usual. Check your connection, or try again.",
   "lazyFailed": {
     "title": "This part could not be loaded",
     "partTitle": "“{part}” could not be loaded",

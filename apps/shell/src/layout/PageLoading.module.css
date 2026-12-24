@@ -10,3 +10,7 @@
   white-space: nowrap;
   border: 0;
 }
+
+.retry {
+  place-self: flex-start start;
+}
