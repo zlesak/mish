@@ -138,7 +138,8 @@
       "top": "Top surface",
       "inner": "Inner rim",
       "hint": "Drag to turn",
-      "loading": "The model is loading…"
+      "loading": "The model is loading…",
+      "late": "The model is not here yet; the quiz goes on with names."
     },
     "chapter": {
       "title": "As you read, the bone turns with you",

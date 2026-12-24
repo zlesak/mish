@@ -76,6 +76,15 @@ export function Interactive({
   const [byName, setByName] = useState(false);
   const quizOnModel = onModel && !byName;
   const state = { scene, chapterArea, modelArea, paint, quiz };
+  // Said on the stage, seen and announced: the model is loading, or the quiz has gone on without it.
+  const waits = source.scan && !unavailable && !low && !live;
+  const status = waits ? (late ? t('landing.stage.late') : t('landing.stage.loading')) : null;
+
+  const modelDrawn = () => {
+    setLive(true);
+    // A late model changes no choice under the focus: a quiz being answered with names stays with them.
+    if (late && document.activeElement?.closest('[data-scene="quiz"] button')) setByName(true);
+  };
 
   const answer = (option: number) => {
     if (late) setByName(true);
@@ -139,8 +148,8 @@ export function Interactive({
           label={source.scan ? t('landing.stageLabel') : t('landing.stageLabelStandIn')}
           onPick={pick}
           onUnavailable={() => setUnavailable(true)}
-          onLive={() => setLive(true)}
-          loading={onModel && !live}
+          onLive={modelDrawn}
+          status={status}
         />
       </div>
 

@@ -192,6 +192,8 @@
   position: absolute;
   inset-block-start: var(--mish-space-2);
   inset-inline-end: var(--mish-space-3);
+  max-inline-size: calc(100% - 2 * var(--mish-space-3));
+  text-align: end;
   margin: 0;
   color: var(--mish-color-stage-muted);
   font-size: var(--mish-text-small-size);
@@ -212,13 +214,5 @@
   .poster,
   .stage[data-stage='live'] .poster {
     transition: none;
-  }
-}
-
-/* Nothing to drag or to wait for on paper. */
-@media print {
-  .hint,
-  .loading {
-    display: none;
   }
 }

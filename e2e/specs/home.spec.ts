@@ -594,10 +594,12 @@ for (const width of [320, 390, 768, 1024]) {
 }
 
 test('print without background graphics: the text of the dark parts is dark', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/#quiz');
+  await page.locator('#quiz button').first().click();
+  await page.locator('main #chapter').scrollIntoViewIfNeeded();
   await page.emulateMedia({ media: 'print' });
   const light = await page.evaluate(() =>
-    [...document.querySelectorAll('#main-content :is(h1, h2, p, li)')]
+    [...document.querySelectorAll('#main-content :is(h1, h2, p, li, a, button)')]
       .filter((element) => element.getClientRects().length > 0)
       .filter((element) => {
         const [r = 0, g = 0, b = 0] = getComputedStyle(element)
@@ -608,6 +610,8 @@ test('print without background graphics: the text of the dark parts is dark', as
       .map((element) => element.textContent),
   );
   expect(light).toEqual([]);
+  // The stage would lie over the text it stays above on screen.
+  await expect(page.locator('[data-stage]')).toBeHidden();
 });
 
 test('wide window: the headline and the lead can be selected, the wheel scrolls over them', async ({ page }) => {

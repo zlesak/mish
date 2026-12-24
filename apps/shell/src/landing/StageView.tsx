@@ -53,8 +53,8 @@ interface StageViewProps {
   onUnavailable: () => void;
   /** The live model is drawn and can be clicked. */
   onLive: () => void;
-  /** Choices are waiting for the live model: the stage says that it is loading. */
-  loading?: boolean;
+  /** What the stage says about a live model the choices wait for, or no longer wait for; null = nothing. */
+  status?: string | null;
 }
 
 /**
@@ -108,11 +108,11 @@ export function StageView({
   onPick,
   onUnavailable,
   onLive,
-  loading = false,
+  status = null,
 }: StageViewProps) {
   const { t } = useTranslation('shell');
   const hydrated = useHydrated();
-  const waiting = loading && hydrated;
+  const message = hydrated ? status : null;
   const rootRef = useRef<HTMLDivElement>(null);
   const posterRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
@@ -239,8 +239,8 @@ export function StageView({
         </div>
       ) : null}
       {/* Always there, so that a screen reader says the text when it comes; over the stage, so nothing moves. */}
-      <p role="status" className={styles.loading} {...(waiting ? { [COVERS_STAGE]: true } : {})}>
-        {waiting ? t('landing.stage.loading') : null}
+      <p role="status" className={styles.loading} {...(message ? { [COVERS_STAGE]: true } : {})}>
+        {message}
       </p>
       {live ? (
         // Only what can be done: without a live model there is nothing to turn.

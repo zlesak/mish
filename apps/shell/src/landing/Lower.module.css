@@ -200,7 +200,9 @@
 
 /* Paper has no dark section (printed without backgrounds it is white): its text is dark there. */
 @media print {
-  .end {
+  .end,
+  .end a {
+    border-color: var(--mish-color-stage);
     background: transparent;
     color: var(--mish-color-stage);
   }

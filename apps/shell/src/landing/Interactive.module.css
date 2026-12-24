@@ -64,6 +64,9 @@
   line-height: var(--mish-text-display-hero-line-height);
   letter-spacing: var(--mish-text-display-hero-letter-spacing);
   text-wrap: balance;
+
+  /* A large default font on a phone: the word breaks at a syllable. */
+  hyphens: auto;
 }
 
 .lead {
@@ -380,16 +383,27 @@
 
 /* Paper has no dark stage (printed without backgrounds it is white): the text over it is dark there. */
 @media print {
-  .story,
-  .stageHolder {
+  .story {
     background: transparent;
+  }
+
+  /* A stage that stays would lie over the text; its dark picture says nothing on paper. */
+  .stageHolder {
+    display: none;
+  }
+
+  .intro {
+    margin-block-start: 0;
   }
 
   .intro,
   .plate,
-  .outline,
-  .outline:hover {
+  .story a,
+  .story a:hover,
+  .story button,
+  .story .term[aria-pressed='true'] {
     border-color: var(--mish-color-stage);
+    background: transparent;
     color: var(--mish-color-stage);
   }
 }

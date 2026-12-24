@@ -78,11 +78,15 @@ describe('the interactive part', () => {
     expect(choices()).toEqual([false, false, false, false]);
   });
 
-  it('says the model is loading while the choices wait for it', () => {
+  it('says the model is loading while the choices wait for it, and after 20 s that the quiz goes on with names', () => {
+    vi.useFakeTimers();
     show(false);
-    expect(stage.loading).toBe(true);
+    expect(stage.status).toBe(t('landing.stage.loading'));
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(stage.status).toBe(t('landing.stage.late'));
     act(() => stage.onLive());
-    expect(stage.loading).toBe(false);
+    expect(stage.status).toBeNull();
+    vi.useRealTimers();
   });
 
   const nameButton = () =>
@@ -97,11 +101,32 @@ describe('the interactive part', () => {
     expect(screen.queryByRole('button', { name: 'A' })).toBeNull();
     expect(document.querySelector('#quiz button')!.hasAttribute('disabled')).toBe(false);
     expect(document.querySelector('#model button')).toBeNull();
-    expect(stage.loading).toBe(false);
     expect(stage.labels).toEqual([]);
     act(() => stage.onLive());
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'A' }).disabled).toBe(false);
     expect(nameButton()).toBeUndefined();
+    vi.useRealTimers();
+  });
+
+  it('does not change the choices under the focus when the model comes late: letters from the restart', () => {
+    vi.useFakeTimers();
+    show(false);
+    act(() => vi.advanceTimersByTime(20_000));
+    const focused = document.querySelector<HTMLButtonElement>('#quiz button')!;
+    act(() => focused.focus());
+    act(() => stage.onLive());
+    expect(document.activeElement).toBe(focused);
+    expect(screen.queryByRole('button', { name: 'A' })).toBeNull();
+    // The rest of the page has its choices on the model.
+    expect(document.querySelector('#model button')).not.toBeNull();
+    for (let question = 0; question < 3; question++) {
+      fireEvent.click(document.querySelector('#quiz button')!);
+      fireEvent.click(
+        screen.getByRole('button', { name: t(question < 2 ? 'landing.quiz.next' : 'landing.quiz.finish') }),
+      );
+    }
+    fireEvent.click(screen.getByRole('button', { name: t('landing.quiz.again') }));
+    expect(screen.getByRole('button', { name: 'A' })).toBeDefined();
     vi.useRealTimers();
   });
 

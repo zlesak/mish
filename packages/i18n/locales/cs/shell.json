@@ -138,7 +138,8 @@
       "top": "Horní plocha",
       "inner": "Vnitřní okraj",
       "hint": "Táhněte a otáčejte",
-      "loading": "Model se načítá…"
+      "loading": "Model se načítá…",
+      "late": "Model ještě není k dispozici, kvíz pokračuje s názvy."
     },
     "chapter": {
       "title": "Čtete a kost se natáčí s vámi",

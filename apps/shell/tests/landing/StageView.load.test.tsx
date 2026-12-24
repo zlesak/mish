@@ -41,7 +41,7 @@ it('keeps the page and the poster, says there is no live model, and reports the 
         onPick={() => undefined}
         onUnavailable={onUnavailable}
         onLive={() => undefined}
-        loading
+        status={i18n.t('shell:landing.stage.loading')}
       />
     </I18nextProvider>,
   );
@@ -74,7 +74,7 @@ it('pre-renders no loading message and no label that the page has not placed yet
         onPick={() => undefined}
         onUnavailable={() => undefined}
         onLive={() => undefined}
-        loading
+        status={i18n.t('shell:landing.stage.loading')}
       />
     </I18nextProvider>,
   );
