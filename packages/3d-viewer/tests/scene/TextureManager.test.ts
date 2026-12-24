@@ -992,6 +992,21 @@ describe('#286 area anchors through the worker', () => {
     expect(state.started).toBe(0);
   });
 
+  it('a new file under the same texture id has its own anchors and area-index image (#787)', async () => {
+    maskCanvas();
+    const { state, start } = anchorWorker();
+    const manager = new TextureManager(start);
+    const model = modelWithMask();
+    const first = await manager.computeAreaAnchors(model, 'oblasti', areas);
+
+    model.removeOtherTexture('oblasti');
+    expect(manager.areaIndex(model, 'oblasti')).toBeNull();
+    model.addOtherTexture('oblasti', new THREE.Texture({ width: size, height: size } as never));
+    expect(manager.areaIndex(model, 'oblasti')).toBeNull();
+    expect(await manager.computeAreaAnchors(model, 'oblasti', areas)).not.toBe(first);
+    expect(state.requests).toHaveLength(2);
+  });
+
   it('null where there is nothing to anchor on: no texture, no mesh yet; a failing worker is a warning, not an error', async () => {
     maskCanvas();
     const { state, start } = anchorWorker();

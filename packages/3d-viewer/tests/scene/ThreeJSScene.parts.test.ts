@@ -362,31 +362,51 @@ describe('#787 a removed or replaced texture, over the main texture', () => {
   const both = { parts: '/a.png', 'parts-2': '/b.png' };
   const selection = { activeModelId: 'm1', textureId: 'parts' };
 
+  /** The files the scene downloads: each URL gets its own texture; `held` ones wait, `broken` ones fail. */
+  function downloads(textureManager: TextureManager) {
+    const loaded = new Map<string, THREE.Texture>();
+    const disposed = new Set<THREE.Texture>();
+    const held = new Map<string, () => void>();
+    const hold = new Set<string>();
+    const broken = new Set<string>();
+    const load = vi.spyOn(textureManager, 'loadTextureWithAuth').mockImplementation(async (url) => {
+      if (hold.has(url)) await new Promise<void>((resolve) => held.set(url, resolve));
+      if (broken.has(url)) throw new Error(`broken ${url}`);
+      const texture = red();
+      texture.addEventListener('dispose', () => disposed.add(texture));
+      loaded.set(url, texture);
+      return texture;
+    });
+    return { load, loaded, disposed, held, hold, broken };
+  }
+
   /** A controller over the scene of `setup`, showing areas texture `parts` of the preview over the main texture. */
-  async function shownInPreview() {
+  async function shownInPreview(highlight?: { textureId: string; color: string }) {
     const t = setup();
     Object.assign(t.internals['modelManager'] as object, {
       loadModel: vi.fn(),
       showModelById: vi.fn(async () => ({ model: t.model, lastSelectedTextureId: null })),
     });
     const textureManager = t.internals['textureManager'] as TextureManager;
-    vi.spyOn(textureManager, 'loadTextureWithAuth').mockImplementation(async () => red());
+    const files = downloads(textureManager);
     vi.spyOn(textureManager, 'addMainTexture').mockImplementation(async (_url, model) =>
       model.setMainTexture(_url, t.main),
     );
     vi.spyOn(t.subject, 'init').mockResolvedValue(undefined);
     vi.spyOn(t.subject, 'fitCameraToModel').mockResolvedValue(undefined);
-    const controller = new ViewerController({}, () => t.subject);
+    const onError = vi.fn();
+    const controller = new ViewerController({ onError }, () => t.subject);
     await controller.init(document.createElement('canvas'));
+    const chosen = { ...selection, highlight: highlight ?? null };
     const sync = async (models: ViewerModel[]) => {
-      controller.sync(models, selection);
+      controller.sync(models, chosen);
       await controller.idle();
       await settle();
     };
     await sync(preview(both));
     controller.setPartsTextureMode('over-main');
     await settle();
-    expect(t.blending()).toBe(true);
+    if (!highlight) expect(t.blending()).toBe(true);
     /** Off and on again: the blend is made from what the scene takes for shown. */
     const toggle = async () => {
       controller.setPartsTextureMode('as-is');
@@ -396,7 +416,14 @@ describe('#787 a removed or replaced texture, over the main texture', () => {
     const shows = () => t.model.getOtherTexture('parts')!.texture;
     const showsParts = () =>
       t.meshMaterials().every((m) => m.map !== t.main && partsBlendState(m)?.blend === true) && !!shows();
-    return { ...t, sync, toggle, showsParts };
+    /** What is shown with the mode off: every material draws the texture now held as `parts`, from `url`. */
+    const showsFile = async (url: string) => {
+      controller.setPartsTextureMode('as-is');
+      const held = t.model.otherTextures.filter((other) => other.textureId === 'parts');
+      expect(held.map((other) => other.texture)).toEqual([files.loaded.get(url)]);
+      expect(t.meshMaterials().every((m) => m.map === files.loaded.get(url))).toBe(true);
+    };
+    return { ...t, ...files, controller, onError, sync, toggle, showsParts, showsFile };
   }
 
   it('removing another texture keeps the areas of the shown one over the main texture', async () => {
@@ -415,8 +442,71 @@ describe('#787 a removed or replaced texture, over the main texture', () => {
 
   it('a new file of the shown texture is shown in its place', async () => {
     const t = await shownInPreview();
+    const old = t.model.getOtherTexture('parts')!.texture;
+    const freed = vi.spyOn(old, 'dispose');
     await t.sync(preview({ ...both, parts: '/a2.png' }));
+    expect(t.load).toHaveBeenCalledWith('/a2.png', expect.anything(), expect.any(Function), expect.any(AbortSignal));
+    expect(freed).toHaveBeenCalled();
     expect(t.showsParts()).toBe(true);
+    await t.showsFile('/a2.png');
+  });
+
+  it.each([
+    ['first', { parts: '/a2.png', 'parts-2': '/b2.png' }],
+    ['second', { 'parts-2': '/b2.png', parts: '/a2.png' }],
+  ])('both files replaced, the shown one listed %s: the new one is shown', async (_name, textures) => {
+    const t = await shownInPreview();
+    // The order of the previous props is the order of the removals.
+    await t.sync(preview(textures, '/main.png').map((m) => ({ ...m, textures: [...m.textures!].reverse() })));
+    await t.sync(preview(textures));
+    await t.sync(preview({ ...textures, parts: '/a3.png', 'parts-2': '/b3.png' }));
+    await t.showsFile('/a3.png');
+    expect(t.model.getOtherTexture('parts-2')!.texture).toBe(t.loaded.get('/b3.png'));
+    expect(t.onError).not.toHaveBeenCalled();
+  });
+
+  it('replaced while its first file is still loading: the new one is shown', async () => {
+    const t = await shownInPreview();
+    t.hold.add('/a2.png');
+    t.controller.sync(preview({ ...both, parts: '/a2.png' }), selection);
+    await vi.waitFor(() => expect(t.held.has('/a2.png')).toBe(true));
+    t.controller.sync(preview({ ...both, parts: '/a3.png' }), selection);
+    t.held.get('/a2.png')!();
+    await t.controller.idle();
+    await t.showsFile('/a3.png');
+    expect(t.onError).not.toHaveBeenCalled();
+  });
+
+  it('a new file that fails to load: the main texture stays, the error is said once and nothing is asked for again', async () => {
+    const t = await shownInPreview();
+    t.broken.add('/a2.png');
+    t.load.mockClear();
+    await t.sync(preview({ ...both, parts: '/a2.png' }));
+    await t.sync(preview({ ...both, parts: '/a2.png' }));
+    expect(t.meshMaterials().every((m) => m.map === t.main)).toBe(true);
+    expect(t.onError).toHaveBeenCalledTimes(1);
+    expect(t.load).toHaveBeenCalledTimes(1);
+  });
+
+  it('a highlight whose areas texture got a new file is drawn again, from that file', async () => {
+    const t = await shownInPreview({ textureId: 'parts', color: '#d22d40' });
+    t.highlight.mockClear();
+    const holdView = vi.spyOn(t.subject, 'holdView');
+    await t.sync(preview({ ...both, parts: '/a2.png' }));
+    expect(t.highlight).toHaveBeenCalledTimes(1);
+    expect(t.highlight.mock.calls[0]![1]).toBe('parts');
+    // No view to fly by: the camera stays.
+    expect(holdView).not.toHaveBeenCalled();
+    expect(t.model.getOtherTexture('parts')!.texture).toBe(t.loaded.get('/a2.png'));
+  });
+
+  it('a highlight is drawn again over a new main texture; another texture replaced leaves it alone', async () => {
+    const t = await shownInPreview({ textureId: 'parts', color: '#d22d40' });
+    t.highlight.mockClear();
+    await t.sync(preview({ ...both, 'parts-2': '/b2.png' }));
+    expect(t.highlight).not.toHaveBeenCalled();
+    await t.sync(preview({ ...both, 'parts-2': '/b2.png' }, '/main2.png'));
+    expect(t.highlight).toHaveBeenCalledTimes(1);
   });
 
   it('a new main texture leaves the shown areas texture on screen', async () => {
@@ -432,6 +522,32 @@ describe('#787 a removed or replaced texture, over the main texture', () => {
     await t.toggle();
     expect(t.plain()).toBe(true);
   });
+
+  it.each([
+    ['the areas texture shown', false, true],
+    ['with a highlight of it drawn', true, true],
+    ['without a main texture', false, false],
+  ])(
+    'removing the shown texture, %s: the model lets it go and shows what it did before',
+    async (_name, lit, hasMain) => {
+      const t = setup();
+      if (!hasMain) t.model.clearMainTexture();
+      await t.subject.switchOtherTexture('m1', 'parts');
+      if (hasMain) await t.over();
+      if (lit) await t.subject.applyMaskToMainTexture('m1', 'parts', '#d22d40');
+      const cover = t.meshMaterials()[0]!.map as THREE.DataTexture;
+      const freed = vi.spyOn(t.parts, 'dispose');
+
+      await t.subject.removeOtherTexture('m1', 'parts');
+
+      expect(t.model.hasOtherTexture('parts')).toBe(false);
+      expect(freed).toHaveBeenCalled();
+      expect(t.meshMaterials().every((m) => m.map === (hasMain ? t.main : null))).toBe(true);
+      expect(t.internals['lastSelectedTextureId']).toBeNull();
+      // The blend's coverage of it goes too.
+      if (hasMain && !lit) expect(cover.image.data).toBeNull();
+    },
+  );
 
   /** A second model with the same texture ids, not the one on screen. */
   function another(t: ReturnType<typeof setup>) {

@@ -417,13 +417,14 @@ export class ThreeJSScene {
   async removeOtherTexture(modelId: string, textureId: string): Promise<void> {
     const currentModel = this.modelManager.getCurrentModel();
     if (currentModel?.id === modelId && this.lastSelectedTextureId === textureId) {
+      // The main one takes its place, then it goes like any other: a new file may come under its id (#787).
       await this.switchToMainTexture(modelId);
-      return;
     }
     await this.runWithAction('remove-other-texture', async () => {
       const model = this.modelManager.findModel(modelId);
-      // Not the shown one, so the shown one stays (#787).
+      // The shown one stays; the blend lets go of what it held for the removed one (#787).
       if (model) await this.textureManager.removeOtherTexture(model, textureId);
+      this.partsBlend?.sync();
     });
   }
 
