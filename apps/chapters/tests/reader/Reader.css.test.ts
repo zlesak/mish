@@ -59,6 +59,10 @@ describe('reader layout', () => {
     expect(declarations(wide, '.model')['position']).toBe('sticky');
   });
 
+  it('#727: the name of the current subchapter wraps when it is one long word', () => {
+    expect(declarations(reader, '.position')['overflow-wrap']).toBe('anywhere');
+  });
+
   it('#392: nothing is reordered by CSS (order): the bar comes after the model in the DOM, not only on screen', () => {
     expect(reader).not.toMatch(/(^|[;{\s])order\s*:/);
   });

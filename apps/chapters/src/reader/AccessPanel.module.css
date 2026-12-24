@@ -19,6 +19,7 @@
   font-size: var(--mish-text-h2-size);
   font-weight: var(--mish-text-h2-weight);
   line-height: var(--mish-text-h2-line-height);
+  overflow-wrap: anywhere;
 }
 
 .intro {

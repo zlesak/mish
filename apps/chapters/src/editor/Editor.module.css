@@ -4,6 +4,7 @@
 .preview {
   display: grid;
   gap: var(--mish-space-4);
+  overflow-wrap: anywhere;
 }
 
 .sections[hidden] {

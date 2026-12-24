@@ -33,6 +33,7 @@
   align-items: center;
   margin: 0;
   color: var(--mish-color-ink-muted);
+  overflow-wrap: anywhere;
 }
 
 .section {
@@ -56,6 +57,7 @@
   margin: 0;
   max-inline-size: var(--mish-size-measure);
   white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 .hint {
@@ -70,6 +72,7 @@
   gap: var(--mish-space-1);
   margin: 0;
   padding-inline-start: var(--mish-space-6);
+  overflow-wrap: anywhere;
 }
 
 .usage a {

@@ -27,6 +27,7 @@
 
 .params dd {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .fieldset {

@@ -95,6 +95,7 @@
   font-size: var(--mish-text-small-size);
   font-weight: var(--mish-text-label-weight);
   line-height: var(--mish-text-small-line-height);
+  overflow-wrap: anywhere;
 }
 
 .toc {

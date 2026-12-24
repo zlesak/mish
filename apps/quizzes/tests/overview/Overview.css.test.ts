@@ -37,6 +37,15 @@ describe('the results tables at 320 px (#681)', () => {
     expect(rule('.detail .table tbody th')).toContain('min-inline-size: 8rem');
   });
 
+  it('#727: a column of the numbers and of the details is never wider than its box at 200 % text', () => {
+    expect(rule('.summary')).toContain('minmax(min(100%, 10rem), 1fr)');
+    expect(rule('.detailGrid')).toContain('minmax(min(100%, 16rem), 1fr)');
+  });
+
+  it('#727: the breadcrumb with a long name of the quiz wraps', () => {
+    expect(rule('.crumbs')).toContain('overflow-wrap: anywhere');
+  });
+
   it('every table of the overview is in such a box', () => {
     for (const file of ['QuizOverviewPage', 'QuestionQuality', 'StudyImpact']) {
       const source = fs.readFileSync(path.join(__dirname, `../../src/overview/${file}.tsx`), 'utf8');

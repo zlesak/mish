@@ -7,6 +7,7 @@
   color: var(--mish-color-ink-muted);
   font-size: var(--mish-text-small-size);
   line-height: var(--mish-text-small-line-height);
+  overflow-wrap: anywhere;
 }
 
 .crumbs a {
@@ -21,7 +22,7 @@
 
 .summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: var(--mish-space-3);
   margin: 0;
 }
@@ -195,7 +196,7 @@
   max-inline-size: calc(100cqi - 2 * var(--mish-space-3));
   display: grid;
   gap: var(--mish-space-4);
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
 }
 
 /* PV-5: Skupina / Kurz above the overview; the fields wrap on a narrow screen. */
