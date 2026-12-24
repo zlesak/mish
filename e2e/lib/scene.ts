@@ -14,6 +14,11 @@ export const AREA_FOCUSED = 'mish:area-focused';
  */
 export const MIN_DISTINCT_COLOURS = 50;
 
+/** Can the browser of this page draw a scene at all? Asked of the browser itself, not of the app (headless Firefox on a
+ * Linux runner cannot, W14). */
+export const hasWebGL2 = (page: Page): Promise<boolean> =>
+  page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
+
 export const sceneCanvas = (page: Page) => page.locator('canvas[role="application"]');
 
 /** Waits until the viewer has drawn `count` models on this page (one per scene visited). */

@@ -103,7 +103,10 @@
       "selected": "⟦Výýbřáňáá óbláášť {letter}.⟧",
       "nothing": "⟦Žááťím ňííč ňěvýýbřáňóó.⟧",
       "scene": "⟦3Ď móóďěl k óóťážčěě⟧",
-      "loadingScene": "⟦Ňááčíťáám móďěěl…⟧"
+      "loadingScene": "⟦Ňááčíťáám móďěěl…⟧",
+      "noModelTitle": "⟦Ňáá ťůťóó óťáážků v ťóómťó přóóhlížěěčí ňěějďě óóďpóvěěďěť⟧",
+      "noModelBody": "⟦Přóóhlížěěč ňěůůmí žóóbřážííť 3Ď móďěěl (WěbGL 2). ÓÓťěvřěěťě kvííž v jíňéém přóhlíížěčíí ňěbóó ňá jííňém žáářížěěňí. ÓÓšťáťňíí óťáážký můůžěťěě žóďpóóvěďěěť ťáďýý.⟧",
+      "answered": "⟦Váášě ďříívějšíí óďpóóvěď: óóblášť {letter}. Žůůšťáváá ůlóóžěňáá.⟧"
     },
     "summary": {
       "missingTitle": "⟦{count,plural,one{Žbýývá žóóďpóvěěďěť # óóťážkáá} few{Žbýývá žóóďpóvěěďěť # óóťážkýý} other{Žbýývá žóóďpóvěěďěť # óóťážěěk}}⟧",

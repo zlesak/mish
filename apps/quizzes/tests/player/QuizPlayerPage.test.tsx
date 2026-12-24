@@ -139,6 +139,8 @@ beforeAll(async () => {
 // Every saver a page set up is stopped after its test: retries cancelled, late responses ignored.
 const savers = new Set<AnswerSaver>();
 beforeEach(() => {
+  // A browser with WebGL 2 (jsdom has none): a question about areas offers its letters (#720).
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ getExtension: () => null } as never);
   toasts.clear();
   Submission.dropAll();
   viewerProps.last = null;
