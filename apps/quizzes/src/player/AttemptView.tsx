@@ -7,7 +7,7 @@
 // did not take before `deadline + 15 s` is named in the end dialog as not counted (ASM-063).
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentType } from 'react';
 import { useTranslation } from '@mish/i18n';
-import { ApiError } from '@mish/api-client';
+import { ApiError, isApiError } from '@mish/api-client';
 import { useAuth } from '@mish/auth';
 import { Button } from '@mish/ui/button';
 import { SIGN_OUT_CHECK_EVENT, useIsOpen, type SignOutCheck } from '@mish/ui/leave-guard';
@@ -93,6 +93,8 @@ const afterRead = (shown: Stale, gaveWay: boolean): Stale => {
   if (!gaveWay) return shown || 'loaded';
   return shown === 'held' || shown === 'replaced' ? 'replaced' : 'gaveWay';
 };
+
+const isSignedOut = (error: unknown) => isApiError(error) && error.status === 401;
 
 export function AttemptView({
   Page,
@@ -429,9 +431,13 @@ export function AttemptView({
     setSubmitError(null);
     setSending(true);
     const limit = setTimeout(() => wait.abort(), READ_BEFORE_HAND_IN_MS);
+    let readError: unknown;
     // Raced with the abort: also a request still waiting for its token holds nothing back.
     const fresh = await Promise.race([
-      getQuizAttempt(initial.attemptId, { signal: wait.signal }).catch(() => null),
+      getQuizAttempt(initial.attemptId, { signal: wait.signal }).catch((error: unknown) => {
+        readError = error;
+        return null;
+      }),
       new Promise<null>((resolve) => wait.signal.addEventListener('abort', () => resolve(null))),
     ]);
     clearTimeout(limit);
@@ -447,6 +453,15 @@ export function AttemptView({
       setStale(adopted === 'replaced' || dropsRef.current !== drops ? 'replaced' : 'held');
       setSpoken(false);
       setHeld((n) => n + 1);
+      if (!onPageRef.current) onLeftRef.current({ kind: 'refused', timeUp: false });
+      return;
+    }
+    // The re-login was closed on the read: a submission now would open it again. With time left nothing is sent by
+    // itself, so the page says to press again.
+    if (loginPutOff() && isSignedOut(readError)) {
+      setSending(false);
+      setSubmitError(readError);
+      setFailures((n) => n + 1);
       if (!onPageRef.current) onLeftRef.current({ kind: 'refused', timeUp: false });
       return;
     }
@@ -695,12 +710,13 @@ export function AttemptView({
         </div>
       </div>
 
-      {warning ? (
+      {warning && !(sending && putOff) ? (
         <Notification tone="warning" title={t('player.timer.warningTitle')}>
           {t('player.timer.warningText')}
         </Notification>
       ) : null}
-      {saver.offline ? (
+      {/* While the hand-in waits for the sign-in, its own notice says it. */}
+      {saver.offline && !(sending && putOff && submitError) ? (
         // polite, not an alert: the banner comes back with every retry and must not interrupt reading (DEVCR-M3-9 NIT-5)
         <Notification
           tone="warning"
@@ -754,7 +770,9 @@ export function AttemptView({
               ? t('player.left.submitUnknown')
               : sending && putOff
                 ? t('player.signedOut.title')
-                : t('player.submit.failedTitle')
+                : !sending && isSignedOut(submitError)
+                  ? t('player.submit.signedOutTitle')
+                  : t('player.submit.failedTitle')
           }
           action={
             sending ? undefined : (
@@ -768,7 +786,9 @@ export function AttemptView({
             ? putOff
               ? `${t('player.signedOut.submit')}${countdown.hasLimit ? ` ${t('player.signedOut.late')}` : ''}`
               : t('player.submit.retrying')
-            : `${unsure ? t('player.submit.unknownText') : t('player.submit.failedText')} ${problemText(submitError)}`}
+            : !unsure && isSignedOut(submitError)
+              ? t('player.submit.signedOutText')
+              : `${unsure ? t('player.submit.unknownText') : t('player.submit.failedText')} ${problemText(submitError)}`}
         </Notification>
       ) : null}
 

@@ -133,6 +133,8 @@ export function ShellPage({
   const { state } = useAuth();
   // Only a visitor the start-up could not ask about: one who is signed out reads nothing of it.
   const outage = !saysSignInOutage && state.status === 'anonymous' && state.unavailable === true;
+  // A press on "Přihlásit se" asks the service before the page leaves: this stands in for the note meanwhile.
+  const signingIn = state.status === 'anonymous' && state.signingIn === true;
   useFocusAfterNavigation(!placeholder);
   // RUM (FE-07): the template of the route this page is shown on; a loading placeholder only its mount point.
   useRumRoute(remoteForPath(useLocation().pathname) ?? 'shell', placeholder, atMountPoint);
@@ -144,10 +146,10 @@ export function ShellPage({
       footer={<Footer />}
       headerActions={actions}
       notice={
-        outage ? (
+        outage || signingIn ? (
           <>
             <p className={styles.hint} role="status">
-              {t('signIn.unavailableNote')}
+              {signingIn ? t('signIn.redirecting') : t('signIn.unavailableNote')}
             </p>
             {notice}
           </>

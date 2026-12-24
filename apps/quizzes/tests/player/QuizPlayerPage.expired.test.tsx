@@ -121,6 +121,9 @@ describe('the session ends while the quiz is filled in', () => {
     await wait(3500);
     expect(client.getState()).toMatchObject(DISMISSED);
     expect(submits()).toHaveLength(before);
+    // One banner says why nothing goes out, and nothing about an end that is still to come.
+    expect(screen.getAllByText(t('player.signedOut.title'))).toHaveLength(1);
+    expect(screen.queryByText(t('player.timer.warningTitle'))).toBeNull();
     expect(document.body.textContent).toContain(t('player.signedOut.submit'));
     expect(document.body.textContent).toContain(t('player.signedOut.late'));
     expect(document.body.textContent).not.toContain(t('player.submit.retrying'));
@@ -144,6 +147,46 @@ describe('the session ends while the quiz is filled in', () => {
     expect(dialog.textContent).toContain(t('player.lost.closed'));
     expect(within(dialog).getByTestId('uncounted').textContent).toContain('1');
   }, 20_000);
+});
+
+describe('the session ends before "Odeslat kvíz"', () => {
+  it('one close of the dialog holds, the page says to press again, and only that press hands in', async () => {
+    const { i18n, client, t } = await signedIn();
+    let ended = false;
+    const untimed = attempt({ ...timing(null), timeLimit: undefined });
+    const fake = api({
+      'POST /api/attempts': () => json(untimed, 201),
+      'GET /api/attempts/a1': () => (ended ? refused() : json(untimed)),
+      'GET /api/x': () => (ended ? refused() : json({})),
+      'POST /api/attempts/a1/submit': () => (ended ? refused() : json(result(), 201)),
+    });
+    const user = userEvent.setup();
+    render(started(i18n, '/quizzes/quiz1/attempt'));
+    await screen.findByText('Která kost je nejdelší?');
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    ended = true;
+    void client.authFetch('/api/x');
+    await vi.waitFor(() => expect(client.getState().status).toBe('expired'), { timeout: 5000 });
+    act(() => client.dismissReauthentication());
+    const submits = () => fake.callsTo('POST', '/api/attempts/a1/submit');
+
+    await user.click(screen.getByRole('button', { name: t('player.submit.confirm') }));
+    await vi.waitFor(() => expect(client.getState()).toEqual({ status: 'expired', user: expect.anything() }));
+    act(() => client.dismissReauthentication());
+    await wait(200);
+    expect(client.getState()).toMatchObject(DISMISSED);
+    expect(submits()).toHaveLength(0);
+    expect(screen.getByText(t('player.submit.signedOutTitle'))).toBeTruthy();
+    expect(screen.getByText(t('player.submit.signedOutText'))).toBeTruthy();
+    expect(document.body.textContent).not.toContain(t('player.submit.failedText'));
+
+    ended = false;
+    await act(async () => void (await client.reauthenticate()));
+    await wait(200);
+    expect(submits()).toHaveLength(0);
+    await user.click(document.getElementById('quiz-submit-again')!);
+    await vi.waitFor(() => expect(submits()).toHaveLength(1));
+  }, 15_000);
 });
 
 const record = (): QueueRecord => ({

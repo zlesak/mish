@@ -134,7 +134,9 @@
       "again": "Odeslat znovu",
       "retrying": "Odpovědi zůstaly vyplněné a kvíz se odešle sám, jakmile se spojení obnoví. Stránku nezavírejte.",
       "done": "Kvíz byl odevzdán",
-      "unknownText": "Odpovědi zůstaly vyplněné. Odešlete kvíz znovu: pokud už byl odevzdán, uvidíte svůj výsledek."
+      "unknownText": "Odpovědi zůstaly vyplněné. Odešlete kvíz znovu: pokud už byl odevzdán, uvidíte svůj výsledek.",
+      "signedOutTitle": "Kvíz zatím není odevzdaný",
+      "signedOutText": "Nejste přihlášení. Po přihlášení stiskněte Odeslat znovu. Odpovědi zůstaly vyplněné."
     },
     "expired": {
       "title": "Čas vypršel",

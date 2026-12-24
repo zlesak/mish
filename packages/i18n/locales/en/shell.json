@@ -54,7 +54,7 @@
   "signIn": {
     "redirecting": "Redirecting to sign-in…",
     "unavailableHint": "General information about the application works without signing in.",
-    "unavailableNote": "Signing in doesn't work right now. You can still read the public content.",
+    "unavailableNote": "Signing in doesn't work right now.",
     "retry": "Try again",
     "info": "About the application",
     "title": "Sign-in is not working right now"

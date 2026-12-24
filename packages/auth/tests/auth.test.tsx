@@ -35,7 +35,9 @@ describe('startAuth', () => {
     window.history.replaceState(null, '', '/sign-in#code=c&state=s&session_state=x');
     const auth = await freshModule();
     await auth.startAuth();
-    expect(completeSignin).toHaveBeenCalledWith(`${window.location.origin}/sign-in#code=c&state=s&session_state=x`);
+    expect(completeSignin).toHaveBeenCalledWith(`${window.location.origin}/sign-in#code=c&state=s&session_state=x`, {
+      patient: true,
+    });
     expect(window.location.pathname + window.location.search).toBe('/models/new');
     expect(auth.getAuthClient().getState().status).toBe('signed-in');
     expect(frameSignin).not.toHaveBeenCalled();

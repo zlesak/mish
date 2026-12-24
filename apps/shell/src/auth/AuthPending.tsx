@@ -6,7 +6,7 @@ import { ShellPage } from '../layout/ShellPage';
  */
 export function AuthPending({ text }: { text: string }) {
   return (
-    <ShellPage title={text} placeholder>
+    <ShellPage title={text} placeholder saysSignInOutage>
       <p role="status" data-loading="">
         {text}
       </p>

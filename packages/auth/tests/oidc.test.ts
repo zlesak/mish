@@ -301,6 +301,20 @@ describe('a token request that gets no answer', () => {
     await done;
   });
 
+  it('the start-up and the way back from Keycloak wait thirty', async () => {
+    const { p, url, silence, unanswered } = await silentExchange();
+    silence();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let settled = false;
+    const done = p.completeSignin(url, { patient: true }).finally(() => (settled = true));
+    const failed = expect(done).rejects.toBeInstanceOf(SignInServiceError);
+    await vi.waitFor(() => expect(unanswered).toHaveBeenCalled());
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await failed;
+  });
+
   // A limit would fail every try on a slow line, and the session would end at the token's expiry.
   it('a refresh has no such limit', async () => {
     const { p, url, silence } = await silentExchange();

@@ -131,7 +131,9 @@ describe('sign-in and state', () => {
     env.silentSignin.mockResolvedValueOnce('https://app/auth-callback.html#code=c9&state=s9');
     await client.restore();
     expect(port.signinUrl).toHaveBeenCalledWith({ returnTo: '/', mode: 'silent' });
-    expect(port.completeSignin).toHaveBeenCalledWith('https://app/auth-callback.html#code=c9&state=s9');
+    expect(port.completeSignin).toHaveBeenCalledWith('https://app/auth-callback.html#code=c9&state=s9', {
+      patient: true,
+    });
     expect(client.getState().status).toBe('signed-in');
     expect(env.navigate).not.toHaveBeenCalled();
   });

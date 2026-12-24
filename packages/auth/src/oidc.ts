@@ -43,6 +43,8 @@ async function reach(authority: string): Promise<Partial<OidcMetadata>> {
 
 /** A code that is not exchanged in this time counts as the service not working. */
 const EXCHANGE_MS = 10_000;
+/** The same where a page is loading: there is no button to try again, and a slow line may need it. */
+const PATIENT_EXCHANGE_MS = 30_000;
 
 /** `work`, or a rejection after `ms`; what comes later is dropped. */
 function within<T>(ms: number, work: Promise<T>): Promise<T> {
@@ -115,11 +117,12 @@ export function createOidcPort(settings: OidcSettings): OidcPort {
       });
       return request.url;
     },
-    async completeSignin(url) {
+    async completeSignin(url, { patient } = {}) {
       // Local: a state this tab never issued throws here, not as a failure of the service.
       await client().readSigninResponseState(url);
       // Only here: the library's own limit would also end every refresh on a slow line, until the session expired.
-      const response = await within(EXCHANGE_MS, client().processSigninResponse(url)).catch((error: unknown) => {
+      const limit = patient ? PATIENT_EXCHANGE_MS : EXCHANGE_MS;
+      const response = await within(limit, client().processSigninResponse(url)).catch((error: unknown) => {
         // An answer of OAuth (login_required, invalid_grant) came from a working service.
         if (error instanceof Error && error.name === 'ErrorResponse') throw error;
         throw new SignInServiceError(error);

@@ -54,7 +54,7 @@
   "signIn": {
     "redirecting": "Přesměrovávám na přihlášení…",
     "unavailableHint": "Obecné informace o aplikaci fungují i bez přihlášení.",
-    "unavailableNote": "Přihlášení teď nefunguje. Veřejný obsah si můžete přečíst i bez něj.",
+    "unavailableNote": "Přihlášení teď nefunguje.",
     "retry": "Zkusit znovu",
     "info": "Informace o aplikaci",
     "title": "Přihlášení teď nefunguje"

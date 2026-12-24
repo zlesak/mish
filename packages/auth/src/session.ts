@@ -18,7 +18,8 @@ export interface OidcPort {
   /** Authorization request URL (code + PKCE S256); the PKCE state is kept for the callback, not the tokens. */
   signinUrl(args: { returnTo: string; mode: SigninMode }): Promise<string>;
   /** Exchanges the callback URL's code for tokens. */
-  completeSignin(url: string): Promise<{ tokens: TokenSet; returnTo: string }>;
+  /** `patient`: a page is loading and waits longer than a person at the sign-in window. */
+  completeSignin(url: string, options?: { patient?: boolean }): Promise<{ tokens: TokenSet; returnTo: string }>;
   refresh(refreshToken: string): Promise<TokenSet>;
   signoutUrl(idToken: string | undefined): Promise<string>;
   /** Removes PKCE state of sign-ins that never came back (older than 15 minutes). */
@@ -56,7 +57,8 @@ export type AuthState =
   /** Start-up: asking Keycloak whether the browser still has a session. */
   | { readonly status: 'restoring' }
   /** `unavailable`: the start-up restore got no answer from the sign-in service, so who is here is not known. */
-  | { readonly status: 'anonymous'; readonly unavailable?: true }
+  /** `signingIn`: a press is on its way to Keycloak. */
+  | { readonly status: 'anonymous'; readonly unavailable?: true; readonly signingIn?: true }
   | { readonly status: 'signed-in'; readonly user: AuthUser }
   /**
    * Keycloak ended the session (refresh refused): requests wait until the user signs in again in place. `dismissed`:
@@ -442,7 +444,7 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
       try {
         const p = await port();
         const callback = await options.silentSignin(await p.signinUrl({ returnTo: '/', mode: 'silent' }));
-        const { tokens: next } = await p.completeSignin(callback);
+        const { tokens: next } = await p.completeSignin(callback, { patient: true });
         if (accept(next) !== undefined) return;
       } catch (error) {
         // No Keycloak session (login_required), Keycloak unreachable, frame blocked or timed out: simply anonymous.
@@ -459,6 +461,19 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     },
     signIn,
     async signInFromPage(returnTo) {
+      // The service is asked before the page leaves, which can take seconds.
+      if (state.status === 'anonymous') {
+        setState({ ...state, signingIn: true });
+        // A page brought back by Back (bfcache) is not on its way any more.
+        globalThis.addEventListener?.(
+          'pageshow',
+          () => {
+            if (state.status !== 'anonymous') return;
+            setState(state.unavailable ? { status: 'anonymous', unavailable: true } : { status: 'anonymous' });
+          },
+          { once: true },
+        );
+      }
       try {
         await signIn(returnTo);
       } catch (error) {
@@ -468,7 +483,7 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     },
     async completeSignIn(url) {
       try {
-        const { tokens: next, returnTo } = await (await port()).completeSignin(url);
+        const { tokens: next, returnTo } = await (await port()).completeSignin(url, { patient: true });
         return accept(next) === undefined ? '/' : safeReturnTo(returnTo, options.origin);
       } catch (error) {
         console.warn('[@mish/auth] sign-in callback failed', describeError(error));

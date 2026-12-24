@@ -37,6 +37,7 @@ async function visit(outage: boolean) {
     </I18nextProvider>,
   );
   await act(() => setup.client.restore());
+  return setup;
 }
 
 describe('a page opened while signing in does not work', () => {
@@ -44,6 +45,14 @@ describe('a page opened while signing in does not work', () => {
     await visit(true);
     expect(screen.getByText(shell('signIn.unavailableNote')).closest('[role="status"]')).not.toBeNull();
     expect(screen.getByText('veřejný obsah')).toBeTruthy();
+  });
+
+  it('a press on "Přihlásit se" says at once that it is on its way, instead of that note', async () => {
+    const setup = await visit(true);
+    setup.port.signinUrl.mockImplementation(() => new Promise<string>(() => undefined));
+    act(() => void setup.client.signInFromPage('/'));
+    expect(screen.getByText(shell('signIn.redirecting')).closest('[role="status"]')).not.toBeNull();
+    expect(screen.queryByText(shell('signIn.unavailableNote'))).toBeNull();
   });
 
   it('a visitor who is just signed out reads no such note', async () => {
@@ -62,6 +71,24 @@ describe('the page that is about the outage', () => {
       <I18nextProvider i18n={i18n}>
         <MemoryRouter>
           <SignInUnavailable />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    await act(() => setup.client.restore());
+    expect(screen.queryByText(shell('signIn.unavailableNote'))).toBeNull();
+  });
+});
+
+describe('the page on the way to the sign-in', () => {
+  it('does not say beside it that signing in does not work', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const setup = await freshAuth(null);
+    const { AuthPending } = await import('../../src/auth/AuthPending');
+    setup.port.signinUrl.mockRejectedValue(new setup.auth.SignInServiceError());
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <AuthPending text={shell('signIn.redirecting')} />
         </MemoryRouter>
       </I18nextProvider>,
     );
