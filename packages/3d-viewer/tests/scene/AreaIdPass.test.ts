@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { fixtureRgba } from '../areaIdFixture';
 import { AreaIdPass, MAX_PASS_PIXELS, PASS_READ_TIMEOUT_MS, visibleAreas } from '../../src/scene/AreaIdPass';
-import type { AreaIndexImage } from '../../src/scene/areaFocus';
+import type { AreaIndexImage } from '../../src/scene/areaIndex';
 
 // #453: the area-ID pass's plumbing around the GPU – which meshes it draws with which material, that everything is
 // put back, that the image is read without a stall where three can, that nothing on the GPU is left behind – with a

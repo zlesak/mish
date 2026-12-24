@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { fitAreaIndex, type AreaIndexImage, type UvSampling, type Vec3 } from './areaFocus';
+import { fitAreaIndex, type AreaIndexImage } from './areaIndex';
+import type { UvSampling } from './uvSampling';
+import type { Vec3 } from './vec3';
 import {
   decodeAreaIdImage,
   distanceToEdge,

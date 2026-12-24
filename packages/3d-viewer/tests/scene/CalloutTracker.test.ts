@@ -11,7 +11,8 @@ import {
   type SeenArea,
 } from '../../src/scene/CalloutTracker';
 import { CALLOUT_LIMIT, layoutCallouts } from '../../src/scene/calloutLayout';
-import type { AreaAnchor, Vec3 } from '../../src/scene/areaFocus';
+import type { AreaAnchor } from '../../src/scene/areaAnchors';
+import type { Vec3 } from '../../src/scene/vec3';
 
 // #286, #453: the camera-dependent part of the callouts – projection onto the canvas, turned-away / off-canvas /
 // not-visible areas, the limit of 12, and doing the work only when something changed. The area-ID pass (AreaIdPass in

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { textureSpot } from './areaFocus';
+import { textureSpot } from './uvSampling';
 import type { Model } from './Model';
 import { hexColorMatch } from './textureMask';
 import type { AreaPick, PickArea } from './types';

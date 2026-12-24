@@ -1,4 +1,4 @@
-import type { AreaAnchor } from './areaFocus';
+import type { AreaAnchor } from './areaAnchors';
 import type { CalloutFrame } from './CalloutTracker';
 import { isAbortError, linkSignals } from './download';
 import { ThreeJSScene, type ViewPose } from './ThreeJSScene';

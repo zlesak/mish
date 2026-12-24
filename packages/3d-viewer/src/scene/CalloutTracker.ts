@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import type { AreaAnchor, Vec3 } from './areaFocus';
+import type { AreaAnchor } from './areaAnchors';
+import type { Vec3 } from './vec3';
 import { CALLOUT_LIMIT, facing, layoutCallouts, MIN_FACING, pickCallouts, type Outline } from './calloutLayout';
 
 /** One callout's dot on the canvas, in CSS pixels from its top left corner. */

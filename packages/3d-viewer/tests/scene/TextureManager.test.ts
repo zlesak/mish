@@ -546,7 +546,7 @@ describe('#268 area focus through the mask worker', () => {
       payload: null as Payload | null,
       worker: null as null | { onmessage: ((e: MessageEvent) => void) | null; terminate: ReturnType<typeof vi.fn> },
       async answerFocus(answer?: unknown) {
-        const { handleFocusMessage } = await import('../../src/scene/areaFocus');
+        const { handleFocusMessage } = await import('../../src/scene/areaMessages');
         state.worker!.onmessage?.({ data: answer ?? handleFocusMessage(state.payload!) } as MessageEvent);
       },
     };
@@ -815,7 +815,7 @@ describe('#268 area focus through the mask worker', () => {
 describe('#286 area anchors through the worker', () => {
   const size = 4;
   const RED = { r: 255, g: 0, b: 0 };
-  type Anchors = import('../../src/scene/areaFocus').AnchorsRequest;
+  type Anchors = import('../../src/scene/areaMessages').AnchorsRequest;
 
   function maskCanvas() {
     const originalCreateElement = document.createElement.bind(document);
@@ -861,7 +861,7 @@ describe('#286 area anchors through the worker', () => {
         state.requests.push(request);
         state.transfers.push(transfer);
         if (!answerAtOnce) return;
-        const { handleAnchorsMessage } = await import('../../src/scene/areaFocus');
+        const { handleAnchorsMessage } = await import('../../src/scene/areaMessages');
         this.onmessage?.({ data: handleAnchorsMessage(request) } as MessageEvent);
       });
     }
@@ -970,7 +970,7 @@ describe('#286 area anchors through the worker', () => {
     await vi.waitFor(() => expect(state.requests).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(state.started).toBe(1);
-    const { handleAnchorsMessage } = await import('../../src/scene/areaFocus');
+    const { handleAnchorsMessage } = await import('../../src/scene/areaMessages');
     state.workers[0]!.onmessage?.({ data: handleAnchorsMessage(state.requests[0]!) } as MessageEvent);
     expect(await first).toHaveLength(1);
     await vi.waitFor(() => expect(state.requests).toHaveLength(2));

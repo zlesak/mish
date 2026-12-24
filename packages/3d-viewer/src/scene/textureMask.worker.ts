@@ -5,7 +5,7 @@
 // The anchors of the area callouts (#286) are a request of their own (`kind: 'anchors'`), answered by one message
 // that also carries the texture's area-index image (#453). The premultiplied coverage of an areas texture over the
 // main texture (#455, ./partsKey.ts) is one too (`kind: 'parts-cover'`).
-import { handleAnchorsMessage, handleFocusMessage, isAnchorsRequest, type AnchorsRequest } from './areaFocus';
+import { handleAnchorsMessage, handleFocusMessage, isAnchorsRequest, type AnchorsRequest } from './areaMessages';
 import { meshBuffers } from './meshBuffers';
 import { handlePartsCoverMessage, isPartsCoverRequest, type PartsCoverRequest } from './partsKey';
 import { handleMaskMessage, type MaskRequest } from './textureMask';
