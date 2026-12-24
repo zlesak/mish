@@ -1,7 +1,7 @@
 // #642: an alert dialog is read with the sentences that explain its choice, not only its title.
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { Dialog } from '../../../src/primitives/Dialog/Dialog';
 
 const view = (role: 'dialog' | 'alertdialog') => {
@@ -139,4 +139,20 @@ it('#655: placed as a sheet at the bottom edge, it stays a modal dialog with its
   );
   expect(screen.getByRole('dialog', { name: 'Bart' }).closest('[data-placement="sheet"]')).not.toBeNull();
   expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+});
+
+// #665: the focus stays in an alert dialog after a press beside it, so Escape still answers.
+it('keeps the keyboard in an alert dialog after a press beside it: Escape still closes it', async () => {
+  const user = userEvent.setup();
+  const changed = vi.fn();
+  render(
+    <Dialog title="Code" closeLabel="Close" role="alertdialog" isOpen onOpenChange={changed}>
+      <p>Shown once.</p>
+    </Dialog>,
+  );
+  await user.click(document.querySelector<HTMLElement>('[data-placement]')!);
+  expect(changed).not.toHaveBeenCalled();
+  expect(screen.getByRole('alertdialog').contains(document.activeElement)).toBe(true);
+  await user.keyboard('{Escape}');
+  expect(changed).toHaveBeenCalledWith(false);
 });

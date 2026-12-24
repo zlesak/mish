@@ -111,7 +111,16 @@ export function Dialog({
     [],
   );
   return (
-    <ModalOverlay {...overlay} isDismissable={dismissable} className={styles.overlay} data-placement={placement}>
+    <ModalOverlay
+      {...overlay}
+      isDismissable={dismissable}
+      className={styles.overlay}
+      data-placement={placement}
+      // #665: a press beside an alert dialog must not take the focus to the page's body, where Escape reaches nothing.
+      onMouseDown={(event) => {
+        if (!dismissable && event.target === event.currentTarget) event.preventDefault();
+      }}
+    >
       <Modal className={styles.modal}>
         {/* Around the dialog, which takes no key handler of its own; no box, so the layout is the dialog's. */}
         {/* `data-mish-dialog`: a page may look whether a modal dialog is open (no `aria-modal` is set for one). */}
