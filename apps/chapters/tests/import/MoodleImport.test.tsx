@@ -355,9 +355,36 @@ describe('the Moodle import from the chapter listing', () => {
     fireEvent.click(link);
     link.remove();
     await screen.findByRole('alertdialog', { name: tx('leave.title') });
+    // As a browser, which gives no focus to what is behind a modal dialog (jsdom has no `inert`).
+    const focus = HTMLElement.prototype.focus;
+    const inert = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options) {
+      const modal = document.querySelector('[role="alertdialog"]');
+      if (!modal || modal.contains(this)) focus.call(this, options);
+    });
     await act(async () => release());
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
-    expect(await screen.findByRole('dialog', { name: tx('done.title') })).toBeTruthy();
+    // The keyboard goes to the summary, not to the page behind it.
+    await focusedOutcome(await screen.findByRole('dialog', { name: tx('done.title') }));
+    inert.mockRestore();
+  });
+
+  it('a page read in an uncertain encoding was converted: it is to be checked, not among what was not', async () => {
+    upload.answer = async () => queued();
+    const done = succeededNew();
+    stream.final = {
+      ...done,
+      result: { ...done.result, skipped: [{ code: 'PAGE_ENCODING', source: '2/index.html' }] },
+    };
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    const summary = await screen.findByRole('dialog', { name: tx('done.titleWarnings') });
+    expect(within(summary).getByText(tx('done.check', { count: 1 }))).toBeTruthy();
+    expect(within(summary).getByRole('listitem').textContent).toBe(
+      tx('done.source', { text: tx('skipped.PAGE_ENCODING'), source: '2/index.html' }),
+    );
+    expect(summary.textContent).not.toContain(tx('done.skipped', { count: 1 }));
+    expect(summary.textContent).not.toContain(tx('done.skippedHint'));
   });
 
   it('M3-3: closing the dialog while the server is processing says that the import continues in the background', async () => {

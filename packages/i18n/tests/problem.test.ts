@@ -109,3 +109,10 @@ describe('failureMessage (#716)', () => {
     expect(failureMessage(instance, undefined)).toBe(generic);
   });
 });
+
+it('a request that got no answer in time is not called a fault of the server', async () => {
+  const i18n = await createI18n({ language: 'cs' });
+  const unanswered = Object.assign(new Error('no answer in time'), { name: 'NoAnswerError' });
+  expect(failureMessage(i18n, unanswered)).toBe(i18n.t('common:noAnswer'));
+  expect(i18n.t('common:noAnswer')).not.toBe('noAnswer');
+});

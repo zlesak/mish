@@ -2,7 +2,7 @@
 // The upload form as the teacher uses it (DEVCR-M2-7 MAJOR 3/4): the real form, @mish/auth with a fake Keycloak and
 // the real generated client over a fake API (fetch). Only the upload transport is replaced: uploadFile (XHR) answers
 // with a file-check operation and its stream ends clean at once.
-import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { focusManager, onlineManager } from '@tanstack/react-query';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, onTestFinished } from 'vitest';
@@ -264,6 +264,17 @@ describe('the Idempotency-Key of createModel (#524)', () => {
     await user.type(name(), ' 2');
     await save(user, 4);
     expect(keys()[3]).not.toBe(keys()[2]);
+  });
+
+  it('a create that cannot be found out: the title claims no more than the text', async () => {
+    lostCreates = 2;
+    const user = await fillForm(objWithUv());
+    await save(user, 1);
+    await screen.findByRole('alert');
+    await save(user, 2);
+    expect(await screen.findByText(t('form.createUnknown.text'))).toBeTruthy();
+    expect(screen.getByText(t('form.left.saveUnknown'))).toBeTruthy();
+    expect(screen.queryByText(t('form.saveFailed'))).toBeNull();
   });
 
   const bodies = (method: string, path: string) =>
@@ -2560,6 +2571,28 @@ describe('#715: leaving the model form while its save is on its way', () => {
     await user.click(screen.getByRole('link', { name: 'Informace' }));
     expect(await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') })).toBeTruthy();
     api.mockImplementation(real);
+  });
+
+  it('a save that fails under the question about leaving: after "Zůstat" the keyboard is on the save button', async () => {
+    const real = api.getMockImplementation()!;
+    let reject!: (error: Error) => void;
+    api.mockImplementation((input, init) =>
+      init?.method === 'PUT' ? new Promise<Response>((_, refuse) => (reject = refuse)) : real(input, init),
+    );
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await user.type(await screen.findByRole('textbox', { name: t('form.name') }), '!');
+    const save = () => screen.getByRole('button', { name: t('form.save') });
+    await user.click(save());
+    await waitFor(() => expect(calls('PUT', '/api/models/m9')).toBeGreaterThan(0));
+    // As a browser, which takes the focus from a disabled button (jsdom leaves it).
+    (document.activeElement as HTMLElement).blur();
+    fireEvent.click(screen.getByRole('link', { name: 'Informace' }));
+    await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    api.mockImplementation(real);
+    await act(async () => reject(new TypeError('Failed to fetch')));
+    await user.click(await screen.findByRole('button', { name: t('form.leave.stay') }));
+    await waitFor(() => expect(document.activeElement).toBe(save()));
   });
 });
 

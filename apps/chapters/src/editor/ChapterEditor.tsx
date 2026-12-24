@@ -305,8 +305,6 @@ function ChapterEditorForm(props: FormProps) {
     // Not from something in use: an import finished in the background may start the editor again at any time.
     if (document.activeElement === document.body) setReturnFocus({ to });
   }, [openerRef]);
-  // #638: after a save that failed, back to the pressed button (the content's `data-opens`).
-  useFailureFocus(saveError, () => document.querySelector<HTMLElement>(`[data-opens="${conflictFromRef.current}"]`));
   // The button that had the focus is gone or was disabled meanwhile: the notice takes it instead of <body>.
   useEffect(() => {
     if (failure) publishFailedRef.current?.focus();
@@ -481,6 +479,12 @@ function ChapterEditorForm(props: FormProps) {
   const sending = saving !== null && saving !== 'delete';
   const guard = useLeaveGuard(dirty, navigate, sending, open !== null);
   const takesLong = useTakesLong(sending);
+  // #638: after a save that failed, back to the pressed button (the content's `data-opens`).
+  useFailureFocus(
+    saveError,
+    () => document.querySelector<HTMLElement>(`[data-opens="${conflictFromRef.current}"]`),
+    guard.pending !== null,
+  );
 
   // The local draft (R57, NAV-007): written every five seconds while there are unsaved changes, offered on the next start.
   const startBody = useMemo<ChapterDraftBody>(
@@ -774,7 +778,7 @@ function ChapterEditorForm(props: FormProps) {
         }
         void invalidate(id);
         if (gone) {
-          localDraft.clear();
+          localDraft.clear({ offered: true });
           // The page keeps a form whose copy it still holds, so that copy goes; only this editor's (#574).
           const copy = editorQueryKey(getGetChapterQueryKey(id));
           if (guard.isOpen()) void queryClient.resetQueries({ queryKey: copy });
@@ -915,7 +919,7 @@ function ChapterEditorForm(props: FormProps) {
    * the old version is dropped (the dialog said unsaved changes go), other remotes are told.
    */
   function onImported(id: string) {
-    localDraft.clear();
+    localDraft.clear({ offered: true });
     void invalidate(id).then(() => {
       // A read that failed starts no editor: a later one, for another reason, must not take the request up.
       const key = editorQueryKey(getGetChapterQueryKey(id));
@@ -951,7 +955,7 @@ function ChapterEditorForm(props: FormProps) {
   /** PV-13: a version was restored; the editor starts again from the returned chapter (a new version). */
   function onVersionRestored(next: Chapter, restoredVersion: number) {
     setOpen(null);
-    localDraft.clear();
+    localDraft.clear({ offered: true });
     let note: string | undefined;
     if (next.id) {
       const pageKey = getGetChapterQueryKey(next.id);
@@ -1016,7 +1020,7 @@ function ChapterEditorForm(props: FormProps) {
       void queryClient.invalidateQueries({ queryKey: getListChaptersQueryKey() });
       events.emit('content:changed', { kind: 'chapter', id: chapter.id });
       showToast({ tone: 'success', title: t('editor.toast.deleted', { name: chapter.name ?? '' }) });
-      localDraft.clear();
+      localDraft.clear({ offered: true });
       guard.release(hrefs.list(basePath));
     } catch (error) {
       setSaving(null);
@@ -1180,6 +1184,8 @@ function ChapterEditorForm(props: FormProps) {
 
         {localDraft.offer ? (
           <LocalDraftOffer
+            // The next offer is a new notice: a second press meant for this one does not answer it.
+            key={localDraft.offer.savedAt}
             title={t('editor.localDraft.title', { when: format.dateTime(new Date(localDraft.offer.savedAt)) })}
             warning={localDraft.offer.outdated ? t('editor.localDraft.outdated') : undefined}
             restoreLabel={t('editor.localDraft.restore')}
@@ -1216,7 +1222,7 @@ function ChapterEditorForm(props: FormProps) {
                 ? t('editor.left.deleteUnknown')
                 : failedDelete
                   ? t('editor.deleteFailed')
-                  : saveUnknown
+                  : saveUnknown || saveCode === 'CREATE_UNKNOWN'
                     ? t('editor.left.saveUnknown')
                     : t('editor.saveFailed')
             }

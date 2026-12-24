@@ -48,6 +48,7 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
   /** The save ended well and the form stays: an open question goes on to where the author wanted. */
   const savedRef = useRef(false);
   const navigateRef = useRef(navigate);
+  const sendingRef = useRef(sending);
   /** Left on purpose (after a save or "Odejít"): a render before the page unmounts must not arm the guard again. */
   const releasedRef = useRef(false);
   /** Where "Uložit jako koncept" takes the user once the save has worked (instead of the entity's page). */
@@ -57,6 +58,7 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
   useEffect(() => {
     navigateRef.current = navigate;
     dirtyRef.current = armed && !releasedRef.current;
+    sendingRef.current = sending;
     pendingRef.current = pending;
     noteEntry();
   });
@@ -85,7 +87,11 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
       setPending(`${url.pathname}${url.search}${url.hash}`);
     };
     const check = (event: Event) => {
-      if (dirtyRef.current) event.preventDefault();
+      if (!dirtyRef.current) return;
+      event.preventDefault();
+      // Who asks may word its question for a save.
+      const detail = (event as Partial<CustomEvent<{ saving?: boolean } | null>>).detail;
+      if (detail && sendingRef.current) detail.saving = true;
     };
     const unwatch = watchHistory({ armed: () => dirtyRef.current, ask: setPending });
     window.addEventListener('beforeunload', beforeUnload);

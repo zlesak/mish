@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
   ApiError,
@@ -265,7 +265,7 @@ function ModelForm({
   // #244: the edited model's files are entries from the start, in their groups, like uploads.
   const initial = useMemo(() => storedEntries(opened?.model, storedAreas(opened), storedNames(opened)), [opened]);
   const uploads = useUploads(undefined, initial, storedMode(opened?.model));
-  const { entries } = uploads;
+  const { entries, picked } = uploads;
   // The GLB keeps its own texture: every image is an other texture, there is no main one to choose (NIT-1).
   // #262: judged by the current model file, like files.ts buildTree: `additional` set for a GLB means nothing once the
   // GLB is replaced by an OBJ (it has no own texture), so the main texture is chosen again.
@@ -315,7 +315,6 @@ function ModelForm({
   const pressedButtonRef = useRef<'draft' | 'main'>('main');
   const pressedButton = () =>
     barRef.current?.querySelector<HTMLElement>(`[data-save-button="${pressedButtonRef.current}"]`);
-  useFailureFocus(saveError ?? publishError, pressedButton);
   const [returnFocus, setReturnFocus] = useState<{ to: string }>();
   useEffect(() => {
     if (returnFocus) barRef.current?.querySelector<HTMLElement>(`[data-save-button="${returnFocus.to}"]`)?.focus();
@@ -331,6 +330,7 @@ function ModelForm({
 
   const dirtyForm =
     filesChanged ||
+    picked.length > 0 ||
     name.trim() !== (model?.name ?? '').trim() ||
     description.trim() !== (model?.studentDescription ?? '').trim() ||
     !sameOrientation(orientation, model?.orientation ?? null);
@@ -338,7 +338,7 @@ function ModelForm({
   // #525: also a file that is not (yet) part of the tree, so that "everything is saved" is not said about it.
   const allSaved = !dirtyForm && unplaced.length === 0 && entries.every((e) => e.status === 'clean');
   /** What the fields hold now, for a save that ends after the teacher went on typing. */
-  const fields = [name, description, orientation, entries, mainChoice];
+  const fields = [name, description, orientation, entries, mainChoice, picked];
   const fieldsRef = useRef(fields);
   useEffect(() => {
     fieldsRef.current = fields;
@@ -352,6 +352,7 @@ function ModelForm({
     sending,
     conflict !== null || impact !== null,
   );
+  useFailureFocus(saveError ?? publishError, pressedButton, guard.pending !== null);
   const takesLong = useTakesLong(
     // Not while the processing runs: its progress is shown. A publish after it may hang like any other write.
     sending && (!saving?.operation || TERMINAL.has(saving.operation.state)),
@@ -365,6 +366,7 @@ function ModelForm({
     hasStoredFiles: initial.length > 0,
     colorFindings,
     mainKey,
+    picked,
   });
   const blocked = errors.length > 0 || saving !== null || checkingImpact;
   const groupAnchor = (group: string) => `${baseId}-group-${group}`;
@@ -396,6 +398,14 @@ function ModelForm({
       ? document.getElementById(rowId(removed.next))
       : filesRef.current?.querySelector('button');
     target?.focus();
+  });
+  // A checked file moves from the list of the picked ones to its group: the keyboard stays with it.
+  const movedRef = useRef<string | null>(null);
+  useEffect(() => {
+    const key = movedRef.current;
+    if (key === null) return;
+    movedRef.current = null;
+    (document.getElementById(removeButtonId(key)) ?? filesRef.current?.querySelector('button'))?.focus();
   });
   /**
    * "Přejít na soubor" (#241): the row of the file takes the focus (it is announced) and stays marked for a while,
@@ -439,7 +449,7 @@ function ModelForm({
       id: `${severity}-${index}-${finding.code}-${finding.fileKey ?? ''}`,
       severity,
       text: findingText(t, finding),
-      ...(finding.fileKey && entries.some((e) => e.key === finding.fileKey)
+      ...(finding.fileKey && [...entries, ...picked].some((e) => e.key === finding.fileKey)
         ? {
             link: {
               label: t('check.goToFile'),
@@ -965,6 +975,8 @@ function ModelForm({
   const goneFiles = (saveError as { files?: string } | null)?.files;
   const saveCode = isApiError(saveError) ? saveError.code : '';
   const saveUnknown = saveCode === 'SAVE_UNKNOWN';
+  /** The title says no more than the text: a create without a known result may have been stored too. */
+  const resultUnknown = saveUnknown || saveCode === 'CREATE_UNKNOWN';
   const createProblem =
     saveCode === 'CREATE_UNKNOWN'
       ? t('form.createUnknown.text')
@@ -972,7 +984,7 @@ function ModelForm({
         ? t('form.createStale.text')
         : undefined;
   const tryPublish = () => (warnings.length > 0 ? setAskPublish(true) : void requestSave(true));
-  const totalSize = entries.reduce((sum, e) => sum + e.file.size, 0);
+  const totalSize = [...entries, ...picked].reduce((sum, e) => sum + e.file.size, 0);
   // #241: a preview once every file passed the checks and the tree has no error.
   const previewReady = built !== null && errors.length === 0 && pending === 0;
   const groups = {
@@ -984,7 +996,7 @@ function ModelForm({
   };
   const choosable = groups.textures.filter((e) => !isBackground(e));
   const removeFile = (key: string) => {
-    const shown = [...groups.model, ...groups.textures, ...groups.areas, ...groups.invalid];
+    const shown = [...picked, ...groups.model, ...groups.textures, ...groups.areas, ...groups.invalid];
     removedRef.current = { next: shown[shown.findIndex((e) => e.key === key) + 1]?.key };
     uploads.remove(key);
   };
@@ -1114,7 +1126,7 @@ function ModelForm({
                   : t('state.draft')
             }
           />
-          <span>{t('form.files', { count: entries.length, size: sizeText(totalSize) })}</span>
+          <span>{t('form.files', { count: entries.length + picked.length, size: sizeText(totalSize) })}</span>
           <span className={errors.length ? styles.barErrors : warnings.length ? styles.barWarnings : undefined}>
             {t('form.checkSummary', { errors: errors.length, warnings: warnings.length })}
           </span>
@@ -1199,7 +1211,7 @@ function ModelForm({
         <Notification
           tone="danger"
           title={
-            saveUnknown ? t('form.left.saveUnknown') : filesFailed ? t('form.left.filesFailed') : t('form.saveFailed')
+            resultUnknown ? t('form.left.saveUnknown') : filesFailed ? t('form.left.filesFailed') : t('form.saveFailed')
           }
         >
           {createProblem
@@ -1263,6 +1275,30 @@ function ModelForm({
           onFiles={uploads.add}
         />
         <div className={styles.groups}>
+          {/* There from the start, so that a row added to it is said. */}
+          <div className={picked.length > 0 ? undefined : styles.visuallyHidden}>
+            <FileList label={t('form.picked')}>
+              {picked.map(({ key, file }) => (
+                <KeepsFocus key={key} rowId={rowId(key)} onLeft={() => (movedRef.current = key)}>
+                  <FileRow
+                    id={rowId(key)}
+                    highlighted={highlighted === key}
+                    name={file.name}
+                    typeLabel={(file.name.split('.').pop() ?? '?').toUpperCase()}
+                    size={sizeText(file.size)}
+                    status="checking"
+                    statusLabel={t('file.status.checking')}
+                    actions={
+                      <Button variant="quiet" id={removeButtonId(key)} onPress={() => removeFile(key)}>
+                        {t('file.remove')}
+                        <span className={styles.visuallyHidden}> {file.name}</span>
+                      </Button>
+                    }
+                  />
+                </KeepsFocus>
+              ))}
+            </FileList>
+          </div>
           <FileGroup
             id={groupAnchor('model')}
             title={t('form.group.model')}
@@ -1501,6 +1537,23 @@ function ReloadFailed({
       </Notification>
     </div>
   );
+}
+
+/** Says when the row `rowId` is taken away with the focus in it. */
+function KeepsFocus({ rowId, onLeft, children }: { rowId: string; onLeft: () => void; children: ReactNode }) {
+  const latestRef = useRef({ rowId, onLeft });
+  useLayoutEffect(() => {
+    latestRef.current = { rowId, onLeft };
+  });
+  useLayoutEffect(
+    () => () => {
+      // Runs before the row leaves the page.
+      if (document.getElementById(latestRef.current.rowId)?.contains(document.activeElement))
+        latestRef.current.onLeft();
+    },
+    [],
+  );
+  return children;
 }
 
 /** A model file the model could be saved with: not one the form or the server refused. */

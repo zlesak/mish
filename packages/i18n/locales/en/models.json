@@ -195,6 +195,7 @@
     "backToDetail": "Back to the model"
   },
   "form": {
+    "picked": "Files being checked",
     "fileGone": {
       "text": "{files}: this file can no longer be used. Remove it and upload it again.",
       "unnamed": "One of the new files can no longer be used. Remove the new files and upload them again."

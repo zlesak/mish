@@ -610,6 +610,7 @@
     }
   },
   "owner": {
+    "loading": "Loading teachers…",
     "button": "Change owner",
     "title": "Hand over the chapter “{name}” to another teacher",
     "search": "Search teachers by name",
@@ -690,6 +691,7 @@
       "convertedText": "text, headings (the book's chapters became subchapters), lists, tables and images, including those the book only linked to",
       "skipped": "Not converted ({count, number})",
       "skippedHint": "Where content was not converted, the text has marked blocks you can delete or replace.",
+      "check": "To check ({count, number})",
       "modelsHint": "The import does not assign subchapter models; choose them in the editor.",
       "openEditor": "Open in the editor",
       "source": "{text} · {source}"

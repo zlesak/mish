@@ -167,7 +167,8 @@ const succeeded = (mode: 'append' | 'replace'): Operation => ({
 });
 
 /** The local draft of chapter c1 (written by the editor while the teacher types). */
-const c1Draft = () => [...drafts.store!.data.keys()].filter((key) => key.endsWith(':c1'));
+/** The chapter's local records: its own, and one set aside while it is on offer. */
+const c1Draft = () => [...drafts.store!.data.keys()].filter((key) => /:c1(~\d+)?$/.test(key));
 
 /**
  * A local draft of version 3 (unsaved text), then the import dialog over version 3; the server's chapter

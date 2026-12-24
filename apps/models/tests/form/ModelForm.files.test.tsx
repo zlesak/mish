@@ -1523,6 +1523,58 @@ describe('a file the save names is not the model’s any more', () => {
   );
 });
 
+describe('a picked file that is still being checked (#732)', () => {
+  /** Its bytes come when the test lets them. */
+  function slow(name: string) {
+    const file = jpg(name);
+    let arrive!: () => void;
+    const held = new Promise<void>((resolve) => (arrive = resolve));
+    const slice = file.slice.bind(file);
+    Object.defineProperty(file, 'slice', {
+      value: (start?: number, end?: number) => ({
+        size: file.size,
+        arrayBuffer: () => held.then(() => slice(start, end).arrayBuffer()),
+      }),
+    });
+    return { file, arrive };
+  }
+
+  async function pick(name: string) {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/m9/edit'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.type(screen.getByRole('textbox', { name: t('form.name') }), '!');
+    const picked = slow(name);
+    await user.upload(fileInput(), picked.file);
+    return { user, ...picked };
+  }
+  const save = () => screen.getByRole('button', { name: t('form.save') }) as HTMLButtonElement;
+  const reloadAsks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+
+  it('is in the list at once; saving and leaving treat it as an upload under way', async () => {
+    const { user } = await pick('velka.jpg');
+    expect(removeButton('velka.jpg')).toBeTruthy();
+    expect(screen.getByText(t('file.status.checking'))).toBeTruthy();
+    expect(save().disabled).toBe(true);
+    expect((screen.getByRole('button', { name: t('form.publish') }) as HTMLButtonElement).disabled).toBe(true);
+    // Only the file is unsaved once the name is back.
+    await user.type(screen.getByRole('textbox', { name: t('form.name') }), '{Backspace}');
+    expect(reloadAsks()).toBe(true);
+    await user.click(removeButton('velka.jpg'));
+    expect(screen.queryByText(t('file.status.checking'))).toBeNull();
+    expect(reloadAsks()).toBe(false);
+    expect(save().disabled).toBe(false);
+  });
+
+  it('the keyboard stays on it when the check ends and the row moves to its group', async () => {
+    const { arrive } = await pick('velka.jpg');
+    removeButton('velka.jpg').focus();
+    arrive();
+    await waitFor(() => expect(screen.queryByText(t('file.status.checking'))).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(removeButton('velka.jpg')));
+  });
+});
+
 describe('removing a file', () => {
   const png = () => new File(['x'], 'femur_cevy.gif', { type: 'image/gif' });
   /** An OBJ named .glb: the form reads a model in it and refuses it. */

@@ -231,8 +231,7 @@ export function ChangeOwner({
               // A new pick (also after "Zpět") starts with the option off (O5: off by default).
               setKeep(false);
               const name = teachers.find((u) => u.id === id)?.name ?? namesRef.current.get(id);
-              // Only the present owner, chosen for the dialog, can be without a name (their page is not there): nothing
-              // changes then, and no confirmation names an id (#724).
+              // No confirmation names an id (#724).
               if (name === undefined) return;
               setPicked({ id, name });
               setUnsure('');
@@ -246,12 +245,18 @@ export function ChangeOwner({
             cancelLabel={t('owner.cancel')}
             confirmLabel={t('owner.pick')}
             listLabel={t('owner.list')}
-            resultCount={(count) => t('owner.count', { count })}
+            resultCount={(count) => (users.isPending ? t('owner.loading') : t('owner.count', { count }))}
+            // "Vybrat" only for a choice whose name is known: the present owner may be on a page that is not there.
+            canSelect={(id) => teachers.some((u) => u.id === id) || namesRef.current.has(id)}
             note={partialNote('teachers', teachersRead)}
-            empty={{
-              title: users.isError ? t('owner.error') : t('owner.empty.title'),
-              description: users.isError ? problemText(users.error) : t('owner.empty.text'),
-            }}
+            empty={
+              users.isPending
+                ? { title: t('owner.loading') }
+                : {
+                    title: users.isError ? t('owner.error') : t('owner.empty.title'),
+                    description: users.isError ? problemText(users.error) : t('owner.empty.text'),
+                  }
+            }
             hint={t('owner.hint')}
           />
         </LazySection>

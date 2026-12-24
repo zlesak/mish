@@ -14,7 +14,7 @@ import { Progress } from '@mish/ui/progress';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { showToast } from '@mish/ui/toast';
 import { ModelPicker } from '../common/ModelPicker';
-import { notConverted, skippedText } from './skippedText';
+import { notConverted, skippedText, toCheck } from './skippedText';
 import { startImport, type ImportTarget } from './startImport';
 import { useOperation } from './useOperation';
 import styles from './MoodleImportDialog.module.css';
@@ -112,6 +112,19 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
   // #715: a running import is left only on purpose: a reload would cut its upload, and nothing would say it goes on.
   const navigate = useNavigate();
   const guard = useLeaveGuard(false, navigate, phase.kind === 'uploading' || phase.kind === 'processing');
+  // The import may end under the question about leaving, whose closing does not reach the outcome: it takes the focus
+  // then, after the closed dialog has given it back.
+  const asking = guard.pending !== null;
+  const askedRef = useRef(false);
+  useEffect(() => {
+    if (asking) askedRef.current = true;
+    else if (askedRef.current) {
+      askedRef.current = false;
+      const frame = requestAnimationFrame(() => outcomeRef.current?.focus());
+      return () => cancelAnimationFrame(frame);
+    }
+    return undefined;
+  }, [asking]);
 
   const live = useOperation(operationStart, (finished) => {
     if (finished.state === 'succeeded' && finished.result && typeof finished.result === 'object') {
@@ -255,7 +268,7 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
   }, [busy]);
   const title =
     phase.kind === 'done'
-      ? notConverted(phase.summary.skipped).length > 0
+      ? notConverted(phase.summary.skipped).length + toCheck(phase.summary.skipped).length > 0
         ? t('import.done.titleWarnings')
         : t('import.done.title')
       : busy
@@ -561,6 +574,18 @@ function keyed<T extends { code: string; source?: string }>(items: readonly T[])
 function Summary({ summary, name }: { summary: MoodleImportSummary; name: string | null }) {
   const { t } = useTranslation('chapters');
   const missing = notConverted(summary.skipped);
+  const check = toCheck(summary.skipped);
+  const list = (items: typeof missing) => (
+    <ul className={styles['list']}>
+      {keyed(items).map(({ key, item }) => (
+        <li key={key}>
+          {item.source
+            ? t('import.done.source', { text: skippedText(t, item), source: item.source })
+            : skippedText(t, item)}
+        </li>
+      ))}
+    </ul>
+  );
   const counts = { subchapters: summary.subchapters, images: summary.images ?? 0 };
   const into = summary.mode === 'replace' || summary.mode === 'append' ? summary.mode : null;
   return (
@@ -581,16 +606,13 @@ function Summary({ summary, name }: { summary: MoodleImportSummary; name: string
       </Notification>
       {missing.length > 0 && (
         <Notification tone="warning" title={t('import.done.skipped', { count: missing.length })} live="off">
-          <ul className={styles['list']}>
-            {keyed(missing).map(({ key, item }) => (
-              <li key={key}>
-                {item.source
-                  ? t('import.done.source', { text: skippedText(t, item), source: item.source })
-                  : skippedText(t, item)}
-              </li>
-            ))}
-          </ul>
+          {list(missing)}
           <p className={styles['text']}>{t('import.done.skippedHint')}</p>
+        </Notification>
+      )}
+      {check.length > 0 && (
+        <Notification tone="warning" title={t('import.done.check', { count: check.length })} live="off">
+          {list(check)}
         </Notification>
       )}
       <p className={styles['hint']}>

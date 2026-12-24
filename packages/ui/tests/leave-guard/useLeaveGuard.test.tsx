@@ -68,6 +68,18 @@ describe('useLeaveGuard: a save on its way (#715)', () => {
     expect(reloadAsks()).toBe(false);
   });
 
+  it('tells who asks before leaving that a save is running', () => {
+    const asked = () => {
+      const event = new CustomEvent(LEAVE_GUARD_CHECK_EVENT, { cancelable: true, detail: {} });
+      window.dispatchEvent(event);
+      return event.detail as { saving?: boolean };
+    };
+    const { rerender } = render(<Saving dirty />);
+    expect(asked().saving).toBeUndefined();
+    rerender(<Saving dirty sending />);
+    expect(asked().saving).toBe(true);
+  });
+
   it('the save ends well while the question is open: the question goes and the author gets there', () => {
     navigate.mockReset();
     const { rerender } = render(<Saving sending />);

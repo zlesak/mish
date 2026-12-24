@@ -57,5 +57,7 @@ const isProblemLike = (error: unknown): error is ProblemLike =>
 export function failureMessage(instance: Pick<i18n, 't'>, error: unknown): string {
   if (isProblemLike(error)) return problemMessage(instance, error);
   if (error instanceof TypeError && 'network' in error) return instance.t('common:noConnection');
+  // The client gave up waiting (answerWithin of @mish/api-client).
+  if (error instanceof Error && error.name === 'NoAnswerError') return instance.t('common:noAnswer');
   return problemMessage(instance, { code: 'INTERNAL_ERROR' });
 }

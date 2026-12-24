@@ -20,6 +20,7 @@ interface Props {
   id?: string;
   onRestore?: (b: Body) => void;
   offerEnabled?: boolean;
+  now?: () => number;
 }
 let api: ReturnType<typeof useLocalDraft<Body>>;
 function Harness(p: Props) {
@@ -35,7 +36,7 @@ function Harness(p: Props) {
     onRestore: p.onRestore ?? (() => {}),
     store: p.store,
     debounceMs: 5000,
-    now: () => NOW,
+    now: p.now ?? (() => NOW),
   });
   useEffect(() => {
     api = own;
@@ -161,7 +162,7 @@ describe('useLocalDraft', () => {
     expect(screen.queryByRole('button', { name: 'Obnovit' })).toBeNull();
   });
 
-  it('keep() of an open editor says no when nothing is unsaved, the write fails or an offer holds the record', async () => {
+  it('keep() of an open editor says no when nothing is unsaved or the write fails; an open offer does not stop it', async () => {
     const store = createMemoryStore();
     const view = render(<Harness store={store} current={START} dirty={false} />);
     expect(await api.keep()).toBe(false);
@@ -175,8 +176,8 @@ describe('useLocalDraft', () => {
     store.data.set('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'offered' } });
     render(<Harness store={store} current={{ text: 'moje' }} dirty />);
     await screen.findByRole('button', { name: 'Obnovit' });
-    expect(await api.keep()).toBe(false);
-    expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'offered' });
+    expect(await api.keep()).toBe(true);
+    expect([...store.data.values()].map((r) => r.body)).toEqual([{ text: 'offered' }, { text: 'moje' }]);
   });
 
   it('#584: text typed just before the save is stored when the editor is left', async () => {
@@ -192,7 +193,7 @@ describe('useLocalDraft', () => {
 
   it.each([
     ['discarded', () => api.discard()],
-    ['saved', () => api.clear()],
+    ['saved', (_: unknown, left: typeof api) => left.clear()],
     ['signed out', (store: ReturnType<typeof createMemoryStore>) => store.data.clear()],
   ])('#584: %s meanwhile: keep() says no and writes nothing back', async (_, meanwhile) => {
     const store = createMemoryStore();
@@ -202,7 +203,7 @@ describe('useLocalDraft', () => {
     first.unmount();
     render(<Harness store={store} current={START} dirty={false} />);
     await screen.findByRole('button', { name: 'Obnovit' });
-    await act(async () => void meanwhile(store));
+    await act(async () => void meanwhile(store as ReturnType<typeof createMemoryStore>, left));
     expect(await left.keep()).toBe(false);
     expect(store.data.size).toBe(0);
   });
@@ -228,14 +229,19 @@ describe('useLocalDraft', () => {
       await store.put('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'sent' } });
       const left = render(<Harness store={store} current={{ text: 'sent' }} dirty offerEnabled={false} />);
       const sending = api;
-      const opened = render(<Harness store={store} current={START} dirty={false} />);
+      left.unmount();
+      // Opened later: what it writes is newer than the editor that was left.
+      const later = () => NOW + 1;
+      const opened = render(<Harness store={store} current={START} dirty={false} now={later} />);
       await screen.findByRole('button', { name: 'Obnovit' });
-      opened.rerender(<Harness store={store} current={{ text: 'typed' }} dirty />);
-      await act(() => vi.advanceTimersByTimeAsync(5000)); // the write that was due finds the offer still open
+      opened.rerender(<Harness store={store} current={{ text: 'typed' }} dirty now={later} />);
+      await act(() => vi.advanceTimersByTimeAsync(5000));
       await act(async () => (end === 'clear' ? sending.clear() : api.discard()));
       await act(() => vi.advanceTimersByTimeAsync(5000));
-      expect(store.data.get('u1:chapter:new')?.body, end).toEqual({ text: 'typed' });
-      left.unmount();
+      expect(
+        [...store.data.values()].map((r) => r.body),
+        end,
+      ).toEqual([{ text: 'typed' }]);
       opened.unmount();
     }
   });
@@ -243,6 +249,9 @@ describe('useLocalDraft', () => {
   it('#584: a withdrawn offer that held the keyboard focus hands it to the page title', async () => {
     const store = createMemoryStore();
     await store.put('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'sent' } });
+    const sending = render(<Harness store={store} current={{ text: 'sent' }} dirty offerEnabled={false} />);
+    const saving = api;
+    sending.unmount();
     render(
       <>
         <h1 id={PAGE_TITLE_ID} tabIndex={-1}>
@@ -253,7 +262,7 @@ describe('useLocalDraft', () => {
     );
     const restore = await screen.findByRole('button', { name: 'Obnovit' });
     restore.focus();
-    await act(async () => api.clear());
+    await act(async () => saving.clear());
     expect(restore.isConnected).toBe(false);
     expect(document.activeElement).toBe(screen.getByRole('heading'));
   });
@@ -272,7 +281,8 @@ describe('useLocalDraft', () => {
   it('#584: keep() says no when the text is not stored: a newer text, a clean editor, a failing store, after clear()', async () => {
     const store = createMemoryStore();
     const view = render(<Harness store={store} current={{ text: 'a' }} dirty />);
-    store.data.set('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'newer' } });
+    await act(async () => {});
+    store.data.set('u1:chapter:new', { baseVersion: null, savedAt: NOW + 1, body: { text: 'newer' } });
     expect(await api.keep()).toBe(false);
     expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'newer' });
     store.data.set('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'a' } });
@@ -424,7 +434,7 @@ describe('useLocalDraft', () => {
     expect(store.data.size).toBe(0);
   });
 
-  it('NAV-007: typing while the restore offer is open does not overwrite the offered record', async () => {
+  it('NAV-007: typing while the restore offer is open is stored, and the offered text stays beside it', async () => {
     const store = createMemoryStore();
     await store.put('u1:chapter:new', { baseVersion: null, savedAt: NOW, body: { text: 'rozepsáno' } });
     const { rerender, unmount } = render(<Harness store={store} current={START} dirty={false} />);
@@ -433,7 +443,74 @@ describe('useLocalDraft', () => {
     await act(() => vi.advanceTimersByTimeAsync(6000));
     unmount();
     await act(() => vi.advanceTimersByTimeAsync(10));
-    expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'rozepsáno' });
+    expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'nové' });
+    expect(store.data.get(`u1:chapter:new~${NOW}`)?.body).toEqual({ text: 'rozepsáno' });
+  });
+});
+
+describe('useLocalDraft: typing while an older text is offered (#732)', () => {
+  const texts = (store: ReturnType<typeof createMemoryStore>) =>
+    [...store.data.values()].map((r) => (r.body as Body).text);
+  const older = { baseVersion: null, savedAt: NOW - 1000, body: { text: 'older' } };
+  const button = (name: string) => screen.findByRole('button', { name });
+  const press = async (name: string) =>
+    userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(await button(name));
+
+  /** The offer of `older` is open, and "typed" was typed and written beside it. */
+  async function typedOver() {
+    const store = createMemoryStore();
+    await store.put('u1:chapter:new', older);
+    const view = render(<Harness store={store} current={START} dirty={false} />);
+    await button('Obnovit');
+    view.rerender(<Harness store={store} current={{ text: 'typed' }} dirty />);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    return { store, view };
+  }
+
+  it('after a reload both are offered, the newer one first; only the person ends an offer', async () => {
+    const { store, view } = await typedOver();
+    view.unmount();
+    const restored: Body[] = [];
+    const next = render(<Harness store={store} current={START} dirty={false} onRestore={(b) => restored.push(b)} />);
+    await press('Zahodit');
+    await act(async () => {});
+    expect(texts(store)).toEqual(['older']);
+    next.unmount();
+    render(<Harness store={store} current={START} dirty={false} onRestore={(b) => restored.push(b)} />);
+    await press('Obnovit');
+    expect(restored).toEqual([{ text: 'older' }]);
+    expect(store.data.get('u1:chapter:new')?.body).toEqual({ text: 'older' });
+    expect(store.data.size).toBe(1);
+  });
+
+  it('restoring the offered text offers what was typed meanwhile next', async () => {
+    const { store, view } = await typedOver();
+    const restored: Body[] = [];
+    view.rerender(<Harness store={store} current={{ text: 'typed' }} dirty onRestore={(b) => restored.push(b)} />);
+    await press('Obnovit');
+    view.unmount();
+    expect(restored).toEqual([{ text: 'older' }]);
+    await act(async () => {});
+    expect(texts(store).sort()).toEqual(['older', 'typed']);
+    // The editor as the apps mount it anew from the restored text: no offer of that one, one of the typed.
+    render(
+      <Harness
+        store={store}
+        current={{ text: 'older' }}
+        dirty
+        offerEnabled={false}
+        onRestore={(b) => restored.push(b)}
+      />,
+    );
+    await press('Obnovit');
+    expect(restored).toEqual([{ text: 'older' }, { text: 'typed' }]);
+  });
+
+  it('a save of the open form leaves the unanswered offer stored', async () => {
+    const { store } = await typedOver();
+    await act(async () => api.clear());
+    expect(texts(store)).toEqual(['older']);
+    expect(await button('Obnovit')).toBeTruthy();
   });
 });
 
@@ -448,7 +525,7 @@ describe('useLocalDraft around a save (#590, #631)', () => {
     await waitFor(() => expect(store.data.size).toBe(0));
   });
 
-  it('a saved version that leaves later changes unsaved: written again on that version, the old offer is gone', async () => {
+  it('a saved version that leaves later changes unsaved: written again on that version, the old offer stays', async () => {
     const store = createMemoryStore();
     await store.put('u1:chapter:c1', record('older'));
     const props = { store, id: 'c1' };
@@ -458,7 +535,9 @@ describe('useLocalDraft around a save (#590, #631)', () => {
     await waitFor(() =>
       expect(store.data.get('u1:chapter:c1')).toMatchObject({ baseVersion: 2, body: { text: 'typed' } }),
     );
-    expect(screen.queryByRole('button', { name: 'Obnovit' })).toBeNull();
+    // Not answered yet, so still on offer; it replaces what was saved since, and says so.
+    expect(screen.getByRole('button', { name: 'Obnovit' })).toBeTruthy();
+    expect(screen.getByText('Mezitím se změnila')).toBeTruthy();
   });
 
   it('a new entity that got its id while typed on: the text moves to its key', async () => {
@@ -624,4 +703,14 @@ describe('useLocalDraft: an edit counts as written only when the write ended wel
     expect(stored(memory)).toEqual([{ text: 'a' }]);
     vi.restoreAllMocks();
   });
+});
+
+it('clear({ offered: true }) takes the offered text with it, for a confirmed replacement (#732)', async () => {
+  const store = createMemoryStore();
+  await store.put('u1:chapter:new', { baseVersion: null, savedAt: NOW - 1000, body: { text: 'older' } });
+  render(<Harness store={store} current={START} dirty={false} />);
+  await screen.findByRole('button', { name: 'Obnovit' });
+  await act(async () => api.clear({ offered: true }));
+  expect(store.data.size).toBe(0);
+  expect(screen.queryByRole('button', { name: 'Obnovit' })).toBeNull();
 });

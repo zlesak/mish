@@ -22,6 +22,8 @@ export interface SelectDialogProps {
   items: SelectDialogItem[];
   /** Pre-selected item (the current model of the subchapter, the current owner). */
   selectedId?: string;
+  /** False = the chosen id cannot be confirmed (yet). */
+  canSelect?: (id: string) => boolean;
   /** Called with the chosen item when the user confirms; the dialog then closes. */
   onSelect: (id: string) => void;
   cancelLabel: string;
@@ -64,6 +66,7 @@ export function SelectDialog({
   items,
   selectedId,
   onSelect,
+  canSelect,
   cancelLabel,
   confirmLabel,
   listLabel,
@@ -117,7 +120,7 @@ export function SelectDialog({
             {cancelLabel}
           </Button>
           <Button
-            isDisabled={chosen === undefined}
+            isDisabled={chosen === undefined || canSelect?.(chosen) === false}
             onPress={() => {
               if (chosen === undefined) return;
               onSelect(chosen);

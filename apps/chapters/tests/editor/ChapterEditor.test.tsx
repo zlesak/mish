@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { focusManager, onlineManager } from '@tanstack/react-query';
 import { useImperativeHandle } from 'react';
@@ -414,6 +414,9 @@ describe('creating a chapter (#25, #50)', () => {
     await save(2);
     expect(keys()[1]).toBe(keys()[0]);
     expect(await screen.findByText(t('editor.createUnknown.text'))).toBeTruthy();
+    // The title does not claim more than the text.
+    expect(screen.getByText(t('editor.left.saveUnknown'))).toBeTruthy();
+    expect(screen.queryByText(t('editor.saveFailed'))).toBeNull();
     await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' 2');
     await save(3);
     expect(keys()[2]).toBe(keys()[0]);
@@ -824,6 +827,27 @@ describe('editing a chapter', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
+  it('a save that fails under the question about leaving: after "Zůstat" the keyboard is on the save button', async () => {
+    await openStored();
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' II');
+    let reject!: (error: Error) => void;
+    writeGate = new Promise<void>((_, refuse) => (reject = refuse));
+    const saveDraft = () => screen.getByRole('button', { name: t('editor.actions.saveDraft') });
+    await user().click(saveDraft());
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    // As a browser, which takes the focus from a disabled button (jsdom leaves it); then a way out as Back.
+    (document.activeElement as HTMLElement).blur();
+    const link = Object.assign(document.createElement('a'), { href: '/models' });
+    document.body.append(link);
+    fireEvent.click(link);
+    link.remove();
+    await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    await act(async () => reject(new TypeError('Failed to fetch')));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    await user().click(within(dialog).getByRole('button', { name: t('editor.leave.stay') }));
+    await waitFor(() => expect(document.activeElement).toBe(saveDraft()));
+  });
+
   /** A save held on its way, and "Zrušit" asked about; `fail` / `conflict` end it. */
   async function leaveWhileSaving() {
     await openStored();
@@ -1007,7 +1031,10 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
     await user().click(within(dialog).getByRole('button', { name: t('editor.leave.leave') }));
     await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
-    expect(drafts.store!.data.size).toBe(0);
+    // What was typed now goes with the answer; the offer was not answered, so its text stays.
+    await waitFor(() =>
+      expect([...drafts.store!.data.values()].map((r) => (r.body as { name: string }).name)).toEqual(['Rozepsaná']),
+    );
   });
 });
 

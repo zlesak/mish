@@ -610,6 +610,7 @@
     }
   },
   "owner": {
+    "loading": "⟦Ňááčíťáám ůčííťělěě…⟧",
     "button": "⟦Žměěňíť vláášťňíkáá⟧",
     "title": "⟦Přěěďáť káápíťóólů „{name}“ jííňémůů ůčííťělíí⟧",
     "search": "⟦Hlěěďáť ůůčíťěělě póóďlě jmééňá⟧",
@@ -690,6 +691,7 @@
       "convertedText": "⟦ťěěxť, ňáďpííšý (ž káápíťóól kňíhýý šě šťáálý póóďkápííťólýý), šěžňáámý, ťáábůlkýý á óóbřážkýý, í ťýý, ňá kťěěřé kňííhá jěěň óďkáážóváálá⟧",
       "skipped": "⟦Ňěěpřěvěěďěňóó ({count, number})⟧",
       "skippedHint": "⟦Ňáá míšťěě ňěpřěěvěďěěňéhóó óbšááhů jšóóů v ťěěxťů óóžňáčěěňé blóóký, kťěěřé můůžěťěě šmážááť ňěbóó ňáhřááďíť.⟧",
+      "check": "⟦Kěě kóňťřóólě ({count, number})⟧",
       "modelsHint": "⟦Móóďělýý póďkáápíťóól ímpóóřť ňěpříířážůůjě; výýběřťěě jě v ěěďíťóóřů.⟧",
       "openEditor": "⟦ÓÓťěvřííť v ěďííťóřůů⟧",
       "source": "⟦{text} · {source}⟧"

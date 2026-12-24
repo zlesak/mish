@@ -11,6 +11,8 @@ export const SIGN_OUT_CHECK = 'mish:sign-out-check';
 
 interface Loses {
   unsaved: boolean;
+  /** A save is on its way: said instead of "unsaved". */
+  saving?: boolean;
   attempt?: { unsent: boolean; timed: boolean };
   /** The queue of answers did not tell in time: something may wait there. */
   mayLose?: boolean;
@@ -29,14 +31,15 @@ export interface Question {
  */
 async function whatIsLost(): Promise<Loses | null> {
   // The page is asked at once, as it is at the click.
-  const unsaved = !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK, { cancelable: true }));
+  const guards: { saving?: boolean } = {};
+  const unsaved = !window.dispatchEvent(new CustomEvent(LEAVE_GUARD_CHECK, { cancelable: true, detail: guards }));
   const found: Pick<Loses, 'attempt' | 'mayLose'> = {};
   window.dispatchEvent(new CustomEvent(SIGN_OUT_CHECK, { detail: found }));
   const state = getAuthClient().getState();
   const queued = 'user' in state ? await findQueuedAnswers(state.user.id) : null;
   if (queued === 'unknown') found.mayLose = !found.attempt?.unsent;
   else if (queued) found.attempt = { unsent: true, timed: queued.timed || found.attempt?.timed === true };
-  return unsaved || found.attempt || found.mayLose ? { unsaved, ...found } : null;
+  return unsaved || found.attempt || found.mayLose ? { unsaved, ...guards, ...found } : null;
 }
 
 /** Whether `now` would lose something that `confirmed` did not name; what was confirmed once is not asked again. */
@@ -51,9 +54,9 @@ function isNew(now: Loses, confirmed: Loses): boolean {
   );
 }
 
-export function questionText(t: TFunction<'shell'>, { unsaved, attempt, mayLose }: Loses): string {
+export function questionText(t: TFunction<'shell'>, { unsaved, saving, attempt, mayLose }: Loses): string {
   return [
-    unsaved && t('shell:account.signOutAsk.unsaved'),
+    unsaved && (saving ? t('shell:account.signOutAsk.saving') : t('shell:account.signOutAsk.unsaved')),
     attempt && t('shell:account.signOutAsk.attempt'),
     attempt?.timed && t('shell:account.signOutAsk.timed'),
     attempt?.unsent && t('shell:account.signOutAsk.unsent'),

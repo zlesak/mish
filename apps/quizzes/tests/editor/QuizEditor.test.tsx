@@ -1189,6 +1189,28 @@ describe('editing a stored quiz', () => {
     expect(record()?.name).toContain('!');
   });
 
+  it('a save that fails under the question about leaving: after "Zůstat" the keyboard is on the save button', async () => {
+    let reject!: (error: Error) => void;
+    const gate = new Promise<Response>((_, refuse) => (reject = refuse));
+    replies.update = () => gate as unknown as Response;
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), '!');
+    const saveDraft = () => screen.getByRole('button', { name: t('bar.saveDraft') });
+    await u.click(saveDraft());
+    // As a browser, which takes the focus from a disabled button (jsdom leaves it); then a way out as Back.
+    (document.activeElement as HTMLElement).blur();
+    const link = Object.assign(document.createElement('a'), { href: '/models' });
+    document.body.append(link);
+    fireEvent.click(link);
+    link.remove();
+    await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    await act(async () => reject(new TypeError('Failed to fetch')));
+    const dialog = await screen.findByRole('alertdialog', { name: t('leave.title') });
+    await u.click(within(dialog).getByRole('button', { name: t('leave.stay') }));
+    await waitFor(() => expect(document.activeElement).toBe(saveDraft()));
+  });
+
   it('unsaved changes: "Zrušit" asks "Odejít bez uložení?", staying keeps the form and leaving goes to the quiz', async () => {
     await openStored();
     const u = user();
@@ -1598,7 +1620,12 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     const dialog = await screen.findByRole('alertdialog', { name: t('leave.title') });
     await u.click(within(dialog).getByRole('button', { name: t('leave.leave') }));
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
-    expect(drafts.store!.data.size).toBe(0);
+    // What was typed now goes with the answer; the offer was not answered, so its text stays.
+    await waitFor(() =>
+      expect([...drafts.store!.data.values()].map((r) => (r.body as { name: string }).name)).toEqual([
+        'Rozepsaný kvíz',
+      ]),
+    );
   });
 });
 
@@ -2927,6 +2954,9 @@ describe('a create without an answer: the next save finds out what happened (#64
     enter(nameField(), ' dál');
     await save();
     expect(await screen.findByText(t('createUnknown.text'))).toBeTruthy();
+    // The title does not claim more than the text.
+    expect(screen.getByText(t('left.saveUnknown'))).toBeTruthy();
+    expect(screen.queryByText(t('saveFailed'))).toBeNull();
     await save();
     await waitFor(() => expect(posts()).toHaveLength(3));
     await save();

@@ -4,7 +4,7 @@ import type { Operation } from '@mish/api-client/operations';
 import type { FileCheckResult } from '@mish/api-client/models';
 import { uploadIdsOf, type InputFileDesc } from '@mish/model-files';
 import { checkFollower, type CheckFollower } from './checkFollower';
-import { checkPickedFile } from './checks';
+import { checkPickedFile, type LocalCheck } from './checks';
 import {
   afterSave,
   conflictFor,
@@ -27,6 +27,34 @@ export interface PendingConflict {
 }
 
 const newKey = () => crypto.randomUUID();
+
+/** A picked file whose check in the browser has not ended: listed, and waited for like an upload. */
+export interface PickedEntry {
+  readonly key: string;
+  readonly file: File;
+}
+
+/** A check that takes longer is given up (a file that stopped being readable): the files behind it wait for it. */
+export const CHECK_LIMIT_MS = 60_000;
+
+/** The check of `file`; undefined when the file was removed meanwhile, unreadable when it does not end in time. */
+function checked(file: File, signal: AbortSignal): Promise<LocalCheck | undefined> {
+  if (signal.aborted) return Promise.resolve(undefined);
+  return new Promise((resolve, reject) => {
+    const done = (check: LocalCheck | undefined) => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', removed);
+      resolve(check);
+    };
+    const removed = () => done(undefined);
+    const timer = setTimeout(
+      () => done({ type: null, errors: [{ code: 'FILE_UNREADABLE', severity: 'error' }], warnings: [] }),
+      CHECK_LIMIT_MS,
+    );
+    signal.addEventListener('abort', removed);
+    checkPickedFile(file).then(done, reject);
+  });
+}
 
 /** What the hook talks to; replaceable in tests. */
 export interface UploadDeps {
@@ -69,6 +97,7 @@ export function useUploads(
   const [entries, setEntries] = useState<readonly FileEntry[]>(initial);
   const [mode, setMode] = useState<GlbTextureMode>(initialMode);
   const [conflict, setConflict] = useState<PendingConflict | null>(null);
+  const [picked, setPicked] = useState<readonly PickedEntry[]>([]);
   const entriesRef = useRef(entries);
   const modeRef = useRef(mode);
   /** One controller per file: removing or replacing it aborts its upload, re-login wait and check. */
@@ -97,6 +126,8 @@ export function useUploads(
     });
   }, []);
 
+  const unpick = useCallback((key: string) => setPicked((all) => all.filter((p) => p.key !== key)), []);
+
   const drop = useCallback((key: string) => {
     controllersRef.current.get(key)?.abort();
     controllersRef.current.delete(key);
@@ -119,6 +150,7 @@ export function useUploads(
       const at = entriesRef.current.findIndex((e) => e.key === key);
       const removed = entriesRef.current[at];
       drop(key);
+      unpick(key);
       const back = removed?.replaced;
       if (!back) return;
       if (removed?.replacedMode) {
@@ -131,7 +163,7 @@ export function useUploads(
         return next;
       });
     },
-    [drop],
+    [drop, unpick],
   );
 
   const upload = useCallback(
@@ -205,10 +237,11 @@ export function useUploads(
     );
 
   /** One dropped file: check, resolve its conflict, add, upload. Files are handled one after another. */
-  const addOne = async (file: File) => {
-    const check = await checkPickedFile(file);
+  const addOne = async ({ key, file }: PickedEntry, signal: AbortSignal) => {
+    const check = await checked(file, signal);
+    if (check === undefined) return;
     let candidate: FileEntry = {
-      key: newKey(),
+      key,
       file,
       check,
       status: check.errors.length > 0 ? 'invalid' : 'uploading',
@@ -225,7 +258,7 @@ export function useUploads(
         const next = choice === 'additional' ? 'additional' : 'replace';
         modeRef.current = next;
         setMode(next);
-      } else if (choice === 'keep') return;
+      } else if (choice === 'keep') return unpick(key);
       else {
         const { existing } = found;
         at = entriesRef.current.findIndex((e) => e.key === existing.key);
@@ -246,19 +279,31 @@ export function useUploads(
         drop(existing.key);
       }
     }
+    // At once too: the next file is judged against it, maybe before React has run the update.
+    entriesRef.current = entriesRef.current.toSpliced(at, 0, candidate);
     setEntries((all) => {
       const next = all.toSpliced(at, 0, candidate);
       entriesRef.current = next;
       return next;
     });
+    unpick(key);
     if (candidate.status !== 'invalid') void upload(candidate);
   };
 
   const add = (files: readonly File[]) => {
-    for (const file of files)
+    for (const file of files) {
+      const entry = { key: newKey(), file };
+      // Removing the file while it is checked aborts it here.
+      const controller = new AbortController();
+      controllersRef.current.set(entry.key, controller);
+      setPicked((all) => [...all, entry]);
       queueRef.current = queueRef.current
-        .then(() => addOne(file))
-        .catch((error: unknown) => console.error('[models] adding a file failed', (error as Error).name));
+        .then(() => addOne(entry, controller.signal))
+        .catch((error: unknown) => {
+          unpick(entry.key);
+          console.error('[models] adding a file failed', (error as Error).name);
+        });
+    }
   };
 
   /** "Zkusit znovu": the one file again, with a new Idempotency-Key (the old upload never completed). */
@@ -303,5 +348,5 @@ export function useUploads(
     return { released, removed };
   }, []);
 
-  return { entries, mode, conflict, add, remove, retry, setLabel, sendAgain, saved };
+  return { entries, picked, mode, conflict, add, remove, retry, setLabel, sendAgain, saved };
 }

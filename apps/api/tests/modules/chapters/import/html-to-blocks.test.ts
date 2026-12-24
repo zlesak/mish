@@ -252,6 +252,17 @@ describe('NIT-5: an image inside a list item or a table cell is reported, not si
   });
 });
 
+describe('a refused image in a paragraph is reported once, by why it was refused', () => {
+  it.each([
+    '<p><img src="https://example.org/x.png">text</p>',
+    '<p><span><img src="https://example.org/x.png"></span>text</p>',
+  ])('%s', async (html) => {
+    const { blocks, skipped } = await htmlToBlocks(html);
+    expect(skipped.map((s) => s.code)).toEqual(['EXTERNAL_IMAGE']);
+    expect(blocks.map((b) => b.type)).toEqual(['paragraph']);
+  });
+});
+
 describe('a link to an image inside the archive becomes an image block (user decision, M2-11 round 4)', () => {
   const resolve = async (src: string) =>
     src.includes('missing') ? { skip: { code: 'MISSING_IMAGE', source: src } } : { url: PNG };

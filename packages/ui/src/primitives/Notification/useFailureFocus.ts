@@ -6,15 +6,28 @@ import { useEffect, useRef } from 'react';
  * that started it (`button`), so the keyboard goes on from there and can save again.
  *
  * Only while the focus is lost: a notice that takes it itself, or a user who has moved on, keeps it. `failure` must be a
- * new value for every failed save.
+ * new value for every failed save. `covered` = a dialog stands over the form (the question about leaving): the focus
+ * goes back only once it is gone.
  */
-export function useFailureFocus(failure: unknown, button: () => HTMLElement | null | undefined): void {
+export function useFailureFocus(failure: unknown, button: () => HTMLElement | null | undefined, covered = false): void {
   const buttonRef = useRef(button);
   useEffect(() => {
     buttonRef.current = button;
   });
+  const coveredRef = useRef(false);
   useEffect(() => {
-    const active = document.activeElement;
-    if (failure && (!active || active === document.body)) buttonRef.current()?.focus();
-  }, [failure]);
+    if (covered) {
+      coveredRef.current = true;
+      return;
+    }
+    const focus = () => {
+      const active = document.activeElement;
+      if (failure && (!active || active === document.body)) buttonRef.current()?.focus();
+    };
+    if (!coveredRef.current) return focus();
+    coveredRef.current = false;
+    // After the closed dialog has given the focus back.
+    const frame = requestAnimationFrame(focus);
+    return () => cancelAnimationFrame(frame);
+  }, [failure, covered]);
 }
