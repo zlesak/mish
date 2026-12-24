@@ -90,7 +90,7 @@ systému Mongo ObjectId. Čas je `date-time` (ISO 8601, UTC).
 | `size` | 1–100, výchozí 10 (UI nabízí 10/20/50/100) |
 | `sortBy` | `name`, `created`, `updated`, `description`, `creatorId`, `creatorName`; u výsledků navíc `totalScore`, `percentage` |
 | `sortDir` | `asc` / `desc`; výchozí `name asc`, u výsledků `created desc` |
-| `name`, `searchText` | podřetězec názvu bez ohledu na velikost písmen (doslovně, ne regex); `name` má přednost |
+| `name`, `searchText` | podřetězec názvu bez ohledu na velikost písmen, diakritiku a neviditelné znaky (doslovně, ne regex); `name` má přednost |
 | `creatorId`, `creatorName` | přesné `sub` autora / podřetězec jména autora |
 | `createdFrom`, `createdTo` | interval vytvoření včetně mezí, okamžiky v UTC (UI posílá UTC hranice lokálního dne, R11) |
 | `updatedFrom`, `updatedTo` | interval poslední změny včetně mezí, UTC (filtr „Upraveno od–do“, #91) |
