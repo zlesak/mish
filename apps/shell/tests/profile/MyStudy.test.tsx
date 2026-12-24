@@ -214,7 +214,8 @@ describe('Moje studium in the profile (AN-6)', () => {
     const cells = rows.map((row) =>
       within(row)
         .getAllByRole('cell')
-        .map((c) => plain(c.textContent)),
+        // The value; the heading before it is for the eye only (the list of pairs, #666).
+        .map((c) => plain(c.lastElementChild!.textContent)),
     );
     expect(cells).toEqual([
       ['72 %', plain(t('results.band', { from: 70, to: 75 }))],
@@ -228,6 +229,20 @@ describe('Moje studium in the profile (AN-6)', () => {
     ).toEqual([t('results.quiz'), t('results.own'), t('results.cohort')]);
     expect(within(results).getByText(t('results.hint'))).toBeTruthy();
     expect(results.textContent).not.toMatch(/pořadí:|percentil:|rank/i);
+  });
+
+  it('#666: the table keeps its roles when it is drawn as pairs, and each value carries its heading for the eye', async () => {
+    body = () => json(studySummary({ quizAverages: [{ quizId: 'q1', quizName: 'Mozek', own: 45, cohort: 60 }] }));
+    await renderProfile();
+    const table = await within(await section()).findByRole('table', { name: t('results.caption') });
+    expect(table.getAttribute('role')).toBe('table');
+    for (const row of table.querySelectorAll('tr')) expect(row.getAttribute('role')).toBe('row');
+    expect([...table.querySelectorAll('thead, tbody')].map((g) => g.getAttribute('role'))).toEqual([
+      'rowgroup',
+      'rowgroup',
+    ]);
+    const labels = [...table.querySelectorAll('tbody td > [aria-hidden="true"]')].map((label) => label.textContent);
+    expect(labels).toEqual([t('results.own'), t('results.cohort')]);
   });
 
   it('the table scrolls inside its own box, so a narrow screen (320 px) never scrolls the page sideways', async () => {

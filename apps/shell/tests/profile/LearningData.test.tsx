@@ -172,6 +172,22 @@ describe('Data o mém učení in the profile (AN-8)', () => {
     expect(within(await section()).getByRole('status').textContent).toBe(t('objection.withdrawn'));
   });
 
+  it('#666: the confirmation stands before the long description, and a failure does not look like a success', async () => {
+    await renderProfile();
+    const box = await checkbox();
+    const status = within(await section()).getByRole('status');
+    const description = document.getElementById(box.getAttribute('aria-describedby')!)!;
+    expect(status.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(box);
+    await vi.waitFor(() => expect(status.textContent).toBe(t('objection.saved')));
+    expect(status.querySelector('svg')).not.toBeNull();
+    const saved = status.className;
+    save = () => problem(400);
+    fireEvent.click(box);
+    await vi.waitFor(() => expect(status.textContent).toBe(t('objection.failed')));
+    expect(status.className).not.toBe(saved);
+  });
+
   it('AN-050: when saving fails the checkbox stays as the server has it, the failure is said, and the collectors are not told', async () => {
     save = () => problem(400);
     await renderProfile();

@@ -208,7 +208,7 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
         )}
       </section>
 
-      <section aria-labelledby={resultsId} className={styles.section}>
+      <section aria-labelledby={resultsId} className={`${styles.section} ${styles.results}`}>
         <h3 id={resultsId} className={styles.heading}>
           {t('profile.study.results.title')}
         </h3>
@@ -220,30 +220,45 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
         ) : (
           <>
             <ScrollRegion aria-labelledby={captionId}>
-              <table className={styles.table}>
+              {/* The roles are named: a narrow window draws the table as blocks, which drops them in some browsers. */}
+              <table role="table" className={`${styles.table} ${styles.pairs}`}>
                 <caption id={captionId} className={styles.caption}>
                   {t('profile.study.results.caption')}
                 </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">{t('profile.study.results.quiz')}</th>
-                    <th scope="col" className={styles.number}>
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" scope="col">
+                      {t('profile.study.results.quiz')}
+                    </th>
+                    <th role="columnheader" scope="col" className={styles.number}>
                       {t('profile.study.results.own')}
                     </th>
-                    <th scope="col" className={styles.number}>
+                    <th role="columnheader" scope="col" className={styles.number}>
                       {t('profile.study.results.cohort')}
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   {quizAverages.map((row) => (
-                    <tr key={row.quizId}>
-                      <th scope="row">{row.quizName}</th>
-                      <td className={styles.number}>{format.percentage(row.own, { wholeDown: true })}</td>
-                      <td className={styles.number}>
-                        {row.cohort === null
-                          ? t('profile.study.results.fewData')
-                          : t('profile.study.results.band', { from: row.cohort, to: row.cohort + 5 })}
+                    <tr role="row" key={row.quizId}>
+                      <th role="rowheader" scope="row">
+                        {row.quizName}
+                      </th>
+                      <td role="cell" className={styles.number}>
+                        <span aria-hidden="true" className={styles.cellLabel}>
+                          {t('profile.study.results.own')}
+                        </span>
+                        <span>{format.percentage(row.own, { wholeDown: true })}</span>
+                      </td>
+                      <td role="cell" className={styles.number}>
+                        <span aria-hidden="true" className={styles.cellLabel}>
+                          {t('profile.study.results.cohort')}
+                        </span>
+                        <span>
+                          {row.cohort === null
+                            ? t('profile.study.results.fewData')
+                            : t('profile.study.results.band', { from: row.cohort, to: row.cohort + 5 })}
+                        </span>
                       </td>
                     </tr>
                   ))}

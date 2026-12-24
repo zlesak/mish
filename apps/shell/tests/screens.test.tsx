@@ -191,6 +191,9 @@ describe('profile (#62 for v1)', () => {
       ['#settings', t('profile.settings')],
     ]);
     for (const link of links) expect(document.querySelector(link.getAttribute('href')!)).not.toBeNull();
+    // The anchors name nothing a second time.
+    for (const title of [t('profile.study.title'), t('profile.data.title')])
+      expect(screen.queryByRole('group', { name: title })).toBeNull();
   });
 
   it("account: only the name – no roles, no link to the identity provider's account console", async () => {

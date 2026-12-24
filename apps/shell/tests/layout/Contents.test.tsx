@@ -33,7 +33,8 @@ beforeEach(() => {
   vi.stubGlobal('scrollY', 0);
   Object.defineProperty(document.documentElement, 'scrollHeight', { configurable: true, value: 3000 });
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-    return { top: tops[this.id] ?? 0 } as DOMRect;
+    const top = tops[this.id] ?? 0;
+    return { top, bottom: top + 100 } as DOMRect;
   });
 });
 afterEach(() => {
@@ -110,5 +111,81 @@ describe('contents at the side', () => {
     details.open = true;
     fireEvent.click(screen.getAllByRole('link', { name: 'Second', hidden: true })[1]!);
     expect(details.open).toBe(false);
+  });
+});
+
+describe('a page loaded at the address of a section (#666)', () => {
+  let resized: () => void = () => undefined;
+  let into: ReturnType<typeof vi.fn<(this: Element) => void>>;
+  const jumped = () => into.mock.contexts.map((element) => (element as Element).id);
+
+  beforeEach(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(run: () => void) {
+          resized = run;
+        }
+        observe() {}
+        disconnect() {
+          resized = () => undefined;
+        }
+      },
+    );
+    into = vi.fn();
+    Element.prototype.scrollIntoView = into;
+  });
+  afterEach(() => {
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+  const grow = async () => {
+    act(() => resized());
+    await paint();
+  };
+
+  it('scrolls to the section, gives it the focus and follows it while the page grows above it', async () => {
+    show('/info#two');
+    await paint();
+    expect(jumped()).toEqual(['two']);
+    expect(document.activeElement?.id).toBe('two');
+    await grow();
+    expect(jumped()).toEqual(['two', 'two']);
+  });
+
+  it.each(['wheel', 'touchstart', 'pointerdown', 'keydown'])('leaves the page alone after a %s', async (type) => {
+    show('/info#two');
+    await paint();
+    fireEvent(window, new Event(type));
+    await grow();
+    expect(jumped()).toEqual(['two']);
+  });
+
+  // A reload brings back a position before the parts have arrived, cut to the height there is by then.
+  it('goes to the section even where the browser brought the page part of the way', async () => {
+    vi.stubGlobal('scrollY', 177);
+    show('/info#two');
+    await paint();
+    expect(jumped()).toEqual(['two']);
+  });
+
+  it('marks only what is in view', async () => {
+    vi.stubGlobal('scrollY', 2000);
+    tops = { one: -1900, two: -1100, three: 100 };
+    Element.prototype.scrollIntoView = () => undefined;
+    show('/info#one');
+    await paint();
+    expect(currents()[0]).toBe('#three location');
+  });
+});
+
+describe('the end of a page with short sections (#666)', () => {
+  it('gives each of the last sections its turn before the very end', async () => {
+    show();
+    await paint();
+    // 200 px are left: the line has moved down to 400 px.
+    await scrollTo(2200, { one: -2100, two: -100, three: 350 });
+    expect(currents()[0]).toBe('#three location');
+    await scrollTo(2100, { one: -2000, two: 0, three: 450 });
+    expect(currents()[0]).toBe('#two location');
   });
 });

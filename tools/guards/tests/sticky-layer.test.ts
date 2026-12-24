@@ -20,6 +20,8 @@ const NO_LAYER_NEEDED: Record<string, string> = {
     'the model column beside the text (wide layout): the text never scrolls under it, it scrolls itself',
   'apps/quizzes/src/overview/Overview.module.css .detailGrid':
     'the details of a question stick sideways only and are alone in their row: nothing scrolls under them',
+  'apps/shell/src/layout/Contents.module.css @container (width >= 52rem) > .nav':
+    'the contents beside the text in a column of their own (two-column layout): the text never scrolls under them',
 };
 
 interface Rule {

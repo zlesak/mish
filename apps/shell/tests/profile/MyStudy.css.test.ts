@@ -18,3 +18,14 @@ describe('"Moje studium" in the profile on a phone', () => {
     expect(css).toMatch(/\.counts div \{[^}]*min-inline-size: min\(100%, 10rem\)/);
   });
 });
+
+describe('the results of "Moje studium" on a narrow window (#666)', () => {
+  const css = fs.readFileSync(path.join(__dirname, '../../src/profile/MyStudy.module.css'), 'utf8');
+
+  it('the table becomes a list of pairs; its headings stay for a screen reader', () => {
+    expect(css).toMatch(/\.results \{[^}]*container-type: inline-size/);
+    expect(css).toMatch(/@container \(width < 30rem\) \{/);
+    expect(css).toMatch(/\.pairs thead \{[^}]*clip-path: inset\(50%\)/);
+    expect(css).toMatch(/\.cellLabel \{[^}]*display: none/);
+  });
+});

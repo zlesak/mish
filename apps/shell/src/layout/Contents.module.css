@@ -120,4 +120,8 @@
   .nav {
     display: none;
   }
+
+  .text {
+    max-inline-size: none;
+  }
 }

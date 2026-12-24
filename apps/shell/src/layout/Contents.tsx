@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router';
 import styles from './Contents.module.css';
 
@@ -12,11 +12,21 @@ export interface ContentsItem {
 const LINE = 1 / 3;
 /** Ignores a sub-pixel difference of the scroll position. */
 const STILL = 2;
+/** The longest a page loaded at a section follows it: by then what was on its way has arrived. */
+const FOLLOW_MS = 10_000;
+/** What shows that the person has taken over the page. */
+const TAKEN_OVER = ['wheel', 'touchstart', 'pointerdown', 'keydown', 'popstate'] as const;
+
+const inView = (id: string): boolean => {
+  const box = document.getElementById(id)?.getBoundingClientRect();
+  return !!box && box.top < window.innerHeight && box.bottom > 0;
+};
 
 /**
- * The section in view: the last one whose top is above a line in the upper third of the window, the last of all at the
- * end of the page. A chosen section (a link of the contents, the fragment of the address) stays marked while the page
- * stays where the jump ended, since the last sections of a page cannot be scrolled to the top.
+ * The section in view: the last one whose top is above a line in the upper third of the window. Near the end of the page
+ * the line moves down to the bottom of the window, so each short section there gets its turn. A chosen section (a link
+ * of the contents, the fragment of the address) stays marked while it is in view and the page stays where the jump
+ * ended.
  */
 function useCurrentSection(ids: readonly string[]) {
   const { hash, key } = useLocation();
@@ -32,16 +42,18 @@ function useCurrentSection(ids: readonly string[]) {
       const pin = pinRef.current;
       if (pin) {
         pin.at ??= window.scrollY;
-        if (Math.abs(window.scrollY - pin.at) < STILL) return setCurrent(pin.id);
+        if (Math.abs(window.scrollY - pin.at) < STILL && inView(pin.id)) return setCurrent(pin.id);
         pinRef.current = undefined;
       }
       const sections = list.split(' ');
-      const ended =
-        window.scrollY > 0 && window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - STILL;
+      const left = document.documentElement.scrollHeight - window.innerHeight - window.scrollY;
+      const usual = window.innerHeight * LINE;
+      const line = window.scrollY > 0 ? Math.max(usual, window.innerHeight - left) : usual;
       const above = sections.filter((id) => {
         const element = document.getElementById(id);
-        return !!element && element.getBoundingClientRect().top <= window.innerHeight * LINE;
+        return !!element && element.getBoundingClientRect().top <= line;
       });
+      const ended = window.scrollY > 0 && left <= STILL;
       setCurrent((ended ? sections.at(-1) : above.at(-1)) ?? sections[0]);
     };
     const soon = () => {
@@ -62,18 +74,60 @@ function useCurrentSection(ids: readonly string[]) {
     };
   }, [list]);
 
-  const choose = (id: string) => {
+  const choose = useCallback((id: string) => {
     // The position is read in the next frame, after the jump.
     pinRef.current = { id, at: null };
     scheduleRef.current?.();
-  };
+  }, []);
 
   useEffect(() => {
     const id = hash.slice(1);
     if (list.split(' ').includes(id)) choose(id);
-  }, [hash, key, list]);
+  }, [hash, key, list, choose]);
 
   return [current, choose] as const;
+}
+
+/**
+ * A page loaded (or reloaded) at the address of a section: the browser looks for the section before the page is drawn,
+ * so it is scrolled to here, and followed while parts above it arrive and push it down, until the person takes over.
+ * This wins over the position a reload brings back, which is cut to the height the page has before its parts arrive.
+ */
+function useArrival(ids: readonly string[], choose: (id: string) => void) {
+  const { hash } = useLocation();
+  const [arrivedAt] = useState(() => hash.slice(1));
+  const known = ids.includes(arrivedAt);
+
+  useEffect(() => {
+    if (!known) return;
+    let sizes: ResizeObserver | undefined;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const listening = new AbortController();
+    const stop = () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+      sizes?.disconnect();
+      listening.abort();
+    };
+    const align = () => {
+      document.getElementById(arrivedAt)?.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+      choose(arrivedAt);
+    };
+    // A frame later: after the focus and the scroll of a navigation inside the application.
+    const frame = requestAnimationFrame(() => {
+      const target = document.getElementById(arrivedAt);
+      if (!target) return;
+      align();
+      if (document.activeElement === document.body) target.focus({ preventScroll: true });
+      if (typeof ResizeObserver !== 'undefined') {
+        sizes = new ResizeObserver(align);
+        sizes.observe(document.body);
+      }
+      timer = setTimeout(stop, FOLLOW_MS);
+    });
+    TAKEN_OVER.forEach((type) => window.addEventListener(type, stop, { passive: true, signal: listening.signal }));
+    return stop;
+  }, [arrivedAt, known, choose]);
 }
 
 /**
@@ -93,7 +147,9 @@ export function WithContents({
   narrow?: 'disclosure' | 'hidden';
   children: ReactNode;
 }) {
-  const [current, choose] = useCurrentSection(items.map((item) => item.id));
+  const ids = items.map((item) => item.id);
+  const [current, choose] = useCurrentSection(ids);
+  useArrival(ids, choose);
   const links = () => (
     <ul>
       {items.map((item) => (

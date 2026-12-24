@@ -34,6 +34,12 @@
   cursor: not-allowed;
 }
 
+/* The whole row, under the box and its label: a message keeps its width on a phone. */
+.note {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
 .description {
   grid-column: 2;
   color: var(--mish-color-ink-muted);

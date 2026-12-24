@@ -87,13 +87,18 @@
   border-block-start: var(--mish-border-width) solid var(--mish-color-border);
 }
 
-/* #246: a profile without contents is a centred column of the width of a panel; below that width it is the full width
-   (reflow at 320 px). */
+/* #246: a profile without contents is one column of the width of a panel, under the page's heading; below that width
+   it is the full width (reflow at 320 px). */
 .stack {
   display: grid;
   inline-size: 100%;
   max-inline-size: var(--mish-size-measure);
-  margin-inline: auto;
   gap: var(--mish-space-6);
   grid-template-columns: minmax(0, 1fr);
+}
+
+@media print {
+  .stack {
+    max-inline-size: none;
+  }
 }

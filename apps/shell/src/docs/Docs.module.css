@@ -20,6 +20,12 @@
   align-items: end;
 }
 
+/* The search: the width of a narrow window, never wider than a comfortable field. */
+.tools > :first-child {
+  flex: 1 1 18rem;
+  max-inline-size: 30rem;
+}
+
 .areaSelect {
   display: none;
 }
@@ -165,4 +171,12 @@
 .nextPrev a:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: var(--mish-focus-offset);
+}
+
+@media print {
+  .overview,
+  .reading,
+  .guide > :is(p, ol, ul, h2, h3) {
+    max-inline-size: none;
+  }
 }

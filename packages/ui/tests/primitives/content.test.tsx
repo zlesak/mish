@@ -64,6 +64,15 @@ describe('DateField', () => {
 });
 
 describe('Checkbox', () => {
+  it('#666: a note stands between the label and the hint, outside the description of the box', () => {
+    render(<Checkbox label="Námitka" description="Dlouhý popis." note={<p>Uloženo.</p>} />);
+    const box = screen.getByRole('checkbox', { name: 'Námitka' });
+    const note = screen.getByText('Uloženo.');
+    expect(note.parentElement!.previousElementSibling!.tagName).toBe('LABEL');
+    expect(note.parentElement!.nextElementSibling!.textContent).toBe('Dlouhý popis.');
+    expect(document.getElementById(box.getAttribute('aria-describedby')!)!.textContent).toBe('Dlouhý popis.');
+  });
+
   it('toggles by its label and links the hint', async () => {
     const onChange = vi.fn();
     render(<Checkbox label="Jen publikované" description="Koncepty se skryjí." onChange={onChange} />);

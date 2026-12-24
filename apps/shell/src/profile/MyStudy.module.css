@@ -142,6 +142,69 @@
   white-space: normal;
 }
 
+/* The message of the objection says nothing yet: there for a screen reader, not seen. */
+.unsaid {
+  position: absolute;
+  inline-size: var(--mish-border-width);
+  block-size: var(--mish-border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.results {
+  container-type: inline-size;
+}
+
+.cellLabel {
+  display: none;
+}
+
+/* Where the three columns have no room (a phone, large text) each quiz is its name with two pairs under it (#666). The
+   headings stay for a screen reader; each value shows its own. */
+@container (width < 30rem) {
+  .pairs,
+  .pairs caption,
+  .pairs tbody,
+  .pairs tr,
+  .pairs th,
+  .pairs td {
+    display: block;
+  }
+
+  .pairs thead {
+    position: absolute;
+    inline-size: var(--mish-border-width);
+    block-size: var(--mish-border-width);
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .pairs tbody tr {
+    padding-block: var(--mish-space-2);
+    border-block-end: var(--mish-border-width) solid var(--mish-color-border);
+  }
+
+  .pairs tbody th,
+  .pairs tbody td {
+    min-inline-size: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .pairs tbody td {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 var(--mish-space-3);
+    white-space: normal;
+  }
+
+  .cellLabel {
+    display: inline;
+    color: var(--mish-color-ink-muted);
+  }
+}
+
 /* The one line of the compact block on the overview. */
 .line {
   margin: 0;

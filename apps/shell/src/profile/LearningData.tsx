@@ -11,7 +11,7 @@ import {
 import { useFormat, useTranslation } from '@mish/i18n';
 import { announceLearningPreferences } from '@mish/learning/signal';
 import { Checkbox } from '@mish/ui/checkbox';
-import { Notification, useRetryFocus } from '@mish/ui/notification';
+import { Notification, useRetryFocus, type NotificationTone } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
 import { ScrollRegion } from '@mish/ui/scroll-region';
 import actions from '../layout/actions.module.css';
@@ -148,40 +148,42 @@ export function DataFull({ data }: { data: LearningDataBody }) {
 /**
  * The objection as a checkbox that saves at once. Controlled by what the server answered: while saving, a further click
  * is ignored (the box is not disabled, which would drop the keyboard focus), after a failure it stays as it was. Saving,
- * saved and failed are said in one live region next to the box (no toast as well: it would be read out twice).
+ * saved and failed are said in one message between the box and its long description (no toast as well: it would be read
+ * out twice). The message is one polite region that is always there, unseen while it says nothing.
  */
 function Objection({ state }: { state: LearningDataBody['objection'] }) {
   const { t } = useTranslation('shell');
   const format = useFormat();
   const queryClient = useQueryClient();
   const mutation = useUpdateMyLearningPreferences();
-  const [status, setStatus] = useState('');
+  const [said, setSaid] = useState<{ text: string; tone: NotificationTone }>({ text: '', tone: 'info' });
+  const say = (tone: NotificationTone, text: string) => setSaid({ tone, text });
   /** #679: the data is being read after a lost answer: still saving, so nothing else is sent. */
   const readingRef = useRef(false);
   const offline = t('profile.data.objection.offline');
   useEffect(() => {
-    const back = () => setStatus((said) => (said === offline ? '' : said));
+    const back = () => setSaid((now) => (now.text === offline ? { text: '', tone: 'info' } : now));
     window.addEventListener('online', back);
     return () => window.removeEventListener('online', back);
   }, [offline]);
   const change = (objection: boolean) => {
     if (mutation.isPending || readingRef.current) return;
     // Offline before anything is sent: React Query would hold the change and send it on its own later.
-    if (!navigator.onLine) return setStatus(offline);
-    setStatus(t('profile.data.objection.saving'));
+    if (!navigator.onLine) return say('danger', offline);
+    say('info', t('profile.data.objection.saving'));
     const done = (saved: LearningDataBody['objection']) => {
       queryClient.setQueryData<LearningDataBody>(getGetMyLearningDataQueryKey(), (old) =>
         old === undefined ? old : { ...old, objection: saved },
       );
       announceLearningPreferences(saved.objection);
-      setStatus(saved.objection ? t('profile.data.objection.saved') : t('profile.data.objection.withdrawn'));
+      say('success', saved.objection ? t('profile.data.objection.saved') : t('profile.data.objection.withdrawn'));
     };
     mutation.mutate(
       { data: { objection } },
       {
         onSuccess: done,
         onError: (error) => {
-          if (failureOutcome(error) !== 'unanswered') return setStatus(t('profile.data.objection.failed'));
+          if (failureOutcome(error) !== 'unanswered') return say('danger', t('profile.data.objection.failed'));
           // #679: the change may be saved all the same; the server's data tells.
           readingRef.current = true;
           void getMyLearningData()
@@ -189,7 +191,7 @@ function Objection({ state }: { state: LearningDataBody['objection'] }) {
             .then((now) => {
               readingRef.current = false;
               if (now?.objection.objection === objection) done(now.objection);
-              else setStatus(t('profile.data.objection.unknown'));
+              else say('danger', t('profile.data.objection.unknown'));
             });
         },
       },
@@ -202,13 +204,15 @@ function Objection({ state }: { state: LearningDataBody['objection'] }) {
         description={t('profile.data.objection.effect')}
         checked={state.objection}
         onChange={change}
+        note={
+          <div className={said.text ? undefined : styles.unsaid}>
+            <Notification tone={said.tone} live="polite" title={said.text} />
+          </div>
+        }
       />
       {state.objection && state.since !== null ? (
         <p className={styles.hint}>{t('profile.data.objection.since', { date: format.date(state.since) })}</p>
       ) : null}
-      <p className={styles.hint} role="status">
-        {status}
-      </p>
     </>
   );
 }
