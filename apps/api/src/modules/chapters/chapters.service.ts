@@ -184,11 +184,6 @@ export class ChaptersService {
     };
   }
 
-  /** NAV-008 (ChaptersPublishedCount): published chapters, whoever may read them. */
-  countPublished(): Promise<number> {
-    return this.collection.countDocuments({ state: 'published' });
-  }
-
   get guards(): Collection<GroupGuardDocument> {
     return this.mongo.db().collection<GroupGuardDocument>(GROUP_GUARDS_COLLECTION);
   }
