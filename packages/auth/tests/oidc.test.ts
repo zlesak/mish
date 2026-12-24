@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createOidcPort } from '../src/oidc';
+import { SignInServiceError } from '../src/session';
 import { fakeJwt } from './fake-jwt';
 
 const origin = 'https://app.test';
@@ -196,5 +197,133 @@ describe('OIDC port (oidc-client-ts OidcClient, R16)', () => {
         vi.useRealTimers();
       }
     });
+  });
+});
+
+describe('the sign-in service does not answer', () => {
+  it.each(['redirect', 'silent', 'popup'] as const)('no %s address is handed out', async (mode) => {
+    vi.stubGlobal('fetch', async () => new Response('Bad Gateway', { status: 502 }));
+    await expect(port().signinUrl({ returnTo: '/', mode })).rejects.toBeInstanceOf(SignInServiceError);
+  });
+
+  it('nor one when it says nothing for five seconds', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))),
+    );
+    const refused = expect(port().signinUrl({ returnTo: '/', mode: 'silent' })).rejects.toBeInstanceOf(
+      SignInServiceError,
+    );
+    await vi.advanceTimersByTimeAsync(5_000);
+    await refused;
+    vi.useRealTimers();
+  });
+});
+
+describe('a sign-in service that answers with something else', () => {
+  it.each([
+    ['a page', () => new Response('<title>Maintenance</title>', { headers: { 'content-type': 'text/html' } })],
+    ['another document', () => Response.json({ flags: {} })],
+    ['a document without its endpoints', () => Response.json({ issuer: authority })],
+  ])('%s with 200 hands out no address', async (_, answer) => {
+    vi.stubGlobal('fetch', async () => answer());
+    await expect(port().signinUrl({ returnTo: '/', mode: 'popup' })).rejects.toBeInstanceOf(SignInServiceError);
+  });
+
+  it('one request for the document on the first sign-in address, a fresh one before every next', async () => {
+    const fetch = keycloak();
+    vi.stubGlobal('fetch', fetch);
+    const documents = () => fetch.mock.calls.filter(([input]) => String(input).includes('openid-configuration')).length;
+    const p = port();
+    await p.clearStaleState();
+    const state = new URL(await p.signinUrl({ returnTo: '/', mode: 'silent' })).searchParams.get('state')!;
+    await p.completeSignin(`${origin}/auth-callback.html#code=abc&state=${state}`);
+    expect(documents()).toBe(1);
+    await p.signinUrl({ returnTo: '/', mode: 'popup' });
+    expect(documents()).toBe(2);
+  });
+
+  it.each([
+    ['nothing', () => Promise.reject(new TypeError('Failed to fetch'))],
+    ['502', async () => new Response('Bad Gateway', { status: 502 })],
+  ])('a code exchange that gets %s is the service not working', async (_, token) => {
+    const ok = keycloak();
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === metadata.token_endpoint ? token() : ok(input, init),
+    );
+    const p = port();
+    const state = new URL(await p.signinUrl({ returnTo: '/', mode: 'redirect' })).searchParams.get('state')!;
+    await expect(p.completeSignin(`${origin}/sign-in#code=abc&state=${state}`)).rejects.toBeInstanceOf(
+      SignInServiceError,
+    );
+  });
+
+  it('a refused code or an unknown state is not', async () => {
+    const ok = keycloak();
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === metadata.token_endpoint
+        ? Response.json({ error: 'invalid_grant' }, { status: 400 })
+        : ok(input, init),
+    );
+    const p = port();
+    const state = new URL(await p.signinUrl({ returnTo: '/', mode: 'redirect' })).searchParams.get('state')!;
+    for (const url of [`${origin}/sign-in#code=abc&state=${state}`, `${origin}/sign-in#code=abc&state=forged`])
+      await expect(p.completeSignin(url)).rejects.not.toBeInstanceOf(SignInServiceError);
+  });
+});
+
+describe('a token request that gets no answer', () => {
+  /** Keycloak whose token endpoint keeps silent from now on. */
+  async function silentExchange() {
+    const ok = keycloak();
+    let silent = false;
+    const unanswered = vi.fn(() => new Promise<Response>(() => undefined));
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+      silent && String(input) === metadata.token_endpoint ? unanswered() : ok(input, init),
+    );
+    const p = port();
+    const state = new URL(await p.signinUrl({ returnTo: '/', mode: 'popup' })).searchParams.get('state')!;
+    const url = `${origin}/auth-callback.html#code=abc&state=${state}`;
+    return { p, url, unanswered, silence: () => (silent = true) };
+  }
+  afterEach(() => vi.useRealTimers());
+
+  it('the exchange of a code ends after ten seconds', async () => {
+    const { p, url, silence, unanswered } = await silentExchange();
+    silence();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const done = expect(p.completeSignin(url)).rejects.toBeInstanceOf(SignInServiceError);
+    // The limit is set by the time the request goes.
+    await vi.waitFor(() => expect(unanswered).toHaveBeenCalled());
+    await vi.advanceTimersByTimeAsync(10_000);
+    await done;
+  });
+
+  it('the start-up and the way back from Keycloak wait thirty', async () => {
+    const { p, url, silence, unanswered } = await silentExchange();
+    silence();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let settled = false;
+    const done = p.completeSignin(url, { patient: true }).finally(() => (settled = true));
+    const failed = expect(done).rejects.toBeInstanceOf(SignInServiceError);
+    await vi.waitFor(() => expect(unanswered).toHaveBeenCalled());
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(settled).toBe(false);
+    await vi.advanceTimersByTimeAsync(10_000);
+    await failed;
+  });
+
+  // A limit would fail every try on a slow line, and the session would end at the token's expiry.
+  it('a refresh has no such limit', async () => {
+    const { p, url, silence } = await silentExchange();
+    await p.completeSignin(url);
+    silence();
+    vi.useFakeTimers();
+    let settled = false;
+    void p.refresh('rt-1').finally(() => (settled = true));
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(settled).toBe(false);
   });
 });

@@ -15,13 +15,16 @@ export interface ErrorViewProps {
   correlationId?: string | undefined;
   /** Shown at a remote's mount point instead of the remote (RUM route = the mount point). */
   atMountPoint?: boolean;
+  /** See ShellPage. */
+  saysSignInOutage?: boolean;
   children?: ReactNode;
 }
 
 /** Body of an error page inside the shell's template (one h1, header, footer, title "MISH – <title>"). */
-export function ErrorView({ title, code, text, hint, correlationId, atMountPoint, children }: ErrorViewProps) {
+export function ErrorView({ title, atMountPoint, saysSignInOutage, children, ...body }: ErrorViewProps) {
+  const { code, text, hint, correlationId } = body;
   return (
-    <ShellPage title={title} atMountPoint={atMountPoint}>
+    <ShellPage title={title} atMountPoint={atMountPoint} saysSignInOutage={saysSignInOutage}>
       <ErrorBody code={code} text={text} hint={hint} correlationId={correlationId}>
         {children}
       </ErrorBody>
@@ -36,7 +39,7 @@ export function ErrorBody({
   hint,
   correlationId,
   children,
-}: Omit<ErrorViewProps, 'title' | 'atMountPoint'>) {
+}: Omit<ErrorViewProps, 'title' | 'atMountPoint' | 'saysSignInOutage'>) {
   const { t } = useTranslation('shell');
   return (
     <div className={styles.view}>

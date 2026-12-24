@@ -28,6 +28,7 @@ describe('student', () => {
   ])('%s shows its own page, without a role guard', async (path, ns, key) => {
     render(remote(i18n, path));
     expect(await heading(ns, key)).toBeTruthy();
-    expect(document.querySelector('[data-require-role]')).toBeNull();
+    // The attempt's guard asks for no role (`any`).
+    expect(document.querySelector('[data-require-role]:not([data-require-role="any"])')).toBeNull();
   });
 });

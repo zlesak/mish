@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useAuth } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
 import { ErrorBoundary } from '../ErrorBoundary';
-import { PlainSessionDialog } from './PlainSessionExpired';
+import { PlainSessionDialog, SigningInStatus } from './PlainSessionExpired';
+import { useReauthentication, type Failure } from './useReauthentication';
 import { useSessionParts } from './useSessionParts';
 
 // The dialog code (React Aria overlay stack) is not part of the first load (nfr.md): loaded when a session ends.
@@ -27,17 +28,8 @@ export function SessionExpiredDialog() {
 function Expired({ parts }: { parts: Parts | null }) {
   // What was shown stays until it is closed: a swap would lose what the focus returns to.
   const [shown] = useState(parts);
-  const { reauthenticate, dismissReauthentication } = useAuth();
-  const [failed, setFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const signInAgain = () => {
-    setBusy(true);
-    setFailed(false);
-    void reauthenticate().then((ok) => {
-      setBusy(false);
-      setFailed(!ok);
-    });
-  };
+  const { dismissReauthentication } = useAuth();
+  const { busy, failed, signInAgain } = useReauthentication();
   const props = { busy, failed, onSignIn: signInAgain, onClose: dismissReauthentication };
   const plain = <PlainSessionDialog {...props} />;
   if (!shown) return plain;
@@ -57,7 +49,7 @@ function ExpiredDialog({
 }: {
   parts: Parts;
   busy: boolean;
-  failed: boolean;
+  failed: Failure;
   onSignIn: () => void;
   onClose: () => void;
 }) {
@@ -78,14 +70,14 @@ function ExpiredDialog({
           <Button variant="secondary" onPress={close}>
             {t('session.later')}
           </Button>
-          <Button onPress={onSignIn} isDisabled={busy}>
-            {t('session.signInAgain')}
-          </Button>
+          {/* Pressable while signing in: the press brings the window to the front. */}
+          <Button onPress={onSignIn}>{busy ? t('session.signingIn') : t('session.signInAgain')}</Button>
         </>
       )}
     >
       <p>{t('session.expiredText')}</p>
-      {failed ? <p role="alert">{t('session.failed')}</p> : null}
+      <SigningInStatus busy={busy} />
+      {failed ? <p role="alert">{failed === 'unavailable' ? t('session.unavailable') : t('session.failed')}</p> : null}
     </Dialog>
   );
 }

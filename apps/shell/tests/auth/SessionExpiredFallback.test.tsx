@@ -117,9 +117,9 @@ describe('session expired and the dialog does not load (#713)', () => {
     await screen.findByRole('alertdialog');
     environment.popupSignin.mockReturnValue(new Promise(() => undefined));
     await act(async () => fireEvent.click(button('session.signInAgain')));
-    await act(async () => fireEvent.click(button('session.signInAgain')));
+    expect(screen.getByRole('status').textContent).toBe(shell('session.signingIn'));
+    await act(async () => fireEvent.click(button('session.signingIn')));
     expect(environment.popupSignin).toHaveBeenCalledOnce();
-    expect(button('session.signInAgain').getAttribute('aria-disabled')).toBe('true');
   });
 
   it('a dialog that arrives half built gives way to the plain one', async () => {

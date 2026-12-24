@@ -54,6 +54,7 @@
   "signIn": {
     "redirecting": "⟦Přěěšměřóóváváám ňá přííhlášěěňí…⟧",
     "unavailableHint": "⟦ÓÓběčňéé íňfóóřmáčěě ó ááplíkááčí fůůňgůjíí í běěž příhláášěňíí.⟧",
+    "unavailableNote": "⟦Přííhlášěěňí ťěěď ňěfůůňgůjěě.⟧",
     "retry": "⟦Žkůůšíť žňóóvů⟧",
     "info": "⟦ÍÍňfóřmááčě óó áplííkáčíí⟧",
     "title": "⟦Přííhlášěěňí ťěěď ňěfůůňgůjěě⟧"
@@ -105,11 +106,14 @@
     "expiredTitle": "⟦Přííhlášěěňí výýpřšělóó⟧",
     "expiredText": "⟦Řóóžpřáčóóváňýý óbšááh ňá šťřááňčě žůůšťáňěě. Příhláášťě šěě žňóvůů v ňóvéém ókňěě á páák pókřááčůjťěě.⟧",
     "signInAgain": "⟦Přííhlášííť šě žňóóvů⟧",
+    "signingIn": "⟦Přóóbíháá příhláášóvááňí…⟧",
     "later": "⟦Žáávříť⟧",
     "close": "⟦Žáávříť ďííálóóg⟧",
     "failed": "⟦Přííhlášěěňí šěě ňěpóóďářííló ďóókóňčííť. Póvóólťě výýškákóóváčíí ókňáá přó ťůůťó šťřááňků áá žkůšťěě ťó žňóóvů.⟧",
+    "unavailable": "⟦Přííhlášěěňí ťěěď ňěfůůňgůjěě. Žkůšťěě ťó přóóším žáá čhvílíí žňóvůů.⟧",
     "dismissedText": "⟦Řóóžpřáčóóváňýý óbšááh žůšťáál ňá šťřááňčě. ŮŮlóžííť hó půůjďě póó ňóvéém příhláášěňíí.⟧",
     "reload": "⟦Přííhlášííl šě ňěěkďó jííňý. Ňááčíšť šťřááňků žňóóvů⟧",
+    "signedOutReload": "⟦ÓÓďhlášíílí jšťěě šě. Ňááčíšť šťřááňků žňóóvů⟧",
     "finishSignOut": "⟦Ďóókóňčííť óďhláášěňíí⟧"
   },
   "header": {

@@ -35,7 +35,9 @@ describe('startAuth', () => {
     window.history.replaceState(null, '', '/sign-in#code=c&state=s&session_state=x');
     const auth = await freshModule();
     await auth.startAuth();
-    expect(completeSignin).toHaveBeenCalledWith(`${window.location.origin}/sign-in#code=c&state=s&session_state=x`);
+    expect(completeSignin).toHaveBeenCalledWith(`${window.location.origin}/sign-in#code=c&state=s&session_state=x`, {
+      patient: true,
+    });
     expect(window.location.pathname + window.location.search).toBe('/models/new');
     expect(auth.getAuthClient().getState().status).toBe('signed-in');
     expect(frameSignin).not.toHaveBeenCalled();
@@ -126,5 +128,25 @@ describe('another person takes the page over', () => {
     vi.unstubAllGlobals();
     document.body.removeAttribute('style');
     document.documentElement.querySelector(':scope > button')?.remove();
+  });
+});
+
+describe('the sign-in service returns', () => {
+  it.each(['focus', 'online'])('a page that could not ask asks again on %s, and only such a page', async (event) => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const auth = await freshModule();
+    const { SignInServiceError } = auth;
+    signinUrl.mockRejectedValueOnce(new SignInServiceError());
+    await auth.startAuth();
+    expect(auth.getAuthClient().getState()).toEqual({ status: 'anonymous', unavailable: true });
+    frameSignin.mockRejectedValue(new Error('login_required'));
+    window.dispatchEvent(new Event(event));
+    window.dispatchEvent(new Event(event));
+    await vi.waitFor(() => expect(auth.getAuthClient().getState()).toEqual({ status: 'anonymous' }));
+    window.dispatchEvent(new Event(event));
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    // The start-up and one more.
+    expect(signinUrl).toHaveBeenCalledTimes(2);
+    frameSignin.mockReset();
   });
 });

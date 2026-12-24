@@ -1,10 +1,12 @@
 // One submission of an attempt, from the press (or the end of the time) to its outcome. It lives outside the page: it goes
 // on after the student leaves, and a page that comes back joins it instead of sending a second one. Its states go to the
 // attached page: `show` while it is on screen, `left` (which says them in a message) once it is gone. A change of the
-// signed-in person replaces the whole page (@mish/auth), so nothing here asks who is signed in.
+// signed-in person replaces the whole page (@mish/auth), so nothing here asks who is signed in; only whether the user
+// has put signing in off.
 import { failureOutcome, isApiError } from '@mish/api-client';
 import { createIdempotencyKey } from '@mish/api-client/idempotency';
 import { submitQuizAttempt, type AttemptSubmit, type QuizResult } from '@mish/api-client/assessment';
+import { loginPutOff } from './loginPutOff';
 import { isTransient, retryDelay, type AnswerSaver } from './saves';
 
 type Answers = AttemptSubmit['answers'];
@@ -111,6 +113,11 @@ export class Submission {
     void this.send(0);
   }
 
+  /** Sends the scheduled try now. */
+  retryNow(): void {
+    this.retry?.();
+  }
+
   /** A save found the attempt closed while this submission was on its way. */
   noteClosed(resultId: string | undefined): void {
     this.closed = { resultId };
@@ -172,6 +179,8 @@ export class Submission {
       window.removeEventListener('online', again);
       this.timer = null;
       this.retry = null;
+      // A try now would only open the closed re-login dialog again.
+      if (loginPutOff()) return this.wait(tries + 1, error);
       void this.send(tries + 1);
     };
     this.retry = again;

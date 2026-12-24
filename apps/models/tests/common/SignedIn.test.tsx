@@ -37,4 +37,13 @@ describe('anonymous visitor (models are for signed-in users, permissions.yaml)',
     await vi.waitFor(() => expect(auth.navigate).toHaveBeenCalled());
     expect(auth.port.signinUrl).toHaveBeenLastCalledWith({ returnTo: '/models?q=femur', mode: 'redirect' });
   });
+
+  it('a sign-in that does not start goes to /sign-in, which says so', async () => {
+    window.history.pushState(null, '', '/models?q=femur');
+    auth.port.signinUrl.mockRejectedValueOnce(new Error('down'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    render(remote(i18n, '/models?q=femur'));
+    await userEvent.click(await screen.findByRole('button', { name: i18n.t('models:signIn.button') }));
+    await vi.waitFor(() => expect(auth.navigate).toHaveBeenLastCalledWith('/sign-in?return=%2Fmodels%3Fq%3Dfemur'));
+  });
 });

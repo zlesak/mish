@@ -75,7 +75,9 @@ describe('AUTH-027: signing out and the other tabs', () => {
     window.history.replaceState(null, '', '/sign-in?state=signed-out#code=c&state=s');
     const page = await freshAuth(tokensFor('alice', ['teacher']));
     await page.auth.startAuth();
-    expect(page.port.completeSignin).toHaveBeenCalledWith(expect.stringContaining('#code=c&state=s'));
+    expect(page.port.completeSignin).toHaveBeenCalledWith(expect.stringContaining('#code=c&state=s'), {
+      patient: true,
+    });
     expect(page.client.getState().status).toBe('signed-in');
     expect(window.location.pathname + window.location.search + window.location.hash).toBe('/');
   });

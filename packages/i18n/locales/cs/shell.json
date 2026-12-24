@@ -54,6 +54,7 @@
   "signIn": {
     "redirecting": "Přesměrovávám na přihlášení…",
     "unavailableHint": "Obecné informace o aplikaci fungují i bez přihlášení.",
+    "unavailableNote": "Přihlášení teď nefunguje.",
     "retry": "Zkusit znovu",
     "info": "Informace o aplikaci",
     "title": "Přihlášení teď nefunguje"
@@ -105,11 +106,14 @@
     "expiredTitle": "Přihlášení vypršelo",
     "expiredText": "Rozpracovaný obsah na stránce zůstane. Přihlaste se znovu v novém okně a pak pokračujte.",
     "signInAgain": "Přihlásit se znovu",
+    "signingIn": "Probíhá přihlašování…",
     "later": "Zavřít",
     "close": "Zavřít dialog",
     "failed": "Přihlášení se nepodařilo dokončit. Povolte vyskakovací okna pro tuto stránku a zkuste to znovu.",
+    "unavailable": "Přihlášení teď nefunguje. Zkuste to prosím za chvíli znovu.",
     "dismissedText": "Rozpracovaný obsah zůstal na stránce. Uložit ho půjde po novém přihlášení.",
     "reload": "Přihlásil se někdo jiný. Načíst stránku znovu",
+    "signedOutReload": "Odhlásili jste se. Načíst stránku znovu",
     "finishSignOut": "Dokončit odhlášení"
   },
   "header": {
