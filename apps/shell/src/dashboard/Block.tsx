@@ -1,4 +1,4 @@
-import { useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { UseQueryResult } from '@tanstack/react-query';
 import { useTranslation } from '@mish/i18n';
 import { Notification, useRetryFocus, type RetryOutcome } from '@mish/ui/notification';
@@ -29,6 +29,46 @@ export function blockState<T>(queries: readonly UseQueryResult<unknown, unknown>
   return { status: 'ready', data: build() };
 }
 
+/** How long the overview waits for its blocks before it shows those that have answered. */
+const PATIENCE_MS = 1000;
+
+/**
+ * Whether the overview still holds its blocks back (NAV-016). Their heights are unknown until they answer, so a block
+ * that answers late would push those under it: `above` are the blocks with another one under them, and the grid is shown
+ * once each of them has answered, with its data or its error. A slow one holds the page back for a while only. Once
+ * shown, never held again (a retry loads in place).
+ */
+export function useHold(above: readonly BlockState<unknown>[]): boolean {
+  const answered = above.every((state) => state.status !== 'loading');
+  const [shown, setShown] = useState(false);
+  const [patienceOver, setPatienceOver] = useState(false);
+  useEffect(() => {
+    if (shown) return;
+    const timer = setTimeout(() => setPatienceOver(true), PATIENCE_MS);
+    return () => clearTimeout(timer);
+  }, [shown]);
+  if (!shown && (answered || patienceOver)) setShown(true);
+  return !shown;
+}
+
+/**
+ * The grid of the blocks. While it is held, the blocks are there but unseen (each asks for its data at once) under one
+ * loading message.
+ */
+export function BlockGrid({ holding, children }: { holding: boolean; children: ReactNode }) {
+  const { t } = useTranslation('dashboard');
+  return (
+    <div className={styles.holder}>
+      {holding ? (
+        <div className={styles.waiting}>
+          <Skeleton label={t('loadingAll')} rows={4} />
+        </div>
+      ) : null}
+      <div className={holding ? `${styles.grid} ${styles.unseen}` : styles.grid}>{children}</div>
+    </div>
+  );
+}
+
 /** A panel of the overview: its own heading, skeleton, error with a retry and empty state around the content. */
 export function Block<T>({
   title,
@@ -36,6 +76,7 @@ export function Block<T>({
   isEmpty,
   empty,
   className,
+  headingRef: givenHeadingRef,
   children,
 }: {
   title: string;
@@ -44,13 +85,16 @@ export function Block<T>({
   /** The empty state (text and, if there is a next step, its action). */
   empty: ReactNode;
   className?: string;
+  /** The block's heading, for a caller that sends the keyboard there. */
+  headingRef?: RefObject<HTMLHeadingElement | null>;
   children: (data: T) => ReactNode;
 }) {
   const { t } = useTranslation('dashboard');
   const headingId = useId();
   // #441: once a pressed "Zkusit znovu" has brought the data, the keyboard goes to the heading (after one that failed
   // again, to the new button), not to <body>; nothing moves while it is pending (useRetryFocus).
-  const headingRef = useRef<HTMLHeadingElement>(null);
+  const ownHeadingRef = useRef<HTMLHeadingElement>(null);
+  const headingRef = givenHeadingRef ?? ownHeadingRef;
   const retryFocus = useRetryFocus(state.status === 'ready', state.status === 'error', headingRef);
   let body: ReactNode;
   if (state.status === 'loading') body = <Skeleton label={t('loading', { title })} rows={2} />;
@@ -99,7 +143,7 @@ export function Item({
   return (
     <li className={styles.item}>
       <span className={styles.name}>{name}</span>
-      {meta ? <span className={styles.meta}>{meta}</span> : null}
+      {meta ? <div className={styles.meta}>{meta}</div> : null}
       {action ? <span className={styles.act}>{action}</span> : null}
       {children}
     </li>

@@ -1,10 +1,11 @@
 import { useAuth } from '@mish/auth';
 import { useFormat, useTranslation } from '@mish/i18n';
+import { StatusBadge } from '@mish/ui/status-badge';
 import type { MyAttempt } from '@mish/api-client/assessment';
 import type { ReadingChapter } from '@mish/api-client/chapters';
 import type { QuickQuiz } from '@mish/api-client/quizzes';
 import { StudyBlock, useMyStudy } from '../profile/MyStudy';
-import { Block, blockState, ButtonLink, Item } from './Block';
+import { Block, BlockGrid, blockState, ButtonLink, Item, useHold } from './Block';
 import { CoursesBlock } from './CoursesBlock';
 import { limits, useStudentData } from './data';
 import styles from './Dashboard.module.css';
@@ -15,44 +16,57 @@ export const inProgress = (entry: ReadingChapter) => entry.progress.readSubchapt
 
 const time = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
 
-/** "Pokračovat ve čtení" (from the reading progress, V11-4): the chapter, how far, and a link to the last subchapter. */
-function ReadingItem({ entry }: { entry: ReadingChapter }) {
+/**
+ * "Pokračovat ve čtení" (from the reading progress, V11-4): the chapter, how far, and a link to the last subchapter.
+ * The first chapter is large (`first`), the others are rows.
+ */
+function ReadingItem({ entry, first }: { entry: ReadingChapter; first: boolean }) {
   const { t } = useTranslation('dashboard');
   const format = useFormat();
   const name = entry.chapter.name ?? '';
   const read = entry.progress.readSubchapterIds.length;
   const percent = entry.subchapterCount === 0 ? 0 : Math.min(100, Math.round((read / entry.subchapterCount) * 100));
   const when = entry.progress.lastVisited;
-  return (
-    <Item
-      name={name}
-      meta={[
-        t('reading.progress', { read, count: entry.subchapterCount }),
-        when ? t('reading.last', { when: format.dateTime(when) }) : null,
-      ]
-        .filter(Boolean)
-        .join(' · ')}
-      action={
-        <ButtonLink
-          href={links.chapter(entry.chapter.id ?? '', entry.progress.lastSubchapterId)}
-          label={t('linkLabel', { action: t('reading.continue'), name })}
-          tone="primary"
-        >
-          {t('reading.continue')}
-        </ButtonLink>
-      }
+  const meta = [
+    t('reading.progress', { read, count: entry.subchapterCount }),
+    when ? t('reading.last', { when: format.dateTime(when) }) : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const action = (
+    <ButtonLink
+      href={links.chapter(entry.chapter.id ?? '', entry.progress.lastSubchapterId)}
+      label={t('linkLabel', { action: t('reading.continue'), name })}
+      tone={first ? 'primary' : 'secondary'}
     >
-      <div
-        className={styles.bar}
-        role="progressbar"
-        aria-label={t('reading.barLabel', { name })}
-        aria-valuenow={percent}
-        aria-valuemin={0}
-        aria-valuemax={100}
-      >
-        <span className={styles.fill} style={{ inlineSize: `${percent}%` }} />
-      </div>
-    </Item>
+      {t('reading.continue')}
+    </ButtonLink>
+  );
+  const bar = (
+    <div
+      className={styles.bar}
+      role="progressbar"
+      aria-label={t('reading.barLabel', { name })}
+      aria-valuenow={percent}
+      aria-valuemin={0}
+      aria-valuemax={100}
+    >
+      <span className={styles.fill} style={{ inlineSize: `${percent}%` }} />
+    </div>
+  );
+  if (!first)
+    return (
+      <Item name={name} meta={meta} action={action}>
+        {bar}
+      </Item>
+    );
+  return (
+    <li className={styles.first}>
+      <span className={styles.firstName}>{name}</span>
+      <span className={styles.meta}>{meta}</span>
+      {bar}
+      <span>{action}</span>
+    </li>
   );
 }
 
@@ -64,7 +78,11 @@ function AttemptItem({ attempt }: { attempt: MyAttempt }) {
       : t('todo.remaining', { minutes: Math.max(1, Math.ceil(attempt.remainingSeconds / 60)) });
   return (
     <Item
-      name={attempt.quizName}
+      name={
+        <>
+          {attempt.quizName} <StatusBadge tone="warning" label={t('todo.started')} />
+        </>
+      }
       meta={`${t('todo.running', { answered: attempt.answeredCount, total: attempt.questionCount })} · ${left}`}
       action={
         <ButtonLink
@@ -156,8 +174,16 @@ export function StudentDashboard() {
       .slice(0, limits.shown),
   );
 
+  // Everything but the news, which come last (NAV-016). An admin has neither courses nor "Moje studium".
+  const holding = useHold([
+    reading,
+    todo,
+    latest,
+    ...(learner ? [blockState([q.courses], () => null), blockState([myStudy], () => null)] : []),
+  ]);
+
   return (
-    <div className={styles.grid}>
+    <BlockGrid holding={holding}>
       <Block
         title={t('reading.title')}
         className={`${styles.wide} ${styles.primary}`}
@@ -172,8 +198,8 @@ export function StudentDashboard() {
       >
         {(items) => (
           <ul className={styles.list}>
-            {items.map((entry) => (
-              <ReadingItem key={entry.chapter.id} entry={entry} />
+            {items.map((entry, index) => (
+              <ReadingItem key={entry.chapter.id} entry={entry} first={index === 0} />
             ))}
           </ul>
         )}
@@ -251,7 +277,7 @@ export function StudentDashboard() {
 
       <Block
         title={t('news.title')}
-        className={styles.wide}
+        className={`${styles.wide} ${styles.quiet}`}
         state={news}
         isEmpty={(items) => items.length === 0}
         empty={<p>{t('news.empty')}</p>}
@@ -281,6 +307,6 @@ export function StudentDashboard() {
           </ul>
         )}
       </Block>
-    </div>
+    </BlockGrid>
   );
 }

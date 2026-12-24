@@ -5,6 +5,7 @@
     "teacher": "Vaše rozpracovaná práce a čerstvé výsledky studentů."
   },
   "loading": "Načítám blok „{title}“",
+  "loadingAll": "Načítám přehled",
   "error": {
     "title": "Blok „{title}“ se nepodařilo načíst",
     "text": "Ostatní části přehledu fungují.",
@@ -22,7 +23,8 @@
   "todo": {
     "title": "Kvízy k vyplnění",
     "empty": "Nic k vyplnění: nemáte rozepsaný kvíz a všechny dostupné kvízy už máte za sebou.",
-    "running": "Rozepsaný · {answered} z {total, plural, one {# otázky} few {# otázek} other {# otázek}}",
+    "started": "Rozepsaný",
+    "running": "{answered} z {total, plural, one {# otázky} few {# otázek} other {# otázek}}",
     "remaining": "zbývá {minutes, plural, one {# minuta} few {# minuty} other {# minut}}",
     "noLimit": "bez časového limitu",
     "meta": "{questions, plural, one {# otázka} few {# otázky} other {# otázek}}",
@@ -69,9 +71,12 @@
   "submitted": {
     "title": "Nově odevzdané kvízy",
     "empty": "Studenti zatím žádný z vašich kvízů neodevzdali.",
-    "count": "{name} · {count} odevzdání",
-    "average": "Průměr {percentage}",
-    "worst": "nejhorší otázka {number} ({percentage})",
+    "stats": {
+      "count": "Odevzdání",
+      "average": "Průměr",
+      "worst": "Nejhorší otázka",
+      "worstValue": "{number}. ({percentage})"
+    },
     "last": "poslední {when}",
     "results": "Výsledky"
   },

@@ -92,6 +92,19 @@ describe('student overview: blocks (NAV-005)', () => {
     expect(screen.getByText(t('lead.student'))).toBeTruthy();
   });
 
+  it('#662, NAV-016: what to go on with first, the news last', async () => {
+    renderDashboard();
+    await settled();
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      t('reading.title'),
+      t('courses.title'),
+      t('todo.title'),
+      t('results.title'),
+      i18n.t('shell:profile.study.compact.title'),
+      t('news.title'),
+    ]);
+  });
+
   it('"Pokračovat ve čtení": chapter, "Přečteno 14 z 32", last visit and a link to the last subchapter', async () => {
     answers.progress = () => json(page([reading('c1', 'Kosti dolní končetiny'), reading('c2', 'Svaly')]));
     renderDashboard();
@@ -170,6 +183,9 @@ describe('student overview: blocks (NAV-005)', () => {
     const items = within(todo).getAllByRole('listitem');
     expect(items).toHaveLength(5);
     // The running one first: "Rozepsaný · 4 z 8 otázek", 12 minutes left, continues the attempt.
+    // #662: said by a badge in words, not by colour alone.
+    expect(within(items[0]!).getByText(t('todo.started'))).toBeTruthy();
+    expect(within(items[1]!).queryByText(t('todo.started'))).toBeNull();
     expect(items[0]!.textContent).toContain(t('todo.running', { answered: 4, total: 8 }));
     expect(items[0]!.textContent).toContain(t('todo.remaining', { minutes: 12 }));
     expect(
@@ -318,6 +334,21 @@ describe('student overview: empty states, loading, errors, calls (NAV-005, R55)'
     expect(within(block('reading.title')).queryByText(t('reading.empty'))).toBeNull();
     gate.open();
     expect(await within(block('reading.title')).findByRole('link', { name: /Pozdní kapitola/ })).toBeTruthy();
+  });
+
+  it('#662: the blocks wait unseen until all above another one have answered, a slow one for a while only', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      answers.progress = () => new Promise<Response>(() => undefined);
+      renderDashboard();
+      await within(block('todo.title')).findByText(t('todo.empty'));
+      expect(screen.getByText(t('loadingAll'))).toBeTruthy();
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(screen.queryByText(t('loadingAll'))).toBeNull();
+      expect(within(block('reading.title')).getByText(t('loading', { title: t('reading.title') }))).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a failing block shows its own error with a retry; the other blocks and the page stay', async () => {

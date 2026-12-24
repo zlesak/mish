@@ -35,6 +35,84 @@
   border: var(--mish-border-width-strong) solid var(--mish-color-navy);
 }
 
+/* What waits for "Vyžaduje pozornost" (NAV-016): the blocks keep their room unseen under one loading message. */
+.holder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.holder > * {
+  grid-area: 1 / 1;
+}
+
+.waiting {
+  align-self: start;
+}
+
+.unseen {
+  visibility: hidden;
+}
+
+/* "Vyžaduje pozornost" with something to report. */
+.warn {
+  border-color: var(--mish-color-warning);
+  border-inline-start-width: var(--mish-space-1);
+}
+
+/* All in order: the heading and the sentence on one line, no taller than that. */
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1) var(--mish-space-4);
+  align-items: baseline;
+  min-block-size: 0;
+  padding-block: var(--mish-space-4);
+}
+
+.line p {
+  margin: 0;
+}
+
+/* The numbers of a submitted quiz: columns that line up from row to row; on a phone they read as one line. */
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1;
+  gap: var(--mish-space-1) var(--mish-space-3);
+  margin: 0;
+  min-inline-size: 0;
+}
+
+.stat {
+  min-inline-size: 6rem;
+}
+
+.stat dt {
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.stat dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (width <= 37.5rem) {
+  .stat {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--mish-space-1);
+    align-items: baseline;
+    min-inline-size: 0;
+  }
+
+  .stat:not(:last-child)::after {
+    content: '·';
+  }
+}
+
 .title {
   margin: 0;
   font-family: var(--mish-text-display-family);
@@ -137,4 +215,44 @@
 .lead {
   margin: 0 0 var(--mish-space-6);
   color: var(--mish-color-ink-muted);
+}
+
+/* The news come last and stay in the background: no panel around them, two columns where there is room. */
+.quiet {
+  min-block-size: 0;
+  padding-inline: 0;
+  border-color: transparent;
+  background: none;
+}
+
+.quiet .list {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  column-gap: var(--mish-space-8);
+}
+
+.quiet .item:first-child {
+  border-block-start: var(--mish-border-width) solid var(--mish-color-border);
+}
+
+/* The chapter to go on with. */
+.first {
+  display: grid;
+  gap: var(--mish-space-3);
+  justify-items: start;
+  padding-block-end: var(--mish-space-4);
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.first .bar {
+  justify-self: stretch;
+}
+
+.firstName {
+  font-family: var(--mish-text-h2-family);
+  font-size: var(--mish-text-h2-size);
+  font-weight: var(--mish-text-h2-weight);
+  line-height: var(--mish-text-h2-line-height);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
 }

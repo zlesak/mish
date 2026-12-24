@@ -302,7 +302,6 @@ export function StudyBlock({ query }: { query: ReturnType<typeof useMyStudy> }) 
   return (
     <Block
       title={t('profile.study.compact.title')}
-      className={dashboard.wide}
       state={blockState([query], () => query.data!)}
       isEmpty={studyIsEmpty}
       empty={
