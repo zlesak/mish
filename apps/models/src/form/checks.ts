@@ -101,7 +101,8 @@ export async function glbContent(
 /** The server's check of a JPEG's structure, in slices. */
 async function jpegFileBroken(file: PickedFile): Promise<boolean> {
   const inspector = new JpegInspector();
-  for (let start = 0; start < file.size; start += 4 * MB) inspector.feed(await readBytes(file, start, start + 4 * MB));
+  for (let start = 0; start < file.size && !inspector.decided; start += 4 * MB)
+    inspector.feed(await readBytes(file, start, start + 4 * MB));
   return inspector.broken();
 }
 

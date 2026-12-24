@@ -58,6 +58,30 @@ describe('import: the encoding of a page', () => {
     expect(skipped).toEqual([{ code: 'PAGE_ENCODING', source: 'p.html' }]);
   });
 
+  it.each(['windows-1250', 'windows-1252', 'utf-8'])(
+    'a page that is UTF-8 but for one byte stays UTF-8 and is reported (declares %s)',
+    async (charset) => {
+      const [before, after] = page(`<meta charset="${charset}">`).split('</p>');
+      const { texts, skipped } = await run(
+        Buffer.concat([Buffer.from(before!), Buffer.from([0xff]), Buffer.from(`</p>${after!}`)]),
+      );
+      expect(texts).toEqual([`${SENTENCE}\uFFFD`]);
+      expect(skipped).toEqual([{ code: 'PAGE_ENCODING', source: 'p.html' }]);
+    },
+  );
+
+  it('a page two items use is reported once', async () => {
+    const xml = manifest({
+      items: [
+        { ref: 'r1', title: 'A' },
+        { ref: 'r1', title: 'B' },
+      ],
+      resources: [{ id: 'r1', href: 'p.html', files: [] }],
+    });
+    const { skipped } = await run(cp1250(page('')), Buffer.from(xml));
+    expect(skipped).toEqual([{ code: 'PAGE_ENCODING', source: 'p.html' }]);
+  });
+
   it('the manifest follows its XML declaration', async () => {
     const xml = manifest({
       title: 'žlučník',

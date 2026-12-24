@@ -43,6 +43,53 @@ describe('glbHasNothingToDraw (#721)', () => {
     expect(glbHasNothingToDraw(json)).toBe(true);
   });
 
+  // An index is a whole number from 0; anything else names nothing, whatever a list would give for it.
+  const notIndexes: [string, unknown][] = [
+    ['a list of one number', [0]],
+    ['a text', '0'],
+    ['a negative number', -1],
+    ['a fraction', 0.5],
+    ['the name of a property', '__proto__'],
+    ['the length of a list', 'length'],
+    ['nothing', null],
+  ];
+  const places: [string, (index: unknown) => object][] = [
+    ['scene', (index) => ({ ...valid, scene: index })],
+    ['node of a scene', (index) => ({ ...valid, scenes: [{ nodes: [index] }] })],
+    ['child', (index) => ({ ...valid, nodes: [{ mesh: 0, children: [index] }] })],
+    ['mesh', (index) => ({ ...valid, nodes: [{ mesh: index }] })],
+    ['accessor', (index) => ({ ...valid, meshes: [{ primitives: [{ attributes: { POSITION: index } }] }] })],
+    [
+      'index accessor',
+      (index) => ({ ...valid, meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: index }] }] }),
+    ],
+  ];
+  it.each(places)('refuses a %s given by an index that is not a number', (place, json) => {
+    for (const [what, index] of notIndexes) {
+      // `scene: null` is read like a missing `scene`.
+      if (place === 'scene' && index === null) continue;
+      expect(glbHasNothingToDraw(json(index)), what).toBe(true);
+    }
+  });
+
+  it('looks at each node, mesh and primitive once, however often it is named', () => {
+    const looks = { node: 0, mesh: 0, primitive: 0 };
+    const counted = <T extends object>(of: keyof typeof looks, key: string, value: T) =>
+      Object.defineProperty({}, key, { enumerable: true, get: () => (looks[of]++, value) });
+    const count = 1000;
+    const all = Array.from({ length: count }, (_, i) => i);
+    const primitive = counted('primitive', 'attributes', { POSITION: 0 });
+    const mesh = counted(
+      'mesh',
+      'primitives',
+      Array.from({ length: count }, () => primitive),
+    );
+    const node = () => Object.defineProperties(counted('node', 'children', all), { mesh: { get: () => 0 } });
+    const json = { ...valid, scenes: [{ nodes: all }, { nodes: all }], nodes: all.map(node), meshes: [mesh] };
+    expect(glbHasNothingToDraw(json)).toBe(false);
+    expect(looks).toEqual({ node: count, mesh: 1, primitive: count });
+  });
+
   it('walks a long chain of nodes and many nodes of one large mesh quickly', () => {
     const count = 100_000;
     const nodes = Array.from({ length: count }, (_, i) => ({ mesh: 0, children: i + 1 < count ? [i + 1] : [] }));

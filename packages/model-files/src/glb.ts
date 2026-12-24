@@ -89,18 +89,28 @@ export function refusedGlbCompression(json: unknown): RefusedGlbCompression | nu
   return found.length > 1 ? 'DRACO_AND_KTX2' : (found[0] ?? null);
 }
 
+/**
+ * The object an index names in a list of the file: only a whole number from 0 is an index. Anything else would still
+ * read something from the list (`[0]`, `"0"`, `"__proto__"`) and would not be known as the same place twice.
+ */
+function entryAt(list: readonly unknown[], index: unknown): Json | null {
+  if (!Number.isInteger(index) || (index as number) < 0) return null;
+  const entry = list[index as number];
+  return typeof entry === 'object' && entry !== null ? (entry as Json) : null;
+}
+
 /** A mesh the loader fails on, one that shows something, or one with nothing to show. */
 type MeshKind = 'broken' | 'drawn' | 'empty';
 
-function meshKind(mesh: unknown, accessors: readonly unknown[]): MeshKind {
-  if (typeof mesh !== 'object' || mesh === null) return 'broken';
-  const has = (index: unknown) => typeof accessors[index as number] === 'object' && accessors[index as number] !== null;
+function meshKind(mesh: Json | null, accessors: readonly unknown[]): MeshKind {
+  if (mesh === null) return 'broken';
   let kind: MeshKind = 'empty';
-  for (const primitive of asList(asObject(mesh)['primitives'])) {
+  for (const primitive of asList(mesh['primitives'])) {
     const { attributes, indices } = asObject(primitive);
-    if (indices !== undefined && !has(indices)) return 'broken';
-    if (!Object.values(asObject(attributes)).every(has)) return 'broken';
-    if (asObject(attributes)['POSITION'] !== undefined) kind = 'drawn';
+    if (indices !== undefined && entryAt(accessors, indices) === null) return 'broken';
+    const named = asObject(attributes);
+    if (!Object.values(named).every((index) => entryAt(accessors, index) !== null)) return 'broken';
+    if (named['POSITION'] !== undefined) kind = 'drawn';
   }
   return kind;
 }
@@ -108,33 +118,42 @@ function meshKind(mesh: unknown, accessors: readonly unknown[]): MeshKind {
 /**
  * Whether the viewer has nothing to draw from this (parsed) JSON chunk: the scene it shows (`scene`, else the first)
  * has no mesh with positions, or some scene names a node, a mesh or an accessor that does not exist, which fails the
- * whole load. False when the chunk is not an object, as nothing can be told then. Each node and mesh is looked at once.
+ * whole load. False when the chunk is not an object, as nothing can be told then. Each node and mesh is looked at once,
+ * so the work grows with the size of the chunk only.
  */
 export function glbHasNothingToDraw(json: unknown): boolean {
   if (typeof json !== 'object' || json === null || Array.isArray(json)) return false;
   const root = json as Json;
-  const [scenes, nodes, meshes, accessors] = ['scenes', 'nodes', 'meshes', 'accessors'].map((key) => asList(root[key]));
-  const shown = root['scene'] ?? 0;
-  if (typeof scenes![shown as number] !== 'object') return true;
+  const scenes = asList(root['scenes']);
+  const nodes = asList(root['nodes']);
+  const meshes = asList(root['meshes']);
+  const accessors = asList(root['accessors']);
+  const shown = entryAt(scenes, root['scene'] ?? 0);
+  if (shown === null) return true;
   const kinds = new Map<unknown, MeshKind>();
-  const visited = new Set<unknown>();
+  /** Nodes put on the list, each once: the list never grows over their number. */
+  const listed = new Set<unknown>();
+  const open: Json[] = [];
+  /** Lists the nodes named; false when one does not exist. */
+  const list = (indices: unknown): boolean =>
+    asList(indices).every((index) => {
+      if (listed.has(index)) return true;
+      const node = entryAt(nodes, index);
+      if (node === null) return false;
+      listed.add(index);
+      open.push(node);
+      return true;
+    });
   let drawn = false;
   // The shown scene first: what it reaches counts as drawn.
-  const order = [scenes![shown as number], ...scenes!];
-  for (const [at, scene] of order.entries()) {
-    const open = [...asList(asObject(scene)['nodes'])];
-    while (open.length > 0) {
-      const index = open.pop();
-      if (visited.has(index)) continue;
-      visited.add(index);
-      const node = nodes![index as number];
-      if (typeof node !== 'object' || node === null) return true;
-      const { mesh, children } = asObject(node);
-      // One at a time: a hostile file may name more children than a call takes arguments.
-      for (const child of asList(children)) open.push(child);
+  for (const [at, scene] of [shown, ...scenes].entries()) {
+    if (!list(asObject(scene)['nodes'])) return true;
+    for (let node = open.pop(); node !== undefined; node = open.pop()) {
+      const { mesh, children } = node;
+      if (!list(children)) return true;
       if (mesh === undefined) continue;
       let kind = kinds.get(mesh);
-      if (kind === undefined) kinds.set(mesh, (kind = meshKind(meshes![mesh as number], accessors!)));
+      if (kind === undefined) kinds.set(mesh, (kind = meshKind(entryAt(meshes, mesh), accessors)));
       if (kind === 'broken') return true;
       if (kind === 'drawn' && at === 0) drawn = true;
     }

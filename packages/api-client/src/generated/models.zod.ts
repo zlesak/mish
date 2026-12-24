@@ -878,7 +878,8 @@ export const CreateModelResponse = zod
  * do paměti) a vrátí `202` s operací `file-check`: velikost (nejvýš 150 MB, `FILE_TOO_LARGE`), typ
  * podle obsahu (`FILE_TYPE_MISMATCH`, #44), u GLB kompresi, kterou 3D prohlížeč
  * neumí: Draco, povinné textury KTX2 nebo KTX2 textura bez záložního obrázku (`MODEL_COMPRESSION_UNSUPPORTED`, #605),
- * u GLB, že je co vykreslit, u obrázku JPEG a PNG, že je celý (`IMAGE_INVALID`), u CSV kódování UTF-8 (#721;
+ * u GLB, že je co vykreslit, u obrázku JPEG a PNG, že je celý (`IMAGE_INVALID`; data PNG neposuzuje, pokud by se rozbalila přes 600 MiB,
+ * má přes 100 000 bloků nebo rozbalování trvá přes 15 s – takový obrázek projde), u CSV kódování UTF-8 (#721;
  * důvod je v `errors[].code`: `GLB_NO_GEOMETRY`, `IMAGE_BROKEN`, `CSV_ENCODING`), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
  * `result` operace (`FileCheckResult` s `uploadId`).
  *

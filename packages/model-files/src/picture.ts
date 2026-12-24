@@ -89,7 +89,12 @@ export class JpegInspector {
     }
   }
 
-  /** After the last piece (or earlier: the answer no longer changes once the end marker was seen). */
+  /** Whether feeding more can no longer change the answer. */
+  get decided(): boolean {
+    return this.verdict !== null;
+  }
+
+  /** After the last piece, or once decided. */
   broken(): boolean {
     return this.verdict ?? true;
   }

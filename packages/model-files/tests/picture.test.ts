@@ -50,6 +50,21 @@ const repeated = (part: Uint8Array, times: number) => {
   return out;
 };
 
+describe('JpegInspector: what counts as stray bytes (#721)', () => {
+  const long = (byte: number) => new Array<number>(70_000).fill(byte);
+
+  it('the data after a restart marker belongs to the scan, however long it is', () => {
+    expect(jpegBroken([bytes(SOI, SOF, SOS, [0x12, 0xff, 0xd0], long(0x34), EOI)])).toBe(false);
+    expect(jpegBroken([bytes(SOI, SOF, SOS, [0x12, 0xff, 0xd7], long(0x34), EOI)])).toBe(false);
+  });
+
+  it('takes 64 KiB of stray bytes between segments and refuses more', () => {
+    const stray = (count: number) => bytes(SOI, new Array<number>(count).fill(0), SOF, SOS, DATA, EOI);
+    expect(jpegBroken([stray(64 * 1024)])).toBe(false);
+    expect(jpegBroken([stray(64 * 1024 + 1)])).toBe(true);
+  });
+});
+
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const chunk = (type: string, data: number[] = []) => {
   const out = new Uint8Array(12 + data.length);
