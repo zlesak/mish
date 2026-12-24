@@ -1999,6 +1999,10 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     await screen.findByRole('button', { name: t('editor.save') });
     expect(document.activeElement).toBe(back);
     expect(screen.getByRole('link', { name: t('editor.open') })).toBeTruthy();
+    // It stays in sight on a phone too: a narrow bar does not move it to the menu, where the keyboard would lose it.
+    await user.click(screen.getByRole('button', { name: i18n.t('common:saveBar.more') }));
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.textContent)).toEqual([t('editor.open')]);
   });
 });
 

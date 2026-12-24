@@ -1,13 +1,13 @@
 import { useEffect, useImperativeHandle, useState, type ReactNode, type Ref } from 'react';
+import type { FAILURE_EVENT, FailureDetail } from '@mish/rum/failure';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '../../primitives/Button/Button';
-import { lazyRetry } from '../LazySection/lazyRetry';
-import { LazySection } from '../LazySection/LazySection';
+import type { MenuButton } from '../../primitives/Menu/Menu';
 import { SAVE_BAR_HEIGHT_VAR } from './bottomInset';
 import styles from './SaveBar.module.css';
 
-/** The menu's code comes only with its first press: it is not needed on a wide screen. */
-const MenuButton = lazyRetry(() => import('../../primitives/Menu/Menu').then((m) => ({ default: m.MenuButton })));
+// Typed by @mish/rum, not imported (as in LazySection).
+const failureEvent: typeof FAILURE_EVENT = 'mish:failure';
 
 /** An action that a narrow bar offers in its menu "Další akce" instead of beside the save buttons. */
 export interface SaveBarAction {
@@ -92,7 +92,6 @@ function useReservedHeight(element: HTMLDivElement | null): void {
   }, [element]);
 }
 
-/** Long messages scroll inside the bar; the keyboard can scroll them only when they do. */
 /** Between the bar and what was scrolled out from under it. */
 const GAP_PX = 8;
 
@@ -100,6 +99,7 @@ const GAP_PX = 8;
  * WebKit does not heed `scroll-padding` when the keyboard moves the focus, and leaves a field that is partly in the
  * window where it is, under the bar. The page is scrolled by what the bar covers. A pointer only reaches what is seen,
  * and scrolling under it would lose the click. The text of an editor follows its caret by itself (createEditor.ts).
+ * Only what the bar saves (its own container): a dialog, list or menu stands over the page, which stays where it is.
  */
 function useUncoveredFocus(element: HTMLDivElement | null): void {
   useEffect(() => {
@@ -111,14 +111,15 @@ function useUncoveredFocus(element: HTMLDivElement | null): void {
     const onFocus = (event: FocusEvent) => {
       const target = event.target as HTMLElement;
       cancelAnimationFrame(frame);
-      if (byPointer || element.contains(target) || target.isContentEditable) return;
+      const saved = element.parentElement?.contains(target) && !element.contains(target);
+      if (byPointer || !saved || target.isContentEditable) return;
       // After the browser's own scrolling.
       frame = requestAnimationFrame(() => {
         const bar = element.getBoundingClientRect();
         const field = target.getBoundingClientRect();
         const covered = field.bottom > bar.top && field.top < bar.bottom;
         // Never so far that the start of the field leaves the window.
-        if (covered) window.scrollBy(0, Math.min(field.bottom - bar.top + GAP_PX, field.top));
+        if (covered) window.scrollBy(0, Math.max(0, Math.min(field.bottom - bar.top + GAP_PX, field.top)));
       });
     };
     document.addEventListener('pointerdown', onPointer, true);
@@ -133,6 +134,7 @@ function useUncoveredFocus(element: HTMLDivElement | null): void {
   }, [element]);
 }
 
+/** Long messages scroll inside the bar; the keyboard can scroll them only when they do. */
 function useScrollable(element: HTMLDivElement | null): boolean {
   const [scrollable, setScrollable] = useState(false);
   useEffect(() => {
@@ -148,34 +150,38 @@ function useScrollable(element: HTMLDivElement | null): boolean {
 /** The menu's sign; its name is said in words. */
 const MORE = '⋯';
 
-function More({ actions }: { actions: readonly SaveBarAction[] }) {
+function More({ actions, onFailed }: { actions: readonly SaveBarAction[]; onFailed: () => void }) {
   const { t } = useTranslation('common');
-  const [wanted, setWanted] = useState(false);
+  const [menu, setMenu] = useState<{ button: typeof MenuButton }>();
   const label = t('saveBar.more');
-  const standIn = (
-    <Button
-      variant="secondary"
+  // The menu's code comes only with its first press: it is not needed on a wide screen.
+  const load = () =>
+    void import('../../primitives/Menu/Menu').then(
+      (m) => setMenu({ button: m.MenuButton }),
+      (error: unknown) => {
+        const errorName = error instanceof Error ? error.name : 'NonError';
+        const detail: FailureDetail = { kind: 'chunk', errorName };
+        window.dispatchEvent(new CustomEvent(failureEvent, { detail }));
+        onFailed();
+      },
+    );
+  if (!menu) {
+    return (
+      <Button variant="secondary" aria-label={label} aria-haspopup="menu" aria-expanded={false} onPress={load}>
+        <span aria-hidden="true">{MORE}</span>
+      </Button>
+    );
+  }
+  return (
+    <menu.button
       aria-label={label}
-      aria-haspopup="menu"
-      aria-expanded={false}
-      onPress={() => setWanted(true)}
+      noChevron
+      openOnMount
+      items={actions.map(({ id, label }) => ({ id, label }))}
+      onAction={(key) => actions.find((a) => a.id === key)?.onAction()}
     >
       <span aria-hidden="true">{MORE}</span>
-    </Button>
-  );
-  if (!wanted) return standIn;
-  return (
-    <LazySection name={label} fallback={standIn}>
-      <MenuButton
-        aria-label={label}
-        noChevron
-        openOnMount
-        items={actions.map(({ id, label }) => ({ id, label }))}
-        onAction={(key) => actions.find((a) => a.id === key)?.onAction()}
-      >
-        <span aria-hidden="true">{MORE}</span>
-      </MenuButton>
-    </LazySection>
+    </menu.button>
   );
 }
 
@@ -190,7 +196,15 @@ export function SaveBar({ label, ref, status, summary, hint, notices, more = [],
   useReservedHeight(bar);
   useUncoveredFocus(bar);
   const scrollable = useScrollable(noticeBox);
-  const inMenu = more.filter((action) => action.inMenu !== false);
+  // Without the menu's code the actions stand as buttons at every width: nothing is out of reach.
+  const [menuFailed, setMenuFailed] = useState(false);
+  const inMenu = menuFailed ? [] : more.filter((action) => action.inMenu !== false);
+  const [actions, setActions] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    // The trigger that was pressed is gone: the keyboard goes on at the first of the buttons that stand for it.
+    if (menuFailed && document.activeElement === document.body)
+      actions?.querySelector<HTMLElement>('a, button')?.focus();
+  }, [menuFailed, actions]);
   useImperativeHandle(ref, () => bar!, [bar]);
   return (
     <div ref={setBar} className={styles.bar} role="region" aria-label={label} data-mish-save-bar="">
@@ -206,12 +220,12 @@ export function SaveBar({ label, ref, status, summary, hint, notices, more = [],
         {/* On a narrow bar beside the state, so the save buttons have their row to themselves. */}
         {inMenu.length > 0 ? (
           <div className={styles.narrow}>
-            <More actions={inMenu} />
+            <More actions={inMenu} onFailed={() => setMenuFailed(true)} />
           </div>
         ) : null}
-        <div className={styles.actions}>
+        <div ref={setActions} className={styles.actions}>
           {more.map((action) => (
-            <span key={action.id} className={action.inMenu === false ? styles.kept : styles.wide}>
+            <span key={action.id} className={menuFailed || action.inMenu === false ? styles.kept : styles.wide}>
               {action.control}
             </span>
           ))}

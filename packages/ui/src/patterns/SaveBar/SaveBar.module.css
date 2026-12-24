@@ -23,11 +23,14 @@
   );
 }
 
-/* The bar's own controls are inside that padding: focusing one must not scroll the page. */
-.bar :is(a, button, [tabindex]) {
-  scroll-margin-block-end: calc(
-    -1 * (var(--mish-cookie-bar-height, 0rem) + var(--mish-save-bar-height, 0rem) + var(--mish-space-4))
-  );
+/* While the bar sticks, its own controls are in sight inside that padding: focusing one must not scroll the page. In
+   the page (a low window, `data-unstuck`) they are scrolled to as everything else is. */
+@media (height >= 30rem) {
+  .bar:not([data-unstuck]) :is(a, button, [tabindex]) {
+    scroll-margin-block-end: calc(
+      -1 * (var(--mish-cookie-bar-height, 0rem) + var(--mish-save-bar-height, 0rem) + var(--mish-space-4))
+    );
+  }
 }
 
 .notices {
@@ -106,6 +109,11 @@
 }
 
 @container save-bar (width < 40rem) {
+  /* A phone: the messages scroll sooner, so that the form stays in sight above the buttons. */
+  .notices {
+    max-block-size: 20svh;
+  }
+
   .row {
     padding-inline: var(--mish-space-2);
   }

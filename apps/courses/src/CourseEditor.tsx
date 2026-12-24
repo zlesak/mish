@@ -473,6 +473,8 @@ function EditorForm({
     ? t('editor.editNamed', { name: course.name?.trim() || t('common.unnamed') })
     : t('editor.createTitle');
   // The way back stands where "Zrušit" would (#660); it asks before leaving like any link.
+  // A new course keeps the way back in sight, also once it is stored: the keyboard may be on it by then.
+  const [backStays] = useState(() => !course?.id);
   const backAction = {
     id: 'back',
     label: t('page.backToList'),
@@ -594,8 +596,7 @@ function EditorForm({
                 </>
               ) : null
             }
-            // A new course keeps the way back in sight; once stored it shares the menu with "Zobrazit kurz".
-            more={course?.id ? [backAction, openAction(course.id)] : [{ ...backAction, inMenu: false }]}
+            more={[{ ...backAction, inMenu: !backStays }, ...(course?.id ? [openAction(course.id)] : [])]}
           >
             <Button type="submit" isPending={busy && !deleting} pendingLabel={t('editor.pending')}>
               {editing ? t('editor.save') : t('editor.create')}

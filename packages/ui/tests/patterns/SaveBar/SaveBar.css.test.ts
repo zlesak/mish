@@ -23,3 +23,14 @@ it('#660: the bar stays in the page in a low window, when let go and in print', 
   expect(css).toMatch(/@media \(height < 30rem\) \{ \.bar \{ position: static;/);
   expect(css).toMatch(/@media print \{ \.bar \{ position: static;/);
 });
+
+it('#660: the controls of the bar leave the padding only while it sticks', () => {
+  expect(css).toMatch(
+    /@media \(height >= 30rem\) \{ \.bar:not\(\[data-unstuck\]\) :is\(a, button, \[tabindex\]\) \{ scroll-margin-block-end:/,
+  );
+  expect(css.match(/scroll-margin-block-end/g)).toHaveLength(1);
+});
+
+it('#660: the messages of a narrow bar are kept lower, so that the form stays in sight', () => {
+  expect(css).toMatch(/@container save-bar \(width < 40rem\) \{.*\.notices \{ max-block-size: 20svh;/);
+});

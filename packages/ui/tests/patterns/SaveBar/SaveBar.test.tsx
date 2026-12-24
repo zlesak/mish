@@ -117,57 +117,80 @@ describe('SaveBar', () => {
 
 describe('a field the bar covers (#660)', () => {
   const rect = (top: number, bottom: number) => () => ({ top, bottom }) as DOMRect;
-  const field = (top: number, bottom: number) => {
-    const input = document.body.appendChild(document.createElement('input'));
+  const field = (top: number, bottom: number, parent: Element = bar().parentElement!) => {
+    const input = parent.appendChild(document.createElement('input'));
     input.getBoundingClientRect = rect(top, bottom);
     return input;
   };
   const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-
-  it('is scrolled out from under it when the keyboard reaches it, not under a pointer', async () => {
+  const scrolled = async (input: HTMLElement) => {
     const scrollBy = vi.fn();
     vi.stubGlobal('scrollBy', scrollBy);
+    input.focus();
+    await frame();
+    return scrollBy.mock.calls;
+  };
+  const stand = () => {
     view();
     bar().getBoundingClientRect = rect(600, 660);
-    const covered = field(580, 640);
-    covered.focus();
-    await frame();
-    expect(scrollBy).toHaveBeenLastCalledWith(0, 48);
+  };
 
-    scrollBy.mockClear();
-    const free = field(100, 140);
-    free.focus();
-    await frame();
+  it('is scrolled out from under it when the keyboard reaches it, not under a pointer', async () => {
+    stand();
+    const covered = field(580, 640);
+    expect(await scrolled(covered)).toEqual([[0, 48]]);
+    expect(await scrolled(field(100, 140))).toEqual([]);
     document.dispatchEvent(new Event('pointerdown'));
-    covered.focus();
-    await frame();
-    expect(scrollBy).not.toHaveBeenCalled();
-    covered.remove();
-    free.remove();
+    expect(await scrolled(covered)).toEqual([]);
+  });
+
+  it('is only of what the bar saves: a dialog, list or menu over the page does not scroll the page', async () => {
+    stand();
+    const layer = document.body.appendChild(document.createElement('div'));
+    expect(await scrolled(field(580, 640, layer))).toEqual([]);
+    layer.remove();
+  });
+
+  it('is never scrolled back up when it starts above the window', async () => {
+    stand();
+    expect((await scrolled(field(-40, 640))).every(([, y]) => y >= 0)).toBe(true);
   });
 });
 
 describe('revealNotice', () => {
   const notice = () => {
-    const node = document.createElement('div');
+    const node = document.body.appendChild(document.createElement('div'));
     node.scrollIntoView = vi.fn();
     return node;
   };
+  const frames = async () => {
+    for (let i = 0; i < 3; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+  };
 
-  it('scrolls to a message while the focus is lost or in the bar, and leaves it where the author has gone on', () => {
+  it('scrolls to a message after the focus went back to the button, so that it stays in view', async () => {
     view();
     const lost = notice();
+    const order: string[] = [];
+    lost.scrollIntoView = vi.fn(() => order.push('message'));
     revealNotice(lost);
-    expect(lost.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+    // As useFailureFocus does, after the message is in the page: the browser scrolls to the button.
+    screen.getByRole('button', { name: 'Uložit' }).addEventListener('focus', () => order.push('button'));
     screen.getByRole('button', { name: 'Uložit' }).focus();
-    const fromBar = notice();
-    revealNotice(fromBar);
-    expect(fromBar.scrollIntoView).toHaveBeenCalled();
+    await frames();
+    expect(order).toEqual(['button', 'message']);
+    expect(lost.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
+    lost.remove();
+  });
+
+  it('leaves the page where the author has gone on', async () => {
+    view();
     const field = document.body.appendChild(document.createElement('input'));
     field.focus();
     const elsewhere = notice();
     revealNotice(elsewhere);
+    await frames();
     expect(elsewhere.scrollIntoView).not.toHaveBeenCalled();
     field.remove();
+    elsewhere.remove();
   });
 });

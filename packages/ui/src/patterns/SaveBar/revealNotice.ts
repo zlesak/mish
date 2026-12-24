@@ -5,8 +5,14 @@
  */
 export function revealNotice(node: HTMLElement | null): void {
   if (!node) return;
-  const active = document.activeElement;
-  if (!active || active === document.body || active.closest('[data-mish-save-bar]')) {
-    node.scrollIntoView?.({ block: 'nearest' });
-  }
+  // After the focus has gone back to the button that saves (useFailureFocus), which may scroll to it: in a low window
+  // the bar is in the page, far from the message. Two frames: the effect that moves the focus runs after the first.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const active = document.activeElement;
+      if (node.isConnected && (!active || active === document.body || active.closest('[data-mish-save-bar]'))) {
+        node.scrollIntoView?.({ block: 'nearest' });
+      }
+    }),
+  );
 }
