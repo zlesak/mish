@@ -5,6 +5,9 @@ import type { FilterSchema, FilterValues } from '@mish/ui/filter-bar';
 import { toUtcDayRange } from '@mish/ui/filter-bar';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import type { ListQuizResultsParams } from '@mish/api-client/assessment';
+import { pageOf } from '@mish/remote-kit/listing';
+
+export { pageOf } from '@mish/remote-kit/listing';
 
 export const PAGE_SIZE = 20;
 
@@ -38,12 +41,6 @@ export type ResultFilters = FilterValues<typeof filterSchema>;
 /** Criteria inside the "Filtry" panel (the count on its button); a student has no Student criterion. */
 export const panelKeys = ['quiz', 'chapter', 'student', 'group', 'course', 'from', 'to'] as const;
 export const studentPanelKeys = ['quiz', 'chapter', 'from', 'to'] as const;
-
-/** 1-based page number from the URL; anything else is page 1. */
-export function pageOf(values: Pick<ResultFilters, 'page'>): number {
-  const page = Number(values.page);
-  return Number.isInteger(page) && page >= 1 ? page : 1;
-}
 
 /**
  * The `listQuizResults` query for the URL state. Newest and best first, quiz and student names A to Z. A student's

@@ -39,7 +39,7 @@ export interface OwnerChangeOptions<T extends Owned, X> {
   storedTry?: (id: string, tries: OwnerTry<X>[]) => Promise<OwnerTry<X> | false>;
   /** The change is made; `stored` = the try found by reading back, after `asked` got no answer or was refused. */
   onDone: (asked: OwnerTry<X>, stored?: OwnerTry<X>) => void;
-  /** What there is now differs from what the page shows: the remote makes its page read it. */
+  /** The page may show an older one than there is (also when nothing could be read): the remote makes it read again. */
   onStale: () => void;
   /** Read the page again also after a conflict that may be with a lost try when nothing can be read. */
   staleOnUnreadConflict?: boolean;

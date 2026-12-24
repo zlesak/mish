@@ -112,6 +112,22 @@ describe('the picker', () => {
     expect(result.current.step).toBe('confirm');
   });
 
+  it('a new choice clears what was said about the last try', async () => {
+    send.mockImplementationOnce(lost).mockImplementationOnce(refused(422));
+    const { result } = start();
+    await pick(result, 'dana');
+    await confirm(result);
+    expect(result.current.unsure).toBe('unknown');
+    act(() => result.current.back());
+    act(() => result.current.choose('eva'));
+    expect(result.current.unsure).toBe('');
+    await confirm(result);
+    expect(result.current.error).not.toBeNull();
+    act(() => result.current.back());
+    act(() => result.current.choose('dana'));
+    expect(result.current.error).toBeNull();
+  });
+
   it('dismissed, it closes the picker only, never the confirmation that followed', async () => {
     const { result } = start();
     act(() => result.current.open());
