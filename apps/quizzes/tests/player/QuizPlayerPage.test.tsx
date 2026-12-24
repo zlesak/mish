@@ -3028,6 +3028,10 @@ describe('one attempt in two windows (#716)', () => {
     } else {
       expect(notice().contains(document.activeElement)).toBe(false);
       expect(readOut()).toHaveLength(1);
+      // A later read that drops nothing: nothing is left to be read out.
+      clock.mockReturnValue(1_200_000);
+      await act(async () => void window.dispatchEvent(new Event('focus')));
+      await waitFor(() => expect(readOut()).toHaveLength(0));
     }
   });
 
@@ -3304,5 +3308,35 @@ describe('one attempt in two windows (#716)', () => {
       await release();
       await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
     });
+  });
+});
+
+describe('a reload of the answers keeps what only this window has (#724)', () => {
+  it('a waiting save and a typed answer stay in the form', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const stale = (call: FakeCall) =>
+      held.then(() => json({ ...timing(900), questionId: call.path.split('/').pop()!, savedSeq: 9 }));
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q1': () => Promise.reject(new TypeError('Failed to fetch')),
+      'PUT /api/attempts/a1/answers/q2': stale,
+      'GET /api/attempts/a1': () => json(attempt()),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(started(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 2 }) }));
+    await user.click(within(await question('Které kosti jsou v noze?')).getByRole('checkbox', { name: 'Fibula' }));
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 3 }) }));
+    const field = within(await question('Jak se jmenuje stehenní kost?')).getByRole('textbox');
+    await user.type(field, 'femur');
+    await act(async () => release());
+    await screen.findByText(t('player.stale.title'));
+    expect((field as HTMLInputElement).value).toBe('femur');
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionAnswered', { n: 1 }) }));
+    const again = await question('Která kost je nejdelší?');
+    expect((within(again).getByRole('radio', { name: 'Femur' }) as HTMLInputElement).checked).toBe(true);
   });
 });

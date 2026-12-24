@@ -153,7 +153,7 @@ export function AttemptView({
   const noteRead = useCallback((gaveWay: boolean) => {
     const onNotice = !!document.getElementById('quiz-stale')?.contains(document.activeElement);
     setStale((shown) => afterRead(shown, gaveWay));
-    setSpoken(!onNotice);
+    setSpoken(gaveWay && !onNotice);
     if (onNotice) setHeld((n) => n + 1);
   }, []);
 
@@ -509,6 +509,7 @@ export function AttemptView({
           // #716: another window may have answered meanwhile.
           const adopted = !checkingRef.current && saver.adopt(fresh.savedAnswers);
           if (adopted) noteRead(adopted === 'replaced');
+          else setSpoken(false);
           rerender(); // the timer shows the server's time at once
         },
         () => undefined,

@@ -545,3 +545,50 @@ describe('what a reload of the answers says was dropped (#724)', () => {
     expect(saver.status('q')).toBe('saved');
   });
 });
+
+describe('a reload keeps what the server has nothing newer for (#724)', () => {
+  const offline = async (): Promise<never> => {
+    throw new TypeError('Failed to fetch');
+  };
+
+  it('two saves of one question, the newer waiting for its retry: it stays and goes', async () => {
+    const server = fakeServer();
+    let down = false;
+    const { saver, scheduled } = saverWith((id, body) => (down ? offline() : server.send(id, body)));
+    server.holdNext();
+    saver.set('q', single('a'));
+    down = true;
+    saver.set('q', single('b'));
+    await settle();
+    expect(saver.reset([{ questionId: 'q', savedSeq: 1, answer: single('a') }])).toBe(false);
+    server.releaseAll();
+    await settle();
+    expect(saver.answer('q')).toEqual(single('b'));
+    expect(scheduled.map((s) => s.cancelled)).toEqual([false]);
+    down = false;
+    saver.retryNow();
+    await settle();
+    expect(server.saved.get('q')).toEqual({ seq: 2, answer: single('b') });
+    expect(saver.status('q')).toBe('saved');
+  });
+
+  it('a save waiting for its retry, the server has none: not dropped', async () => {
+    const { saver, scheduled } = saverWith(offline);
+    saver.set('q', single('a'));
+    await settle();
+    expect(saver.reset([])).toBe(false);
+    expect(saver.answer('q')).toEqual(single('a'));
+    expect(saver.status('q')).toBe('retrying');
+    expect(scheduled.map((s) => s.cancelled)).toEqual([false]);
+  });
+
+  it('a change not sent stays, and gives way only to a newer answer of its question', () => {
+    const { saver } = saverWith(fakeServer().send, {}, [{ questionId: 'q', savedSeq: 1, answer: single('a') }]);
+    saver.draft('q', single('b'));
+    expect(saver.reset([{ questionId: 'q', savedSeq: 1, answer: single('a') }])).toBe(false);
+    expect(saver.answer('q')).toEqual(single('b'));
+    expect(saver.status('q')).toBe('draft');
+    expect(saver.reset([{ questionId: 'q', savedSeq: 2, answer: single('c') }])).toBe(true);
+    expect(saver.answer('q')).toEqual(single('c'));
+  });
+});

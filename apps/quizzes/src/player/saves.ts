@@ -73,6 +73,10 @@ export function isTransient(error: unknown): boolean {
 const isWriteLimit = (error: unknown) =>
   isApiError(error) && (error.errors ?? []).some((e) => e.code === 'ATTEMPT_WRITE_LIMIT');
 
+/** The server's answer is over this page's: a higher number, or the same one sent with another answer. */
+const isNewer = (server: SavedAnswer, e: Entry): boolean =>
+  server.savedSeq > e.seq || (!e.draft && server.savedSeq === e.seq && !sameContent(server.answer, e.answer));
+
 export class AnswerSaver {
   private entries = new Map<string, Entry>();
   private stopped = false;
@@ -91,26 +95,27 @@ export class AnswerSaver {
   }
 
   /**
-   * Starts over from the server's saved answers (after a reload of the attempt). A save on its way under a higher number
-   * than the server's stays: the server will have it. True if a change the server will not get gave way.
+   * Starts over from the server's saved answers (after a reload of the attempt). A change the server has nothing newer
+   * for stays: on its way, waiting for a retry or not sent yet. True if a change gave way to another answer.
    */
   reset(saved: readonly SavedAnswer[]): boolean {
     let dropped = false;
-    const onItsWay: [string, Entry][] = [];
+    const own: [string, Entry][] = [];
     for (const [questionId, e] of this.entries) {
-      const kept = saved.find((s) => s.questionId === questionId);
-      if (e.inFlight > 0 && !e.draft && !e.lost && e.seq > (kept?.savedSeq ?? 0)) {
-        onItsWay.push([questionId, e]);
+      const server = saved.find((s) => s.questionId === questionId);
+      const unsent = e.draft || e.confirmed < e.seq;
+      if (unsent && !e.lost && !(server && isNewer(server, e))) {
+        own.push([questionId, e]);
         continue;
       }
-      // What the server refused (422) is not replaced by another window.
-      if (!e.lost && !e.draft && (e.refused || e.confirmed >= e.seq)) continue;
-      if (kept ? !sameContent(kept.answer, e.answer) : !isEmptyAnswer(e.answer)) dropped = true;
+      e.retry?.();
+      // What was stored, and what the server refused (422), is not replaced by another window.
+      if (!e.lost && (!unsent || e.refused)) continue;
+      if (server ? !sameContent(server.answer, e.answer) : !isEmptyAnswer(e.answer)) dropped = true;
     }
-    for (const entry of this.entries.values()) entry.retry?.();
     this.entries.clear();
     this.addSaved(saved);
-    for (const [questionId, e] of onItsWay) this.entries.set(questionId, e);
+    for (const [questionId, e] of own) this.entries.set(questionId, e);
     this.persistNow();
     return dropped;
   }
@@ -125,7 +130,7 @@ export class AnswerSaver {
     const newer = saved.filter((s) => {
       const e = this.entries.get(s.questionId);
       if (!e) return !isEmptyAnswer(s.answer);
-      return s.savedSeq > e.seq || (!e.draft && s.savedSeq === e.seq && !sameContent(s.answer, e.answer));
+      return isNewer(s, e);
     });
     if (newer.length === 0) return false;
     const replaced = newer.some((s) => {
