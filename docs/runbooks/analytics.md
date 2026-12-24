@@ -23,9 +23,10 @@ modulu: `restore.sh --module analytics` (kolekce i bucket `analytics_exports`). 
 ## Zapnutí sběru po schválení pověřencem
 
 Sběr smí běžet u skutečných studentů až po schválení pověřencem (#110, #33) a s textem pro studenty (#136). Do té doby
-je v produkci `FEATURE_FLAGS` **bez** obou příznaků ([feature-flags.md](../feature-flags.md), ADR 0008 R74). Staging
-a e2e mají oba zapnuté (`e2e/scripts/stack.sh` je dopíše do env souboru stacku, šablona `infra/staging.env.example`
-je nechává vypnuté, protože z ní vychází i produkce).
+je v produkci `FEATURE_FLAGS` **bez** obou příznaků ([feature-flags.md](../feature-flags.md), ADR 0008 R74). E2E stacky
+mají oba zapnuté (`e2e/scripts/stack.sh` je dopíše do env souboru stacku). Šablona `infra/staging.env.example` je
+nechává vypnuté, protože z ní vychází i produkce; na lokálním staging-like stacku se dají zapnout v
+`infra/staging.env`.
 
 1. Před zapnutím: `ANALYTICS_LEARNER_KEY` je v `staging.env.sops` (oddíl Klíč níže; bez klíče produkce nenastartuje)
    a text stránky Informace (`#learning-analytics`) má místo zástupných míst `[DOPLNÍ PROVOZOVATEL]` schválené znění.

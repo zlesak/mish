@@ -66,7 +66,7 @@ export function checkDraft({ draft, models, chapterExists }: CheckInput): QuizCh
     return { findings: invalid.map((f) => ({ ...f, blocks: 'save' as const })), modelsReady, modelsUnknown, body };
 
   // Valid: the references. Models still loading are not judged yet (no false "not found").
-  const quiz = normalized as unknown as CoreQuiz;
+  const quiz = normalized as CoreQuiz;
   const known = new Map<string, ModelCheckRef>();
   for (const id of modelIds) {
     const model = models.get(id);

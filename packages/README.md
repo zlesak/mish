@@ -102,6 +102,11 @@ Sdílené knihovny monorepa.
   `intervalToUtc`), které používá i publikování kapitoly a členové skupiny. Odkaz „Založit skupinu“ dostane formulář
   jako `groupsHref` (skupiny jsou stránky remotu `chapters`). Přibalí si ho remote, který ho použije (není sdílený
   modul MF).
+- `remote-kit/` (`@mish/remote-kit`, #551): co remoty kolem svých dat dělají stejně: kdo se dívá
+  (`./viewer`: `useViewer`, `managesOwned`), stránka jen pro přihlášené (`./sign-in-gate`: `SignInGate`), stav a
+  stránka z URL výpisu a zapamatovaná volba Moje / Vše (`./listing`) a postup změny vlastníka (`./owner-change`:
+  `useOwnerChange`, ztracená odpověď, přečtení stavu, konflikt). Texty, filtry, volání API a dialogy zůstávají v
+  remotech. Přibalí si ho každý remote, který ho použije (není sdílený modul MF).
 
 ## Konvence
 
@@ -117,6 +122,6 @@ Sdílené knihovny monorepa.
 - **Závislosti:** přesné verze (bez `^`), `workspace:*` mezi balíčky. Balíček nesmí importovat z `apps/`
   (FE-01, hlídá `eslint-plugin-boundaries` v kořenovém `eslint.config.js`).
 - **Sdílené singletony MF** (MF-01: `react`, router, TanStack Query, `@mish/ui`, `@mish/i18n`, `@mish/auth`,
-  `@mish/3d-viewer`, `three`): když balíček přibude mezi singletony, zapíše se do `tools/mf-config/index.js` a do
+  `@mish/3d-viewer`, `three`, `@mish/content`, `@mish/flags/web`): když balíček přibude mezi singletony, zapíše se do `tools/mf-config/index.js` a do
   `dependencies` shellu i každého remotu ve stejné verzi (kontroluje `tools/guards`).
 - **Texty** jen z katalogu `@mish/i18n` (FE-06), **CSS** jen z tokenů (FE-02); hlídá ESLint a stylelint.

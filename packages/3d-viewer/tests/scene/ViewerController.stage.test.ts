@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Model } from '../../src/scene/Model';
 import { ModelManager } from '../../src/scene/ModelManager';
+import { SceneSetup } from '../../src/scene/SceneSetup';
+import type { ViewPose } from '../../src/scene/ThreeJSScene';
 import { TextureManager } from '../../src/scene/TextureManager';
 import { ViewerController, type ViewerModel } from '../../src/scene/ViewerController';
 
@@ -70,9 +72,9 @@ function files(...hanging: string[]) {
 type Internals = {
   scene: {
     scene: THREE.Scene;
-    camera: THREE.PerspectiveCamera;
-    controls: { target: THREE.Vector3 };
-    cameraAnimation: { active: boolean; targetPos: THREE.Vector3; controlsTargetTarget: THREE.Vector3 };
+    rig: { camera: THREE.PerspectiveCamera };
+    getView(): ViewPose;
+    setView(view: ViewPose): void;
     holds(id: string): boolean;
     modelManager: { findModel(id: string): Model | null };
   };
@@ -196,10 +198,9 @@ describe('the stage while another model is opened', () => {
     const net = files('/b.png');
     const { controller, scene, open, askedFor } = await onA(net);
     const turn = (x: number, y: number, z: number) => {
-      const { camera, controls, cameraAnimation } = scene();
+      const { target } = scene().getView();
       // As a drag does: a running flight stops.
-      cameraAnimation.active = false;
-      camera.position.copy(controls.target).add(new THREE.Vector3(x, y, z));
+      scene().setView({ position: target.clone().add(new THREE.Vector3(x, y, z)), target });
     };
     turn(3, 0, 0);
     open('b');
@@ -208,9 +209,17 @@ describe('the stage while another model is opened', () => {
     net.answer();
     await controller.idle();
 
-    const { targetPos, controlsTargetTarget } = scene().cameraAnimation;
-    const direction = targetPos.clone().sub(controlsTargetTarget).normalize();
+    // The flight's end: the clock jumps past it, the render loop draws the frame.
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10_000);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const { position, target } = scene().getView();
+    const direction = position.clone().sub(target).normalize();
     expect(direction.distanceTo(new THREE.Vector3(0, 1, 1).normalize())).toBeLessThan(1e-6);
+    // Landed: as far as the fit of the model puts the camera, not the 2√2 it was turned to.
+    const drawn = scene().scene.children.find((child) => !(child as THREE.Light).isLight)!;
+    const box = new THREE.Box3().setFromObject(drawn);
+    const fit = SceneSetup.fitCameraToBox(scene().rig.camera, { target }, box, 1.2, direction);
+    expect(position.distanceTo(fit.targetPos)).toBeLessThan(1e-6);
   });
 });
 

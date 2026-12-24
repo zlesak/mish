@@ -2,7 +2,6 @@
 export { ModelsModule } from './models.module';
 export { ModelAreaNames } from './area-names';
 export { ModelOwnerSource } from './owner-source';
-export { ModelsPublishedCount } from './published-count';
 export {
   MODEL_NAME_SEARCH_LIMIT,
   ModelsPublicApi,

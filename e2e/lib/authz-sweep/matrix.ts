@@ -273,9 +273,8 @@ export const ROWS: Readonly<Record<string, Row>> = {
   listDocsGuides: { kind: null, probe: 'read' },
   getDocsGuide: { kind: 'guide', probe: 'read' },
   getDocsImage: { kind: 'doc-image', probe: 'read' },
-  // flags.yaml, summary.yaml, rum.yaml (public)
+  // flags.yaml, rum.yaml (public)
   getWebFlags: { kind: null, probe: 'read' },
-  getPublicSummary: { kind: null, probe: 'read' },
   ingestRumEvents: { kind: null, probe: 'invalid-body' },
   // model.yaml
   listModels: { kind: null, probe: 'read' },

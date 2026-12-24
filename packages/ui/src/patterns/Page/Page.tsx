@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { MAIN_CONTENT_ID, PAGE_TITLE_ID } from './ids';
 import { useDocumentTitle } from './useDocumentTitle';
 import a11y from '../../internal/a11y.module.css';
@@ -57,12 +57,13 @@ export function Page({
   sceneContent,
 }: PageProps) {
   if (!title.trim()) throw new Error('Page: title must not be empty (one non-empty h1, #39)');
-  useDocumentTitle(title, siteName);
-  const mainRef = useRef<HTMLElement>(null);
+  const mainRef = useDocumentTitle(title, siteName);
 
   useEffect(() => {
-    const count = mainRef.current?.ownerDocument.querySelectorAll('h1').length ?? 1;
-    if (count !== 1 && process.env.NODE_ENV !== 'production') {
+    // Not in a production build, which does not even count.
+    if (process.env.NODE_ENV === 'production') return;
+    const count = document.querySelectorAll('h1').length;
+    if (count !== 1) {
       console.error(`Page "${title}": expected exactly one h1, found ${count} (#39)`);
     }
   });
@@ -78,8 +79,8 @@ export function Page({
     <div className={styles.page} data-page={fullWidth ? 'scene' : undefined}>
       {header}
       <main
-        id={MAIN_CONTENT_ID}
         ref={mainRef}
+        id={MAIN_CONTENT_ID}
         tabIndex={-1}
         className={fullWidth ? `${styles.main} ${styles.scene}` : styles.main}
       >

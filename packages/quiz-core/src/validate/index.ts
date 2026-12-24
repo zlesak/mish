@@ -6,7 +6,7 @@
 import { isValidId, MAX_FINDINGS, QUIZ_LIMITS as L } from '../limits/index.js';
 import { normalizeQuiz, type NormalizeOptions } from '../normalize/index.js';
 import { codePointsOver, isInt, isRecord, isString } from '../shared/text.js';
-import { QUESTION_TYPES, type Finding, type Quiz, type QuizInput } from '../types/index.js';
+import { isQuestionType, type Finding, type Quiz, type QuizInput } from '../types/index.js';
 
 type Rec = Record<string, unknown>;
 type Push = (pointer: string, code: string, params?: Record<string, string | number>) => void;
@@ -58,7 +58,7 @@ function question(q: unknown, i: number, push0: Push): void {
   if (!isRecord(q)) return push(base, 'QUESTION_INVALID');
   const type = q['type'];
   // QZ-010
-  if (!QUESTION_TYPES.includes(type as never)) return push(`${base}/type`, 'QUESTION_TYPE_UNKNOWN');
+  if (!isQuestionType(type)) return push(`${base}/type`, 'QUESTION_TYPE_UNKNOWN');
   // R41: valid and not reserved (no Object.prototype names, main 30. 11.)
   if (!isValidId(q['questionId'])) push(`${base}/questionId`, 'QUESTION_ID_INVALID');
   // QZ-008, R42
@@ -139,6 +139,8 @@ function question(q: unknown, i: number, push0: Push): void {
       return;
     }
   }
+  // Every case returns: a type without its checks does not compile.
+  return type satisfies never;
 }
 
 /** All findings of a normalized quiz body (empty = valid). */
@@ -189,7 +191,7 @@ export type ParseResult =
 export function parseQuiz(input: QuizInput, opts: NormalizeOptions): ParseResult {
   const n = normalizeQuiz(input, opts);
   const findings = validateQuiz(n);
-  return findings.length === 0 ? { ok: true, quiz: n as unknown as Quiz } : { ok: false, findings };
+  return findings.length === 0 ? { ok: true, quiz: n as Quiz } : { ok: false, findings };
 }
 
 /** QZ-032: sum of the points of the questions; questions without valid points count 0. */

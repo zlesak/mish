@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useLocation } from 'react-router';
 import { isApiError, nextVersion, sendSave, type LostSave, useTakesLong } from '@mish/api-client';
 import {
   deleteGroup,
@@ -63,6 +63,9 @@ function Loader(props: RemoteAppProps) {
   // #443: after a pressed "Zkusit znovu" that brought the data, the keyboard goes to the page's h1 (one that failed
   // again: to the new button), not to <body>.
   const retryFocus = usePageRetryFocus(query.isSuccess, query.isError);
+  // #764: the save that led here (useLeaveGuard's `release`); only for a while, the history entry keeps its state.
+  const savedAt = (useLocation().state as { savedAt?: number } | null)?.savedAt;
+  const [openedAt] = useState(Date.now);
 
   if (query.isPending)
     return (
@@ -76,6 +79,9 @@ function Loader(props: RemoteAppProps) {
     return (
       <Page title={t('detail.errorTitle')}>
         <div className={styles.page}>
+          {!missing && savedAt !== undefined && openedAt - savedAt < 5 * 60_000 ? (
+            <p>{t('detail.savedUnread')}</p>
+          ) : null}
           <p>{missing ? t('detail.missing') : problemText(query.error)}</p>
           <div className={styles.actions}>
             <Link className={links.primaryLink} to={hrefs.groups(basePath)}>

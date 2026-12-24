@@ -991,11 +991,6 @@ export class ModelsService implements OnModuleInit {
       .map((d) => ({ id: d._id.toHexString(), name: d.name, version: d.version }));
   }
 
-  /** NAV-008: the same filter as `publishedModels`, counted in the database. */
-  countPublished(): Promise<number> {
-    return this.models().countDocuments({ state: 'published', files: { $ne: null } });
-  }
-
   async findIdsByName(q: string, limit: number): Promise<string[]> {
     const key = normalizeSearchText(q);
     if (key === '') return [];

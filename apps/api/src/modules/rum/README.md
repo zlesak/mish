@@ -17,8 +17,9 @@ s `event.dataset: mish.rum` (ADR 0004 R23, FE-07). Nic neukládá do databáze.
    nic se nezapíše, jedno varování za okno. Počítají se události, ne dávky (DEVCR-V4 F6: 600 dávek × 20
    událostí by bylo 12 000 řádků za minutu). Je to **pojistka proti zahlcení logů, ne limit po IP**: jeden
    klient ji může vyčerpat a do konce okna RUM pro všechny zastavit – přijato, data jsou orientační. Limit po IP
-   je **`limit_req zone=rum`** v nginx na `location = /api/rum` (řádově 1 r/s, burst 20 na IP; zadáno W11).
-   `req.ip` ukáže skutečného klienta až s `trust proxy` pro jeden hop nginx (W11), a ani pak se IP nezapisuje.
+   je **`limit_req zone=rum`** v nginx na `location ~* ^/api/rum/?$` (20 r/s, burst 100 na IP;
+   `infra/nginx/templates/default.conf.template`). App důvěřuje jednomu hopu proxy (`trust proxy` = 1), IP se ani tak
+   nezapisuje.
 3. **Vypínač `rum`** (`@RequireFlag('rum')`, [příznaky](../../../../../docs/feature-flags.md)): vypnuto = `404`.
 4. **Přísné schéma** (`rum.schema.ts`, `ZodBody`): jen známá pole v dávce i v každé události, výčet metrik,
    šablona routy (ne skutečná cesta), verze vydání, nejvýš 20 událostí; cokoli navíc (`sub`, `email`, `url`, …)

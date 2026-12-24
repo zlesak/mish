@@ -26,6 +26,25 @@ describe('frameSignin (start-up restore)', () => {
     expect(frame()).toBeNull();
   });
 
+  // WebKit, after Back or Forward, loads into a frame added before the page's load event the address which the frame of
+  // the same name had in that history entry, not its `src`. A frame with a name of its own has no such address.
+  it('every frame has a name of its own, set before the frame is in the page (#792)', async () => {
+    const names: string[] = [];
+    const append = document.body.append.bind(document.body);
+    vi.spyOn(document.body, 'append').mockImplementation((...nodes) => {
+      names.push((nodes[0] as HTMLIFrameElement).name);
+      append(...nodes);
+    });
+    for (let i = 0; i < 2; i++) {
+      const result = frameSignin(request);
+      post(frame()!.contentWindow, { type: CALLBACK_MESSAGE, url: callback });
+      await result;
+    }
+    expect(names).toHaveLength(2);
+    expect(names.every((name) => name !== '')).toBe(true);
+    expect(new Set(names).size).toBe(2);
+  });
+
   it('ignores forged messages: other origin, other source, other state, other type; then times out (anonymous)', async () => {
     const result = frameSignin(request, 10_000);
     const outcome = result.then(

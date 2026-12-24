@@ -1,4 +1,4 @@
-import type { FocusMesh } from './areaFocus';
+import type { FocusMesh } from './worldMesh';
 
 /** The distinct buffers of the meshes' arrays, for a transfer list (a geometry shared by instances is listed once). */
 export function meshBuffers(meshes: readonly FocusMesh[]): ArrayBuffer[] {

@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs';
+import { lazy, Suspense, useLayoutEffect } from 'react';
 import path from 'node:path';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppFooter, type AppFooterProps } from '../../../src/patterns/AppFooter/AppFooter';
 import { AppHeader } from '../../../src/patterns/AppHeader/AppHeader';
 import { PAGE_TITLE_ID } from '../../../src/patterns/Page/ids';
 import { Page } from '../../../src/patterns/Page/Page';
+import { PAGE_SHOWN_AGAIN_EVENT } from '../../../src/patterns/Page/useDocumentTitle';
 
 const footer: AppFooterProps = {
   navigationLabel: 'Povinné informace',
@@ -168,5 +170,87 @@ describe('a page whose content is on its way (#667) and the height of its scenes
       const value = new RegExp(`${name}:([^;]*);`).exec(css)?.[1];
       expect(value).toContain('var(--mish-cookie-bar-height, 0rem)');
     }
+  });
+});
+
+describe('#775: the title and the focus follow the page on screen', () => {
+  const page = (title: string) => (
+    <Page title={title} siteName="MISH" header={null} footer={null}>
+      x
+    </Page>
+  );
+  const again = vi.fn((event: Event) => (event.target as HTMLElement).querySelector('h1')?.textContent);
+  const listen = () => {
+    again.mockClear();
+    document.addEventListener(PAGE_SHOWN_AGAIN_EVENT, again);
+  };
+  afterEach(() => {
+    document.removeEventListener(PAGE_SHOWN_AGAIN_EVENT, again);
+    cleanup();
+  });
+
+  it('writes the title in the commit that shows the page, not after it', () => {
+    let seen = '';
+    function Reads() {
+      useLayoutEffect(() => {
+        seen = document.title;
+      });
+      return null;
+    }
+    document.title = 'MISH';
+    render(
+      <>
+        {page('Skupiny')}
+        <Reads />
+      </>,
+    );
+    expect(seen).toBe('MISH – Skupiny');
+  });
+
+  it('of two pages the first one in the document is shown, whichever changes', () => {
+    listen();
+    const two = (over: boolean, left: string) => (
+      <>
+        {over ? page('Načítám…') : null}
+        <div>{page(left)}</div>
+      </>
+    );
+    const view = render(two(false, 'Kurzy'));
+    view.rerender(two(true, 'Kurzy'));
+    expect(document.title).toBe('MISH – Načítám…');
+    view.rerender(two(true, 'Moje kurzy'));
+    expect(document.title).toBe('MISH – Načítám…');
+    expect(again).not.toHaveBeenCalled();
+    view.rerender(two(false, 'Moje kurzy'));
+    expect(document.title).toBe('MISH – Moje kurzy');
+    expect(again).toHaveBeenCalledOnce();
+    expect(again).toHaveReturnedWith('Moje kurzy');
+  });
+
+  it('a page hidden by its loading page and revealed gets its title back and says so', async () => {
+    listen();
+    const Never = lazy(() => new Promise<never>(() => undefined));
+    const route = (away: boolean) => (
+      <Suspense fallback={page('Kurzy')}>
+        {page('Moje kurzy')}
+        {away ? <Never /> : null}
+      </Suspense>
+    );
+    const view = render(route(false));
+    view.rerender(route(true));
+    expect(document.title).toBe('MISH – Kurzy');
+    expect(again).not.toHaveBeenCalled();
+    view.rerender(route(false));
+    expect(document.title).toBe('MISH – Moje kurzy');
+    expect(again).toHaveBeenCalledOnce();
+  });
+
+  it('a page that takes the place of another, or changes its title, is not shown again', () => {
+    listen();
+    const view = render(<div key="a">{page('Kurz')}</div>);
+    view.rerender(<div key="a">{page('Mozek')}</div>);
+    view.rerender(<div key="b">{page('Lebka')}</div>);
+    expect(document.title).toBe('MISH – Lebka');
+    expect(again).not.toHaveBeenCalled();
   });
 });

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { useEffect, useState } from 'react';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AreaAnchor } from '../../src/scene/areaFocus';
+import type { AreaAnchor } from '../../src/scene/areaAnchors';
 import { layoutCallouts } from '../../src/scene/calloutLayout';
 import { maskOutline } from '../../src/scene/calloutOutline';
 import type { CalloutFrame } from '../../src/scene/CalloutTracker';

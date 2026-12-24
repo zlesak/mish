@@ -197,6 +197,7 @@
       "checkState": "The server did not answer. Reload the page and check whether the action was done."
     },
     "owner": {
+      "loading": "Loading teachers…",
       "button": "Change owner",
       "title": "Hand over the quiz “{name}” to another teacher",
       "search": "Search teachers by name",
