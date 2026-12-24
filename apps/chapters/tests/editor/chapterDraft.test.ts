@@ -4,6 +4,7 @@ import type { ChapterContent } from '@mish/content';
 import {
   chapterDraftReducer as reduce,
   draftChanged,
+  droppedAreas,
   startDraft,
   undoPlan,
   type ChapterDraft,
@@ -122,10 +123,28 @@ describe('a change of model (CH-050)', () => {
 
   it('a removed subchapter model keeps its area out only when the default one differs', () => {
     const removed = { type: 'subchapterModelRemoved', headingId: 's2', areaName } as const;
-    expect(lost(reduce(fresh(), removed))).toEqual([]);
-    const draft = run(fresh(), sub('s2', 'tibia'), removed);
-    expect(draft.subModels).toEqual({});
-    expect(lost(draft)).toEqual([]);
+    // Its own model is the default one: the area stays.
+    const same = reduce(fresh(), removed);
+    expect(same.subModels).toEqual({});
+    expect(lost(same)).toEqual([]);
+    // Its own model differs: the area was that model's.
+    const other = reduce(startDraft({ start: { ...start, subModels: { s2: 'tibia' } }, restored: undefined }), removed);
+    expect(lost(other)).toEqual(['s2']);
+    expect(other.mainAreas['s2']!.dropped).toMatchObject({ modelId: 'tibia', own: true, to: undefined });
+  });
+
+  it('another default model alone is a change of the draft, with no area to lose', () => {
+    const bare = { ...start, mainAreas: {} };
+    const draft = reduce(startDraft({ start: bare, restored: undefined }), main('tibia'));
+    expect(draft.subModels).toBe(bare.subModels);
+    expect(draftChanged(draft, bare)).toBe(true);
+  });
+
+  it('the introduction is listed without any heading, and its area comes back', () => {
+    const bare = { ...start, subModels: {}, mainAreas: { '': held } };
+    const draft = reduce(startDraft({ start: bare, restored: undefined }), main('tibia'));
+    expect(droppedAreas(draft.mainAreas, [])).toMatchObject([{ key: '' }]);
+    expect(undoPlan(draft, [])).toMatchObject({ back: '', mainModelId: 'femur' });
   });
 
   it('"Vrátit zpět" brings the models and the areas back to where they were', () => {
