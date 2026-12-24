@@ -87,7 +87,7 @@ function Loader(props: RemoteAppProps) {
     // A draft, a course without a chapter the student may read, or no course at all: one page (D7, CRS-006).
     const missing = isCourseMissing(query.error);
     return (
-      <Page title={t('page.errorTitle')}>
+      <Page title={missing ? t('page.errorTitle') : t('page.failedTitle')}>
         <div className={styles.page}>
           <p>{missing ? t('page.missing') : problemText(query.error)}</p>
           <div className={styles.actions}>

@@ -8,6 +8,7 @@ import { MAIN_CONTENT_ID } from '@mish/ui/page';
 import { Notification, useRetryFocus } from '@mish/ui/notification';
 import { docsHref } from '../paths';
 import { ShellPage } from '../layout/ShellPage';
+import { LoadingStatus } from '../layout/PageLoading';
 import { docsAreas, matchesQuery, normalizeRole, type DocsArea } from './guide';
 import { useVisibleEntries } from './useVisibleEntries';
 import styles from './Docs.module.css';
@@ -60,7 +61,7 @@ export function DocsOverviewPage() {
   const retryState = busy ? t('loading') : roleRetried && roleFailed ? t('roleRetryFailed') : null;
 
   const body = (() => {
-    if (!list && entries.status === 'loading') return <p role="status">{t('loading')}</p>;
+    if (!list && entries.status === 'loading') return <LoadingStatus text={t('loading')} />;
     if (!list) return <Notification tone="danger" title={t('failed')} action={retryButton} />;
     const { visible, roleFailed } = list;
     const shown = visible.filter((entry) => (!area || entry.area === area) && matchesQuery(entry, query));

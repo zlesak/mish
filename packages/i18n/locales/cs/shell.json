@@ -41,7 +41,9 @@
   "remote": {
     "loading": "Načítám…",
     "failedTitle": "Část aplikace není dostupná",
-    "failed": "Tuto část aplikace se nepodařilo načíst. Zkuste stránku obnovit."
+    "failed": "Tuto část aplikace se nepodařilo načíst. Zkuste stránku obnovit.",
+    "slow": "Načítání trvá déle než obvykle. Zkontrolujte připojení, nebo to zkuste znovu.",
+    "failedSaved": "Změny jsou uložené, ale tuto část aplikace se nepodařilo načíst. Zkuste stránku obnovit."
   },
   "notFound": {
     "title": "Tuto stránku jsme nenašli",
