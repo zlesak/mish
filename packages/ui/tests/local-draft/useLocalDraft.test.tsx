@@ -971,6 +971,35 @@ describe('useLocalDraft: offers, late saves and other tabs (#732)', () => {
     expect(texts(memory)).toEqual(['held', 'newer']);
   });
 
+  it('an editor opened right after "Obnovit" offers both the replaced and the restored text', async () => {
+    const store = createMemoryStore();
+    await store.put('u1:chapter:new', record('older'));
+    // One moment for the whole of "Obnovit": nothing but the hook may keep the two texts apart.
+    const now = () => NOW;
+    const view = render(<Harness store={store} now={now} current={START} dirty={false} />);
+    await screen.findByRole('button', { name: 'Obnovit' });
+    view.rerender(<Harness store={store} now={now} current={{ text: 'typed' }} dirty />);
+    await press('Obnovit');
+    await act(async () => {});
+    render(<Harness store={store} now={now} current={START} dirty={false} />);
+    await act(async () => {});
+    expect(texts(store)).toEqual(['older', 'typed']);
+    expect(new Set([...store.data.values()].map((r) => r.savedAt)).size).toBe(2);
+  });
+
+  it('setting a record aside does not write over another text parked under the same time', async () => {
+    const store = createMemoryStore();
+    const at = NOW - 1000;
+    await store.put('u1:chapter:new', record('under the key', at));
+    await store.put(`u1:chapter:new~${at}`, record('parked', at));
+    await store.put(`u1:chapter:new~${at + 1}`, record('parked too', at + 1));
+    render(<Harness store={store} current={START} dirty={false} />);
+    await screen.findByRole('button', { name: 'Obnovit' });
+    expect(texts(store)).toEqual(['parked', 'parked too', 'under the key']);
+    expect(store.data.get(`u1:chapter:new~${at + 2}`)).toMatchObject({ savedAt: at + 2, kept: true });
+    expect(store.data.has('u1:chapter:new')).toBe(false);
+  });
+
   it('a change of the user takes the offer away', async () => {
     const store = createMemoryStore();
     await store.put('u1:chapter:new', record('older'));

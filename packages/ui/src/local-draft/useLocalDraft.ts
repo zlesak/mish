@@ -198,20 +198,31 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
         const seen = offerEnabled ? await store.get(key) : undefined;
         if (cancelled) return;
         if (seen) {
-          // Read again with the write: another tab may have written in between.
-          await store.change([key], ([record]) => {
-            const { server, start, equals = same } = latestRef.current;
-            if (!record) return [];
-            const sameAsStart = equals(record.body as T, start);
-            // The server already holds this text; left here, it would be offered as unsaved after a later change.
-            if (sameAsStart) return [[key, undefined]];
-            if (!shouldOffer({ record, ...(server ? { server } : {}), sameAsStart })) return [];
-            held = { at: key, record };
-            return [
-              [parkedKey(key, record.savedAt), { ...record, kept: true }],
-              [key, undefined],
-            ];
-          });
+          // Read again with the write: another tab may have written in between. Set aside under the first time from the
+          // record's own on where no other text is parked.
+          for (let time = seen.savedAt, taken = true; taken;) {
+            await store.change([key, parkedKey(key, time)], ([record, there]) => {
+              const { server, start, equals = same } = latestRef.current;
+              taken = false;
+              if (!record) return [];
+              const sameAsStart = equals(record.body as T, start);
+              // The server already holds this text; left here, it would be offered as unsaved after a later change.
+              if (sameAsStart) return [[key, undefined]];
+              if (!shouldOffer({ record, ...(server ? { server } : {}), sameAsStart })) return [];
+              const occupied = there !== undefined && !equals(there.body as T, record.body as T);
+              // Also when written since it was read: the parked key of that time is yet to be read.
+              if (occupied || record.savedAt > time) {
+                taken = true;
+                time = occupied ? time + 1 : record.savedAt;
+                return [];
+              }
+              held = { at: key, record };
+              return [
+                [parkedKey(key, time), { ...record, savedAt: time, kept: true }],
+                [key, undefined],
+              ];
+            });
+          }
           held = undefined;
         }
       } catch (error) {
@@ -396,12 +407,14 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
       // again on this page.
       const replaced = unsaved && !equals(body, record.body as T) && !equals(body, start);
       const shelved = replaced && equals(body, takenRef.current);
+      // A time of its own, before the restored one: that record is set aside under its time by the next editor.
+      const typedAt = time - 1;
       const next = replaced
         ? {
-            at: parkedKey(key, time),
+            at: parkedKey(key, typedAt),
             record: {
               baseVersion: server?.version ?? null,
-              savedAt: time,
+              savedAt: typedAt,
               body,
               ...(openCreate?.current ? { create: openCreate.current } : null),
               kept: true as const,

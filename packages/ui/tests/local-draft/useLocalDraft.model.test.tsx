@@ -156,6 +156,13 @@ async function run(seed: number) {
         for (const save of saves) if (save.from === open) save.left = true;
         open.unmount();
         await mount(restored);
+        // The form opened once more, before the restored one writes again.
+        if (pick(2)) {
+          const restoredEditor: Open = open!;
+          await mount();
+          await leave();
+          open = restoredEditor;
+        }
       }
     } else if (step === 'send' && open?.form.dirty) {
       const from = open;
