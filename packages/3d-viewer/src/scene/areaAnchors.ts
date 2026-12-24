@@ -1,7 +1,7 @@
 import { areaOfPixel, type AnchorArea, type MaskPixels } from './areaIndex';
 import { interiorDepth } from './interiorDepth';
 import { maskPixel, type UvSampling } from './uvSampling';
-import { clean, closestOnTriangle, cross, length, normalize, scale, sub, type Vec3 } from './vec3';
+import { clean, closestOnTriangle, length, normalize, scale, sub, type Vec3 } from './vec3';
 import { corner, toWorld, type FocusMesh } from './worldMesh';
 
 /** Where the callouts of the areas are attached (#286, #453). Runs in the mask worker, as ./areaFocus.ts does. */
@@ -100,19 +100,30 @@ function unionFind(count: number) {
   };
 }
 
-/**
- * Anchor of one area from its triangles' corners (9 floats each), #286 and #453: the largest connected part, the point
- * deepest inside it (farthest from the area's edge along the surface; of the nearly deepest ones the one nearest the
- * part's centroid, so an elongated area is labelled in its middle), and alternatives spread over the deep inside of the
- * part (farthest-point sampling among the triangles at least {@link DEEP_SHARE} as deep as the deepest), so that a ring
- * or a tube has a candidate on every side and none of them sits on the edge. A closed part (no edge at all) falls back
- * to the surface point nearest its centroid and alternatives spread over all of it.
- */
-function anchorOf(coords: Float32Array, count: number) {
-  const at = (t: number, k: number) => t * 9 + k * 3;
-  // Surface of every triangle and of the whole area.
-  const areaOf = new Float64Array(count);
-  let surface = 0;
+// The steps of one area's anchor ({@link anchorOf}). Those that read the triangles take them as `coords` (9 floats
+// each, the three corners).
+
+/** Offset of triangle `t`, corner `k` in `coords`. */
+const at = (t: number, k: number) => t * 9 + k * 3;
+
+/** The three numbers from offset `o`: a corner in `coords`, or an entry of a flat list of vectors. */
+const vecAt = (a: ArrayLike<number>, o: number): Vec3 => [a[o]!, a[o + 1]!, a[o + 2]!];
+
+/** The cross product of the edges of the triangle at offset `o`, into `out`: its normal, twice its surface long. */
+function crossInto(coords: Float32Array, o: number, out: Float64Array): void {
+  const abx = coords[o + 3]! - coords[o]!;
+  const aby = coords[o + 4]! - coords[o + 1]!;
+  const abz = coords[o + 5]! - coords[o + 2]!;
+  const acx = coords[o + 6]! - coords[o]!;
+  const acy = coords[o + 7]! - coords[o + 1]!;
+  const acz = coords[o + 8]! - coords[o + 2]!;
+  out[0] = aby * acz - abz * acy;
+  out[1] = abz * acx - abx * acz;
+  out[2] = abx * acy - aby * acx;
+}
+
+/** How large the area is: its highest coordinate minus its lowest, all three axes taken together. */
+function extentOf(coords: Float32Array): number {
   let min = Infinity;
   let max = -Infinity;
   for (let i = 0; i < coords.length; i++) {
@@ -120,30 +131,42 @@ function anchorOf(coords: Float32Array, count: number) {
     if (c < min) min = c;
     if (c > max) max = c;
   }
+  return max - min;
+}
+
+/** Surface of every triangle and of the whole area. */
+function triangleSurfaces(coords: Float32Array, count: number) {
+  const areaOf = new Float64Array(count);
+  const n = new Float64Array(3);
+  let surface = 0;
   for (let t = 0; t < count; t++) {
-    const o = t * 9;
-    const abx = coords[o + 3]! - coords[o]!;
-    const aby = coords[o + 4]! - coords[o + 1]!;
-    const abz = coords[o + 5]! - coords[o + 2]!;
-    const acx = coords[o + 6]! - coords[o]!;
-    const acy = coords[o + 7]! - coords[o + 1]!;
-    const acz = coords[o + 8]! - coords[o + 2]!;
-    areaOf[t] = Math.hypot(aby * acz - abz * acy, abz * acx - abx * acz, abx * acy - aby * acx) / 2;
+    crossInto(coords, t * 9, n);
+    areaOf[t] = Math.hypot(n[0]!, n[1]!, n[2]!) / 2;
     surface += areaOf[t]!;
   }
+  return { areaOf, surface };
+}
 
-  // Corners welded by position (on a grid of a millionth of the extent): one vertex id per corner slot. Connected parts:
-  // triangles sharing a vertex.
-  const quantum = Math.max((max - min) * 1e-6, 1e-12);
-  const { find, union } = unionFind(count);
+/** Corners welded by position. */
+interface Welded {
+  /** The vertex of every corner slot (`triangle * 3 + corner`). */
+  weld: Int32Array;
+  /** The first corner slot of every vertex. */
+  firstSlot: Int32Array;
+  vertices: number;
+}
+
+/** Welds corners that fall on the same point of a grid of `quantum`. */
+function weldCorners(coords: Float32Array, quantum: number): Welded {
+  const slots = coords.length / 3;
   let capacity = 16;
-  while (capacity < count * 6) capacity *= 2;
+  while (capacity < slots * 2) capacity *= 2;
   const table = new Int32Array(capacity).fill(-1);
   const mask = capacity - 1;
-  const weld = new Int32Array(count * 3);
-  const firstSlot = new Int32Array(count * 3);
+  const weld = new Int32Array(slots);
+  const firstSlot = new Int32Array(slots);
   let vertices = 0;
-  for (let slot = 0; slot < count * 3; slot++) {
+  for (let slot = 0; slot < slots; slot++) {
     const o = slot * 3;
     const qx = Math.round(coords[o]! / quantum);
     const qy = Math.round(coords[o + 1]! / quantum);
@@ -164,13 +187,25 @@ function anchorOf(coords: Float32Array, count: number) {
         Math.round(coords[p + 2]! / quantum) === qz
       ) {
         weld[slot] = weld[other]!;
-        union(Math.floor(slot / 3), Math.floor(other / 3));
         break;
       }
       h = (h + 1) & mask;
     }
   }
-  // The part with the largest surface (the first one met wins a tie, like the focus's stable sort).
+  return { weld, firstSlot, vertices };
+}
+
+/**
+ * The triangles of the connected part (triangles sharing a vertex) with the largest surface; the first one met wins a
+ * tie, like the focus's stable sort.
+ */
+function largestPart({ weld, firstSlot }: Welded, areaOf: Float64Array): Int32Array {
+  const count = areaOf.length;
+  const { find, union } = unionFind(count);
+  for (let slot = 0; slot < count * 3; slot++) {
+    const first = firstSlot[weld[slot]!]!;
+    if (first !== slot) union(Math.floor(slot / 3), Math.floor(first / 3));
+  }
   const sums = new Float64Array(count);
   for (let t = 0; t < count; t++) sums[find(t)]! += areaOf[t]!;
   const seen = new Uint8Array(count);
@@ -185,8 +220,37 @@ function anchorOf(coords: Float32Array, count: number) {
       root = r;
     }
   }
+  let size = 0;
+  for (let t = 0; t < count; t++) if (find(t) === root) size++;
+  const members = new Int32Array(size);
+  for (let t = 0, m = 0; t < count; t++) if (find(t) === root) members[m++] = t;
+  return members;
+}
 
-  // Centroid and mean normal of the part.
+/** The centre of every triangle of the part, three numbers each, in the order of `members`. */
+function triangleCentres(coords: Float32Array, members: Int32Array): Float64Array {
+  const third = 1 / 3;
+  const centres = new Float64Array(members.length * 3);
+  for (let m = 0; m < members.length; m++) {
+    const o = at(members[m]!, 0);
+    for (let k = 0; k < 3; k++) centres[m * 3 + k] = (coords[o + k]! + coords[o + 3 + k]! + coords[o + 6 + k]!) * third;
+  }
+  return centres;
+}
+
+/** A part as a whole: its surface, its surface-weighted centroid and the sum of its triangles' normals. */
+interface PartMoments {
+  total: number;
+  centroid: Vec3;
+  normalSum: Vec3;
+}
+
+function partMoments(
+  coords: Float32Array,
+  members: Int32Array,
+  centres: Float64Array,
+  areaOf: Float64Array,
+): PartMoments {
   let total = 0;
   let cx = 0;
   let cy = 0;
@@ -194,135 +258,117 @@ function anchorOf(coords: Float32Array, count: number) {
   let nx = 0;
   let ny = 0;
   let nz = 0;
-  const third = 1 / 3;
-  // The triangles of the part, once (every later pass walks these, not all triangles through `find`).
-  let size = 0;
-  for (let t = 0; t < count; t++) if (find(t) === root) size++;
-  const members = new Int32Array(size);
-  for (let t = 0, m = 0; t < count; t++) if (find(t) === root) members[m++] = t;
-  const first = members[0]!;
-  for (const t of members) {
-    const o = at(t, 0);
-    const abx = coords[o + 3]! - coords[o]!;
-    const aby = coords[o + 4]! - coords[o + 1]!;
-    const abz = coords[o + 5]! - coords[o + 2]!;
-    const acx = coords[o + 6]! - coords[o]!;
-    const acy = coords[o + 7]! - coords[o + 1]!;
-    const acz = coords[o + 8]! - coords[o + 2]!;
-    const px = aby * acz - abz * acy;
-    const py = abz * acx - abx * acz;
-    const pz = abx * acy - aby * acx;
-    const area = Math.hypot(px, py, pz) / 2;
-    cx += (coords[o]! + coords[o + 3]! + coords[o + 6]!) * third * area;
-    cy += (coords[o + 1]! + coords[o + 4]! + coords[o + 7]!) * third * area;
-    cz += (coords[o + 2]! + coords[o + 5]! + coords[o + 8]!) * third * area;
-    nx += px;
-    ny += py;
-    nz += pz;
+  const n = new Float64Array(3);
+  for (let m = 0; m < members.length; m++) {
+    const t = members[m]!;
+    crossInto(coords, at(t, 0), n);
+    const area = areaOf[t]!;
+    cx += centres[m * 3]! * area;
+    cy += centres[m * 3 + 1]! * area;
+    cz += centres[m * 3 + 2]! * area;
+    nx += n[0]!;
+    ny += n[1]!;
+    nz += n[2]!;
     total += area;
   }
-  let centroid: Vec3 = [cx, cy, cz];
-  if (total > 0) centroid = scale(centroid, 1 / total);
-  else centroid = [coords[at(first, 0)]!, coords[at(first, 0) + 1]!, coords[at(first, 0) + 2]!];
+  const centroid: Vec3 = total > 0 ? scale([cx, cy, cz], 1 / total) : vecAt(coords, at(members[0]!, 0));
+  return { total, centroid, normalSum: [nx, ny, nz] };
+}
 
-  const centres = new Float64Array(size * 3);
+/** A place on the part a callout can be attached to. */
+interface Place {
+  triangle: number;
+  point: Vec3;
+}
+
+/** Where the anchor goes. */
+interface Target extends Place {
+  /** Members (indices into the part) the alternatives are chosen from. */
+  pool: Int32Array;
+}
+
+/**
+ * The target of a part with an edge, from the depth of its triangles: of those (nearly) as deep as the deepest, the one
+ * nearest the centroid – the middle of an elongated area. The alternatives come from the deep inside of the part.
+ */
+function deepTarget(depth: Float64Array, members: Int32Array, centres: Float64Array, centroid: Vec3): Target {
+  const size = members.length;
+  let deepest = 0;
+  for (const d of depth) if (d > deepest) deepest = d;
+  let chosen = -1;
+  let nearest = Infinity;
   for (let m = 0; m < size; m++) {
-    const o = at(members[m]!, 0);
-    centres[m * 3] = (coords[o]! + coords[o + 3]! + coords[o + 6]!) * third;
-    centres[m * 3 + 1] = (coords[o + 1]! + coords[o + 4]! + coords[o + 7]!) * third;
-    centres[m * 3 + 2] = (coords[o + 2]! + coords[o + 5]! + coords[o + 8]!) * third;
-  }
-  const centreOf = (m: number): Vec3 => [centres[m * 3]!, centres[m * 3 + 1]!, centres[m * 3 + 2]!];
-  const toCentroid = (m: number) =>
-    Math.hypot(centres[m * 3]! - centroid[0], centres[m * 3 + 1]! - centroid[1], centres[m * 3 + 2]! - centroid[2]);
-
-  const depth = interiorDepth(coords, members, weld, firstSlot, vertices);
-  let target: Vec3;
-  let targetTriangle: number;
-  /** Members the alternatives are chosen from: the deep inside of the part (or all of a closed part). */
-  let pool: Int32Array;
-  if (depth) {
-    let deepest = 0;
-    for (const d of depth) if (d > deepest) deepest = d;
-    // Of the triangles (nearly) as deep as the deepest, the one nearest the centroid: the middle of an elongated area.
-    let chosen = -1;
-    let nearest = Infinity;
-    for (let m = 0; m < size; m++) {
-      if (depth[m]! < PLATEAU_SHARE * deepest) continue;
-      const d = toCentroid(m);
-      if (d < nearest) {
-        nearest = d;
-        chosen = m;
-      }
+    if (depth[m]! < PLATEAU_SHARE * deepest) continue;
+    const d = Math.hypot(
+      centres[m * 3]! - centroid[0],
+      centres[m * 3 + 1]! - centroid[1],
+      centres[m * 3 + 2]! - centroid[2],
+    );
+    if (d < nearest) {
+      nearest = d;
+      chosen = m;
     }
-    target = centreOf(chosen);
-    targetTriangle = members[chosen]!;
-    let deep = 0;
-    for (const d of depth) if (d >= DEEP_SHARE * deepest) deep++;
-    pool = new Int32Array(deep);
-    for (let m = 0, k = 0; m < size; m++) if (depth[m]! >= DEEP_SHARE * deepest) pool[k++] = m;
-  } else {
-    // A closed part: the surface point nearest the centroid. A triangle whose bounding sphere cannot beat the best so
-    // far is skipped without the closest-point arithmetic (it could not win: the first of equal distances is kept).
-    target = [coords[at(first, 0)]!, coords[at(first, 0) + 1]!, coords[at(first, 0) + 2]!];
-    targetTriangle = first;
-    let nearest = Infinity;
-    for (const t of members) {
-      const o = at(t, 0);
-      const mx = (coords[o]! + coords[o + 3]! + coords[o + 6]!) * third;
-      const my = (coords[o + 1]! + coords[o + 4]! + coords[o + 7]!) * third;
-      const mz = (coords[o + 2]! + coords[o + 5]! + coords[o + 8]!) * third;
-      let reach = 0;
-      for (let k = 0; k < 3; k++)
-        reach = Math.max(
-          reach,
-          Math.hypot(coords[o + k * 3]! - mx, coords[o + k * 3 + 1]! - my, coords[o + k * 3 + 2]! - mz),
-        );
-      const lowerBound = Math.hypot(mx - centroid[0], my - centroid[1], mz - centroid[2]) - reach;
-      if (lowerBound > nearest * (1 + 1e-9) + 1e-12) continue;
-      const q = closestOnTriangle(
-        centroid,
-        [coords[o]!, coords[o + 1]!, coords[o + 2]!],
-        [coords[o + 3]!, coords[o + 4]!, coords[o + 5]!],
-        [coords[o + 6]!, coords[o + 7]!, coords[o + 8]!],
+  }
+  let deep = 0;
+  for (const d of depth) if (d >= DEEP_SHARE * deepest) deep++;
+  const pool = new Int32Array(deep);
+  for (let m = 0, k = 0; m < size; m++) if (depth[m]! >= DEEP_SHARE * deepest) pool[k++] = m;
+  return { point: vecAt(centres, chosen * 3), triangle: members[chosen]!, pool };
+}
+
+/**
+ * The target of a closed part (no edge at all): the surface point nearest its centroid, and alternatives from all of
+ * it. A triangle whose bounding sphere cannot beat the best so far is skipped without the closest-point arithmetic (it
+ * could not win: the first of equal distances is kept).
+ */
+function closedPartTarget(coords: Float32Array, members: Int32Array, centres: Float64Array, centroid: Vec3): Target {
+  let triangle = members[0]!;
+  let point = vecAt(coords, at(triangle, 0));
+  let nearest = Infinity;
+  for (let m = 0; m < members.length; m++) {
+    const t = members[m]!;
+    const o = at(t, 0);
+    const mx = centres[m * 3]!;
+    const my = centres[m * 3 + 1]!;
+    const mz = centres[m * 3 + 2]!;
+    let reach = 0;
+    for (let k = 0; k < 3; k++)
+      reach = Math.max(
+        reach,
+        Math.hypot(coords[o + k * 3]! - mx, coords[o + k * 3 + 1]! - my, coords[o + k * 3 + 2]! - mz),
       );
-      const d = length(sub(q, centroid));
-      if (d < nearest) {
-        nearest = d;
-        target = q;
-        targetTriangle = t;
-      }
+    const lowerBound = Math.hypot(mx - centroid[0], my - centroid[1], mz - centroid[2]) - reach;
+    if (lowerBound > nearest * (1 + 1e-9) + 1e-12) continue;
+    const q = closestOnTriangle(centroid, vecAt(coords, o), vecAt(coords, o + 3), vecAt(coords, o + 6));
+    const d = length(sub(q, centroid));
+    if (d < nearest) {
+      nearest = d;
+      point = q;
+      triangle = t;
     }
-    pool = Int32Array.from({ length: size }, (_v, m) => m);
   }
+  return { point, triangle, pool: Int32Array.from({ length: members.length }, (_v, m) => m) };
+}
 
-  // Like the focus: a closed area has normals that cancel out, then the normal of the surface at the target.
-  const sum: Vec3 = [nx, ny, nz];
-  let normal = normalize(sum);
-
-  // The surface normals at the target and at the alternative places (below): the area-weighted mean over the triangles
-  // of the part around the place (within three edge lengths of its triangle), not the one triangle's normal – a
-  // scan's noisy surface tilts single triangles. All of them in one pass over the part.
-  const t0 = at(targetTriangle, 0);
-
-  // More places to attach the callout (farthest-point sampling of the deep triangles' centres): one anchor is
-  // arbitrary for a ring or a tube (every point of its middle line is as deep as any other) and may sit on the far side
-  // of the model; the viewer picks one that faces the camera.
-  /** The places that need a surface normal: the target first, then the alternatives. */
-  const places: { tri: number; point: Vec3 }[] = [{ tri: targetTriangle, point: target }];
+/**
+ * The places of the callout: the target first, then at most {@link ALTERNATIVE_ANCHORS} more, spread over the pool
+ * (farthest-point sampling of the triangles' centres) and at least `minSpread` apart. One anchor is arbitrary for a
+ * ring or a tube (every point of its middle line is as deep as any other) and may sit on the far side of the model; the
+ * viewer picks one that faces the camera.
+ */
+function spreadPlaces(target: Target, members: Int32Array, centres: Float64Array, minSpread: number): Place[] {
+  const { pool } = target;
+  const places: Place[] = [target];
   const gap = new Float64Array(pool.length).fill(Infinity);
-  const minSpread = Math.max(max - min, 1e-12) * 1e-3;
-  let lx = target[0];
-  let ly = target[1];
-  let lz = target[2];
+  let last = target.point;
   for (let n = 0; n < ALTERNATIVE_ANCHORS; n++) {
     let far = -1;
     let farGap = 0;
     for (let k = 0; k < pool.length; k++) {
       const m = pool[k]!;
-      const dx = centres[m * 3]! - lx;
-      const dy = centres[m * 3 + 1]! - ly;
-      const dz = centres[m * 3 + 2]! - lz;
+      const dx = centres[m * 3]! - last[0];
+      const dy = centres[m * 3 + 1]! - last[1];
+      const dz = centres[m * 3 + 2]! - last[2];
       const d = dx * dx + dy * dy + dz * dz;
       if (d < gap[k]!) gap[k] = d;
       if (gap[k]! > farGap) {
@@ -331,72 +377,95 @@ function anchorOf(coords: Float32Array, count: number) {
       }
     }
     if (far < 0 || farGap < minSpread * minSpread) break;
-    lx = centres[far * 3]!;
-    ly = centres[far * 3 + 1]!;
-    lz = centres[far * 3 + 2]!;
-    places.push({ tri: members[far]!, point: [lx, ly, lz] });
+    last = vecAt(centres, far * 3);
+    places.push({ triangle: members[far]!, point: last });
   }
-  const reachOf = places.map(({ tri }) => {
-    const e = at(tri, 0);
-    return (
-      3 *
-      Math.max(
-        Math.hypot(coords[e + 3]! - coords[e]!, coords[e + 4]! - coords[e + 1]!, coords[e + 5]! - coords[e + 2]!),
-        Math.hypot(coords[e + 6]! - coords[e]!, coords[e + 7]! - coords[e + 1]!, coords[e + 8]! - coords[e + 2]!),
-        Math.hypot(coords[e + 6]! - coords[e + 3]!, coords[e + 7]! - coords[e + 4]!, coords[e + 8]! - coords[e + 5]!),
-      )
-    );
+  return places;
+}
+
+/**
+ * The surface normal at every place: the area-weighted mean over the triangles of the part around it (within three edge
+ * lengths of its triangle), not the one triangle's normal – a scan's noisy surface tilts single triangles. All places
+ * in one pass over the part. A zero vector where the normals cancel out.
+ */
+function surfaceNormals(
+  coords: Float32Array,
+  members: Int32Array,
+  centres: Float64Array,
+  places: readonly Place[],
+): Vec3[] {
+  const reachOf = places.map(({ triangle }) => {
+    const [a, b, c] = [0, 1, 2].map((k) => vecAt(coords, at(triangle, k))) as [Vec3, Vec3, Vec3];
+    return 3 * Math.max(length(sub(b, a)), length(sub(c, a)), length(sub(c, b)));
   });
   const reach2 = reachOf.map((r) => r * r);
-  const sums3 = new Float64Array(places.length * 3);
-  for (let m = 0; m < size; m++) {
+  const sums = new Float64Array(places.length * 3);
+  const n = new Float64Array(3);
+  for (let m = 0; m < members.length; m++) {
     const t = members[m]!;
-    const cx3 = centres[m * 3]!;
-    const cy3 = centres[m * 3 + 1]!;
-    const cz3 = centres[m * 3 + 2]!;
-    let px = 0;
-    let py = 0;
-    let pz = 0;
+    const cx = centres[m * 3]!;
+    const cy = centres[m * 3 + 1]!;
+    const cz = centres[m * 3 + 2]!;
     let known = false;
     for (let k = 0; k < places.length; k++) {
       const q = places[k]!;
-      const dx = cx3 - q.point[0];
-      const dy = cy3 - q.point[1];
-      const dz = cz3 - q.point[2];
-      if (t !== q.tri && dx * dx + dy * dy + dz * dz > reach2[k]!) continue;
+      const dx = cx - q.point[0];
+      const dy = cy - q.point[1];
+      const dz = cz - q.point[2];
+      if (t !== q.triangle && dx * dx + dy * dy + dz * dz > reach2[k]!) continue;
       if (!known) {
         known = true;
-        const o = at(t, 0);
-        const abx = coords[o + 3]! - coords[o]!;
-        const aby = coords[o + 4]! - coords[o + 1]!;
-        const abz = coords[o + 5]! - coords[o + 2]!;
-        const acx = coords[o + 6]! - coords[o]!;
-        const acy = coords[o + 7]! - coords[o + 1]!;
-        const acz = coords[o + 8]! - coords[o + 2]!;
-        px = aby * acz - abz * acy;
-        py = abz * acx - abx * acz;
-        pz = abx * acy - aby * acx;
+        crossInto(coords, at(t, 0), n);
       }
-      sums3[k * 3]! += px;
-      sums3[k * 3 + 1]! += py;
-      sums3[k * 3 + 2]! += pz;
+      sums[k * 3]! += n[0]!;
+      sums[k * 3 + 1]! += n[1]!;
+      sums[k * 3 + 2]! += n[2]!;
     }
   }
-  const normalAt = (k: number) => normalize([sums3[k * 3]!, sums3[k * 3 + 1]!, sums3[k * 3 + 2]!]);
-  const local = normalAt(0);
-  const alternatives = places.slice(1).map((place, k) => ({ point: place.point, surfaceNormal: normalAt(k + 1) }));
+  return places.map((_place, k) => normalize(vecAt(sums, k * 3)));
+}
 
-  if (length(sum) <= 1e-9 * Math.max(total, 1e-30)) {
-    // (the focus uses the one triangle's normal here; so does this, to stay the same as the focus)
-    normal = normalize(
-      cross(
-        [coords[t0 + 3]! - coords[t0]!, coords[t0 + 4]! - coords[t0 + 1]!, coords[t0 + 5]! - coords[t0 + 2]!],
-        [coords[t0 + 6]! - coords[t0]!, coords[t0 + 7]! - coords[t0 + 1]!, coords[t0 + 8]! - coords[t0 + 2]!],
-      ),
-    );
+/**
+ * The part's mean normal. Like the focus: a closed area has normals that cancel out, then it is the normal of the one
+ * triangle at the target (to stay the same as the focus), and +z when that triangle has none.
+ */
+function partNormal(coords: Float32Array, { total, normalSum }: PartMoments, triangle: number): Vec3 {
+  let normal = normalize(normalSum);
+  if (length(normalSum) <= 1e-9 * Math.max(total, 1e-30)) {
+    const n = new Float64Array(3);
+    crossInto(coords, at(triangle, 0), n);
+    normal = normalize(vecAt(n, 0));
   }
   if (length(normal) === 0) normal = [0, 0, 1];
-  return { target, normal, surfaceNormal: length(local) === 0 ? normal : local, surface, alternatives };
+  return normal;
+}
+
+/**
+ * Anchor of one area from its triangles' corners (9 floats each), #286 and #453: the largest connected part, the point
+ * deepest inside it (farthest from the area's edge along the surface; of the nearly deepest ones the one nearest the
+ * part's centroid, so an elongated area is labelled in its middle), and alternatives spread over the deep inside of the
+ * part (farthest-point sampling among the triangles at least {@link DEEP_SHARE} as deep as the deepest), so that a ring
+ * or a tube has a candidate on every side and none of them sits on the edge. A closed part (no edge at all) falls back
+ * to the surface point nearest its centroid and alternatives spread over all of it.
+ */
+function anchorOf(coords: Float32Array, count: number) {
+  const extent = extentOf(coords);
+  const { areaOf, surface } = triangleSurfaces(coords, count);
+  // Welded on a grid of a millionth of the extent.
+  const welded = weldCorners(coords, Math.max(extent * 1e-6, 1e-12));
+  const members = largestPart(welded, areaOf);
+  const centres = triangleCentres(coords, members);
+  const moments = partMoments(coords, members, centres, areaOf);
+  const depth = interiorDepth(coords, members, welded.weld, welded.firstSlot, welded.vertices);
+  const target = depth
+    ? deepTarget(depth, members, centres, moments.centroid)
+    : closedPartTarget(coords, members, centres, moments.centroid);
+  const places = spreadPlaces(target, members, centres, Math.max(extent, 1e-12) * 1e-3);
+  const normals = surfaceNormals(coords, members, centres, places);
+  const local = normals[0]!;
+  const alternatives = places.slice(1).map((place, k) => ({ point: place.point, surfaceNormal: normals[k + 1]! }));
+  const normal = partNormal(coords, moments, target.triangle);
+  return { target: target.point, normal, surfaceNormal: length(local) === 0 ? normal : local, surface, alternatives };
 }
 
 /**
