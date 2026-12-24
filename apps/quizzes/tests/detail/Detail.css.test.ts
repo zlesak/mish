@@ -10,10 +10,3 @@ describe('the parameters of a quiz at 200 % text', () => {
     expect(css).toMatch(/\.params \{[^}]*minmax\(min\(100%, 14rem\), 1fr\)/);
   });
 });
-
-describe('the held place of the start button (#670)', () => {
-  it('is not seen, and the loading lies over it instead of adding a row', () => {
-    expect(css).toMatch(/\.reserved \{[^}]*visibility: hidden/);
-    expect(css).toMatch(/\.starting > \* \{[^}]*grid-area: 1 \/ 1/);
-  });
-});

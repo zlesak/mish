@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
@@ -56,7 +56,7 @@ describe('quiz detail for a student (#40)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Kosti stehna' })).toBeTruthy();
     // Plain text, never markup.
     expect(screen.getByText('<i>Popis</i> kvízu')).toBeTruthy();
-    expect(screen.getByText(t('detail.params.timeLimitValue', { minutes: 20 }))).toBeTruthy();
+    expect(await screen.findByText(t('detail.params.timeLimitValue', { minutes: 20 }))).toBeTruthy();
     expect(await screen.findByText(new RegExp(t('detail.params.attemptsUsed', { used: 1, max: 3 })))).toBeTruthy();
     const dt = screen.getByText(t('detail.params.showCorrect'));
     expect(dt.nextElementSibling?.textContent).toBe(t('detail.params.yes'));
@@ -79,21 +79,62 @@ describe('quiz detail for a student (#40)', () => {
     expect(follows(start, screen.getByText(t('detail.params.timeLimit')))).toBeTruthy();
   });
 
-  it('while the attempts are read, the place of the button and its note is held (#670)', async () => {
+  /** Holds back `GET /api/attempts` until `answer`; `state.current` is what a later read gets. */
+  function heldAttempts() {
+    let release!: (r: Response) => void;
+    const first = new Promise<Response>((resolve) => (release = resolve));
+    let next: Promise<Response> | undefined = first;
     fetchSpy.mockImplementation(async (input: RequestInfo | URL) => {
       const { pathname } = new URL(String(input), 'https://app');
-      if (pathname === '/api/attempts') return new Promise<Response>(() => undefined);
-      return serveQuiz(input);
+      if (pathname !== '/api/attempts') return serveQuiz(input);
+      return next ?? new Promise<Response>(() => undefined);
     });
-    render(remote(i18n, '/quizzes/q1'));
-    const held = await screen.findByText(t('detail.start.hint', { minutes: 20 }));
-    // The same shape as what usually comes, hidden from everybody, with the loading said over it.
-    expect(held.closest('[aria-hidden="true"]')!.textContent).toBe(
-      t('detail.start.button') + t('detail.start.hint', { minutes: 20 }),
-    );
-    expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
-    const box = held.closest<HTMLElement>('[aria-hidden="true"]')!.parentElement!;
-    expect(within(box).getByRole('status').textContent).toBe(t('common.loading'));
+    return {
+      answer: (r: Response) => {
+        next = undefined;
+        release(r);
+      },
+    };
+  }
+  const running = { attemptId: 'a1', answeredCount: 4, questionCount: 6 };
+
+  it.each([
+    ['none running', { quizId: 'q1', attemptsUsed: 1, running: null }, 'detail.start.button'],
+    ['one running', { quizId: 'q1', attemptsUsed: 1, running }, 'detail.start.resume'],
+    ['all used', { quizId: 'q1', attemptsUsed: 3, running: null }, 'detail.start.limitReached'],
+  ])(
+    'what follows the start waits for the attempts, so that nothing shown moves (#670): %s',
+    async (_, state, shown) => {
+      const held = heldAttempts();
+      render(remote(i18n, '/quizzes/q1'));
+      expect(await screen.findByText('<i>Popis</i> kvízu')).toBeTruthy();
+      expect(screen.getByText(t('common.loading')).getAttribute('role')).toBe('status');
+      expect(screen.queryByText(t('detail.params.timeLimit'))).toBeNull();
+      expect(screen.queryByRole('heading', { name: t('detail.last.title') })).toBeNull();
+      // Nothing of any shape of the start is guessed, also not unseen.
+      expect(screen.queryByText(t('detail.start.button'))).toBeNull();
+      held.answer(json(state));
+      expect(await screen.findByText(t(shown))).toBeTruthy();
+      expect(screen.getByText(t('detail.params.timeLimit'))).toBeTruthy();
+      expect(screen.getByRole('heading', { name: t('detail.last.title') })).toBeTruthy();
+    },
+  );
+
+  it('a failed read of the attempts shows the parameters, and a later read does not take them away', async () => {
+    const held = heldAttempts();
+    const client = testQueryClient();
+    render(remote(i18n, '/quizzes/q1', client));
+    await screen.findByText('<i>Popis</i> kvízu');
+    held.answer(json({ ...problem, status: 503, code: 'SERVICE_UNAVAILABLE' }, 503));
+    expect(await screen.findByText(t('detail.attemptsState.error'))).toBeTruthy();
+    const dt = screen.getByText(t('detail.params.timeLimit'));
+    // Read again and not answered: what is on the page stays as it is.
+    await act(async () => {
+      void client.refetchQueries();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(screen.getByText(t('detail.params.timeLimit'))).toBe(dt);
+    expect(screen.getByText(t('detail.attemptsState.error'))).toBeTruthy();
   });
 
   it('a running attempt offers Pokračovat with its progress', async () => {

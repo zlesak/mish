@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetQuizAttemptState, useListQuizResults } from '@mish/api-client/assessment';
@@ -101,6 +101,10 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
   const staff = viewer.isTeacher || viewer.isAdmin;
   const id = quiz.id ?? '';
   const issues = quiz.issues ?? [];
+  // The block of the start differs in height with the state of the attempts (none, one running, all used): nothing under
+  // it is shown until the first read has ended, so that nothing already read moves. A later read does not wait again.
+  const attempts = useAttemptState(quiz);
+  const waiting = quiz.state === 'published' && !!quiz.id && !attempts.isFetched;
 
   const onError = (error: unknown, unknown?: string) => {
     setActionError(error ? { error, unknown } : null);
@@ -126,77 +130,82 @@ function Detail({ Page, basePath, quiz, onChanged }: PageProps & { quiz: DetailQ
             {quiz.description ? <p className={styles.description}>{quiz.description}</p> : null}
             {/* Right after the description, so that a phone shows it without scrolling past the parameters.
                 quiz.take: a teacher and an admin may try a published quiz too, like a student (#382). */}
-            {quiz.state === 'published' ? (
+            {waiting ? (
+              // Long enough to keep the footer below the first screen of a phone, so that it does not jump either.
+              <Skeleton label={t('common.loading')} rows={16} variant="text" />
+            ) : quiz.state === 'published' ? (
               <Start quiz={quiz} basePath={basePath} needsRepair={issues.length > 0} />
             ) : null}
-            <dl className={styles.params}>
-              {staff ? (
+            {waiting ? null : (
+              <dl className={styles.params}>
+                {staff ? (
+                  <div>
+                    <dt>{t('detail.params.state')}</dt>
+                    <dd className={styles.badges}>
+                      <StatusBadge
+                        tone={quiz.state === 'published' ? 'success' : 'neutral'}
+                        label={
+                          quiz.state === 'published'
+                            ? t('detail.teacher.state.published')
+                            : t('detail.teacher.state.draft')
+                        }
+                      />
+                    </dd>
+                  </div>
+                ) : null}
                 <div>
-                  <dt>{t('detail.params.state')}</dt>
-                  <dd className={styles.badges}>
-                    <StatusBadge
-                      tone={quiz.state === 'published' ? 'success' : 'neutral'}
-                      label={
-                        quiz.state === 'published'
-                          ? t('detail.teacher.state.published')
-                          : t('detail.teacher.state.draft')
-                      }
-                    />
+                  <dt>{t('detail.params.timeLimit')}</dt>
+                  <dd>
+                    {quiz.timeLimit > 0
+                      ? t('detail.params.timeLimitValue', { minutes: quiz.timeLimit })
+                      : t('detail.params.noLimit')}
                   </dd>
                 </div>
-              ) : null}
-              <div>
-                <dt>{t('detail.params.timeLimit')}</dt>
-                <dd>
-                  {quiz.timeLimit > 0
-                    ? t('detail.params.timeLimitValue', { minutes: quiz.timeLimit })
-                    : t('detail.params.noLimit')}
-                </dd>
-              </div>
-              <div>
-                <dt>{t('detail.params.questions')}</dt>
-                <dd>{format.number(quiz.questionCount)}</dd>
-              </div>
-              <div>
-                <dt>{t('detail.params.points')}</dt>
-                <dd>{format.number(quiz.maxScore)}</dd>
-              </div>
-              <div>
-                <dt>{t('detail.params.chapter')}</dt>
-                <dd>
-                  {quiz.chapterId ? (
-                    <Link to={chapterHref(quiz.chapterId)}>{quiz.chapterName ?? quiz.chapterId}</Link>
-                  ) : (
-                    t('detail.params.noChapter')
-                  )}
-                </dd>
-              </div>
-              <Attempts quiz={quiz} />
-              <div>
-                <dt>{t('detail.params.showCorrect')}</dt>
-                <dd>{quiz.showCorrectAnswers ? t('detail.params.yes') : t('detail.params.no')}</dd>
-              </div>
-              {staff && quiz.creatorName ? (
                 <div>
-                  <dt>{t('detail.params.author')}</dt>
-                  <dd>{quiz.creatorName}</dd>
+                  <dt>{t('detail.params.questions')}</dt>
+                  <dd>{format.number(quiz.questionCount)}</dd>
                 </div>
-              ) : null}
-              {quiz.created ? (
                 <div>
-                  <dt>{t('detail.params.created')}</dt>
-                  <dd>{format.date(quiz.created)}</dd>
+                  <dt>{t('detail.params.points')}</dt>
+                  <dd>{format.number(quiz.maxScore)}</dd>
                 </div>
-              ) : null}
-              {quiz.updated ? (
                 <div>
-                  <dt>{t('detail.params.updated')}</dt>
-                  <dd>{format.date(quiz.updated)}</dd>
+                  <dt>{t('detail.params.chapter')}</dt>
+                  <dd>
+                    {quiz.chapterId ? (
+                      <Link to={chapterHref(quiz.chapterId)}>{quiz.chapterName ?? quiz.chapterId}</Link>
+                    ) : (
+                      t('detail.params.noChapter')
+                    )}
+                  </dd>
                 </div>
-              ) : null}
-            </dl>
+                <Attempts quiz={quiz} />
+                <div>
+                  <dt>{t('detail.params.showCorrect')}</dt>
+                  <dd>{quiz.showCorrectAnswers ? t('detail.params.yes') : t('detail.params.no')}</dd>
+                </div>
+                {staff && quiz.creatorName ? (
+                  <div>
+                    <dt>{t('detail.params.author')}</dt>
+                    <dd>{quiz.creatorName}</dd>
+                  </div>
+                ) : null}
+                {quiz.created ? (
+                  <div>
+                    <dt>{t('detail.params.created')}</dt>
+                    <dd>{format.date(quiz.created)}</dd>
+                  </div>
+                ) : null}
+                {quiz.updated ? (
+                  <div>
+                    <dt>{t('detail.params.updated')}</dt>
+                    <dd>{format.date(quiz.updated)}</dd>
+                  </div>
+                ) : null}
+              </dl>
+            )}
           </section>
-          {staff ? null : <LastResult quizId={id} basePath={basePath} />}
+          {staff || waiting ? null : <LastResult quizId={id} basePath={basePath} />}
         </div>
       </div>
     </Page>
@@ -319,23 +328,8 @@ function Start({ quiz, basePath, needsRepair }: { quiz: QuickQuiz; basePath: str
   const { t } = useTranslation('quizzes');
   const state = useAttemptState(quiz);
   const id = quiz.id ?? '';
-  // The usual answer is the button (with its note on a timed quiz): its place is held, so that the parameters below do
-  // not jump when the attempts arrive. A quiz to repair usually offers nothing, so nothing is held for it.
-  // Also under "all attempts used", which is shorter than the button.
-  const held = (content: ReactNode) => (
-    <div className={styles.starting}>
-      <div className={`${styles.start} ${styles.reserved}`} aria-hidden="true">
-        <span className={links.accentLink}>{t('detail.start.button')}</span>
-        {quiz.timeLimit > 0 ? (
-          <span className={styles.hint}>{t('detail.start.hint', { minutes: quiz.timeLimit })}</span>
-        ) : null}
-      </div>
-      {content}
-    </div>
-  );
-  if (state.isPending)
-    return needsRepair ? null : held(<Skeleton label={t('common.loading')} rows={1} variant="text" />);
-  if (state.isError) return <Notification tone="warning" title={t('detail.attemptsState.error')} />;
+  // Also while a failed read is tried again: there is nothing to say but that it has failed.
+  if (state.isError || !state.data) return <Notification tone="warning" title={t('detail.attemptsState.error')} />;
   const running = state.data.running;
   if (running)
     return (
@@ -350,7 +344,7 @@ function Start({ quiz, basePath, needsRepair }: { quiz: QuickQuiz; basePath: str
     );
   const max = quiz.maxAttempts ?? null;
   if (max !== null && state.data.attemptsUsed >= max)
-    return held(<p className={styles.hint}>{t('detail.start.limitReached')}</p>);
+    return <p className={styles.hint}>{t('detail.start.limitReached')}</p>;
   if (needsRepair) return null;
   return (
     <div className={styles.start}>
