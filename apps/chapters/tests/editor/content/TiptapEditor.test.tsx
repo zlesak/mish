@@ -1288,3 +1288,16 @@ describe('#756: flush', () => {
     expect(onChange).toHaveBeenCalledOnce();
   });
 });
+
+describe('#756: a change not reported yet', () => {
+  it('is announced at once, and reported when the page is being left', async () => {
+    const onPending = vi.fn();
+    const { onChange } = mount({ onPending });
+    await ready();
+    act(() => void tiptap().commands.insertContent('Nově '));
+    expect(onPending).toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+    act(() => void window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+    expect(onChange).toHaveBeenCalledOnce();
+  });
+});

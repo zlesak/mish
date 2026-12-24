@@ -545,6 +545,7 @@ function ChapterEditorForm(props: FormProps) {
     },
     [initialContent],
   );
+  const onContentPending = useCallback(() => setContentChanged(true), []);
   const onAreaLinkRequest = useCallback((current: AreaRef | null) => setAreaRequest({ current }), []);
   const onEditorError = useCallback(() => setEditorFailed(true), []);
 
@@ -1346,6 +1347,7 @@ function ChapterEditorForm(props: FormProps) {
                     imageUrls={initialImages.urls}
                     label={t('editor.content.label')}
                     onChange={onContentChange}
+                    onPending={onContentPending}
                     onAreaLinkRequest={onAreaLinkRequest}
                     onError={onEditorError}
                   />

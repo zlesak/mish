@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, type ComponentType } from 'react';
 import type { RemoteAppProps, RemoteModule, ShellEventBus } from '@mish/mf-config/contract';
-import { noteFailedLoad } from '@mish/ui/app-header';
+import { isFailedLoad, noteFailedLoad } from '@mish/ui/app-header';
 import { RequireRole } from './auth/RequireRole';
 import { PageLoading } from './layout/PageLoading';
 import { ShellPage } from './layout/ShellPage';
@@ -30,7 +30,13 @@ export function lazyRemote(load: () => Promise<RemoteModule>): ComponentType<Rem
 }
 
 /** The remote, or a part of it, did not arrive; any other error happened while it was shown (#756). */
-const didNotLoad = (error: unknown) => (error instanceof Error && notLoaded.has(error)) || noteFailedLoad(error);
+function didNotLoad(error: unknown): boolean {
+  if (error instanceof Error && notLoaded.has(error)) return true;
+  // This error only: an earlier failed load does not make a later bug one of loading.
+  if (!isFailedLoad(error)) return false;
+  noteFailedLoad(error);
+  return true;
+}
 
 // One lazy component per remote, created once: React.lazy caches the loaded module.
 export const lazyRemotes: Record<RemoteName, ComponentType<RemoteAppProps>> = {

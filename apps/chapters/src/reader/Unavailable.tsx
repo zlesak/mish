@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
+import { ErrorLayout } from '@mish/ui/page';
 import links from '../common/links.module.css';
 import { courseHref } from '@mish/course-context';
 import { hrefs } from '../routes';
@@ -20,19 +21,21 @@ export default function Unavailable({
   const { t } = useTranslation('chapters');
   return (
     <Page title={t('reader.gone.title')}>
-      <div className={styles.error}>
-        <p>{t('reader.gone.text')}</p>
-        <div className={styles.errorActions}>
-          {courseId ? (
-            <Link className={styles.primaryLink} to={courseHref(courseId)}>
-              {t('reader.course.back')}
+      <ErrorLayout
+        text={t('reader.gone.text')}
+        actions={
+          <>
+            {courseId ? (
+              <Link className={styles.primaryLink} to={courseHref(courseId)}>
+                {t('reader.course.back')}
+              </Link>
+            ) : null}
+            <Link className={courseId ? links.quietLink : styles.primaryLink} to={hrefs.list(basePath)}>
+              {t('reader.backToList')}
             </Link>
-          ) : null}
-          <Link className={courseId ? links.quietLink : styles.primaryLink} to={hrefs.list(basePath)}>
-            {t('reader.backToList')}
-          </Link>
-        </div>
-      </div>
+          </>
+        }
+      />
     </Page>
   );
 }

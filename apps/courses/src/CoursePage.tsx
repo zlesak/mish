@@ -8,7 +8,7 @@ import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
 import { usePageRetryFocus } from '@mish/ui/notification';
-import { useHeadingFocusWhen } from '@mish/ui/page';
+import { ErrorLayout, useHeadingFocusWhen } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterInCourseHref, COURSE_PROGRESS_KEY, rememberCourse } from '@mish/course-context';
@@ -92,23 +92,25 @@ function Loader(props: RemoteAppProps) {
     const missing = isCourseMissing(query.error);
     return (
       <Page title={missing ? t('page.errorTitle') : t('page.failedTitle')}>
-        <div className={styles.page}>
-          <p>{missing ? t('page.missing') : problemText(query.error)}</p>
-          <div className={styles.actions}>
-            <Link className={links.primaryLink} to={hrefs.list(basePath)}>
-              {t('page.backToList')}
-            </Link>
-            {missing ? null : (
-              <Button
-                variant="secondary"
-                id={retryFocus.retryId}
-                onPress={(event) => retryFocus.arm(event.target, query.refetch())}
-              >
-                {t('retry')}
-              </Button>
-            )}
-          </div>
-        </div>
+        <ErrorLayout
+          text={missing ? t('page.missing') : problemText(query.error)}
+          actions={
+            <>
+              <Link className={links.primaryLink} to={hrefs.list(basePath)}>
+                {t('page.backToList')}
+              </Link>
+              {missing ? null : (
+                <Button
+                  variant="secondary"
+                  id={retryFocus.retryId}
+                  onPress={(event) => retryFocus.arm(event.target, query.refetch())}
+                >
+                  {t('retry')}
+                </Button>
+              )}
+            </>
+          }
+        />
       </Page>
     );
   }

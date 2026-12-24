@@ -30,11 +30,13 @@
   cursor: pointer;
 }
 
-.item[data-hovered] {
+.item[data-hovered],
+a.item:hover {
   background: var(--mish-color-surface-tint);
 }
 
-.item[data-focus-visible] {
+.item[data-focus-visible],
+a.item:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: var(--mish-focus-offset);
 }

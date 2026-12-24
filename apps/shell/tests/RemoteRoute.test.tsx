@@ -47,10 +47,10 @@ afterEach(() => {
 type Module = { default: ComponentType<RemoteAppProps> };
 const page: ComponentType<RemoteAppProps> = ({ Page }) => <Page title="Kurz">content</Page>;
 
-function open(remote: ComponentType<RemoteAppProps>) {
-  render(
+function open(remote: ComponentType<RemoteAppProps>, state?: unknown) {
+  return render(
     <I18nextProvider i18n={i18n}>
-      <MemoryRouter initialEntries={['/courses/c1']}>
+      <MemoryRouter initialEntries={[{ pathname: '/courses/c1', state }]}>
         <NavigationFocusRequest />
         <RemoteRoute name="courses" remote={remote} events={createEventBus()} />
         <CookieNotice />
@@ -109,7 +109,7 @@ describe('a remote that takes long (#756)', () => {
     open(held().remote);
     expect(screen.queryByRole('button', { name: t('error.retry') })).toBeNull();
     await act(() => vi.advanceTimersByTimeAsync(10_000));
-    expect(screen.getByRole('status').textContent).toBe(t('remote.slow'));
+    expect(screen.getByRole('status').textContent).toBe(i18n.t('common:lazySlow'));
     expect(screen.getByRole('button', { name: t('error.retry') })).toBeDefined();
   });
 });
@@ -117,7 +117,7 @@ describe('a remote that takes long (#756)', () => {
 describe('the message of a remote that failed (#756)', () => {
   const failed = async (remote: ComponentType<RemoteAppProps>) => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    await act(async () => open(remote));
+    await act(async () => void open(remote));
     return heading().textContent;
   };
   const renders = (error: Error) =>
@@ -139,6 +139,21 @@ describe('the message of a remote that failed (#756)', () => {
     const Chunk = lazy(() => Promise.reject(Object.assign(new Error('chunk 3'), { name: 'ChunkLoadError' })));
     const remote = lazyRemote(() => Promise.resolve({ default: () => <Chunk /> }));
     expect(await failed(remote)).toBe(t('remote.failedTitle'));
+  });
+
+  it('an error right after a save says that the changes are saved', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await act(async () => void open(renders(new TypeError('x')), { savedAt: Date.now() - 1000 }));
+    expect(heading().textContent).toBe(t('error.title'));
+    expect(screen.getByText(t('error.textSaved'))).toBeDefined();
+    expect(t('error.textSaved')).not.toBe('error.textSaved');
+  });
+
+  it('an earlier part that did not load does not make a later error one that did not load', async () => {
+    const Chunk = lazy(() => Promise.reject(Object.assign(new Error('chunk 3'), { name: 'ChunkLoadError' })));
+    await failed(lazyRemote(() => Promise.resolve({ default: () => <Chunk /> })));
+    cleanup();
+    expect(await failed(renders(new TypeError('x')))).toBe(t('error.title'));
   });
 
   it('the import resolves with no page (a second import after a failed preload): the part did not load', async () => {

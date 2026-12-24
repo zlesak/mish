@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Route, Routes, useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { Skeleton } from '@mish/ui/skeleton';
+import { SlowSkeleton } from '@mish/ui/skeleton';
 import { routes } from './routes';
 import { useViewer } from './common/viewer';
 import { getListModelsByIdsQueryKey } from '@mish/api-client/models';
@@ -22,7 +22,7 @@ function Loading({ Page }: RemoteAppProps) {
   const { t } = useTranslation('chapters');
   return (
     <Page title={t('page.title')}>
-      <Skeleton label={t('common.loading')} rows={3} />
+      <SlowSkeleton label={t('common.loading')} rows={3} />
     </Page>
   );
 }

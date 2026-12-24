@@ -2,7 +2,7 @@ import { lazy, Suspense, type ReactNode } from 'react';
 import { Route, Routes, useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
-import { Skeleton } from '@mish/ui/skeleton';
+import { SlowSkeleton } from '@mish/ui/skeleton';
 import { routes } from './routes';
 import { useViewer } from './common/viewer';
 
@@ -21,7 +21,7 @@ function Loading({ Page }: RemoteAppProps) {
   const { t } = useTranslation('courses');
   return (
     <Page title={t('list.title')}>
-      <Skeleton label={t('common.loading')} rows={3} />
+      <SlowSkeleton label={t('common.loading')} rows={3} />
     </Page>
   );
 }

@@ -1016,6 +1016,18 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     expect(screen.queryByRole('button', { name: t('editor.localDraft.restore') })).toBeNull();
   });
 
+  it('#756 NAV-006: a text the editor has not reported yet makes leaving ask', async () => {
+    await openStored();
+    const leaving = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    expect(leaving()).toBe(false);
+    act(() => editor.props!.onPending!());
+    expect(leaving()).toBe(true);
+  });
+
   it('#756 NAV-007: a text the editor has not reported yet is stored by Obnovit and offered next', async () => {
     await seed(draftBody('Rozepsaná kapitola'));
     await openStored();

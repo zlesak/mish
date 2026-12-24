@@ -948,6 +948,21 @@ describe('a chapter that cannot be read', () => {
     await waitFor(() => expect(document.activeElement).toBe(heading));
   });
 
+  it('#756: a read on window focus does not take the focus to the heading again', async () => {
+    chapterStatus = 404;
+    const client = testQueryClient();
+    open('/chapters/c1', client);
+    const heading = await screen.findByRole('heading', { level: 1, name: t('reader.error.title') });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(screen.getByText(t('reader.error.missing')).closest('[data-error-view]')).not.toBeNull();
+    screen.getByRole('link', { name: t('reader.backToList') }).focus();
+    await act(async () => {
+      await client.refetchQueries();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(document.activeElement).not.toBe(screen.getByRole('heading', { level: 1 }));
+  });
+
   // D7: whatever 4xx the chapter answers (malformed id, refused, unknown or removed, withdrawn), the page in a course
   // is the same – one text, the same two links, no "Zkusit znovu", no second request – so it tells nothing about the
   // chapter.

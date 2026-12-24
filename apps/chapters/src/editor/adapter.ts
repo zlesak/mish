@@ -44,6 +44,8 @@ export interface ContentEditorProps {
   label: string;
   /** Called after every change with the current document. */
   onChange: (content: ChapterContent) => void;
+  /** The document changed and `onChange` will follow shortly: leaving has to ask from now on (#756). */
+  onPending?: () => void;
   /**
    * The user asked to link the selected text to an area (toolbar button or shortcut); `current` is the link the caret
    * is in. The page opens its area dialog and calls `insertAreaLink` with the choice.

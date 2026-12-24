@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useEffect, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { Pagination } from '../../../src/primitives/Pagination/Pagination';
 import { paginationRange } from '../../../src/primitives/Pagination/paginationRange';
@@ -54,5 +55,56 @@ describe('Pagination', () => {
   it('renders nothing for a single page', () => {
     const { container } = render(<Pagination page={1} pageCount={1} labels={labels} />);
     expect(container.innerHTML).toBe('');
+  });
+});
+
+/** A list that keeps its page like the app's: in its own state, or in the URL behind links the shell routes. */
+function Paged({ start, links }: { start: number; links: boolean }) {
+  const [page, setPage] = useState(start);
+  // As the shell's useLinkNavigation: one listener on the document; a click it does not see loads the page anew.
+  useEffect(() => {
+    const route = (event: MouseEvent) => {
+      const anchor = (event.target as Element).closest('a[href]');
+      if (!anchor || event.defaultPrevented) return;
+      event.preventDefault();
+      setPage(Number(anchor.getAttribute('href')!.slice('?page='.length)));
+    };
+    document.addEventListener('click', route);
+    return () => document.removeEventListener('click', route);
+  }, []);
+  return (
+    <Pagination
+      page={page}
+      pageCount={3}
+      labels={labels}
+      {...(links ? { hrefForPage: (p: number) => `?page=${p}` } : { onPageChange: setPage })}
+    />
+  );
+}
+
+describe.each([false, true])('#756: the keyboard over a change of the page (links: %s)', (links) => {
+  const role = links ? 'link' : 'button';
+  const press = async (start: number, name: string) => {
+    render(<Paged start={start} links={links} />);
+    screen.getByRole(role, { name }).focus();
+    await userEvent.keyboard('{Enter}');
+  };
+
+  it.each([
+    [2, 'Další', 'Předchozí'],
+    [2, 'Předchozí', 'Další'],
+  ])('from page %s "%s" reaches the end: the focus goes to "%s"', async (start, pressed, other) => {
+    await press(start, pressed);
+    expect(document.activeElement).toBe(screen.getByRole(role, { name: other }));
+  });
+
+  it('stays on "Další" while there is a next page', async () => {
+    await press(1, 'Další');
+    expect(document.activeElement).toBe(screen.getByRole(role, { name: 'Další' }));
+  });
+
+  it('stays on a pressed page number, now the current one', async () => {
+    await press(1, 'Strana 2');
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Strana 2' }));
   });
 });
