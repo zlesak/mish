@@ -126,6 +126,34 @@ async function expectNoticeOverStage(canvasElement: HTMLElement) {
   await expect(canvasElement.querySelectorAll('[data-scene-overlay][inert]')).toHaveLength(2);
 }
 
+/** #720: the browser takes the graphics context away (WEBGL_lose_context), gives it back, and takes it for good. */
+export const LostContext: Story = {
+  tags: ['webgl-render'],
+  play: async ({ canvasElement }) => {
+    const view = within(canvasElement);
+    const drawn = () =>
+      waitFor(() => expect(canvasElement.querySelector('[data-rendered-model]')).not.toBeNull(), { timeout: 30_000 });
+    const message = () => view.queryByText('3D model se přestal zobrazovat');
+    const said = () => waitFor(() => expect(message()).not.toBeNull(), { timeout: 5_000 });
+    const context = () => canvasElement.querySelector('canvas')!.getContext('webgl2')!;
+    await drawn();
+    const extension = context().getExtension('WEBGL_lose_context')!;
+    extension.loseContext();
+    await said();
+    extension.restoreContext();
+    await waitFor(() => expect(message()).toBeNull());
+    await expect(context().isContextLost()).toBe(false);
+    extension.loseContext();
+    await said();
+    const lost = canvasElement.querySelector('canvas');
+    await userEvent.click(view.getByRole('button', { name: 'Zkusit znovu' }));
+    await waitFor(() => expect(canvasElement.querySelector('canvas')).not.toBe(lost));
+    await drawn();
+    await expect(message()).toBeNull();
+    await expect(context().isContextLost()).toBe(false);
+  },
+};
+
 /** An area highlighted from outside (controlled), announced in the live region. */
 export const AreaSelected: Story = {
   tags: ['webgl-render'],
@@ -663,6 +691,19 @@ async function expectBarInsideStage(canvasElement: HTMLElement) {
 export const ControlBarFits320: Story = {
   tags: ['viewport-320'],
   play: async ({ canvasElement }) => expectBarInsideStage(canvasElement),
+};
+
+/** #720: a stage narrower than the three buttons in a row (a viewer inside a page at 320 px): the word stays whole. */
+export const ControlBarNarrowStage: Story = {
+  tags: ['viewport-320'],
+  play: async ({ canvasElement }) => {
+    canvasElement.style.maxInlineSize = '13rem';
+    try {
+      await expectBarInsideStage(canvasElement);
+    } finally {
+      canvasElement.style.maxInlineSize = '';
+    }
+  },
 };
 
 /** #452 QA D2 at 360 px (cs). */

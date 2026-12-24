@@ -77,6 +77,12 @@ function interruptible<T extends object>(actions: T, interrupt: () => void): T {
   ) as T;
 }
 
+/** Where the camera is and what it looks at. */
+export interface ViewPose {
+  position: THREE.Vector3;
+  target: THREE.Vector3;
+}
+
 /**
  * One Three.js scene (ported from the old `ThreeJSScene.ts`, the orchestrator of the managers). Vaadin is gone: the
  * host passes {@link SceneCallbacks} instead of `$server`, the camera panel is a React component driving
@@ -276,6 +282,20 @@ export class ThreeJSScene {
       resume: () => this.startAnimation(),
     });
     return this.stage.control;
+  }
+
+  /** The view now (#720: what a new scene takes over after a lost context); `null` before {@link init}. */
+  getView(): ViewPose | null {
+    if (!this.camera || !this.controls) return null;
+    return { position: this.camera.position.clone(), target: this.controls.target.clone() };
+  }
+
+  /** Looks from `view` at once, over a running flight and a pending area focus. */
+  setView({ position, target }: ViewPose): void {
+    if (!this.camera || !this.controls) return;
+    this.userTakesCamera();
+    this.camera.position.copy(position);
+    this.controls.target.copy(target);
   }
 
   /** Signal of the scene (aborted by {@link dispose}). */

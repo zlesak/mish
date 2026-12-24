@@ -103,6 +103,9 @@
   block-size: var(--mish-space-3);
   background: var(--mish-color-red);
   mask-image: linear-gradient(to right, transparent, currentcolor);
+
+  /* The scale's colour is the map's: forced colours must not take it. */
+  forced-color-adjust: none;
 }
 
 .table {
