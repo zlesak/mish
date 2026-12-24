@@ -2,14 +2,15 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
-import {
-  useListChapterReadingProgress,
-  useListChapters,
-  type QuickChapter,
-  type ReadingChapter,
-} from '@mish/api-client/chapters';
+import { useListChapterReadingProgress, useListChapters, type QuickChapter } from '@mish/api-client/chapters';
 import { useListModelsByIds } from '@mish/api-client/models';
-import { readingState, ReadingIcon, useReadingText, type ReadingCount } from '@mish/course-context/reading';
+import {
+  readingCounts,
+  readingState,
+  ReadingIcon,
+  useReadingText,
+  type ReadingCount,
+} from '@mish/course-context/reading';
 import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
@@ -358,15 +359,11 @@ function useRowProgress(chapters: readonly QuickChapter[], enabled: boolean): (i
   );
   if (!enabled) return () => null;
   // An answer without a list (e.g. a page of a proxy with 200) says as little as a failed one.
-  const started: readonly ReadingChapter[] | undefined = query.data?.elements;
-  const entries = new Map<string | undefined, ReadingChapter>(started?.map((e) => [e.chapter.id, e]));
+  const started = query.data?.elements;
+  const counts = readingCounts(started ?? []);
   return (id) => {
-    const entry = entries.get(id);
-    if (entry)
-      return {
-        known: true,
-        count: { read: entry.progress.readSubchapterIds.length, total: entry.subchapterCount },
-      };
+    const count = counts.get(id);
+    if (count) return { known: true, count };
     // An answer about other chapters (the previous page's, kept meanwhile) does not say this one is not started.
     return started && !query.isPlaceholderData ? { known: true, count: undefined } : { known: false };
   };

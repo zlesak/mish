@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { useDropGone } from '@mish/api-client';
-import { listChapterReadingProgress, type ReadingChapter } from '@mish/api-client/chapters';
+import { listChapterReadingProgress } from '@mish/api-client/chapters';
 import { useGetCourse, type Course, type CourseChapter } from '@mish/api-client/courses';
 import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
@@ -12,7 +12,7 @@ import { ErrorLayout, useHeadingFocusWhen } from '@mish/ui/page';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { chapterInCourseHref, COURSE_PROGRESS_KEY, rememberCourse } from '@mish/course-context';
-import { readingState, useReadingText, type ReadingCount } from '@mish/course-context/reading';
+import { readingCounts, readingState, useReadingText } from '@mish/course-context/reading';
 import { ChapterTimeline, type TimelineStep } from './ChapterTimeline';
 import { useProblemText } from './common/problem';
 import { SignedIn } from './common/SignedIn';
@@ -23,36 +23,30 @@ import { useViewer } from './common/viewer';
 import { reachBadge } from './order';
 import styles from './courses.module.css';
 
-/** Reading-progress pages read to find the course's chapters (20 rows each, newest visit first; R55-like cap). */
-const PROGRESS_PAGES = 5;
-const PROGRESS_SIZE = 20;
-
-type Progress = ReadonlyMap<string, ReadingCount>;
+/** `GET /chapters/reading-progress` takes at most this many ids (`chapterId`), and as many rows. */
+const PROGRESS_PART = 20;
 
 /**
- * The reader's progress in the course's chapters, from the listing of chapters they have started (newest first): read
- * page by page until every chapter of the course is found or {@link PROGRESS_PAGES} pages are read. A chapter not
- * found is "not started". A failure just leaves the progress out.
+ * The reader's progress in the course's chapters: asked for exactly those they may read, in parts (a course has at most
+ * 100 chapters, so at most five requests, #768). A chapter not in the answers is "not started", so all parts or nothing:
+ * while one is on its way, or after one failed, the page says nothing about the progress.
  */
 function useCourseProgress(course: Course | undefined) {
-  const ids = (course?.chapters ?? []).map((c) => c.chapterId);
+  const ids = (course?.chapters ?? []).filter((c) => c.accessible).map((c) => c.chapterId);
   return useQuery({
     queryKey: [COURSE_PROGRESS_KEY, course?.id, ids],
     enabled: ids.length > 0,
     retry: false,
-    queryFn: async ({ signal }): Promise<Progress> => {
-      const wanted = new Set(ids);
-      const found = new Map<string, { read: number; total: number }>();
-      for (let page = 0; page < PROGRESS_PAGES; page += 1) {
-        const result = await listChapterReadingProgress({ page, size: PROGRESS_SIZE }, { signal });
-        result.elements.forEach((entry: ReadingChapter) => {
-          const id = entry.chapter.id;
-          if (id && wanted.has(id))
-            found.set(id, { read: entry.progress.readSubchapterIds.length, total: entry.subchapterCount });
-        });
-        if (found.size === wanted.size || (page + 1) * PROGRESS_SIZE >= result.total) break;
-      }
-      return found;
+    queryFn: async ({ signal }) => {
+      const parts = await Promise.all(
+        Array.from({ length: Math.ceil(ids.length / PROGRESS_PART) }, (_, part) =>
+          listChapterReadingProgress(
+            { chapterId: ids.slice(part * PROGRESS_PART, (part + 1) * PROGRESS_PART), size: PROGRESS_PART },
+            { signal },
+          ),
+        ),
+      );
+      return readingCounts(parts.flatMap((part) => part.elements));
     },
   });
 }
