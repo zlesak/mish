@@ -46,6 +46,7 @@ import {
   importOptionsSchema,
   type ImportOptions,
 } from '../../../../src/modules/chapters/import/options';
+import { loseDatabaseOnInsert } from '../../../shared/database-down';
 import { failFinalWrite } from '../../../shared/final-write';
 import { bookArchive, buildZip, manifest, type FixtureEntry } from './zip.fixture';
 import {
@@ -465,6 +466,32 @@ describe('a multipart body that ends early', () => {
   });
 });
 
+describe('a dependency is down (#723)', () => {
+  it('the database fails while the archive is stored: 503 to send again, not an interrupted upload', async () => {
+    const down = loseDatabaseOnInsert(`${IMPORT_FILES_BUCKET}.chunks`);
+    try {
+      const res = await importZip(oneChapter('<p>x</p>'));
+      expect(res.status).toBe(503);
+      expect(res.body.code).toBe('SERVICE_UNAVAILABLE');
+      expect(res.headers['retry-after']).toBe('5');
+    } finally {
+      down.mockRestore();
+    }
+    expect(await archives().countDocuments()).toBe(0);
+    expect(await ops().countDocuments()).toBe(0);
+  });
+
+  it('antivirus down: the operation says the check takes longer than usual', async () => {
+    scanner.mode = 'unavailable';
+    const res = await importZip(oneChapter('<p>x</p>'));
+    await expect
+      .poll(async () => (await t.db.collection(OPERATIONS_COLLECTION).findOne({ _id: res.body.id }))?.['progress'], {
+        timeout: 5_000,
+      })
+      .toEqual({ percent: 5, step: 'VIRUS_SCAN_DELAYED' });
+  });
+});
+
 describe('#115 through the API: the operation fails, no chapter, the archive is deleted', () => {
   const expectRejected = async (zip: Buffer, reason: string) => {
     const res = await importZip(zip);
@@ -582,8 +609,9 @@ describe('an import no attempt will finish (#522)', () => {
     const res = await importZip(bookArchive());
     const waiting = { kind: 'operation:chapter-import-moodle', state: 'queued', attempts: 1 };
     await expect.poll(async () => await jobs().countDocuments(waiting)).toBe(1);
+    // Its own ten attempts are used up here, besides the one that waited for the antivirus.
     await jobs().updateOne(waiting, {
-      $set: { state: 'running', attempts: 10, leaseOwner: 'dead-worker', leaseUntil: new Date(0) },
+      $set: { state: 'running', attempts: 11, leaseOwner: 'dead-worker', leaseUntil: new Date(0) },
     });
     const op = await settle(res.body.id);
     expect(op.state).toBe('failed');

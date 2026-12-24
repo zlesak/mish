@@ -42,11 +42,20 @@ vi.mock('../../src/import/startImport', () => ({
 // #403: the new chapter's name is read after the summary is shown; a test can hold it back or refuse it.
 const chapterName = { gate: null as null | Promise<void>, status: 200 };
 
-const stream = vi.hoisted(() => ({ final: null as unknown, hang: false, gate: null as null | Promise<void> }));
+const stream = vi.hoisted(() => ({
+  final: null as unknown,
+  hang: false,
+  gate: null as null | Promise<void>,
+  step: 'ARCHIVE',
+}));
 vi.mock('@mish/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mish/api-client')>()),
   followOperation: vi.fn(async (_id: string, options: { onOperation: (o: unknown) => void }) => {
-    options.onOperation({ ...(stream.final as object), state: 'running', progress: { percent: 50, step: 'ARCHIVE' } });
+    options.onOperation({
+      ...(stream.final as object),
+      state: 'running',
+      progress: { percent: 50, step: stream.step },
+    });
     if (stream.gate) await stream.gate; // processing until the test opens the gate
     if (stream.hang) return new Promise(() => undefined); // still processing: the dialog stays on the progress
     await Promise.resolve();
@@ -85,6 +94,7 @@ beforeEach(async () => {
   upload.percent = 100;
   stream.hang = false;
   stream.gate = null;
+  stream.step = 'ARCHIVE';
   chapterName.gate = null;
   chapterName.status = 200;
   await fakeAuth(tokensFor('alice-sub', ['teacher'], 'alice')).restore();
@@ -769,5 +779,17 @@ describe('#601: what a screen reader gets from the import dialog', () => {
     await act(async () => answer(queued()));
     await within(dialog).findByRole('button', { name: tx('background.close') });
     expect(silenced()).toEqual([]);
+  });
+});
+
+describe('an import whose check waits for the antivirus (#723)', () => {
+  it('says that it takes longer than usual', async () => {
+    upload.answer = async () => queued();
+    stream.hang = true;
+    stream.step = 'VIRUS_SCAN_DELAYED';
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    expect(await within(dialog).findByText(tx('progress.VIRUS_SCAN_DELAYED'))).toBeTruthy();
   });
 });

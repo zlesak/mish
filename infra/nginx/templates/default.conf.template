@@ -162,6 +162,10 @@ server {
     http2 on;
     server_name ${EXTERNAL_HOSTNAME};
 
+    # nginx's own redirects (a folder of the release, /docs → /docs/) stay relative: an absolute one would name the
+    # port inside the container (8443), not the published one (#723).
+    absolute_redirect off;
+
     ssl_certificate     /etc/nginx/ssl/fullchain.pem;
     ssl_certificate_key /etc/nginx/ssl/privkey.pem;
     ssl_protocols       TLSv1.2 TLSv1.3;

@@ -1107,7 +1107,9 @@ export const StartLearningExportResponse = zod
           .string()
           .regex(startLearningExportResponseProgressStepRegExp)
           .optional()
-          .describe('Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.'),
+          .describe(
+            'Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`. `VIRUS_SCAN_DELAYED` = antivirus\nneodpověděl a kontrola se opakuje nejméně jednou za minutu; trvá déle než obvykle.\n',
+          ),
         params: zod.record(zod.string(), zod.unknown()).optional(),
       })
       .nullish()

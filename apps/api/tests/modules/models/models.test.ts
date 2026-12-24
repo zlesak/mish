@@ -13,6 +13,7 @@ import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import {
+  backoffMs,
   cellCases,
   DomainEventPublisher,
   JobQueue,
@@ -93,6 +94,7 @@ import {
 } from '../../shared/lost-connection';
 import { leaveDownload, stalledDownload } from '../../shared/download.fixture';
 import { failFinalWrite } from '../../shared/final-write';
+import { loseDatabaseOnInsert } from '../../shared/database-down';
 import { uploadDeadlineMs, UploadsService } from '../../../src/modules/models/uploads.service';
 import { UsageConsumer } from '../../../src/modules/models/usage.consumer';
 import { afterNextRead } from '../../shared/write-races';
@@ -707,6 +709,44 @@ describe('uploadModelFile + file-check (R30, R31, #44)', () => {
       'mish.malware.signature': 'Eicar-Test-Signature',
     });
     expect(audit?.['file.hash.sha256']).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('the database fails while the file is stored: 503 to send again, not an interrupted upload (#723)', async () => {
+    const down = loseDatabaseOnInsert(`${FILES_BUCKET}.chunks`);
+    try {
+      const res = await upload('alice-sub', 'organ.glb', FILES['organ.glb']);
+      expect(res.status).toBe(503);
+      expect(res.body.code).toBe('SERVICE_UNAVAILABLE');
+      expect(res.headers['retry-after']).toBe('5');
+    } finally {
+      down.mockRestore();
+    }
+    expect(await gridFiles().countDocuments()).toBe(0);
+    expect(await uploads().countDocuments()).toBe(0);
+  });
+
+  it('antivirus down: the operation says the check takes longer and tries at least once a minute (#723)', async () => {
+    scanner.mode = 'unavailable';
+    const res = await upload('alice-sub', 'organ.glb', FILES['organ.glb']);
+    await expect
+      .poll(async () => (await t.db.collection(OPERATIONS_COLLECTION).findOne({ _id: res.body.id }))?.['progress'], {
+        timeout: 5_000,
+      })
+      .toEqual({ percent: 5, step: 'VIRUS_SCAN_DELAYED' });
+    const { kinds } = app.get(QueueWorker) as unknown as {
+      kinds: Map<
+        string,
+        { backoffBaseMs: number; scanRetry: { maxAttempts: number; backoffMaxMs: number; windowMs: number } }
+      >;
+    };
+    const { backoffBaseMs, scanRetry } = kinds.get('operation:file-check')!;
+    expect(scanRetry.backoffMaxMs).toBe(60_000);
+    expect(scanRetry.windowMs).toBe(30 * 60_000);
+    // The file still waits as long as before for clamd to come back: about half an hour.
+    let window = 0;
+    for (let attempt = 1; attempt < scanRetry.maxAttempts; attempt++)
+      window += backoffMs(attempt, backoffBaseMs, scanRetry.backoffMaxMs);
+    expect(window).toBeGreaterThanOrEqual(25 * 60_000);
   });
 
   it('clamd unavailable: the operation keeps retrying (running), and createModel with the file is 409 FILE_SCAN_PENDING', async () => {
@@ -2454,19 +2494,26 @@ describe('MINOR-4: guards without a test (DEVCR P8, K2, K10, K5)', () => {
 describe('NITs', () => {
   it('NIT 1: the last file-check attempt with clamd still down marks the upload failed (not checking for 24 h)', async () => {
     scanner.mode = 'unavailable';
-    const { kinds } = app.get(QueueWorker) as unknown as { kinds: Map<string, { backoffBaseMs: number }> };
+    const { kinds } = app.get(QueueWorker) as unknown as {
+      kinds: Map<string, { backoffBaseMs: number; scanRetry: object }>;
+    };
     const registration = kinds.get('operation:file-check')!;
-    const { backoffBaseMs } = registration;
-    registration.backoffBaseMs = 1;
+    const { backoffBaseMs, scanRetry } = registration;
+    Object.assign(registration, {
+      backoffBaseMs: 1,
+      scanRetry: { maxAttempts: 12, backoffMaxMs: 1, windowMs: 60_000 },
+    });
     let id: ObjectId;
     try {
       const res = await upload('alice-sub', 'organ.glb', glb(), key());
       id = new ObjectId(res.body.resource.id);
       expect((await settle(res.body.id, ciMs(20_000))).state).toBe('failed');
     } finally {
-      registration.backoffBaseMs = backoffBaseMs;
+      Object.assign(registration, { backoffBaseMs, scanRetry });
     }
     expect((await uploads().findOne({ _id: id }))?.state).toBe('failed');
+    // More attempts than the job's own ten, and then it ends.
+    expect((await t.db.collection(JOBS_COLLECTION).findOne({ kind: 'operation:file-check' }))?.['attempts']).toBe(12);
     const create = await http()
       .post('/api/models')
       .set(await auth('alice-sub'))
@@ -4793,8 +4840,9 @@ describe(
         const res = await upload('alice-sub', 'main.jpg', FILES['main.jpg']);
         const queued = { kind: 'operation:file-check', state: 'queued', attempts: 1 };
         await expect.poll(async () => await jobs().countDocuments(queued)).toBe(1);
+        // Its own ten attempts are used up here, besides the one that waited for the antivirus.
         await jobs().updateOne(queued, {
-          $set: { state: 'running', attempts: 10, leaseOwner: 'dead-worker', leaseUntil: new Date(Date.now() - 1) },
+          $set: { state: 'running', attempts: 11, leaseOwner: 'dead-worker', leaseUntil: new Date(Date.now() - 1) },
         });
         const op = await settle(res.body.id);
         expect(op.error).toMatchObject({ code: 'INTERNAL_ERROR' });

@@ -140,6 +140,12 @@ správce (`KEYCLOAK_ADMIN_*`) je jen pro první start; pak se nahradí trvalým 
 | `nginx` | TLS, `/api` → app, `/auth` → Keycloak, frontend z `/srv/releases/current`; běží celý jako uid 101, uvnitř kontejneru porty 8080/8443, read-only FS (W15) | `/healthz` na portu 8080 |
 | `cert-init`, `release-init` | jednorázově: self-signed certifikát, zástupné vydání | skončí 0 |
 
+**Připravenost neověřuje přihlášení.** `/api/health/ready` hlásí `UP`, když odpovídá Mongo a Keycloak vydá veřejné
+klíče (`certs`). Ty drží Keycloak v paměti, takže při výpadku `keycloak-db` zůstává `UP`, i když přihlášení
+končí 500. Přihlášení se ověří uvnitř sítě Keycloaku: `/auth/health/ready` na portu 9000 (jeho součástí je
+spojení s databází), zvenku jen skutečným přihlášením (`smoke.sh`, nebo token testovacího uživatele na
+vývojovém stacku). Healthcheck služby `keycloak` v `docker compose ps` ukazuje totéž co port 9000.
+
 **Mongo.** Replica set se iniciuje v healthchecku (`rs.initiate` při `NotYetInitialized`). Aplikace se
 připojuje jako `MONGO_APP_USER` s právem `readWrite` jen na databázi `MONGO_DB`, nikdy jako root:
 
@@ -159,7 +165,7 @@ nehodí: posílá jen tolik dat, kolik dovoluje jeho vlastní konfigurace, a pak
 
 **clamd a nahrávání modelů (M2-4).** Modul `models` volá clamd jako krok `VIRUS_SCAN` operace `file-check`
 (`CLAMD_HOST`, výchozí `clamd`; `CLAMD_PORT` 3310; `CLAMD_TIMEOUT_MS` 120 000 na celý soubor). Nedostupný clamd
-nic nepustí dál: krok se opakuje s backoffem (10 pokusů od 5 s), soubor zůstane „kontroluje se“ a model z něj
+nic nepustí dál: krok se opakuje s backoffem (od 5 s, nejvýš po 60 s, 33 pokusů, ~30 min), soubor zůstane „kontroluje se“ a model z něj
 nejde vytvořit (`409 FILE_SCAN_PENDING`).
 `infra/compose.staging.yaml` proměnné `CLAMD_*` do kontejneru aplikace nepředává (`infra/compose.yaml` má místo
 aplikace jen zástupce), takže na stagingu vždy platí výchozí hodnoty; zápis do `staging.env` nic nezmění. Změna

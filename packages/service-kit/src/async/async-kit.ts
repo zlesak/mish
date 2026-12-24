@@ -24,8 +24,9 @@ const INDEX_RETRY_MS = 10_000;
 /**
  * Starts and stops the background work of the process: the outbox relay, the job worker and the recurring cleanup. They
  * start after every module registered its consumers and job kinds (onModuleInit), and stop first on shutdown: the
- * worker gives running jobs a grace period, then hands them back to the queue. A Mongo that is down at startup does not
- * stop the app (readiness reports it); indexes are created as soon as it answers.
+ * worker gives running jobs a grace period, then hands them back to the queue. Nothing here waits for Mongo, and
+ * indexes are created as soon as it answers. The app as a whole does not start without it: main.ts runs the migrations
+ * first, the process exits when they fail and is started again until Mongo is there.
  */
 @Injectable()
 export class AsyncLifecycle implements OnApplicationBootstrap, BeforeApplicationShutdown {
