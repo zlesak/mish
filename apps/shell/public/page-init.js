@@ -1,11 +1,7 @@
 /* global window, document */
-// The one blocking script of index.html (same origin: CSP script-src 'self', no inline script). It runs before the
-// first paint and sets two attributes on <html> (and says when the app cannot start, below):
-// - data-theme: the colour mode remembered in this browser (prefs/theme.ts), so a dark page never flashes light;
-//   `system` or nothing leaves it to prefers-color-scheme (@mish/tokens).
-// - data-prerender="hidden" (and the plain site name as the title) on every path but "/": index.html carries the pre-rendered landing page (VO-06, #116) and
-//   is also the SPA fallback for every other route; landing/prerender.css hides that markup (display: none, so also
-//   from assistive technology) until the app renders the real route.
+// The one blocking script of index.html (CSP: no inline script), served as written, so kept short: it counts into the
+// shell's own code on every route. Before the first paint it sets the remembered colour mode (prefs/theme.ts), hides
+// the pre-rendered landing markup off "/" (page-init.css), says when the app cannot start, and notes a press.
 (function () {
   var root = document.documentElement;
   function stored(key) {
@@ -15,6 +11,12 @@
       // No storage (private mode, blocked site data): the system mode and Czech apply.
       return null;
     }
+  }
+  // A press before the app runs: it must not move the page then (layout/place.ts). A wheel or a touch scrolls.
+  window.addEventListener('pointerdown', pressed, true);
+  window.addEventListener('keydown', pressed, true);
+  function pressed() {
+    root.setAttribute('data-pressed', '');
   }
   var mode = stored('mish.theme');
   if (mode === 'light' || mode === 'dark') root.setAttribute('data-theme', mode);

@@ -23,7 +23,7 @@ describe('a loading page', () => {
   it('starts at the top when it comes after another page', () => {
     document.documentElement.setAttribute(RENDERED_LOCATION_ATTRIBUTE, '/');
     render(<PageLoading />);
-    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, behavior: 'instant' });
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, left: 0, behavior: 'instant' });
   });
 
   it('leaves the scroll of a page opened or reloaded to the browser', () => {

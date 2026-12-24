@@ -2,17 +2,13 @@ import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode 
 import { Route, Routes, useLocation } from 'react-router';
 import { HISTORY_STEP_EVENT } from '@mish/ui/page';
 import { PageLoading } from './PageLoading';
-import { currentPlace, goToPlace, type Place } from './place';
 import styles from './SlowStep.module.css';
 
 /** A step that has not shown its page by then is slow; a quicker one shows no loading page. */
 const SLOW_STEP_MS = 1000;
 
-/**
- * Calls `changed` after every change of the address by the router (a push, a replace, Back and Forward), with the event
- * for a step of the history (Back, Forward).
- */
-function watchAddress(changed: (step?: Event) => void): () => void {
+/** Calls `changed` after every change of the address by the router (a push, a replace, Back and Forward). */
+function watchAddress(changed: () => void): () => void {
   const { history } = window;
   // The properties as they were (normally none: the methods come from the prototype).
   const own = (['pushState', 'replaceState'] as const).map((name) => {
@@ -45,32 +41,22 @@ export function SlowStep({ children }: { children: ReactNode }) {
   const shownRef = useRef(pathname);
   /** The page still shown when its step became slow, and the address on its way (with its query and fragment). */
   const [step, setStep] = useState<{ from: string; to: string }>();
-  /** The place in the page still shown, kept while its loading page stands in for it. */
-  const leftRef = useRef<Place>(undefined);
   useLayoutEffect(() => {
     shownRef.current = pathname;
-    // The next page came: nothing of the old one is to be brought back by a later change of this address.
-    leftRef.current = undefined;
   }, [pathname]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const unwatch = watchAddress((back) => {
+    const unwatch = watchAddress(() => {
       clearTimeout(timer);
       const { pathname: path, search, hash } = window.location;
       const to = path + search + hash;
       // Left behind for good once another page was shown: a return to it starts with it in sight.
       setStep((was) => (was?.from === shownRef.current ? { from: was.from, to } : undefined));
-      if (path === shownRef.current) {
-        // The page still mounted, after its loading page. A step of the history (not a link to it) also returns to the
-        // place in it, once the page is laid out again; its title and the focus follow by themselves (#775).
-        const left = leftRef.current;
-        leftRef.current = undefined;
-        if (left && back) timer = setTimeout(() => goToPlace(left));
-        return setStep(undefined);
-      }
+      // The page still mounted, after its loading page: its title, the focus (#775) and the place in it (place.ts)
+      // follow by themselves.
+      if (path === shownRef.current) return setStep(undefined);
       timer = setTimeout(() => {
         if (window.location.pathname === shownRef.current) return;
-        leftRef.current ??= currentPlace();
         setStep({ from: shownRef.current, to });
       }, SLOW_STEP_MS);
     });

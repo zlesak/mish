@@ -2,7 +2,7 @@
 // #772: a reload keeps the reader's place. WebKit restores it on the pre-rendered markup, which the application then
 // replaces, and a page whose content is loaded after the start is too short for it in every browser.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { holdPlaceOverReload, watchPlace } from '../../src/layout/place';
+import { holdPlaceOverReload, startAtTop, watchPlace } from '../../src/layout/place';
 
 let height = 600;
 let resized: (() => void)[] = [];
@@ -55,7 +55,8 @@ describe('the place on the page over a reload', () => {
     );
   });
   afterEach(() => {
-    stop.forEach((run) => run());
+    // The last first: each gives back the history methods it took.
+    stop.reverse().forEach((run) => run());
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -78,25 +79,129 @@ describe('the place on the page over a reload', () => {
     expect(window.scrollY).toBe(1500);
   });
 
-  it('keeps the browser from restoring that place itself, until the following ends', () => {
-    stop.push(reopen(1500));
-    window.history.scrollRestoration = 'manual';
-    stop.push(holdPlaceOverReload());
-    vi.advanceTimersByTime(50);
-    grow(3000);
-    expect(window.history.scrollRestoration).toBe('manual');
-    window.dispatchEvent(new Event('pointerdown'));
-    expect(window.history.scrollRestoration).toBe('auto');
-  });
-
-  it('tells the browser not to restore on the next load, and to restore again where there is nothing to follow', () => {
+  it('tells the browser not to restore over the end of a document, and to restore steps within one', () => {
     stop.push(watchPlace());
     vi.stubGlobal('scrollY', 700);
     window.dispatchEvent(new Event('pagehide'));
     expect(window.history.scrollRestoration).toBe('manual');
-    vi.stubGlobal('scrollY', 0);
     stop.push(watchPlace());
     expect(window.history.scrollRestoration).toBe('auto');
+  });
+
+  describe('#791: the place of every entry that is left', () => {
+    /** The router's link to a new entry. */
+    const push = (idx: number, url: string) => window.history.pushState({ idx }, '', url);
+    /** Back or Forward: the browser has changed the address and says so. */
+    const step = (idx: number, url: string) => {
+      History.prototype.replaceState.call(window.history, { idx }, '', url);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    };
+    const open = () => {
+      stop.push(watchPlace());
+      stop.push(holdPlaceOverReload());
+      height = 3000;
+    };
+
+    it('is returned to by Back and by Forward', () => {
+      window.history.replaceState({ idx: 0 }, '', '/chapters');
+      open();
+      vi.stubGlobal('scrollY', 300);
+      push(1, '/courses');
+      vi.stubGlobal('scrollY', 400);
+      step(0, '/chapters');
+      vi.advanceTimersByTime(50);
+      expect(window.scrollY).toBe(300);
+      step(1, '/courses');
+      vi.advanceTimersByTime(50);
+      expect(window.scrollY).toBe(400);
+    });
+
+    it('is returned to once the page of the entry has its content', () => {
+      window.history.replaceState({ idx: 0 }, '', '/chapters');
+      open();
+      vi.stubGlobal('scrollY', 300);
+      push(1, '/courses');
+      height = 600;
+      vi.stubGlobal('scrollY', 0);
+      step(0, '/chapters');
+      vi.advanceTimersByTime(50);
+      expect(scrollTo).not.toHaveBeenCalled();
+      grow(3000);
+      expect(window.scrollY).toBe(300);
+    });
+
+    it('of an entry a reload was at is kept for Back and Forward before it was back there', () => {
+      start(400);
+      vi.stubGlobal('scrollY', 0);
+      step(0, '/chapters');
+      height = 3000;
+      step(3, '/info');
+      vi.advanceTimersByTime(50);
+      expect(window.scrollY).toBe(400);
+    });
+
+    it('is not returned to on a loading page, which stays at its top', () => {
+      window.history.replaceState({ idx: 0 }, '', '/chapters');
+      open();
+      vi.stubGlobal('scrollY', 200);
+      push(1, '/courses');
+      // The browser puts the old place on the loading page.
+      step(0, '/chapters');
+      const shown = startAtTop();
+      vi.stubGlobal('scrollY', 200);
+      vi.advanceTimersByTime(50);
+      expect(window.scrollY).toBe(0);
+      shown();
+      grow(3000);
+      expect(window.scrollY).toBe(200);
+    });
+
+    // A second loading page (the part's own) scrolls to the top after the place was reached once.
+    it('is returned to again after a loading page that came in between', () => {
+      window.history.replaceState({ idx: 0 }, '', '/chapters');
+      open();
+      vi.stubGlobal('scrollY', 300);
+      push(1, '/courses');
+      step(0, '/chapters');
+      vi.advanceTimersByTime(50);
+      document.documentElement.setAttribute('data-rendered-location', '/chapters');
+      // It is gone again before the browser says it has scrolled, and the page is as high as before.
+      startAtTop()();
+      window.dispatchEvent(new Event('scroll'));
+      document.documentElement.removeAttribute('data-rendered-location');
+      expect(window.scrollY).toBe(300);
+    });
+
+    it('leaves a new entry that was pushed before the application rendered', () => {
+      stop.push(reopen(400));
+      push(4, '/courses');
+      stop.push(holdPlaceOverReload());
+      height = 3000;
+      vi.advanceTimersByTime(50);
+      grow(3200);
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+
+    it('leaves a new entry where it is', () => {
+      window.history.replaceState({ idx: 0 }, '', '/chapters');
+      open();
+      vi.stubGlobal('scrollY', 300);
+      push(1, '/courses');
+      step(0, '/chapters');
+      push(1, '/quizzes');
+      vi.advanceTimersByTime(50);
+      grow(3000);
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+  });
+
+  // page-init.js notes it: the application's own listeners come with its script.
+  it('leaves a reader who pressed before the script ran', () => {
+    document.documentElement.setAttribute('data-pressed', '');
+    start(1500);
+    grow(3000);
+    expect(scrollTo).not.toHaveBeenCalled();
+    document.documentElement.removeAttribute('data-pressed');
   });
 
   it('leaves the restoring of an address with a fragment to the browser', () => {
@@ -154,7 +259,10 @@ describe('the place on the page over a reload', () => {
     // WebKit would otherwise put an earlier position of the entry back.
     expect(window.history.scrollRestoration).toBe('manual');
     // That document is gone.
-    stop.splice(0).forEach((run) => run());
+    stop
+      .splice(0)
+      .reverse()
+      .forEach((run) => run());
     scrollTo.mockClear();
     stop.push(watchPlace());
     stop.push(holdPlaceOverReload());

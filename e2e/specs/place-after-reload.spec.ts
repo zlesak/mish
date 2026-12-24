@@ -6,6 +6,7 @@ import { apiAs, createChapterViaApi, deleteChapterViaApi } from '../lib/api';
 import { settle } from '../lib/routes';
 import { readSeed } from '../lib/seed';
 import { useSession } from '../lib/session';
+import { texts } from '../lib/texts';
 
 /** Low enough for every page here to be longer than the window by more than the place. */
 const PLACE = 700;
@@ -107,6 +108,95 @@ test.describe('#772: the place on the page after a reload', () => {
     await page.reload();
     await settle(page);
     await expect(page.locator('#cookies')).toBeInViewport();
+  });
+});
+
+/** A link of the application followed to `path` without a press, which the page would take for the reader's. */
+async function follow(page: Page, path: string) {
+  await page
+    .locator(`a[href="${path}"]`)
+    .first()
+    .evaluate((link: HTMLElement) => link.click());
+  await expect(page).toHaveURL(path);
+  await settle(page);
+}
+
+/** Holds back every script asked for from now on, but the one of the head; returns what lets them go. */
+async function holdScripts(page: Page) {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\.js$/, async (route) => {
+    if (!route.request().url().includes('page-init')) await held;
+    await route.continue();
+  });
+  return release;
+}
+
+// The information page is a part of its own: after a reload elsewhere it is not there yet when a step leads back to it.
+test.describe('#791: the place on the page over Back and Forward', () => {
+  const tag = ['@shell', '@cross-browser'];
+
+  test('is kept by Back and Forward right after a reload', { tag }, async ({ page }) => {
+    await page.goto('/');
+    await settle(page);
+    await follow(page, '/info');
+    await scrollToPlace(page);
+    await page.reload();
+    await settle(page);
+    await expect.poll(() => scrollY(page)).toBe(PLACE);
+    await page.goBack();
+    await expect(page).toHaveURL('/');
+    await settle(page);
+    await page.goForward();
+    await expect(page).toHaveURL('/info');
+    await settle(page);
+    await expect.poll(() => scrollY(page)).toBe(PLACE);
+  });
+
+  test('is kept by Back over a reload', { tag }, async ({ page }) => {
+    await page.goto('/info');
+    await settle(page);
+    await scrollToPlace(page);
+    await follow(page, '/');
+    await page.reload();
+    await settle(page);
+    await page.goBack();
+    await expect(page).toHaveURL('/info');
+    await settle(page);
+    await expect.poll(() => scrollY(page)).toBe(PLACE);
+  });
+
+  test('is not put on the loading page, and is there once the page is', { tag }, async ({ page }) => {
+    await page.goto('/');
+    await settle(page);
+    await follow(page, '/info');
+    await scrollToPlace(page);
+    await page.goBack();
+    await expect(page).toHaveURL('/');
+    await page.reload();
+    await settle(page);
+    const release = await holdScripts(page);
+    await page.goForward();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.remote.loading);
+    await painted(page);
+    expect(await scrollY(page)).toBe(0);
+    release();
+    await settle(page);
+    await expect.poll(() => scrollY(page)).toBe(PLACE);
+  });
+
+  test('is left to a reader who pressed a key before the page started', { tag }, async ({ page }) => {
+    await page.goto('/');
+    await settle(page);
+    await scrollToPlace(page);
+    const release = await holdScripts(page);
+    await page.reload({ waitUntil: 'commit' });
+    await expect(page.locator('footer')).toBeVisible();
+    await page.keyboard.press('Shift');
+    release();
+    await settle(page);
+    await painted(page);
+    expect(await scrollY(page)).toBe(0);
   });
 });
 

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useLocation, useNavigationType } from 'react-router';
 import { MAIN_CONTENT_ID, PAGE_SHOWN_AGAIN_EVENT, PAGE_TITLE_ID, type SAME_PAGE_STATE } from '@mish/ui/page';
 import { takeRetryMark } from '../errors/retry';
+import { toTop } from './place';
 
 /**
  * Navigation state of a navigation that must not move the focus (#456: the guided tour walks the pages while the focus
@@ -99,7 +100,7 @@ export function NavigationFocusRequest(): null {
     const kept = navigationType !== 'POP' ? (location.state as Partial<typeof SAME_PAGE_STATE> | null) : null;
     if (kept?.keepFocus) {
       pending = null;
-      if (previous !== location.pathname && !kept.keepScroll) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      if (previous !== location.pathname && !kept.keepScroll) toTop();
       return;
     }
     pending = location.hash ? decodeURIComponent(location.hash.slice(1)) : MAIN_CONTENT_ID;
@@ -174,7 +175,7 @@ export function useFocusAfterNavigation(enabled: boolean): void {
       // (it starts below it) and a page reached from a scrolled one would keep that scroll. A query-only change on the
       // same page never gets here with this target, so nothing the user scrolled to is moved.
       target.focus({ preventScroll: true });
-      if (!samePage && !again) window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      if (!samePage && !again) toTop();
       return;
     }
     // A section is not focusable by itself; -1 makes it a focus target without adding it to the tab order.
