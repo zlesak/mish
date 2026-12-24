@@ -1,6 +1,6 @@
 import { useListQuizResults } from '@mish/api-client/assessment';
 import { useListQuizzes } from '@mish/api-client/quizzes';
-import { useFormat, useTranslation } from '@mish/i18n';
+import { useFormat, usePartialNote, useTranslation } from '@mish/i18n';
 import { useRef, useState } from 'react';
 import { Button } from '@mish/ui/button';
 import { useRetryFocus } from '@mish/ui/notification';
@@ -9,8 +9,10 @@ import styles from './QuizSection.module.css';
 
 /** The quizzes remote's base path (apps/shell/src/remotes.ts); the chapters remote links to it by path, as to models. */
 const QUIZZES = '/quizzes';
-/** A chapter has a handful of quizzes; the section is one page, not a listing. */
+/** A chapter has a handful of quizzes; the section is one page, not a listing: the rest is in the quizzes listing. */
 const MAX_QUIZZES = 20;
+/** The API's largest page: a latest result of any quiz of the chapter may be newer than those of the ones shown. */
+const MAX_RESULTS = 100;
 
 /**
  * "Ověřte si znalosti" under the text of a chapter (#48, #84, R46): the published quizzes of the chapter, each with the
@@ -32,9 +34,13 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
     size: MAX_QUIZZES,
   });
   const elements = quizzes.data?.elements ?? [];
+  const partialNote = usePartialNote();
+  const note = partialNote('quizzesOnly', quizzes.data);
+  // The listing's own filter; the scope in the address keeps a teacher's remembered "Moje" out (#57).
+  const allHref = `${QUIZZES}?chapter=${encodeURIComponent(chapterId)}&scope=all&state=published`;
   // One request for the latest result of every quiz of the chapter (R46 `latestPerQuiz`), not one per quiz.
   const results = useListQuizResults(
-    { chapterId, latestPerQuiz: true, page: 0, size: MAX_QUIZZES },
+    { chapterId, latestPerQuiz: true, page: 0, size: MAX_RESULTS },
     { query: { enabled: elements.length > 0 } },
   );
   const latest = new Map((results.data?.elements ?? []).map((result) => [result.quizId, result]));
@@ -126,6 +132,11 @@ export default function QuizSection({ chapterId }: { chapterId: string }) {
           );
         })}
       </ul>
+      {note ? (
+        <p>
+          {note} <a href={allHref}>{t('reader.quizzes.all', { count: quizzes.data?.total ?? 0 })}</a>
+        </p>
+      ) : null}
     </section>
   );
 }

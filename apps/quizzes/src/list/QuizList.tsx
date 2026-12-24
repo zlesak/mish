@@ -41,6 +41,7 @@ import {
   type Scope,
 } from './filters';
 import links from '../common/links.module.css';
+import { useChapterNames } from '../common/useChapterNames';
 import styles from './QuizList.module.css';
 
 // The panel's fields (date fields, the chapter query) load on the first open of "Filtry", never with the listing: the
@@ -127,10 +128,12 @@ function Listing({ Page, basePath }: PageProps) {
     for (const quiz of elements) if (quiz.creatorId) map.set(quiz.creatorId, quiz.creatorName ?? quiz.creatorId);
     setAuthors({ from: query.data, map });
   }
-  const chapterName = (id: string) =>
+  const listedName = (id: string) =>
     chapters.data?.elements.find((c) => c.id === id)?.name ??
     elements.find((quiz) => quiz.chapterId === id)?.chapterName ??
     undefined;
+  const otherName = useChapterNames(chapters.isPending ? [] : values.chapter.filter((id) => !listedName(id)));
+  const chapterName = (id: string) => listedName(id) ?? otherName(id);
 
   const update = (patch: Partial<QuizFilters>, typing = false) => filters.update({ ...patch, page: '' }, { typing });
 

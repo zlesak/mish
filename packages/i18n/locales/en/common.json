@@ -16,5 +16,13 @@
     "retry": "Try again",
     "close": "Close"
   },
-  "serverBusy": "The server is busy right now. Try again in a moment."
+  "serverBusy": "The server is busy right now. Try again in a moment.",
+  "partial": {
+    "chapters": "Showing {shown, number} of {total, plural, one {# chapter} other {# chapters}}, refine your search.",
+    "models": "Showing {shown, number} of {total, plural, one {# model} other {# models}}, refine your search.",
+    "quizzes": "Showing {shown, number} of {total, plural, one {# quiz} other {# quizzes}}, refine your search.",
+    "teachers": "Showing {shown, number} of {total, plural, one {# teacher} other {# teachers}}, refine your search.",
+    "groups": "Showing {shown, number} of {total, plural, one {# group} other {# groups}}, refine your search.",
+    "quizzesOnly": "Showing {shown, number} of {total, plural, one {# quiz} other {# quizzes}}."
+  }
 }

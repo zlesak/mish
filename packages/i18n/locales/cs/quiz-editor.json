@@ -225,7 +225,9 @@
       "title": "Žádný publikovaný model",
       "text": "Nejdřív model nahrajte a publikujte.",
       "upload": "Nahrát model"
-    }
+    },
+    "loading": "Načítám modely…",
+    "error": "Modely se nepodařilo načíst"
   },
   "findings": {
     "UNKNOWN": "Kvíz porušuje pravidlo, které editor nezná. Zkontrolujte označené místo.",
@@ -332,5 +334,20 @@
   },
   "createStale": {
     "text": "Dřívější vytvoření už nelze dohledat. Zkontrolujte seznam; další uložení založí nový kvíz."
+  },
+  "chapterPicker": {
+    "title": "Vybrat kapitolu",
+    "close": "Zavřít",
+    "search": "Název kapitoly",
+    "list": "Kapitoly",
+    "cancel": "Zrušit",
+    "confirm": "Vybrat",
+    "count": "{count, plural, =0 {Žádná kapitola} one {# kapitola} few {# kapitoly} other {# kapitol}}",
+    "loading": "Načítám kapitoly…",
+    "error": "Kapitoly se nepodařilo načíst",
+    "empty": {
+      "title": "Žádná kapitola neodpovídá",
+      "text": "Zkuste jiný název."
+    }
   }
 }
