@@ -351,8 +351,7 @@ export class ThreeJSScene {
         ),
       );
       this.callbacks.onProgress?.(100, 'done');
-      this.lastSelectedTextureId = result.lastSelectedTextureId;
-      this.partsBlend?.sync();
+      this.showTexture(result.lastSelectedTextureId);
       this.render();
 
       const shown = result.model;
@@ -380,6 +379,15 @@ export class ThreeJSScene {
       }
       this.doneUnlessBusy();
     });
+  }
+
+  /**
+   * The texture shown now (`null`: the main one or the file's materials); the blend of the areas texture over the main
+   * one follows it. Removing a texture only forgets the id: what is on screen stays as it is until the next switch.
+   */
+  private showTexture(textureId: string | null): void {
+    this.lastSelectedTextureId = textureId;
+    this.partsBlend?.sync();
   }
 
   async removeMainTexture(modelId: string): Promise<void> {
@@ -420,10 +428,7 @@ export class ThreeJSScene {
       this.areaFocus.drop();
       const model = this.modelManager.getCurrentModel();
       if (model) {
-        this.lastSelectedTextureId = (
-          await this.textureManager.switchOtherTexture(textureId, model)
-        ).lastSelectedTextureId;
-        this.partsBlend?.sync();
+        this.showTexture((await this.textureManager.switchOtherTexture(textureId, model)).lastSelectedTextureId);
       }
       this.render();
     });
@@ -436,8 +441,7 @@ export class ThreeJSScene {
       const model = this.modelManager.getCurrentModel();
       // Without a main texture: the look of the model's file again.
       if (model) {
-        this.lastSelectedTextureId = (await this.textureManager.switchToMainTexture(model)).lastSelectedTextureId;
-        this.partsBlend?.sync();
+        this.showTexture((await this.textureManager.switchToMainTexture(model)).lastSelectedTextureId);
       }
       this.render();
     });
@@ -481,8 +485,7 @@ export class ThreeJSScene {
         this.abort.signal,
       );
       if (!result) return;
-      this.lastSelectedTextureId = result.lastSelectedTextureId;
-      this.partsBlend?.sync();
+      this.showTexture(result.lastSelectedTextureId);
       if (!this.disposed) performance.mark(AREA_HIGHLIGHTED_MARK, { detail: { modelId, textureId, color: maskColor } });
       focusOn(
         result,
@@ -580,8 +583,7 @@ export class ThreeJSScene {
     try {
       if (model.loadedMainTexture) {
         await this.textureManager.switchToMainTexture(model);
-        this.lastSelectedTextureId = null;
-        this.partsBlend?.sync();
+        this.showTexture(null);
       }
       this.renderer.setSize(width, height, false);
       camera.aspect = width / height;
@@ -594,16 +596,13 @@ export class ThreeJSScene {
       this.renderer.setSize(originalSize.x, originalSize.y, false);
       camera.aspect = originalAspect;
       camera.updateProjectionMatrix();
-      if (originalSelectedTextureId && model.getOtherTexture(originalSelectedTextureId)) {
-        const restored = await this.textureManager.switchOtherTexture(originalSelectedTextureId, model);
-        this.lastSelectedTextureId = restored.lastSelectedTextureId;
-      } else {
-        this.lastSelectedTextureId = originalSelectedTextureId;
-        if (originalSelectedTextureId === null && model.loadedMainTexture) {
-          await this.textureManager.switchToMainTexture(model);
-        }
+      let shown = originalSelectedTextureId;
+      if (shown && model.getOtherTexture(shown)) {
+        shown = (await this.textureManager.switchOtherTexture(shown, model)).lastSelectedTextureId;
+      } else if (shown === null && model.loadedMainTexture) {
+        await this.textureManager.switchToMainTexture(model);
       }
-      this.partsBlend?.sync();
+      this.showTexture(shown);
       this.render();
     }
   }
