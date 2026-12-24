@@ -274,6 +274,8 @@ function EditorForm({
   const [busy, setBusy] = useState(false);
   /** #715: a save is on its way until the server has answered; `busy` also covers the reading after it. */
   const [sending, setSending] = useState(false);
+  /** Known at once, before the next render: Enter in a field submits while the button is busy. */
+  const savingRef = useRef(false);
   // What the running create or save has sent.
   const [sent, setSent] = useState<Values | null>(null);
   const [picking, setPicking] = useState(false);
@@ -338,6 +340,7 @@ function EditorForm({
   };
 
   const save = async () => {
+    if (savingRef.current) return;
     // Already created: only the page has not taken the course's address yet.
     if (!course && stored) return;
     const trimmed = name.trim();
@@ -354,6 +357,7 @@ function EditorForm({
       description: description.trim() || null,
       chapterIds: chapters.map((c) => c.chapterId),
     };
+    savingRef.current = true;
     setBusy(true);
     setSending(true);
     // Whatever the save ends with (stored, a conflict, no answer), the other pages' copies are old.
@@ -453,6 +457,7 @@ function EditorForm({
         void queryClient.invalidateQueries({ queryKey: getGetCourseQueryKey(target.id) });
       } else setFailures(saveErrors(error, chapters, ownerIds, ownerName));
     } finally {
+      savingRef.current = false;
       setSending(false);
       setBusy(false);
     }

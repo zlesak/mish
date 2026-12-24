@@ -1524,6 +1524,23 @@ describe('the course editor: what counts as unsaved', () => {
     expect(leaveDialog()).toBeTruthy();
   });
 
+  it('Enter pressed again while a save runs sends nothing more, so no conflict with itself', async () => {
+    let answer!: () => void;
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    const usual = putAnswer;
+    putAnswer = (body) => gate.then(() => usual(body) as Response) as unknown as Response;
+    const user = await openEditor();
+    await user.type(name(), ' 2{Enter}');
+    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
+    await user.type(name(), '{Enter}');
+    await act(async () => answer());
+    await waitFor(() => expect(wouldAsk()).toBe(false));
+    expect(calls('PUT', '/api/courses/K')).toHaveLength(1);
+    // The next change is saved as usual.
+    await user.type(name(), '3{Enter}');
+    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(2));
+  });
+
   it('asks after a conflict, while the course is read again, and not once it is loaded (#635)', async () => {
     putAnswer = () => {
       serverCourse = { ...baseCourse(), name: 'Mozeček a kmen', version: 9 };
