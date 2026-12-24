@@ -469,7 +469,7 @@ describe('StageViewer reports its failures', () => {
     renderWithI18n(
       <StageViewer
         model={{ url, ...(textureUrl ? { textureUrl } : {}) }}
-        secondsPerTurn={null}
+        shot={{ size: 1 }}
         detectWebGL2={detectWebGL2}
         onError={onError}
       />,

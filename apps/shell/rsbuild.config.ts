@@ -12,6 +12,7 @@ import {
 import { ChunkMapPlugin } from '@mish/mf-config/chunk-map';
 import { pluginIsolatedWorkers } from '@mish/mf-config/isolated-worker';
 import pkg from './package.json' with { type: 'json' };
+import { scanDefine } from './scan-setting';
 
 // Provided entries are paths relative to this directory, the build context: the bundle carries them as written (#514).
 const shared = sharedSingletons(pkg, { role: 'host', root: import.meta.dirname });
@@ -32,7 +33,7 @@ for (const [name, file] of Object.entries(ownEntries)) {
 export default defineConfig({
   plugins: [
     pluginReact(),
-    // The landing stage loads the viewer (HeroStage.tsx), whose Web Workers must be built without the federation runtime,
+    // The landing stage loads the viewer (StageView.tsx), whose Web Workers must be built without the federation runtime,
     // which throws in a worker: the same as in the remotes with a scene.
     pluginIsolatedWorkers(),
     pluginModuleFederation({
@@ -44,6 +45,7 @@ export default defineConfig({
       experiments: hostExperiments,
     }),
   ],
+  source: { define: scanDefine() },
   html: { template: './index.html' },
   // Every shared fallback is one self-contained chunk (prototype finding, zlesak/mish#5), except the React Aria code
   // common to several @mish/ui entries (hostChunkSplit): with plain all-in-one every @mish/ui entry would carry its own
@@ -57,7 +59,15 @@ export default defineConfig({
       include: /(?:source-sans-3-latin-(?:400|600)|plus-jakarta-sans-latin-(?:600|700))-normal\.[\da-f]+\.woff2$/,
     },
   },
-  output: { assetPrefix: '/', distPath: { root: 'dist' } },
+  output: {
+    assetPrefix: '/',
+    distPath: { root: 'dist' },
+    // The landing page's screenshots for teachers are those of the guides (one source, #611).
+    copy: ['chapter-edit-editor', 'quiz-edit-texture', 'quiz-results-overview'].map((name) => ({
+      from: `../api/guides/img/${name}.webp`,
+      to: 'landing/guides/[name][ext]',
+    })),
+  },
   // chunk-map.json: which file holds which package (MF-01 / MF-05 checks, @mish/mf-config/checks).
   tools: { rspack: { plugins: [new ChunkMapPlugin()] } },
   // Dev: the Keycloak realm (infra/) trusts http://localhost:3000/* as the shell's redirect URI, so the port must not

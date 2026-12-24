@@ -270,7 +270,7 @@ pamatuje v `localStorage` (`mish.viewer.callouts`, výchozí vypnuto). Zapínaj�
   (`@mish/ui/stage-callout`, `packages/ui/src/patterns/StageCallout/`; štítek mimo model, #454, ji použije beze svislé
   čáry a se šikmou čarou vrstvy; v návrhovém systému, ne ve vieweru, aby ji úvodní
   stránka dostala bez `three` a vzdálené aplikace přes sdílený host-only singleton `@mish/ui`);
-  `HeroStage` ve shellu ji používá beze změny vzhledu. Štítek je tmavý (`--mish-color-stage-strong`, bílý text,
+  `StageView` ve shellu ji používá beze změny vzhledu. Štítek je tmavý (`--mish-color-stage-strong`, bílý text,
   AA v obou režimech podle dvojic tokenů), bod má barvu oblasti (`--callout-dot`) a na světlém pozadí scény mají bod
   i čára tenký tmavý okraj (`--callout-halo`), aby bílá čára nezmizela. Vybraná oblast má tučný štítek se dvěma
   kroužky a tlustší čáru; najetí přidá kroužek.
