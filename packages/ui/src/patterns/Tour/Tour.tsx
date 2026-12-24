@@ -11,6 +11,7 @@ import {
 import { createPortal } from 'react-dom';
 import { Dialog, Heading } from 'react-aria-components';
 import { Button } from '../../primitives/Button/Button';
+import { bottomInset } from '../SaveBar/bottomInset';
 import { placeBubble, scrollAlignment } from './position';
 import { returnFocus as returnFocusAfterTour, stopReturnFocus } from './returnFocus';
 import { findTarget, targetSelector, waitForTarget } from './target';
@@ -124,10 +125,12 @@ const withIndex = (set: ReadonlySet<number>, at: number, present: boolean): Read
   return next;
 };
 
-/** The window above the shell's cookie bar (#661): what stands there covers neither the bar nor hides under it. */
+/**
+ * The window above the shell's cookie bar (#661) and an editor's save bar (#660): what stands there covers neither of
+ * them nor hides under them.
+ */
 function freeHeight(): number {
-  const bar = parseFloat(document.documentElement.style.getPropertyValue('--mish-cookie-bar-height'));
-  return window.innerHeight - (bar || 0);
+  return window.innerHeight - bottomInset();
 }
 
 /** The page is scrolled to its bottom, so a target cannot come any higher (#474: only then may it dock at the top). */
@@ -172,7 +175,7 @@ function useFollow(bubbleRef: React.RefObject<HTMLDivElement | null>, target: HT
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(schedule);
     observer?.observe(bubble);
     if (target) observer?.observe(target);
-    // The cookie strip says its height in the root's style: closing it moves nothing that the listeners above see.
+    // The bars at the bottom say their height in the root's style: closing one moves nothing the listeners above see.
     const strip = new MutationObserver(schedule);
     strip.observe(document.documentElement, { attributeFilter: ['style'] });
     return () => {

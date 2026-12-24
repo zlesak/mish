@@ -32,6 +32,8 @@ export interface MenuButtonProps {
    */
   onNavigate?: (href: string) => void;
   variant?: 'secondary' | 'quiet';
+  /** A trigger whose content already says that it opens a menu ("⋯"). */
+  noChevron?: boolean;
   /** Trigger on a navy surface (app header). */
   onNavy?: boolean;
   /** Open on first render (stories, tests). */
@@ -50,6 +52,7 @@ export function MenuButton({
   onAction,
   onNavigate,
   variant = 'secondary',
+  noChevron,
   onNavy,
   defaultOpen,
   openOnMount,
@@ -74,7 +77,7 @@ export function MenuButton({
         className={cx(buttonStyles.button, buttonStyles[variant], onNavy && styles.onNavy)}
       >
         {children}
-        <span className={styles.chevron} aria-hidden="true" />
+        {noChevron ? null : <span className={styles.chevron} aria-hidden="true" />}
       </AriaButton>
       <Popover className={styles.popover} placement="bottom end">
         <AriaMenu

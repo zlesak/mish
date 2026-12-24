@@ -5,10 +5,15 @@
     "teacher": "Your work in progress and the latest results of your students."
   },
   "loading": "Loading “{title}”",
+  "loadingAll": "Loading the overview",
   "error": {
     "title": "“{title}” could not be loaded",
-    "text": "The rest of the overview works.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "again": "It failed again."
+  },
+  "offline": {
+    "title": "You are offline",
+    "text": "The missing blocks load once you are back online."
   },
   "reading": {
     "title": "Continue reading",
@@ -22,8 +27,10 @@
   "todo": {
     "title": "Quizzes to complete",
     "empty": "Nothing to complete: no quiz in progress and you have taken every available quiz.",
-    "running": "In progress · {answered} of {total, plural, one {# question} other {# questions}}",
+    "started": "In progress",
+    "running": "{answered} of {total, plural, one {# question} other {# questions}}",
     "remaining": "{minutes, plural, one {# minute} other {# minutes}} left",
+    "timeUp": "time is up",
     "noLimit": "no time limit",
     "meta": "{questions, plural, one {# question} other {# questions}}",
     "metaTime": "{minutes} min",
@@ -69,9 +76,12 @@
   "submitted": {
     "title": "Newly submitted quizzes",
     "empty": "No student has submitted any of your quizzes yet.",
-    "count": "{name} · {count, plural, one {# submission} other {# submissions}}",
-    "average": "Average {percentage}",
-    "worst": "worst question {number} ({percentage})",
+    "stats": {
+      "count": "Submissions",
+      "average": "Average",
+      "worst": "Worst question",
+      "worstValue": "{number} ({percentage})"
+    },
     "last": "latest {when}",
     "results": "Results"
   },

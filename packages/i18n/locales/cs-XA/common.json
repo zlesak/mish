@@ -34,6 +34,9 @@
     "groupNames": "⟦Ňáážvý jšóóů ňááčťěňéé ů {shown, number} ž {total,plural,one{# škůůpíňýý} few{# škůůpíň} other{# škůůpíň}}.⟧",
     "people": "⟦Hlěěďáňíí vřáčíí ňějvýýš {max, number} jměěň. Pókůůď hlěďááňéhóó ňěvííďíťěě, žpřěšňěěťě hóó.⟧"
   },
+  "saveBar": {
+    "more": "⟦Ďáálší áákčě⟧"
+  },
   "save": {
     "slow": {
       "title": "⟦ŮŮkláďááňí ťřváá ďélěě ňěž óóbvýklěě⟧",

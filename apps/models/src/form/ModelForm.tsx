@@ -40,6 +40,7 @@ import { useFormat, useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { useCreatedForm, useLeaveGuard } from '@mish/ui/leave-guard';
+import { revealNotice, SaveBar } from '@mish/ui/save-bar';
 import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
 import { DropZone, FileGroup } from '@mish/ui/drop-zone';
 import { FileList, FileRow, type FileStatus } from '@mish/ui/file-list';
@@ -1122,6 +1123,7 @@ function ModelForm({
     );
   };
 
+  const cancel = () => guard.go(editing ? hrefs.detail(basePath, model.id!) : hrefs.list(basePath));
   const title = editing ? t('edit.titleOf', { name: model.name ?? t('common.unnamed') }) : t('create.title');
   const processing = saving?.operation?.progress;
   const leaveQuestion = sending
@@ -1156,58 +1158,6 @@ function ModelForm({
         <Link to={hrefs.list(basePath)}>{t('page.title')}</Link>
       </nav>
 
-      <div ref={barRef} className={styles.bar} role="region" aria-label={t('form.bar')}>
-        <div className={styles.barInfo}>
-          <StatusBadge
-            tone={model?.state === 'published' ? 'success' : 'neutral'}
-            label={
-              model?.state === 'published'
-                ? t('state.published')
-                : publishUnknown
-                  ? t('state.unknown')
-                  : t('state.draft')
-            }
-          />
-          <span>{t('form.files', { count: entries.length + picked.length, size: sizeText(totalSize) })}</span>
-          <span className={errors.length ? styles.barErrors : warnings.length ? styles.barWarnings : undefined}>
-            {t('form.checkSummary', { errors: errors.length, warnings: warnings.length })}
-          </span>
-          {pending > 0 ? <span>{t('form.checking', { count: pending })}</span> : null}
-        </div>
-        <div className={styles.barActions}>
-          <Button
-            variant="quiet"
-            onPress={() => guard.go(editing ? hrefs.detail(basePath, model.id!) : hrefs.list(basePath))}
-          >
-            {t('common.cancel')}
-          </Button>
-          <Button
-            variant="secondary"
-            data-save-button="draft"
-            isDisabled={blocked}
-            isPending={(saving !== null && !saving.publish) || (checkingImpact && impact === null)}
-            pendingLabel={checkingImpact ? t('form.impact.checking') : t('form.saving')}
-            onPress={() => void requestSave(false)}
-            aria-describedby={`${baseId}-blocked`}
-          >
-            {editing ? t('form.save') : t('form.saveDraft')}
-          </Button>
-          <Button
-            data-save-button="main"
-            isDisabled={blocked}
-            isPending={saving !== null && saving.publish}
-            pendingLabel={t('form.saving')}
-            onPress={tryPublish}
-            aria-describedby={`${baseId}-blocked`}
-          >
-            {t('form.publish')}
-          </Button>
-        </div>
-        <p id={`${baseId}-blocked`} className={styles.barHint}>
-          {pending > 0 ? t('form.publishAfterCheck') : errors.length > 0 ? t('form.fixErrors') : ''}
-        </p>
-      </div>
-
       {saving?.operation ? (
         <Progress
           label={t('form.processing')}
@@ -1218,21 +1168,23 @@ function ModelForm({
       ) : null}
       {/* Not next to "could not be saved": the two titles would contradict each other. */}
       {publishError && !saveError && model?.state !== 'published' ? (
-        isApiError(publishError.error) && publishError.error.status === 403 ? (
-          // #657: the model changed owners meanwhile: nothing about a draft or another try.
-          <Notification tone="danger" title={t('form.forbidden.title')}>
-            <p>{problemText(publishError.error)}</p>
-            {publishError.edited ? <p>{t('form.forbidden.saved')}</p> : null}
-          </Notification>
-        ) : (
-          <Notification
-            tone="warning"
-            title={publishUnknown ? t('form.publishUnknown.title') : t('form.publishFailed.title')}
-          >
-            {publishError.error ? <p>{problemText(publishError.error)}</p> : null}
-            {allSaved ? (publishUnknown ? t('form.publishUnknown.text') : t('form.publishFailed.text')) : null}
-          </Notification>
-        )
+        <div ref={revealNotice}>
+          {isApiError(publishError.error) && publishError.error.status === 403 ? (
+            // #657: the model changed owners meanwhile: nothing about a draft or another try.
+            <Notification tone="danger" title={t('form.forbidden.title')}>
+              <p>{problemText(publishError.error)}</p>
+              {publishError.edited ? <p>{t('form.forbidden.saved')}</p> : null}
+            </Notification>
+          ) : (
+            <Notification
+              tone="warning"
+              title={publishUnknown ? t('form.publishUnknown.title') : t('form.publishFailed.title')}
+            >
+              {publishError.error ? <p>{problemText(publishError.error)}</p> : null}
+              {allSaved ? (publishUnknown ? t('form.publishUnknown.text') : t('form.publishFailed.text')) : null}
+            </Notification>
+          )}
+        </div>
       ) : null}
       {reloadFailed ? (
         <ReloadFailed failure={reloadFailed} isPending={reloading} onRetry={() => void loadCurrent()} />
@@ -1250,26 +1202,32 @@ function ModelForm({
         </Notification>
       ) : null}
       {saveError ? (
-        <Notification
-          tone="danger"
-          title={
-            resultUnknown ? t('form.left.saveUnknown') : filesFailed ? t('form.left.filesFailed') : t('form.saveFailed')
-          }
-        >
-          {createProblem
-            ? createProblem
-            : goneFiles !== undefined
-              ? goneFiles
-                ? t('form.fileGone.text', { files: goneFiles })
-                : t('form.fileGone.unnamed')
-              : saveUnknown
-                ? isServerFault(saveError)
-                  ? t('common:saveServerFault')
-                  : t('form.saveUnknown.text')
-                : isApiError(saveError) && saveError.code === 'NOT_SAVED'
-                  ? t('form.notSaved.text')
-                  : problemText(saveError)}
-        </Notification>
+        <div ref={revealNotice}>
+          <Notification
+            tone="danger"
+            title={
+              resultUnknown
+                ? t('form.left.saveUnknown')
+                : filesFailed
+                  ? t('form.left.filesFailed')
+                  : t('form.saveFailed')
+            }
+          >
+            {createProblem
+              ? createProblem
+              : goneFiles !== undefined
+                ? goneFiles
+                  ? t('form.fileGone.text', { files: goneFiles })
+                  : t('form.fileGone.unnamed')
+                : saveUnknown
+                  ? isServerFault(saveError)
+                    ? t('common:saveServerFault')
+                    : t('form.saveUnknown.text')
+                  : isApiError(saveError) && saveError.code === 'NOT_SAVED'
+                    ? t('form.notSaved.text')
+                    : problemText(saveError)}
+          </Notification>
+        </div>
       ) : null}
 
       <CheckPanel
@@ -1430,6 +1388,73 @@ function ModelForm({
           <p className={styles.hint}>{t('form.preview.notYet')}</p>
         )}
       </section>
+
+      <SaveBar
+        ref={barRef}
+        label={t('form.bar')}
+        status={
+          <>
+            <StatusBadge
+              tone={model?.state === 'published' ? 'success' : 'neutral'}
+              label={
+                model?.state === 'published'
+                  ? t('state.published')
+                  : publishUnknown
+                    ? t('state.unknown')
+                    : t('state.draft')
+              }
+            />
+            <span className={errors.length ? styles.barErrors : warnings.length ? styles.barWarnings : undefined}>
+              {t('form.checkSummary', { errors: errors.length, warnings: warnings.length })}
+            </span>
+          </>
+        }
+        summary={
+          <>
+            <span>{t('form.files', { count: entries.length + picked.length, size: sizeText(totalSize) })}</span>
+            {pending > 0 ? <span>{t('form.checking', { count: pending })}</span> : null}
+          </>
+        }
+        hint={
+          <p id={`${baseId}-blocked`} className={styles.barHint}>
+            {pending > 0 ? t('form.publishAfterCheck') : errors.length > 0 ? t('form.fixErrors') : ''}
+          </p>
+        }
+        more={[
+          {
+            id: 'cancel',
+            label: t('common.cancel'),
+            onAction: cancel,
+            control: (
+              <Button variant="quiet" onPress={cancel}>
+                {t('common.cancel')}
+              </Button>
+            ),
+          },
+        ]}
+      >
+        <Button
+          variant="secondary"
+          data-save-button="draft"
+          isDisabled={blocked}
+          isPending={(saving !== null && !saving.publish) || (checkingImpact && impact === null)}
+          pendingLabel={checkingImpact ? t('form.impact.checking') : t('form.saving')}
+          onPress={() => void requestSave(false)}
+          aria-describedby={`${baseId}-blocked`}
+        >
+          {editing ? t('form.save') : t('form.saveDraft')}
+        </Button>
+        <Button
+          data-save-button="main"
+          isDisabled={blocked}
+          isPending={saving !== null && saving.publish}
+          pendingLabel={t('form.saving')}
+          onPress={tryPublish}
+          aria-describedby={`${baseId}-blocked`}
+        >
+          {t('form.publish')}
+        </Button>
+      </SaveBar>
 
       <ConflictDialog pending={uploads.conflict} sizeText={sizeText} />
 

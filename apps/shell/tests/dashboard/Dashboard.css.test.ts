@@ -11,4 +11,8 @@ describe('the overview after sign-in on a phone', () => {
     expect(css).toMatch(/\.name \{[^}]*overflow-wrap: break-word/);
     expect(css).toMatch(/\.meta \{[^}]*overflow-wrap: break-word/);
   });
+
+  it('#662: no separator glyph between the numbers, which a screen reader would read and a line end would strand', () => {
+    expect(css).not.toContain('·');
+  });
 });

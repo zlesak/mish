@@ -315,8 +315,8 @@
 }
 
 /* On a narrow window that is tall enough the header stays at the top, leaves while the page is scrolled down and comes
-   back after a short scroll up (#655); never while it holds the keyboard, an open menu or the tour's target. Sticky bars
-   of a page stick under it: they take --mish-header-offset. In a low window it scrolls away with the page. */
+   back after a short scroll up (#655); never while it holds the keyboard, an open menu or the tour's target. Whatever of a
+   page sticks at the top stands under it: it takes --mish-header-offset. In a low window it scrolls away with the page. */
 @media (width < 48rem) and (height >= 30rem) {
   .header {
     position: sticky;

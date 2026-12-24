@@ -71,7 +71,7 @@
         },
         "items": [
           {
-            "content": "Změňte, co potřebujete, a uložte tlačítkem <b>Uložit změny</b> (u konceptu <b>Uložit jako koncept</b>). Jestli někdo jiný kvíz mezitím uložil, editor to řekne dialogem a nic nepřepíše: zůstanete v editoru, nebo si načtete aktuální verzi.",
+            "content": "Změňte, co potřebujete, a uložte tlačítkem <b>Uložit změny</b> (u konceptu <b>Uložit jako koncept</b>) v liště u spodního okraje. Jestli někdo jiný kvíz mezitím uložil, editor to řekne dialogem a nic nepřepíše: zůstanete v editoru, nebo si načtete aktuální verzi.",
             "meta": {},
             "items": []
           }

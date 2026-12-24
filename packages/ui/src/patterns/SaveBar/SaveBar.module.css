@@ -1,0 +1,186 @@
+/*
+ * The bar with "Uložit" (#660): at the bottom edge of the window while what it saves is on screen, above the cookie
+ * strip (#661, whose height holds the safe area). Over what scrolls under it (#247, #489), under popovers and dialogs.
+ */
+.bar {
+  container: save-bar / inline-size;
+  position: sticky;
+  inset-block-end: var(--mish-cookie-bar-height, env(safe-area-inset-bottom, 0));
+  z-index: var(--mish-z-header);
+  min-inline-size: 0;
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  box-shadow: var(--mish-shadow-raised);
+}
+
+/* A focused field is never under the bar (WCAG 2.4.11); the toasts and the button to the top stand above it. */
+/* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the rule targets <html> */
+:global(html):has(.bar) {
+  scroll-padding-block-end: calc(
+    var(--mish-cookie-bar-height, 0rem) + var(--mish-save-bar-height, 0rem) + var(--mish-space-4)
+  );
+}
+
+/* While the bar sticks, its own controls are in sight inside that padding: focusing one must not scroll the page. In
+   the page (a low window, `data-unstuck`) they are scrolled to as everything else is. */
+@media (height >= 30rem) {
+  .bar:not([data-unstuck]) :is(a, button, [tabindex]) {
+    scroll-margin-block-end: calc(
+      -1 * (var(--mish-cookie-bar-height, 0rem) + var(--mish-save-bar-height, 0rem) + var(--mish-space-4))
+    );
+  }
+}
+
+.notices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mish-space-2);
+  max-block-size: 30svh;
+  overflow: auto;
+  padding: var(--mish-space-2);
+  border-block-end: var(--mish-border-width) solid var(--mish-color-border);
+}
+
+.notices:empty {
+  display: none;
+}
+
+.notices:focus-visible,
+.notices > :focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-focus);
+  outline-offset: calc(-1 * var(--mish-focus-width));
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2) var(--mish-space-4);
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--mish-space-2) var(--mish-space-4);
+}
+
+.info {
+  display: grid;
+  flex: 1 1 12rem;
+  gap: var(--mish-space-1);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1) var(--mish-space-3);
+  align-items: center;
+}
+
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--mish-space-3);
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+.status:empty,
+.summary:empty {
+  display: none;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.wide,
+.kept {
+  display: contents;
+}
+
+.narrow {
+  display: none;
+}
+
+@container save-bar (width < 40rem) {
+  /* A phone: the messages scroll sooner, so that the form stays in sight above the buttons. */
+  .notices {
+    max-block-size: 20svh;
+  }
+
+  .row {
+    padding-inline: var(--mish-space-2);
+  }
+
+  .info {
+    flex: 1 1 0;
+    padding-inline: var(--mish-space-2);
+  }
+
+  .summary,
+  .wide {
+    display: none;
+  }
+
+  .narrow {
+    display: flex;
+    flex: none;
+    margin-inline-start: auto;
+  }
+
+  .actions {
+    flex: 1 0 100%;
+  }
+
+  .actions > :not(.kept),
+  .kept > * {
+    flex: 1 1 auto;
+    padding-inline: var(--mish-space-2);
+  }
+
+  /* Nothing to say of the state (the course editor): the menu and the buttons share one row. */
+  .row:not(:has(.info > :not(:empty))) > .info {
+    display: none;
+  }
+
+  .row:not(:has(.info > :not(:empty))) > .actions {
+    flex: 1 1 0;
+  }
+
+  .row:not(:has(.info > :not(:empty))) > .narrow {
+    margin-inline-start: 0;
+  }
+}
+
+/* A low window and 400 % zoom: the bar would take the window, so it stands in the page, after what it saves. The same
+   while a phone's keyboard is open (`data-unstuck`, SaveBar.tsx). */
+.bar[data-unstuck] {
+  position: static;
+}
+
+@media (height < 30rem) {
+  .bar {
+    position: static;
+  }
+
+  .notices {
+    max-block-size: none;
+  }
+}
+
+@media print {
+  .bar {
+    position: static;
+    box-shadow: none;
+  }
+
+  .notices {
+    max-block-size: none;
+  }
+}

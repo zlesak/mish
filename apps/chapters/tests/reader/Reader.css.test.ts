@@ -6,7 +6,6 @@ import { WIDE_QUERY } from '../../src/reader/useFloatingNav';
 // jsdom has no layout: the layout rules of #247/#249/#255 are checked in the stylesheets.
 const read = (file: string) => fs.readFileSync(path.join(__dirname, '../../src/reader', file), 'utf8');
 const reader = read('Reader.module.css');
-const editor = read('../editor/Editor.module.css');
 const declarations = (css: string, selector: string): Record<string, string> => {
   const start = css.indexOf(`${selector} {`);
   expect(start, selector).toBeGreaterThanOrEqual(0);
@@ -85,12 +84,6 @@ describe('reader layout', () => {
 
   it('#392: nothing is reordered by CSS (order): the bar comes after the model in the DOM, not only on screen', () => {
     expect(reader).not.toMatch(/(^|[;{\s])order\s*:/);
-  });
-
-  it('#247: the editor’s sticky action bar is above what scrolls under it', () => {
-    const bar = declarations(editor, '.actionBar');
-    expect(bar['position']).toBe('sticky');
-    expect(bar['z-index']).toBe('var(--mish-z-header)');
   });
 });
 
