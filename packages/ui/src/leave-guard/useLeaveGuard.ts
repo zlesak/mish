@@ -38,11 +38,15 @@ function freezeContent(): () => void {
   if (!content) return () => undefined;
   const thaw = () => {
     content.removeAttribute('inert');
-    window.removeEventListener('popstate', thaw);
+    window.removeEventListener('popstate', back);
+  };
+  // Back before the next page came: the form's page is the one to use again, and `inert` had dropped the focus.
+  const back = () => {
+    thaw();
+    content.focus({ preventScroll: true });
   };
   content.setAttribute('inert', '');
-  // Back before the next page came: the form's page is the one to use again.
-  window.addEventListener('popstate', thaw);
+  window.addEventListener('popstate', back);
   return thaw;
 }
 

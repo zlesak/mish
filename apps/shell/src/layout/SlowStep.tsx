@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Route, Routes, useLocation } from 'react-router';
+import { HISTORY_STEP_EVENT } from '@mish/ui/page';
 import { PageLoading } from './PageLoading';
 import { focusContent } from './navigationFocus';
 import styles from './SlowStep.module.css';
@@ -20,9 +21,12 @@ function watchAddress(changed: () => void): () => void {
     };
     return () => (was ? Object.defineProperty(history, name, was) : delete (history as Partial<History>)[name]);
   });
-  window.addEventListener('popstate', changed);
+  // Back and Forward are heard of before the router learns of them (`watchHistorySteps`): it may have its page on
+  // screen before a later `popstate` listener runs, and a Back to the page a slow step left would then show its loading
+  // page once more, which would take the page's focus (#762).
+  window.addEventListener(HISTORY_STEP_EVENT, changed);
   return () => {
-    window.removeEventListener('popstate', changed);
+    window.removeEventListener(HISTORY_STEP_EVENT, changed);
     own.forEach((restore) => restore());
   };
 }
@@ -36,7 +40,7 @@ function watchAddress(changed: () => void): () => void {
 export function SlowStep({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
   const shownRef = useRef(pathname);
-  /** The page still shown when its step became slow, and the address on its way. */
+  /** The page still shown when its step became slow, and the address on its way (with its query and fragment). */
   const [step, setStep] = useState<{ from: string; to: string }>();
   /** The title of the page still shown, kept while its loading page stands in for it. */
   const titleRef = useRef<string>(undefined);
@@ -49,10 +53,11 @@ export function SlowStep({ children }: { children: ReactNode }) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const unwatch = watchAddress(() => {
       clearTimeout(timer);
-      const to = window.location.pathname;
+      const { pathname: path, search, hash } = window.location;
+      const to = path + search + hash;
       // Left behind for good once another page was shown: a return to it starts with it in sight.
       setStep((was) => (was?.from === shownRef.current ? { from: was.from, to } : undefined));
-      if (to === shownRef.current) {
+      if (path === shownRef.current) {
         // Back to the page still mounted, after its loading page: it does not set its title again, and no new page
         // comes to take the focus.
         if (titleRef.current !== undefined) {

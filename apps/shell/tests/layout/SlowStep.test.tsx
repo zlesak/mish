@@ -6,10 +6,19 @@ import { lazy, Suspense, useEffect, type ComponentType } from 'react';
 import { BrowserRouter, Route, Routes, useNavigate, type NavigateFunction } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SlowStep } from '../../src/layout/SlowStep';
+import { watchHistorySteps } from '@mish/ui/page';
 
+/** Renders of the loading page: one that is shown and taken away at once counts too. */
+const loading = vi.hoisted(() => ({ renders: 0 }));
 vi.mock('../../src/layout/PageLoading', async () => {
   const { useLocation } = await import('react-router');
-  return { PageLoading: () => <p>loading page of {useLocation().pathname}</p> };
+  return {
+    PageLoading: () => {
+      loading.renders++;
+      const { pathname, search, hash } = useLocation();
+      return <p>loading page of {pathname + search + hash}</p>;
+    },
+  };
 });
 
 let navigate: NavigateFunction;
@@ -25,6 +34,26 @@ function Old() {
     </main>
   );
 }
+
+/**
+ * On Back and Forward a browser can have the router's page on screen before the next `popstate` listener hears of it.
+ * Here the listeners after the router's (a layout effect, so before this one) hear nothing: what is rendered is what was
+ * on screen at that moment. SlowStep has to have heard of the address by then.
+ */
+let routerAlone = false;
+function RouterFirst() {
+  useEffect(() => {
+    const hold = (event: Event) => {
+      if (routerAlone) event.stopImmediatePropagation();
+    };
+    window.addEventListener('popstate', hold);
+    return () => window.removeEventListener('popstate', hold);
+  }, []);
+  return null;
+}
+
+// As the shell does before its router mounts.
+watchHistorySteps();
 
 function app() {
   const Next = lazy(
@@ -43,6 +72,7 @@ function app() {
   );
   return render(
     <BrowserRouter>
+      <RouterFirst />
       <SlowStep>
         <Suspense fallback={<p>boundary</p>}>
           <Routes>
@@ -64,6 +94,7 @@ describe('#763: a slow step inside the application', () => {
     vi.useFakeTimers();
   });
   afterEach(() => {
+    routerAlone = false;
     cleanup();
     vi.useRealTimers();
   });
@@ -123,6 +154,23 @@ describe('#763: a slow step inside the application', () => {
     expect(screen.queryByText(/^loading page/)).toBeNull();
   });
 
+  // It takes the id of the content, and the focus of the page returned to would go to it (#762).
+  it('Back after the arrival shows the old page without the loading page in between', async () => {
+    app();
+    await go('/next');
+    await pass(1100);
+    await act(async () => arrive());
+    await pass(500);
+    const before = loading.renders;
+    routerAlone = true;
+    await act(async () => {
+      window.history.back();
+      await vi.advanceTimersByTimeAsync(100);
+    });
+    expect(old()).not.toBeNull();
+    expect(loading.renders).toBe(before);
+  });
+
   it('after the page arrived, a change of its query or fragment leaves its title and the focus', async () => {
     app();
     document.title = 'MISH – Old';
@@ -143,9 +191,9 @@ describe('#763: a slow step inside the application', () => {
 
   it('the loading page is of the address on its way, so that the header marks that section', async () => {
     app();
-    await go('/next');
+    await go('/next?q=a#part');
     await pass(1100);
-    expect(screen.getByText(/^loading page/).textContent).toBe('loading page of /next');
+    expect(screen.getByText(/^loading page/).textContent).toBe('loading page of /next?q=a#part');
   });
 
   it('a change of the query alone is no step', async () => {

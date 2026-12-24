@@ -272,11 +272,14 @@ describe('#763: a saved form takes nothing more while the next page is on its wa
     main.remove();
   });
 
-  it('or until Back returns to it', () => {
+  it('or until Back returns to it, with the keyboard on it', () => {
     const { main, view } = form();
+    main.tabIndex = -1;
     act(() => own.release('/chapters/c1'));
     act(() => void window.dispatchEvent(new PopStateEvent('popstate')));
     expect(main.hasAttribute('inert')).toBe(false);
+    // What had the focus lost it when the content was taken out of reach.
+    expect(document.activeElement).toBe(main);
     view.unmount();
     main.remove();
   });
