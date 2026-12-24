@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   createGroupJoinCode,
   deleteGroupJoinCode,
@@ -8,10 +8,13 @@ import {
 } from '@mish/api-client/courses';
 import { endOfLocalDay, startOfLocalDay, useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
-import { LazyDialog, LazySection, lazyRetry } from '@mish/ui/notification';
+import type * as DialogEntry from '@mish/ui/dialog';
+import { useIsOpen } from '@mish/ui/leave-guard';
+import { LazySection, lazyRetry, noteFailedLoad } from '@mish/ui/notification';
 import { showToast } from '@mish/ui/toast';
 import { useProblemText } from '../common/problem';
 import { unanswered } from '../common/unanswered';
+import { loadCodeDialog } from './loadCodeDialog';
 import styles from './groups.module.css';
 
 // The day fields load with the section's first render of the form (`date-field` is only ever a lazy chunk, nfr.md).
@@ -29,9 +32,22 @@ export const spacedCode = (code: string): string => `${code.slice(0, 4)}-${code.
 /**
  * "Kód pro zápis" (R62): the state of the group's code (never the code itself, the server keeps only a hash), making a
  * new one with its validity and turning it off. The new code is shown once, in a dialog with "Zkopírovat kód" that a
- * press beside it does not close (#665); closing it drops the code. The new code replaces the previous one; the code gives membership only, never access to a chapter.
+ * press beside it does not close (#665); closing it drops the code. The new code replaces the previous one; the code
+ * gives membership only, never access to a chapter.
  */
-export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged: () => Promise<unknown> }) {
+export function JoinCodeSection({
+  group,
+  onChanged,
+  asking,
+  onShown,
+}: {
+  group: Group;
+  onChanged: () => Promise<unknown>;
+  /** The page asks whether to leave: the dialog of the code gives way to the question and comes back after it. */
+  asking: boolean;
+  /** The code is on screen (or no longer): leaving would lose it. */
+  onShown: (shown: boolean) => void;
+}) {
   const { t } = useTranslation('groups');
   const format = useFormat();
   const problemText = useProblemText();
@@ -49,6 +65,23 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
   const [openedAt] = useState(() => Date.now());
   const [issued, setIssued] = useState<JoinCodeIssued | null>(null);
   const [copyResult, setCopyResult] = useState('');
+  const [dialogEntry, setDialogEntry] = useState<typeof DialogEntry | null>(null);
+  const isOpen = useIsOpen();
+
+  const shown = issued !== null;
+  useEffect(() => {
+    onShown(shown);
+    return () => onShown(false);
+  }, [shown, onShown]);
+
+  // "Vypnout kód" leaves with the code: a keyboard that was on it goes to "Vygenerovat", one that moved on stays.
+  const disabledRef = useRef(false);
+  useEffect(() => {
+    if (!disabledRef.current || state) return;
+    disabledRef.current = false;
+    if (!document.activeElement || document.activeElement === document.body)
+      document.getElementById(GENERATE_ID)?.focus();
+  }, [state]);
 
   const generate = async () => {
     const next: typeof problems = {};
@@ -73,6 +106,16 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
     // Offline before anything is sent: nothing reaches the server.
     if (!navigator.onLine) return setFailure(t('detail.code.offline'));
     setBusy(true);
+    // The new code kills the earlier one and is shown once: what shows it has to be here before it is asked for.
+    try {
+      setDialogEntry(await loadCodeDialog());
+    } catch (error) {
+      noteFailedLoad(error);
+      setBusy(false);
+      return setFailure(`${t('common:lazyFailed.title')}. ${t('common:lazyFailed.text')}`);
+    }
+    // The page was left meanwhile: nothing is sent.
+    if (!isOpen()) return;
     try {
       const result = await createGroupJoinCode(groupId, { ...(validFrom ? { validFrom } : {}), validTo });
       setIssued(result);
@@ -103,10 +146,9 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
     setFirstLost(false);
     try {
       await deleteGroupJoinCode(groupId);
+      disabledRef.current = true;
       showToast({ tone: 'success', title: t('detail.code.disableDone') });
       await onChanged();
-      // "Vypnout kód" leaves with the code.
-      document.getElementById(GENERATE_ID)?.focus();
     } catch (error) {
       setFailure(
         unanswered(error) ? `${t('detail.code.disableUnknown')}. ${t('left.checkState')}` : problemText(error),
@@ -195,31 +237,34 @@ export function JoinCodeSection({ group, onChanged }: { group: Group; onChanged:
         </div>
       </form>
 
-      <LazyDialog
-        isOpen={issued !== null}
-        onOpenChange={(open) => !open && closeIssued()}
-        // Not closed by a press beside it: the code would be lost for good.
-        role="alertdialog"
-        title={t('detail.code.issuedTitle')}
-        closeLabel={t('detail.code.closeLabel')}
-        actions={() => (
-          <>
-            <Button variant="secondary" onPress={closeIssued}>
-              {t('detail.code.done')}
-            </Button>
-            <Button onPress={() => void copy()}>{t('detail.code.copy')}</Button>
-          </>
-        )}
-      >
-        <p>{t('detail.code.issuedText')}</p>
-        <div role="group" aria-label={t('detail.code.issuedLabel')} className={styles.issued}>
-          <p className={styles.code}>{issued ? spacedCode(issued.code) : ''}</p>
-        </div>
-        <p className={styles.muted}>{issued ? stateText(issued) : ''}</p>
-        <p role="status" className={styles.copied}>
-          {copyResult}
-        </p>
-      </LazyDialog>
+      {issued && dialogEntry && !asking ? (
+        <dialogEntry.Dialog
+          isOpen
+          onOpenChange={(open) => !open && closeIssued()}
+          // Not closed by a press beside it: the code would be lost for good.
+          role="alertdialog"
+          title={t('detail.code.issuedTitle')}
+          closeLabel={t('detail.code.closeLabel')}
+          actions={() => (
+            <>
+              <Button variant="secondary" onPress={closeIssued}>
+                {t('detail.code.done')}
+              </Button>
+              <Button onPress={() => void copy()}>{t('detail.code.copy')}</Button>
+            </>
+          )}
+        >
+          <p>{t('detail.code.issuedText')}</p>
+          {/* A paragraph: read with the sentences when the dialog opens. */}
+          <p className={styles.issued}>
+            <span className={styles.code}>{spacedCode(issued.code)}</span>
+          </p>
+          <p className={styles.muted}>{stateText(issued)}</p>
+          <p role="status" className={styles.copied}>
+            {copyResult}
+          </p>
+        </dialogEntry.Dialog>
+      ) : null}
     </section>
   );
 }

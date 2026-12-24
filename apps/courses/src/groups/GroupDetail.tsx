@@ -142,6 +142,8 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [conflict, setConflict] = useState(false);
+  /** #665: a new join code is on screen; it is shown only once. */
+  const [codeShown, setCodeShown] = useState(false);
   /** A save without an answer: the next one first sees whether it was stored (#635). */
   const lostRef = useRef<LostSave<Group>>(undefined);
   const [seen, setSeen] = useState(base.version);
@@ -175,7 +177,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
   const from = busy ? (deleting ? null : sent) : base;
   const changed = from !== null && (name.trim() !== from.name.trim() || description.trim() !== from.description.trim());
   // Not before the redirect after a delete either.
-  const guard = useLeaveGuard(manual && changed, navigate, sending, conflict);
+  const guard = useLeaveGuard((manual && changed) || codeShown, navigate, sending, conflict);
   const takesLong = useTakesLong(sending);
 
   const reload = () => queryClient.invalidateQueries({ queryKey: getGetGroupQueryKey(groupId) });
@@ -285,7 +287,9 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
         {!manual && group.description ? <p className={styles.description}>{group.description}</p> : null}
 
         <MembersSection group={group} manual={manual} onChanged={reload} />
-        {manual ? <JoinCodeSection group={group} onChanged={reload} /> : null}
+        {manual ? (
+          <JoinCodeSection group={group} onChanged={reload} asking={guard.pending !== null} onShown={setCodeShown} />
+        ) : null}
 
         {manual ? (
           <section className={styles.card} aria-labelledby="group-edit">
@@ -413,6 +417,15 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
               title: t('common:save.leave.title'),
               text: t('common:save.leave.text'),
               leaveLabel: t('common:save.leave.leave'),
+            }
+          : {})}
+        {...(codeShown
+          ? {
+              title: t('detail.code.leave.title'),
+              text: changed ? `${t('detail.code.leave.text')} ${t('detail.leave.text')}` : t('detail.code.leave.text'),
+              closeLabel: t('detail.code.leave.close'),
+              stayLabel: t('detail.code.leave.stay'),
+              leaveLabel: t('detail.code.leave.leave'),
             }
           : {})}
       />

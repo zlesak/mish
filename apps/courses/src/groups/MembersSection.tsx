@@ -147,7 +147,10 @@ export function MembersSection({
       <h2 id="group-members" className={styles.cardTitle}>
         {t('detail.members.title')}
       </h2>
-      <p className={styles.muted}>{t('detail.members.count', { count: group.memberCount ?? members.length })}</p>
+      {/* A group from Moodle without members says it once, below. */}
+      {manual || members.length > 0 ? (
+        <p className={styles.muted}>{t('detail.members.count', { count: group.memberCount ?? members.length })}</p>
+      ) : null}
       {manual ? (
         <div className={styles.adding}>
           <h3 className={styles.title}>{t('detail.add.title')}</h3>
@@ -217,7 +220,7 @@ export function MembersSection({
       ) : null}
 
       {members.length === 0 ? (
-        <p>{t('detail.members.empty')}</p>
+        <p>{manual ? t('detail.members.empty') : t('detail.members.emptySynced')}</p>
       ) : (
         <ul className={`${styles.rows} ${styles.members}`} aria-label={t('detail.members.list')}>
           {members.map((member) => (

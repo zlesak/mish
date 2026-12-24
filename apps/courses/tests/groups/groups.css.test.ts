@@ -10,3 +10,18 @@ describe('the detail of a group on a phone', () => {
     expect(css).not.toMatch(/\.card \{[^}]*overflow-wrap/);
   });
 });
+
+describe('#665: a new code on paper and in forced colours', () => {
+  const read = (file: string) => fs.readFileSync(path.join(__dirname, '../../src', file), 'utf8');
+
+  it('prints black on white, also from the dark theme', () => {
+    const print = read('groups/groups.module.css').split('@media print')[1]!;
+    expect(print).toMatch(/color-scheme: light/);
+    expect(print).toMatch(/:has\(\.issued\) \* \{[^}]*color: CanvasText;[^}]*background: Canvas;/);
+  });
+
+  it('a link that looks like a button keeps an edge in forced colours', () => {
+    const forced = read('common/links.module.css').split('@media (forced-colors: active)')[1];
+    expect(forced).toMatch(/\.primaryLink \{[^}]*border: var\(--mish-border-width\) solid transparent/);
+  });
+});

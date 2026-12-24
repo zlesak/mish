@@ -12,4 +12,4 @@ export { useFailureFocus } from '../primitives/Notification/useFailureFocus';
 // each remoteEntry some of its budget.
 export { LazySection, type LazySectionProps } from '../patterns/LazySection/LazySection';
 export { LazyDialog } from '../patterns/LazySection/LazyDialog';
-export { lazyRetry } from '../patterns/LazySection/lazyRetry';
+export { lazyRetry, noteFailedLoad } from '../patterns/LazySection/lazyRetry';

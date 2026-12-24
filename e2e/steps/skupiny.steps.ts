@@ -163,7 +163,7 @@ When('učitel {string} vygeneruje skupině kód pro zápis', async ({ page, cont
   await switchTo(context, user);
   await open(page, `/courses/groups/${scenario.groupId}`);
   await page.getByRole('button', { name: t('groups:detail.code.generate') }).click();
-  const shown = page.getByLabel(t('groups:detail.code.issuedLabel'));
+  const shown = page.getByRole('alertdialog').getByText(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
   await expect(shown).toBeVisible();
   scenario.code = ((await shown.textContent()) ?? '').trim();
   expect(scenario.code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);

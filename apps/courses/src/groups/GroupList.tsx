@@ -304,25 +304,23 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           />
         ) : (
           <>
-            <div role="group" aria-label={t('list.listLabel')}>
-              <EntityList>
-                {groups.data.elements.map((group) => (
-                  <EntityRow
-                    key={group.id}
-                    title={<Link to={hrefs.group(basePath, group.id ?? '')}>{group.name}</Link>}
-                    badges={[
-                      <StatusBadge
-                        key="source"
-                        tone={group.source === 'moodle' ? 'info' : 'neutral'}
-                        label={group.source === 'moodle' ? t('list.source.moodle') : t('list.source.manual')}
-                      />,
-                    ]}
-                    description={group.description}
-                    meta={[{ label: t('list.meta.members'), value: format.number(group.memberCount ?? 0) }]}
-                  />
-                ))}
-              </EntityList>
-            </div>
+            <EntityList aria-label={t('list.listLabel')}>
+              {groups.data.elements.map((group) => (
+                <EntityRow
+                  key={group.id}
+                  title={<Link to={hrefs.group(basePath, group.id ?? '')}>{group.name}</Link>}
+                  badges={[
+                    <StatusBadge
+                      key="source"
+                      tone={group.source === 'moodle' ? 'info' : 'neutral'}
+                      label={group.source === 'moodle' ? t('list.source.moodle') : t('list.source.manual')}
+                    />,
+                  ]}
+                  description={group.description}
+                  meta={[{ label: t('list.meta.members'), value: format.number(group.memberCount ?? 0) }]}
+                />
+              ))}
+            </EntityList>
             <div className={styles.pager}>
               <p className={styles.range}>{t('list.range', { from, to, total })}</p>
               {pageCount > 1 ? (

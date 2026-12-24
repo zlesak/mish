@@ -202,7 +202,7 @@
 }
 
 .code {
-  margin: 0;
+  display: block;
   font-family: var(--mish-font-family-mono);
   font-size: clamp(var(--mish-text-h2-size), 8vw, var(--mish-text-display-size));
   font-weight: 700;
@@ -218,16 +218,33 @@
 }
 
 /* Printed while the dialog is open: the code and its sentences alone, the only copy there is. */
+/* stylelint-disable scale-unlimited/declaration-strict-value -- system colours: paper is white whatever the theme */
 @media print {
   /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the page behind the dialog */
   :global(body):has(.issued) > :not(:has(.issued)) {
     display: none;
   }
 
+  /* Black on white, whatever theme the screen has. */
+  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the page behind the dialog */
+  :global(body):has(.issued) {
+    color-scheme: light;
+    color: CanvasText;
+    background: Canvas;
+  }
+
   /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the page behind the dialog */
   :global(body) > :has(.issued) {
+    color-scheme: light;
     position: static;
     background: none;
+  }
+
+  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the page behind the dialog */
+  :global(body) > :has(.issued) * {
+    color: CanvasText;
+    background: Canvas;
+    box-shadow: none;
   }
 
   /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the page behind the dialog */
@@ -235,6 +252,7 @@
     display: none;
   }
 }
+/* stylelint-enable scale-unlimited/declaration-strict-value */
 
 /* "Zapsat se kódem": one column in the middle of the page, one large field. */
 .join {
