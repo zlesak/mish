@@ -30,6 +30,7 @@ vi.mock('../../src/editor/content', () => ({
     editor.props = props;
     useImperativeHandle(props.ref, () => ({
       save: async () => editor.current,
+      flush: () => undefined,
       focusBlock: () => undefined,
       insertAreaLink: () => undefined,
     }));

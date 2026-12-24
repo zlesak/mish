@@ -41,6 +41,7 @@ const READS: Record<string, string[]> = {
     'e2e/scripts/stack.sh',
     'infra/staging.env.example',
     'packages/3d-viewer/fixtures/sample_model.glb',
+    'packages/access/src/student-query.ts',
   ],
   '@mish/ci#test': [
     '.github/workflows/ci.yml',

@@ -17,11 +17,11 @@ const GroupDetailPage = lazy(() => import('./groups/GroupDetail').then((m) => ({
 const JoinPage = lazy(() => import('./groups/JoinByCode').then((m) => ({ default: m.JoinPage })));
 
 /** While a page's chunk loads: the shell's template with a neutral title, so there is always one h1. */
-function Loading({ Page }: RemoteAppProps) {
+function Loading({ Page, Waiting = Skeleton }: RemoteAppProps) {
   const { t } = useTranslation('courses');
   return (
     <Page title={t('list.title')}>
-      <Skeleton label={t('common.loading')} rows={3} />
+      <Waiting label={t('common.loading')} />
     </Page>
   );
 }

@@ -21,11 +21,11 @@ const QuizOverviewPage = lazy(() =>
 );
 
 /** While a page's chunk loads: the shell's template with a neutral title, so there is always one h1. */
-function Loading({ Page }: RemoteAppProps) {
+function Loading({ Page, Waiting = Skeleton }: RemoteAppProps) {
   const { t } = useTranslation('quizzes');
   return (
     <Page title={t('page.title')}>
-      <Skeleton label={t('common.loading')} rows={3} />
+      <Waiting label={t('common.loading')} />
     </Page>
   );
 }
