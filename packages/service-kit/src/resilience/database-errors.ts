@@ -1,4 +1,4 @@
-import { MongoNetworkError, MongoServerError, MongoServerSelectionError } from 'mongodb';
+import { MongoBulkWriteError, MongoNetworkError, MongoServerError, MongoServerSelectionError } from 'mongodb';
 
 /** Errors of the driver that are not exported as classes, or say only that the client has no connection to use. */
 const NAMES: ReadonlySet<string> = new Set([
@@ -23,6 +23,8 @@ const CODES: ReadonlySet<unknown> = new Set([6, 7, 50, 89, 91, 189, 262, 9001, 1
  */
 export function isDatabaseUnavailable(error: unknown): boolean {
   if (error instanceof MongoNetworkError || error instanceof MongoServerSelectionError) return true;
+  // insertMany and bulkWrite wrap whatever ended them, a lost connection too; the original is in `errorResponse`.
+  if (error instanceof MongoBulkWriteError && isDatabaseUnavailable(error.errorResponse)) return true;
   if (error instanceof MongoServerError) return CODES.has(error.code);
   return error instanceof Error && NAMES.has(error.name);
 }

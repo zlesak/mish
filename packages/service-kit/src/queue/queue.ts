@@ -30,6 +30,9 @@ export interface JobDocument<P = unknown> {
   payload: P;
   state: JobState;
   attempts: number;
+  /** How many of the attempts failed because the antivirus did not answer (`scanRetry`), and since when. */
+  scanFailures?: number;
+  scanFailedAt?: Date;
   /** Overrides the handler's maxAttempts for this job. */
   maxAttempts?: number;
   runAt: Date;
@@ -144,6 +147,8 @@ export type JobHandler<P = unknown> = (job: JobContext<P>) => Promise<void>;
 export interface ScanRetry {
   readonly maxAttempts: number;
   readonly backoffMaxMs: number;
+  /** No further attempt once this long has passed since the first such failure, however long an attempt takes. */
+  readonly windowMs: number;
 }
 
 export interface JobKindOptions {
@@ -158,7 +163,8 @@ export interface JobKindOptions {
   readonly backoffMaxMs?: number;
   /**
    * The limits for an attempt that failed because the antivirus did not answer (`VirusScanUnavailableError`, #723):
-   * it is expected back, so more attempts, closer together. Every other failure keeps the limits above.
+   * it is expected back, so more attempts, closer together. Such failures are counted apart: every other failure
+   * keeps the limits above, as if they had not happened.
    */
   readonly scanRetry?: ScanRetry;
   /** Called once when a job of this kind is dead-lettered (e.g. the operation becomes failed). */
@@ -464,7 +470,7 @@ export class QueueWorker {
     // The attempt number is part of the lease: the same worker may run the job again (attempt n+2 after a takeover and
     // a requeue) while a stale attempt still runs; owner and state then match, only the attempt tells them apart (n2).
     const mine = { _id: job._id, leaseOwner: this.owner, state: 'running' as const, attempts: job.attempts };
-    if (job.attempts > maxAttempts) {
+    if (job.attempts - (job.scanFailures ?? 0) > maxAttempts) {
       // Taken over after crashes more often than allowed: a job that kills its worker must not loop forever.
       await this.dead(job, reg, new Error('attempts exhausted by lost leases'), maxAttempts);
       return;
@@ -586,10 +592,15 @@ export class QueueWorker {
   private async failed(job: JobDocument, reg: Registration, error: unknown, maxAttempts: number): Promise<void> {
     const scan = error instanceof VirusScanUnavailableError ? reg.scanRetry : undefined;
     const limit = scan?.maxAttempts ?? maxAttempts;
-    if (job.attempts >= limit) return this.dead(job, reg, error, limit);
     const now = new Date();
+    // Failures of this kind so far, this one included.
+    const scanFailures = job.scanFailures ?? 0;
+    const count = scan === undefined ? job.attempts - scanFailures : scanFailures + 1;
+    const scanFailedAt = job.scanFailedAt ?? now;
+    const overdue = scan !== undefined && now.getTime() - scanFailedAt.getTime() >= scan.windowMs;
+    if (count >= limit || overdue) return this.dead(job, reg, error, limit);
     const retryAt = new Date(
-      now.getTime() + backoffMs(job.attempts, reg.backoffBaseMs, scan?.backoffMaxMs ?? reg.backoffMaxMs),
+      now.getTime() + backoffMs(count, reg.backoffBaseMs, scan?.backoffMaxMs ?? reg.backoffMaxMs),
     );
     const r = await this.track(
       this.db.collection<JobDocument>(JOBS_COLLECTION).updateOne(
@@ -601,8 +612,7 @@ export class QueueWorker {
             leaseUntil: null,
             leaseOwner: null,
             updatedAt: now,
-            // The claim of the next attempt goes by the job's own limit: the higher one has to be on the job.
-            ...(scan === undefined ? {} : { maxAttempts: limit }),
+            ...(scan === undefined ? {} : { scanFailures: count, scanFailedAt }),
           },
           $push: {
             failures: {

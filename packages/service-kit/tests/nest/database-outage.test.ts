@@ -32,8 +32,7 @@ class ThingsController {
   @Public()
   async duplicate(): Promise<void> {
     const things = this.mongo.db().collection<{ _id: string }>('things');
-    await things.insertOne({ _id: 'same' });
-    await things.insertOne({ _id: 'same' });
+    await things.insertMany([{ _id: 'same' }, { _id: 'same' }]);
   }
 }
 
@@ -52,7 +51,12 @@ describe('the database does not answer (#723)', () => {
     const module = await Test.createTestingModule({
       imports: [
         ServiceKitModule.forRoot({
-          config: testConfig({ MONGO_URL: `${container.getConnectionString()}/outage?directConnection=true` }),
+          config: testConfig({
+            MONGO_URL: `${container.getConnectionString()}/outage?directConnection=true`,
+            // As in production: a request in flight waits one server selection after the connection is given up, and
+            // the generous one of the tests would be most of the time measured here.
+            MONGO_SERVER_SELECTION_TIMEOUT_MS: '2000',
+          }),
           matrix,
           keys: issuer.keys,
           logger: logs.logger,

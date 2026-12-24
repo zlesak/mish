@@ -77,7 +77,8 @@ describe('JobQueue + QueueWorker (AS-02, R17)', () => {
   });
 
   it('an unanswered antivirus gets more attempts, closer together; other failures keep the job’s limits (#723)', async () => {
-    const options = { maxAttempts: 2, backoffBaseMs: 40, scanRetry: { maxAttempts: 5, backoffMaxMs: 50 } };
+    const scanRetry = { maxAttempts: 5, backoffMaxMs: 50, windowMs: 60_000 };
+    const options = { maxAttempts: 2, backoffBaseMs: 40, scanRetry };
     const w = worker();
     w.register('file-check', async () => Promise.reject(new VirusScanUnavailableError('down')), options);
     w.register('other', async () => Promise.reject(new Error('bug')), options);
@@ -92,6 +93,63 @@ describe('JobQueue + QueueWorker (AS-02, R17)', () => {
     expect(scanned?.attempts).toBe(5);
     for (const failure of scanned!.failures.slice(0, -1))
       expect(failure.retryAt!.getTime() - failure.at.getTime()).toBeLessThanOrEqual(50);
+  });
+
+  const scanOptions = {
+    maxAttempts: 2,
+    backoffBaseMs: 1,
+    scanRetry: { maxAttempts: 5, backoffMaxMs: 1, windowMs: 60_000 },
+  };
+  const drained = async (w: QueueWorker) => {
+    await expect
+      .poll(async () => (await w.drain(), (await jobs().findOne())?.state), { timeout: ciMs(5_000), interval: 5 })
+      .toBe('dead');
+    return (await jobs().findOne())!;
+  };
+
+  it('an outage of the antivirus does not raise the limit for later failures of other kinds (#723)', async () => {
+    const w = worker();
+    let runs = 0;
+    w.register(
+      'file-check',
+      async () => Promise.reject(++runs === 1 ? new VirusScanUnavailableError('down') : new Error('bug')),
+      scanOptions,
+    );
+    await queue.enqueue({ kind: 'file-check', payload: {} });
+    const job = await drained(w);
+    expect(job).toMatchObject({ attempts: 3, scanFailures: 1 });
+    expect(job.maxAttempts).toBeUndefined();
+  });
+
+  it.each([
+    ['runs its last own attempt', 2, 1],
+    ['is dead-lettered without running', 3, 0],
+  ])(
+    'a job taken over after a lost lease, with one attempt that waited for the antivirus, %s (#723)',
+    async (_, attempts, expected) => {
+      const w = worker();
+      let runs = 0;
+      w.register('file-check', async () => Promise.reject(new Error(`run ${++runs}`)), scanOptions);
+      const id = await queue.enqueue({ kind: 'file-check', payload: {} });
+      await jobs().updateOne(
+        { _id: id! },
+        { $set: { state: 'running', attempts, scanFailures: 1, leaseOwner: 'dead-worker', leaseUntil: new Date(0) } },
+      );
+      expect((await drained(w)).attempts).toBe(attempts + 1);
+      expect(runs).toBe(expected);
+    },
+  );
+
+  it('gives up on an antivirus that has not answered for the whole window, with attempts left (#723)', async () => {
+    const w = worker();
+    w.register('file-check', async () => Promise.reject(new VirusScanUnavailableError('down')), scanOptions);
+    const id = await queue.enqueue({ kind: 'file-check', payload: {} });
+    await jobs().updateOne(
+      { _id: id! },
+      { $set: { attempts: 1, scanFailures: 1, scanFailedAt: new Date(Date.now() - 60_000) } },
+    );
+    await w.drain();
+    expect(await jobs().findOne()).toMatchObject({ state: 'dead', attempts: 2 });
   });
 
   it('a job enqueued in a rolled-back transaction never runs', async () => {

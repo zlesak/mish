@@ -654,10 +654,14 @@ describe('uploadModelFile + file-check (R30, R31, #44)', () => {
       })
       .toEqual({ percent: 5, step: 'VIRUS_SCAN_DELAYED' });
     const { kinds } = app.get(QueueWorker) as unknown as {
-      kinds: Map<string, { backoffBaseMs: number; scanRetry: { maxAttempts: number; backoffMaxMs: number } }>;
+      kinds: Map<
+        string,
+        { backoffBaseMs: number; scanRetry: { maxAttempts: number; backoffMaxMs: number; windowMs: number } }
+      >;
     };
     const { backoffBaseMs, scanRetry } = kinds.get('operation:file-check')!;
     expect(scanRetry.backoffMaxMs).toBe(60_000);
+    expect(scanRetry.windowMs).toBe(30 * 60_000);
     // The file still waits as long as before for clamd to come back: about half an hour.
     let window = 0;
     for (let attempt = 1; attempt < scanRetry.maxAttempts; attempt++)
@@ -2382,7 +2386,10 @@ describe('NITs', () => {
     };
     const registration = kinds.get('operation:file-check')!;
     const { backoffBaseMs, scanRetry } = registration;
-    Object.assign(registration, { backoffBaseMs: 1, scanRetry: { maxAttempts: 12, backoffMaxMs: 1 } });
+    Object.assign(registration, {
+      backoffBaseMs: 1,
+      scanRetry: { maxAttempts: 12, backoffMaxMs: 1, windowMs: 60_000 },
+    });
     let id: ObjectId;
     try {
       const res = await upload('alice-sub', 'organ.glb', glb(), key());
@@ -4720,9 +4727,9 @@ describe(
         const res = await upload('alice-sub', 'main.jpg', FILES['main.jpg']);
         const queued = { kind: 'operation:file-check', state: 'queued', attempts: 1 };
         await expect.poll(async () => await jobs().countDocuments(queued)).toBe(1);
-        // Waiting for the antivirus the job may be tried SCAN_RETRY times: that many are used up here.
+        // Its own ten attempts are used up here, besides the one that waited for the antivirus.
         await jobs().updateOne(queued, {
-          $set: { state: 'running', attempts: 33, leaseOwner: 'dead-worker', leaseUntil: new Date(Date.now() - 1) },
+          $set: { state: 'running', attempts: 11, leaseOwner: 'dead-worker', leaseUntil: new Date(Date.now() - 1) },
         });
         const op = await settle(res.body.id);
         expect(op.error).toMatchObject({ code: 'INTERNAL_ERROR' });

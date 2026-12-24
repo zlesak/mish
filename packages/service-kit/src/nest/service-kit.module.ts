@@ -141,7 +141,7 @@ export class ServiceKitModule {
         // The driver connects lazily on first use. The app's own start still needs Mongo (main.ts runs migrations).
         // The two other limits end a request on a server that stops answering before the gateway does (60 s, #723):
         // the monitor gives up on it after connectTimeoutMS and more, and breaks what is in flight; a single command
-        // on a server that still answers the monitor ends after socketTimeoutMS. Neither bounds a whole upload stream.
+        // on a server that still answers the monitor ends after socketTimeoutMS, plus the driver's repeat. Neither bounds a whole upload stream.
         useFactory: () =>
           new MongoClient(config.MONGO_URL, {
             serverSelectionTimeoutMS: mongoServerSelectionTimeoutMs(config),

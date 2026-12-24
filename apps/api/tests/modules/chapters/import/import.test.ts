@@ -609,9 +609,9 @@ describe('an import no attempt will finish (#522)', () => {
     const res = await importZip(bookArchive());
     const waiting = { kind: 'operation:chapter-import-moodle', state: 'queued', attempts: 1 };
     await expect.poll(async () => await jobs().countDocuments(waiting)).toBe(1);
-    // Waiting for the antivirus the job may be tried SCAN_RETRY times: that many are used up here.
+    // Its own ten attempts are used up here, besides the one that waited for the antivirus.
     await jobs().updateOne(waiting, {
-      $set: { state: 'running', attempts: 33, leaseOwner: 'dead-worker', leaseUntil: new Date(0) },
+      $set: { state: 'running', attempts: 11, leaseOwner: 'dead-worker', leaseUntil: new Date(0) },
     });
     const op = await settle(res.body.id);
     expect(op.state).toBe('failed');

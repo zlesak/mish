@@ -1,10 +1,12 @@
 import {
+  MongoBulkWriteError,
   MongoClient,
   MongoNetworkError,
   MongoNetworkTimeoutError,
   MongoServerError,
   MongoServerSelectionError,
   MongoTopologyClosedError,
+  type Collection,
 } from 'mongodb';
 import { describe, expect, it } from 'vitest';
 import { isDatabaseUnavailable } from '../../src/resilience/database-errors';
@@ -30,6 +32,8 @@ describe('isDatabaseUnavailable', () => {
     ['a duplicate key', serverError(11000)],
     ['a refused document', serverError(121)],
     ['a write conflict', serverError(112)],
+    ['a duplicate key in a bulk write', new MongoBulkWriteError({ message: 'dup', code: 11000 }, {} as never)],
+    ['a bulk write ended by a bug', new MongoBulkWriteError(new TypeError('x') as never, {} as never)],
     ['a bug', new TypeError('x is undefined')],
     ['a thrown string', 'boom'],
     ['nothing', undefined],
@@ -37,13 +41,13 @@ describe('isDatabaseUnavailable', () => {
     expect(isDatabaseUnavailable(error)).toBe(false);
   });
 
-  it('knows the error a real client throws with no server there', async () => {
+  it.each([
+    ['findOne', (c: Collection) => c.findOne({})],
+    ['insertMany', (c: Collection) => c.insertMany([{}])],
+    ['bulkWrite', (c: Collection) => c.bulkWrite([{ insertOne: { document: {} } }])],
+  ])('knows the error %s of a real client throws with no server there', async (_name, run) => {
     const client = new MongoClient('mongodb://127.0.0.1:1/x', { serverSelectionTimeoutMS: 100 });
-    const error = await client
-      .db()
-      .collection('a')
-      .findOne({})
-      .catch((e: unknown) => e);
+    const error = await run(client.db().collection('a')).catch((e: unknown) => e);
     await client.close();
     expect(isDatabaseUnavailable(error)).toBe(true);
   });
