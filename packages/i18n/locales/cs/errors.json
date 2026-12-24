@@ -20,6 +20,7 @@
   "JOIN_CODE_INVALID": "Kód pro zápis neplatí. Zkontrolujte, že jste ho opsali správně, nebo požádejte vyučujícího o nový.",
   "TOO_MANY_ATTEMPTS": "{hasParams, select, no {Příliš mnoho neúspěšných pokusů. Zkuste to prosím později.} other {Příliš mnoho neúspěšných pokusů. Zkuste to znovu za {retryAfterSeconds, plural, one {# sekundu} few {# sekundy} other {# sekund}}.}}",
   "IDEMPOTENCY_KEY_MISMATCH": "Požadavek se nepodařilo zpracovat, protože se liší od předchozího odeslání. Obnovte stránku a zkuste to znovu.",
+  "REQUEST_ALREADY_DONE": "Požadavek už byl proveden, ale odpověď se ztratila. Obnovte stránku a zkontrolujte výsledek.",
   "OPERATION_FINISHED": "Operace už skončila, nelze ji zrušit.",
   "MALWARE_DETECTED": "{hasParams, select, no {Soubor obsahuje škodlivý kód, proto byl smazán. Nahrajte jinou, čistou verzi souboru.} other {Soubor {fileName} obsahuje škodlivý kód, proto byl smazán. Nahrajte jinou, čistou verzi souboru.}}",
   "FILE_TOO_LARGE": "{hasParams, select, no {Soubor je příliš velký. Nahrát lze soubor do 150 MB.} other {Soubor {fileName} je příliš velký. Nahrát lze soubor do {maxMegabytes} MB.}}",

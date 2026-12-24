@@ -277,6 +277,7 @@ export const ReindexSearchResponse = zod
                 'JOIN_CODE_INVALID',
                 'TOO_MANY_ATTEMPTS',
                 'IDEMPOTENCY_KEY_MISMATCH',
+                'REQUEST_ALREADY_DONE',
                 'OPERATION_FINISHED',
                 'MALWARE_DETECTED',
                 'FILE_TOO_LARGE',

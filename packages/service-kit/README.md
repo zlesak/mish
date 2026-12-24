@@ -85,7 +85,7 @@ maže háček `onFinished`: volá se po zápisu koncového stavu a znovu, když 
 **`Idempotency-Key`.** `@Operation(op, { idempotency: 'required' | 'optional' })` podle kontraktu
 (`IdempotencyKeyRequired` / `IdempotencyKey`). Interceptor běží po guardu, takže oprávnění je první
 (AUTH-021). Klíč platí pro dvojici uživatel + klíč 24 h (TTL); stejný požadavek vrátí uloženou odpověď
-s `Idempotent-Replay: true` bez druhého zápisu, jiný požadavek se stejným klíčem `422 IDEMPOTENCY_KEY_MISMATCH`,
+s `Idempotent-Replay: true` bez druhého zápisu (transakce zápisu volá `noteIdempotentWrite(session)`, #737), jiný požadavek se stejným klíčem `422 IDEMPOTENCY_KEY_MISMATCH`,
 chybějící povinný klíč `400`. Ukládají se jen úspěšné odpovědi; neúspěšný pokus klíč uvolní. Souběžný
 duplikát počká na první požadavek (`waitMs`). Běžící požadavek prodlužuje zámek klíče každou třetinu `lockMs`,
 takže i dlouhé nahrávání si klíč drží; převzít jde jen zámek, který se přestal prodlužovat (požadavek zemřel), a

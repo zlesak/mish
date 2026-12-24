@@ -32,12 +32,14 @@ export class ProblemFilter implements ExceptionFilter {
     const http = host.switchToHttp();
     const request = http.getRequest<Request>();
     const response = http.getResponse<Response>();
+    // An answer that has begun cannot be turned into a problem (#737): the failure is logged and the response cut off.
+    const started = response.headersSent;
     // A problem is never cached, whatever Cache-Control the operation's @Header set before the handler threw.
-    response.setHeader('Cache-Control', 'no-store');
+    if (!started) response.setHeader('Cache-Control', 'no-store');
     // 405/413/415 from the framework or the guard (media type, #368): REQUEST_INVALID with the status, generic title.
     if (exception instanceof HttpException && !(exception instanceof ProblemException)) {
       const status = exception.getStatus();
-      if (isStatusProblem(status)) {
+      if (isStatusProblem(status) && !started) {
         response.status(status).type('application/problem+json').json(statusProblem(status, currentContext()?.traceId));
         return;
       }
@@ -52,6 +54,11 @@ export class ProblemFilter implements ExceptionFilter {
         const entity = kitState(request).resource?.audit ?? { type: operation.audit.entity };
         this.audit.record({ action: operation.audit.action, outcome: 'failure', entity, reason: problem.code });
       }
+    }
+    if (started) {
+      // It must not look complete.
+      if (!response.writableEnded) response.destroy();
+      return;
     }
     if (error.retryAfterSeconds !== undefined) response.setHeader('Retry-After', String(error.retryAfterSeconds));
     response.status(problem.status).type('application/problem+json').json(problem);

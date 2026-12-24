@@ -4,6 +4,7 @@ import { VirusScanUnavailableError } from '../antivirus/clamd';
 import { abortableSleep } from '../async/abortable-sleep';
 import { currentContext, requestContext } from '../logging/context';
 import type { Logger } from '../logging/logger';
+import { OutageLog } from '../logging/outage';
 import { isDuplicateKey } from '../outbox/relay';
 
 /**
@@ -379,12 +380,14 @@ export class QueueWorker {
     if (this.loop !== undefined) return;
     this.unsubscribe = queue?.onEnqueue(() => this.wake?.());
     const signal = this.shutdown.signal;
+    const outage = new OutageLog(this.logger, 'mish.queue');
     this.loop = (async () => {
       while (!signal.aborted) {
         try {
           await this.tick();
+          outage.succeeded();
         } catch (e) {
-          this.logger.warn({ 'event.dataset': 'mish.queue', err: e }, 'queue poll failed');
+          outage.failed(e, 'queue poll failed');
         }
         await abortableSleep(this.pollMs, signal, (wake) => (this.wake = wake));
         this.wake = undefined;

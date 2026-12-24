@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { GridFSBucket, ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb';
 import { MAX_SVG_BYTES, sanitizeSvg } from '@mish/content/schema';
+import { isCommitUnknown } from '@mish/service-kit';
 import {
   CHAPTER_IMAGE_UPLOADERS_COLLECTION,
   CHAPTER_IMAGES_BUCKET,
@@ -191,7 +192,8 @@ async function store(
   try {
     inserted = await insert(doc);
   } catch (e) {
-    await deleteImageFile(db, id.toHexString());
+    // #737: after an unknown result the record may be there. The bytes stay; the cleanup removes a file without a record.
+    if (!isCommitUnknown(e)) await deleteImageFile(db, id.toHexString());
     throw e;
   }
   if (!inserted) {

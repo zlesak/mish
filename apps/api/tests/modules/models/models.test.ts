@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { loseCommitAnswer } from '../../lost-commit';
 import fs from 'node:fs';
 import http_ from 'node:http';
 import path from 'node:path';
@@ -4846,4 +4847,25 @@ describe('writes of a model deleted after the guard’s load', () => {
       expect([res.status, res.body.code], JSON.stringify(res.body)).toEqual([404, 'NOT_FOUND']);
     },
   );
+});
+
+describe('an upload whose commit is not answered keeps its file (#737)', () => {
+  it('the record points to a stored file, and the repeat returns the same upload', async () => {
+    const commit = loseCommitAnswer(
+      app.get<MongoClient>(KIT_MONGO),
+      async () => (await uploads().countDocuments()) > 0,
+    );
+    try {
+      const lost = await upload('alice-sub', 'organ.glb', FILES['organ.glb'], 'lost-commit-upload');
+      expect(commit.lost()).toBe(true);
+      expect(lost.status).toBe(503);
+      expect(await gridFiles().countDocuments({ _id: (await uploads().findOne())!._id })).toBe(1);
+      const again = await upload('alice-sub', 'organ.glb', FILES['organ.glb'], 'lost-commit-upload');
+      expect(again.status).toBe(202);
+      expect((await settle(again.body.id)).state).toBe('succeeded');
+      expect(await gridFiles().countDocuments()).toBe(1);
+    } finally {
+      commit.restore();
+    }
+  });
 });

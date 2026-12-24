@@ -315,7 +315,7 @@ export const CreateQuizHeader = zod.object({
     .regex(createQuizHeaderIdempotencyKeyRegExp)
     .optional()
     .describe(
-      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\n',
+      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\nKdyž se zápis provedl, ale odpověď se při výpadku databáze nepodařilo uložit, opakování dostane\n`409 REQUEST_ALREADY_DONE` a nic nezapíše.\n',
     ),
 });
 

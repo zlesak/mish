@@ -482,6 +482,7 @@ components:
         - JOIN_CODE_INVALID
         - TOO_MANY_ATTEMPTS
         - IDEMPOTENCY_KEY_MISMATCH
+        - REQUEST_ALREADY_DONE
         - OPERATION_FINISHED
         - MALWARE_DETECTED
         - FILE_TOO_LARGE
@@ -753,6 +754,8 @@ components:
         pro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h
         (návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);
         stejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.
+        Když se zápis provedl, ale odpověď se při výpadku databáze nepodařilo uložit, opakování dostane
+        `409 REQUEST_ALREADY_DONE` a nic nezapíše.
       schema:
         type: string
         minLength: 8

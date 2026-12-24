@@ -423,7 +423,7 @@ function ModelForm({
     return {
       id: `${severity}-${index}-${finding.code}-${finding.fileKey ?? ''}`,
       severity,
-      text: findingText(t, finding),
+      text: checkText(finding),
       ...(finding.fileKey && entries.some((e) => e.key === finding.fileKey)
         ? {
             link: {
@@ -434,6 +434,21 @@ function ModelForm({
           }
         : {}),
     };
+  }
+
+  /** Why the upload of a file did not get through: said by its row and, the same, by the check. */
+  function uploadFailureText(entry: FileEntry): string {
+    if (entry.status === 'interrupted' && !isApiError(entry.problem)) return t('file.interrupted');
+    if (isApiError(entry.problem) && entry.problem.status === 429) return t('file.rateLimited');
+    return problemText(entry.problem);
+  }
+
+  function checkText(finding: FormFinding): string {
+    const entry = finding.code === 'FILE_INTERRUPTED' ? entries.find((e) => e.key === finding.fileKey) : undefined;
+    // The server answered: its reason, not "the upload broke off" (#737).
+    return entry && isApiError(entry.problem)
+      ? t('check.FILE_FAILED', { file: entry.file.name, reason: uploadFailureText(entry) })
+      : findingText(t, finding);
   }
 
   /** The files to send over the model `held` on the server, naming the pictures the new ones replace. */
@@ -990,11 +1005,7 @@ function ModelForm({
       entry.status === 'invalid'
         ? entry.check.errors.map((f) => findingText(t, { ...f, fileName: entry.file.name })).join(' ')
         : entry.status === 'blocked' || entry.status === 'rejected' || entry.status === 'interrupted'
-          ? entry.status === 'interrupted' && !isApiError(entry.problem)
-            ? t('file.interrupted')
-            : isApiError(entry.problem) && entry.problem.status === 429
-              ? t('file.rateLimited')
-              : problemText(entry.problem)
+          ? uploadFailureText(entry)
           : undefined;
     const meta = [
       entry.stored ? t('file.stored') : null,

@@ -323,7 +323,7 @@ export const CreateChapterHeader = zod.object({
     .regex(createChapterHeaderIdempotencyKeyRegExp)
     .optional()
     .describe(
-      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\n',
+      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\nKdyž se zápis provedl, ale odpověď se při výpadku databáze nepodařilo uložit, opakování dostane\n`409 REQUEST_ALREADY_DONE` a nic nezapíše.\n',
     ),
 });
 
@@ -878,6 +878,7 @@ export const ImportChapterFromMoodleResponse = zod
                 'JOIN_CODE_INVALID',
                 'TOO_MANY_ATTEMPTS',
                 'IDEMPOTENCY_KEY_MISMATCH',
+                'REQUEST_ALREADY_DONE',
                 'OPERATION_FINISHED',
                 'MALWARE_DETECTED',
                 'FILE_TOO_LARGE',
@@ -1207,7 +1208,7 @@ export const UploadChapterImageHeader = zod.object({
     .regex(uploadChapterImageHeaderIdempotencyKeyRegExp)
     .optional()
     .describe(
-      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\n',
+      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\nKdyž se zápis provedl, ale odpověď se při výpadku databáze nepodařilo uložit, opakování dostane\n`409 REQUEST_ALREADY_DONE` a nic nezapíše.\n',
     ),
 });
 
@@ -3163,7 +3164,7 @@ export const RestoreChapterVersionHeader = zod.object({
     .regex(restoreChapterVersionHeaderIdempotencyKeyRegExp)
     .optional()
     .describe(
-      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\n',
+      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\nKdyž se zápis provedl, ale odpověď se při výpadku databáze nepodařilo uložit, opakování dostane\n`409 REQUEST_ALREADY_DONE` a nic nezapíše.\n',
     ),
 });
 
@@ -3656,7 +3657,7 @@ export const CreateChapterAccessGrantHeader = zod.object({
     .regex(createChapterAccessGrantHeaderIdempotencyKeyRegExp)
     .optional()
     .describe(
-      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\n',
+      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\nKdyž se zápis provedl, ale odpověď se při výpadku databáze nepodařilo uložit, opakování dostane\n`409 REQUEST_ALREADY_DONE` a nic nezapíše.\n',
     ),
 });
 

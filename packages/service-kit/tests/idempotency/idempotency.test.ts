@@ -16,7 +16,7 @@ import {
 import { Test } from '@nestjs/testing';
 import type { Response } from 'express';
 import request from 'supertest';
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parseMatrix } from '../../src/authz/matrix';
 import { CurrentPrincipal, Operation } from '../../src/nest/decorators';
 import { applyServiceKit, ServiceKitModule } from '../../src/nest/service-kit.module';
@@ -30,8 +30,9 @@ import {
   ensureIdempotencyIndexes,
   fingerprint,
   IDEMPOTENCY_COLLECTION,
+  noteIdempotentWrite,
 } from '../../src/idempotency/idempotency';
-import type { MongoClient } from 'mongodb';
+import { Collection, MongoNetworkError, type MongoClient } from 'mongodb';
 
 // OPS-006 over HTTP with a real Mongo (W7 Done: "a repeated POST with the same Idempotency-Key returns the same response
 // without a second write").
@@ -71,6 +72,26 @@ class OrdersController {
     return { id: `op-${n}`, name: body.name };
   }
 
+  /** A write in a transaction that notes it on the key; `after` fails once it is committed. */
+  @Post('stored')
+  @Operation('createSample', { idempotency: 'required' })
+  async stored(@Body() body: { name: string }): Promise<unknown> {
+    const session = this.mongo.startSession();
+    try {
+      await session.withTransaction(async () => {
+        await this.mongo.db().collection('orders').insertOne({ name: body.name }, { session });
+        await noteIdempotentWrite(session);
+      });
+    } finally {
+      await session.endSession();
+    }
+    if (this.writes.failNext) {
+      this.writes.failNext = false;
+      throw new MongoNetworkError('the answer of the commit was lost');
+    }
+    return { name: body.name };
+  }
+
   @Post('optional')
   @Operation('createSample', { idempotency: 'optional' })
   async createOptional(@Body() body: { name: string }): Promise<unknown> {
@@ -97,7 +118,7 @@ beforeAll(async () => {
         matrix,
         logger: captureLogger().logger,
         keys: issuer.keys,
-        idempotency: { waitMs: 1_000, lockMs: 300 },
+        idempotency: { waitMs: 1_000, lockMs: 300, retryMs: 50 },
       }),
       OrdersModule,
     ],
@@ -282,5 +303,64 @@ describe('Idempotency-Key (OPS-006)', () => {
       .set('Idempotency-Key', 'key-0011-abcdef')
       .send({ name: 'Brain' });
     expect(other.status).toBe(422);
+  });
+});
+
+describe('a lost answer of the database (#737)', () => {
+  const orders = () => t.db.collection('orders');
+  const records = () => t.db.collection(IDEMPOTENCY_COLLECTION);
+  const send = async (path: string, key: string) =>
+    request(app.getHttpServer())
+      .post(path)
+      .set('Authorization', `Bearer ${await issuer.token({ sub: 'alice', roles: ['teacher'] })}`)
+      .set('Idempotency-Key', key)
+      .send({ name: 'a' });
+  /** One call of `method` with these arguments goes through and its answer is lost. */
+  const loseAnswer = (method: 'insertOne' | 'updateOne' | 'deleteOne', matches: (args: unknown[]) => boolean) => {
+    const real = Collection.prototype[method] as (...a: unknown[]) => Promise<unknown>;
+    let lost = false;
+    return vi.spyOn(Collection.prototype, method).mockImplementation(async function (
+      this: Collection,
+      ...args: unknown[]
+    ) {
+      if (lost || this.collectionName !== IDEMPOTENCY_COLLECTION || !matches(args))
+        return real.apply(this, args) as never;
+      lost = true;
+      if (method !== 'deleteOne') await real.apply(this, args);
+      throw new MongoNetworkError('lost');
+    });
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it('after the write committed: the repeat is 409 REQUEST_ALREADY_DONE and writes nothing', async () => {
+    writes.failNext = true;
+    expect((await send('/orders/stored', 'lost-commit-1')).status).toBe(503);
+    const again = await send('/orders/stored', 'lost-commit-1');
+    expect(again.status).toBe(409);
+    expect(again.body.code).toBe('REQUEST_ALREADY_DONE');
+    expect(await orders().countDocuments()).toBe(1);
+  });
+
+  it('the note "done" is not taken: the request still succeeds, and the repeat gets the same answer', async () => {
+    loseAnswer('updateOne', ([, update]) => (update as { $set?: { state?: string } }).$set?.state === 'done');
+    const first = await send('/orders/stored', 'lost-done-note');
+    expect(first.status).toBe(201);
+    const again = await send('/orders/stored', 'lost-done-note');
+    expect([again.status, again.body]).toEqual([201, first.body]);
+    expect(await orders().countDocuments()).toBe(1);
+  });
+
+  it('a key that could not be freed is freed once the database takes it', async () => {
+    writes.failNext = true;
+    loseAnswer('deleteOne', () => true);
+    expect((await send('/orders', 'stuck-release')).status).toBe(500);
+    await expect.poll(() => records().countDocuments()).toBe(0);
+  });
+
+  it('a key stored for a request that never ran (the answer of its insert lost) does not stay taken', async () => {
+    loseAnswer('insertOne', () => true);
+    expect((await send('/orders/stored', 'lost-reserve')).status).toBe(503);
+    await expect.poll(() => records().countDocuments()).toBe(0);
+    expect((await send('/orders/stored', 'lost-reserve')).status).toBe(201);
   });
 });

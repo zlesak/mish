@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createHash, randomUUID } from 'node:crypto';
 import {
   Inject,
@@ -10,12 +11,13 @@ import {
 import { HTTP_CODE_METADATA, METHOD_METADATA } from '@nestjs/common/constants';
 import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
-import type { Collection, Db, MongoClient } from 'mongodb';
+import type { ClientSession, Collection, Db, MongoClient } from 'mongodb';
 import { from, lastValueFrom, type Observable } from 'rxjs';
+import type { Logger } from '../logging/logger';
 import { isDuplicateKey } from '../outbox/relay';
 import { ProblemException } from '../result/problem';
 import { kitState, OPERATION_KEY, type OperationMetadata } from '../nest/decorators';
-import { KIT_MONGO } from '../nest/tokens';
+import { KIT_LOGGER, KIT_MONGO } from '../nest/tokens';
 
 /**
  * `Idempotency-Key` (OPS-006, AS-04, docs/api/common.yaml IdempotencyKey): the same key from the same user with the same
@@ -26,6 +28,10 @@ import { KIT_MONGO } from '../nest/tokens';
  * Runs as an interceptor, i.e. after the guard: authorization comes first (AUTH-021), and a key never reveals another
  * user's response because the scope is (sub, key). Only successful (2xx) responses are stored; a failed attempt frees the
  * key so the client can retry.
+ *
+ * Never a second item (#737): the handler's transaction notes on the key that it wrote (`noteIdempotentWrite`). Such a
+ * key is never freed or taken over; when no response could be stored for it, a repeat is 409 REQUEST_ALREADY_DONE.
+ * Writes on the key that the database does not take are tried again while the process runs.
  */
 export const IDEMPOTENCY_COLLECTION = 'kit_idempotency';
 export const IDEMPOTENCY_TTL_S = 24 * 3600;
@@ -48,6 +54,8 @@ interface IdempotencyRecord {
   lockedUntil: Date;
   /** Who holds the pending key: the request that reserved it (or took it over). Fences its later writes. */
   lockToken?: string;
+  /** Set by the transaction that stored what the request asked for. */
+  written?: boolean;
   status?: number;
   body?: unknown;
   headers?: Partial<Record<(typeof REPLAYED_HEADERS)[number], string>>;
@@ -59,6 +67,37 @@ export interface IdempotencyOptions {
   readonly waitMs?: number;
   /** How long a request holds its key while running. */
   readonly lockMs?: number;
+  /** Pause before a failed write on the key is tried again. */
+  readonly retryMs?: number;
+}
+
+/** About half an hour at the default pause; after that the key is left to its lock and TTL. */
+const SETTLE_RETRIES = 900;
+
+interface Reservation {
+  readonly records: Collection<IdempotencyRecord>;
+  readonly id: string;
+  readonly token: string;
+}
+
+/** The key of the request being handled. */
+const reservation = new AsyncLocalStorage<Reservation>();
+
+/**
+ * Call inside the transaction that stores what a request asks for, with its session: the note "written" commits with the
+ * write or not at all. Without an `Idempotency-Key` it does nothing. A request that lost its key to another one is
+ * refused (503), so its transaction aborts.
+ */
+export async function noteIdempotentWrite(session: ClientSession): Promise<void> {
+  const own = reservation.getStore();
+  if (own === undefined) return;
+  const noted = await own.records.updateOne(
+    { _id: own.id, lockToken: own.token, state: 'pending' },
+    { $set: { written: true } },
+    { session },
+  );
+  if (noted.matchedCount === 0)
+    throw new ProblemException({ code: 'INTERNAL_ERROR', status: 503, retryAfterSeconds: 1 });
 }
 
 /** Stable JSON: object keys sorted, so `{a,b}` and `{b,a}` are the same request. */
@@ -93,14 +132,17 @@ export const KIT_IDEMPOTENCY_OPTIONS = Symbol('mish.kit.idempotencyOptions');
 export class IdempotencyInterceptor implements NestInterceptor {
   private readonly waitMs: number;
   private readonly lockMs: number;
+  private readonly retryMs: number;
 
   constructor(
     private readonly reflector: Reflector,
     @Inject(KIT_MONGO) private readonly mongo: MongoClient,
     @Inject(KIT_IDEMPOTENCY_OPTIONS) options: IdempotencyOptions,
+    @Inject(KIT_LOGGER) private readonly logger: Logger,
   ) {
     this.waitMs = options.waitMs ?? 5_000;
     this.lockMs = options.lockMs ?? 60_000;
+    this.retryMs = options.retryMs ?? 2_000;
   }
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
@@ -145,13 +187,14 @@ export class IdempotencyInterceptor implements NestInterceptor {
     const token = randomUUID();
 
     // Reserve the key; a duplicate finds the earlier record instead.
-    let reserved = await this.reserve(records, id, principal.sub, operationId, print, token);
+    const own: Reservation = { records, id, token };
+    let reserved = await this.reserve(own, principal.sub, operationId, print);
     const deadline = Date.now() + this.waitMs;
     while (!reserved) {
       const existing = await records.findOne({ _id: id });
       if (existing === null) {
         // Freed in between (the first attempt failed): try again to take it.
-        reserved = await this.reserve(records, id, principal.sub, operationId, print, token);
+        reserved = await this.reserve(own, principal.sub, operationId, print);
         continue;
       }
       if (existing.operationId !== operationId || existing.fingerprint !== print) {
@@ -164,9 +207,10 @@ export class IdempotencyInterceptor implements NestInterceptor {
         return existing.body;
       }
       if (existing.lockedUntil.getTime() < Date.now()) {
+        if (existing.written === true) throw new ProblemException({ code: 'REQUEST_ALREADY_DONE' });
         // The lock was not renewed (a live request renews it every lockMs/3): its request died. Take the key over.
         const taken = await records.updateOne(
-          { _id: id, state: 'pending', lockedUntil: existing.lockedUntil },
+          { _id: id, state: 'pending', lockedUntil: existing.lockedUntil, written: { $ne: true } },
           { $set: { lockedUntil: new Date(Date.now() + this.lockMs), lockToken: token } },
         );
         reserved = taken.modifiedCount === 1;
@@ -191,9 +235,15 @@ export class IdempotencyInterceptor implements NestInterceptor {
     );
     let body: unknown;
     try {
-      body = await lastValueFrom(next.handle(), { defaultValue: undefined });
+      body = await reservation.run(own, () => lastValueFrom(next.handle(), { defaultValue: undefined }));
     } catch (e) {
-      await records.deleteOne(mine);
+      clearInterval(heartbeat);
+      // Freed only if nothing was written: the server decides, after a commit still under way (a write conflict makes
+      // the delete wait for it). A written key is let go at once, so a repeat is told and does not wait for the lock.
+      await this.settle(async () => {
+        await records.deleteOne({ ...mine, written: { $ne: true } });
+        await records.updateOne(mine, { $set: { lockedUntil: new Date(0) } });
+      });
       throw e;
     } finally {
       clearInterval(heartbeat);
@@ -204,17 +254,33 @@ export class IdempotencyInterceptor implements NestInterceptor {
       const value = response.getHeader(name);
       if (value !== undefined) headers[name] = String(value);
     }
-    await records.updateOne(mine, { $set: { state: 'done', status, body: body === undefined ? null : body, headers } });
+    // The work is done: the caller gets its answer also when the key cannot take it now.
+    await this.settle(() =>
+      records.updateOne(mine, { $set: { state: 'done', status, body: body === undefined ? null : body, headers } }),
+    );
     return body;
   }
 
+  /** A write on the key: tried now, and when the database does not take it, again until it does. */
+  private async settle(write: () => Promise<unknown>): Promise<void> {
+    try {
+      await write();
+    } catch (error) {
+      this.logger.warn({ err: error }, 'idempotency key not updated; trying again');
+      let left = SETTLE_RETRIES;
+      const later = (): void => {
+        if (left-- === 0) return;
+        setTimeout(() => void write().catch(later), this.retryMs).unref();
+      };
+      later();
+    }
+  }
+
   private async reserve(
-    records: Collection<IdempotencyRecord>,
-    id: string,
+    { records, id, token }: Reservation,
     userId: string,
     operationId: string,
     print: string,
-    token: string,
   ): Promise<boolean> {
     try {
       await records.insertOne({
@@ -230,6 +296,8 @@ export class IdempotencyInterceptor implements NestInterceptor {
       return true;
     } catch (e) {
       if (isDuplicateKey(e)) return false;
+      // The key may be stored and only the answer lost: it must not stay taken by a request that never ran.
+      await this.settle(() => records.deleteOne({ _id: id, lockToken: token }));
       throw e;
     }
   }

@@ -12,6 +12,7 @@ import {
   type PendingFilter,
   type Principal,
   type Result,
+  noteIdempotentWrite,
 } from '@mish/service-kit';
 import { literalRegex } from '../../shared/query-text';
 import { UsersPublicApi } from '../users';
@@ -168,6 +169,7 @@ export class GroupsService {
         if ((await this.collection.countDocuments({ ownerId: principal.sub }, { session })) >= MAX_GROUPS_PER_OWNER)
           return;
         await this.collection.insertOne(doc, { session });
+        await noteIdempotentWrite(session);
         created = true;
       });
     } finally {

@@ -170,6 +170,7 @@ export {
   type QueueWorkerOptions,
 } from './queue/queue';
 export {
+  noteIdempotentWrite,
   canonicalJson,
   IDEMPOTENCY_COLLECTION,
   IDEMPOTENCY_KEY,
@@ -187,5 +188,5 @@ export {
   type VirusScanner,
 } from './antivirus/clamd';
 export { CLEANUP_JOB, CleanupRegistry, type CleanupTask } from './async/cleanup';
-export { DATABASE_RETRY_AFTER_S, isDatabaseUnavailable } from './resilience/database-errors';
+export { DATABASE_RETRY_AFTER_S, isCommitUnknown, isDatabaseUnavailable } from './resilience/database-errors';
 export { KIT_WORKER_MONGO } from './async/async-kit';

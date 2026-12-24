@@ -14,6 +14,7 @@ import {
   KIT_MONGO,
   ok,
   virusScanStep,
+  isCommitUnknown,
   isDatabaseUnavailable,
   DATABASE_RETRY_AFTER_S,
   type AppError,
@@ -244,7 +245,9 @@ export class UploadsService implements OnModuleInit {
       return ok({ operation, replay: false });
     } catch (e) {
       if (!isDuplicateKey(e)) {
-        await deleteFile(this.mongo.db(), file.id);
+        // #737: after an unknown commit the record may point to the file. It stays; the cleanup removes a file that
+        // no record names (AS-06).
+        if (!isCommitUnknown(e)) await deleteFile(this.mongo.db(), file.id);
         if (e instanceof RequestLostError)
           return err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] });
         throw e;

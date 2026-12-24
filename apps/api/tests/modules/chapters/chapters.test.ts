@@ -1,4 +1,7 @@
 import 'reflect-metadata';
+import type { MongoClient } from 'mongodb';
+import { KIT_MONGO } from '@mish/service-kit';
+import { loseCommitAnswer } from '../../lost-commit';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Global, Module, type INestApplication } from '@nestjs/common';
@@ -348,6 +351,29 @@ describe('createChapter with Idempotency-Key (#524)', () => {
     expect(again.headers['idempotent-replay']).toBe('true');
     expect(again.body).toEqual(first.body);
     expect(await chapters().countDocuments()).toBe(1);
+  });
+
+  it('a chapter whose commit is not answered is not created a second time by the repeat (#737)', async () => {
+    const commit = loseCommitAnswer(
+      app.get<MongoClient>(KIT_MONGO),
+      async () => (await chapters().countDocuments()) > 0,
+    );
+    const send = async () =>
+      http()
+        .post('/api/chapters')
+        .set(await alice())
+        .set('Idempotency-Key', 'lost-commit-chapter')
+        .send(input());
+    try {
+      expect((await send()).status).toBe(503);
+      expect(commit.lost()).toBe(true);
+      const again = await send();
+      expect(await chapters().countDocuments()).toBe(1);
+      expect(again.status).toBe(409);
+      expect(again.body.code).toBe('REQUEST_ALREADY_DONE');
+    } finally {
+      commit.restore();
+    }
   });
 });
 
