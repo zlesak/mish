@@ -20,8 +20,10 @@ import {
   type VirusScanner,
 } from '@mish/service-kit';
 import {
+  decodeText,
   detectFileType,
   GLB_JSON_START,
+  glbHasNothingToDraw,
   glbJsonLength,
   MAX_CSV_BYTES,
   MAX_GLB_JSON_BYTES,
@@ -41,7 +43,8 @@ import {
   type OperationView,
 } from '../operations';
 import { onRequestLost, RequestLostError } from '../../shared/request-lost';
-import { deleteFile, FileTooLargeError, openDownload, readHead, storeStream } from './file-store';
+import { pictureIsBroken } from './content-check';
+import { deleteFile, FileTooLargeError, openDownload, readAll, readHead, storeStream } from './file-store';
 import { UPLOADS_COLLECTION, type UploadDocument } from './model';
 import { MODELS_OPTIONS, VIRUS_SCANNER, type ModelsOptions } from './options';
 
@@ -335,6 +338,13 @@ export class UploadsService implements OnModuleInit {
       findings
         .filter((f) => f.severity === 'error')
         .map((f) => ({ pointer: '/file', code: f.code, ...(f.params === undefined ? {} : { params: f.params }) }));
+    // #721: a CSV in another encoding says so, also when only a line past the head tells.
+    if (detection.type === 'csv' && upload.size <= MAX_CSV_BYTES && decodeText(await readAll(ctx.db, id)) === null)
+      await refuse({
+        code: 'FILE_TYPE_MISMATCH',
+        params: { fileName },
+        errors: [{ pointer: '/file', code: 'CSV_ENCODING' }],
+      });
     if (detection.type === null || errors(detection.findings).length > 0)
       await refuse({ code: 'FILE_TYPE_MISMATCH', params: { fileName }, errors: errors(detection.findings) });
     const fileType = detection.type!;
@@ -351,9 +361,16 @@ export class UploadsService implements OnModuleInit {
       else if (length !== null) {
         const end = GLB_JSON_START + length;
         const bytes = end <= head.length ? head : await readHead(ctx.db, id, upload.size, end);
-        const compression = refusedGlbCompression(parseGlbJson(bytes.subarray(GLB_JSON_START, end)));
+        const json = parseGlbJson(bytes.subarray(GLB_JSON_START, end));
+        const compression = refusedGlbCompression(json);
         if (compression !== null)
           await refuse({ code: 'MODEL_COMPRESSION_UNSUPPORTED', params: { fileName, compression } });
+        if (glbHasNothingToDraw(json))
+          await refuse({
+            code: 'FILE_TYPE_MISMATCH',
+            params: { fileName },
+            errors: [{ pointer: '/file', code: 'GLB_NO_GEOMETRY' }],
+          });
       }
     }
     if (fileType === 'obj') {
@@ -365,6 +382,16 @@ export class UploadsService implements OnModuleInit {
       const objErrors = errors(inspector.finish());
       if (objErrors.length > 0) await refuse({ code: 'FILE_TYPE_MISMATCH', params: { fileName }, errors: objErrors });
     }
+
+    if (
+      (fileType === 'png' || fileType === 'jpeg') &&
+      (await pictureIsBroken(fileType, () => openDownload(ctx.db, id), ctx.signal))
+    )
+      await refuse({
+        code: 'IMAGE_INVALID',
+        params: { fileName },
+        errors: [{ pointer: '/file', code: 'IMAGE_BROKEN' }],
+      });
 
     const result: FileCheckResult = {
       uploadId: ctx.payload.uploadId,

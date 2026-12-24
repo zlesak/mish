@@ -143,7 +143,11 @@ export async function importMoodleArchive(
       skipped.push({ code: 'CONTENT_LIMIT', source: sub.htmlPath, params: { reason: 'blocks' } });
       break;
     }
-    const body = await readSubchapterHtml(archive, sub, { signal, limits });
+    const body = await readSubchapterHtml(archive, sub, {
+      signal,
+      limits,
+      onUnsureEncoding: () => skipped.push({ code: 'PAGE_ENCODING', source: sub.htmlPath }),
+    });
     if (body === null) {
       skipped.push({ code: 'HTML_TOO_LARGE', source: sub.htmlPath, params: { maxMegabytes: limits.htmlBytes / MB } });
       continue;

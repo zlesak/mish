@@ -1515,7 +1515,9 @@ export const getUploadModelFileUrl = () => {
  * oblastí, obrázek pozadí) na požadavek. Server tělo čte jako proud do odkládací oblasti (nikdy celé
  * do paměti) a vrátí `202` s operací `file-check`: velikost (nejvýš 150 MB, `FILE_TOO_LARGE`), typ
  * podle obsahu (`FILE_TYPE_MISMATCH`, #44), u GLB kompresi, kterou 3D prohlížeč
- * neumí: Draco, povinné textury KTX2 nebo KTX2 textura bez záložního obrázku (`MODEL_COMPRESSION_UNSUPPORTED`, #605), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
+ * neumí: Draco, povinné textury KTX2 nebo KTX2 textura bez záložního obrázku (`MODEL_COMPRESSION_UNSUPPORTED`, #605),
+ * u GLB, že je co vykreslit, u obrázku JPEG a PNG, že je celý (`IMAGE_INVALID`), u CSV kódování UTF-8 (#721;
+ * důvod je v `errors[].code`: `GLB_NO_GEOMETRY`, `IMAGE_BROKEN`, `CSV_ENCODING`), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
  * `result` operace (`FileCheckResult` s `uploadId`).
  *
  * **Antivirus fail-closed bez karantény (ADR 0005 R31):** infikovaný soubor se hned smaže, operace
@@ -1588,7 +1590,9 @@ export type UploadModelFileMutationVariables = { data: ModelFileUpload };
  * oblastí, obrázek pozadí) na požadavek. Server tělo čte jako proud do odkládací oblasti (nikdy celé
  * do paměti) a vrátí `202` s operací `file-check`: velikost (nejvýš 150 MB, `FILE_TOO_LARGE`), typ
  * podle obsahu (`FILE_TYPE_MISMATCH`, #44), u GLB kompresi, kterou 3D prohlížeč
- * neumí: Draco, povinné textury KTX2 nebo KTX2 textura bez záložního obrázku (`MODEL_COMPRESSION_UNSUPPORTED`, #605), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
+ * neumí: Draco, povinné textury KTX2 nebo KTX2 textura bez záložního obrázku (`MODEL_COMPRESSION_UNSUPPORTED`, #605),
+ * u GLB, že je co vykreslit, u obrázku JPEG a PNG, že je celý (`IMAGE_INVALID`), u CSV kódování UTF-8 (#721;
+ * důvod je v `errors[].code`: `GLB_NO_GEOMETRY`, `IMAGE_BROKEN`, `CSV_ENCODING`), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
  * `result` operace (`FileCheckResult` s `uploadId`).
  *
  * **Antivirus fail-closed bez karantény (ADR 0005 R31):** infikovaný soubor se hned smaže, operace

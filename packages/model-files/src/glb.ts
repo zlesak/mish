@@ -1,4 +1,5 @@
-// What keeps the viewer from showing a GLB (#605). Read from the JSON chunk alone, for the upload check and the form.
+// What keeps the viewer from showing a GLB (#605, #721). Read from the JSON chunk alone, for the upload check and the
+// form.
 
 /**
  * The glTF extensions the viewer's loader fails on, as it has neither the Draco nor the KTX2 loader: Draco as soon as a
@@ -86,4 +87,57 @@ export function refusedGlbCompression(json: unknown): RefusedGlbCompression | nu
     )
     .map(([, { compression }]) => compression);
   return found.length > 1 ? 'DRACO_AND_KTX2' : (found[0] ?? null);
+}
+
+/** A mesh the loader fails on, one that shows something, or one with nothing to show. */
+type MeshKind = 'broken' | 'drawn' | 'empty';
+
+function meshKind(mesh: unknown, accessors: readonly unknown[]): MeshKind {
+  if (typeof mesh !== 'object' || mesh === null) return 'broken';
+  const has = (index: unknown) => typeof accessors[index as number] === 'object' && accessors[index as number] !== null;
+  let kind: MeshKind = 'empty';
+  for (const primitive of asList(asObject(mesh)['primitives'])) {
+    const { attributes, indices } = asObject(primitive);
+    if (indices !== undefined && !has(indices)) return 'broken';
+    if (!Object.values(asObject(attributes)).every(has)) return 'broken';
+    if (asObject(attributes)['POSITION'] !== undefined) kind = 'drawn';
+  }
+  return kind;
+}
+
+/**
+ * Whether the viewer has nothing to draw from this (parsed) JSON chunk: the scene it shows (`scene`, else the first)
+ * has no mesh with positions, or some scene names a node, a mesh or an accessor that does not exist, which fails the
+ * whole load. False when the chunk is not an object, as nothing can be told then. Each node and mesh is looked at once.
+ */
+export function glbHasNothingToDraw(json: unknown): boolean {
+  if (typeof json !== 'object' || json === null || Array.isArray(json)) return false;
+  const root = json as Json;
+  const [scenes, nodes, meshes, accessors] = ['scenes', 'nodes', 'meshes', 'accessors'].map((key) => asList(root[key]));
+  const shown = root['scene'] ?? 0;
+  if (typeof scenes![shown as number] !== 'object') return true;
+  const kinds = new Map<unknown, MeshKind>();
+  const visited = new Set<unknown>();
+  let drawn = false;
+  // The shown scene first: what it reaches counts as drawn.
+  const order = [scenes![shown as number], ...scenes!];
+  for (const [at, scene] of order.entries()) {
+    const open = [...asList(asObject(scene)['nodes'])];
+    while (open.length > 0) {
+      const index = open.pop();
+      if (visited.has(index)) continue;
+      visited.add(index);
+      const node = nodes![index as number];
+      if (typeof node !== 'object' || node === null) return true;
+      const { mesh, children } = asObject(node);
+      // One at a time: a hostile file may name more children than a call takes arguments.
+      for (const child of asList(children)) open.push(child);
+      if (mesh === undefined) continue;
+      let kind = kinds.get(mesh);
+      if (kind === undefined) kinds.set(mesh, (kind = meshKind(meshes![mesh as number], accessors!)));
+      if (kind === 'broken') return true;
+      if (kind === 'drawn' && at === 0) drawn = true;
+    }
+  }
+  return !drawn;
 }

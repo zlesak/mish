@@ -1,3 +1,4 @@
+import { decodeDocument } from './encoding';
 import { ArchiveRejectedError, IMPORT_LIMITS, type ImportLimits } from './limits';
 import { parseManifest } from './manifest';
 import type { ZipArchive, ZipEntry } from './zip';
@@ -75,13 +76,13 @@ export async function parseMoodleZip(
   if (manifestEntry === undefined)
     throw new ArchiveRejectedError('notMoodleExport', 'imsmanifest.xml not found in ZIP');
   if (manifestEntry.uncompressedSize > limits.manifestBytes) throw new ArchiveRejectedError('tooLarge', 'manifest');
-  const xml = new TextDecoder('utf-8').decode(await archive.read(manifestEntry, limits.manifestBytes, options.signal));
+  const { text: xml, sure } = decodeDocument(await archive.read(manifestEntry, limits.manifestBytes, options.signal));
   const manifest = parseManifest(xml, limits);
 
   const find = (path: string | null): ZipEntry | undefined => (path === null ? undefined : archive.entries.get(path));
   const subChapters: ParsedSubChapter[] = [];
   const allImages = new Map<string, ZipEntry>();
-  const skipped: { code: string; source: string }[] = [];
+  const skipped: { code: string; source: string }[] = sure ? [] : [{ code: 'PAGE_ENCODING', source: MANIFEST }];
   // One image map per resource, shared by every item that points at it, keyed by the archive entry it resolves to
   // (DEVCR-M2-11 MAJOR-3: 500 items × 8000 hrefs of one resource were 4 M map entries). At most one key per entry.
   const byResource = new Map<string, ReadonlyMap<string, ZipEntry>>();
@@ -127,12 +128,14 @@ export async function parseMoodleZip(
 export async function readSubchapterHtml(
   archive: ZipArchive,
   sub: ParsedSubChapter,
-  options: { signal?: AbortSignal; limits?: ImportLimits } = {},
+  options: { signal?: AbortSignal; limits?: ImportLimits; onUnsureEncoding?: () => void } = {},
 ): Promise<string | null> {
   const limits = options.limits ?? IMPORT_LIMITS;
   if (sub.html.uncompressedSize > limits.htmlBytes) return null;
   const bytes = await archive.read(sub.html, limits.htmlBytes, options.signal);
-  return extractBodyContent(new TextDecoder('utf-8').decode(bytes));
+  const { text, sure } = decodeDocument(bytes);
+  if (!sure) options.onUnsureEncoding?.();
+  return extractBodyContent(text);
 }
 
 /** CH-025/026: the inside of `<body>` without the first `<h1 id="header">`; no `<body>` = the whole HTML. */
