@@ -119,6 +119,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
         (body, key) => createGroup(body, { headers: { 'Idempotency-Key': key } }),
         input,
         createRef,
+        getGroup,
       );
       let group = first.created;
       // The group was changed after it was made: this form cannot show that version, the group's page can.

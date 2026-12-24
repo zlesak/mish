@@ -53,7 +53,9 @@ export const NotFound = () => (
     {notFound}
   </h1>
 );
-export const RequireRole = ({ role, children }: RequireRoleProps) => <div data-require-role={role}>{children}</div>;
+export const RequireRole = ({ role, children }: RequireRoleProps) => (
+  <div data-require-role={role ?? 'any'}>{children}</div>
+);
 export const events: ShellEventBus = { emit: () => undefined, on: () => () => undefined };
 
 export const loadI18n = (): Promise<I18n> =>

@@ -1867,6 +1867,47 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     expect(name().value).toBe('Hlava a krk');
   });
 
+  it('a repeat answered REQUEST_ALREADY_DONE: the made course is read, the change is its edit (#737)', async () => {
+    let lose = true;
+    let course: Record<string, unknown> = {};
+    fetchSpy.mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'https://app').pathname;
+      const method = init?.method ?? 'GET';
+      const body = () => JSON.parse(String(init?.body)) as Record<string, unknown>;
+      // The same key answers with what was stored first.
+      if (method === 'POST' && path === '/api/courses') {
+        course.id ??= (course = { ...baseCourse(), id: 'NEW', version: 1, state: 'draft', ...body() }).id;
+        if (lose) {
+          lose = false;
+          throw new TypeError('Failed to fetch');
+        }
+        const done = { type: 'x', title: 'x', status: 409, code: 'REQUEST_ALREADY_DONE', params: { id: 'NEW' } };
+        return json(done, 409);
+      }
+      if (path === '/api/courses/NEW')
+        return json(method === 'PUT' ? (course = { ...course, ...body(), version: 2 }) : course);
+      return real(input, init);
+    });
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/new'));
+    await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava');
+    await press(user, 'editor.create');
+    await screen.findByRole('alert');
+    await user.type(name(), ' a krk');
+    await press(user, 'editor.create');
+    await waitFor(() => expect(currentLocation()).toBe('/courses/NEW/edit'));
+    await waitFor(() => expect(calls('PUT', '/api/courses/NEW')).toHaveLength(1));
+    expect(sent('POST', '/api/courses', 1)).toEqual(sent('POST', '/api/courses', 0));
+    expect(sent('PUT', '/api/courses/NEW')).toEqual({
+      name: 'Hlava a krk',
+      description: null,
+      chapterIds: [],
+      state: 'draft',
+      version: 1,
+    });
+    expect(name().value).toBe('Hlava a krk');
+  });
+
   it.each([200, 409])('#559: after a save answered %d the course page’s old copy is gone', async (status) => {
     if (status === 409) putAnswer = () => problem(409, 'VERSION_CONFLICT');
     const client = testQueryClient();

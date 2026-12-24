@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { MongoServerError, type ClientSession, type Db, type MongoClient } from 'mongodb';
 import { abortableSleep } from '../async/abortable-sleep';
 import type { Logger } from '../logging/logger';
+import { OutageLog } from '../logging/outage';
 import { requestContext } from '../logging/context';
 import { OUTBOX_COLLECTION, type EventEnvelope, type OutboxDocument } from '../events/events';
 
@@ -197,13 +198,15 @@ export class OutboxRelay {
     if (this.loop !== undefined) return;
     const stopping = new AbortController();
     this.stopping = stopping;
+    const outage = new OutageLog(this.logger, 'mish.outbox');
     this.loop = (async () => {
       while (!stopping.signal.aborted) {
         let worked = false;
         try {
           worked = await this.runOnce();
+          outage.succeeded();
         } catch (e) {
-          this.logger.warn({ 'event.dataset': 'mish.outbox', err: e }, 'outbox relay poll failed');
+          outage.failed(e, 'outbox relay poll failed');
         }
         if (!worked) await abortableSleep(this.pollMs, stopping.signal);
       }

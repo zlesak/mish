@@ -38,7 +38,8 @@ export interface ShellEventBus {
 
 /** Props of the shell's role guard; roles as in docs/security/permissions.yaml (D1, D2). */
 export interface RequireRoleProps {
-  role: 'student' | 'teacher' | 'admin';
+  /** Without it any signed-in user. */
+  role?: 'student' | 'teacher' | 'admin';
   children: ReactNode;
 }
 

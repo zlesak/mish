@@ -56,7 +56,7 @@ function OverviewGuard({ RequireRole, children }: RemoteAppProps & { children: R
  * path is the shell's 404 page.
  */
 export default function QuizzesApp(props: RemoteAppProps) {
-  const { NotFound, Page } = props;
+  const { NotFound, Page, RequireRole } = props;
   const { t } = useTranslation('quizzes');
   // Quizzes are for signed-in users (anonymous may read nothing): an anonymous visitor gets the sign-in notice under the
   // title of the page asked for (the sweep requires a unique title per route); these titles live in this namespace so
@@ -82,7 +82,16 @@ export default function QuizzesApp(props: RemoteAppProps) {
             </OverviewGuard>
           }
         />
-        <Route path={routes.attempt.path} element={lazyPage(<QuizPlayerPage Page={Page} />, t('attempt.title'))} />
+        {/* Any signed-in user: the guard is there for its notice after the re-login dialog was closed. */}
+        <Route
+          path={routes.attempt.path}
+          element={lazyPage(
+            <RequireRole>
+              <QuizPlayerPage Page={Page} />
+            </RequireRole>,
+            t('attempt.title'),
+          )}
+        />
         <Route
           path={routes.results.path}
           element={lazyPage(<MyResultsPage Page={Page} basePath={props.basePath} />, t('results.title'))}

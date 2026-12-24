@@ -5,7 +5,7 @@
 import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { followOperation, uploadFile } from '@mish/api-client';
+import { ApiError, followOperation, uploadFile } from '@mish/api-client';
 import { showToast } from '@mish/ui/toast';
 import { problemMessage, type I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
@@ -1686,6 +1686,16 @@ describe('removing a model file the form took: asked unless the server refused i
     await waitFor(() => expect(screen.queryByText('femur.obj')).toBeNull());
   });
 
+  it('a file the server could not take is said with the same reason by its row and by the check (#737)', async () => {
+    vi.mocked(uploadFile).mockRejectedValueOnce(
+      new ApiError({ type: 'x', title: 'x', status: 500, code: 'INTERNAL_ERROR' }),
+    );
+    await pickModel();
+    await screen.findByText(t('file.status.interrupted'));
+    const reason = problemMessage(i18n, { code: 'INTERNAL_ERROR' });
+    expect(screen.getByText(t('check.FILE_FAILED', { file: 'femur.obj', reason }))).toBeTruthy();
+    expect(screen.queryByText(t('check.FILE_INTERRUPTED', { file: 'femur.obj' }))).toBeNull();
+  });
   it.each(['IMAGE_BROKEN', 'GLB_NO_GEOMETRY', 'FILE_CORRUPTED', 'CSV_ENCODING'] as const)(
     'the reason the server gives for a refused file is what the row says: %s',
     async (reason) => {

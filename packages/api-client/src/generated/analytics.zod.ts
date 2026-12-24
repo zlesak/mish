@@ -1001,7 +1001,7 @@ export const StartLearningExportHeader = zod.object({
     .regex(startLearningExportHeaderIdempotencyKeyRegExp)
     .optional()
     .describe(
-      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\n',
+      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\nKdyž se zápis provedl, ale odpověď se při výpadku databáze nepodařilo uložit, opakování dostane\n`409 REQUEST_ALREADY_DONE` a nic nezapíše; `params.id` je id toho, co první požadavek vytvořil nebo\nzměnil (u dlouhé operace id operace), a klient si to přečte místo ztracené odpovědi.\n',
     ),
 });
 
@@ -1277,6 +1277,7 @@ export const StartLearningExportResponse = zod
                 'JOIN_CODE_INVALID',
                 'TOO_MANY_ATTEMPTS',
                 'IDEMPOTENCY_KEY_MISMATCH',
+                'REQUEST_ALREADY_DONE',
                 'OPERATION_FINISHED',
                 'MALWARE_DETECTED',
                 'FILE_TOO_LARGE',
@@ -1306,7 +1307,7 @@ export const StartLearningExportResponse = zod
               .record(zod.string(), zod.unknown())
               .optional()
               .describe(
-                'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,\nne hotové věty.\n',
+                'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`\nu `REQUEST_ALREADY_DONE`. Hodnoty jsou data,\nne hotové věty.\n',
               ),
             detail: zod
               .string()

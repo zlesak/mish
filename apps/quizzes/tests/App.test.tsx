@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { renderToString } from 'react-dom/server';
 import { cleanup, render as mount, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { getAuthClient } from '@mish/auth';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import type { RemoteRoute } from '@mish/mf-config/contract';
 import { routes } from '../src/routes';
@@ -11,8 +12,9 @@ import { loadI18n, remote, stubEmptyApi, warmUp } from './render';
 
 // Server rendering while the session is still being restored: every page shows its template with one h1, never a blank or the 404.
 let i18n: I18n;
+let auth: ReturnType<typeof fakeAuth>;
 beforeAll(async () => {
-  fakeAuth(null);
+  auth = fakeAuth(null);
   stubEmptyApi();
   i18n = await loadI18n();
 });
@@ -48,6 +50,15 @@ describe('quizzes remote (anonymous)', () => {
   beforeAll(async () => {
     await getAuthClient().restore();
     await warmUp(i18n, '/quizzes');
+  });
+
+  it('the sign-in button: a sign-in that does not start goes to /sign-in, which says so', async () => {
+    window.history.pushState(null, '', '/quizzes');
+    auth.port.signinUrl.mockRejectedValueOnce(new Error('down'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    mount(remote(i18n, '/quizzes'));
+    await userEvent.click(await screen.findByRole('button', { name: i18n.t('signIn.button', { ns: 'quizzes' }) }));
+    await vi.waitFor(() => expect(auth.navigate).toHaveBeenLastCalledWith('/sign-in?return=%2Fquizzes'));
   });
 
   it('asks an anonymous visitor to sign in on the attempt route', async () => {

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { failureOutcome, isApiError } from '@mish/api-client';
+import { failureOutcome, madeId, isApiError } from '@mish/api-client';
 import { createIdempotencyKey, type IdempotencyKey } from '@mish/api-client/idempotency';
 import { createChapterAccessGrant, listChapterAccessGrants, type AccessGrantInput } from '@mish/api-client/chapters';
 import { useListGroups } from '@mish/api-client/courses';
@@ -180,9 +180,16 @@ export default function AccessForm({
       onUnanswered();
     };
     try {
-      const made = await post();
+      let repeated = !!held;
+      // #737: a repeat without a stored answer names the grant.
+      const made: { id?: string } = await post().catch((error: unknown) => {
+        const id = madeId(error);
+        if (!id) throw error;
+        repeated = true;
+        return { id };
+      });
       // A key sent before is answered with the grant made then, also one that was removed since.
-      if (held) {
+      if (repeated) {
         const now = await read().catch(() => undefined);
         if (!now) return unknown();
         if (!now.some((g) => g.id === made.id)) {

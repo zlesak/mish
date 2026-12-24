@@ -32,7 +32,7 @@ export function fakeKeycloak(user: TokenSet | null) {
     port,
     navigate: vi.fn<(url: string) => void>(),
     replace: vi.fn<(url: string) => void>(),
-    popupSignin: vi.fn(async (_url: string) => 'https://app/auth-callback.html#code=c&state=s'),
+    popupSignin: vi.fn(async (_url: string | Promise<string>) => 'https://app/auth-callback.html#code=c&state=s'),
     silentSignin: vi.fn(async (_url: string) => 'https://app/auth-callback.html#code=c&state=s'),
     /** Drafts and queued answers in the browser (@mish/auth, S9). */
     clearLocalData: vi.fn(async () => undefined),

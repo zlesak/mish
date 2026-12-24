@@ -10,6 +10,7 @@ import { BSON, type MongoClient } from 'mongodb';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
+import { repeatAfterLostCommit } from '../../lost-commit';
 import {
   cellCases,
   CONSUMED_COLLECTION,
@@ -471,6 +472,17 @@ describe('reindexSearch: from primary data, one at a time, searching from the ol
       .post('/api/search/reindex')
       .set(await carol())
       .set('Idempotency-Key', key);
+
+  it('a start whose commit is not answered is not started a second time (#737)', async () => {
+    const operations = () => t.db.collection<{ _id: string }>('operations').find().toArray();
+    const made = await repeatAfterLostCommit(
+      app.get<MongoClient>(KIT_MONGO),
+      async () => (await operations()).length > 0,
+      async () => reindex('lost-commit-reindex'),
+    );
+    expect((await operations()).map((o) => o._id)).toEqual([made]);
+    await app.get(QueueWorker).drain();
+  });
 
   it('after reindex the index equals the chapters: the same ids and the same texts; ghosts and stale texts gone', async () => {
     // Chapters written without events (as after a restore), an index with a stale text (same version, old rules)

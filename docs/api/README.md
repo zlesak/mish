@@ -156,6 +156,7 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | (nové) zrušení operace v koncovém stavu | 409 | `/problems/operation-finished` | `OPERATION_FINISHED` | – |
 | (nové, #522) operace skončila, protože poslední pokus překročil časový limit; jen chyba operace (`Operation.error`), ne HTTP odpověď | 500 | `/problems/operation-timed-out` | `OPERATION_TIMED_OUT` | – |
 | (nové) stejný `Idempotency-Key` s jiným tělem | 422 | `/problems/idempotency-key-mismatch` | `IDEMPOTENCY_KEY_MISMATCH` | – |
+| (nové, #737) opakování se stejným `Idempotency-Key`, když se první požadavek zapsal, ale jeho odpověď se při výpadku databáze neuložila; nic se nezapíše; web si položku přečte podle `id` a pokračuje | 409 | `/problems/request-already-done` | `REQUEST_ALREADY_DONE` | `id` |
 | (nové, R31) nahraný soubor obsahuje malware; soubor je smazaný (chyba operace `file-check` nebo importu) | 422 | `/problems/malware-detected` | `MALWARE_DETECTED` | `fileName` |
 | (nové) soubor nad limit 150 MB (synchronně při nahrání, nebo chyba operace) | 413 | `/problems/file-too-large` | `FILE_TOO_LARGE` | `fileName`, `maxMegabytes` |
 | (nové, #44) obsah souboru není podporovaný typ (GLB, OBJ, JPEG, PNG, CSV) | 422 | `/problems/file-type-mismatch` | `FILE_TYPE_MISMATCH` | `fileName` |

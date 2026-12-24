@@ -27,3 +27,13 @@
 .notice > * + * {
   margin-block-start: var(--mish-space-4);
 }
+
+/* For screen readers only; not display: none, so it is read. */
+.status {
+  position: absolute;
+  inline-size: var(--mish-border-width);
+  block-size: var(--mish-border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

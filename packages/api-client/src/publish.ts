@@ -131,16 +131,41 @@ const KEY_LIFE_MS = 24 * 60 * 60 * 1000 - 5 * 60 * 1000;
 /** Refusals of the operation itself: nothing is stored under the key. A 401, 403 or 429 is answered before the key. */
 const NOTHING_STORED = [400, 404, 409, 422];
 
+const isAlreadyDone = (error: unknown): error is ApiError => isApiError(error) && error.code === 'REQUEST_ALREADY_DONE';
+
+/** What `409 REQUEST_ALREADY_DONE` names (#737): the id of what the request made (common.yaml `Problem.params.id`). */
+export function madeId(error: unknown): string | undefined {
+  const id = isAlreadyDone(error) ? error.params?.['id'] : undefined;
+  return typeof id === 'string' ? id : undefined;
+}
+
+/**
+ * The item a 409 named, read in place of the answer that was never stored. It is what the create made: version 1, so a
+ * later change by someone else is a conflict. The create stays open: the caller clears it (`createdItem`).
+ */
+async function readMade<B, T>(
+  id: string,
+  read: (id: string) => Promise<T>,
+  open: { current: OpenCreate<B> | undefined },
+) {
+  const sent = open.current;
+  const item = await createdItem(open, () => read(id));
+  open.current = sent;
+  return typeof item === 'object' && item !== null && 'version' in item ? { ...item, version: 1 } : item;
+}
+
 /**
  * Sends a create. While the outcome of an earlier one is open, that one is sent again instead of `body`, with its own
  * key and content: the server answers with what it stored then, or stores it now (`repeated`; the caller stores what
  * was typed since as an edit). Without an answer to the repeat nothing else is created: `CREATE_UNKNOWN`, or
  * `CREATE_STALE` once the key is forgotten. The caller clears `open` when it has the item (`createdItem`).
+ * `409 REQUEST_ALREADY_DONE` is a repeat that was answered too: `read` gets the item it names.
  */
 export async function sendCreate<B, T>(
   write: (body: B, key: string) => Promise<T>,
   body: B,
   open: { current: OpenCreate<B> | undefined },
+  read: (id: string) => Promise<T>,
 ): Promise<{ created: T; body: B; repeated: boolean }> {
   const earlier = open.current;
   if (earlier) {
@@ -153,6 +178,13 @@ export async function sendCreate<B, T>(
       return { created: await answerWithin(write(earlier.body, earlier.key)), body: earlier.body, repeated: true };
     } catch (error) {
       if (failureOutcome(error) === null) throw error;
+      const id = madeId(error);
+      if (id) return { created: await readMade(id, read, open), body: earlier.body, repeated: true };
+      // Made, but not named: only the author can look for it.
+      if (isAlreadyDone(error)) {
+        open.current = undefined;
+        throw error;
+      }
       if (!isApiError(error) || !NOTHING_STORED.includes(error.status)) throw problem(500, 'CREATE_UNKNOWN');
       open.current = undefined;
     }
@@ -164,6 +196,8 @@ export async function sendCreate<B, T>(
     return { created: await answerWithin(write(body, sent.key)), body, repeated: false };
   } catch (error) {
     if (error instanceof NoAnswerError) throw problem(500, 'CREATE_UNKNOWN');
+    const id = madeId(error);
+    if (id) return { created: await readMade(id, read, open), body, repeated: true };
     if (failureOutcome(error) !== 'unanswered') open.current = undefined;
     throw error;
   }

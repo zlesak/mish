@@ -335,6 +335,46 @@ describe('the Moodle import from the chapter listing', () => {
     expect(alert.textContent).not.toContain(tx('failed.guide'));
   });
 
+  it('a session that ended: the message is about signing in, the file stays chosen and the same button works', async () => {
+    const { ApiError } = await import('@mish/api-client');
+    upload.answer = async () => {
+      throw new ApiError({ type: '/problems/unauthorized', title: 'x', status: 401, code: 'UNAUTHENTICATED' });
+    };
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(i18n.t('errors:UNAUTHENTICATED'));
+    expect(within(dialog).queryByText(tx('failed.title'))).toBeNull();
+    expect(within(dialog).getByText(tx('file.chosen', { name: 'kniha.zip' }))).toBeTruthy();
+    upload.answer = async () => queued();
+    stream.hang = true;
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    await waitFor(() => expect(upload.calls).toHaveLength(2));
+    expect(upload.calls[1]!.fileName).toBe('kniha.zip');
+    // The message of the earlier try is gone with the new one.
+    expect(within(dialog).queryByText(i18n.t('errors:UNAUTHENTICATED'))).toBeNull();
+  });
+
+  it('a session that ended after an unanswered send: the result stays unknown, so no second chapter', async () => {
+    const { ApiError } = await import('@mish/api-client');
+    upload.answer = async () => {
+      throw new UploadInterruptedError();
+    };
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    await focusedOutcome(dialog, { name: tx('failed.unknownTitle') });
+    upload.answer = async () => {
+      throw new ApiError({ type: '/problems/unauthorized', title: 'x', status: 401, code: 'UNAUTHENTICATED' });
+    };
+    await pastDoubleClick();
+    await user.click(within(dialog).getByRole('button', { name: tx('failed.retry') }));
+    await waitFor(() => expect(upload.calls).toHaveLength(2));
+    await focusedOutcome(dialog, { name: tx('failed.unknownTitle') });
+    expect(within(dialog).queryByRole('button', { name: tx('start') })).toBeNull();
+    expect(upload.calls[1]!.key).toBe(upload.calls[0]!.key);
+  });
+
   it('#715: a reload during a running import asks; before the start it does not', async () => {
     const reloadAsks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
     upload.answer = async () => queued();

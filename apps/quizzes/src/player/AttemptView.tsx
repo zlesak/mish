@@ -7,6 +7,8 @@
 // did not take before `deadline + 15 s` is named in the end dialog as not counted (ASM-063).
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ComponentType } from 'react';
 import { useTranslation } from '@mish/i18n';
+import { ApiError, isApiError } from '@mish/api-client';
+import { useAuth } from '@mish/auth';
 import { Button } from '@mish/ui/button';
 import { SIGN_OUT_CHECK_EVENT, useIsOpen, type SignOutCheck } from '@mish/ui/leave-guard';
 import { Notification, LazySection, lazyRetry } from '@mish/ui/notification';
@@ -26,6 +28,7 @@ import { QuestionInput, shownOrder } from './questions';
 import { AnswerSaver, type SaveStatus } from './saves';
 import { isExpired, notCounted, type AttemptQueue, type QueuedAnswers } from './localQueue';
 import { useTypeLabel } from './labels';
+import { loginPutOff } from './loginPutOff';
 import type { Ending, LostReason } from './EndingDialog';
 import styles from './Player.module.css';
 
@@ -90,6 +93,8 @@ const afterRead = (shown: Stale, gaveWay: boolean): Stale => {
   if (!gaveWay) return shown || 'loaded';
   return shown === 'held' || shown === 'replaced' ? 'replaced' : 'gaveWay';
 };
+
+const isSignedOut = (error: unknown) => isApiError(error) && error.status === 401;
 
 export function AttemptView({
   Page,
@@ -162,7 +167,11 @@ export function AttemptView({
   const [saver] = useState(
     () =>
       new AnswerSaver(initial.savedAnswers, {
-        send: (questionId, body) => saveAttemptAnswer(initial.attemptId, questionId, body),
+        send: (questionId, body) =>
+          loginPutOff()
+            ? // As the refused request would end: the saver tries again.
+              Promise.reject(new ApiError({ type: 'about:blank', title: '', status: 401, code: 'UNAUTHENTICATED' }))
+            : saveAttemptAnswer(initial.attemptId, questionId, body),
         persist: (pending) => queue?.write(pending),
         schedule: (fn, ms) => {
           const id = setTimeout(fn, ms);
@@ -334,7 +343,8 @@ export function AttemptView({
       if (state.kind === 'failed') {
         // ASM-022: nothing is lost, the player is enabled again and the student sends again.
         setSubmitError(state.error);
-        setUnsure(state.outcome === 'unanswered');
+        // A session that ended (no outcome) says nothing about a try that got no answer before it.
+        if (state.outcome) setUnsure(state.outcome === 'unanswered');
         finishedRef.current = false;
         setFailures((n) => n + 1);
         flushStep();
@@ -429,9 +439,13 @@ export function AttemptView({
     setSubmitError(null);
     setSending(true);
     const limit = setTimeout(() => wait.abort(), READ_BEFORE_HAND_IN_MS);
+    let readError: unknown;
     // Raced with the abort: also a request still waiting for its token holds nothing back.
     const fresh = await Promise.race([
-      getQuizAttempt(initial.attemptId, { signal: wait.signal }).catch(() => null),
+      getQuizAttempt(initial.attemptId, { signal: wait.signal }).catch((error: unknown) => {
+        readError = error;
+        return null;
+      }),
       new Promise<null>((resolve) => wait.signal.addEventListener('abort', () => resolve(null))),
     ]);
     clearTimeout(limit);
@@ -447,6 +461,15 @@ export function AttemptView({
       setStale(adopted === 'replaced' || dropsRef.current !== drops ? 'replaced' : 'held');
       setSpoken(false);
       setHeld((n) => n + 1);
+      if (!onPageRef.current) onLeftRef.current({ kind: 'refused', timeUp: false });
+      return;
+    }
+    // The re-login was closed on the read: a submission now would open it again. With time left nothing is sent by
+    // itself, so the page says to press again.
+    if (loginPutOff() && isSignedOut(readError)) {
+      setSending(false);
+      setSubmitError(readError);
+      setFailures((n) => n + 1);
       if (!onPageRef.current) onLeftRef.current({ kind: 'refused', timeUp: false });
       return;
     }
@@ -499,7 +522,7 @@ export function AttemptView({
       // already submitted and flash the "closed" dialog before the result page (DEVCR-M3-9 R2-3).
       if (doneRef.current || finishedRef.current || document.visibilityState !== 'visible') return;
       // A press is asking already, and decides with what it reads (#716).
-      if (checkingRef.current) return;
+      if (checkingRef.current || loginPutOff()) return;
       const at = playerClock.now();
       if (at - last < RESYNC_MIN_MS) return;
       last = at;
@@ -554,6 +577,21 @@ export function AttemptView({
     // beforeunload, so the retries in memory keep running and still deliver the answers once the network is back.
     return () => window.removeEventListener('online', onOnline);
   }, [saver]);
+
+  // Signed in again: what waited goes at once. A waiting hand-in carries the answers; a save beside it could find the
+  // attempt closed.
+  const auth = useAuth().state;
+  const signedIn = auth.status === 'signed-in';
+  const putOff = auth.status === 'expired' && auth.dismissed === true;
+  const wasSignedInRef = useRef(signedIn);
+  useEffect(() => {
+    const back = signedIn && !wasSignedInRef.current;
+    wasSignedInRef.current = signedIn;
+    if (!back || doneRef.current) return;
+    const submission = Submission.running(initial.attemptId);
+    if (submission) submission.retryNow();
+    else saver.retryNow();
+  }, [signedIn, saver, initial.attemptId]);
 
   // Unsaved answers may not reach the server (the queue is a backup, R65): the browser asks before leaving.
   useEffect(() => {
@@ -680,15 +718,27 @@ export function AttemptView({
         </div>
       </div>
 
-      {warning ? (
+      {warning && !(sending && putOff) ? (
         <Notification tone="warning" title={t('player.timer.warningTitle')}>
           {t('player.timer.warningText')}
         </Notification>
       ) : null}
-      {saver.offline ? (
+      {/* While the hand-in waits for the sign-in, its own notice says it. */}
+      {saver.offline && !(sending && putOff && submitError) ? (
         // polite, not an alert: the banner comes back with every retry and must not interrupt reading (DEVCR-M3-9 NIT-5)
-        <Notification tone="warning" live="polite" title={t('player.offline.title')}>
-          {queue?.healthy ? t('player.offline.kept') : t('player.offline.text')}{' '}
+        <Notification
+          tone="warning"
+          live="polite"
+          title={putOff ? t('player.signedOut.title') : t('player.offline.title')}
+        >
+          {putOff
+            ? queue?.healthy
+              ? t('player.signedOut.kept')
+              : t('player.signedOut.text')
+            : queue?.healthy
+              ? t('player.offline.kept')
+              : t('player.offline.text')}{' '}
+          {putOff && countdown.hasLimit && !sending ? `${t('player.signedOut.late')} ` : null}
           {t('player.offline.pending', { count: saver.pendingCount })}
         </Notification>
       ) : null}
@@ -723,7 +773,15 @@ export function AttemptView({
       {submitError ? (
         <Notification
           tone="danger"
-          title={unsure ? t('player.left.submitUnknown') : t('player.submit.failedTitle')}
+          title={
+            unsure
+              ? t('player.left.submitUnknown')
+              : sending && putOff
+                ? t('player.signedOut.title')
+                : !sending && isSignedOut(submitError)
+                  ? t('player.submit.signedOutTitle')
+                  : t('player.submit.failedTitle')
+          }
           action={
             sending ? undefined : (
               <Button id="quiz-submit-again" variant="secondary" onPress={() => void handIn()}>
@@ -733,8 +791,14 @@ export function AttemptView({
           }
         >
           {sending
-            ? t('player.submit.retrying')
-            : `${unsure ? t('player.submit.unknownText') : t('player.submit.failedText')} ${problemText(submitError)}`}
+            ? putOff
+              ? `${t('player.signedOut.submit')}${countdown.hasLimit ? ` ${t('player.signedOut.late')}` : ''}`
+              : t('player.submit.retrying')
+            : !unsure && isSignedOut(submitError)
+              ? signedIn
+                ? t('player.submit.signedInAgainText')
+                : t('player.submit.signedOutText')
+              : `${unsure ? t('player.submit.unknownText') : t('player.submit.failedText')} ${problemText(submitError)}`}
         </Notification>
       ) : null}
 

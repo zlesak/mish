@@ -89,10 +89,9 @@ s `Idempotent-Replay: true` bez druhého zápisu, jiný požadavek se stejným k
 chybějící povinný klíč `400`. Ukládají se jen úspěšné odpovědi; neúspěšný pokus klíč uvolní. Souběžný
 duplikát počká na první požadavek (`waitMs`). Běžící požadavek prodlužuje zámek klíče každou třetinu `lockMs`,
 takže i dlouhé nahrávání si klíč drží; převzít jde jen zámek, který se přestal prodlužovat (požadavek zemřel), a
-zápisy původního požadavku jsou pak oplocené tokenem zámku (DEVCR m2). Otisk zahrnuje i query string. **Mez:**
-kdyby heartbeat nefungoval déle než `lockMs` (např. výpadek Monga přes 60 s) a požadavek přitom dál běžel, opakování
-klíč převezme a zápis modulu proběhne dvakrát; token zabrání jen tomu, aby se uložila odpověď zastaralého požadavku.
-Plně to vyřeší jen modul, který uloží odpověď ve své transakci, nebo přirozený klíč (DEVCR n4).
+zápisy původního požadavku jsou pak oplocené tokenem zámku (DEVCR m2). Otisk zahrnuje i query string. Transakce, která zapisuje,
+volá `noteIdempotentWrite(session, { id })` (#737): takový klíč se neuvolní ani nepřevezme, a když se k němu
+nepodařilo uložit odpověď, opakování dostane `409 REQUEST_ALREADY_DONE` s `params.id`.
 
 **Antivirus.** `ClamdScanner` posílá soubor clamd přes `INSTREAM` s timeoutem a circuit breakerem.
 Čistý je jen přesně `stream: OK` ukončené NUL, které přišlo až po konci proudu. `FOUND` = zavirovaný;

@@ -18,8 +18,11 @@ export interface AuthSettings {
   /** Realm URL, e.g. `${location.origin}/auth/realms/mish`. */
   authority: string;
   clientId: string;
-  /** Text of the button that loads the app when another person took over the page and it does not load by itself. */
-  reloadText?: () => string;
+  /**
+   * Text of the button that loads the app when the page is over (another person took it, or `signedOut` in another
+   * tab) and the new one does not load by itself.
+   */
+  reloadText?: (signedOut: boolean) => string;
   /** Text of the button that finishes a sign-out whose way to Keycloak did not work. */
   signOutText?: () => string;
 }
@@ -30,7 +33,7 @@ export interface AuthEnvironment {
   navigate: (url: string) => void;
   /** Full-page navigation that leaves no way back to the current address. */
   replace: (url: string) => void;
-  popupSignin: (url: string) => Promise<string>;
+  popupSignin: (url: string | Promise<string>) => Promise<string>;
   silentSignin: (url: string) => Promise<string>;
   clearLocalData: () => Promise<void>;
 }
@@ -78,12 +81,29 @@ export function isSigninCallback(url: URL): boolean {
 }
 
 /**
+ * A page that could not ask who is here asks once more when the user comes back to it or the connection does; no
+ * polling.
+ */
+function askAgainWhenBack(auth: AuthClient) {
+  let asking = false;
+  const ask = () => {
+    const state = auth.getState();
+    if (asking || state.status !== 'anonymous' || !state.unavailable) return;
+    asking = true;
+    void auth.restore().finally(() => (asking = false));
+  };
+  window.addEventListener('focus', ask);
+  window.addEventListener('online', ask);
+}
+
+/**
  * Start-up: finishes a full-page sign-in (and drops code and state from the address bar), otherwise restores the
  * session from Keycloak's SSO session in a hidden frame. A failed callback (stale or replayed state) still tries the
  * restore: Keycloak may have a session. Never navigates away; anonymous when there is no session.
  */
 export async function startAuth(): Promise<void> {
   const auth = getAuthClient();
+  askAgainWhenBack(auth);
   auth.joinOtherTabs(userChannel);
   void auth.clearStaleState();
   const url = new URL(window.location.href);

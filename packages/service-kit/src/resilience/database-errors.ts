@@ -29,5 +29,18 @@ export function isDatabaseUnavailable(error: unknown): boolean {
   return error instanceof Error && NAMES.has(error.name);
 }
 
+/**
+ * A failed write after which it is not known whether it was stored (#737): the database was lost, or the driver could
+ * not learn the result of a commit. Nothing that the write may refer to is deleted then.
+ */
+export function isCommitUnknown(error: unknown): boolean {
+  if (isDatabaseUnavailable(error)) return true;
+  return (
+    (error as { hasErrorLabel?: (label: string) => boolean } | null)?.hasErrorLabel?.(
+      'UnknownTransactionCommitResult',
+    ) === true
+  );
+}
+
 /** `Retry-After` of the 503 answered for such an error, seconds. */
 export const DATABASE_RETRY_AFTER_S = 5;

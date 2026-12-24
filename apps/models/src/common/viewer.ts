@@ -6,7 +6,7 @@ export interface Viewer {
   user: AuthUser | undefined;
   isTeacher: boolean;
   isAdmin: boolean;
-  /** Full-page sign-in that comes back to this URL. */
+  /** Full-page sign-in that comes back to this URL; a failure is said on `/sign-in`. */
   signIn: () => Promise<void>;
   /**
    * May edit, publish and delete the model (permissions.yaml model.edit-own/-others, D1): a teacher their own model,
@@ -16,7 +16,7 @@ export interface Viewer {
 }
 
 export function useViewer(): Viewer {
-  const { state, user, hasRole, signIn } = useAuth();
+  const { state, user, hasRole, signInFromPage } = useAuth();
   const isTeacher = hasRole('teacher');
   const isAdmin = hasRole('admin');
   return {
@@ -24,7 +24,7 @@ export function useViewer(): Viewer {
     user,
     isTeacher,
     isAdmin,
-    signIn: () => signIn(),
+    signIn: () => signInFromPage(),
     canManage: (model) => {
       if (!user) return false;
       const own = model.ownerId != null && model.ownerId === user.id;

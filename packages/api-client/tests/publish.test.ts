@@ -210,16 +210,18 @@ describe('sendCreate and createdItem (#646)', () => {
 
   it('keeps a create open only while nothing is known about it', async () => {
     const ref = none();
-    await expect(sendCreate(fail(lost), 'first', ref)).rejects.toBe(lost);
+    await expect(sendCreate(fail(lost), 'first', ref, answered)).rejects.toBe(lost);
     expect(ref.current).toMatchObject({ body: 'first' });
     const refusal = none();
-    await expect(sendCreate(fail(refused(422, 'X')), 'first', refusal)).rejects.toMatchObject({ status: 422 });
+    await expect(sendCreate(fail(refused(422, 'X')), 'first', refusal, answered)).rejects.toMatchObject({
+      status: 422,
+    });
     expect(refusal.current).toBeUndefined();
   });
 
   it('repeats the open create with its own key and body', async () => {
     const write = vi.fn<(body: string, key: string) => Promise<string>>(answered);
-    await expect(sendCreate(write, 'second', open())).resolves.toEqual({
+    await expect(sendCreate(write, 'second', open(), answered)).resolves.toEqual({
       created: 'item',
       body: 'first',
       repeated: true,
@@ -231,7 +233,10 @@ describe('sendCreate and createdItem (#646)', () => {
     const write = vi
       .fn<(body: string, key: string) => Promise<string>>(answered)
       .mockRejectedValueOnce(refused(status, 'X'));
-    await expect(sendCreate(write, 'second', open())).resolves.toMatchObject({ body: 'second', repeated: false });
+    await expect(sendCreate(write, 'second', open(), answered)).resolves.toMatchObject({
+      body: 'second',
+      repeated: false,
+    });
     expect(write.mock.calls[1]![0]).toBe('second');
     expect(write.mock.calls[1]![1]).not.toBe('k1');
   });
@@ -239,14 +244,14 @@ describe('sendCreate and createdItem (#646)', () => {
   it.each([403, 429])('creates nothing when the repeat is answered %d', async (status) => {
     const write = vi.fn(fail(refused(status, 'X')));
     const ref = open();
-    await expect(sendCreate(write, 'second', ref)).rejects.toMatchObject({ code: 'CREATE_UNKNOWN' });
+    await expect(sendCreate(write, 'second', ref, answered)).rejects.toMatchObject({ code: 'CREATE_UNKNOWN' });
     expect(write).toHaveBeenCalledTimes(1);
     expect(ref.current?.key).toBe('k1');
   });
 
   it('passes on the end of the session and keeps the create open', async () => {
     const ref = open();
-    await expect(sendCreate(fail(refused(401, 'UNAUTHENTICATED')), 'second', ref)).rejects.toMatchObject({
+    await expect(sendCreate(fail(refused(401, 'UNAUTHENTICATED')), 'second', ref, answered)).rejects.toMatchObject({
       status: 401,
     });
     expect(ref.current?.key).toBe('k1');
@@ -254,7 +259,7 @@ describe('sendCreate and createdItem (#646)', () => {
 
   it('creates nothing once the server may have forgotten the key', async () => {
     const write = vi.fn<(body: string, key: string) => Promise<string>>(answered);
-    await expect(sendCreate(write, 'second', open(Date.now() - 24 * 3_600_000))).rejects.toMatchObject({
+    await expect(sendCreate(write, 'second', open(Date.now() - 24 * 3_600_000), answered)).rejects.toMatchObject({
       code: 'CREATE_STALE',
     });
     expect(write).not.toHaveBeenCalled();
@@ -270,5 +275,56 @@ describe('sendCreate and createdItem (#646)', () => {
     const down = open();
     await expect(createdItem(down, fail(refused(403, 'FORBIDDEN')))).rejects.toMatchObject({ code: 'CREATE_UNKNOWN' });
     expect(down.current?.key).toBe('k1');
+  });
+});
+
+// #737: the server knows the key wrote but has no stored answer: the 409 names what was made.
+const answered = () => Promise.resolve('item');
+
+describe('sendCreate: a repeat answered REQUEST_ALREADY_DONE (#737)', () => {
+  const done = (params?: Record<string, unknown>) =>
+    Object.assign(Object.create(ApiError.prototype), { status: 409, code: 'REQUEST_ALREADY_DONE', params });
+  const open = () => ({ current: { body: 'first', key: 'k1', sentAt: Date.now() } as OpenCreate<string> | undefined });
+  type Item = { id: string; version?: number };
+  const read = vi.fn((id: string) => Promise.resolve<Item>({ id, version: 4 }));
+
+  it('sends nothing further: it reads the made item, as version 1, and keeps the create open for the caller', async () => {
+    const write = vi.fn<(body: string, key: string) => Promise<Item>>(fail(done({ id: 'made' })));
+    const ref = open();
+    await expect(sendCreate(write, 'second', ref, read)).resolves.toEqual({
+      created: { id: 'made', version: 1 },
+      body: 'first',
+      repeated: true,
+    });
+    expect(write.mock.calls).toEqual([['first', 'k1']]);
+    expect(ref.current?.key).toBe('k1');
+  });
+
+  it('the same when it answers the first send of a create', async () => {
+    const write = vi.fn<(body: string, key: string) => Promise<Item>>(fail(done({ id: 'made' })));
+    const ref = { current: undefined as OpenCreate<string> | undefined };
+    await expect(sendCreate(write, 'first', ref, read)).resolves.toMatchObject({ repeated: true, body: 'first' });
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it('the item deleted meanwhile is CREATE_STALE; one not readable keeps the create open', async () => {
+    const write = vi.fn<(body: string, key: string) => Promise<string>>(fail(done({ id: 'made' })));
+    const gone = open();
+    await expect(sendCreate(write, 'second', gone, fail(refused(404, 'NOT_FOUND')))).rejects.toMatchObject({
+      code: 'CREATE_STALE',
+    });
+    expect(gone.current).toBeUndefined();
+    const down = open();
+    await expect(sendCreate(write, 'second', down, fail(lost))).rejects.toMatchObject({ code: 'CREATE_UNKNOWN' });
+    expect(down.current?.key).toBe('k1');
+    expect(write).toHaveBeenCalledTimes(2);
+  });
+
+  it('without an id it is said to the person, and nothing further is sent', async () => {
+    const write = vi.fn<(body: string, key: string) => Promise<string>>(fail(done()));
+    const ref = open();
+    await expect(sendCreate(write, 'second', ref, answered)).rejects.toMatchObject({ code: 'REQUEST_ALREADY_DONE' });
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(ref.current).toBeUndefined();
   });
 });

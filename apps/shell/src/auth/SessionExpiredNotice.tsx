@@ -1,8 +1,7 @@
-import { useState } from 'react';
-import { useAuth } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
 import { ErrorBoundary } from '../ErrorBoundary';
-import { PlainSessionNotice } from './PlainSessionExpired';
+import { PlainSessionNotice, SigningInStatus } from './PlainSessionExpired';
+import { useReauthentication, type Failure } from './useReauthentication';
 import { useSessionParts } from './useSessionParts';
 
 // Loaded only after the user closed the re-login dialog (not part of any first load, nfr.md).
@@ -19,32 +18,49 @@ type Parts = Awaited<ReturnType<typeof loadParts>>;
  */
 export function SessionExpiredNotice() {
   const { parts, missing } = useSessionParts(true, loadParts, 'session notice');
-  const { reauthenticate } = useAuth();
-  const [failed, setFailed] = useState(false);
-  const signInAgain = () => {
-    setFailed(false);
-    void reauthenticate().then((ok) => setFailed(!ok));
-  };
-  const plain = <PlainSessionNotice failed={failed} onSignIn={signInAgain} />;
+  const { busy, failed, signInAgain } = useReauthentication();
+  const plain = <PlainSessionNotice busy={busy} failed={failed} onSignIn={signInAgain} />;
   if (!parts) return missing ? plain : null;
   return (
     <ErrorBoundary name="session notice" fallback={plain}>
-      <Notice parts={parts} failed={failed} onSignIn={signInAgain} />
+      <Notice parts={parts} busy={busy} failed={failed} onSignIn={signInAgain} />
     </ErrorBoundary>
   );
 }
 
-function Notice({ parts, failed, onSignIn }: { parts: Parts; failed: boolean; onSignIn: () => void }) {
+function Notice({
+  parts,
+  busy,
+  failed,
+  onSignIn,
+}: {
+  parts: Parts;
+  busy: boolean;
+  failed: Failure;
+  onSignIn: () => void;
+}) {
   const { t } = useTranslation('shell');
   const { Notification } = parts.notification;
   const { Button } = parts.button;
+  // The status is beside the alert, and the button's new name is kept out of it: told once.
   return (
-    <Notification
-      tone="warning"
-      title={t('session.expiredTitle')}
-      action={<Button onPress={onSignIn}>{t('session.signInAgain')}</Button>}
-    >
-      {failed ? t('session.failed') : t('session.dismissedText')}
-    </Notification>
+    <>
+      <SigningInStatus busy={busy} />
+      <Notification
+        tone="warning"
+        title={t('session.expiredTitle')}
+        action={
+          <span aria-live="off">
+            <Button onPress={onSignIn}>{busy ? t('session.signingIn') : t('session.signInAgain')}</Button>
+          </span>
+        }
+      >
+        {failed === 'unavailable'
+          ? t('session.unavailable')
+          : failed
+            ? t('session.failed')
+            : t('session.dismissedText')}
+      </Notification>
+    </>
   );
 }

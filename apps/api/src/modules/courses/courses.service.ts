@@ -13,6 +13,7 @@ import {
   type PermissionMatrix,
   type Principal,
   type Result,
+  noteIdempotentWrite,
 } from '@mish/service-kit';
 import { actionFilter } from '../../shared/action-filter';
 import { literalRegex } from '../../shared/query-text';
@@ -247,6 +248,7 @@ export class CoursesService {
       await this.transaction(async (session) => {
         await this.reserveOwners(session, [principal.sub], undefined);
         await this.collection.insertOne(doc, { session });
+        await noteIdempotentWrite(session, { id: doc._id });
         await this.publishChaptersChanged(session, doc);
       });
     } catch (e) {
@@ -437,6 +439,7 @@ export class CoursesService {
             version: written.revision,
           },
         });
+        await noteIdempotentWrite(session, { id: grant.id });
         return written;
       });
     } catch (e) {

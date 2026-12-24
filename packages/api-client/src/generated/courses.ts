@@ -820,6 +820,7 @@ export const ProblemCode = {
   JOIN_CODE_INVALID: 'JOIN_CODE_INVALID',
   TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
+  REQUEST_ALREADY_DONE: 'REQUEST_ALREADY_DONE',
   OPERATION_FINISHED: 'OPERATION_FINISHED',
   MALWARE_DETECTED: 'MALWARE_DETECTED',
   FILE_TOO_LARGE: 'FILE_TOO_LARGE',
@@ -872,7 +873,8 @@ export interface ProblemFieldError {
 /**
  * Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`
  * u `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,
- * `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,
+ * `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`
+ * u `REQUEST_ALREADY_DONE`. Hodnoty jsou data,
  * ne hotové věty.
  */
 export type ProblemParams = { [key: string]: unknown };
@@ -912,7 +914,8 @@ export interface Problem {
   /**
    * Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`
    * u `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,
-   * `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,
+   * `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`
+   * u `REQUEST_ALREADY_DONE`. Hodnoty jsou data,
    * ne hotové věty.
    */
   params?: ProblemParams;
