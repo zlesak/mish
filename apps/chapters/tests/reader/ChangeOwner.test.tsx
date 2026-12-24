@@ -43,6 +43,8 @@ let refuse = false;
 let heldTeachers: Promise<void> | undefined;
 /** The teachers listed, when not both. */
 let listed: typeof teachers | undefined;
+/** The list of teachers is refused. */
+let usersRefused = false;
 /** The list of teachers says 102; its second page fails. */
 let morePagesFail = false;
 let keepRefused: string | null = null;
@@ -51,6 +53,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const key = `${init?.method ?? 'GET'} ${url.pathname}`;
   if (key === 'GET /api/users') {
     await heldTeachers;
+    if (usersRefused) return json({ type: 'about:blank', title: 'x', status: 403, code: 'NOT_PERMITTED' }, 403);
     if (listed) return json(listed);
   }
   if (stored) {
@@ -459,5 +462,32 @@ describe('the picker before a teacher can be chosen', () => {
     const picker = await screen.findByRole('dialog', { name: t('owner.title', { name: 'Stehenní kost' }) });
     await within(picker).findByText(i18n.t('common:noConnection'));
     expect(within(picker).queryByText(t('owner.loading'))).toBeNull();
+    expect(within(picker).getByRole('status').textContent).toBe(
+      `${t('owner.error')}. ${i18n.t('common:noConnection')}`,
+    );
+  });
+
+  it('a list that cannot be loaded is said as that, not as no teachers', async () => {
+    usersRefused = true;
+    onTestFinished(() => void (usersRefused = false));
+    const picker = await open(userEvent.setup());
+    await within(picker).findByRole('heading', { name: t('owner.error') });
+    expect(within(picker).getByText(i18n.t('errors:NOT_PERMITTED'))).toBeTruthy();
+    expect(within(picker).getByRole('status').textContent).toBe(
+      `${t('owner.error')}. ${i18n.t('errors:NOT_PERMITTED')}`,
+    );
+  });
+
+  it('a list that stays after a failed reread keeps its count', async () => {
+    onTestFinished(() => void (usersRefused = false));
+    const client = testQueryClient();
+    const user = userEvent.setup();
+    render(remote(i18n, '/chapters/c1', client));
+    await user.click(await screen.findByRole('button', { name: t('owner.button') }));
+    const picker = await screen.findByRole('dialog', { name: t('owner.title', { name: 'Stehenní kost' }) });
+    await within(picker).findByRole('button', { name: /Dana Svobodová/ });
+    usersRefused = true;
+    await act(() => client.refetchQueries());
+    expect(within(picker).getByRole('status').textContent).toBe(t('owner.count', { count: 2 }));
   });
 });

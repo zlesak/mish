@@ -36,10 +36,19 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
       earlier: (owner) => t('owner.earlier', { owner }),
     },
   });
-  const { step, now, picked, busy, error, unsure, users, close } = flow;
+  const { step, now, picked, busy, error, unsure, users, loading, offline, close } = flow;
   if (!isAdmin) return null;
 
   const name = model.name ?? t('common.unnamed');
+
+  // Why there is no list: said by the live region and shown in the list's place.
+  const missing = loading
+    ? { title: t('owner.loading') }
+    : offline
+      ? { title: t('owner.error'), description: t('common:noConnection') }
+      : users.isError
+        ? { title: t('owner.error'), description: problemText(users.error) }
+        : undefined;
 
   return (
     <>
@@ -61,12 +70,14 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
             cancelLabel={t('common.cancel')}
             confirmLabel={t('owner.pick')}
             listLabel={t('owner.list')}
-            resultCount={(count) => t('owner.count', { count })}
+            resultCount={(count) =>
+              // A list kept after a failed reread is still counted.
+              count || !missing ? t('owner.count', { count }) : Object.values(missing).join('. ')
+            }
+            // "Vybrat" only for a choice whose name is known: the present owner may be on a page that is not there.
+            canSelect={flow.isNamed}
             note={partialNote('teachers', flow.teachersRead)}
-            empty={{
-              title: users.isError ? t('owner.error') : t('owner.empty.title'),
-              description: users.isError ? problemText(users.error) : t('owner.empty.text'),
-            }}
+            empty={missing ?? { title: t('owner.empty.title'), description: t('owner.empty.text') }}
             hint={t('owner.hint')}
           />
         </LazySection>

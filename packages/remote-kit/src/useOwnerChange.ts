@@ -39,9 +39,12 @@ export interface OwnerChangeOptions<T extends Owned, X> {
   storedTry?: (id: string, tries: OwnerTry<X>[]) => Promise<OwnerTry<X> | false>;
   /** The change is made; `stored` = the try found by reading back, after `asked` got no answer or was refused. */
   onDone: (asked: OwnerTry<X>, stored?: OwnerTry<X>) => void;
-  /** What there is now differs from what the page shows: the remote makes its page read it. */
+  /** The page may show an older one than there is (also when nothing could be read): the remote makes it read again. */
   onStale: () => void;
-  /** Read the page again also after a conflict that may be with a lost try when nothing can be read. */
+  /**
+   * Read the page again also after a conflict that may be with a lost try when nothing can be read. An option, because
+   * the chapters' reread unticks their co-author box, which has to stay for the next try.
+   */
   staleOnUnreadConflict?: boolean;
   /** The steps start or are over: what the remote's dialog holds of its own goes back to the default. */
   onReset?: () => void;
@@ -100,6 +103,9 @@ export function useOwnerChange<T extends Owned, X = null>({
     (page) => getListUsersQueryOptions({ ...teacherParams, page }),
     { maxPages: TEACHER_PAGES, enabled: step === 'pick' },
   );
+  // Offline the load waits for the connection: it is not under way.
+  const offline = users.isPending && users.isPaused;
+  const loading = users.isPending && !offline;
   /** Names of the teachers listed before the last search: a choice made among them stays chosen. */
   const namesRef = useRef(new Map<string, string>());
 
@@ -219,6 +225,10 @@ export function useOwnerChange<T extends Owned, X = null>({
     /** Whether the name of this teacher is known, so that the choice can be confirmed. */
     isNamed: (ownerId: string) => teachers.some((u) => u.id === ownerId) || namesRef.current.has(ownerId),
     users,
+    /** No answer for this search yet, and the connection does not hold it up; also true while nothing is asked. */
+    loading,
+    /** There is no first answer to wait for until the connection is back. */
+    offline,
     items: teachers.map((user) => ({ id: user.id, label: user.name })),
     teachersRead,
     confirm,

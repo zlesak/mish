@@ -87,18 +87,24 @@ export function ChangeOwner({
       earlier: (owner) => t('owner.earlier', { owner }),
     },
   });
-  const { step, now, picked, busy, error, unsure, users, close } = flow;
+  const { step, now, picked, busy, error, unsure, users, loading, offline, close } = flow;
   useEffect(() => {
     if (step === null && staleRef.current) reread();
   });
-  // Offline the load waits for the connection: it is not under way.
-  const offline = users.isPending && users.isPaused;
-  const loading = users.isPending && !offline;
   if (!isAdmin) return null;
 
   const name = chapter.name ?? t('common.unnamed');
   // The option only means something for a previous owner other than the new one (the box is shown only then).
   const keepEffective = keep && !!now.ownerId && now.ownerId !== picked?.id;
+
+  // Why there is no list: said by the live region and shown in the list's place.
+  const missing = loading
+    ? { title: t('owner.loading') }
+    : offline
+      ? { title: t('owner.error'), description: t('common:noConnection') }
+      : users.isError
+        ? { title: t('owner.error'), description: problemText(users.error) }
+        : undefined;
 
   return (
     <>
@@ -124,20 +130,14 @@ export function ChangeOwner({
             cancelLabel={t('owner.cancel')}
             confirmLabel={t('owner.pick')}
             listLabel={t('owner.list')}
-            resultCount={(count) => (loading ? t('owner.loading') : t('owner.count', { count }))}
+            resultCount={(count) =>
+              // A list kept after a failed reread is still counted.
+              count || !missing ? t('owner.count', { count }) : Object.values(missing).join('. ')
+            }
             // "Vybrat" only for a choice whose name is known: the present owner may be on a page that is not there.
             canSelect={flow.isNamed}
             note={partialNote('teachers', flow.teachersRead)}
-            empty={
-              loading
-                ? { title: t('owner.loading') }
-                : offline
-                  ? { title: t('owner.error'), description: t('common:noConnection') }
-                  : {
-                      title: users.isError ? t('owner.error') : t('owner.empty.title'),
-                      description: users.isError ? problemText(users.error) : t('owner.empty.text'),
-                    }
-            }
+            empty={missing ?? { title: t('owner.empty.title'), description: t('owner.empty.text') }}
             hint={t('owner.hint')}
           />
         </LazySection>

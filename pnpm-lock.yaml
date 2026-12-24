@@ -1230,13 +1230,13 @@ importers:
       '@mish/auth':
         specifier: workspace:*
         version: link:../auth
+      '@mish/mf-config':
+        specifier: workspace:*
+        version: link:../../tools/mf-config
       '@mish/ui':
         specifier: workspace:*
         version: link:../ui
     devDependencies:
-      '@mish/mf-config':
-        specifier: workspace:*
-        version: link:../../tools/mf-config
       '@tanstack/react-query':
         specifier: 5.108.4
         version: 5.108.4(@types/react@19.3.3)(react@19.3.1)

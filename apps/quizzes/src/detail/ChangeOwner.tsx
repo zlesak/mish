@@ -46,10 +46,19 @@ export function ChangeOwner({
       earlier: (owner) => t('detail.owner.earlier', { owner }),
     },
   });
-  const { step, now, picked, busy, error, unsure, users, close } = flow;
+  const { step, now, picked, busy, error, unsure, users, loading, offline, close } = flow;
   if (!isAdmin) return null;
 
   const name = quiz.name ?? t('common.unnamed');
+
+  // Why there is no list: said by the live region and shown in the list's place.
+  const missing = loading
+    ? { title: t('detail.owner.loading') }
+    : offline
+      ? { title: t('detail.owner.error'), description: t('common:noConnection') }
+      : users.isError
+        ? { title: t('detail.owner.error'), description: problemText(users.error) }
+        : undefined;
 
   return (
     <>
@@ -71,12 +80,14 @@ export function ChangeOwner({
             cancelLabel={t('detail.owner.cancel')}
             confirmLabel={t('detail.owner.pick')}
             listLabel={t('detail.owner.list')}
-            resultCount={(count) => t('detail.owner.count', { count })}
+            resultCount={(count) =>
+              // A list kept after a failed reread is still counted.
+              count || !missing ? t('detail.owner.count', { count }) : Object.values(missing).join('. ')
+            }
+            // "Vybrat" only for a choice whose name is known: the present owner may be on a page that is not there.
+            canSelect={flow.isNamed}
             note={partialNote('teachers', flow.teachersRead)}
-            empty={{
-              title: users.isError ? t('detail.owner.error') : t('detail.owner.empty.title'),
-              description: users.isError ? problemText(users.error) : t('detail.owner.empty.text'),
-            }}
+            empty={missing ?? { title: t('detail.owner.empty.title'), description: t('detail.owner.empty.text') }}
             hint={t('detail.owner.hint')}
           />
         </LazySection>

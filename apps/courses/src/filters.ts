@@ -5,6 +5,9 @@
 import type { FilterSchema, FilterValues } from '@mish/ui/filter-bar';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import type { ListCoursesParams } from '@mish/api-client/courses';
+import { pageOf, scopeMemory, stateOf } from '@mish/remote-kit/listing';
+
+export { pageOf, states } from '@mish/remote-kit/listing';
 
 export const PAGE_SIZE = 20;
 
@@ -36,8 +39,6 @@ export type CourseFilters = FilterValues<typeof filterSchema>;
 /** Criteria inside the "Filtry" panel (the count on its button): Stav, staff only. */
 export const panelKeys = ['state'] as const;
 
-export const states = ['published', 'draft'] as const;
-
 export interface CourseViewer {
   isTeacher: boolean;
   isAdmin: boolean;
@@ -47,18 +48,6 @@ export interface CourseViewer {
 export const isStaff = (viewer: CourseViewer): boolean => viewer.isTeacher || viewer.isAdmin;
 /** Whether the viewer chooses between "Moje kurzy" and "Všechny kurzy": a teacher who is not an admin. */
 export const hasScope = (viewer: CourseViewer): boolean => viewer.isTeacher && !viewer.isAdmin;
-
-/** One state from the Stav ticks: none or both ticked (or values from an edited URL) = no state filter. */
-export function stateOf(values: readonly string[]): (typeof states)[number] | undefined {
-  const known = states.filter((s) => values.includes(s));
-  return known.length === 1 ? known[0] : undefined;
-}
-
-/** 1-based page number from the URL; anything else is page 1. */
-export function pageOf(values: Pick<CourseFilters, 'page'>): number {
-  const page = Number(values.page);
-  return Number.isInteger(page) && page >= 1 ? page : 1;
-}
 
 /**
  * The `listCourses` query for the URL state. A student asks for "Moje kurzy" (`visible=true`, CRS-030) and never
@@ -86,22 +75,4 @@ export function listParams(values: CourseFilters, viewer: CourseViewer): ListCou
 /** Where the teacher's last Moje kurzy / Všechny kurzy choice is kept (on this device, as the chapters' #57). */
 export const SCOPE_STORAGE_KEY = 'mish.courses.scope';
 
-export function rememberedScope(storage: Pick<Storage, 'getItem'> | undefined): Scope | undefined {
-  try {
-    const value = storage?.getItem(SCOPE_STORAGE_KEY);
-    return (scopes as readonly string[]).includes(value ?? '') ? (value as Scope) : undefined;
-  } catch (error) {
-    // Storage blocked (private mode, policy): the listing simply starts with "Moje kurzy".
-    console.warn('[courses] the remembered scope cannot be read', (error as Error | undefined)?.name);
-    return undefined;
-  }
-}
-
-export function rememberScope(storage: Pick<Storage, 'setItem'> | undefined, scope: Scope): void {
-  try {
-    storage?.setItem(SCOPE_STORAGE_KEY, scope);
-  } catch (error) {
-    // Not remembered; the choice still applies to this listing.
-    console.warn('[courses] the scope cannot be remembered', (error as Error | undefined)?.name);
-  }
-}
+export const { rememberedScope, rememberScope } = scopeMemory('courses', SCOPE_STORAGE_KEY, scopes);
