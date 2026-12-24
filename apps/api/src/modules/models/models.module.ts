@@ -11,6 +11,7 @@ import { ModelAreaNames, ModelAreaNamesImpl } from './area-names';
 import { ModelOwnerSource, ModelOwnerSourceImpl } from './owner-source';
 import { ModelsPublicApi } from './public-api';
 import { ModelsPublicApiImpl } from './public-api.impl';
+import { PicturesService } from './pictures/pictures.service';
 import { UploadsService } from './uploads.service';
 import { UsersModule, UsersPublicApi } from '../users';
 import { UsageConsumer } from './usage.consumer';
@@ -40,6 +41,7 @@ import { UsageConsumer } from './usage.consumer';
     ModelsService,
     ModelConversion,
     UploadsService,
+    PicturesService,
     ModelLoader,
     UsageConsumer,
     ModelsCleanup,

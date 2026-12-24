@@ -50,6 +50,10 @@ import {
   type ModelDocument,
   type ModelInput,
   type ModelOrientation,
+  type ModelPicture,
+  type PendingPicture,
+  type PictureInput,
+  type PictureView,
   type ImpactInput,
   type ModelUpdate,
   type UploadDocument,
@@ -57,6 +61,13 @@ import {
 import { MAX_IMPACT_ITEMS, quizImpacts, type QuizImpact } from './impact';
 import { distinctCsvIds, MAX_PREVIEW_CSV_FILES, readCsvs, storedTree } from './tree-files';
 import { OwnerDirectory } from './options';
+import {
+  deletePictureFiles,
+  releasePicture,
+  removeModelPictures,
+  removePicture,
+  takePicture,
+} from './pictures/picture-store';
 import {
   AttemptSnapshotFiles,
   ModelChapterAreaLinks,
@@ -313,6 +324,25 @@ export class ModelsService implements OnModuleInit {
     return ok(usable);
   }
 
+  /**
+   * The uploaded picture a save names now belongs to the model (MOD-041): the caller's own and unused, else 422
+   * UPLOAD_UNKNOWN. Throws Abort, so the whole save is rolled back.
+   */
+  private async takeUploadedPicture(
+    session: ClientSession,
+    input: PictureInput,
+    owner: string,
+    modelId: string,
+  ): Promise<PendingPicture> {
+    const taken = await takePicture(this.mongo.db(), session, input.pictureId, owner, modelId);
+    if (taken === null)
+      throw new Abort({
+        code: 'VALIDATION_FAILED',
+        errors: [{ pointer: '/picture/pictureId', code: 'UPLOAD_UNKNOWN' }],
+      });
+    return { ...taken, view: input.view };
+  }
+
   private nameError(raw: string): AppError | null {
     // MOD-006 trim, MOD-007 a model needs a name.
     return raw.trim() === '' ? { code: 'VALIDATION_FAILED', errors: [{ pointer: '/name', code: 'REQUIRED' }] } : null;
@@ -338,6 +368,10 @@ export class ModelsService implements OnModuleInit {
       const view = await this.inTransaction(async (session) => {
         const reserved = await this.reserveUploads(input.files, principal.sub, id.toHexString(), session);
         if (!reserved.ok) throw new Abort(reserved.error);
+        const picture =
+          input.picture === undefined
+            ? undefined
+            : await this.takeUploadedPicture(session, input.picture, principal.sub, id.toHexString());
         const operation = await this.operations.start(session, {
           kind: 'model-processing',
           initiatorId: principal.sub,
@@ -366,7 +400,9 @@ export class ModelsService implements OnModuleInit {
           otherTextures: [],
           hasTextures: false,
           orientation: input.orientation ?? null,
-          pending: { files: input.files, operationId: operation.id },
+          picture: null,
+          pictureView: null,
+          pending: { files: input.files, operationId: operation.id, ...(picture === undefined ? {} : { picture }) },
           usage: { chapters: [], quizzes: [] },
         };
         await this.models().insertOne(doc, { session });
@@ -404,14 +440,20 @@ export class ModelsService implements OnModuleInit {
       const refused = await this.mappingError(doc, input.files, areaMapping, principal);
       if (refused !== null) return err(refused);
     }
+    // The picture a synchronous save replaces; its bytes go after the commit.
+    let replaced: string | undefined;
     try {
       const view = await this.inTransaction(async (session) => {
+        replaced = undefined;
         const current = await this.models().findOne({ _id: doc._id }, { session });
         if (current === null) throw new Abort({ code: 'NOT_FOUND' });
         if (current.version !== input.version)
           throw new Abort({ code: 'VERSION_CONFLICT', params: { currentVersion: current.version } });
         // A replacement waits for the running processing; a model whose processing failed may get new files.
         if (input.files !== undefined && current.pending !== null) throw new Abort({ code: 'MODEL_PROCESSING' });
+        // MOD-041: a picture alone is a picture of the current files, so there must be some and none on their way.
+        if (input.files === undefined && input.picture !== undefined)
+          if (current.pending !== null || current.files === null) throw new Abort({ code: 'MODEL_PROCESSING' });
         const set: Partial<ModelDocument> = {
           name,
           nameKey: normalizeSearchText(name),
@@ -423,6 +465,12 @@ export class ModelsService implements OnModuleInit {
         };
         let operation: OperationView;
         if (input.files === undefined) {
+          if (input.picture !== undefined) {
+            const { view, ...picture } = await this.takeUploadedPicture(session, input.picture, principal.sub, id);
+            Object.assign(set, { picture, pictureView: view });
+            replaced = current.picture?.id;
+            if (replaced !== undefined) await removePicture(this.mongo.db(), session, replaced);
+          }
           operation = await this.operations.startFinished(session, {
             kind: 'model-processing',
             initiatorId: principal.sub,
@@ -431,6 +479,10 @@ export class ModelsService implements OnModuleInit {
         } else {
           const reserved = await this.reserveUploads(input.files, principal.sub, id, session, current);
           if (!reserved.ok) throw new Abort(reserved.error);
+          const picture =
+            input.picture === undefined
+              ? undefined
+              : await this.takeUploadedPicture(session, input.picture, principal.sub, id);
           operation = await this.operations.start(session, {
             kind: 'model-processing',
             initiatorId: principal.sub,
@@ -445,6 +497,7 @@ export class ModelsService implements OnModuleInit {
               operationId: operation.id,
               initiatorId: principal.sub,
               ...(areaMapping.length > 0 ? { areaMapping } : {}),
+              ...(picture === undefined ? {} : { picture }),
             },
           });
         }
@@ -459,6 +512,7 @@ export class ModelsService implements OnModuleInit {
         await noteIdempotentWrite(session, { id: operation.id });
         return operation;
       });
+      if (replaced !== undefined) await deletePictureFiles(this.mongo.db(), [replaced]);
       this.audit.record({ action: 'update', outcome: 'success', entity: { type: 'model', id, name } });
       // AUD-011: the manual relink of removed areas (no content: the model only).
       if (areaMapping.length > 0)
@@ -640,6 +694,11 @@ export class ModelsService implements OnModuleInit {
     await ctx.progress(90, 'SAVE');
     const switched = await this.inTransaction(async (session) => {
       await ctx.fence(session);
+      // Read here: a save of metadata may have changed the picture since `model` was read.
+      const current = await models.findOne({ _id: oid, 'pending.operationId': ctx.operationId }, { session });
+      if (current === null) return null;
+      const { picture, pictureView } = switchedPicture(current, root.id, textures.mainTexture?.textureFileId);
+      const dropped = current.picture && current.picture.id !== picture?.id ? current.picture.id : undefined;
       const after = await models.findOneAndUpdate(
         { _id: oid, 'pending.operationId': ctx.operationId },
         {
@@ -651,6 +710,8 @@ export class ModelsService implements OnModuleInit {
             mainTexture: textures.mainTexture,
             otherTextures: [...textures.otherTextures],
             hasTextures: textures.hasTextures,
+            picture,
+            pictureView,
             processingState: 'ready',
             processingOperationId: null,
             pending: null,
@@ -719,8 +780,9 @@ export class ModelsService implements OnModuleInit {
         aggregate: { type: 'model', id: modelId },
         data: { modelId, name: after.name, state: after.state, version: after.version, ownerId: after.ownerId },
       });
+      if (dropped !== undefined) await removePicture(ctx.db, session, dropped);
       await ctx.succeed(session, outcome);
-      return { after, retain, releasable };
+      return { after, retain, releasable, dropped };
     }, ctx.client);
     if (switched === null) {
       await this.releaseIfDeleted(ctx.db, modelId);
@@ -729,6 +791,7 @@ export class ModelsService implements OnModuleInit {
     // The switch is committed: a failure from here on must not make the queue run the processing again (#262). What
     // stays released is removed by the cleanup (released uploads have expired, AS-06).
     if (!switched.retain) await this.deleteReleased(ctx.db, switched.releasable).catch(() => undefined);
+    if (switched.dropped !== undefined) await deletePictureFiles(ctx.db, [switched.dropped]);
     return outcome;
   }
 
@@ -793,6 +856,8 @@ export class ModelsService implements OnModuleInit {
       // The current tree and the older trees (MOD-020) stay the model's; only the replacement's uploads go back.
       const keep = keptIds(model).map((i) => new ObjectId(i));
       await uploads.updateMany({ modelId, _id: { $nin: keep } }, { $set: { modelId: null } }, { session });
+      // The model keeps its old picture; the one of the refused files is unused again.
+      if (model.pending.picture !== undefined) await releasePicture(failed.db, session, model.pending.picture.id);
       if (mode === 'create') {
         // A new model disappears only while no chapter uses it (the same condition as deleteModel, W7-B): a draft
         // chapter may already name it. Otherwise it stays as a failed draft without files: `processing` with the
@@ -931,6 +996,7 @@ export class ModelsService implements OnModuleInit {
     // The guard decided on `doc`: another version, even a newer one (an owner change), is not deleted on it.
     if (doc.version !== version) return err(await this.conflictOrMissing(doc._id));
     let deleted: ModelDocument;
+    let pictureIds: string[] = [];
     try {
       deleted = await this.inTransaction(async (session) => {
         const gone = await this.models().findOneAndDelete(
@@ -952,6 +1018,7 @@ export class ModelsService implements OnModuleInit {
             },
           });
         }
+        pictureIds = await removeModelPictures(this.mongo.db(), session, gone._id.toHexString());
         await this.publish(session, 'ModelDeleted', gone, gone.version + 1);
         // The files stay referenced by their uploads until deleted below; a crash here leaves uploads of a missing
         // model, which the cleanup removes (AS-06).
@@ -971,6 +1038,7 @@ export class ModelsService implements OnModuleInit {
     const fileIds = [
       ...new Set([...deleted.fileIds, ...previousFileIds(deleted), ...reserved.map((u) => u._id.toHexString())]),
     ];
+    await deletePictureFiles(this.mongo.db(), pictureIds);
     const failed = await deleteFiles(this.mongo.db(), fileIds);
     await this.uploads().deleteMany({ modelId: id, _id: { $nin: failed.map((f) => new ObjectId(f)) } });
     return ok(undefined);
@@ -1009,6 +1077,26 @@ export class ModelsService implements OnModuleInit {
       .toArray();
     return new Map(docs.map((d) => [d._id.toHexString(), d.name]));
   }
+}
+
+/**
+ * The picture of a model once its new files take over (MOD-041): the one saved with them; else none when the model file
+ * or the main texture is another one, so a model never shows a picture of other files. The chosen view goes only with
+ * the model file.
+ */
+function switchedPicture(
+  model: ModelDocument,
+  modelFileId: string,
+  mainTextureFileId: string | undefined,
+): { picture: ModelPicture | null; pictureView: PictureView | null } {
+  const saved = model.pending?.picture;
+  if (saved !== undefined) return { picture: { id: saved.id, sha256: saved.sha256 }, pictureView: saved.view };
+  const sameModel = modelFileId === model.files?.id;
+  const sameLook = sameModel && mainTextureFileId === model.mainTexture?.textureFileId;
+  return {
+    picture: sameLook ? (model.picture ?? null) : null,
+    pictureView: sameModel ? (model.pictureView ?? null) : null,
+  };
 }
 
 /** Files a model keeps through a failed or abandoned replacement: its current tree and its older trees (MOD-020). */

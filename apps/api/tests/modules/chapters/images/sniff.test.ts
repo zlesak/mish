@@ -15,12 +15,8 @@ import {
   exifTiff,
 } from './images.fixture';
 import { prepareImage } from '../../../../src/modules/chapters/images/image-store';
-import { MAX_IMAGE_DIMENSION, sniffImage } from '../../../../src/modules/chapters/images/sniff';
-import {
-  exifOrientation,
-  MalformedImageError,
-  stripMetadata,
-} from '../../../../src/modules/chapters/images/strip-metadata';
+import { MAX_IMAGE_DIMENSION, sniffImage } from '../../../../src/shared/sniff-image';
+import { exifOrientation, MalformedImageError, stripMetadata } from '../../../../src/shared/strip-metadata';
 
 // FILE-023…025 without Mongo: type by content, dimensions from the header before decoding, metadata removed.
 

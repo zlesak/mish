@@ -1,8 +1,8 @@
 import { crc32 } from 'node:zlib';
-import type { RasterType } from './sniff';
+import type { RasterType } from './sniff-image';
 
 /**
- * Removes metadata from a stored chapter image (FILE-025, T-M2-R10, ADR 0007 R58, S3) without decoding pixels: the
+ * Removes metadata from a stored picture: chapter images, model pictures (FILE-025, T-M2-R10, ADR 0007 R58, S3) without decoding pixels: the
  * browser re-encodes before upload, but the server does not rely on it (API clients). Pure TypeScript, no dependency.
  *
  * - JPEG: APP1–APP15 except the ICC profile (APP2 `ICC_PROFILE`) and Adobe (APP14 `Adobe`), and comments (COM), also

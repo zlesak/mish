@@ -20,6 +20,7 @@ import type { APIRequestContext } from '@playwright/test';
 import { SEED_IMAGE } from '../../../scripts/seed/data.ts';
 import { apiAs, bearerTokenOf, createModelViaApi, settle } from '../api';
 import { createPublishedCourse } from '../courses';
+import { makePng } from '../png';
 import { grantOnlyToGroup, seedGroup, signInViaApi, studentId } from '../groups';
 import type { TestUser } from '../keycloak';
 import { readSeed } from '../seed';
@@ -88,6 +89,7 @@ const EMPTY = {
   owner: '',
   owners: [],
   fileId: NONEXISTENT_CHILD,
+  pictureId: NONEXISTENT_CHILD,
   textureId: NONEXISTENT_CHILD,
   state: 'published',
   grants: [],
@@ -144,6 +146,38 @@ async function uploadImage(api: APIRequestContext): Promise<string> {
     'upload image',
   );
   return imageId;
+}
+
+/** The model's picture, uploaded and saved with it first when it has none. */
+async function ensurePicture(api: APIRequestContext, id: string): Promise<string> {
+  const m = await ok<{
+    pictureId: string | null;
+    name: string;
+    description: string | null;
+    studentDescription: string | null;
+    version: number;
+  }>(await api.get(`/api/models/${id}`), `model ${id}`);
+  if (m.pictureId) return m.pictureId;
+  const { pictureId } = await ok<{ pictureId: string }>(
+    await api.post('/api/models/pictures', {
+      multipart: { file: { name: 'picture.png', mimeType: 'image/png', buffer: makePng(780, 540) } },
+    }),
+    'upload model picture',
+  );
+  await ok(
+    await api.put(`/api/models/${id}`, {
+      headers: { 'Idempotency-Key': randomUUID() },
+      data: {
+        name: m.name,
+        description: m.description,
+        studentDescription: m.studentDescription,
+        version: m.version,
+        picture: { pictureId, view: null },
+      },
+    }),
+    `picture of model ${id}`,
+  );
+  return pictureId;
 }
 
 /** A chapter of `api`'s user, found by name or created (published when asked, then granted only to `onlyGroup`). */
@@ -636,7 +670,10 @@ export async function buildFixture(): Promise<Built> {
       }>(await api[owner].get(`/api/models/${id}`), `model ${cls}`);
       const texture = m.otherTextures.find((t) => t.name === 'Oblasti') ?? m.otherTextures[0];
       if (!texture) throw new Error(`authz fixture: model ${cls} has no other texture`);
-      return { kind: 'model', cls, id, owner: m.ownerId, state: m.state, fileId: m.model.id, textureId: texture.id };
+      // The heatmap's model is not saved again: a new version would reset its selections (AN-069).
+      const pictureId = cls === 'alice-heatmap' ? NONEXISTENT_CHILD : await ensurePicture(api[owner], id);
+      const own = { kind: 'model', cls, id, owner: m.ownerId, state: m.state } as const;
+      return { ...own, fileId: m.model.id, textureId: texture.id, pictureId };
     };
     const models = {
       seed: await model('alice-published', seed.model, 'alice'),

@@ -152,6 +152,21 @@ export const listModelsResponseTwoElementsItemOneTwoModelSizeMin = 0;
 export const listModelsResponseTwoElementsItemOneTwoViewerFileIdOneMax = 64;
 
 export const listModelsResponseTwoElementsItemOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listModelsResponseTwoElementsItemOneTwoPictureIdOneMax = 64;
+
+export const listModelsResponseTwoElementsItemOneTwoPictureIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listModelsResponseTwoElementsItemOneTwoPictureViewOnePositionItemMin = -1000000000;
+export const listModelsResponseTwoElementsItemOneTwoPictureViewOnePositionItemMax = 1000000000;
+
+export const listModelsResponseTwoElementsItemOneTwoPictureViewOnePositionMin = 3;
+export const listModelsResponseTwoElementsItemOneTwoPictureViewOnePositionMax = 3;
+
+export const listModelsResponseTwoElementsItemOneTwoPictureViewOneTargetItemMin = -1000000000;
+export const listModelsResponseTwoElementsItemOneTwoPictureViewOneTargetItemMax = 1000000000;
+
+export const listModelsResponseTwoElementsItemOneTwoPictureViewOneTargetMin = 3;
+export const listModelsResponseTwoElementsItemOneTwoPictureViewOneTargetMax = 3;
+
 export const listModelsResponseTwoElementsItemTwoMainTextureOneIdMax = 64;
 
 export const listModelsResponseTwoElementsItemTwoMainTextureOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -349,6 +364,54 @@ export const ListModelsResponse = zod
                 .describe(
                   'Po v1 (R94, MOD-034, PV-14). Anatomická orientace pro kostku pohledů ve vieweru; `null` = neurčená\n(kostka ukáže jen osy).\n',
                 ),
+              pictureId: zod
+                .union([
+                  zod
+                    .string()
+                    .min(1)
+                    .max(listModelsResponseTwoElementsItemOneTwoPictureIdOneMax)
+                    .regex(listModelsResponseTwoElementsItemOneTwoPictureIdOneRegExp)
+                    .describe(
+                      'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+                    ),
+                  zod.null(),
+                ])
+                .optional()
+                .describe(
+                  'Obrázek modelu (MOD-041), stahuje se přes `downloadModelPicture`; `null` = model ho nemá. Každá změna\nobrázku mu dá nové id.\n',
+                ),
+              pictureView: zod
+                .union([
+                  zod
+                    .object({
+                      position: zod
+                        .array(
+                          zod
+                            .number()
+                            .min(listModelsResponseTwoElementsItemOneTwoPictureViewOnePositionItemMin)
+                            .max(listModelsResponseTwoElementsItemOneTwoPictureViewOnePositionItemMax),
+                        )
+                        .min(listModelsResponseTwoElementsItemOneTwoPictureViewOnePositionMin)
+                        .max(listModelsResponseTwoElementsItemOneTwoPictureViewOnePositionMax)
+                        .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
+                      target: zod
+                        .array(
+                          zod
+                            .number()
+                            .min(listModelsResponseTwoElementsItemOneTwoPictureViewOneTargetItemMin)
+                            .max(listModelsResponseTwoElementsItemOneTwoPictureViewOneTargetItemMax),
+                        )
+                        .min(listModelsResponseTwoElementsItemOneTwoPictureViewOneTargetMin)
+                        .max(listModelsResponseTwoElementsItemOneTwoPictureViewOneTargetMax)
+                        .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
+                    })
+                    .describe('Záběr obrázku: kde stojí kamera a kam se dívá.'),
+                  zod.null(),
+                ])
+                .optional()
+                .describe(
+                  'Záběr, který autor pro obrázek zvolil; `null` = automatický (výchozí pohled). Je jen v odpovědi pro\ntoho, kdo smí model upravit, ostatním chybí.\n',
+                ),
             }),
           )
           .describe('Pole společná výpisu i detailu modelu.')
@@ -445,7 +508,9 @@ export const ListModelsResponse = zod
  * `processingState: processing`) a je v `resource` operace; publikovat jde až po `succeeded`. Při
  * `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže (`ModelDeleted`) a důvod je v `error`
  * operace; nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný
- * soubor. Model, který mezitím už používá kapitola, se nesmaže (MOD-010): zůstane jako neúspěšný koncept
+ * soubor. `picture` je nahraný obrázek modelu (MOD-041); model ho dostane, až zpracování uspěje.
+ * Cizí, neznámé nebo už uložené `pictureId` → `422` (`errors[].code` `UPLOAD_UNKNOWN`,
+ * `pointer` `/picture/pictureId`). Model, který mezitím už používá kapitola, se nesmaže (MOD-010): zůstane jako neúspěšný koncept
  * bez souborů (`processingState: processing`, `processingOperationId` = neúspěšná operace), nejde
  * publikovat a jde mu nahrát soubory (`updateModel`) nebo ho smazat, až ho kapitola přestane používat.
  * `processingState: processing` tedy znamená „běží“ i „selhalo“; rozliší je UI podle stavu operace
@@ -480,6 +545,20 @@ export const createModelBodyFilesUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$')
 export const createModelBodyFilesReplacesUploadIdMax = 64;
 
 export const createModelBodyFilesReplacesUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const createModelBodyPicturePictureIdMax = 64;
+
+export const createModelBodyPicturePictureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const createModelBodyPictureViewOnePositionItemMin = -1000000000;
+export const createModelBodyPictureViewOnePositionItemMax = 1000000000;
+
+export const createModelBodyPictureViewOnePositionMin = 3;
+export const createModelBodyPictureViewOnePositionMax = 3;
+
+export const createModelBodyPictureViewOneTargetItemMin = -1000000000;
+export const createModelBodyPictureViewOneTargetItemMax = 1000000000;
+
+export const createModelBodyPictureViewOneTargetMin = 3;
+export const createModelBodyPictureViewOneTargetMax = 3;
 
 export const CreateModelBody = zod
   .object({
@@ -527,6 +606,50 @@ export const CreateModelBody = zod
       })
       .describe(
         'Uzel stromu souborů modelu (`InputFileDesc`), nově s odkazem na zkontrolovaný soubor z odkládací\noblasti místo názvu části multipartu (ADR 0005 R30). Strom je nejvýš 8 úrovní hluboký (FILE-005)\na nesmí obsahovat cyklus (FILE-004); soubor uvedený ve více větvích se uloží jednou (FILE-002).\n',
+      ),
+    picture: zod
+      .object({
+        pictureId: zod
+          .string()
+          .min(1)
+          .max(createModelBodyPicturePictureIdMax)
+          .regex(createModelBodyPicturePictureIdRegExp)
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
+        view: zod
+          .union([
+            zod
+              .object({
+                position: zod
+                  .array(
+                    zod
+                      .number()
+                      .min(createModelBodyPictureViewOnePositionItemMin)
+                      .max(createModelBodyPictureViewOnePositionItemMax),
+                  )
+                  .min(createModelBodyPictureViewOnePositionMin)
+                  .max(createModelBodyPictureViewOnePositionMax)
+                  .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
+                target: zod
+                  .array(
+                    zod
+                      .number()
+                      .min(createModelBodyPictureViewOneTargetItemMin)
+                      .max(createModelBodyPictureViewOneTargetItemMax),
+                  )
+                  .min(createModelBodyPictureViewOneTargetMin)
+                  .max(createModelBodyPictureViewOneTargetMax)
+                  .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
+              })
+              .describe('Záběr obrázku: kde stojí kamera a kam se dívá.'),
+            zod.null(),
+          ])
+          .describe('Záběr obrázku; `null` = automatický.'),
+      })
+      .optional()
+      .describe(
+        'Nahraný obrázek, který má model dostat, a jeho záběr (MOD-041). Chybí = obrázek se nemění (až na náhradu\nsouboru modelu nebo hlavní textury).\n',
       ),
     orientation: zod
       .union([
@@ -1253,6 +1376,69 @@ export const UploadModelFileResponse = zod
   );
 
 /**
+ * Obrázek modelu pro výpisy (MOD-041): kreslí ho prohlížeč toho, kdo model ukládá, a uloží ho pak `createModel`
+ * nebo `updateModel` (`picture`). **Synchronně** v tomto pořadí: tělo nad 1 000 000 B server přeruší (`413
+ * FILE_TOO_LARGE`); obsah musí být nehybný PNG nebo WebP přesně 780 × 540 (FILE-032, jinak `422 IMAGE_INVALID`;
+ * typ i rozměry se čtou z obsahu, ne z přípony ani `Content-Type`); antivir clamd (`422 MALWARE_DETECTED`,
+ * nedostupný clamd `503 SERVICE_UNAVAILABLE`); vyříznutí metadat bez překódování pixelů. Obrázek patří tomu, kdo
+ * ho nahrál; dokud ho neuloží s modelem, nejde stáhnout a po 24 h ho smaže úklid (FILE-034). Kvóta: kdo má 50
+ * neuložených obrázků, dostane `422 IMAGE_QUOTA_EXCEEDED` (`params.maxImages`) ještě před antivirem.
+ * @summary Nahrání obrázku modelu
+ */
+export const UploadModelPictureBody = zod
+  .object({
+    file: zod.instanceof(Blob),
+  })
+  .describe('Multipart požadavek s obrázkem modelu.');
+
+export const uploadModelPictureResponsePictureIdMax = 64;
+
+export const uploadModelPictureResponsePictureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const UploadModelPictureResponse = zod
+  .object({
+    pictureId: zod
+      .string()
+      .min(1)
+      .max(uploadModelPictureResponsePictureIdMax)
+      .regex(uploadModelPictureResponsePictureIdRegExp)
+      .describe(
+        'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+      ),
+  })
+  .describe('Nahraný obrázek modelu.');
+
+/**
+ * Aktuální obrázek modelu (`pictureId`) pro toho, kdo smí model číst: koncept student nestáhne (`404`, D7).
+ * Starší, neuložené i cizí `pictureId` je `404` (FILE-033). Nový obrázek má nové id, proto se odpověď ukládá do
+ * cache prohlížeče natrvalo.
+ * @summary Obrázek modelu
+ */
+export const downloadModelPicturePathModelIdMax = 64;
+
+export const downloadModelPicturePathModelIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const downloadModelPicturePathPictureIdMax = 64;
+
+export const downloadModelPicturePathPictureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+
+export const DownloadModelPictureParams = zod.object({
+  modelId: zod
+    .string()
+    .min(1)
+    .max(downloadModelPicturePathModelIdMax)
+    .regex(downloadModelPicturePathModelIdRegExp)
+    .describe('ID modelu.'),
+  pictureId: zod
+    .string()
+    .min(1)
+    .max(downloadModelPicturePathPictureIdMax)
+    .regex(downloadModelPicturePathPictureIdRegExp)
+    .describe('ID obrázku z `pictureId` modelu.'),
+});
+
+export const DownloadModelPictureResponse = zod.unknown();
+
+/**
  * Hromadné čtení detailů modelů (MOD-014) pro detail kapitoly: kapitola nese jen `modelIds` a
  * `subchapterModels` a UI si modely načte samo (ADR 0005 R25, #84). Vrací modely v pořadí
  * požadovaných id; model, který neexistuje nebo ho volající nesmí vidět (koncept pro studenta),
@@ -1300,6 +1486,21 @@ export const listModelsByIdsResponseOneTwoModelSizeMin = 0;
 export const listModelsByIdsResponseOneTwoViewerFileIdOneMax = 64;
 
 export const listModelsByIdsResponseOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listModelsByIdsResponseOneTwoPictureIdOneMax = 64;
+
+export const listModelsByIdsResponseOneTwoPictureIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const listModelsByIdsResponseOneTwoPictureViewOnePositionItemMin = -1000000000;
+export const listModelsByIdsResponseOneTwoPictureViewOnePositionItemMax = 1000000000;
+
+export const listModelsByIdsResponseOneTwoPictureViewOnePositionMin = 3;
+export const listModelsByIdsResponseOneTwoPictureViewOnePositionMax = 3;
+
+export const listModelsByIdsResponseOneTwoPictureViewOneTargetItemMin = -1000000000;
+export const listModelsByIdsResponseOneTwoPictureViewOneTargetItemMax = 1000000000;
+
+export const listModelsByIdsResponseOneTwoPictureViewOneTargetMin = 3;
+export const listModelsByIdsResponseOneTwoPictureViewOneTargetMax = 3;
+
 export const listModelsByIdsResponseTwoReplacementErrorOneTypeDefault = `about:blank`;
 export const listModelsByIdsResponseTwoReplacementErrorOneStatusMin = 400;
 export const listModelsByIdsResponseTwoReplacementErrorOneStatusMax = 599;
@@ -1492,6 +1693,54 @@ export const ListModelsByIdsResponseItem = zod
         .optional()
         .describe(
           'Po v1 (R94, MOD-034, PV-14). Anatomická orientace pro kostku pohledů ve vieweru; `null` = neurčená\n(kostka ukáže jen osy).\n',
+        ),
+      pictureId: zod
+        .union([
+          zod
+            .string()
+            .min(1)
+            .max(listModelsByIdsResponseOneTwoPictureIdOneMax)
+            .regex(listModelsByIdsResponseOneTwoPictureIdOneRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Obrázek modelu (MOD-041), stahuje se přes `downloadModelPicture`; `null` = model ho nemá. Každá změna\nobrázku mu dá nové id.\n',
+        ),
+      pictureView: zod
+        .union([
+          zod
+            .object({
+              position: zod
+                .array(
+                  zod
+                    .number()
+                    .min(listModelsByIdsResponseOneTwoPictureViewOnePositionItemMin)
+                    .max(listModelsByIdsResponseOneTwoPictureViewOnePositionItemMax),
+                )
+                .min(listModelsByIdsResponseOneTwoPictureViewOnePositionMin)
+                .max(listModelsByIdsResponseOneTwoPictureViewOnePositionMax)
+                .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
+              target: zod
+                .array(
+                  zod
+                    .number()
+                    .min(listModelsByIdsResponseOneTwoPictureViewOneTargetItemMin)
+                    .max(listModelsByIdsResponseOneTwoPictureViewOneTargetItemMax),
+                )
+                .min(listModelsByIdsResponseOneTwoPictureViewOneTargetMin)
+                .max(listModelsByIdsResponseOneTwoPictureViewOneTargetMax)
+                .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
+            })
+            .describe('Záběr obrázku: kde stojí kamera a kam se dívá.'),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Záběr, který autor pro obrázek zvolil; `null` = automatický (výchozí pohled). Je jen v odpovědi pro\ntoho, kdo smí model upravit, ostatním chybí.\n',
         ),
     }),
   )
@@ -1806,6 +2055,21 @@ export const getModelResponseOneTwoModelSizeMin = 0;
 export const getModelResponseOneTwoViewerFileIdOneMax = 64;
 
 export const getModelResponseOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelResponseOneTwoPictureIdOneMax = 64;
+
+export const getModelResponseOneTwoPictureIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelResponseOneTwoPictureViewOnePositionItemMin = -1000000000;
+export const getModelResponseOneTwoPictureViewOnePositionItemMax = 1000000000;
+
+export const getModelResponseOneTwoPictureViewOnePositionMin = 3;
+export const getModelResponseOneTwoPictureViewOnePositionMax = 3;
+
+export const getModelResponseOneTwoPictureViewOneTargetItemMin = -1000000000;
+export const getModelResponseOneTwoPictureViewOneTargetItemMax = 1000000000;
+
+export const getModelResponseOneTwoPictureViewOneTargetMin = 3;
+export const getModelResponseOneTwoPictureViewOneTargetMax = 3;
+
 export const getModelResponseTwoReplacementErrorOneTypeDefault = `about:blank`;
 export const getModelResponseTwoReplacementErrorOneStatusMin = 400;
 export const getModelResponseTwoReplacementErrorOneStatusMax = 599;
@@ -1998,6 +2262,54 @@ export const GetModelResponse = zod
         .optional()
         .describe(
           'Po v1 (R94, MOD-034, PV-14). Anatomická orientace pro kostku pohledů ve vieweru; `null` = neurčená\n(kostka ukáže jen osy).\n',
+        ),
+      pictureId: zod
+        .union([
+          zod
+            .string()
+            .min(1)
+            .max(getModelResponseOneTwoPictureIdOneMax)
+            .regex(getModelResponseOneTwoPictureIdOneRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Obrázek modelu (MOD-041), stahuje se přes `downloadModelPicture`; `null` = model ho nemá. Každá změna\nobrázku mu dá nové id.\n',
+        ),
+      pictureView: zod
+        .union([
+          zod
+            .object({
+              position: zod
+                .array(
+                  zod
+                    .number()
+                    .min(getModelResponseOneTwoPictureViewOnePositionItemMin)
+                    .max(getModelResponseOneTwoPictureViewOnePositionItemMax),
+                )
+                .min(getModelResponseOneTwoPictureViewOnePositionMin)
+                .max(getModelResponseOneTwoPictureViewOnePositionMax)
+                .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
+              target: zod
+                .array(
+                  zod
+                    .number()
+                    .min(getModelResponseOneTwoPictureViewOneTargetItemMin)
+                    .max(getModelResponseOneTwoPictureViewOneTargetItemMax),
+                )
+                .min(getModelResponseOneTwoPictureViewOneTargetMin)
+                .max(getModelResponseOneTwoPictureViewOneTargetMax)
+                .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
+            })
+            .describe('Záběr obrázku: kde stojí kamera a kam se dívá.'),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Záběr, který autor pro obrázek zvolil; `null` = automatický (výchozí pohled). Je jen v odpovědi pro\ntoho, kdo smí model upravit, ostatním chybí.\n',
         ),
     }),
   )
@@ -2304,6 +2616,12 @@ export const GetModelResponse = zod
  * (`errors[].code` `AREA_MAPPING_INVALID`). `orientation` (R94, MOD-034) nastaví anatomickou
  * orientaci modelu; osy, které nejsou kolmé, → `422 VALIDATION_FAILED` (`errors[].code`
  * `ORIENTATION_NOT_PERPENDICULAR`, `pointer` `/orientation/up`), hodnota mimo výčet → `400 REQUEST_INVALID`.
+ *
+ * **Obrázek modelu (MOD-041).** `picture` je nahraný obrázek (`uploadModelPicture`) a jeho záběr; cizí, neznámé
+ * nebo už uložené `pictureId` → `422` (`errors[].code` `UPLOAD_UNKNOWN`, `pointer` `/picture/pictureId`). Bez
+ * `files` platí hned; model bez souborů nebo se soubory ve zpracování ho nepřijme (`409 MODEL_PROCESSING`). S
+ * `files` platí až spolu s nimi, a nepovede-li se zpracování, zůstane starý obrázek. Nový soubor modelu starý
+ * obrázek i záběr zahodí, jiná hlavní textura zahodí obrázek a záběr nechá; jiná změna obrázek nemění.
  * @summary Úprava modelu (metadata, případně nové soubory)
  */
 export const updateModelPathModelIdMax = 64;
@@ -2347,6 +2665,21 @@ export const updateModelBodyFilesUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$')
 export const updateModelBodyFilesReplacesUploadIdMax = 64;
 
 export const updateModelBodyFilesReplacesUploadIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateModelBodyPicturePictureIdMax = 64;
+
+export const updateModelBodyPicturePictureIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const updateModelBodyPictureViewOnePositionItemMin = -1000000000;
+export const updateModelBodyPictureViewOnePositionItemMax = 1000000000;
+
+export const updateModelBodyPictureViewOnePositionMin = 3;
+export const updateModelBodyPictureViewOnePositionMax = 3;
+
+export const updateModelBodyPictureViewOneTargetItemMin = -1000000000;
+export const updateModelBodyPictureViewOneTargetItemMax = 1000000000;
+
+export const updateModelBodyPictureViewOneTargetMin = 3;
+export const updateModelBodyPictureViewOneTargetMax = 3;
+
 export const updateModelBodyAreaMappingItemFromAreaIdMax = 64;
 
 export const updateModelBodyAreaMappingItemFromAreaIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -2394,6 +2727,50 @@ export const UpdateModelBody = zod
       .optional()
       .describe(
         'Uzel stromu souborů modelu (`InputFileDesc`), nově s odkazem na zkontrolovaný soubor z odkládací\noblasti místo názvu části multipartu (ADR 0005 R30). Strom je nejvýš 8 úrovní hluboký (FILE-005)\na nesmí obsahovat cyklus (FILE-004); soubor uvedený ve více větvích se uloží jednou (FILE-002).\n',
+      ),
+    picture: zod
+      .object({
+        pictureId: zod
+          .string()
+          .min(1)
+          .max(updateModelBodyPicturePictureIdMax)
+          .regex(updateModelBodyPicturePictureIdRegExp)
+          .describe(
+            'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+          ),
+        view: zod
+          .union([
+            zod
+              .object({
+                position: zod
+                  .array(
+                    zod
+                      .number()
+                      .min(updateModelBodyPictureViewOnePositionItemMin)
+                      .max(updateModelBodyPictureViewOnePositionItemMax),
+                  )
+                  .min(updateModelBodyPictureViewOnePositionMin)
+                  .max(updateModelBodyPictureViewOnePositionMax)
+                  .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
+                target: zod
+                  .array(
+                    zod
+                      .number()
+                      .min(updateModelBodyPictureViewOneTargetItemMin)
+                      .max(updateModelBodyPictureViewOneTargetItemMax),
+                  )
+                  .min(updateModelBodyPictureViewOneTargetMin)
+                  .max(updateModelBodyPictureViewOneTargetMax)
+                  .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
+              })
+              .describe('Záběr obrázku: kde stojí kamera a kam se dívá.'),
+            zod.null(),
+          ])
+          .describe('Záběr obrázku; `null` = automatický.'),
+      })
+      .optional()
+      .describe(
+        'Nahraný obrázek, který má model dostat, a jeho záběr (MOD-041). Chybí = obrázek se nemění (až na náhradu\nsouboru modelu nebo hlavní textury).\n',
       ),
     orientation: zod
       .union([
@@ -2847,6 +3224,21 @@ export const getModelSummaryResponseOneTwoModelSizeMin = 0;
 export const getModelSummaryResponseOneTwoViewerFileIdOneMax = 64;
 
 export const getModelSummaryResponseOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelSummaryResponseOneTwoPictureIdOneMax = 64;
+
+export const getModelSummaryResponseOneTwoPictureIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const getModelSummaryResponseOneTwoPictureViewOnePositionItemMin = -1000000000;
+export const getModelSummaryResponseOneTwoPictureViewOnePositionItemMax = 1000000000;
+
+export const getModelSummaryResponseOneTwoPictureViewOnePositionMin = 3;
+export const getModelSummaryResponseOneTwoPictureViewOnePositionMax = 3;
+
+export const getModelSummaryResponseOneTwoPictureViewOneTargetItemMin = -1000000000;
+export const getModelSummaryResponseOneTwoPictureViewOneTargetItemMax = 1000000000;
+
+export const getModelSummaryResponseOneTwoPictureViewOneTargetMin = 3;
+export const getModelSummaryResponseOneTwoPictureViewOneTargetMax = 3;
+
 export const getModelSummaryResponseTwoMainTextureOneIdMax = 64;
 
 export const getModelSummaryResponseTwoMainTextureOneIdRegExp = new RegExp('^[A-Za-z0-9_-]+$');
@@ -3028,6 +3420,54 @@ export const GetModelSummaryResponse = zod
         .describe(
           'Po v1 (R94, MOD-034, PV-14). Anatomická orientace pro kostku pohledů ve vieweru; `null` = neurčená\n(kostka ukáže jen osy).\n',
         ),
+      pictureId: zod
+        .union([
+          zod
+            .string()
+            .min(1)
+            .max(getModelSummaryResponseOneTwoPictureIdOneMax)
+            .regex(getModelSummaryResponseOneTwoPictureIdOneRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Obrázek modelu (MOD-041), stahuje se přes `downloadModelPicture`; `null` = model ho nemá. Každá změna\nobrázku mu dá nové id.\n',
+        ),
+      pictureView: zod
+        .union([
+          zod
+            .object({
+              position: zod
+                .array(
+                  zod
+                    .number()
+                    .min(getModelSummaryResponseOneTwoPictureViewOnePositionItemMin)
+                    .max(getModelSummaryResponseOneTwoPictureViewOnePositionItemMax),
+                )
+                .min(getModelSummaryResponseOneTwoPictureViewOnePositionMin)
+                .max(getModelSummaryResponseOneTwoPictureViewOnePositionMax)
+                .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
+              target: zod
+                .array(
+                  zod
+                    .number()
+                    .min(getModelSummaryResponseOneTwoPictureViewOneTargetItemMin)
+                    .max(getModelSummaryResponseOneTwoPictureViewOneTargetItemMax),
+                )
+                .min(getModelSummaryResponseOneTwoPictureViewOneTargetMin)
+                .max(getModelSummaryResponseOneTwoPictureViewOneTargetMax)
+                .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
+            })
+            .describe('Záběr obrázku: kde stojí kamera a kam se dívá.'),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Záběr, který autor pro obrázek zvolil; `null` = automatický (výchozí pohled). Je jen v odpovědi pro\ntoho, kdo smí model upravit, ostatním chybí.\n',
+        ),
     }),
   )
   .describe('Pole společná výpisu i detailu modelu.')
@@ -3156,6 +3596,21 @@ export const publishModelResponseOneTwoModelSizeMin = 0;
 export const publishModelResponseOneTwoViewerFileIdOneMax = 64;
 
 export const publishModelResponseOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const publishModelResponseOneTwoPictureIdOneMax = 64;
+
+export const publishModelResponseOneTwoPictureIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const publishModelResponseOneTwoPictureViewOnePositionItemMin = -1000000000;
+export const publishModelResponseOneTwoPictureViewOnePositionItemMax = 1000000000;
+
+export const publishModelResponseOneTwoPictureViewOnePositionMin = 3;
+export const publishModelResponseOneTwoPictureViewOnePositionMax = 3;
+
+export const publishModelResponseOneTwoPictureViewOneTargetItemMin = -1000000000;
+export const publishModelResponseOneTwoPictureViewOneTargetItemMax = 1000000000;
+
+export const publishModelResponseOneTwoPictureViewOneTargetMin = 3;
+export const publishModelResponseOneTwoPictureViewOneTargetMax = 3;
+
 export const publishModelResponseTwoReplacementErrorOneTypeDefault = `about:blank`;
 export const publishModelResponseTwoReplacementErrorOneStatusMin = 400;
 export const publishModelResponseTwoReplacementErrorOneStatusMax = 599;
@@ -3348,6 +3803,54 @@ export const PublishModelResponse = zod
         .optional()
         .describe(
           'Po v1 (R94, MOD-034, PV-14). Anatomická orientace pro kostku pohledů ve vieweru; `null` = neurčená\n(kostka ukáže jen osy).\n',
+        ),
+      pictureId: zod
+        .union([
+          zod
+            .string()
+            .min(1)
+            .max(publishModelResponseOneTwoPictureIdOneMax)
+            .regex(publishModelResponseOneTwoPictureIdOneRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Obrázek modelu (MOD-041), stahuje se přes `downloadModelPicture`; `null` = model ho nemá. Každá změna\nobrázku mu dá nové id.\n',
+        ),
+      pictureView: zod
+        .union([
+          zod
+            .object({
+              position: zod
+                .array(
+                  zod
+                    .number()
+                    .min(publishModelResponseOneTwoPictureViewOnePositionItemMin)
+                    .max(publishModelResponseOneTwoPictureViewOnePositionItemMax),
+                )
+                .min(publishModelResponseOneTwoPictureViewOnePositionMin)
+                .max(publishModelResponseOneTwoPictureViewOnePositionMax)
+                .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
+              target: zod
+                .array(
+                  zod
+                    .number()
+                    .min(publishModelResponseOneTwoPictureViewOneTargetItemMin)
+                    .max(publishModelResponseOneTwoPictureViewOneTargetItemMax),
+                )
+                .min(publishModelResponseOneTwoPictureViewOneTargetMin)
+                .max(publishModelResponseOneTwoPictureViewOneTargetMax)
+                .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
+            })
+            .describe('Záběr obrázku: kde stojí kamera a kam se dívá.'),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Záběr, který autor pro obrázek zvolil; `null` = automatický (výchozí pohled). Je jen v odpovědi pro\ntoho, kdo smí model upravit, ostatním chybí.\n',
         ),
     }),
   )
@@ -3678,6 +4181,21 @@ export const unpublishModelResponseOneTwoModelSizeMin = 0;
 export const unpublishModelResponseOneTwoViewerFileIdOneMax = 64;
 
 export const unpublishModelResponseOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const unpublishModelResponseOneTwoPictureIdOneMax = 64;
+
+export const unpublishModelResponseOneTwoPictureIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const unpublishModelResponseOneTwoPictureViewOnePositionItemMin = -1000000000;
+export const unpublishModelResponseOneTwoPictureViewOnePositionItemMax = 1000000000;
+
+export const unpublishModelResponseOneTwoPictureViewOnePositionMin = 3;
+export const unpublishModelResponseOneTwoPictureViewOnePositionMax = 3;
+
+export const unpublishModelResponseOneTwoPictureViewOneTargetItemMin = -1000000000;
+export const unpublishModelResponseOneTwoPictureViewOneTargetItemMax = 1000000000;
+
+export const unpublishModelResponseOneTwoPictureViewOneTargetMin = 3;
+export const unpublishModelResponseOneTwoPictureViewOneTargetMax = 3;
+
 export const unpublishModelResponseTwoReplacementErrorOneTypeDefault = `about:blank`;
 export const unpublishModelResponseTwoReplacementErrorOneStatusMin = 400;
 export const unpublishModelResponseTwoReplacementErrorOneStatusMax = 599;
@@ -3870,6 +4388,54 @@ export const UnpublishModelResponse = zod
         .optional()
         .describe(
           'Po v1 (R94, MOD-034, PV-14). Anatomická orientace pro kostku pohledů ve vieweru; `null` = neurčená\n(kostka ukáže jen osy).\n',
+        ),
+      pictureId: zod
+        .union([
+          zod
+            .string()
+            .min(1)
+            .max(unpublishModelResponseOneTwoPictureIdOneMax)
+            .regex(unpublishModelResponseOneTwoPictureIdOneRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Obrázek modelu (MOD-041), stahuje se přes `downloadModelPicture`; `null` = model ho nemá. Každá změna\nobrázku mu dá nové id.\n',
+        ),
+      pictureView: zod
+        .union([
+          zod
+            .object({
+              position: zod
+                .array(
+                  zod
+                    .number()
+                    .min(unpublishModelResponseOneTwoPictureViewOnePositionItemMin)
+                    .max(unpublishModelResponseOneTwoPictureViewOnePositionItemMax),
+                )
+                .min(unpublishModelResponseOneTwoPictureViewOnePositionMin)
+                .max(unpublishModelResponseOneTwoPictureViewOnePositionMax)
+                .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
+              target: zod
+                .array(
+                  zod
+                    .number()
+                    .min(unpublishModelResponseOneTwoPictureViewOneTargetItemMin)
+                    .max(unpublishModelResponseOneTwoPictureViewOneTargetItemMax),
+                )
+                .min(unpublishModelResponseOneTwoPictureViewOneTargetMin)
+                .max(unpublishModelResponseOneTwoPictureViewOneTargetMax)
+                .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
+            })
+            .describe('Záběr obrázku: kde stojí kamera a kam se dívá.'),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Záběr, který autor pro obrázek zvolil; `null` = automatický (výchozí pohled). Je jen v odpovědi pro\ntoho, kdo smí model upravit, ostatním chybí.\n',
         ),
     }),
   )
@@ -4209,6 +4775,21 @@ export const changeModelOwnerResponseOneTwoModelSizeMin = 0;
 export const changeModelOwnerResponseOneTwoViewerFileIdOneMax = 64;
 
 export const changeModelOwnerResponseOneTwoViewerFileIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const changeModelOwnerResponseOneTwoPictureIdOneMax = 64;
+
+export const changeModelOwnerResponseOneTwoPictureIdOneRegExp = new RegExp('^[A-Za-z0-9_-]+$');
+export const changeModelOwnerResponseOneTwoPictureViewOnePositionItemMin = -1000000000;
+export const changeModelOwnerResponseOneTwoPictureViewOnePositionItemMax = 1000000000;
+
+export const changeModelOwnerResponseOneTwoPictureViewOnePositionMin = 3;
+export const changeModelOwnerResponseOneTwoPictureViewOnePositionMax = 3;
+
+export const changeModelOwnerResponseOneTwoPictureViewOneTargetItemMin = -1000000000;
+export const changeModelOwnerResponseOneTwoPictureViewOneTargetItemMax = 1000000000;
+
+export const changeModelOwnerResponseOneTwoPictureViewOneTargetMin = 3;
+export const changeModelOwnerResponseOneTwoPictureViewOneTargetMax = 3;
+
 export const changeModelOwnerResponseTwoReplacementErrorOneTypeDefault = `about:blank`;
 export const changeModelOwnerResponseTwoReplacementErrorOneStatusMin = 400;
 export const changeModelOwnerResponseTwoReplacementErrorOneStatusMax = 599;
@@ -4401,6 +4982,54 @@ export const ChangeModelOwnerResponse = zod
         .optional()
         .describe(
           'Po v1 (R94, MOD-034, PV-14). Anatomická orientace pro kostku pohledů ve vieweru; `null` = neurčená\n(kostka ukáže jen osy).\n',
+        ),
+      pictureId: zod
+        .union([
+          zod
+            .string()
+            .min(1)
+            .max(changeModelOwnerResponseOneTwoPictureIdOneMax)
+            .regex(changeModelOwnerResponseOneTwoPictureIdOneRegExp)
+            .describe(
+              'Identifikátor entity (ve starém systému Mongo ObjectId jako text). Id přiděluje server; slova\nstatických cest (`batch`, `uploads`, `imports`, …) id nikdy nejsou, ale vzoru vyhovují, proto app\nregistruje statické route před route s `{…Id}` (NIT DEVCR-M2-1).\n',
+            ),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Obrázek modelu (MOD-041), stahuje se přes `downloadModelPicture`; `null` = model ho nemá. Každá změna\nobrázku mu dá nové id.\n',
+        ),
+      pictureView: zod
+        .union([
+          zod
+            .object({
+              position: zod
+                .array(
+                  zod
+                    .number()
+                    .min(changeModelOwnerResponseOneTwoPictureViewOnePositionItemMin)
+                    .max(changeModelOwnerResponseOneTwoPictureViewOnePositionItemMax),
+                )
+                .min(changeModelOwnerResponseOneTwoPictureViewOnePositionMin)
+                .max(changeModelOwnerResponseOneTwoPictureViewOnePositionMax)
+                .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
+              target: zod
+                .array(
+                  zod
+                    .number()
+                    .min(changeModelOwnerResponseOneTwoPictureViewOneTargetItemMin)
+                    .max(changeModelOwnerResponseOneTwoPictureViewOneTargetItemMax),
+                )
+                .min(changeModelOwnerResponseOneTwoPictureViewOneTargetMin)
+                .max(changeModelOwnerResponseOneTwoPictureViewOneTargetMax)
+                .describe('Bod ve scéně prohlížeče `[x, y, z]`.'),
+            })
+            .describe('Záběr obrázku: kde stojí kamera a kam se dívá.'),
+          zod.null(),
+        ])
+        .optional()
+        .describe(
+          'Záběr, který autor pro obrázek zvolil; `null` = automatický (výchozí pohled). Je jen v odpovědi pro\ntoho, kdo smí model upravit, ostatním chybí.\n',
         ),
     }),
   )

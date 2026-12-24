@@ -109,7 +109,9 @@ paths:
         `processingState: processing`) a je v `resource` operace; publikovat jde až po `succeeded`. Při
         `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže (`ModelDeleted`) a důvod je v `error`
         operace; nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný
-        soubor. Model, který mezitím už používá kapitola, se nesmaže (MOD-010): zůstane jako neúspěšný koncept
+        soubor. `picture` je nahraný obrázek modelu (MOD-041); model ho dostane, až zpracování uspěje.
+        Cizí, neznámé nebo už uložené `pictureId` → `422` (`errors[].code` `UPLOAD_UNKNOWN`,
+        `pointer` `/picture/pictureId`). Model, který mezitím už používá kapitola, se nesmaže (MOD-010): zůstane jako neúspěšný koncept
         bez souborů (`processingState: processing`, `processingOperationId` = neúspěšná operace), nejde
         publikovat a jde mu nahrát soubory (`updateModel`) nebo ho smazat, až ho kapitola přestane používat.
         `processingState: processing` tedy znamená „běží“ i „selhalo“; rozliší je UI podle stavu operace
@@ -193,6 +195,110 @@ paths:
 
   # Statické cesty /models/batch a /models/uploads: segment vyhovuje i vzoru Id, takže app deklaruje tyto route před
   # /models/{modelId} (Nest rozhoduje pořadím). Id generuje server (Mongo ObjectId), slova batch/uploads id nikdy nejsou.
+  /models/pictures:
+    post:
+      tags: [models]
+      operationId: uploadModelPicture
+      summary: Nahrání obrázku modelu
+      description: |
+        Obrázek modelu pro výpisy (MOD-041): kreslí ho prohlížeč toho, kdo model ukládá, a uloží ho pak `createModel`
+        nebo `updateModel` (`picture`). **Synchronně** v tomto pořadí: tělo nad 1 000 000 B server přeruší (`413
+        FILE_TOO_LARGE`); obsah musí být nehybný PNG nebo WebP přesně 780 × 540 (FILE-032, jinak `422 IMAGE_INVALID`;
+        typ i rozměry se čtou z obsahu, ne z přípony ani `Content-Type`); antivir clamd (`422 MALWARE_DETECTED`,
+        nedostupný clamd `503 SERVICE_UNAVAILABLE`); vyříznutí metadat bez překódování pixelů. Obrázek patří tomu, kdo
+        ho nahrál; dokud ho neuloží s modelem, nejde stáhnout a po 24 h ho smaže úklid (FILE-034). Kvóta: kdo má 50
+        neuložených obrázků, dostane `422 IMAGE_QUOTA_EXCEEDED` (`params.maxImages`) ještě před antivirem.
+      x-mish-roles: [teacher, admin]
+      x-mish-permission: [model.upload-file]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ModelPictureUpload'
+      responses:
+        '201':
+          description: Obrázek uložen; zatím nepatří k žádnému modelu.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelPictureRef'
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '403':
+          $ref: './common.yaml#/components/responses/Forbidden'
+        '413':
+          $ref: './common.yaml#/components/responses/PayloadTooLarge'
+        '422':
+          description: |
+            Obsah není nehybný PNG ani WebP 780 × 540 (`IMAGE_INVALID`), antivir našel malware (`MALWARE_DETECTED`),
+            nebo nahrávající má 50 neuložených obrázků (`IMAGE_QUOTA_EXCEEDED`, `params.maxImages`).
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
+        '429':
+          description: Příliš mnoho nahrání z jedné adresy (limit brány pro nahrávání).
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
+        '503':
+          description: Antivir je nedostupný (`SERVICE_UNAVAILABLE`, hlavička `Retry-After`); nic se neuložilo.
+          content:
+            application/problem+json:
+              schema:
+                $ref: './common.yaml#/components/schemas/Problem'
+
+  /models/{modelId}/pictures/{pictureId}:
+    parameters:
+      - $ref: '#/components/parameters/ModelId'
+      - name: pictureId
+        in: path
+        required: true
+        description: ID obrázku z `pictureId` modelu.
+        schema:
+          $ref: './common.yaml#/components/schemas/Id'
+    get:
+      tags: [models]
+      operationId: downloadModelPicture
+      summary: Obrázek modelu
+      description: |
+        Aktuální obrázek modelu (`pictureId`) pro toho, kdo smí model číst: koncept student nestáhne (`404`, D7).
+        Starší, neuložené i cizí `pictureId` je `404` (FILE-033). Nový obrázek má nové id, proto se odpověď ukládá do
+        cache prohlížeče natrvalo.
+      x-mish-roles: []
+      x-mish-permission: [model.read-published, model.read-draft]
+      responses:
+        '200':
+          description: Obrázek.
+          headers:
+            ETag:
+              description: SHA-256 uloženého souboru.
+              schema:
+                type: string
+            Cache-Control:
+              description: '`private, max-age=31536000, immutable`.'
+              schema:
+                type: string
+          content:
+            image/png:
+              schema:
+                type: string
+                contentMediaType: image/png
+            image/webp:
+              schema:
+                type: string
+                contentMediaType: image/webp
+        '400':
+          $ref: './common.yaml#/components/responses/BadRequest'
+        '401':
+          $ref: './common.yaml#/components/responses/Unauthorized'
+        '404':
+          $ref: './common.yaml#/components/responses/NotFound'
+
   /models/batch:
     get:
       tags: [models]
@@ -287,6 +393,12 @@ paths:
         (`errors[].code` `AREA_MAPPING_INVALID`). `orientation` (R94, MOD-034) nastaví anatomickou
         orientaci modelu; osy, které nejsou kolmé, → `422 VALIDATION_FAILED` (`errors[].code`
         `ORIENTATION_NOT_PERPENDICULAR`, `pointer` `/orientation/up`), hodnota mimo výčet → `400 REQUEST_INVALID`.
+
+        **Obrázek modelu (MOD-041).** `picture` je nahraný obrázek (`uploadModelPicture`) a jeho záběr; cizí, neznámé
+        nebo už uložené `pictureId` → `422` (`errors[].code` `UPLOAD_UNKNOWN`, `pointer` `/picture/pictureId`). Bez
+        `files` platí hned; model bez souborů nebo se soubory ve zpracování ho nepřijme (`409 MODEL_PROCESSING`). S
+        `files` platí až spolu s nimi, a nepovede-li se zpracování, zůstane starý obrázek. Nový soubor modelu starý
+        obrázek i záběr zahodí, jiná hlavní textura zahodí obrázek a záběr nechá; jiná změna obrázek nemění.
       x-mish-roles: [teacher, admin]
       x-mish-permission: [model.edit-own, model.edit-others]
       parameters:
@@ -312,7 +424,8 @@ paths:
           description: |
             Zastaralá verze (`VERSION_CONFLICT`, `params.currentVersion`), soubor ze stromu `files`
             ještě nemá dokončenou kontrolu (`FILE_SCAN_PENDING`, `params.fileNames`), nebo s `files` během
-            běžícího zpracování předchozích souborů (`MODEL_PROCESSING`; náhrada počká, až zpracování skončí).
+            běžícího zpracování předchozích souborů (`MODEL_PROCESSING`; náhrada počká, až zpracování skončí; totéž
+            pro `picture` bez `files`, i u modelu, který soubory nemá).
           content:
             application/problem+json:
               schema:
@@ -925,6 +1038,22 @@ components:
               description: |
                 Po v1 (R94, MOD-034, PV-14). Anatomická orientace pro kostku pohledů ve vieweru; `null` = neurčená
                 (kostka ukáže jen osy).
+            pictureId:
+              oneOf:
+                - $ref: './common.yaml#/components/schemas/Id'
+                - type: 'null'
+              readOnly: true
+              description: |
+                Obrázek modelu (MOD-041), stahuje se přes `downloadModelPicture`; `null` = model ho nemá. Každá změna
+                obrázku mu dá nové id.
+            pictureView:
+              oneOf:
+                - $ref: '#/components/schemas/ModelPictureView'
+                - type: 'null'
+              readOnly: true
+              description: |
+                Záběr, který autor pro obrázek zvolil; `null` = automatický (výchozí pohled). Je jen v odpovědi pro
+                toho, kdo smí model upravit, ostatním chybí.
 
     QuickModel:
       description: Model ve tvaru pro výpis (`QuickModelEntity`), textury bez CSV (ADR 0005 R38).
@@ -992,6 +1121,61 @@ components:
             Obsah souboru; název souboru je v `Content-Disposition` části (`filename`). Nejvýš 150 MB
             (`docs/nfr.md`).
 
+    ModelPictureUpload:
+      type: object
+      description: Multipart požadavek s obrázkem modelu.
+      required: [file]
+      properties:
+        file:
+          type: string
+          contentMediaType: application/octet-stream
+          description: Nehybný PNG nebo WebP 780 × 540, nejvýš 1 000 000 B; název souboru se neukládá.
+
+    ModelPictureRef:
+      type: object
+      description: Nahraný obrázek modelu.
+      required: [pictureId]
+      properties:
+        pictureId:
+          $ref: './common.yaml#/components/schemas/Id'
+
+    ModelPicturePoint:
+      type: array
+      description: Bod ve scéně prohlížeče `[x, y, z]`.
+      minItems: 3
+      maxItems: 3
+      items:
+        type: number
+        minimum: -1000000000
+        maximum: 1000000000
+
+    ModelPictureView:
+      type: object
+      description: 'Záběr obrázku: kde stojí kamera a kam se dívá.'
+      additionalProperties: false
+      required: [position, target]
+      properties:
+        position:
+          $ref: '#/components/schemas/ModelPicturePoint'
+        target:
+          $ref: '#/components/schemas/ModelPicturePoint'
+
+    ModelPictureInput:
+      type: object
+      description: |
+        Nahraný obrázek, který má model dostat, a jeho záběr (MOD-041). Chybí = obrázek se nemění (až na náhradu
+        souboru modelu nebo hlavní textury).
+      additionalProperties: false
+      required: [pictureId, view]
+      properties:
+        pictureId:
+          $ref: './common.yaml#/components/schemas/Id'
+        view:
+          oneOf:
+            - $ref: '#/components/schemas/ModelPictureView'
+            - type: 'null'
+          description: Záběr obrázku; `null` = automatický.
+
     InputFileDesc:
       type: object
       description: |
@@ -1047,6 +1231,8 @@ components:
           description: Popis modelu pro studenty (#46).
         files:
           $ref: '#/components/schemas/InputFileDesc'
+        picture:
+          $ref: '#/components/schemas/ModelPictureInput'
         orientation:
           oneOf:
             - $ref: '#/components/schemas/ModelOrientation'
@@ -1077,6 +1263,8 @@ components:
           description: Popis modelu pro studenty (#46).
         files:
           $ref: '#/components/schemas/InputFileDesc'
+        picture:
+          $ref: '#/components/schemas/ModelPictureInput'
         orientation:
           oneOf:
             - $ref: '#/components/schemas/ModelOrientation'

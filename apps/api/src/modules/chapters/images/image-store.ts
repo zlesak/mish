@@ -15,8 +15,8 @@ import {
   type StoredImageType,
 } from './image';
 import { RequestLostError } from '../../../shared/request-lost';
-import { MAX_IMAGE_DIMENSION, sniffImage } from './sniff';
-import { exifOrientation, MalformedImageError, stripMetadata } from './strip-metadata';
+import { MAX_IMAGE_DIMENSION, sniffImage } from '../../../shared/sniff-image';
+import { exifOrientation, MalformedImageError, stripMetadata } from '../../../shared/strip-metadata';
 
 /**
  * The checks and the storage of one chapter image, without Nest: the upload and the Moodle import go through

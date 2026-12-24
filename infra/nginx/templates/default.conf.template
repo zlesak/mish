@@ -62,7 +62,7 @@ limit_req_zone $binary_remote_addr zone=rum:10m rate=20r/s;
 # limits per user (120 events a minute) and per process (6 000) behind it (AN-043); k6 learning.js checks it (AN-10).
 limit_req_zone $binary_remote_addr zone=learning:10m rate=20r/s;
 
-# Model uploads and chapter images: teacher-only writes that start work (antivirus, processing).
+# Model uploads, model pictures and chapter images: teacher-only writes that start work (antivirus, processing).
 # Since ADR 0005 R30 a model is uploaded file by file: a model with 10 textures and their CSVs is ~22 uploads plus
 # one createModel, sent in a few seconds, and several teachers may share one university NAT address (nfr.md: 2
 # concurrent uploads). 30 r/m with a burst of 40 lets two such models through at once and still caps one address at
@@ -70,6 +70,7 @@ limit_req_zone $binary_remote_addr zone=learning:10m rate=20r/s;
 map "$request_method $uri" $upload_limit_key {
     "~^POST /api/models/?$"                    $binary_remote_addr;
     "~^POST /api/models/uploads/?$"            $binary_remote_addr;
+    "~^POST /api/models/pictures/?$"           $binary_remote_addr;
     "~^PUT /api/models/[^/]+/?$"               $binary_remote_addr;
     "~^POST /api/chapters/images/?$"           $binary_remote_addr;
     default                                    "";

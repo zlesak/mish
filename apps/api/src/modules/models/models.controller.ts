@@ -44,6 +44,7 @@ import {
 } from './model';
 import { ModelLoader } from './model.loader';
 import { ModelsService } from './models.service';
+import { PicturesService } from './pictures/pictures.service';
 import { UploadsService } from './uploads.service';
 
 const invalid = (issues: readonly z.core.$ZodIssue[]) =>
@@ -71,12 +72,13 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   csv: 'text/csv; charset=utf-8',
 };
 
-/** docs/api/model.yaml. Static paths (`uploads`, `batch`) are declared before `:modelId` (Nest matches in order). */
+/** docs/api/model.yaml. Static paths (`uploads`, `pictures`, `batch`) are declared before `:modelId` (Nest matches in order). */
 @Controller('models')
 export class ModelsController {
   constructor(
     private readonly models: ModelsService,
     private readonly uploads: UploadsService,
+    private readonly pictures: PicturesService,
     @Inject(KIT_MONGO) private readonly mongo: MongoClient,
     @Inject(KIT_AUDIT) private readonly audit: AuditLog,
     @Inject(KIT_CONFIG) private readonly config: AppConfig,
@@ -134,6 +136,20 @@ export class ModelsController {
     }
     if (result.value.replay) res.setHeader(IDEMPOTENT_REPLAY_HEADER, 'true');
     return this.accepted(res, result.value.operation);
+  }
+
+  @Post('pictures')
+  @HttpCode(201)
+  @Operation('uploadModelPicture', { audit: { action: 'upload', entity: 'model-picture' } })
+  async uploadPicture(
+    @Req() req: Request,
+    @CurrentPrincipal() principal: Principal,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<{ pictureId: string }> {
+    const result = await this.pictures.upload(req, principal.sub);
+    // The rest of a refused body is not read: close the connection instead of keeping it alive.
+    if (!result.ok) res.setHeader('Connection', 'close');
+    return unwrap(result);
   }
 
   @Get('batch')
@@ -242,6 +258,43 @@ export class ModelsController {
     @CurrentPrincipal() principal: Principal,
   ) {
     return unwrap(await this.models.previewImpact(resource.entity as ModelDocument, body, principal));
+  }
+
+  /**
+   * FILE-033: the model's current picture for whoever may read the model (the guard decided, D7 included). Any other id
+   * is 404, like a missing one. A new picture has a new id, so the answer is cached like the model's files.
+   */
+  @Get(':modelId/pictures/:pictureId')
+  @Operation('downloadModelPicture', { load: ModelLoader })
+  async downloadPicture(
+    @LoadedResource() resource: ResourceFacts,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const doc = resource.entity as ModelDocument;
+    const id = doc._id.toHexString();
+    const pictureId = idSchema.safeParse(req.params['pictureId']);
+    if (!pictureId.success)
+      throw new ProblemException({ code: 'REQUEST_INVALID', errors: [{ parameter: 'pictureId', code: 'PATTERN' }] });
+    const picture = doc.picture?.id === pictureId.data ? await this.pictures.get(pictureId.data, id) : null;
+    if (picture === null) {
+      this.audit.record({
+        action: 'download',
+        outcome: 'denied',
+        entity: { type: 'model', id, name: doc.name },
+        reason: 'NOT_FOUND',
+        permissions: ['model.read-published', 'model.read-draft'],
+      });
+      throw new ProblemException({ code: 'NOT_FOUND' });
+    }
+    res.status(200);
+    res.setHeader('Content-Type', picture.contentType);
+    res.setHeader('Content-Length', String(picture.bytes));
+    res.setHeader('Content-Disposition', 'inline');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('ETag', `"${picture.sha256}"`);
+    res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+    sendDownload(this.pictures.openDownload(picture._id), res);
   }
 
   /**

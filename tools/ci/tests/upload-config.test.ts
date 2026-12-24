@@ -82,9 +82,16 @@ describe('model uploads through the gateway (M2-4, R30)', () => {
       [...map.matchAll(/"~([^"]+)"\s+\$binary_remote_addr;/g)].some(([, re]) => new RegExp(re!).test(line));
     expect(keyed('POST /api/models/uploads')).toBe(true);
     expect(keyed('POST /api/models')).toBe(true);
+    expect(keyed('POST /api/models/pictures')).toBe(true);
     expect(keyed('GET /api/models')).toBe(false);
     const rate = /limit_req_zone \$upload_limit_key zone=upload:\S+ rate=(\d+)r\/m;/.exec(template);
     expect(Number(rate![1])).toBeGreaterThanOrEqual(12);
+  });
+
+  it('a model picture takes the JSON location: the default body limit fits its 1 000 000 bytes, upload zone', () => {
+    const picture = routed('/api/models/pictures')!;
+    expect(picture.pattern).toBe(routed('/api/models')!.pattern);
+    expect(directive(picture.body, 'client_max_body_size')).toBeUndefined();
   });
 
   it('createModel / updateModel are JSON: the default small body limit, but still the upload zone', () => {

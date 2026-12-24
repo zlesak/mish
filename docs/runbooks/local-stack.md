@@ -336,7 +336,7 @@ hodnoty jsou první odhad; **kalibrace k6 (M3-11, 30. 11. 2026) je potvrdila**, 
 |---|---|---|
 | `api` | každý požadavek na `/api/` | 100/s, burst 500 |
 | `login` | `/auth/realms/*/login-actions/…` a token endpoint (heslo, výměna a obnova tokenu), bez ohledu na velikost písmen a koncové lomítko | 30/s, burst 300 (třída 300 studentů ≈ 600 požadavků; ne „10 za minutu“, [T-B5-03](../security/threat-model.md)) |
-| `upload` | `POST /api/models`, `POST /api/models/uploads`, `PUT /api/models/{id}`, `POST /api/chapters/images` | 30/min na adresu, burst 40; zdroj pravdy je šablona `default.conf.template` |
+| `upload` | `POST /api/models`, `POST /api/models/uploads`, `POST /api/models/pictures`, `PUT /api/models/{id}`, `POST /api/chapters/images` | 30/min na adresu, burst 40; zdroj pravdy je šablona `default.conf.template` |
 | `import` | `POST /api/chapters/imports/moodle` | 30/min na adresu, burst 5; vlastní bucket, nahrávání souborů ho nevyčerpá (#356) |
 | `submit` | `POST /api/attempts` (spuštění pokusu) a `POST /api/attempts/{id}/submit` (odevzdání) | 20/s, burst 300 |
 | `attempt-write` | `PUT /api/attempts/{id}/answers/{questionId}` (průběžné uložení odpovědi, R48) – klíčem je **podpis tokenu bez posledního znaku** (z hlavičky `Authorization`, „Bearer“ v libovolné velikosti písmen jako v app; poslední znak podpisu má volné bity a jde zapsat čtyřmi platnými způsoby), ne adresa, takže třída za jednou NAT adresou se nesčítá; token jen ve sdílené paměti zóny, do logu se nepíše; bez tokenu ve tvaru JWT se nepočítá (app vrátí 401) | 5/s, burst 20 na token; app navíc strop 2000 uložení na pokus (R52, `422 ANSWER_INVALID` / `ATTEMPT_WRITE_LIMIT`) |

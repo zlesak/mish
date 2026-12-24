@@ -198,10 +198,10 @@ Podmínky (generováno ze stejné mapy jako tabulka):
 | `chapter.restore-version-collaborator` | `restoreChapterVersion` (#394) | ne | **ano** – spoluautor | ne | Nové (ADR 0010 R106). |
 | `chapter.manage-collaborators` | `listChapterCollaborators`, `putChapterCollaborator`, `deleteChapterCollaborator` (#393) | ne | **ano** – vlastník (spolupracovník ne) | **ano** | Nové (ADR 0010 R103). |
 | `chapter.read-collaborators` | `listChapterCollaborators` (#394) | ne | **ano** – spoluautor, jen ke čtení | ne | Nové (ADR 0010 O6). |
-| `model.read-published` | `listModels`, `listModelsByIds`, `getModel`, `getModelSummary`, `downloadModelFile` | **ano** – publikované | **ano** | **ano** |  |
-| `model.read-draft` | `listModels`, `listModelsByIds`, `getModel`, `getModelSummary`, `downloadModelFile` | ne (404) | **ano** – koncept | **ano** – koncept | Nové – starý systém koncepty nemá. |
+| `model.read-published` | `listModels`, `listModelsByIds`, `getModel`, `getModelSummary`, `downloadModelFile`, `downloadModelPicture` | **ano** – publikované | **ano** | **ano** |  |
+| `model.read-draft` | `listModels`, `listModelsByIds`, `getModel`, `getModelSummary`, `downloadModelFile`, `downloadModelPicture` | ne (404) | **ano** – koncept | **ano** – koncept | Nové – starý systém koncepty nemá. |
 | `model.create` | `createModel` | ne | **ano** | ne |  |
-| `model.upload-file` | `uploadModelFile` | ne | **ano** | **ano** | Nové – starý systém nahrává celý model jedním požadavkem bez kontroly. |
+| `model.upload-file` | `uploadModelFile`, `uploadModelPicture` | ne | **ano** | **ano** | Nové – starý systém nahrává celý model jedním požadavkem bez kontroly. |
 | `model.edit-own` | `updateModel` | ne | **ano** – vlastník | ne | Autor bez role teacher svůj model už neupraví (dnes stačí autorství). |
 | `model.edit-others` | `updateModel` | ne | ne | **ano** – cizí |  |
 | `model.publish-own` | `publishModel`, `unpublishModel` | ne | **ano** – vlastník | ne |  |

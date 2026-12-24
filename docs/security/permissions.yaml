@@ -577,15 +577,15 @@ objects:
     contract: docs/api/model.yaml
     actions:
       read-published:
-        operations: [listModels, listModelsByIds, getModel, getModelSummary, downloadModelFile]
+        operations: [listModels, listModelsByIds, getModel, getModelSummary, downloadModelFile, downloadModelPicture]
         basis: [AUTH-017, '#46']
         cells:
           student: { effect: allow, when: [published] }
           teacher: { effect: allow }
           admin:   { effect: allow }
-        note: Soubory modelu se řídí stavem modelu – soubor konceptu student nestáhne.
+        note: Soubory i obrázek modelu se řídí stavem modelu – z konceptu student nestáhne nic.
       read-draft:
-        operations: [listModels, listModelsByIds, getModel, getModelSummary, downloadModelFile]
+        operations: [listModels, listModelsByIds, getModel, getModelSummary, downloadModelFile, downloadModelPicture]
         basis: ['#46']
         cells:
           student: { effect: deny, when: [draft], denyAs: 404, note: D7 }
@@ -599,15 +599,15 @@ objects:
           teacher: { effect: allow }
           admin:   { effect: deny, note: 'D2: admin nezahrnuje teacher' }
       upload-file:
-        operations: [uploadModelFile]
-        basis: ['#44', '#86', 'ADR 0005 R30']
+        operations: [uploadModelFile, uploadModelPicture]
+        basis: ['#44', '#86', 'ADR 0005 R30', '#674']
         cells:
           teacher: { effect: allow }
           admin:   { effect: allow, note: 'správce nahrazuje soubory cizího modelu (model.edit-others, D1)' }
         note: >-
           Nahrání jednoho souboru do odkládací oblasti ke kontrole (file-check). Soubor patří tomu, kdo
           ho nahrál; použít ho smí jen on v createModel / updateModel (jinak 422 UPLOAD_UNKNOWN), proto
-          tu není podmínka nad objektem.
+          tu není podmínka nad objektem. Totéž platí pro obrázek modelu (uploadModelPicture, FILE-032).
         change: Nové – starý systém nahrává celý model jedním požadavkem bez kontroly.
       edit-own:
         operations: [updateModel]

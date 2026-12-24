@@ -96,6 +96,8 @@ import {
 import { leaveDownload, stalledDownload } from '../../shared/download.fixture';
 import { failFinalWrite } from '../../shared/final-write';
 import { loseDatabaseOnInsert } from '../../shared/database-down';
+import { PICTURES_COLLECTION, type ModelPictureDocument } from '../../../src/modules/models/pictures/picture';
+import { makePng } from '../chapters/images/images.fixture';
 import { uploadDeadlineMs, UploadsService } from '../../../src/modules/models/uploads.service';
 import { UsageConsumer } from '../../../src/modules/models/usage.consumer';
 import { afterNextRead } from '../../shared/write-races';
@@ -1838,6 +1840,8 @@ const MODEL_OPS = [
   'listModels',
   'listModelsByIds',
   'previewModelImpact',
+  'uploadModelPicture',
+  'downloadModelPicture',
 ];
 const cases = MODEL_OPS.flatMap((op) =>
   cellCases(matrix, op, { complementary: [['published', 'draft']], writeStepConditions: ['not-in-use'] }),
@@ -1952,6 +1956,24 @@ async function callCase(c: CellCase) {
           .set('Idempotency-Key', key())
           .attach('file', glb(), 'a.glb'),
       };
+    case 'uploadModelPicture':
+      return {
+        m,
+        res: await http().post('/api/models/pictures').set(headers).attach('file', makePng(780, 540), 'p.png'),
+      };
+    case 'downloadModelPicture': {
+      // A picture as a save leaves it (pictures.test.ts covers how it gets there).
+      const uploaded = await http()
+        .post('/api/models/pictures')
+        .set(await auth('alice-sub'))
+        .attach('file', makePng(780, 540), 'p.png');
+      const pictureId = uploaded.body.pictureId as string;
+      await t.db
+        .collection<ModelPictureDocument>(PICTURES_COLLECTION)
+        .updateOne({ _id: pictureId }, { $set: { modelId: id } });
+      await models().updateOne({ _id: m._id }, { $set: { picture: { id: pictureId, sha256: 'seed' } } });
+      return { m, res: await http().get(`/api/models/${id}/pictures/${pictureId}`).set(headers) };
+    }
     case 'listModels': {
       const res = await http().get('/api/models').set(headers);
       return { m, res, listed: (res.body.elements as { id: string }[] | undefined)?.some((e) => e.id === id) };
@@ -2004,6 +2026,8 @@ describe('models: every matrix cell over HTTP (generated; student / teacher / da
       ['get', `/api/models/${id}/usage`],
       ['get', `/api/models/${id}/files/${id}`],
       ['post', `/api/models/${id}/impact`],
+      ['post', '/api/models/pictures'],
+      ['get', `/api/models/${id}/pictures/${id}`],
     ] as const)
       expect((await http()[method](url)).status, `${method} ${url}`).toBe(401);
   });

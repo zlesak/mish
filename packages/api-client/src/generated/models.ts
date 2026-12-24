@@ -268,6 +268,23 @@ export interface ModelConversionWarning {
 }
 
 /**
+ * Bod ve scéně prohlížeče `[x, y, z]`.
+ * @minItems 3
+ * @maxItems 3
+ * @items.minimum -1000000000
+ * @items.maximum 1000000000
+ */
+export type ModelPicturePoint = number[];
+
+/**
+ * Záběr obrázku: kde stojí kamera a kam se dívá.
+ */
+export interface ModelPictureView {
+  position: ModelPicturePoint;
+  target: ModelPicturePoint;
+}
+
+/**
  * Pole společná výpisu i detailu modelu.
  */
 export type ModelBase = EntityBase & {
@@ -321,6 +338,16 @@ export type ModelBase = EntityBase & {
    * (kostka ukáže jen osy).
    */
   orientation?: ModelOrientation | null;
+  /**
+   * Obrázek modelu (MOD-041), stahuje se přes `downloadModelPicture`; `null` = model ho nemá. Každá změna
+   * obrázku mu dá nové id.
+   */
+  readonly pictureId?: Id | null;
+  /**
+   * Záběr, který autor pro obrázek zvolil; `null` = automatický (výchozí pohled). Je jen v odpovědi pro
+   * toho, kdo smí model upravit, ostatním chybí.
+   */
+  readonly pictureView?: ModelPictureView | null;
 };
 
 /**
@@ -522,6 +549,31 @@ export interface ModelFileUpload {
 }
 
 /**
+ * Multipart požadavek s obrázkem modelu.
+ */
+export interface ModelPictureUpload {
+  /** Nehybný PNG nebo WebP 780 × 540, nejvýš 1 000 000 B; název souboru se neukládá. */
+  file: Blob | File;
+}
+
+/**
+ * Nahraný obrázek modelu.
+ */
+export interface ModelPictureRef {
+  pictureId: Id;
+}
+
+/**
+ * Nahraný obrázek, který má model dostat, a jeho záběr (MOD-041). Chybí = obrázek se nemění (až na náhradu
+ * souboru modelu nebo hlavní textury).
+ */
+export interface ModelPictureInput {
+  pictureId: Id;
+  /** Záběr obrázku; `null` = automatický. */
+  view: ModelPictureView | null;
+}
+
+/**
  * Uzel stromu souborů modelu (`InputFileDesc`), nově s odkazem na zkontrolovaný soubor z odkládací
  * oblasti místo názvu části multipartu (ADR 0005 R30). Strom je nejvýš 8 úrovní hluboký (FILE-005)
  * a nesmí obsahovat cyklus (FILE-004); soubor uvedený ve více větvích se uloží jednou (FILE-002).
@@ -563,6 +615,7 @@ export interface ModelInput {
    */
   studentDescription?: string | null;
   files: InputFileDesc;
+  picture?: ModelPictureInput;
   /**
    * Po v1 (R94, MOD-034). Nepovinná orientace nového modelu; chybí = `null`. Osy, které nejsou kolmé, →
    * `422 VALIDATION_FAILED` (`ORIENTATION_NOT_PERPENDICULAR`, `pointer` `/orientation/up`).
@@ -615,6 +668,7 @@ export interface ModelUpdate {
    */
   studentDescription?: string | null;
   files?: InputFileDesc;
+  picture?: ModelPictureInput;
   /**
    * Po v1 (R94, MOD-034). Chybí = beze změny, `null` = orientaci smazat. Uloží se hned, i s `files` (jako
    * název), ne až po zpracování nových souborů. Změna orientace zvýší verzi modelu jako každá úprava, takže
@@ -1424,7 +1478,9 @@ export const getCreateModelUrl = () => {
  * `processingState: processing`) a je v `resource` operace; publikovat jde až po `succeeded`. Při
  * `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže (`ModelDeleted`) a důvod je v `error`
  * operace; nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný
- * soubor. Model, který mezitím už používá kapitola, se nesmaže (MOD-010): zůstane jako neúspěšný koncept
+ * soubor. `picture` je nahraný obrázek modelu (MOD-041); model ho dostane, až zpracování uspěje.
+ * Cizí, neznámé nebo už uložené `pictureId` → `422` (`errors[].code` `UPLOAD_UNKNOWN`,
+ * `pointer` `/picture/pictureId`). Model, který mezitím už používá kapitola, se nesmaže (MOD-010): zůstane jako neúspěšný koncept
  * bez souborů (`processingState: processing`, `processingOperationId` = neúspěšná operace), nejde
  * publikovat a jde mu nahrát soubory (`updateModel`) nebo ho smazat, až ho kapitola přestane používat.
  * `processingState: processing` tedy znamená „běží“ i „selhalo“; rozliší je UI podle stavu operace
@@ -1491,7 +1547,9 @@ export type CreateModelMutationVariables = { data: ModelInput };
  * `processingState: processing`) a je v `resource` operace; publikovat jde až po `succeeded`. Při
  * `failed` (např. `CSV_INVALID` s `params.lines`) se model smaže (`ModelDeleted`) a důvod je v `error`
  * operace; nahrané soubory zůstanou v odkládací oblasti do `expiresAt`, takže učitel opraví jen chybný
- * soubor. Model, který mezitím už používá kapitola, se nesmaže (MOD-010): zůstane jako neúspěšný koncept
+ * soubor. `picture` je nahraný obrázek modelu (MOD-041); model ho dostane, až zpracování uspěje.
+ * Cizí, neznámé nebo už uložené `pictureId` → `422` (`errors[].code` `UPLOAD_UNKNOWN`,
+ * `pointer` `/picture/pictureId`). Model, který mezitím už používá kapitola, se nesmaže (MOD-010): zůstane jako neúspěšný koncept
  * bez souborů (`processingState: processing`, `processingOperationId` = neúspěšná operace), nejde
  * publikovat a jde mu nahrát soubory (`updateModel`) nebo ho smazat, až ho kapitola přestane používat.
  * `processingState: processing` tedy znamená „běží“ i „selhalo“; rozliší je UI podle stavu operace
@@ -1635,6 +1693,245 @@ export const useUploadModelFile = <TError = Problem, TContext = unknown>(
 > => {
   return useMutation(getUploadModelFileMutationOptions(options), queryClient);
 };
+
+export const getUploadModelPictureUrl = () => {
+  return `/api/models/pictures`;
+};
+
+/**
+ * Obrázek modelu pro výpisy (MOD-041): kreslí ho prohlížeč toho, kdo model ukládá, a uloží ho pak `createModel`
+ * nebo `updateModel` (`picture`). **Synchronně** v tomto pořadí: tělo nad 1 000 000 B server přeruší (`413
+ * FILE_TOO_LARGE`); obsah musí být nehybný PNG nebo WebP přesně 780 × 540 (FILE-032, jinak `422 IMAGE_INVALID`;
+ * typ i rozměry se čtou z obsahu, ne z přípony ani `Content-Type`); antivir clamd (`422 MALWARE_DETECTED`,
+ * nedostupný clamd `503 SERVICE_UNAVAILABLE`); vyříznutí metadat bez překódování pixelů. Obrázek patří tomu, kdo
+ * ho nahrál; dokud ho neuloží s modelem, nejde stáhnout a po 24 h ho smaže úklid (FILE-034). Kvóta: kdo má 50
+ * neuložených obrázků, dostane `422 IMAGE_QUOTA_EXCEEDED` (`params.maxImages`) ještě před antivirem.
+ * @summary Nahrání obrázku modelu
+ */
+export const uploadModelPicture = async (
+  modelPictureUpload: ModelPictureUpload,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<ModelPictureRef> => {
+  const formData = new FormData();
+  formData.append(`file`, modelPictureUpload.file);
+
+  return apiFetch<ModelPictureRef>(getUploadModelPictureUrl(), {
+    ...options,
+    method: 'POST',
+    body: formData,
+  });
+};
+
+export const getUploadModelPictureMutationKey = () => ['uploadModelPicture'] as const;
+
+export const getUploadModelPictureMutationOptions = <TError = Problem, TContext = unknown>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof uploadModelPicture>>,
+    TError,
+    UploadModelPictureMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof apiFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof uploadModelPicture>>,
+  TError,
+  UploadModelPictureMutationVariables,
+  TContext
+> => {
+  const mutationKey = getUploadModelPictureMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof uploadModelPicture>>,
+    UploadModelPictureMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return uploadModelPicture(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UploadModelPictureMutationResult = NonNullable<Awaited<ReturnType<typeof uploadModelPicture>>>;
+export type UploadModelPictureMutationBody = ModelPictureUpload;
+export type UploadModelPictureMutationError = Problem;
+export type UploadModelPictureMutationVariables = { data: ModelPictureUpload };
+
+/**
+ * Obrázek modelu pro výpisy (MOD-041): kreslí ho prohlížeč toho, kdo model ukládá, a uloží ho pak `createModel`
+ * nebo `updateModel` (`picture`). **Synchronně** v tomto pořadí: tělo nad 1 000 000 B server přeruší (`413
+ * FILE_TOO_LARGE`); obsah musí být nehybný PNG nebo WebP přesně 780 × 540 (FILE-032, jinak `422 IMAGE_INVALID`;
+ * typ i rozměry se čtou z obsahu, ne z přípony ani `Content-Type`); antivir clamd (`422 MALWARE_DETECTED`,
+ * nedostupný clamd `503 SERVICE_UNAVAILABLE`); vyříznutí metadat bez překódování pixelů. Obrázek patří tomu, kdo
+ * ho nahrál; dokud ho neuloží s modelem, nejde stáhnout a po 24 h ho smaže úklid (FILE-034). Kvóta: kdo má 50
+ * neuložených obrázků, dostane `422 IMAGE_QUOTA_EXCEEDED` (`params.maxImages`) ještě před antivirem.
+ * @summary Nahrání obrázku modelu
+ */
+export const useUploadModelPicture = <TError = Problem, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof uploadModelPicture>>,
+      TError,
+      UploadModelPictureMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof uploadModelPicture>>,
+  TError,
+  UploadModelPictureMutationVariables,
+  TContext
+> => {
+  return useMutation(getUploadModelPictureMutationOptions(options), queryClient);
+};
+
+export const getDownloadModelPictureUrl = (modelId: string, pictureId: Id) => {
+  return `/api/models/${modelId}/pictures/${pictureId}`;
+};
+
+/**
+ * Aktuální obrázek modelu (`pictureId`) pro toho, kdo smí model číst: koncept student nestáhne (`404`, D7).
+ * Starší, neuložené i cizí `pictureId` je `404` (FILE-033). Nový obrázek má nové id, proto se odpověď ukládá do
+ * cache prohlížeče natrvalo.
+ * @summary Obrázek modelu
+ */
+export const downloadModelPicture = async (
+  modelId: string,
+  pictureId: Id,
+  options?: Parameters<typeof apiFetch>[1],
+): Promise<Blob> => {
+  return apiFetch<Blob>(getDownloadModelPictureUrl(modelId, pictureId), {
+    ...options,
+    method: 'GET',
+  });
+};
+
+export const getDownloadModelPictureQueryKey = (modelId: string, pictureId: Id) => {
+  return [`/api/models/${modelId}/pictures/${pictureId}`] as const;
+};
+
+export const getDownloadModelPictureQueryOptions = <
+  TData = Awaited<ReturnType<typeof downloadModelPicture>>,
+  TError = Problem,
+>(
+  modelId: string,
+  pictureId: Id,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadModelPicture>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey = queryOptions?.queryKey ?? getDownloadModelPictureQueryKey(modelId, pictureId);
+
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof downloadModelPicture>>> = ({ signal }) =>
+    downloadModelPicture(modelId, pictureId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: modelId !== null && modelId !== undefined && pictureId !== null && pictureId !== undefined,
+    ...queryOptions,
+  } as UseQueryOptions<Awaited<ReturnType<typeof downloadModelPicture>>, TError, TData> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+};
+
+export type DownloadModelPictureQueryResult = NonNullable<Awaited<ReturnType<typeof downloadModelPicture>>>;
+export type DownloadModelPictureQueryError = Problem;
+
+/**
+ * Aktuální obrázek modelu (`pictureId`) pro toho, kdo smí model číst: koncept student nestáhne (`404`, D7).
+ * Starší, neuložené i cizí `pictureId` je `404` (FILE-033). Nový obrázek má nové id, proto se odpověď ukládá do
+ * cache prohlížeče natrvalo.
+ * @summary Obrázek modelu
+ */
+export function useDownloadModelPicture<TData = Awaited<ReturnType<typeof downloadModelPicture>>, TError = Problem>(
+  modelId: string,
+  pictureId: Id,
+  options: {
+    query: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadModelPicture>>, TError, TData>> &
+      Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadModelPicture>>,
+          TError,
+          Awaited<ReturnType<typeof downloadModelPicture>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Aktuální obrázek modelu (`pictureId`) pro toho, kdo smí model číst: koncept student nestáhne (`404`, D7).
+ * Starší, neuložené i cizí `pictureId` je `404` (FILE-033). Nový obrázek má nové id, proto se odpověď ukládá do
+ * cache prohlížeče natrvalo.
+ * @summary Obrázek modelu
+ */
+export function useDownloadModelPicture<TData = Awaited<ReturnType<typeof downloadModelPicture>>, TError = Problem>(
+  modelId: string,
+  pictureId: Id,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadModelPicture>>, TError, TData>> &
+      Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof downloadModelPicture>>,
+          TError,
+          Awaited<ReturnType<typeof downloadModelPicture>>
+        >,
+        'initialData'
+      >;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Aktuální obrázek modelu (`pictureId`) pro toho, kdo smí model číst: koncept student nestáhne (`404`, D7).
+ * Starší, neuložené i cizí `pictureId` je `404` (FILE-033). Nový obrázek má nové id, proto se odpověď ukládá do
+ * cache prohlížeče natrvalo.
+ * @summary Obrázek modelu
+ */
+export function useDownloadModelPicture<TData = Awaited<ReturnType<typeof downloadModelPicture>>, TError = Problem>(
+  modelId: string,
+  pictureId: Id,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadModelPicture>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+/**
+ * Aktuální obrázek modelu (`pictureId`) pro toho, kdo smí model číst: koncept student nestáhne (`404`, D7).
+ * Starší, neuložené i cizí `pictureId` je `404` (FILE-033). Nový obrázek má nové id, proto se odpověď ukládá do
+ * cache prohlížeče natrvalo.
+ * @summary Obrázek modelu
+ */
+export function useDownloadModelPicture<TData = Awaited<ReturnType<typeof downloadModelPicture>>, TError = Problem>(
+  modelId: string,
+  pictureId: Id,
+  options?: {
+    query?: Partial<UseQueryOptions<Awaited<ReturnType<typeof downloadModelPicture>>, TError, TData>>;
+    request?: SecondParameter<typeof apiFetch>;
+  },
+  queryClient?: QueryClient,
+): UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+  const queryOptions = getDownloadModelPictureQueryOptions(modelId, pictureId, options);
+
+  const query = useQuery(queryOptions, queryClient) as UseQueryResult<TData, TError> & {
+    queryKey: DataTag<QueryKey, TData, TError>;
+  };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
 
 export const getListModelsByIdsUrl = (params: ListModelsByIdsParams) => {
   const normalizedParams = new URLSearchParams();
@@ -1925,6 +2222,12 @@ export const getUpdateModelUrl = (modelId: string) => {
  * (`errors[].code` `AREA_MAPPING_INVALID`). `orientation` (R94, MOD-034) nastaví anatomickou
  * orientaci modelu; osy, které nejsou kolmé, → `422 VALIDATION_FAILED` (`errors[].code`
  * `ORIENTATION_NOT_PERPENDICULAR`, `pointer` `/orientation/up`), hodnota mimo výčet → `400 REQUEST_INVALID`.
+ *
+ * **Obrázek modelu (MOD-041).** `picture` je nahraný obrázek (`uploadModelPicture`) a jeho záběr; cizí, neznámé
+ * nebo už uložené `pictureId` → `422` (`errors[].code` `UPLOAD_UNKNOWN`, `pointer` `/picture/pictureId`). Bez
+ * `files` platí hned; model bez souborů nebo se soubory ve zpracování ho nepřijme (`409 MODEL_PROCESSING`). S
+ * `files` platí až spolu s nimi, a nepovede-li se zpracování, zůstane starý obrázek. Nový soubor modelu starý
+ * obrázek i záběr zahodí, jiná hlavní textura zahodí obrázek a záběr nechá; jiná změna obrázek nemění.
  * @summary Úprava modelu (metadata, případně nové soubory)
  */
 export const updateModel = async (
@@ -1997,6 +2300,12 @@ export type UpdateModelMutationVariables = { modelId: string; data: ModelUpdate 
  * (`errors[].code` `AREA_MAPPING_INVALID`). `orientation` (R94, MOD-034) nastaví anatomickou
  * orientaci modelu; osy, které nejsou kolmé, → `422 VALIDATION_FAILED` (`errors[].code`
  * `ORIENTATION_NOT_PERPENDICULAR`, `pointer` `/orientation/up`), hodnota mimo výčet → `400 REQUEST_INVALID`.
+ *
+ * **Obrázek modelu (MOD-041).** `picture` je nahraný obrázek (`uploadModelPicture`) a jeho záběr; cizí, neznámé
+ * nebo už uložené `pictureId` → `422` (`errors[].code` `UPLOAD_UNKNOWN`, `pointer` `/picture/pictureId`). Bez
+ * `files` platí hned; model bez souborů nebo se soubory ve zpracování ho nepřijme (`409 MODEL_PROCESSING`). S
+ * `files` platí až spolu s nimi, a nepovede-li se zpracování, zůstane starý obrázek. Nový soubor modelu starý
+ * obrázek i záběr zahodí, jiná hlavní textura zahodí obrázek a záběr nechá; jiná změna obrázek nemění.
  * @summary Úprava modelu (metadata, případně nové soubory)
  */
 export const useUpdateModel = <TError = Problem, TContext = unknown>(
