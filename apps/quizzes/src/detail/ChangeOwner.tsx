@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { failureOutcome, isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import { changeQuizOwner, getQuiz, type QuickQuiz } from '@mish/api-client/quizzes';
 import { useListUsers } from '@mish/api-client/users';
-import { useTranslation } from '@mish/i18n';
+import { usePartialNote, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { showToast } from '@mish/ui/toast';
 import { LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
@@ -32,6 +32,7 @@ export function ChangeOwner({
   onChanged: () => void;
 }) {
   const { t } = useTranslation('quizzes');
+  const partialNote = usePartialNote();
   const problemText = useProblemText();
   const [step, setStep] = useState<Step>(null);
   const [picked, setPicked] = useState<{ id: string; name: string } | null>(null);
@@ -179,6 +180,7 @@ export function ChangeOwner({
             confirmLabel={t('detail.owner.pick')}
             listLabel={t('detail.owner.list')}
             resultCount={(count) => t('detail.owner.count', { count })}
+            note={partialNote('teachers', users.data)}
             empty={{
               title: users.isError ? t('detail.owner.error') : t('detail.owner.empty.title'),
               description: users.isError ? problemText(users.error) : t('detail.owner.empty.text'),

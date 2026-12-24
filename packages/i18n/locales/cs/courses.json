@@ -232,7 +232,11 @@
     },
     "hint": "Kapitola se do kurzu nekopíruje; její úpravy se projeví ve všech kurzech.",
     "sharedBy": "Sdílí {name}",
-    "shared": "Sdílená s vámi"
+    "shared": "Sdílená s vámi",
+    "allTaken": {
+      "title": "Zobrazené kapitoly už v kurzu jsou",
+      "text": "Další najdete podle názvu."
+    }
   },
   "access": {
     "title": "Zpřístupnění kurzu",

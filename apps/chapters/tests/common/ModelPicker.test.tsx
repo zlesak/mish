@@ -57,3 +57,81 @@ describe('#409 ModelPicker', () => {
     expect(box.value).toBe(`${twentyWords} xy`);
   });
 });
+
+describe('#719 ModelPicker', () => {
+  it('says which part of the models is shown and keeps the chosen one outside it', async () => {
+    const models = Array.from({ length: 50 }, (_, i) => ({ id: `m${i + 1}`, name: `Model ${i + 1}` }));
+    const json = (body: unknown) =>
+      new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) =>
+      new URL(String(input), 'https://app').pathname === '/api/models/batch'
+        ? json([{ id: 'm60', name: 'Model 60' }])
+        : json({ total: 65, page: 0, elements: models }),
+    );
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ModelPicker
+            target={{ subchapterTitle: null, selectedId: 'm60' }}
+            onSelect={onSelect}
+            onClose={() => undefined}
+          />
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+    const chosen = await screen.findByRole('button', { name: 'Model 60' });
+    expect(chosen.getAttribute('aria-pressed')).toBe('true');
+    const note = screen.getByText(i18n.t('common:partial.models', { shown: 51, total: 65 }));
+    expect(note.closest('[role="status"]')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: i18n.t('chapters:editor.picker.confirm') }));
+    expect(onSelect).toHaveBeenCalledWith({ id: 'm60', name: 'Model 60' });
+  });
+});
+
+describe('ModelPicker without a part to tell of', () => {
+  const show = (selectedId?: string) =>
+    render(
+      <I18nextProvider i18n={i18n}>
+        <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+          <ModelPicker
+            target={{ subchapterTitle: null, ...(selectedId ? { selectedId } : {}) }}
+            onSelect={() => undefined}
+            onClose={() => undefined}
+          />
+        </QueryClientProvider>
+      </I18nextProvider>,
+    );
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+  it('has no note when the chosen model added on top makes all of them shown', async () => {
+    const models = Array.from({ length: 50 }, (_, i) => ({ id: `m${i + 1}`, name: `Model ${i + 1}` }));
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) =>
+      new URL(String(input), 'https://app').pathname === '/api/models/batch'
+        ? json([{ id: 'm51', name: 'Model 51' }])
+        : json({ total: 51, page: 0, elements: models }),
+    );
+    show('m51');
+    await screen.findByRole('button', { name: 'Model 51' });
+    expect(screen.queryByText(i18n.t('common:partial.models', { shown: 50, total: 51 }))).toBeNull();
+    expect(screen.getByRole('status').textContent).toBe(i18n.t('chapters:editor.picker.count', { count: 51 }));
+  });
+
+  it('#724: says it is loading, then that the models failed, not that there are none', async () => {
+    let answer: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    fetchSpy.mockImplementation(async () => {
+      await gate;
+      return json({ status: 503, code: 'SERVICE_UNAVAILABLE' }, 503);
+    });
+    show();
+    const status = await screen.findByRole('status');
+    expect(status.textContent).toBe(i18n.t('chapters:editor.picker.loading'));
+    expect(screen.queryByText(i18n.t('chapters:editor.picker.empty.title'))).toBeNull();
+    answer();
+    await waitFor(() => expect(status.textContent).toBe(i18n.t('chapters:editor.picker.error')));
+    expect(screen.queryByText(i18n.t('chapters:editor.picker.empty.title'))).toBeNull();
+  });
+});

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { failureOutcome, isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import { changeModelOwner, getModel, type Model } from '@mish/api-client/models';
 import { useListUsers } from '@mish/api-client/users';
-import { useTranslation } from '@mish/i18n';
+import { usePartialNote, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { showToast } from '@mish/ui/toast';
 import { LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
@@ -24,6 +24,7 @@ export const isNotTeacher = (error: unknown): boolean =>
  */
 export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdmin: boolean; onChanged: () => void }) {
   const { t } = useTranslation('models');
+  const partialNote = usePartialNote();
   const problemText = useProblemText();
   const [step, setStep] = useState<Step>(null);
   const [picked, setPicked] = useState<{ id: string; name: string } | null>(null);
@@ -169,6 +170,7 @@ export function ChangeOwner({ model, isAdmin, onChanged }: { model: Model; isAdm
             confirmLabel={t('owner.pick')}
             listLabel={t('owner.list')}
             resultCount={(count) => t('owner.count', { count })}
+            note={partialNote('teachers', users.data)}
             empty={{
               title: users.isError ? t('owner.error') : t('owner.empty.title'),
               description: users.isError ? problemText(users.error) : t('owner.empty.text'),

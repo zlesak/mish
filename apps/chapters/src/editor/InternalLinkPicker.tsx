@@ -7,7 +7,7 @@ import { listChapters } from '@mish/api-client/chapters';
 import { listModels } from '@mish/api-client/models';
 import { listQuizzes } from '@mish/api-client/quizzes';
 import type { InternalTarget, InternalTargetKind } from '@mish/content';
-import { useTranslation } from '@mish/i18n';
+import { usePartialNote, useTranslation } from '@mish/i18n';
 import { Select } from '@mish/ui/select';
 import { TextField } from '@mish/ui/text-field';
 
@@ -27,7 +27,8 @@ async function findTargets(kind: InternalTargetKind, name: string) {
       : kind === 'model'
         ? await listModels(params)
         : await listQuizzes(params);
-  return (page.elements ?? []).flatMap((e) => (e.id ? [{ id: e.id, name: e.name?.trim() ?? '' }] : []));
+  const elements = (page.elements ?? []).flatMap((e) => (e.id ? [{ id: e.id, name: e.name?.trim() ?? '' }] : []));
+  return { total: page.total, elements };
 }
 
 export interface InternalLinkPickerProps {
@@ -54,7 +55,9 @@ export function InternalLinkPicker({ value, chosenName, onChoose, showRequired }
     queryFn: () => findTargets(kind, search),
     placeholderData: keepPreviousData,
   });
-  const items = found.data ?? [];
+  const items = found.data?.elements ?? [];
+  const partialNote = usePartialNote();
+  const note = partialNote(kind === 'chapter' ? 'chapters' : kind === 'model' ? 'models' : 'quizzes', found.data);
   const label = (name: string) => name || t('common.unnamed');
   return (
     <div className="mish-editor-dialog">
@@ -75,7 +78,9 @@ export function InternalLinkPicker({ value, chosenName, onChoose, showRequired }
       ) : (
         <>
           <span role="status" className="mish-editor-targets-count">
-            {found.isPending ? t('editor.link.app.loading') : t('editor.link.app.count', { count: items.length })}
+            {found.isPending
+              ? t('editor.link.app.loading')
+              : (note ?? t('editor.link.app.count', { count: items.length }))}
           </span>
           <ul
             id={listId}

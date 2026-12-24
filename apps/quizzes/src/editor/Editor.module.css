@@ -151,9 +151,32 @@
   outline-offset: var(--mish-focus-offset);
 }
 
-.control[aria-invalid='true'] {
+.control[aria-invalid='true'],
+.control[data-invalid] {
   border-color: var(--mish-color-danger);
   border-width: var(--mish-border-width-strong);
+}
+
+/* A choice that opens a dialog: its value as in a field, the whole box to press. */
+.chooser {
+  display: flex;
+  gap: var(--mish-space-2);
+  justify-content: space-between;
+  align-items: center;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+/* The chevron of the kit's select: the box opens a choice, it is not typed into. */
+.chooser::after {
+  content: '';
+  flex: none;
+  inline-size: 0.5em;
+  block-size: 0.5em;
+  border-block-end: var(--mish-border-width-strong) solid currentcolor;
+  border-inline-end: var(--mish-border-width-strong) solid currentcolor;
+  transform: translateY(-25%) rotate(45deg);
 }
 
 .textarea {

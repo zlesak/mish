@@ -55,6 +55,16 @@ export async function pickModel(page: Page, scope: Locator, model: string): Prom
   await expect(dialog).toBeHidden();
 }
 
+/** Chooses the quiz's chapter in its choice: found by name, confirmed. */
+export async function pickChapter(page: Page, chapter: string): Promise<void> {
+  await page.getByRole('button', { name: startsWith(t.basics.chapter) }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('searchbox', { name: t.chapterPicker.search }).fill(chapter);
+  await dialog.getByRole('button', { name: chapter, exact: true }).click();
+  await dialog.getByRole('button', { name: t.chapterPicker.confirm }).click();
+  await expect(dialog).toBeHidden();
+}
+
 /** Requests that write a quiz (create, update, publish) since the editor opened: "nothing was sent". */
 export function watchQuizWrites(page: Page): string[] {
   const writes: string[] = [];

@@ -16,5 +16,13 @@
     "retry": "⟦Žkůůšíť žňóóvů⟧",
     "close": "⟦Žáávříť⟧"
   },
-  "serverBusy": "⟦Šěěřvěř jěě ťěď výýťížěěňý. Žkůůšťě ťóó přóšíím žá čhvíílí žňóóvů.⟧"
+  "serverBusy": "⟦Šěěřvěř jěě ťěď výýťížěěňý. Žkůůšťě ťóó přóšíím žá čhvíílí žňóóvů.⟧",
+  "partial": {
+    "chapters": "⟦Žóóbřážěěňó {shown, number} ž {total,plural,one{# káápíťóólý} few{# káápíťóól} other{# káápíťóól}}, žpřěěšňěťěě hlěďááňí.⟧",
+    "models": "⟦Žóóbřážěěňó {shown, number} ž {total,plural,one{# móóďělůů} few{# móóďělůů} other{# móóďělůů}}, žpřěěšňěťěě hlěďááňí.⟧",
+    "quizzes": "⟦Žóóbřážěěňó {shown, number} ž {total,plural,one{# kvíížů} few{# kvíížů} other{# kvíížů}}, žpřěěšňěťěě hlěďááňí.⟧",
+    "teachers": "⟦Žóóbřážěěňó {shown, number} ž {total,plural,one{# ůůčíťěělě} few{# ůůčíťěělů} other{# ůůčíťěělů}}, žpřěěšňěťěě hlěďááňí.⟧",
+    "groups": "⟦Žóóbřážěěňó {shown, number} ž {total,plural,one{# škůůpíňýý} few{# škůůpíň} other{# škůůpíň}}, žpřěěšňěťěě hlěďááňí.⟧",
+    "quizzesOnly": "⟦Žóóbřážěěňó {shown, number} ž {total,plural,one{# kvíížů} few{# kvíížů} other{# kvíížů}}.⟧"
+  }
 }

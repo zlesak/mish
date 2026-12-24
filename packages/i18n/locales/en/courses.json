@@ -232,7 +232,11 @@
     },
     "hint": "A chapter is not copied into the course; its changes show in every course.",
     "sharedBy": "Shared by {name}",
-    "shared": "Shared with you"
+    "shared": "Shared with you",
+    "allTaken": {
+      "title": "The chapters shown are already in the course",
+      "text": "Find others by name."
+    }
   },
   "access": {
     "title": "Course access",
