@@ -714,3 +714,168 @@ it('clear({ offered: true }) takes the offered text with it, for a confirmed rep
   expect(store.data.size).toBe(0);
   expect(screen.queryByRole('button', { name: 'Obnovit' })).toBeNull();
 });
+
+describe('useLocalDraft: offers, late saves and other tabs (#732)', () => {
+  type Store = ReturnType<typeof createMemoryStore>;
+  const texts = (store: Store) => [...store.data.values()].map((r) => (r.body as Body).text).sort();
+  const record = (text: string, savedAt = NOW - 1000) => ({ baseVersion: 1, savedAt, body: { text } });
+  const press = async (name: string) =>
+    userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(await screen.findByRole('button', { name }));
+  const offered = () => screen.queryByRole('button', { name: 'Obnovit' });
+  /** A clock that moves, so that no two writes carry the same time. */
+  const clock = () => {
+    let time = NOW;
+    return () => ++time;
+  };
+  const server = (version: number) => ({ version, updated: null });
+
+  /** A sent its text, the author typed on and left; B is open on the same chapter. */
+  async function leftDuringSave() {
+    const store = createMemoryStore();
+    const now = clock();
+    const props = { store, id: 'c1', now, server: server(1) };
+    const a = render(<Harness {...props} current={{ text: 'sent, typed on' }} dirty />);
+    await act(async () => {});
+    const left = api;
+    a.unmount();
+    await act(async () => {});
+    const b = render(<Harness {...props} current={START} dirty={false} />);
+    await screen.findByRole('button', { name: 'Obnovit' });
+    const saveEnds = async () =>
+      act(async () => expect(await left.keep({ id: 'c1', version: 2, body: { text: 'typed on, ids' } })).toBe(true));
+    const type = async (text: string) => {
+      b.rerender(<Harness {...props} current={{ text }} dirty />);
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+    };
+    return { store, saveEnds, type, b };
+  }
+
+  it('a late save does not put its text over what was typed since', async () => {
+    const { store, saveEnds, type, b } = await leftDuringSave();
+    await type('typed in B');
+    await saveEnds();
+    b.unmount();
+    await act(async () => {});
+    expect(texts(store)).toEqual(['typed in B', 'typed on, ids']);
+  });
+
+  it('a late save before anything is typed keeps the offer, now of the text as saved', async () => {
+    const { store, saveEnds, type } = await leftDuringSave();
+    await saveEnds();
+    expect(offered()).toBeTruthy();
+    await type('typed in B');
+    expect(texts(store)).toEqual(['typed in B', 'typed on, ids']);
+    const restored = [...store.data.values()].find((r) => (r.body as Body).text === 'typed on, ids');
+    expect(restored).toMatchObject({ baseVersion: 2, kept: true });
+  });
+
+  it('"Obnovit" ends the offer of the text taken; the typed one is offered once, then nothing', async () => {
+    const store = createMemoryStore();
+    const now = clock();
+    await store.put('u1:chapter:new', record('older'));
+    let current: Body = START;
+    const onRestore = (body: Body) => (current = body);
+    const view = render(<Harness store={store} now={now} current={START} dirty={false} onRestore={onRestore} />);
+    await screen.findByRole('button', { name: 'Obnovit' });
+    const show = (body: Body) =>
+      view.rerender(<Harness store={store} now={now} current={body} dirty onRestore={onRestore} />);
+    show({ text: 'typed' });
+    await press('Obnovit');
+    expect(current).toEqual({ text: 'older' });
+    show(current);
+    await press('Obnovit');
+    expect(current).toEqual({ text: 'typed' });
+    show(current);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    expect(offered()).toBeNull();
+    expect(texts(store)).toEqual(['typed']);
+  });
+
+  it('"Obnovit" that cannot store the typed text replaces nothing', async () => {
+    const memory = createMemoryStore();
+    await memory.put('u1:chapter:new', record('older'));
+    let full = false;
+    const store: typeof memory = {
+      ...memory,
+      change: (keys, fn) => (full ? Promise.reject(new Error('quota')) : memory.change(keys, fn)),
+    };
+    const onRestore = vi.fn();
+    const view = render(<Harness store={store} current={START} dirty={false} onRestore={onRestore} />);
+    await screen.findByRole('button', { name: 'Obnovit' });
+    view.rerender(<Harness store={store} current={{ text: 'typed' }} dirty onRestore={onRestore} />);
+    await act(() => vi.advanceTimersByTimeAsync(5000));
+    full = true;
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await press('Obnovit');
+    await act(async () => {});
+    expect(onRestore).not.toHaveBeenCalled();
+    expect(offered()).toBeTruthy();
+    expect(texts(memory)).toEqual(['older', 'typed']);
+  });
+
+  it('a text written by another tab while the record is set aside is not deleted', async () => {
+    const memory = createMemoryStore();
+    await memory.put('u1:chapter:new', record('v1'));
+    // The other tab writes right after this editor has looked.
+    const store: typeof memory = {
+      ...memory,
+      get: async (key) => {
+        const found = await memory.get(key);
+        await memory.put('u1:chapter:new', record('v2', NOW - 500));
+        return found;
+      },
+    };
+    render(<Harness store={store} current={START} dirty={false} />);
+    await screen.findByRole('button', { name: 'Obnovit' });
+    expect(texts(memory)).toEqual(['v2']);
+  });
+
+  it('a record that could not be set aside is not written over by restoring another one', async () => {
+    const memory = createMemoryStore();
+    await memory.put('u1:chapter:new', record('held'));
+    await memory.put(`u1:chapter:new~${NOW - 10}`, record('newer', NOW - 10));
+    let broken = true;
+    const store: typeof memory = {
+      ...memory,
+      change: (keys, fn) => (broken ? Promise.reject(new Error('quota')) : memory.change(keys, fn)),
+    };
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    render(<Harness store={store} current={START} dirty={false} now={clock()} />);
+    await screen.findByRole('button', { name: 'Obnovit' });
+    broken = false;
+    await press('Obnovit');
+    await act(async () => {});
+    expect(texts(memory)).toEqual(['held', 'newer']);
+  });
+
+  it('a change of the user takes the offer away', async () => {
+    const store = createMemoryStore();
+    await store.put('u1:chapter:new', record('older'));
+    const view = render(<Harness store={store} current={START} dirty={false} />);
+    await screen.findByRole('button', { name: 'Obnovit' });
+    view.rerender(<Harness store={store} current={START} dirty={false} sub={undefined} />);
+    expect(offered()).toBeNull();
+  });
+
+  it('keeps only the newest few texts waiting for an answer', async () => {
+    const store = createMemoryStore();
+    for (let i = 1; i <= 8; i++) await store.put(`u1:chapter:new~${NOW - 100 + i}`, record(`t${i}`, NOW - 100 + i));
+    render(<Harness store={store} current={START} dirty={false} />);
+    await screen.findByRole('button', { name: 'Obnovit' });
+    expect(texts(store)).toEqual(['t4', 't5', 't6', 't7', 't8']);
+  });
+
+  it('a save that ends after "Obnovit" leaves what that set aside', async () => {
+    const store = createMemoryStore();
+    const now = clock();
+    await store.put('u1:chapter:new', record('older'));
+    const view = render(<Harness store={store} now={now} current={START} dirty={false} />);
+    await screen.findByRole('button', { name: 'Obnovit' });
+    view.rerender(<Harness store={store} now={now} current={{ text: 'typed' }} dirty />);
+    const sending = api;
+    await press('Obnovit');
+    view.unmount();
+    await act(async () => sending.clear());
+    expect(texts(store)).toContain('typed');
+  });
+});

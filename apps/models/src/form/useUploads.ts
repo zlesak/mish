@@ -41,9 +41,12 @@ export const CHECK_LIMIT_MS = 60_000;
 function checked(file: File, signal: AbortSignal): Promise<LocalCheck | undefined> {
   if (signal.aborted) return Promise.resolve(undefined);
   return new Promise((resolve, reject) => {
-    const done = (check: LocalCheck | undefined) => {
+    const stop = () => {
       clearTimeout(timer);
       signal.removeEventListener('abort', removed);
+    };
+    const done = (check: LocalCheck | undefined) => {
+      stop();
       resolve(check);
     };
     const removed = () => done(undefined);
@@ -52,7 +55,10 @@ function checked(file: File, signal: AbortSignal): Promise<LocalCheck | undefine
       CHECK_LIMIT_MS,
     );
     signal.addEventListener('abort', removed);
-    checkPickedFile(file).then(done, reject);
+    checkPickedFile(file).then(done, (error: unknown) => {
+      stop();
+      reject(error);
+    });
   });
 }
 

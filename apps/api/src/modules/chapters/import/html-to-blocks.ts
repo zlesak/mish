@@ -427,7 +427,8 @@ export async function htmlToBlocks(html: string, options: ConvertOptions = {}): 
         push(block);
         return;
       }
-      refused.add(img);
+      // Without a source nothing was said above; with one, why it was refused.
+      if ((attr(img, 'src') ?? '').trim() !== '') refused.add(img);
     }
     const text = inline(el.childNodes);
     if (text) push({ id: nextId(), type: 'paragraph', data: { text } });

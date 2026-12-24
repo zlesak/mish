@@ -389,10 +389,13 @@ function ModelForm({
   // A removed row takes the focus with it: it goes to the row that followed, after the last one to "Vybrat soubory".
   const filesRef = useRef<HTMLElement>(null);
   const removedRef = useRef<{ next: string | undefined } | null>(null);
+  const movedRef = useRef<string | null>(null);
   useEffect(() => {
     const removed = removedRef.current;
     if (!removed) return;
     removedRef.current = null;
+    // A removed row did not move.
+    movedRef.current = null;
     // The drop zone's button is the first one of the section.
     const target = removed.next
       ? document.getElementById(rowId(removed.next))
@@ -400,7 +403,6 @@ function ModelForm({
     target?.focus();
   });
   // A checked file moves from the list of the picked ones to its group: the keyboard stays with it.
-  const movedRef = useRef<string | null>(null);
   useEffect(() => {
     const key = movedRef.current;
     if (key === null) return;
@@ -521,10 +523,22 @@ function ModelForm({
     return true;
   }
 
+  /**
+   * A file came or went while this press waited for the server: true, and the press goes on once the form holds what
+   * it holds then. A form that was left takes no more files.
+   */
+  function overtaken(publish: boolean) {
+    const [, , , entriesNow, , pickedNow] = fieldsRef.current;
+    if (!guard.isOpen() || (entriesNow === entries && pickedNow === picked)) return false;
+    resumeRef.current = { publish };
+    return true;
+  }
+
   async function requestSave(publish: boolean) {
     pressedButtonRef.current = publish ? 'main' : 'draft';
     setAskPublish(false);
     if (editing && unsettledRef.current.length > 0 && (await settle(publish))) return;
+    if (overtaken(publish)) return;
     if (!editing || !built || !filesChanged) return save(publish);
     setSaveError(null);
     setCheckingImpact(true);
@@ -532,6 +546,8 @@ function ModelForm({
     try {
       tree = filesOver(await storedTreeOf(model));
       const found = await answerWithin(previewModelImpact(model.id!, { files: tree }));
+      // A file picked while the question was out: it is not in the answer, so the press goes on after it.
+      if (overtaken(publish)) return;
       // #584: the question cannot be asked once the form was left, so nothing is sent.
       if (!needsDialog(found)) await save(publish);
       else if (guard.isOpen())
@@ -1103,7 +1119,8 @@ function ModelForm({
   // The render after the take-over: the press goes on with the form as it is now.
   useEffect(() => {
     const resume = resumeRef.current;
-    if (!resume) return;
+    // A file that is still being checked or uploaded is waited for.
+    if (!resume || pending > 0 || checkingImpact) return;
     resumeRef.current = undefined;
     // The author may have changed something while the server was read.
     if (!blocked) void requestSave(resume.publish);
@@ -1276,8 +1293,8 @@ function ModelForm({
         />
         <div className={styles.groups}>
           {/* There from the start, so that a row added to it is said. */}
-          <div className={picked.length > 0 ? undefined : styles.visuallyHidden}>
-            <FileList label={t('form.picked')}>
+          <div className={picked.length > 0 ? undefined : styles.noPicked}>
+            <FileList {...(picked.length > 0 ? { label: t('form.picked') } : null)}>
               {picked.map(({ key, file }) => (
                 <KeepsFocus key={key} rowId={rowId(key)} onLeft={() => (movedRef.current = key)}>
                   <FileRow

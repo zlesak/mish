@@ -1566,6 +1566,24 @@ describe('a picked file that is still being checked (#732)', () => {
     expect(save().disabled).toBe(false);
   });
 
+  it('removing one under check moves the keyboard to the next row', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/models/new'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.upload(fileInput(), [slow('a.jpg').file, slow('b.jpg').file]);
+    removeButton('a.jpg').focus();
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(document.activeElement?.textContent).toContain('b.jpg'));
+  });
+
+  it('the list of picked files is named only while it holds one', async () => {
+    render(remote(i18n, '/models/new'));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    expect(screen.queryByRole('list', { name: t('form.picked') })).toBeNull();
+    await userEvent.setup().upload(fileInput(), slow('a.jpg').file);
+    expect(screen.getByRole('list', { name: t('form.picked') })).toBeTruthy();
+  });
+
   it('the keyboard stays on it when the check ends and the row moves to its group', async () => {
     const { arrive } = await pick('velka.jpg');
     removeButton('velka.jpg').focus();

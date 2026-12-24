@@ -24,11 +24,19 @@ export interface DraftRecord<T = unknown> {
   kept?: true;
 }
 
+/** What a change writes: a record under a key, or undefined to delete it. Applied in order. */
+export type DraftWrite = [string, DraftRecord | undefined];
+
 /** The storage behind the hook; IndexedDB in the browser, memory in tests. */
 export interface DraftStore {
   get(key: string): Promise<DraftRecord | undefined>;
   put(key: string, record: DraftRecord): Promise<void>;
   delete(key: string): Promise<void>;
+  /**
+   * Reads `keys` and writes what `decide` makes of their records, all in one transaction: nothing comes between the
+   * reading and the writing, and either every write is stored or none.
+   */
+  change(keys: string[], decide: (records: (DraftRecord | undefined)[]) => DraftWrite[]): Promise<void>;
   keys(): Promise<string[]>;
   /** Reads the records of keys at once (for the purge). */
   entries(): Promise<[string, DraftRecord][]>;
@@ -50,6 +58,12 @@ export function createMemoryStore(): DraftStore & { data: Map<string, DraftRecor
     get: async (key) => data.get(key),
     put: async (key, record) => void data.set(key, record),
     delete: async (key) => void data.delete(key),
+    change: async (keys, decide) => {
+      for (const [key, record] of decide(keys.map((k) => data.get(k)))) {
+        if (record) data.set(key, record);
+        else data.delete(key);
+      }
+    },
     keys: async () => [...data.keys()],
     entries: async () => [...data.entries()],
   };
@@ -98,6 +112,33 @@ export function createIndexedDbStore(factory: IDBFactory = indexedDB): DraftStor
       });
     },
     delete: async (key) => void (await request((await store('readwrite')).delete(key))),
+    change: async (keys, decide) => {
+      const s = await store('readwrite');
+      const { transaction } = s;
+      await new Promise<void>((resolve, reject) => {
+        let failed: unknown;
+        transaction.oncomplete = () => resolve();
+        transaction.onabort = () => reject(failed ?? transaction.error ?? new Error('IndexedDB write aborted'));
+        const records: (DraftRecord | undefined)[] = [];
+        let waiting = keys.length;
+        keys.forEach((key, i) => {
+          const read = s.get(key);
+          read.onsuccess = () => {
+            records[i] = read.result as DraftRecord | undefined;
+            if (--waiting > 0) return;
+            try {
+              for (const [to, record] of decide(records)) {
+                if (record) s.put(record, to);
+                else s.delete(to);
+              }
+            } catch (error) {
+              failed = error;
+              transaction.abort();
+            }
+          };
+        });
+      });
+    },
     keys: async () => (await request((await store('readonly')).getAllKeys())).map(String),
     entries: async () => {
       const s = await store('readonly');

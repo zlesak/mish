@@ -263,6 +263,16 @@ describe('a refused image in a paragraph is reported once, by why it was refused
   });
 });
 
+describe('an image without a source in a paragraph is still reported', () => {
+  it.each(['<p><img alt="x"></p>', '<p><img src="" data-src="a.png"></p>', '<p>t<img srcset="a.png 2x"></p>'])(
+    '%s',
+    async (html) => {
+      const { skipped } = await htmlToBlocks(html);
+      expect(skipped.map((s) => s.code)).toEqual(['IMAGE_IN_INLINE']);
+    },
+  );
+});
+
 describe('a link to an image inside the archive becomes an image block (user decision, M2-11 round 4)', () => {
   const resolve = async (src: string) =>
     src.includes('missing') ? { skip: { code: 'MISSING_IMAGE', source: src } } : { url: PNG };

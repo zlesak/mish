@@ -2,8 +2,9 @@
 // "Změnit vlastníka" of a chapter (#113, M2-13): the administrator's button in the reader, the picker of known teachers,
 // the confirmation, the request (ownerId + version) and the refusal of a non-teacher.
 import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
+import { onlineManager } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { onTestFinished, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { I18nextProvider, type I18n } from '@mish/i18n';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Chapter } from '@mish/api-client/chapters';
@@ -444,5 +445,19 @@ describe('the picker before a teacher can be chosen', () => {
     await user.click(other);
     expect(pick.disabled).toBe(false);
     listed = undefined;
+  });
+
+  it('offline, the load that cannot start is not said to be under way', async () => {
+    onlineManager.setOnline(false);
+    onTestFinished(() => onlineManager.setOnline(true));
+    render(remote(i18n, '/chapters/c1'));
+    const user = userEvent.setup();
+    onlineManager.setOnline(true);
+    await screen.findByRole('button', { name: t('owner.button') });
+    onlineManager.setOnline(false);
+    await user.click(screen.getByRole('button', { name: t('owner.button') }));
+    const picker = await screen.findByRole('dialog', { name: t('owner.title', { name: 'Stehenní kost' }) });
+    await within(picker).findByText(i18n.t('common:noConnection'));
+    expect(within(picker).queryByText(t('owner.loading'))).toBeNull();
   });
 });
