@@ -23,10 +23,12 @@ export interface NormalizedText {
 
 const WHITE = /\s/u;
 /**
- * What leaves no trace: combining marks, and the characters that pasted text carries unseen (soft hyphen, zero-width
- * space and joiners, word joiner, byte order mark).
+ * What leaves no trace: combining marks (the combining grapheme joiner U+034F is one), and the characters that pasted
+ * text carries unseen: soft hyphen, zero-width space and joiners, direction marks, embeddings and isolates, word joiner
+ * and invisible operators, byte order mark. The invisible ones are also listed in packages/quiz-core
+ * src/shared/text.ts (comparing open answers) and packages/ui src/internal/normalize.ts; tools/guards keeps them equal.
  */
-const DROPPED = /[\p{M}\u00AD\u200B-\u200D\u2060\uFEFF]+/gu;
+const DROPPED = /[\p{M}\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]+/gu;
 
 /** One code point folded: NFD, `DROPPED` removed, lower case. ASCII takes the short way. */
 export function foldSearchChar(char: string): string {

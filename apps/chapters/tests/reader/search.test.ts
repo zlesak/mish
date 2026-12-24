@@ -35,6 +35,15 @@ describe('search in a chapter: case and diacritics do not matter (#48)', () => {
     expect(texts(['a\uFEFFb'], 'ab')).toEqual(['a\uFEFFb']);
   });
 
+  it('direction marks and isolates do not count: kept inside a match, left out next to it', () => {
+    const pieces = ['😀\u200E \u2067Sr\u202Bde\u034Fční\u2069 𝔸'];
+    const [match] = findMatches(pieces, '\u200Fsrdecni');
+    expect(match).toEqual({ start: { piece: 0, offset: 5 }, end: { piece: 0, offset: 14 } });
+    expect(texts(pieces, 'srdecni')).toEqual(['Sr\u202Bde\u034Fční']);
+    expect(texts(pieces, '𝔸')).toEqual(['𝔸']);
+    expect(texts(['a \u200E b'], 'a b')).toEqual(['a \u200E b']);
+  });
+
   it('positions point into the original text even after characters that fold to nothing', () => {
     const [match] = findMatches(['ěščřžýáíé kost'], 'kost');
     expect(match).toEqual({ start: { piece: 0, offset: 10 }, end: { piece: 0, offset: 14 } });
