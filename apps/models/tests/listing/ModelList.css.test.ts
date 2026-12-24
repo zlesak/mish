@@ -6,6 +6,6 @@ import { describe, expect, it } from 'vitest';
 describe('the listing of models on a phone', () => {
   it('#727: a long name of the author wraps', () => {
     const css = fs.readFileSync(path.join(__dirname, '../../src/listing/ModelList.module.css'), 'utf8');
-    expect(css).toMatch(/\.meta dd \{[^}]*overflow-wrap: anywhere/);
+    expect(css).toMatch(/\.meta dd \{[^}]*overflow-wrap: break-word/);
   });
 });

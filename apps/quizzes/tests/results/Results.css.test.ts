@@ -6,6 +6,9 @@ import { describe, expect, it } from 'vitest';
 describe('the listing of results on a phone', () => {
   it('#727: a long name in the details of a row wraps', () => {
     const css = fs.readFileSync(path.join(__dirname, '../../src/results/Results.module.css'), 'utf8');
-    expect(css).toMatch(/\.meta dd \{[^}]*overflow-wrap: anywhere/);
+    expect(css).toMatch(/\.meta dd \{[^}]*overflow-wrap: break-word/);
+    // The label goes above the value where there is no room for both, and large text stacks the row.
+    expect(css).toMatch(/\.meta div \{[^}]*flex-wrap: wrap/);
+    expect(css).toMatch(/@container \(width < 16rem\)/);
   });
 });

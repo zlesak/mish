@@ -150,7 +150,9 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
           />
         ) : null}
         <span>{t('detail.summary', { textures, areas })}</span>
-        {model.creatorName ? <span>{t('detail.author', { name: model.creatorName })}</span> : null}
+        {model.creatorName ? (
+          <span className={styles.person}>{t('detail.author', { name: model.creatorName })}</span>
+        ) : null}
         {model.updated ? <span>{t('detail.updated', { date: format.date(model.updated) })}</span> : null}
       </p>
 

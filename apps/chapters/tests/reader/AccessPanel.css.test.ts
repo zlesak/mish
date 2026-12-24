@@ -7,6 +7,6 @@ const css = fs.readFileSync(path.join(__dirname, '../../src/reader/AccessPanel.m
 
 describe('the panels of access and collaborators at 320 px and 200 % text', () => {
   it('#727: the heading of one long word ("Spolupracovníci") wraps', () => {
-    expect(css).toMatch(/\.title \{[^}]*overflow-wrap: anywhere/);
+    expect(css).toMatch(/\.title \{[^}]*overflow-wrap: break-word/);
   });
 });

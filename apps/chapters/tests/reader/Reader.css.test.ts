@@ -54,13 +54,14 @@ describe('reader layout', () => {
     expect(at, WIDE_QUERY).toBeGreaterThan(0);
     const wide = reader.slice(at);
     expect(declarations(wide, '.body')['grid-template-columns']).toBe(
-      'minmax(0, var(--mish-size-measure)) minmax(0, 1fr)',
+      'minmax(0, var(--mish-size-measure)) minmax(min(18rem, 40%), 1fr)',
     );
     expect(declarations(wide, '.model')['position']).toBe('sticky');
   });
 
   it('#727: the name of the current subchapter wraps when it is one long word', () => {
-    expect(declarations(reader, '.position')['overflow-wrap']).toBe('anywhere');
+    expect(declarations(reader, '.current')['overflow-wrap']).toBe('break-word');
+    expect(declarations(reader, '.position')['overflow-wrap']).toBeUndefined();
   });
 
   it('#392: nothing is reordered by CSS (order): the bar comes after the model in the DOM, not only on screen', () => {

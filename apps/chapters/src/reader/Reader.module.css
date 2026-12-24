@@ -95,7 +95,12 @@
   font-size: var(--mish-text-small-size);
   font-weight: var(--mish-text-label-weight);
   line-height: var(--mish-text-small-line-height);
-  overflow-wrap: anywhere;
+}
+
+/* The current subchapter's title, written by people (#727). */
+.current {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
 }
 
 .toc {
@@ -264,7 +269,8 @@
    text scrolls (taller than the screen: it scrolls itself, the text column is never covered). */
 @media (width >= 75rem) {
   .body {
-    grid-template-columns: minmax(0, var(--mish-size-measure)) minmax(0, 1fr);
+    /* The model keeps a column: with large text the text column (in rem) would take the whole row (#727). */
+    grid-template-columns: minmax(0, var(--mish-size-measure)) minmax(min(18rem, 40%), 1fr);
     gap: var(--mish-space-8);
   }
 

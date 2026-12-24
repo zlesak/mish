@@ -4,9 +4,11 @@ import { describe, expect, it } from 'vitest';
 
 // jsdom has no layout: what keeps the page from scrolling sideways on a phone (#727) is checked in the stylesheet.
 describe('"Moje studium" in the profile on a phone', () => {
-  it('#727: a long name of a quiz or a chapter wraps', () => {
+  it('#727: a long name of a quiz wraps in its cell, a heading of the table breaks no word', () => {
     const css = fs.readFileSync(path.join(__dirname, '../../src/profile/MyStudy.module.css'), 'utf8');
-    expect(css).toMatch(/\.panel \{[^}]*overflow-wrap: anywhere/);
+    expect(css).toMatch(/\.table tbody th \{[^}]*min-inline-size: 9rem/);
+    expect(css).toMatch(/\.table thead th \{[^}]*overflow-wrap: normal/);
+    expect(css).not.toMatch(/\.panel \{[^}]*overflow-wrap/);
   });
 
   it('#727: a count is never wider than its box at 200 % text', () => {

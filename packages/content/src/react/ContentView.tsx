@@ -229,7 +229,7 @@ function Block({
         el(
           'tr',
           null,
-          head.map((cell) => el('th', { scope: 'col' }, [inline(cell)])),
+          head.map((cell) => el('th', { scope: 'col' }, [el('span', { className: styles['cell'] }, [inline(cell)])])),
         );
       const thead = headRow && <thead>{headRow}</thead>;
       const tbody = el(
@@ -239,7 +239,7 @@ function Block({
           el(
             'tr',
             null,
-            row.map((cell) => el('td', null, [inline(cell)])),
+            row.map((cell) => el('td', null, [el('span', { className: styles['cell'] }, [inline(cell)])])),
           ),
         ),
       );

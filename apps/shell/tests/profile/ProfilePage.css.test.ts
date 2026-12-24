@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 describe('the account in the profile on a phone', () => {
   it('#727: a long name of the user wraps', () => {
     const css = fs.readFileSync(path.join(__dirname, '../../src/profile/ProfilePage.module.css'), 'utf8');
-    expect(css).toMatch(/\.params dd \{[^}]*overflow-wrap: anywhere/);
+    expect(css).toMatch(/\.params dd \{[^}]*overflow-wrap: break-word/);
+    expect(css).toMatch(/\.params div \{[^}]*flex-wrap: wrap/);
   });
 });

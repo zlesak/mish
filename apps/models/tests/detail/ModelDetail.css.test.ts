@@ -15,10 +15,15 @@ const rule = (selector: string) =>
 
 describe('the detail of a model on a phone', () => {
   it.each([
-    ['.meta', 'the author'],
-    ['.text', 'the description'],
-    ['.usage', 'the chapters and quizzes that use the model'],
-  ])('#727: %s wraps a long word (%s)', (selector) => {
-    expect(rule(selector)).toContain('overflow-wrap: anywhere');
+    ['.person', 'the author', 'break-word'],
+    ['.text', 'the description', 'break-word'],
+    ['.usage a', 'the chapters and quizzes that use the model', 'break-word'],
+  ])('#727: %s wraps a long word (%s)', (selector, _, wrap) => {
+    expect(rule(selector)).toContain(`overflow-wrap: ${wrap}`);
+  });
+
+  it('#727: a row or a list with badges and headings breaks no word', () => {
+    expect(rule('.meta')).not.toContain('overflow-wrap');
+    expect(rule('.usage')).not.toContain('overflow-wrap');
   });
 });

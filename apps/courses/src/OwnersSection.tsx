@@ -70,7 +70,9 @@ export function OwnersSection({
       <ul className={styles.ownerList} aria-label={t('owners.list')}>
         {ownerIds.map((id) => (
           <li key={id} className={styles.ownerRow}>
-            <span>{id === viewerId ? t('owners.you', { name: ownerName(id) }) : ownerName(id)}</span>
+            <span className={styles.ownerName}>
+              {id === viewerId ? t('owners.you', { name: ownerName(id) }) : ownerName(id)}
+            </span>
             <Button
               id={removeId(id)}
               variant="quiet"

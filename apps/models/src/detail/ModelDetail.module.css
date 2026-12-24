@@ -33,7 +33,12 @@
   align-items: center;
   margin: 0;
   color: var(--mish-color-ink-muted);
-  overflow-wrap: anywhere;
+}
+
+/* The author's name: written by people, so one long word wraps (#727). */
+.person {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
 }
 
 .section {
@@ -43,6 +48,7 @@
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-md);
   background: var(--mish-color-surface);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .h2 {
@@ -57,7 +63,8 @@
   margin: 0;
   max-inline-size: var(--mish-size-measure);
   white-space: pre-line;
-  overflow-wrap: anywhere;
+  min-inline-size: 0;
+  overflow-wrap: break-word;
 }
 
 .hint {
@@ -72,11 +79,16 @@
   gap: var(--mish-space-1);
   margin: 0;
   padding-inline-start: var(--mish-space-6);
-  overflow-wrap: anywhere;
+  min-inline-size: 0;
+}
+
+.usage li {
+  min-inline-size: 0;
 }
 
 .usage a {
   color: var(--mish-color-navy);
+  overflow-wrap: break-word;
 }
 
 .actions {

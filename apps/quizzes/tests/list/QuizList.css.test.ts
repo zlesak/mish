@@ -6,6 +6,6 @@ import { describe, expect, it } from 'vitest';
 describe('the listing of quizzes on a phone', () => {
   it('#727: a long name in the details of a row wraps', () => {
     const css = fs.readFileSync(path.join(__dirname, '../../src/list/QuizList.module.css'), 'utf8');
-    expect(css).toMatch(/\.meta dd \{[^}]*overflow-wrap: anywhere/);
+    expect(css).toMatch(/\.meta dd \{[^}]*overflow-wrap: break-word/);
   });
 });

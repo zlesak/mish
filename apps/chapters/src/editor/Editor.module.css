@@ -4,7 +4,7 @@
 .preview {
   display: grid;
   gap: var(--mish-space-4);
-  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .sections[hidden] {
@@ -66,6 +66,7 @@
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-md);
   background: var(--mish-color-surface);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .panel:focus-visible {
@@ -94,6 +95,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .modelRow,
@@ -115,6 +117,8 @@
 
 .rowTitle {
   font-weight: var(--mish-text-body-strong-weight);
+  min-inline-size: 0;
+  overflow-wrap: break-word;
 }
 
 .modelName,
@@ -123,6 +127,13 @@
   flex-wrap: wrap;
   gap: var(--mish-space-2);
   align-items: center;
+  min-inline-size: 0;
+}
+
+/* The model's name, written by people. */
+.itemName {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
 }
 
 .mainArea {
@@ -172,10 +183,11 @@
   padding-inline-start: var(--mish-space-6);
 }
 
-@media (width < 40rem) {
+/* One column where the three do not fit: in rem of the page's container, so also with large text (#727). */
+@container (width < 40rem) {
   .modelRow,
   .modelRowEmpty {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

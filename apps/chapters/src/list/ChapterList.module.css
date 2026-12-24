@@ -5,6 +5,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .row {
@@ -61,16 +62,20 @@
   color: var(--mish-color-ink-muted);
   font-size: var(--mish-text-small-size);
   line-height: var(--mish-text-small-line-height);
+  min-inline-size: 0;
 }
 
 .meta div {
   display: flex;
   gap: var(--mish-space-1);
+  flex-wrap: wrap;
+  min-inline-size: 0;
 }
 
 .meta dd {
   margin: 0;
-  overflow-wrap: anywhere;
+  min-inline-size: 0;
+  overflow-wrap: break-word;
 }
 
 .pager {

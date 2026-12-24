@@ -4,6 +4,7 @@
   gap: var(--mish-space-6);
   align-content: start;
   min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .intro,
@@ -98,7 +99,7 @@
   border-radius: var(--mish-radius-md);
   background: var(--mish-color-surface);
   min-inline-size: 0;
-  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .cardTitle {
@@ -119,6 +120,7 @@
   display: grid;
   gap: var(--mish-space-3);
   min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .sectionTitle {
@@ -167,6 +169,26 @@
 .position {
   color: var(--mish-color-ink-muted);
   font-variant-numeric: tabular-nums;
+}
+
+/* In the listing the button goes under the name before the name's column gets too narrow for a word (#727). */
+.rows .main {
+  flex-basis: 12rem;
+}
+
+/* "Pokračovat: <chapter>": a link sized by its content, so only `anywhere` lets a long name wrap; its padding keeps two
+   lines off the edge (#727). */
+.resume a {
+  max-inline-size: 100%;
+  padding-block: var(--mish-space-2);
+  overflow-wrap: anywhere;
+}
+
+/* Large text on a phone: less room taken by the rows' own padding. */
+@container (width < 16rem) {
+  .row {
+    padding: var(--mish-space-2);
+  }
 }
 
 /* The ordered chapters of the editor: drag a row, or use its buttons (Alt+↑/↓ on a focused row). */
@@ -241,6 +263,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .ownerRow {
@@ -250,6 +273,11 @@
   align-items: center;
   justify-content: space-between;
   max-inline-size: 36rem;
+}
+
+.ownerName {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
 }
 
 /* The live region of the reordering: read by screen readers, not shown (the list itself shows the new order). */

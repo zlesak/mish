@@ -124,6 +124,7 @@
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-md);
   background: var(--mish-color-surface);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .card[data-tone='warning'] {
@@ -502,6 +503,8 @@
   flex: 1 1 16rem;
   gap: var(--mish-space-2);
   margin: 0;
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
 }
 
 .params div {
@@ -518,7 +521,8 @@
 .params dd {
   margin: 0;
   font-weight: var(--mish-font-weight-semibold);
-  overflow-wrap: anywhere;
+  min-inline-size: 0;
+  overflow-wrap: break-word;
 }
 
 .answerLine {

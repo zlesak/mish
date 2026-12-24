@@ -82,6 +82,10 @@
   overflow-x: auto;
 }
 
+.scroll {
+  container-type: inline-size;
+}
+
 .code {
   margin: 0;
   padding: var(--mish-space-3);
@@ -94,10 +98,19 @@
 
 .table {
   border-collapse: collapse;
+  overflow-wrap: break-word;
 }
 
 .table caption {
   text-align: start;
+  overflow-wrap: anywhere;
+}
+
+/* A cell's text breaks only a word longer than the box of the table: ordinary words stay whole, and a table with more
+   columns than fit scrolls in the box (#727). */
+.cell {
+  display: block;
+  max-inline-size: calc(100cqi - 2 * var(--mish-space-3) - 2 * var(--mish-border-width));
 }
 
 .table th,

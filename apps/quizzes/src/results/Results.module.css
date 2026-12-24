@@ -5,6 +5,7 @@
   margin: 0;
   padding: 0;
   list-style: none;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .row {
@@ -25,6 +26,25 @@
 
   .actions {
     grid-column: 1 / -1;
+  }
+}
+
+/* Large text in a narrow page: the actions go under the name, so the name keeps the width (#727). */
+@container (width < 30rem) {
+  .row {
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+  }
+
+  .actions {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Large text on a phone (#727): the score column would leave the name a few letters per line, so the row stacks. In
+   rem of the page's container, so it follows the text size. */
+@container (width < 16rem) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -79,16 +99,20 @@
   color: var(--mish-color-ink-muted);
   font-size: var(--mish-text-small-size);
   line-height: var(--mish-text-small-line-height);
+  min-inline-size: 0;
 }
 
 .meta div {
   display: flex;
   gap: var(--mish-space-1);
+  flex-wrap: wrap;
+  min-inline-size: 0;
 }
 
 .meta dd {
   margin: 0;
-  overflow-wrap: anywhere;
+  min-inline-size: 0;
+  overflow-wrap: break-word;
 }
 
 .actions {

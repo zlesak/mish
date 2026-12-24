@@ -7,7 +7,7 @@
   border-radius: var(--mish-radius-lg);
   background: var(--mish-color-surface);
   min-inline-size: 0;
-  overflow-wrap: anywhere;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .lead {
@@ -18,12 +18,14 @@
 .sections {
   display: grid;
   gap: var(--mish-space-6);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .section {
   display: grid;
   gap: var(--mish-space-3);
   min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .heading {
@@ -98,15 +100,16 @@
 
 .table thead th {
   white-space: normal;
-  overflow-wrap: anywhere;
   color: var(--mish-color-ink-muted);
   font-size: var(--mish-text-small-size);
   font-weight: var(--mish-text-label-weight);
+  overflow-wrap: normal;
 }
 
 .table tbody th {
   font-weight: 600;
   overflow-wrap: anywhere;
+  min-inline-size: 9rem;
 }
 
 .caption {

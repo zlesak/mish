@@ -7,11 +7,12 @@
   color: var(--mish-color-ink-muted);
   font-size: var(--mish-text-small-size);
   line-height: var(--mish-text-small-line-height);
-  overflow-wrap: anywhere;
 }
 
 .crumbs a {
   color: var(--mish-color-navy);
+  min-inline-size: 0;
+  overflow-wrap: break-word;
 }
 
 .overview {
@@ -90,7 +91,7 @@
 
 /* #681: on a phone the table scrolls in its box, so the first column gets a width to read a question in. `anywhere`
    above stays: a long unbroken answer must not widen the table. */
-@media (width <= 40rem) {
+@container (width < 40rem) {
   .table tbody th {
     min-inline-size: 9rem;
   }
