@@ -168,6 +168,8 @@ function Listing({ Page, basePath }: RemoteAppProps) {
           : { tone: 'success', title: t('list.create.done'), ...named },
       );
       await refreshList();
+      // #763: this page stays until the code of the next one has arrived; Back then finds no form that would create it again.
+      cancel();
       guard.release(hrefs.group(basePath, group.id ?? ''));
     } catch (error) {
       const code = isApiError(error) ? error.code : '';

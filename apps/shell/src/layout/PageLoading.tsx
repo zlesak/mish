@@ -3,6 +3,7 @@ import { useTranslation } from '@mish/i18n';
 import { Skeleton } from '@mish/ui/skeleton';
 import { reloadForRetry } from '../errors/retry';
 import actions from './actions.module.css';
+import { focusContent } from './navigationFocus';
 import styles from './PageLoading.module.css';
 import { ShellPage } from './ShellPage';
 
@@ -13,7 +14,7 @@ const SLOW_MS = 10_000;
  * The wait that just ended. One navigation can show two loading pages in turn (the shell's, then the remote's own): the
  * second, which takes the first one's place in the same commit, goes on with its time and its focus on the reload.
  */
-let ended: { path: string; since: number; at: number; focused: boolean } | undefined;
+let ended: { path: string; since: number; at: number; focused: boolean; taken?: boolean } | undefined;
 const HANDOVER_MS = 100;
 
 /**
@@ -30,6 +31,7 @@ export function Waiting({ label }: { label: string }) {
     const path = window.location.pathname;
     const now = Date.now();
     const goesOn = ended?.path === path && now - ended.at >= 0 && now - ended.at < HANDOVER_MS ? ended : undefined;
+    if (goesOn) goesOn.taken = true;
     const since = goesOn?.since ?? now;
     refocusRef.current = goesOn?.focused ?? false;
     const timer = setTimeout(() => setSlow(true), Math.max(0, SLOW_MS - (now - since)));
@@ -38,7 +40,15 @@ export function Waiting({ label }: { label: string }) {
       // Read now, not at mount: the button is there only once the wait was long.
       // eslint-disable-next-line @eslint-react/exhaustive-deps, react-hooks/exhaustive-deps
       const button = retryRef.current;
-      ended = { path, since, at: Date.now(), focused: button !== null && document.activeElement === button };
+      const left = { path, since, at: Date.now(), focused: button !== null && document.activeElement === button };
+      ended = left;
+      // #764: what was waited for arrived while the reload had the focus: it goes to the content, not to <body>. After
+      // the commit, in which a next loading page takes the wait over.
+      if (left.focused)
+        queueMicrotask(() => {
+          const { taken } = left as NonNullable<typeof ended>;
+          if (!taken && document.activeElement === document.body) focusContent();
+        });
     };
   }, []);
   useEffect(() => {

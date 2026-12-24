@@ -1,5 +1,5 @@
 import { Suspense, useState } from 'react';
-import { Navigate, Route, Routes, useNavigate } from 'react-router';
+import { Navigate, Route, useNavigate } from 'react-router';
 import { RequireRole } from './auth/RequireRole';
 import { SignInPage } from './auth/SignInPage';
 import { CookieNotice } from './cookies/CookieNotice';
@@ -10,6 +10,7 @@ import { InfoPage } from './info/InfoPage';
 import { LandingPage } from './landing/LandingPage';
 import { NavigationFocusRequest } from './layout/navigationFocus';
 import { useRenderedLocation } from './layout/renderedLocation';
+import { SteppedRoutes } from './layout/SlowStep';
 import { useLinkNavigation } from './layout/useLinkNavigation';
 import { legacyPaths, pathRoles, paths } from './paths';
 import { PageLoading } from './layout/PageLoading';
@@ -44,7 +45,7 @@ export function App() {
   return (
     <>
       <NavigationFocusRequest />
-      <Routes>
+      <SteppedRoutes>
         <Route path={paths.landing} element={<LandingPage />} />
         {remoteList.map((name) => (
           <Route
@@ -79,7 +80,7 @@ export function App() {
         <Route path={paths.docsGuide} element={docs} />
         <Route path={legacyPaths.administration} element={<Navigate to={remotes.chapters.basePath} replace />} />
         <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+      </SteppedRoutes>
       <CookieNotice />
       {/* #456: next to the routes, so the guided tour outlives the pages it walks through. */}
       <TourGate />

@@ -37,7 +37,7 @@ dostane routa náhradní id, které navštíví jen nepřihlášený návštěvn
 dotazu na API). Nový druh (kapitola v M2-8) je další položka `seeders` v `seeding.ts` za modelem, žádný zámek není
 potřeba. **M2-14:** e2e seed zůstává (testy potřebují přesně jeho strukturu: 4 podkapitoly, model v konceptu);
 kapitola dostala obrázek se syntetickým PNG ze `scripts/seed/data.ts`. Ukázková data staging-like stacku (3 modely,
-2 kapitoly) dělá `scripts/seed/seed.ts`, viz [deploy.md](deploy.md#seed-data-d8-m2-14-m3-12-v11-11).
+3 kapitoly, 2 kvízy a skupinu) dělá `scripts/seed/seed.ts`, viz [deploy.md](deploy.md#seed-data-d8-m2-14-m3-12-v11-11).
 **Seedovaná kapitola se jen čte (#463):** čtecí scénáře (`kapitoly-cteni.feature`: podkapitola 4 nad modelem,
 který warm-up zrušil z publikování) na ní stojí, takže test, který kapitolu ukládá, publikuje, předává nebo obnovuje,
 si vytvoří vlastní (`lib/editor.ts` `createOwnChapter`, `lib/chapters.ts` `ownChapterFixture`,
@@ -93,8 +93,8 @@ názvu (`PERF_A_TITLES` v `lib/perf-split.ts`, hlídá `lib/perf-split.test.ts`:
 `pnpm exec playwright merge-reports --config merge.config.ts <adresář se ziply>`.
 
 Stack má vlastní projekt `mishv1-e2e` a stav v `e2e/.stack/`, takže se svazky staging-like stacku nemíchá. Porty:
-testovací realm přijímá přesměrování klienta `mish-spa` jen na 9543 (staging-like) a 9443 (vývojový stack); když je
-9543 obsazený, `E2E_PORT=9443 e2e/scripts/stack.sh up <verze>` a `BASE_URL=https://localhost:9443`.
+z portů compose stacků přijímá testovací realm přesměrování klienta `mish-spa` jen na 9543 (staging-like) a 9443
+(vývojový stack); když je 9543 obsazený, `E2E_PORT=9443 e2e/scripts/stack.sh up <verze>` a `BASE_URL=https://localhost:9443`.
 
 **Dva sloty souběžně.** Druhý stack vedle výchozího se liší projektem, stavem i portem; stejné proměnné patří i k běhu
 sady, protože `e2e/lib/stack-env.ts` z nich (stejně jako `stack.sh`) odvodí kontejnery stacku a jeho env soubor
@@ -120,22 +120,18 @@ Jiné porty nejdou (redirect URI realmu). Stavové adresáře `e2e/.stack*/` git
 
 Bez stacku: `pnpm build:release`, potom `cd e2e && pnpm e2e` (server vydání nastartuje Playwright sám).
 
-## Doba běhu (lokální gate místo GitHubu)
+## Doba běhu
 
-**Od varianty B ([ci.md](ci.md)) běží `e2e.yml` znovu na GitHubu:** Chromium na každém PR (kromě čistě
-dokumentačních), všechny tři prohlížeče v noci po změně `main` (nad sloučeným stavem) a Firefox a WebKit se štítkem
-`full-ci`. Měřeno na GitHubu (29. 11. 2026):
-`Release images` ~4 min, `E2E (chromium)` ~8 min, Firefox a WebKit ~4 min. Do 13. 12. 2026 sada narostla:
-`E2E (chromium)` medián 19,6 min (max 22,3, limit 30; 13 PR), součet testů 32 min na 2 workerech (chromium 20,
-chromium-bdd 6,2, perf 5,7 min na konci). **Od #336:** tři shardy chromium + chromium-bdd (odhad ~3,5 / ~4,8 / ~5,4 min sady,
-3 × 87 testů + warm-up), perf souběžně ve dvou jobech (~2,8 a ~2,9 min testů) a test ASM-013/014 na `page.clock` (60 s → pár sekund);
-nejdelší testy jsou teď ty, které potřebují čas serveru (ASM-048 a 4. scénář `kvizy-offline.feature`, ~78 s), a
-sweep po personách (72 s a 60 s). Rozpis a zkouška 3 workerů: [ci.md](ci.md) „Doba běhu“ a „Počet workerů na shard“.
-Níže je historie z doby lokální brány.
+`e2e.yml` běží na GitHubu: Chromium na každém PR (kromě čistě dokumentačních), všechny tři prohlížeče v noci po změně
+`main` (nad sloučeným stavem) a Firefox a WebKit se štítkem `full-ci`. Chromium je rozdělené na tři shardy a dvě
+poloviny perf (#336). Doby jobů, rozpis shardů a zkouška 3 workerů: [ci.md](ci.md) („Doba běhu“ a „Počet workerů na
+shard“).
 
-Od 29. 11. 2026 jsou těžké workflow na GitHubu vypnuté (šetření minut Actions) a celé CI včetně `e2e.yml` ve třech
-prohlížečích běží v **lokálním gate** (`mish-gate <PR>`, PLAN-M2 §8); merge bez jeho záznamu pro hlavu PR nejde.
-Cíl „`e2e.yml` ≤ 15 min z GitHubu“ se proto nahrazuje naměřenou dobou gate (celé CI: lint, typecheck, testy, build,
+### Historie: lokální brána
+
+Od 29. 11. 2026 byly těžké workflow na GitHubu nějakou dobu vypnuté (šetření minut Actions) a celé CI včetně `e2e.yml` ve třech
+prohlížečích běželo v **lokálním gate** (`mish-gate <PR>`, PLAN-M2 §8); merge bez jeho záznamu pro hlavu PR nešel.
+Cíl „`e2e.yml` ≤ 15 min z GitHubu“ tehdy nahradila naměřená doba gate (celé CI: lint, typecheck, testy, build,
 image, trivy, Storybooky a e2e Chromium/Firefox/WebKit, ne jen e2e):
 
 | PR | Položka | Gate (s) |
@@ -149,9 +145,7 @@ image, trivy, Storybooky a e2e Chromium/Firefox/WebKit, ne jen e2e):
 | #177 | M2-13 | 2153 |
 | #178 | M2-10 | 2184 |
 
-Typicky 1500–2200 s (25–37 min) za celé CI na jednom Macu (Colima 16 GiB, 10 CPU), e2e je jeho největší část.
-Na GitHubu by běžely prohlížeče paralelně na vlastních runnerech (cíl ≤ 15 min stále platí pro `e2e.yml`, až se
-workflow zapne). Gate se pouští jen s přiděleným slotem, nikdy naslepo znovu.
+Typicky 1500–2200 s (25–37 min) za celé CI na jednom Macu (Colima 16 GiB, 10 CPU), e2e byla jeho největší část.
 
 ## Flaky testy v v1.1
 

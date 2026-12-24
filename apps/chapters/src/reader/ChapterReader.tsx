@@ -350,6 +350,7 @@ function Resume({
 
 function Reading({
   Page,
+  Waiting,
   basePath,
   chapter,
   onChanged,
@@ -744,6 +745,7 @@ function Reading({
                 </div>
               ) : (
                 <Scene
+                  {...(Waiting ? { Waiting } : {})}
                   models={models.data ?? []}
                   activeModelId={step.modelId}
                   viewerRef={viewerRef}

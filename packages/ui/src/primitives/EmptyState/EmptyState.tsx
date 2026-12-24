@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { Icon } from '../../internal/Icon';
-import { cx } from '../../internal/cx';
 import styles from './EmptyState.module.css';
 
 /** #66: nothing exists yet / filters match nothing / a search found nothing. */
@@ -20,7 +19,7 @@ export interface EmptyStateProps {
 export function EmptyState({ kind = 'no-content', title, description, action, headingLevel = 2 }: EmptyStateProps) {
   const Heading = headingLevel === 2 ? 'h2' : 'h3';
   return (
-    <div className={cx(styles.empty, styles[kind])}>
+    <div className={styles.empty}>
       <Icon name={kind === 'no-content' ? 'empty' : 'search'} className={styles.icon} />
       <Heading className={styles.title}>{title}</Heading>
       {description ? <p className={styles.description}>{description}</p> : null}

@@ -1,6 +1,6 @@
 import { CircleUserRound } from 'lucide-react';
 import { useState } from 'react';
-import { useLocation } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { useAuth } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
 import type { MenuButtonProps } from '@mish/ui/menu';
@@ -39,6 +39,7 @@ export function AccountMenu() {
   // waits for it: a menu opened before would be rebuilt under the user's hands.
   const restoring = state.status === 'restoring';
   const { pathname, search, hash } = useLocation();
+  const navigate = useNavigate();
   const label = user ? t('account.signedInAs', { name: user.name }) : t('account.menu');
   const signInHref = `${paths.signIn}?${new URLSearchParams({ [RETURN_PARAM]: `${pathname}${search}${hash}` })}`;
   const items = user ? accountItems(t) : [];
@@ -112,6 +113,7 @@ export function AccountMenu() {
           module={menuModule}
           items={items}
           onAction={(id) => runAccountAction(String(id), t)}
+          onNavigate={(href) => void navigate(href)}
           onNavy
           openOnMount
         >

@@ -66,6 +66,7 @@
     "loading": "Načítám skupinu",
     "missing": "Tuto skupinu jsme nenašli. Možná byla smazána, nebo patří jinému učiteli.",
     "errorTitle": "Skupinu se nepodařilo načíst",
+    "savedUnread": "Skupina je uložená, jen se teď nedaří zobrazit.",
     "backToList": "Zpět na skupiny",
     "retry": "Zkusit znovu",
     "synced": "Skupina je synchronizovaná z Moodlu, ručně ji nelze měnit.",

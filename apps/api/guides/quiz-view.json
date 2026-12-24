@@ -253,7 +253,7 @@
       "id": "p17b",
       "type": "paragraph",
       "data": {
-        "text": "Když během kvízu vyprší přihlášení, objeví se dialog <i>Přihlášení vypršelo</i>. Zvolte <b>Přihlásit se znovu</b>. Odpovědi zůstanou na stránce a po přihlášení se odešlou, stránku proto nezavírejte. Čas kvízu s limitem běží dál; odpovědi, které server nedostane do konce limitu a 15 sekund tolerance, se nezapočítají. Když dialog zavřete, nad otázkami stojí <i>Odpovědi čekají na přihlášení</i>. Když přihlášení vypršelo při odevzdávání, stránka po přihlášení buď kvíz odevzdá sama, nebo napíše <i>Kvíz zatím není odevzdaný</i>; pak zvolte <b>Odeslat znovu</b>."
+        "text": "Když během kvízu vyprší přihlášení, objeví se dialog <i>Přihlášení vypršelo</i>. Zvolte <b>Přihlásit se znovu</b>. Odpovědi zůstanou na stránce a po přihlášení se odešlou, stránku proto nezavírejte. Čas kvízu s limitem běží dál; odpovědi, které server nedostane do konce limitu a 15 sekund tolerance, se nezapočítají. Když dialog zavřete a některá odpověď ještě není na serveru, stojí nad otázkami <i>Odpovědi čekají na přihlášení</i>. Když přihlášení vypršelo při odevzdávání, stránka po přihlášení buď kvíz odevzdá sama, nebo napíše <i>Kvíz zatím není odevzdaný</i>; pak zvolte <b>Odeslat znovu</b>."
       }
     },
     {
