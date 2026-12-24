@@ -20,6 +20,8 @@ export interface RemotePageProps {
    * the top from 64rem. The h1 keeps the page's spacing.
    */
   scene?: boolean;
+  /** The h1 centred, for a page whose content is one column in the middle. */
+  centered?: boolean;
 }
 
 /**

@@ -72,8 +72,8 @@ function Join({ Page, basePath }: RemoteAppProps) {
   };
 
   return (
-    <Page title={t('join.title')}>
-      <div className={styles.page}>
+    <Page title={t('join.title')} centered>
+      <div className={`${styles.page} ${styles.join}`}>
         {joined ? (
           <div ref={resultRef} tabIndex={-1} className={styles.page}>
             <Notification tone="success" title={t('join.done', { name: joined.name })}>
@@ -106,6 +106,9 @@ function Join({ Page, basePath }: RemoteAppProps) {
               isRequired
               maxLength={32}
               autoComplete="off"
+              autoCapitalize="characters"
+              spellCheck="false"
+              className={styles.codeField ?? ''}
               {...(error ? { errorMessage: error, isInvalid: true } : {})}
             />
             {unsure ? (
@@ -120,6 +123,11 @@ function Join({ Page, basePath }: RemoteAppProps) {
             </div>
           </form>
         )}
+        <p className={styles.back}>
+          <Link className={links.quietLink} to={hrefs.list(basePath)}>
+            {t('list.back')}
+          </Link>
+        </p>
       </div>
     </Page>
   );

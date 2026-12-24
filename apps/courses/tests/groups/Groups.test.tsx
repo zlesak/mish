@@ -242,7 +242,16 @@ describe('the listing', () => {
     expect(within(list).getByRole('link', { name: 'Anatomie 1. ročník' }).getAttribute('href')).toBe(
       '/courses/groups/g1',
     );
-    expect(list.textContent).toContain(t('list.members', { count: 1 }));
+    const [row] = within(list).getAllByRole('listitem');
+    expect(within(row!).getByText(t('list.meta.members')).nextSibling?.textContent).toBe('1');
+    expect(within(row!).getByText(t('list.source.manual'))).toBeTruthy();
+  });
+
+  it('#665: shows the description of a group that has one', async () => {
+    listed = [{ id: 'g1', name: 'Anatomie', description: 'Kruh 3, pondělí', source: 'manual', memberCount: 1 }];
+    render(remote(i18n, '/courses/groups'));
+    const list = await screen.findByRole('list', { name: t('list.listLabel') });
+    expect(within(list).getByText('Kruh 3, pondělí')).toBeTruthy();
   });
 
   it('shows an empty state that offers founding the first group', async () => {
@@ -597,29 +606,221 @@ describe('the detail', () => {
   });
 });
 
+describe('#665: the order of the group page', () => {
+  const headings = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+  const follows = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+  it('members (adding above the list), code, name and description, deleting last', async () => {
+    render(remote(i18n, '/courses/groups/g1'));
+    const list = await screen.findByRole('list', { name: t('detail.members.list') });
+    expect(headings()).toEqual([t('detail.members.title'), t('detail.code.title'), t('detail.edit.title')]);
+    expect(follows(screen.getByLabelText(t('detail.add.label')), list)).toBe(true);
+    const remove = screen.getByRole('button', { name: t('detail.delete.button') });
+    expect(follows(screen.getByRole('button', { name: t('detail.edit.submit') }), remove)).toBe(true);
+    expect(remove.closest('form')).toBeNull();
+  });
+
+  it('a group from Moodle: members and its description, nothing to change (CRS-020)', async () => {
+    serverSource = 'moodle';
+    serverDescription = 'Kurz ANA1';
+    render(remote(i18n, '/courses/groups/g1'));
+    await screen.findByRole('list', { name: t('detail.members.list') });
+    expect(headings()).toEqual([t('detail.members.title')]);
+    expect(screen.getByText('Kurz ANA1')).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.getByRole('link', { name: t('detail.backToList') })).toBeTruthy();
+  });
+});
+
+describe('#665: a group from Moodle without members', () => {
+  it('says so once, and advises neither adding nor a code', async () => {
+    serverSource = 'moodle';
+    members = [];
+    render(remote(i18n, '/courses/groups/g1'));
+    expect(await screen.findByText(t('detail.members.emptySynced'))).toBeTruthy();
+    expect(screen.queryByText(t('detail.members.empty'))).toBeNull();
+    expect(screen.queryByText(t('detail.members.count', { count: 0 }))).toBeNull();
+  });
+});
+
 describe('the join code', () => {
-  it('generates a code with its validity, shows it once with a copy button, and turns it off', async () => {
+  const description = (dialog: HTMLElement) =>
+    (dialog.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent)
+      .join(' ');
+  const generate = () => screen.getByRole('button', { name: t('detail.code.generate') });
+  const issue = async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/groups/g1'));
-    const to = await screen.findByLabelText(new RegExp(t('detail.code.to')));
-    await user.clear(to);
-    await user.type(to, '2030-01-31');
-    await user.click(screen.getByRole('button', { name: t('detail.code.generate') }));
-    const shown = await screen.findByLabelText(t('detail.code.issuedLabel'));
-    expect(shown.textContent).toBe('ABCD-2345');
-    // A group is named; a paragraph cannot be (axe aria-prohibited-attr).
-    expect(shown.getAttribute('role')).toBe('group');
+    await screen.findByLabelText(new RegExp(t('detail.code.to')));
+    await user.click(generate());
+    const dialog = await screen.findByRole('alertdialog', { name: t('detail.code.issuedTitle') });
+    return { user, dialog };
+  };
+  const gone = async () => {
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(screen.queryByText('ABCD-2345')).toBeNull();
+    // #665: the keyboard is back on the button that opened the dialog.
+    await waitFor(() => expect(document.activeElement).toBe(generate()));
+  };
+
+  it('generates a code with its validity, shows it once in a dialog with a copy button, and turns it off', async () => {
+    const { user, dialog } = await issue();
+    expect(within(dialog).getByText('ABCD-2345')).toBeTruthy();
+    // #665: read with the sentences when the dialog opens.
+    await waitFor(() => expect(description(dialog)).toContain('ABCD-2345'));
+    expect(dialog.textContent).toContain(t('detail.code.issuedText'));
+    expect(dialog.textContent).toContain('Kód platí do');
+    // The default "do" is 30 days ahead; only it is sent, the end of that day.
     const body = JSON.parse(String(calls('POST', '/join-code')[0]![1]?.body)) as { validTo: string };
-    expect(new Date(body.validTo).getUTCFullYear()).toBe(2030);
-    await user.click(screen.getByRole('button', { name: t('detail.code.copy') }));
+    expect(new Date(body.validTo).getTime()).toBeGreaterThan(Date.now() + 29 * 86_400_000);
+    await user.click(within(dialog).getByRole('button', { name: t('detail.code.copy') }));
     await waitFor(async () => expect(await navigator.clipboard.readText()).toBe('ABCD2345'));
-    expect(await screen.findByText(t('detail.code.copied'))).toBeTruthy();
+    expect(await within(dialog).findByText(t('detail.code.copied'))).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: t('detail.code.done') }));
+    await gone();
     // The state shows validity, never the code (the detail does not carry it).
     await screen.findByText(/Kód platí do/);
     await user.click(screen.getByRole('button', { name: t('detail.code.disable') }));
     await waitFor(() => expect(calls('DELETE', '/join-code')).toHaveLength(1));
     expect(await screen.findByText(t('detail.code.none'))).toBeTruthy();
-    expect(screen.queryByLabelText(t('detail.code.issuedLabel'))).toBeNull();
+    // The pressed button is gone with the code.
+    await waitFor(() => expect(document.activeElement).toBe(generate()));
+  });
+
+  it('#665: a press beside the dialog keeps it; Escape closes it and the code is gone', async () => {
+    const { user, dialog } = await issue();
+    await user.click(document.body.querySelector<HTMLElement>('[data-placement]')!);
+    expect(screen.getByRole('alertdialog')).toBe(dialog);
+    await user.keyboard('{Escape}');
+    await gone();
+  });
+
+  it('#665: the close button of the header closes it too', async () => {
+    const { user, dialog } = await issue();
+    await user.click(within(dialog).getByRole('button', { name: t('detail.code.closeLabel') }));
+    await gone();
+  });
+
+  describe('#665: leaving while the code is shown asks first', () => {
+    const unload = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+
+    it('closing the tab gets the question of the browser, not once the dialog is closed', async () => {
+      const { user, dialog } = await issue();
+      expect(unload()).toBe(true);
+      await user.click(within(dialog).getByRole('button', { name: t('detail.code.done') }));
+      await gone();
+      expect(unload()).toBe(false);
+    });
+
+    it('Back asks in place of the code; "Zůstat" shows the same code again, leaving goes', async () => {
+      // The browser's address is left behind for the tests after this one, which take it for elsewhere.
+      onTestFinished(() => window.history.pushState(null, '', '/'));
+      const user = userEvent.setup();
+      window.history.pushState(null, '', '/courses/groups');
+      render(browserRemote(i18n, '/courses/groups/g1'));
+      await user.click(await screen.findByRole('button', { name: t('detail.code.generate') }));
+      await screen.findByRole('alertdialog', { name: t('detail.code.issuedTitle') });
+      await browserStep(-1);
+      const question = await screen.findByRole('alertdialog', { name: t('detail.code.leave.title') });
+      expect(screen.getAllByRole('alertdialog')).toHaveLength(1);
+      expect(question.textContent).toContain(t('detail.code.leave.text'));
+      await user.click(within(question).getByRole('button', { name: t('detail.code.leave.stay') }));
+      const again = await screen.findByRole('alertdialog', { name: t('detail.code.issuedTitle') });
+      expect(within(again).getByText('ABCD-2345')).toBeTruthy();
+      await browserStep(-1);
+      // The code is dropped with the answer: its dialog does not come back on the way out.
+      let back = false;
+      const watch = new MutationObserver((changes) => {
+        // By what was added: it may be gone again by the time this is told.
+        back ||= changes.some((change) =>
+          [...change.addedNodes].some((node) => node.textContent?.includes('ABCD-2345')),
+        );
+      });
+      const leave = await screen.findByRole('button', { name: t('detail.code.leave.leave') });
+      watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+      onTestFinished(() => watch.disconnect());
+      await user.click(leave);
+      await waitFor(() => expect(window.location.pathname).toBe('/courses/groups'));
+      expect(back).toBe(false);
+      expect(calls('POST', '/join-code')).toHaveLength(1);
+    });
+
+    /** The request of a new code waits until it is let go. */
+    const held = () => {
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      fetchSpy.mockImplementation(async (input, init) => {
+        if (init?.method === 'POST') await gate;
+        return usualFetch(input, init);
+      });
+      return () => act(async () => release());
+    };
+    const press = async () => {
+      onTestFinished(() => window.history.pushState(null, '', '/'));
+      const user = userEvent.setup();
+      window.history.pushState(null, '', '/courses/groups');
+      render(browserRemote(i18n, '/courses/groups/g1'));
+      await user.click(await screen.findByRole('button', { name: t('detail.code.generate') }));
+      await waitFor(() => expect(calls('POST', '/join-code')).toHaveLength(1));
+      return user;
+    };
+
+    it('Back while the code is on its way asks too; after "Zůstat" it is shown when it arrives', async () => {
+      const release = held();
+      const user = await press();
+      expect(unload()).toBe(true);
+      await browserStep(-1);
+      const question = await screen.findByRole('alertdialog', { name: t('detail.code.leave.title') });
+      await release();
+      expect(screen.queryByText('ABCD-2345')).toBeNull();
+      await user.click(within(question).getByRole('button', { name: t('detail.code.leave.stay') }));
+      expect(await screen.findByText('ABCD-2345')).toBeTruthy();
+      expect(window.location.pathname).toBe('/courses/groups/g1');
+    });
+
+    it('a refused request ends the question and the guard', async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      fetchSpy.mockImplementation(async (input, init) => {
+        if (init?.method !== 'POST') return usualFetch(input, init);
+        await gate;
+        return problem(403, 'FORBIDDEN');
+      });
+      await press();
+      await browserStep(-1);
+      await screen.findByRole('alertdialog', { name: t('detail.code.leave.title') });
+      await act(async () => release());
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(unload()).toBe(false);
+    });
+  });
+
+  it('#665: the focus stays where the author went while the code was being turned off', async () => {
+    joinCode = { validFrom: null, validTo: '2030-01-01T00:00:00Z', active: true, created: '2026-12-01T10:00:00Z' };
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    const disable = await screen.findByRole('button', { name: t('detail.code.disable') });
+    let release!: () => void;
+    groupGate = new Promise<void>((resolve) => (release = resolve));
+    await user.click(disable);
+    await waitFor(() => expect(calls('DELETE', '/join-code')).toHaveLength(1));
+    const name = screen.getByLabelText(new RegExp(t('detail.edit.name')));
+    await user.click(name);
+    await act(async () => release());
+    expect(await screen.findByText(t('detail.code.none'))).toBeTruthy();
+    expect(document.activeElement).toBe(name);
+  });
+
+  it('#665: a refused clipboard says so and the code stays', async () => {
+    const { user, dialog } = await issue();
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new DOMException('NotAllowedError'));
+    onTestFinished(() => write.mockRestore());
+    await user.click(within(dialog).getByRole('button', { name: t('detail.code.copy') }));
+    expect(await within(dialog).findByText(t('detail.code.copyFailed'))).toBeTruthy();
+    expect(within(dialog).getByText('ABCD-2345')).toBeTruthy();
   });
 
   it('asks for "do" and refuses "do" before "od" without a request', async () => {
@@ -1771,6 +1972,7 @@ describe('#638: a group action without an answer is not called a failure', () =>
     const user = await open();
     await user.click(screen.getByRole('button', { name: t('detail.code.generate') }));
     await screen.findByText(t('detail.code.issuedTitle'));
+    await user.click(await screen.findByRole('button', { name: t('detail.code.done') }));
     lose('POST');
     await user.click(screen.getByRole('button', { name: t('detail.code.generate') }));
     expect(await screen.findByText(t('detail.code.generateUnknown'))).toBeTruthy();
@@ -1787,11 +1989,11 @@ describe('#638: a group action without an answer is not called a failure', () =>
 });
 
 describe('#638: a new code of a group asked for while offline', () => {
-  it('is not sent for certain: the code on screen stays and nothing says it may be dead', async () => {
+  it('is not sent for certain: nothing says the earlier code may be dead', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/groups/g1'));
     await user.click(await screen.findByRole('button', { name: t('detail.code.generate') }));
-    await screen.findByText(t('detail.code.issuedTitle'));
+    await user.click(await screen.findByRole('button', { name: t('detail.code.done') }));
     const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
     onTestFinished(() => online.mockRestore());
     fetchSpy.mockImplementation(async (input, init) => {
@@ -1800,7 +2002,6 @@ describe('#638: a new code of a group asked for while offline', () => {
     });
     await user.click(screen.getByRole('button', { name: t('detail.code.generate') }));
     expect(await screen.findByText(t('detail.code.offline'))).toBeTruthy();
-    expect(screen.getByText(t('detail.code.issuedTitle'))).toBeTruthy();
     expect(screen.queryByText(t('detail.code.generateUnknown'))).toBeNull();
   });
 });

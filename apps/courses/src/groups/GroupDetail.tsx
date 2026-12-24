@@ -142,6 +142,9 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [conflict, setConflict] = useState(false);
+  /** #665: a new join code is asked for or on screen; it is shown only once. */
+  const [codeAtStake, setCodeAtStake] = useState(false);
+  const dropCodeRef = useRef<() => void>(null);
   /** A save without an answer: the next one first sees whether it was stored (#635). */
   const lostRef = useRef<LostSave<Group>>(undefined);
   const [seen, setSeen] = useState(base.version);
@@ -175,7 +178,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
   const from = busy ? (deleting ? null : sent) : base;
   const changed = from !== null && (name.trim() !== from.name.trim() || description.trim() !== from.description.trim());
   // Not before the redirect after a delete either.
-  const guard = useLeaveGuard(manual && changed, navigate, sending, conflict);
+  const guard = useLeaveGuard((manual && changed) || codeAtStake, navigate, sending, conflict);
   const takesLong = useTakesLong(sending);
 
   const reload = () => queryClient.invalidateQueries({ queryKey: getGetGroupQueryKey(groupId) });
@@ -279,9 +282,21 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
 
   return (
     <Page title={group.name || t('detail.title')}>
-      <div className={styles.page}>
+      <div className={`${styles.page} ${styles.detail}`}>
         {stale}
         {manual ? null : <Notification tone="info" title={t('detail.synced')} />}
+        {!manual && group.description ? <p className={styles.description}>{group.description}</p> : null}
+
+        <MembersSection group={group} manual={manual} onChanged={reload} />
+        {manual ? (
+          <JoinCodeSection
+            group={group}
+            onChanged={reload}
+            asking={guard.pending !== null}
+            onAtStake={setCodeAtStake}
+            dropRef={dropCodeRef}
+          />
+        ) : null}
 
         {manual ? (
           <section className={styles.card} aria-labelledby="group-edit">
@@ -323,15 +338,6 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
                 >
                   {t('detail.edit.submit')}
                 </Button>
-                <Button
-                  variant="secondary"
-                  onPress={() => {
-                    setDeleteError('');
-                    setDeleting(true);
-                  }}
-                >
-                  {t('detail.delete.button')}
-                </Button>
               </div>
               {takesLong ? (
                 <Notification tone="warning" title={t('common:save.slow.title')}>
@@ -342,14 +348,22 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
           </section>
         ) : null}
 
-        <MembersSection group={group} manual={manual} onChanged={reload} />
-        {manual ? <JoinCodeSection group={group} onChanged={reload} /> : null}
-
-        <p className={styles.back}>
+        <div className={styles.footer}>
           <Link className={links.quietLink} to={hrefs.groups(basePath)}>
             {t('detail.backToList')}
           </Link>
-        </p>
+          {manual ? (
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setDeleteError('');
+                setDeleting(true);
+              }}
+            >
+              {t('detail.delete.button')}
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       <ConflictDialog
@@ -404,12 +418,24 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
         stayLabel={t('detail.leave.stay')}
         leaveLabel={t('detail.leave.leave')}
         onStay={guard.stay}
-        onLeave={guard.leave}
+        onLeave={() => {
+          dropCodeRef.current?.();
+          guard.leave();
+        }}
         {...(sending
           ? {
               title: t('common:save.leave.title'),
               text: t('common:save.leave.text'),
               leaveLabel: t('common:save.leave.leave'),
+            }
+          : {})}
+        {...(codeAtStake
+          ? {
+              title: t('detail.code.leave.title'),
+              text: changed ? `${t('detail.code.leave.text')} ${t('detail.leave.text')}` : t('detail.code.leave.text'),
+              closeLabel: t('detail.code.leave.close'),
+              stayLabel: t('detail.code.leave.stay'),
+              leaveLabel: t('detail.code.leave.leave'),
             }
           : {})}
       />

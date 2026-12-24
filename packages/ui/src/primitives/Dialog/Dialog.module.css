@@ -107,6 +107,13 @@
   }
 }
 
+/* Forced colours: nor does it a centred dialog, which has no border of its own otherwise. */
+@media (forced-colors: active) {
+  .overlay:not([data-placement='sheet']) .modal {
+    border: var(--mish-border-width) solid CanvasText;
+  }
+}
+
 /* With a toast on the window, the toast has the upper part (Toast.module.css) and the sheet, which scrolls, the rest. */
 :root:has([data-mish-toast]) .overlay[data-placement='sheet'] {
   padding-block-start: 45dvh;
