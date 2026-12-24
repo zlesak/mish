@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { loseCommitAnswer } from '../../lost-commit';
+import { loseCommitAnswer, repeatAfterLostCommit } from '../../lost-commit';
 import fs from 'node:fs';
 import http_ from 'node:http';
 import path from 'node:path';
@@ -1277,6 +1277,42 @@ describe('publication (#46), versions (MOD-018, R36), owner (#113)', () => {
     expect(ok.body).toMatchObject({ ownerId: 'dana-sub', creatorId: 'alice-sub', version: 2 });
     expect(log.lines().some((l) => l['event.action'] === 'owner-changed' && l['mish.entity.id'] === id)).toBe(true);
     expect(await outbox().findOne({ type: 'ModelChanged' })).toMatchObject({ data: { ownerId: 'dana-sub' } });
+  });
+});
+
+describe('createModel and updateModel with a lost commit (#737)', () => {
+  it('createModel: the repeat names the operation of the one model', async () => {
+    const uploadId = await cleanUpload('alice-sub', 'organ.glb');
+    const idempotency = key();
+    const made = await repeatAfterLostCommit(
+      appClient(),
+      async () => (await models().countDocuments()) > 0,
+      async () =>
+        http()
+          .post('/api/models')
+          .set(await auth('alice-sub'))
+          .set('Idempotency-Key', idempotency)
+          .send({ name: 'Lebka', files: { uploadId, fileSenseType: 'MODEL' } }),
+    );
+    expect(await models().countDocuments()).toBe(1);
+    expect((await ops().findOne({ _id: made! }))?.kind).toBe('model-processing');
+  });
+
+  it('updateModel: the repeat names the operation and raises no version again', async () => {
+    const m = await seedModel({ version: 4 });
+    const idempotency = key();
+    const made = await repeatAfterLostCommit(
+      appClient(),
+      async () => (await models().findOne({ _id: m._id }))?.version === 5,
+      async () =>
+        http()
+          .put(`/api/models/${m._id.toHexString()}`)
+          .set(await auth('alice-sub'))
+          .set('Idempotency-Key', idempotency)
+          .send({ name: 'B', version: 4 }),
+    );
+    expect((await models().findOne({ _id: m._id }))?.version).toBe(5);
+    expect(await ops().findOne({ _id: made! })).not.toBeNull();
   });
 });
 

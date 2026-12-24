@@ -56,6 +56,8 @@ interface IdempotencyRecord {
   lockToken?: string;
   /** Set by the transaction that stored what the request asked for. */
   written?: boolean;
+  /** The id of what that transaction made (the operation, for a long one). */
+  madeId?: string;
   status?: number;
   body?: unknown;
   headers?: Partial<Record<(typeof REPLAYED_HEADERS)[number], string>>;
@@ -85,15 +87,16 @@ const reservation = new AsyncLocalStorage<Reservation>();
 
 /**
  * Call inside the transaction that stores what a request asks for, with its session: the note "written" commits with the
- * write or not at all. Without an `Idempotency-Key` it does nothing. A request that lost its key to another one is
+ * write or not at all. `made.id` is what a repeat is told when no answer was stored: the id the client reads it by (the
+ * operation's, for a long one). Without an `Idempotency-Key` it does nothing. A request that lost its key to another one is
  * refused (503), so its transaction aborts.
  */
-export async function noteIdempotentWrite(session: ClientSession): Promise<void> {
+export async function noteIdempotentWrite(session: ClientSession, made: { id: string }): Promise<void> {
   const own = reservation.getStore();
   if (own === undefined) return;
   const noted = await own.records.updateOne(
     { _id: own.id, lockToken: own.token, state: 'pending' },
-    { $set: { written: true } },
+    { $set: { written: true, madeId: made.id } },
     { session },
   );
   if (noted.matchedCount === 0)
@@ -207,7 +210,9 @@ export class IdempotencyInterceptor implements NestInterceptor {
         return existing.body;
       }
       if (existing.lockedUntil.getTime() < Date.now()) {
-        if (existing.written === true) throw new ProblemException({ code: 'REQUEST_ALREADY_DONE' });
+        // The record is this user's own (`_id` holds the `sub`), and the request the same (checked above).
+        if (existing.written === true)
+          throw new ProblemException({ code: 'REQUEST_ALREADY_DONE', params: { id: existing.madeId } });
         // The lock was not renewed (a live request renews it every lockMs/3): its request died. Take the key over.
         const taken = await records.updateOne(
           { _id: id, state: 'pending', lockedUntil: existing.lockedUntil, written: { $ne: true } },
@@ -226,11 +231,13 @@ export class IdempotencyInterceptor implements NestInterceptor {
     // Heartbeat: a request that runs longer than lockMs (a 150 MB upload) keeps its key; only a dead one loses it
     // (DEVCR m2). Writes below are fenced by the token, so a request whose key was taken over changes nothing.
     const mine = { _id: id, state: 'pending' as const, lockToken: token };
+    let beating: Promise<unknown> | undefined;
     const heartbeat = setInterval(
-      () =>
-        void records
+      () => {
+        beating = records
           .updateOne(mine, { $set: { lockedUntil: new Date(Date.now() + this.lockMs) } })
-          .catch(() => undefined),
+          .catch(() => undefined);
+      },
       Math.max(10, Math.floor(this.lockMs / 3)),
     );
     let body: unknown;
@@ -238,6 +245,8 @@ export class IdempotencyInterceptor implements NestInterceptor {
       body = await reservation.run(own, () => lastValueFrom(next.handle(), { defaultValue: undefined }));
     } catch (e) {
       clearInterval(heartbeat);
+      // One already on its way must not lock the key again after it is let go.
+      await beating;
       // Freed only if nothing was written: the server decides, after a commit still under way (a write conflict makes
       // the delete wait for it). A written key is let go at once, so a repeat is told and does not wait for the lock.
       await this.settle(async () => {

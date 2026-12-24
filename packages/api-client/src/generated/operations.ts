@@ -338,7 +338,8 @@ export interface ProblemFieldError {
 /**
  * Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`
  * u `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,
- * `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,
+ * `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`
+ * u `REQUEST_ALREADY_DONE`. Hodnoty jsou data,
  * ne hotové věty.
  */
 export type ProblemParams = { [key: string]: unknown };
@@ -378,7 +379,8 @@ export interface Problem {
   /**
    * Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`
    * u `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,
-   * `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,
+   * `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`
+   * u `REQUEST_ALREADY_DONE`. Hodnoty jsou data,
    * ne hotové věty.
    */
   params?: ProblemParams;

@@ -1,8 +1,11 @@
 import 'reflect-metadata';
+import type { MongoClient } from 'mongodb';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from 'vitest';
+import { KIT_MONGO } from '@mish/service-kit';
 import { captureLogger, createTestIssuer, testConfig } from '@mish/service-kit/testing';
 import { testDatabase } from '@mish/service-kit/testing/mongo';
+import { repeatAfterLostCommit } from '../../lost-commit';
 import { client, COLLECTIONS, startHarness, type Harness } from './courses.fixture';
 
 // The `Idempotency-Key` of createCourse and createGroup (#524): a repeat of a create answers with the first result, and
@@ -44,6 +47,41 @@ describe.each([
     expect(await count(collection)).toBe(1);
     expect((await post(url, 'create-key-2', body)).body.id).not.toBe(first.body.id);
     expect(await count(collection)).toBe(2);
+  });
+});
+
+// #737: the repeat names what was made, and it is there once.
+describe('a lost commit of a create (#737)', () => {
+  const once = (collection: string, committed: () => Promise<boolean>, url: string, body: object) =>
+    repeatAfterLostCommit(h.app.get<MongoClient>(KIT_MONGO), committed, () => post(url, `lost-${collection}`, body));
+  const stored = (collection: string) => h.t.db.collection<{ _id: string }>(collection).find().toArray();
+
+  it.each([
+    ['createCourse', '/api/courses', 'courses_courses', { name: 'Kurz', chapterIds: [] }],
+    ['createGroup', '/api/groups', 'courses_groups', { name: 'Skupina' }],
+  ])('%s', async (_operation, url, collection, body) => {
+    const id = await once(collection, async () => (await count(collection)) > 0, url, body);
+    expect((await stored(collection)).map((d) => String(d._id))).toEqual([id]);
+  });
+
+  const grant = { target: { type: 'all-authenticated' } };
+  const grantsOf = async (collection: string) =>
+    (await h.t.db.collection(collection).findOne({}))?.['accessGrants'] as { id: string }[] | undefined;
+
+  it('createCourseGrant', async () => {
+    const course = await post('/api/courses', 'grant-course', { name: 'Kurz', chapterIds: [] });
+    const url = `/api/courses/${course.body.id}/access-grants`;
+    const made = async () => ((await grantsOf('courses_courses'))?.length ?? 0) > 0;
+    const id = await once('course-grant', made, url, grant);
+    expect((await grantsOf('courses_courses'))!.map((g) => g.id)).toEqual([id]);
+  });
+
+  it('createChapterAccessGrant', async () => {
+    const chapterId = await c.chapter(c.personas.alice, 'Lebka');
+    await h.t.db.collection('chapters').updateMany({}, { $set: { accessGrants: [] } });
+    const made = async () => ((await grantsOf('chapters'))?.length ?? 0) > 0;
+    const id = await once('chapter-grant', made, `/api/chapters/${chapterId}/access-grants`, grant);
+    expect((await grantsOf('chapters'))!.map((g) => g.id)).toEqual([id]);
   });
 });
 

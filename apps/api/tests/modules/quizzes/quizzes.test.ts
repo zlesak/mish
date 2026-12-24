@@ -10,6 +10,7 @@ import { ObjectId, type MongoClient } from 'mongodb';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
+import { repeatAfterLostCommit } from '../../lost-commit';
 import { parseQuiz, type Quiz } from '@mish/quiz-core';
 import {
   cellCases,
@@ -295,6 +296,17 @@ const PROBLEM = 'common.yaml#/components/schemas/Problem';
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 // ------------------------------------------------------------------------------------------------- create and read
+
+describe('createQuiz with Idempotency-Key (#737)', () => {
+  it('a quiz whose commit is not answered is not created a second time', async () => {
+    const made = await repeatAfterLostCommit(
+      app.get<MongoClient>(KIT_MONGO),
+      async () => (await quizzes().countDocuments()) > 0,
+      async () => create({}, alice, { 'Idempotency-Key': 'lost-commit-quiz' }),
+    );
+    expect((await quizzes().find().toArray()).map((q) => String(q._id))).toEqual([made]);
+  });
+});
 
 describe('create and read (QZ-034, QZ-037, QZ-004, QZ-028, QZ-036)', () => {
   it('QZ-034/QZ-037: draft, server ids, key remapped, caller is author and owner, version 1, Location; QuizWithAnswers', async () => {

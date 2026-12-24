@@ -332,7 +332,7 @@ export class ChaptersService {
       await this.transaction(async (session) => {
         if (worker) await worker.fence(session);
         await collection.insertOne(doc, { session });
-        await noteIdempotentWrite(session);
+        await noteIdempotentWrite(session, { id: id });
         await storeChapterIssues(worker?.db ?? this.mongo.db(), this.models, session, doc); // CH-039 (PV-8)
         // FILE-027: the images this chapter uses, in the same transaction.
         const unlinked = await this.images.link(worker?.db ?? this.mongo.db(), session, id, images.value.imageIds);
@@ -1025,7 +1025,7 @@ export class ChaptersService {
           { $push: { accessGrants: grant } },
           { session },
         );
-        if (res.matchedCount === 1) await noteIdempotentWrite(session);
+        if (res.matchedCount === 1) await noteIdempotentWrite(session, { id: grant.id });
         return res.matchedCount;
       });
     } catch (e) {
@@ -1158,7 +1158,7 @@ export class ChaptersService {
           }
           if (options.history) await recordVersion(store.db, session, before);
           const after = await change(session, before);
-          await noteIdempotentWrite(session);
+          await noteIdempotentWrite(session, { id: id });
           await options.worker?.succeed(session);
           return after;
         }, store.client),

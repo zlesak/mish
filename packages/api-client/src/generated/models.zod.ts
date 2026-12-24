@@ -813,7 +813,7 @@ export const CreateModelResponse = zod
               .record(zod.string(), zod.unknown())
               .optional()
               .describe(
-                'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,\nne hotové věty.\n',
+                'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`\nu `REQUEST_ALREADY_DONE`. Hodnoty jsou data,\nne hotové věty.\n',
               ),
             detail: zod
               .string()
@@ -1185,7 +1185,7 @@ export const UploadModelFileResponse = zod
               .record(zod.string(), zod.unknown())
               .optional()
               .describe(
-                'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,\nne hotové věty.\n',
+                'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`\nu `REQUEST_ALREADY_DONE`. Hodnoty jsou data,\nne hotové věty.\n',
               ),
             detail: zod
               .string()
@@ -1562,7 +1562,7 @@ export const ListModelsByIdsResponseItem = zod
                 .record(zod.string(), zod.unknown())
                 .optional()
                 .describe(
-                  'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,\nne hotové věty.\n',
+                  'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`\nu `REQUEST_ALREADY_DONE`. Hodnoty jsou data,\nne hotové věty.\n',
                 ),
               detail: zod
                 .string()
@@ -2068,7 +2068,7 @@ export const GetModelResponse = zod
                 .record(zod.string(), zod.unknown())
                 .optional()
                 .describe(
-                  'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,\nne hotové věty.\n',
+                  'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`\nu `REQUEST_ALREADY_DONE`. Hodnoty jsou data,\nne hotové věty.\n',
                 ),
               detail: zod
                 .string()
@@ -2713,7 +2713,7 @@ export const UpdateModelResponse = zod
               .record(zod.string(), zod.unknown())
               .optional()
               .describe(
-                'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,\nne hotové věty.\n',
+                'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`\nu `REQUEST_ALREADY_DONE`. Hodnoty jsou data,\nne hotové věty.\n',
               ),
             detail: zod
               .string()
@@ -3418,7 +3418,7 @@ export const PublishModelResponse = zod
                 .record(zod.string(), zod.unknown())
                 .optional()
                 .describe(
-                  'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,\nne hotové věty.\n',
+                  'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`\nu `REQUEST_ALREADY_DONE`. Hodnoty jsou data,\nne hotové věty.\n',
                 ),
               detail: zod
                 .string()
@@ -3940,7 +3940,7 @@ export const UnpublishModelResponse = zod
                 .record(zod.string(), zod.unknown())
                 .optional()
                 .describe(
-                  'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,\nne hotové věty.\n',
+                  'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`\nu `REQUEST_ALREADY_DONE`. Hodnoty jsou data,\nne hotové věty.\n',
                 ),
               detail: zod
                 .string()
@@ -4471,7 +4471,7 @@ export const ChangeModelOwnerResponse = zod
                 .record(zod.string(), zod.unknown())
                 .optional()
                 .describe(
-                  'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,\nne hotové věty.\n',
+                  'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`\nu `REQUEST_ALREADY_DONE`. Hodnoty jsou data,\nne hotové věty.\n',
                 ),
               detail: zod
                 .string()

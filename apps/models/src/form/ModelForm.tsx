@@ -20,6 +20,7 @@ import {
   type OpenCreate,
   useTakesLong,
 } from '@mish/api-client';
+import { getOperation } from '@mish/api-client/operations';
 import {
   createModel,
   getGetModelQueryKey,
@@ -610,7 +611,13 @@ function ModelForm({
     );
 
   const create = (body: ModelInput) =>
-    sendCreate((input, key) => createModel(input, { headers: { 'Idempotency-Key': key } }), body, createRef);
+    sendCreate(
+      (input, key) => createModel(input, { headers: { 'Idempotency-Key': key } }),
+      body,
+      createRef,
+      // #737: a create's answer is its operation.
+      getOperation,
+    );
 
   /** #574: the form was left, the model is on the server and its publishing did not end well: only this says so. */
   const warnLeft = (error: unknown) =>

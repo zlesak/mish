@@ -548,7 +548,8 @@ components:
           description: |
             Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`
             u `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,
-            `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,
+            `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`
+            u `REQUEST_ALREADY_DONE`. Hodnoty jsou data,
             ne hotové věty.
           additionalProperties: true
         detail:
@@ -755,7 +756,8 @@ components:
         (návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);
         stejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.
         Když se zápis provedl, ale odpověď se při výpadku databáze nepodařilo uložit, opakování dostane
-        `409 REQUEST_ALREADY_DONE` a nic nezapíše.
+        `409 REQUEST_ALREADY_DONE` a nic nezapíše; `params.id` je id toho, co první požadavek vytvořil nebo
+        změnil (u dlouhé operace id operace), a klient si to přečte místo ztracené odpovědi.
       schema:
         type: string
         minLength: 8

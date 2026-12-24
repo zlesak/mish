@@ -228,7 +228,7 @@ export class QuizzesService {
         if (doc.chapterId !== null) await this.touchChapter(session, doc.chapterId);
         doc.issueCount = await this.issueCount(session, prepared.value.quiz, doc.modelIds);
         await this.collection.insertOne(doc, { session });
-        await noteIdempotentWrite(session);
+        await noteIdempotentWrite(session, { id: doc._id });
         await this.emit(session, 'QuizChanged', doc, changeData(doc));
         await this.emit(session, 'QuizModelsChanged', doc, modelsData(doc));
       });

@@ -705,6 +705,7 @@ function ChapterEditorForm(props: FormProps) {
           },
           body,
           createRef,
+          getChapter,
         );
         id = first.created.id ?? '';
         version = first.created.version ?? 1;

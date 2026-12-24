@@ -75,6 +75,8 @@ let processingState = 'succeeded';
 /** #646: the next creates are stored and their answers lost; a stored key is answered without storing again. */
 let lostAnswers = 0;
 const created = new Set<string>();
+/** #737: a stored key has no stored answer: it is answered with the id of the operation only. */
+let answerUnstored = false;
 const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const method = init?.method ?? 'GET';
@@ -87,7 +89,10 @@ const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const key = new Headers(init?.headers).get('Idempotency-Key')!;
     if (!created.has(key))
       server = { ...server, ...body, state: 'draft', version: 1, model: storedFile(files) as typeof model.model };
+    const repeated = created.has(key);
     created.add(key);
+    if (repeated && answerUnstored)
+      return json({ type: 'x', title: 'x', status: 409, code: 'REQUEST_ALREADY_DONE', params: { id: 'proc' } }, 409);
     if (lostAnswers > 0) {
       lostAnswers--;
       throw new TypeError('Failed to fetch');
@@ -102,6 +107,10 @@ const api = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       },
       202,
     );
+  }
+  if (method === 'GET' && url.pathname === '/api/operations/proc') {
+    const resource = { type: 'model', id: 'm9' };
+    return json({ id: 'proc', kind: 'model-processing', state: processingState, created: 'x', resource });
   }
   if (method === 'GET' && url.pathname === '/api/models/m9') return json(server);
   if (method === 'PUT' && url.pathname === '/api/models/m9') {
@@ -145,6 +154,7 @@ beforeEach(() => {
   server = model;
   lostCreates = 0;
   lostAnswers = 0;
+  answerUnstored = false;
   created.clear();
   processingState = 'succeeded';
 });
@@ -287,6 +297,19 @@ describe('the Idempotency-Key of createModel (#524)', () => {
     expect(keys()[1]).toBe(keys()[0]);
     expect(bodies('POST', '/api/models')[1]).toEqual(bodies('POST', '/api/models')[0]);
     // The files are the stored ones: not sent again.
+    expect(bodies('PUT', '/api/models/m9')).toEqual([
+      { name: 'Koule 2', studentDescription: null, orientation: null, version: 1 },
+    ]);
+  });
+
+  it('#737: a repeat answered REQUEST_ALREADY_DONE: the operation is read and the change is the edit', async () => {
+    answerUnstored = true;
+    const user = await loseCreate();
+    await user.type(name(), ' 2');
+    await save(user, 2);
+    await waitFor(() => expect(screen.getByTestId('where').textContent).toBe('/models/m9'));
+    expect(calls('POST', '/api/models')).toBe(2);
+    expect(calls('GET', '/api/operations/proc')).toBe(1);
     expect(bodies('PUT', '/api/models/m9')).toEqual([
       { name: 'Koule 2', studentDescription: null, orientation: null, version: 1 },
     ]);

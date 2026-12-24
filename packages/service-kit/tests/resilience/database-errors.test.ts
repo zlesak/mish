@@ -9,7 +9,7 @@ import {
   type Collection,
 } from 'mongodb';
 import { describe, expect, it } from 'vitest';
-import { isDatabaseUnavailable } from '../../src/resilience/database-errors';
+import { isCommitUnknown, isDatabaseUnavailable } from '../../src/resilience/database-errors';
 
 const serverError = (code: number) => new MongoServerError({ message: 'server', code });
 
@@ -59,5 +59,19 @@ describe('isDatabaseUnavailable', () => {
     const error = await run(client.db().collection('a')).catch((e: unknown) => e);
     await client.close();
     expect(isDatabaseUnavailable(error)).toBe(true);
+  });
+});
+
+describe('isCommitUnknown (#737)', () => {
+  it('a commit whose result the driver could not learn, whatever its code', () => {
+    const error = new MongoServerError({ message: 'waiting for replication timed out', code: 64 });
+    expect(isCommitUnknown(error)).toBe(false);
+    error.addErrorLabel('UnknownTransactionCommitResult');
+    expect(isCommitUnknown(error)).toBe(true);
+  });
+
+  it('a lost database is one too; a refused write is not', () => {
+    expect(isCommitUnknown(new MongoNetworkError('lost'))).toBe(true);
+    expect(isCommitUnknown(serverError(11000))).toBe(false);
   });
 });

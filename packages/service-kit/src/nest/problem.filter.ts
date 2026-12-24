@@ -47,7 +47,8 @@ export class ProblemFilter implements ExceptionFilter {
     const error = this.toAppError(exception);
     const problem = toProblem(error, currentContext()?.traceId);
     const databaseDown = isDatabaseUnavailable(exception);
-    if (databaseDown || (problem.status >= 500 && problem.status !== 503)) {
+    const failure = databaseDown || (problem.status >= 500 && problem.status !== 503);
+    if (failure) {
       this.logger.error({ error: exception }, databaseDown ? 'database unavailable' : 'request failed');
       const operation = kitState(request).operation;
       if (operation?.audit !== undefined) {
@@ -56,6 +57,7 @@ export class ProblemFilter implements ExceptionFilter {
       }
     }
     if (started) {
+      if (!failure) this.logger.warn({ error: exception }, 'request failed after the answer had started');
       // It must not look complete.
       if (!response.writableEnded) response.destroy();
       return;

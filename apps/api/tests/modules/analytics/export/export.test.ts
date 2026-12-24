@@ -8,16 +8,18 @@ import { ExpressAdapter } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import { Ajv2020 } from 'ajv/dist/2020.js';
 import addFormats from 'ajv-formats';
-import { ObjectId } from 'mongodb';
+import { ObjectId, type MongoClient } from 'mongodb';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
+import { repeatAfterLostCommit } from '../../../lost-commit';
 import {
   CleanupRegistry,
   JOBS_COLLECTION,
   loadMatrix,
   ServiceKitModule,
   type LearningStatement,
+  KIT_MONGO,
 } from '@mish/service-kit';
 import { captureLogger, ciMs, createTestIssuer, testConfig } from '@mish/service-kit/testing';
 import { testDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
@@ -272,6 +274,23 @@ ajv.addSchema({
 const operationSchema = ajv.getSchema('https://mish.test/api/common.yaml#/components/schemas/Operation')!;
 
 // ---------------------------------------------------------------------------------------------------- AN-060
+describe('startLearningExport with Idempotency-Key (#737)', () => {
+  it('an export whose commit is not answered is not started a second time', async () => {
+    const stored = () => t.db.collection<{ _id: string }>('operations').find().toArray();
+    const made = await repeatAfterLostCommit(
+      app.get<MongoClient>(KIT_MONGO),
+      async () => (await stored()).length > 0,
+      async () =>
+        http()
+          .post('/api/analytics/exports')
+          .set(await carol())
+          .set('Idempotency-Key', 'lost-commit-export')
+          .send(PERIOD),
+    );
+    expect((await stored()).map((o) => o._id)).toEqual([made]);
+  });
+});
+
 describe('startLearningExport', () => {
   it('AN-060: only the admin starts an export; teacher and student 403 ROLE_REQUIRED, without a token 401', async () => {
     for (const who of [alice, bart]) {

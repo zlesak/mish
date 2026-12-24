@@ -7,6 +7,7 @@ import type { Response } from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { parseMatrix } from '../../src/authz/matrix';
+import { ProblemException } from '../../src/result/problem';
 import { Public } from '../../src/nest/decorators';
 import { applyServiceKit, ServiceKitModule } from '../../src/nest/service-kit.module';
 import { captureLogger, createTestIssuer, testConfig } from '../../src/testing';
@@ -21,6 +22,14 @@ class StreamingController {
     res.status(200).write('the first half');
     await Promise.resolve();
     throw new Error('the source of the stream failed');
+  }
+
+  @Get('ping')
+  @Public()
+  async refused(@Res() res: Response): Promise<void> {
+    res.status(200).write('the first half');
+    await Promise.resolve();
+    throw new ProblemException({ code: 'NOT_FOUND' });
   }
 }
 
@@ -58,5 +67,10 @@ describe('ProblemFilter after the answer has started (#737)', () => {
         .filter((l) => l['log.level'] === 'error')
         .map((l) => l['message']),
     ).toEqual(['request failed']);
+  });
+
+  it('logs a refusal too: nothing else would say why the answer was cut off', async () => {
+    await expect(request(app.getHttpServer()).get('/ping').timeout(3_000)).rejects.toThrow(/aborted|hang up/i);
+    expect(logs.lines().map((l) => l['message'])).toContain('request failed after the answer had started');
   });
 });

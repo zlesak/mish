@@ -83,7 +83,7 @@ export class LearningExportService implements OnModuleInit {
     try {
       view = await session.withTransaction(async () => {
         const started = await this.operations.start(session, { kind: EXPORT_KIND, initiatorId, input: scope });
-        await noteIdempotentWrite(session);
+        await noteIdempotentWrite(session, { id: started.id });
         return started;
       });
     } finally {

@@ -169,7 +169,7 @@ export class GroupsService {
         if ((await this.collection.countDocuments({ ownerId: principal.sub }, { session })) >= MAX_GROUPS_PER_OWNER)
           return;
         await this.collection.insertOne(doc, { session });
-        await noteIdempotentWrite(session);
+        await noteIdempotentWrite(session, { id: doc._id });
         created = true;
       });
     } finally {

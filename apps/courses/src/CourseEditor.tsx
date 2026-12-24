@@ -355,6 +355,7 @@ function EditorForm({
           (body, key) => createCourse(body, { headers: { 'Idempotency-Key': key } }),
           input,
           createRef,
+          getCourse,
         );
         const id = first.created.id ?? '';
         const current = first.repeated ? await createdItem(createRef, () => getCourse(id)) : first.created;

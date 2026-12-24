@@ -55,7 +55,7 @@ export class ReindexService implements OnModuleInit {
           resource: RESOURCE,
         });
         await state.updateOne({ _id: 'reindex' }, { $set: { operationId: view.id } }, { session, upsert: true });
-        await noteIdempotentWrite(session);
+        await noteIdempotentWrite(session, { id: view.id });
         return view;
       });
     } finally {

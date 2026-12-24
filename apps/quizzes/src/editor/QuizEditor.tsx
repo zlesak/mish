@@ -567,6 +567,7 @@ function QuizEditorForm({
           },
           body,
           createRef,
+          getQuizWithAnswers,
         );
         if (first.repeated) await createdItem(createRef, () => getQuizWithAnswers(first.created.id!));
         createRef.current = undefined;

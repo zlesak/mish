@@ -1,5 +1,5 @@
 import { MongoNetworkError, type MongoClient } from 'mongodb';
-import { vi } from 'vitest';
+import { expect, vi } from 'vitest';
 
 /**
  * The commit goes through and its answer is lost: the first transaction of `client` after which `committed` holds
@@ -23,4 +23,25 @@ export function loseCommitAnswer(client: MongoClient, committed: () => Promise<b
     return session;
   });
   return { lost: () => lost, restore: () => spy.mockRestore() };
+}
+
+/**
+ * The commit of `send` is not answered: 503. The repeat (`send` uses one `Idempotency-Key`) is 409
+ * REQUEST_ALREADY_DONE; returns the id it names (#737).
+ */
+export async function repeatAfterLostCommit(
+  client: MongoClient,
+  committed: () => Promise<boolean>,
+  send: () => Promise<{ status: number; body: { code?: string; params?: { id?: string } } }>,
+): Promise<string | undefined> {
+  const commit = loseCommitAnswer(client, committed);
+  try {
+    expect((await send()).status).toBe(503);
+    expect(commit.lost()).toBe(true);
+    const again = await send();
+    expect([again.status, again.body.code]).toEqual([409, 'REQUEST_ALREADY_DONE']);
+    return again.body.params?.id;
+  } finally {
+    commit.restore();
+  }
 }
