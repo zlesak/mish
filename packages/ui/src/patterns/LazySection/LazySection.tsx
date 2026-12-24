@@ -62,6 +62,14 @@ interface State {
   refocus?: boolean;
 }
 
+/** A part that did not arrive goes to the errors the page counts; also for code loaded by hand. */
+export function reportFailedPart(cause: unknown): void {
+  // The error class only: its message may name an address.
+  const errorName = cause instanceof Error ? cause.name : 'NonError';
+  const detail: FailureDetail = { kind: 'chunk', errorName };
+  window.dispatchEvent(new CustomEvent(failureEvent, { detail }));
+}
+
 /**
  * The message of a dialog, at the start of the body in React Aria's top layer: another open dialog does not make it
  * inert, however late it appears, and a click in it is not a click outside that dialog.
@@ -126,11 +134,7 @@ class Boundary extends Component<LazySectionProps & { t: Translate }, State> {
   override componentDidCatch(error: unknown): void {
     if (!this.keeps(error)) return;
     if (error instanceof LoadFailure) error.renew();
-    const cause = error instanceof LoadFailure ? error.cause : error;
-    // The error class only: its message may name an address.
-    const errorName = cause instanceof Error ? cause.name : 'NonError';
-    const detail: FailureDetail = { kind: 'chunk', errorName };
-    window.dispatchEvent(new CustomEvent(failureEvent, { detail }));
+    reportFailedPart(error instanceof LoadFailure ? error.cause : error);
   }
 
   override componentDidUpdate(_: LazySectionProps, previous: State): void {

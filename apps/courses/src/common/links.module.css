@@ -30,3 +30,10 @@
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: var(--mish-focus-offset);
 }
+
+/* Forced colours drop the fill; a transparent border is then drawn, as the edge of the button it looks like. */
+@media (forced-colors: active) {
+  .primaryLink {
+    border: var(--mish-border-width) solid transparent;
+  }
+}

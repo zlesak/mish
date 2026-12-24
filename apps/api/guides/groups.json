@@ -21,12 +21,12 @@
         },
         "items": [
           {
-            "content": "V hlavní navigaci zvolte <b>Kurzy</b> a ve výpisu kurzů <b>Skupiny</b>. Stránka vypíše vaše skupiny s počtem členů.",
+            "content": "V hlavní navigaci zvolte <b>Kurzy</b> a ve výpisu kurzů <b>Skupiny</b>. Stránka vypíše vaše skupiny s popisem a počtem členů.",
             "meta": {},
             "items": []
           },
           {
-            "content": "Zvolte <b>Nová skupina</b>, vyplňte <b>Název skupiny</b> (a případně popis) a potvrďte <b>Založit skupinu</b>. Otevře se detail nové skupiny. Když chcete odejít dřív, než server potvrdí uložení (tady i v detailu skupiny), stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
+            "content": "Zvolte <b>Nová skupina</b>, vyplňte <b>Název skupiny</b> (a případně popis) a potvrďte <b>Založit skupinu</b>. Otevře se detail nové skupiny: nahoře <b>Členové</b>, pod nimi <b>Kód pro zápis</b> a <b>Název a popis</b>, úplně dole <b>Smazat skupinu</b>. Když chcete odejít dřív, než server potvrdí uložení (tady i v detailu skupiny), stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
             "meta": {},
             "items": []
           }
@@ -63,7 +63,7 @@
         },
         "items": [
           {
-            "content": "V části <b>Přidat studenty</b> napište aspoň 3 znaky jména nebo loginu. Najdou se jen studenti, kteří se do MISH už aspoň jednou přihlásili, nejvýš 20 výsledků.",
+            "content": "V části <b>Členové</b> pod nadpisem <b>Přidat studenty</b> napište aspoň 3 znaky jména nebo loginu. Najdou se jen studenti, kteří se do MISH už aspoň jednou přihlásili, nejvýš 20 výsledků.",
             "meta": {},
             "items": []
           },
@@ -87,7 +87,7 @@
         "file": {
           "url": "/api/docs/images/groups-detail.webp"
         },
-        "alt": "Detail skupiny 1. ročník VL – kruh 3 s poli Název skupiny a Popis, tlačítky Uložit a Smazat skupinu a začátkem seznamu 12 členů",
+        "alt": "Detail skupiny 1. ročník VL – kruh 3 s polem pro hledání studentů a seznamem 12 členů",
         "caption": "Detail skupiny",
         "withBorder": true
       }
@@ -122,7 +122,7 @@
             "items": []
           },
           {
-            "content": "Kód (osm znaků, například <code>K7MP-3QXA</code>) se ukáže jen jednou: zkopírujte ho tlačítkem <b>Zkopírovat kód</b> a pošlete studentům. Nový kód zneplatní předchozí.",
+            "content": "Kód (osm znaků, například <code>K7MP-3QXA</code>) se ukáže v okně <b>Nový kód pro zápis</b>, a to jen jednou: zkopírujte ho tlačítkem <b>Zkopírovat kód</b>, pošlete studentům a okno zavřete tlačítkem <b>Zavřít</b>. Klepnutím vedle se okno nezavře. Nový kód zneplatní předchozí.",
             "meta": {},
             "items": []
           },
