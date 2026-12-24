@@ -179,7 +179,7 @@ export function useUploads(
       controllersRef.current.set(entry.key, controller);
       const { signal } = controller;
       const { upload: send, follower, sleep } = depsRef.current;
-      patch(entry.key, { status: 'uploading', progress: 0, problem: undefined });
+      patch(entry.key, { status: 'uploading', progress: 0, problem: undefined, delayed: false });
       try {
         const attempt = () =>
           send<Operation>({
@@ -204,7 +204,9 @@ export function useUploads(
         }
         if (signal.aborted) return;
         patch(entry.key, { status: 'checking', progress: 100 });
-        const final = await follower.watch(operation.id, signal);
+        const final = await follower.watch(operation.id, signal, (state) =>
+          patch(entry.key, { delayed: state.progress?.step === 'VIRUS_SCAN_DELAYED' }),
+        );
         if (final === undefined || signal.aborted) return;
         if (final.state === 'succeeded') {
           const result = final.result as FileCheckResult | null | undefined;

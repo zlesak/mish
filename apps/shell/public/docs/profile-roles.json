@@ -71,7 +71,7 @@
             "items": []
           },
           {
-            "content": "Tlačítko <b>Odhlásit se</b> pod nastavením vás odhlásí. Jméno, e-mail a heslo se mění v přihlašovacím systému univerzity.",
+            "content": "Tlačítko <b>Odhlásit se</b> pod nastavením vás odhlásí, a to i v ostatních záložkách aplikace. Máte-li neuloženou práci nebo neodevzdaný kvíz, nejdřív se zeptá <i>Odhlásit se?</i>. Jméno, e-mail a heslo se mění v přihlašovacím systému univerzity.",
             "meta": {},
             "items": []
           }

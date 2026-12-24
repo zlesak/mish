@@ -916,7 +916,8 @@ export type OperationProgress = {
    */
   percent?: number | null;
   /**
-   * Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.
+   * Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`. `VIRUS_SCAN_DELAYED` = antivirus
+   * neodpověděl a kontrola se opakuje nejméně jednou za minutu; trvá déle než obvykle.
    * @pattern ^[A-Z][A-Z0-9_]*$
    */
   step?: string;
@@ -1125,7 +1126,10 @@ export type ListModelsParams = {
   sortBy?: ListModelsSortBy;
   /** Směr řazení. */
   sortDir?: ListModelsSortDir;
-  /** Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414). */
+  /**
+   * Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).
+   * Jen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).
+   */
   name?: QueryText;
   /**
    * Text z vyhledávacího pole listingu. Kombinuje se s `name` (AND); u modelů, kvízů a kurzů se porovnává s názvem, u kapitol i s obsahem.

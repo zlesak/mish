@@ -13,6 +13,7 @@ import {
   isUnanswered,
   sameContent,
   sendCreate,
+  isServerFault,
   sendSave,
   answerWithin,
   type LostSave,
@@ -1028,7 +1029,7 @@ function ModelForm({
     const statusLabel = {
       invalid: t('file.status.invalid'),
       uploading: t('file.status.uploading', { percent: entry.progress }),
-      checking: t('file.status.checking'),
+      checking: entry.delayed ? t('file.status.delayed') : t('file.status.checking'),
       clean: t('file.status.clean'),
       blocked: t('file.status.blocked'),
       rejected: t('file.status.rejected'),
@@ -1244,7 +1245,9 @@ function ModelForm({
                 ? t('form.fileGone.text', { files: goneFiles })
                 : t('form.fileGone.unnamed')
               : saveUnknown
-                ? t('form.saveUnknown.text')
+                ? isServerFault(saveError)
+                  ? t('common:saveServerFault')
+                  : t('form.saveUnknown.text')
                 : isApiError(saveError) && saveError.code === 'NOT_SAVED'
                   ? t('form.notSaved.text')
                   : problemText(saveError)}

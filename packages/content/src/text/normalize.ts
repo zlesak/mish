@@ -1,10 +1,11 @@
 // Search normalization with a way back (PV-11, #53, SRC-023): the normalized text (no diacritics, lower case, white
-// space collapsed to single spaces, trimmed) together with a map from its UTF-16 offsets to the offsets of the original
-// text, so a match found in the normalized text is highlighted on the same letters of the original.
+// space collapsed to single spaces, trimmed, invisible characters of pasted text dropped) together with a map from its
+// UTF-16 offsets to the offsets of the original text, so a match found in the normalized text is highlighted on the same
+// letters of the original.
 //
-// The text is normalized one code point at a time (NFD, combining marks dropped, lower case). That equals normalizing
-// the whole string except for the one context-dependent lower-casing of JavaScript, the Greek final sigma ("Σ" is
-// always "σ" here); the reader's in-chapter search (apps/chapters reader/search.ts) folds per character the same way.
+// The text is normalized one code point at a time (`foldSearchChar`). That equals normalizing the whole string except
+// for the one context-dependent lower-casing of JavaScript, the Greek final sigma ("Σ" is always "σ" here); the
+// reader's in-chapter search (apps/chapters reader/search.ts) folds with the same function.
 
 /**
  * Breakpoints of the map as a flat list of pairs `[normalized offset, original offset, …]`, sorted, the first at 0.
@@ -21,13 +22,17 @@ export interface NormalizedText {
 }
 
 const WHITE = /\s/u;
-const MARKS = /\p{M}+/gu;
+/**
+ * What leaves no trace: combining marks, and the characters that pasted text carries unseen (soft hyphen, zero-width
+ * space and joiners, word joiner, byte order mark).
+ */
+const DROPPED = /[\p{M}\u00AD\u200B-\u200D\u2060\uFEFF]+/gu;
 
-/** One code point folded: NFD, combining marks dropped, lower case. ASCII takes the short way. */
-function fold(char: string): string {
+/** One code point folded: NFD, `DROPPED` removed, lower case. ASCII takes the short way. */
+export function foldSearchChar(char: string): string {
   const code = char.charCodeAt(0);
   if (code < 0x80) return code >= 0x41 && code <= 0x5a ? String.fromCharCode(code + 32) : char;
-  return char.normalize('NFD').replace(MARKS, '').toLowerCase();
+  return char.normalize('NFD').replace(DROPPED, '').toLowerCase();
 }
 
 /** `text` normalized for search, with the map of its offsets back to `text`. */
@@ -48,7 +53,7 @@ export function normalizeWithMap(text: string): NormalizedText {
     const code = text.codePointAt(offset)!;
     const char = String.fromCodePoint(code);
     const next = offset + char.length;
-    const folded = fold(char);
+    const folded = foldSearchChar(char);
     if (folded === '') {
       // A dropped mark belongs to the letter before it.
       if (!lastIsSpace) end = next;

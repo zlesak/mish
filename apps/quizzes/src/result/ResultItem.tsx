@@ -4,6 +4,7 @@
 // from `correctAnswer.letter`). Plain text only (R42, S12).
 import { useId } from 'react';
 import { useTranslation } from '@mish/i18n';
+import { isEmptyAnswer } from '@mish/quiz-core';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
 import { ScrollRegion } from '@mish/ui/scroll-region';
 import type { CorrectAnswer, QuizItem, QuizResultItem, StudentAnswer } from '@mish/api-client/assessment';
@@ -33,7 +34,7 @@ function useAnswerText() {
       case 'OPEN_TEXT':
         if ('acceptableAnswers' in answer)
           return t('result.acceptable', { answers: answer.acceptableAnswers.join(' / ') });
-        return answer.text.trim() === '' ? t('result.emptyAnswer') : answer.text;
+        return isEmptyAnswer(answer) ? t('result.emptyAnswer') : answer.text;
       case 'ORDERING':
         if (q.type !== 'ORDERING') return '';
         return answer.order.length === 0

@@ -46,6 +46,18 @@ describe('useUploads (ADR 0005 R30)', () => {
     expect(result.current.entries.every((e) => e.uploadId?.startsWith('u-'))).toBe(true);
   });
 
+  it('a check that waits for the antivirus is marked as delayed (#723)', async () => {
+    const follower = {
+      watch: vi.fn((_id: string, _signal: AbortSignal, onState?: (state: Operation) => void) => {
+        onState?.({ ...fileCheck(), progress: { percent: 5, step: 'VIRUS_SCAN_DELAYED' } });
+        return new Promise<undefined>(() => undefined);
+      }),
+    };
+    const { result } = renderHook(() => useUploads(deps({ follower })));
+    act(() => result.current.add([new File([obj], 'koule.obj')]));
+    await vi.waitFor(() => expect(result.current.entries[0]).toMatchObject({ status: 'checking', delayed: true }));
+  });
+
   it('a 401 upload (the re-login was closed) can be retried: "interrupted", not "rejected"', async () => {
     const unauthenticated = new ApiError({ type: 'x', title: 'x', status: 401, code: 'UNAUTHENTICATED' });
     const upload = vi.fn(async () => Promise.reject(unauthenticated)) as unknown as UploadDeps['upload'];

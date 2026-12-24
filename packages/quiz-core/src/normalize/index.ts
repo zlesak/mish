@@ -8,7 +8,7 @@
 // - areaId (the texture key, QZ-048) is trimmed.
 // The input has passed the contract's shape check, but nothing here throws on garbage: validateQuiz reports it.
 import { isValidId } from '../limits/index.js';
-import { isRecord, isString } from '../shared/text.js';
+import { isRecord, isString, withoutInvisible } from '../shared/text.js';
 import type { Question, Quiz, QuizInput } from '../types/index.js';
 
 export interface NormalizeOptions {
@@ -24,9 +24,16 @@ export interface NormalizeOptions {
   readonly previous?: Quiz | null;
 }
 
-/** Comparison form of an open answer (ASM-034/035): NFC, trimmed; lower case unless exact. */
+/**
+ * Comparison form of an open answer (ASM-034/035): no invisible characters, every kind of space (`Zs`, e.g. the no-break
+ * one) as a plain space – their number stays –, NFC, trimmed; lower case unless exact.
+ */
 export const foldAnswer = (s: string, exact: boolean): string => {
-  const t = s.normalize('NFC').trim();
+  // Removed first: one between a letter and its combining accent must not keep NFC from joining them.
+  const t = withoutInvisible(s)
+    .replace(/\p{Zs}/gu, ' ')
+    .normalize('NFC')
+    .trim();
   return exact ? t : t.toLowerCase();
 };
 
@@ -45,7 +52,7 @@ export function tidyAcceptableAnswers(answers: unknown, exactMatch: unknown): un
       continue;
     }
     const t = a.trim();
-    if (t === '') continue;
+    if (withoutInvisible(t).trim() === '') continue;
     const k = foldAnswer(t, exactMatch !== false);
     if (seen.has(k)) continue;
     seen.add(k);

@@ -2,7 +2,7 @@
 // without regard to case and diacritics ("chocholik" finds "chocholík"), as @mish/content normalizes search text.
 // Pure over the text pieces of one block (its DOM text nodes, in order), so a match may span inline formatting
 // ("cho<b>cho</b>lík") but never two blocks; positions map back to the original pieces for highlighting.
-import { normalizeSearchText } from '@mish/content';
+import { foldSearchChar, normalizeSearchText } from '@mish/content';
 
 export interface TextPosition {
   /** Index of the text piece. */
@@ -15,13 +15,6 @@ export interface TextMatch {
   start: TextPosition;
   end: TextPosition;
 }
-
-/** One character of the original text normalized: lower case, without combining marks (may be empty or longer). */
-const fold = (char: string) =>
-  char
-    .normalize('NFD')
-    .replace(/\p{M}+/gu, '')
-    .toLowerCase();
 
 /** The normalized query, or '' for a blank one (no search). */
 export const searchQuery = (query: string): string => normalizeSearchText(query);
@@ -41,7 +34,8 @@ export function findMatches(pieces: readonly string[], query: string): TextMatch
     for (let offset = 0; offset < text.length;) {
       const char = String.fromCodePoint(text.codePointAt(offset)!);
       const end = offset + char.length;
-      let out = /\s/u.test(char) ? ' ' : fold(char);
+      const plain = foldSearchChar(char);
+      let out = /\s/u.test(plain) ? ' ' : plain;
       if (out === ' ' && (folded.endsWith(' ') || folded === '')) out = '';
       for (let i = 0; i < out.length; i++) {
         folded += out[i];

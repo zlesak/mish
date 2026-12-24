@@ -13,6 +13,7 @@ import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
 import {
+  backoffMs,
   cellCases,
   DomainEventPublisher,
   JobQueue,
@@ -50,7 +51,6 @@ import { deleteFiles, readAll, storeStream } from '../../../src/modules/models/f
 import {
   FILES_BUCKET,
   MODELS_COLLECTION,
-  nameKey,
   UPLOADS_COLLECTION,
   USAGE_COLLECTION,
   type ModelDocument,
@@ -94,9 +94,19 @@ import {
 } from '../../shared/lost-connection';
 import { leaveDownload, stalledDownload } from '../../shared/download.fixture';
 import { failFinalWrite } from '../../shared/final-write';
+import { loseDatabaseOnInsert } from '../../shared/database-down';
 import { uploadDeadlineMs, UploadsService } from '../../../src/modules/models/uploads.service';
 import { UsageConsumer } from '../../../src/modules/models/usage.consumer';
 import { afterNextRead } from '../../shared/write-races';
+import {
+  AUTHORS,
+  AUTHORS_ASCENDING,
+  EMPTY_AFTER_FOLDING,
+  HITS,
+  MISSES,
+  SEARCHED_NAME,
+} from '../../shared/name-queries';
+import { normalizeSearchText } from '@mish/content';
 
 // The models module end to end on a Testcontainers Mongo replica set (M2-4): uploads by files with file-check (R30,
 // R31), models from checked uploads with model-processing (MOD-002, FILE-010), drafts and publication (#46, D7),
@@ -461,10 +471,11 @@ async function seedModel(overrides: Partial<ModelDocument> = {}): Promise<ModelD
     hasTextures: false,
     pending: null,
     usage: { chapters: [] },
-    ...(overrides.creatorName ? { creatorNameKey: nameKey(overrides.creatorName) } : {}),
+    ...(overrides.creatorName ? { creatorNameKey: normalizeSearchText(overrides.creatorName) } : {}),
     ...overrides,
   };
-  if (overrides.name !== undefined && overrides.nameKey === undefined) doc.nameKey = nameKey(overrides.name);
+  if (overrides.name !== undefined && overrides.nameKey === undefined)
+    doc.nameKey = normalizeSearchText(overrides.name);
   await models().insertOne(doc);
   return doc;
 }
@@ -698,6 +709,44 @@ describe('uploadModelFile + file-check (R30, R31, #44)', () => {
       'mish.malware.signature': 'Eicar-Test-Signature',
     });
     expect(audit?.['file.hash.sha256']).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('the database fails while the file is stored: 503 to send again, not an interrupted upload (#723)', async () => {
+    const down = loseDatabaseOnInsert(`${FILES_BUCKET}.chunks`);
+    try {
+      const res = await upload('alice-sub', 'organ.glb', FILES['organ.glb']);
+      expect(res.status).toBe(503);
+      expect(res.body.code).toBe('SERVICE_UNAVAILABLE');
+      expect(res.headers['retry-after']).toBe('5');
+    } finally {
+      down.mockRestore();
+    }
+    expect(await gridFiles().countDocuments()).toBe(0);
+    expect(await uploads().countDocuments()).toBe(0);
+  });
+
+  it('antivirus down: the operation says the check takes longer and tries at least once a minute (#723)', async () => {
+    scanner.mode = 'unavailable';
+    const res = await upload('alice-sub', 'organ.glb', FILES['organ.glb']);
+    await expect
+      .poll(async () => (await t.db.collection(OPERATIONS_COLLECTION).findOne({ _id: res.body.id }))?.['progress'], {
+        timeout: 5_000,
+      })
+      .toEqual({ percent: 5, step: 'VIRUS_SCAN_DELAYED' });
+    const { kinds } = app.get(QueueWorker) as unknown as {
+      kinds: Map<
+        string,
+        { backoffBaseMs: number; scanRetry: { maxAttempts: number; backoffMaxMs: number; windowMs: number } }
+      >;
+    };
+    const { backoffBaseMs, scanRetry } = kinds.get('operation:file-check')!;
+    expect(scanRetry.backoffMaxMs).toBe(60_000);
+    expect(scanRetry.windowMs).toBe(30 * 60_000);
+    // The file still waits as long as before for clamd to come back: about half an hour.
+    let window = 0;
+    for (let attempt = 1; attempt < scanRetry.maxAttempts; attempt++)
+      window += backoffMs(attempt, backoffBaseMs, scanRetry.backoffMaxMs);
+    expect(window).toBeGreaterThanOrEqual(25 * 60_000);
   });
 
   it('clamd unavailable: the operation keeps retrying (running), and createModel with the file is 409 FILE_SCAN_PENDING', async () => {
@@ -2232,6 +2281,27 @@ describe('MINOR-3: a failed first processing keeps the usage invariant', () => {
   });
 });
 
+describe('#733: listModels searches names by the folded key', () => {
+  it('name, searchText and creatorName: without diacritics, any case and spacing, literally', async () => {
+    const found = (await seedModel({ name: SEARCHED_NAME, creatorName: SEARCHED_NAME }))._id.toHexString();
+    await seedModel({ name: 'Pánev', creatorName: 'Dana' });
+    const list = async (query: Record<string, string>) => {
+      const res = await http()
+        .get('/api/models')
+        .query(query)
+        .set(await auth('alice-sub'));
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return (res.body.elements as { id: string }[]).map((m) => m.id);
+    };
+    for (const param of ['name', 'searchText', 'creatorName']) {
+      for (const q of HITS) expect(await list({ [param]: q }), `${param}=${q}`).toEqual([found]);
+      for (const q of MISSES) expect(await list({ [param]: q }), `${param}=${q}`).toEqual([]);
+      for (const q of EMPTY_AFTER_FOLDING) expect(await list({ [param]: q }), `${param}=${q}`).toHaveLength(2);
+    }
+    for (const q of HITS) expect(await app.get(ModelsPublicApi).findModelIdsByName(q), q).toEqual([found]);
+  });
+});
+
 describe('DEVCR-M2-9 MINOR-3: listModels?creatorName is a case-insensitive part of the name (model.yaml)', () => {
   it('nováková, Alice and NOVÁKOVÁ find Alice’s model, not Dana’s; regex characters are literal', async () => {
     const a = (await seedModel({ name: 'A', creatorName: 'Alice Nováková' }))._id.toHexString();
@@ -2292,6 +2362,18 @@ describe('M3-3: listModels sorts by creatorName and finds authors without diacri
     expect(response.status).toBe(200);
     expect((response.body.elements as { id: string }[]).map((m) => m.id)).toEqual([a, c, d]);
     expect(await idsOf({ sortBy: 'creatorName', sortDir: 'desc' })).toEqual([d, c, a]);
+  });
+
+  it('sortBy=creatorName orders the authors without regard to diacritics and case', async () => {
+    for (const name of AUTHORS) await seedModel({ name: 'M', creatorName: name });
+    for (const sortDir of ['asc', 'desc']) {
+      const res = await http()
+        .get('/api/models')
+        .query({ sortBy: 'creatorName', sortDir })
+        .set(await auth('alice-sub'));
+      const names = (res.body.elements as { creatorName: string }[]).map((e) => e.creatorName);
+      expect(sortDir === 'asc' ? names : names.reverse()).toEqual(AUTHORS_ASCENDING);
+    }
   });
 
   it('MOD-LIST-creatorName: "novakova" and "DVORAKOVA" find the authors with diacritics', async () => {
@@ -2412,19 +2494,26 @@ describe('MINOR-4: guards without a test (DEVCR P8, K2, K10, K5)', () => {
 describe('NITs', () => {
   it('NIT 1: the last file-check attempt with clamd still down marks the upload failed (not checking for 24 h)', async () => {
     scanner.mode = 'unavailable';
-    const { kinds } = app.get(QueueWorker) as unknown as { kinds: Map<string, { backoffBaseMs: number }> };
+    const { kinds } = app.get(QueueWorker) as unknown as {
+      kinds: Map<string, { backoffBaseMs: number; scanRetry: object }>;
+    };
     const registration = kinds.get('operation:file-check')!;
-    const { backoffBaseMs } = registration;
-    registration.backoffBaseMs = 1;
+    const { backoffBaseMs, scanRetry } = registration;
+    Object.assign(registration, {
+      backoffBaseMs: 1,
+      scanRetry: { maxAttempts: 12, backoffMaxMs: 1, windowMs: 60_000 },
+    });
     let id: ObjectId;
     try {
       const res = await upload('alice-sub', 'organ.glb', glb(), key());
       id = new ObjectId(res.body.resource.id);
       expect((await settle(res.body.id, ciMs(20_000))).state).toBe('failed');
     } finally {
-      registration.backoffBaseMs = backoffBaseMs;
+      Object.assign(registration, { backoffBaseMs, scanRetry });
     }
     expect((await uploads().findOne({ _id: id }))?.state).toBe('failed');
+    // More attempts than the job's own ten, and then it ends.
+    expect((await t.db.collection(JOBS_COLLECTION).findOne({ kind: 'operation:file-check' }))?.['attempts']).toBe(12);
     const create = await http()
       .post('/api/models')
       .set(await auth('alice-sub'))
@@ -4751,8 +4840,9 @@ describe(
         const res = await upload('alice-sub', 'main.jpg', FILES['main.jpg']);
         const queued = { kind: 'operation:file-check', state: 'queued', attempts: 1 };
         await expect.poll(async () => await jobs().countDocuments(queued)).toBe(1);
+        // Its own ten attempts are used up here, besides the one that waited for the antivirus.
         await jobs().updateOne(queued, {
-          $set: { state: 'running', attempts: 10, leaseOwner: 'dead-worker', leaseUntil: new Date(Date.now() - 1) },
+          $set: { state: 'running', attempts: 11, leaseOwner: 'dead-worker', leaseUntil: new Date(Date.now() - 1) },
         });
         const op = await settle(res.body.id);
         expect(op.error).toMatchObject({ code: 'INTERNAL_ERROR' });

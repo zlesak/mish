@@ -183,7 +183,7 @@
       "id": "p13",
       "type": "paragraph",
       "data": {
-        "text": "Rozepsaný nový kvíz si editor průběžně ukládá jen v tomto prohlížeči; mezi kvízy ho uvidíte, až ho uložíte. Při odchodu s neuloženými změnami se editor zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo <b>Uložit jako koncept</b>."
+        "text": "Rozepsaný nový kvíz si editor průběžně ukládá jen v tomto prohlížeči; mezi kvízy ho uvidíte, až ho uložíte. Při odchodu s neuloženými změnami se editor zeptá: <b>Zůstat</b>, <b>Odejít bez uložení</b>, nebo <b>Uložit jako koncept</b>. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo."
       }
     }
   ]

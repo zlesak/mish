@@ -678,6 +678,7 @@
       "announce": "Import: {percent} %",
       "upload": "Nahráváme soubor {name}…",
       "VIRUS_SCAN": "Kontrolujeme soubor antivirem…",
+      "VIRUS_SCAN_DELAYED": "Kontrola antivirem trvá déle než obvykle. Zkoušíme to znovu…",
       "ARCHIVE": "Převádíme kapitoly knihy…",
       "CHAPTER": "Ukládáme koncept kapitoly…",
       "waiting": "Čekáme na zpracování…"

@@ -16,6 +16,7 @@
     "retry": "Zkusit znovu",
     "close": "Zavřít"
   },
+  "saveServerFault": "Uložení skončilo chybou na naší straně. Nevíme, jestli se změny uložily. Pokud chyba trvá, kontaktujte správce aplikace.",
   "noConnection": "Nepodařilo se spojit se serverem. Zkontrolujte připojení a zkuste to znovu.",
   "noAnswer": "Server neodpověděl. Zkontrolujte připojení a zkuste to znovu.",
   "serverBusy": "Server je teď vytížený. Zkuste to prosím za chvíli znovu.",

@@ -27,6 +27,14 @@ describe('search in a chapter: case and diacritics do not matter (#48)', () => {
     expect(texts(['velký \n  chocholík'], 'velky  chocholik')).toEqual(['velký \n  chocholík']);
   });
 
+  it('invisible characters of pasted text do not count, in the text or in the query (#733)', () => {
+    expect(texts(['velký chocho\u00ADlík a chocho', '\u200Blík'], 'choc\u200Bholik')).toEqual([
+      'chocho\u00ADlík',
+      'chocho\u200Blík',
+    ]);
+    expect(texts(['a\uFEFFb'], 'ab')).toEqual(['a\uFEFFb']);
+  });
+
   it('positions point into the original text even after characters that fold to nothing', () => {
     const [match] = findMatches(['ěščřžýáíé kost'], 'kost');
     expect(match).toEqual({ start: { piece: 0, offset: 10 }, end: { piece: 0, offset: 14 } });

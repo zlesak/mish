@@ -245,6 +245,13 @@ describe('AN-022 most common wrong answers', () => {
     expect(JSON.stringify(analyse(rs).get('q1'))).not.toContain('jen já');
   });
 
+  it('open text: invisible characters don’t split one wrong answer into several (#739)', () => {
+    const rs = ['leb\u00ADka', 'leb\u200Bka', 'le\u200Cbka', 'leb\u200Dka', 'lebka\u2060', '\uFEFFLebka'].map(
+      (text, i) => result(`s${i}`, 1, [open('incorrect', text)]),
+    );
+    expect(analyse(rs).get('q1')!.wrongAnswers).toEqual([{ kind: 'text', text: 'lebka', count: 6 }]);
+  });
+
   it('open text from one student alone never appears, however often the student tried', () => {
     const rs = [
       result('a', 1, [open('incorrect', 'secret')], { created: 1 }),

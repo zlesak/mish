@@ -359,6 +359,7 @@
       "invalid": "nejde použít",
       "uploading": "nahrávám {percent} %",
       "checking": "kontroluje se…",
+      "delayed": "kontrola trvá déle než obvykle…",
       "clean": "bez virů",
       "blocked": "zablokován",
       "rejected": "odmítnut",

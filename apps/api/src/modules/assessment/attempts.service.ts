@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { Inject, Injectable, Optional, type OnModuleInit } from '@nestjs/common';
 import type { ClientSession, Collection, MongoClient } from 'mongodb';
 import {
@@ -26,9 +27,11 @@ import {
   type Rng,
 } from '@mish/quiz-core/attempt';
 import { grade, type SubmittedAnswer } from '@mish/quiz-core/grading';
+import { normalizeSearchText } from '@mish/content';
 import { UsersPublicApi } from '../users';
 import { attemptReadFilter } from './access';
 import {
+  copyAnswer,
   ATTEMPT_WRITE_LIMIT,
   ATTEMPTS_COLLECTION,
   RESULTS_COLLECTION,
@@ -68,6 +71,17 @@ export interface Closed {
 }
 
 const answerInvalid = (errors: AppError['errors']): AppError => ({ code: 'ANSWER_INVALID', errors });
+
+/** What a save of one answer came to (the contract's AnswerSaved without the server's time). */
+interface SavedWrite {
+  questionId: string;
+  savedSeq: number;
+  stored: boolean;
+  /** What is stored, where it is not what was sent. */
+  storedAnswer?: Answer;
+  doc: AttemptDocument;
+  now: Date;
+}
 
 /**
  * Attempts (ADR 0006 R44, R48): start, state, per-question saves, submission and the close after the deadline.
@@ -262,13 +276,9 @@ export class AttemptsService implements OnModuleInit {
    * saveAttemptAnswer (R48, ASM-047, ASM-054, ASM-057). Order: closed / past the tolerance → 409 ATTEMPT_CLOSED with
    * the result (closing it first, ASM-048); then the answer against the snapshot (422); then one conditional `$set`
    * that takes only a higher clientSeq and counts towards the R52 cap. A lower or equal clientSeq changes nothing and
-   * answers with the saved seq.
+   * answers with the saved seq and whether the stored answer is the one sent.
    */
-  async save(
-    loaded: AttemptDocument,
-    questionId: string,
-    body: AnswerSave,
-  ): Promise<Result<{ questionId: string; savedSeq: number; doc: AttemptDocument; now: Date }, AppError>> {
+  async save(loaded: AttemptDocument, questionId: string, body: AnswerSave): Promise<Result<SavedWrite, AppError>> {
     const doc = await this.current(loaded);
     if (doc.state !== 'in-progress') return err(closedProblem(doc));
     const check = isValidId(questionId)
@@ -301,13 +311,15 @@ export class AttemptsService implements OnModuleInit {
         },
         { $set: { [path]: saved }, $inc: { writeCount: 1 } },
       );
-      if (res.modifiedCount === 1) return ok({ questionId, savedSeq: body.clientSeq, doc, now });
+      if (res.modifiedCount === 1) return ok({ questionId, savedSeq: body.clientSeq, stored: true, doc, now });
       const fresh = await this.attempts().findOne({ _id: doc._id });
       if (fresh === null) throw new Error('attempt vanished');
       if (fresh.state !== 'in-progress') return err(closedProblem(fresh));
       const stored = Object.hasOwn(fresh.answers, questionId) ? fresh.answers[questionId]! : undefined;
       if (stored !== undefined && stored.seq >= body.clientSeq) {
-        return ok({ questionId, savedSeq: stored.seq, doc: fresh, now });
+        const kept = copyAnswer(stored.answer);
+        const other = isDeepStrictEqual(kept, check.answer) ? undefined : kept;
+        return ok({ questionId, savedSeq: stored.seq, stored: !other, storedAnswer: other, doc: fresh, now });
       }
       if (fresh.writeCount >= ATTEMPT_WRITE_LIMIT) {
         return err(answerInvalid([{ pointer: '', code: 'ATTEMPT_WRITE_LIMIT', params: { max: ATTEMPT_WRITE_LIMIT } }]));
@@ -317,8 +329,9 @@ export class AttemptsService implements OnModuleInit {
     throw new Error('answer save did not settle');
   }
 
-  savedView(r: { questionId: string; savedSeq: number; doc: AttemptDocument; now: Date }) {
-    return { ...timingOf(r.doc, r.now), questionId: r.questionId, savedSeq: r.savedSeq };
+  savedView(r: SavedWrite) {
+    const { questionId, savedSeq, stored, storedAnswer } = r;
+    return { ...timingOf(r.doc, r.now), questionId, savedSeq, stored, ...(storedAnswer && { storedAnswer }) };
   }
 
   // ----------------------------------------------------------------------------------------------------------- submit
@@ -439,7 +452,9 @@ export class AttemptsService implements OnModuleInit {
         attemptNumber: doc.number,
         userId: doc.userId,
         userName,
+        userNameKey: normalizeSearchText(userName ?? ''),
         name: doc.quizName,
+        nameKey: normalizeSearchText(doc.quizName),
         chapterId: doc.chapterId,
         chapterName: doc.chapterName,
         completion: submitted ? 'submitted' : 'expired',

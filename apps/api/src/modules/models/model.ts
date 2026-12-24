@@ -212,9 +212,6 @@ export const idSchema = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/);
 /** A syntactically valid id that is not an ObjectId cannot exist: not found (FILE-008). */
 export const toObjectId = (id: string): ObjectId | null => (/^[0-9a-f]{24}$/i.test(id) ? new ObjectId(id) : null);
 
-/** Name key for searching: NFD, no combining marks, lower case. */
-export const nameKey = (name: string): string => name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-
 // ------------------------------------------------------------------------------------------------- request bodies
 
 const fileSenseType = z.enum(['MODEL', 'MAIN_TEXTURE', 'OTHER_TEXTURE', 'CSV_FILE', 'BACKGROUND_IMAGE']);
