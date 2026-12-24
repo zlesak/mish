@@ -7,6 +7,13 @@ export function codePointsOver(s: string, max: number): boolean {
   return false;
 }
 
+/**
+ * `s` without the characters a reader cannot see that come along with text pasted from Word or a web page: soft hyphen,
+ * zero-width space, non-joiner and joiner, word joiner, byte order mark (#739). For comparing only: what somebody wrote
+ * is stored and shown as written (joiners shape emoji and some scripts).
+ */
+export const withoutInvisible = (s: string): string => s.replace(/\u00AD|\u200B|\u200C|\u200D|\u2060|\uFEFF/g, '');
+
 export const isString = (v: unknown): v is string => typeof v === 'string';
 export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);

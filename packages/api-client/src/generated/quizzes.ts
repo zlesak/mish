@@ -409,7 +409,8 @@ export interface OpenTextAnswerKey {
   type: 'OPEN_TEXT';
   /**
    * Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody
-   * i ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné.
+   * i ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,
+   * U+200B–U+200D, U+2060, U+FEFF) se při tom ani při hodnocení nepočítají; text se ukládá, jak přišel.
    * @minItems 1
    * @maxItems 20
    * @items.minLength 1
