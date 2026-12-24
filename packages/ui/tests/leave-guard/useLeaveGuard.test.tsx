@@ -95,7 +95,7 @@ describe('useLeaveGuard: a save on its way (#715)', () => {
     rerender(<Saving dirty sending />);
     fireEvent.click(screen.getByText('Modely'));
     act(() => own.release('/done'));
-    expect(navigate).toHaveBeenCalledExactlyOnceWith('/models', {});
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/models', { state: { savedAt: expect.any(Number) } });
     await act(async () => finish());
   });
 
@@ -104,7 +104,7 @@ describe('useLeaveGuard: a save on its way (#715)', () => {
     render(<Saving dirty sending />);
     ask();
     act(() => own.release('/chapters/c1'));
-    expect(navigate).toHaveBeenCalledExactlyOnceWith('/chapters', {});
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/chapters', { state: { savedAt: expect.any(Number) } });
     expect(pending()).toBe('null');
   });
 
