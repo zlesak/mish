@@ -157,6 +157,45 @@ describe('a field the bar covers (#660)', () => {
   });
 });
 
+describe('a link in a long message (#660)', () => {
+  // The box of the messages is 100 px high and scrolls by itself; the page does not move for it (the stylesheet's
+  // negative margin), so the box is scrolled by hand.
+  it('is brought into sight inside the box when it takes the focus', async () => {
+    view({ notices: <a href="#name">Vyplňte název.</a> });
+    const link = screen.getByRole('link', { name: 'Vyplňte název.' });
+    const box = link.parentElement!;
+    const rect = (top: number, bottom: number) => () => ({ top, bottom }) as DOMRect;
+    box.getBoundingClientRect = rect(500, 600);
+    const at = async (top: number, bottom: number) => {
+      link.blur();
+      box.scrollTop = 50;
+      link.getBoundingClientRect = rect(top, bottom);
+      link.focus();
+      // After the browser's own scrolling, which WebKit does after the event.
+      for (let i = 0; i < 2; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+      return box.scrollTop;
+    };
+    expect(await at(610, 630)).toBe(80);
+    expect(await at(480, 500)).toBe(30);
+    expect(await at(520, 540)).toBe(50);
+    // Taller than the box (the whole message takes the focus): its start, not its end.
+    expect(await at(508, 800)).toBe(58);
+  });
+});
+
+describe('the page behind a link of a message (#660)', () => {
+  it('stays where it was when the browser moves it for the focus, as WebKit does', async () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal('scrollTo', scrollTo);
+    vi.stubGlobal('scrollY', 200);
+    view({ notices: <a href="#name">Vyplňte název.</a> });
+    screen.getByRole('link', { name: 'Vyplňte název.' }).focus();
+    vi.stubGlobal('scrollY', 340);
+    for (let i = 0; i < 2; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(scrollTo).toHaveBeenCalledWith(window.scrollX, 200);
+  });
+});
+
 describe('revealNotice', () => {
   const notice = () => {
     const node = document.body.appendChild(document.createElement('div'));

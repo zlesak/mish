@@ -1,8 +1,16 @@
-import { useEffect, useImperativeHandle, useState, type ReactNode, type Ref } from 'react';
+import {
+  useEffect,
+  useImperativeHandle,
+  useState,
+  type FocusEvent as ReactFocusEvent,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import type { FAILURE_EVENT, FailureDetail } from '@mish/rum/failure';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '../../primitives/Button/Button';
 import type { MenuButton } from '../../primitives/Menu/Menu';
+import { noteFailedLoad } from '../LazySection/lazyRetry';
 import { SAVE_BAR_HEIGHT_VAR } from './bottomInset';
 import styles from './SaveBar.module.css';
 
@@ -147,6 +155,29 @@ function useScrollable(element: HTMLDivElement | null): boolean {
   return scrollable;
 }
 
+/**
+ * Brings a focused link of a message into sight inside the box that scrolls it. The browser does not: the negative
+ * margin that keeps the page still when the bar's controls take the focus (SaveBar.module.css) holds in that box too.
+ */
+function showInBox(event: ReactFocusEvent<HTMLDivElement>): void {
+  const box = event.currentTarget;
+  const target = event.target;
+  if (target === box) return;
+  // With the box in the window there is nothing to move the page for; WebKit moves it all the same, after this event.
+  const around = box.getBoundingClientRect();
+  const page = around.top >= 0 && around.bottom <= window.innerHeight ? window.scrollY : undefined;
+  const show = () => {
+    if (page !== undefined && window.scrollY !== page) window.scrollTo(window.scrollX, page);
+    const seen = box.getBoundingClientRect();
+    const item = target.getBoundingClientRect();
+    // Never past the start of what took the focus: the whole message may be taller than the box.
+    if (item.bottom > seen.bottom) box.scrollTop += Math.min(item.bottom - seen.bottom, item.top - seen.top);
+    else if (item.top < seen.top) box.scrollTop -= seen.top - item.top;
+  };
+  // After the browser's own scrolling: WebKit does it after the next frame's callbacks, so the frame after that.
+  requestAnimationFrame(() => requestAnimationFrame(show));
+}
+
 /** The menu's sign; its name is said in words. */
 const MORE = '⋯';
 
@@ -159,6 +190,7 @@ function More({ actions, onFailed }: { actions: readonly SaveBarAction[]; onFail
     void import('../../primitives/Menu/Menu').then(
       (m) => setMenu({ button: m.MenuButton }),
       (error: unknown) => {
+        noteFailedLoad(error);
         const errorName = error instanceof Error ? error.name : 'NonError';
         const detail: FailureDetail = { kind: 'chunk', errorName };
         window.dispatchEvent(new CustomEvent(failureEvent, { detail }));
@@ -208,7 +240,7 @@ export function SaveBar({ label, ref, status, summary, hint, notices, more = [],
   useImperativeHandle(ref, () => bar!, [bar]);
   return (
     <div ref={setBar} className={styles.bar} role="region" aria-label={label} data-mish-save-bar="">
-      <div ref={setNoticeBox} className={styles.notices} tabIndex={scrollable ? 0 : undefined}>
+      <div ref={setNoticeBox} className={styles.notices} tabIndex={scrollable ? 0 : undefined} onFocus={showInBox}>
         {notices}
       </div>
       <div className={styles.row}>

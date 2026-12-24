@@ -3,8 +3,14 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider } from '@mish/i18n';
+import { noteFailedLoad } from '../../../src/patterns/LazySection/lazyRetry';
 import { SaveBar } from '../../../src/patterns/SaveBar/SaveBar';
 import styles from '../../../src/patterns/SaveBar/SaveBar.module.css';
+
+vi.mock('../../../src/patterns/LazySection/lazyRetry', async (original) => {
+  const real = await original<typeof import('../../../src/patterns/LazySection/lazyRetry')>();
+  return { ...real, noteFailedLoad: vi.fn(real.noteFailedLoad) };
+});
 
 vi.mock('../../../src/primitives/Menu/Menu', () => {
   throw Object.assign(new Error('Loading chunk 3 failed'), { name: 'ChunkLoadError' });
@@ -35,4 +41,6 @@ it('shows the actions as buttons at every width, with the keyboard on the first'
     expect(screen.getByRole('button', { name }).parentElement!.className).toBe(styles['kept'] ?? '');
   }
   await waitFor(() => expect(document.activeElement).toBe(cancel));
+  // Later lazy parts know that a load failed, and shared modules are asked for again (lazyRetry.tsx).
+  expect(noteFailedLoad).toHaveBeenCalledWith(expect.any(Error));
 });
