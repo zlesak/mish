@@ -1035,7 +1035,7 @@ export const ListChapterReadingProgressQueryParams = zod.object({
     ])
     .optional()
     .describe(
-      'Jen tyto z rozečtených kapitol přihlášeného (#669), nejvýš 20 opakovaným parametrem\n(`chapterId=a&chapterId=b`). `total` pak počítá jen je.\n',
+      'Jen tyto z rozečtených kapitol přihlášeného (#669), nejvýš 20 opakovaným parametrem\n(`chapterId=a&chapterId=b`). `total` pak počítá jen je. Stránkování platí dál: `size` je i s `chapterId`\nvýchozí 10, takže k 20 id patří `size=20`.\n',
     ),
 });
 

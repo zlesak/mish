@@ -5,7 +5,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
-import { goTo, loadI18n, remote } from '../render';
+import { goTo, loadI18n, remote, shellQueryClient } from '../render';
 
 let i18n: I18n;
 const json = (body: unknown, status = 200) =>
@@ -35,6 +35,7 @@ const started = [entry('c3', 4, 4), entry('c2', 3, 8), entry('c4', 0, 0), entry(
 
 let chapters: ReturnType<typeof chapter>[];
 let total: number;
+let secondPage: ReturnType<typeof chapter>[];
 let progressStatus: number;
 /** While set, progress answers wait for it. */
 let hold: Promise<void> | undefined;
@@ -50,7 +51,9 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
   }
   if (url.pathname === '/api/chapters') {
     const second = url.searchParams.get('page') === '1';
-    return json({ total, page: second ? 1 : 0, elements: second ? [chapter('c21'), chapter('c22')] : chapters });
+    // "Naposledy upravené" answers the same chapters the other way round.
+    const first = url.searchParams.get('sortBy') === 'updated' ? [...chapters].reverse() : chapters;
+    return json({ total, page: second ? 1 : 0, elements: second ? secondPage : first });
   }
   return json([]);
 });
@@ -77,6 +80,7 @@ beforeAll(async () => {
 beforeEach(() => {
   chapters = [chapter('c1'), chapter('c2', 'Popis dvojky'), chapter('c3'), chapter('c4')];
   total = 4;
+  secondPage = [chapter('c21'), chapter('c22')];
   progressStatus = 200;
   hold = undefined;
 });
@@ -120,7 +124,8 @@ describe('reading progress in the list of chapters, for a student (#669, CH-054)
 
   it('CH-054: progress that cannot be loaded leaves the list working, silent and without a retry', async () => {
     progressStatus = 500;
-    render(remote(i18n, '/chapters'));
+    // The shell's defaults retry a 500 (without a delay here): only the list's own `retry: false` keeps it at one.
+    render(remote(i18n, '/chapters', shellQueryClient()));
     await screen.findByRole('link', { name: 'Kapitola c1' });
     await waitFor(() => expect(asked()).toHaveLength(1));
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -147,6 +152,36 @@ describe('reading progress in the list of chapters, for a student (#669, CH-054)
     await waitFor(() => expect(said('c22')).toBe(words('reading', { read: 1, total: 2 })));
     expect(said('c21')).toBe(words('notStarted'));
     expect(asked()[1]!.searchParams.getAll('chapterId')).toEqual(['c21', 'c22']);
+  });
+
+  it('CH-054: the same chapters in another order are the same question: no new request', async () => {
+    render(remote(i18n, '/chapters'));
+    await waitFor(() => expect(said('c3')).toBe(words('read')));
+    await act(async () => {
+      await goTo('/chapters?sort=updated');
+    });
+    await waitFor(() => expect(screen.getAllByRole('link', { name: /^Kapitola/ })[0]!.textContent).toBe('Kapitola c4'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(asked()).toHaveLength(1);
+    expect(said('c3')).toBe(words('read'));
+  });
+
+  it('CH-054: a chapter on both pages keeps its words while the next answer is on its way', async () => {
+    total = 22;
+    secondPage = [chapter('c3'), chapter('c22')];
+    render(remote(i18n, '/chapters'));
+    await waitFor(() => expect(said('c3')).toBe(words('read')));
+    let answer = () => {};
+    hold = new Promise((resolve) => (answer = resolve));
+    await act(async () => {
+      await goTo('/chapters?page=2');
+    });
+    await screen.findByRole('link', { name: 'Kapitola c22' });
+    await waitFor(() => expect(asked()).toHaveLength(2));
+    expect(said('c3')).toBe(words('read'));
+    expect(said('c22')).toBeNull();
+    answer();
+    await waitFor(() => expect(said('c22')).toBe(words('reading', { read: 1, total: 2 })));
   });
 
   it('CH-054: no chapters, no request', async () => {

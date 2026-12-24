@@ -272,7 +272,8 @@ paths:
           required: false
           description: |
             Jen tyto z rozečtených kapitol přihlášeného (#669), nejvýš 20 opakovaným parametrem
-            (`chapterId=a&chapterId=b`). `total` pak počítá jen je.
+            (`chapterId=a&chapterId=b`). `total` pak počítá jen je. Stránkování platí dál: `size` je i s `chapterId`
+            výchozí 10, takže k 20 id patří `size=20`.
           style: form
           explode: true
           schema:
