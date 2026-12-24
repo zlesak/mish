@@ -1602,6 +1602,18 @@ export const saveAttemptAnswerResponseOneRemainingSecondsMin = 0;
 export const saveAttemptAnswerResponseTwoQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const saveAttemptAnswerResponseTwoSavedSeqMin = 0;
 
+export const saveAttemptAnswerResponseTwoStoredAnswerOneOneItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const saveAttemptAnswerResponseTwoStoredAnswerOneTwoItemIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const saveAttemptAnswerResponseTwoStoredAnswerOneTwoItemIdsMax = 20;
+
+export const saveAttemptAnswerResponseTwoStoredAnswerOneThreeTextMax = 1000;
+
+export const saveAttemptAnswerResponseTwoStoredAnswerOneFourMatchesRegExpOne = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const saveAttemptAnswerResponseTwoStoredAnswerOneFiveOrderItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const saveAttemptAnswerResponseTwoStoredAnswerOneFiveOrderMax = 20;
+
+export const saveAttemptAnswerResponseTwoStoredAnswerOneSixLetterRegExp = new RegExp('^[A-Z]{1,3}$');
+
 export const SaveAttemptAnswerResponse = zod
   .object({
     startedAt: zod.iso.datetime({ offset: true }),
@@ -1632,7 +1644,81 @@ export const SaveAttemptAnswerResponse = zod
       stored: zod
         .boolean()
         .describe(
-          '`true`, když je uložená odpověď stejná jako poslaná (i když ji uložil dřívější stejný požadavek; na\npořadí klíčů objektu nezáleží). `false` se `savedSeq` rovným poslanému `clientSeq` znamená, že pod\ntímto číslem už je jiná odpověď (druhá karta): platí ta, klient pokus načte znovu (ASM-054).\n',
+          '`true`, když je uložená odpověď stejná jako poslaná (i když ji uložil dřívější stejný požadavek; na\npořadí klíčů objektu nezáleží). `false` se `savedSeq` rovným poslanému `clientSeq` znamená, že pod\ntímto číslem už je jiná odpověď (druhá karta): platí ta, klient ji převezme ze `storedAnswer`\n(ASM-054).\n',
+        ),
+      storedAnswer: zod
+        .union([
+          zod.object({
+            type: zod.enum(['SINGLE_CHOICE']),
+            itemId: zod
+              .string()
+              .regex(saveAttemptAnswerResponseTwoStoredAnswerOneOneItemIdRegExp)
+              .describe(
+                'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+              ),
+          }),
+          zod.object({
+            type: zod.enum(['MULTIPLE_CHOICE']),
+            itemIds: zod
+              .array(
+                zod
+                  .string()
+                  .regex(saveAttemptAnswerResponseTwoStoredAnswerOneTwoItemIdsItemRegExp)
+                  .describe(
+                    'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                  ),
+              )
+              .max(saveAttemptAnswerResponseTwoStoredAnswerOneTwoItemIdsMax),
+          }),
+          zod.object({
+            type: zod.enum(['OPEN_TEXT']),
+            text: zod
+              .string()
+              .max(saveAttemptAnswerResponseTwoStoredAnswerOneThreeTextMax)
+              .describe('Text odpovědi, nejvýš 1000 znaků (R42).'),
+          }),
+          zod.object({
+            type: zod.enum(['MATCHING']),
+            matches: zod
+              .record(
+                zod.string(),
+                zod
+                  .string()
+                  .regex(saveAttemptAnswerResponseTwoStoredAnswerOneFourMatchesRegExpOne)
+                  .describe(
+                    'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                  ),
+              )
+              .describe('`{ levé itemId → pravé itemId }`, jen vybrané dvojice (ASM-027).'),
+          }),
+          zod.object({
+            type: zod.enum(['ORDERING']),
+            order: zod
+              .array(
+                zod
+                  .string()
+                  .regex(saveAttemptAnswerResponseTwoStoredAnswerOneFiveOrderItemRegExp)
+                  .describe(
+                    'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                  ),
+              )
+              .max(saveAttemptAnswerResponseTwoStoredAnswerOneFiveOrderMax)
+              .describe('`itemId` v pořadí, které student určil (ASM-026).'),
+          }),
+          zod.object({
+            type: zod.enum(['TEXTURE_CLICK']),
+            letter: zod
+              .string()
+              .regex(saveAttemptAnswerResponseTwoStoredAnswerOneSixLetterRegExp)
+              .describe('Písmeno oblasti v pokusu (R50).'),
+          }),
+        ])
+        .describe(
+          'Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).\nPrázdná odpověď (žádná zaškrtnutá možnost, text jen z mezer, pořadí bez položek, žádná dvojice;\n`isEmptyAnswer` v `@mish/quiz-core`) je platná a uloží se se svým `clientSeq`, ale počítá se jako\nnezodpovězená: `unanswered`, 0 bodů (ASM-023, ASM-052 podle rozhodnutí uživatele 2. 12. 2026, #250).\nČástečné pořadí nebo přiřazení prázdné není (zodpovězené a špatně, ASM-026, ASM-032). U jedné možnosti\na textury bez výběru odpověď není (žádná hodnota `null`): otázka bez odpovědi je `unanswered`.\n',
+        )
+        .optional()
+        .describe(
+          'Uložená odpověď studenta na tuto otázku, stejně jako v `savedAnswers`; jen když `stored` je `false`.\nKlient ji zobrazí hned, bez dalšího čtení.\n',
         ),
     }),
   )

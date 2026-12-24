@@ -447,8 +447,12 @@ describe('saving answers (R48, ASM-047, ASM-054, ASM-057, R52)', () => {
     expect(await stored('q3', 2, text('první'))).toBe(true);
     // The same request again (its response was lost, the offline queue after a reload, the other window with the same).
     expect(await stored('q3', 2, text('první'))).toBe(true);
-    // Another answer under a number already taken, or a lower one: not stored.
+    // What the check drops makes no difference.
+    expect(await stored('q3', 2, { ...text('první'), extra: 1 })).toBe(true);
+    expect((await save(id, 'q3', 2, text('první'))).body).not.toHaveProperty('storedAnswer');
+    // Another answer under a number already taken, or a lower one: not stored, and the response says what is.
     expect(await stored('q3', 2, text('druhá'))).toBe(false);
+    expect((await save(id, 'q3', 2, text('druhá'))).body).toMatchObject({ savedSeq: 2, storedAnswer: text('první') });
     expect(await stored('q3', 1, text('dřívější'))).toBe(false);
     // Objects are the same whatever the order of their keys.
     expect(await stored('q4', 1, { type: 'MATCHING', matches: { l1: 'r2', l2: 'r1' } })).toBe(true);

@@ -3363,4 +3363,24 @@ describe('another window took the same number (#743)', () => {
     await screen.findByText(t('player.stale.gaveWay'));
     expect((within(q1).getByRole('radio', { name: 'Tibia' }) as HTMLInputElement).checked).toBe(true);
   });
+
+  it('the response carries its answer: shown with the notice even when the attempt cannot be read', async () => {
+    let refused = false;
+    const storedAnswer = { type: 'SINGLE_CHOICE' as const, itemId: 'a2' };
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q1': () => {
+        refused = true;
+        return json({ ...timing(900), questionId: 'q1', savedSeq: 1, stored: false, storedAnswer });
+      },
+      'GET /api/attempts/a1': () => (refused ? Promise.reject(new TypeError('offline')) : json(attempt())),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(started(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    await screen.findByText(t('player.stale.gaveWay'));
+    expect((within(q1).getByRole('radio', { name: 'Tibia' }) as HTMLInputElement).checked).toBe(true);
+    expect(within(q1).getByText(t('player.save.saved'))).toBeTruthy();
+  });
 });

@@ -76,6 +76,8 @@ interface SavedWrite {
   questionId: string;
   savedSeq: number;
   stored: boolean;
+  /** What is stored, where it is not what was sent. */
+  storedAnswer?: Answer;
   doc: AttemptDocument;
   now: Date;
 }
@@ -314,8 +316,9 @@ export class AttemptsService implements OnModuleInit {
       if (fresh.state !== 'in-progress') return err(closedProblem(fresh));
       const stored = Object.hasOwn(fresh.answers, questionId) ? fresh.answers[questionId]! : undefined;
       if (stored !== undefined && stored.seq >= body.clientSeq) {
-        const same = isDeepStrictEqual(copyAnswer(stored.answer), check.answer);
-        return ok({ questionId, savedSeq: stored.seq, stored: same, doc: fresh, now });
+        const kept = copyAnswer(stored.answer);
+        const other = isDeepStrictEqual(kept, check.answer) ? undefined : kept;
+        return ok({ questionId, savedSeq: stored.seq, stored: !other, storedAnswer: other, doc: fresh, now });
       }
       if (fresh.writeCount >= ATTEMPT_WRITE_LIMIT) {
         return err(answerInvalid([{ pointer: '', code: 'ATTEMPT_WRITE_LIMIT', params: { max: ATTEMPT_WRITE_LIMIT } }]));
@@ -326,7 +329,8 @@ export class AttemptsService implements OnModuleInit {
   }
 
   savedView(r: SavedWrite) {
-    return { ...timingOf(r.doc, r.now), questionId: r.questionId, savedSeq: r.savedSeq, stored: r.stored };
+    const { questionId, savedSeq, stored, storedAnswer } = r;
+    return { ...timingOf(r.doc, r.now), questionId, savedSeq, stored, ...(storedAnswer && { storedAnswer }) };
   }
 
   // ----------------------------------------------------------------------------------------------------------- submit

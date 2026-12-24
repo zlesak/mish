@@ -435,9 +435,15 @@ export type AnswerSaved = AttemptTiming & {
   /**
    * `true`, když je uložená odpověď stejná jako poslaná (i když ji uložil dřívější stejný požadavek; na
    * pořadí klíčů objektu nezáleží). `false` se `savedSeq` rovným poslanému `clientSeq` znamená, že pod
-   * tímto číslem už je jiná odpověď (druhá karta): platí ta, klient pokus načte znovu (ASM-054).
+   * tímto číslem už je jiná odpověď (druhá karta): platí ta, klient ji převezme ze `storedAnswer`
+   * (ASM-054).
    */
   stored: boolean;
+  /**
+   * Uložená odpověď studenta na tuto otázku, stejně jako v `savedAnswers`; jen když `stored` je `false`.
+   * Klient ji zobrazí hned, bez dalšího čtení.
+   */
+  storedAnswer?: StudentAnswer;
 };
 
 export type AttemptSubmitAnswersItem = {

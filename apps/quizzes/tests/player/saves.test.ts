@@ -25,7 +25,8 @@ function fakeServer() {
     if (typeof body.clientSeq !== 'number' || !current || body.clientSeq > current.seq)
       saved.set(questionId, { seq: body.clientSeq, answer: body.answer });
     const kept = saved.get(questionId)!;
-    return { ...timing, questionId, savedSeq: kept.seq, stored: sameContent(kept.answer, body.answer) };
+    const stored = sameContent(kept.answer, body.answer);
+    return { ...timing, questionId, savedSeq: kept.seq, stored, ...(stored ? null : { storedAnswer: kept.answer }) };
   };
   const send = vi.fn(async (questionId: string, body: AnswerSave): Promise<AnswerSaved> => {
     if (holdNext > 0) {
@@ -511,7 +512,7 @@ describe('what a reload of the answers says was dropped (#724)', () => {
   it('a change another window overruled; a later change of the question forgets it', async () => {
     const server = fakeServer();
     server.saved.set('q', { seq: 5, answer: single('b') });
-    const first = saverWith(server.send).saver;
+    const first = saverWith(server.send, { canReplace: () => false }).saver;
     first.set('q', single('a'));
     await settle();
     expect(first.reset(stored(5, 'b'))).toBe(true);
@@ -653,13 +654,13 @@ describe('one attempt in two windows, close timings (#738)', () => {
   });
 });
 
-describe('another window took the number first (#743)', () => {
+describe('another window took the number first, the screen may not be replaced (#743)', () => {
   const theirs = [{ questionId: 'q', savedSeq: 1, answer: single('other') }];
 
   function taken() {
     const server = fakeServer();
     server.saved.set('q', { seq: 1, answer: single('other') });
-    return { server, ...saverWith(server.send) };
+    return { server, ...saverWith(server.send, { canReplace: () => false }) };
   }
 
   it('the answer that was not stored is never called saved, and it gives way at the reload', async () => {
@@ -712,6 +713,79 @@ describe('another window took the number first (#743)', () => {
     await settle();
     expect(events.onStale).not.toHaveBeenCalled();
     expect(server.saved.get('q')).toEqual({ seq: 2, answer: single('newer') });
+    expect(saver.status('q')).toBe('saved');
+  });
+});
+
+describe('the stored answer comes with the response (#743)', () => {
+  const theirs = single('other');
+
+  function taken(over: Partial<SaverOptions> = {}, seq = 1) {
+    const server = fakeServer();
+    server.saved.set('q', { seq, answer: theirs });
+    const onReplaced = vi.fn();
+    return { server, onReplaced, ...saverWith(server.send, { onReplaced, ...over }) };
+  }
+
+  it.each([
+    ['the same number', 1],
+    ['a higher number', 5],
+  ])('under %s: it is shown at once, with no reading, and nothing of this page’s is left to send', async (_, seq) => {
+    const { saver, onReplaced, events } = taken({}, seq);
+    saver.set('q', single('mine'));
+    await settle();
+    expect(saver.answer('q')).toEqual(theirs);
+    expect(saver.status('q')).toBe('saved');
+    expect(saver.unsaved()).toEqual([]);
+    expect(onReplaced).toHaveBeenCalledOnce();
+    // The other questions of that window are read as before.
+    expect(events.onStale).toHaveBeenCalledOnce();
+    expect(saver.reset([{ questionId: 'q', savedSeq: seq, answer: theirs }])).toBe(false);
+  });
+
+  it('an answer still being typed stays', async () => {
+    const { server, saver, onReplaced } = taken();
+    server.holdNext();
+    saver.set('q', single('mine'));
+    saver.draft('q', single('typed'));
+    server.releaseAll();
+    await settle();
+    expect(saver.answer('q')).toEqual(single('typed'));
+    expect(onReplaced).not.toHaveBeenCalled();
+  });
+
+  it('while the attempt is being handed in, the screen keeps what is handed in', async () => {
+    const { saver, onReplaced } = taken({ canReplace: () => false });
+    saver.set('q', single('mine'));
+    await settle();
+    expect(saver.answer('q')).toEqual(single('mine'));
+    expect(onReplaced).not.toHaveBeenCalled();
+  });
+
+  it('an older save does not confirm the newer change, which is sent again', async () => {
+    const server = fakeServer();
+    let down = false;
+    const { saver, scheduled } = saverWith(async (id, body) => {
+      if (down) throw new TypeError('Failed to fetch');
+      return server.send(id, body);
+    });
+    server.holdNext();
+    saver.set('q', single('first'));
+    down = true;
+    saver.set('q', single('second'));
+    await settle();
+    // The other window stores its answer under the number of the second one.
+    server.saved.set('q', { seq: 2, answer: theirs });
+    server.releaseAll();
+    await settle();
+    expect(saver.status('q')).not.toBe('saved');
+    expect(saver.pending).toBe(true);
+    down = false;
+    scheduled[0]!.fn();
+    await settle();
+    // It is really newer under that number, so it wins.
+    expect(saver.answer('q')).toEqual(theirs);
+    expect(server.saved.get('q')).toEqual({ seq: 2, answer: theirs });
     expect(saver.status('q')).toBe('saved');
   });
 });

@@ -39,6 +39,10 @@ export interface SaverEvents {
   onClosed: (resultId: string | undefined) => void;
   /** The server has an answer of another tab over this page's: reload the attempt. */
   onStale: () => void;
+  /** An answer of another tab took the place of this page's, from a save's response. */
+  onReplaced: () => void;
+  /** False once the attempt is being handed in: what is on the screen is then not replaced by a save's response. */
+  canReplace: () => boolean;
   /** A save the server refused (`422`, `404`): not retried. `writeLimit` = the R52 cap of saves per attempt. */
   onRefused: (error: unknown, writeLimit: boolean, questionId: string) => void;
   /** Anything changed (status, connection): re-render. */
@@ -57,6 +61,8 @@ const noEvents: SaverEvents = {
   onTiming: () => undefined,
   onClosed: () => undefined,
   onStale: () => undefined,
+  onReplaced: () => undefined,
+  canReplace: () => true,
   onRefused: () => undefined,
   onChange: () => undefined,
 };
@@ -333,6 +339,14 @@ export class AnswerSaver {
     }
   }
 
+  /** The other tab's stored answer in place of this page's. */
+  private take(e: Entry, seq: number, answer: StudentAnswer): void {
+    const differs = !sameContent(answer, e.answer);
+    e.retry?.();
+    Object.assign(e, { answer, confirmed: seq, lost: false, failed: false, refused: false });
+    if (differs) this.options.onReplaced();
+  }
+
   private sendEntry(questionId: string, e: Entry, seq: number, answer: StudentAnswer, attempt: number): void {
     e.inFlight += 1;
     this.changed();
@@ -340,14 +354,18 @@ export class AnswerSaver {
       (saved) => {
         e.inFlight -= 1;
         if (this.stopped || this.entries.get(questionId) !== e) return;
-        e.confirmed = Math.max(e.confirmed, saved.savedSeq);
+        // An older request says nothing about the newer change sent under the number the server now holds.
+        e.confirmed = Math.max(e.confirmed, saved.savedSeq === e.seq && seq < e.seq ? seq : saved.savedSeq);
         this.options.onTiming(saved);
         // The server holds an answer this page never sent, under a higher number or under the one of this page's latest
         // change, which was therefore not stored: another tab wrote it (ASM-054).
         if (saved.savedSeq > e.seq || (saved.stored === false && seq === e.seq)) {
           e.seq = saved.savedSeq;
           // An answer still being typed is newer than that one: it goes with the next number.
-          if (!e.draft) e.lost = true;
+          if (!e.draft) {
+            if (saved.storedAnswer && this.options.canReplace()) this.take(e, saved.savedSeq, saved.storedAnswer);
+            else e.lost = true;
+          }
           this.options.onStale();
         }
         this.changed();
