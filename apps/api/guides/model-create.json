@@ -109,7 +109,7 @@
       "id": "p7a",
       "type": "paragraph",
       "data": {
-        "text": "Každý soubor smí mít nejvýš 150 MB, soubor oblastí (CSV) nejvýš 1 MB. Soubor GLB exportujte bez komprese Draco a bez textur KTX2. Poškozený obrázek formulář odmítne a napíše, který soubor to je."
+        "text": "Každý soubor smí mít nejvýš 150 MB, soubor oblastí (CSV) nejvýš 1 MB. Soubor GLB exportujte bez komprese Draco a bez textur KTX2. Poškozený obrázek nebo model bez geometrie formulář odmítne a napíše, který soubor to je."
       }
     },
     {
