@@ -419,6 +419,10 @@ describe('SelectDialog', () => {
     expect(normalizeForSearch('Stehenní KOST')).toBe('stehenni kost');
   });
 
+  it('invisible characters of a pasted text do not count', () => {
+    expect(normalizeForSearch('Ste\u00ADhen\u200Bní \u2067KOST\u2069')).toBe('stehenni kost');
+  });
+
   it('filters without diacritics, chooses with aria-pressed and confirms', async () => {
     const onSelect = vi.fn();
     const onOpenChange = vi.fn();

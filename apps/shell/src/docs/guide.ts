@@ -64,8 +64,15 @@ export function visibleEntries(entries: readonly DocsEntry[], userRoles: readonl
   return entries.filter((entry) => !!entry?.id && entry.status === 'ready' && mayRead(entry.roles, userRoles));
 }
 
-/** Lower case without diacritics, so "kapitolu" finds "Kapitolu" and "najit" finds "najít". */
-export const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+/**
+ * Lower case without diacritics, so "kapitolu" finds "Kapitolu" and "najit" finds "najít", and without the invisible
+ * characters of pasted text (listed in packages too; tools/guards/tests/invisible-characters.test.ts keeps them equal).
+ */
+export const fold = (text: string) =>
+  text
+    .normalize('NFD')
+    .replace(/[\p{M}\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]+/gu, '')
+    .toLowerCase();
 
 export function matchesQuery(entry: Pick<DocsEntry, 'title' | 'summary'>, query: string): boolean {
   const words = fold(query).split(/\s+/).filter(Boolean);

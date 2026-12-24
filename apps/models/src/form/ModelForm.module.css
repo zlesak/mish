@@ -200,3 +200,8 @@
 .recheck:empty {
   margin: 0;
 }
+
+/* Without a picked file the list takes no room and is not met; its live region stays. */
+.noPicked ul {
+  display: none;
+}

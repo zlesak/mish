@@ -98,7 +98,7 @@
     "count": "{count, plural, =0 {Žádný student} one {# student} few {# studenti} other {# studentů}}",
     "pick": "Vybrat",
     "cancel": "Zrušit",
-    "hint": "Hledat jde od 3 znaků. Zobrazí se nejvýš 20 studentů; kdo se ještě nikdy nepřihlásil, se musí zapsat kódem skupiny.",
+    "hint": "Hledat jde od 3 znaků. Kdo se ještě nikdy nepřihlásil, se musí zapsat kódem skupiny.",
     "short": {
       "title": "Zadejte aspoň 3 znaky",
       "text": "Studenty nelze procházet všechny, hledejte podle jména nebo loginu."

@@ -72,9 +72,10 @@ function Main({ path, children }: { path: string; children: ReactNode }) {
   );
 }
 
+let formSaving = false;
 /** A form with unsaved changes (the chapter, quiz and model editors). */
 function DirtyForm() {
-  useLeaveGuard(true, useNavigate());
+  useLeaveGuard(true, useNavigate(), formSaving);
   return <Main path="/chapters/new">rozepsaná kapitola</Main>;
 }
 
@@ -300,6 +301,17 @@ describe('the guided tour in the shell (#456)', () => {
     expect(path()).toBe('/chapters/new');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(showToast).toHaveBeenCalledWith({ tone: 'warning', title: t('tour.unsaved') });
+  });
+
+  it('during a save says that a save is running, not that something is unsaved', async () => {
+    formSaving = true;
+    window.localStorage.setItem(tourSeenKey(TEACHER), '{"intro":1,"teacher":1}');
+    render(<App initial="/chapters/new" />);
+    fireEvent.click(screen.getByRole('button', { name: t('account.signedInAs', { name: 'Alice' }) }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: t('account.tour') }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith({ tone: 'warning', title: t('tour.saving') }));
+    expect(path()).toBe('/chapters/new');
+    formSaving = false;
   });
 
   it('on a phone (navigation and account in the collapsed menu) "Krok X z Y" counts only the steps shown (#474)', async () => {

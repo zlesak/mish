@@ -300,6 +300,7 @@
     "savePublished": "Uložit změny"
   },
   "localDraft": {
+    "failed": "Obnovit se nepovedlo: to, co máte napsané, nejde uložit v prohlížeči. Nic se nezměnilo.",
     "title": "Obnovit rozepsanou verzi z {when}?",
     "outdated": "Kvíz se mezitím změnil. Rozepsaná verze ho při uložení přepíše, změny se neslučují.",
     "restore": "Obnovit",

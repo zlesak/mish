@@ -82,6 +82,8 @@ describe('search and neighbours', () => {
     expect(matchesQuery(e, 'najit KAPITOLU')).toBe(true);
     expect(matchesQuery(e, 'hledani nazvech')).toBe(true);
     expect(matchesQuery(e, 'model')).toBe(false);
+    expect(matchesQuery(e, 'na\u200Ejit \u2067KAPI\u00ADTOLU\u2069')).toBe(true);
+    expect(matchesQuery({ ...e, title: 'Ja\u200Bk' }, 'jak')).toBe(true);
     expect(matchesQuery(e, '')).toBe(true);
   });
 

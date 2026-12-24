@@ -1,6 +1,6 @@
 // Checks of an upload that need more of the file than its head (#721): a picture that is cut or damaged, and an areas
 // CSV that is not UTF-8. Streamed: nothing of a picture is kept, whatever its size.
-import type { Readable } from 'node:stream';
+import { addAbortSignal, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createInflate } from 'node:zlib';
 import { JpegInspector, PngInspector, PNG_MAX_RAW_BYTES } from '@mish/model-files';
@@ -14,10 +14,18 @@ type Open = () => Readable;
 /** Feeds the file until the inspector needs no more of it. */
 async function inspect(open: Open, inspector: JpegInspector | PngInspector, signal: AbortSignal): Promise<void> {
   signal.throwIfAborted();
-  for await (const chunk of open()) {
+  const stream = open();
+  try {
+    // The abort destroys the stream, so it also ends a read that delivers nothing.
+    for await (const chunk of addAbortSignal(signal, stream)) {
+      inspector.feed(chunk as Buffer);
+      if (inspector.decided) break;
+    }
+  } catch (error) {
     signal.throwIfAborted();
-    inspector.feed(chunk as Buffer);
-    if (inspector.decided) break;
+    throw error;
+  } finally {
+    stream.destroy();
   }
 }
 

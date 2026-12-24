@@ -37,3 +37,54 @@ describe('createIndexedDbStore (#715)', () => {
     await expect(fake('abort').put()).rejects.toThrow('full');
   });
 });
+
+describe('createIndexedDbStore: change (#732)', () => {
+  /** One transaction over a map: the writes count only when it completes. */
+  function fakeChange() {
+    const data = new Map<string, unknown>([['a', 1]]);
+    const log: string[] = [];
+    let modes = 0;
+    const transaction = {
+      error: null,
+      oncomplete: null as null | (() => void),
+      onabort: null as null | (() => void),
+      abort: () => queueMicrotask(() => transaction.onabort?.()),
+      objectStore: () => ({
+        transaction,
+        get: (key: string) => done(data.get(key)),
+        put: (_: unknown, key: string) => {
+          log.push(`put ${key}`);
+          queueMicrotask(() => transaction.oncomplete?.());
+        },
+        delete: (key: string) => log.push(`delete ${key}`),
+      }),
+    };
+    const factory = {
+      open: () => done({ transaction: () => (modes++, transaction) }),
+    } as unknown as IDBFactory;
+    return { store: createIndexedDbStore(factory), log, transactions: () => modes };
+  }
+  const record = { baseVersion: null, savedAt: 1, body: {} };
+
+  it('reads and writes in one transaction', async () => {
+    const { store, log, transactions } = fakeChange();
+    await store.change(['a', 'b'], ([a, b]) => {
+      log.push(`read ${String(a)} ${String(b)}`);
+      return [
+        ['a', undefined],
+        ['b', record],
+      ];
+    });
+    expect(log).toEqual(['read 1 undefined', 'delete a', 'put b']);
+    expect(transactions()).toBe(1);
+  });
+
+  it('a decision that fails aborts it', async () => {
+    const { store } = fakeChange();
+    await expect(
+      store.change(['a'], () => {
+        throw new Error('no');
+      }),
+    ).rejects.toThrow('no');
+  });
+});

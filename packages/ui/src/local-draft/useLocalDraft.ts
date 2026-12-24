@@ -9,6 +9,7 @@ import {
   type DraftKind,
   type DraftRecord,
   type DraftStore,
+  type DraftWrite,
 } from './store';
 
 export const WRITE_DEBOUNCE_MS = 5000;
@@ -44,6 +45,8 @@ export interface LocalDraftOffer {
   savedAt: number;
   /** The server version changed after the draft started ("mezitím se změnila"). */
   outdated: boolean;
+  /** "Obnovit" could not store what the form holds, so nothing changed. */
+  failed: boolean;
 }
 
 export interface LocalDraft {
@@ -52,14 +55,15 @@ export interface LocalDraft {
   discard: () => void;
   /**
    * After a successful save: deletes the record and stops writing for the rest of this editor's life. A save that ends
-   * after the editor was left keeps a record written since then: it is a newer editor's (#574).
+   * after the editor was left keeps a record written since then: it is a newer editor's (#574). A text on offer stays,
+   * unless `offered`: the person confirmed that unsaved changes go, or the entity is gone.
    */
-  clear: () => void;
+  clear: (options?: { offered?: boolean }) => void;
   /**
    * Before a message that the author's text stays, also when the server's copy changed meanwhile. An open editor (a
    * conflict) writes its text now. One that was left after a failed save (#584) stamps its record anew; a record deleted
    * or holding a newer text is not written back, and an open editor leaves a newer text of another tab. False when the
-   * text is not stored (nothing unsaved, an offer still open, storage failed): the message then must not promise it.
+   * text is not stored (nothing unsaved, storage failed): the message then must not promise it.
    */
   keep: (saved?: SavedAs) => Promise<boolean>;
   /** Before a save is sent (#715): the text it sends is stored at once, not at the next due write. */
@@ -76,17 +80,45 @@ export interface SavedAs {
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Told the key of every deleted record: another editor may still be offering it (#584). */
-const removed = new Set<(key: string) => void>();
+/** This page load. */
+const PAGE = `${Date.now()}-${Math.random()}`;
+
+/**
+ * Where a record waits for the person's answer: beside its entity's key, which stays free for what is typed meanwhile.
+ * The sign-out wipe and the purge by age take these records like any other.
+ */
+const parkedKey = (key: string, savedAt: number) => `${key}~${savedAt}`;
+
+interface Offered {
+  /** Where the record is now. */
+  at: string;
+  record: DraftRecord;
+}
+
+/**
+ * Told the key of every record that was deleted, or rewritten where it is: another editor may still be offering it
+ * (#584).
+ */
+const changed = new Set<(key: string, record?: DraftRecord) => void>();
+
+/**
+ * A newer text that a late save leaves in place: offered although the server has changed since it was written, which
+ * nothing else would do, as its editor has nothing new to write.
+ */
+const keptAt = (key: string, record: DraftRecord): DraftWrite => [key, { ...record, kept: true }];
 
 /**
  * The editors' local draft (R57, NAV-007): purges old records at start, offers a newer stored version, and writes the
- * current body at most every five seconds while there are unsaved changes. Storage failures are logged, never thrown.
+ * current body at most every five seconds while there are unsaved changes, also while an offer is open. An offered
+ * record stays until the person answers, over a reload too; several are offered one after another, the newest first.
+ * Storage failures are logged, never thrown.
  */
 export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
   const { sub, kind, id, dirty, current, debounceMs = WRITE_DEBOUNCE_MS } = options;
   const [store] = useState<DraftStore | undefined>(() => options.store ?? browserStore());
-  const [offered, setOffered] = useState<{ record: DraftRecord; outdated: boolean } | null>(null);
+  const [offers, setOffers] = useState<readonly Offered[]>([]);
+  /** Where the offer is that could not be restored. */
+  const [failed, setFailed] = useState<string>();
   const key = sub ? draftKey(sub, kind, id) : undefined;
   const latestRef = useRef(options);
   useEffect(() => {
@@ -103,9 +135,20 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
   const recordRef = useRef(false);
   /** When this editor last wrote, or else started: a different text stored since then is another tab's. */
   const wroteRef = useRef(0);
+  /** The `savedAt` of this editor's own writes: another editor may have parked one of them to offer it. */
+  const writtenRef = useRef(new Set<number>());
+  /** Records this editor set aside to be offered: unanswered, so its `clear()` leaves them. */
+  const setAsideRef = useRef(new Set<string>());
+  /** The text the form started from, or last restored: offering it again would go round. */
+  const takenRef = useRef(current);
+  const restoringRef = useRef(false);
+  /** The offered record could not be set aside and is still under `key`: nothing is written over it. */
+  const heldRef = useRef(false);
 
   const write = useCallback(
     async (kept?: true) => {
+      // This write stands for the due one, which must not come later: the editor may be gone by then.
+      clearTimeout(timerRef.current);
       timerRef.current = undefined;
       if (!store || !key || closedRef.current || waitingRef.current) return false;
       const { server, openCreate } = latestRef.current;
@@ -113,6 +156,7 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
       try {
         recordRef.current = true;
         wroteRef.current = latestRef.current.now?.() ?? Date.now();
+        writtenRef.current.add(wroteRef.current);
         await store.put(key, {
           baseVersion: server?.version ?? null,
           savedAt: wroteRef.current,
@@ -130,7 +174,7 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     [store, key],
   );
 
-  // The check for an offer is over, or the offer is gone, so writes go on. What was typed meanwhile is due now, not at
+  // The check for an offer is over, so writes go on. What was typed meanwhile is due now, not at
   // the next key stroke.
   const resume = useCallback(() => {
     if (!waitingRef.current) return;
@@ -138,7 +182,7 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     if (latestRef.current.dirty && !closedRef.current) timerRef.current ??= setTimeout(() => void write(), debounceMs);
   }, [write, debounceMs]);
 
-  // Start: purge, then look for something to offer.
+  // Start: purge, set the record to offer aside, then list what waits for an answer.
   const offerEnabled = options.offerEnabled ?? true;
   useEffect(() => {
     if (!store || !key || !sub) return;
@@ -148,25 +192,59 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
       const now = latestRef.current.now?.() ?? Date.now();
       wroteRef.current ||= now;
       await purgeDrafts(store, { now });
-      if (!offerEnabled) return;
-      let shown = false;
+      // A record that could not be set aside: offered where it is, and nothing is written over it.
+      let held: Offered | undefined;
       try {
-        const record = await store.get(key);
+        const seen = offerEnabled ? await store.get(key) : undefined;
         if (cancelled) return;
-        const { server, start, equals = same } = latestRef.current;
-        const sameAsStart = record !== undefined && equals(record.body as T, start);
-        // The server already holds this text; left here, it would be offered as unsaved after a later change.
-        if (sameAsStart) await store.delete(key);
-        if (record && shouldOffer({ record, ...(server ? { server } : {}), sameAsStart })) {
-          setOffered({ record, outdated: isOutdated(record, server) });
-          shown = true;
+        if (seen) {
+          // Read again with the write: another tab may have written in between. Set aside under the first time from the
+          // record's own on where no other text is parked.
+          for (let time = seen.savedAt, taken = true; taken;) {
+            await store.change([key, parkedKey(key, time)], ([record, there]) => {
+              const { server, start, equals = same } = latestRef.current;
+              taken = false;
+              if (!record) return [];
+              const sameAsStart = equals(record.body as T, start);
+              // The server already holds this text; left here, it would be offered as unsaved after a later change.
+              if (sameAsStart) return [[key, undefined]];
+              if (!shouldOffer({ record, ...(server ? { server } : {}), sameAsStart })) return [];
+              const occupied = there !== undefined && !equals(there.body as T, record.body as T);
+              // Also when written since it was read: the parked key of that time is yet to be read.
+              if (occupied || record.savedAt > time) {
+                taken = true;
+                time = occupied ? time + 1 : record.savedAt;
+                return [];
+              }
+              held = { at: key, record };
+              return [
+                [parkedKey(key, time), { ...record, savedAt: time, kept: true }],
+                [key, undefined],
+              ];
+            });
+          }
+          held = undefined;
         }
       } catch (error) {
         logDraftFailure('read', error);
-      } finally {
-        // Writes stay paused while the offer is open: typing must not overwrite the record that is being offered.
-        if (!cancelled && !shown) resume();
       }
+      try {
+        const found: Offered[] = held ? [held] : [];
+        for (const [at, record] of await store.entries()) {
+          if (!at.startsWith(`${key}~`)) continue;
+          const { start, equals = same } = latestRef.current;
+          if (equals(record.body as T, start)) await store.delete(at);
+          // Not the text the form has just been given, nor one that "Obnovit" replaced on this page.
+          else if (record.shelvedOn !== PAGE && !equals(record.body as T, takenRef.current)) found.push({ at, record });
+        }
+        if (cancelled) return;
+        setOffers(found.sort((a, b) => b.record.savedAt - a.record.savedAt));
+      } catch (error) {
+        logDraftFailure('read', error);
+      }
+      if (cancelled) return;
+      heldRef.current = held !== undefined;
+      if (!held) resume();
     })();
     return () => {
       cancelled = true;
@@ -175,27 +253,52 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
 
   // A save that was still running when this editor opened has worked: its text is no longer on offer.
   useEffect(() => {
-    const gone = (deleted: string) => {
-      if (deleted !== key) return;
-      resume();
-      setOffered(null);
+    const told = (at: string, record?: DraftRecord) => {
+      if (at === key && !record) resume();
+      setOffers((all) =>
+        record ? all.map((o) => (o.at === at ? { at, record } : o)) : all.filter((o) => o.at !== at),
+      );
     };
-    removed.add(gone);
-    return () => void removed.delete(gone);
+    changed.add(told);
+    return () => void changed.delete(told);
   }, [key, resume]);
 
   const remove = useCallback(
-    async (notAfter?: number) => {
-      if (!store || !key) return;
+    async (at: string, notAfter?: number) => {
+      if (!store) return;
       try {
-        if (notAfter !== undefined && ((await store.get(key))?.savedAt ?? 0) > notAfter) return;
-        await store.delete(key);
-        for (const told of removed) told(key);
+        let newer = false;
+        if (notAfter === undefined) await store.delete(at);
+        else {
+          await store.change([at], ([record]) => {
+            newer = (record?.savedAt ?? 0) > notAfter;
+            if (!newer) return [[at, undefined]];
+            return same(record!.body, bodyRef.current) ? [] : [keptAt(at, record!)];
+          });
+        }
+        if (!newer) for (const told of changed) told(at);
       } catch (error) {
         logDraftFailure('delete', error);
       }
     },
-    [store, key],
+    [store],
+  );
+
+  /** Removes what is set aside to be offered: this editor's own texts, or with `all` every one. */
+  const removeParked = useCallback(
+    async (of: string, all = false) => {
+      if (!store) return;
+      try {
+        for (const at of await store.keys()) {
+          if (!at.startsWith(`${of}~`)) continue;
+          const own = writtenRef.current.has(Number(at.slice(of.length + 1))) && !setAsideRef.current.has(at);
+          if (all || own) await remove(at);
+        }
+      } catch (error) {
+        logDraftFailure('delete', error);
+      }
+    },
+    [store, remove],
   );
 
   useEffect(() => {
@@ -209,7 +312,7 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
       storedEditRef.current = editRef.current;
       if (recordRef.current && !waitingRef.current) {
         recordRef.current = false;
-        void remove();
+        void remove(key);
       }
       return;
     }
@@ -218,24 +321,26 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     timerRef.current ??= setTimeout(() => void write(), debounceMs);
   }, [current, dirty, store, key, debounceMs, write, remove]);
 
-  // A save that left later changes unsaved: the text now starts from the stored version, under a new entity's own key,
-  // and an offer of an older text is over.
+  // A save that left later changes unsaved: the text now starts from the stored version, under a new entity's own key.
+  // An offer of an older text of this entity stays; one made for "new" waits for the next new one.
   const base = options.server?.version;
   const storedRef = useRef({ key, base, sub });
   useEffect(() => {
     const before = storedRef.current;
     storedRef.current = { key, base, sub };
+    // What was on offer belongs to the earlier key.
+    if (before.key !== key) setOffers([]);
     // Another user's records are theirs: nothing of the earlier one is deleted or written.
     if (!store || !before.key || before.sub !== sub || (before.key === key && before.base === base)) return;
     if (before.key !== key) {
       // Only the record of "new" moves.
       if (before.key !== draftKey(sub, kind)) return;
       void store.delete(before.key);
+      void removeParked(before.key);
     }
     waitingRef.current = false;
-    setOffered(null);
     if (latestRef.current.dirty) void write();
-  }, [store, key, base, sub, kind, write]);
+  }, [store, key, base, sub, kind, write, removeParked]);
 
   // Leaving the page (a reload, a closed tab) writes what is not stored yet, best effort. Already when the browser
   // starts to ask (`beforeunload`) or the tab is hidden: a write begun on `pagehide` alone does not finish on a reload
@@ -273,6 +378,9 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     };
   }, []);
 
+  /** Another editor's text, which this one must not write over. */
+  const isForeign = (held: DraftRecord) => !writtenRef.current.has(held.savedAt) && !same(held.body, bodyRef.current);
+
   return {
     writeNow: (body) => {
       if (!latestRef.current.dirty) return;
@@ -281,57 +389,161 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
       clearTimeout(timerRef.current);
       void write();
     },
-    offer: offered ? { savedAt: offered.record.savedAt, outdated: offered.outdated } : null,
+    offer: offers[0]
+      ? {
+          savedAt: offers[0].record.savedAt,
+          outdated: isOutdated(offers[0].record, options.server),
+          failed: failed === offers[0].at,
+        }
+      : null,
     restore: () => {
-      if (!offered) return;
-      waitingRef.current = false;
-      recordRef.current = true;
-      setOffered(null);
-      const { openCreate, onRestore } = latestRef.current;
-      if (openCreate && offered.record.create) openCreate.current = offered.record.create;
-      onRestore(offered.record.body as T);
+      const offered = offers[0];
+      if (!offered || !store || !key || restoringRef.current) return;
+      const { at, record } = offered;
+      const { openCreate, onRestore, server, start, equals = same, dirty: unsaved, now } = latestRef.current;
+      const body = bodyRef.current;
+      const time = now?.() ?? Date.now();
+      // The text the form holds is not lost: it is set aside. One that was only restored, and not edited, is not offered
+      // again on this page.
+      const replaced = unsaved && !equals(body, record.body as T) && !equals(body, start);
+      const shelved = replaced && equals(body, takenRef.current);
+      // A time of its own, before the restored one: that record is set aside under its time by the next editor.
+      const typedAt = time - 1;
+      const next = replaced
+        ? {
+            at: parkedKey(key, typedAt),
+            record: {
+              baseVersion: server?.version ?? null,
+              savedAt: typedAt,
+              body,
+              ...(openCreate?.current ? { create: openCreate.current } : null),
+              kept: true as const,
+              ...(shelved ? { shelvedOn: PAGE } : null),
+            },
+          }
+        : undefined;
+      const overHeld = heldRef.current && at !== key;
+      const give = () => {
+        storedEditRef.current = editRef.current;
+        waitingRef.current = false;
+        heldRef.current = false;
+        takenRef.current = record.body as T;
+        setOffers((all) => [...(next && !shelved ? [next] : []), ...all.filter((o) => o.at !== at)]);
+        if (openCreate && record.create) openCreate.current = record.create;
+        onRestore(record.body as T);
+      };
+      // No write until the form holds the offered text.
+      restoringRef.current = true;
+      waitingRef.current = true;
+      clearTimeout(timerRef.current);
+      timerRef.current = undefined;
+      // In one transaction: the offered text replaces the typed one only once that one is stored beside it.
+      void store
+        .change([key], ([held]) => {
+          // A record that could not be set aside, or a text another tab has written meanwhile: not written over.
+          const other =
+            held &&
+            (overHeld ||
+              (isForeign(held) && ![record.body as T, takenRef.current].some((b) => equals(held.body as T, b))));
+          return [
+            [at, undefined],
+            ...(other ? [keptAt(parkedKey(key, held.savedAt), held)] : []),
+            ...(next ? [[next.at, next.record] satisfies DraftWrite] : []),
+            [key, { ...record, savedAt: time }],
+          ];
+        })
+        .then(
+          () => {
+            writtenRef.current.add(time);
+            recordRef.current = true;
+            if (next) setAsideRef.current.add(next.at);
+            give();
+          },
+          (error: unknown) => {
+            logDraftFailure('write', error);
+            // Nothing that was typed would be lost: the form takes the text, though it is not stored anew.
+            if (!next && !overHeld) return give();
+            setFailed(at);
+            if (!heldRef.current) resume();
+          },
+        )
+        .finally(() => (restoringRef.current = false));
     },
     discard: () => {
-      resume();
-      setOffered(null);
-      void remove();
+      const offered = offers[0];
+      if (!offered) return;
+      if (offered.at === key) {
+        heldRef.current = false;
+        resume();
+      }
+      setOffers((all) => all.filter((o) => o !== offered));
+      void remove(offered.at);
     },
-    clear: () => {
+    clear: ({ offered = false } = {}) => {
       closedRef.current = true;
       if (timerRef.current !== undefined) clearTimeout(timerRef.current);
       timerRef.current = undefined;
-      void remove(leftAtRef.current);
+      if (!key) return;
+      void remove(key, leftAtRef.current);
+      void removeParked(key, offered);
     },
     keep: async (saved) => {
       const { dirty: unsaved, now } = latestRef.current;
       if (!store || !key || closedRef.current || !unsaved) return false;
       try {
-        const held = await store.get(key);
-        if (saved) {
-          // A record deleted or rewritten since the editor was left is not brought back.
-          if (leftAtRef.current !== undefined && !(held && same(held.body, bodyRef.current))) return false;
-          const to = draftKey(latestRef.current.sub, latestRef.current.kind, saved.id);
-          await store.put(to, {
-            baseVersion: saved.version,
-            savedAt: now?.() ?? Date.now(),
-            body: saved.body ?? bodyRef.current,
-            kept: true,
-          });
-          if (to !== key) {
-            await store.delete(key);
-            // A "new" editor opened meanwhile offers this text: saving it there would create it twice.
-            for (const told of removed) told(key);
-          }
-          return true;
-        }
-        if (leftAtRef.current === undefined) {
+        const left = leftAtRef.current !== undefined;
+        if (!saved && !left) {
+          const held = await store.get(key);
           if (held && held.savedAt > wroteRef.current && !same(held.body, bodyRef.current)) return false;
           clearTimeout(timerRef.current);
           return write(true);
         }
-        // Gone means deleted on purpose (discarded, saved since, signed out): it stays gone.
-        if (!held || !same(held.body, bodyRef.current)) return false;
-        await store.put(key, { ...held, savedAt: now?.() ?? Date.now(), kept: true });
+        const to = saved ? draftKey(latestRef.current.sub, latestRef.current.kind, saved.id) : key;
+        const aside = parkedKey(key, wroteRef.current);
+        let stored: { from: string; at: string; record: DraftRecord } | undefined;
+        await store.change([key, aside, to], ([held, parked, there]) => {
+          // Where the text of this editor is: under its key, or set aside by an editor opened since.
+          const mine =
+            held && same(held.body, bodyRef.current)
+              ? { at: key, record: held }
+              : parked && same(parked.body, bodyRef.current)
+                ? { at: aside, record: parked }
+                : undefined;
+          // Gone means deleted on purpose (discarded, saved since, signed out): it stays gone. An open editor's save
+          // may have been sent before a new item got its id: its text is under that key by now.
+          if (!mine && (left || !saved)) return [];
+          const savedAt = now?.() ?? Date.now();
+          if (!saved) {
+            stored = { from: mine!.at, at: mine!.at, record: { ...mine!.record, savedAt, kept: true } };
+            return [[stored.at, stored.record]];
+          }
+          const record = {
+            baseVersion: saved.version,
+            savedAt,
+            body: saved.body ?? bodyRef.current,
+            kept: true,
+          } as const;
+          // In place of a set-aside copy of this entity; under its key unless another editor's text is there.
+          const at =
+            mine && mine.at !== key && to === key
+              ? mine.at
+              : there && isForeign(there) && !same(there.body, record.body)
+                ? parkedKey(to, savedAt)
+                : to;
+          stored = { from: mine?.at ?? at, at, record };
+          // Another editor's text stays under the entity's key.
+          const other = at !== to && there && !same(there.body, record.body) && !same(there.body, bodyRef.current);
+          return [
+            [at, record],
+            ...(mine && mine.at !== at ? [[mine.at, undefined] satisfies DraftWrite] : []),
+            ...(other ? [keptAt(to, there)] : []),
+          ];
+        });
+        if (!stored) return false;
+        // A "new" editor opened meanwhile offers the old text: saving it there would create it twice.
+        const { from, at, record } = stored;
+        if (from !== at) for (const told of changed) told(from);
+        else for (const told of changed) told(at, record);
         return true;
       } catch (error) {
         logDraftFailure('write', error);

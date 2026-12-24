@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, configure, fireEvent, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { focusManager, onlineManager } from '@tanstack/react-query';
 import { useImperativeHandle } from 'react';
@@ -414,6 +414,9 @@ describe('creating a chapter (#25, #50)', () => {
     await save(2);
     expect(keys()[1]).toBe(keys()[0]);
     expect(await screen.findByText(t('editor.createUnknown.text'))).toBeTruthy();
+    // The title does not claim more than the text.
+    expect(screen.getByText(t('editor.left.saveUnknown'))).toBeTruthy();
+    expect(screen.queryByText(t('editor.saveFailed'))).toBeNull();
     await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' 2');
     await save(3);
     expect(keys()[2]).toBe(keys()[0]);
@@ -496,8 +499,11 @@ describe('creating a chapter (#25, #50)', () => {
     fetchSpy.mockImplementation(async (input, init) => {
       const response = await usual(input, init);
       if (new URL(String(input), 'https://app').pathname !== '/api/chapters/new1') return response;
-      // Dana's version 2: a write over version 1 is refused.
-      if (init?.method === 'PUT') return problem(409, 'VERSION_CONFLICT');
+      // Dana's version 2: a write over version 1 is refused. Late enough for the editor to be the chapter's by then.
+      if (init?.method === 'PUT') {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return problem(409, 'VERSION_CONFLICT');
+      }
       return json({ ...((await response.json()) as object), name: 'Od Dany', version: 2 });
     });
     const name = () => screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }) as HTMLInputElement;
@@ -510,7 +516,10 @@ describe('creating a chapter (#25, #50)', () => {
     await screen.findByRole('alert');
     await user().type(name(), ' dál');
     await save();
-    expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.conflict.title') });
+    // The text is kept, and the dialog says so.
+    expect(within(dialog).getByText(t('editor.conflict.reloadNote'))).toBeTruthy();
+    expect(drafts.store!.data.get('alice-sub:chapter:new1')).toMatchObject({ kept: true });
     expect(sent('PUT', '/api/chapters/new1').map((c) => c.body)).toEqual([expect.objectContaining({ version: 1 })]);
     expect(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')), hidden: true })).toHaveProperty(
       'value',
@@ -858,6 +867,27 @@ describe('editing a chapter', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
+  it('a save that fails under the question about leaving: after "Zůstat" the keyboard is on the save button', async () => {
+    await openStored();
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' II');
+    let reject!: (error: Error) => void;
+    writeGate = new Promise<void>((_, refuse) => (reject = refuse));
+    const saveDraft = () => screen.getByRole('button', { name: t('editor.actions.saveDraft') });
+    await user().click(saveDraft());
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    // As a browser, which takes the focus from a disabled button (jsdom leaves it); then a way out as Back.
+    (document.activeElement as HTMLElement).blur();
+    const link = Object.assign(document.createElement('a'), { href: '/models' });
+    document.body.append(link);
+    fireEvent.click(link);
+    link.remove();
+    await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    await act(async () => reject(new TypeError('Failed to fetch')));
+    const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    await user().click(within(dialog).getByRole('button', { name: t('editor.leave.stay') }));
+    await waitFor(() => expect(document.activeElement).toBe(saveDraft()));
+  });
+
   /** A save held on its way, and "Zrušit" asked about; `fail` / `conflict` end it. */
   async function leaveWhileSaving() {
     await openStored();
@@ -1041,7 +1071,10 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
     await user().click(within(dialog).getByRole('button', { name: t('editor.leave.leave') }));
     await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
-    expect(drafts.store!.data.size).toBe(0);
+    // What was typed now goes with the answer; the offer was not answered, so its text stays.
+    await waitFor(() =>
+      expect([...drafts.store!.data.values()].map((r) => (r.body as { name: string }).name)).toEqual(['Rozepsaná']),
+    );
   });
 });
 
@@ -2015,6 +2048,26 @@ describe('a save that fails after the author left the editor (#584)', () => {
   const lost = (): Response => {
     throw new TypeError('Failed to fetch');
   };
+
+  it('a save that succeeds late: what was typed in the editor opened meanwhile is still offered', async () => {
+    let answer!: () => Promise<Response>;
+    const open = await leaveBeforeTheAnswer(
+      'PUT',
+      '/api/chapters/c1',
+      () => answer() as unknown as Response,
+      async () => {
+        await save();
+        answer = () => fake(new URL('/api/chapters/c1', 'https://app'), { method: 'PUT', body: '{}' });
+      },
+    );
+    await act(async () => void (await goTo('/chapters/c1/edit')));
+    await screen.findByRole('button', { name: t('editor.localDraft.restore') });
+    await user().type(nameField(), ' jinak');
+    await act(async () => void window.dispatchEvent(new Event('pagehide')));
+    expect(record()?.name).toBe('Stehenní kost jinak');
+    await open();
+    await waitFor(() => expect(drafts.store!.data.get('alice-sub:chapter:c1')).toMatchObject({ kept: true }));
+  });
 
   it.each([
     { what: 'refused', reply: () => problem(422, 'X'), title: 'editor.left.notSaved' },

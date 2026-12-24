@@ -98,7 +98,7 @@
     "count": "{count, plural, =0 {No students} one {# student} other {# students}}",
     "pick": "Choose",
     "cancel": "Cancel",
-    "hint": "Search starts at 3 characters. At most 20 students are shown; someone who has never signed in must join with a group code.",
+    "hint": "Search starts at 3 characters. Someone who has never signed in must join with a group code.",
     "short": {
       "title": "Enter at least 3 characters",
       "text": "Students cannot be browsed, search by name or login."

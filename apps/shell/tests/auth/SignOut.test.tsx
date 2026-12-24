@@ -36,7 +36,8 @@ afterEach(() => {
 /** A form of a remote: unsaved once something is typed, guarded like the editors. */
 function Form() {
   const [name, setName] = useState('');
-  useLeaveGuard(name !== '', () => undefined);
+  // "uloz" typed = the form is being saved.
+  useLeaveGuard(name !== '', () => undefined, name === 'uloz');
   return <input aria-label="name" value={name} onChange={(event) => setName(event.target.value)} />;
 }
 
@@ -94,6 +95,14 @@ function untouched(page: Awaited<ReturnType<typeof view>>) {
 
 describe('signing out with unsaved changes', () => {
   beforeEach(() => sessionStorage.setItem('kept', 'yes'));
+
+  it('during a save it says that a save is running', async () => {
+    const page = await view();
+    fireEvent.change(page.input(), { target: { value: 'uloz' } });
+    await page.signOut();
+    expect((await question()).textContent).toContain(t('account.signOutAsk.saving'));
+    expect((await question()).textContent).not.toContain(t('account.signOutAsk.unsaved'));
+  });
 
   it('asks first; "Zůstat" leaves the session, the form and the drafts as they were', async () => {
     const page = await view();
