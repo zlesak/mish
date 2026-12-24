@@ -97,7 +97,7 @@ describe('Moje kurzy of a student (CRS-030)', () => {
     expect(within(list).queryByRole('link', { name: /Upravit/ })).toBeNull();
     expect(within(list).queryByText(t('state.published'))).toBeNull();
     // #663: the description is kept to two lines.
-    expect(within(list).getByText('Stavba mozku').hasAttribute('data-clamp')).toBe(true);
+    expect(within(list).getByText('Stavba mozku').closest('p')!.hasAttribute('data-clamp')).toBe(true);
   });
 
   it('#663: an empty listing offers "Zapsat se kódem" in the empty state itself', async () => {
