@@ -1,4 +1,32 @@
 import { ApiError, failureOutcome, isApiError } from './problem';
+import { afterWaiting } from './waiting';
+
+/**
+ * A write (or the read around it) with no answer this long counts as one with an unknown result (#715). The gateway
+ * answers 504 after 60 s (nginx `proxy_read_timeout`), so it speaks first.
+ */
+export const SAVE_GIVE_UP_MS = 90_000;
+
+class NoAnswerError extends Error {
+  constructor() {
+    super('no answer in time');
+    this.name = 'NoAnswerError';
+  }
+}
+
+/**
+ * The answer of `work`, or a failure after {@link SAVE_GIVE_UP_MS}. The request is not aborted: aborting tells nothing
+ * about what the server did with it, and a slow one that still arrives is found by the next save.
+ */
+export function answerWithin<T>(work: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const stop = afterWaiting(SAVE_GIVE_UP_MS, () => reject(new NoAnswerError()));
+    work.then(
+      (value) => (stop(), resolve(value)),
+      (error: unknown) => (stop(), reject(error)),
+    );
+  });
+}
 
 /**
  * Publishes the `version` the author has just saved. After a publish without an answer the object is read again.
@@ -11,15 +39,17 @@ export async function publishSaved(
   version: number,
 ): Promise<'published' | 'changed' | 'unknown'> {
   try {
-    await publish();
+    await answerWithin(publish());
   } catch (error) {
     if (isApiError(error) && error.code === 'VERSION_CONFLICT') return 'changed';
     if (failureOutcome(error) !== 'unanswered') throw error;
-    const found = await read().catch(() => undefined);
+    const found = await answerWithin(read()).catch(() => undefined);
     if (!found) return 'unknown';
     // A publish adds one version.
     if (found.state === 'published' && (found.version === version || found.version === version + 1)) return 'published';
     if (found.version !== version) return 'changed';
+    // The request is still out: nothing says that it will not publish.
+    if (error instanceof NoAnswerError) return 'unknown';
     throw error;
   }
   return 'published';
@@ -67,18 +97,20 @@ export async function sendSave<T extends Versioned, W = T>(
 ): Promise<W | T> {
   let saved: W | T;
   try {
-    saved = await write();
+    saved = await answerWithin(write());
   } catch (error) {
     if (failureOutcome(error) !== 'unanswered') throw error;
     lost.current = sent;
-    const found = await read().catch((failure: unknown) => {
+    const found = await answerWithin(read()).catch((failure: unknown) => {
       // The session ended meanwhile: that is what to say, nothing about the save.
       if (failureOutcome(failure) === null) throw failure;
       return undefined;
     });
     if (isServerFault(error) && (!found || found.version === sent.version)) throw faultySave();
     if (!found) throw problem(500, 'SAVE_UNKNOWN');
-    if (found.version === sent.version) throw problem(400, 'NOT_SAVED');
+    // Unchanged so far says nothing while the request is still out.
+    if (found.version === sent.version)
+      throw error instanceof NoAnswerError ? problem(500, 'SAVE_UNKNOWN') : problem(400, 'NOT_SAVED');
     if (!isStored(found, sent)) throw conflict();
     saved = found;
   }
@@ -118,7 +150,7 @@ export async function sendCreate<B, T>(
       throw problem(500, 'CREATE_STALE');
     }
     try {
-      return { created: await write(earlier.body, earlier.key), body: earlier.body, repeated: true };
+      return { created: await answerWithin(write(earlier.body, earlier.key)), body: earlier.body, repeated: true };
     } catch (error) {
       if (failureOutcome(error) === null) throw error;
       if (!isApiError(error) || !NOTHING_STORED.includes(error.status)) throw problem(500, 'CREATE_UNKNOWN');
@@ -129,8 +161,9 @@ export async function sendCreate<B, T>(
   // Set before the request: the author may leave while it runs, and the local draft takes it along.
   open.current = sent;
   try {
-    return { created: await write(body, sent.key), body, repeated: false };
+    return { created: await answerWithin(write(body, sent.key)), body, repeated: false };
   } catch (error) {
+    if (error instanceof NoAnswerError) throw problem(500, 'CREATE_UNKNOWN');
     if (failureOutcome(error) !== 'unanswered') open.current = undefined;
     throw error;
   }
@@ -139,7 +172,7 @@ export async function sendCreate<B, T>(
 /** Reads the item a repeated create answered with: it may have been deleted since (`CREATE_STALE`). */
 export async function createdItem<T>(open: { current: unknown }, read: () => Promise<T>): Promise<T> {
   try {
-    const item = await read();
+    const item = await answerWithin(read());
     open.current = undefined;
     return item;
   } catch (error) {
@@ -172,7 +205,7 @@ export async function nextVersion<T extends Versioned>(
   lost?: LostSave<T>,
 ): Promise<number> {
   if (saved === undefined && !lost) return opened;
-  const found = await read();
+  const found = await answerWithin(read());
   if (lost && isStored(found, lost)) return found.version!;
   // A save without an answer may have gone over a later version than the one opened (an earlier lost save, found stored).
   if (saved === undefined) return Math.max(opened, lost?.version ?? opened);

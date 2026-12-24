@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./idempotency": "./src/idempotency.ts",
+    "./further-pages": "./src/further-pages.ts",
     "./models": "./src/generated/models.ts",
     "./models/zod": "./src/generated/models.zod.ts",
     "./chapters": "./src/generated/chapters.ts",

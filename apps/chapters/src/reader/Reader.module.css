@@ -97,6 +97,12 @@
   line-height: var(--mish-text-small-line-height);
 }
 
+/* The current subchapter's title, written by people (#727). */
+.current {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+}
+
 .toc {
   grid-column: 1 / -1;
   padding: var(--mish-space-4) var(--mish-space-6);
@@ -235,6 +241,13 @@
   max-inline-size: var(--mish-size-measure);
 }
 
+/* On paper the text takes the whole width, so a wide table keeps its words whole where it can (#727). */
+@media print {
+  .article {
+    max-inline-size: none;
+  }
+}
+
 .article section[hidden] {
   display: none;
 }
@@ -263,7 +276,8 @@
    text scrolls (taller than the screen: it scrolls itself, the text column is never covered). */
 @media (width >= 75rem) {
   .body {
-    grid-template-columns: minmax(0, var(--mish-size-measure)) minmax(0, 1fr);
+    /* The model keeps a column: with large text the text column (in rem) would take the whole row (#727). */
+    grid-template-columns: minmax(0, var(--mish-size-measure)) minmax(min(18rem, 40%), 1fr);
     gap: var(--mish-space-8);
   }
 

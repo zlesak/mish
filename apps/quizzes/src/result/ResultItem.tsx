@@ -8,6 +8,7 @@ import { LazySection, lazyRetry } from '@mish/ui/notification';
 import { ScrollRegion } from '@mish/ui/scroll-region';
 import type { CorrectAnswer, QuizItem, QuizResultItem, StudentAnswer } from '@mish/api-client/assessment';
 import { useTypeLabel } from '../player/labels';
+import { canDrawModels } from '../player/webgl';
 import styles from '../player/Player.module.css';
 
 // The model only for a texture item on screen (R51): the same lazy chunk as in the player.
@@ -139,7 +140,10 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
               />
             </LazySection>
           </section>
-          <p className={styles.hint}>{answeredArea ? t('result.sceneHint') : t('result.sceneHintUnanswered')}</p>
+          {/* #724: without WebGL 2 the slot says the model cannot be shown: nothing about what is in it. */}
+          {canDrawModels() ? (
+            <p className={styles.hint}>{answeredArea ? t('result.sceneHint') : t('result.sceneHintUnanswered')}</p>
+          ) : null}
         </>
       ) : null}
     </article>

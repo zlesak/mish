@@ -45,6 +45,8 @@ beforeAll(async () => {
   await warmUp(i18n, PATH);
 });
 beforeEach(() => {
+  // A browser with WebGL 2 (jsdom has none): what a question about areas says about the model (#724).
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ getExtension: () => null } as never);
   viewerProps.last = null;
 });
 afterEach(() => cleanup());

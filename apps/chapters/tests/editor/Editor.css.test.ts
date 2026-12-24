@@ -1,0 +1,27 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+// jsdom has no layout: what keeps the page from scrolling sideways on a phone (#727) is checked in the stylesheet.
+describe('the chapter editor on a phone', () => {
+  it('#727: a long name of a model or a subchapter wraps, the page itself breaks no word', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../../src/editor/Editor.module.css'), 'utf8');
+    expect(css).toMatch(/\.itemName \{[^}]*overflow-wrap: break-word/);
+    expect(css).toMatch(/\.rowTitle \{[^}]*overflow-wrap: break-word/);
+    expect(css).not.toMatch(/\.preview \{[^}]*overflow-wrap/);
+  });
+
+  it('#727: the selects of the area dialog stay inside it, the preview wraps the subchapter as the reader does', () => {
+    const src = (file: string) => fs.readFileSync(path.join(__dirname, '../../src/editor', file), 'utf8');
+    expect(src('Editor.module.css')).toMatch(/\.selectField \{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+    expect(src('StudentPreview.tsx')).toContain('<span className={readerStyles.current}>{step.title}</span>');
+  });
+
+  it('#727: a table breaks only a word longer than the editor is wide', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../../src/editor/content/editor.css'), 'utf8');
+    expect(css).toMatch(/\.ProseMirror table \{[^}]*overflow-wrap: break-word/);
+    expect(css).toMatch(/\.tableWrapper \{[^}]*overflow-x: auto/);
+    expect(css).not.toMatch(/\.ProseMirror \{[^}]*overflow-x/);
+    expect(css).toMatch(/th p \{[^}]*max-inline-size: calc\(100cqi/);
+  });
+});

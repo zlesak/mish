@@ -33,6 +33,9 @@
 
 .action {
   flex: none;
+
+  /* Buttons wider than the notice (large text on a phone) wrap inside it (#724). */
+  max-inline-size: 100%;
 }
 
 .info {

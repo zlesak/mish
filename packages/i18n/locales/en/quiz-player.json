@@ -72,7 +72,8 @@
       "title": "The quiz is open elsewhere too",
       "text": "We loaded the answers saved from another window or device.",
       "held": "We loaded the answers from another window or device. The quiz has not been handed in yet: check them and hand it in again.",
-      "replaced": "The answer from another window or device is shown instead of your unsent change. The quiz has not been handed in yet: check your answers and hand it in again."
+      "replaced": "The answer from another window or device is shown instead of your unsent change. The quiz has not been handed in yet: check your answers and hand it in again.",
+      "gaveWay": "The answer from another window or device is shown instead of your unsent change."
     },
     "writeLimit": "Further changes are no longer saved as you go. They are sent together with the quiz.",
     "refused": "The server did not accept the answer to question {n}, so it is not sent with the quiz. Change it and the new answer is saved.",

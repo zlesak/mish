@@ -11,6 +11,8 @@
 
 .crumbs a {
   color: var(--mish-color-navy);
+  min-inline-size: 0;
+  overflow-wrap: break-word;
 }
 
 .overview {
@@ -21,7 +23,7 @@
 
 .summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: var(--mish-space-3);
   margin: 0;
 }
@@ -89,7 +91,7 @@
 
 /* #681: on a phone the table scrolls in its box, so the first column gets a width to read a question in. `anywhere`
    above stays: a long unbroken answer must not widen the table. */
-@media (width <= 40rem) {
+@container (width < 48rem) {
   .table tbody th {
     min-inline-size: 9rem;
   }
@@ -195,7 +197,7 @@
   max-inline-size: calc(100cqi - 2 * var(--mish-space-3));
   display: grid;
   gap: var(--mish-space-4);
-  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
 }
 
 /* PV-5: Skupina / Kurz above the overview; the fields wrap on a narrow screen. */

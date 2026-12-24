@@ -62,6 +62,8 @@ export interface LocalDraft {
    * text is not stored (nothing unsaved, an offer still open, storage failed): the message then must not promise it.
    */
   keep: (saved?: SavedAs) => Promise<boolean>;
+  /** Before a save is sent (#715): the text it sends is stored at once, not at the next due write. */
+  writeNow: (body: unknown) => void;
 }
 
 /** What the server saved while the author typed on: the text, as `body`, is unsaved work over this version. */
@@ -94,10 +96,47 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
   const waitingRef = useRef(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const bodyRef = useRef(current);
+  /** The last edit, and the last one a write has stored. A write that was refused or failed leaves them apart. */
+  const editRef = useRef(0);
+  const storedEditRef = useRef(0);
   /** A record of this editor exists (written, or restored from): it goes when the user reverts every edit (#234). */
   const recordRef = useRef(false);
   /** When this editor last wrote, or else started: a different text stored since then is another tab's. */
   const wroteRef = useRef(0);
+
+  const write = useCallback(
+    async (kept?: true) => {
+      timerRef.current = undefined;
+      if (!store || !key || closedRef.current || waitingRef.current) return false;
+      const { server, openCreate } = latestRef.current;
+      const edit = editRef.current;
+      try {
+        recordRef.current = true;
+        wroteRef.current = latestRef.current.now?.() ?? Date.now();
+        await store.put(key, {
+          baseVersion: server?.version ?? null,
+          savedAt: wroteRef.current,
+          body: bodyRef.current,
+          ...(openCreate?.current ? { create: openCreate.current } : null),
+          ...(kept ? { kept } : null),
+        });
+        storedEditRef.current = Math.max(storedEditRef.current, edit);
+        return true;
+      } catch (error) {
+        logDraftFailure('write', error);
+        return false;
+      }
+    },
+    [store, key],
+  );
+
+  // The check for an offer is over, or the offer is gone, so writes go on. What was typed meanwhile is due now, not at
+  // the next key stroke.
+  const resume = useCallback(() => {
+    if (!waitingRef.current) return;
+    waitingRef.current = false;
+    if (latestRef.current.dirty && !closedRef.current) timerRef.current ??= setTimeout(() => void write(), debounceMs);
+  }, [write, debounceMs]);
 
   // Start: purge, then look for something to offer.
   const offerEnabled = options.offerEnabled ?? true;
@@ -126,44 +165,13 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
         logDraftFailure('read', error);
       } finally {
         // Writes stay paused while the offer is open: typing must not overwrite the record that is being offered.
-        if (!cancelled && !shown) waitingRef.current = false;
+        if (!cancelled && !shown) resume();
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [store, key, sub, offerEnabled]);
-
-  const write = useCallback(
-    async (kept?: true) => {
-      timerRef.current = undefined;
-      if (!store || !key || closedRef.current || waitingRef.current) return false;
-      const { server, openCreate } = latestRef.current;
-      try {
-        recordRef.current = true;
-        wroteRef.current = latestRef.current.now?.() ?? Date.now();
-        await store.put(key, {
-          baseVersion: server?.version ?? null,
-          savedAt: wroteRef.current,
-          body: bodyRef.current,
-          ...(openCreate?.current ? { create: openCreate.current } : null),
-          ...(kept ? { kept } : null),
-        });
-        return true;
-      } catch (error) {
-        logDraftFailure('write', error);
-        return false;
-      }
-    },
-    [store, key],
-  );
-
-  // The offer is gone, so writes go on. What was typed while it was open is due now, not at the next key stroke.
-  const resume = useCallback(() => {
-    if (!waitingRef.current) return;
-    waitingRef.current = false;
-    if (latestRef.current.dirty && !closedRef.current) timerRef.current ??= setTimeout(() => void write(), debounceMs);
-  }, [write, debounceMs]);
+  }, [store, key, sub, offerEnabled, resume]);
 
   // A save that was still running when this editor opened has worked: its text is no longer on offer.
   useEffect(() => {
@@ -198,12 +206,14 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
       // time (NIT-3). A write that is still due is dropped.
       if (timerRef.current !== undefined) clearTimeout(timerRef.current);
       timerRef.current = undefined;
+      storedEditRef.current = editRef.current;
       if (recordRef.current && !waitingRef.current) {
         recordRef.current = false;
         void remove();
       }
       return;
     }
+    editRef.current++;
     // A write is already due: it will carry this body too (every five seconds, not after every key stroke).
     timerRef.current ??= setTimeout(() => void write(), debounceMs);
   }, [current, dirty, store, key, debounceMs, write, remove]);
@@ -227,23 +237,29 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     if (latestRef.current.dirty) void write();
   }, [store, key, base, sub, kind, write]);
 
-  // Leaving the page (a reload, a closed tab) writes what is waiting, best effort.
+  // Leaving the page (a reload, a closed tab) writes what is not stored yet, best effort. Already when the browser
+  // starts to ask (`beforeunload`) or the tab is hidden: a write begun on `pagehide` alone does not finish on a reload
+  // (#715). The person may stay, and the write may be refused or fail: only a write that ended well counts.
   useEffect(() => {
     const flush = () => {
-      if (timerRef.current === undefined) return;
+      if (editRef.current === storedEditRef.current) return;
       clearTimeout(timerRef.current);
+      timerRef.current = undefined;
       void write();
     };
+    const hidden = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
     window.addEventListener('pagehide', flush);
+    window.addEventListener('beforeunload', flush);
+    document.addEventListener('visibilitychange', hidden);
     return () => {
       window.removeEventListener('pagehide', flush);
-      // Unmounting (Back, a link) with a write still due: write it now, the edit must survive leaving. `clear()` has
-      // closed the draft after a save, so nothing is written then.
-      if (timerRef.current !== undefined) {
-        clearTimeout(timerRef.current);
-        void write();
-      }
-      timerRef.current = undefined;
+      window.removeEventListener('beforeunload', flush);
+      document.removeEventListener('visibilitychange', hidden);
+      // Unmounting (Back, a link): the edit must survive leaving. `clear()` has closed the draft after a save, so
+      // nothing is written then.
+      flush();
     };
   }, [write]);
 
@@ -258,6 +274,13 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
   }, []);
 
   return {
+    writeNow: (body) => {
+      if (!latestRef.current.dirty) return;
+      bodyRef.current = body as T;
+      editRef.current++;
+      clearTimeout(timerRef.current);
+      void write();
+    },
     offer: offered ? { savedAt: offered.record.savedAt, outdated: offered.outdated } : null,
     restore: () => {
       if (!offered) return;

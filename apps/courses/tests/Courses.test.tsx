@@ -91,23 +91,22 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (method === 'DELETE' && url.pathname.startsWith('/api/courses/K/access-grants/'))
     return deleteGrantAnswer(url.pathname.split('/').pop()!);
   switch (key) {
-    case 'GET /api/chapters':
-      return json({
-        total: chaptersTotal,
-        page: 0,
-        elements: [
-          { id: 'c1', name: 'Mozeček', state: 'published', ownerId: 'alice-sub', myRight: 'owner' },
-          {
-            id: 'c9',
-            name: 'Hypotalamus',
-            state: 'published',
-            ownerId: 'dana-sub',
-            creatorId: 'dana-sub',
-            creatorName: 'Dana Učitelová',
-            myRight: 'share',
-          },
-        ],
-      });
+    case 'GET /api/chapters': {
+      const name = url.searchParams.get('name') ?? '';
+      const elements = [
+        { id: 'c1', name: 'Mozeček', state: 'published', ownerId: 'alice-sub', myRight: 'owner' },
+        {
+          id: 'c9',
+          name: 'Hypotalamus',
+          state: 'published',
+          ownerId: 'dana-sub',
+          creatorId: 'dana-sub',
+          creatorName: 'Dana Učitelová',
+          myRight: 'share',
+        },
+      ].filter((c) => c.name.includes(name));
+      return json({ total: name ? elements.length : chaptersTotal, page: 0, elements });
+    }
     case 'GET /api/users/teachers':
       if (teachersFail) return problem(503, 'SERVICE_UNAVAILABLE');
       // users.yaml `q` maxLength 100 (apps/api queryText(100)): a longer one is refused.
@@ -222,6 +221,23 @@ describe('founding a course', () => {
     expect(await dialog.findByRole('heading', { name: t('picker.allTaken.title') })).toBeTruthy();
     expect(dialog.getByRole('status').textContent).toBe(t('picker.allTaken.title'));
     expect(dialog.queryByText(i18n.t('common:partial.chapters', { shown: 0, total: 304 }))).toBeNull();
+  });
+
+  it('#724: a search that finds only chapters already in the course says that, not that none matches', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/new'));
+    const openPicker = async () => {
+      await user.click(await screen.findByRole('button', { name: t('editor.chapters.add') }));
+      return within(await screen.findByRole('dialog', { name: t('picker.title') }));
+    };
+    let dialog = await openPicker();
+    await user.click(await dialog.findByRole('button', { name: /Mozeček/ }));
+    await user.click(dialog.getByRole('button', { name: t('picker.pick') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    dialog = await openPicker();
+    await user.type(dialog.getByRole('searchbox'), 'Mozeček');
+    expect(await dialog.findByRole('heading', { name: t('picker.allTaken.title') })).toBeTruthy();
+    expect(dialog.getByText(t('picker.allTaken.textWhole'))).toBeTruthy();
   });
 
   it('needs a name, adds her own and a shared chapter from the picker and creates a draft in that order', async () => {
@@ -1426,6 +1442,21 @@ describe('the course editor: what counts as unsaved', () => {
     expect(wouldAsk()).toBe(true);
   });
 
+  it('#715: stored while the leave question is open, the author gets there', async () => {
+    let answer!: () => void;
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    const usual = putAnswer;
+    putAnswer = (body) => gate.then(() => usual(body) as Response) as unknown as Response;
+    const user = await openEditor();
+    await user.type(name(), ' 2');
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(backToList());
+    await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    await act(async () => answer());
+    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('a changed state', async () => {
     const user = await openEditor();
     await user.click(screen.getByRole('button', { name: new RegExp(t('editor.state')) }));
@@ -1448,7 +1479,7 @@ describe('the course editor: what counts as unsaved', () => {
     expect(sent('PUT', '/api/courses/K')).not.toHaveProperty('ownerIds');
   });
 
-  it('does not ask while a save runs; what was typed meanwhile stays and is unsaved afterwards', async () => {
+  it('asks while a save runs; what was typed meanwhile stays and is unsaved afterwards', async () => {
     let answer!: () => void;
     const gate = new Promise<void>((resolve) => (answer = resolve));
     const usual = putAnswer;
@@ -1456,12 +1487,8 @@ describe('the course editor: what counts as unsaved', () => {
     const user = await openEditor();
     await user.type(name(), ' 2');
     await user.click(screen.getByRole('button', { name: t('editor.save') }));
-    expect(wouldAsk()).toBe(false);
-    await user.type(name(), '3');
-    // Only what was typed since the save was sent would be lost.
+    // #715: the save itself is unsaved work until the server has answered.
     expect(wouldAsk()).toBe(true);
-    await user.type(name(), '{Backspace}');
-    expect(wouldAsk()).toBe(false);
     await user.type(name(), '3');
     await act(async () => answer());
     await waitFor(() => expect(wouldAsk()).toBe(true));
@@ -1663,7 +1690,7 @@ describe('the course editor: a second submit and leaving while the create runs',
     const { user, answer } = await creating();
     await user.type(name(), 'a krk');
     await user.click(cancel());
-    const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
     await user.click(within(dialog).getByRole('button', { name: t('editor.leave.stay') }));
     expect(currentLocation()).toBe('/courses/new');
     await answer();
@@ -1671,12 +1698,15 @@ describe('the course editor: a second submit and leaving while the create runs',
     expect(name().value).toBe('Hlava a krk');
   });
 
-  it('does not ask while the create runs when nothing was typed since it was sent', async () => {
+  it('#715: asks while the create runs; once it is stored the question goes and the author gets there', async () => {
     const { user, answer } = await creating();
     await user.click(cancel());
-    expect(leaveDialog()).toBeNull();
-    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+    const dialog = await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    expect(within(dialog).getByText(i18n.t('common:save.leave.text'))).toBeTruthy();
+    expect(currentLocation()).toBe('/courses/new');
     await answer();
+    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+    expect(leaveDialog()).toBeNull();
   });
 });
 
@@ -1782,7 +1812,7 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     expect(calls('PUT', '/api/courses/K')).toHaveLength(0);
   });
 
-  it('a changed state is part of what was sent: leaving does not ask while its save runs', async () => {
+  it('a changed state is part of what was sent: leaving asks while its save runs', async () => {
     let answer!: () => void;
     const gate = new Promise<void>((resolve) => (answer = resolve));
     const usual = putAnswer;
@@ -1791,7 +1821,9 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     await user.click(screen.getByRole('button', { name: new RegExp(t('editor.state')) }));
     await user.click(await screen.findByRole('option', { name: t('state.published') }));
     await press(user, 'editor.save');
-    expect(window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }))).toBe(true);
+    expect(window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }))).toBe(false);
+    // A reload would drop the request.
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
     await act(async () => answer());
   });
 

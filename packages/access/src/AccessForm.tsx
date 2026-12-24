@@ -4,7 +4,7 @@ import { failureOutcome, isApiError } from '@mish/api-client';
 import { createIdempotencyKey, type IdempotencyKey } from '@mish/api-client/idempotency';
 import { createChapterAccessGrant, listChapterAccessGrants, type AccessGrantInput } from '@mish/api-client/chapters';
 import { useListGroups } from '@mish/api-client/courses';
-import { failureMessage, usePartialNote, useTranslation } from '@mish/i18n';
+import { failureMessage, useFullSearchNote, usePartialNote, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { DateField } from '@mish/ui/date-field';
 import { Notification, useRetryFocus } from '@mish/ui/notification';
@@ -95,6 +95,7 @@ export default function AccessForm({
 }) {
   const { t, i18n } = useTranslation('access');
   const partialNote = usePartialNote();
+  const fullNote = useFullSearchNote();
   // The user's text of any failure, from the catalogue; `detail` is never shown.
   const problemText = (error: unknown) => failureMessage(i18n, error);
   const [kind, setKind] = useState<Kind | null>(null);
@@ -379,6 +380,7 @@ export default function AccessForm({
               confirmLabel={t('picker.pick')}
               listLabel={t('picker.list')}
               resultCount={(count) => t('picker.count', { count })}
+              note={found.searchable ? fullNote(found.data) : undefined}
               empty={
                 !found.searchable
                   ? { title: t('picker.short.title'), description: t('picker.short.text') }

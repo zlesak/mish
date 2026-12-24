@@ -18,6 +18,7 @@ import type {
 } from '@mish/api-client/assessment';
 import { LazySection, lazyRetry, Notification } from '@mish/ui/notification';
 import styles from './Player.module.css';
+import { canDrawModels } from './webgl';
 
 // The 3D viewer is downloaded only when a texture question is shown (R51, nfr.md: a quiz without one never fetches
 // three): its own chunk, imported on first render.
@@ -27,23 +28,6 @@ const TextureScene = lazyRetry(() => import('./TextureScene'));
 export const OPEN_ANSWER_MAX = 1000;
 /** Pause in typing after which the open answer is saved (ASM-014). */
 export const TYPING_PAUSE_MS = 800;
-
-let drawsModels = false;
-/**
- * Asked before any letter is offered (#720), so without the viewer's chunk: the viewer's own probe
- * (`isWebGL2Available`) would bring it. A yes is kept: a browser that lost a context may refuse one for a while.
- */
-function canDrawModels(): boolean {
-  if (drawsModels) return true;
-  try {
-    const gl = document.createElement('canvas').getContext('webgl2');
-    gl?.getExtension('WEBGL_lose_context')?.loseContext();
-    drawsModels = !!gl;
-  } catch (error) {
-    console.warn('quizzes: WebGL 2 probe failed', error);
-  }
-  return drawsModels;
-}
 
 export interface QuestionInputProps<Q extends AttemptQuestion> {
   question: Q;

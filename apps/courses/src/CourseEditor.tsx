@@ -15,6 +15,7 @@ import {
   shortenQuery,
   type LostSave,
   type OpenCreate,
+  useTakesLong,
 } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
@@ -31,7 +32,7 @@ import { usePartialNote, useTranslation } from '@mish/i18n';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
-import { usePageRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { Select } from '@mish/ui/select';
 import { Skeleton } from '@mish/ui/skeleton';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
@@ -260,6 +261,8 @@ function EditorForm({
   const [nameError, setNameError] = useState('');
   const [failures, setFailures] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  /** #715: a save is on its way until the server has answered; `busy` also covers the reading after it. */
+  const [sending, setSending] = useState(false);
   // What the running create or save has sent.
   const [sent, setSent] = useState<Values | null>(null);
   const [picking, setPicking] = useState(false);
@@ -286,7 +289,8 @@ function EditorForm({
   // While a create or a save runs, only what was typed since it was sent would be lost. A delete loses nothing more.
   const unsaved = busy ? !deleting && sent !== null && differs(sent) : differs(valuesOf(stored));
   // Not before the redirect after a delete either.
-  const guard = useLeaveGuard(unsaved, navigate);
+  const guard = useLeaveGuard(unsaved, navigate, sending, conflict);
+  const takesLong = useTakesLong(sending);
 
   const reload = async () => {
     if (!course?.id) return;
@@ -337,6 +341,7 @@ function EditorForm({
       chapterIds: chapters.map((c) => c.chapterId),
     };
     setBusy(true);
+    setSending(true);
     // Whatever the save ends with (stored, a conflict, no answer), the other pages' copies are old.
     dropCopies();
     setSent({ name: trimmed, description: description.trim(), state, chapterIds: input.chapterIds, ownerIds });
@@ -357,7 +362,11 @@ function EditorForm({
         // Over the version the create made: a later change by someone else is a conflict.
         const made = { ...current, version: first.created.version ?? 1 };
         const same = sameContent(first.body, input);
-        if (same) done(t('editor.created'), trimmed);
+        if (same) {
+          done(t('editor.created'), trimmed);
+          setSending(false);
+          guard.saved();
+        }
         await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
         if (isOpen()) {
           if (same) take(current, 1, true);
@@ -398,6 +407,8 @@ function EditorForm({
       );
       // The fields take the server's state (e.g. which chapters the new owners own) in place: the focus stays put.
       take(saved, over + 1, true);
+      setSending(false);
+      guard.saved();
       // The heading takes the answer: it must not show the old name while the course is read again.
       queryClient.setQueryData<Course>(editorQueryKey(getGetCourseQueryKey(id)), (old) =>
         old ? { ...old, name: saved.name } : old,
@@ -427,6 +438,7 @@ function EditorForm({
         void queryClient.invalidateQueries({ queryKey: getGetCourseQueryKey(target.id) });
       } else setFailures(saveErrors(error, chapters, ownerIds, ownerName));
     } finally {
+      setSending(false);
       setBusy(false);
     }
   };
@@ -524,6 +536,11 @@ function EditorForm({
             />
           ) : null}
 
+          {takesLong ? (
+            <Notification tone="warning" title={t('common:save.slow.title')}>
+              <p>{t('common:save.slow.text')}</p>
+            </Notification>
+          ) : null}
           {failures.length > 0 ? (
             <div role="alert" className={styles.error}>
               {failures.map((failure) => (
@@ -641,6 +658,13 @@ function EditorForm({
         leaveLabel={t('editor.leave.leave')}
         onStay={guard.stay}
         onLeave={guard.leave}
+        {...(sending
+          ? {
+              title: t('common:save.leave.title'),
+              text: t('common:save.leave.text'),
+              leaveLabel: t('common:save.leave.leave'),
+            }
+          : {})}
       />
     </Page>
   );
@@ -691,8 +715,8 @@ function ChapterPicker({
     ...(describe(c) ? { secondary: describe(c) } : {}),
   }));
   const note = partialNote('chapters', found.data, candidates.length);
-  // Every chapter of the part shown is in the course already: that is said instead of "0 of N".
-  const allTaken = note !== undefined && candidates.length === 0;
+  // Every chapter found is in the course already: that is said instead of "0 of N" (#719), or of "none matches" (#724).
+  const allTaken = candidates.length === 0 && (found.data?.elements.length ?? 0) > 0;
   return (
     <LazySection onClose={onClose} fallback={null}>
       <SelectDialog
@@ -723,7 +747,10 @@ function ChapterPicker({
           found.isError
             ? { title: t('picker.error'), description: problemText(found.error) }
             : allTaken
-              ? { title: t('picker.allTaken.title'), description: t('picker.allTaken.text') }
+              ? {
+                  title: t('picker.allTaken.title'),
+                  description: note ? t('picker.allTaken.text') : t('picker.allTaken.textWhole'),
+                }
               : {
                   title: t('picker.empty.title'),
                   description: reachesAll ? t('picker.empty.text') : t('picker.empty.textShared'),
