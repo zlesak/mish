@@ -50,6 +50,8 @@ pnpm --filter @mish/api test
 ```
 
 Spuštění potřebuje proměnné `MONGO_URL` a `OIDC_ISSUER` (bez výchozích hodnot,
-[`config.ts`](../../packages/service-kit/src/config/config.ts)) a běžící MongoDB (replica set) a Keycloak.
+[`config.ts`](../../packages/service-kit/src/config/config.ts)) a běžící MongoDB (replica set) a Keycloak. Bez
+`NODE_ENV=development` (výchozí je `production`) jsou povinné i `ANALYTICS_LEARNER_KEY` a `GROUP_CODE_KEY`, každá aspoň
+32 znaků (`openssl rand -hex 32`).
 
 Další: [`docs/README.md`](../../docs/README.md), [`docs/domain-rules.md`](../../docs/domain-rules.md).
