@@ -2025,7 +2025,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
   const fake = api.getMockImplementation()!;
   let gate: Promise<void> | undefined;
   /** How the next edit ends: stored or not before its answer is lost; `changed` = someone else wrote over it. */
-  let lose: 'stored' | 'not stored' | 'changed' | undefined;
+  let lose: 'stored' | 'not stored' | 'changed' | 'failed' | undefined;
   let readFails = false;
   beforeEach(() => {
     gate = lose = undefined;
@@ -2042,6 +2042,11 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
       await gate;
       const how = lose;
       lose = undefined;
+      if (how === 'failed')
+        return new Response(JSON.stringify({ type: 'x', title: 'x', status: 500, code: 'INTERNAL_ERROR' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/problem+json' },
+        });
       const response = how === 'not stored' ? undefined : await fake(input, init);
       if (how === 'changed') server = { ...server, name: 'Cizí' };
       if (how) throw new TypeError('Failed to fetch');
@@ -2219,6 +2224,12 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     await press(user, 'form.save');
     await waitFor(() => expect(where()).toBe('/models/m9'));
     expect(puts().map((p) => p.version)).toEqual([1, 1]);
+  });
+
+  it('a 500 on saving says the fault is ours and that it is not known whether it was saved (#723)', async () => {
+    await loseSave('failed');
+    expect(await screen.findByText(i18n.t('common:saveServerFault'))).toBeTruthy();
+    expect(screen.queryByText(t('form.notSaved.text'))).toBeNull();
   });
 
   it('an edit without an answer over which the model holds something else is a conflict', async () => {

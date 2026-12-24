@@ -11,6 +11,7 @@ import {
   publishSaved,
   sameContent,
   sendCreate,
+  isServerFault,
   sendSave,
   type LostSave,
   type OpenCreate,
@@ -1226,7 +1227,9 @@ function ChapterEditorForm(props: FormProps) {
               : createProblem
                 ? createProblem
                 : saveUnknown
-                  ? t('editor.saveUnknown.text')
+                  ? isServerFault(saveError)
+                    ? t('common:saveServerFault')
+                    : t('editor.saveUnknown.text')
                   : isApiError(saveError) && saveError.code === 'NOT_SAVED'
                     ? t('editor.notSaved.text')
                     : tooLargeOnSave(saveError)

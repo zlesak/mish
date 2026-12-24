@@ -1,4 +1,5 @@
-// What keeps the viewer from showing a GLB (#605). Read from the JSON chunk alone, for the upload check and the form.
+// What keeps the viewer from showing a GLB (#605, #721). Read from the JSON chunk alone, for the upload check and the
+// form.
 
 /**
  * The glTF extensions the viewer's loader fails on, as it has neither the Draco nor the KTX2 loader: Draco as soon as a
@@ -86,4 +87,76 @@ export function refusedGlbCompression(json: unknown): RefusedGlbCompression | nu
     )
     .map(([, { compression }]) => compression);
   return found.length > 1 ? 'DRACO_AND_KTX2' : (found[0] ?? null);
+}
+
+/**
+ * The object an index names in a list of the file: only a whole number from 0 is an index. Anything else would still
+ * read something from the list (`[0]`, `"0"`, `"__proto__"`) and would not be known as the same place twice.
+ */
+function entryAt(list: readonly unknown[], index: unknown): Json | null {
+  if (!Number.isInteger(index) || (index as number) < 0) return null;
+  const entry = list[index as number];
+  return typeof entry === 'object' && entry !== null ? (entry as Json) : null;
+}
+
+/** A mesh the loader fails on, one that shows something, or one with nothing to show. */
+type MeshKind = 'broken' | 'drawn' | 'empty';
+
+function meshKind(mesh: Json | null, accessors: readonly unknown[]): MeshKind {
+  if (mesh === null) return 'broken';
+  let kind: MeshKind = 'empty';
+  for (const primitive of asList(mesh['primitives'])) {
+    const { attributes, indices } = asObject(primitive);
+    if (indices !== undefined && entryAt(accessors, indices) === null) return 'broken';
+    const named = asObject(attributes);
+    if (!Object.values(named).every((index) => entryAt(accessors, index) !== null)) return 'broken';
+    if (named['POSITION'] !== undefined) kind = 'drawn';
+  }
+  return kind;
+}
+
+/**
+ * Whether the viewer has nothing to draw from this (parsed) JSON chunk: the scene it shows (`scene`, else the first)
+ * has no mesh with positions, or some scene names a node, a mesh or an accessor that does not exist, which fails the
+ * whole load. False when the chunk is not an object, as nothing can be told then. Each node and mesh is looked at once,
+ * so the work grows with the size of the chunk only.
+ */
+export function glbHasNothingToDraw(json: unknown): boolean {
+  if (typeof json !== 'object' || json === null || Array.isArray(json)) return false;
+  const root = json as Json;
+  const scenes = asList(root['scenes']);
+  const nodes = asList(root['nodes']);
+  const meshes = asList(root['meshes']);
+  const accessors = asList(root['accessors']);
+  const shown = entryAt(scenes, root['scene'] ?? 0);
+  if (shown === null) return true;
+  const kinds = new Map<unknown, MeshKind>();
+  /** Nodes put on the list, each once: the list never grows over their number. */
+  const listed = new Set<unknown>();
+  const open: Json[] = [];
+  /** Lists the nodes named; false when one does not exist. */
+  const list = (indices: unknown): boolean =>
+    asList(indices).every((index) => {
+      if (listed.has(index)) return true;
+      const node = entryAt(nodes, index);
+      if (node === null) return false;
+      listed.add(index);
+      open.push(node);
+      return true;
+    });
+  let drawn = false;
+  // The shown scene first: what it reaches counts as drawn.
+  for (const [at, scene] of [shown, ...scenes].entries()) {
+    if (!list(asObject(scene)['nodes'])) return true;
+    for (let node = open.pop(); node !== undefined; node = open.pop()) {
+      const { mesh, children } = node;
+      if (!list(children)) return true;
+      if (mesh === undefined) continue;
+      let kind = kinds.get(mesh);
+      if (kind === undefined) kinds.set(mesh, (kind = meshKind(entryAt(meshes, mesh), accessors)));
+      if (kind === 'broken') return true;
+      if (kind === 'drawn' && at === 0) drawn = true;
+    }
+  }
+  return !drawn;
 }

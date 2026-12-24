@@ -24,6 +24,8 @@ import {
   ok,
   ROLES,
   virusScanStep,
+  isDatabaseUnavailable,
+  DATABASE_RETRY_AFTER_S,
   type AppError,
   type Logger,
   type PermissionMatrix,
@@ -38,6 +40,8 @@ import {
   toView,
   type OperationContext,
   type OperationView,
+  SCAN_RETRY,
+  scanStep,
 } from '../../operations';
 import { ModelsPublicApi } from '../../models';
 import { onRequestLost, RequestLostError } from '../../../shared/request-lost';
@@ -175,6 +179,7 @@ export class MoodleImportService implements OnModuleInit {
       concurrency: 1,
       maxAttempts: this.attempts,
       backoffBaseMs: 5_000,
+      scanRetry: SCAN_RETRY,
       timeoutMs: this.options.CLAMD_TIMEOUT_MS + this.options.MOODLE_IMPORT_TIMEOUT_MS,
       run: (ctx) => this.run(ctx),
       // The archive of an import that could not be done; a chapter already written stays.
@@ -347,7 +352,9 @@ export class MoodleImportService implements OnModuleInit {
               settle(
                 e instanceof ArchiveTooLargeError
                   ? err({ code: 'FILE_TOO_LARGE', params: { fileName, maxMegabytes: Math.floor(max / MB) } })
-                  : invalid('/file', 'UPLOAD_INTERRUPTED'),
+                  : isDatabaseUnavailable(e)
+                    ? err({ code: 'SERVICE_UNAVAILABLE', retryAfterSeconds: DATABASE_RETRY_AFTER_S })
+                    : invalid('/file', 'UPLOAD_INTERRUPTED'),
               );
             }
           })
@@ -474,8 +481,7 @@ export class MoodleImportService implements OnModuleInit {
     const entity = { type: 'chapter-import', id: ctx.payload.importId, name: fileName };
 
     // D3: the whole archive is scanned first; clamd unpacks archives itself (its own limits, AlertExceedsMax).
-    await ctx.progress(5, 'VIRUS_SCAN');
-    const scan = await virusScanStep(this.scanner, openArchive(ctx.db, id), ctx.signal);
+    const scan = await scanStep(ctx, () => virusScanStep(this.scanner, openArchive(ctx.db, id), ctx.signal));
     if (!scan.clean) {
       const malware = scan.verdict.verdict === 'infected';
       this.audit.record({

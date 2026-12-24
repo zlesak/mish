@@ -113,7 +113,13 @@ function glb(size: number): Buffer {
   b.writeUInt32LE(size, 8);
   return b;
 }
-const jpeg = (fill: number) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(60, fill)]);
+const jpeg = (fill: number) =>
+  Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xc0, 0, 11, 8, 0, 1, 0, 1, 1, 1, 0x11, 0]),
+    Buffer.from([0xff, 0xda, 0, 8, 1, 1, 0, 0, 0x3f, 0]),
+    Buffer.alloc(40, fill),
+    Buffer.from([0xff, 0xd9]),
+  ]);
 
 async function upload(fileName: string, content: Buffer): Promise<string> {
   const res = await http()

@@ -33,9 +33,9 @@ const isFinalRefusal = (error: unknown) =>
 export interface CheckFollower {
   /**
    * The terminal state of the operation, or `undefined` when `signal` aborted (the file was removed or the page left).
-   * Rejects only on a final refusal (4xx) of the operation itself.
+   * Rejects only on a final refusal (4xx) of the operation itself. `onState` sees every state on the way.
    */
-  watch(operationId: string, signal: AbortSignal): Promise<Operation | undefined>;
+  watch(operationId: string, signal: AbortSignal, onState?: (state: Operation) => void): Promise<Operation | undefined>;
 }
 
 export function createCheckFollower(overrides: Partial<CheckFollowerDeps> = {}): CheckFollower {
@@ -77,12 +77,17 @@ export function createCheckFollower(overrides: Partial<CheckFollowerDeps> = {}):
     waiting.shift()?.();
   };
 
-  async function poll(operationId: string, signal: AbortSignal): Promise<Operation | undefined> {
+  async function poll(
+    operationId: string,
+    signal: AbortSignal,
+    onState: (state: Operation) => void,
+  ): Promise<Operation | undefined> {
     let delay = deps.pollMs;
     while (!signal.aborted) {
       try {
         const operation = await deps.get(operationId, { signal });
         if (TERMINAL.has(operation.state)) return operation;
+        onState(operation);
       } catch (error) {
         if (signal.aborted) return undefined;
         if (isFinalRefusal(error)) throw error;
@@ -95,11 +100,11 @@ export function createCheckFollower(overrides: Partial<CheckFollowerDeps> = {}):
   }
 
   return {
-    async watch(operationId, signal) {
+    async watch(operationId, signal, onState = () => undefined) {
       if (!(await acquire(signal))) return undefined;
       let end: StreamEnd | undefined;
       try {
-        end = await deps.follow(operationId, { onOperation: () => undefined, signal });
+        end = await deps.follow(operationId, { onOperation: onState, signal });
       } catch (error) {
         if (signal.aborted) return undefined;
         if (isFinalRefusal(error)) throw error;
@@ -110,7 +115,7 @@ export function createCheckFollower(overrides: Partial<CheckFollowerDeps> = {}):
       if (signal.aborted) return undefined;
       if (end?.reason === 'finished') return end.operation;
       // superseded (another stream of this user took the slot) or broken: ask for the state instead.
-      return poll(operationId, signal);
+      return poll(operationId, signal, onState);
     },
   };
 }

@@ -95,7 +95,7 @@
             "items": []
           },
           {
-            "content": "V poli <b>Stav</b> zvolte <b>Publikováno</b>: publikovaný kurz uvidí studenti, kteří smějí číst aspoň jednu jeho kapitolu. Změny uložte tlačítkem <b>Uložit kurz</b>; <b>Zobrazit kurz</b> ukáže kurz tak, jak ho vidí studenti.",
+            "content": "V poli <b>Stav</b> zvolte <b>Publikováno</b>: publikovaný kurz uvidí studenti, kteří smějí číst aspoň jednu jeho kapitolu. Změny uložte tlačítkem <b>Uložit kurz</b>; <b>Zobrazit kurz</b> ukáže kurz tak, jak ho vidí studenti. Když chcete odejít dřív, než server potvrdí uložení, stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
             "meta": {},
             "items": []
           }

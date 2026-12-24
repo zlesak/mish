@@ -15,6 +15,7 @@ export {
   sameContent,
   sendCreate,
   sendSave,
+  isServerFault,
   type LostSave,
   type OpenCreate,
 } from './publish';

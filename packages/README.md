@@ -18,11 +18,11 @@ Sdílené knihovny monorepa.
   `@mish/ui/global.css` (tokeny, reset). Storybook, axe ve světlém i tmavém režimu, vizuální regrese.
   Komponenty obsahu (M2): `filter-bar` (lišta filtrů výpisů, stav v URL přes `useFilterState`), `date-field`,
   `checkbox`, `chip`, `file-list`, `drop-zone`, `progress`, `check-panel`, `select-dialog`; kromě `select-dialog`
-  stojí na nativních prvcích (bez React Aria), aby se výpis s lištou filtrů vešel do 245 kB sdíleného JS. Pole
+  stojí na nativních prvcích (bez React Aria), aby se výpis s lištou filtrů vešel do limitu 270 kB sdíleného JS. Pole
   panelu Filtry vykresluje lišta jen při otevřeném panelu, takže je výpis může načítat líně (`React.lazy`).
   **Na výpisu nikdy neimportovat `@mish/ui/date-field` (ani `menu`, `dialog`, `text-field`, komponenty nahrávání)
-  staticky:** při prvním načtení smí výpis stáhnout jen `listingFirstLoadUiEntries` z `@mish/mf-config/checks`
-  (změřeno 244,9 kB z 245); e2e výpisů to ověří `unexpectedListingUiEntries(uiEntriesIn(requested))`. Stavy souborů
+  staticky:** při prvním načtení smí výpis stáhnout jen `listingFirstLoadUiEntries` z `@mish/mf-config/checks`; e2e výpisů to ověří
+  `unexpectedListingUiEntries(uiEntriesIn(requested))`. Stavy souborů
   oznamuje `FileList` ve vlastním live regionu; hlášky o celém formuláři (průběh kontroly, nedostupný antivir) dává
   stránka (`notification`).
   **Líně načítané části** se píší přes `lazyRetry` a `LazySection` / `LazyDialog` z `@mish/ui/notification`, ne přes

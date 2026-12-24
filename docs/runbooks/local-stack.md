@@ -81,6 +81,7 @@ Realm `mish` z `infra/keycloak/realm-mish.json` se importuje při prvním startu
 | `bart` | `password` | `student` |
 | `carol` | `password` | `admin` (skupina `MISH-spravci`), `student` — `admin` neobsahuje `teacher` (D2) |
 | `dana` | `password` | `teacher` (skupina `MISH-ucitele`), `student` — druhá učitelka: cizí obsah (D1) se testuje učitel proti učiteli |
+| `erik` | `password` | `student` — druhý student, v ukázkových datech není ve skupině |
 
 Token pro testy API (klient `mish-e2e` s password grantem, jen dev/test):
 
@@ -139,6 +140,12 @@ správce (`KEYCLOAK_ADMIN_*`) je jen pro první start; pak se nahradí trvalým 
 | `nginx` | TLS, `/api` → app, `/auth` → Keycloak, frontend z `/srv/releases/current`; běží celý jako uid 101, uvnitř kontejneru porty 8080/8443, read-only FS (W15) | `/healthz` na portu 8080 |
 | `cert-init`, `release-init` | jednorázově: self-signed certifikát, zástupné vydání | skončí 0 |
 
+**Připravenost neověřuje přihlášení.** `/api/health/ready` hlásí `UP`, když odpovídá Mongo a Keycloak vydá veřejné
+klíče (`certs`). Ty drží Keycloak v paměti, takže při výpadku `keycloak-db` zůstává `UP`, i když přihlášení
+končí 500. Přihlášení se ověří uvnitř sítě Keycloaku: `/auth/health/ready` na portu 9000 (jeho součástí je
+spojení s databází), zvenku jen skutečným přihlášením (`smoke.sh`, nebo token testovacího uživatele na
+vývojovém stacku). Healthcheck služby `keycloak` v `docker compose ps` ukazuje totéž co port 9000.
+
 **Mongo.** Replica set se iniciuje v healthchecku (`rs.initiate` při `NotYetInitialized`). Aplikace se
 připojuje jako `MONGO_APP_USER` s právem `readWrite` jen na databázi `MONGO_DB`, nikdy jako root:
 
@@ -158,8 +165,11 @@ nehodí: posílá jen tolik dat, kolik dovoluje jeho vlastní konfigurace, a pak
 
 **clamd a nahrávání modelů (M2-4).** Modul `models` volá clamd jako krok `VIRUS_SCAN` operace `file-check`
 (`CLAMD_HOST`, výchozí `clamd`; `CLAMD_PORT` 3310; `CLAMD_TIMEOUT_MS` 120 000 na celý soubor). Nedostupný clamd
-nic nepustí dál: krok se opakuje s backoffem (10 pokusů od 5 s), soubor zůstane „kontroluje se“ a model z něj
-nejde vytvořit (`409 FILE_SCAN_PENDING`). Změřeno 29. 11. 2026 proti `clamav/clamav-debian:1.5.5` s limity
+nic nepustí dál: krok se opakuje s backoffem (od 5 s, nejvýš po 60 s, 33 pokusů, ~30 min), soubor zůstane „kontroluje se“ a model z něj
+nejde vytvořit (`409 FILE_SCAN_PENDING`).
+`infra/compose.staging.yaml` proměnné `CLAMD_*` do kontejneru aplikace nepředává (`infra/compose.yaml` má místo
+aplikace jen zástupce), takže na stagingu vždy platí výchozí hodnoty; zápis do `staging.env` nic nezmění. Změna
+vyžaduje doplnit proměnnou do `environment` služby `app`. Změřeno 29. 11. 2026 proti `clamav/clamav-debian:1.5.5` s limity
 výše (Testcontainers, `apps/api/tests/modules/models/models-clamd.test.ts`, Mac s Colimou):
 
 | Soubor | Velikost | Kontrola (nahrání až `clean`) | Nález |
@@ -179,7 +189,9 @@ stromu) jako OBJ se převede na GLB s kompresí Meshopt (`EXT_meshopt_compressio
 `KHR_mesh_quantization`, texturové souřadnice nekvantované a svisle přepočtené z pravidla OBJ na pravidlo glTF, MOD-038), GLB se jen znovu zakóduje s Meshopt (už komprimovaný nebo
 nezmenšený zůstane, jak je); textury zůstanou, jak byly nahrané. Originál zůstává souborem modelu ke stažení
 (`model.id`), prohlížeč načte `viewerFileId`. Výpočet běží ve `worker_threads` uvnitř app, jeden převod najednou na
-proces, každý v novém vlákně:
+proces, každý v novém vlákně. `infra/compose.staging.yaml` do kontejneru aplikace předává z tabulky jen `FEATURE_FLAGS`.
+Pro `MODEL_CONVERSION_*` a `MODELS_STORAGE_BUDGET_GB` proto na stagingu vždy platí výchozí hodnoty a zápis do
+`staging.env` nic nezmění; změna vyžaduje doplnit proměnnou do `environment` služby `app`.
 
 | Proměnná | Výchozí | K čemu |
 |---|---:|---|
@@ -231,7 +243,9 @@ uloží ZIP proudem do GridFS (`chapters_import_files`, nejvýš 150 MiB; nginx 
 problem+json) a spustí operaci `chapter-import-moodle`: `VIRUS_SCAN` stejným clamd jako modely (vlastní klient,
 stejné proměnné `CLAMD_*`; clamd ZIP rozbaluje sám), pak omezený převod a koncept kapitoly. Jeden import naráz na
 proces; převod má vlastní limit `MOODLE_IMPORT_CONVERT_MS` (60 000, pak `tooComplex`, bez opakování; jiná chyba převodu po kontrole antivirem je konečná `INTERNAL_ERROR`), timeout celé operace `MOODLE_IMPORT_TIMEOUT_MS` (300 000). Archiv se po importu smaže. Vypínač: příznak
-`chapters.moodle-import` (`FEATURE_FLAGS='{"chapters.moodle-import":false}'` → route `404`). Proč import neprošel
+`chapters.moodle-import` (`FEATURE_FLAGS='{"chapters.moodle-import":false}'` → route `404`). Proměnné
+`MOODLE_IMPORT_*` (stejně jako `CLAMD_*`) `infra/compose.staging.yaml` nepředává, na stagingu tedy platí výchozí hodnoty;
+změna vyžaduje doplnit proměnnou do `environment` služby `app`. Proč import neprošel
 (`error.params.reason` u `ARCHIVE_REJECTED`), aby učitel dostal odpověď:
 
 | `reason` | Co se stalo | Co poradit |
@@ -250,7 +264,8 @@ proces; převod má vlastní limit `MOODLE_IMPORT_CONVERT_MS` (60 000, pak `tooC
 `UNSUPPORTED_ELEMENT` (video, audio, iframe, H5P, vložené SVG, vzorec, formulář → blok „nepřevedeno“), `MISSING_IMAGE`,
 `EXTERNAL_IMAGE` (obrázek z webu se nestahuje), `IMAGE_UNSUPPORTED_TYPE` (BMP a jiné), `IMAGE_TOO_LARGE` (> 2 MiB,
 SVG > 512 KiB), `IMAGE_INVALID`, `SVG_SANITIZED` (SVG se uložilo očištěné; `<use>` a `<symbol>` se vždy zahodí), `SVG_REJECTED`, `ARCHIVE_LINK` (odkazy uvnitř archivu na jiné než obrázky nepřevedeny, jen text; `params.count`; odkaz bez schématu na jiný server, např. `//host`, zůstane jen textem bez hlášení, jako nepovolené schéma), `IMAGE_IN_INLINE` (obrázek v položce seznamu, buňce, citaci nebo nadpisu), `TEXT_TRUNCATED`, `CONTENT_LIMIT` (bloky, položky seznamu,
-tabulka nebo 12 MiB obrázků v dokumentu), `SUBCHAPTER_LIMIT` (> 500 podkapitol), `MORE_SKIPPED`. Převod: podkapitola
+tabulka nebo 12 MiB obrázků v dokumentu), `SUBCHAPTER_LIMIT` (> 500 podkapitol), `PAGE_ENCODING` (stránka nebo manifest není v UTF-8 ani
+v kódování, které sám uvádí; přečte se jako UTF-8), `MORE_SKIPPED`. Převod: podkapitola
 = nadpis úrovně 1, nadpisy stránky pod ním podle pořadí úrovní na stránce (nejvyšší použitá → 2, další → 3, ostatní → 4; skutečné knihy začínají h3/h4), `<hr>` se zahodí, obrázek má `alt`
 z atributu a popisek z textu odstavce. Odkaz na obrázek JPG/PNG/GIF uvnitř archivu (relativní cesta, stejná
 pravidla cest) nechá text odkazu a za blok přidá obrázek s `alt` = text odkazu (prázdný → název souboru); stejné limity,
@@ -324,6 +339,9 @@ hodnoty jsou první odhad; **kalibrace k6 (M3-11, 30. 11. 2026) je potvrdila**, 
 | `import` | `POST /api/chapters/imports/moodle` | 30/min na adresu, burst 5; vlastní bucket, nahrávání souborů ho nevyčerpá (#356) |
 | `submit` | `POST /api/attempts` (spuštění pokusu) a `POST /api/attempts/{id}/submit` (odevzdání) | 20/s, burst 300 |
 | `attempt-write` | `PUT /api/attempts/{id}/answers/{questionId}` (průběžné uložení odpovědi, R48) – klíčem je **podpis tokenu bez posledního znaku** (z hlavičky `Authorization`, „Bearer“ v libovolné velikosti písmen jako v app; poslední znak podpisu má volné bity a jde zapsat čtyřmi platnými způsoby), ne adresa, takže třída za jednou NAT adresou se nesčítá; token jen ve sdílené paměti zóny, do logu se nepíše; bez tokenu ve tvaru JWT se nepočítá (app vrátí 401) | 5/s, burst 20 na token; app navíc strop 2000 uložení na pokus (R52, `422 ANSWER_INVALID` / `ATTEMPT_WRITE_LIMIT`) |
+| `rum` | `POST /api/rum` | 20/s, burst 100 |
+| `learning` | `POST /api/learning-events` | 20/s, burst 40 |
+| `impact` | `POST /api/models/{id}/impact` | 10/min na token, burst 5 |
 
 **Kalibrace zón (M3-11, `perf/k6/zones.js`, třída 300 studentů z jedné adresy, staging-like stack, Colima 16 GiB):** bez jediné
 `429` prošlo přihlášení (300 password grantů + 300 obnovení tokenu během 10 s, zóna `login`), start 300 pokusů za 10 s a
@@ -334,7 +352,7 @@ zónu plnou. První běh kalibrace pustil 600 požadavků na token endpoint hned
 136 z nich dostalo `429` (burst 300 + 30 r/s se nestihl doplnit); po 20 s pauze prošlo 600 za 10 s čistě. Hodnoty zón se
 nemění; třída, která se přihlásí dvakrát za sebou do deseti sekund, `429` dostane.
 
-Velká těla přijímají jen cesty nahrávání (`/api/models/uploads` a `/api/chapters/imports/moodle` 151 MiB, zápis kapitoly 16 MiB); jinde je limit 1 MB, u uložení odpovědi pokusu jen 16 KiB (R42). `smoke.sh` ověřuje `429`
+Velká těla přijímají jen cesty nahrávání (`/api/models/uploads` a `/api/chapters/imports/moodle` 151 MiB, obrázek kapitoly 6 MiB, zápis kapitoly 2 MiB); jinde je limit 1 MB, u uložení odpovědi pokusu (R42) a u `/api/learning-events` jen 16 KiB (app tam bere nejvýš 8 KiB). `smoke.sh` ověřuje `429`
 pro login (i když každý požadavek nese jinou `X-Forwarded-For`), upload, import z Moodlu (vlastní zóna: hned po
 vyčerpání zóny `upload` projde, nad svým burstem `429`, #356), spuštění i odevzdání kvízu
 a uložení odpovědí (jeden token omezen i se schématem `bearer`, druhý token ze stejné adresy projde) jako poslední krok (zóny se pak pár sekund doplňují).

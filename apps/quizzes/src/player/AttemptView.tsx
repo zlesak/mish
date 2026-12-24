@@ -236,6 +236,13 @@ export function AttemptView({
         closeWith(resultId);
       },
       onStale: () => reloadRef.current(),
+      canReplace: () => !finishedRef.current,
+      onReplaced: () => {
+        // As a reload that dropped a change: a press that is waiting hands nothing in under it.
+        dropsRef.current += 1;
+        swappedRef.current += 1;
+        noteRead(true);
+      },
       onRefused: (_error, writeLimit, questionId) =>
         setRefused({ writeLimit, number: attempt.questions.find((q) => q.questionId === questionId)?.number ?? 0 }),
       onChange: rerender,

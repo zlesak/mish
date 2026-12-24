@@ -1,6 +1,19 @@
 import type { TFunction } from '@mish/i18n';
 import type { FormFinding } from './files';
 
+/** What the server's file check may name as its reason: said in the form's words, the problem's text is about types. */
+const SERVER_REASONS: ReadonlySet<string> = new Set([
+  'FILE_CORRUPTED',
+  'IMAGE_BROKEN',
+  'GLB_NO_GEOMETRY',
+  'CSV_ENCODING',
+]);
+
+export const serverReason = (problem: unknown): string | undefined =>
+  (problem as { errors?: readonly { code: string }[] } | null | undefined)?.errors?.find((e) =>
+    SERVER_REASONS.has(e.code),
+  )?.code;
+
 /**
  * The text of a finding of the upload form, from the `models` catalogue (literal keys, so check:i18n sees every one).
  * An unknown code (a newer @mish/model-files) gets the generic sentence instead of a raw code.
@@ -26,6 +39,8 @@ export function findingText(t: TFunction<'models'>, finding: FormFinding): strin
       return t('models:check.FILE_UNREADABLE', p);
     case 'IMAGE_BROKEN':
       return t('models:check.IMAGE_BROKEN', p);
+    case 'GLB_NO_GEOMETRY':
+      return t('models:check.GLB_NO_GEOMETRY', p);
     case 'GLB_COMPRESSION_UNSUPPORTED':
       return t('models:check.GLB_COMPRESSION_UNSUPPORTED', p);
     case 'OBJ_EXTERNAL_REFERENCE':

@@ -25,6 +25,7 @@ import {
   type Principal,
   type Result,
 } from '@mish/service-kit';
+import { normalizeSearchText } from '@mish/content';
 import { ChaptersPublicApi } from '../chapters';
 import { ModelsPublicApi } from '../models';
 import { UsersPublicApi } from '../users';
@@ -34,7 +35,6 @@ import { listConditions, listSort } from './list-query';
 import { QuizOwnerDirectory } from './ports';
 import {
   CHAPTER_GUARDS_COLLECTION,
-  foldKey,
   LIST_PROJECTION,
   QUIZ_ISSUE_MODELS_COLLECTION,
   QUIZZES_COLLECTION,
@@ -217,7 +217,7 @@ export class QuizzesService {
       ownerId: principal.sub,
       creatorId: principal.sub,
       creatorName,
-      creatorNameKey: foldKey(creatorName ?? ''),
+      creatorNameKey: normalizeSearchText(creatorName ?? ''),
       created: now,
       updated: now,
       version: 1,
@@ -587,7 +587,7 @@ function stored(
   });
   return {
     name: q.name,
-    nameKey: foldKey(q.name),
+    nameKey: normalizeSearchText(q.name),
     description: q.description,
     chapterId: q.chapterId,
     chapterName: p.chapterName,

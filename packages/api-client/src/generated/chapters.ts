@@ -801,7 +801,8 @@ export type OperationProgress = {
    */
   percent?: number | null;
   /**
-   * Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.
+   * Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`. `VIRUS_SCAN_DELAYED` = antivirus
+   * neodpověděl a kontrola se opakuje nejméně jednou za minutu; trvá déle než obvykle.
    * @pattern ^[A-Z][A-Z0-9_]*$
    */
   step?: string;
@@ -1175,11 +1176,17 @@ export type ListChaptersParams = {
    * @maximum 100
    */
   size?: number;
-  /** Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). */
+  /**
+   * Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí
+   * bez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.
+   */
   sortBy?: ListChaptersSortBy;
   /** Směr řazení. */
   sortDir?: ListChaptersSortDir;
-  /** Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414). */
+  /**
+   * Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).
+   * Jen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).
+   */
   name?: QueryText;
   /**
    * Text z vyhledávacího pole listingu. Kombinuje se s `name` (AND); u modelů, kvízů a kurzů se porovnává s názvem, u kapitol i s obsahem.
@@ -1191,7 +1198,7 @@ export type ListChaptersParams = {
    * SRC-021, zlesak/mish#253).
    */
   creatorId?: SubFilter;
-  /** Část jména autora, bez ohledu na velikost písmen. Nejvýš 200 znaků (#414). */
+  /** Část jména autora, porovnává se jako `name` (SRC-008). Nejvýš 200 znaků (#414). */
   creatorName?: QueryText;
   /**
    * Spodní mez okamžiku vytvoření (včetně), okamžik v UTC. UI posílá UTC hranice lokálního dne uživatele

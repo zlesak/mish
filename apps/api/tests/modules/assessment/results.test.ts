@@ -38,6 +38,7 @@ import {
 } from '../../../src/modules/assessment/item-analysis';
 import { OverviewAccumulator, withAnalysis, type OverviewInput } from '../../../src/modules/assessment/overview';
 import {
+  NAMES,
   areaNamesByTexture,
   AREA,
   correctAnswers,
@@ -48,6 +49,7 @@ import {
   startHarness,
   type Harness,
 } from './harness.fixture';
+import { AUTHORS, AUTHORS_ASCENDING, EMPTY_AFTER_FOLDING, HITS, MISSES } from '../../shared/name-queries';
 
 let h: Harness;
 beforeAll(async () => {
@@ -414,6 +416,56 @@ describe('filters and sorting (R46, ASM-059, #91)', () => {
     expect(ids(page)).toEqual([low]);
     expect((await get('/api/results?sortBy=answers', alice)).status).toBe(400);
     expect((await get('/api/results?name=%00', alice)).status).toBe(400);
+  });
+
+  it('#733: name finds the quiz name without diacritics, any case and spacing, literally; equal keys page steadily', async () => {
+    const names = ['Srdeční  komora (A+B)*', 'Šrám', 'sram', 'SRAM', 'Cévy', 'Čelo', 'Dáseň'];
+    const taken: string[] = [];
+    for (const [i, name] of names.entries()) {
+      h.quizzes.put(`quiz-${i}`, { quiz: fullQuiz({ name }) });
+      await ownerEvent(`quiz-${i}`, 'alice', 1);
+      taken.push(await takeQuiz(`quiz-${i}`, bart, 1));
+    }
+    const [searched, a, b, c, cevy, celo, dasen] = taken as [string, ...string[]];
+    const found = async (query: Record<string, string>) => {
+      const res = await h
+        .http()
+        .get('/api/results')
+        .query(query)
+        .set(await alice());
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      expect(JSON.stringify(res.body)).not.toContain('nameKey');
+      return ids(res.body);
+    };
+    for (const q of HITS) expect(await found({ name: q }), q).toEqual([searched]);
+    for (const q of MISSES) expect(await found({ name: q }), q).toEqual([]);
+    for (const q of EMPTY_AFTER_FOLDING) expect(await found({ name: q }), q).toHaveLength(names.length);
+
+    const ties = [a!, b!, c!].sort();
+    const ascending = [celo, cevy, dasen, ...ties, searched];
+    for (const sortDir of ['asc', 'desc']) {
+      const paged: string[] = [];
+      for (let page = 0; page < names.length; page++)
+        paged.push(...(await found({ sortBy: 'name', sortDir, size: '1', page: String(page) })));
+      expect(sortDir === 'asc' ? paged : [...paged].reverse()).toEqual(ascending);
+    }
+  });
+
+  it('#733: sortBy=userName orders the students without regard to diacritics and case', async () => {
+    await ownerEvent('quiz-1', 'alice', 1);
+    const subs = AUTHORS.map((_, i) => `student-${i}`);
+    for (const [i, sub] of subs.entries()) NAMES.set(sub, AUTHORS[i]!);
+    try {
+      for (const sub of subs) await takeQuiz('quiz-1', () => h.auth(sub, ['student']), 1);
+      for (const query of ['sortDir=asc', 'sortDir=desc']) {
+        const body = (await get(`/api/results?sortBy=userName&${query}`, alice)).body;
+        expect(JSON.stringify(body)).not.toContain('userNameKey');
+        const names = (body.elements as { userName: string }[]).map((e) => e.userName);
+        expect(query === 'sortDir=asc' ? names : names.reverse()).toEqual(AUTHORS_ASCENDING);
+      }
+    } finally {
+      for (const sub of subs) NAMES.delete(sub);
+    }
   });
 
   it('SRC-021 (#253): repeated quizId, chapterId and userId are an OR within the filter; access still applies; at most 20', async () => {
@@ -1070,7 +1122,9 @@ async function seedCase(c: CellCase, sub: string): Promise<void> {
     attemptNumber: 1,
     userId,
     userName: null,
+    userNameKey: '',
     name: 'Kvíz',
+    nameKey: 'kviz',
     chapterId: 'ch-1',
     chapterName: 'Mozek',
     completion: 'submitted',

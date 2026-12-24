@@ -676,6 +676,7 @@
       "announce": "⟦ÍÍmpóřť: {percent} %⟧",
       "upload": "⟦Ňááhřáváámě šóóůbóóř {name}…⟧",
       "VIRUS_SCAN": "⟦Kóóňťřólůůjěměě šóůůbóř ááňťívíířěm…⟧",
+      "VIRUS_SCAN_DELAYED": "⟦Kóóňťřóláá áňťíívířěěm ťřvá ďéélě ňěěž óbvýýklě. Žkóóůšíímě ťóó žňóvůů…⟧",
       "ARCHIVE": "⟦Přěěváďíímě káápíťóólý kňííhý…⟧",
       "CHAPTER": "⟦ŮŮkláďáámě kóóňčěpť káápíťóólý…⟧",
       "waiting": "⟦Čěěkáměě ňá žpřááčóvááňí…⟧"
@@ -714,6 +715,7 @@
     },
     "skipped": {
       "MISSING_HTML": "⟦Káápíťóólá kňííhý běěž šťřáňkýý⟧",
+      "PAGE_ENCODING": "⟦Šťřááňká ňěěňí v ŮŮŤF-8 á švéé kóďóóváňíí ňěůůváďíí špřávňěě; ňěkťěěřá pííšměňáá móhóóů býýť špáťňěě⟧",
       "HTML_TOO_LARGE": "⟦Šťřááňká ňááď {maxMegabytes, number} MB⟧",
       "HTML_TOO_COMPLEX": "⟦Šťřááňká jěě ňá přěěvóď příílíš šlóóžíťáá⟧",
       "UNSUPPORTED_ELEMENT": "⟦{element,select,audio{Žvůůk} form{Fóóřmůláář} h5p{ÍÍňťěřáákťívňíí H5P čvíčěěňí} iframe{Vlóóžěňáá šťřáňkáá} math{Vžóóřěč} other{Vlóóžěňýý óbšááh} svg{Vlóóžěňáá křěšbáá ŠVG} video{Vííďěóó}}{hasSrc,select,other{} yes{ ({src})}}⟧",
