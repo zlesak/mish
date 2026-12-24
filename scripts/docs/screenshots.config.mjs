@@ -586,7 +586,7 @@ export const guides = {
   'quiz-edit': {
     user: 'horakova',
     themes: ['light'],
-    // Tall enough for the texture question's card (its scene keeps 4 : 3) under the sticky action bar.
+    // Tall enough for the texture question's card (its scene keeps 4 : 3) above the sticky save bar.
     viewport: { width: 1280, height: 1500 },
     shots: [
       // The page without the empty rest of the tall window.

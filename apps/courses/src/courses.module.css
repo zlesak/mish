@@ -102,6 +102,14 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
+/* The course editor's form: its card, then the save bar (#660). */
+.editorForm {
+  display: grid;
+  gap: var(--mish-space-6);
+  grid-template-columns: minmax(0, 1fr);
+  min-inline-size: 0;
+}
+
 .cardTitle {
   margin: 0;
   font-family: var(--mish-text-h2-family);

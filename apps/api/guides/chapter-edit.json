@@ -40,7 +40,7 @@
         "file": {
           "url": "/api/docs/images/chapter-edit-editor.webp"
         },
-        "alt": "Editor publikované kapitoly Stehenní kost: proximální konec: tlačítka Historie verzí, Importovat z Moodle a Smazat kapitolu, lišta se stavem Publikováno a tlačítky Zrušit, Náhled pro studenty a Uložit a publikovat a Kontrola bez chyb",
+        "alt": "Editor publikované kapitoly Stehenní kost: proximální konec: tlačítka Historie verzí, Importovat z Moodle a Smazat kapitolu, lišta u spodního okraje se stavem Publikováno a tlačítky Zrušit, Náhled pro studenty a Uložit a publikovat a Kontrola bez chyb",
         "caption": "Úprava kapitoly",
         "withBorder": true
       }
@@ -56,7 +56,7 @@
         },
         "items": [
           {
-            "content": "Tlačítko <b>Náhled pro studenty</b> ukáže kapitolu tak, jak ji uvidí studenti, ještě před uložením. Zpět se vrátíte tlačítkem <b>Zpět k úpravám</b>.",
+            "content": "Tlačítko <b>Náhled pro studenty</b> ukáže kapitolu tak, jak ji uvidí studenti, ještě před uložením. Zpět se vrátíte tlačítkem <b>Zpět k úpravám</b>. Obě jsou v liště u spodního okraje; na telefonu v nabídce <b>Další akce</b>.",
             "meta": {},
             "items": []
           }
@@ -195,7 +195,7 @@
         },
         "items": [
           {
-            "content": "Koncept uložíte tlačítkem <b>Uložit koncept</b>, publikujete tlačítkem <b>Publikovat</b>. U publikované kapitoly je tlačítko <b>Uložit a publikovat</b> a studenti uvidí změny hned po uložení.",
+            "content": "Koncept uložíte tlačítkem <b>Uložit koncept</b>, publikujete tlačítkem <b>Publikovat</b>. U publikované kapitoly je tlačítko <b>Uložit a publikovat</b> a studenti uvidí změny hned po uložení. Tlačítka jsou v liště u spodního okraje.",
             "meta": {},
             "items": []
           },

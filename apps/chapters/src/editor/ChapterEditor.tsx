@@ -38,6 +38,7 @@ import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { CheckPanel, type CheckItem } from '@mish/ui/check-panel';
 import { LeaveGuardDialog, useLeaveGuard } from '@mish/ui/leave-guard';
+import { revealNotice, SaveBar } from '@mish/ui/save-bar';
 import { LocalDraftOffer, useLocalDraft } from '@mish/ui/local-draft';
 import { Notification, LazySection, lazyRetry, LazyDialog, useFailureFocus } from '@mish/ui/notification';
 import { Skeleton } from '@mish/ui/skeleton';
@@ -566,6 +567,9 @@ function ChapterEditorForm(props: FormProps) {
         ? sections.querySelector('input')
         : document.getElementById(`${baseId}-preview-toggle`);
     to?.focus();
+    // A narrow bar keeps the preview toggle in its menu: the menu's button takes the keyboard instead (#660).
+    if (to && document.activeElement !== to)
+      document.querySelector<HTMLElement>('[data-mish-save-bar] [aria-haspopup="menu"]')?.focus();
   };
   const goToModels = () => document.getElementById(`${baseId}-${MODELS_ANCHOR}`)?.focus();
   const checkItem = (f: EditorFinding, index: number): CheckItem => {
@@ -1050,6 +1054,12 @@ function ChapterEditorForm(props: FormProps) {
         ? t('editor.createStale.text')
         : undefined;
   const subchapterCount = rows.length;
+  const cancel = () => guard.go(chapter?.id ? hrefs.detail(basePath, chapter.id) : hrefs.list(basePath));
+  const previewLabel = mode === 'preview' ? t('editor.actions.backToEdit') : t('editor.actions.preview');
+  const togglePreview = () => {
+    if (mode === 'preview') setMode('edit');
+    else void currentCheck().then(() => setMode('preview'));
+  };
   const title = editing ? t('editor.title.edit') : t('editor.title.create');
 
   return (
@@ -1083,66 +1093,6 @@ function ChapterEditorForm(props: FormProps) {
       }
     >
       <div className={styles.editor}>
-        <div className={styles.actionBar} role="group" aria-label={t('editor.actions.label')}>
-          <div className={styles.actionStatus}>
-            <p className={styles.statusLine}>
-              {editing ? (
-                <StatusBadge
-                  tone={published ? 'success' : 'neutral'}
-                  label={published ? t('list.state.published') : t('list.state.draft')}
-                />
-              ) : null}
-              <span>{editing ? t('editor.status.editing') : t('editor.status.new')}</span>
-              {dirty ? <span className={styles.muted}>· {t('editor.status.dirty')}</span> : null}
-            </p>
-            <p className={styles.muted}>
-              {t('editor.status.summary', { subchapters: subchapterCount, models: modelIds.length })}
-            </p>
-          </div>
-          <div className={styles.actionButtons}>
-            <Button
-              variant="quiet"
-              onPress={() => guard.go(chapter?.id ? hrefs.detail(basePath, chapter.id) : hrefs.list(basePath))}
-            >
-              {t('editor.actions.cancel')}
-            </Button>
-            <Button
-              id={`${baseId}-preview-toggle`}
-              variant="secondary"
-              aria-pressed={mode === 'preview'}
-              onPress={() => {
-                if (mode === 'preview') setMode('edit');
-                else void currentCheck().then(() => setMode('preview'));
-              }}
-            >
-              {mode === 'preview' ? t('editor.actions.backToEdit') : t('editor.actions.preview')}
-            </Button>
-            {published ? null : (
-              <Button
-                variant="secondary"
-                data-opens="draft"
-                isPending={saving === 'draft'}
-                pendingLabel={t('editor.actions.saving')}
-                isDisabled={saving !== null}
-                onPress={() => void requestSave('draft')}
-              >
-                {t('editor.actions.saveDraft')}
-              </Button>
-            )}
-            {published || manages ? (
-              <Button
-                data-opens="main"
-                isPending={saving === 'publish'}
-                pendingLabel={t('editor.actions.saving')}
-                isDisabled={saving !== null}
-                onPress={() => void requestSave('publish')}
-              >
-                {published ? t('editor.actions.savePublished') : t('editor.actions.publish')}
-              </Button>
-            ) : null}
-          </div>
-        </div>
-
         {takesLong ? (
           <Notification tone="warning" title={t('common:save.slow.title')}>
             <p>{t('common:save.slow.text')}</p>
@@ -1223,34 +1173,36 @@ function ChapterEditorForm(props: FormProps) {
           </div>
         ) : null}
         {saveError && (!blocked || failedDelete) ? (
-          <Notification
-            tone="danger"
-            title={
-              failedDelete === 'unknown'
-                ? t('editor.left.deleteUnknown')
-                : failedDelete
-                  ? t('editor.deleteFailed')
-                  : saveUnknown || saveCode === 'CREATE_UNKNOWN'
-                    ? t('editor.left.saveUnknown')
-                    : t('editor.saveFailed')
-            }
-          >
-            {failedDelete === 'unknown'
-              ? t('editor.deleteUnknown.text')
-              : createProblem
-                ? createProblem
-                : saveUnknown
-                  ? isServerFault(saveError)
-                    ? t('common:saveServerFault')
-                    : t('editor.saveUnknown.text')
-                  : isApiError(saveError) && saveError.code === 'NOT_SAVED'
-                    ? t('editor.notSaved.text')
-                    : tooLargeOnSave(saveError)
-                      ? t('editor.findings.DOCUMENT_TOO_LARGE')
-                      : editing && !failedDelete && forbiddenOnSave(saveError)
-                        ? t('editor.saveForbidden')
-                        : problemText(saveError)}
-          </Notification>
+          <div ref={revealNotice}>
+            <Notification
+              tone="danger"
+              title={
+                failedDelete === 'unknown'
+                  ? t('editor.left.deleteUnknown')
+                  : failedDelete
+                    ? t('editor.deleteFailed')
+                    : saveUnknown || saveCode === 'CREATE_UNKNOWN'
+                      ? t('editor.left.saveUnknown')
+                      : t('editor.saveFailed')
+              }
+            >
+              {failedDelete === 'unknown'
+                ? t('editor.deleteUnknown.text')
+                : createProblem
+                  ? createProblem
+                  : saveUnknown
+                    ? isServerFault(saveError)
+                      ? t('common:saveServerFault')
+                      : t('editor.saveUnknown.text')
+                    : isApiError(saveError) && saveError.code === 'NOT_SAVED'
+                      ? t('editor.notSaved.text')
+                      : tooLargeOnSave(saveError)
+                        ? t('editor.findings.DOCUMENT_TOO_LARGE')
+                        : editing && !failedDelete && forbiddenOnSave(saveError)
+                          ? t('editor.saveForbidden')
+                          : problemText(saveError)}
+            </Notification>
+          </div>
         ) : null}
 
         <CheckPanel
@@ -1377,6 +1329,73 @@ function ChapterEditorForm(props: FormProps) {
             }}
           />
         </div>
+        <SaveBar
+          label={t('editor.actions.label')}
+          status={
+            <>
+              {editing ? (
+                <StatusBadge
+                  tone={published ? 'success' : 'neutral'}
+                  label={published ? t('list.state.published') : t('list.state.draft')}
+                />
+              ) : null}
+              <span>{editing ? t('editor.status.editing') : t('editor.status.new')}</span>
+              {dirty ? <span className={styles.muted}>· {t('editor.status.dirty')}</span> : null}
+            </>
+          }
+          summary={t('editor.status.summary', { subchapters: subchapterCount, models: modelIds.length })}
+          more={[
+            {
+              id: 'cancel',
+              label: t('editor.actions.cancel'),
+              onAction: cancel,
+              control: (
+                <Button variant="quiet" onPress={cancel}>
+                  {t('editor.actions.cancel')}
+                </Button>
+              ),
+            },
+            {
+              id: 'preview',
+              label: previewLabel,
+              onAction: togglePreview,
+              control: (
+                <Button
+                  id={`${baseId}-preview-toggle`}
+                  variant="secondary"
+                  aria-pressed={mode === 'preview'}
+                  onPress={togglePreview}
+                >
+                  {previewLabel}
+                </Button>
+              ),
+            },
+          ]}
+        >
+          {published ? null : (
+            <Button
+              variant="secondary"
+              data-opens="draft"
+              isPending={saving === 'draft'}
+              pendingLabel={t('editor.actions.saving')}
+              isDisabled={saving !== null}
+              onPress={() => void requestSave('draft')}
+            >
+              {t('editor.actions.saveDraft')}
+            </Button>
+          )}
+          {published || manages ? (
+            <Button
+              data-opens="main"
+              isPending={saving === 'publish'}
+              pendingLabel={t('editor.actions.saving')}
+              isDisabled={saving !== null}
+              onPress={() => void requestSave('publish')}
+            >
+              {published ? t('editor.actions.savePublished') : t('editor.actions.publish')}
+            </Button>
+          ) : null}
+        </SaveBar>
       </div>
 
       <ModelPicker

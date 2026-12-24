@@ -40,6 +40,7 @@
     "./toggletip": "./src/entries/toggletip.ts",
     "./leave-guard": "./src/entries/leave-guard.ts",
     "./local-draft": "./src/entries/local-draft.ts",
+    "./save-bar": "./src/entries/save-bar.ts",
     "./tour": "./src/entries/tour.ts",
     "./locale": "./src/entries/locale.ts",
     "./global.css": "./src/global.css"

@@ -30,6 +30,7 @@ import {
 } from '@mish/api-client/courses';
 import { usePartialNote, useTranslation } from '@mish/i18n';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
+import { SaveBar } from '@mish/ui/save-bar';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { Notification, usePageRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
@@ -471,11 +472,32 @@ function EditorForm({
   const title = editing
     ? t('editor.editNamed', { name: course.name?.trim() || t('common.unnamed') })
     : t('editor.createTitle');
+  // The way back stands where "Zrušit" would (#660); it asks before leaving like any link.
+  const backAction = {
+    id: 'back',
+    label: t('page.backToList'),
+    onAction: () => guard.go(hrefs.list(basePath)),
+    control: (
+      <Link className={links.quietLink} to={hrefs.list(basePath)}>
+        {t('page.backToList')}
+      </Link>
+    ),
+  };
+  const openAction = (id: string) => ({
+    id: 'open',
+    label: t('editor.open'),
+    onAction: () => guard.go(hrefs.detail(basePath, id)),
+    control: (
+      <Link className={links.quietLink} to={hrefs.detail(basePath, id)}>
+        {t('editor.open')}
+      </Link>
+    ),
+  });
   return (
     <Page title={title}>
       <div className={styles.page}>
         <form
-          className={styles.card}
+          className={styles.editorForm}
           noValidate
           aria-labelledby="course-form-title"
           onSubmit={(event) => {
@@ -483,95 +505,102 @@ function EditorForm({
             void save();
           }}
         >
-          <h2 id="course-form-title" className={styles.cardTitle}>
-            {t('editor.basics')}
-          </h2>
-          <div className={styles.form}>
-            <TextField
-              label={t('editor.name')}
-              value={name}
-              onChange={setName}
-              isRequired
-              maxLength={200}
-              {...(nameError ? { errorMessage: nameError, isInvalid: true } : {})}
-            />
-            <TextField label={t('editor.description')} value={description} onChange={setDescription} maxLength={2000} />
-            {editing ? (
-              <Select
-                label={t('editor.state')}
-                placeholder={t('editor.state')}
-                description={t('editor.stateHelp')}
-                options={[
-                  { id: 'draft', label: t('state.draft') },
-                  { id: 'published', label: t('state.published') },
-                ]}
-                selectedKey={state}
-                onSelectionChange={(key) => setState(key === 'published' ? 'published' : 'draft')}
+          <div className={styles.card}>
+            <h2 id="course-form-title" className={styles.cardTitle}>
+              {t('editor.basics')}
+            </h2>
+            <div className={styles.form}>
+              <TextField
+                label={t('editor.name')}
+                value={name}
+                onChange={setName}
+                isRequired
+                maxLength={200}
+                {...(nameError ? { errorMessage: nameError, isInvalid: true } : {})}
               />
-            ) : (
-              <p className={styles.muted}>{t('editor.draftNote')}</p>
-            )}
+              <TextField
+                label={t('editor.description')}
+                value={description}
+                onChange={setDescription}
+                maxLength={2000}
+              />
+              {editing ? (
+                <Select
+                  label={t('editor.state')}
+                  placeholder={t('editor.state')}
+                  description={t('editor.stateHelp')}
+                  options={[
+                    { id: 'draft', label: t('state.draft') },
+                    { id: 'published', label: t('state.published') },
+                  ]}
+                  selectedKey={state}
+                  onSelectionChange={(key) => setState(key === 'published' ? 'published' : 'draft')}
+                />
+              ) : (
+                <p className={styles.muted}>{t('editor.draftNote')}</p>
+              )}
+            </div>
+
+            <section className={styles.section} aria-labelledby="course-chapters-title">
+              <h3 id="course-chapters-title" className={styles.sectionTitle}>
+                {t('editor.chapters.title', { count: chapters.length })}
+              </h3>
+              <p className={styles.muted}>{viewer.isAdmin ? t('foreign.helpAdmin') : t('foreign.help')}</p>
+              <ChapterOrder
+                items={chapters}
+                viewerId={viewer.user?.id}
+                reachesAll={reachesAll}
+                onChange={setChapters}
+              />
+              <div className={styles.actions}>
+                <Button id={ADD_CHAPTER_ID} variant="secondary" isDisabled={full} onPress={() => setPicking(true)}>
+                  {t('editor.chapters.add')}
+                </Button>
+                {full ? (
+                  <p className={styles.muted}>{t('editor.chapters.full', { max: MAX_COURSE_CHAPTERS })}</p>
+                ) : null}
+              </div>
+            </section>
+
+            {editing ? (
+              <OwnersSection
+                ownerIds={ownerIds}
+                ownerName={ownerName}
+                viewerId={viewer.user?.id ?? ''}
+                onChange={setOwnerIds}
+                onNamed={(id, label) => setNames((current) => new Map(current).set(id, label))}
+              />
+            ) : null}
           </div>
 
-          <section className={styles.section} aria-labelledby="course-chapters-title">
-            <h3 id="course-chapters-title" className={styles.sectionTitle}>
-              {t('editor.chapters.title', { count: chapters.length })}
-            </h3>
-            <p className={styles.muted}>{viewer.isAdmin ? t('foreign.helpAdmin') : t('foreign.help')}</p>
-            <ChapterOrder items={chapters} viewerId={viewer.user?.id} reachesAll={reachesAll} onChange={setChapters} />
-            <div className={styles.actions}>
-              <Button id={ADD_CHAPTER_ID} variant="secondary" isDisabled={full} onPress={() => setPicking(true)}>
-                {t('editor.chapters.add')}
-              </Button>
-              {full ? <p className={styles.muted}>{t('editor.chapters.full', { max: MAX_COURSE_CHAPTERS })}</p> : null}
-            </div>
-          </section>
-
-          {editing ? (
-            <OwnersSection
-              ownerIds={ownerIds}
-              ownerName={ownerName}
-              viewerId={viewer.user?.id ?? ''}
-              onChange={setOwnerIds}
-              onNamed={(id, label) => setNames((current) => new Map(current).set(id, label))}
-            />
-          ) : null}
-
-          {takesLong ? (
-            <Notification tone="warning" title={t('common:save.slow.title')}>
-              <p>{t('common:save.slow.text')}</p>
-            </Notification>
-          ) : null}
-          {failures.length > 0 ? (
-            <div role="alert" className={styles.error}>
-              {failures.map((failure) => (
-                <p key={failure}>{failure}</p>
-              ))}
-            </div>
-          ) : null}
-          <div className={styles.actions}>
+          {/* After everything it saves; the access below is stored at once and the delete is no save. */}
+          <SaveBar
+            label={t('editor.bar')}
+            notices={
+              takesLong || failures.length > 0 ? (
+                <>
+                  {takesLong ? (
+                    <Notification tone="warning" title={t('common:save.slow.title')}>
+                      <p>{t('common:save.slow.text')}</p>
+                    </Notification>
+                  ) : null}
+                  {failures.length > 0 ? (
+                    <div role="alert" className={styles.error}>
+                      {failures.map((failure) => (
+                        <p key={failure}>{failure}</p>
+                      ))}
+                    </div>
+                  ) : null}
+                </>
+              ) : null
+            }
+            // A new course keeps the way back in sight; once stored it shares the menu with "Zobrazit kurz".
+            more={course?.id ? [backAction, openAction(course.id)] : [{ ...backAction, inMenu: false }]}
+          >
             <Button type="submit" isPending={busy && !deleting} pendingLabel={t('editor.pending')}>
               {editing ? t('editor.save') : t('editor.create')}
             </Button>
-            {/* One link for both: the focus on "Zrušit" survives the create. */}
-            <Link
-              className={links.quietLink}
-              to={course?.id ? hrefs.detail(basePath, course.id) : hrefs.list(basePath)}
-            >
-              {course?.id ? t('editor.open') : t('editor.cancel')}
-            </Link>
-            {course?.id ? (
-              <Button
-                variant="secondary"
-                onPress={() => {
-                  setDeleteError('');
-                  setDeleting(true);
-                }}
-              >
-                {t('editor.delete.button')}
-              </Button>
-            ) : null}
-          </div>
+          </SaveBar>
         </form>
 
         {editing && course.id ? (
@@ -583,11 +612,19 @@ function EditorForm({
           />
         ) : null}
 
-        <p className={styles.back}>
-          <Link className={links.quietLink} to={hrefs.list(basePath)}>
-            {t('page.backToList')}
-          </Link>
-        </p>
+        {course?.id ? (
+          <div className={styles.actions}>
+            <Button
+              variant="secondary"
+              onPress={() => {
+                setDeleteError('');
+                setDeleting(true);
+              }}
+            >
+              {t('editor.delete.button')}
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       {picking ? (

@@ -33,6 +33,9 @@
     "groupNames": "Názvy jsou načtené u {shown, number} z {total, plural, one {# skupiny} few {# skupin} other {# skupin}}.",
     "people": "Hledání vrací nejvýš {max, number} jmen. Pokud hledaného nevidíte, zpřesněte ho."
   },
+  "saveBar": {
+    "more": "Další akce"
+  },
   "save": {
     "slow": {
       "title": "Ukládání trvá déle než obvykle",

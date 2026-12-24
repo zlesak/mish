@@ -262,3 +262,25 @@ describe('images by id (R58)', () => {
     expect(roundTrip(input)).toEqual(input);
   });
 });
+
+describe('the caret stays above what covers the bottom of the window (#660)', () => {
+  const root = document.documentElement;
+  afterEach(() => root.removeAttribute('style'));
+
+  it('keeps its distance from the cookie strip and the save bar, asked at each scroll', () => {
+    const editor = createChapterEditor({
+      element: document.createElement('div'),
+      content: sample,
+      label: 'Obsah',
+      onAreaLinkRequest: () => undefined,
+      captionLabels: { table: 'Popisek', quote: 'Autor' },
+    });
+    const bottom = (name: 'scrollMargin' | 'scrollThreshold') =>
+      (editor.view.someProp(name) as { bottom: number }).bottom;
+    expect([bottom('scrollThreshold'), bottom('scrollMargin')]).toEqual([0, 5]);
+    root.style.setProperty('--mish-cookie-bar-height', '48px');
+    root.style.setProperty('--mish-save-bar-height', '66px');
+    expect([bottom('scrollThreshold'), bottom('scrollMargin')]).toEqual([122, 122]);
+    editor.destroy();
+  });
+});

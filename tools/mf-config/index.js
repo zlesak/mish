@@ -72,6 +72,8 @@ export const singletons = Object.freeze({
   // Editors only (V11-2, #67): the leave dialog and the local draft; not on any listing or detail route.
   '@mish/ui/leave-guard': '@mish/ui',
   '@mish/ui/local-draft': '@mish/ui',
+  // The bar with "Uložit" of the four editors (#660); its menu's code comes with the first press.
+  '@mish/ui/save-bar': '@mish/ui',
   // The guided tour (#456): the shell only, loaded on the overview (the offer) or when the tour starts.
   '@mish/ui/tour': '@mish/ui',
   // React Aria's locale (#491): the shell's root wraps the page in it, so it loads with the shell's first render.

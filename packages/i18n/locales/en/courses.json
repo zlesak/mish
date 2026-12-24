@@ -151,7 +151,7 @@
     "save": "Save course",
     "create": "Create course",
     "open": "View course",
-    "cancel": "Cancel",
+    "bar": "Saving the course",
     "delete": {
       "button": "Delete course",
       "title": "Delete the course?",
