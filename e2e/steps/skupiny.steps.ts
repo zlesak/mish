@@ -175,7 +175,11 @@ When(
   async ({ page, context, scenario }, user: TestUser) => {
     await switchTo(context, user);
     await open(page, '/courses');
-    await page.getByRole('link', { name: t('courses:list.joinByCode'), exact: true }).click();
+    // The page's action; an empty listing offers the same link in its empty state as well (#663).
+    await page
+      .getByRole('link', { name: t('courses:list.joinByCode'), exact: true })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/courses\/join$/);
     // As a student types it: lower case, with the hyphen.
     await page.getByLabel(new RegExp(t('groups:join.label'))).fill(scenario.code!.toLowerCase());

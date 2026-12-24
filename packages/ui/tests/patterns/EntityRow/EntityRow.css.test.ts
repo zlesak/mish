@@ -30,4 +30,9 @@ describe('the rows of a listing on a phone (#727)', () => {
     expect(rule('.title')).toContain('overflow-wrap: anywhere;');
     expect(rule('.description')).toContain('overflow-wrap: anywhere;');
   });
+
+  it('a clamped description ends at its second line, but prints whole', () => {
+    expect(rule('.description[data-clamp]')).toContain('-webkit-line-clamp: 2;');
+    expect(css).toMatch(/@media print \{\s*\.description\[data-clamp\] \{[^}]*display: block;/);
+  });
 });

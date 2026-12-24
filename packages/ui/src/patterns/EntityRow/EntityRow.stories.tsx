@@ -16,6 +16,11 @@ const texts = {
   author: 'Autor',
   updated: 'Upraveno',
   chapter: 'Kapitola',
+  chapters: '3 kapitoly',
+  own: 'Vlastníte',
+  edit: 'Upravit',
+  longDescription:
+    'Kosti pánve, stehna, bérce a nohy, jejich tvar, orientační body a kloubní spojení. Kapitoly na sebe navazují v pořadí, ve kterém se dolní končetina vyšetřuje: od pánve k prstům nohy.',
   description: 'Kosti pánve, stehna, bérce a nohy.',
   rows: [
     {
@@ -71,3 +76,23 @@ export const PseudoLocaleMobile320: Story = {
   globals: { locale: 'pseudo' },
   tags: ['viewport-320'],
 };
+
+/** Details that say what they are, a two-line description and a control of the item (the list of courses). */
+export const WithActions: Story = {
+  render: ({ texts: t }) => (
+    <EntityList>
+      {t.rows.map((row, index) => (
+        <EntityRow
+          key={row.id}
+          title={<a href={`#item-${row.id}`}>{row.title}</a>}
+          badges={[<StatusBadge key="state" tone="success" label={t.published} />]}
+          description={index ? t.description : t.longDescription}
+          clampDescription
+          meta={[{ value: t.chapters }, index ? null : { value: t.own }]}
+          action={<a href={`#edit-${row.id}`}>{t.edit}</a>}
+        />
+      ))}
+    </EntityList>
+  ),
+};
+export const WithActionsMobile320: Story = { ...WithActions, tags: ['viewport-320'] };

@@ -8,19 +8,22 @@ export interface EntityListProps {
   busy?: boolean;
   /** Target of a step of the guided tour. */
   'data-tour'?: string;
+  /** Accessible name of the list, where the page's heading does not say it. */
+  'aria-label'?: string;
 }
 
 /** The list the rows of a listing stand in. */
-export function EntityList({ children, busy, 'data-tour': tour }: EntityListProps) {
+export function EntityList({ children, busy, 'data-tour': tour, 'aria-label': label }: EntityListProps) {
   return (
-    <ul className={styles.rows} aria-busy={busy} data-tour={tour}>
+    <ul className={styles.rows} aria-busy={busy} aria-label={label} data-tour={tour}>
       {children}
     </ul>
   );
 }
 
 export interface EntityMeta {
-  label: string;
+  /** Left out for a value that says what it is by itself ("2 chapters"); then none of the row's items has one. */
+  label?: string;
   value: ReactNode;
 }
 
@@ -31,18 +34,31 @@ export interface EntityRowProps {
   badges?: readonly (ReactElement | null)[];
   /** Plain text under the title. */
   description?: ReactNode;
-  /** "Label value" pairs in one wrapping line; a `null` is left out. */
+  /** The description takes at most two lines on screen; print shows it whole. */
+  clampDescription?: boolean;
+  /** "Label value" pairs, or values alone, in one wrapping line; a `null` is left out. */
   meta: readonly (EntityMeta | null)[];
   /**
    * A picture of the item (an `img` with its own `alt`), before the text. It lies on `model-image-bg`, so a picture
    * with a transparent background suits both modes. Without it the row has no empty place.
    */
   picture?: ReactNode;
+  /** A control for the item (a link to edit it), at the end of the row; under the text where there is no room. */
+  action?: ReactNode;
 }
 
-/** One item of a listing (models, chapters, quizzes; #659). */
-export function EntityRow({ title, badges, description, meta, picture }: EntityRowProps) {
+/** One item of a listing (models, chapters, quizzes, courses; #659). */
+export function EntityRow({
+  title,
+  badges,
+  description,
+  clampDescription = false,
+  meta,
+  picture,
+  action,
+}: EntityRowProps) {
   const shown = badges?.filter((badge) => badge !== null);
+  const details = meta.filter((item) => item !== null);
   return (
     <li className={styles.row}>
       {picture ? <div className={styles.picture}>{picture}</div> : null}
@@ -51,18 +67,31 @@ export function EntityRow({ title, badges, description, meta, picture }: EntityR
           <h2 className={styles.title}>{title}</h2>
           {shown?.length ? <div className={styles.badges}>{shown}</div> : null}
         </div>
-        {description ? <p className={styles.description}>{description}</p> : null}
-        <dl className={styles.meta}>
-          {meta.map((item) =>
-            item ? (
+        {description ? (
+          <p className={styles.description} data-clamp={clampDescription ? '' : undefined}>
+            {description}
+          </p>
+        ) : null}
+        {details.every((item) => item.label === undefined) && details.length > 0 ? (
+          <ul className={styles.meta}>
+            {details.map((item, index) => (
+              // The values are fixed texts of one item that never reorder.
+              // eslint-disable-next-line @eslint-react/no-array-index-key
+              <li key={index}>{item.value}</li>
+            ))}
+          </ul>
+        ) : (
+          <dl className={styles.meta}>
+            {details.map((item) => (
               <div key={item.label}>
                 <dt>{item.label}</dt>
                 <dd>{item.value}</dd>
               </div>
-            ) : null,
-          )}
-        </dl>
+            ))}
+          </dl>
+        )}
       </div>
+      {action ? <div className={styles.action}>{action}</div> : null}
     </li>
   );
 }

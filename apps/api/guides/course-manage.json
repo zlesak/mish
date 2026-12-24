@@ -43,7 +43,7 @@
         "file": {
           "url": "/api/docs/images/course-manage-list.webp"
         },
-        "alt": "Výpis Kurzy učitelky s tlačítkem Nový kurz, odkazem Skupiny, přepínačem Moje kurzy a Všechny kurzy a kartou publikovaného kurzu s odkazem Upravit",
+        "alt": "Výpis Kurzy učitelky s tlačítkem Nový kurz, odkazem Skupiny, přepínačem Moje kurzy a Všechny kurzy a řádkem publikovaného kurzu s odkazem Upravit",
         "caption": "Výpis kurzů",
         "withBorder": true
       }
@@ -59,7 +59,7 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Nový kurz</b>, vyplňte <b>Název</b> a <b>Popis</b> a zvolte <b>Založit kurz</b>. Nový kurz je koncept; publikovat ho můžete po uložení. Existující kurz otevřete odkazem <b>Upravit</b> u jeho karty.",
+            "content": "Zvolte <b>Nový kurz</b>, vyplňte <b>Název</b> a <b>Popis</b> a zvolte <b>Založit kurz</b>. Nový kurz je koncept; publikovat ho můžete po uložení. Existující kurz otevřete odkazem <b>Upravit</b> v jeho řádku.",
             "meta": {},
             "items": []
           }
