@@ -8,7 +8,7 @@
       "id": "p1",
       "type": "paragraph",
       "data": {
-        "text": "Po přihlášení se otevře <b>Přehled</b> (v hlavní nabídce vlevo nahoře): na jednom místě rozdělaná práce a čerstvé výsledky. Každý blok se načítá zvlášť; když jeden selže, ostatní fungují a blok nabídne <b>Zkusit znovu</b>."
+        "text": "Po přihlášení se otevře <b>Přehled</b> (v hlavní nabídce vlevo nahoře): na jednom místě rozdělaná práce a čerstvé výsledky, to nejdůležitější nahoře. Každý blok se načítá zvlášť; když jeden selže, ostatní fungují a blok nabídne <b>Zkusit znovu</b>."
       }
     },
     {
@@ -49,7 +49,7 @@
         "meta": {},
         "items": [
           {
-            "content": "<b>Pokračovat ve čtení</b>: kapitoly, které jste začali číst, s postupem „Přečteno X z Y“. <b>Pokračovat</b> otevře podkapitolu, kde jste skončili, i na jiném počítači nebo telefonu.",
+            "content": "<b>Pokračovat ve čtení</b>: kapitoly, které jste začali číst, s postupem „Přečteno X z Y“; první z nich je velká a přes celou šířku. <b>Pokračovat</b> otevře podkapitolu, kde jste skončili, i na jiném počítači nebo telefonu.",
             "meta": {},
             "items": []
           },
@@ -59,12 +59,12 @@
             "items": []
           },
           {
-            "content": "<b>Kvízy k vyplnění</b>: rozepsané kvízy se zbývajícím časem (<b>Dokončit</b> naváže na stejný pokus) a publikované kvízy, které jste ještě nevyplnili.",
+            "content": "<b>Kvízy k vyplnění</b>: rozepsané kvízy se štítkem <b>Rozepsaný</b> a zbývajícím časem (<b>Dokončit</b> naváže na stejný pokus) a publikované kvízy, které jste ještě nevyplnili.",
             "meta": {},
             "items": []
           },
           {
-            "content": "<b>Poslední výsledky</b>, <b>Moje studium</b> (co si zopakovat podle posledních výsledků; celé na profilu, návod <i>Moje studium a data o mém učení</i>) a <b>Nově publikováno</b> (nové kapitoly a kvízy).",
+            "content": "<b>Poslední výsledky</b> a <b>Moje studium</b> (co si zopakovat podle posledních výsledků; celé na profilu, návod <i>Moje studium a data o mém učení</i>). Úplně dole je <b>Nově publikováno</b> (nové kapitoly a kvízy).",
             "meta": {},
             "items": []
           }
@@ -78,7 +78,7 @@
         "file": {
           "url": "/api/docs/images/dashboard-student.webp"
         },
-        "alt": "Přehled studentky s bloky Pokračovat ve čtení, Moje kurzy, Kvízy k vyplnění a Poslední výsledky",
+        "alt": "Přehled studentky s bloky Pokračovat ve čtení, Moje kurzy a Kvízy k vyplnění",
         "caption": "Přehled studenta",
         "withBorder": true
       }
@@ -104,17 +104,17 @@
             "items": []
           },
           {
+            "content": "<b>Vyžaduje pozornost</b>: vaše kapitoly s problémem v oblastech modelu (odkaz v textu nebo hlavní oblast podkapitoly vede na oblast, která v modelu už není) a kvízy s nálezem v Kontrole (například otázka na model, který se změnil). <b>Opravit</b> otevře editor; odkaz pod blokem vypíše všechny kapitoly k opravě. Když je co opravit, stojí tento blok první přes celou šířku; když je vše v pořádku, je to jeden řádek pod koncepty a odevzdanými kvízy.",
+            "meta": {},
+            "items": []
+          },
+          {
             "content": "<b>Moje koncepty</b>: vaše rozepsané kapitoly a kvízy s odkazem <b>Upravit</b>.",
             "meta": {},
             "items": []
           },
           {
-            "content": "<b>Nově odevzdané kvízy</b>: vaše kvízy, které studenti nedávno odevzdali, s počtem odevzdání, průměrem a nejhorší otázkou; <b>Výsledky</b> otevře výsledky kvízu.",
-            "meta": {},
-            "items": []
-          },
-          {
-            "content": "<b>Vyžaduje pozornost</b>: vaše kapitoly s problémem v oblastech modelu (odkaz v textu nebo hlavní oblast podkapitoly vede na oblast, která v modelu už není) a kvízy s nálezem v Kontrole (například otázka na model, který se změnil). <b>Opravit</b> otevře editor; odkaz pod blokem vypíše všechny kapitoly k opravě.",
+            "content": "<b>Nově odevzdané kvízy</b>: vaše kvízy, které studenti nedávno odevzdali, s čísly ve sloupcích <b>Odevzdání</b>, <b>Průměr</b> a <b>Nejhorší otázka</b> (u prvních dvou kvízů, u dalších datum posledního odevzdání); <b>Výsledky</b> otevře výsledky kvízu.",
             "meta": {},
             "items": []
           },
@@ -133,7 +133,7 @@
         "file": {
           "url": "/api/docs/images/dashboard-teacher.webp"
         },
-        "alt": "Přehled učitelky s bloky Moje koncepty, Nově odevzdané kvízy a Vyžaduje pozornost s kapitolou, která má rozbitý odkaz na oblast",
+        "alt": "Přehled učitelky s blokem Vyžaduje pozornost nahoře (kapitola s rozbitým odkazem na oblast) a s bloky Moje koncepty a Nově odevzdané kvízy",
         "caption": "Přehled učitele",
         "withBorder": true
       }

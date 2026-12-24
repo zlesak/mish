@@ -280,8 +280,13 @@ Then(
     const row = block(page, 'submitted').getByRole('listitem').filter({ hasText: teacher.submitted.quiz.name });
     await expect(row).toBeVisible();
     // 1 of 2 answers right: average 50 %, the worst question is the second (0 %).
-    await expect(row).toContainText(/Průměr 50\s?%/);
-    await expect(row).toContainText(/nejhorší otázka 2 \(0\s?%\)/);
+    // The numbers stand under their names (#662): a term and its value in turn.
+    await expect(row.getByRole('term')).toHaveText([
+      t('submitted.stats.count'),
+      t('submitted.stats.average'),
+      t('submitted.stats.worst'),
+    ]);
+    await expect(row.getByRole('definition')).toHaveText(['1', /^50\s?%$/, /^2\. \(0\s?%\)$/]);
     await expect(row.getByRole('link', { name: new RegExp(`^${t('submitted.results')}`) })).toHaveAttribute(
       'href',
       `/quizzes/${teacher.submitted.quiz.id}/results`,
