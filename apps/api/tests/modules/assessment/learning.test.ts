@@ -55,6 +55,7 @@ function close(a: AttemptDocument, answers: Record<string, SavedAnswerDoc>, ende
     userId: a.userId,
     userName: 'Bart Student',
     name: a.quizName,
+    nameKey: a.quizName,
     chapterId: a.chapterId,
     chapterName: a.chapterName,
     completion: 'submitted',

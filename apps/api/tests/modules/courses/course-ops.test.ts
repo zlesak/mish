@@ -20,6 +20,7 @@ import {
   type Harness,
   type Who,
 } from './courses.fixture';
+import { EMPTY_AFTER_FOLDING, HITS, MISSES, SEARCHED_NAME } from '../../shared/name-queries';
 
 // Courses (PV-3, ADR 0009 R85, R86) over HTTP in the app's composition: CRUD, ordered chapters, Q10 A, Q15 with the
 // last owner and OWNER_NOT_TEACHER, the CRS-031 limits, Moje kurzy (CRS-030), the student view of a course (CRS-006,
@@ -538,6 +539,18 @@ describe('#449: the course listing filters (searchText, state, sort, paging)', (
     expect(await ids(`searchText=${encodeURIComponent('{"$ne":null}')}`, alice)).toEqual([]);
     // Both given: both apply (as listChapters).
     expect(await ids('searchText=mozek&name=lebka', alice)).toEqual([]);
+  });
+
+  it('#733: name and searchText without diacritics, any case and spacing, literally', async () => {
+    const open = await c.chapter(alice, 'Otevřená', 'all');
+    const found = await c.course(alice, SEARCHED_NAME, [open]);
+    const other = await c.course(alice, 'Pánev', [open]);
+    for (const param of ['name', 'searchText']) {
+      for (const q of HITS) expect(await ids(`${param}=${encodeURIComponent(q)}`, alice), q).toEqual([found]);
+      for (const q of MISSES) expect(await ids(`${param}=${encodeURIComponent(q)}`, alice), q).toEqual([]);
+      for (const q of EMPTY_AFTER_FOLDING)
+        expect((await ids(`${param}=${encodeURIComponent(q)}`, alice)).sort(), q).toEqual([found, other].sort());
+    }
   });
 
   it('searchText and state: limits and bad values are 400 REQUEST_INVALID naming the parameter', async () => {

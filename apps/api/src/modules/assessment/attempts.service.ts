@@ -26,6 +26,7 @@ import {
   type Rng,
 } from '@mish/quiz-core/attempt';
 import { grade, type SubmittedAnswer } from '@mish/quiz-core/grading';
+import { normalizeSearchText } from '@mish/content';
 import { UsersPublicApi } from '../users';
 import { attemptReadFilter } from './access';
 import {
@@ -440,6 +441,7 @@ export class AttemptsService implements OnModuleInit {
         userId: doc.userId,
         userName,
         name: doc.quizName,
+        nameKey: normalizeSearchText(doc.quizName),
         chapterId: doc.chapterId,
         chapterName: doc.chapterName,
         completion: submitted ? 'submitted' : 'expired',

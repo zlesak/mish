@@ -181,6 +181,7 @@ async function seedChapter(id: string, options: SeedOptions = {}): Promise<void>
     _id: id,
     name: `Kapitola ${id}`,
     nameKey: `kapitola ${id}`,
+    creatorNameKey: '',
     description: null,
     content: { blocks: options.blocks ?? blocks() } as never,
     mainModelId: 'm-1',

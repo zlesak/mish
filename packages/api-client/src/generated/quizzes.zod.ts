@@ -70,13 +70,17 @@ export const ListQuizzesQueryParams = zod.object({
   sortBy: zod
     .enum(['name', 'created', 'updated', 'description', 'creatorId', 'creatorName'])
     .default(listQuizzesQuerySortByDefault)
-    .describe('Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků).'),
+    .describe(
+      'Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí\nbez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.\n',
+    ),
   sortDir: zod.enum(['asc', 'desc']).default(listQuizzesQuerySortDirDefault).describe('Směr řazení.'),
   name: zod
     .string()
     .max(listQuizzesQueryNameMax)
     .optional()
-    .describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).'),
+    .describe(
+      'Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).\nJen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).\n',
+    ),
   searchText: zod
     .string()
     .max(listQuizzesQuerySearchTextMax)
@@ -97,7 +101,7 @@ export const ListQuizzesQueryParams = zod.object({
     .string()
     .max(listQuizzesQueryCreatorNameMax)
     .optional()
-    .describe('Část jména autora, bez ohledu na velikost písmen. Nejvýš 200 znaků (#414).'),
+    .describe('Část jména autora, porovnává se jako `name` (SRC-008). Nejvýš 200 znaků (#414).'),
   createdFrom: zod.iso
     .datetime({ offset: true })
     .optional()

@@ -84,9 +84,6 @@ export interface ChapterGuardDocument {
   touched?: Date;
 }
 
-/** Name key: NFD, no combining marks, lower case (SRC-008). */
-export const foldKey = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-
 /** The quiz-core quiz of a stored document (the key included; never serialized as is). */
 export function toCoreQuiz(doc: QuizDocument): Quiz {
   return {

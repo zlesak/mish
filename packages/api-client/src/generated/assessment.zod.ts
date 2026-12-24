@@ -2572,13 +2572,17 @@ export const ListQuizResultsQueryParams = zod.object({
   sortBy: zod
     .enum(['created', 'name', 'percentage', 'totalScore', 'userName'])
     .default(listQuizResultsQuerySortByDefault)
-    .describe('Pole pro řazení (#91 řazení podle skóre).'),
+    .describe(
+      'Pole pro řazení (#91 řazení podle skóre). `name` se řadí bez ohledu na diakritiku a velikost písmen (SRC-008);\nstejné hodnoty rozhodne id, takže pořadí drží i mezi stránkami.\n',
+    ),
   sortDir: zod.enum(['asc', 'desc']).default(listQuizResultsQuerySortDirDefault).describe('Směr řazení.'),
   name: zod
     .string()
     .max(listQuizResultsQueryNameMax)
     .optional()
-    .describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).'),
+    .describe(
+      'Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).\nJen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).\n',
+    ),
   createdFrom: zod.iso
     .datetime({ offset: true })
     .optional()

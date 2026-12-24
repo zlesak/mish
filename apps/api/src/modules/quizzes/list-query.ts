@@ -1,6 +1,7 @@
 import type { Filter, Sort } from 'mongodb';
+import { normalizeSearchText } from '@mish/content';
 import { literalRegex } from '../../shared/query-text';
-import { foldKey, type ListQuery, type QuizDocument } from './quiz';
+import { type ListQuery, type QuizDocument } from './quiz';
 
 /**
  * The filters of listQuizzes that do not depend on who asks (the access filter is separate), shared by the plain list and
@@ -10,11 +11,11 @@ import { foldKey, type ListQuery, type QuizDocument } from './quiz';
 export function listConditions(query: ListQuery): Filter<QuizDocument>[] {
   const and: Filter<QuizDocument>[] = [];
   for (const text of [query.name, query.searchText]) {
-    const key = foldKey(text?.trim() ?? '');
+    const key = normalizeSearchText(text ?? '');
     if (key !== '') and.push({ nameKey: { $regex: literalRegex(key) } });
   }
   if (query.creatorId !== undefined) and.push({ creatorId: { $in: query.creatorId } });
-  const creator = foldKey(query.creatorName?.trim() ?? '');
+  const creator = normalizeSearchText(query.creatorName ?? '');
   if (creator !== '') and.push({ creatorNameKey: { $regex: literalRegex(creator) } });
   if (query.ownerId !== undefined) and.push({ ownerId: query.ownerId });
   if (query.state !== undefined) and.push({ state: query.state });

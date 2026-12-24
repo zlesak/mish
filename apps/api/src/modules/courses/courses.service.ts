@@ -116,7 +116,7 @@ export class CoursesService {
     // `name` and `searchText` (#449, the listing's search box) both match the name; both given = both apply (AND), as
     // listChapters. Literal (escaped) text against the normalized key: no regex of the caller's, no ReDoS (SRC-002).
     for (const text of [query.name, query.searchText]) {
-      const key = text === undefined ? '' : courseNameKey(text.trim());
+      const key = text === undefined ? '' : courseNameKey(text);
       if (key) base.push({ nameKey: { $regex: literalRegex(key) } });
     }
     // #449: Stav narrows only. It is ANDed with the access filter below, so a student's `draft` is an empty page.

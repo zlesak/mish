@@ -631,7 +631,9 @@ components:
     SortBy:
       name: sortBy
       in: query
-      description: Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků).
+      description: |
+        Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí
+        bez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.
       required: false
       schema:
         type: string
@@ -649,7 +651,9 @@ components:
     Name:
       name: name
       in: query
-      description: Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).
+      description: |
+        Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).
+        Jen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).
       required: false
       schema:
         $ref: '#/components/schemas/QueryText'
@@ -676,7 +680,7 @@ components:
     CreatorName:
       name: creatorName
       in: query
-      description: Část jména autora, bez ohledu na velikost písmen. Nejvýš 200 znaků (#414).
+      description: Část jména autora, porovnává se jako `name` (SRC-008). Nejvýš 200 znaků (#414).
       required: false
       schema:
         $ref: '#/components/schemas/QueryText'

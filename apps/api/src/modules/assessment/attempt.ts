@@ -61,6 +61,8 @@ export interface ResultDocument {
   userName: string | null;
   /** Quiz name from the attempt snapshot (ASM-042). */
   name: string;
+  /** `normalizeSearchText(name)` (SRC-008): the quiz name is searched and sorted by it. */
+  nameKey: string;
   chapterId: string | null;
   chapterName: string | null;
   completion: Completion;

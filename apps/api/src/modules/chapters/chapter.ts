@@ -68,7 +68,7 @@ export const MAX_COLLABORATORS = 50;
 export interface ChapterDocument {
   _id: string;
   name: string;
-  /** Lower-case name for sorting by name without a collation on the whole query. */
+  /** `normalizeSearchText(name)` (SRC-008): the name is searched and sorted by it. */
   nameKey: string;
   description: string | null;
   content: ChapterContent;
@@ -83,6 +83,8 @@ export interface ChapterDocument {
   ownerId: string | null;
   creatorId: string;
   creatorName: string | null;
+  /** `normalizeSearchText(creatorName)`, '' without a name: the author is searched and sorted by it. */
+  creatorNameKey: string;
   created: Date;
   updated: Date;
   /** F18 / CH-023: optimistic locking, 1 for a new chapter, +1 on every write. */
@@ -231,6 +233,7 @@ export const LIST_PROJECTION = {
   subchapterModels: 0,
   mainAreas: 0,
   nameKey: 0,
+  creatorNameKey: 0,
   issueSync: 0,
 } as const;
 
