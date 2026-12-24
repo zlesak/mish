@@ -2,6 +2,8 @@
 // a missing hashed file is a 404, and every page carries the production Content-Security-Policy read from
 // infra/nginx/snippets/headers-page.conf (the shell's index.html, also as the SPA fallback: headers-document.conf, like
 // nginx's location = /index.html), so the e2e run fails on anything the CSP would block (inline styles, external fonts).
+// With MISH_LANDING_SCAN set, `/landing/scan/` is served from that folder: the landing page's scan is not part of the
+// release (apps/shell/src/landing/scan.ts).
 // Usage: node tools/mf-config/src/serve.ts <port> <release dir>
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -51,6 +53,7 @@ const types: Record<string, string> = {
   '.json': 'application/json; charset=utf-8',
   '.woff2': 'font/woff2',
   '.glb': 'model/gltf-binary',
+  '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
   // The icon set of the shell (#254); nginx's mime.types says the same.
   '.png': 'image/png',
@@ -65,10 +68,13 @@ if (import.meta.main) {
   const csp = productionCsp();
   const htmlCsp = documentCsp();
   const authCallbackCsp = callbackCsp();
+  const scan = process.env['MISH_LANDING_SCAN'];
   createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
     let file = path.join(root, decodeURIComponent(url.pathname));
-    if (!file.startsWith(root)) {
+    const scanName = /^\/landing\/scan\/([\w-]+\.(?:glb|webp))$/.exec(url.pathname)?.[1];
+    if (scan && scanName) file = path.resolve(scan, scanName);
+    else if (!file.startsWith(root)) {
       res.writeHead(403).end();
       return;
     }

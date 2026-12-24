@@ -70,7 +70,16 @@
   margin: var(--mish-space-4) var(--mish-space-4) 0;
 }
 
+/* Content that places the h1 itself: the notice still keeps the side spacing. */
+.sceneNotice {
+  padding: var(--mish-space-4);
+}
+
 @media (width >= 48rem) {
+  .sceneNotice {
+    padding-inline: var(--mish-space-6);
+  }
+
   .scene > .heading {
     padding-inline: var(--mish-space-6);
   }

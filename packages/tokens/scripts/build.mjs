@@ -60,22 +60,35 @@ function cssFormat(tokens) {
   const declarations = (/** @type {[string, string][]} */ list) => list.map(([n, v]) => `  ${n}: ${v};`).join('\n');
   const darkBlock = declarations(dark.map((t) => [cssName(keyOf(t)), String(t.$extensions?.mish?.dark)]));
   return `/* ${HEADER} */
-/* Light is the default; dark follows the system unless data-theme on <html> says otherwise. */
+/* Light is the default; dark follows the system unless data-theme on <html> says otherwise. Dark is for a screen
+   only: paper always carries the light mode (#770). */
 :root {
   color-scheme: light;
 ${declarations(tokens.map((t) => [cssName(keyOf(t)), lightCss(t)]))}
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
 ${darkBlock.replaceAll(/^/gm, '  ')}
   }
 }
 
-:root[data-theme='dark'] {
-  color-scheme: dark;
-${darkBlock}
+@media screen {
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+${darkBlock.replaceAll(/^/gm, '  ')}
+  }
+}
+
+/* A surface with a colour of its own (header, button, badge, notice) keeps it on paper also without "background
+   graphics", else its light text would stand on white. The page itself prints white. */
+@media print {
+  :root {
+    ${cssName('color-bg')}: var(${cssName('color-surface')});
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
 }
 `;
 }

@@ -97,6 +97,7 @@ const NOT_IN_STEP: Record<string, string> = {
   '@mish/i18n#test': 'the translation check has its own step',
   '@mish/service-kit#build': 'the build step of ci.yml covers every package the apps use',
   '@mish/api-client#test': 'its tests read the generated client only',
+  '@mish/shell#build': 'the build step of ci.yml builds every app on every pull request',
 };
 
 type Step = {

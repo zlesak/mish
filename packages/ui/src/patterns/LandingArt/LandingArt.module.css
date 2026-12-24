@@ -124,7 +124,7 @@
   display: none;
 }
 
-@media (prefers-color-scheme: dark) {
+@media screen and (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .logoLight {
     display: none;
   }
@@ -134,12 +134,14 @@
   }
 }
 
-:root[data-theme='dark'] .logoLight {
-  display: none;
-}
+@media screen {
+  :root[data-theme='dark'] .logoLight {
+    display: none;
+  }
 
-:root[data-theme='dark'] .logoDark {
-  display: block;
+  :root[data-theme='dark'] .logoDark {
+    display: block;
+  }
 }
 
 .visuallyHidden {
