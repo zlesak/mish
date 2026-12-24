@@ -50,11 +50,11 @@ const openModel = [
 /** The scene has drawn the model with its texture (the viewer's state, as e2e/lib/scene.ts waits for it). */
 const sceneReady = [{ waitForSelector: '[data-viewer-state="idle"]' }, { wait: 2000 }];
 /**
- * The panel "Textura a oblasti" opened (closed below 64 rem, as these pictures are taken), the areas texture in "Textura
- * modelu", then one area in "Oblasti modelu" (as e2e/lib/scene.ts).
+ * The panel "Textura a oblasti" (open from the start at the width these pictures are taken at), the areas texture in
+ * "Textura modelu", then one area in "Oblasti modelu" (as e2e/lib/scene.ts).
  */
 const showArea = (area) => [
-  { click: { role: 'button', name: '^Textura a oblasti$' } },
+  { waitForSelector: '[data-panel-toggle="panel"] button[aria-expanded="true"]' },
   { click: { role: 'combobox', name: '^Textura modelu' } },
   { click: { role: 'option', name: '^Výběžky a plochy( \\(\\d+\\))?$' } },
   { fill: { label: '^Oblasti modelu', text: area } },

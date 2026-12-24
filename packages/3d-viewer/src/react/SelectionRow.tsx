@@ -4,6 +4,8 @@ import { useTranslation } from '@mish/i18n';
 import { IconButton } from './ViewerControls';
 import styles from './SpecimenPanel.module.css';
 
+const GROUP = 'group';
+
 export interface SelectionRowProps {
   /** "Vybraná oblast: …"; `null` = nothing selected. */
   text: string | null;
@@ -61,6 +63,8 @@ export function SelectionRow({
       data-empty={empty || undefined}
       data-callout-obstacle={empty ? undefined : ''}
       tabIndex={-1}
+      // It takes the focus on a phone: named, so that is not read as a nameless block (its text is the live region).
+      {...(empty ? {} : { role: GROUP, 'aria-label': t('panel.selection') })}
     >
       {text && color ? <span className={styles.swatch} style={{ backgroundColor: color }} aria-hidden="true" /> : null}
       <p className={styles.rowText} role="status">
@@ -68,20 +72,23 @@ export function SelectionRow({
         {text && textureName ? <span className={styles.rowTexture}> {textureName}</span> : null}
         {note ? <span className={styles.rowNote}> {note}</span> : null}
       </p>
-      {text && onFocusArea ? (
-        <span ref={keepFocus} className={styles.rowButton}>
-          <IconButton variant="quiet" label={t('controls.focusArea')} shortcut="focusArea" onPress={onFocusArea}>
-            <Crosshair className={styles.glyph} strokeWidth={1.75} aria-hidden="true" focusable="false" />
-          </IconButton>
-        </span>
-      ) : null}
-      {text && onClear ? (
-        <span ref={keepFocus} className={styles.rowButton}>
-          <IconButton variant="quiet" label={t('areas.clear')} onPress={onClear}>
-            <X className={styles.glyph} strokeWidth={1.75} aria-hidden="true" focusable="false" />
-          </IconButton>
-        </span>
-      ) : null}
+      {/* One block at the end of the row, so the two never wrap apart (320 px). */}
+      <div className={styles.rowButtons} data-row-buttons="">
+        {text && onFocusArea ? (
+          <span ref={keepFocus} className={styles.rowButton}>
+            <IconButton variant="quiet" label={t('controls.focusArea')} shortcut="focusArea" onPress={onFocusArea}>
+              <Crosshair className={styles.glyph} strokeWidth={1.75} aria-hidden="true" focusable="false" />
+            </IconButton>
+          </span>
+        ) : null}
+        {text && onClear ? (
+          <span ref={keepFocus} className={styles.rowButton}>
+            <IconButton variant="quiet" label={t('areas.clear')} onPress={onClear}>
+              <X className={styles.glyph} strokeWidth={1.75} aria-hidden="true" focusable="false" />
+            </IconButton>
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 }

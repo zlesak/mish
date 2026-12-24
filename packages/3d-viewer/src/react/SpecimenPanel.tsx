@@ -1,4 +1,4 @@
-import { useId, useImperativeHandle, useRef, type KeyboardEvent, type Ref } from 'react';
+import { useId, useImperativeHandle, useLayoutEffect, useRef, type KeyboardEvent, type Ref } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
@@ -11,11 +11,21 @@ export interface SpecimenPanelHandle {
   focusAreas(): boolean;
   /** An area was chosen: on a phone the panel closes, so the model shows. `true` when it did. */
   closeOnPhone(): boolean;
+  /** Closes what is open, on any screen. `true` when something was. */
+  close(): boolean;
+  /** The panel or a part of it is open. */
+  shown(): boolean;
 }
 
 export interface SpecimenPanelProps extends SpecimenContentProps {
   /** Open from the start on a wide screen (the page of a model); a chapter starts closed. */
   openOnWide: boolean;
+  /** The stage is wide enough for a panel open from the start. */
+  wide: boolean;
+  /** The layout of a phone: the panel is a bar below the model. */
+  narrow: boolean;
+  /** The panel or a part of it has just opened: what shares its place may step aside. */
+  onShown?: () => void;
   ref?: Ref<SpecimenPanelHandle>;
 }
 
@@ -24,10 +34,30 @@ export interface SpecimenPanelProps extends SpecimenContentProps {
  * the model and behind two buttons below it on a phone. Escape closes it before anything else does (the full screen),
  * and the focus goes back to the button.
  */
-export function SpecimenPanel({ openOnWide, texture, areas, noNamedAreas, ref }: SpecimenPanelProps) {
+export function SpecimenPanel({
+  openOnWide,
+  wide,
+  narrow,
+  onShown,
+  texture,
+  areas,
+  noNamedAreas,
+  ref,
+}: SpecimenPanelProps) {
   const { t } = useTranslation('viewer');
   const id = useId();
-  const panel = useSpecimenPanel(openOnWide);
+  const panel = useSpecimenPanel(openOnWide, wide, narrow, () => {
+    const part = document.activeElement?.closest(`[id="${id}-content"] [data-panel-section]`);
+    return (part?.getAttribute('data-panel-section') as SpecimenSection | undefined) ?? null;
+  });
+  const shown = panel.open || !!panel.section;
+  const heardRef = useRef(onShown);
+  useLayoutEffect(() => {
+    heardRef.current = onShown;
+  });
+  useLayoutEffect(() => {
+    if (shown) heardRef.current?.();
+  }, [shown]);
   const root = useRef<HTMLDivElement>(null);
   const hasAreas = !!areas || !!noNamedAreas;
 
@@ -47,6 +77,12 @@ export function SpecimenPanel({ openOnWide, texture, areas, noNamedAreas, ref }:
       panel.close();
       return true;
     },
+    close() {
+      if (!shown) return false;
+      panel.close();
+      return true;
+    },
+    shown: () => shown,
   }));
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -114,10 +150,10 @@ export function SpecimenPanel({ openOnWide, texture, areas, noNamedAreas, ref }:
         data-callout-obstacle=""
         hidden={panel.narrow ? !section : !panel.open}
       >
-        <div hidden={panel.narrow && section !== 'texture'}>
+        <div data-panel-section="texture" hidden={panel.narrow && section !== 'texture'}>
           <TextureContent texture={texture} />
         </div>
-        <div className={styles.areasSlot} hidden={panel.narrow && section !== 'areas'}>
+        <div data-panel-section="areas" className={styles.areasSlot} hidden={panel.narrow && section !== 'areas'}>
           <AreasContent areas={areas} noNamedAreas={noNamedAreas} />
         </div>
       </div>

@@ -151,6 +151,7 @@
     "textureValue": "Model texture: {name}",
     "areasValue": "Model areas · {count, number}",
     "noNamedAreas": "This texture has no named areas.",
-    "selectionOnMain": "The selection is shown on the main texture. Clear it to go back to {name}."
+    "selectionOnMain": "The selection is shown on the main texture. Clear it to go back to {name}.",
+    "selection": "Selection"
   }
 }

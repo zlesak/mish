@@ -123,6 +123,49 @@ test(
   },
 );
 
+// #668: the panel of areas, "Vzhled" and the row of the selection share the scene of a chapter, which is low beside the
+// text. Nothing of the first two may lie on the row, whichever was opened last, also with text of 200 %.
+for (const size of ['100%', '200%']) {
+  test(
+    `the row of the selection is never covered in a chapter at 1440×900 (text ${size})`,
+    { tag: ['@chapters', '@stack'] },
+    async ({ page }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await read(page);
+      await expect(page.locator('[data-viewer-state]')).toHaveAttribute('data-viewer-state', /idle|fallback/, {
+        timeout: 30_000,
+      });
+      await page.addStyleTag({ content: `html { font-size: ${size}; }` });
+      await openAreaList(page, text('viewer:areas.label'));
+      await shownText(page).getByRole('button', { name: SEED_AREA_LINK_TEXT }).click();
+      await expect(selectionRow(page)).toContainText(AREA_NAME);
+      /** The least distance from the row to anything opened or pressed in the rail; negative = it lies on the row. */
+      const clearance = () =>
+        page.locator('[data-tip-bounds]').evaluate((stage) => {
+          const row = stage.querySelector('[data-selection-row]')!.getBoundingClientRect();
+          // What is scrolled out of the panel's own content is clipped there, so only the content's box counts.
+          const parts = [...stage.querySelectorAll('button, [data-panel-content], [role="group"]')].filter(
+            (part) => !part.closest('[data-selection-row]') && !part.parentElement!.closest('[data-panel-content]'),
+          );
+          return Math.min(
+            ...parts
+              .map((part) => part.getBoundingClientRect())
+              .filter((box) => box.width > 0 && box.height > 0)
+              .map((box) =>
+                Math.max(row.left - box.right, box.left - row.right, row.top - box.bottom, box.top - row.bottom),
+              ),
+          );
+        });
+      await expect.poll(clearance).toBeGreaterThan(0);
+      await page.getByRole('button', { name: text('viewer:appearance.show') }).click();
+      await expect(page.getByRole('group', { name: text('viewer:appearance.group') })).toBeVisible();
+      await expect.poll(clearance).toBeGreaterThan(0);
+      await openAreaList(page, text('viewer:areas.label'));
+      await expect.poll(clearance).toBeGreaterThan(0);
+    },
+  );
+}
+
 // #615 (CH-053): a subchapter without a main area opens on the first area its text links to, one with neither on the
 // whole model, and coming back shows the area again.
 test(

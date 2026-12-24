@@ -204,6 +204,9 @@ describe('#268 fullscreen in the viewer', () => {
     await waitFor(() => expect(stage.getAttribute('data-fullscreen')).toBe('fallback'));
     expect(screen.getByRole('button', { name: 'Ukončit celou obrazovku' })).toBeTruthy();
 
+    // The panel "Textura a oblasti" open over the model closes first (#668), the next Escape leaves.
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(stage.getAttribute('data-fullscreen')).toBe('fallback');
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(stage.hasAttribute('data-fullscreen')).toBe(false));
 
@@ -848,7 +851,9 @@ describe('#452 the control help moved behind "?"', () => {
     await user.keyboard('{Escape}');
     expect(helpPanel()).toBeNull();
     expect(root.getAttribute('data-fullscreen')).toBe('fallback');
-    // The next Escape leaves fullscreen as before.
+    // Then the open panel "Textura a oblasti" closes (#668), and the next Escape leaves fullscreen.
+    await user.keyboard('{Escape}');
+    expect(root.getAttribute('data-fullscreen')).toBe('fallback');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(root.hasAttribute('data-fullscreen')).toBe(false));
   });

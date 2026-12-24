@@ -1153,7 +1153,10 @@ export const AppearanceBesideCameraPanel: Story = {
     await expectAppearanceUnobscured(canvasElement);
     await expectCubeApart(canvasElement);
     for (const name of ['Oddálit', 'Otočit nahoru', 'Přiblížit', 'Zaměřit oblast', 'Celá obrazovka']) {
-      await expectWhole(page.getByRole('button', { name }));
+      const button = page.getByRole('button', { name });
+      // The stage is taller than this window (450 px): the page scrolls to what lies under its edge.
+      button.scrollIntoView({ block: 'nearest' });
+      await expectWhole(button);
     }
     (document.activeElement as HTMLElement | null)?.blur();
   },

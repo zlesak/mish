@@ -30,6 +30,7 @@ export default function TextureScene({ model, textureId, areaColor, onSelect }: 
       areas={areas}
       highlightedArea={selected}
       onAreaSelect={(area) => onSelect(area ? { textureId: area.textureId, color: area.color } : null)}
+      areaList="collapsible"
       {...(input?.name ? { modelName: input.name } : {})}
       {...(model.orientation ? { orientation: model.orientation } : {})}
       getToken={getAccessToken}

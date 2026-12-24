@@ -151,6 +151,7 @@
     "textureValue": "Textura modelu: {name}",
     "areasValue": "Oblasti modelu · {count, number}",
     "noNamedAreas": "Tato textura nemá pojmenované oblasti.",
-    "selectionOnMain": "Výběr je vidět na hlavní textuře. Po zrušení se vrátí {name}."
+    "selectionOnMain": "Výběr je vidět na hlavní textuře. Po zrušení se vrátí {name}.",
+    "selection": "Výběr"
   }
 }

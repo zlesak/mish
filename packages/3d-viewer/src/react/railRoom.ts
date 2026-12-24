@@ -1,10 +1,28 @@
-import { useLayoutEffect, type RefObject } from 'react';
+import { useLayoutEffect, useRef, type RefObject } from 'react';
 
 /** Room kept between the rail and the camera panel below it (CSS px, --mish-space-2). */
 const GAP = 8;
 
 /** The least width beside the camera panel in which the row of the selection stays beside it (CSS px). */
 const ROW_ROOM = 256;
+
+/** The least height of the rail that holds the panel "Textura a oblasti" and an open "Vzhled" together (rem, #668). */
+const BOTH_REM = 30;
+
+/** From this width of the stage the page of a model has its panel open from the start (rem, #668). */
+const WIDE_STAGE_REM = 50;
+
+const rem = () => parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+
+/** Whether the panel and an open "Vzhled" both fit the rail; a rail that has no height to read holds both. */
+export function railHoldsBoth(rail: HTMLElement): boolean {
+  const { height } = rail.getBoundingClientRect();
+  return height === 0 || height >= BOTH_REM * rem();
+}
+
+/** Whether the stage is wide enough for a panel open from the start; a stage without a layout counts as wide. */
+export const stageIsWide = (stage: HTMLElement): boolean =>
+  stage.clientWidth === 0 || stage.clientWidth >= WIDE_STAGE_REM * rem();
 
 /**
  * Keeps the row of the selection (#668) clear of the camera panel: in the width left of it, and where that is too
@@ -49,15 +67,31 @@ export function measureRailRoom(rail: HTMLElement): void {
   else rail.style.setProperty('--rail-room', `${Math.max(0, Math.floor(Math.min(...tops) - box.top - GAP))}px`);
 }
 
-/** Measures whenever the stage or the camera panel (opened, folded) changes size, the first time on mount. */
-export function useRailRoom(railRef: RefObject<HTMLElement | null>, narrow: boolean): void {
+/**
+ * Measures whenever the stage or the camera panel (opened, folded) changes size, the first time on mount; `measured`
+ * then hears of it.
+ */
+export function useRailRoom(
+  railRef: RefObject<HTMLElement | null>,
+  narrow: boolean,
+  measured?: (stage: HTMLElement) => void,
+): void {
+  const heardRef = useRef(measured);
+  useLayoutEffect(() => {
+    heardRef.current = measured;
+  });
   useLayoutEffect(() => {
     const rail = railRef.current;
     const stage = rail?.parentElement;
     if (!rail || !stage) return undefined;
     // A ResizeObserver reports every target once on observe(): that is the first measurement, before the first paint.
     if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(() => measureRailRoom(rail));
+    const observer = new ResizeObserver(() => {
+      measureRailRoom(rail);
+      heardRef.current?.(stage);
+    });
+    // At once as well, so that nothing is pressed before the first report (the panel's button would move under it).
+    heardRef.current?.(stage);
     observer.observe(stage);
     for (const part of stage.querySelectorAll('[data-camera-panel], [data-selection-row]')) observer.observe(part);
     return () => observer.disconnect();

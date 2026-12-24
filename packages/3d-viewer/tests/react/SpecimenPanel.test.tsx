@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ViewerArea } from '../../src/react/areas';
 import { ModelViewer, type ModelViewerProps } from '../../src/react/ModelViewer';
 import type { AreaPick, SceneCallbacks } from '../../src/scene/types';
@@ -84,6 +84,43 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const press = (name: string | RegExp) => userEvent.click(button(name));
 const miss = () => act(() => scene.callbacks!.onAreaPicked!({ textureId: 'parts', color: '#123456' } as AreaPick));
 
+/** The size of the stage and the height of its rail, as a browser would report them; `resize` tells the observers. */
+function stageOf(initial: { width: number; rail?: number }) {
+  let size = { rail: 700, ...initial };
+  const observers = new Set<() => void>();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly callback: () => void) {}
+      observe() {
+        if (observers.has(this.callback)) return;
+        observers.add(this.callback);
+        queueMicrotask(this.callback);
+      }
+      unobserve() {}
+      disconnect() {
+        observers.delete(this.callback);
+      }
+    },
+  );
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.hasAttribute('data-tip-bounds') ? size.width : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(0, 0, 300, this.hasAttribute('data-scene-overlay') ? size.rail : 0);
+  });
+  return (next: { width?: number; rail?: number }) =>
+    act(() => {
+      size = { ...size, ...next };
+      observers.forEach((observer) => observer());
+    });
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
 beforeEach(() => {
   scene.callbacks = null;
   scene.created = 0;
@@ -99,12 +136,15 @@ describe('the panel "Textura a oblasti"', () => {
     expect(screen.queryByRole('combobox')).toBeNull();
   });
 
-  it('is closed below 64 rem, and in a chapter on any screen', async () => {
-    screenOf(900);
-    const view = await show(detail());
+  it('is open from the start by the width of the stage, not of the window, and closed in a chapter', async () => {
+    stageOf({ width: 799 });
+    const narrow = await show(detail());
     expect(button('Textura a oblasti').getAttribute('aria-expanded')).toBe('false');
-    view.unmount();
-    screenOf(1440);
+    narrow.unmount();
+    stageOf({ width: 800 });
+    const wide = await show(detail());
+    expect(button('Textura a oblasti').getAttribute('aria-expanded')).toBe('true');
+    wide.unmount();
     await show(viewer({ areaList: 'collapsible' }));
     expect(button('Oblasti modelu').getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('combobox')).toBeNull();
@@ -274,6 +314,22 @@ describe('a quiz (letters)', () => {
     expect(container.innerHTML).not.toContain('KANAREK');
   });
 
+  it('the row names no texture even where nothing narrows the offer', async () => {
+    const { container } = await show(
+      viewer({ areas: secret, areaLabels: 'letters', areaList: 'hidden', highlightedArea: secret[2]! }),
+    );
+    expect(rowText()).toContain('C');
+    expect(container.innerHTML).not.toContain('KANAREK');
+  });
+
+  it('a list over the areas of two textures has no headings in letters mode', async () => {
+    const { container } = await show(viewer({ areas: secret, areaLabels: 'letters', areaList: 'collapsible' }));
+    await press('Oblasti modelu');
+    expect(screen.getAllByRole('option')).toHaveLength(3);
+    expect(within(screen.getByRole('listbox', { name: 'Oblasti modelu' })).queryByRole('group')).toBeNull();
+    expect(container.innerHTML).not.toContain('KANAREK');
+  });
+
   it('a list in letters mode has no headings and no numbers after textures', async () => {
     const { container } = await show(
       viewer({
@@ -287,5 +343,163 @@ describe('a quiz (letters)', () => {
     expect(screen.queryByRole('group', { name: 'KANAREK-TEXTURA' })).toBeNull();
     expect(screen.getByRole('combobox', { name: 'Textura modelu' })).toHaveProperty('value', 'Části kosti');
     expect(container.innerHTML).not.toContain('KANAREK');
+  });
+});
+
+const expanded = (name: string | RegExp) => button(name).getAttribute('aria-expanded');
+const focusOn = (element: HTMLElement) => act(() => element.focus());
+
+describe('where the rail has no room for the panel and "Vzhled" together', () => {
+  it('opening one closes the other', async () => {
+    stageOf({ width: 900, rail: 400 });
+    await show(detail());
+    await waitFor(() => expect(expanded('Textura a oblasti')).toBe('true'));
+    await press('Zobrazit vzhled');
+    expect(expanded('Textura a oblasti')).toBe('false');
+    await press('Textura a oblasti');
+    expect(expanded('Zobrazit vzhled')).toBe('false');
+    expect(expanded('Textura a oblasti')).toBe('true');
+  });
+
+  it('where there is room, both stay; a stage that shrinks closes "Vzhled"', async () => {
+    const resize = stageOf({ width: 900, rail: 600 });
+    await show(detail());
+    await press('Zobrazit vzhled');
+    expect(expanded('Textura a oblasti')).toBe('true');
+    resize({ rail: 400 });
+    expect(expanded('Textura a oblasti')).toBe('true');
+    expect(expanded('Zobrazit vzhled')).toBe('false');
+  });
+
+  it('a stage that shrinks under the focus in "Vzhled" closes the panel instead', async () => {
+    const resize = stageOf({ width: 900, rail: 600 });
+    await show(detail());
+    await press('Zobrazit vzhled');
+    const slider = screen.getByRole('slider');
+    focusOn(slider);
+    resize({ rail: 400 });
+    expect(expanded('Textura a oblasti')).toBe('false');
+    expect(expanded('Skrýt vzhled')).toBe('true');
+    expect(document.activeElement).toBe(slider);
+  });
+
+  it('on a phone a section of the panel closes "Vzhled" too', async () => {
+    screenOf(390);
+    await show(detail());
+    await press('Zobrazit vzhled');
+    await press('Oblasti modelu · 2');
+    expect(expanded('Zobrazit vzhled')).toBe('false');
+  });
+});
+
+describe('a change of the layout keeps the focus', () => {
+  it('a stage that gets too narrow does not close the panel the focus is in', async () => {
+    const resize = stageOf({ width: 900 });
+    await show(detail());
+    await waitFor(() => expect(expanded('Textura a oblasti')).toBe('true'));
+    const search = areaCombobox();
+    focusOn(search);
+    resize({ width: 700 });
+    expect(expanded('Textura a oblasti')).toBe('true');
+    expect(document.activeElement).toBe(search);
+  });
+
+  it('without the focus in it the panel follows the stage', async () => {
+    const resize = stageOf({ width: 900 });
+    await show(detail());
+    await waitFor(() => expect(expanded('Textura a oblasti')).toBe('true'));
+    resize({ width: 700 });
+    expect(expanded('Textura a oblasti')).toBe('false');
+  });
+
+  it('across the width of a phone the part with the focus stays open', async () => {
+    const resize = screenOf(1440);
+    await show(detail());
+    const search = areaCombobox();
+    focusOn(search);
+    resize(390);
+    expect(expanded('Oblasti modelu · 2')).toBe('true');
+    expect(document.activeElement).toBe(search);
+    resize(1440);
+    expect(expanded('Textura a oblasti')).toBe('true');
+    expect(document.activeElement).toBe(search);
+  });
+
+  it('the focus on a button that goes away moves to a button of the panel', async () => {
+    const resize = screenOf(1440);
+    await show(detail());
+    focusOn(button('Textura a oblasti'));
+    resize(390);
+    expect(document.activeElement).toBe(button(/^Textura modelu:/));
+  });
+
+  it('crossing the width of a phone starts again, without the earlier choice', async () => {
+    const resize = screenOf(390);
+    await show(detail());
+    await press('Oblasti modelu · 2');
+    act(() => (document.activeElement as HTMLElement).blur());
+    resize(1440);
+    expect(expanded('Textura a oblasti')).toBe('true');
+    await press('Textura a oblasti');
+    act(() => (document.activeElement as HTMLElement).blur());
+    resize(390);
+    expect(expanded('Oblasti modelu · 2')).toBe('false');
+    resize(1440);
+    expect(expanded('Textura a oblasti')).toBe('true');
+  });
+});
+
+describe('Escape, the list and the row', () => {
+  it('in full screen an Escape from the model closes the panel first, the next one leaves', async () => {
+    const user = userEvent.setup();
+    const { container } = await show(detail());
+    await press('Celá obrazovka');
+    const root = container.querySelector('[data-fullscreen-root]')!;
+    focusOn(screen.getByRole('application'));
+    await user.keyboard('{Escape}');
+    expect(expanded('Textura a oblasti')).toBe('false');
+    expect(root.getAttribute('data-fullscreen')).toBe('fallback');
+    expect(document.activeElement).toBe(screen.getByRole('application'));
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(root.getAttribute('data-fullscreen')).toBeNull());
+  });
+
+  it('the list scrolls to an area selected from outside', async () => {
+    const view = await show(detail());
+    const list = screen.getByRole('listbox', { name: 'Oblasti modelu' });
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this === list) return new DOMRect(0, 0, 200, 100);
+      return new DOMRect(0, this.getAttribute('aria-selected') === 'true' ? 180 : 0, 200, 44);
+    });
+    let scrolled = 0;
+    Object.defineProperty(list, 'scrollTop', { get: () => scrolled, set: (top: number) => (scrolled = top) });
+    view.update(detail({ highlightedArea: areas[1]! }));
+    expect(chosenOption()).toBe('Krček');
+    await waitFor(() => expect(list.scrollTop).toBe(124));
+  });
+
+  it('a new set of areas starts with an empty search', async () => {
+    const user = userEvent.setup();
+    const view = await show(detail());
+    await user.type(areaCombobox(), 'kr');
+    view.update(detail({ activeTextureId: 'more' }));
+    expect((areaCombobox() as HTMLInputElement).value).toBe('');
+  });
+
+  it('on the main texture itself nothing is said about returning to it', async () => {
+    await show(detail({ activeTextureId: null, highlightedArea: areas[0]! }));
+    expect(screen.queryByText(/Po zrušení se vrátí/)).toBeNull();
+  });
+
+  it('the row with a selection is a named group, an empty one has no role; its two buttons stay together', async () => {
+    const user = userEvent.setup();
+    const { container } = await show(detail());
+    const row = container.querySelector<HTMLElement>('[data-selection-row]')!;
+    expect(row.getAttribute('role')).toBeNull();
+    await chooseArea(user, 'Krček');
+    expect(screen.getByRole('group', { name: 'Výběr' })).toBe(row);
+    expect(button('Zaměřit oblast').closest('[data-row-buttons]')).toBe(
+      button('Zrušit výběr oblasti').closest('[data-row-buttons]'),
+    );
   });
 });

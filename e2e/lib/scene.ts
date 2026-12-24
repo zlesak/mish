@@ -121,7 +121,7 @@ export async function showTexture(page: Page, name: RegExp, label: string): Prom
 /** The search box of the viewer's list of areas (#243, #668), by its label from the viewer catalog. */
 export const areaCombobox = (page: Page, label: string) => page.getByRole('combobox', { name: label });
 
-/** Opens the list of areas where it is closed: in a chapter, on a phone and below 64 rem (#668). */
+/** Opens the list of areas where it is closed: in a chapter, on a phone and on a narrow stage (#668). */
 export async function openAreaList(page: Page, label: string): Promise<void> {
   // The search box is there once the scene is; the panel's button appears with it.
   const toggle = page.locator('[data-panel-toggle="panel"], [data-panel-toggle="areas"]');

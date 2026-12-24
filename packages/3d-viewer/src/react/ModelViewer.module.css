@@ -392,6 +392,12 @@
   min-block-size: 0;
 }
 
+/* Closed it is two buttons: never squeezed by the panel above it (#668). */
+.appearanceDock[data-open='false'],
+.dockBar {
+  flex: none;
+}
+
 .appearanceToggle {
   pointer-events: auto;
 }

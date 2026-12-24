@@ -25,7 +25,7 @@ import { DownloadError } from '../scene/download';
 import { ViewerController, type ViewerModel } from '../scene/ViewerController';
 import type { ViewPose } from '../scene/ThreeJSScene';
 import type { AreaPick, BackgroundSpec, HighlightBase, LoadPhase, PartsTextureMode } from '../scene/types';
-import { AppearancePanel } from './AppearancePanel';
+import { AppearancePanel, type AppearancePanelHandle } from './AppearancePanel';
 import { AreaCallouts, calloutsAllowed, readCalloutsPreference, writeCalloutsPreference } from './AreaCallouts';
 import { partsTextureAllowed, readPartsTexturePreference, writePartsTexturePreference } from './partsTexture';
 import { focusSelectedArea } from './focusArea';
@@ -51,7 +51,7 @@ import type { ViewOrientation } from './cubeGeometry';
 import { ViewCube, type ViewCubeHandle } from './ViewCube';
 import { ViewerControls } from './ViewerControls';
 import { ViewerErrorBoundary } from './ViewerErrorBoundary';
-import { useRailRoom } from './railRoom';
+import { railHoldsBoth, stageIsWide, useRailRoom } from './railRoom';
 import { reportLoadFailure, reportViewerFailure, watchContextLoss } from './reportFailure';
 import { isWebGL2Available } from './webgl';
 import styles from './ModelViewer.module.css';
@@ -525,7 +525,12 @@ function ViewerScene(
   const canvasHostRef = useRef<HTMLDivElement>(null);
   // Fullscreen takes the stage with the hint and the viewer's notices (one element each, never remounted on a toggle).
   const fullscreenRef = useRef<HTMLDivElement>(null);
-  const fullscreen = useFullscreen(fullscreenRef);
+  // An Escape from anywhere closes the panel "Textura a oblasti" before it leaves the full screen (#668).
+  const fullscreen = useFullscreen(
+    fullscreenRef,
+    // Not while the tools are shut off (a failed or missing model): there is no panel to close.
+    () => !railRef.current?.hasAttribute('inert') && !!panelRef.current?.close(),
+  );
   // The same element as state: the control help's panel is rendered into it (#452), so it shows in native fullscreen.
   const [fullscreenRoot, setFullscreenRoot] = useState<HTMLDivElement | null>(null);
   const attachFullscreenRoot = useCallback((element: HTMLDivElement | null) => {
@@ -578,7 +583,28 @@ function ViewerScene(
   const rowRef = useRef<HTMLDivElement>(null);
   const narrow = useMediaQuery(NARROW);
   const railRef = useRef<HTMLDivElement>(null);
-  useRailRoom(railRef, narrow);
+  const appearanceRef = useRef<AppearancePanelHandle>(null);
+  const [stageWide, setStageWide] = useState(() => typeof ResizeObserver === 'undefined');
+  /** Whether the panel and an open "Vzhled" may stay open together: never on a phone, else by the rail's height. */
+  const holdsBoth = () => !narrow && (!railRef.current || railHoldsBoth(railRef.current));
+  useRailRoom(railRef, narrow, (stage) => {
+    setStageWide(stageIsWide(stage));
+    // The stage shrank under the two: one of them goes, never the one with the focus.
+    if (narrow || !appearanceRef.current?.isOpen() || !panelRef.current?.shown() || holdsBoth()) return;
+    if (appearanceRef.current.hasFocus()) panelRef.current.close();
+    else appearanceRef.current.close();
+  });
+  // Crossing the phone's width moves and swaps parts of the stage: what had the focus keeps it (read before the commit).
+  const [laidOut, setLaidOut] = useState<{ narrow: boolean; focus: Element | null }>({ narrow, focus: null });
+  if (laidOut.narrow !== narrow) setLaidOut({ narrow, focus: document.activeElement });
+  useLayoutEffect(() => {
+    const focus = laidOut.focus as HTMLElement | null;
+    if (!focus || focus === document.body || !railRef.current || document.activeElement === focus) return;
+    if (focus.isConnected && !focus.closest('[hidden]')) focus.focus({ preventScroll: true });
+    else {
+      railRef.current.querySelector<HTMLElement>('[data-panel-toggle] button')?.focus({ preventScroll: true });
+    }
+  }, [laidOut]);
   /** A highlight requested from outside for a model that is not active yet (#48). */
   const pendingHighlightRef = useRef<{ modelId: string; textureId: string; color: string } | null>(null);
   const activeMissing = !!activeModelId && !models.some((m) => m.id === activeModelId);
@@ -1161,6 +1187,11 @@ function ViewerScene(
     choices || offered.length > 0 || noNamedAreas ? (
       <SpecimenPanel
         ref={panelRef}
+        wide={stageWide}
+        onShown={() => {
+          if (appearanceRef.current?.isOpen() && !holdsBoth()) appearanceRef.current.close();
+        }}
+        narrow={narrow}
         openOnWide={props.areaList !== 'collapsible'}
         {...(choices && onTextureChange
           ? {
@@ -1334,7 +1365,10 @@ function ViewerScene(
                   maskOpacity={maskOpacity}
                   onMaskOpacityChange={changeOpacity}
                   onBackgroundChange={changeBackground}
-                  onOpen={() => panelRef.current?.closeOnPhone()}
+                  ref={appearanceRef}
+                  onOpen={() => {
+                    if (!holdsBoth()) panelRef.current?.close();
+                  }}
                   {...(calloutsAvailable ? { callouts: { pressed: calloutsOn, onToggle: toggleCallouts } } : {})}
                   {...(partsAllowed && !unavailable && !failed
                     ? { partsTexture: { mode: shownPartsMode, onChange: changePartsMode, note: partsNote } }

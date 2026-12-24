@@ -1,10 +1,18 @@
-import { useId, useState, type ChangeEvent } from 'react';
+import { useId, useState, type ChangeEvent, useImperativeHandle, useRef, type Ref } from 'react';
 import { useTranslation } from '@mish/i18n';
 import type { BackgroundSpec, PartsTextureMode } from '../scene/types';
 import { IconButton, PadIcon } from './ViewerControls';
 import styles from './ModelViewer.module.css';
 
+export interface AppearancePanelHandle {
+  isOpen(): boolean;
+  /** The focus is in the opened panel. */
+  hasFocus(): boolean;
+  close(): void;
+}
+
 export interface AppearancePanelProps {
+  ref?: Ref<AppearancePanelHandle>;
   /** Highlight strength 0–1 (default 0.5). */
   maskOpacity: number;
   onMaskOpacityChange: (opacity: number) => void;
@@ -47,12 +55,19 @@ export function AppearancePanel({
   onBackgroundChange,
   callouts,
   partsTexture,
+  ref,
 }: AppearancePanelProps) {
   const { t } = useTranslation('viewer');
   const id = useId();
   const [open, setOpen] = useState(false);
   const [background, setBackground] = useState<BackgroundKind>('default');
   const [color, setColor] = useState('#000000');
+  const panelRef = useRef<HTMLDivElement>(null);
+  useImperativeHandle(ref, () => ({
+    isOpen: () => open,
+    hasFocus: () => !!panelRef.current?.contains(document.activeElement),
+    close: () => setOpen(false),
+  }));
   const transparency = Math.round((1 - maskOpacity) * 100);
 
   const ids = {
@@ -103,6 +118,7 @@ export function AppearancePanel({
       </div>
 
       <div
+        ref={panelRef}
         id={ids.panel}
         className={styles.appearance}
         data-callout-obstacle=""

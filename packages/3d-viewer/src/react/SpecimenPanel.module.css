@@ -237,6 +237,13 @@
   line-height: var(--mish-text-small-line-height);
 }
 
+.rowButtons {
+  display: flex;
+  flex: none;
+  gap: var(--mish-space-2);
+  margin-inline-start: auto;
+}
+
 .rowButton {
   display: flex;
   flex: none;

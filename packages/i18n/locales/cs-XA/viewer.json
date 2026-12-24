@@ -151,6 +151,7 @@
     "textureValue": "⟦Ťěěxťůřáá móďěělů: {name}⟧",
     "areasValue": "⟦ÓÓblášťíí móďěělů · {count, number}⟧",
     "noNamedAreas": "⟦Ťááťó ťěěxťůřáá ňěmáá pójměěňóvááňé óóblášťíí.⟧",
-    "selectionOnMain": "⟦Výýběř jěě víďěěť ňá hláávňí ťěěxťůřěě. Pó žřůůšěňíí šě vřááťí {name}.⟧"
+    "selectionOnMain": "⟦Výýběř jěě víďěěť ňá hláávňí ťěěxťůřěě. Pó žřůůšěňíí šě vřááťí {name}.⟧",
+    "selection": "⟦Výýběř⟧"
   }
 }

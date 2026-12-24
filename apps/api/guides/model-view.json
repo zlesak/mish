@@ -56,7 +56,7 @@
         },
         "items": [
           {
-            "content": "Panel <b>Textura a oblasti</b> vlevo nahoře ve scéně je na širokém displeji otevřený, jinak ho otevřete stejnojmenným tlačítkem. V poli <b>Textura modelu</b> zvolíte texturu, třeba povrch nebo barevnou mapu oblastí; číslo za názvem říká, kolik má pojmenovaných oblastí. Na telefonu jsou pod modelem tlačítka <b>Textura modelu</b> a <b>Oblasti modelu</b>.",
+            "content": "Panel <b>Textura a oblasti</b> vlevo nahoře ve scéně je otevřený, když je scéna dost široká, jinak ho otevřete stejnojmenným tlačítkem. V poli <b>Textura modelu</b> zvolíte texturu, třeba povrch nebo barevnou mapu oblastí; číslo za názvem říká, kolik má pojmenovaných oblastí. Na telefonu jsou pod modelem tlačítka <b>Textura modelu</b> a <b>Oblasti modelu</b>. Kde se do scény nevejde panel i <b>Vzhled</b>, otevření jednoho zavře druhý.",
             "meta": {},
             "items": []
           },

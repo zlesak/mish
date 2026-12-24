@@ -86,15 +86,20 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
 ## Panel „Textura a oblasti“ a řádek výběru (#668)
 
 - **Panel** (`SpecimenPanel`, vlevo nahoře): pole textury (`TextureList`, jen hostitel s `textures` +
-  `onTextureChange`), v názvu textury počet jejích oblastí, a pod ním seznam oblastí. `areaList="shown"` (výchozí): od
-  64 rem šířky okna otevřený; `"collapsible"` (kapitola): zavřený; `"hidden"` (kvíz): oblasti v něm nejsou.
+  `onTextureChange`), v názvu textury počet jejích oblastí, a pod ním seznam oblastí. `areaList="shown"` (výchozí): na
+  scéně široké aspoň 50 rem od začátku otevřený; `"collapsible"` (kapitola, editor kvízu): zavřený; `"hidden"` (kvíz): oblasti v něm
+  nejsou. Panel, ve kterém je fokus, změna rozložení nezavře. Seznam se posune k vybrané oblasti.
+- **Panel a „Vzhled“** jsou otevřené spolu jen tam, kde je levý sloupec vysoký aspoň 30 rem (`railHoldsBoth`); jinak,
+  a na telefonu vždy, otevření jednoho zavře druhý.
 - **Řádek výběru** (`SelectionRow`, ve scéně dole, i na celé obrazovce): barva, název, „Zaměřit oblast“ a „Zrušit výběr
-  oblasti“; bez přepínače textur i název textury. Je jediným `role="status"` o výběru. Ve scéně si místo vedle panelu
+  oblasti“ (tlačítka drží pohromadě na konci řádku); bez přepínače textur i název textury. S výběrem je to pojmenovaná
+  skupina „Výběr“. Je jediným `role="status"` o výběru. Ve scéně si místo vedle panelu
   ovládání kamery hlídá `useRailRoom` (`--row-end`, `--row-bottom`).
 - **Telefon (pod 40 rem):** pod modelem stojí tlačítka „Textura modelu: …“ a „Oblasti modelu · N“, „Vzhled“ a ovládání.
   Po výběru se oddíl zavře a fokus přejde na řádek. Pořadí v DOM odpovídá obrazovce; plátno se při změně rozložení
-  nevytváří znovu. V celé obrazovce vyjíždí otevřený oddíl i „Vzhled“ zdola přes nejvýš polovinu modelu.
-- **Escape** zavře otevřený panel (fokus na jeho tlačítko), teprve další ukončí náhradní celou obrazovku.
+  nevytváří znovu. V celé obrazovce vyjíždí otevřený oddíl nebo „Vzhled“ zdola přes nejvýš polovinu modelu.
+- **Escape** zavře otevřený panel, teprve další ukončí náhradní celou obrazovku: z panelu se fokus vrátí na jeho
+  tlačítko, odjinud (plátno, řádek) zůstane. V celé obrazovce z Fullscreen API si Escape bere prohlížeč sám.
 
 ## Ovládací panel (#268)
 
