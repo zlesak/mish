@@ -27,7 +27,7 @@ export interface ConflictDialogProps {
   /** The document of the form, compared with the stored one. */
   mine: ChapterContent;
   showDiff: boolean;
-  onToggleDiff: () => void;
+  onShowDiff: (shown: boolean) => void;
 }
 
 /** "Kapitola se mezitím změnila" (CH-023), and the publish whose result is unknown. */
@@ -67,7 +67,7 @@ export function ConflictDialog(props: ConflictDialogProps) {
       )}
       {chapterId ? (
         <div>
-          <Button variant="secondary" aria-expanded={showDiff} onPress={props.onToggleDiff}>
+          <Button variant="secondary" aria-expanded={showDiff} onPress={() => props.onShowDiff(!showDiff)}>
             {showDiff ? t('editor.conflict.hideDiff') : t('editor.conflict.showDiff')}
           </Button>
         </div>

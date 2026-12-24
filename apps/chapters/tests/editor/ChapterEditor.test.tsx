@@ -1254,6 +1254,30 @@ describe('publishing a draft: who reads it (#248)', () => {
     expect(within(again).getByRole('alert').textContent).toContain(reason);
   });
 
+  it('what was wrong with the readers, or why they were refused, is not said once the choice changes', async () => {
+    publishStatus = 409;
+    publishCode = 'ACCESS_ALL_EXISTS';
+    const dialog = await openDialog();
+    const confirm = () =>
+      user().click(within(dialog).getByRole('button', { name: t('editor.publishDialog.confirmPlain') }));
+    await chooseSelected(dialog);
+    await confirm();
+    expect(await within(dialog).findByText(ta('publish.required'))).toBeTruthy();
+    await pickGroup(dialog);
+    expect(within(dialog).queryByText(ta('publish.required'))).toBeNull();
+    await confirm();
+    await screen.findByText(i18n.t('errors:ACCESS_ALL_EXISTS'));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.publish') }));
+    const again = await screen.findByRole('dialog', { name: t('editor.publishDialog.titlePlain') });
+    expect((await within(again).findByRole('alert')).textContent).toContain(i18n.t('errors:ACCESS_ALL_EXISTS'));
+    await user().click(
+      within(again).getByRole('button', {
+        name: ta('publish.removeChosen', { target: ta('target.group', { name: '1. ročník' }) }),
+      }),
+    );
+    expect(within(again).queryByRole('alert')).toBeNull();
+  });
+
   it('DEVCR MAJOR-2: a new chapter refused on publish lands on its edit page with the same choice (not "all signed-in")', async () => {
     publishStatus = 409;
     publishCode = 'ACCESS_ALL_EXISTS';

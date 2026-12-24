@@ -57,13 +57,10 @@ import {
   areaAt,
   checkEditor,
   hasErrors,
-  mainAreasOf,
   mainAreasToSave,
   serverFindings,
   subchapterModelsToSave,
-  subchapterTitles,
   type EditorFinding,
-  type MainAreas,
 } from './findings';
 import { ModelPicker, type PickerTarget } from '../common/ModelPicker';
 import { ModelsPanel, modelRowId } from './ModelsPanel';
@@ -78,6 +75,8 @@ import { ImportChapterDialog } from './ImportChapterDialog';
 import { PublishDialog } from './PublishDialog';
 import { DEFAULT_CHOICE, type ChoiceProblem, type PublishChoice, type PublishFailure } from '../access/publish-choice';
 import type { LostRestore } from './History';
+import { droppedAreas, undoPlan, type ChapterDraftBody } from './chapterDraft';
+import { useChapterDraft, useSaveMark } from './useChapterDraft';
 import styles from './Editor.module.css';
 
 // The student preview (content renderer, reading steps, the scene) is downloaded when the teacher first asks for it, not
@@ -85,21 +84,9 @@ import styles from './Editor.module.css';
 const StudentPreview = lazyRetry(() =>
   import('./StudentPreview').then((module) => ({ default: module.StudentPreview })),
 );
-const EMPTY: ChapterContent = { blocks: [] };
 const MODELS_ANCHOR = 'modely-podkapitol';
 
 type Open = null | 'publish' | 'conflict' | 'delete' | 'history' | 'import';
-
-/** What the local draft keeps of the editor (R57): the fields the teacher edits, in the form the editor holds them. */
-export interface ChapterDraftBody {
-  name: string;
-  description: string;
-  mainModelId: string | null;
-  subModels: Record<string, string>;
-  /** Missing in a draft stored before the field: the chapter's own are kept. */
-  mainAreas?: MainAreas;
-  content: ChapterContent;
-}
 
 export interface ChapterEditorProps extends RemoteAppProps {
   /** The chapter to edit; absent on /chapters/new. */
@@ -121,9 +108,6 @@ export interface ChapterEditorProps extends RemoteAppProps {
   /** A new chapter was saved and the editor stays: the page then keeps it under the chapter's edit address. */
   onCreated: (id: string) => void;
 }
-
-const sameModels = (a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>) =>
-  Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => b[k] === v);
 
 /**
  * The chapter editor (#25, #48, #49, #50, boards KEditor and KStavy): name and description, the content in the
@@ -207,29 +191,15 @@ function ChapterEditorForm(props: FormProps) {
   const manages = !editing || viewer.canManage(chapter);
   const published = chapter?.state === 'published';
 
-  const initialModels = useMemo(
-    () => Object.fromEntries((chapter?.subchapterModels ?? []).map((s) => [s.headingBlockId, s.modelId])),
-    [chapter],
-  );
-  const initialAreas = useMemo(() => mainAreasOf(chapter?.mainAreas ?? []), [chapter]);
-  const storedContent = useMemo(() => (chapter?.content as ChapterContent | undefined) ?? EMPTY, [chapter]);
-  // A restored draft is unsaved work: the form starts from it and counts as changed.
-  // Read once: a save that leaves the editor open must not start the rich-text editor again.
-  const [initialContent] = useState(() => restored?.content ?? storedContent);
+  // Refused findings are of the document as it was sent.
+  const [refused, setRefused] = useState<EditorFinding[]>([]);
+  const forgetRefused = useCallback(() => setRefused([]), []);
+  const form = useChapterDraft({ chapter, restored, onRevised: forgetRefused });
+  const { start, current, changed, initialContent, typeContent } = form;
+  const { name, description, mainModelId, subModels, mainAreas, raw, knownTitles } = form.draft;
   const initialImages = useChapterImages(initialContent);
-  const [name, setName] = useState(restored?.name ?? chapter?.name ?? '');
-  const [description, setDescription] = useState(restored?.description ?? chapter?.description ?? '');
-  const [mainModelId, setMainModelId] = useState<string | null>(
-    restored ? restored.mainModelId : (chapter?.mainModelId ?? null),
-  );
-  const [subModels, setSubModels] = useState<Record<string, string>>(restored?.subModels ?? initialModels);
-  const [mainAreas, setMainAreas] = useState<MainAreas>(restored?.mainAreas ?? initialAreas);
   const shownAreas = useMemo(() => activeAreas(mainAreas), [mainAreas]);
   const [areaPick, setAreaPick] = useState<{ key: string; row: string; modelId: string }>();
-  const [raw, setRaw] = useState<ChapterContent>(initialContent);
-  const [contentChanged, setContentChanged] = useState(restored !== undefined);
-  const [knownTitles, setKnownTitles] = useState<Record<string, string>>(() => subchapterTitles(initialContent));
-
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
   const [open, setOpen] = useState<Open>(null);
   // #248, CRS-023: who a draft is published for (all signed-in by default), chosen in the publish dialog.
@@ -245,7 +215,6 @@ function ChapterEditorForm(props: FormProps) {
   const [areaRequest, setAreaRequest] = useState<{ current: AreaRef | null } | undefined>(undefined);
   const [saving, setSaving] = useState<SaveIntent | 'delete' | null>(null);
   const [blocked, setBlocked] = useState(false);
-  const [refused, setRefused] = useState<EditorFinding[]>([]);
   const [saveError, setSaveError] = useState<unknown>(null);
   // Which request `saveError` came from: only a refused save of the content gets the "no right to edit" sentence
   // (#394); a refused delete keeps the problem's own text. 'unknown': the chapter may be deleted all the same (#638).
@@ -257,8 +226,6 @@ function ChapterEditorForm(props: FormProps) {
   const [returnFocus, setReturnFocus] = useState<{ to: string }>();
   const [reloadFailed, setReloadFailed] = useState<object>();
   const [reloading, setReloading] = useState(false);
-  /** Counts the changes of the content. */
-  const editsRef = useRef(0);
   const [editorFailed, setEditorFailed] = useState(false);
   const [showDiff, setShowDiff] = useState(false);
   // The conflict dialog is about a publish of the saved chapter `id`: someone else changed it since, or its result is
@@ -348,71 +315,9 @@ function ChapterEditorForm(props: FormProps) {
     return index < 0 ? title : t('editor.models.row', { number: index + 1, title });
   };
 
-  /**
-   * A change of the default model or a subchapter's (CH-050): an area of a model no longer shown is kept out of the
-   * chapter until its model is shown again, the row gets another one, or the chapter is saved.
-   */
-  function changeModels(nextMain: string | null, nextSub: Record<string, string>) {
-    const shown = (key: string, main: string | null, own: Record<string, string>) =>
-      Object.hasOwn(own, key) ? own[key]! : main;
-    const at = 1 + Math.max(0, ...Object.values(mainAreas).map((area) => area.dropped?.at ?? 0));
-    const next = Object.entries(mainAreas).map(([key, { textureId, areaId, dropped }]) => {
-      const area = { textureId, areaId };
-      const modelId = dropped?.modelId ?? shown(key, mainModelId, subModels);
-      if (modelId === null || modelId === shown(key, nextMain, nextSub)) return [key, area] as const;
-      const kept = dropped ?? {
-        modelId,
-        own: Object.hasOwn(subModels, key),
-        to: Object.hasOwn(nextSub, key) ? nextSub[key] : undefined,
-        at,
-        name: areaName(modelId, textureId, areaId),
-      };
-      return [key, { ...area, dropped: kept }] as const;
-    });
-    setMainAreas(Object.fromEntries(next));
-    setMainModelId(nextMain);
-    setSubModels(nextSub);
-    setRefused([]);
-  }
+  const dropped = droppedAreas(mainAreas, rows);
+  const undo = undoPlan(form.draft, rows);
 
-  // Areas of deleted headings are not listed: there is no row to give them back to.
-  const droppedAreas = Object.entries(mainAreas).flatMap(([key, { dropped }]) =>
-    dropped && (key === '' || rows.some((row) => row.id === key)) ? [{ key, dropped }] : [],
-  );
-
-  /**
-   * "Vrátit zpět": takes back the changes of model that cost the listed areas, and nothing else. A model chosen for a
-   * subchapter since then stays. A subchapter that had no model of its own gets its area back through the default one,
-   * which goes back to what it was at the first such drop. An area this cannot bring back stays listed; `back` is the
-   * first row it does bring back, and none means there is nothing to offer.
-   */
-  function undoPlan() {
-    // A Map: a heading id may be the name of an object member (`__proto__`).
-    const own = new Map(Object.entries(subModels));
-    const untouched = droppedAreas.filter(({ key, dropped }) => own.get(key) === dropped.to);
-    const byDefault = untouched.filter((a) => !a.dropped.own).sort((a, b) => a.dropped.at - b.dropped.at)[0];
-    const main = byDefault?.dropped.modelId ?? mainModelId;
-    for (const { key, dropped } of untouched) {
-      if (dropped.own) own.set(key, dropped.modelId);
-      else if (dropped.modelId === main) own.delete(key);
-    }
-    const back = droppedAreas.find(({ key, dropped }) => (own.get(key) ?? main) === dropped.modelId)?.key;
-    return back === undefined ? undefined : { back, run: () => changeModels(main, Object.fromEntries(own)) };
-  }
-
-  function changeArea(key: string, area: AreaRef | null) {
-    const rest = Object.fromEntries(Object.entries(mainAreas).filter(([k]) => k !== key));
-    setMainAreas(area ? { ...rest, [key]: { textureId: area.textureId, areaId: area.areaId } } : rest);
-    setRefused([]);
-  }
-
-  const changed =
-    contentChanged ||
-    name !== (chapter?.name ?? '') ||
-    description !== (chapter?.description ?? '') ||
-    mainModelId !== (chapter?.mainModelId ?? null) ||
-    !sameModels(subModels, initialModels) ||
-    !sameContent(mainAreas, initialAreas);
   const dirty = saving === null && changed;
   // #715: a delete loses nothing; any other save on its way is unsaved work until the server has answered.
   const sending = saving !== null && saving !== 'delete';
@@ -426,21 +331,6 @@ function ChapterEditorForm(props: FormProps) {
   );
 
   // The local draft (R57, NAV-007): written every five seconds while there are unsaved changes, offered on the next start.
-  const startBody = useMemo<ChapterDraftBody>(
-    () => ({
-      name: chapter?.name ?? '',
-      description: chapter?.description ?? '',
-      mainModelId: chapter?.mainModelId ?? null,
-      subModels: initialModels,
-      mainAreas: initialAreas,
-      content: storedContent,
-    }),
-    [chapter, initialModels, initialAreas, storedContent],
-  );
-  const draftBody = useMemo<ChapterDraftBody>(
-    () => ({ name, description, mainModelId, subModels, mainAreas, content: raw }),
-    [name, description, mainModelId, subModels, mainAreas, raw],
-  );
   const localDraft = useLocalDraft<ChapterDraftBody>({
     sub: viewer.user?.id,
     kind: 'chapter',
@@ -448,13 +338,13 @@ function ChapterEditorForm(props: FormProps) {
     server: chapter
       ? { version: chapter.version ?? 1, updated: chapter.updated ? Date.parse(chapter.updated) : null }
       : undefined,
-    start: startBody,
-    current: draftBody,
+    start,
+    current,
     // Kept while the save runs: the author may leave, and the save may fail (#584).
     dirty: changed,
     offerEnabled: restored === undefined && !stayed,
     // A draft without main areas (stored before the field) keeps the chapter's, so it is compared with them.
-    equals: (a, b) => sameContent({ mainAreas: initialAreas, ...a }, { mainAreas: initialAreas, ...b }),
+    equals: (a, b) => sameContent({ mainAreas: start.mainAreas, ...a }, { mainAreas: start.mainAreas, ...b }),
     openCreate: createRef,
     onRestore,
   });
@@ -466,23 +356,6 @@ function ChapterEditorForm(props: FormProps) {
     localDraft.restore();
   };
 
-  const onContentChange = useCallback(
-    (content: ChapterContent) => {
-      setRaw(content);
-      // Remember every subchapter title seen, so a deleted heading's model warning can still name it.
-      const titles = subchapterTitles(content);
-      setKnownTitles((known) =>
-        Object.entries(titles).every(([k, v]) => known[k] === v) ? known : { ...known, ...titles },
-      );
-      if (content !== initialContent) {
-        editsRef.current++;
-        setContentChanged(true);
-      }
-      setRefused([]);
-    },
-    [initialContent],
-  );
-  const onContentPending = useCallback(() => setContentChanged(true), []);
   const onAreaLinkRequest = useCallback((current: AreaRef | null) => setAreaRequest({ current }), []);
   const onEditorError = useCallback(() => setEditorFailed(true), []);
 
@@ -556,7 +429,7 @@ function ChapterEditorForm(props: FormProps) {
   /** The freshest document: asked from the editor (its last change may not have reached `raw` yet). */
   async function currentCheck() {
     const latest = editorRef.current ? await editorRef.current.save() : raw;
-    setRaw(latest);
+    form.readContent(latest);
     return checkEditor({
       title: name,
       raw: latest,
@@ -594,11 +467,7 @@ function ChapterEditorForm(props: FormProps) {
   const writeVersion = () =>
     nextVersion(() => getChapter(chapter!.id!), chapter!.version, unknownRef.current, lostRef.current);
 
-  const fields = [name, description, mainModelId, subModels, mainAreas];
-  const fieldsRef = useRef(fields);
-  useEffect(() => {
-    fieldsRef.current = fields;
-  });
+  const markSave = useSaveMark(form);
 
   async function save(intent: SaveIntent, content: ChapterContent, access?: PublishAccessBody) {
     setOpen(null);
@@ -606,13 +475,11 @@ function ChapterEditorForm(props: FormProps) {
     // A new save: what is said about an earlier publish no longer holds.
     setFailure(undefined);
     conflictFromRef.current = intent === 'draft' ? 'draft' : 'main';
-    const edits = editsRef.current;
-    // What a change of model kept out before this save is left out of it for good.
-    const forgotten = new Set(Object.values(mainAreas).flatMap((area) => area.dropped ?? []));
+    const mark = markSave();
     const typed = async () => {
       // The last key strokes may not have been reported yet.
       await editorRef.current?.save();
-      return editsRef.current !== edits || fieldsRef.current.some((value, i) => value !== fields[i]);
+      return mark.edited();
     };
     // The chosen readers stay with the history entry, so a form read again never preselects all signed-in instead.
     if (editing && access)
@@ -670,7 +537,7 @@ function ChapterEditorForm(props: FormProps) {
           target = found = { ...read!, version };
           sent = true;
           if (guard.isOpen()) {
-            setContentChanged(true);
+            form.findOlderCreate();
             goOn(found);
           }
         }
@@ -701,13 +568,13 @@ function ChapterEditorForm(props: FormProps) {
           // A new chapter goes on under its edit address.
           await typed();
           if (!guard.isOpen()) await keepTyped();
-          else if (!editing) stay(stored, edits, forgotten);
+          else if (!editing) stay(stored, mark);
           return publishUnsettled(id, version, outcome === 'unknown');
         }
         current = { ...stored, state: 'published', version: version + 1 };
       }
       if ((await typed()) && guard.isOpen()) {
-        stay(current, edits, forgotten);
+        stay(current, mark);
         const title = intent === 'publish' ? t('editor.toast.publishedEarlier') : t('editor.toast.savedEarlier');
         return showToast({ tone: 'warning', title });
       }
@@ -721,7 +588,7 @@ function ChapterEditorForm(props: FormProps) {
         // The chapter is stored, only publishing failed (or was refused): the editor goes on from the stored version and
         // says what is left (a second save from the old one would hit VERSION_CONFLICT or a duplicate).
         if (guard.isOpen() && !gone) {
-          stay(stored, edits, forgotten);
+          stay(stored, mark);
           setRefusal(publishRefusalText(error));
           setFailure({ problem: publishRefusalText(error) });
           if (late) showToast({ tone: 'warning', title: t('editor.toast.savedEarlier') });
@@ -773,11 +640,8 @@ function ChapterEditorForm(props: FormProps) {
    * The editor stays open: the saved version is the stored state, what was typed since is unsaved. A new chapter takes
    * the address of its edit page.
    */
-  function stay(saved: Chapter, edits: number, forgotten: ReadonlySet<unknown>) {
-    setMainAreas((areas) =>
-      Object.fromEntries(Object.entries(areas).filter(([, area]) => !(area.dropped && forgotten.has(area.dropped)))),
-    );
-    setContentChanged(editsRef.current !== edits);
+  function stay(saved: Chapter, mark: ReturnType<typeof markSave>) {
+    mark.stayed();
     goOn(saved);
     setSaving(null);
   }
@@ -1153,7 +1017,7 @@ function ChapterEditorForm(props: FormProps) {
             <TextField
               label={t('editor.basics.name')}
               value={name}
-              onChange={setName}
+              onChange={form.typeName}
               isRequired
               maxLength={200}
               {...(findings.some((f) => f.code === 'CHAPTER_TITLE_EMPTY') && blocked
@@ -1164,7 +1028,7 @@ function ChapterEditorForm(props: FormProps) {
               label={t('editor.basics.description')}
               description={t('editor.basics.descriptionHint')}
               value={description}
-              onChange={setDescription}
+              onChange={form.typeDescription}
               maxLength={2000}
             />
           </section>
@@ -1194,8 +1058,8 @@ function ChapterEditorForm(props: FormProps) {
                     initial={initialContent}
                     imageUrls={initialImages.urls}
                     label={t('editor.content.label')}
-                    onChange={onContentChange}
-                    onPending={onContentPending}
+                    onChange={typeContent}
+                    onPending={form.startTyping}
                     onAreaLinkRequest={onAreaLinkRequest}
                     onError={onEditorError}
                   />
@@ -1220,19 +1084,15 @@ function ChapterEditorForm(props: FormProps) {
             choices={catalog.choices}
             areasReady={areasReady}
             intro={buildOutline(lastGood).introBlockIds.length > 0 || Object.hasOwn(mainAreas, '')}
-            dropped={droppedAreas.map(({ key, dropped }) => ({ key, row: rowName(key), area: dropped.name }))}
-            undo={undoPlan()}
+            dropped={dropped.map(({ key, dropped }) => ({ key, row: rowName(key), area: dropped.name }))}
+            undo={undo && { back: undo.back, run: () => form.undoModelChange(rows, areaName) }}
             onChooseArea={(key, row, modelId) => setAreaPick({ key, row, modelId })}
-            onRemoveArea={(key) => changeArea(key, null)}
+            onRemoveArea={form.removeMainArea}
             loadError={modelsError ? problemText(modelsError) : null}
             onPick={({ headingId, title: rowTitle, selectedId }) =>
               setPicker({ headingId, subchapterTitle: rowTitle, ...(selectedId ? { selectedId } : {}) })
             }
-            onRemove={(headingId) => {
-              const next = { ...subModels };
-              delete next[headingId];
-              changeModels(mainModelId, next);
-            }}
+            onRemove={(headingId) => form.removeSubchapterModel(headingId, areaName)}
           />
         </div>
         <EditorActionBar
@@ -1256,8 +1116,8 @@ function ChapterEditorForm(props: FormProps) {
         onClose={() => setPicker(null)}
         onSelect={(model) => {
           rememberName(model);
-          if (picker?.headingId) changeModels(mainModelId, { ...subModels, [picker.headingId]: model.id });
-          else changeModels(model.id, subModels);
+          if (picker?.headingId) form.chooseSubchapterModel(picker.headingId, model.id, areaName);
+          else form.chooseMainModel(model.id, areaName);
           setPicker(null);
         }}
       />
@@ -1282,7 +1142,7 @@ function ChapterEditorForm(props: FormProps) {
             confirm: t('editor.mainArea.confirm'),
           }}
           onClose={() => setAreaPick(undefined)}
-          onConfirm={(area) => changeArea(areaPick.key, area)}
+          onConfirm={(area) => form.chooseMainArea(areaPick.key, area)}
         />
       ) : null}
 
@@ -1319,7 +1179,7 @@ function ChapterEditorForm(props: FormProps) {
         chapterId={chapter?.id}
         mine={raw}
         showDiff={showDiff}
-        onToggleDiff={() => setShowDiff((shown) => !shown)}
+        onShowDiff={setShowDiff}
       />
 
       {chapter?.id ? (
