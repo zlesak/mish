@@ -45,6 +45,20 @@ function fakeEnvironment(over: Partial<StageEnvironment> = {}) {
 const element = document.createElement('div');
 
 describe('landing stage gate (#295)', () => {
+  it('says when it will never open: a light connection at once, no WebGL 2 when idle', () => {
+    const never = vi.fn();
+    const go = vi.fn();
+    watchStage(element, go, fakeEnvironment({ isSlowConnection: () => true }).env, never);
+    expect(never).toHaveBeenCalledTimes(1);
+    const { env, fire } = fakeEnvironment({ hasWebGL2: () => false });
+    watchStage(element, go, env, never);
+    fire.load!();
+    fire.poster!();
+    fire.idle!();
+    expect(never).toHaveBeenCalledTimes(2);
+    expect(go).not.toHaveBeenCalled();
+  });
+
   it('goes only after load, then the poster, then idle, then visible, in that order, leaving a mark at every step', () => {
     for (const name of Object.values(STAGE_MARKS)) performance.clearMarks(name);
     const { env, fire } = fakeEnvironment();

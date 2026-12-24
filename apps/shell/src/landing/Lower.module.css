@@ -1,0 +1,192 @@
+/* What follows the interactive part (#611). It is one scroll snap area larger than the window: free scrolling. */
+.rest {
+  scroll-snap-align: start;
+  background: var(--mish-color-bg);
+}
+
+.wrap {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: var(--mish-size-content-max);
+  margin-block: 0;
+  margin-inline: auto;
+  padding-block: 0;
+  padding-inline: var(--mish-space-4);
+}
+
+.band {
+  padding-block: clamp(3.5rem, 8vw, 7rem);
+}
+
+.band h2,
+.end h2 {
+  font-size: var(--mish-text-title-stage-size);
+  line-height: var(--mish-text-title-stage-line-height);
+  text-wrap: balance;
+}
+
+.lead {
+  font-size: var(--mish-text-h3-size);
+  line-height: var(--mish-text-h3-line-height);
+  text-wrap: pretty;
+}
+
+.facts {
+  padding-block: clamp(2rem, 4vw, 3.25rem);
+  background: var(--mish-color-surface);
+}
+
+.facts ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--mish-space-8);
+  list-style: none;
+}
+
+.facts li {
+  color: var(--mish-color-ink-muted);
+}
+
+.facts strong {
+  display: block;
+  margin-block-end: var(--mish-space-1);
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+}
+
+.teach {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mish-space-8);
+  align-items: center;
+}
+
+.teachText {
+  display: grid;
+  gap: var(--mish-space-4);
+}
+
+.teachText .lead {
+  color: var(--mish-color-ink-muted);
+}
+
+.tabs {
+  display: grid;
+  margin-block-start: var(--mish-space-4);
+  border-block-start: var(--mish-border-width) solid var(--mish-color-border);
+}
+
+.tabs button {
+  display: grid;
+  gap: var(--mish-space-1);
+  padding-block: var(--mish-space-3);
+  padding-inline: var(--mish-space-4);
+  border: 0;
+  border-block-end: var(--mish-border-width) solid var(--mish-color-border);
+  background: transparent;
+  color: var(--mish-color-ink-muted);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.tabs strong {
+  color: var(--mish-color-ink);
+  font-family: var(--mish-text-h3-family);
+}
+
+.tabs button:hover strong {
+  text-decoration: underline;
+}
+
+.tabs button[aria-selected='true'] {
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+.tabs button[aria-selected='true'] strong {
+  color: var(--mish-color-navy);
+}
+
+.figure {
+  margin: 0;
+}
+
+.frame {
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-lg);
+  background: var(--mish-color-surface-tint);
+}
+
+.frame img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  object-position: top left;
+}
+
+.frame img.lower {
+  object-position: left 70%;
+}
+
+.figure figcaption {
+  margin-block-start: var(--mish-space-2);
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+}
+
+.coop {
+  background: var(--mish-color-surface-tint);
+}
+
+.stack {
+  display: grid;
+  gap: var(--mish-space-6);
+  justify-items: start;
+}
+
+.faculties {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: var(--mish-space-12);
+  inline-size: 100%;
+}
+
+.faculty {
+  display: grid;
+  gap: var(--mish-space-4);
+  align-content: space-between;
+  min-inline-size: 0;
+  padding-block-start: var(--mish-space-6);
+  border-block-start: var(--mish-border-width-strong) solid var(--mish-color-navy);
+  font-size: var(--mish-text-h3-size);
+}
+
+/* One logo per column here: not the chain link between two logos (@mish/ui LandingArt). */
+.faculty li::after {
+  content: none;
+}
+
+.end {
+  background: var(--mish-color-stage);
+  color: var(--mish-color-on-stage);
+}
+
+.end :focus-visible {
+  outline-color: var(--mish-color-on-stage);
+}
+
+@media (width >= 56.25rem) {
+  .wrap {
+    padding-inline: var(--mish-space-6);
+  }
+
+  .teach {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+    gap: var(--mish-space-16);
+  }
+}

@@ -30,7 +30,12 @@ export interface PageProps {
   /** The h1 is read, not shown: a page whose content is still on its way (#667). */
   titleHidden?: boolean;
   /** Content; headings inside start at h2. */
-  children: ReactNode;
+  children?: ReactNode;
+  /**
+   * A screen with a scene whose content places the template's `h1` itself (the landing page, #611: the h1 stands over
+   * the scene). It is rendered instead of the template's heading row and `headerActions`; implies `scene`.
+   */
+  sceneContent?: (heading: ReactNode) => ReactNode;
 }
 
 /**
@@ -49,6 +54,7 @@ export function Page({
   scene = false,
   titleHidden = false,
   children,
+  sceneContent,
 }: PageProps) {
   if (!title.trim()) throw new Error('Page: title must not be empty (one non-empty h1, #39)');
   useDocumentTitle(title, siteName);
@@ -61,23 +67,36 @@ export function Page({
     }
   });
 
+  const h1 = (
+    // #443: focusable from script (not by Tab), so a successful retry of the whole page can put the keyboard here.
+    <h1 id={PAGE_TITLE_ID} tabIndex={-1} className={titleHidden ? a11y.visuallyHidden : styles.title}>
+      {title}
+    </h1>
+  );
+  const fullWidth = scene || !!sceneContent;
   return (
-    <div className={styles.page} data-page={scene ? 'scene' : undefined}>
+    <div className={styles.page} data-page={fullWidth ? 'scene' : undefined}>
       {header}
       <main
         id={MAIN_CONTENT_ID}
         ref={mainRef}
         tabIndex={-1}
-        className={scene ? `${styles.main} ${styles.scene}` : styles.main}
+        className={fullWidth ? `${styles.main} ${styles.scene}` : styles.main}
       >
-        {notice}
-        <div className={centered ? `${styles.heading} ${styles.centered}` : styles.heading}>
-          {/* #443: focusable from script (not by Tab), so a successful retry of the whole page can put the keyboard here. */}
-          <h1 id={PAGE_TITLE_ID} tabIndex={-1} className={titleHidden ? a11y.visuallyHidden : styles.title}>
-            {title}
-          </h1>
-          {headerActions ? <div className={styles.actions}>{headerActions}</div> : null}
-        </div>
+        {sceneContent ? (
+          <>
+            {notice ? <div className={styles.sceneNotice}>{notice}</div> : null}
+            {sceneContent(h1)}
+          </>
+        ) : (
+          <>
+            {notice}
+            <div className={centered ? `${styles.heading} ${styles.centered}` : styles.heading}>
+              {h1}
+              {headerActions ? <div className={styles.actions}>{headerActions}</div> : null}
+            </div>
+          </>
+        )}
         {children}
       </main>
       {footer}

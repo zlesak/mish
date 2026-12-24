@@ -1,0 +1,372 @@
+/* The interactive part of the landing page (#611): the stage stays, the steps move over it. */
+
+.story {
+  /* The window below the header, which may hide while the page scrolls (`--mish-header-offset`, AppHeader). */
+  --stage-block: calc(100svh - var(--header-row, var(--mish-size-header)));
+
+  /* Narrow screens: the stage is a band at the top, the content stands below it. */
+  --band-block: var(--mish-size-stage-narrow);
+
+  position: relative;
+  background: var(--mish-color-stage);
+
+  /* The layers below stay inside the story: the header and its menu are above all of it. */
+  isolation: isolate;
+}
+
+.stageHolder {
+  position: sticky;
+  z-index: var(--mish-z-header);
+  inset-block-start: var(--mish-header-offset, 0);
+  block-size: var(--band-block);
+}
+
+/* One step each, not positioned on a narrow screen so the sticky band paints over them. On a wide screen they are over the stage and let pointer events through except on their content. */
+.step {
+  display: flex;
+  min-block-size: calc(var(--stage-block) - var(--band-block) - var(--mish-cookie-bar-height, 0rem));
+  scroll-snap-align: start;
+}
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  inline-size: 100%;
+  max-inline-size: var(--mish-size-content-max);
+  margin-inline: auto;
+  padding: var(--mish-space-4);
+}
+
+.intro {
+  color: var(--mish-color-on-stage);
+}
+
+.intro .wrap {
+  padding-block: var(--mish-space-4);
+}
+
+.copy {
+  display: grid;
+  gap: var(--mish-space-4);
+  justify-items: start;
+  max-inline-size: 39rem;
+}
+
+.copy h1 {
+  max-inline-size: 11ch;
+  font-family: var(--mish-text-display-hero-family);
+  font-size: var(--mish-text-display-hero-size);
+  font-weight: var(--mish-text-display-hero-weight);
+  line-height: var(--mish-text-display-hero-line-height);
+  letter-spacing: var(--mish-text-display-hero-letter-spacing);
+  text-wrap: balance;
+}
+
+.lead {
+  max-inline-size: 31rem;
+  font-size: var(--mish-text-h3-size);
+  line-height: var(--mish-text-h3-line-height);
+  text-wrap: pretty;
+}
+
+.outline,
+.outline:hover {
+  border-color: var(--mish-color-on-stage);
+  color: var(--mish-color-on-stage);
+}
+
+.outline:hover {
+  background: color-mix(in srgb, var(--mish-color-on-stage) 12%, transparent);
+}
+
+.copy :focus-visible {
+  outline-color: var(--mish-color-on-stage);
+}
+
+.plate {
+  max-inline-size: 25rem;
+  margin-block-start: var(--mish-space-4);
+  color: color-mix(in srgb, var(--mish-color-on-stage) 78%, var(--mish-color-stage));
+  font-family: var(--mish-text-reading-family);
+}
+
+.card {
+  display: grid;
+  gap: var(--mish-space-3);
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-inline-size: 35rem;
+  margin-inline: auto;
+  padding: var(--mish-space-4);
+  border-radius: var(--mish-radius-lg);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+}
+
+.card h2 {
+  font-size: var(--mish-text-title-stage-size);
+  line-height: var(--mish-text-title-stage-line-height);
+  text-wrap: balance;
+}
+
+.reading {
+  display: grid;
+  gap: var(--mish-space-3);
+  font-family: var(--mish-text-reading-family);
+  font-size: var(--mish-text-reading-size);
+  line-height: var(--mish-text-reading-line-height);
+}
+
+.term {
+  border-radius: var(--mish-radius-sm);
+  color: var(--mish-color-navy);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.term:hover {
+  text-decoration-thickness: var(--mish-border-width-strong);
+}
+
+.term[aria-pressed='true'] {
+  background: var(--mish-color-navy);
+  color: var(--mish-color-on-navy);
+  text-decoration: none;
+}
+
+.check {
+  display: flex;
+  gap: var(--mish-space-2);
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  font-weight: var(--mish-text-body-strong-weight);
+  cursor: pointer;
+}
+
+.check input {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  accent-color: var(--mish-color-navy);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.name {
+  font-style: italic;
+}
+
+.chip,
+.item {
+  display: flex;
+  flex: none;
+  gap: var(--mish-space-2);
+  align-items: center;
+  min-block-size: var(--mish-size-target-min);
+  padding: var(--mish-space-1) var(--mish-space-3);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-pill);
+  background: transparent;
+  color: var(--mish-color-ink);
+  font: inherit;
+  font-size: var(--mish-text-small-size);
+}
+
+.chip {
+  cursor: pointer;
+}
+
+/* Until the model is drawn there is nothing to choose on. */
+.chip:disabled,
+.term[aria-disabled='true'] {
+  color: var(--mish-color-ink-muted);
+  cursor: default;
+}
+
+/* A name that is only read: not the outline of a control. */
+.item {
+  border-color: var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+}
+
+.chip:hover {
+  background: var(--mish-color-surface-tint);
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--mish-color-navy);
+  background: var(--mish-color-navy);
+  color: var(--mish-color-on-navy);
+}
+
+.swatch {
+  flex: none;
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border-radius: var(--mish-radius-sm);
+}
+
+.quiz {
+  display: grid;
+  gap: var(--mish-space-3);
+}
+
+.question {
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+}
+
+.question i {
+  font-family: var(--mish-text-reading-family);
+  font-weight: var(--mish-font-weight-regular);
+}
+
+.options,
+.names {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--mish-space-2);
+}
+
+.names {
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+
+.option {
+  min-block-size: 3.5rem;
+  padding-inline: var(--mish-space-2);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.option:disabled {
+  color: var(--mish-color-ink-muted);
+  cursor: default;
+}
+
+.option:hover:enabled {
+  background: var(--mish-color-surface-tint);
+}
+
+.option.right:disabled {
+  border: var(--mish-border-width-strong) solid var(--mish-color-success);
+  background: var(--mish-color-success-bg);
+  color: var(--mish-color-success);
+}
+
+.option.wrong:disabled {
+  border: var(--mish-border-width-strong) solid var(--mish-color-danger);
+  background: var(--mish-color-danger-bg);
+  color: var(--mish-color-danger);
+}
+
+.message {
+  padding: var(--mish-space-3) var(--mish-space-4);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-success-bg);
+}
+
+.message strong {
+  display: block;
+}
+
+.message.bad {
+  background: var(--mish-color-danger-bg);
+}
+
+.score {
+  font-family: var(--mish-text-display-family);
+  font-size: var(--mish-text-display-size);
+  font-weight: var(--mish-text-display-weight);
+  line-height: var(--mish-text-display-line-height);
+}
+
+@media (width >= 64rem) {
+  .stageHolder {
+    block-size: calc(100svh - var(--mish-header-offset, 0rem));
+  }
+
+  /* The same layer, later in the document: over the stage. */
+  .step {
+    position: relative;
+    z-index: var(--mish-z-header);
+    min-block-size: calc(var(--stage-block) - var(--mish-cookie-bar-height, 0rem));
+    pointer-events: none;
+  }
+
+  .copy a,
+  .card {
+    pointer-events: auto;
+  }
+
+  .intro {
+    margin-block-start: calc(-1 * var(--stage-block));
+  }
+
+  .wrap {
+    justify-content: center;
+    padding-inline: var(--mish-space-6);
+  }
+
+  .intro .wrap {
+    padding-block: var(--mish-space-8) var(--mish-space-6);
+  }
+
+  .copy {
+    margin-block: auto;
+  }
+
+  .card {
+    max-inline-size: 30rem;
+    margin-inline: 0;
+    padding: var(--mish-space-8);
+  }
+
+  .list {
+    max-inline-size: 35rem;
+    padding-block: var(--mish-space-6);
+  }
+
+  .chip {
+    min-block-size: 2.25rem;
+  }
+}
+
+/* A low window on a narrow screen (also 400 % zoom): a stage that stays would leave no room for the text. */
+@media (width < 64rem) and (height < 30rem) {
+  .stageHolder {
+    position: relative;
+    inset-block-start: 0;
+    block-size: 80svh;
+  }
+
+  .step {
+    min-block-size: 0;
+  }
+}
+
+/* The chosen term is told by its fill, which forced colours take away. */
+@media (forced-colors: active) {
+  .term[aria-pressed='true'] {
+    forced-color-adjust: none;
+    /* stylelint-disable scale-unlimited/declaration-strict-value -- system colours of the forced palette */
+    background: Highlight;
+    color: HighlightText;
+    /* stylelint-enable scale-unlimited/declaration-strict-value */
+  }
+}

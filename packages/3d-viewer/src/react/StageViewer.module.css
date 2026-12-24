@@ -9,7 +9,17 @@
   inline-size: 100%;
   block-size: 100%;
   opacity: 0;
+  cursor: grab;
   pointer-events: none; /* not a touch target until it is shown: the poster below stays what the visitor sees */
+}
+
+.canvas:active {
+  cursor: grabbing;
+}
+
+.canvas:focus-visible {
+  outline: var(--mish-focus-width) solid var(--mish-color-on-stage);
+  outline-offset: calc(-2 * var(--mish-focus-width));
 }
 
 .ready .canvas {

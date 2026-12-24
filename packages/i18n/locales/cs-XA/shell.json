@@ -123,41 +123,104 @@
     "dark": "⟦Ťmáávý řěěžím⟧"
   },
   "landing": {
-    "overline": "⟦Měěďíčáál Íňťěěřáčťíívě Šťůůďý Hůůb⟧",
-    "lead": "⟦Škěěňý škůůťěčňýýčh přěpáářáťůů, óďbóóřňý výýkláď áá kvížýý, kťěřéé óvěěří, čóó ůž ůůmíťěě.⟧",
+    "description": "⟦MÍÍŠH jě výýůkóóvá ááplíkááčě přóó áňááťómííí: škěěňý škůůťěčňýýčh přěpáářáťůů, óďbóóřňý výýkláď áá kvížýý ňá jěěďňóm mííšťě.⟧",
+    "lead": "⟦Škěěňý škůůťěčňýýčh přěpáářáťůů, óďbóóřňý výýkláď áá kvížýý ňá jěěďňóm mííšťě.⟧",
     "start": "⟦Žááčíť šťůůďóvááť⟧",
+    "overview": "⟦Přěějíť ňáá přěhlěěď⟧",
+    "tryIt": "⟦Výýžkóůůšěť běěž příhláášěňíí⟧",
     "models": "⟦Přóóhléďňóóůť móóďělýý⟧",
-    "howTitle": "⟦Jáák šě š MÍÍŠH šťůďůůjě⟧",
-    "step1Label": "⟦1. káápíťóólá⟧",
-    "step1Title": "⟦Přěěčťěťěě výklááď⟧",
-    "step1Text": "⟦Káápíťóólý věěďóůů óď přěěhlěďůů k ďěťááílůů. Pójmýý v ťěxťůů óďkáážůjíí přímóó ňá óóblášťíí móďěělů.⟧",
-    "step2Label": "⟦2. móóďěl⟧",
-    "step2Title": "⟦Přóóžkóůůmějťěě přěpáářáť⟧",
-    "step2Text": "⟦ÓÓťáčěějťě mýýší ňěěbó šíípkámíí, příblíížůjťěě klávěěšámíí + á −. Póójměňóóváňéé óbláášťí šíí žvýřáážňíťěě žě šěěžňámůů.⟧",
-    "step3Label": "⟦3. kvííž⟧",
-    "step3Title": "⟦ÓÓvěřťěě ší žňáálóšťíí⟧",
-    "step3Text": "⟦ÓÓťážkýý š výběěřěm, příířážěěňím íí óžňááčěňíím šťřůkťůůřý ňáá móďěělů. Výýšlěďěěk ůvííďíťěě hňěď póó óďěěšláňíí.⟧",
-    "coopTitle": "⟦Špóólůpřááčě ďvóóů fáákůlť⟧",
-    "coopText": "⟦MÍÍŠH vžňíkáá ňá Fáákůlťěě íňfóóřmáťííký áá máňáágěměěňťů ŮŮňívěěřžíťýý Hřáďěěč Křálóóvé věě špólůůpřáčíí š Lékáářškóůů fákůůlťóůů v Hřáďčíí Křálóóvé ŮŮňívěěřžíťýý Kářlóóvý. Přěěpářááťý áá óďbóóřňý óóbšáh žáájíšťůůjě léékářškáá fákůůlťá, ááplíkááčí áá 3Ď žpřáčóóváňíí íňfóóřmáťííká.⟧",
-    "facultyFimAlt": "⟦Fáákůlťáá íňfóóřmáťííký áá máňáágěměěňťů ŮŮňívěěřžíťýý Hřáďěěč Křálóóvé⟧",
-    "facultyLfhkAlt": "⟦Léékářškáá fákůůlťá v Hřááďčí Křáálóvéé Ůňíívěřžííťý Káářlóvýý⟧",
-    "newWindow": "⟦(óóťěvřěě šě v ňóóvém óókňě)⟧",
-    "countModels": "⟦Móóďělýý⟧",
-    "countChapters": "⟦Káápíťóólý⟧",
-    "countQuizzes": "⟦Kvíížý⟧",
-    "info": "⟦ÍÍňfóřmááčě óó áplííkáčíí⟧",
-    "videoCaption": "⟦{id,select,other{ŮŮkážkáá přáčěě š áplííkáčíí}}⟧",
-    "description": "⟦MÍÍŠH: áňááťómííě věě 3Ď přó šťůůďěňťýý lékáářšké fáákůlťýý. Škěňýý přěpáářáťůů, óďbóóřňý výýkláď póó kápííťólááčh á kvíížý.⟧",
-    "signInHint": "⟦Přííhlášěěňí ůůňívěěřžíťňíím účťěěm⟧",
-    "perk1": "⟦3Ď móóďělýý přěpáářáťůů⟧",
-    "perk2": "⟦Výýkláď póó kápííťólááčh⟧",
-    "perk3": "⟦Kvíížý š óókámžííťým výýšlěďkěěm⟧",
-    "previewHint": "⟦Ťááhňěťěě á óóťáčěějťě⟧",
+    "plate": "⟦{name}, šťěěhěňňíí kóšť. Fóóťógřáámměťřííčký škěěň škůťěěčňéhóó přěpáářáťůů š {count, number} póójměňóóváňýýmí óóblášťmíí.⟧",
+    "plateStandIn": "⟦ŮŮkážkóóvý móóďěl: výýgěňěěřóvááňý přšťěěňěč, ňěě áňááťómííčký přěěpářááť.⟧",
+    "stageLabel": "⟦3Ď škěěň šťěhěěňňí kóóšťí. Šíípkámíí jěj óóťáčííťě.⟧",
+    "stageLabelStandIn": "⟦3Ď ůůkážkóóvý móóďěl. Šíípkámíí jěj óóťáčííťě.⟧",
     "stage": {
       "outer": "⟦Vňěější óókřáj⟧",
       "top": "⟦Hóóřňí plóóčhá⟧",
-      "inner": "⟦Vňííťřňí óókřáj⟧"
-    }
+      "inner": "⟦Vňííťřňí óókřáj⟧",
+      "hint": "⟦Ťááhňěťěě á óóťáčěějťě⟧"
+    },
+    "chapter": {
+      "title": "⟦Čťěěťě áá kóšť šěě ňáťááčí š váámí⟧",
+      "titleStill": "⟦Výýkláď, kťěěřý ůůkážůůjě ňáá móďěěl⟧",
+      "intro": "⟦Póójmý v káápíťóólě věěďóůů přímóó ňá mííšťó ňáá móďěělů. Výýběřťěě ší ňěěkťěřýý.⟧",
+      "introStill": "⟦V ááplíkááčí věěďóůů pójmýý v kápííťólěě přímóó ňá mííšťó ňáá móďěělů.⟧",
+      "p1": "⟦Hóóřňí kóóňěč šťěěhěňňíí kóšťíí ňěšěě kůlóóvíťóóů hláávíčíí, {head}. Š ťěělěm kóóšťí jíí špójůůjě křčěěk, {neck}.⟧",
+      "p2": "⟦Žěěvňě óóď křčků výýšťůpůůjě věělký čhóóčhólíík, {major}, ďóóvňíťř áá ďóžááďů mííří máálý čhóóčhólíík, {minor}. Vpřěěďů měěží ňíímí přóóbíháá {line}, vžááďů výýřážňýý hřěběěň {crest}.⟧"
+    },
+    "structures": {
+      "title": "⟦Káážďá šťřůůkťůřáá má švéé jméňóó í mííšťó⟧",
+      "intro": "⟦Klííkňěťěě ďó šěěžňámůů, ňěbóó řóvňóóů ňáá kóšť.⟧",
+      "introStill": "⟦V ááplíkááčí šíí šťřůkťůůřů výýběřěěťě v šěěžňámůů, ňěbóó klíkňěěťě řóóvňóůů ňá móóďěl.⟧",
+      "paint": "⟦ÓÓbářvííť všěčhňýý óbláášťí⟧"
+    },
+    "quiz": {
+      "title": "⟦ÁÁ ťěď běěž ňápóóvěďýý⟧",
+      "progress": "⟦ÓÓťážkáá {current, number} ž {total, number}. Klííkňěťěě ňá kóóšť, ňěbóó výběěřťě pííšměňóó.⟧",
+      "progressNoModel": "⟦ÓÓťážkáá {current, number} ž {total, number}. Výýběřťěě jěďňůů óďpóóvěď.⟧",
+      "where": "⟦Kďěě jě {name}?⟧",
+      "options": "⟦ÓÓďpóvěěďí⟧",
+      "correct": "⟦Špřáávňě⟧",
+      "wrong": "⟦Ťóóhlě jěě {name}⟧",
+      "optionCorrect": "⟦{option}, špřáávňá óóďpóvěěď⟧",
+      "optionWrong": "⟦{option}, váášě čhýýbňá óóďpóvěěď⟧",
+      "why": {
+        "trochanterMinor": "⟦Máálý čhóóčhólíík lěžíí ňá vňííťřňí žááďňí šťřááňě póóď křčkěm. ŮŮpíňáá šě ňáá ňěj můůščůlůůš ílííópšóóáš.⟧",
+        "condylusMedialis": "⟦Vňííťřňí kóóňďýl jěě ňá ťééžě šťřááňě jáákó hláávíčěě kóšťíí.⟧",
+        "faciesPatellaris": "⟦Póó ťéťóó šťýčňéé plóšěě ňá přěěďňí šťřááňě klóóůžěě pří óóhýbááňí kóólěňěě čéškáá.⟧"
+      },
+      "next": "⟦Ďáálší óóťážkáá⟧",
+      "finish": "⟦Žóóbřážííť výšlěěďěk⟧",
+      "score": "⟦{score, number} ž {total, number}⟧",
+      "perfect": "⟦Běěž čhýbýý. V áplííkáčíí ňá vááš čěkáájí čěělé kvíížý kěě kážďéé kápííťólěě.⟧",
+      "retryHint": "⟦V ááplíkááčí šěě můžěěťě vřááťíť kěě kápííťólěě á kvííž žkůšííť žňóvůů.⟧",
+      "again": "⟦Žkůůšíť žňóóvů⟧",
+      "latinFor": "⟦Jáák šě lááťíňškýý jměňůůjě {name}?⟧",
+      "names": {
+        "trochanterMinor": "⟦máálý čhóóčhólíík⟧",
+        "condylusMedialis": "⟦vňííťřňí kóóňďýl⟧",
+        "faciesPatellaris": "⟦šťýýčňá plóóčhá přóó čéškůů⟧"
+      },
+      "notRight": "⟦Ťóóhlě ňěěňí špřáávňě⟧"
+    },
+    "features": {
+      "label": "⟦Kďěě á jáák MÍŠH fůůňgůjěě⟧",
+      "browserTitle": "⟦V přóóhlížěěčí⟧",
+      "browserText": "⟦Běěž íňšťááláčěě, ňá póóčíťááčí, ťááblěťůů í ťěělěfóóňů.⟧",
+      "keyboardTitle": "⟦ÍÍ ž klávěěšňíčěě⟧",
+      "keyboardText": "⟦Móóďěl óóťóčííťě šíípkámíí, kvíž výýřěšííťě běěž mýšíí.⟧",
+      "languageTitle": "⟦Čěěšký áá áňglííčký⟧",
+      "languageText": "⟦Ňáážvóšlóóví šťřůůkťůř žůůšťáváá láťííňšké.⟧",
+      "themeTitle": "⟦Věě ďňě íí v ňóčíí⟧",
+      "themeText": "⟦Švěěťlý áá ťmávýý řěžíím šě šťěějňóůů číťěělňóšťíí.⟧"
+    },
+    "teach": {
+      "title": "⟦Výýůkůů ší póóšťávííťě šáámí⟧",
+      "lead": "⟦ÓÓď ňáhřááňéhóó škěňůů pó výýšlěďkýý škůpííňý. Výýůčůůjíčíí k ťómůů ňěpóóťřěbůůjě přóógřámááťóřáá.⟧",
+      "tabs": "⟦Ňáášťřójěě přó výýůčůůjíčíí⟧",
+      "chapterTitle": "⟦Káápíťóólá š óóďkážýý ňá móóďěl⟧",
+      "chapterText": "⟦Pííšěťěě ťěxť áá pójmýý přópóójíťěě š óbláášťmí kóóšťí. Kóóňťřóláá ňájďěě óďkááž, kťěřýý ňíkáám ňěvěěďě.⟧",
+      "chapterAlt": "⟦ĚĚďíťóóř kápííťólýý Šťěhěěňňí kóóšť: přóxíímálňíí kóňěěč⟧",
+      "quizTitle": "⟦Kvííž přímóó ňá přěěpářááťů⟧",
+      "quizText": "⟦Výýběř, příířážěěňí, řáážěňíí í óóžňáčěěňí šťřůůkťůřýý ňá móóďělůů.⟧",
+      "quizAlt": "⟦ĚĚďíťóóř kvížóóvé óóťážkýý ňá óóžňáčěěňí óóblášťíí móďěělů⟧",
+      "resultsTitle": "⟦Výýšlěďkýý škůpííňý⟧",
+      "resultsText": "⟦Přůůměřňáá úšpěěšňóšť áá řóžlóóžěňíí výšlěěďků póóďlě škůůpíňýý ňěbóó kůřžůů.⟧",
+      "resultsAlt": "⟦Přěěhlěď výýšlěďkůů kvížůů Šťěhěěňňí kóóšť: přóčvííčěňíí⟧",
+      "caption": "⟦Škůůťěčňáá óbřáážóvkáá áplííkáčěě š ůkáážkóvýýmí ďááťý⟧"
+    },
+    "coop": {
+      "title": "⟦Žáá MÍŠH šťóójí ďvěě hřáďěěčké fáákůlťýý⟧",
+      "lfhk": "⟦Žáájíšťůůjě přěěpářááťý áá óďbóóřňý óóbšáh.⟧",
+      "fim": "⟦Výývíjíí áplííkáčíí á žpřááčóváává 3Ď móóďělýý.⟧"
+    },
+    "end": {
+      "title": "⟦Přěěpářááťý čěěkájíí ůvňííťř⟧",
+      "lead": "⟦Přííhlášííťě šěě ůňíívěřžííťňím úúčťěm.⟧"
+    },
+    "facultyFimAlt": "⟦Fáákůlťáá íňfóóřmáťííký áá máňáágěměěňťů ŮŮňívěěřžíťýý Hřáďěěč Křálóóvé⟧",
+    "facultyLfhkAlt": "⟦Léékářškáá fákůůlťá v Hřááďčí Křáálóvéé Ůňíívěřžííťý Káářlóvýý⟧",
+    "newWindow": "⟦(óóťěvřěě šě v ňóóvém óókňě)⟧",
+    "info": "⟦ÍÍňfóřmááčě óó áplííkáčíí⟧"
   },
   "profile": {
     "title": "⟦Můůj přófííl⟧",
@@ -271,7 +334,7 @@
     "ok": "⟦Řóóžůmíím⟧"
   },
   "home": {
-    "title": "⟦ÁÁňáťóómííí ší přóóhléďňěěťě žěě všěčh šťřááň⟧"
+    "title": "⟦Věěžměťěě áňááťómííí ďóó řůkóóů⟧"
   },
   "noscript": "⟦MÍÍŠH póťřěěbůjěě JávááŠčřípť. Žáápňěťěě hó v přóóhlížěěčí áá óbňóóvťě šťřááňků.⟧",
   "scrollTop": "⟦Ňááhóřůů⟧",

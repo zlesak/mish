@@ -291,11 +291,8 @@ test('pre-rendered landing (VO-06): "/" has its content without the scripts of t
   await page.goto('/');
   await expect(h1(page)).toHaveText(shell.home.title);
   // #254: a visitor's calls to action lead to sign-in (the prerendered markup is the visitor's); "Začít studovat" ends on the overview.
-  await expect(page.getByRole('link', { name: shell.landing.start })).toHaveAttribute('href', '/sign-in');
-  await expect(page.getByRole('link', { name: shell.landing.models })).toHaveAttribute(
-    'href',
-    '/sign-in?return=%2Fmodels',
-  );
+  await expect(page.getByRole('link', { name: shell.landing.start }).first()).toHaveAttribute('href', '/sign-in');
+  await expect(page.getByRole('link', { name: shell.landing.tryIt })).toHaveAttribute('href', '#chapter');
   await expect(page.getByRole('contentinfo')).toBeVisible();
   for (const other of ['/info', '/models', '/does-not-exist']) {
     await page.goto(other);

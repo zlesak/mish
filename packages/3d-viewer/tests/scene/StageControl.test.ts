@@ -3,107 +3,83 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStageControl, type StageAnchor } from '../../src/scene/StageControl';
 
-// #295: the controls of the landing page's stage on real three objects (no renderer): horizontal turn only, slow
-// self-rotation that rests while dragged, and the projection of label points (hidden when turned away or occluded).
+// #295, #611: the camera of the landing page's stage on real three objects (no renderer): shots flown to, the
+// visitor's own turn, and the projection of label points (hidden when turned away or occluded).
 function setup(model: THREE.Object3D | null = null) {
   const canvas = document.createElement('canvas');
   const camera = new THREE.PerspectiveCamera(45, 1.6, 0.01, 100);
   camera.position.set(0, 0, 4);
   const controls = new OrbitControls(camera, canvas);
   controls.update();
+  const scene = new THREE.Scene();
   const stage = createStageControl({
     camera,
     controls,
     canvas,
+    scene,
     getModel: () => model,
     pause: vi.fn(),
     resume: vi.fn(),
   });
-  return { canvas, camera, controls, ...stage };
+  return { canvas, camera, controls, scene, ...stage };
 }
-const front: StageAnchor = { point: [0, 0, 1], normal: [0, 0, 1] };
-const back: StageAnchor = { point: [0, 0, -1], normal: [0, 0, -1] };
+const cube = () => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1));
+const front: StageAnchor = { point: [0, 0, 1], normal: [0, 0, 1], occlude: true };
+const back: StageAnchor = { point: [0, 0, -1], normal: [0, 0, -1], occlude: true };
 
-beforeEach(() => vi.useFakeTimers());
+beforeEach(() => vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'Date'] }));
 afterEach(() => vi.useRealTimers());
 
 describe('stage control (#295)', () => {
-  it('locks to a horizontal turn: no zoom, no pan, the polar angle fixed at the requested tilt, touch-action pan-y', () => {
-    const { control, controls, canvas, camera } = setup();
-    control.lockToHorizontalTurn({ tiltDegrees: 35, distanceScale: 0.5 });
-    expect(controls.enableZoom).toBe(false);
-    expect(controls.enablePan).toBe(false);
-    expect(controls.minPolarAngle).toBeCloseTo(controls.maxPolarAngle, 6);
-    expect(THREE.MathUtils.radToDeg(Math.PI / 2 - controls.minPolarAngle)).toBeCloseTo(35, 4);
-    expect(camera.position.length()).toBeCloseTo(2, 4);
+  it('takes the camera over: orbit controls off, touch-action pan-y, lit so the shape shows', () => {
+    const { control, controls, canvas, scene } = setup();
+    scene.add(new THREE.AmbientLight());
+    control.take();
+    control.take();
+    expect(controls.enabled).toBe(false);
     expect(canvas.style.touchAction).toBe('pan-y');
+    expect(scene.children.filter((child) => (child as THREE.AmbientLight).isAmbientLight)).toHaveLength(0);
+    expect(scene.children.filter((child) => (child as THREE.Light).isLight)).toHaveLength(3);
   });
 
-  it('keeps the azimuth when it locks (nothing visibly turns)', () => {
-    const { control, camera } = setup();
-    camera.position.set(-1.8, 0.6, 2.9);
-    const before = Math.atan2(camera.position.x, camera.position.z);
-    control.lockToHorizontalTurn({ tiltDegrees: 30 });
-    expect(Math.atan2(camera.position.x, camera.position.z)).toBeCloseTo(before, 6);
-  });
-
-  it('turns by itself at the requested pace, and not at all with null (reduced motion)', () => {
-    const { control, controls } = setup();
-    control.autoRotate(40);
-    expect(controls.autoRotate).toBe(true);
-    expect(controls.autoRotateSpeed).toBeCloseTo(1.5, 6);
-    control.autoRotate(null);
-    expect(controls.autoRotateSpeed).toBe(0);
-  });
-
-  it('40 s per turn whatever the display rate: 60 Hz and 120 Hz frames with their deltas give one turn each', () => {
-    for (const hz of [60, 120]) {
-      const { control, controls, camera } = setup();
-      camera.position.set(0, 0, 4);
-      controls.update();
-      control.autoRotate(40);
-      let turned = 0;
-      let previous = Math.atan2(camera.position.x, camera.position.z);
-      for (let frame = 0; frame < 40 * hz; frame++) {
-        controls.update(1 / hz);
-        const angle = Math.atan2(camera.position.x, camera.position.z);
-        turned += Math.atan2(Math.sin(angle - previous), Math.cos(angle - previous));
-        previous = angle;
-      }
-      expect(Math.abs(turned) / (2 * Math.PI), `${hz} Hz`).toBeCloseTo(1, 2);
+  it('jumps to a shot, then flies to the next one over time', () => {
+    const { control, camera, beforeRender } = setup(cube());
+    control.take();
+    control.setShot({ size: 1 }, { jump: true });
+    beforeRender();
+    const front = camera.position.clone();
+    expect([front.x, front.y]).toEqual([0, 0]);
+    expect(front.z).toBeGreaterThan(0);
+    control.setShot({ size: 1, direction: [1, 0, 0] });
+    vi.advanceTimersByTime(16);
+    beforeRender();
+    expect(camera.position.x).toBeGreaterThan(0);
+    expect(camera.position.z).toBeGreaterThan(0);
+    for (let i = 0; i < 300; i++) {
+      vi.advanceTimersByTime(16);
+      beforeRender();
     }
+    expect(camera.position.x).toBeCloseTo(front.z, 3);
+    expect(camera.position.z).toBeCloseTo(0, 3);
   });
 
-  it('rests while the user drags and turns again a moment after the release', () => {
-    const { control, controls } = setup();
-    control.autoRotate(40, 2500);
-    controls.dispatchEvent({ type: 'start' });
-    expect(controls.autoRotateSpeed).toBe(0);
-    controls.dispatchEvent({ type: 'end' });
-    vi.advanceTimersByTime(2400);
-    expect(controls.autoRotateSpeed).toBe(0);
-    vi.advanceTimersByTime(200);
-    expect(controls.autoRotateSpeed).toBeCloseTo(1.5, 6);
-  });
-
-  it('a second drag within the pause keeps it resting', () => {
-    const { control, controls } = setup();
-    control.autoRotate(40, 1000);
-    controls.dispatchEvent({ type: 'start' });
-    controls.dispatchEvent({ type: 'end' });
-    vi.advanceTimersByTime(800);
-    controls.dispatchEvent({ type: 'start' });
-    vi.advanceTimersByTime(5000);
-    expect(controls.autoRotateSpeed).toBe(0);
-  });
-
-  it('reduced motion stays still after the pause too (the manual turn is kept, the self-rotation is not)', () => {
-    const { control, controls } = setup();
-    control.autoRotate(null, 100);
-    controls.dispatchEvent({ type: 'start' });
-    controls.dispatchEvent({ type: 'end' });
-    vi.advanceTimersByTime(500);
-    expect(controls.autoRotateSpeed).toBe(0);
+  it('the visitor’s turn moves the camera and the next shot drops it; only a swaying shot moves by itself', () => {
+    const { control, camera, beforeRender } = setup(cube());
+    const run = (frames: number) => {
+      for (let i = 0; i < frames; i++) {
+        vi.advanceTimersByTime(16);
+        beforeRender();
+      }
+      return camera.position.x;
+    };
+    control.setShot({ size: 1 }, { jump: true });
+    expect(run(100)).toBeCloseTo(0, 6);
+    control.turn(0.5, 0);
+    expect(run(300)).toBeGreaterThan(0.1);
+    control.setShot({ size: 1 });
+    expect(run(300)).toBeCloseTo(0, 3);
+    control.setShot({ size: 1, sway: true });
+    expect(Math.abs(run(100))).toBeGreaterThan(0.01);
   });
 
   it('projects a point facing the camera onto the canvas (x, y as fractions) and marks it visible', () => {
@@ -159,7 +135,15 @@ describe('stage control (#295)', () => {
     const controls = new OrbitControls(camera, canvas);
     const pause = vi.fn();
     const resume = vi.fn();
-    const { control, dispose } = createStageControl({ camera, controls, canvas, getModel: () => null, pause, resume });
+    const { control, dispose } = createStageControl({
+      camera,
+      controls,
+      canvas,
+      scene: new THREE.Scene(),
+      getModel: () => null,
+      pause,
+      resume,
+    });
     control.setPaused(true);
     control.setPaused(false);
     expect([pause.mock.calls.length, resume.mock.calls.length]).toEqual([1, 1]);

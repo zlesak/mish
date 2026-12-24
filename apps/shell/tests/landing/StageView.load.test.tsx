@@ -4,8 +4,8 @@
 import { act, render } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider } from '@mish/i18n';
-import { HeroStage } from '../../src/landing/HeroStage';
-import { heroStage } from '../../src/landing/stage';
+import { standIn } from '../../src/landing/stage';
+import { StageView } from '../../src/landing/StageView';
 
 const { reportBoundaryError } = vi.hoisted(() => ({ reportBoundaryError: vi.fn() }));
 vi.mock('../../src/observability/rum', () => ({ reportBoundaryError }));
@@ -20,7 +20,8 @@ vi.mock('../../src/landing/stageGate', () => ({
   },
 }));
 
-it('keeps the page and the poster, and reports the failure', async () => {
+it('keeps the page and the poster, says there is no live model, and reports the failure', async () => {
+  const onUnavailable = vi.fn();
   const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
   vi.spyOn(console, 'error').mockImplementation(() => undefined); // React logs every caught error.
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
@@ -28,7 +29,18 @@ it('keeps the page and the poster, and reports the failure', async () => {
   const { container } = render(
     <I18nextProvider i18n={i18n}>
       <p>the page</p>
-      <HeroStage stage={heroStage!} hint="hint" />
+      <StageView
+        source={standIn}
+        shot={{ size: 1 }}
+        highlight={null}
+        paintAll={false}
+        labels={[]}
+        posterLabels={{ wide: [], narrow: [] }}
+        label="model"
+        onPick={() => undefined}
+        onUnavailable={onUnavailable}
+        onLive={() => undefined}
+      />
     </I18nextProvider>,
   );
   await act(async () => gate.go!());
@@ -36,6 +48,7 @@ it('keeps the page and the poster, and reports the failure', async () => {
   expect(container.textContent).toContain('the page');
   expect(container.querySelector('[data-stage="poster"] img')).not.toBeNull();
   expect(container.querySelector('[role="alert"]')).toBeNull();
+  expect(onUnavailable).toHaveBeenCalled();
   expect(reportBoundaryError).toHaveBeenCalledExactlyOnceWith(expect.any(Error));
   expect(debug).toHaveBeenCalledWith(expect.any(String), expect.any(Error));
 });
