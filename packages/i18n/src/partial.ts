@@ -1,7 +1,16 @@
 import { useTranslation } from 'react-i18next';
 
 /** What a choice with a part of a longer list calls its items (`common:partial`). */
-export type PartialItems = 'chapters' | 'models' | 'quizzes' | 'teachers' | 'groups' | 'quizzesOnly';
+export type PartialItems =
+  | 'chapters'
+  | 'models'
+  | 'quizzes'
+  | 'teachers'
+  | 'groups'
+  | 'quizzesOnly'
+  | 'groupsOnly'
+  | 'coursesOnly'
+  | 'groupNames';
 
 /**
  * The note of a choice that holds only a part of the server's list: "50 of 304, narrow the search"; nothing when it
@@ -33,6 +42,22 @@ export function usePartialNote() {
         return t('partial.groups', values);
       case 'quizzesOnly':
         return t('partial.quizzesOnly', values);
+      case 'groupsOnly':
+        return t('partial.groupsOnly', values);
+      case 'coursesOnly':
+        return t('partial.coursesOnly', values);
+      case 'groupNames':
+        return t('partial.groupNames', values);
     }
   };
+}
+
+/** The most a search of people answers (`searchTeachers`, `searchStudents`); it gives no total. */
+const PEOPLE_SEARCH_MAX = 20;
+
+/** The note of such a search that came back full (#724): there may be more. `found` is the server's answer. */
+export function useFullSearchNote() {
+  const { t } = useTranslation('common');
+  return (found: readonly unknown[] | undefined): string | undefined =>
+    (found?.length ?? 0) >= PEOPLE_SEARCH_MAX ? t('partial.people', { max: PEOPLE_SEARCH_MAX }) : undefined;
 }

@@ -81,7 +81,12 @@ export default function FilterFields({ values, teacher, authors, modelName, onCh
         options={modelOptions}
         onSearch={setModelText}
         isLoading={models.isFetching}
-        note={partialNote('models', models.data)}
+        // Chosen ones listed on top count too (#724: not "100 of 101" with all 101 there); one without a name does not.
+        note={partialNote(
+          'models',
+          models.data,
+          modelSearch ? undefined : modelOptions.filter((m) => m.label !== m.id).length,
+        )}
       />
       {teacher ? (
         <>

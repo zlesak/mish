@@ -1,4 +1,4 @@
-import { useTranslation } from '@mish/i18n';
+import { usePartialNote, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Select } from '@mish/ui/select';
 import { useScopeLists } from '../results/scopeLists';
@@ -27,6 +27,9 @@ export default function OverviewScope({
 }) {
   const { t } = useTranslation('quiz-results');
   const lists = useScopeLists({ admin });
+  const partialNote = usePartialNote();
+  const groupsNote = partialNote('groupsOnly', lists.groupsRead);
+  const coursesNote = partialNote('coursesOnly', lists.coursesRead);
   const options = (all: string, items: readonly { id: string; name: string }[], current: string) => {
     const list = [{ id: '', label: all }, ...items.map((i) => ({ id: i.id, label: i.name }))];
     return current && !list.some((o) => o.id === current) ? [...list, { id: current, label: current }] : list;
@@ -40,6 +43,7 @@ export default function OverviewScope({
         <Select
           label={t('results.filters.group')}
           placeholder={t('results.filters.anyGroup')}
+          description={groupsNote}
           options={options(t('results.filters.anyGroup'), lists.groups, value.group)}
           selectedKey={value.group}
           onSelectionChange={(key) => onChange({ ...value, group: key === null ? '' : String(key) })}
@@ -47,6 +51,7 @@ export default function OverviewScope({
         <Select
           label={t('results.filters.course')}
           placeholder={t('results.filters.anyCourse')}
+          description={coursesNote}
           options={options(t('results.filters.anyCourse'), lists.courses, value.course)}
           selectedKey={value.course}
           onSelectionChange={(key) => onChange({ ...value, course: key === null ? '' : String(key) })}

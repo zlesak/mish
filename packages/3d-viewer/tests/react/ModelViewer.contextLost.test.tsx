@@ -184,6 +184,27 @@ describe('a lost graphics context (#720)', () => {
     expect(restore.mock.calls[1]![0]).toBe(restore.mock.calls[0]![0]);
   });
 
+  it('#724 a view kept for one model does not come back after a loss on another', async () => {
+    const restore = vi.spyOn(ViewerController.prototype, 'restoreView');
+    const models = [
+      { id: 'femur', url: '/api/models/femur/file' },
+      { id: 'tibia', url: '/api/models/tibia/file' },
+    ];
+    const view = await renderWithI18n(viewer({ models }));
+    await rendered();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await loseAndRetry();
+    await waitFor(() => expect(restore).toHaveBeenCalledTimes(1));
+    await rendered();
+    const release = holdDownloads();
+    view.update(viewer({ models, activeModelId: 'tibia' }));
+    await loseAndRetry();
+    view.update(viewer({ models, activeModelId: 'femur' }));
+    release();
+    await rendered();
+    expect(restore).toHaveBeenCalledTimes(1);
+  });
+
   it('what the old scene still says after a retry changes nothing', async () => {
     const init = vi.spyOn(ViewerController.prototype, 'init');
     await renderWithI18n(viewer());

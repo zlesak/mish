@@ -1494,6 +1494,16 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     await waitFor(() => expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Rozepsaný kvíz'));
   });
 
+  it('#724: a restored draft with a deleted chapter says so instead of its id, and "Kontrola" finds it', async () => {
+    await seed({ body: { ...fromQuiz(storedQuiz([single]) as never), chapterId: 'deleted-chapter' } });
+    await openStored();
+    await user().click(await screen.findByRole('button', { name: t('localDraft.restore') }));
+    const chapter = await screen.findByRole('button', { name: new RegExp(`^${t('basics.chapter')}`) });
+    await waitFor(() => expect(chapter.textContent).toBe(t('basics.chapterGone')));
+    await waitFor(() => expect(document.body.textContent).toContain(t('findings.CHAPTER_NOT_FOUND')));
+    expect(screen.queryByText('deleted-chapter')).toBeNull();
+  });
+
   it('#438: "Obnovit" restarts the form and gives the focus to "Obnoveny neuložené změny", not to <body>', async () => {
     await seed();
     await openStored();

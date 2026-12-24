@@ -26,6 +26,16 @@
   pointer-events: none;
 }
 
+/* A long name without spaces wraps in its row instead of widening the list past the screen (#724). */
+div.popover {
+  max-inline-size: calc(100vw - var(--mish-space-6));
+}
+
+.label {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+}
+
 .empty {
   margin: 0;
   padding: var(--mish-space-3);
@@ -45,7 +55,7 @@ div.partial > [role='listbox'] {
 }
 
 .note {
-  /* Long option names widen the list past a narrow screen; the note stays as wide as the field, so it is all seen. */
+  /* Long option names widen the list past the field; the note stays as wide as the field, so it is all seen. */
   max-inline-size: var(--trigger-width);
   margin: 0;
   padding: var(--mish-space-2) var(--mish-space-3);

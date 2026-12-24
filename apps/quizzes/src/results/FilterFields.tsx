@@ -52,8 +52,11 @@ function ScopeFields({
   onChange: (patch: Partial<ResultFilters>) => void;
 }) {
   const { t } = useTranslation('quiz-results');
-  // All of a teacher's groups and courses (up to 200 each: two pages, MINOR-5), the same cache as the chips.
+  // All groups and courses the choice may hold (read page by page, #724), the same cache as the chips.
   const lists = useScopeLists({ admin });
+  const partialNote = usePartialNote();
+  const groupsNote = partialNote('groupsOnly', lists.groupsRead);
+  const coursesNote = partialNote('coursesOnly', lists.coursesRead);
   const scopeOptions = (all: string, items: readonly { id: string; name: string }[], current: string) => {
     const list = [{ id: '', label: all }, ...options(items)];
     // A value from a shared link that is not among the lists still shows (by id) until it is cleared.
@@ -64,6 +67,7 @@ function ScopeFields({
       <Select
         label={t('results.filters.group')}
         placeholder={t('results.filters.anyGroup')}
+        description={groupsNote}
         options={scopeOptions(t('results.filters.anyGroup'), lists.groups, values.group)}
         selectedKey={values.group}
         onSelectionChange={(key) => onChange({ group: key === null ? '' : String(key) })}
@@ -71,6 +75,7 @@ function ScopeFields({
       <Select
         label={t('results.filters.course')}
         placeholder={t('results.filters.anyCourse')}
+        description={coursesNote}
         options={scopeOptions(t('results.filters.anyCourse'), lists.courses, values.course)}
         selectedKey={values.course}
         onSelectionChange={(key) => onChange({ course: key === null ? '' : String(key) })}
@@ -129,7 +134,7 @@ export default function FilterFields(props: FilterFieldsProps) {
         options={quizOptions}
         onSearch={setQuizText}
         isLoading={quizzes.isFetching}
-        note={partialNote('quizzes', quizzes.data)}
+        note={partialNote('quizzes', quizzes.data, quizSearch ? undefined : quizOptions.length)}
       />
       <FilterComboBox
         {...chapterTexts}
@@ -138,7 +143,7 @@ export default function FilterFields(props: FilterFieldsProps) {
         options={chapterOptions}
         onSearch={setChapterText}
         isLoading={chapters.isFetching}
-        note={partialNote('chapters', chapters.data)}
+        note={partialNote('chapters', chapters.data, chapterSearch ? undefined : chapterOptions.length)}
       />
       {teacher ? (
         <FilterComboBox

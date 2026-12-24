@@ -12,7 +12,7 @@ import {
 } from '@mish/api-client/chapters';
 import { useSearchTeachers } from '@mish/api-client/users';
 import { isSearchable } from '@mish/access';
-import { useTranslation } from '@mish/i18n';
+import { useFullSearchNote, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { useDebouncedValue } from '@mish/ui/filter-combo-box';
 import { Notification, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
@@ -63,6 +63,7 @@ export default function CollaboratorsPanel({
   readOnly?: boolean;
 }) {
   const { t } = useTranslation('access');
+  const fullNote = useFullSearchNote();
   const problemText = useProblemText();
   const queryClient = useQueryClient();
   const list = useListChapterCollaborators(chapterId, { query: { enabled: chapterId !== '' } });
@@ -336,6 +337,7 @@ export default function CollaboratorsPanel({
             confirmLabel={t('collaborators.picker.pick')}
             listLabel={t('collaborators.picker.list')}
             resultCount={(count) => t('collaborators.picker.count', { count })}
+            note={fullNote(found.data)}
             empty={
               !isSearchable(query)
                 ? { title: t('collaborators.picker.short.title'), description: t('collaborators.picker.short.text') }
