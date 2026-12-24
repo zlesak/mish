@@ -1,8 +1,10 @@
+import { useLayoutEffect, useRef, useState } from 'react';
 import { useFormat, useTranslation } from '@mish/i18n';
+import { MAIN_CONTENT_ID } from '@mish/ui/page';
 import type { QuickChapter } from '@mish/api-client/chapters';
 import type { QuickQuiz } from '@mish/api-client/quizzes';
 import actions from '../layout/actions.module.css';
-import { Block, blockState, ButtonLink, Item } from './Block';
+import { Block, BlockGrid, blockState, ButtonLink, Item, useHold, type BlockState } from './Block';
 import { CoursesBlock } from './CoursesBlock';
 import { limits, useQuizOverview, useTeacherData } from './data';
 import styles from './Dashboard.module.css';
@@ -27,32 +29,73 @@ function SubmittedRow({
   // The hook is called for every row (a fixed number of rows); a row past the limit has it disabled and asks nothing.
   const overview = useQuizOverview(quizId, withOverview);
   const data = overview.data;
-  let title = name;
-  const parts: string[] = [];
-  if (data) {
-    title = t('submitted.count', { name, count: data.attemptCount });
-    if (data.averagePercentage !== null)
-      parts.push(
-        t('submitted.average', { percentage: format.percentage(data.averagePercentage, { wholeDown: true }) }),
-      );
-    const worst = data.questions.reduce<{ index: number; share: number } | null>(
-      (acc, question, index) =>
-        acc === null || question.correctShare < acc.share ? { index, share: question.correctShare } : acc,
-      null,
-    );
-    if (worst !== null)
-      parts.push(
-        t('submitted.worst', {
-          number: worst.index + 1,
-          percentage: format.percentage(worst.share * 100, { wholeDown: true }),
-        }),
-      );
-  }
-  if (parts.length === 0 && latest) parts.push(t('submitted.last', { when: format.dateTime(latest) }));
+  const worst = data?.questions.reduce<{ index: number; share: number } | null>(
+    (acc, question, index) =>
+      acc === null || question.correctShare < acc.share ? { index, share: question.correctShare } : acc,
+    null,
+  );
+  // The numbers have their place while they are on the way, so the row keeps its height when they arrive.
+  const pending = withOverview && overview.isPending;
+  const labels = {
+    count: t('submitted.stats.count'),
+    average: t('submitted.stats.average'),
+    worst: t('submitted.stats.worst'),
+  };
+  // Numbers that failed leave their room too: the date stands where they would be.
+  // A later refetch that fails keeps the loaded numbers (`isError` with data): only a row without any is failed.
+  const failed = !data && overview.isError;
+  const stats = data
+    ? [
+        { label: labels.count, value: String(data.attemptCount) },
+        data.averagePercentage === null
+          ? null
+          : { label: labels.average, value: format.percentage(data.averagePercentage, { wholeDown: true }) },
+        worst
+          ? {
+              label: labels.worst,
+              value: t('submitted.stats.worstValue', {
+                number: worst.index + 1,
+                percentage: format.percentage(worst.share * 100, { wholeDown: true }),
+              }),
+            }
+          : null,
+      ].filter((stat) => stat !== null)
+    : pending || failed
+      ? // Unseen stand-ins about as wide as the values, so that a phone's line breaks do not change either.
+        [
+          { label: labels.count, value: '00' },
+          { label: labels.average, value: format.percentage(50) },
+          {
+            label: labels.worst,
+            value: t('submitted.stats.worstValue', { number: 1, percentage: format.percentage(50) }),
+          },
+        ]
+      : null;
+  const numbers = stats ? (
+    <dl className={data ? styles.stats : `${styles.stats} ${styles.unseen}`} aria-hidden={data ? undefined : true}>
+      {stats.map((stat) => (
+        <div key={stat.label} className={styles.stat}>
+          <dt>{stat.label}</dt>
+          <dd>{stat.value}</dd>
+        </div>
+      ))}
+    </dl>
+  ) : null;
+  const last = latest ? t('submitted.last', { when: format.dateTime(latest) }) : null;
   return (
     <Item
-      name={title}
-      meta={parts.join(' · ')}
+      name={name}
+      // The numbers stand before the action, as a phone shows them.
+      meta={
+        failed ? (
+          <div className={styles.stacked}>
+            {numbers}
+            <span>{last}</span>
+          </div>
+        ) : (
+          (numbers ?? last)
+        )
+      }
       action={
         <ButtonLink href={links.quizResults(quizId)} label={t('linkLabel', { action: t('submitted.results'), name })}>
           {t('submitted.results')}
@@ -76,6 +119,49 @@ const problemOf = (kind: Problem['kind'], e: (QuickChapter | QuickQuiz) & { issu
   ...draftOf(kind, e),
   count: e.issueCount ?? 0,
 });
+
+/**
+ * Where "Vyžaduje pozornost" stands (NAV-016): first when it reports something, otherwise after the drafts and the
+ * submitted quizzes. Its place is chosen once, when the blocks are shown: if it has not answered by then, it keeps the
+ * later place, so nothing moves under the reader. It moves only when the reader's own retry brings something to report,
+ * and the keyboard moves with it.
+ */
+function useAttentionPlace<T extends { rows: readonly unknown[] }>(state: BlockState<T>, holding: boolean) {
+  const reports = state.status === 'ready' && state.data.rows.length > 0;
+  const [place, setPlace] = useState<'first' | 'later' | null>(null);
+  /** The reader asked again and the answer is not shown yet (or it moved the block). */
+  const [retried, setRetried] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  if (place === null && !holding) setPlace(reports ? 'first' : 'later');
+  else if (place === 'later' && retried && reports) setPlace('first');
+  // The retry's answer is shown and brings nothing to report: what a later refetch finds moves nothing.
+  else if (retried && state.status === 'ready' && !reports) setRetried(false);
+
+  // The block is a new element in its new place: the keyboard and the view follow the reader's retry there (#441),
+  // unless the reader has moved on. <main> holds the focus after a click on nothing, which is nowhere too.
+  useLayoutEffect(() => {
+    if (place !== 'first' || !retried) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.id !== MAIN_CONTENT_ID) return;
+    headingRef.current?.focus();
+    headingRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [place, retried]);
+
+  const shown: BlockState<T> =
+    state.status !== 'error'
+      ? state
+      : {
+          status: 'error',
+          retry: async () => {
+            setRetried(true);
+            const outcome = await state.retry();
+            if (outcome.isError) setRetried(false);
+            return outcome;
+          },
+        };
+  return { place, state: shown, headingRef };
+}
 
 /**
  * The teacher's overview (NAV-005, QZ-047, CH-039, NAV-010, R55): at most 8 calls, four blocks ("Moje kurzy", PV-4, the
@@ -122,8 +208,67 @@ export function TeacherDashboard() {
     chapters: q.chapterIssues.data?.total ?? 0,
   }));
 
+  // Everything but "Moje kurzy", which come last (NAV-016).
+  const above = [drafts, submitted, attention];
+  const holding = useHold(above);
+  const placed = useAttentionPlace(attention, holding);
+  const reports = attention.status === 'ready' && attention.data.rows.length > 0;
+  const allFine = attention.status === 'ready' && !reports;
+  // First only by a cached answer on return, with nothing to report any more: it keeps the panel of its place.
+  const oneLine = allFine && placed.place !== 'first';
+  const attentionClass = [styles.wide, reports ? styles.warn : '', oneLine ? styles.line : '']
+    .filter(Boolean)
+    .join(' ');
+  const attentionBlock = (
+    <Block
+      title={t('attention.title')}
+      // All in order is one line in its later place; something to report stands out.
+      className={attentionClass}
+      state={placed.state}
+      headingRef={placed.headingRef}
+      isEmpty={(d) => d.rows.length === 0}
+      empty={<p>{t('attention.empty')}</p>}
+    >
+      {(d) => (
+        <>
+          <ul className={styles.list}>
+            {d.rows.map((row) => {
+              const chapter = row.kind === 'chapter';
+              const name = chapter
+                ? t('attention.chapterItem', { name: row.name, count: row.count })
+                : t('attention.item', { name: row.name, count: row.count });
+              return (
+                <Item
+                  key={`${row.kind}-${row.id}`}
+                  name={name}
+                  meta={chapter ? t('attention.chapterHint') : t('attention.hint')}
+                  action={
+                    <ButtonLink
+                      href={chapter ? links.editChapter(row.id) : links.editQuiz(row.id)}
+                      label={t('linkLabel', { action: t('attention.fix'), name: row.name })}
+                    >
+                      {t('attention.fix')}
+                    </ButtonLink>
+                  }
+                />
+              );
+            })}
+          </ul>
+          <div className={styles.row}>
+            <span>{t('attention.total', { count: d.quizzes + d.chapters })}</span>
+            {d.quizzes > 0 ? <a href={links.quizIssues}>{t('attention.allQuizzes', { count: d.quizzes })}</a> : null}
+            {d.chapters > 0 ? (
+              <a href={links.chapterIssues}>{t('attention.allChapters', { count: d.chapters })}</a>
+            ) : null}
+          </div>
+        </>
+      )}
+    </Block>
+  );
+
   return (
-    <div className={styles.grid}>
+    <BlockGrid holding={holding} blocks={[...above, blockState([q.courses], () => null)]}>
+      {placed.place === 'first' ? attentionBlock : null}
       <Block
         title={t('drafts.title')}
         state={drafts}
@@ -181,51 +326,10 @@ export function TeacherDashboard() {
         )}
       </Block>
 
-      <Block
-        title={t('attention.title')}
-        className={styles.wide}
-        state={attention}
-        isEmpty={(d) => d.rows.length === 0}
-        empty={<p>{t('attention.empty')}</p>}
-      >
-        {(d) => (
-          <>
-            <ul className={styles.list}>
-              {d.rows.map((row) => {
-                const chapter = row.kind === 'chapter';
-                const name = chapter
-                  ? t('attention.chapterItem', { name: row.name, count: row.count })
-                  : t('attention.item', { name: row.name, count: row.count });
-                return (
-                  <Item
-                    key={`${row.kind}-${row.id}`}
-                    name={name}
-                    meta={chapter ? t('attention.chapterHint') : t('attention.hint')}
-                    action={
-                      <ButtonLink
-                        href={chapter ? links.editChapter(row.id) : links.editQuiz(row.id)}
-                        label={t('linkLabel', { action: t('attention.fix'), name: row.name })}
-                      >
-                        {t('attention.fix')}
-                      </ButtonLink>
-                    }
-                  />
-                );
-              })}
-            </ul>
-            <div className={styles.row}>
-              <span>{t('attention.total', { count: d.quizzes + d.chapters })}</span>
-              {d.quizzes > 0 ? <a href={links.quizIssues}>{t('attention.allQuizzes', { count: d.quizzes })}</a> : null}
-              {d.chapters > 0 ? (
-                <a href={links.chapterIssues}>{t('attention.allChapters', { count: d.chapters })}</a>
-              ) : null}
-            </div>
-          </>
-        )}
-      </Block>
+      {placed.place === 'first' ? null : attentionBlock}
 
       <CoursesBlock query={q.courses} teacher />
-    </div>
+    </BlockGrid>
   );
 }
 

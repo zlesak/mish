@@ -5,10 +5,15 @@
     "teacher": "⟦Váášě řóóžpřáčóóváňáá přáčěě á čěěřšťvé výýšlěďkýý šťůďěěňťů.⟧"
   },
   "loading": "⟦Ňááčíťáám blók „{title}“⟧",
+  "loadingAll": "⟦Ňááčíťáám přěhlěěď⟧",
   "error": {
     "title": "⟦Blóók „{title}“ šěě ňěpóóďářííló ňááčíšť⟧",
-    "text": "⟦ÓÓšťáťňíí čášťíí přěhlěěďů fůůňgůjíí.⟧",
-    "retry": "⟦Žkůůšíť žňóóvů⟧"
+    "retry": "⟦Žkůůšíť žňóóvů⟧",
+    "again": "⟦Ňěěpóvěěďló šěě ťó ááňí ťěěď.⟧"
+  },
+  "offline": {
+    "title": "⟦Jšťěě ófflííňě⟧",
+    "text": "⟦Čhýýbějííčí blóóký šěě ňáčťóóů póó přípóójěňíí.⟧"
   },
   "reading": {
     "title": "⟦Póókřáčóóváť věě čťěňíí⟧",
@@ -22,8 +27,10 @@
   "todo": {
     "title": "⟦Kvíížý k výýplňěňíí⟧",
     "empty": "⟦Ňííč k výplňěěňí: ňěěmáťěě řóžěěpšáňýý kvíž áá všěčhňýý ďóšťůůpňé kvíížý ůůž máťěě žá šěěbóůů.⟧",
-    "running": "⟦Řóóžěpšááňý · {answered} ž {total,plural,one{# óóťážkýý} few{# óóťážěěk} other{# óóťážěěk}}⟧",
+    "started": "⟦Řóóžěpšááňý⟧",
+    "running": "⟦{answered} ž {total,plural,one{# óóťážkýý} few{# óóťážěěk} other{# óóťážěěk}}⟧",
     "remaining": "⟦žbýývá {minutes,plural,one{# mííňůťáá} few{# mííňůťýý} other{# mííňůť}}⟧",
+    "timeUp": "⟦čááš výpřšěěl⟧",
     "noLimit": "⟦běěž čášóóvéhóó límííťů⟧",
     "meta": "⟦{questions,plural,one{# óóťážkáá} few{# óóťážkýý} other{# óóťážěěk}}⟧",
     "metaTime": "⟦{minutes} mííň⟧",
@@ -69,9 +76,12 @@
   "submitted": {
     "title": "⟦Ňóóvě óóďěvžďááňé kvíížý⟧",
     "empty": "⟦Šťůůďěňťíí žáťíím žáďňýý ž vášííčh kvížůů ňěóóďěvžďáálí.⟧",
-    "count": "⟦{name} · {count} óóďěvžďááňí⟧",
-    "average": "⟦Přůůměř {percentage}⟧",
-    "worst": "⟦ňěějhóřšíí óťáážká {number} ({percentage})⟧",
+    "stats": {
+      "count": "⟦ÓÓďěvžďááňí⟧",
+      "average": "⟦Přůůměř⟧",
+      "worst": "⟦Ňěějhóřšíí óťáážká⟧",
+      "worstValue": "⟦{number}. ({percentage})⟧"
+    },
     "last": "⟦póóšlěďňíí {when}⟧",
     "results": "⟦Výýšlěďkýý⟧"
   },

@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
+import { onlineManager } from '@tanstack/react-query';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { freshAuth, tokensFor } from '../auth';
@@ -92,6 +93,19 @@ describe('student overview: blocks (NAV-005)', () => {
     expect(screen.getByText(t('lead.student'))).toBeTruthy();
   });
 
+  it('#662, NAV-016: what to go on with first, the news last', async () => {
+    renderDashboard();
+    await settled();
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([
+      t('reading.title'),
+      t('courses.title'),
+      t('todo.title'),
+      t('results.title'),
+      i18n.t('shell:profile.study.compact.title'),
+      t('news.title'),
+    ]);
+  });
+
   it('"Pokračovat ve čtení": chapter, "Přečteno 14 z 32", last visit and a link to the last subchapter', async () => {
     answers.progress = () => json(page([reading('c1', 'Kosti dolní končetiny'), reading('c2', 'Svaly')]));
     renderDashboard();
@@ -170,6 +184,9 @@ describe('student overview: blocks (NAV-005)', () => {
     const items = within(todo).getAllByRole('listitem');
     expect(items).toHaveLength(5);
     // The running one first: "Rozepsaný · 4 z 8 otázek", 12 minutes left, continues the attempt.
+    // #662: said by a badge in words, not by colour alone.
+    expect(within(items[0]!).getByText(t('todo.started'))).toBeTruthy();
+    expect(within(items[1]!).queryByText(t('todo.started'))).toBeNull();
     expect(items[0]!.textContent).toContain(t('todo.running', { answered: 4, total: 8 }));
     expect(items[0]!.textContent).toContain(t('todo.remaining', { minutes: 12 }));
     expect(
@@ -295,6 +312,131 @@ describe('student overview: blocks (NAV-005)', () => {
   });
 });
 
+describe('student overview: a running attempt’s time (#662)', () => {
+  const running = (remainingSeconds: number) => () => json([attempt('a1', 'q2', 'Svaly', { remainingSeconds })]);
+  const row = () => within(block('todo.title')).getByRole('listitem').textContent!;
+
+  it('at zero it says that the time is over, not that a minute is left', async () => {
+    answers.attempts = running(0);
+    renderDashboard();
+    await within(block('todo.title')).findByRole('listitem');
+    expect(row()).toContain(t('todo.timeUp'));
+    expect(row()).not.toContain(t('todo.remaining', { minutes: 1 }));
+  });
+
+  it('counts down at each minute of the time left, without asking again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      answers.attempts = running(90);
+      renderDashboard();
+      await within(block('todo.title')).findByRole('listitem');
+      expect(row()).toContain(t('todo.remaining', { minutes: 2 }));
+      // 90 s left: "1 minuta" from 60 s on, half a minute later, not a minute after the page was opened.
+      await act(() => vi.advanceTimersByTimeAsync(30_000));
+      expect(row()).toContain(t('todo.remaining', { minutes: 1 }));
+      await act(() => vi.advanceTimersByTimeAsync(60_000));
+      expect(row()).toContain(t('todo.timeUp'));
+      expect(api.requests('/api/attempts/mine')).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('is right as soon as a slept page is shown again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      answers.attempts = running(600);
+      renderDashboard();
+      await within(block('todo.title')).findByRole('listitem');
+      // Asleep: the clock went on, the timers did not.
+      vi.setSystemTime(Date.now() + 660_000);
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+      expect(row()).toContain(t('todo.timeUp'));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('student overview: retry and offline (#662)', () => {
+  it('a pending retry keeps the keyboard on its busy button; a failed one says so, a good one goes to the heading', async () => {
+    answers.results = () => problem(500);
+    renderDashboard();
+    const results = block('results.title');
+    const retry = await within(results).findByRole('button', { name: t('error.retry') });
+    let answer: (response: Response) => void = () => undefined;
+    answers.results = () => new Promise<Response>((resolve) => (answer = resolve));
+    // WebKit: a clicked button is not focused, the focus is on <main> or nowhere.
+    fireEvent.click(retry);
+    await waitFor(() => expect(retry.getAttribute('aria-disabled')).toBe('true'));
+    expect(document.activeElement).toBe(retry);
+    // Seen, not only said: the design system's busy button.
+    expect(within(retry).getByRole('progressbar', { name: t('loading', { title: t('results.title') }) })).toBeTruthy();
+    await act(async () => answer(problem(500)));
+    await waitFor(() => expect(retry.getAttribute('aria-disabled')).not.toBe('true'));
+    expect(within(results).getByRole('alert').textContent).toContain(t('error.again'));
+    expect(document.activeElement).toBe(retry);
+    fireEvent.click(retry);
+    await waitFor(() => expect(retry.getAttribute('aria-disabled')).toBe('true'));
+    await act(async () => answer(json(page([result('r1', 'q1', 'Kosti pánve')]))));
+    await within(results).findByRole('link', { name: /Kosti pánve/ });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(results).getByRole('heading', { name: t('results.title') })),
+    );
+  });
+
+  it('"it failed again" is about the last retry only: gone once the block has had its data', async () => {
+    answers.results = () => problem(500);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderDashboard(client);
+    const results = block('results.title');
+    fireEvent.click(await within(results).findByRole('button', { name: t('error.retry') }));
+    await within(results).findByText(t('error.again'));
+    answers.results = () => json(page([result('r1', 'q1', 'Kosti pánve')]));
+    fireEvent.click(within(results).getByRole('button', { name: t('error.retry') }));
+    await within(results).findByRole('link', { name: /Kosti pánve/ });
+    // A later request of its own fails, and nothing is cached any more.
+    answers.results = () => problem(500);
+    await act(() => client.resetQueries());
+    await within(results).findByRole('alert');
+    expect(within(results).queryByText(t('error.again'))).toBeNull();
+  });
+
+  it('when everything fails, no block claims that the others work', async () => {
+    for (const key of ['progress', 'attempts', 'quizzes', 'results', 'chapters', 'study', 'courses'] as const)
+      answers[key] = () => problem(500);
+    renderDashboard();
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(6));
+    for (const alert of screen.getAllByRole('alert'))
+      expect(alert.textContent).toBe(
+        t('error.title', { title: within(alert.closest('section')!).getByRole('heading').textContent }) +
+          t('error.retry'),
+      );
+  });
+
+  it('the region that says "offline" is there before the text, so that the text is announced', async () => {
+    const view = renderDashboard();
+    await settled();
+    const regions = () => [...view.container.querySelectorAll('p[role="status"]')];
+    expect(regions().map((p) => p.textContent)).toEqual(['']);
+  });
+
+  it('offline with nothing cached says so, and loads when the connection is back', async () => {
+    onlineManager.setOnline(false);
+    try {
+      renderDashboard();
+      const said = await screen.findByText(`${t('offline.title')}. ${t('offline.text')}`);
+      expect(said.getAttribute('role')).toBe('status');
+      expect(screen.getByText(t('offline.title'))).toBeTruthy();
+      expect(api.all()).toHaveLength(0);
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
+    await settled();
+    expect(screen.queryByText(t('offline.title'))).toBeNull();
+  });
+});
+
 describe('student overview: empty states, loading, errors, calls (NAV-005, R55)', () => {
   it('every block has its own empty state when there is nothing', async () => {
     renderDashboard();
@@ -318,6 +460,21 @@ describe('student overview: empty states, loading, errors, calls (NAV-005, R55)'
     expect(within(block('reading.title')).queryByText(t('reading.empty'))).toBeNull();
     gate.open();
     expect(await within(block('reading.title')).findByRole('link', { name: /Pozdní kapitola/ })).toBeTruthy();
+  });
+
+  it('#662: the blocks wait unseen until all above another one have answered, a slow one for a while only', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      answers.progress = () => new Promise<Response>(() => undefined);
+      renderDashboard();
+      await within(block('todo.title')).findByText(t('todo.empty'));
+      expect(screen.getByText(t('loadingAll'))).toBeTruthy();
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(screen.queryByText(t('loadingAll'))).toBeNull();
+      expect(within(block('reading.title')).getByText(t('loading', { title: t('reading.title') }))).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('a failing block shows its own error with a retry; the other blocks and the page stay', async () => {
@@ -496,16 +653,24 @@ describe('#441 a successful "Zkusit znovu" keeps the keyboard in the block', () 
     expect(document.activeElement).toBe(within(results).getByRole('heading', { level: 2, name: t('results.title') }));
   });
 
-  it('a recovery not started from the retry button (the focus elsewhere) leaves the focus where it is', async () => {
+  it('a reader who has moved on while the retry is on its way keeps the focus where it is', async () => {
     answers.results = () => problem(500);
     renderDashboard();
     const results = block('results.title');
     await within(results).findByRole('alert');
-    answers.results = () => json(page([result('r1', 'q1', 'Kosti pánve')]));
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    answers.results = async () => {
+      await gate;
+      return json(page([result('r1', 'q1', 'Kosti pánve')]));
+    };
     fireEvent.click(within(results).getByRole('button', { name: t('error.retry') }));
+    const elsewhere = within(block('news.title')).getByRole('heading');
+    elsewhere.focus();
+    release();
     expect(await within(results).findByRole('link', { name: /Kosti pánve/ })).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(document.activeElement).toBe(document.body);
+    expect(document.activeElement).toBe(elsewhere);
   });
 
   it("a retry that fails again (one of the block's lists still fails) does not take the focus when the block recovers later by itself", async () => {
@@ -532,7 +697,7 @@ describe('#441 a successful "Zkusit znovu" keeps the keyboard in the block', () 
     expect(document.activeElement).toBe(document.body);
   });
 
-  it('no focus while the retry is pending (the block shows its skeleton); the heading gets it once the data are shown', async () => {
+  it('the heading gets the keyboard once the retried data are shown', async () => {
     answers.results = () => problem(500);
     renderDashboard();
     const results = block('results.title');
@@ -546,7 +711,9 @@ describe('#441 a successful "Zkusit znovu" keeps the keyboard in the block', () 
     const retry = within(results).getByRole('button', { name: t('error.retry') });
     retry.focus();
     fireEvent.click(retry);
-    expect(await within(results).findByText(t('loading', { title: t('results.title') }))).toBeTruthy();
+    expect(
+      await within(results).findByRole('progressbar', { name: t('loading', { title: t('results.title') }) }),
+    ).toBeTruthy();
     await new Promise((resolve) => setTimeout(resolve, 50));
     const heading = within(results).getByRole('heading', { level: 2, name: t('results.title') });
     expect(document.activeElement).not.toBe(heading);
@@ -569,7 +736,9 @@ describe('#441 a successful "Zkusit znovu" keeps the keyboard in the block', () 
     const retry = within(results).getByRole('button', { name: t('error.retry') });
     retry.focus();
     fireEvent.click(retry);
-    expect(await within(results).findByText(t('loading', { title: t('results.title') }))).toBeTruthy();
+    expect(
+      await within(results).findByRole('progressbar', { name: t('loading', { title: t('results.title') }) }),
+    ).toBeTruthy();
     release();
     const again = await within(results).findByRole('button', { name: t('error.retry') });
     await waitFor(() => expect(document.activeElement).toBe(again));
