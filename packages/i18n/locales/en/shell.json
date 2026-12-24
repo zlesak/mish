@@ -226,7 +226,6 @@
   },
   "profile": {
     "title": "My profile",
-    "account": "Account",
     "name": "Name",
     "role": "{role, select, student {Student} teacher {Teacher} admin {Administrator} other {Other role}}",
     "settings": "Settings",

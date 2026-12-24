@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "V hlavní navigaci vyberte <b>Kurzy</b>. Stránka <b>Moje kurzy</b> vypíše kurzy s kapitolami, které můžete číst, s popisem nejvýš na dva řádky; hledat jde podle názvu a pořadí zvolíte v poli <b>Řadit</b>. Odkaz <b>Zapsat se kódem</b> vás zapíše do skupiny vyučujícího; když zatím žádný kurz nemáte, najdete ho i přímo v prázdném výpisu.",
+            "content": "V hlavní navigaci vyberte <b>Kurzy</b>. Stránka <b>Moje kurzy</b> vypíše kurzy s kapitolami, které můžete číst, s popisem nejvýš na dva řádky (bez prázdných řádků); hledat jde podle názvu a pořadí zvolíte v poli <b>Řadit</b>. Odkaz <b>Zapsat se kódem</b> vás zapíše do skupiny vyučujícího; když zatím žádný kurz nemáte, najdete ho i přímo v prázdném výpisu.",
             "meta": {},
             "items": []
           }
@@ -51,7 +51,7 @@
         },
         "items": [
           {
-            "content": "Otevřete kurz kliknutím na jeho název. Stránka kurzu ukáže popis, počet kapitol, kolik jste jich přečetli, a osu <b>Kapitoly kurzu</b> v pořadí, ve kterém je vyučující doporučuje číst (na široké obrazovce vedle popisu, na telefonu pod ním). U každé kapitoly je ikona a stav: <i>Přečteno</i>, <i>Rozečteno X z Y</i> (podkapitol), nebo <i>Nezačato</i>. Přečtená kapitola má místo čísla fajfku a kapitola, kterou otevře <b>Pokračovat</b> nebo <b>Začít</b>, je zvýrazněná. Když se postup čtení nepodaří načíst, osa stavy neukazuje.",
+            "content": "Otevřete kurz kliknutím na jeho název. Stránka kurzu ukáže popis se zalomením, jak ho vyučující napsal, počet kapitol, kolik jste jich přečetli, a osu <b>Kapitoly kurzu</b> v pořadí, ve kterém je vyučující doporučuje číst (na široké obrazovce vedle popisu, na telefonu pod ním). U každé kapitoly je ikona a stav: <i>Přečteno</i>, <i>Rozečteno X z Y</i> (podkapitol), nebo <i>Nezačato</i>. Přečtená kapitola má místo čísla fajfku a kapitola, kterou otevře <b>Pokračovat</b> nebo <b>Začít</b>, je zvýrazněná. Když se postup čtení nepodaří načíst, osa stavy neukazuje.",
             "meta": {},
             "items": []
           }

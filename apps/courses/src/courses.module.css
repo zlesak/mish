@@ -95,7 +95,7 @@
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* The course editor's form: its card, then the save bar (#660). */
+/* The course editor's form: its cards, then the save bar (#660). */
 .editorForm {
   display: grid;
   gap: var(--mish-space-6);
@@ -163,13 +163,31 @@
   color: var(--mish-color-ink-muted);
 }
 
-.back {
-  margin: 0;
+/* A description of a course: the lines its author wrote. */
+.lines {
+  white-space: pre-line;
 }
 
-.position {
-  color: var(--mish-color-ink-muted);
-  font-variant-numeric: tabular-nums;
+/* What is not saved by the form's button says so, set apart by a rule at its side. */
+.atOnce {
+  margin: 0;
+  padding-inline-start: var(--mish-space-3);
+  border-inline-start: var(--mish-border-width-strong) solid var(--mish-color-navy);
+}
+
+/* Deleting stands apart from everything that is edited. */
+.apart {
+  padding-block-start: var(--mish-space-6);
+  border-block-start: var(--mish-border-width) solid var(--mish-color-border);
+}
+
+/* The reason in the save bar: a link to the field it names. */
+.reason {
+  color: inherit;
+}
+
+.back {
+  margin: 0;
 }
 
 /* In the listing the button goes under the name before the name's column gets too narrow for a word (#727). */
@@ -214,72 +232,11 @@
   }
 }
 
-/* The ordered chapters of the editor: drag a row, or use its buttons (Alt+↑/↓ on a focused row). */
+/* The ordered chapters of the editor (ChapterTimeline with controls). */
 .order {
   display: grid;
   gap: var(--mish-space-2);
-}
-
-.orderList {
-  display: grid;
-  gap: var(--mish-space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.orderRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-2) var(--mish-space-3);
-  align-items: center;
-  padding: var(--mish-space-2) var(--mish-space-3);
-  border: var(--mish-border-width) solid var(--mish-color-border);
-  border-radius: var(--mish-radius-md);
-  background: var(--mish-color-surface);
-}
-
-.orderRow[data-dragging] {
-  opacity: 0.6;
-}
-
-.orderRow[data-over] {
-  border-color: var(--mish-color-navy);
-  background: var(--mish-color-surface-tint);
-}
-
-.orderRow:focus-visible {
-  outline: var(--mish-focus-width) solid var(--mish-color-focus);
-  outline-offset: var(--mish-focus-offset);
-}
-
-.handle {
-  color: var(--mish-color-ink-muted);
-  cursor: grab;
-}
-
-/* The drag handle's dots (decorative; the row is the drag source, the buttons the keyboard way). */
-.handle::before {
-  content: '⠿';
-}
-
-.orderMain {
-  display: grid;
-
-  /* The buttons go under the name before its column gets too narrow for a word (#727). */
-  flex: 1 1 12rem;
-  gap: var(--mish-space-1);
-  min-inline-size: 0;
-}
-
-.orderName {
-  overflow-wrap: anywhere;
-}
-
-.orderActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-1);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .ownerList {

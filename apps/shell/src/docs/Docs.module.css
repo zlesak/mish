@@ -1,6 +1,18 @@
-/* Documentation (#60): overview cards with search and area filter, one guide page. Tokens only; dark mode comes with them. */
+/* Documentation (#60, #666): the overview's rows under their areas with search and area filter, one guide page. Tokens
+   only; dark mode comes with them. */
+.overview,
+.reading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mish-space-4);
+  inline-size: 100%;
+
+  /* In rem, as every width here: a `ch` is as wide as the font in use, and the page would move when the font arrives. */
+  max-inline-size: 47rem;
+}
+
 .intro {
-  max-inline-size: none;
+  margin: 0;
 }
 
 .tools {
@@ -8,7 +20,16 @@
   flex-wrap: wrap;
   gap: var(--mish-space-4);
   align-items: end;
-  margin-block: var(--mish-space-4);
+}
+
+/* The search: the width of a narrow window, never wider than a comfortable field. */
+.tools > :first-child {
+  flex: 1 1 18rem;
+  max-inline-size: 30rem;
+}
+
+.areaSelect {
+  display: none;
 }
 
 .areas {
@@ -38,30 +59,13 @@
   color: var(--mish-color-ink-muted);
 }
 
-.cards {
+.group {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
-  gap: var(--mish-space-4);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.card {
-  display: grid;
-  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--mish-space-2);
-  padding: var(--mish-space-6);
-  border: var(--mish-border-width) solid var(--mish-color-border);
-  border-radius: var(--mish-radius-lg);
-  background: var(--mish-color-surface);
 }
 
-.card p {
-  margin: 0;
-}
-
-.cardTitle {
+.group h2 {
   margin: 0;
 }
 
@@ -87,8 +91,39 @@
 }
 
 .guide.guide {
-  /* Full width of the page (no reading measure); the screenshots stay at most as wide as they were taken. */
+  /* The reading column: text keeps the measure, pictures may be wider (up to the column of the page). */
   max-inline-size: none;
+}
+
+.guide > :is(p, ol, ul, h2, h3) {
+  /* About 70 characters of the reading font. */
+  max-inline-size: calc(var(--mish-text-reading-size) * 37);
+}
+
+/* On a narrow window the areas are a select instead of the row of buttons. */
+@media (width < 40rem) {
+  .areas {
+    display: none;
+  }
+
+  .areaSelect {
+    display: grid;
+    gap: var(--mish-space-1);
+    flex: 1 1 100%;
+    min-inline-size: 0;
+    font-weight: var(--mish-text-label-weight);
+  }
+
+  .areaSelect select {
+    min-block-size: var(--mish-size-target-min);
+    inline-size: 100%;
+    padding-inline: var(--mish-space-3);
+    border: var(--mish-border-width) solid var(--mish-color-border-strong);
+    border-radius: var(--mish-radius-md);
+    background: var(--mish-color-surface);
+    color: var(--mish-color-ink);
+    font: inherit;
+  }
 }
 
 /* The pictures are screenshots of the script's 1280 x 800 viewport: their box is reserved before they load, so the
@@ -135,8 +170,16 @@
 }
 
 .area:focus-visible,
-.cardTitle a:focus-visible,
+.areaSelect select:focus-visible,
 .nextPrev a:focus-visible {
   outline: var(--mish-focus-width) solid var(--mish-color-focus);
   outline-offset: var(--mish-focus-offset);
+}
+
+@media print {
+  .overview,
+  .reading,
+  .guide > :is(p, ol, ul, h2, h3) {
+    max-inline-size: none;
+  }
 }

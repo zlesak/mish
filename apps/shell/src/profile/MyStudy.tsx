@@ -61,7 +61,13 @@ export default function MyStudy() {
         {t('profile.study.error.text')}
       </Notification>
     );
-  else if (q.data === undefined) body = <Skeleton label={t('profile.study.loading')} rows={3} />;
+  else if (q.data === undefined)
+    body = (
+      // Only the first time: asked again after an error, what is shown below stays.
+      <div data-profile-waiting={q.errorUpdateCount === 0 || undefined}>
+        <Skeleton label={t('profile.study.loading')} rows={3} />
+      </div>
+    );
   else body = <StudyFull summary={q.data} />;
   return (
     <section className={styles.panel} aria-labelledby={headingId}>
@@ -155,29 +161,6 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
         : t('profile.study.tips.emptyNoTip');
   return (
     <div className={styles.sections}>
-      <section aria-labelledby={readingId} className={styles.section}>
-        <h3 id={readingId} className={styles.heading}>
-          {t('profile.study.reading.title')}
-        </h3>
-        {noChapters ? (
-          <div className={styles.empty}>
-            <p>{t('profile.study.reading.empty')}</p>
-            <ButtonLink href={links.chapters}>{t('profile.study.reading.emptyAction')}</ButtonLink>
-          </div>
-        ) : (
-          <dl className={styles.counts}>
-            <div>
-              <dt>{t('profile.study.reading.inProgress')}</dt>
-              <dd>{chapters.inProgress}</dd>
-            </div>
-            <div>
-              <dt>{t('profile.study.reading.completed')}</dt>
-              <dd>{chapters.completed}</dd>
-            </div>
-          </dl>
-        )}
-      </section>
-
       <section aria-labelledby={tipsId} className={styles.section}>
         <h3 id={tipsId} className={styles.heading}>
           {t('profile.study.tips.title')}
@@ -208,7 +191,30 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
         </section>
       ) : null}
 
-      <section aria-labelledby={resultsId} className={styles.section}>
+      <section aria-labelledby={readingId} className={styles.section}>
+        <h3 id={readingId} className={styles.heading}>
+          {t('profile.study.reading.title')}
+        </h3>
+        {noChapters ? (
+          <div className={styles.empty}>
+            <p>{t('profile.study.reading.empty')}</p>
+            <ButtonLink href={links.chapters}>{t('profile.study.reading.emptyAction')}</ButtonLink>
+          </div>
+        ) : (
+          <dl className={styles.counts}>
+            <div>
+              <dt>{t('profile.study.reading.inProgress')}</dt>
+              <dd>{chapters.inProgress}</dd>
+            </div>
+            <div>
+              <dt>{t('profile.study.reading.completed')}</dt>
+              <dd>{chapters.completed}</dd>
+            </div>
+          </dl>
+        )}
+      </section>
+
+      <section aria-labelledby={resultsId} className={`${styles.section} ${styles.results}`}>
         <h3 id={resultsId} className={styles.heading}>
           {t('profile.study.results.title')}
         </h3>
@@ -220,30 +226,45 @@ export function StudyFull({ summary }: { summary: LearningSummary }) {
         ) : (
           <>
             <ScrollRegion aria-labelledby={captionId}>
-              <table className={styles.table}>
+              {/* The roles are named: a narrow window draws the table as blocks, which drops them in some browsers. */}
+              <table role="table" className={`${styles.table} ${styles.pairs}`}>
                 <caption id={captionId} className={styles.caption}>
                   {t('profile.study.results.caption')}
                 </caption>
-                <thead>
-                  <tr>
-                    <th scope="col">{t('profile.study.results.quiz')}</th>
-                    <th scope="col" className={styles.number}>
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" scope="col">
+                      {t('profile.study.results.quiz')}
+                    </th>
+                    <th role="columnheader" scope="col" className={styles.number}>
                       {t('profile.study.results.own')}
                     </th>
-                    <th scope="col" className={styles.number}>
+                    <th role="columnheader" scope="col" className={styles.number}>
                       {t('profile.study.results.cohort')}
                     </th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   {quizAverages.map((row) => (
-                    <tr key={row.quizId}>
-                      <th scope="row">{row.quizName}</th>
-                      <td className={styles.number}>{format.percentage(row.own, { wholeDown: true })}</td>
-                      <td className={styles.number}>
-                        {row.cohort === null
-                          ? t('profile.study.results.fewData')
-                          : t('profile.study.results.band', { from: row.cohort, to: row.cohort + 5 })}
+                    <tr role="row" key={row.quizId}>
+                      <th role="rowheader" scope="row">
+                        {row.quizName}
+                      </th>
+                      <td role="cell" className={styles.number}>
+                        <span aria-hidden="true" className={styles.cellLabel}>
+                          {t('profile.study.results.own')}
+                        </span>
+                        <span>{format.percentage(row.own, { wholeDown: true })}</span>
+                      </td>
+                      <td role="cell" className={styles.number}>
+                        <span aria-hidden="true" className={styles.cellLabel}>
+                          {t('profile.study.results.cohort')}
+                        </span>
+                        <span>
+                          {row.cohort === null
+                            ? t('profile.study.results.fewData')
+                            : t('profile.study.results.band', { from: row.cohort, to: row.cohort + 5 })}
+                        </span>
                       </td>
                     </tr>
                   ))}

@@ -63,10 +63,10 @@ export function OwnersSection({
     }));
 
   return (
-    <section className={styles.section} aria-labelledby="course-owners-title">
-      <h3 id="course-owners-title" className={styles.sectionTitle}>
+    <section className={styles.card} aria-labelledby="course-owners-title">
+      <h2 id="course-owners-title" className={styles.cardTitle}>
         {t('owners.title')}
-      </h3>
+      </h2>
       <p className={styles.muted}>{t('owners.help')}</p>
       <ul className={styles.ownerList} aria-label={t('owners.list')}>
         {ownerIds.map((id) => (

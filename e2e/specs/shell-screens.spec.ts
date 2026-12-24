@@ -398,7 +398,7 @@ test(
     await page.locator('#password').fill(password);
     await page.locator('#kc-login').click();
     await expect(h1(page)).toHaveText(shell.profile.title);
-    // The profile is the user's name and a red "Odhlásit se": no roles, no link to Keycloak's account console.
+    // The profile is the user's name and "Odhlásit se": no roles, no link to Keycloak's account console.
     await expect(page.locator('dd').first()).toContainText(/alice/i);
     await expect(page.getByRole('button', { name: shell.profile.signOut })).toBeVisible();
     await expect(page.getByText('MISH-ucitele', { exact: false })).toHaveCount(0);
