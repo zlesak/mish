@@ -106,7 +106,7 @@ function EditorLoader(props: RemoteAppProps) {
   if (courseId !== undefined && (!query.data || !canManage(query.data))) {
     const missing = query.isError ? isCourseMissing(query.error) : false;
     return (
-      <Page title={t('page.errorTitle')}>
+      <Page title={query.isError && !missing ? t('page.failedTitle') : t('page.errorTitle')}>
         <div className={styles.page}>
           <p>{query.isError ? (missing ? t('page.missing') : problemText(query.error)) : t('editor.notAllowed')}</p>
           <div className={styles.actions}>

@@ -2391,6 +2391,28 @@ describe('what is said and compared after a model save (#590, #583)', () => {
     expect(screen.queryByText(t('detail.error'))).toBeNull();
   });
 
+  it('#716: offline, neither a save nor a load blames the server', async () => {
+    const user = userEvent.setup();
+    const fake = api.getMockImplementation()!;
+    const view = render(remote(i18n, '/models/m9/edit', shellQueryClient()));
+    await screen.findByRole('textbox', { name: t('form.name') });
+    await user.type(nameField(), ' jedna');
+    const offline = () => Promise.reject(new TypeError('Failed to fetch'));
+    api.mockImplementation(offline);
+    await press(user, 'form.save');
+    const noConnection = i18n.t('common:noConnection');
+    const server500 = i18n.t('common:problem.INTERNAL_ERROR');
+    // The end of this save is not known: its own text stays.
+    expect(await screen.findByText(t('form.saveUnknown.text'))).toBeTruthy();
+    expect(document.body.textContent).not.toContain(server500);
+    view.unmount();
+    render(remote(i18n, '/models/m9/edit', shellQueryClient()));
+    expect(await screen.findByText(t('detail.error'))).toBeTruthy();
+    expect(document.body.textContent).toContain(noConnection);
+    expect(document.body.textContent).not.toContain(server500);
+    api.mockImplementation(fake);
+  });
+
   /** Opens the form, meets a conflict and asks for the current version, which answers with `reload`. */
   async function reloadAfterConflict(reload: () => Promise<Response> | Response) {
     const user = userEvent.setup();

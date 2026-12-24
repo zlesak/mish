@@ -405,6 +405,12 @@ describe('authFetch (R16: Authorization on every request; X-Request-Id)', () => 
     expect(headers.has('x-request-id')).toBe(true);
   });
 
+  it('#716: a request that fetch could not make is marked as a lost connection', async () => {
+    await signIn();
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(client.authFetch('/api/quizzes')).rejects.toMatchObject({ network: true });
+  });
+
   it('401 with a token: refresh once and repeat the request', async () => {
     await signIn();
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));

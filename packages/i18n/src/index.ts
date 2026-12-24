@@ -28,6 +28,7 @@ export {
 export { useFullSearchNote, usePartialNote, type PartialItems } from './partial';
 export { dayRangeToUtc, endOfLocalDay, startOfLocalDay, type DayRange } from './day-range';
 export {
+  failureMessage,
   isProblemCode,
   problemCodes,
   problemKey,

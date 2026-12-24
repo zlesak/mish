@@ -148,6 +148,15 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
   });
 });
 
+describe('a course that failed to load', () => {
+  it('#716: is titled as not loaded, not as if it were gone', async () => {
+    courseStatus = 500;
+    render(remote(i18n, '/courses/K'));
+    expect(await screen.findByRole('heading', { level: 1, name: t('page.failedTitle') })).toBeTruthy();
+    expect(screen.queryByText(t('page.errorTitle'))).toBeNull();
+  });
+});
+
 describe('#638: a read in the background that fails keeps the loaded course', () => {
   const readAgain = async (status: number) => {
     const client = testQueryClient();

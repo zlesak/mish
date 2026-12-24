@@ -5,7 +5,7 @@
 // Failed writes are retried with a backoff; the answers not confirmed yet are also handed to `persist` (the IndexedDB
 // queue of R65, localQueue.ts) and come back with `restore` after a reload. Back online, `retryNow` sends at once.
 // Pure of React and of the network: `send` and the timers are injected, so the ordering is tested with a fake server.
-import { isApiError } from '@mish/api-client';
+import { isApiError, sameContent } from '@mish/api-client';
 import { isEmptyAnswer } from '@mish/quiz-core';
 import type { AnswerSave, AnswerSaved, SavedAnswer, StudentAnswer } from '@mish/api-client/assessment';
 import type { QueuedAnswers } from './localQueue';
@@ -94,6 +94,29 @@ export class AnswerSaver {
     this.entries.clear();
     this.addSaved(saved);
     this.persistNow();
+  }
+
+  /**
+   * Takes over what another window has stored meanwhile (#716): a higher number than this page's, or the same one with
+   * another answer (both wrote it, the server kept the first). A change not sent yet gives way only to a higher number.
+   * False if every question shows what it did; 'replaced' if a change the server did not have gave way.
+   */
+  adopt(saved: readonly SavedAnswer[]): false | 'shown' | 'replaced' {
+    if (this.stopped) return false;
+    const newer = saved.filter((s) => {
+      const e = this.entries.get(s.questionId);
+      if (!e) return !isEmptyAnswer(s.answer);
+      return s.savedSeq > e.seq || (!e.draft && s.savedSeq === e.seq && !sameContent(s.answer, e.answer));
+    });
+    if (newer.length === 0) return false;
+    const replaced = newer.some((s) => {
+      const e = this.entries.get(s.questionId);
+      return e !== undefined && (e.draft || e.confirmed < e.seq);
+    });
+    for (const s of newer) this.entries.get(s.questionId)?.retry?.();
+    this.addSaved(newer);
+    this.changed();
+    return replaced ? 'replaced' : 'shown';
   }
 
   private addSaved(saved: readonly SavedAnswer[]): void {

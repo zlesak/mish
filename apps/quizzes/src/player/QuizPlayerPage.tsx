@@ -28,6 +28,7 @@ import { getQuiz, getQuizSummary, type ProblemFieldError, type QuickQuiz } from 
 import { AttemptView, reasonOf, type LeftSubmission } from './AttemptView';
 import type { Ending, LostReason } from './EndingDialog';
 import { ResumeView } from './ResumeView';
+import { pendingPresses } from './submission';
 import { StartView } from './StartView';
 import { START_STATE } from '../routes';
 import { useViewer } from '../common/viewer';
@@ -162,6 +163,8 @@ function Player({ Page, quizId }: { Page: ComponentType<RemotePageProps>; quizId
   const [resumeOnly] = useState(() => (navigation as { resumeOnly?: boolean } | null)?.resumeOnly === true);
   // #584: a request can outlive the player; its end must then not take the student away from where they went.
   const isOpen = useIsOpen();
+  // A hand-in pressed on an earlier visit of this page and not sent yet is off: the student is back (#716).
+  useEffect(() => pendingPresses.get(quizId)?.abort('dropped'), [quizId]);
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [busy, setBusy] = useState(false);
   const userId = useAuth().user?.id;

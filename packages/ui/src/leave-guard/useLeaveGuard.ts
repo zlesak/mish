@@ -139,7 +139,8 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate) {
       dirtyRef.current = false;
       // A plain successful save goes where the user was heading; a save with something left to do (state) goes to its page.
       const target = state === undefined ? (afterSaveRef.current ?? to) : to;
-      go(target, { ...(state === undefined ? {} : { state }), ...(replace ? { replace } : {}) });
+      // `savedAt` (#716): when the page it goes to does not load, the message there still says that the save worked.
+      go(target, { state: { ...(state as object | undefined), savedAt: Date.now() }, ...(replace ? { replace } : {}) });
     },
   };
 }

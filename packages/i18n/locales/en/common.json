@@ -16,6 +16,7 @@
     "retry": "Try again",
     "close": "Close"
   },
+  "noConnection": "Could not reach the server. Check your connection and try again.",
   "serverBusy": "The server is busy right now. Try again in a moment.",
   "partial": {
     "chapters": "Showing {shown, number} of {total, plural, one {# chapter} other {# chapters}}, refine your search.",

@@ -90,6 +90,7 @@
     "title": "Course",
     "loading": "Loading the course",
     "errorTitle": "The course is not available",
+    "failedTitle": "The course could not be loaded",
     "missing": "This course does not exist, or you have no access to it.",
     "backToList": "Back to courses",
     "edit": "Edit course",
