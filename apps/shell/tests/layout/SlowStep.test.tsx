@@ -196,6 +196,57 @@ describe('#763: a slow step inside the application', () => {
     expect(screen.getByText(/^loading page/).textContent).toBe('loading page of /next?q=a#part');
   });
 
+  describe('from a scrolled page', () => {
+    const scrollTo = vi.fn();
+    beforeEach(() => {
+      scrollTo.mockReset();
+      vi.stubGlobal('scrollTo', scrollTo);
+      vi.stubGlobal('scrollY', 1715);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+    const back = () =>
+      act(async () => {
+        window.history.back();
+        await vi.advanceTimersByTimeAsync(100);
+      });
+
+    it('the loading page starts at the top', async () => {
+      app();
+      await go('/next');
+      await pass(900);
+      expect(scrollTo).not.toHaveBeenCalled();
+      await pass(200);
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, behavior: 'instant' });
+    });
+
+    it('and Back during the wait returns to the place left', async () => {
+      app();
+      await go('/next');
+      await pass(1100);
+      scrollTo.mockReset();
+      await back();
+      expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 1715, left: 0, behavior: 'instant' });
+    });
+
+    it('a link to it during the wait is a new visit, not a return to the place', async () => {
+      app();
+      await go('/next');
+      await pass(1100);
+      scrollTo.mockReset();
+      await go('/');
+      await pass(100);
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+
+    it('a quick Back leaves the scroll to the browser', async () => {
+      app();
+      await go('/next');
+      await pass(500);
+      await back();
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+  });
+
   it('a change of the query alone is no step', async () => {
     app();
     await go('/?q=a');

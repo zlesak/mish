@@ -1,7 +1,9 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { StrictMode, useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { LeaveGuardDialog } from '../../src/leave-guard/LeaveGuardDialog';
+import { MenuButton } from '../../src/primitives/Menu/Menu';
 import { LEAVE_GUARD_CHECK_EVENT, useLeaveGuard } from '../../src/leave-guard/useLeaveGuard';
 
 const navigate = vi.fn();
@@ -34,6 +36,38 @@ function Page({ dirty }: { dirty: boolean }) {
     </>
   );
 }
+
+// The account menu: React Aria keeps a press on an item to itself and closes on it, which a held link never gets to.
+describe('#762: a held link in an open menu', () => {
+  function Editor() {
+    const own = useLeaveGuard(true, navigate);
+    useEffect(() => {
+      guard = own;
+    });
+    return (
+      <MenuButton aria-label="Účet" items={[{ id: 'profile', label: 'Můj profil', href: '/profile' }]}>
+        Účet
+      </MenuButton>
+    );
+  }
+
+  it.each(['the pointer', 'the keyboard'])('closes the menu and gives its button the focus (%s)', async (by) => {
+    const user = userEvent.setup();
+    render(<Editor />);
+    const button = screen.getByRole('button', { name: 'Účet' });
+    if (by === 'the pointer') {
+      await user.click(button);
+      await user.click(screen.getByRole('menuitem', { name: 'Můj profil' }));
+    } else {
+      button.focus();
+      await user.keyboard('{Enter}');
+      await user.keyboard('{Enter}');
+    }
+    expect(guard.pending).toBe('/profile');
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+});
 
 const somethingUnsaved = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }));
 
@@ -272,11 +306,19 @@ describe('#763: a saved form takes nothing more while the next page is on its wa
     main.remove();
   });
 
-  it('or until Back returns to it, with the keyboard on it', () => {
+  it('or until Back returns to it, with the keyboard on it', async () => {
     const { main, view } = form();
     main.tabIndex = -1;
     act(() => own.release('/chapters/c1'));
-    act(() => void window.dispatchEvent(new PopStateEvent('popstate')));
+    // WebKit still takes the content for inert while the step is being dispatched, and ignores focus() then.
+    const focus = main.focus.bind(main);
+    vi.spyOn(main, 'focus').mockImplementation((options) => {
+      if (window.event?.type !== 'popstate') focus(options);
+    });
+    await act(async () => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      await new Promise((resolve) => setTimeout(resolve));
+    });
     expect(main.hasAttribute('inert')).toBe(false);
     // What had the focus lost it when the content was taken out of reach.
     expect(document.activeElement).toBe(main);

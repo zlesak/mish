@@ -8,8 +8,11 @@ import styles from './SlowStep.module.css';
 /** A step that has not shown its page by then is slow; a quicker one shows no loading page. */
 const SLOW_STEP_MS = 1000;
 
-/** Calls `changed` after every change of the address by the router (a push, a replace, Back and Forward). */
-function watchAddress(changed: () => void): () => void {
+/**
+ * Calls `changed` after every change of the address by the router (a push, a replace, Back and Forward), with the event
+ * for a step of the history (Back, Forward).
+ */
+function watchAddress(changed: (step?: Event) => void): () => void {
   const { history } = window;
   // The properties as they were (normally none: the methods come from the prototype).
   const own = (['pushState', 'replaceState'] as const).map((name) => {
@@ -42,34 +45,39 @@ export function SlowStep({ children }: { children: ReactNode }) {
   const shownRef = useRef(pathname);
   /** The page still shown when its step became slow, and the address on its way (with its query and fragment). */
   const [step, setStep] = useState<{ from: string; to: string }>();
-  /** The title of the page still shown, kept while its loading page stands in for it. */
-  const titleRef = useRef<string>(undefined);
+  /** The title and the place in the page still shown, kept while its loading page stands in for it. */
+  const leftRef = useRef<{ title: string; x: number; y: number }>(undefined);
   useLayoutEffect(() => {
     shownRef.current = pathname;
-    // The next page came: the old title is not to be brought back by a later change of this address.
-    titleRef.current = undefined;
+    // The next page came: nothing of the old one is to be brought back by a later change of this address.
+    leftRef.current = undefined;
   }, [pathname]);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const unwatch = watchAddress(() => {
+    const unwatch = watchAddress((back) => {
       clearTimeout(timer);
       const { pathname: path, search, hash } = window.location;
       const to = path + search + hash;
       // Left behind for good once another page was shown: a return to it starts with it in sight.
       setStep((was) => (was?.from === shownRef.current ? { from: was.from, to } : undefined));
       if (path === shownRef.current) {
-        // Back to the page still mounted, after its loading page: it does not set its title again, and no new page
-        // comes to take the focus.
-        if (titleRef.current !== undefined) {
-          document.title = titleRef.current;
-          timer = setTimeout(focusContent);
+        // The page still mounted, after its loading page: it does not set its title again, and no new page comes to
+        // take the focus. A step of the history (not a link to it) also returns to the place in it.
+        const left = leftRef.current;
+        leftRef.current = undefined;
+        if (left) {
+          document.title = left.title;
+          // Once the page is laid out again.
+          timer = setTimeout(() => {
+            focusContent();
+            if (back) window.scrollTo({ top: left.y, left: left.x, behavior: 'instant' });
+          });
         }
-        titleRef.current = undefined;
         return setStep(undefined);
       }
       timer = setTimeout(() => {
         if (window.location.pathname === shownRef.current) return;
-        titleRef.current ??= document.title;
+        leftRef.current ??= { title: document.title, x: window.scrollX, y: window.scrollY };
         setStep({ from: shownRef.current, to });
       }, SLOW_STEP_MS);
     });
@@ -79,6 +87,10 @@ export function SlowStep({ children }: { children: ReactNode }) {
     };
   }, []);
   const slow = step?.from === pathname;
+  // The loading page starts at the top, not at what is left of the old scroll: its message and its reload are there.
+  useLayoutEffect(() => {
+    if (slow) window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [slow]);
   return (
     <>
       {/* First, so that its <main> is the one an id finds. */}

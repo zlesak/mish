@@ -43,7 +43,10 @@ function freezeContent(): () => void {
   // Back before the next page came: the form's page is the one to use again, and `inert` had dropped the focus.
   const back = () => {
     thaw();
-    content.focus({ preventScroll: true });
+    // Later: during the step WebKit still takes the content for inert and ignores `focus()`.
+    setTimeout(() => {
+      if (document.activeElement === document.body) content.focus({ preventScroll: true });
+    });
   };
   content.setAttribute('inert', '');
   window.addEventListener('popstate', back);
@@ -109,6 +112,10 @@ export function useLeaveGuard(dirty: boolean, navigate: LeaveNavigate, sending =
       if (url.pathname === window.location.pathname && url.search === window.location.search) return;
       event.preventDefault();
       event.stopPropagation();
+      // In a menu (the account menu) the press that would close it ends here: Escape closes it, and the focus goes to
+      // its button, where "Zůstat" then returns it.
+      if (link.closest('[role="menu"]'))
+        link.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       setPending(`${url.pathname}${url.search}${url.hash}`);
     };
     const check = (event: Event) => {
