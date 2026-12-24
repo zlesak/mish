@@ -731,9 +731,70 @@ describe('the join code', () => {
       const again = await screen.findByRole('alertdialog', { name: t('detail.code.issuedTitle') });
       expect(within(again).getByText('ABCD-2345')).toBeTruthy();
       await browserStep(-1);
-      await user.click(await screen.findByRole('button', { name: t('detail.code.leave.leave') }));
+      // The code is dropped with the answer: its dialog does not come back on the way out.
+      let back = false;
+      const watch = new MutationObserver((changes) => {
+        // By what was added: it may be gone again by the time this is told.
+        back ||= changes.some((change) =>
+          [...change.addedNodes].some((node) => node.textContent?.includes('ABCD-2345')),
+        );
+      });
+      const leave = await screen.findByRole('button', { name: t('detail.code.leave.leave') });
+      watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+      onTestFinished(() => watch.disconnect());
+      await user.click(leave);
       await waitFor(() => expect(window.location.pathname).toBe('/courses/groups'));
+      expect(back).toBe(false);
       expect(calls('POST', '/join-code')).toHaveLength(1);
+    });
+
+    /** The request of a new code waits until it is let go. */
+    const held = () => {
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      fetchSpy.mockImplementation(async (input, init) => {
+        if (init?.method === 'POST') await gate;
+        return usualFetch(input, init);
+      });
+      return () => act(async () => release());
+    };
+    const press = async () => {
+      onTestFinished(() => window.history.pushState(null, '', '/'));
+      const user = userEvent.setup();
+      window.history.pushState(null, '', '/courses/groups');
+      render(browserRemote(i18n, '/courses/groups/g1'));
+      await user.click(await screen.findByRole('button', { name: t('detail.code.generate') }));
+      await waitFor(() => expect(calls('POST', '/join-code')).toHaveLength(1));
+      return user;
+    };
+
+    it('Back while the code is on its way asks too; after "Zůstat" it is shown when it arrives', async () => {
+      const release = held();
+      const user = await press();
+      expect(unload()).toBe(true);
+      await browserStep(-1);
+      const question = await screen.findByRole('alertdialog', { name: t('detail.code.leave.title') });
+      await release();
+      expect(screen.queryByText('ABCD-2345')).toBeNull();
+      await user.click(within(question).getByRole('button', { name: t('detail.code.leave.stay') }));
+      expect(await screen.findByText('ABCD-2345')).toBeTruthy();
+      expect(window.location.pathname).toBe('/courses/groups/g1');
+    });
+
+    it('a refused request ends the question and the guard', async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      fetchSpy.mockImplementation(async (input, init) => {
+        if (init?.method !== 'POST') return usualFetch(input, init);
+        await gate;
+        return problem(403, 'FORBIDDEN');
+      });
+      await press();
+      await browserStep(-1);
+      await screen.findByRole('alertdialog', { name: t('detail.code.leave.title') });
+      await act(async () => release());
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+      expect(unload()).toBe(false);
     });
   });
 

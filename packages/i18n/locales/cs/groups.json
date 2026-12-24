@@ -169,6 +169,7 @@
       "generateUnknown": "Server neodpověděl, takže není jisté, jestli vznikl nový kód. Dřívější kód už nemusí platit a nový se nezobrazil. Vygenerujte kód znovu.",
       "firstUnknown": "Server neodpověděl, takže není jisté, jestli kód vznikl. Pokud ano, nezobrazil se. Vygenerujte kód znovu.",
       "offline": "Jste offline, takže se nic neodeslalo a nový kód nevznikl. Zkuste to po připojení.",
+      "notLoaded": "Zobrazení kódu se nepodařilo načíst, takže se nic neodeslalo a nový kód nevznikl. Zkuste to znovu, případně obnovte stránku.",
       "firstMade": "Server neodpověděl, ale kód vznikl. Nezobrazil se, proto vygenerujte nový.",
       "leave": {
         "title": "Odejít od kódu?",

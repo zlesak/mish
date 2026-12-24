@@ -142,8 +142,9 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [conflict, setConflict] = useState(false);
-  /** #665: a new join code is on screen; it is shown only once. */
-  const [codeShown, setCodeShown] = useState(false);
+  /** #665: a new join code is asked for or on screen; it is shown only once. */
+  const [codeAtStake, setCodeAtStake] = useState(false);
+  const dropCodeRef = useRef<() => void>(null);
   /** A save without an answer: the next one first sees whether it was stored (#635). */
   const lostRef = useRef<LostSave<Group>>(undefined);
   const [seen, setSeen] = useState(base.version);
@@ -177,7 +178,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
   const from = busy ? (deleting ? null : sent) : base;
   const changed = from !== null && (name.trim() !== from.name.trim() || description.trim() !== from.description.trim());
   // Not before the redirect after a delete either.
-  const guard = useLeaveGuard((manual && changed) || codeShown, navigate, sending, conflict);
+  const guard = useLeaveGuard((manual && changed) || codeAtStake, navigate, sending, conflict);
   const takesLong = useTakesLong(sending);
 
   const reload = () => queryClient.invalidateQueries({ queryKey: getGetGroupQueryKey(groupId) });
@@ -288,7 +289,13 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
 
         <MembersSection group={group} manual={manual} onChanged={reload} />
         {manual ? (
-          <JoinCodeSection group={group} onChanged={reload} asking={guard.pending !== null} onShown={setCodeShown} />
+          <JoinCodeSection
+            group={group}
+            onChanged={reload}
+            asking={guard.pending !== null}
+            onAtStake={setCodeAtStake}
+            dropRef={dropCodeRef}
+          />
         ) : null}
 
         {manual ? (
@@ -411,7 +418,10 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
         stayLabel={t('detail.leave.stay')}
         leaveLabel={t('detail.leave.leave')}
         onStay={guard.stay}
-        onLeave={guard.leave}
+        onLeave={() => {
+          dropCodeRef.current?.();
+          guard.leave();
+        }}
         {...(sending
           ? {
               title: t('common:save.leave.title'),
@@ -419,7 +429,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
               leaveLabel: t('common:save.leave.leave'),
             }
           : {})}
-        {...(codeShown
+        {...(codeAtStake
           ? {
               title: t('detail.code.leave.title'),
               text: changed ? `${t('detail.code.leave.text')} ${t('detail.leave.text')}` : t('detail.code.leave.text'),

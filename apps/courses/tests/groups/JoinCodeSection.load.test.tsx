@@ -3,7 +3,7 @@
 // the request is sent; when it does not arrive, nothing is sent.
 import { act, cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { I18nextProvider, type I18n } from '@mish/i18n';
 import { JoinCodeSection } from '../../src/groups/JoinCodeSection';
 import { loadCodeDialog } from '../../src/groups/loadCodeDialog';
@@ -35,7 +35,8 @@ const press = async () => {
         group={{ id: 'g1', name: 'Anatomie', version: 1, source: 'manual' }}
         onChanged={async () => undefined}
         asking={false}
-        onShown={() => undefined}
+        onAtStake={() => undefined}
+        dropRef={{ current: null }}
       />
     </I18nextProvider>,
   );
@@ -50,14 +51,20 @@ describe('#665: the code of the dialog comes before the new code', () => {
     vi.mocked(loadCodeDialog).mockRejectedValueOnce(
       Object.assign(new Error('Loading chunk 3 failed.'), { name: 'ChunkLoadError' }),
     );
+    // As a failed lazy part: the shell counts it (`mish:failure`).
+    const reported = vi.fn();
+    const report = (event: Event) => reported((event as CustomEvent).detail);
+    window.addEventListener('mish:failure', report);
+    onTestFinished(() => window.removeEventListener('mish:failure', report));
     const user = await press();
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain(i18n.t('common:lazyFailed.title'));
+    expect(alert.textContent).toBe(i18n.t('groups:detail.code.notLoaded'));
+    expect(reported).toHaveBeenCalledExactlyOnceWith({ kind: 'chunk', errorName: 'ChunkLoadError' });
     expect(fetchSpy).not.toHaveBeenCalled();
     vi.mocked(loadCodeDialog).mockImplementation(real);
     await user.click(screen.getByRole('button', { name: i18n.t('groups:detail.code.generate') }));
     expect(await screen.findByText('ABCD-2345')).toBeTruthy();
-    expect(screen.queryByText(i18n.t('common:lazyFailed.title'), { exact: false })).toBeNull();
+    expect(screen.queryByText(i18n.t('groups:detail.code.notLoaded'))).toBeNull();
   });
 
   it('is slow: the button shows it is working and nothing is sent until it is there', async () => {

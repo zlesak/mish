@@ -34,7 +34,15 @@ function Section() {
         resolve();
       };
     });
-  return <JoinCodeSection group={group} onChanged={onChanged} asking={false} onShown={() => undefined} />;
+  return (
+    <JoinCodeSection
+      group={group}
+      onChanged={onChanged}
+      asking={false}
+      onAtStake={() => undefined}
+      dropRef={{ current: null }}
+    />
+  );
 }
 
 describe.each(['cs', 'en'])('#679: the first join code, %s', (language) => {

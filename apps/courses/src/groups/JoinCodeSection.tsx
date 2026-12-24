@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import {
   createGroupJoinCode,
   deleteGroupJoinCode,
@@ -10,7 +10,7 @@ import { endOfLocalDay, startOfLocalDay, useFormat, useTranslation } from '@mish
 import { Button } from '@mish/ui/button';
 import type * as DialogEntry from '@mish/ui/dialog';
 import { useIsOpen } from '@mish/ui/leave-guard';
-import { LazySection, lazyRetry, noteFailedLoad } from '@mish/ui/notification';
+import { LazySection, lazyRetry, noteFailedLoad, reportFailedPart } from '@mish/ui/notification';
 import { showToast } from '@mish/ui/toast';
 import { useProblemText } from '../common/problem';
 import { unanswered } from '../common/unanswered';
@@ -39,14 +39,17 @@ export function JoinCodeSection({
   group,
   onChanged,
   asking,
-  onShown,
+  onAtStake,
+  dropRef,
 }: {
   group: Group;
   onChanged: () => Promise<unknown>;
   /** The page asks whether to leave: the dialog of the code gives way to the question and comes back after it. */
   asking: boolean;
-  /** The code is on screen (or no longer): leaving would lose it. */
-  onShown: (shown: boolean) => void;
+  /** A new code is asked for or on screen (or no longer): leaving would lose it. */
+  onAtStake: (atStake: boolean) => void;
+  /** Filled with what the page calls when the author leaves: the code is gone, its dialog does not come back. */
+  dropRef: RefObject<(() => void) | null>;
 }) {
   const { t } = useTranslation('groups');
   const format = useFormat();
@@ -68,11 +71,25 @@ export function JoinCodeSection({
   const [dialogEntry, setDialogEntry] = useState<typeof DialogEntry | null>(null);
   const isOpen = useIsOpen();
 
-  const shown = issued !== null;
+  /** The request of a new code is on its way. */
+  const [requesting, setRequesting] = useState(false);
+  const atStake = requesting || issued !== null;
   useEffect(() => {
-    onShown(shown);
-    return () => onShown(false);
-  }, [shown, onShown]);
+    onAtStake(atStake);
+    return () => onAtStake(false);
+  }, [atStake, onAtStake]);
+
+  /** How many times the code was dropped: an answer asked for before the last one is not shown. */
+  const dropsRef = useRef(0);
+  useEffect(() => {
+    dropRef.current = () => {
+      dropsRef.current += 1;
+      setIssued(null);
+    };
+    return () => {
+      dropRef.current = null;
+    };
+  }, [dropRef]);
 
   // "Vypnout kód" leaves with the code: a keyboard that was on it goes to "Vygenerovat", one that moved on stays.
   const disabledRef = useRef(false);
@@ -111,17 +128,22 @@ export function JoinCodeSection({
       setDialogEntry(await loadCodeDialog());
     } catch (error) {
       noteFailedLoad(error);
+      reportFailedPart(error);
       setBusy(false);
-      return setFailure(`${t('common:lazyFailed.title')}. ${t('common:lazyFailed.text')}`);
+      return setFailure(t('detail.code.notLoaded'));
     }
     // The page was left meanwhile: nothing is sent.
     if (!isOpen()) return;
+    const drops = dropsRef.current;
+    setRequesting(true);
     try {
       const result = await createGroupJoinCode(groupId, { ...(validFrom ? { validFrom } : {}), validTo });
-      setIssued(result);
+      if (drops === dropsRef.current) setIssued(result);
+      setRequesting(false);
       setCopyResult('');
       await onChanged();
     } catch (error) {
+      setRequesting(false);
       if (!unanswered(error)) return setFailure(problemText(error));
       // #638: the server may have replaced the code all the same: an earlier one may be dead, and a new one has never
       // been shown. Only making another gives a code that is known to work.
