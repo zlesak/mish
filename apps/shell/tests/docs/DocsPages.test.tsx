@@ -1011,3 +1011,18 @@ describe('a public guide and the role list (#592)', () => {
     },
   );
 });
+
+describe('data that never arrive (#716)', () => {
+  it.each([
+    ['the overview', '/help'],
+    ['a guide', '/help/chapter-find'],
+  ])('%s offers a reload once loading takes long', async (_what, path) => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementationOnce(() => new Promise<Response>(() => undefined));
+    await page(path);
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(screen.getByText(i18n.t('shell:remote.slow'))).toBeTruthy();
+    expect(screen.getByRole('button', { name: i18n.t('shell:error.retry') })).toBeTruthy();
+    vi.useRealTimers();
+  });
+});
