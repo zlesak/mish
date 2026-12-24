@@ -265,7 +265,8 @@ změna vyžaduje doplnit proměnnou do `environment` služby `app`. Proč import
 `EXTERNAL_IMAGE` (obrázek z webu se nestahuje), `IMAGE_UNSUPPORTED_TYPE` (BMP a jiné), `IMAGE_TOO_LARGE` (> 2 MiB,
 SVG > 512 KiB), `IMAGE_INVALID`, `SVG_SANITIZED` (SVG se uložilo očištěné; `<use>` a `<symbol>` se vždy zahodí), `SVG_REJECTED`, `ARCHIVE_LINK` (odkazy uvnitř archivu na jiné než obrázky nepřevedeny, jen text; `params.count`; odkaz bez schématu na jiný server, např. `//host`, zůstane jen textem bez hlášení, jako nepovolené schéma), `IMAGE_IN_INLINE` (obrázek v položce seznamu, buňce, citaci nebo nadpisu), `TEXT_TRUNCATED`, `CONTENT_LIMIT` (bloky, položky seznamu,
 tabulka nebo 12 MiB obrázků v dokumentu), `SUBCHAPTER_LIMIT` (> 500 podkapitol), `PAGE_ENCODING` (stránka nebo manifest není v UTF-8 ani
-v kódování, které sám uvádí; přečte se jako UTF-8), `MORE_SKIPPED`. Převod: podkapitola
+v kódování, které sám uvádí; přečte se jako UTF-8 – stránka převedená je, přehled ji proto neuvádí pod „Nepřevedeno“,
+ale zvlášť ke kontrole), `MORE_SKIPPED`. Převod: podkapitola
 = nadpis úrovně 1, nadpisy stránky pod ním podle pořadí úrovní na stránce (nejvyšší použitá → 2, další → 3, ostatní → 4; skutečné knihy začínají h3/h4), `<hr>` se zahodí, obrázek má `alt`
 z atributu a popisek z textu odstavce. Odkaz na obrázek JPG/PNG/GIF uvnitř archivu (relativní cesta, stejná
 pravidla cest) nechá text odkazu a za blok přidá obrázek s `alt` = text odkazu (prázdný → název souboru); stejné limity,

@@ -7,8 +7,8 @@ import { chapterParts, normalizeSearchText, normalizeWithMap, originalRange } fr
 // PV-11 (#53, SRC-022/023): the normalized text of a part keeps a map back to the original, so a highlight found in the
 // normalized text (no diacritics, lower case, single spaces) points at the same letters of the original text.
 
-/** Zero-width space and joiners, word joiner, soft hyphen, BOM: what pasted texts carry unseen (#733). */
-const INVISIBLE = /[\u00AD\u200B-\u200D\u2060\uFEFF]/g;
+/** What pasted texts carry unseen: zero-width, direction and joining characters, soft hyphen, BOM. */
+const INVISIBLE = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/g;
 
 /** The normalization before PV-11, on the whole string (the reference: the index and the queries were built with it). */
 const reference = (text: string) =>
@@ -49,6 +49,11 @@ const tricky = fc
         '\u200B',
         '\u200D',
         '\uFEFF',
+        '\u200E',
+        '\u202B',
+        '\u2064',
+        '\u2068',
+        '\u034F',
       ),
       fc.string({ unit: 'grapheme', maxLength: 4 }),
       fc.string({ unit: 'binary', maxLength: 3 }),
@@ -147,6 +152,29 @@ describe('normalizeWithMap (PV-11, SRC-023)', () => {
     const at = text.indexOf('srdecni');
     const range = originalRange(map, text.length, at, at + 'srdecni'.length);
     expect(original.slice(range.start, range.end)).toBe('Srde\u00ADč\u200Bní');
+  });
+
+  it('direction marks, embeddings, isolates and invisible operators leave no trace either', () => {
+    const codes = [0x034f, 0x200e, 0x200f, 0x202a, 0x202e, 0x2060, 0x2064, 0x2066, 0x2069];
+    for (const c of codes.map((code) => String.fromCodePoint(code))) {
+      expect(normalizeSearchText(`${c}Srde${c}č${c}ní ${c} komora${c}`), `U+${c.charCodeAt(0).toString(16)}`).toBe(
+        'srdecni komora',
+      );
+      expect(normalizeSearchText(c)).toBe('');
+    }
+  });
+
+  it('a highlight next to such characters stays on its letters, also among characters outside the BMP', () => {
+    const original = '😀\u200E 𝔸\u2067 \u202BSrde\u200Fční\u202C 😀';
+    const { text, map } = normalizeWithMap(original);
+    expect(text).toBe('😀 𝔸 srdecni 😀');
+    const at = text.indexOf('srdecni');
+    const range = originalRange(map, text.length, at, at + 'srdecni'.length);
+    // The mark before the word stays out; the one right after it goes with the last letter and is not seen.
+    expect(original.slice(range.start, range.end)).toBe('Srde\u200Fční\u202C');
+    const astral = text.indexOf('𝔸');
+    const letter = originalRange(map, text.length, astral, astral + '𝔸'.length);
+    expect(original.slice(letter.start, letter.end)).toBe('𝔸\u2067');
   });
 
   it('a blank text is empty and maps nothing', () => {

@@ -451,13 +451,23 @@ export interface FormState {
   readonly mainKey?: string | null;
   /** Warnings of the #43 colour check (texture mask against its areas CSV), computed in a worker. */
   readonly colorFindings?: readonly FormFinding[];
+  /** Picked files whose check in the browser has not ended. */
+  readonly picked?: readonly { readonly key: string; readonly file: PickedFile }[];
 }
 
 /**
  * What the Kontrola panel lists (#46, mishappfrontend#75: the form says what is missing). Errors keep the model from
  * being saved; warnings do not, but publishing asks about them first ("Publikovat model s upozorněními?").
  */
-export function formFindings({ name, entries, mode, hasStoredFiles, colorFindings = [], mainKey = null }: FormState): {
+export function formFindings({
+  name,
+  entries,
+  mode,
+  hasStoredFiles,
+  colorFindings = [],
+  mainKey = null,
+  picked = [],
+}: FormState): {
   errors: FormFinding[];
   warnings: FormFinding[];
   pending: number;
@@ -470,7 +480,9 @@ export function formFindings({ name, entries, mode, hasStoredFiles, colorFinding
   // #244: the stored files are entries too, so a model needs a model file among them – stored or new.
   void hasStoredFiles;
   if (!modelEntry(live)) errors.push({ code: 'FORM_MODEL_MISSING', severity: 'error' });
-  let pending = 0;
+  let pending = picked.length;
+  for (const { key, file } of picked)
+    errors.push({ code: 'FILE_CHECKING', severity: 'error', fileKey: key, fileName: file.name });
   for (const entry of entries) {
     if (entry.status === 'invalid')
       for (const finding of entry.check.errors) errors.push({ ...finding, ...about(entry) });

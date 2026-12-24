@@ -86,6 +86,9 @@ export function ChangeOwner({
   }, [search]);
   const teacherParams = { role: 'teacher', size: 100, ...(debounced ? { q: debounced } : {}) } as const;
   const users = useListUsers(teacherParams, { query: { enabled: isAdmin && step === 'pick' } });
+  // Offline the load waits for the connection: it is not under way.
+  const offline = users.isPending && users.isPaused;
+  const loading = users.isPending && !offline;
   // #724: the further pages too, so a teacher far down the list (the present owner) is there.
   const { elements: teachers, read: teachersRead } = useFurtherPages(
     users.data,
@@ -231,8 +234,7 @@ export function ChangeOwner({
               // A new pick (also after "Zpět") starts with the option off (O5: off by default).
               setKeep(false);
               const name = teachers.find((u) => u.id === id)?.name ?? namesRef.current.get(id);
-              // Only the present owner, chosen for the dialog, can be without a name (their page is not there): nothing
-              // changes then, and no confirmation names an id (#724).
+              // No confirmation names an id (#724).
               if (name === undefined) return;
               setPicked({ id, name });
               setUnsure('');
@@ -246,12 +248,20 @@ export function ChangeOwner({
             cancelLabel={t('owner.cancel')}
             confirmLabel={t('owner.pick')}
             listLabel={t('owner.list')}
-            resultCount={(count) => t('owner.count', { count })}
+            resultCount={(count) => (loading ? t('owner.loading') : t('owner.count', { count }))}
+            // "Vybrat" only for a choice whose name is known: the present owner may be on a page that is not there.
+            canSelect={(id) => teachers.some((u) => u.id === id) || namesRef.current.has(id)}
             note={partialNote('teachers', teachersRead)}
-            empty={{
-              title: users.isError ? t('owner.error') : t('owner.empty.title'),
-              description: users.isError ? problemText(users.error) : t('owner.empty.text'),
-            }}
+            empty={
+              loading
+                ? { title: t('owner.loading') }
+                : offline
+                  ? { title: t('owner.error'), description: t('common:noConnection') }
+                  : {
+                      title: users.isError ? t('owner.error') : t('owner.empty.title'),
+                      description: users.isError ? problemText(users.error) : t('owner.empty.text'),
+                    }
+            }
             hint={t('owner.hint')}
           />
         </LazySection>

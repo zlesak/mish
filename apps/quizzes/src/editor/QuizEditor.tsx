@@ -410,8 +410,10 @@ function QuizEditorForm({
 
   // #638: after a save that failed, back to the pressed button.
   const pressedButtonRef = useRef<'draft' | 'main'>('main');
-  useFailureFocus(saveError, () =>
-    rootRef.current?.querySelector<HTMLElement>(`[data-save-button="${pressedButtonRef.current}"]`),
+  useFailureFocus(
+    saveError,
+    () => rootRef.current?.querySelector<HTMLElement>(`[data-save-button="${pressedButtonRef.current}"]`),
+    guard.pending !== null,
   );
 
   async function loadCurrent() {
@@ -643,7 +645,7 @@ function QuizEditorForm({
           return;
         }
         void invalidate(stored.id);
-        if (gone) localDraft.clear();
+        if (gone) localDraft.clear({ offered: true });
         else await keepTyped(stored);
         // #574: the editor was left meanwhile. The author stays where they are.
         if (!guard.isOpen()) {
@@ -679,6 +681,8 @@ function QuizEditorForm({
   const pickedModelId = picked?.type === 'TEXTURE_CLICK' && picked.modelId ? picked.modelId : null;
   const blockedFindings = blocked ? blocking(findings, blocked, published) : [];
   const saveUnknown = isApiError(saveError) && saveError.code === 'SAVE_UNKNOWN';
+  /** The title says no more than the text: a create without a known result may have been stored too. */
+  const resultUnknown = saveUnknown || (isApiError(saveError) && saveError.code === 'CREATE_UNKNOWN');
   // A refusal with findings is said by the "blocked" notice; any other failure by its own, also next to it (#638).
   const refusal = isApiError(saveError) && saveError.status === 422 && Boolean(saveError.errors?.length);
   const errorText = (error: unknown) => {
@@ -817,8 +821,16 @@ function QuizEditorForm({
 
         {localDraft.offer ? (
           <LocalDraftOffer
+            // The next offer is a new notice: a second press meant for this one does not answer it.
+            key={localDraft.offer.savedAt}
             title={t('localDraft.title', { when: format.dateTime(new Date(localDraft.offer.savedAt)) })}
-            warning={localDraft.offer.outdated ? t('localDraft.outdated') : undefined}
+            warning={
+              localDraft.offer.failed
+                ? t('localDraft.failed')
+                : localDraft.offer.outdated
+                  ? t('localDraft.outdated')
+                  : undefined
+            }
             restoreLabel={t('localDraft.restore')}
             discardLabel={t('localDraft.discard')}
             onRestore={localDraft.restore}
@@ -866,7 +878,7 @@ function QuizEditorForm({
           </Notification>
         ) : null}
         {saveError && !(blocked && refusal) ? (
-          <Notification tone="danger" title={saveUnknown ? t('left.saveUnknown') : t('saveFailed')}>
+          <Notification tone="danger" title={resultUnknown ? t('left.saveUnknown') : t('saveFailed')}>
             {errorText(saveError)}
           </Notification>
         ) : null}

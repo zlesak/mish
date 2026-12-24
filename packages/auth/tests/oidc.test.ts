@@ -315,6 +315,17 @@ describe('a token request that gets no answer', () => {
     await failed;
   });
 
+  it('a code exchange that fails says where the person was going', async () => {
+    const ok = keycloak();
+    vi.stubGlobal('fetch', (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input) === metadata.token_endpoint ? Promise.resolve(new Response('', { status: 502 })) : ok(input, init),
+    );
+    const p = port();
+    const state = new URL(await p.signinUrl({ returnTo: '/models/new', mode: 'redirect' })).searchParams.get('state')!;
+    const failed = p.completeSignin(`${origin}/sign-in#code=abc&state=${state}`);
+    await expect(failed).rejects.toMatchObject({ name: 'SignInServiceError', returnTo: '/models/new' });
+  });
+
   // A limit would fail every try on a slow line, and the session would end at the token's expiry.
   it('a refresh has no such limit', async () => {
     const { p, url, silence } = await silentExchange();

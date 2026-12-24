@@ -72,3 +72,24 @@ describe('purgeDrafts', () => {
     await expect(purgeDrafts(broken, { now: 1 })).resolves.toBeUndefined();
   });
 });
+
+describe('change (#732)', () => {
+  it('writes what is decided from the records as they are, and nothing when the decision fails', async () => {
+    const store = createMemoryStore();
+    await store.put('a', rec(1));
+    await store.change(['a', 'b'], ([a, b]) => {
+      expect(b).toBeUndefined();
+      return [
+        ['b', a!],
+        ['a', undefined],
+      ];
+    });
+    expect([...store.data.keys()]).toEqual(['b']);
+    await expect(
+      store.change(['b'], () => {
+        throw new Error('no');
+      }),
+    ).rejects.toThrow('no');
+    expect([...store.data.keys()]).toEqual(['b']);
+  });
+});

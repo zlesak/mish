@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiError, type StreamEnd } from '@mish/api-client';
 import type { Operation } from '@mish/api-client/operations';
 import { createCheckFollower } from '../../src/form/checkFollower';
-import { useUploads, type UploadDeps } from '../../src/form/useUploads';
+import { CHECK_LIMIT_MS, useUploads, type UploadDeps } from '../../src/form/useUploads';
 
 const obj = 'v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nf 1/1 2/1 3/1\n';
 // A frame, a scan and the end marker: a whole picture by its structure.
@@ -117,5 +117,64 @@ describe('useUploads (ADR 0005 R30)', () => {
     act(() => result.current.remove(result.current.entries[0]!.key));
     expect(signals[0]!.aborted).toBe(true);
     expect(result.current.entries).toEqual([]);
+  });
+});
+
+/** A file whose bytes never come: its check does not end by itself. */
+const endless = (name: string) => {
+  const file = new File(['x'], name);
+  Object.defineProperty(file, 'slice', { value: () => ({ arrayBuffer: () => new Promise(() => undefined) }) });
+  return file;
+};
+
+describe('useUploads: a picked file is known before its check ends (#732)', () => {
+  const names = (list: readonly { file: { name: string } }[]) => list.map((e) => e.file.name);
+
+  it('lists every picked file at once; removing one under check drops it and the next goes on', async () => {
+    const { result } = renderHook(() => useUploads(deps()));
+    act(() => result.current.add([endless('velka.png'), new File([obj], 'koule.obj')]));
+    expect(names(result.current.picked)).toEqual(['velka.png', 'koule.obj']);
+    act(() => result.current.remove(result.current.picked[0]!.key));
+    await vi.waitFor(() => expect(result.current.entries.map((e) => e.status)).toEqual(['clean']));
+    expect(names(result.current.entries)).toEqual(['koule.obj']);
+    expect(result.current.picked).toEqual([]);
+  });
+
+  it('the same name twice: both are listed, the second one asks once the first is in', async () => {
+    const { result } = renderHook(() => useUploads(deps()));
+    act(() => result.current.add([new File([jpeg], 'a.jpg'), new File([jpeg], 'a.jpg')]));
+    expect(result.current.picked).toHaveLength(2);
+    await vi.waitFor(() => expect(result.current.conflict?.conflict.kind).toBe('duplicate'));
+    expect(result.current.picked).toHaveLength(1);
+    act(() => result.current.conflict!.answer('keep'));
+    await vi.waitFor(() => expect(result.current.picked).toEqual([]));
+    expect(result.current.entries).toHaveLength(1);
+  });
+
+  it('a file that cannot be read (changed on disk) stays in the list as unusable', async () => {
+    const file = new File(['x'], 'pryc.png');
+    Object.defineProperty(file, 'slice', {
+      value: () => ({ arrayBuffer: () => Promise.reject(new DOMException('gone', 'NotReadableError')) }),
+    });
+    const { result } = renderHook(() => useUploads(deps()));
+    act(() => result.current.add([file]));
+    await vi.waitFor(() => expect(result.current.entries[0]?.status).toBe('invalid'));
+    expect(result.current.entries[0]!.check.errors[0]!.code).toBe('FILE_UNREADABLE');
+  });
+
+  it('a check that does not end is given up: the file is unusable and the next one goes on', async () => {
+    vi.useFakeTimers();
+    try {
+      const { result } = renderHook(() => useUploads(deps()));
+      act(() => result.current.add([endless('velka.png'), new File([obj], 'koule.obj')]));
+      await act(() => vi.advanceTimersByTimeAsync(CHECK_LIMIT_MS + 1_000));
+      expect(result.current.entries.map((e) => [e.file.name, e.status])).toEqual([
+        ['velka.png', 'invalid'],
+        ['koule.obj', expect.not.stringMatching('invalid')],
+      ]);
+      expect(result.current.picked).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

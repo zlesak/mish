@@ -25,6 +25,10 @@ const declarations = (css: string, selector: string): Record<string, string> => 
 };
 
 describe('reader layout', () => {
+  it('a long query without a space wraps in the status of the search', () => {
+    expect(declarations(reader, '.searchStatus p')['overflow-wrap']).toBe('anywhere');
+  });
+
   it('#249 CLS: floating changes nothing of the bar’s box (only position, offset, layer and paint)', () => {
     const floating = Object.keys(declarations(reader, '.nextPrev[data-floating]'));
     expect(floating.sort()).toEqual([

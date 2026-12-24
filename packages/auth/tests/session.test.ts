@@ -38,6 +38,7 @@ function fakePort(overrides: Partial<PortMock> = {}): PortMock {
 
 interface Env {
   navigate: Fn<(url: string) => void>;
+  replace: Fn<(url: string) => void>;
   popupSignin: Fn<(url: string | Promise<string>) => Promise<string>>;
   silentSignin: Fn<(url: string) => Promise<string>>;
   clearLocalData: Fn<() => Promise<void>>;
@@ -57,6 +58,7 @@ function setup(portOverrides: Partial<PortMock> = {}) {
   port = fakePort(portOverrides);
   env = {
     navigate: vi.fn<(url: string) => void>(),
+    replace: vi.fn<(url: string) => void>(),
     popupSignin: vi.fn(async (_url: string | Promise<string>) => 'https://app/sign-in#code=c2&state=s2'),
     silentSignin: vi.fn(async (_url: string) => 'https://app/auth-callback.html#error=login_required&state=s3'),
     clearLocalData: vi.fn(async () => undefined),
@@ -66,6 +68,7 @@ function setup(portOverrides: Partial<PortMock> = {}) {
   client = createAuthClient({
     loadPort: async () => port,
     navigate: env.navigate,
+    replace: env.replace,
     popupSignin: env.popupSignin,
     silentSignin: env.silentSignin,
     clearLocalData: env.clearLocalData,

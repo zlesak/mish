@@ -30,6 +30,7 @@
       "title": "Sign out?",
       "stay": "Stay",
       "unsaved": "Signing out loses your unsaved changes and running uploads.",
+      "saving": "A save or an upload is running and its result is not known yet. Signing out may lose it.",
       "attempt": "You haven't submitted the quiz in this browser yet. The answers saved on the server stay in the attempt.",
       "timed": "If the attempt isn't closed yet, its time keeps running, and when it ends, the attempt is closed with the saved answers.",
       "unsent": "Answers that could not be saved to the server yet will be lost.",
@@ -291,6 +292,7 @@
     "progress": "Step {current} of {total}",
     "failed": "The tour could not be loaded. Reload the page.",
     "unsaved": "The tour cannot go on: this page has unsaved changes. Save them or leave the page, then start the tour again.",
+    "saving": "The tour cannot go on: a save is running on this page. Wait for its result, then start the tour again.",
     "steps": {
       "welcome": {
         "title": "Welcome to MISH",

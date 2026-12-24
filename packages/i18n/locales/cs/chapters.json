@@ -506,6 +506,7 @@
       "dismiss": "Rozumím"
     },
     "localDraft": {
+      "failed": "Obnovit se nepovedlo: to, co máte napsané, nejde uložit v prohlížeči. Nic se nezměnilo.",
       "title": "Obnovit rozepsanou verzi z {when}?",
       "outdated": "Kapitola se mezitím změnila. Rozepsaná verze ji při uložení přepíše, změny se neslučují.",
       "restore": "Obnovit",
@@ -616,6 +617,7 @@
     }
   },
   "owner": {
+    "loading": "Načítám učitele…",
     "button": "Změnit vlastníka",
     "title": "Předat kapitolu „{name}“ jinému učiteli",
     "search": "Hledat učitele podle jména",
@@ -697,6 +699,7 @@
       "convertedText": "text, nadpisy (z kapitol knihy se staly podkapitoly), seznamy, tabulky a obrázky, i ty, na které kniha jen odkazovala",
       "skipped": "Nepřevedeno ({count, number})",
       "skippedHint": "Na místě nepřevedeného obsahu jsou v textu označené bloky, které můžete smazat nebo nahradit.",
+      "check": "Ke kontrole ({count, number})",
       "modelsHint": "Modely podkapitol import nepřiřazuje; vyberte je v editoru.",
       "openEditor": "Otevřít v editoru",
       "source": "{text} · {source}"

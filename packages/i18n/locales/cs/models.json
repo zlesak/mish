@@ -200,6 +200,7 @@
     "backToDetail": "Zpět na detail modelu"
   },
   "form": {
+    "picked": "Kontrolované soubory",
     "fileGone": {
       "text": "{files}: tento soubor už nejde použít. Odeberte ho a nahrajte znovu.",
       "unnamed": "Některý z nových souborů už nejde použít. Odeberte nové soubory a nahrajte je znovu."

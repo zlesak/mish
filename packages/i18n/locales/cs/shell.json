@@ -30,6 +30,7 @@
       "title": "Odhlásit se?",
       "stay": "Zůstat",
       "unsaved": "Neuložené změny a rozpracované nahrávání se odhlášením ztratí.",
+      "saving": "Právě se ukládá nebo nahrává a výsledek zatím neznáme. Odhlášením se to může ztratit.",
       "attempt": "V tomto prohlížeči jste kvíz ještě neodevzdali. Odpovědi uložené na serveru v pokusu zůstanou.",
       "timed": "Pokud pokus ještě není uzavřený, čas běží dál a po jeho konci se pokus uzavře z uložených odpovědí.",
       "unsent": "Odpovědi, které se ještě nepodařilo uložit na server, se ztratí.",
@@ -291,6 +292,7 @@
     "progress": "Krok {current} z {total}",
     "failed": "Prohlídku se nepodařilo načíst. Obnovte stránku.",
     "unsaved": "Prohlídka nepokračuje: na stránce jsou neuložené změny. Uložte je nebo stránku opusťte a prohlídku spusťte znovu.",
+    "saving": "Prohlídka nepokračuje: na stránce se právě ukládá. Počkejte na výsledek a prohlídku spusťte znovu.",
     "steps": {
       "welcome": {
         "title": "Vítejte v MISH",

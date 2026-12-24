@@ -47,6 +47,23 @@ describe('pictureIsBroken', () => {
     expect(await pictureIsBroken('png', slow, never, 100)).toBe(true);
   });
 
+  it('the abort ends a read that delivers nothing, and closes the stream', async () => {
+    const job = new AbortController();
+    const reason = new Error('over the limit');
+    const stream = new Readable({ read() {} });
+    const check = pictureIsBroken('png', () => stream, job.signal);
+    setTimeout(() => job.abort(reason), 20);
+    await expect(check).rejects.toBe(reason);
+    expect(stream.destroyed).toBe(true);
+  }, 2_000);
+
+  it('closes the stream it needs no more of', async () => {
+    const stream = new Readable({ read() {} });
+    stream.push(Buffer.from('not a picture'));
+    expect(await pictureIsBroken('jpeg', () => stream, never)).toBe(true);
+    expect(stream.destroyed).toBe(true);
+  }, 2_000);
+
   it.each([6, 'ECONNRESET'])('a read that fails (code %s) is rethrown as it is', async (code) => {
     const failure = Object.assign(new Error('read failed'), { code });
     let reads = 0;

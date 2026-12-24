@@ -29,7 +29,11 @@ export const LEAVE_GUARD_CHECK = 'mish:leave-guard-check';
  * A page has unsaved changes (an editor's leave guard, "Odejít bez uložení?"). The guard catches links and the
  * browser's history; the tour navigates itself, so it asks every guard first.
  */
-const unsavedChanges = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK, { cancelable: true }));
+/** What leaving the page now would lose; `saving`: a save is on its way. */
+function unsavedChanges(): { saving?: boolean } | null {
+  const detail: { saving?: boolean } = {};
+  return window.dispatchEvent(new CustomEvent(LEAVE_GUARD_CHECK, { cancelable: true, detail })) ? null : detail;
+}
 
 /**
  * Where the focus goes at the end when the element focused before the tour left with its page: the account menu of the
@@ -111,8 +115,9 @@ export function TourHost() {
         if (!route || hereRef.current === route) return undefined;
         // Never past unsaved changes (a form the user opened before the tour, or during it: the tour is non-modal):
         // the tour does not start, or ends, and says why; the form and its changes stay.
-        if (unsavedChanges()) {
-          showToast({ tone: 'warning', title: t('tour.unsaved') });
+        const lost = unsavedChanges();
+        if (lost) {
+          showToast({ tone: 'warning', title: lost.saving ? t('tour.saving') : t('tour.unsaved') });
           stopTour();
           return undefined;
         }
