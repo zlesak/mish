@@ -16,7 +16,7 @@ import type {
   StudentAnswer,
   TextureClickAttemptQuestion,
 } from '@mish/api-client/assessment';
-import { LazySection, lazyRetry } from '@mish/ui/notification';
+import { LazySection, lazyRetry, Notification } from '@mish/ui/notification';
 import styles from './Player.module.css';
 
 // The 3D viewer is downloaded only when a texture question is shown (R51, nfr.md: a quiz without one never fetches
@@ -27,6 +27,23 @@ const TextureScene = lazyRetry(() => import('./TextureScene'));
 export const OPEN_ANSWER_MAX = 1000;
 /** Pause in typing after which the open answer is saved (ASM-014). */
 export const TYPING_PAUSE_MS = 800;
+
+let drawsModels = false;
+/**
+ * Asked before any letter is offered (#720), so without the viewer's chunk: the viewer's own probe
+ * (`isWebGL2Available`) would bring it. A yes is kept: a browser that lost a context may refuse one for a while.
+ */
+function canDrawModels(): boolean {
+  if (drawsModels) return true;
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    drawsModels = !!gl;
+  } catch (error) {
+    console.warn('quizzes: WebGL 2 probe failed', error);
+  }
+  return drawsModels;
+}
 
 export interface QuestionInputProps<Q extends AttemptQuestion> {
   question: Q;
@@ -252,6 +269,18 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
   const { quizId } = useParams();
   const chosen = answer?.type === 'TEXTURE_CLICK' ? answer.letter : undefined;
   const pick = (letter: string) => onChange({ type: 'TEXTURE_CLICK', letter });
+  // #720: without the model the letters mean nothing, so none are offered; an answer given elsewhere stays.
+  const [canDraw] = useState(canDrawModels);
+  if (!canDraw) {
+    return (
+      <>
+        <Notification tone="warning" live="polite" title={t('player.texture.noModelTitle')}>
+          {t('player.texture.noModelBody')}
+        </Notification>
+        {chosen ? <p className={styles.hint}>{t('player.texture.answered', { letter: chosen })}</p> : null}
+      </>
+    );
+  }
   return (
     <>
       <p className={styles.hint}>{t('player.texture.hint')}</p>

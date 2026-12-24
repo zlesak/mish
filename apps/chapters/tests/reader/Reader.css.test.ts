@@ -48,6 +48,17 @@ describe('reader layout', () => {
     expect(reader).not.toMatch(/\.nextPrev\s*\{[^}]*flex-wrap/);
   });
 
+  it('#720: a phone shows the short "Předchozí / Další", never cut; the long label stays for screen readers', () => {
+    const at = reader.indexOf('@media (width < 40rem)');
+    const [wide, phone] = [reader.slice(0, at), reader.slice(at)];
+    expect(declarations(wide, '.navShort')['display']).toBe('none');
+    expect(declarations(phone, '.navShort')['display']).toBe('inline');
+    expect(declarations(phone, '.navLong')['clip-path']).toBe('inset(50%)');
+    expect(phone).not.toMatch(/\.navLong \{[^}]*display: none/);
+    expect(declarations(phone, '.nextPrev b')['text-overflow']).toBe('ellipsis');
+    expect(phone).not.toMatch(/\.nextPrev small/);
+  });
+
   it('#247: two columns (text at reading width, model sticky) from the width useFloatingNav calls wide', () => {
     const media = WIDE_QUERY.slice(1, -1);
     const at = reader.indexOf(`@media (${media})`);

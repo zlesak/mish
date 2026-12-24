@@ -453,10 +453,10 @@ describe('#268 control panel', () => {
     const css = readFileSync(path.join(import.meta.dirname, '../../src/react/ModelViewer.module.css'), 'utf8');
     const narrow = css.slice(css.indexOf('@media (width < 40rem)'));
     expect(/\.controls \{([^}]*)\}/.exec(narrow)?.[1]).toContain('flex-wrap: wrap');
-    expect(/\.bar \{([^}]*)\}/.exec(narrow)?.[1]).toContain('flex-direction: row');
+    expect(/\.bar \{([^}]*)\}/.exec(narrow)?.[1]).toContain('flex-flow: row wrap');
     // #280: opened, the bar is a column beside the pad (52 px lower than the bar above the pad).
     expect(/\.controls\[data-open='true'\] \{([^}]*)\}/.exec(narrow)?.[1]).toContain('flex-wrap: nowrap');
-    expect(/\.controls\[data-open='true'\] \.bar \{([^}]*)\}/.exec(narrow)?.[1]).toContain('flex-direction: column');
+    expect(/\.controls\[data-open='true'\] \.bar \{([^}]*)\}/.exec(narrow)?.[1]).toContain('flex-flow: column nowrap');
     // #280: one pad – the second pad and the row that held the two side by side are gone.
     expect(css).not.toContain('.panPad');
     expect(css).not.toContain('.pads');
@@ -771,8 +771,9 @@ describe('#452 toggles show their state, the control help sits behind "?"', () =
     expect(toggle.getAttribute('aria-label')!.toLowerCase()).toContain(word.toLowerCase());
   });
 
-  it('QA D2 stylesheet: a longer translation of the word shrinks with an ellipsis instead of pushing the bar past the stage', () => {
+  it('stylesheet: the word is never cut; a bar too wide for the stage takes a second line instead (#720)', () => {
     const css = readFileSync(path.join(import.meta.dirname, '../../src/react/ModelViewer.module.css'), 'utf8');
-    expect(css).toMatch(/\.collapseText \{[^}]*overflow: hidden;[^}]*text-overflow: ellipsis;/);
+    expect(css).not.toMatch(/\.collapseText \{[^}]*(ellipsis|nowrap)/);
+    expect(css).toMatch(/\.collapseText \{[^}]*overflow-wrap: anywhere;/);
   });
 });

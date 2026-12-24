@@ -134,7 +134,9 @@
     "nav": {
       "label": "Subchapters of the chapter",
       "previous": "← Previous subchapter",
-      "next": "Next subchapter →"
+      "next": "Next subchapter →",
+      "previousShort": "← Previous",
+      "nextShort": "Next →"
     },
     "course": {
       "label": "Course {name}",

@@ -1,7 +1,7 @@
 import type { AreaAnchor } from './areaFocus';
 import type { CalloutFrame } from './CalloutTracker';
 import { isAbortError, linkSignals } from './download';
-import { ThreeJSScene } from './ThreeJSScene';
+import { ThreeJSScene, type ViewPose } from './ThreeJSScene';
 import type { HighlightBase, BackgroundSpec, PartsTextureMode, SceneCallbacks } from './types';
 
 /** A texture of a model as the host describes it. */
@@ -407,6 +407,19 @@ export class ViewerController {
       this.defaultView = untouched;
       this.showOwedView(s, modelId);
     }, modelId);
+  }
+  getView(): ViewPose | null {
+    return this.scene?.getView() ?? null;
+  }
+
+  /** Looks from `view` (#720), after what was asked for before; a camera the user takes meanwhile stays theirs. */
+  restoreView(view: ViewPose): Promise<void> {
+    const untouched = this.scene?.holdView();
+    if (!untouched) return Promise.resolve();
+    return this.run(async (s) => {
+      await s.areaFocusSettled();
+      if (untouched()) s.setView(view);
+    });
   }
   private showOwedView(scene: ThreeJSScene, modelId: string): void {
     const untouched = this.defaultView;

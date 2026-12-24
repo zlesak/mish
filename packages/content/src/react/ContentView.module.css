@@ -138,4 +138,7 @@
   margin-inline-end: var(--mish-space-1);
   border: var(--mish-border-width) solid var(--mish-color-border-strong);
   vertical-align: baseline;
+
+  /* The colour is the information (it is matched with the model): forced colours must not take it. */
+  forced-color-adjust: none;
 }
