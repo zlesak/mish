@@ -179,7 +179,9 @@ infra/deploy/compose.sh logs app | grep '"event.action":"models-previous-trees"'
 
 Varování `"event.action":"models.previous_trees"` (úroveň `warn`) má dva důvody v `event.reason`: `TREE_COUNT`
 (model s více než 20 staršími stromy, pole `mish.model.id`, `mish.models.previous_trees`) a `STORAGE_SHARE` (starší
-stromy všech modelů dohromady přes 10 % rozpočtu `MODELS_STORAGE_BUDGET_GB`, výchozí 200 podle disku z ADR 0002;
+stromy všech modelů dohromady přes 10 % rozpočtu `MODELS_STORAGE_BUDGET_GB`, výchozí 200 podle disku z ADR 0002
+(`infra/compose.staging.yaml` ji do aplikace nepředává, na stagingu platí vždy výchozí hodnota; změna vyžaduje doplnit ji
+do `environment` služby `app`);
 pole `mish.models.previous_tree_bytes`, `mish.models.budget_bytes`). Úloha přitom nic navíc nemaže: stromy drží
 výsledky studentů. Co dál: zjistit, proč se model tak často nahrazuje (vlastník), a při plném disku
 otevřít R89 b (strop počtu stromů) – výsledky by pak přišly o scénu. Úloha, která selže 3×, skončí ve stavu `dead`
@@ -231,7 +233,7 @@ oblastí „Rovník“ koule, správné odpovědi se po odeslání ukazují) a �
 `alice` se studentem `bart` a **třetí kapitola „Kapitola pro skupinu (ukázka)“** zpřístupněná jen té skupině (student
 `erik` ji nevidí, exit-v11). Obrázek kapitoly „Základní tvary (ukázka)“ seed nejdřív nahraje (`uploadChapterImage`) a kapitola nese jeho
 `imageId` (CH-033; data URL by server odmítl); seed pak ověří, že v uložené kapitole je id a žádná data URL, a jinak skončí chybou. Návody (dokumentace) jsou součástí
-vydání (`apps/shell/public/docs`), seed jen ověří, že `/docs/index.json` odpovídá. Všechny soubory jsou **syntetické**
+vydání (veřejné v `apps/shell/public/docs`, ostatní v `apps/api/guides`, podává je API), seed jen ověří, že `/docs/index.json` odpovídá. Všechny soubory jsou **syntetické**
 (generuje je `scripts/seed/synthetic.ts` v paměti: OBJ z parametrické plochy, PNG přes zlib); skutečné modely
 uživatelů do repa nepatří a seed je nikdy nepoužívá.
 
@@ -277,7 +279,7 @@ BASE_URL=https://localhost:9543 RELEASE_DIR=release/<verze> pnpm exec playwright
 ```
 
 Testy se značkou `@stack` v jediné e2e sadě (`e2e/`, W14; dřív `apps/shell/e2e-staging`) ověří, že vydání
-servíruje shell a oba remoty z téhož vydání, `/api/health` hlásí commit z `release.json`, `/api/ping` odpovídá,
+servíruje shell a všechny čtyři remoty z téhož vydání, `/api/health` hlásí commit z `release.json`, `/api/ping` odpovídá,
 že `alice` (teacher) a `bart` (student) se přihlásí přes Keycloak stagingu (klient `mish-spa`, authorization
 code + PKCE; `e2e/specs/release-stack.spec.ts` i přes přihlášení v shellu, `e2e/features/prihlaseni.feature`)
 a hlavičky a přístupnost všech rout. Celou sadu proti vlastnímu stacku se stejným `deploy.sh` spouští
@@ -313,7 +315,8 @@ zopakovat. První nasazení po této změně kontejner `clamd` znovu vytvoří (
 Když Mongo neodpovídá nebo se k němu nedá připojit, API odpovídá `503 SERVICE_UNAVAILABLE` s `Retry-After: 5` (v logu
 `database unavailable`); u požadavku, který na odmlčený server čeká, přijde asi po 20 s plus
 `MONGO_SERVER_SELECTION_TIMEOUT_MS` (prázdné = `OUTBOUND_TIMEOUT_MS`, 2 s). Nad 20 s tu proměnnou v provozu
-nenastavovat, jinak může brána (60 s) odpovědět `504` dřív. 503 neříká, že se nic nezapsalo: odpověď se mohla ztratit až po
+nenastavovat, jinak může brána (60 s) odpovědět `504` dřív. `infra/compose.staging.yaml` ji do kontejneru aplikace
+nepředává, na stagingu tedy platí výchozí hodnota; změna vyžaduje doplnit ji do `environment` služby `app`. 503 neříká, že se nic nezapsalo: odpověď se mohla ztratit až po
 zápisu, a klient proto výsledek zápisu ověřuje čtením. `/api/health/ready` a přihlášení viz
 [local-stack.md](local-stack.md).
 

@@ -6,8 +6,8 @@ soubor, flaky testy a zátěž k6: [`docs/runbooks/e2e.md`](../docs/runbooks/e2e
 ## Obsah
 
 - `specs/*.spec.ts`: Playwright testy (routy, bezpečnostní hlavičky, výkon, rozpočty, modely, kapitoly, kvízy, skupiny).
-- `features/*.feature`: scénáře česky (Gherkin, `playwright-bdd`), TS-02; `exit-m2`, `exit-m3` a `exit-v11` jsou exit
-  scénáře na stacku se seed daty.
+- `features/*.feature`: scénáře česky (Gherkin, `playwright-bdd`), TS-02; `exit-m2`, `exit-m3`, `exit-v11`, `exit-an` a
+  `exit-pv1` jsou exit scénáře na stacku se seed daty.
 - `lib/`, `fixtures/`, `setup/` (warm-up: přihlášení a seed položek přes API), `scripts/stack.sh` (jednorázový stack).
 
 ## Projekty Playwrightu (`playwright.config.ts`)
