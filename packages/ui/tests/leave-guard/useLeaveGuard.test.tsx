@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode, useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { LeaveGuardDialog } from '../../src/leave-guard/LeaveGuardDialog';
+import { Dialog } from '../../src/primitives/Dialog/Dialog';
 import { MenuButton } from '../../src/primitives/Menu/Menu';
 import { LEAVE_GUARD_CHECK_EVENT, useLeaveGuard } from '../../src/leave-guard/useLeaveGuard';
 
@@ -66,6 +67,32 @@ describe('#762: a held link in an open menu', () => {
     expect(guard.pending).toBe('/profile');
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  // Only a menu: Escape would close a dialog with what is in it.
+  it('sends no Escape to a held link in something else, so a dialog with it stays open', async () => {
+    const user = userEvent.setup();
+    const onOpenChange = vi.fn();
+    const onKeyDown = vi.fn();
+    function InDialog() {
+      const own = useLeaveGuard(true, navigate);
+      useEffect(() => {
+        guard = own;
+      });
+      return (
+        <Dialog isOpen onOpenChange={onOpenChange} title="Nápověda" closeLabel="Zavřít">
+          <a href="/profile" onKeyDown={onKeyDown}>
+            Můj profil
+          </a>
+        </Dialog>
+      );
+    }
+    render(<InDialog />);
+    await user.click(screen.getByRole('link', { name: 'Můj profil' }));
+    expect(guard.pending).toBe('/profile');
+    expect(onKeyDown).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeTruthy();
   });
 });
 
@@ -304,6 +331,22 @@ describe('#763: a saved form takes nothing more while the next page is on its wa
     view.unmount();
     expect(main.hasAttribute('inert')).toBe(false);
     main.remove();
+  });
+
+  it('at Back, leaves a focus that is somewhere else than <body> where it is', async () => {
+    const { main, view } = form();
+    main.tabIndex = -1;
+    const elsewhere = document.body.appendChild(document.createElement('button'));
+    act(() => own.release('/chapters/c1'));
+    elsewhere.focus();
+    await act(async () => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      await new Promise((resolve) => setTimeout(resolve));
+    });
+    expect(document.activeElement).toBe(elsewhere);
+    view.unmount();
+    main.remove();
+    elsewhere.remove();
   });
 
   it('or until Back returns to it, with the keyboard on it', async () => {
