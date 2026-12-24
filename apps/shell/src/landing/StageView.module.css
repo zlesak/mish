@@ -155,6 +155,15 @@
   rotate: var(--lead-angle);
 }
 
+/* Forced colours drop a background: the line stays in the colour of the text. */
+@media (forced-colors: active) {
+  .letter[data-nudged]::before {
+    forced-color-adjust: none;
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- system colour of the forced palette */
+    background: CanvasText;
+  }
+}
+
 /* Every chip lies over every line, so a line never crosses another label's text. */
 .stage [data-callout] > span:last-child {
   /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- one step above its neighbours in the stage */

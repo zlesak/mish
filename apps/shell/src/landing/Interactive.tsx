@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from '@mish/i18n';
+import type { NavigationType } from 'react-router';
 import { useAuth } from '@mish/auth';
 import actions from '../layout/actions.module.css';
 import { paths } from '../paths';
@@ -31,7 +32,16 @@ const withElements = (text: string, element: (value: string) => ReactNode): Reac
  * no WebGL 2, less data, a failure, a low narrow window) the terms and the list are text and the quiz asks for the
  * Latin names: nothing invites a click on a bone. Until the model is drawn the choices are disabled.
  */
-export function Interactive({ heading, source = stageSource }: { heading: ReactNode; source?: StageSource }) {
+export function Interactive({
+  heading,
+  source = stageSource,
+  navigation,
+}: {
+  heading: ReactNode;
+  source?: StageSource;
+  /** How the router reached the page (useStory.ts). */
+  navigation?: `${NavigationType}`;
+}) {
   const { t } = useTranslation('shell');
   const { user } = useAuth();
   const [chapterArea, setChapterArea] = useState(STORY_START.chapterArea);
@@ -39,7 +49,7 @@ export function Interactive({ heading, source = stageSource }: { heading: ReactN
   const [paint, setPaint] = useState(STORY_START.paint);
   const [quiz, dispatch] = useReducer(quizReducer, STORY_START.quiz);
   const rootRef = useRef<HTMLDivElement>(null);
-  const scene = useStepScroll(rootRef);
+  const scene = useStepScroll(rootRef, navigation);
   const layout: StageLayout = useWide() ? 'wide' : 'narrow';
   // Side by side the text lies over the stage and labels keep off it; on a narrow screen it passes under the stage.
   const covers = layout === 'wide' ? { [COVERS_STAGE]: true } : {};

@@ -10,6 +10,7 @@
 export const STEPPING = '(height >= 36rem) and (prefers-reduced-motion: no-preference)';
 /** How long the page stands still before the movement is taken as over, ms. */
 export const WHEEL_IDLE = 150;
+const SCROLL_KEYS = /^(Arrow|Page|Home$|End$| $)/;
 /** So close to a stop the page is left there, or taken the rest of the way, px. */
 const SLACK = 24;
 
@@ -71,16 +72,26 @@ export function watchWheelSteps(root: HTMLElement, measure = measureStops): () =
     wait(arrived);
     window.scrollTo({ top: to, behavior: 'smooth' });
   };
-  /** Another input takes over: the page's own movement stops where it is. Says whether there was one under way. */
+  /** A new notch takes over: the page's own movement stops where it is. Says whether there was one under way. */
   const takeOver = () => {
     const under = finishing !== null && Math.abs(window.scrollY - finishing) > 1;
     if (under) window.scrollTo({ top: window.scrollY, behavior: 'instant' });
     finishing = null;
     return under;
   };
+  // A key, a click or a touch drops a movement that has not rested yet. A running one is stopped only by an input that
+  // scrolls (WebKit would otherwise end somewhere between); after a click or Shift the page still arrives at the step.
   const drop = () => {
+    if (direction === null) return;
     window.clearTimeout(timer);
     direction = null;
+  };
+  const onKey = (event: Event) => {
+    drop();
+    if (SCROLL_KEYS.test((event as KeyboardEvent).key)) takeOver();
+  };
+  const onTouch = () => {
+    drop();
     takeOver();
   };
 
@@ -103,9 +114,9 @@ export function watchWheelSteps(root: HTMLElement, measure = measureStops): () =
   const listeners = [
     ['wheel', onWheel],
     ['scroll', onScroll],
-    ['keydown', drop],
+    ['keydown', onKey],
     ['pointerdown', drop],
-    ['touchstart', drop],
+    ['touchstart', onTouch],
   ] as [string, EventListener][];
   for (const [type, listener] of listeners) window.addEventListener(type, listener, { passive: true });
   return () => {

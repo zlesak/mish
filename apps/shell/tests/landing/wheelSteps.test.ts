@@ -122,6 +122,27 @@ describe('watchWheelSteps', () => {
     expect(scrollTo).not.toHaveBeenCalled();
   });
 
+  it.each(['keydown', 'pointerdown'])('lets its movement run on a %s that scrolls nothing', (type) => {
+    wheel(100, 100);
+    vi.advanceTimersByTime(WHEEL_IDLE);
+    scroll(500);
+    scrollTo.mockClear();
+    window.dispatchEvent(new Event(type));
+    expect(scrollTo).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a scroll key', new KeyboardEvent('keydown', { key: 'Home' })],
+    ['a touch', new Event('touchstart')],
+  ])('stops its movement on %s, so WebKit goes where the reader says', (_name, event) => {
+    wheel(100, 100);
+    vi.advanceTimersByTime(WHEEL_IDLE);
+    scroll(500);
+    scrollTo.mockClear();
+    window.dispatchEvent(event);
+    expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 500, behavior: 'instant' });
+  });
+
   it('never moves the page for another input: keys, the scrollbar, a fragment', () => {
     window.dispatchEvent(new Event('keydown'));
     scroll(400);

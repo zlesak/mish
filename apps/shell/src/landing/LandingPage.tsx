@@ -1,3 +1,4 @@
+import { useNavigationType } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import { ShellPage } from '../layout/ShellPage';
 import { Lower } from './Lower';
@@ -11,12 +12,13 @@ import { Interactive } from './Interactive';
  */
 export function LandingPage() {
   const { t } = useTranslation('shell');
+  const navigation = useNavigationType();
   return (
     <ShellPage
       title={t('home.title')}
       sceneContent={(heading) => (
         <>
-          <Interactive heading={heading} />
+          <Interactive heading={heading} navigation={navigation} />
           <Lower />
         </>
       )}
