@@ -81,4 +81,34 @@ it('pre-renders no loading message and no label that the page has not placed yet
   expect(markup).toContain('caput femoris');
   expect(markup).not.toContain('data-visible="true"');
   expect(markup).not.toContain(i18n.t('shell:landing.stage.loading'));
+  // WebKit misplaces HTML in an SVG foreignObject, and the content security policy allows no inline style.
+  expect(markup).not.toMatch(/foreignObject| style=/);
+});
+
+it('puts the labels of the poster at their places once the page runs', async () => {
+  const i18n = await createI18n({ namespaces: ['shell'] });
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  const spec = { id: 'x', text: 'caput femoris', side: 'right' as const };
+  const poster = { src: '/poster.webp', width: 390, height: 360, labels: [{ id: 'x', x: 60.5, y: 20 }] };
+  const { container } = render(
+    <I18nextProvider i18n={i18n}>
+      <StageView
+        source={{ ...standIn, posters: { wide: poster, narrow: poster } }}
+        shot={{ size: 1 }}
+        highlight={null}
+        paintAll={false}
+        labels={[]}
+        posterLabels={{ wide: [spec], narrow: [spec] }}
+        label="model"
+        onPick={() => undefined}
+        onUnavailable={() => undefined}
+        onLive={() => undefined}
+      />
+    </I18nextProvider>,
+  );
+  const labels = [...container.querySelectorAll<HTMLElement>('[data-poster-label]')];
+  expect(labels.map((label) => [label.style.left, label.style.top])).toEqual([
+    ['60.5%', '20%'],
+    ['60.5%', '20%'],
+  ]);
 });

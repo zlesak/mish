@@ -76,7 +76,7 @@
 
 .labelsNarrow,
 .labelsWide {
-  overflow: visible;
+  pointer-events: none;
 }
 
 .labelsWide {

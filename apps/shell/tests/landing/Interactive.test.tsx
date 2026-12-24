@@ -78,11 +78,15 @@ describe('the interactive part', () => {
     expect(choices()).toEqual([false, false, false, false]);
   });
 
-  it('says the model is loading while the choices wait for it, and after 20 s that the quiz goes on with names', () => {
+  it('says after a second that the model is loading, and after 20 s that the quiz goes on with names', () => {
     vi.useFakeTimers();
     show(false);
+    // A model drawn at once flashes no message and announces none.
+    act(() => vi.advanceTimersByTime(999));
+    expect(stage.status).toBeNull();
+    act(() => vi.advanceTimersByTime(1));
     expect(stage.status).toBe(t('landing.stage.loading'));
-    act(() => vi.advanceTimersByTime(20_000));
+    act(() => vi.advanceTimersByTime(19_000));
     expect(stage.status).toBe(t('landing.stage.late'));
     act(() => stage.onLive());
     expect(stage.status).toBeNull();
@@ -127,6 +131,24 @@ describe('the interactive part', () => {
     }
     fireEvent.click(screen.getByRole('button', { name: t('landing.quiz.again') }));
     expect(screen.getByRole('button', { name: 'A' })).toBeDefined();
+    vi.useRealTimers();
+  });
+
+  it('keeps the heading in sight where it is when the choices become names, and letters again', () => {
+    vi.useFakeTimers();
+    const scrollBy = vi.fn();
+    vi.stubGlobal('scrollBy', scrollBy);
+    const { container } = render(<main id="main-content">{page()}</main>);
+    // jsdom has no layout: the quiz's heading is the one in sight, and its place is what the text above makes it.
+    const [chapter, model, quiz] = [...container.querySelectorAll<HTMLElement>('h2')];
+    for (const above of [container.querySelector('h1')!, chapter!, model!])
+      above.getBoundingClientRect = () => ({ top: -500 }) as DOMRect;
+    quiz!.getBoundingClientRect = () => ({ top: container.querySelector('#model button') ? 429 : 397 }) as DOMRect;
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(scrollBy.mock.calls).toEqual([[{ top: -32, behavior: 'instant' }]]);
+    act(() => stage.onLive());
+    expect(scrollBy.mock.calls.at(-1)).toEqual([{ top: 32, behavior: 'instant' }]);
+    expect(scrollBy).toHaveBeenCalledTimes(2);
     vi.useRealTimers();
   });
 

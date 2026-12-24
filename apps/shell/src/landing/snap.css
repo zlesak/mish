@@ -4,14 +4,10 @@
    taller than the window is read freely inside. Not in a low window (also 400 % zoom), and not for a reader who asked
    for no movement: a snap is a movement of its own. */
 @media (height >= 36rem) and (prefers-reduced-motion: no-preference) and (pointer: coarse) and (not (any-pointer: fine)) {
-  :root:has(#main-content [data-story]) {
+  /* No snapping while a notice stands above the story: the opening's stop would then lie below the top of the page, and
+     a short drag back could rest there, under the notice. */
+  :root:has(#main-content [data-story]):not(:has([data-scene-notice])) {
     scroll-snap-type: y mandatory;
-  }
-
-  /* The opening's stop is the top of the page, whatever stands above it (a notice): the margin lifts its area past the
-     top. A stop of its own below the notice would pull a drag from the top back to it. */
-  :root:has(#main-content [data-story]) [data-scene='intro'] {
-    scroll-margin-block-start: 100svh;
   }
 }
 
@@ -42,5 +38,14 @@
   /* What is in the band is in sight where it is: focusing it must not scroll the page. */
   :root:has(#main-content [data-story]) [data-stage] * {
     scroll-margin-block-start: calc(-1 * var(--mish-size-stage-narrow));
+  }
+}
+
+/* The header's words are light on the stage colour, which paper leaves out (Interactive.module.css does the story). */
+@media print {
+  :root:has(#main-content [data-story]) header :is(a, button, span) {
+    border-color: var(--mish-color-stage);
+    background: transparent;
+    color: var(--mish-color-stage);
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from '@mish/i18n';
 import type { NavigationType } from 'react-router';
 import { useAuth } from '@mish/auth';
@@ -7,6 +7,7 @@ import { paths } from '../paths';
 import { remotes } from '../remotes';
 import { CHAPTER_TERMS, LETTERS, QUIZ, STRUCTURES, type Question } from './anatomy';
 import { COVERS_STAGE } from './arrangeLabels';
+import { holdPlace } from './holdPlace';
 import { stageSource } from './scan';
 import { NEUTRAL_VIEWS, STAND_IN_LABELS, type StageLayout, type StageSource } from './stage';
 import { StageView, type StageLabelSpec } from './StageView';
@@ -15,6 +16,8 @@ import { useHydrated, useLow, useReducedMotion, useStepScroll, useWide } from '.
 import styles from './Interactive.module.css';
 import './snap.css';
 
+/** A model drawn sooner than this is not said to be loading, ms. */
+const LOADING_NOTICE = 1000;
 /** How long the choices wait for the live model before the names are offered instead, ms. */
 const LOADING_LIMIT = 20_000;
 
@@ -64,10 +67,20 @@ export function Interactive({
   // disabled: there is nothing to see yet, and before the script runs a button would do nothing. A model that takes too
   // long is not waited for: the choices become text and names until it comes.
   const [timedOut, setTimedOut] = useState(false);
+  const [slow, setSlow] = useState(false);
+  // Where the reader was before a change of the choices (holdPlace.ts).
+  const placeRef = useRef<((changed: boolean) => void) | null>(null);
   useEffect(() => {
     if (!source.scan) return;
-    const limit = window.setTimeout(() => setTimedOut(true), LOADING_LIMIT);
-    return () => window.clearTimeout(limit);
+    const notice = window.setTimeout(() => setSlow(true), LOADING_NOTICE);
+    const limit = window.setTimeout(() => {
+      placeRef.current = holdPlace();
+      setTimedOut(true);
+    }, LOADING_LIMIT);
+    return () => {
+      window.clearTimeout(notice);
+      window.clearTimeout(limit);
+    };
   }, [source.scan]);
   const late = timedOut && !live;
   const onModel = source.scan && !unavailable && !low && !late;
@@ -75,12 +88,19 @@ export function Interactive({
   // A reader who has begun answering with names goes on with them when the model comes.
   const [byName, setByName] = useState(false);
   const quizOnModel = onModel && !byName;
+  const shownRef = useRef(onModel);
+  useLayoutEffect(() => {
+    placeRef.current?.(shownRef.current !== onModel);
+    shownRef.current = onModel;
+    placeRef.current = null;
+  });
   const state = { scene, chapterArea, modelArea, paint, quiz };
   // Said on the stage, seen and announced: the model is loading, or the quiz has gone on without it.
   const waits = source.scan && !unavailable && !low && !live;
-  const status = waits ? (late ? t('landing.stage.late') : t('landing.stage.loading')) : null;
+  const status = !waits ? null : late ? t('landing.stage.late') : slow ? t('landing.stage.loading') : null;
 
   const modelDrawn = () => {
+    placeRef.current = holdPlace();
     setLive(true);
     // A late model changes no choice under the focus: a quiz being answered with names stays with them.
     if (late && document.activeElement?.closest('[data-scene="quiz"] button')) setByName(true);
@@ -147,7 +167,10 @@ export function Interactive({
           posterLabels={posterLabels}
           label={source.scan ? t('landing.stageLabel') : t('landing.stageLabelStandIn')}
           onPick={pick}
-          onUnavailable={() => setUnavailable(true)}
+          onUnavailable={() => {
+            placeRef.current = holdPlace();
+            setUnavailable(true);
+          }}
           onLive={modelDrawn}
           status={status}
         />

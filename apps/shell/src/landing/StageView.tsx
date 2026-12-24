@@ -58,8 +58,10 @@ interface StageViewProps {
 }
 
 /**
- * Labels of one layout's poster, at percentages as SVG attributes: no inline style in the pre-rendered markup (CSP).
- * Shown once the page has placed them (arrangeLabels.ts): unplaced, a name may run over the edge or over a point.
+ * Labels of one layout's poster, at percentages of the picture. The place is written to the element once the page runs
+ * (no inline style in the pre-rendered markup, CSP) and the label is shown only after the page has arranged it
+ * (arrangeLabels.ts): unarranged, a name may run over the edge or over a point. Plain HTML: WebKit misplaces HTML that
+ * stands in an SVG.
  */
 function PosterLabels({
   className,
@@ -71,23 +73,27 @@ function PosterLabels({
   specs: readonly StageLabelSpec[];
 }) {
   return (
-    <svg className={className} focusable="false">
+    <div className={className}>
       {picture.labels.map(({ id, x, y }) => {
         const spec = specs.find((label) => label.id === id);
         return spec ? (
-          <foreignObject key={id} x={`${x}%`} y={`${y}%`} width="1" height="1" overflow="visible">
-            <StageCallout
-              data-callout
-              data-side={spec.side}
-              side={spec.side}
-              lift="up"
-              text={spec.text}
-              visible={false}
-            />
-          </foreignObject>
+          <StageCallout
+            key={id}
+            data-callout
+            data-poster-label
+            data-side={spec.side}
+            side={spec.side}
+            lift="up"
+            text={spec.text}
+            visible={false}
+            ref={(element) => {
+              element?.style.setProperty('left', `${x}%`);
+              element?.style.setProperty('top', `${y}%`);
+            }}
+          />
         ) : null;
       })}
-    </svg>
+    </div>
   );
 }
 

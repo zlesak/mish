@@ -90,7 +90,14 @@ test('steps: an anchor opens its step; with a mouse there is no native snap, on 
   const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 393, height: 800 } });
   const phone = await context.newPage();
   await phone.goto('/');
-  expect(await snapType(phone)).toBe('y mandatory');
+  await expect(phone.locator('[data-prerendered]')).toHaveCount(0);
+  // The local release server has no sign-in service: its outage notice, which stops the snapping, is taken away.
+  const phoneSnap = () =>
+    phone.evaluate(() => {
+      document.querySelector<HTMLElement>('[data-scene-notice]')?.removeAttribute('data-scene-notice');
+      return getComputedStyle(document.documentElement).scrollSnapType;
+    });
+  await expect.poll(phoneSnap).toBe('y mandatory');
   await phone.setViewportSize({ width: 800, height: 390 });
   expect(await snapType(phone)).toBe('none');
   await context.close();
@@ -315,7 +322,7 @@ const withoutWebGL2 = (page: Page) =>
   });
 const labelPositions = (page: Page) =>
   stageBox(page)
-    .locator('[data-visible="true"]:not(svg *)')
+    .locator('[data-visible="true"]:not([data-poster-label])')
     .evaluateAll((all) => all.map((el) => [(el as HTMLElement).style.left, (el as HTMLElement).style.top].join(' ')));
 
 async function openLiveStage(page: Page) {
@@ -363,7 +370,7 @@ test('stage: the model turns by itself, a horizontal drag turns it, and the labe
   // Labels are DOM inside the stage, over the model: every visible one is inside its box.
   const outside = await stageBox(page).evaluate((root) => {
     const edge = root.getBoundingClientRect();
-    return [...root.querySelectorAll('[data-visible="true"]:not(svg *)')].some((el) => {
+    return [...root.querySelectorAll('[data-visible="true"]:not([data-poster-label])')].some((el) => {
       const r = el.getBoundingClientRect();
       return r.left < edge.left - 1 || r.right > edge.right + 1;
     });
@@ -461,7 +468,7 @@ test('stage fallback: a model file that cannot be loaded leaves the poster, no m
   await page.waitForTimeout(6000);
   await expect(stageBox(page)).toHaveAttribute('data-stage', 'poster');
   await expect(page.getByRole('alert')).toHaveCount(0);
-  await expect(stageBox(page).locator('[data-visible]:not(svg *)')).toHaveCount(0);
+  await expect(stageBox(page).locator('[data-visible]:not([data-poster-label])')).toHaveCount(0);
   // The browser itself prints one "Failed to load resource" line for the 404 it was served; the page adds nothing, and
   // everything else (session and flag notices of the server) is what the poster-only page prints too.
   const own = lines.filter((line) => line.url.endsWith('/landing/stage/anuloid.obj'));
@@ -599,7 +606,7 @@ test('print without background graphics: the text of the dark parts is dark', as
   await page.locator('main #chapter').scrollIntoViewIfNeeded();
   await page.emulateMedia({ media: 'print' });
   const light = await page.evaluate(() =>
-    [...document.querySelectorAll('#main-content :is(h1, h2, p, li, a, button)')]
+    [...document.querySelectorAll('header :is(a, button, span), #main-content :is(h1, h2, p, li, a, button)')]
       .filter((element) => element.getClientRects().length > 0)
       .filter((element) => {
         const [r = 0, g = 0, b = 0] = getComputedStyle(element)
@@ -632,9 +639,7 @@ test('wide window: the headline and the lead can be selected, the wheel scrolls 
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
 });
 
-test('touch with the outage notice: the top is the top of the page, no drag moves back past it', async ({
-  browser,
-}) => {
+test('touch with the outage notice: no snapping, every drag stays where the finger left it', async ({ browser }) => {
   const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
   const page = await context.newPage();
   await page.route('**/realms/**', (route) => route.abort());
@@ -670,13 +675,19 @@ test('touch with the outage notice: the top is the top of the page, no drag move
     await touch('touchEnd');
     return rest();
   };
-  const down = [await rest()];
-  for (let i = 0; i < 4; i++) down.push(await drag(100));
-  expect(down.at(-1), `the drags scroll the page: ${down.join(' ')}`).toBeGreaterThan(0);
-  expect(down, 'never back while dragging on').toEqual([...down].sort((a, b) => a - b));
-  await page.evaluate(() => scrollTo({ top: 200, behavior: 'instant' }));
-  const up = [await rest()];
-  for (let i = 0; i < 4 && up.at(-1)! > 0; i++) up.push(await drag(-150));
-  expect(up.at(-1), `dragging back reaches the top: ${up.join(' ')}`).toBe(0);
+  // Small drags (#611): the page rests where the finger left it, so it never pulls back under the notice, and a drag
+  // up of any length that would move the page does.
+  for (const length of [60, 100, 150]) {
+    await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+    const down = [await rest()];
+    for (let i = 0; i < 2; i++) down.push(await drag(length));
+    // The browser spends the first pixels of a touch on telling a tap from a drag.
+    expect(down[1]! - down[0]!, `drag of ${length} down: ${down.join(' ')}`).toBeGreaterThan(length / 2);
+    expect(down[2]! - down[1]!, `drag of ${length} down: ${down.join(' ')}`).toBeGreaterThan(length / 2);
+    const up = [down[2]!];
+    for (let i = 0; i < 3 && up.at(-1)! > 0; i++) up.push(await drag(-length));
+    expect(up[1]!, `drag of ${length} up: ${up.join(' ')}`).toBeLessThan(up[0]!);
+    expect(up.at(-1), `drag of ${length} up: ${up.join(' ')}`).toBe(0);
+  }
   await context.close();
 });

@@ -95,6 +95,8 @@ describe('Page template (#39)', () => {
     expect(h1.id).toBe(PAGE_TITLE_ID);
     const main = screen.getByRole('main');
     expect(main.firstElementChild?.textContent).toBe('Nabídka');
+    // The shell's story does not snap while a notice stands above it (#611).
+    expect(main.firstElementChild?.hasAttribute('data-scene-notice')).toBe(true);
     expect(main.parentElement?.getAttribute('data-page')).toBe('scene');
   });
 

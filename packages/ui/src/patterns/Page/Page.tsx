@@ -85,7 +85,11 @@ export function Page({
       >
         {sceneContent ? (
           <>
-            {notice ? <div className={styles.sceneNotice}>{notice}</div> : null}
+            {notice ? (
+              <div className={styles.sceneNotice} data-scene-notice="">
+                {notice}
+              </div>
+            ) : null}
             {sceneContent(h1)}
           </>
         ) : (
