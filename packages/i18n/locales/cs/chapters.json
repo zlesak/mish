@@ -134,7 +134,9 @@
     "nav": {
       "label": "Podkapitoly kapitoly",
       "previous": "← Předchozí podkapitola",
-      "next": "Další podkapitola →"
+      "next": "Další podkapitola →",
+      "previousShort": "← Předchozí",
+      "nextShort": "Další →"
     },
     "course": {
       "label": "Kurz {name}",

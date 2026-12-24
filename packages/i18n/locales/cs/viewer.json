@@ -108,6 +108,10 @@
     "textureTitle": "Texturu se nepodařilo načíst",
     "textureBody": "Model je zobrazený, ale ne všechny jeho textury se načetly. Zkuste to znovu."
   },
+  "contextLost": {
+    "title": "3D model se přestal zobrazovat",
+    "body": "Prohlížeč přišel o grafický kontext, například po uspání počítače. Zkuste to znovu. Ostatní obsah stránky funguje dál."
+  },
   "unavailable": {
     "title": "Model teď není dostupný",
     "body": "Model mohl být mezitím upraven, skryt nebo smazán. Ostatní obsah stránky funguje dál."

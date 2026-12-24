@@ -22,6 +22,7 @@ import {
 } from '../scene/CameraActions';
 import { DownloadError } from '../scene/download';
 import { ViewerController, type ViewerModel } from '../scene/ViewerController';
+import type { ViewPose } from '../scene/ThreeJSScene';
 import type { AreaPick, BackgroundSpec, HighlightBase, LoadPhase, PartsTextureMode } from '../scene/types';
 import { AppearancePanel } from './AppearancePanel';
 import { AreaCallouts, calloutsAllowed, readCalloutsPreference, writeCalloutsPreference } from './AreaCallouts';
@@ -96,6 +97,8 @@ export interface ModelViewerProps {
   poster?: { src: string; alt: string };
   onModelRendered?: (modelId: string) => void;
   onError?: (error: unknown) => void;
+  /** The scene cannot run here (no WebGL 2): the viewer shows the fallback, the host may say what that means for it. */
+  onWebGLUnavailable?: () => void;
   /** WebGL 2 probe; replaceable in tests and stories. */
   detectWebGL2?: () => boolean;
   /**
@@ -210,6 +213,9 @@ function canvasShortcuts(callouts: boolean): string {
   return Object.values(callouts ? { ...rest, callouts: calloutsKey } : rest).join(' ');
 }
 
+/** How long a lost WebGL context may take to come back by itself before the viewer says so (#720). */
+const CONTEXT_WAIT_MS = 1_000;
+
 type Status = 'starting' | 'idle' | 'loading' | 'cancelled' | 'error';
 type Progress = { percent: number; phase: LoadPhase };
 
@@ -226,22 +232,30 @@ export function ModelViewer(props: ModelViewerProps) {
 
 function Viewer(props: ModelViewerProps) {
   const { detectWebGL2 = isWebGL2Available } = props;
-  const [webgl2] = useState(() => detectWebGL2());
+  const [webgl2, setWebgl2] = useState(() => detectWebGL2());
   const [attempt, setAttempt] = useState(0);
   /** The viewer's own selection at a retry: the new scene highlights the area chosen meanwhile. */
   const [kept, setKept] = useState<ViewerArea | null>(null);
-  const retry = useCallback((area: ViewerArea | null = null) => {
+  /** Where the camera was when the context was lost (#720): the new scene looks from there. */
+  const [keptView, setKeptView] = useState<ViewPose | null>(null);
+  const retry = (area: ViewerArea | null = null, view: ViewPose | null = null) => {
     setKept(area);
+    setKeptView(view);
     setAttempt((n) => n + 1);
-  }, []);
+    // #720: a browser that lost the context may not give another one: the message about WebGL then.
+    setWebgl2(detectWebGL2());
+  };
   const noWebglReportedRef = useRef(false);
+  const { onWebGLUnavailable } = props;
   useEffect(() => {
-    if (webgl2 || noWebglReportedRef.current) return;
+    if (webgl2) return;
+    onWebGLUnavailable?.();
+    if (noWebglReportedRef.current) return;
     noWebglReportedRef.current = true;
     reportViewerFailure('webgl-unavailable');
-  }, [webgl2]);
+  }, [webgl2, onWebGLUnavailable]);
 
-  if (!webgl2) return <ViewerFallback {...props} />;
+  if (!webgl2) return <ViewerFallback {...props} initialSelected={kept} />;
   return (
     <ViewerErrorBoundary
       onError={props.onError}
@@ -255,7 +269,14 @@ function Viewer(props: ModelViewerProps) {
       )}
     >
       {/* After a retry the new scene takes the focus, so a keyboard user is not dropped to <body>. */}
-      <ViewerScene key={attempt} {...props} initialSelected={kept} onRetry={retry} focusOnStart={attempt > 0} />
+      <ViewerScene
+        key={attempt}
+        {...props}
+        initialSelected={kept}
+        initialView={keptView}
+        onRetry={retry}
+        focusOnStart={attempt > 0}
+      />
     </ViewerErrorBoundary>
   );
 }
@@ -313,10 +334,11 @@ function ViewerFallback({
   textures = [],
   onTextureChange,
   models,
+  initialSelected,
   ref,
-}: ModelViewerProps) {
+}: ModelViewerProps & { initialSelected: ViewerArea | null }) {
   const { t } = useTranslation('viewer');
-  const [selected, setSelected] = useState<ViewerArea | null>(null);
+  const [selected, setSelected] = useState(initialSelected);
   // #476: another model drops the selection of the previous model's areas, as in the scene.
   const [shownModel, setShownModel] = useState(activeModelId);
   if (shownModel !== activeModelId) {
@@ -438,7 +460,8 @@ const partsKey = (modelId: string, textureId: string, palette: readonly string[]
 function ViewerScene(
   props: ModelViewerProps & {
     initialSelected: ViewerArea | null;
-    onRetry: (selected: ViewerArea | null) => void;
+    initialView: ViewPose | null;
+    onRetry: (selected: ViewerArea | null, view?: ViewPose | null) => void;
     focusOnStart: boolean;
   },
 ) {
@@ -457,6 +480,7 @@ function ViewerScene(
     textures = [],
     onTextureChange,
     initialSelected,
+    initialView,
     onRetry,
     ref,
   } = props;
@@ -481,6 +505,9 @@ function ViewerScene(
   const [controller, setController] = useState<ViewerController | null>(null);
   const [actions, setActions] = useState<CameraActions | null>(null);
   const [status, setStatus] = useState<Status>('starting');
+  /** #720: the WebGL context is gone and has not come back. */
+  const [contextLost, setContextLost] = useState(false);
+  const viewRef = useRef(initialView);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [renderedModelId, setRenderedModelId] = useState<string | null>(null);
   /** The file (`entryKey`) of the model drawn last: a failed texture leaves it on screen (#614). */
@@ -569,6 +596,17 @@ function ViewerScene(
     canvasRef.current = canvas;
     if (latestRef.current.focusOnStart) canvas.focus();
     const unwatchContext = watchContextLoss(canvas);
+    // #720: three keeps the context restorable and draws again when it is back; here only what the user is told.
+    let waiting: ReturnType<typeof setTimeout> | undefined;
+    const onLost = () => {
+      waiting = setTimeout(() => setContextLost(true), CONTEXT_WAIT_MS);
+    };
+    const onRestored = () => {
+      clearTimeout(waiting);
+      setContextLost(false);
+    };
+    canvas.addEventListener('webglcontextlost', onLost);
+    canvas.addEventListener('webglcontextrestored', onRestored);
     // One failure, one report: the first of each model (`entryKey`); a failure of the whole scene (`''`) covers all
     // that follows. The late failure of a cancelled load (`stale`: that model or version is not shown any more) covers
     // nothing. Nothing once the viewer is disposed. A retry is a new run of this effect.
@@ -691,6 +729,10 @@ function ViewerScene(
     return () => {
       disposed = true;
       unwatchContext();
+      // Before the dispose, which loses the context on purpose.
+      canvas.removeEventListener('webglcontextlost', onLost);
+      canvas.removeEventListener('webglcontextrestored', onRestored);
+      onRestored();
       instance.dispose();
       canvas.remove();
       if (canvasRef.current === canvas) canvasRef.current = null;
@@ -888,6 +930,11 @@ function ViewerScene(
       correctArea: correctTextureId && correctColor ? { textureId: correctTextureId, color: correctColor } : null,
       ...(highlightOn === 'shown' ? { highlightOn } : {}),
     });
+    // #720: queued behind the model, its textures and the area.
+    if (controller && viewRef.current) {
+      void controller.restoreView(viewRef.current);
+      viewRef.current = null;
+    }
   }, [
     controller,
     models,
@@ -903,7 +950,7 @@ function ViewerScene(
   // #268 "Zaměřit oblast": through the one adapter, so the camera part of #268 can swap the path behind it.
   // A result without an answer has the correct area only; it is here only when the answers may be shown.
   const focusable = highlight ?? correctArea ?? null;
-  const canFocusArea = !!controller && !!activeModelId && !!focusable;
+  const canFocusArea = !!controller && !!activeModelId && !!focusable && !contextLost;
   const focusArea = () => focusSelectedArea(controller, activeModelId, focusable);
 
   // #268 (DEVCR m1): the keys work wherever focus is in the stage – the canvas and every panel button that names its
@@ -989,7 +1036,10 @@ function ViewerScene(
   // #614: the active model is not on screen and will not be: the stage's tools for it are off.
   const noModel = (unavailable || failed || cancelled) && (!activeEntry || entryKey(activeEntry) !== drawn);
   // What is said about the model on screen is said once it is there.
-  const onScreen = !!activeModelId && renderedModelId === activeModelId && !noModel && !failed;
+  // #720: a lost context matters only where there is something to draw again; its notice stands for the others.
+  const lost = contextLost && !noModel;
+  const toolsOff = noModel || lost;
+  const onScreen = !!activeModelId && renderedModelId === activeModelId && !toolsOff && !failed;
   // A chosen area that needs a texture which is not there is not said to be shown without saying so.
   const notHighlighted =
     !!highlight &&
@@ -1009,10 +1059,10 @@ function ViewerScene(
     if (!focused) return;
     // Gone with the focus on it (not left for somewhere else before), or shut off.
     const lost = focused.isConnected
-      ? noModel && focused.closest('[inert],[hidden],:disabled')
+      ? toolsOff && focused.closest('[inert],[hidden],:disabled')
       : document.activeElement === document.body;
     if (lost) (noticesRef.current?.querySelector('button') ?? canvasRef.current)?.focus();
-  }, [noModel, failed, cancelled]);
+  }, [toolsOff, failed, cancelled]);
   // The keyboard help (#268; L only where callouts are offered, #286): the canvas description and the "?" panel (#452).
   const helpText = `${t('scene.hint')}${calloutsAvailable ? ` ${t('scene.hintCallouts')}` : ''}`;
 
@@ -1044,7 +1094,20 @@ function ViewerScene(
   // (native) or reachable (the fallback's inert page). Shell toasts stay outside: a known limitation (README).
   const notices = (
     <>
-      {cancelled ? (
+      {lost ? (
+        <Notification
+          tone="danger"
+          title={t('contextLost.title')}
+          action={
+            <Button variant="secondary" onPress={() => onRetry(selected, controller?.getView())}>
+              {t('error.retry')}
+            </Button>
+          }
+        >
+          {t('contextLost.body')}
+        </Notification>
+      ) : null}
+      {cancelled && !lost ? (
         <Notification
           tone="info"
           title={t('cancelled.title')}
@@ -1060,7 +1123,7 @@ function ViewerScene(
           {t('unavailable.body')}
         </Notification>
       ) : null}
-      {failed ? (
+      {failed && !lost ? (
         <Notification
           tone="danger"
           title={textureOnly ? t('error.textureTitle') : t('error.title')}
@@ -1079,7 +1142,7 @@ function ViewerScene(
   return (
     <div
       className={styles.viewer}
-      data-viewer-state={unavailable ? 'unavailable' : failed ? 'error' : shownStatus}
+      data-viewer-state={lost ? 'lost' : unavailable ? 'unavailable' : failed ? 'error' : shownStatus}
       data-rendered-model={renderedModelId ?? undefined}
       aria-busy={loading}
     >
@@ -1114,8 +1177,8 @@ function ViewerScene(
             event.currentTarget.scrollLeft = 0;
           }}
         >
-          <div ref={canvasHostRef} className={styles.canvasHost} />
-          {calloutsAvailable && calloutsOn ? (
+          <div ref={canvasHostRef} className={styles.canvasHost} inert={lost} />
+          {calloutsAvailable && calloutsOn && !lost ? (
             <AreaCallouts
               controller={controller}
               modelId={activeModelId}
@@ -1144,7 +1207,7 @@ function ViewerScene(
           {/* Over the model (VUI), after the canvas in the DOM: the left rail (texture and area comboboxes, then the
             appearance panel; one column, so they never overlap), the view cube top right, the camera panel bottom
             right. On a phone the comboboxes sit above the model instead (CSS). */}
-          <div ref={railRef} className={styles.rail} data-scene-overlay="" inert={noModel}>
+          <div ref={railRef} className={styles.rail} data-scene-overlay="" inert={toolsOff}>
             {pickers ? (
               <div className={styles.pickers} data-testid="scene-pickers" data-callout-obstacle="">
                 {pickers}
@@ -1160,14 +1223,14 @@ function ViewerScene(
                 : {})}
             />
           </div>
-          <ViewCube ref={cubeRef} actions={actions} orientation={orientation} inert={noModel} />
+          <ViewCube ref={cubeRef} actions={actions} orientation={orientation} inert={toolsOff} />
           <ViewerControls
             actions={actions}
             onFocusArea={focusArea}
             canFocusArea={canFocusArea}
-            isDisabled={noModel}
+            isDisabled={toolsOff}
             fullscreen={{ active: fullscreen.active, onToggle: () => void fullscreen.toggle() }}
-            {...(noModel ? {} : { help: { content: helpText, describedBy: hintId, container: fullscreenRoot } })}
+            {...(toolsOff ? {} : { help: { content: helpText, describedBy: hintId, container: fullscreenRoot } })}
           />
           {/* The viewer's live regions live in the stage, so they keep speaking in fullscreen, where the rest of the
             page is hidden (native) or inert (the fallback) (#268, DEVCR R2 m2). Each is mounted before its text

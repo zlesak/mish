@@ -134,7 +134,9 @@
     "nav": {
       "label": "⟦Póóďkápííťólýý kápííťólýý⟧",
       "previous": "⟦← Přěěďčhóžíí póďkáápíťóólá⟧",
-      "next": "⟦Ďáálší póóďkápííťóláá →⟧"
+      "next": "⟦Ďáálší póóďkápííťóláá →⟧",
+      "previousShort": "⟦← Přěěďčhóžíí⟧",
+      "nextShort": "⟦Ďáálší →⟧"
     },
     "course": {
       "label": "⟦Kůůřž {name}⟧",

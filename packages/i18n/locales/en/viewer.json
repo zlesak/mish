@@ -108,6 +108,10 @@
     "textureTitle": "The texture could not be loaded",
     "textureBody": "The model is shown, but not all of its textures loaded. Try again."
   },
+  "contextLost": {
+    "title": "The 3D model is no longer drawn",
+    "body": "The browser lost its graphics context, for example after the computer slept. Try again. The rest of the page keeps working."
+  },
   "unavailable": {
     "title": "The model is not available now",
     "body": "The model may have been changed, hidden or deleted in the meantime. The rest of the page keeps working."

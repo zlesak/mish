@@ -3,7 +3,7 @@
 // the keyboard alone (#39). Texts of the quiz are plain text and rendered as text, never as HTML (R42, S12). An answer is
 // reported on every change (`onChange`, saved at once) or, for the open answer while typing, as a draft that is saved
 // after a pause and when the field is left (ASM-014).
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type {
@@ -16,7 +16,7 @@ import type {
   StudentAnswer,
   TextureClickAttemptQuestion,
 } from '@mish/api-client/assessment';
-import { LazySection, lazyRetry } from '@mish/ui/notification';
+import { LazySection, lazyRetry, Notification } from '@mish/ui/notification';
 import styles from './Player.module.css';
 
 // The 3D viewer is downloaded only when a texture question is shown (R51, nfr.md: a quiz without one never fetches
@@ -252,6 +252,19 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
   const { quizId } = useParams();
   const chosen = answer?.type === 'TEXTURE_CLICK' ? answer.letter : undefined;
   const pick = (letter: string) => onChange({ type: 'TEXTURE_CLICK', letter });
+  // #720: without the model the letters mean nothing, so none are offered; an answer given elsewhere stays.
+  const [noModel, setNoModel] = useState(false);
+  const onWebGLUnavailable = useCallback(() => setNoModel(true), []);
+  if (noModel) {
+    return (
+      <>
+        <Notification tone="warning" live="polite" title={t('player.texture.noModelTitle')}>
+          {t('player.texture.noModelBody')}
+        </Notification>
+        {chosen ? <p className={styles.hint}>{t('player.texture.answered', { letter: chosen })}</p> : null}
+      </>
+    );
+  }
   return (
     <>
       <p className={styles.hint}>{t('player.texture.hint')}</p>
@@ -263,6 +276,7 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
             letters={question.letters}
             selectedLetter={chosen ?? null}
             onSelectLetter={pick}
+            onWebGLUnavailable={onWebGLUnavailable}
             {...(quizId ? { quizId } : {})}
           />
         </LazySection>

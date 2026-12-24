@@ -103,7 +103,10 @@
       "selected": "Vybrána oblast {letter}.",
       "nothing": "Zatím nic nevybráno.",
       "scene": "3D model k otázce",
-      "loadingScene": "Načítám model…"
+      "loadingScene": "Načítám model…",
+      "noModelTitle": "Na tuto otázku v tomto prohlížeči nejde odpovědět",
+      "noModelBody": "Prohlížeč neumí zobrazit 3D model (WebGL 2). Otevřete kvíz v jiném prohlížeči nebo na jiném zařízení. Ostatní otázky můžete zodpovědět tady.",
+      "answered": "Vaše dřívější odpověď: oblast {letter}. Zůstává uložená."
     },
     "summary": {
       "missingTitle": "{count, plural, one {Zbývá zodpovědět # otázka} few {Zbývá zodpovědět # otázky} other {Zbývá zodpovědět # otázek}}",

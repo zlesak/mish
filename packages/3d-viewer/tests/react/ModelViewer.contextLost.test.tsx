@@ -1,0 +1,166 @@
+// @vitest-environment jsdom
+// #720: a lost graphics context is said, with a way to draw the model again. Only the WebGL renderer is replaced; the
+// real context loss is checked in the browser (story LostContext).
+import { act, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderWithI18n } from '../i18n';
+import type { ViewerArea } from '../../src/react/areas';
+import { ModelViewer, type ModelViewerProps } from '../../src/react/ModelViewer';
+import { ViewerController } from '../../src/scene/ViewerController';
+
+vi.mock('../../src/scene/SceneSetup', async (importOriginal) => {
+  const { SceneSetup } = await importOriginal<typeof import('../../src/scene/SceneSetup')>();
+  return {
+    SceneSetup: {
+      ...SceneSetup,
+      createRenderer: (canvas: HTMLCanvasElement) => ({
+        domElement: canvas,
+        render: vi.fn(),
+        setSize: vi.fn(),
+        setPixelRatio: vi.fn(),
+        setAnimationLoop: vi.fn(),
+        getSize: vi.fn(),
+        dispose: vi.fn(),
+        // The real one loses the context, which fires the event on the canvas.
+        forceContextLoss: vi.fn(() => canvas.dispatchEvent(new Event('webglcontextlost'))),
+      }),
+    },
+  };
+});
+
+const OBJ = 'v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';
+const areas: ViewerArea[] = [{ textureId: 'mask', color: '#ff0000', label: 'Hlavice' }];
+const TITLE = '3D model se přestal zobrazovat';
+
+beforeEach(() => {
+  vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 0));
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => new Response(OBJ, { status: 200 })),
+  );
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+
+const viewer = (props: Partial<ModelViewerProps> = {}) => (
+  <ModelViewer
+    models={[{ id: 'femur', url: '/api/models/femur/file' }]}
+    activeModelId="femur"
+    areas={areas}
+    detectWebGL2={() => true}
+    {...props}
+  />
+);
+const rendered = () => waitFor(() => expect(document.querySelector('[data-rendered-model]')).not.toBeNull());
+const canvas = () => document.querySelector('canvas')!;
+const fire = (type: string) => act(() => void canvas().dispatchEvent(new Event(type)));
+const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+const inert = () => canvas().closest('[inert]') !== null;
+
+async function lose(props: Partial<ModelViewerProps> = {}) {
+  const view = await renderWithI18n(viewer(props));
+  await rendered();
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  fire('webglcontextlost');
+  await wait(1_100);
+  return view;
+}
+
+describe('a lost graphics context (#720)', () => {
+  it('is said after a moment, and the tools are off', async () => {
+    await renderWithI18n(viewer());
+    await rendered();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fire('webglcontextlost');
+    await wait(500);
+    expect(screen.queryByText(TITLE)).toBeNull();
+    await wait(600);
+    expect(screen.getByText(TITLE)).toBeTruthy();
+    expect(button('Zkusit znovu')).toBeTruthy();
+    expect(button('Zobrazit ovládání modelu').disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Nápověda k ovládání' })).toBeNull();
+    expect(inert()).toBe(true);
+    expect(document.querySelector('[data-viewer-state="lost"]')).not.toBeNull();
+  });
+
+  it.each([
+    ['the scene', () => screen.getByRole('application')],
+    ['a tool', () => button('Zobrazit ovládání modelu')],
+  ])('the focus on %s goes to "Zkusit znovu"', async (_, element) => {
+    await renderWithI18n(viewer());
+    await rendered();
+    act(() => element().focus());
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fire('webglcontextlost');
+    await wait(1_100);
+    expect(document.activeElement).toBe(button('Zkusit znovu'));
+  });
+
+  it('the message goes when the browser gives the context back', async () => {
+    await lose();
+    fire('webglcontextrestored');
+    expect(screen.queryByText(TITLE)).toBeNull();
+    expect(inert()).toBe(false);
+    expect(button('Zobrazit ovládání modelu').disabled).toBe(false);
+  });
+
+  it('a context back within a moment says nothing', async () => {
+    await renderWithI18n(viewer());
+    await rendered();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fire('webglcontextlost');
+    fire('webglcontextrestored');
+    await wait(2_000);
+    expect(screen.queryByText(TITLE)).toBeNull();
+  });
+
+  it('"Zkusit znovu" draws the model again with the same view and area', async () => {
+    const restore = vi.spyOn(ViewerController.prototype, 'restoreView');
+    await renderWithI18n(viewer());
+    await rendered();
+    await userEvent.click(screen.getByRole('combobox'));
+    await userEvent.click(await screen.findByRole('option', { name: 'Hlavice' }));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fire('webglcontextlost');
+    await wait(1_100);
+    const lost = canvas();
+    await userEvent.click(button('Zkusit znovu'));
+    await rendered();
+    expect(canvas()).not.toBe(lost);
+    expect(screen.queryByText(TITLE)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('application'));
+    expect(screen.getByRole<HTMLInputElement>('combobox').value).toBe('Hlavice');
+    await waitFor(() => expect(restore).toHaveBeenCalledOnce());
+    expect(restore.mock.calls[0]![0]).toHaveProperty('position');
+  });
+
+  it('where no context can be made again, the message about WebGL stays', async () => {
+    let webgl = true;
+    await lose({ detectWebGL2: () => webgl });
+    webgl = false;
+    await userEvent.click(button('Zkusit znovu'));
+    expect(screen.getByText('3D scénu nelze zobrazit')).toBeTruthy();
+    expect(document.querySelector('canvas')).toBeNull();
+    expect(screen.queryByText(TITLE)).toBeNull();
+  });
+
+  it('leaving shows and schedules nothing', async () => {
+    const { unmount } = await renderWithI18n(viewer());
+    await rendered();
+    const left = canvas();
+    const added = vi.spyOn(window, 'setTimeout');
+    unmount();
+    expect(added.mock.calls.filter(([, ms]) => ms === 1_000)).toEqual([]);
+    left.dispatchEvent(new Event('webglcontextlost'));
+    expect(screen.queryByText(TITLE)).toBeNull();
+  });
+
+  it('a host without WebGL 2 is told', async () => {
+    const told = vi.fn();
+    await renderWithI18n(viewer({ detectWebGL2: () => false, onWebGLUnavailable: told }));
+    expect(told).toHaveBeenCalled();
+  });
+});
