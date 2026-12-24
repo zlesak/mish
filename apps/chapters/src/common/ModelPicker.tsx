@@ -81,17 +81,29 @@ function PickerDialog({ target, onSelect, onClose }: ModelPickerProps & { target
       cancelLabel={t('editor.picker.cancel')}
       confirmLabel={t('editor.picker.confirm')}
       listLabel={t('editor.picker.list')}
-      resultCount={(count) => t('editor.picker.count', { count })}
-      note={partialNote('models', models.data)}
-      empty={{
-        title: t('editor.picker.empty.title'),
-        description: t('editor.picker.empty.text'),
-        action: (
-          <a className={links.quietLink} href={MODEL_UPLOAD_HREF}>
-            {t('editor.picker.empty.upload')}
-          </a>
-        ),
-      }}
+      resultCount={(count) =>
+        models.isError
+          ? t('editor.picker.error')
+          : models.isPending
+            ? t('editor.picker.loading')
+            : t('editor.picker.count', { count })
+      }
+      note={partialNote('models', models.data, items.length)}
+      empty={
+        models.isError
+          ? { title: t('editor.picker.error') }
+          : models.isPending
+            ? { title: t('editor.picker.loading') }
+            : {
+                title: t('editor.picker.empty.title'),
+                description: t('editor.picker.empty.text'),
+                action: (
+                  <a className={links.quietLink} href={MODEL_UPLOAD_HREF}>
+                    {t('editor.picker.empty.upload')}
+                  </a>
+                ),
+              }
+      }
       hint={t('editor.picker.hint')}
       onSearchChange={setQuery}
     />

@@ -225,7 +225,9 @@
       "title": "Žádný publikovaný model",
       "text": "Nejdřív model nahrajte a publikujte.",
       "upload": "Nahrát model"
-    }
+    },
+    "loading": "Načítám modely…",
+    "error": "Modely se nepodařilo načíst"
   },
   "findings": {
     "UNKNOWN": "Kvíz porušuje pravidlo, které editor nezná. Zkontrolujte označené místo.",

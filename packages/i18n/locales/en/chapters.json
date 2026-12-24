@@ -306,7 +306,9 @@
       "hint": "Draft models are not offered.",
       "cancel": "Cancel",
       "confirm": "Choose",
-      "close": "Close"
+      "close": "Close",
+      "loading": "Loading models…",
+      "error": "The models could not be loaded"
     },
     "area": {
       "title": "Link text to an area of a model",

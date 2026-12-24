@@ -204,6 +204,26 @@ describe('founding a course', () => {
     expect(note.closest('[role="status"]')).toBeTruthy();
   });
 
+  it('#719: every chapter of the part in the course already: said once, never "0 of"', async () => {
+    const user = userEvent.setup();
+    chaptersTotal = 304;
+    render(remote(i18n, '/courses/new'));
+    const openPicker = async () => {
+      await user.click(await screen.findByRole('button', { name: t('editor.chapters.add') }));
+      return within(await screen.findByRole('dialog', { name: t('picker.title') }));
+    };
+    for (const name of ['Hypotalamus', 'Mozeček']) {
+      const dialog = await openPicker();
+      await user.click(await dialog.findByRole('button', { name: new RegExp(name) }));
+      await user.click(dialog.getByRole('button', { name: t('picker.pick') }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
+    const dialog = await openPicker();
+    expect(await dialog.findByRole('heading', { name: t('picker.allTaken.title') })).toBeTruthy();
+    expect(dialog.getByRole('status').textContent).toBe(t('picker.allTaken.title'));
+    expect(dialog.queryByText(i18n.t('common:partial.chapters', { shown: 0, total: 304 }))).toBeNull();
+  });
+
   it('needs a name, adds her own and a shared chapter from the picker and creates a draft in that order', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/new'));

@@ -43,4 +43,25 @@ describe('#719 the chapter filter of the results', () => {
     const note = i18n.t('common:partial.chapters', { shown: 100, total: 304 });
     expect((await screen.findAllByText(note)).some((e) => e.closest('[role="status"]'))).toBe(true);
   });
+
+  it('an unknown value of the address is not offered under its id', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/quizzes/results?chapter=nothing&quiz=none'));
+    await user.click(
+      await screen.findByRole('button', { name: new RegExp(i18n.t('quiz-results:results.filters.panel')) }),
+    );
+    for (const [field, id] of [
+      ['chapter', 'nothing'],
+      ['quiz', 'none'],
+    ]) {
+      const box = await screen.findByRole(
+        'combobox',
+        { name: i18n.t(`quiz-results:results.filters.${field}`) },
+        { timeout: 10_000 },
+      );
+      await user.click(box);
+      expect(screen.queryByRole('option', { name: id })).toBeNull();
+      await user.tab();
+    }
+  }, 30_000);
 });

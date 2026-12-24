@@ -306,7 +306,9 @@
       "hint": "Koncepty modelů se nenabízejí.",
       "cancel": "Zrušit",
       "confirm": "Vybrat",
-      "close": "Zavřít"
+      "close": "Zavřít",
+      "loading": "Načítám modely…",
+      "error": "Modely se nepodařilo načíst"
     },
     "area": {
       "title": "Propojit text s oblastí modelu",

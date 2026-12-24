@@ -45,6 +45,8 @@ div.partial > [role='listbox'] {
 }
 
 .note {
+  /* Long option names widen the list past a narrow screen; the note stays as wide as the field, so it is all seen. */
+  max-inline-size: var(--trigger-width);
   margin: 0;
   padding: var(--mish-space-2) var(--mish-space-3);
   border-block-start: var(--mish-border-width) solid var(--mish-color-border);

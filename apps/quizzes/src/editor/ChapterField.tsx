@@ -85,19 +85,15 @@ function Picker({ chapter, onChange, onClose }: Omit<ChapterFieldProps, 'errorMe
     { query: { placeholderData: keepPreviousData } },
   );
   const listed = (found.data?.elements ?? []).flatMap((c) => (c.id ? [{ id: c.id, label: c.name ?? c.id }] : []));
-  // Without a search: "Bez kapitoly" first, and the linked chapter also when the part shown does not hold it.
-  const items =
-    search || !found.data
-      ? listed
-      : [
-          { id: NO_CHAPTER, label: t('basics.chapterNone') },
-          ...(chapter && !listed.some((c) => c.id === chapter.id) ? [{ id: chapter.id, label: chapter.name }] : []),
-          ...listed,
-        ];
+  // Without a search: "Bez kapitoly" first, and the linked chapter also when the part shown does not hold it. Both
+  // stay when the list does not arrive: the quiz can always be unlinked.
+  const added =
+    !search && chapter && !listed.some((c) => c.id === chapter.id) ? [{ id: chapter.id, label: chapter.name }] : [];
+  const items = search ? listed : [{ id: NO_CHAPTER, label: t('basics.chapterNone') }, ...added, ...listed];
   // The name of a picked chapter that a later search no longer lists.
   const [names] = useState(() => new Map<string, string>());
   for (const item of items) names.set(item.id, item.label);
-  const count = found.data?.elements.length ?? 0;
+  const count = added.length + listed.length;
   return (
     <SelectDialog
       isOpen
@@ -111,8 +107,15 @@ function Picker({ chapter, onChange, onClose }: Omit<ChapterFieldProps, 'errorMe
       cancelLabel={t('chapterPicker.cancel')}
       confirmLabel={t('chapterPicker.confirm')}
       listLabel={t('chapterPicker.list')}
-      resultCount={() => (found.isPending ? t('chapterPicker.loading') : t('chapterPicker.count', { count }))}
-      note={partialNote('chapters', found.data)}
+      resultCount={() =>
+        found.isError
+          ? t('chapterPicker.error')
+          : found.isPending
+            ? t('chapterPicker.loading')
+            : t('chapterPicker.count', { count })
+      }
+      // With "Bez kapitoly" in the list there is no empty state to show the failure, so the note does.
+      note={found.isError && !search ? t('chapterPicker.error') : partialNote('chapters', found.data, count)}
       empty={
         found.isError
           ? { title: t('chapterPicker.error') }

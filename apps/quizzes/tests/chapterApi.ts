@@ -8,10 +8,10 @@ export const CHAPTERS = Array.from({ length: 304 }, (_, i) => ({
 }));
 
 /** `listChapters`: a part by name, and the number of all that match. */
-export function listChapters(url: URL): Response {
+export function listChapters(url: URL, chapters = CHAPTERS): Response {
   const name = (url.searchParams.get('name') ?? '').toLowerCase();
   const size = Number(url.searchParams.get('size') ?? 20);
-  const found = CHAPTERS.filter((c) => c.name.toLowerCase().includes(name));
+  const found = chapters.filter((c) => c.name.toLowerCase().includes(name));
   return json({ elements: found.slice(0, size), total: found.length, page: 0, size });
 }
 

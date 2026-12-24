@@ -225,7 +225,9 @@
       "title": "No published model",
       "text": "Upload and publish a model first.",
       "upload": "Upload a model"
-    }
+    },
+    "loading": "Loading models…",
+    "error": "The models could not be loaded"
   },
   "findings": {
     "UNKNOWN": "The quiz breaks a rule the editor does not know. Check the marked place.",

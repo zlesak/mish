@@ -24,7 +24,10 @@ beforeAll(async () => {
   vi.stubGlobal('fetch', fetchSpy);
   await fakeAuth(tokensFor('bart-sub', ['student'], 'bart')).restore();
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  fetchSpy.mockClear();
+});
 
 describe('#719 the chapter filter of the quizzes', () => {
   it('a chapter from the URL beyond the first hundred is named in its chip and offered; the part says so', async () => {
@@ -39,5 +42,12 @@ describe('#719 the chapter filter of the quizzes', () => {
     expect(await screen.findByRole('option', { name: 'Kapitola 304' })).toBeTruthy();
     const note = i18n.t('common:partial.chapters', { shown: 100, total: 304 });
     expect((await screen.findAllByText(note)).some((e) => e.closest('[role="status"]'))).toBe(true);
+  });
+
+  it('an id of the address that cannot be an id is not asked for', async () => {
+    render(remote(i18n, `/quizzes?chapter=${encodeURIComponent('../users')}&chapter=c304`));
+    await screen.findByText(i18n.t('quizzes:list.filters.chip.chapter', { name: 'Kapitola 304' }));
+    const asked = fetchSpy.mock.calls.map(([u]) => new URL(String(u), 'https://app').pathname);
+    expect(asked.filter((path) => path.endsWith('/summary'))).toEqual(['/api/chapters/c304/summary']);
   });
 });

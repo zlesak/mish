@@ -5,7 +5,8 @@ export type PartialItems = 'chapters' | 'models' | 'quizzes' | 'teachers' | 'gro
 
 /**
  * The note of a choice that holds only a part of the server's list: "50 of 304, narrow the search"; nothing when it
- * holds all. `page` is the server's answer; `shown` when the choice leaves some of its items out.
+ * holds all. `page` is the server's answer; `shown` when the choice leaves some of its items out or adds the chosen
+ * ones, so that it lists a different number.
  */
 export function usePartialNote() {
   const { t } = useTranslation('common');
@@ -15,7 +16,8 @@ export function usePartialNote() {
     shown = page?.elements?.length ?? 0,
   ): string | undefined => {
     const total = page?.total ?? 0;
-    if (total <= (page?.elements?.length ?? total)) return undefined;
+    // Nothing is missing when the answer holds all, or the choice lists as many with what it added.
+    if (total <= Math.max(shown, page?.elements?.length ?? total)) return undefined;
     const values = { shown, total };
     // Literal keys, so the catalogue check sees them.
     switch (items) {

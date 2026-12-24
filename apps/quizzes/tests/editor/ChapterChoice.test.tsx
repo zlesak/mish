@@ -5,12 +5,14 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
-import { chapterSummary, json, listChapters } from '../chapterApi';
+import { CHAPTERS, chapterSummary, json, listChapters } from '../chapterApi';
 import { loadI18n, remote } from '../render';
 
 let chapterId: string | null = null;
 let chapterName: string | undefined;
 let listStatus = 200;
+/** How many chapters there are. */
+let total = 304;
 /** When set, the list of chapters waits for it. */
 let gate: Promise<void> | null = null;
 const writes: Record<string, unknown>[] = [];
@@ -46,7 +48,9 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.pathname === '/api/quizzes/q1/with-answers') return json(quiz());
   if (url.pathname === '/api/chapters') {
     if (gate) await gate;
-    return listStatus === 200 ? listChapters(url) : json({ status: 503, code: 'SERVICE_UNAVAILABLE' }, listStatus);
+    return listStatus === 200
+      ? listChapters(url, CHAPTERS.slice(0, total))
+      : json({ status: 503, code: 'SERVICE_UNAVAILABLE' }, listStatus);
   }
   return chapterSummary(url);
 });
@@ -65,6 +69,7 @@ beforeEach(() => {
   chapterId = null;
   chapterName = undefined;
   listStatus = 200;
+  total = 304;
   gate = null;
   writes.length = 0;
 });
@@ -129,6 +134,32 @@ describe('#719 the chapter of a quiz', () => {
     await option(dialog, 'Kapitola 001');
     listStatus = 503;
     await user.type(dialog.getByRole('searchbox', { name: t('chapterPicker.search') }), 'x');
-    expect(await dialog.findByText(t('chapterPicker.error'), {}, { timeout: 10_000 })).toBeTruthy();
+    expect(await dialog.findByRole('heading', { name: t('chapterPicker.error') }, { timeout: 10_000 })).toBeTruthy();
+    expect(dialog.getByRole('status').textContent).toBe(t('chapterPicker.error'));
+  });
+
+  it('a failed list keeps "Bez kapitoly" and the linked chapter, and says it failed', async () => {
+    chapterId = 'c300';
+    chapterName = 'Kapitola 300';
+    listStatus = 403;
+    const { user, dialog } = await open();
+    await waitFor(() => expect(dialog.getByRole('status').textContent).toBe(t('chapterPicker.error')), {
+      timeout: 10_000,
+    });
+    expect((await option(dialog, 'Kapitola 300')).getAttribute('aria-pressed')).toBe('true');
+    await user.click(dialog.getByRole('button', { name: t('basics.chapterNone') }));
+    await user.click(dialog.getByRole('button', { name: t('chapterPicker.confirm') }));
+    await waitFor(async () => expect((await trigger()).textContent).toContain(t('basics.chapterNone')));
+  });
+
+  it('no note when the linked chapter added on top makes all of them shown', async () => {
+    total = 51;
+    chapterId = 'c51';
+    chapterName = 'Kapitola 051';
+    const { dialog } = await open();
+    await option(dialog, 'Kapitola 001');
+    await option(dialog, 'Kapitola 051');
+    expect(dialog.getByRole('status').textContent).toBe(t('chapterPicker.count', { count: 51 }));
+    expect(dialog.queryByText(part(50, 51))).toBeNull();
   });
 });

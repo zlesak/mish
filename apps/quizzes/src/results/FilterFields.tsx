@@ -84,7 +84,11 @@ function options(items: readonly { id?: string; name?: string | null }[]): Filte
 }
 
 function keep(list: FilterOption[], chosen: readonly string[], name: (id: string) => string | undefined) {
-  for (const id of chosen) if (!list.some((o) => o.id === id)) list.push({ id, label: name(id) ?? id });
+  // One whose name is not known is left to its chip, not offered under its id.
+  for (const id of chosen) {
+    const label = name(id);
+    if (label && !list.some((o) => o.id === id)) list.push({ id, label });
+  }
 }
 
 /**

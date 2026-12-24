@@ -689,6 +689,8 @@ function ChapterPicker({
     ...(describe(c) ? { secondary: describe(c) } : {}),
   }));
   const note = partialNote('chapters', found.data, candidates.length);
+  // Every chapter of the part shown is in the course already: that is said instead of "0 of N".
+  const allTaken = note !== undefined && candidates.length === 0;
   return (
     <LazySection onClose={onClose} fallback={null}>
       <SelectDialog
@@ -713,16 +715,17 @@ function ChapterPicker({
         cancelLabel={t('picker.cancel')}
         confirmLabel={t('picker.pick')}
         listLabel={t('picker.list')}
-        resultCount={(count) => t('picker.count', { count })}
-        note={note}
+        resultCount={(count) => (allTaken ? t('picker.allTaken.title') : t('picker.count', { count }))}
+        note={allTaken ? undefined : note}
         empty={
           found.isError
             ? { title: t('picker.error'), description: problemText(found.error) }
-            : {
-                // Every one of the part shown is in the course already: the rest is found by name.
-                title: note ?? t('picker.empty.title'),
-                description: reachesAll ? t('picker.empty.text') : t('picker.empty.textShared'),
-              }
+            : allTaken
+              ? { title: t('picker.allTaken.title'), description: t('picker.allTaken.text') }
+              : {
+                  title: t('picker.empty.title'),
+                  description: reachesAll ? t('picker.empty.text') : t('picker.empty.textShared'),
+                }
         }
         hint={t('picker.hint')}
       />
