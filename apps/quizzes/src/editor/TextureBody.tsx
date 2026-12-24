@@ -149,6 +149,7 @@ export function TextureBody({
             <section aria-label={t('texture.sceneLabel')}>
               <SceneBoundary fallback={<Notification tone="warning" title={t('texture.sceneFailed')} />}>
                 <LazySection
+                  name={t('texture.sceneLabel')}
                   fallback={
                     <div className={styles.sceneSlot}>
                       <p role="status">{t('texture.sceneLoading')}</p>

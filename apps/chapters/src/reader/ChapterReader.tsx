@@ -579,7 +579,7 @@ function Reading({
               >
                 {/* Loaded on the first opening of the panel: the closed panel costs the reader nothing (budget). */}
                 {tocOpen ? (
-                  <LazySection fallback={<div className={styles.fieldSlot} />}>
+                  <LazySection name={t('reader.search.label')} fallback={<div className={styles.fieldSlot} />}>
                     <TextField
                       type="search"
                       label={t('reader.search.label')}
@@ -754,20 +754,20 @@ function Reading({
         </div>
         {chapter.id && current === steps.length - 1 ? <NextInCourse chapterId={chapter.id} /> : null}
         {chapter.id && chapter.state === 'published' ? (
-          <LazySection>
+          <LazySection name={t('reader.quizzes.title')}>
             <QuizSection chapterId={chapter.id} />
           </LazySection>
         ) : null}
         {viewer.canManage(chapter) && chapter.id ? (
           // A section each: one that does not load leaves the other two.
           <>
-            <LazySection>
+            <LazySection name={t('reader.parts.access')}>
               <AccessPanel chapter={chapter} />
             </LazySection>
-            <LazySection>
+            <LazySection name={t('reader.parts.collaborators')}>
               <CollaboratorsPanel chapterId={chapter.id} ownerId={chapter.ownerId ?? null} />
             </LazySection>
-            <LazySection>
+            <LazySection name={t('reader.parts.reach')}>
               <ReachPanel chapterId={chapter.id} />
             </LazySection>
           </>
@@ -781,7 +781,7 @@ function Reading({
                 : t('reader.shared')}
             </p>
             {chapter.myRight === 'edit' && chapter.id && viewer.isTeacher ? (
-              <LazySection>
+              <LazySection name={t('reader.parts.collaborators')}>
                 <CollaboratorsPanel chapterId={chapter.id} ownerId={chapter.ownerId ?? null} readOnly />
               </LazySection>
             ) : null}

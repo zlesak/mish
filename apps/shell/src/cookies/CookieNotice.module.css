@@ -1,73 +1,54 @@
-/* Cookie information bar (#68, design AppStavy "Informace o cookies"): navy, floating fixed at the bottom of the
-   viewport, one button (#245). It takes no space in the flow, so appearing after hydration shifts nothing (CLS);
-   while it is shown the page reserves its height (html[data-cookie-bar], set with --mish-cookie-bar-height by the
-   component) so content and footer stay reachable, and scroll-padding keeps a focused element clear of the bar
-   (WCAG 2.4.11). */
+/* Cookie information bar (#68, #661): a low strip attached to the bottom edge of the window, one button (#245). It takes
+   no space in the flow, so appearing after hydration shifts nothing (CLS); while it is shown the page reserves its
+   height (html[data-cookie-bar], set with --mish-cookie-bar-height by the component; the safe area is in it) so content
+   and footer stay reachable, and scroll-padding keeps a focused element clear of it (WCAG 2.4.11). Everything else
+   that stays at the bottom (toasts, the tour's bubble, the reader's previous and next, the scenes) rests above it. */
 /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the rule targets <html> */
 :global(html[data-cookie-bar]) {
-  padding-block-end: calc(
-    var(--mish-cookie-bar-height, 0rem) + 2 * var(--mish-space-4) + env(safe-area-inset-bottom, 0rem)
-  );
-  scroll-padding-block-end: calc(
-    var(--mish-cookie-bar-height, 0rem) + 2 * var(--mish-space-4) + env(safe-area-inset-bottom, 0rem)
-  );
+  padding-block-end: var(--mish-cookie-bar-height, 0);
+  scroll-padding-block-end: calc(var(--mish-cookie-bar-height, 0rem) + var(--mish-space-2));
 }
 
 .bar {
   position: fixed;
-  inset-block-end: calc(var(--mish-space-4) + env(safe-area-inset-bottom, 0rem));
-  inset-inline: var(--mish-space-4);
+  inset: auto 0 0;
   z-index: var(--mish-z-header);
   box-sizing: border-box;
   max-block-size: 60vh;
   overflow-y: auto;
-  box-shadow: var(--mish-shadow-raised);
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--mish-space-4);
+  gap: var(--mish-space-2) var(--mish-space-4);
   align-items: center;
   justify-content: space-between;
-  padding: var(--mish-space-4) var(--mish-space-6);
-  border-radius: var(--mish-radius-md);
-  background: var(--mish-color-navy);
-  color: var(--mish-color-on-navy);
+  padding: var(--mish-space-1) var(--mish-space-6) calc(var(--mish-space-1) + env(safe-area-inset-bottom, 0rem));
+  border-block-start: var(--mish-border-width) solid var(--mish-color-border-strong);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
 }
 
-/* A phone (#474): a compact bar, so on a 320 × 568 screen it stays clear of what opens the page (the overview's offer
-   of the guided tour and its buttons). Smaller insets and paddings and the small text size (still the catalogue's
-   text and the button's full target size); wider screens keep the roomier bar. */
-@media (width < 30rem) {
+@media (width < 48rem) {
   .bar {
-    inset-block-end: calc(var(--mish-space-2) + env(safe-area-inset-bottom, 0rem));
-    inset-inline: var(--mish-space-2);
-    gap: var(--mish-space-2) var(--mish-space-3);
-    padding: var(--mish-space-3) var(--mish-space-4);
-    font-size: var(--mish-text-small-size);
-    line-height: var(--mish-text-small-line-height);
+    padding-inline: var(--mish-space-4);
   }
 }
 
-.bar a,
-.bar a:hover {
-  color: var(--mish-color-on-navy);
-}
-
-.bar a:focus-visible {
-  outline-color: var(--mish-color-focus-on-navy);
-}
-
 .text {
-  flex: 1 1 20rem;
   min-inline-size: 0;
 }
 
-.ok,
-.ok:hover {
-  border-color: var(--mish-color-on-navy);
-  background: var(--mish-color-on-navy);
-  color: var(--mish-color-navy);
+.ok {
+  flex: none;
 }
 
-.ok:focus-visible {
-  outline-color: var(--mish-color-focus-on-navy);
+@media print {
+  /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the rule targets <html> */
+  :global(html[data-cookie-bar]) {
+    padding-block-end: 0;
+  }
+
+  .bar {
+    display: none;
+  }
 }

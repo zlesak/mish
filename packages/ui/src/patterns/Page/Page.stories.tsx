@@ -94,6 +94,21 @@ export const Loading: Story = { args: { state: 'loading' } };
 export const Empty: Story = { args: { state: 'empty' } };
 export const LoadError: Story = { args: { state: 'error' } };
 
+/** While the code of a page loads (#667): the header stays, the h1 is read only and the content is a skeleton. */
+export const Pending: Story = {
+  render: ({ texts: t }) => (
+    <Page
+      title={t.loading}
+      siteName={t.siteName}
+      header={<AppHeader {...t.header} />}
+      footer={<AppFooter {...t.footer} />}
+      titleHidden
+    >
+      <Skeleton label={t.loading} />
+    </Page>
+  ),
+};
+
 /**
  * A screen with a scene (#659): the content runs from edge to edge; from 64rem the header stays at the top. The block
  * stands in for the scene.

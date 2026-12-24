@@ -118,7 +118,10 @@ export function ShellPage({
   centered = false,
   scene = false,
   saysSignInOutage = false,
+  titleHidden = false,
 }: RemotePageProps & {
+  /** The h1 is read, not shown (a page that is on its way). */
+  titleHidden?: boolean;
   /** The page is about signing in not working itself. */
   saysSignInOutage?: boolean;
   /** Before the h1: the overview's offer of the guided tour (#474), above what the cookie bar covers on a phone. */
@@ -160,6 +163,7 @@ export function ShellPage({
       }
       centered={centered}
       scene={scene}
+      titleHidden={titleHidden}
     >
       {children}
       <ScrollToTop />

@@ -214,7 +214,7 @@ export default function AccessPanel({ chapter }: { chapter: Chapter }) {
         </Button>
       </div>
       {adding ? (
-        <LazySection fallback={<Skeleton label={t('loading')} rows={2} />}>
+        <LazySection name={t('add.title')} fallback={<Skeleton label={t('loading')} rows={2} />}>
           <AccessForm
             id="access-form"
             chapterId={chapterId}

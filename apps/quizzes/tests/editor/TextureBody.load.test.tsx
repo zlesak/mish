@@ -44,6 +44,8 @@ it('keeps the question and offers a retry', async () => {
   );
   const section = screen.getByRole('region', { name: i18n.t('quiz-editor:texture.sceneLabel') });
   const alert = await within(section).findByRole('alert');
+  const part = i18n.t('quiz-editor:texture.sceneLabel');
+  expect(within(alert).getByText(i18n.t('common:lazyFailed.partTitle', { part }))).toBeDefined();
   expect(within(alert).getByRole('button', { name: i18n.t('common:lazyFailed.retry') })).toBeDefined();
   expect(screen.getByText('Sphere')).toBeDefined();
 });

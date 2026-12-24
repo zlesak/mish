@@ -32,6 +32,12 @@ describe('Notification', () => {
 });
 
 describe('Skeleton', () => {
+  it('without a label it is only the marked shapes, for a caller with its own live region', () => {
+    const { container } = render(<Skeleton />);
+    expect(container.querySelector('[role="status"], [aria-busy]')).toBeNull();
+    expect(container.querySelector('[data-loading] > [aria-hidden="true"]')).not.toBeNull();
+  });
+
   it('is aria-busy, hides the shapes and announces only the label', () => {
     const { container } = render(<Skeleton label="Načítání modelů" rows={2} />);
     expect(container.firstElementChild?.getAttribute('aria-busy')).toBe('true');

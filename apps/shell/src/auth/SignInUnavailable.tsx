@@ -1,5 +1,6 @@
 import { problemMessage, useTranslation } from '@mish/i18n';
 import { ErrorView } from '../errors/ErrorView';
+import { reloadForRetry } from '../errors/retry';
 import actions from '../layout/actions.module.css';
 import { paths } from '../paths';
 
@@ -13,7 +14,7 @@ export function SignInUnavailable() {
       text={<span role="alert">{problemMessage(i18n, { code: 'SERVICE_UNAVAILABLE' })}</span>}
       hint={t('signIn.unavailableHint')}
     >
-      <button type="button" className={`${actions.button} ${actions.primary}`} onClick={() => window.location.reload()}>
+      <button type="button" className={`${actions.button} ${actions.primary}`} onClick={reloadForRetry}>
         {t('signIn.retry')}
       </button>
       <a className={`${actions.button} ${actions.secondary}`} href={paths.info}>

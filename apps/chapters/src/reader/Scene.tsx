@@ -14,6 +14,7 @@ export function Scene(props: SceneViewProps) {
   const { t } = useTranslation('chapters');
   return (
     <LazySection
+      name={t('reader.parts.scene')}
       fallback={
         <div className={slot.slot}>
           <p role="status">{t('reader.model.loading')}</p>

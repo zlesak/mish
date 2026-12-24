@@ -106,3 +106,16 @@ describe('search highlight colours (#387)', () => {
     expect(current['text-decoration']).toMatch(/^underline\b/);
   });
 });
+
+describe('above the cookie strip (#661)', () => {
+  const bar = 'var(--mish-cookie-bar-height, 0rem)';
+
+  it('the floating model is no taller than what the strip leaves', () => {
+    expect(reader).toContain(`max-block-size: calc(100dvh - 2 * var(--mish-space-4) - ${bar});`);
+  });
+
+  it('the floating step buttons stand above it', () => {
+    const selector = ':global(html[data-cookie-bar]) .nextPrev[data-floating]';
+    expect(declarations(reader, selector)['inset-block-end']).toBe(`calc(var(--mish-space-4) + ${bar})`);
+  });
+});

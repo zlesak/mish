@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { MAIN_CONTENT_ID, PAGE_TITLE_ID } from './ids';
 import { useDocumentTitle } from './useDocumentTitle';
+import a11y from '../../internal/a11y.module.css';
 import styles from './Page.module.css';
 
 export interface PageProps {
@@ -26,6 +27,8 @@ export interface PageProps {
   scene?: boolean;
   /** The h1 (and its actions) centred, for a landing page whose content is centred too. */
   centered?: boolean;
+  /** The h1 is read, not shown: a page whose content is still on its way (#667). */
+  titleHidden?: boolean;
   /** Content; headings inside start at h2. */
   children: ReactNode;
 }
@@ -44,6 +47,7 @@ export function Page({
   notice,
   centered = false,
   scene = false,
+  titleHidden = false,
   children,
 }: PageProps) {
   if (!title.trim()) throw new Error('Page: title must not be empty (one non-empty h1, #39)');
@@ -69,7 +73,7 @@ export function Page({
         {notice}
         <div className={centered ? `${styles.heading} ${styles.centered}` : styles.heading}>
           {/* #443: focusable from script (not by Tab), so a successful retry of the whole page can put the keyboard here. */}
-          <h1 id={PAGE_TITLE_ID} tabIndex={-1} className={styles.title}>
+          <h1 id={PAGE_TITLE_ID} tabIndex={-1} className={titleHidden ? a11y.visuallyHidden : styles.title}>
             {title}
           </h1>
           {headerActions ? <div className={styles.actions}>{headerActions}</div> : null}

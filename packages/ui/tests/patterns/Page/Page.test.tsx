@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AppFooter, type AppFooterProps } from '../../../src/patterns/AppFooter/AppFooter';
@@ -123,5 +125,26 @@ describe('Page of a screen with a scene (#659)', () => {
 
   it('is not the default', () => {
     expect(page(false).hasAttribute('data-page')).toBe(false);
+  });
+});
+
+describe('a page whose content is on its way (#667) and the height of its scenes (#661)', () => {
+  it('titleHidden keeps the one h1 and its title, read but not shown', () => {
+    render(
+      <Page title="Načítám…" siteName="MISH" header={null} footer={null} titleHidden>
+        x
+      </Page>,
+    );
+    const heading = screen.getByRole('heading', { level: 1, name: 'Načítám…' });
+    expect(heading.className).toContain('visuallyHidden');
+    expect(document.title).toBe('MISH – Načítám…');
+  });
+
+  it('a page with a scene gives the scene heights that leave the cookie bar free', () => {
+    const css = readFileSync(path.join(import.meta.dirname, '../../../src/patterns/Page/Page.module.css'), 'utf8');
+    for (const name of ['--mish-scene-height', '--mish-scene-height-narrow']) {
+      const value = new RegExp(`${name}:([^;]*);`).exec(css)?.[1];
+      expect(value).toContain('var(--mish-cookie-bar-height, 0rem)');
+    }
   });
 });

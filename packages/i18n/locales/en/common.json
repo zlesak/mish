@@ -12,6 +12,7 @@
   "lazyLoading": "Loading…",
   "lazyFailed": {
     "title": "This part could not be loaded",
+    "partTitle": "“{part}” could not be loaded",
     "text": "Save your work and reload the page (a new version may be out).",
     "retry": "Try again",
     "close": "Close"

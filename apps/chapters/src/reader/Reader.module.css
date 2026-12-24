@@ -291,7 +291,9 @@
   .model {
     position: sticky;
     inset-block-start: var(--mish-space-4);
-    max-block-size: calc(100dvh - 2 * var(--mish-space-4));
+
+    /* #661: the scene column ends above the cookie bar and grows again when it is closed. */
+    max-block-size: calc(100dvh - 2 * var(--mish-space-4) - var(--mish-cookie-bar-height, 0rem));
     overflow-y: auto;
   }
 }
@@ -330,13 +332,12 @@
   box-shadow: var(--mish-shadow-raised);
 }
 
-/* The cookie bar (#245, shell) floats at the bottom too and publishes its height: the bar rests above it. */
+/* The cookie bar (#245, shell) lies at the bottom edge and publishes its height (safe area included): the buttons rest
+   above it. */
 
 /* stylelint-disable-next-line selector-pseudo-class-no-unknown -- CSS Modules :global, the shell's attribute on <html> */
 :global(html[data-cookie-bar]) .nextPrev[data-floating] {
-  inset-block-end: calc(
-    2 * var(--mish-space-4) + var(--mish-cookie-bar-height, 0rem) + env(safe-area-inset-bottom, 0rem)
-  );
+  inset-block-end: calc(var(--mish-space-4) + var(--mish-cookie-bar-height, 0rem));
 }
 
 .nextPrev a {

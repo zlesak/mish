@@ -19,6 +19,12 @@ vi.mock('../../src/editor/content/TiptapEditor', async (importOriginal) => {
   };
 });
 
+vi.mock('../../src/editor/StudentPreview', () => ({
+  get StudentPreview(): never {
+    throw Object.assign(new Error('Loading chunk 8 failed.'), { name: 'ChunkLoadError' });
+  },
+}));
+
 /** Stands in for the shell's boundary around the remote. */
 class RemoteBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
@@ -67,9 +73,14 @@ it('loads the editor again and keeps what was typed beside it (#527)', async () 
   render(<RemoteBoundary>{remote(i18n, '/chapters/c1/edit')}</RemoteBoundary>);
   await user.type(await screen.findByDisplayValue(chapter.name), ' II');
   const retry = await screen.findByRole('button', { name: t('common:lazyFailed.retry') });
+  // NAV-012: the message names the part.
+  const named = (key: string) => i18n.t('common:lazyFailed.partTitle', { part: t(key) });
+  expect(screen.getByText(named('chapters:editor.content.title'))).toBeDefined();
   content.offline = false;
   await user.click(retry);
   await waitFor(() => expect(document.querySelector('[data-editor-ready=true]')).not.toBeNull());
   expect(screen.getByDisplayValue('Stehenní kost II')).toBeDefined();
   expect(screen.queryByText('remote failed')).toBeNull();
+  await user.click(screen.getByRole('button', { name: t('chapters:editor.actions.preview') }));
+  expect(await screen.findByText(named('chapters:editor.actions.preview'))).toBeDefined();
 });

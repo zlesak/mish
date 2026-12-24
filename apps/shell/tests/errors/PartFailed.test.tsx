@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 // Lazy parts of the shell that do not load: the header and the rest of the page stay, and a reload is offered.
 import { Suspense } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { configureAuth } from '@mish/auth';
 import { lazyOr, PartFailed } from '../../src/errors/PartFailed';
 import { App } from '../../src/App';
+import { markRetry, takeRetryMark } from '../../src/errors/retry';
 import { fakeKeycloak } from '../auth';
 
 const reportBoundaryError = vi.hoisted(() => vi.fn());
@@ -36,6 +37,57 @@ function reloads() {
 }
 
 describe('a lazy part of the shell that does not load', () => {
+  const app = () =>
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={['/help']}>
+          <App />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+
+  it('#667: the page is the error template: the heading has the focus, the retry is the main way out', async () => {
+    reloads();
+    app();
+    const heading = await screen.findByRole('heading', { level: 1, name: t('remote.failedTitle') });
+    await waitFor(() => expect(document.activeElement).toBe(heading));
+    expect(screen.getByRole('button', { name: t('error.retry') }).className).toContain('primary');
+  });
+
+  it('#667: the retry reloads and leaves a note in the history entry, so the content gets the focus then', async () => {
+    const reload = reloads();
+    window.history.replaceState({ kept: 1 }, '');
+    app();
+    fireEvent.click(await screen.findByRole('button', { name: t('error.retry') }));
+    expect(reload).toHaveBeenCalledOnce();
+    expect(takeRetryMark()).toBe(true);
+    // Read once; what else the entry holds stays.
+    expect(takeRetryMark()).toBe(false);
+    expect(window.history.state).toEqual({ kept: 1 });
+  });
+
+  it('#667: a page opened by such a retry moves the focus to the content', async () => {
+    markRetry();
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={['/info']}>
+          <App />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')));
+  });
+
+  it('#667: a part with a name says which one did not load', () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <PartFailed name="Moje studium" />
+      </I18nextProvider>,
+    );
+    expect(screen.getByRole('alert').textContent).toBe(i18n.t('shell:remote.partFailed', { part: 'Moje studium' }));
+    expect(screen.getByRole('alert').textContent).toContain('Moje studium');
+  });
+
   it('a page: the template stays, the message offers a reload', async () => {
     const reload = reloads();
     render(

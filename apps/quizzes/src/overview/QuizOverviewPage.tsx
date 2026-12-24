@@ -84,7 +84,7 @@ export function QuizOverviewPage({
   const retryFocus = usePageRetryFocus(overview !== undefined, query.isError && !overview);
   const name = overview?.quizName?.trim() || undefined;
   const scopeBar = (
-    <LazySection>
+    <LazySection name={t('overview.scope.label')}>
       <OverviewScope
         value={{ group: scope.groupId ?? '', course: scope.courseId ?? '' }}
         admin={viewer.isAdmin}
@@ -296,10 +296,10 @@ function Overview({
         </ScrollRegion>
       </section>
 
-      <LazySection>
+      <LazySection name={t('overview.quality.title')}>
         <QuestionQuality overview={overview} quizId={quizId} />
       </LazySection>
-      <LazySection>
+      <LazySection name={t('overview.study.title')}>
         <StudyImpact quizId={quizId} scoped={scope.groupId !== undefined || scope.courseId !== undefined} />
       </LazySection>
     </div>

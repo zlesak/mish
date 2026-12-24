@@ -41,9 +41,10 @@
   "remote": {
     "loading": "Načítám…",
     "failedTitle": "Část aplikace není dostupná",
-    "failed": "Tuto část aplikace se nepodařilo načíst. Zkuste stránku obnovit.",
+    "failed": "Tuto část aplikace se nepodařilo načíst.",
     "slow": "Načítání trvá déle než obvykle. Zkontrolujte připojení, nebo to zkuste znovu.",
-    "failedSaved": "Změny jsou uložené, ale tuto část aplikace se nepodařilo načíst. Zkuste stránku obnovit."
+    "failedSaved": "Změny jsou uložené, ale tuto část aplikace se nepodařilo načíst.",
+    "partFailed": "Část „{part}“ se nepodařilo načíst."
   },
   "notFound": {
     "title": "Tuto stránku jsme nenašli",
@@ -264,8 +265,8 @@
   },
   "cookies": {
     "label": "Informace o cookies",
-    "text": "MISH používá jen nezbytné cookies a úložiště prohlížeče: pro přihlášení (jeho stav se během přihlašování dočasně drží v úložišti relace) a pro vaše nastavení vzhledu a jazyka. Nesledujeme vás a nic nesdílíme.",
-    "more": "Více o cookies a ochraně údajů",
+    "text": "MISH používá jen nezbytné cookies a úložiště prohlížeče.",
+    "more": "Více o cookies",
     "ok": "Rozumím"
   },
   "home": {
