@@ -5,6 +5,7 @@ import { MAIN_CONTENT_ID } from '@mish/ui/page';
 import { Notification, useRetryFocus } from '@mish/ui/notification';
 import { docsHref, paths } from '../paths';
 import { ShellPage } from '../layout/ShellPage';
+import { LoadingStatus } from '../layout/PageLoading';
 import actions from '../layout/actions.module.css';
 import { NotFoundPage } from '../errors/NotFoundPage';
 import { areaLabel, audience } from './DocsOverviewPage';
@@ -63,7 +64,7 @@ export function DocsGuidePage({ guideId }: { guideId: string }) {
       <ShellPage title={t('title')}>
         {/* A guide is longer than the viewport: the box is reserved so the footer does not jump when it arrives (CLS). */}
         <div className={styles.pending}>
-          <p role="status">{t('loading')}</p>
+          <LoadingStatus text={t('loading')} />
         </div>
       </ShellPage>
     );

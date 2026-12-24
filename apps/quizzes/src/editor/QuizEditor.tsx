@@ -9,9 +9,11 @@ import {
   publishSaved,
   sameContent,
   sendCreate,
+  isServerFault,
   sendSave,
   type LostSave,
   type OpenCreate,
+  useTakesLong,
 } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
@@ -39,6 +41,7 @@ import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { showToast } from '@mish/ui/toast';
 import { hrefs } from '../routes';
 import { BasicsPanel } from './BasicsPanel';
+import type { ChapterChoice } from './ChapterField';
 import { blocking, checkDraft, focusCandidates, questionOf, serverFindings, type EditorFinding } from './check';
 import {
   createQuestion,
@@ -58,6 +61,7 @@ import { Field, focusField, NativeSelect } from './fields';
 import { findingText, typeLabel } from './findingText';
 import { ModelDialog } from './ModelDialog';
 import { useProblemText } from '../common/problem';
+import { useChapterGone, useChapterNames } from '../common/useChapterNames';
 import { useViewer } from '../common/viewer';
 import { FIELD_POINTER, QuestionCard } from './QuestionCard';
 import { modelStatuses, useModels } from './useModels';
@@ -224,20 +228,26 @@ function QuizEditorForm({
   );
   const models = useModels(modelIds);
   const chapterList = useListChapters({ size: 100, sortBy: 'name', sortDir: 'asc' });
-  const chapters = useMemo(() => {
-    const listed = (chapterList.data?.elements ?? []).flatMap((c) =>
-      c.id ? [{ id: c.id, name: c.name ?? c.id }] : [],
-    );
-    // The quiz's own chapter stays choosable when the list does not show it (past the first page, not readable).
-    const own = quiz?.chapterId;
-    return own && !listed.some((c) => c.id === own) ? [...listed, { id: own, name: quiz?.chapterName ?? own }] : listed;
-  }, [chapterList.data, quiz?.chapterId, quiz?.chapterName]);
-  const chapterExists =
+  // The chapter chosen here: the choice searches all of them, this list holds only the first.
+  const [pickedChapter, setPickedChapter] = useState<ChapterChoice | null>(null);
+  const linkedName =
+    chapterList.data?.elements.find((c) => c.id === draft.chapterId)?.name ??
+    (pickedChapter?.id === draft.chapterId ? pickedChapter?.name : undefined) ??
+    (quiz?.chapterId === draft.chapterId ? quiz?.chapterName : undefined);
+  // Neither (a restored local draft of a chapter past the list): read by its id; one that cannot be read shows by it.
+  const otherName = useChapterNames(draft.chapterId && !linkedName && !chapterList.isPending ? [draft.chapterId] : []);
+  // #724: a restored draft may hold a chapter that was deleted since.
+  const chapterGone = useChapterGone(linkedName || draft.chapterId === quiz?.chapterId ? null : draft.chapterId);
+  const chapterMayExist =
     draft.chapterId === null ||
-    chapters.some((c) => c.id === draft.chapterId) ||
+    // The quiz's own chapter and one just chosen stand, whether the list shows them or not.
+    draft.chapterId === quiz?.chapterId ||
+    draft.chapterId === pickedChapter?.id ||
+    chapterList.data?.elements.some((c) => c.id === draft.chapterId) ||
     // Not judged while the list is loading, failed, or may not show everything.
     !chapterList.isSuccess ||
     chapterList.data.total > chapterList.data.elements.length;
+  const chapterExists = !chapterGone && chapterMayExist;
 
   const statusKey = [...models]
     .map(([id, m]) => `${id}:${m.status}:${m.model?.version ?? ''}:${m.model?.state ?? ''}`)
@@ -273,7 +283,10 @@ function QuizEditorForm({
 
   const changed = JSON.stringify(draft) !== initialJson;
   const dirty = saving === null && changed;
-  const guard = useLeaveGuard(dirty, navigate);
+  // #715: a save on its way is unsaved work until the server has answered.
+  const sending = saving !== null;
+  const guard = useLeaveGuard(dirty, navigate, sending, conflict !== null);
+  const takesLong = useTakesLong(sending);
   // The local draft (R57, NAV-007): written every five seconds while there are unsaved changes, offered on the next start.
   const localDraft = useLocalDraft<Draft>({
     sub: viewer.user?.id,
@@ -533,6 +546,8 @@ function QuizEditorForm({
       if (!kept) localDraft.clear();
       return kept;
     };
+    // #715: the text is in the browser before the request leaves it.
+    localDraft.writeNow(from);
     let stored: QuizWithAnswers | undefined;
     // What the text is stored over; a new quiz has none until its create is known.
     let target = quiz;
@@ -552,6 +567,7 @@ function QuizEditorForm({
           },
           body,
           createRef,
+          getQuizWithAnswers,
         );
         if (first.repeated) await createdItem(createRef, () => getQuizWithAnswers(first.created.id!));
         createRef.current = undefined;
@@ -672,7 +688,9 @@ function QuizEditorForm({
       : code === 'CREATE_STALE'
         ? t('createStale.text')
         : saveUnknown
-          ? t('saveUnknown.text')
+          ? isServerFault(saveError)
+            ? t('common:saveServerFault')
+            : t('saveUnknown.text')
           : code === 'NOT_SAVED'
             ? t('notSaved.text')
             : problemText(error);
@@ -842,6 +860,11 @@ function QuizEditorForm({
             </Notification>
           </div>
         ) : null}
+        {takesLong ? (
+          <Notification tone="warning" title={t('common:save.slow.title')}>
+            <p>{t('common:save.slow.text')}</p>
+          </Notification>
+        ) : null}
         {saveError && !(blocked && refusal) ? (
           <Notification tone="danger" title={saveUnknown ? t('left.saveUnknown') : t('saveFailed')}>
             {errorText(saveError)}
@@ -866,7 +889,21 @@ function QuizEditorForm({
             draft={draft}
             onChange={patch}
             messages={messages}
-            chapters={chapters}
+            chapter={
+              draft.chapterId
+                ? {
+                    id: draft.chapterId,
+                    name: chapterGone
+                      ? t('basics.chapterGone')
+                      : (linkedName ?? otherName(draft.chapterId) ?? draft.chapterId),
+                  }
+                : null
+            }
+            onChapter={(chapter) => {
+              // The same one confirmed again says nothing new about it.
+              if (chapter?.id !== draft.chapterId) setPickedChapter(chapter);
+              patch({ chapterId: chapter?.id ?? null });
+            }}
             chaptersFailed={chapterList.isError}
           />
 
@@ -987,9 +1024,18 @@ function QuizEditorForm({
         leaveLabel={t('leave.leave')}
         saveLabel={published ? t('leave.savePublished') : t('leave.saveDraft')}
         onStay={guard.stay}
+        {...(sending
+          ? {
+              title: t('common:save.leave.title'),
+              text: t('common:save.leave.text'),
+              leaveLabel: t('common:save.leave.leave'),
+              saveLabel: undefined,
+            }
+          : {})}
         // An explicit "Odejít bez uložení" is a deliberate discard: the local record goes too (a closed tab keeps it).
         onLeave={() => {
-          localDraft.clear();
+          // #715: left during a save, the text is not discarded: the save may still fail.
+          if (!sending) localDraft.clear();
           guard.leave();
         }}
         onSave={() => void guard.saveThenLeave(() => requestSave('save'))}

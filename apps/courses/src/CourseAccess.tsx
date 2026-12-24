@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { isApiError } from '@mish/api-client';
+import { useFurtherPages } from '@mish/api-client/further-pages';
 import {
   createCourseAccessGrant,
   deleteCourseAccessGrant,
   getListCourseAccessGrantsQueryKey,
+  getListGroupsQueryOptions,
   listCourseAccessGrants,
   useListCourseAccessGrants,
   useListGroups,
   type CourseAccessGrant,
   type CourseChapter,
 } from '@mish/api-client/courses';
-import { useFormat, useTranslation } from '@mish/i18n';
+import { useFormat, usePartialNote, useTranslation } from '@mish/i18n';
 import { useViewer } from './common/viewer';
 import { Button } from '@mish/ui/button';
 import { Notification, useRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
@@ -23,6 +25,9 @@ import styles from './courses.module.css';
 
 // The same form as a chapter's "Přidat zpřístupnění" (@mish/access, its own chunk, loaded when first opened).
 const AccessForm = lazyRetry(() => import('@mish/access/form'));
+
+/** Pages of 100 groups read at most for their names (#724). */
+const GROUP_PAGES = 10;
 
 const ADD_ID = 'course-access-add';
 const removeId = (grantId: string) => `course-access-remove-${grantId}`;
@@ -57,10 +62,14 @@ export function CourseAccess({
   const { isAdmin, user } = useViewer();
   const grants = useListCourseAccessGrants(courseId);
   // Group names for the list (a course grant carries only the group's id): the groups the caller may see.
-  const groups = useListGroups(
-    { size: 100 },
-    { query: { enabled: grants.data?.some((g) => g.target.type === 'group') } },
+  const needsGroups = !!grants.data?.some((g) => g.target.type === 'group');
+  const groups = useListGroups({ size: 100 }, { query: { enabled: needsGroups } });
+  const { elements: knownGroups, read: groupsRead } = useFurtherPages(
+    groups.data,
+    (page) => getListGroupsQueryOptions({ page, size: 100 }),
+    { maxPages: GROUP_PAGES, enabled: needsGroups },
   );
+  const partialNote = usePartialNote();
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<CourseAccessGrant | null>(null);
   const [removeError, setRemoveError] = useState('');
@@ -99,7 +108,7 @@ export function CourseAccess({
     const { target } = grant;
     if (target.type === 'all-authenticated') return t('access.target.all');
     if (target.type === 'group') {
-      const name = groups.data?.elements.find((g) => g.id === target.groupId)?.name;
+      const name = knownGroups.find((g) => g.id === target.groupId)?.name;
       return name ? t('access.target.group', { name }) : t('access.target.groupHidden');
     }
     const name = names.get(target.userId ?? '');
@@ -172,6 +181,10 @@ export function CourseAccess({
   };
 
   const list = grants.data ?? [];
+  // Only when a grant's group was not found and pages were left unread.
+  const namesNote = list.some((g) => g.target.type === 'group' && !knownGroups.some((k) => k.id === g.target.groupId))
+    ? partialNote('groupNames', groupsRead)
+    : undefined;
   return (
     <section className={styles.card} aria-labelledby="course-access-title">
       <h2 id="course-access-title" ref={headingRef} tabIndex={-1} className={styles.cardTitle}>
@@ -231,6 +244,7 @@ export function CourseAccess({
           ))}
         </ul>
       )}
+      {namesNote ? <p className={styles.muted}>{namesNote}</p> : null}
       <div className={styles.actions}>
         <Button
           id={ADD_ID}

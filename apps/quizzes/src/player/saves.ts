@@ -5,7 +5,7 @@
 // Failed writes are retried with a backoff; the answers not confirmed yet are also handed to `persist` (the IndexedDB
 // queue of R65, localQueue.ts) and come back with `restore` after a reload. Back online, `retryNow` sends at once.
 // Pure of React and of the network: `send` and the timers are injected, so the ordering is tested with a fake server.
-import { isApiError } from '@mish/api-client';
+import { isApiError, sameContent } from '@mish/api-client';
 import { isEmptyAnswer } from '@mish/quiz-core';
 import type { AnswerSave, AnswerSaved, SavedAnswer, StudentAnswer } from '@mish/api-client/assessment';
 import type { QueuedAnswers } from './localQueue';
@@ -28,6 +28,8 @@ interface Entry {
   failed: boolean;
   /** The server refused this answer (422, not the save cap): it is not sent with the submission either (DEVCR NIT-2). */
   refused: boolean;
+  /** The server holds an answer of another window over the one sent from here. */
+  lost?: boolean;
 }
 
 export interface SaverEvents {
@@ -35,8 +37,12 @@ export interface SaverEvents {
   onTiming: (saved: AnswerSaved) => void;
   /** The attempt is closed (`409 ATTEMPT_CLOSED`): its result exists. */
   onClosed: (resultId: string | undefined) => void;
-  /** The server has a newer answer than this page ever sent (another tab): reload the attempt. */
+  /** The server has an answer of another tab over this page's: reload the attempt. */
   onStale: () => void;
+  /** An answer of another tab took the place of this page's, from a save's response. */
+  onReplaced: () => void;
+  /** False once the attempt is being handed in: what is on the screen is then not replaced by a save's response. */
+  canReplace: () => boolean;
   /** A save the server refused (`422`, `404`): not retried. `writeLimit` = the R52 cap of saves per attempt. */
   onRefused: (error: unknown, writeLimit: boolean, questionId: string) => void;
   /** Anything changed (status, connection): re-render. */
@@ -55,6 +61,8 @@ const noEvents: SaverEvents = {
   onTiming: () => undefined,
   onClosed: () => undefined,
   onStale: () => undefined,
+  onReplaced: () => undefined,
+  canReplace: () => true,
   onRefused: () => undefined,
   onChange: () => undefined,
 };
@@ -70,6 +78,10 @@ export function isTransient(error: unknown): boolean {
 
 const isWriteLimit = (error: unknown) =>
   isApiError(error) && (error.errors ?? []).some((e) => e.code === 'ATTEMPT_WRITE_LIMIT');
+
+/** The server's answer is over this page's: a higher number, or the same one sent with another answer. */
+const isNewer = (server: SavedAnswer, e: Entry): boolean =>
+  server.savedSeq > e.seq || (!e.draft && server.savedSeq === e.seq && !sameContent(server.answer, e.answer));
 
 export class AnswerSaver {
   private entries = new Map<string, Entry>();
@@ -88,12 +100,54 @@ export class AnswerSaver {
     Object.assign(this.options, events);
   }
 
-  /** Starts over from the server's saved answers (after a reload of the attempt). */
-  reset(saved: readonly SavedAnswer[]): void {
-    for (const entry of this.entries.values()) entry.retry?.();
+  /**
+   * Starts over from the server's saved answers (after a reload of the attempt). A change the server has nothing newer
+   * for stays: on its way, waiting for a retry, not sent yet, or stored after those answers were read. True if a change
+   * gave way to another answer.
+   */
+  reset(saved: readonly SavedAnswer[]): boolean {
+    let dropped = false;
+    const own: [string, Entry][] = [];
+    for (const [questionId, e] of this.entries) {
+      const server = saved.find((s) => s.questionId === questionId);
+      const unsent = e.draft || e.confirmed < e.seq;
+      if (!e.lost && !(server && isNewer(server, e)) && (unsent || e.seq > (server?.savedSeq ?? 0))) {
+        own.push([questionId, e]);
+        continue;
+      }
+      e.retry?.();
+      // What was stored, and what the server refused (422), is not replaced by another window.
+      if (!e.lost && (!unsent || e.refused)) continue;
+      if (server ? !sameContent(server.answer, e.answer) : !isEmptyAnswer(e.answer)) dropped = true;
+    }
     this.entries.clear();
     this.addSaved(saved);
+    for (const [questionId, e] of own) this.entries.set(questionId, e);
     this.persistNow();
+    return dropped;
+  }
+
+  /**
+   * Takes over what another window has stored meanwhile (#716): a higher number than this page's, or the same one with
+   * another answer (both wrote it, the server kept the first). A change not sent yet gives way only to a higher number.
+   * False if every question shows what it did; 'replaced' if a change the server did not have gave way.
+   */
+  adopt(saved: readonly SavedAnswer[]): false | 'shown' | 'replaced' {
+    if (this.stopped) return false;
+    const newer = saved.filter((s) => {
+      const e = this.entries.get(s.questionId);
+      if (!e) return !isEmptyAnswer(s.answer);
+      return isNewer(s, e);
+    });
+    if (newer.length === 0) return false;
+    const replaced = newer.some((s) => {
+      const e = this.entries.get(s.questionId);
+      return e !== undefined && (e.lost || e.draft || e.confirmed < e.seq);
+    });
+    for (const s of newer) this.entries.get(s.questionId)?.retry?.();
+    this.addSaved(newer);
+    this.changed();
+    return replaced ? 'replaced' : 'shown';
   }
 
   private addSaved(saved: readonly SavedAnswer[]): void {
@@ -206,6 +260,7 @@ export class AnswerSaver {
     if (!e) return null;
     if (e.failed) return 'failed';
     if (e.draft) return 'draft';
+    if (e.lost) return null; // not what the server has: it is about to be read
     if (e.retry) return 'retrying';
     if (e.confirmed >= e.seq) return 'saved';
     return 'saving';
@@ -234,6 +289,7 @@ export class AnswerSaver {
     if (e) {
       e.answer = answer;
       e.draft = true;
+      e.lost = false; // a new answer: another window's was over the old one
       e.refused = false; // a new answer: the refusal was about the old one
     } else {
       this.entries.set(questionId, {
@@ -283,6 +339,14 @@ export class AnswerSaver {
     }
   }
 
+  /** The other tab's stored answer in place of this page's. */
+  private take(e: Entry, seq: number, answer: StudentAnswer): void {
+    const differs = !sameContent(answer, e.answer);
+    e.retry?.();
+    Object.assign(e, { answer, confirmed: seq, lost: false, failed: false, refused: false });
+    if (differs) this.options.onReplaced();
+  }
+
   private sendEntry(questionId: string, e: Entry, seq: number, answer: StudentAnswer, attempt: number): void {
     e.inFlight += 1;
     this.changed();
@@ -290,11 +354,18 @@ export class AnswerSaver {
       (saved) => {
         e.inFlight -= 1;
         if (this.stopped || this.entries.get(questionId) !== e) return;
-        e.confirmed = Math.max(e.confirmed, saved.savedSeq);
+        // An older request says nothing about the newer change sent under the number the server now holds.
+        e.confirmed = Math.max(e.confirmed, saved.savedSeq === e.seq && seq < e.seq ? seq : saved.savedSeq);
         this.options.onTiming(saved);
-        if (saved.savedSeq > e.seq) {
-          // The server holds an answer this page never sent: another tab wrote it (ASM-054).
+        // The server holds an answer this page never sent, under a higher number or under the one of this page's latest
+        // change, which was therefore not stored: another tab wrote it (ASM-054).
+        if (saved.savedSeq > e.seq || (saved.stored === false && seq === e.seq)) {
           e.seq = saved.savedSeq;
+          // An answer still being typed is newer than that one: it goes with the next number.
+          if (!e.draft) {
+            if (saved.storedAnswer && this.options.canReplace()) this.take(e, saved.savedSeq, saved.storedAnswer);
+            else e.lost = true;
+          }
           this.options.onStale();
         }
         this.changed();

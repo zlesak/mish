@@ -73,13 +73,17 @@ export const ListChaptersQueryParams = zod.object({
   sortBy: zod
     .enum(['name', 'created', 'updated', 'description', 'creatorId', 'creatorName'])
     .default(listChaptersQuerySortByDefault)
-    .describe('Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků).'),
+    .describe(
+      'Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí\nbez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.\n',
+    ),
   sortDir: zod.enum(['asc', 'desc']).default(listChaptersQuerySortDirDefault).describe('Směr řazení.'),
   name: zod
     .string()
     .max(listChaptersQueryNameMax)
     .optional()
-    .describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).'),
+    .describe(
+      'Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).\nJen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).\n',
+    ),
   searchText: zod
     .string()
     .max(listChaptersQuerySearchTextMax)
@@ -100,7 +104,7 @@ export const ListChaptersQueryParams = zod.object({
     .string()
     .max(listChaptersQueryCreatorNameMax)
     .optional()
-    .describe('Část jména autora, bez ohledu na velikost písmen. Nejvýš 200 znaků (#414).'),
+    .describe('Část jména autora, porovnává se jako `name` (SRC-008). Nejvýš 200 znaků (#414).'),
   createdFrom: zod.iso
     .datetime({ offset: true })
     .optional()
@@ -323,7 +327,7 @@ export const CreateChapterHeader = zod.object({
     .regex(createChapterHeaderIdempotencyKeyRegExp)
     .optional()
     .describe(
-      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\n',
+      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\nKdyž se zápis provedl, ale odpověď se při výpadku databáze nepodařilo uložit, opakování dostane\n`409 REQUEST_ALREADY_DONE` a nic nezapíše; `params.id` je id toho, co první požadavek vytvořil nebo\nzměnil (u dlouhé operace id operace), a klient si to přečte místo ztracené odpovědi.\n',
     ),
 });
 
@@ -708,7 +712,9 @@ export const ImportChapterFromMoodleResponse = zod
           .string()
           .regex(importChapterFromMoodleResponseProgressStepRegExp)
           .optional()
-          .describe('Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.'),
+          .describe(
+            'Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`. `VIRUS_SCAN_DELAYED` = antivirus\nneodpověděl a kontrola se opakuje nejméně jednou za minutu; trvá déle než obvykle.\n',
+          ),
         params: zod.record(zod.string(), zod.unknown()).optional(),
       })
       .nullish()
@@ -876,6 +882,7 @@ export const ImportChapterFromMoodleResponse = zod
                 'JOIN_CODE_INVALID',
                 'TOO_MANY_ATTEMPTS',
                 'IDEMPOTENCY_KEY_MISMATCH',
+                'REQUEST_ALREADY_DONE',
                 'OPERATION_FINISHED',
                 'MALWARE_DETECTED',
                 'FILE_TOO_LARGE',
@@ -905,7 +912,7 @@ export const ImportChapterFromMoodleResponse = zod
               .record(zod.string(), zod.unknown())
               .optional()
               .describe(
-                'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,\nne hotové věty.\n',
+                'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`\nu `REQUEST_ALREADY_DONE`. Hodnoty jsou data,\nne hotové věty.\n',
               ),
             detail: zod
               .string()
@@ -1205,7 +1212,7 @@ export const UploadChapterImageHeader = zod.object({
     .regex(uploadChapterImageHeaderIdempotencyKeyRegExp)
     .optional()
     .describe(
-      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\n',
+      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\nKdyž se zápis provedl, ale odpověď se při výpadku databáze nepodařilo uložit, opakování dostane\n`409 REQUEST_ALREADY_DONE` a nic nezapíše; `params.id` je id toho, co první požadavek vytvořil nebo\nzměnil (u dlouhé operace id operace), a klient si to přečte místo ztracené odpovědi.\n',
     ),
 });
 
@@ -3161,7 +3168,7 @@ export const RestoreChapterVersionHeader = zod.object({
     .regex(restoreChapterVersionHeaderIdempotencyKeyRegExp)
     .optional()
     .describe(
-      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\n',
+      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\nKdyž se zápis provedl, ale odpověď se při výpadku databáze nepodařilo uložit, opakování dostane\n`409 REQUEST_ALREADY_DONE` a nic nezapíše; `params.id` je id toho, co první požadavek vytvořil nebo\nzměnil (u dlouhé operace id operace), a klient si to přečte místo ztracené odpovědi.\n',
     ),
 });
 
@@ -3654,7 +3661,7 @@ export const CreateChapterAccessGrantHeader = zod.object({
     .regex(createChapterAccessGrantHeaderIdempotencyKeyRegExp)
     .optional()
     .describe(
-      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\n',
+      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\nKdyž se zápis provedl, ale odpověď se při výpadku databáze nepodařilo uložit, opakování dostane\n`409 REQUEST_ALREADY_DONE` a nic nezapíše; `params.id` je id toho, co první požadavek vytvořil nebo\nzměnil (u dlouhé operace id operace), a klient si to přečte místo ztracené odpovědi.\n',
     ),
 });
 

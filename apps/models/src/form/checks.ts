@@ -7,7 +7,9 @@ import {
   detectFileType,
   extensionOf,
   GLB_JSON_START,
+  glbHasNothingToDraw,
   glbJsonLength,
+  JpegInspector,
   MAX_CSV_BYTES,
   MAX_FILE_BYTES,
   MAX_GLB_JSON_BYTES,
@@ -84,12 +86,24 @@ export function imageDimensions(head: Uint8Array, type: 'png' | 'jpeg'): { width
 /** What the JSON chunk of a GLB says; nothing when it cannot be read (or is too large to be worth it). */
 export async function glbContent(
   file: PickedFile,
-): Promise<{ images: number; compression: RefusedGlbCompression | null }> {
+): Promise<{ images: number; compression: RefusedGlbCompression | null; empty?: true }> {
   const length = glbJsonLength(await readBytes(file, 0, GLB_JSON_START), file.size);
   if (length === null || length > MAX_GLB_JSON_BYTES) return { images: 0, compression: null };
   const json = parseGlbJson(await readBytes(file, GLB_JSON_START, GLB_JSON_START + length));
   const images = (json as { images?: unknown } | null)?.images;
-  return { images: Array.isArray(images) ? images.length : 0, compression: refusedGlbCompression(json) };
+  return {
+    images: Array.isArray(images) ? images.length : 0,
+    compression: refusedGlbCompression(json),
+    ...(glbHasNothingToDraw(json) ? { empty: true as const } : {}),
+  };
+}
+
+/** The server's check of a JPEG's structure, in slices. */
+async function jpegFileBroken(file: PickedFile): Promise<boolean> {
+  const inspector = new JpegInspector();
+  for (let start = 0; start < file.size && !inspector.decided; start += 4 * MB)
+    inspector.feed(await readBytes(file, start, start + 4 * MB));
+  return inspector.broken();
 }
 
 async function inspectObjFile(file: PickedFile): Promise<FileFinding[]> {
@@ -138,6 +152,7 @@ async function decodes(
   type: 'png' | 'jpeg',
   size: { width: number; height: number } | undefined,
 ): Promise<boolean> {
+  if (type === 'jpeg' && (await jpegFileBroken(file))) return false;
   if (typeof createImageBitmap === 'undefined') return true;
   if (type === 'png' && (await pngBroken(file))) return false;
   if (size && Math.max(size.width, size.height) > LARGE_TEXTURE_PX) return true;
@@ -145,8 +160,8 @@ async function decodes(
     (await createImageBitmap(file.slice(), { resizeWidth: 1, resizeHeight: 1 })).close();
     return true;
   } catch {
-    // Stricter than what is drawn: a JPEG without its end marker is refused here and still shown. An <img> "loads" a
-    // broken PNG too, so it is asked about JPEG only.
+    // Stricter than what is drawn: some JPEGs it refuses are still shown. An <img> "loads" a broken PNG too, so it is
+    // asked about JPEG only.
     return type === 'jpeg' && drawsAsImage(file.slice());
   }
 }
@@ -207,11 +222,12 @@ export async function checkPickedFile(file: PickedFile): Promise<LocalCheck> {
         };
       }
       case 'glb': {
-        const { images, compression } = await glbContent(file);
+        const { images, compression, empty } = await glbContent(file);
         if (compression !== null) {
           const params = { compression };
           return { type, errors: [{ code: 'GLB_COMPRESSION_UNSUPPORTED', severity: 'error', params }], warnings };
         }
+        if (empty) return { type, errors: [{ code: 'GLB_NO_GEOMETRY', severity: 'error' }], warnings };
         return { type, errors: [], warnings, embeddedTextures: images };
       }
       default: {

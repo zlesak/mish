@@ -21,6 +21,8 @@ export function skippedText(t: TFunction<'chapters'>, item: MoodleImportSummaryS
   switch (item.code) {
     case 'MISSING_HTML':
       return t('chapters:import.skipped.MISSING_HTML');
+    case 'PAGE_ENCODING':
+      return t('chapters:import.skipped.PAGE_ENCODING');
     case 'HTML_TOO_LARGE':
       return t('chapters:import.skipped.HTML_TOO_LARGE', { maxMegabytes: num(item, 'maxMegabytes') });
     case 'HTML_TOO_COMPLEX':

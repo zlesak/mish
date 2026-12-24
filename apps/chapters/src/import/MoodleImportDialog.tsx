@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useId, useRef, useState } from 'react';
+import { useNavigate } from 'react-router';
 import { useIdempotencyKey } from '@mish/api-client/idempotency';
 import { followOperation, isApiError } from '@mish/api-client';
 import { getChapterSummary } from '@mish/api-client/chapters';
@@ -8,6 +9,7 @@ import { Button } from '@mish/ui/button';
 import { Dialog } from '@mish/ui/dialog';
 import { DropZone } from '@mish/ui/drop-zone';
 import { Notification } from '@mish/ui/notification';
+import { LeaveGuardDialog, useLeaveGuard } from '@mish/ui/leave-guard';
 import { Progress } from '@mish/ui/progress';
 import { StatusBadge } from '@mish/ui/status-badge';
 import { showToast } from '@mish/ui/toast';
@@ -107,6 +109,10 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
     }
   }, [phase.kind]);
 
+  // #715: a running import is left only on purpose: a reload would cut its upload, and nothing would say it goes on.
+  const navigate = useNavigate();
+  const guard = useLeaveGuard(false, navigate, phase.kind === 'uploading' || phase.kind === 'processing');
+
   const live = useOperation(operationStart, (finished) => {
     if (finished.state === 'succeeded' && finished.result && typeof finished.result === 'object') {
       const summary = finished.result as MoodleImportSummary;
@@ -134,6 +140,7 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
 
   const start = (mode?: ImportTarget['mode']) => {
     if (!file || (target ? !mode : !model)) return;
+    setFileError(null);
     const into =
       target && mode ? { chapterId: target.chapterId, version: target.version, mode } : { mainModelId: model!.id };
     const controller = new AbortController();
@@ -165,7 +172,12 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
         const refused = isApiError(error) && error.status < 500 && error.status !== 408;
         if (!refused && sent) unsureKeyRef.current = key;
         // A changed target has its own advice, which holds whether or not an earlier try was what changed it.
-        if (unsureKeyRef.current === key && !(isApiError(error) && error.code === 'VERSION_CONFLICT')) {
+        const unsure = unsureKeyRef.current === key && !(isApiError(error) && error.code === 'VERSION_CONFLICT');
+        if (!unsure && isApiError(error) && error.status === 401) {
+          // The session, not the file: the form as it was, and the same button works after signing in.
+          setFileError(problemMessage(i18n, error));
+          setPhase({ kind: 'form' });
+        } else if (unsure) {
           setPhase({
             kind: 'failed',
             problem: { code: 'INTERNAL_ERROR' },
@@ -284,6 +296,16 @@ export default function MoodleImportDialog({ onClose, onOpenEditor, onImported, 
 
   return (
     <>
+      <LeaveGuardDialog
+        isOpen={guard.pending !== null}
+        title={t('import.leave.title')}
+        text={t('import.leave.text')}
+        closeLabel={t('import.leave.close')}
+        stayLabel={t('import.leave.stay')}
+        leaveLabel={t('import.leave.leave')}
+        onStay={guard.stay}
+        onLeave={guard.leave}
+      />
       <Dialog
         isOpen
         onOpenChange={(open) => (open ? undefined : close())}
@@ -506,6 +528,8 @@ function ImportProgress({
         return t('import.progress.upload', { name: fileName });
       case 'VIRUS_SCAN':
         return t('import.progress.VIRUS_SCAN');
+      case 'VIRUS_SCAN_DELAYED':
+        return t('import.progress.VIRUS_SCAN_DELAYED');
       case 'ARCHIVE':
         return t('import.progress.ARCHIVE');
       case 'CHAPTER':

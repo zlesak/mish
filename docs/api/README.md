@@ -156,10 +156,13 @@ podle neměnné adresy: `fileId` označuje jeden obsah, `ETag` nese hash obsahu 
 | (nové) zrušení operace v koncovém stavu | 409 | `/problems/operation-finished` | `OPERATION_FINISHED` | – |
 | (nové, #522) operace skončila, protože poslední pokus překročil časový limit; jen chyba operace (`Operation.error`), ne HTTP odpověď | 500 | `/problems/operation-timed-out` | `OPERATION_TIMED_OUT` | – |
 | (nové) stejný `Idempotency-Key` s jiným tělem | 422 | `/problems/idempotency-key-mismatch` | `IDEMPOTENCY_KEY_MISMATCH` | – |
+| (nové, #737) opakování se stejným `Idempotency-Key`, když se první požadavek zapsal, ale jeho odpověď se při výpadku databáze neuložila; nic se nezapíše; web si položku přečte podle `id` a pokračuje | 409 | `/problems/request-already-done` | `REQUEST_ALREADY_DONE` | `id` |
 | (nové, R31) nahraný soubor obsahuje malware; soubor je smazaný (chyba operace `file-check` nebo importu) | 422 | `/problems/malware-detected` | `MALWARE_DETECTED` | `fileName` |
 | (nové) soubor nad limit 150 MB (synchronně při nahrání, nebo chyba operace) | 413 | `/problems/file-too-large` | `FILE_TOO_LARGE` | `fileName`, `maxMegabytes` |
 | (nové, #44) obsah souboru není podporovaný typ (GLB, OBJ, JPEG, PNG, CSV) | 422 | `/problems/file-type-mismatch` | `FILE_TYPE_MISMATCH` | `fileName` |
 | (nové, #605) GLB s kompresí Draco, s povinnými texturami KTX2 nebo s KTX2 texturou bez záložního obrázku, které 3D prohlížeč neumí; soubor je smazaný (chyba operace `file-check`) | 422 | `/problems/model-compression-unsupported` | `MODEL_COMPRESSION_UNSUPPORTED` | `fileName`, `compression` (`DRACO`, `KTX2`, `DRACO_AND_KTX2`) |
+| (nové, #721) GLB bez čehokoli k vykreslení nebo CSV, které není v UTF-8; soubor je smazaný (chyba operace `file-check`, důvod v `errors[].code`: `GLB_NO_GEOMETRY`, `CSV_ENCODING`) | 422 | `/problems/file-type-mismatch` | `FILE_TYPE_MISMATCH` | `fileName` |
+| (nové, #721) textura nebo pozadí JPEG či PNG je useknuté nebo poškozené; soubor je smazaný (chyba operace `file-check`, `errors[].code` `IMAGE_BROKEN`) | 422 | `/problems/image-invalid` | `IMAGE_INVALID` | `fileName` |
 | (nové, R31) soubor ze stromu `files` ještě nemá dokončenou kontrolu (`createModel`, `updateModel`) | 409 | `/problems/file-scan-pending` | `FILE_SCAN_PENDING` | `fileNames` |
 | (nové, R30) publikování modelu, jehož zpracování (`model-processing`) ještě běží | 409 | `/problems/model-processing` | `MODEL_PROCESSING` | – |
 | (nové, FILE-010 na serveru) chybné řádky CSV oblastí (chyba operace `model-processing`) | 422 | `/problems/csv-invalid` | `CSV_INVALID` | `fileName`, `lines` (čísla řádků od 1) |

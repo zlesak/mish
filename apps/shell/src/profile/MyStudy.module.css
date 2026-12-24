@@ -7,6 +7,7 @@
   border-radius: var(--mish-radius-lg);
   background: var(--mish-color-surface);
   min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .lead {
@@ -17,12 +18,14 @@
 .sections {
   display: grid;
   gap: var(--mish-space-6);
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .section {
   display: grid;
   gap: var(--mish-space-3);
   min-inline-size: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .heading {
@@ -62,7 +65,7 @@
 .counts div {
   display: grid;
   gap: var(--mish-space-1);
-  min-inline-size: 10rem;
+  min-inline-size: min(100%, 10rem);
   padding: var(--mish-space-4);
   border: var(--mish-border-width) solid var(--mish-color-border);
   border-radius: var(--mish-radius-md);
@@ -97,15 +100,22 @@
 
 .table thead th {
   white-space: normal;
-  overflow-wrap: anywhere;
   color: var(--mish-color-ink-muted);
   font-size: var(--mish-text-small-size);
   font-weight: var(--mish-text-label-weight);
+  overflow-wrap: normal;
 }
 
 .table tbody th {
   font-weight: 600;
   overflow-wrap: anywhere;
+  min-inline-size: 9rem;
+}
+
+/* The names' column starts at the box's edge: 9rem then holds "Gastrointestinální" whole, and the own result beside it
+   is still in view at 320 px (#727). */
+.table tr > th:first-child {
+  padding-inline: 0 var(--mish-space-2);
 }
 
 .caption {
@@ -118,6 +128,11 @@
 .table .number {
   text-align: end;
   white-space: nowrap;
+}
+
+/* Their headings wrap, so the student's own result is in view at 320 px (#727). */
+.table thead th.number {
+  white-space: normal;
 }
 
 /* The one line of the compact block on the overview. */

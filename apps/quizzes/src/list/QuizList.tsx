@@ -42,6 +42,7 @@ import {
   type Scope,
 } from './filters';
 import links from '../common/links.module.css';
+import { useChapterNames } from '../common/useChapterNames';
 import styles from './QuizList.module.css';
 
 // The panel's fields (date fields, the chapter query) load on the first open of "Filtry", never with the listing: the
@@ -94,15 +95,6 @@ function Listing({ Page, basePath }: PageProps) {
       query: { placeholderData: keepPreviousData },
     },
   );
-  // "Naposledy 86 %" on a quiz the student already wrote (board KvizyVypis): one request for the latest own result of
-  // every quiz (R46), not one per row. A teacher's row shows the limit instead.
-  const latest = useListQuizResults(
-    { latestPerQuiz: true, size: 100 },
-    { query: { enabled: !staff, staleTime: 30_000 } },
-  );
-  const lastPercent = new Map(
-    (latest.data?.elements ?? []).map((result) => [result.quizId, result.percentage] as const),
-  );
   // The name of the chapter in the "Kapitola" chip (a shared link carries only its id): the same query as the filter
   // panel's select, so the cache is shared and the panel's first open costs nothing more.
   const chapters = useListChapters(CHAPTER_OPTIONS, { query: { enabled: values.chapter.length > 0 } });
@@ -113,6 +105,16 @@ function Listing({ Page, basePath }: PageProps) {
   const total = query.data?.total ?? 0;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const elements = query.data?.elements ?? [];
+  // "Naposledy 86 %" on a quiz the student already wrote (board KvizyVypis): one request for the latest own result of
+  // the quizzes of this page (R46; #724: whichever page it is), not one per row. A teacher's row shows the limit.
+  const shownIds = elements.flatMap((quiz) => (quiz.id ? [quiz.id] : []));
+  const latest = useListQuizResults(
+    { latestPerQuiz: true, size: PAGE_SIZE, quizId: shownIds },
+    { query: { enabled: !staff && shownIds.length > 0, staleTime: 30_000, placeholderData: keepPreviousData } },
+  );
+  const lastPercent = new Map(
+    (latest.data?.elements ?? []).map((result) => [result.quizId, result.percentage] as const),
+  );
   // #443: the h1 names the listing: after a pressed "Zkusit znovu" that brought the data, the keyboard goes there (one
   // that failed again: to the new button), not to <body>.
   const retryFocus = usePageRetryFocus(query.data !== undefined, query.isError && !query.data);
@@ -128,10 +130,12 @@ function Listing({ Page, basePath }: PageProps) {
     for (const quiz of elements) if (quiz.creatorId) map.set(quiz.creatorId, quiz.creatorName ?? quiz.creatorId);
     setAuthors({ from: query.data, map });
   }
-  const chapterName = (id: string) =>
+  const listedName = (id: string) =>
     chapters.data?.elements.find((c) => c.id === id)?.name ??
     elements.find((quiz) => quiz.chapterId === id)?.chapterName ??
     undefined;
+  const otherName = useChapterNames(chapters.isPending ? [] : values.chapter.filter((id) => !listedName(id)));
+  const chapterName = (id: string) => listedName(id) ?? otherName(id);
 
   const update = (patch: Partial<QuizFilters>, typing = false) => filters.update({ ...patch, page: '' }, { typing });
 

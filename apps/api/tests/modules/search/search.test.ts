@@ -10,6 +10,7 @@ import { BSON, type MongoClient } from 'mongodb';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
+import { repeatAfterLostCommit } from '../../lost-commit';
 import {
   cellCases,
   CONSUMED_COLLECTION,
@@ -37,6 +38,7 @@ import { OperationsModule, OperationsService } from '../../../src/modules/operat
 import { failFinalWrite } from '../../shared/final-write';
 import { UsersModule } from '../../../src/modules/users';
 import { SearchModule } from '../../../src/modules/search/index';
+import { normalizeSearchText } from '@mish/content';
 import { CONTENT_LIMITS, parseContent, storedDocumentBytes } from '@mish/content/schema';
 import {
   applyEntry,
@@ -448,7 +450,7 @@ describe('reindexSearch: from primary data, one at a time, searching from the ol
     return {
       _id: id as never,
       name,
-      nameKey: name.toLowerCase(),
+      nameKey: normalizeSearchText(name),
       description: null,
       content: { blocks: [para(text)] },
       mainModelId: 'm-1',
@@ -458,6 +460,7 @@ describe('reindexSearch: from primary data, one at a time, searching from the ol
       ownerId: 'alice',
       creatorId: 'alice',
       creatorName: null,
+      creatorNameKey: '',
       created: now,
       updated: now,
       version,
@@ -469,6 +472,17 @@ describe('reindexSearch: from primary data, one at a time, searching from the ol
       .post('/api/search/reindex')
       .set(await carol())
       .set('Idempotency-Key', key);
+
+  it('a start whose commit is not answered is not started a second time (#737)', async () => {
+    const operations = () => t.db.collection<{ _id: string }>('operations').find().toArray();
+    const made = await repeatAfterLostCommit(
+      app.get<MongoClient>(KIT_MONGO),
+      async () => (await operations()).length > 0,
+      async () => reindex('lost-commit-reindex'),
+    );
+    expect((await operations()).map((o) => o._id)).toEqual([made]);
+    await app.get(QueueWorker).drain();
+  });
 
   it('after reindex the index equals the chapters: the same ids and the same texts; ghosts and stale texts gone', async () => {
     // Chapters written without events (as after a restore), an index with a stale text (same version, old rules)
@@ -661,13 +675,14 @@ describe('PV-11 (#53): snippets per subchapter, after the access filter, at most
     const byName = await createChapter('Mozeček v názvu', 'nic dalšího');
     await deliver();
     const found = await hits('mozecek');
-    expect(found.map((h) => h.id)).toEqual([id, byName]);
-    expect(found[0]!.snippets.map((s) => [s.subchapterId, s.text])).toEqual([
+    // By the folded name: "mozecek v nazvu" before "mozek".
+    expect(found.map((h) => h.id)).toEqual([byName, id]);
+    expect(found[1]!.snippets.map((s) => [s.subchapterId, s.text])).toEqual([
       ['h1', 'Kůra Mozeček a kůra.'],
       ['h5', 'Shrnutí Poškozený mozeček.'],
     ]);
-    expect(found[0]!.snippets[0]!.highlights).toEqual([{ start: 5, length: 7 }]);
-    expect(found[1]!.snippets).toEqual([]);
+    expect(found[1]!.snippets[0]!.highlights).toEqual([{ start: 5, length: 7 }]);
+    expect(found[0]!.snippets).toEqual([]);
     const validate = ajv.getSchema('https://mish.test/api/search.yaml#/components/schemas/ChapterSearchHit')!;
     for (const item of found) expect(validate(item), JSON.stringify(validate.errors)).toBe(true);
   });

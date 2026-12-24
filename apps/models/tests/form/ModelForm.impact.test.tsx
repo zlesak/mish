@@ -190,6 +190,23 @@ describe('MOD-019 impact dialog in the model form', () => {
     expect(screen.getAllByText('nova.obj').length).toBeGreaterThan(0);
   });
 
+  it('#715: leaving during the check asks as during a save, and the question gives way to the impact', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    impactAnswer = async () => {
+      await held;
+      return json(BROKEN);
+    };
+    const user = await replaceFiles();
+    await user.click(screen.getByRole('button', { name: t('form.save') }));
+    await user.click(screen.getByRole('link', { name: t('page.title') }));
+    await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    release();
+    await screen.findByRole('alertdialog', { name: t('form.impact.title') });
+    // `hidden`: a dialog under another one is out of reach for a role query otherwise.
+    expect(screen.getAllByRole('alertdialog', { hidden: true })).toHaveLength(1);
+  });
+
   it.each(['Escape', 'form.impact.back'])(
     '#703: after %s the focus returns to the pressed button, which was disabled while the form asked',
     async (how) => {

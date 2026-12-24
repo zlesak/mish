@@ -363,6 +363,7 @@ export const ProblemCode = {
   JOIN_CODE_INVALID: 'JOIN_CODE_INVALID',
   TOO_MANY_ATTEMPTS: 'TOO_MANY_ATTEMPTS',
   IDEMPOTENCY_KEY_MISMATCH: 'IDEMPOTENCY_KEY_MISMATCH',
+  REQUEST_ALREADY_DONE: 'REQUEST_ALREADY_DONE',
   OPERATION_FINISHED: 'OPERATION_FINISHED',
   MALWARE_DETECTED: 'MALWARE_DETECTED',
   FILE_TOO_LARGE: 'FILE_TOO_LARGE',
@@ -415,7 +416,8 @@ export interface ProblemFieldError {
 /**
  * Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`
  * u `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,
- * `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,
+ * `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`
+ * u `REQUEST_ALREADY_DONE`. Hodnoty jsou data,
  * ne hotové věty.
  */
 export type ProblemParams = { [key: string]: unknown };
@@ -455,7 +457,8 @@ export interface Problem {
   /**
    * Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`
    * u `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,
-   * `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,
+   * `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`
+   * u `REQUEST_ALREADY_DONE`. Hodnoty jsou data,
    * ne hotové věty.
    */
   params?: ProblemParams;
@@ -916,7 +919,8 @@ export type OperationProgress = {
    */
   percent?: number | null;
   /**
-   * Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.
+   * Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`. `VIRUS_SCAN_DELAYED` = antivirus
+   * neodpověděl a kontrola se opakuje nejméně jednou za minutu; trvá déle než obvykle.
    * @pattern ^[A-Z][A-Z0-9_]*$
    */
   step?: string;
@@ -1125,7 +1129,10 @@ export type ListModelsParams = {
   sortBy?: ListModelsSortBy;
   /** Směr řazení. */
   sortDir?: ListModelsSortDir;
-  /** Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414). */
+  /**
+   * Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).
+   * Jen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).
+   */
   name?: QueryText;
   /**
    * Text z vyhledávacího pole listingu. Kombinuje se s `name` (AND); u modelů, kvízů a kurzů se porovnává s názvem, u kapitol i s obsahem.
@@ -1515,7 +1522,10 @@ export const getUploadModelFileUrl = () => {
  * oblastí, obrázek pozadí) na požadavek. Server tělo čte jako proud do odkládací oblasti (nikdy celé
  * do paměti) a vrátí `202` s operací `file-check`: velikost (nejvýš 150 MB, `FILE_TOO_LARGE`), typ
  * podle obsahu (`FILE_TYPE_MISMATCH`, #44), u GLB kompresi, kterou 3D prohlížeč
- * neumí: Draco, povinné textury KTX2 nebo KTX2 textura bez záložního obrázku (`MODEL_COMPRESSION_UNSUPPORTED`, #605), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
+ * neumí: Draco, povinné textury KTX2 nebo KTX2 textura bez záložního obrázku (`MODEL_COMPRESSION_UNSUPPORTED`, #605),
+ * u GLB, že je co vykreslit, u obrázku JPEG a PNG, že je celý (`IMAGE_INVALID`; data PNG neposuzuje, pokud by se rozbalila přes 600 MiB,
+ * má přes 100 000 bloků nebo rozbalování trvá přes 15 s – takový obrázek projde), u CSV kódování UTF-8 (#721;
+ * důvod je v `errors[].code`: `GLB_NO_GEOMETRY`, `IMAGE_BROKEN`, `CSV_ENCODING`), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
  * `result` operace (`FileCheckResult` s `uploadId`).
  *
  * **Antivirus fail-closed bez karantény (ADR 0005 R31):** infikovaný soubor se hned smaže, operace
@@ -1588,7 +1598,10 @@ export type UploadModelFileMutationVariables = { data: ModelFileUpload };
  * oblastí, obrázek pozadí) na požadavek. Server tělo čte jako proud do odkládací oblasti (nikdy celé
  * do paměti) a vrátí `202` s operací `file-check`: velikost (nejvýš 150 MB, `FILE_TOO_LARGE`), typ
  * podle obsahu (`FILE_TYPE_MISMATCH`, #44), u GLB kompresi, kterou 3D prohlížeč
- * neumí: Draco, povinné textury KTX2 nebo KTX2 textura bez záložního obrázku (`MODEL_COMPRESSION_UNSUPPORTED`, #605), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
+ * neumí: Draco, povinné textury KTX2 nebo KTX2 textura bez záložního obrázku (`MODEL_COMPRESSION_UNSUPPORTED`, #605),
+ * u GLB, že je co vykreslit, u obrázku JPEG a PNG, že je celý (`IMAGE_INVALID`; data PNG neposuzuje, pokud by se rozbalila přes 600 MiB,
+ * má přes 100 000 bloků nebo rozbalování trvá přes 15 s – takový obrázek projde), u CSV kódování UTF-8 (#721;
+ * důvod je v `errors[].code`: `GLB_NO_GEOMETRY`, `IMAGE_BROKEN`, `CSV_ENCODING`), a antivirus (krok `VIRUS_SCAN`, D3). Výsledek je v
  * `result` operace (`FileCheckResult` s `uploadId`).
  *
  * **Antivirus fail-closed bez karantény (ADR 0005 R31):** infikovaný soubor se hned smaže, operace

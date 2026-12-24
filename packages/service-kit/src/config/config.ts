@@ -33,6 +33,8 @@ export const configSchema = z
      * How long a Mongo operation waits to find the server, milliseconds; unset = OUTBOUND_TIMEOUT_MS. Tests set it
      * generously (#497): a loaded runner must not fail a query on server selection, while their outbound calls (health
      * checks, JWKS) keep a short timeout. Readiness stays bounded by OUTBOUND_TIMEOUT_MS through its own policy.
+     * A request in flight when the server stops answering waits about 20 s and then this long (the driver's repeat):
+     * above 20 000 in production the gateway's 504 can come before the app's 503 (#723).
      */
     MONGO_SERVER_SELECTION_TIMEOUT_MS: z.coerce.number().int().min(100).max(60_000).optional(),
     /**

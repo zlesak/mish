@@ -410,6 +410,14 @@ describe('reading a chapter', () => {
         .getAttribute('href'),
     ).toBe('/chapters/c1?subchapter=s3#content-s3');
     expect(within(nav).getAllByRole('link')).toHaveLength(2);
+    // #720, WCAG 2.5.3: the short label a phone shows is for the eye only, and its word is in the link's name.
+    for (const [short, long] of [
+      ['reader.nav.previousShort', 'reader.nav.previous'],
+      ['reader.nav.nextShort', 'reader.nav.next'],
+    ] as const) {
+      expect(within(nav).getByText(t(short)).getAttribute('aria-hidden')).toBe('true');
+      expect(t(long)).toContain(t(short).replace(/[←→]/, '').trim());
+    }
     expect(screen.getByRole('link', { name: t('reader.backToList') }).getAttribute('href')).toBe('/chapters');
   });
 });

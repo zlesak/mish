@@ -1475,7 +1475,7 @@ export const GetQuizAttemptResponse = zod
  * (přeházené požadavky nepřepíšou novější odpověď, ASM-054). Klient čísluje od `savedSeq` otázky, které mu
  * server vrátil (`savedAnswers` ve startu a v `getQuizAttempt`, odpověď na zápis): další zápis = `savedSeq + 1`,
  * u otázky bez uložené odpovědi od 1; po obnovení stránky tedy nezačíná od nuly. Vrácené `savedSeq` vyšší než
- * poslané znamená, že klient zastaral (druhá karta), a načte pokus znovu. Idempotentní podle přirozeného klíče
+ * poslané nebo `stored: false` znamená, že klient zastaral (druhá karta), a načte pokus znovu. Idempotentní podle přirozeného klíče
  * (pokus, otázka, `clientSeq`). Odpověď se ověří proti snímku pokusu (typ, `itemId` z otázky, písmeno
  * z pokusu, text nejvýš 1000 znaků): neznámá otázka nebo neplatná odpověď → `422 ANSWER_INVALID`
  * s `pointer` nebo `parameter`, nikdy tiché zahození (ASM-057). Přijímá se do `deadline` + 15 s včetně;
@@ -1602,6 +1602,18 @@ export const saveAttemptAnswerResponseOneRemainingSecondsMin = 0;
 export const saveAttemptAnswerResponseTwoQuestionIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
 export const saveAttemptAnswerResponseTwoSavedSeqMin = 0;
 
+export const saveAttemptAnswerResponseTwoStoredAnswerOneOneItemIdRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const saveAttemptAnswerResponseTwoStoredAnswerOneTwoItemIdsItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const saveAttemptAnswerResponseTwoStoredAnswerOneTwoItemIdsMax = 20;
+
+export const saveAttemptAnswerResponseTwoStoredAnswerOneThreeTextMax = 1000;
+
+export const saveAttemptAnswerResponseTwoStoredAnswerOneFourMatchesRegExpOne = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const saveAttemptAnswerResponseTwoStoredAnswerOneFiveOrderItemRegExp = new RegExp('^[A-Za-z0-9_-]{1,64}$');
+export const saveAttemptAnswerResponseTwoStoredAnswerOneFiveOrderMax = 20;
+
+export const saveAttemptAnswerResponseTwoStoredAnswerOneSixLetterRegExp = new RegExp('^[A-Z]{1,3}$');
+
 export const SaveAttemptAnswerResponse = zod
   .object({
     startedAt: zod.iso.datetime({ offset: true }),
@@ -1628,6 +1640,85 @@ export const SaveAttemptAnswerResponse = zod
         .min(saveAttemptAnswerResponseTwoSavedSeqMin)
         .describe(
           '`clientSeq` odpovědi, která je teď uložená. Vyšší než poslaná = novější už byla uložená (klient\nzastaral a načte pokus znovu); další zápis klienta je `savedSeq + 1`.\n',
+        ),
+      stored: zod
+        .boolean()
+        .describe(
+          '`true`, když je uložená odpověď stejná jako poslaná (i když ji uložil dřívější stejný požadavek; na\npořadí klíčů objektu nezáleží). `false` se `savedSeq` rovným poslanému `clientSeq` znamená, že pod\ntímto číslem už je jiná odpověď (druhá karta): platí ta, klient ji převezme ze `storedAnswer`\n(ASM-054).\n',
+        ),
+      storedAnswer: zod
+        .union([
+          zod.object({
+            type: zod.enum(['SINGLE_CHOICE']),
+            itemId: zod
+              .string()
+              .regex(saveAttemptAnswerResponseTwoStoredAnswerOneOneItemIdRegExp)
+              .describe(
+                'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+              ),
+          }),
+          zod.object({
+            type: zod.enum(['MULTIPLE_CHOICE']),
+            itemIds: zod
+              .array(
+                zod
+                  .string()
+                  .regex(saveAttemptAnswerResponseTwoStoredAnswerOneTwoItemIdsItemRegExp)
+                  .describe(
+                    'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                  ),
+              )
+              .max(saveAttemptAnswerResponseTwoStoredAnswerOneTwoItemIdsMax),
+          }),
+          zod.object({
+            type: zod.enum(['OPEN_TEXT']),
+            text: zod
+              .string()
+              .max(saveAttemptAnswerResponseTwoStoredAnswerOneThreeTextMax)
+              .describe('Text odpovědi, nejvýš 1000 znaků (R42).'),
+          }),
+          zod.object({
+            type: zod.enum(['MATCHING']),
+            matches: zod
+              .record(
+                zod.string(),
+                zod
+                  .string()
+                  .regex(saveAttemptAnswerResponseTwoStoredAnswerOneFourMatchesRegExpOne)
+                  .describe(
+                    'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                  ),
+              )
+              .describe('`{ levé itemId → pravé itemId }`, jen vybrané dvojice (ASM-027).'),
+          }),
+          zod.object({
+            type: zod.enum(['ORDERING']),
+            order: zod
+              .array(
+                zod
+                  .string()
+                  .regex(saveAttemptAnswerResponseTwoStoredAnswerOneFiveOrderItemRegExp)
+                  .describe(
+                    'Id možnosti nebo položky otázky (R41, QZ-037): stabilní a neprůhledné, přiděluje ho server. Při uložení\nzůstane jen id, které položka téže otázky (podle `questionId`) už má v uložené verzi kvízu; jiné (nové\nnebo dočasné id klienta, i neplatné) server nahradí náhodným a stejně přemapuje odkazy v klíči. Editor\npro novou položku pošle dočasné id, na které se klíč odvolá, a skutečné id si vezme z odpovědi.\n',
+                  ),
+              )
+              .max(saveAttemptAnswerResponseTwoStoredAnswerOneFiveOrderMax)
+              .describe('`itemId` v pořadí, které student určil (ASM-026).'),
+          }),
+          zod.object({
+            type: zod.enum(['TEXTURE_CLICK']),
+            letter: zod
+              .string()
+              .regex(saveAttemptAnswerResponseTwoStoredAnswerOneSixLetterRegExp)
+              .describe('Písmeno oblasti v pokusu (R50).'),
+          }),
+        ])
+        .describe(
+          'Odpověď studenta na otázku, polymorfní podle `type`; `itemId` a písmena jen z otázky pokusu (ASM-057).\nPrázdná odpověď (žádná zaškrtnutá možnost, text jen z mezer, pořadí bez položek, žádná dvojice;\n`isEmptyAnswer` v `@mish/quiz-core`) je platná a uloží se se svým `clientSeq`, ale počítá se jako\nnezodpovězená: `unanswered`, 0 bodů (ASM-023, ASM-052 podle rozhodnutí uživatele 2. 12. 2026, #250).\nČástečné pořadí nebo přiřazení prázdné není (zodpovězené a špatně, ASM-026, ASM-032). U jedné možnosti\na textury bez výběru odpověď není (žádná hodnota `null`): otázka bez odpovědi je `unanswered`.\n',
+        )
+        .optional()
+        .describe(
+          'Uložená odpověď studenta na tuto otázku, stejně jako v `savedAnswers`; jen když `stored` je `false`.\nKlient ji zobrazí hned, bez dalšího čtení.\n',
         ),
     }),
   )
@@ -2443,7 +2534,7 @@ export const SubmitQuizAttemptResponse = zod
                       .min(1)
                       .max(submitQuizAttemptResponseTwoItemsItemCorrectAnswerOneThreeAcceptableAnswersMax)
                       .describe(
-                        'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné.\n',
+                        'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení\nnepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.\n',
                       ),
                     exactMatch: zod
                       .boolean()
@@ -2572,13 +2663,17 @@ export const ListQuizResultsQueryParams = zod.object({
   sortBy: zod
     .enum(['created', 'name', 'percentage', 'totalScore', 'userName'])
     .default(listQuizResultsQuerySortByDefault)
-    .describe('Pole pro řazení (#91 řazení podle skóre).'),
+    .describe(
+      'Pole pro řazení (#91 řazení podle skóre). `name` a `userName` (jméno studenta uložené při vzniku výsledku) se řadí bez ohledu na\ndiakritiku a velikost písmen (SRC-008);\nstejné hodnoty rozhodne id, takže pořadí drží i mezi stránkami.\n',
+    ),
   sortDir: zod.enum(['asc', 'desc']).default(listQuizResultsQuerySortDirDefault).describe('Směr řazení.'),
   name: zod
     .string()
     .max(listQuizResultsQueryNameMax)
     .optional()
-    .describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).'),
+    .describe(
+      'Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).\nJen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).\n',
+    ),
   createdFrom: zod.iso
     .datetime({ offset: true })
     .optional()
@@ -3757,7 +3852,7 @@ export const GetQuizResultResponse = zod
                       .min(1)
                       .max(getQuizResultResponseTwoItemsItemCorrectAnswerOneThreeAcceptableAnswersMax)
                       .describe(
-                        'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné.\n',
+                        'Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody\ni ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,\nU+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení\nnepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.\n',
                       ),
                     exactMatch: zod
                       .boolean()

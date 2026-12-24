@@ -106,3 +106,58 @@ export const BlankLinkText: Story = {
     ),
   },
 };
+
+const LONG_NAME =
+  'Nejneobhospodařovávatelnějšímikardiovaskulárněgastrointestinálněneurofyziologickoelektroencefalograf';
+
+/**
+ * #727: a table on a phone (jsdom has no layout, so the check runs here, in test-storybook's browser). An ordinary word
+ * never breaks, the table scrolls in its box instead and the page does not; a word longer than the box is wide wraps
+ * inside the box; a copied row keeps its columns apart.
+ */
+export const TableOnAPhone: Story = {
+  args: {
+    content: doc(
+      table('t', {
+        content: [
+          ['Vrstva', 'Tloušťka', 'Poznámka', 'Funkce'],
+          ['Endokard', 'tenká', 'Vystýlá dutiny srdce', 'ochranná'],
+          [LONG_NAME, 'silná', 'Zajišťuje stahy', 'kontraktilní'],
+        ],
+      }),
+    ),
+  },
+  decorators: [
+    (Content) => (
+      <div style={{ inlineSize: '18rem' }}>
+        <Content />
+      </div>
+    ),
+  ],
+  play: ({ canvasElement }) => {
+    const box = canvasElement.querySelector('table')!.parentElement!;
+    if (box.scrollWidth <= box.clientWidth) throw new Error('the table does not scroll in its box');
+    if (canvasElement.scrollWidth > canvasElement.clientWidth) throw new Error('the page is wider than the screen');
+    const selection = getSelection()!;
+    selection.selectAllChildren(box.querySelector('tr')!);
+    const copied = selection.toString().trim();
+    selection.removeAllRanges();
+    if (copied !== 'Vrstva\tTloušťka\tPoznámka\tFunkce') throw new Error(`a copied row lost its columns: ${copied}`);
+    const lines = (text: Node, start: number, end: number) => {
+      const range = document.createRange();
+      range.setStart(text, start);
+      range.setEnd(text, end);
+      return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+    };
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      for (const word of text.textContent!.matchAll(/\S+/g)) {
+        const count = lines(text, word.index, word.index + word[0].length);
+        if (word[0] === LONG_NAME) {
+          const cell = text.parentElement!.closest('td')!;
+          if (count < 2 || cell.offsetWidth > box.clientWidth + 1) throw new Error('the long word does not wrap');
+        } else if (count !== 1) throw new Error(`the word "${word[0]}" breaks`);
+      }
+    }
+  },
+};

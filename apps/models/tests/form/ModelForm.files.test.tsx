@@ -5,7 +5,7 @@
 import { act, cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { followOperation, uploadFile } from '@mish/api-client';
+import { ApiError, followOperation, uploadFile } from '@mish/api-client';
 import { showToast } from '@mish/ui/toast';
 import { problemMessage, type I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
@@ -179,7 +179,7 @@ afterEach(() => cleanup());
 const t = (key: string, values: Record<string, unknown> = {}) => i18n.t(`models:${key}`, values);
 const JPEG = Uint8Array.from([
   0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0, 64, 0, 64, 0x01, 0x01, 0x11, 0x00,
-  0xff, 0xd9,
+  0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x12, 0xff, 0xd9,
 ]);
 const jpg = (name: string) => new File([JPEG], name, { type: 'image/jpeg' });
 const csv = (name: string) => new File(['#ff0000;Hlavice\n#00ff00;Krček\n'], name, { type: 'text/csv' });
@@ -560,8 +560,15 @@ describe('#244 editing keeps the stored files', () => {
 
   /** A GLB with `images` textures of its own, from its JSON chunk alone. */
   const glb = (images: number) => {
-    const chunk = JSON.stringify({ asset: { version: '2.0' }, images: Array(images).fill({ uri: 'x' }) });
-    const body = new TextEncoder().encode(chunk.padEnd(120, ' '));
+    const chunk = JSON.stringify({
+      asset: { version: '2.0' },
+      scenes: [{ nodes: [0] }],
+      nodes: [{ mesh: 0 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+      accessors: [{ count: 3 }],
+      images: Array(images).fill({ uri: 'x' }),
+    });
+    const body = new TextEncoder().encode(chunk.padEnd(Math.ceil(chunk.length / 4) * 4, ' '));
     const bytes = new Uint8Array(20 + body.length);
     const view = new DataView(bytes.buffer);
     [0x46546c67, 2, bytes.length, body.length, 0x4e4f534a].forEach((word, i) => view.setUint32(i * 4, word, true));
@@ -623,7 +630,15 @@ describe('#244 editing keeps the stored files', () => {
     await screen.findByRole('textbox', { name: t('form.name') });
     await user.click(removeButton('femur.glb'));
     await user.click(await screen.findByRole('button', { name: t('file.removeModel.remove') }));
-    const json = JSON.stringify({ asset: { version: '2.0' }, images: [{ uri: 'x' }] }).padEnd(80, ' ');
+    const own = JSON.stringify({
+      asset: { version: '2.0' },
+      scenes: [{ nodes: [0] }],
+      nodes: [{ mesh: 0 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+      accessors: [{ count: 3 }],
+      images: [{ uri: 'x' }],
+    });
+    const json = own.padEnd(Math.ceil(own.length / 4) * 4, ' ');
     const body = new TextEncoder().encode(json);
     const bytes = new Uint8Array(20 + body.length);
     const view = new DataView(bytes.buffer);
@@ -1600,6 +1615,29 @@ describe('removing a model file the form took: asked unless the server refused i
     expect(screen.queryByRole('alertdialog')).toBeNull();
     await waitFor(() => expect(screen.queryByText('femur.obj')).toBeNull());
   });
+
+  it('a file the server could not take is said with the same reason by its row and by the check (#737)', async () => {
+    vi.mocked(uploadFile).mockRejectedValueOnce(
+      new ApiError({ type: 'x', title: 'x', status: 500, code: 'INTERNAL_ERROR' }),
+    );
+    await pickModel();
+    await screen.findByText(t('file.status.interrupted'));
+    const reason = problemMessage(i18n, { code: 'INTERNAL_ERROR' });
+    expect(screen.getByText(t('check.FILE_FAILED', { file: 'femur.obj', reason }))).toBeTruthy();
+    expect(screen.queryByText(t('check.FILE_INTERRUPTED', { file: 'femur.obj' }))).toBeNull();
+  });
+  it.each(['IMAGE_BROKEN', 'GLB_NO_GEOMETRY', 'FILE_CORRUPTED', 'CSV_ENCODING'] as const)(
+    'the reason the server gives for a refused file is what the row says: %s',
+    async (reason) => {
+      const error = { code: 'FILE_TYPE_MISMATCH', errors: [{ pointer: '/file', code: reason }] };
+      vi.mocked(followOperation).mockResolvedValueOnce({
+        reason: 'finished',
+        operation: { id: 'chk', kind: 'file-check', state: 'failed', created: 'x', error },
+      } as never);
+      await pickModel();
+      expect((await screen.findAllByText(t(`check.${reason}`, { file: 'femur.obj' }))).length).toBeGreaterThan(0);
+    },
+  );
 
   it.each([
     ['uploading', () => vi.mocked(uploadFile).mockReturnValueOnce(new Promise(() => undefined))],

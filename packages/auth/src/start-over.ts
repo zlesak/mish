@@ -16,6 +16,8 @@ function closeStorage(): void {
 /** Nothing of the person stays to be seen. */
 function hidePage(): void {
   document.body.style.display = 'none';
+  // An open modal dialog, hidden with the body, would still keep the button of `offer` out of reach.
+  for (const dialog of document.querySelectorAll('dialog[open]')) (dialog as HTMLDialogElement).close();
   // The title can name a person or their work, and a late answer may set it again at any time.
   const unname = () => {
     if (document.title !== 'MISH') document.title = 'MISH';
@@ -42,14 +44,14 @@ const STAYED_MS = 3_000;
  * two below) the browser no longer asks whether to leave, and nothing on the page is stored any more: the app has asked
  * before. Leaving for `signOutUrl` is the caller's; if the page is still here after some seconds, it is hidden and a
  * button (`signOutLabel`) goes there again. With `otherUser` the page is also hidden at once and replaced by `url`; if
- * that is long in coming, a button (`label`) loads it. With `forget` (they signed out in another tab) it is replaced by
- * the start page `/` in the same way, but nothing on it is stored any more.
+ * that is long in coming, a button (`label`, told whether they signed out) loads it. With `forget` (they signed out in
+ * another tab) it is replaced by the start page `/` in the same way, but nothing on it is stored any more.
  */
 export function pageEnd(
   replace: (url: string) => void,
   url: string,
-  label: () => string,
-  signOutLabel: () => string = label,
+  label: (signedOut: boolean) => string,
+  signOutLabel: () => string = () => label(true),
 ) {
   let replacing = false;
   // No "leave the page?" then: staying would keep the previous person's page. Added first, because Chromium asks the
@@ -77,7 +79,7 @@ export function pageEnd(
     const next = forget ? '/' : url;
     replacing = true;
     hidePage();
-    setTimeout(() => offer(label(), () => replace(next)), 3_000);
+    setTimeout(() => offer(label(forget !== undefined), () => replace(next)), 3_000);
     const leave = () => void setTimeout(() => replace(next));
     if (forget) {
       // Only then are the databases deleted.

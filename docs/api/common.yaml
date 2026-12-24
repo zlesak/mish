@@ -242,7 +242,9 @@ components:
             step:
               type: string
               pattern: '^[A-Z][A-Z0-9_]*$'
-              description: Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.
+              description: |
+                Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`. `VIRUS_SCAN_DELAYED` = antivirus
+                neodpověděl a kontrola se opakuje nejméně jednou za minutu; trvá déle než obvykle.
             params:
               type: object
               additionalProperties: true
@@ -480,6 +482,7 @@ components:
         - JOIN_CODE_INVALID
         - TOO_MANY_ATTEMPTS
         - IDEMPOTENCY_KEY_MISMATCH
+        - REQUEST_ALREADY_DONE
         - OPERATION_FINISHED
         - MALWARE_DETECTED
         - FILE_TOO_LARGE
@@ -545,7 +548,8 @@ components:
           description: |
             Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`
             u `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,
-            `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,
+            `{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`
+            u `REQUEST_ALREADY_DONE`. Hodnoty jsou data,
             ne hotové věty.
           additionalProperties: true
         detail:
@@ -631,7 +635,9 @@ components:
     SortBy:
       name: sortBy
       in: query
-      description: Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků).
+      description: |
+        Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí
+        bez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.
       required: false
       schema:
         type: string
@@ -649,7 +655,9 @@ components:
     Name:
       name: name
       in: query
-      description: Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).
+      description: |
+        Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).
+        Jen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).
       required: false
       schema:
         $ref: '#/components/schemas/QueryText'
@@ -676,7 +684,7 @@ components:
     CreatorName:
       name: creatorName
       in: query
-      description: Část jména autora, bez ohledu na velikost písmen. Nejvýš 200 znaků (#414).
+      description: Část jména autora, porovnává se jako `name` (SRC-008). Nejvýš 200 znaků (#414).
       required: false
       schema:
         $ref: '#/components/schemas/QueryText'
@@ -751,6 +759,9 @@ components:
         pro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h
         (návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);
         stejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.
+        Když se zápis provedl, ale odpověď se při výpadku databáze nepodařilo uložit, opakování dostane
+        `409 REQUEST_ALREADY_DONE` a nic nezapíše; `params.id` je id toho, co první požadavek vytvořil nebo
+        změnil (u dlouhé operace id operace), a klient si to přečte místo ztracené odpovědi.
       schema:
         type: string
         minLength: 8

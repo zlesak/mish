@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vite
 import {
   createAuthClient,
   SessionUserChangedError,
+  SignInServiceError,
   type AuthClient,
   type OidcPort,
   type TokenSet,
@@ -37,7 +38,7 @@ function fakePort(overrides: Partial<PortMock> = {}): PortMock {
 
 interface Env {
   navigate: Fn<(url: string) => void>;
-  popupSignin: Fn<(url: string) => Promise<string>>;
+  popupSignin: Fn<(url: string | Promise<string>) => Promise<string>>;
   silentSignin: Fn<(url: string) => Promise<string>>;
   clearLocalData: Fn<() => Promise<void>>;
   endPage: Fn<(otherUser: boolean, forget?: () => Promise<void>) => void>;
@@ -56,7 +57,7 @@ function setup(portOverrides: Partial<PortMock> = {}) {
   port = fakePort(portOverrides);
   env = {
     navigate: vi.fn<(url: string) => void>(),
-    popupSignin: vi.fn(async (_url: string) => 'https://app/sign-in#code=c2&state=s2'),
+    popupSignin: vi.fn(async (_url: string | Promise<string>) => 'https://app/sign-in#code=c2&state=s2'),
     silentSignin: vi.fn(async (_url: string) => 'https://app/auth-callback.html#error=login_required&state=s3'),
     clearLocalData: vi.fn(async () => undefined),
     endPage: vi.fn<(otherUser: boolean, forget?: () => Promise<void>) => void>(),
@@ -130,7 +131,9 @@ describe('sign-in and state', () => {
     env.silentSignin.mockResolvedValueOnce('https://app/auth-callback.html#code=c9&state=s9');
     await client.restore();
     expect(port.signinUrl).toHaveBeenCalledWith({ returnTo: '/', mode: 'silent' });
-    expect(port.completeSignin).toHaveBeenCalledWith('https://app/auth-callback.html#code=c9&state=s9');
+    expect(port.completeSignin).toHaveBeenCalledWith('https://app/auth-callback.html#code=c9&state=s9', {
+      patient: true,
+    });
     expect(client.getState().status).toBe('signed-in');
     expect(env.navigate).not.toHaveBeenCalled();
   });
@@ -405,6 +408,12 @@ describe('authFetch (R16: Authorization on every request; X-Request-Id)', () => 
     expect(headers.has('x-request-id')).toBe(true);
   });
 
+  it('#716: a request that fetch could not make is marked as a lost connection', async () => {
+    await signIn();
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(client.authFetch('/api/quizzes')).rejects.toMatchObject({ network: true });
+  });
+
   it('401 with a token: refresh once and repeat the request', async () => {
     await signIn();
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 401 }));
@@ -426,7 +435,7 @@ describe('authFetch (R16: Authorization on every request; X-Request-Id)', () => 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(await client.reauthenticate()).toBe(true);
     expect(port.signinUrl).toHaveBeenLastCalledWith({ returnTo: '/', mode: 'popup' });
-    expect(env.popupSignin).toHaveBeenCalledWith('https://kc/auth?return=/');
+    await expect(env.popupSignin.mock.calls[0]![0]).resolves.toBe('https://kc/auth?return=/');
     expect(port.completeSignin).toHaveBeenLastCalledWith('https://app/sign-in#code=c2&state=s2');
     expect((await pending).status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -918,5 +927,98 @@ describe('AUTH-027: signing out ends the other tabs', () => {
       client.dispose();
       nothingEnded();
     });
+  });
+});
+
+describe('the sign-in service does not answer', () => {
+  const down = () => vi.fn(async () => Promise.reject(new SignInServiceError()));
+  beforeEach(() => vi.spyOn(console, 'warn').mockImplementation(() => undefined));
+
+  it('at start-up: anonymous, and the state says that signing in does not work', async () => {
+    setup({ signinUrl: down() });
+    await client.restore();
+    expect(client.getState()).toEqual({ status: 'anonymous', unavailable: true });
+  });
+
+  it('a person who is signed out is only anonymous', async () => {
+    setup();
+    port.completeSignin.mockRejectedValue(new Error('login_required'));
+    await client.restore();
+    expect(client.getState()).toEqual({ status: 'anonymous' });
+  });
+
+  it('a re-login says so, and not when only the window failed', async () => {
+    setup({ refresh: vi.fn(async () => Promise.reject(tokenEndpointError('invalid_grant'))) });
+    await signIn();
+    env.popupSignin.mockImplementation(async (url) => url);
+    const said = vi.fn();
+    port.signinUrl.mockRejectedValueOnce(new SignInServiceError());
+    expect(await client.reauthenticate(said)).toBe(false);
+    expect(said).toHaveBeenCalledTimes(1);
+    env.popupSignin.mockRejectedValueOnce(new Error('popup blocked'));
+    expect(await client.reauthenticate(said)).toBe(false);
+    expect(said).toHaveBeenCalledTimes(1);
+  });
+
+  it('the sign-in button of a page goes to /sign-in, which says so, as the header’s link does', async () => {
+    setup({ signinUrl: down() });
+    await client.signInFromPage('/models?page=2');
+    expect(env.navigate).toHaveBeenCalledWith('/sign-in?return=%2Fmodels%3Fpage%3D2');
+  });
+
+  it('and to Keycloak when it answers', async () => {
+    setup();
+    await client.signInFromPage('/models');
+    expect(env.navigate.mock.calls).toEqual([['https://kc/auth?return=/models']]);
+  });
+});
+
+describe('signing in while the service fails or returns', () => {
+  beforeEach(() => vi.spyOn(console, 'warn').mockImplementation(() => undefined));
+  const outage = { status: 'anonymous', unavailable: true };
+
+  it('the window is asked for within the click, before the address is known', async () => {
+    setup({ refresh: vi.fn(async () => Promise.reject(tokenEndpointError('invalid_grant'))) });
+    await signIn();
+    const done = client.reauthenticate();
+    expect(env.popupSignin).toHaveBeenCalledTimes(1);
+    await done;
+  });
+
+  it('a return from the login whose code cannot be exchanged says it, and so does the restore after it', async () => {
+    setup();
+    port.completeSignin.mockRejectedValueOnce(new SignInServiceError());
+    await client.completeSignIn('https://app/sign-in#code=c&state=s');
+    expect(client.getState()).toEqual(outage);
+    port.completeSignin.mockRejectedValueOnce(new SignInServiceError());
+    await client.restore();
+    expect(client.getState()).toEqual(outage);
+  });
+
+  it('asked again once the service answers, the outage is over', async () => {
+    setup({ signinUrl: vi.fn(async () => Promise.reject(new SignInServiceError())) });
+    await client.restore();
+    port.signinUrl.mockResolvedValue('https://kc/auth');
+    port.completeSignin.mockRejectedValue(new Error('login_required'));
+    await client.restore();
+    expect(client.getState()).toEqual({ status: 'anonymous' });
+  });
+
+  it('the page’s sign-in keeps the way back to this origin only', async () => {
+    setup({ signinUrl: vi.fn(async () => Promise.reject(new SignInServiceError())) });
+    await client.signInFromPage('https://evil.example/x');
+    expect(env.navigate).toHaveBeenCalledWith('/sign-in?return=%2F');
+  });
+});
+
+describe('a re-login whose code cannot be exchanged', () => {
+  it('says that signing in does not work, once', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    setup({ refresh: vi.fn(async () => Promise.reject(tokenEndpointError('invalid_grant'))) });
+    await signIn();
+    const said = vi.fn();
+    port.completeSignin.mockRejectedValueOnce(new SignInServiceError());
+    expect(await client.reauthenticate(said)).toBe(false);
+    expect(said).toHaveBeenCalledTimes(1);
   });
 });

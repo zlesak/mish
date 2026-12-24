@@ -89,18 +89,16 @@ s `Idempotent-Replay: true` bez druhého zápisu, jiný požadavek se stejným k
 chybějící povinný klíč `400`. Ukládají se jen úspěšné odpovědi; neúspěšný pokus klíč uvolní. Souběžný
 duplikát počká na první požadavek (`waitMs`). Běžící požadavek prodlužuje zámek klíče každou třetinu `lockMs`,
 takže i dlouhé nahrávání si klíč drží; převzít jde jen zámek, který se přestal prodlužovat (požadavek zemřel), a
-zápisy původního požadavku jsou pak oplocené tokenem zámku (DEVCR m2). Otisk zahrnuje i query string. **Mez:**
-kdyby heartbeat nefungoval déle než `lockMs` (např. výpadek Monga přes 60 s) a požadavek přitom dál běžel, opakování
-klíč převezme a zápis modulu proběhne dvakrát; token zabrání jen tomu, aby se uložila odpověď zastaralého požadavku.
-Plně to vyřeší jen modul, který uloží odpověď ve své transakci, nebo přirozený klíč (DEVCR n4).
+zápisy původního požadavku jsou pak oplocené tokenem zámku (DEVCR m2). Otisk zahrnuje i query string. Transakce, která zapisuje,
+volá `noteIdempotentWrite(session, { id })` (#737): takový klíč se neuvolní ani nepřevezme, a když se k němu
+nepodařilo uložit odpověď, opakování dostane `409 REQUEST_ALREADY_DONE` s `params.id`.
 
 **Antivirus.** `ClamdScanner` posílá soubor clamd přes `INSTREAM` s timeoutem a circuit breakerem.
 Čistý je jen přesně `stream: OK` ukončené NUL, které přišlo až po konci proudu. `FOUND` = zavirovaný;
 `INSTREAM size limit exceeded` a `Heuristics.Limits.Exceeded.* FOUND` (AlertExceedsMax) = `size-limit` (soubor
 nikdy neprojde); odpověď bez NUL, useknutá, neznámá nebo předčasná odpověď, výpadek, timeout a otevřený obvod =
 chyba (DEVCR M1). `virusScanStep` z chyby (kromě `size-limit`) udělá výjimku, takže fronta úlohu zopakuje a
-nakonec ji pošle do dead-letter; cesta „chyba → čistý“ neexistuje (T-B4-02, T-B4-03). Skutečné nahrávání
-přijde s modulem `models` (M2).
+nakonec ji pošle do dead-letter; cesta „chyba → čistý“ neexistuje (T-B4-02, T-B4-03).
 
 **Úklid (AS-06).** Moduly registrují úklidové úlohy do `CleanupRegistry`; kit je spouští v opakované úloze
 `kit.cleanup` (`CLEANUP_INTERVAL_S`). Selhání jedné nezastaví ostatní, ale úloha pak selže, aby opakované
@@ -127,7 +125,7 @@ Každá route má `@Operation` nebo `@Public`, jinak app nenaběhne (RouteCheck)
 
 Veřejná route si musí sama omezit tvar a velikost vstupu. `applyServiceKit(app, { bodyLimits: { '/api/rum': '8kb' } })`
 dá cestě menší limit těla než výchozích 100 kB (větší tělo = `413` ještě před parsováním).
-**Větší** limit dává jen podoba `{ limit, roles }` (např. 16 MiB pro dokument kapitoly, T-B7-04): tělo se přečte a
+**Větší** limit dává jen podoba `{ limit, roles }` (např. 2 MiB pro dokument kapitoly, T-B7-04): tělo se přečte a
 parsuje až po ověření tokenu s jednou z rolí. Komukoli jinému zůstane výchozí limit a větší tělo se zahodí bez
 čtení do paměti a bez parsování (`UNREAD_BODY`), takže guard odpoví `401`/`403` podle `checkOrder` (DEVCR-M2-5 MAJOR-1).
 Holý řetězec větší než 100 kB by velké tělo četl od kohokoli ještě před autentizací, proto se tak nepoužívá.

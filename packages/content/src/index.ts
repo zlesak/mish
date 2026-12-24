@@ -29,6 +29,7 @@ export {
   blockTexts,
   chapterParts,
   extractText,
+  foldSearchChar,
   matchesSearch,
   normalizeSearchText,
   normalizeWithMap,

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
-import { useTranslation } from '@mish/i18n';
+import { usePartialNote, useTranslation } from '@mish/i18n';
 import { DateField } from '@mish/ui/date-field';
 import { useDebouncedDraft, type FilterOption } from '@mish/ui/filter-bar';
 import { FilterComboBox, useDebouncedValue, useFilterComboTexts } from '@mish/ui/filter-combo-box';
@@ -37,6 +37,7 @@ function DayField(props: {
  */
 export default function FilterFields({ values, staff, authors, chapterName, onChange }: FilterFieldsProps) {
   const { t } = useTranslation('quizzes');
+  const partialNote = usePartialNote();
   // #283: the chapter options are searched on the server as the user types (one request per pause), not loaded whole.
   // #409: `name` is queryText(200) on the server: cut at a whole word without a notice (a picker's search, whose options
   // already show what it found; see results/FilterFields.tsx).
@@ -77,6 +78,12 @@ export default function FilterFields({ values, staff, authors, chapterName, onCh
         options={chapterOptions}
         onSearch={setChapterText}
         isLoading={chapters.isFetching}
+        // Chosen ones listed on top count too (#724: not "100 of 101" with all 101 there); one without a name does not.
+        note={partialNote(
+          'chapters',
+          chapters.data,
+          chapterSearch ? undefined : chapterOptions.filter((c) => c.label !== c.id).length,
+        )}
       />
       {staff ? (
         <>

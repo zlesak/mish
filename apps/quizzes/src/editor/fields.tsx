@@ -110,7 +110,7 @@ export interface NativeSelectProps {
 }
 
 /**
- * A native `<select>`, as the board KvizEditor draws it: the list of a texture's areas or of the chapters is long and a
+ * A native `<select>`, as the board KvizEditor draws it: the list of a texture's areas is long and a
  * phone gives it its own picker. (The UI kit's Select is a React Aria listbox; its popover stack is ~45 kB of shared
  * JavaScript the editor route has no room for within the 270 kB row of nfr.md.)
  */

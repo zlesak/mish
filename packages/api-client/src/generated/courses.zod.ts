@@ -72,13 +72,17 @@ export const ListCoursesQueryParams = zod.object({
   sortBy: zod
     .enum(['name', 'created', 'updated', 'description', 'creatorId', 'creatorName'])
     .default(listCoursesQuerySortByDefault)
-    .describe('Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků).'),
+    .describe(
+      'Pole pro řazení (whitelist `ListingQueries.SORTABLE_FIELDS` bez polí výsledků). `name` a `creatorName` se řadí\nbez ohledu na diakritiku a velikost písmen (SRC-008); stejné klíče rozhodne id, takže pořadí drží i mezi stránkami.\n',
+    ),
   sortDir: zod.enum(['asc', 'desc']).default(listCoursesQuerySortDirDefault).describe('Směr řazení.'),
   name: zod
     .string()
     .max(listCoursesQueryNameMax)
     .optional()
-    .describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).'),
+    .describe(
+      'Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).\nJen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).\n',
+    ),
   searchText: zod
     .string()
     .max(listCoursesQuerySearchTextMax)
@@ -297,7 +301,7 @@ export const CreateCourseHeader = zod.object({
     .regex(createCourseHeaderIdempotencyKeyRegExp)
     .optional()
     .describe(
-      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\n',
+      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\nKdyž se zápis provedl, ale odpověď se při výpadku databáze nepodařilo uložit, opakování dostane\n`409 REQUEST_ALREADY_DONE` a nic nezapíše; `params.id` je id toho, co první požadavek vytvořil nebo\nzměnil (u dlouhé operace id operace), a klient si to přečte místo ztracené odpovědi.\n',
     ),
 });
 
@@ -1034,7 +1038,7 @@ export const CreateCourseAccessGrantHeader = zod.object({
     .regex(createCourseAccessGrantHeaderIdempotencyKeyRegExp)
     .optional()
     .describe(
-      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\n',
+      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\nKdyž se zápis provedl, ale odpověď se při výpadku databáze nepodařilo uložit, opakování dostane\n`409 REQUEST_ALREADY_DONE` a nic nezapíše; `params.id` je id toho, co první požadavek vytvořil nebo\nzměnil (u dlouhé operace id operace), a klient si to přečte místo ztracené odpovědi.\n',
     ),
 });
 
@@ -1279,7 +1283,7 @@ export const CreateEnrollmentHeader = zod.object({
     .regex(createEnrollmentHeaderIdempotencyKeyRegExp)
     .optional()
     .describe(
-      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\n',
+      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\nKdyž se zápis provedl, ale odpověď se při výpadku databáze nepodařilo uložit, opakování dostane\n`409 REQUEST_ALREADY_DONE` a nic nezapíše; `params.id` je id toho, co první požadavek vytvořil nebo\nzměnil (u dlouhé operace id operace), a klient si to přečte místo ztracené odpovědi.\n',
     ),
 });
 
@@ -1464,7 +1468,9 @@ export const ListGroupsQueryParams = zod.object({
     .string()
     .max(listGroupsQueryNameMax)
     .optional()
-    .describe('Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414).'),
+    .describe(
+      'Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).\nJen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).\n',
+    ),
   source: zod.enum(['manual', 'moodle']).optional().describe('Jen skupiny daného zdroje.'),
 });
 
@@ -1628,7 +1634,7 @@ export const CreateGroupHeader = zod.object({
     .regex(createGroupHeaderIdempotencyKeyRegExp)
     .optional()
     .describe(
-      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\n',
+      'Klíč pro bezpečné opakování zápisu (zlesak/mish#123), např. UUID v4 vygenerované klientem\npro jednu akci uživatele. Stejný klíč od stejného uživatele se stejným tělem do 24 h\n(návrh) vrátí uloženou odpověď bez opakování zápisu (hlavička `Idempotent-Replay: true`);\nstejný klíč s jiným tělem → `422 IDEMPOTENCY_KEY_MISMATCH`.\nKdyž se zápis provedl, ale odpověď se při výpadku databáze nepodařilo uložit, opakování dostane\n`409 REQUEST_ALREADY_DONE` a nic nezapíše; `params.id` je id toho, co první požadavek vytvořil nebo\nzměnil (u dlouhé operace id operace), a klient si to přečte místo ztracené odpovědi.\n',
     ),
 });
 

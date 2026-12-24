@@ -11,7 +11,10 @@ vi.mock('@mish/ui/notification', async (importOriginal) => {
   const failed = Object.assign(new Error('Loading chunk 3 failed.'), { name: 'ChunkLoadError' });
   return { ...actual, lazyRetry: () => actual.lazyRetry(() => Promise.reject(failed)) };
 });
-vi.mock('@mish/api-client/models', () => ({ useListModels: () => ({ data: undefined }) }));
+vi.mock('@mish/api-client/models', () => ({
+  useListModels: () => ({ data: undefined }),
+  useListModelsByIds: () => ({ data: undefined }),
+}));
 
 it('offers a retry and closes', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined); // React logs every caught error.

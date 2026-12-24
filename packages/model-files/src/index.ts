@@ -2,6 +2,15 @@
 export * from './types.js';
 export { classifyText, decodeText, detectFileType, SNIFF_BYTES, TYPES_FOR_ROLE, type Detection } from './classify.js';
 export { inspectObj, ObjInspector } from './obj.js';
+export {
+  jpegBroken,
+  JpegInspector,
+  PngInspector,
+  PNG_MAX_CHUNKS,
+  PNG_MAX_RAW_BYTES,
+  rawLength,
+  type PngResult,
+} from './picture.js';
 export { baseName, extensionOf, MAX_NAME_LENGTH, safeFileName } from './names.js';
 export { parseAreasCsv, type Area, type CsvLineError, type ParsedCsv } from './csv.js';
 export {
@@ -62,6 +71,7 @@ export {
 } from './colors.js';
 export {
   GLB_JSON_START,
+  glbHasNothingToDraw,
   glbJsonLength,
   MAX_GLB_JSON_BYTES,
   parseGlbJson,

@@ -10,7 +10,7 @@ import { playerClock } from '../../src/player/countdown';
 import { memoryStore, queueBackend } from '../../src/player/localQueue';
 import { Submission } from '../../src/player/submission';
 import { fakeAuth, tokensFor } from '../auth';
-import { goTo, loadI18n, remote, warmUp } from '../render';
+import { goTo, loadI18n, started, warmUp } from '../render';
 import { attempt, fakeApi, json } from './fakeApi';
 
 vi.mock('@mish/ui/toast', async (importOriginal) => ({
@@ -44,7 +44,7 @@ it('nothing more is sent, what the student answered stays stored as theirs, and 
   vi.stubGlobal('fetch', fake.api);
   await warmUp(i18n, PATH);
   const user = userEvent.setup();
-  render(remote(i18n, PATH));
+  render(started(i18n, PATH));
   await screen.findByText('Která kost je nejdelší?');
   const q1 = screen.getByRole('group', { name: /Která kost je nejdelší/ });
   await user.click(within(q1).getByRole('radio', { name: 'Femur' }));

@@ -11,6 +11,7 @@
 // thresholded beyond that because the teacher already sees every individual result of an own quiz (R49); the stricter
 // k >= 5 of R77 applies to analytics collected elsewhere (T1/T2), not to this one.
 import { normalizeSearchText } from '@mish/content';
+import { withoutInvisible } from '@mish/quiz-core';
 
 export const DISCRIMINATION_MIN_STUDENTS = 10;
 export const DISCRIMINATION_GROUP_SHARE = 0.27;
@@ -115,7 +116,8 @@ interface CompactResult {
 
 /** Normalised, cut to MAX_TEXT_LENGTH code points; '' when nothing is left. */
 export function normalizeAnswerText(text: string): string {
-  const norm = normalizeSearchText(text.slice(0, MAX_RAW_TEXT));
+  // Invisible characters don't split one wrong answer into several (#739).
+  const norm = normalizeSearchText(withoutInvisible(text.slice(0, MAX_RAW_TEXT)));
   return Array.from(norm).slice(0, MAX_TEXT_LENGTH).join('').trimEnd();
 }
 

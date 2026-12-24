@@ -17,8 +17,17 @@ beforeAll(async () => {
   i18n = await createI18n({ namespaces: ['shell'] });
   await Promise.all([import('@mish/ui/dialog'), import('@mish/ui/button'), import('@mish/ui/notification')]);
 }, 60_000);
+/** Every page of a test adds its own to the one `window`; an ended page's would silence the next one's question. */
+const unloadListeners: EventListenerOrEventListenerObject[] = [];
+const addEventListener = window.addEventListener.bind(window);
+window.addEventListener = ((type: string, listener: EventListenerOrEventListenerObject, options?: boolean) => {
+  if (type === 'beforeunload') unloadListeners.push(listener);
+  addEventListener(type, listener, options);
+}) as typeof window.addEventListener;
+
 afterEach(() => {
   cleanup();
+  for (const listener of unloadListeners.splice(0)) window.removeEventListener('beforeunload', listener);
   document.body.removeAttribute('style');
   document.documentElement.querySelectorAll(':scope > button').forEach((button) => button.remove());
   vi.restoreAllMocks();
@@ -87,6 +96,32 @@ describe('another person signs in', () => {
     expect(asksToStay()).toBe(false);
     await vi.waitFor(() => expect([...store.data.keys()]).toEqual(['alice:chapter:c1']));
     expect(store.data.get('alice:chapter:c1')?.body).toBe('Rozepsaný odstavec');
+  });
+
+  it('#715: a tab that was hidden, then another person: the text stays with its author', async () => {
+    const { environment, store } = await setup();
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    visibility.mockRestore();
+    const otherTab = new BroadcastChannel('mish-user');
+    otherTab.postMessage('bart');
+    await vi.waitFor(() => expect(environment.replace).toHaveBeenCalledWith(paths.dashboard));
+    otherTab.close();
+    await vi.waitFor(() => expect(store.data.get('alice:chapter:c1')?.body).toBe('Rozepsaný odstavec'));
+    expect([...store.data.keys()]).toEqual(['alice:chapter:c1']);
+  });
+
+  it('#715: asked to stay while the session is expired, then another person: the last text is stored', async () => {
+    const { client, port, environment, store } = await setup();
+    port.completeSignin.mockResolvedValueOnce({ tokens: tokensFor('bart', ['student']), returnTo: '/' });
+    await act(async () => void (await client.refreshAccessToken()));
+    await screen.findByRole('alertdialog', {}, { timeout: 10_000 });
+    expect(asksToStay()).toBe(true);
+    fireEvent.change(screen.getByLabelText('Text', { selector: 'textarea' }), { target: { value: 'Po otázce' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: shell('session.signInAgain') })));
+    await vi.waitFor(() => expect(environment.replace).toHaveBeenCalledWith(paths.dashboard));
+    await vi.waitFor(() => expect(store.data.get('alice:chapter:c1')?.body).toBe('Po otázce'));
+    expect([...store.data.keys()]).toEqual(['alice:chapter:c1']);
   });
 
   it('in another tab: this one is left too', async () => {

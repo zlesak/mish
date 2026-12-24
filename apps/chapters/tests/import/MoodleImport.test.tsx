@@ -42,11 +42,20 @@ vi.mock('../../src/import/startImport', () => ({
 // #403: the new chapter's name is read after the summary is shown; a test can hold it back or refuse it.
 const chapterName = { gate: null as null | Promise<void>, status: 200 };
 
-const stream = vi.hoisted(() => ({ final: null as unknown, hang: false, gate: null as null | Promise<void> }));
+const stream = vi.hoisted(() => ({
+  final: null as unknown,
+  hang: false,
+  gate: null as null | Promise<void>,
+  step: 'ARCHIVE',
+}));
 vi.mock('@mish/api-client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@mish/api-client')>()),
   followOperation: vi.fn(async (_id: string, options: { onOperation: (o: unknown) => void }) => {
-    options.onOperation({ ...(stream.final as object), state: 'running', progress: { percent: 50, step: 'ARCHIVE' } });
+    options.onOperation({
+      ...(stream.final as object),
+      state: 'running',
+      progress: { percent: 50, step: stream.step },
+    });
     if (stream.gate) await stream.gate; // processing until the test opens the gate
     if (stream.hang) return new Promise(() => undefined); // still processing: the dialog stays on the progress
     await Promise.resolve();
@@ -85,6 +94,7 @@ beforeEach(async () => {
   upload.percent = 100;
   stream.hang = false;
   stream.gate = null;
+  stream.step = 'ARCHIVE';
   chapterName.gate = null;
   chapterName.status = 200;
   await fakeAuth(tokensFor('alice-sub', ['teacher'], 'alice')).restore();
@@ -323,6 +333,81 @@ describe('the Moodle import from the chapter listing', () => {
     const alert = await focusedOutcome(dialog, { name: tx('failed.title') });
     expect(alert.textContent).toContain(i18n.t('errors:FILE_TOO_LARGE', { hasParams: 'no' }).slice(0, 10));
     expect(alert.textContent).not.toContain(tx('failed.guide'));
+  });
+
+  it('a session that ended: the message is about signing in, the file stays chosen and the same button works', async () => {
+    const { ApiError } = await import('@mish/api-client');
+    upload.answer = async () => {
+      throw new ApiError({ type: '/problems/unauthorized', title: 'x', status: 401, code: 'UNAUTHENTICATED' });
+    };
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    expect((await within(dialog).findByRole('alert')).textContent).toBe(i18n.t('errors:UNAUTHENTICATED'));
+    expect(within(dialog).queryByText(tx('failed.title'))).toBeNull();
+    expect(within(dialog).getByText(tx('file.chosen', { name: 'kniha.zip' }))).toBeTruthy();
+    upload.answer = async () => queued();
+    stream.hang = true;
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    await waitFor(() => expect(upload.calls).toHaveLength(2));
+    expect(upload.calls[1]!.fileName).toBe('kniha.zip');
+    // The message of the earlier try is gone with the new one.
+    expect(within(dialog).queryByText(i18n.t('errors:UNAUTHENTICATED'))).toBeNull();
+  });
+
+  it('a session that ended after an unanswered send: the result stays unknown, so no second chapter', async () => {
+    const { ApiError } = await import('@mish/api-client');
+    upload.answer = async () => {
+      throw new UploadInterruptedError();
+    };
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    await focusedOutcome(dialog, { name: tx('failed.unknownTitle') });
+    upload.answer = async () => {
+      throw new ApiError({ type: '/problems/unauthorized', title: 'x', status: 401, code: 'UNAUTHENTICATED' });
+    };
+    await pastDoubleClick();
+    await user.click(within(dialog).getByRole('button', { name: tx('failed.retry') }));
+    await waitFor(() => expect(upload.calls).toHaveLength(2));
+    await focusedOutcome(dialog, { name: tx('failed.unknownTitle') });
+    expect(within(dialog).queryByRole('button', { name: tx('start') })).toBeNull();
+    expect(upload.calls[1]!.key).toBe(upload.calls[0]!.key);
+  });
+
+  it('#715: a reload during a running import asks; before the start it does not', async () => {
+    const reloadAsks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    upload.answer = async () => queued();
+    stream.hang = true;
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    expect(reloadAsks()).toBe(false);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    await within(dialog).findByRole('button', { name: tx('background.close') });
+    expect(reloadAsks()).toBe(true);
+    await pastDoubleClick();
+    await user.click(within(dialog).getByRole('button', { name: tx('background.close') }));
+    await waitFor(() => expect(reloadAsks()).toBe(false));
+  });
+
+  it('#715: an import that ends while the leave question is open shows its summary; the person stays', async () => {
+    upload.answer = async () => queued();
+    let release!: () => void;
+    stream.gate = new Promise<void>((resolve) => (release = resolve));
+    stream.final = succeededNew();
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    await within(dialog).findByRole('button', { name: tx('background.close') });
+    // A way out that the modal dialog does not cover, as Back.
+    const link = Object.assign(document.createElement('a'), { href: '/models' });
+    document.body.append(link);
+    fireEvent.click(link);
+    link.remove();
+    await screen.findByRole('alertdialog', { name: tx('leave.title') });
+    await act(async () => release());
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(await screen.findByRole('dialog', { name: tx('done.title') })).toBeTruthy();
   });
 
   it('M3-3: closing the dialog while the server is processing says that the import continues in the background', async () => {
@@ -734,5 +819,17 @@ describe('#601: what a screen reader gets from the import dialog', () => {
     await act(async () => answer(queued()));
     await within(dialog).findByRole('button', { name: tx('background.close') });
     expect(silenced()).toEqual([]);
+  });
+});
+
+describe('an import whose check waits for the antivirus (#723)', () => {
+  it('says that it takes longer than usual', async () => {
+    upload.answer = async () => queued();
+    stream.hang = true;
+    stream.step = 'VIRUS_SCAN_DELAYED';
+    const dialog = await openDialog();
+    const user = await chooseModelAndFile(dialog);
+    await user.click(within(dialog).getByRole('button', { name: tx('start') }));
+    expect(await within(dialog).findByText(tx('progress.VIRUS_SCAN_DELAYED'))).toBeTruthy();
   });
 });

@@ -3,8 +3,8 @@ import type { RemoteRoute } from '@mish/mf-config/contract';
 /**
  * Routes of the quizzes remote under its base path; App.tsx renders them and the e2e sweep visits each (W14). The
  * detail, edit and overview examples are the seeded quiz of the e2e stack (`seed:quiz`, e2e/lib/seeding.ts; quiz ids
- * are server-generated). The attempt example stays a placeholder: visiting the player starts a timed attempt, which a
- * route sweep must not do to the seeded quiz (M3-9 decides). Creating and the attempt overview are for
+ * are server-generated). The attempt example stays a placeholder: the player of the seeded quiz shows a running
+ * attempt when there is one, so the sweep does not depend on it (M3-9 decides). Creating and the attempt overview are for
  * teachers (the shell's role guard); the edit route also admits an admin (App.tsx EditGuard; `role` here is what the
  * sweep and an anonymous visitor meet), and whether the user may edit this quiz the page and the API decide (D1).
  * `results` (no quiz id) is "Moje výsledky" of a student and of a teacher alike (#61); `results/:resultId` is one
@@ -35,3 +35,17 @@ export const hrefs = {
   results: (basePath: string) => `${basePath}/${routes.results.path}`,
   result: (basePath: string, resultId: string) => `${basePath}/${fill(routes.result.path, { resultId })}`,
 };
+
+/**
+ * The navigation state of a press on "Spustit kvíz" (or "Zkusit znovu"): only such a step to the attempt page starts an
+ * attempt (#714). The player removes it from the history entry at once.
+ */
+export const START_STATE = { start: true } as const;
+
+/**
+ * For the `onClick` of a link that starts an attempt (#716): the address changes with the first press, before the next
+ * page is up, so a double click or a repeated Enter would add a second history entry.
+ */
+export function pressOnce(event: { preventDefault: () => void; currentTarget: HTMLAnchorElement }): void {
+  if (event.currentTarget.pathname === window.location.pathname) event.preventDefault();
+}

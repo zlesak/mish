@@ -26,8 +26,42 @@
   pointer-events: none;
 }
 
+/* A long name without spaces wraps in its row instead of widening the list past the screen (#724). */
+div.popover {
+  max-inline-size: calc(100vw - var(--mish-space-6));
+}
+
+.label {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+}
+
 .empty {
   margin: 0;
   padding: var(--mish-space-3);
   color: var(--mish-color-ink-muted);
+}
+
+/* A part of a longer list: the list alone scrolls, the note under it stays in sight. */
+div.partial {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+div.partial > [role='listbox'] {
+  min-block-size: 0;
+  overflow: auto;
+}
+
+.note {
+  /* Long option names widen the list past the field; the note stays as wide as the field, so it is all seen. */
+  max-inline-size: var(--trigger-width);
+  margin: 0;
+  padding: var(--mish-space-2) var(--mish-space-3);
+  border-block-start: var(--mish-border-width) solid var(--mish-color-border);
+  color: var(--mish-color-ink-muted);
+  font-family: var(--mish-text-small-family);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
 }

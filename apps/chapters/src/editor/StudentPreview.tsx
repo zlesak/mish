@@ -110,7 +110,7 @@ export function StudentPreview({
         </nav>
       ) : null}
       <p className={readerStyles.position}>
-        <span>{step.title}</span>
+        <span className={readerStyles.current}>{step.title}</span>
         <span>{t('reader.progress.position', { current: current + 1, total: steps.length })}</span>
       </p>
       <div className={readerStyles.article} role="region" aria-label={t('reader.text', { title: step.title })}>

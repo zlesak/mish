@@ -86,7 +86,7 @@ describe('session expired mid-form (#64)', () => {
     await act(async () => fireEvent.click(screen.getByRole('button', { name: shell('session.signInAgain') })));
 
     await vi.waitFor(() => expect(results).toEqual([200]));
-    expect(environment.popupSignin).toHaveBeenCalledWith('https://kc/auth?mode=popup');
+    await expect(environment.popupSignin.mock.calls[0]![0]).resolves.toBe('https://kc/auth?mode=popup');
     expect(environment.navigate).not.toHaveBeenCalled();
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(fetchMock.mock.calls[1]![1]?.body).toBe('Rozepsaný odstavec o lebce');

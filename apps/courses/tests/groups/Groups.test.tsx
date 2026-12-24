@@ -212,9 +212,7 @@ describe('#638: the form of a new group asks before it is left (NAV-006)', () =>
     await waitFor(() => expect(currentLocation()).toBe('/courses'));
   });
 
-  // As the other editors while their request runs: only what was typed since it was sent would be asked about, and
-  // here nothing can be.
-  it('while the create runs, leaving does not ask', async () => {
+  it('#715: while the create runs, leaving asks', async () => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => (release = resolve));
     fetchSpy.mockImplementation(async (input, init) => {
@@ -223,9 +221,9 @@ describe('#638: the form of a new group asks before it is left (NAV-006)', () =>
     });
     const user = await write('list.create.name');
     await user.click(screen.getByRole('button', { name: t('list.create.submit') }));
-    expect(unload()).toBe(false);
+    expect(unload()).toBe(true);
     await user.click(screen.getByRole('link', { name: t('list.back') }));
-    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+    expect(await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') })).toBeTruthy();
     await act(async () => release());
   });
 
@@ -318,6 +316,8 @@ describe('the listing', () => {
     await user.type(description, 'Popis');
     expect([name.value, description.value]).toEqual(['Kroužek', '']);
     expect([name.readOnly, description.readOnly]).toEqual([true, true]);
+    // A reload would drop the request.
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
     await act(async () => release());
     await waitFor(() => expect(currentLocation()).toBe('/courses/groups/g1'));
   });
@@ -555,6 +555,15 @@ describe('the detail', () => {
     await user.click(screen.getByRole('button', { name: t('detail.edit.submit') }));
     await waitFor(() => expect(calls('PUT')).toHaveLength(2));
     expect(JSON.parse(String(calls('PUT')[1]![1]?.body))).toMatchObject({ name: 'Název od kolegy', version: 4 });
+  });
+
+  it('a 500 on renaming says the fault is ours and that it is not known whether it was saved (#723)', async () => {
+    putAnswer = () => problem(500, 'INTERNAL_ERROR');
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    await screen.findByLabelText(new RegExp(t('detail.edit.name')));
+    await user.click(screen.getByRole('button', { name: t('detail.edit.submit') }));
+    expect((await screen.findByRole('alert')).textContent).toBe(i18n.t('common:saveServerFault'));
   });
 
   it('a student who is no longer a known user (USER_UNKNOWN) gets its own text, not the generic validation one', async () => {
@@ -1254,6 +1263,36 @@ describe('the group form: what counts as unsaved', () => {
     expect(wouldAsk()).toBe(true);
   });
 
+  it('#715: stored while the leave question is open, the author gets there', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const usual = putAnswer;
+    putAnswer = () => gate.then(() => usual()) as unknown as Response;
+    const user = await openForm();
+    await user.type(screen.getByLabelText(new RegExp(t('detail.edit.name'))), ' B');
+    await save(user);
+    await user.click(screen.getByRole('link', { name: t('detail.backToList') }));
+    await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    await act(async () => release());
+    await waitFor(() => expect(currentLocation()).toBe('/courses/groups'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('a reload asks while the save is on its way', async () => {
+    const reloadAsks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const usual = putAnswer;
+    putAnswer = () => gate.then(() => usual()) as unknown as Response;
+    const user = await openForm();
+    await user.type(screen.getByLabelText(new RegExp(t('detail.edit.name'))), ' B');
+    await save(user);
+    await waitFor(() => expect(calls('PUT', '/api/groups/g1')).toHaveLength(1));
+    expect(reloadAsks()).toBe(true);
+    await act(async () => release());
+    await waitFor(() => expect(reloadAsks()).toBe(false));
+  });
+
   it('nothing once the group is synchronised from Moodle and has no form', async () => {
     const client = testQueryClient();
     const user = await openForm(client);
@@ -1265,13 +1304,13 @@ describe('the group form: what counts as unsaved', () => {
     expect(wouldAsk()).toBe(false);
   });
 
-  it('does not ask while a save runs; what was typed meanwhile is unsaved afterwards', async () => {
+  it('asks while a save runs; what was typed meanwhile is unsaved afterwards', async () => {
     let answer!: (response: Response) => void;
     putAnswer = () => new Promise<Response>((resolve) => (answer = resolve)) as unknown as Response;
     const user = await openForm();
     await user.type(description(), 'Popis');
     await save(user);
-    expect(wouldAsk()).toBe(false);
+    expect(wouldAsk()).toBe(true);
     await user.type(description(), ' dál');
     serverDescription = 'Popis';
     serverVersion++;
@@ -1286,7 +1325,7 @@ describe('the group form: what counts as unsaved', () => {
     const user = await openForm();
     await user.type(description(), 'Popis ');
     await save(user);
-    expect(wouldAsk()).toBe(false);
+    expect(wouldAsk()).toBe(true);
     await user.type(screen.getByLabelText(new RegExp(t('detail.edit.name'))), ' B');
     expect(wouldAsk()).toBe(true);
     await act(async () => answer(problem(503, 'SERVICE_UNAVAILABLE')));
@@ -1419,6 +1458,23 @@ describe('a group created without an answer and changed since (#646)', () => {
     ]);
   };
 
+  it('a repeat answered REQUEST_ALREADY_DONE: the made group is read and the change is its edit (#737)', async () => {
+    server();
+    const user = await lostCreate();
+    const usual = vi.mocked(fetch).getMockImplementation()!;
+    onTestFinished(() => void vi.mocked(fetch).mockImplementation(usual));
+    vi.mocked(fetch).mockImplementation(async (input, init) => {
+      const response = await usual(input, init);
+      if (new URL(String(input), 'https://app').pathname !== '/api/groups' || init?.method !== 'POST') return response;
+      return json({ type: 'x', title: 'x', status: 409, code: 'REQUEST_ALREADY_DONE', params: { id: 'g1' } }, 409);
+    });
+    await user.type(name(), ' B');
+    await submit(user);
+    await founded('Kroužek B');
+    expect(posts()).toHaveLength(2);
+    expect(puts()).toEqual([expect.objectContaining({ name: 'Kroužek B', version: 1 })]);
+  });
+
   it('renamed elsewhere: opens the group, says the edits were not saved, never overwrites', async () => {
     server();
     const user = await lostCreate();
@@ -1445,6 +1501,15 @@ describe('a group created without an answer and changed since (#646)', () => {
     await submit(user);
     await founded('Kroužek B');
     expect(puts()).toHaveLength(1);
+  });
+
+  it('a 500 on the edit after a create without an answer says the fault is ours (#723)', async () => {
+    server();
+    const user = await lostCreate();
+    putAnswer = () => problem(500, 'INTERNAL_ERROR');
+    await user.type(name(), ' B');
+    await submit(user);
+    await screen.findByText(i18n.t('common:saveServerFault'));
   });
 
   it('the edit cannot be read back either: the next submit goes over the version it made', async () => {

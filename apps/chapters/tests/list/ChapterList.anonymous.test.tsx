@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // One persona per file: @mish/auth is configured once per page (module), like in the shell.
 import { cleanup, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth } from '../auth';
@@ -56,8 +57,19 @@ afterEach(() => {
 });
 
 describe('chapters listing for an anonymous visitor', () => {
+  let auth: ReturnType<typeof fakeAuth>;
   beforeAll(async () => {
-    await fakeAuth(null).restore();
+    auth = fakeAuth(null);
+    await auth.restore();
+  });
+
+  it('the sign-in button: a sign-in that does not start goes to /sign-in, which says so', async () => {
+    window.history.pushState(null, '', '/chapters');
+    auth.port.signinUrl.mockRejectedValueOnce(new Error('down'));
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    render(remote(i18n, '/chapters'));
+    await userEvent.click(await screen.findByRole('button', { name: i18n.t('signIn.button', { ns: 'chapters' }) }));
+    await vi.waitFor(() => expect(auth.navigate).toHaveBeenLastCalledWith('/sign-in?return=%2Fchapters'));
   });
 
   it('h1 and a sign-in notice, and no request to the API', async () => {

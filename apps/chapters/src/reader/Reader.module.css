@@ -97,6 +97,12 @@
   line-height: var(--mish-text-small-line-height);
 }
 
+/* The current subchapter's title, written by people (#727). */
+.current {
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+}
+
 .toc {
   grid-column: 1 / -1;
   padding: var(--mish-space-4) var(--mish-space-6);
@@ -235,6 +241,13 @@
   max-inline-size: var(--mish-size-measure);
 }
 
+/* On paper the text takes the whole width, so a wide table keeps its words whole where it can (#727). */
+@media print {
+  .article {
+    max-inline-size: none;
+  }
+}
+
 .article section[hidden] {
   display: none;
 }
@@ -263,7 +276,8 @@
    text scrolls (taller than the screen: it scrolls itself, the text column is never covered). */
 @media (width >= 75rem) {
   .body {
-    grid-template-columns: minmax(0, var(--mish-size-measure)) minmax(0, 1fr);
+    /* The model keeps a column: with large text the text column (in rem) would take the whole row (#727). */
+    grid-template-columns: minmax(0, var(--mish-size-measure)) minmax(min(18rem, 40%), 1fr);
     gap: var(--mish-space-8);
   }
 
@@ -348,6 +362,11 @@
   text-align: end;
 }
 
+/* #720: the short label is for a phone, where the long one does not fit on a line. */
+.navShort {
+  display: none;
+}
+
 .back {
   margin: 0;
 }
@@ -400,16 +419,38 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* #249, #255: on a phone the bar stays two lines high (it floats over the text): label and title on one line each,
-     cut with an ellipsis; the link's accessible name is still the whole text. The same at rest (no box change, CLS). */
-  .nextPrev a {
-    padding: var(--mish-space-2) var(--mish-space-3);
+  /* #249, #255: on a phone the bar stays two lines high (it floats over the text): a short label and the title on one
+     line each, the title cut with an ellipsis; the link's accessible name is still the whole text. #720: the label is
+     never cut (it wraps where it must). The same at rest (no box change, CLS). */
+
+  /* #720: less space at the sides, so the short label has its line also with large text. */
+  .nextPrev {
+    gap: var(--mish-space-2);
+    padding-inline: var(--mish-space-1);
   }
 
-  .nextPrev small,
+  .nextPrev a {
+    padding: var(--mish-space-2) var(--mish-space-1);
+  }
+
   .nextPrev b {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  /* Read by screen readers, not seen: the short one stands for it. */
+  .navLong {
+    position: absolute;
+    inline-size: var(--mish-border-width);
+    block-size: var(--mish-border-width);
+    margin: calc(-1 * var(--mish-border-width));
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .navShort {
+    display: inline;
   }
 }

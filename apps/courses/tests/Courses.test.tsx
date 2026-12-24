@@ -91,23 +91,22 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (method === 'DELETE' && url.pathname.startsWith('/api/courses/K/access-grants/'))
     return deleteGrantAnswer(url.pathname.split('/').pop()!);
   switch (key) {
-    case 'GET /api/chapters':
-      return json({
-        total: 2,
-        page: 0,
-        elements: [
-          { id: 'c1', name: 'Mozeček', state: 'published', ownerId: 'alice-sub', myRight: 'owner' },
-          {
-            id: 'c9',
-            name: 'Hypotalamus',
-            state: 'published',
-            ownerId: 'dana-sub',
-            creatorId: 'dana-sub',
-            creatorName: 'Dana Učitelová',
-            myRight: 'share',
-          },
-        ],
-      });
+    case 'GET /api/chapters': {
+      const name = url.searchParams.get('name') ?? '';
+      const elements = [
+        { id: 'c1', name: 'Mozeček', state: 'published', ownerId: 'alice-sub', myRight: 'owner' },
+        {
+          id: 'c9',
+          name: 'Hypotalamus',
+          state: 'published',
+          ownerId: 'dana-sub',
+          creatorId: 'dana-sub',
+          creatorName: 'Dana Učitelová',
+          myRight: 'share',
+        },
+      ].filter((c) => c.name.includes(name));
+      return json({ total: name ? elements.length : chaptersTotal, page: 0, elements });
+    }
     case 'GET /api/users/teachers':
       if (teachersFail) return problem(503, 'SERVICE_UNAVAILABLE');
       // users.yaml `q` maxLength 100 (apps/api queryText(100)): a longer one is refused.
@@ -121,6 +120,8 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       return problem(404, 'NOT_FOUND');
   }
 });
+/** How many chapters `listChapters` says match; it answers two of them. */
+let chaptersTotal = 2;
 const calls = (method: string, path: string) =>
   fetchSpy.mock.calls.filter(
     ([u, init]) => (init?.method ?? 'GET') === method && new URL(String(u), 'https://app').pathname === path,
@@ -147,6 +148,7 @@ beforeEach(() => {
     return new Response(null, { status: 204 });
   };
   teachersFail = false;
+  chaptersTotal = 2;
   lostCreates = 0;
   putAnswer = (body) => {
     serverCourse = { ...serverCourse, ...body, version: Number(serverCourse['version']) + 1 };
@@ -191,6 +193,53 @@ describe('the listing (CRS-030 for a teacher)', () => {
 });
 
 describe('founding a course', () => {
+  it('#719: the picker says which part of the chapters it shows', async () => {
+    const user = userEvent.setup();
+    chaptersTotal = 304;
+    render(remote(i18n, '/courses/new'));
+    await user.click(await screen.findByRole('button', { name: t('editor.chapters.add') }));
+    const dialog = await screen.findByRole('dialog', { name: t('picker.title') });
+    const note = await within(dialog).findByText(i18n.t('common:partial.chapters', { shown: 2, total: 304 }));
+    expect(note.closest('[role="status"]')).toBeTruthy();
+  });
+
+  it('#719: every chapter of the part in the course already: said once, never "0 of"', async () => {
+    const user = userEvent.setup();
+    chaptersTotal = 304;
+    render(remote(i18n, '/courses/new'));
+    const openPicker = async () => {
+      await user.click(await screen.findByRole('button', { name: t('editor.chapters.add') }));
+      return within(await screen.findByRole('dialog', { name: t('picker.title') }));
+    };
+    for (const name of ['Hypotalamus', 'Mozeček']) {
+      const dialog = await openPicker();
+      await user.click(await dialog.findByRole('button', { name: new RegExp(name) }));
+      await user.click(dialog.getByRole('button', { name: t('picker.pick') }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    }
+    const dialog = await openPicker();
+    expect(await dialog.findByRole('heading', { name: t('picker.allTaken.title') })).toBeTruthy();
+    expect(dialog.getByRole('status').textContent).toBe(t('picker.allTaken.title'));
+    expect(dialog.queryByText(i18n.t('common:partial.chapters', { shown: 0, total: 304 }))).toBeNull();
+  });
+
+  it('#724: a search that finds only chapters already in the course says that, not that none matches', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/new'));
+    const openPicker = async () => {
+      await user.click(await screen.findByRole('button', { name: t('editor.chapters.add') }));
+      return within(await screen.findByRole('dialog', { name: t('picker.title') }));
+    };
+    let dialog = await openPicker();
+    await user.click(await dialog.findByRole('button', { name: /Mozeček/ }));
+    await user.click(dialog.getByRole('button', { name: t('picker.pick') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    dialog = await openPicker();
+    await user.type(dialog.getByRole('searchbox'), 'Mozeček');
+    expect(await dialog.findByRole('heading', { name: t('picker.allTaken.title') })).toBeTruthy();
+    expect(dialog.getByText(t('picker.allTaken.textWhole'))).toBeTruthy();
+  });
+
   it('needs a name, adds her own and a shared chapter from the picker and creates a draft in that order', async () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/new'));
@@ -1393,6 +1442,21 @@ describe('the course editor: what counts as unsaved', () => {
     expect(wouldAsk()).toBe(true);
   });
 
+  it('#715: stored while the leave question is open, the author gets there', async () => {
+    let answer!: () => void;
+    const gate = new Promise<void>((resolve) => (answer = resolve));
+    const usual = putAnswer;
+    putAnswer = (body) => gate.then(() => usual(body) as Response) as unknown as Response;
+    const user = await openEditor();
+    await user.type(name(), ' 2');
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await user.click(backToList());
+    await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    await act(async () => answer());
+    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
   it('a changed state', async () => {
     const user = await openEditor();
     await user.click(screen.getByRole('button', { name: new RegExp(t('editor.state')) }));
@@ -1415,7 +1479,7 @@ describe('the course editor: what counts as unsaved', () => {
     expect(sent('PUT', '/api/courses/K')).not.toHaveProperty('ownerIds');
   });
 
-  it('does not ask while a save runs; what was typed meanwhile stays and is unsaved afterwards', async () => {
+  it('asks while a save runs; what was typed meanwhile stays and is unsaved afterwards', async () => {
     let answer!: () => void;
     const gate = new Promise<void>((resolve) => (answer = resolve));
     const usual = putAnswer;
@@ -1423,12 +1487,8 @@ describe('the course editor: what counts as unsaved', () => {
     const user = await openEditor();
     await user.type(name(), ' 2');
     await user.click(screen.getByRole('button', { name: t('editor.save') }));
-    expect(wouldAsk()).toBe(false);
-    await user.type(name(), '3');
-    // Only what was typed since the save was sent would be lost.
+    // #715: the save itself is unsaved work until the server has answered.
     expect(wouldAsk()).toBe(true);
-    await user.type(name(), '{Backspace}');
-    expect(wouldAsk()).toBe(false);
     await user.type(name(), '3');
     await act(async () => answer());
     await waitFor(() => expect(wouldAsk()).toBe(true));
@@ -1630,7 +1690,7 @@ describe('the course editor: a second submit and leaving while the create runs',
     const { user, answer } = await creating();
     await user.type(name(), 'a krk');
     await user.click(cancel());
-    const dialog = await screen.findByRole('alertdialog', { name: t('editor.leave.title') });
+    const dialog = await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
     await user.click(within(dialog).getByRole('button', { name: t('editor.leave.stay') }));
     expect(currentLocation()).toBe('/courses/new');
     await answer();
@@ -1638,12 +1698,15 @@ describe('the course editor: a second submit and leaving while the create runs',
     expect(name().value).toBe('Hlava a krk');
   });
 
-  it('does not ask while the create runs when nothing was typed since it was sent', async () => {
+  it('#715: asks while the create runs; once it is stored the question goes and the author gets there', async () => {
     const { user, answer } = await creating();
     await user.click(cancel());
-    expect(leaveDialog()).toBeNull();
-    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+    const dialog = await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    expect(within(dialog).getByText(i18n.t('common:save.leave.text'))).toBeTruthy();
+    expect(currentLocation()).toBe('/courses/new');
     await answer();
+    await waitFor(() => expect(currentLocation()).toBe('/courses'));
+    expect(leaveDialog()).toBeNull();
   });
 });
 
@@ -1690,6 +1753,14 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(2));
     expect(sent('PUT', '/api/courses/K', 1)['version']).toBe(5);
     expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('a 500 on saving says the fault is ours and that it is not known whether it was saved (#723)', async () => {
+    putAnswer = () => problem(500, 'INTERNAL_ERROR');
+    const user = await openEditor();
+    await user.type(name(), ' 2');
+    await press(user, 'editor.save');
+    expect((await screen.findByRole('alert')).textContent).toBe(i18n.t('common:saveServerFault'));
   });
 
   it('when the course cannot be read either, the next save looks first and goes over the stored version', async () => {
@@ -1741,7 +1812,7 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     expect(calls('PUT', '/api/courses/K')).toHaveLength(0);
   });
 
-  it('a changed state is part of what was sent: leaving does not ask while its save runs', async () => {
+  it('a changed state is part of what was sent: leaving asks while its save runs', async () => {
     let answer!: () => void;
     const gate = new Promise<void>((resolve) => (answer = resolve));
     const usual = putAnswer;
@@ -1750,7 +1821,9 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     await user.click(screen.getByRole('button', { name: new RegExp(t('editor.state')) }));
     await user.click(await screen.findByRole('option', { name: t('state.published') }));
     await press(user, 'editor.save');
-    expect(window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }))).toBe(true);
+    expect(window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }))).toBe(false);
+    // A reload would drop the request.
+    expect(window.dispatchEvent(new Event('beforeunload', { cancelable: true }))).toBe(false);
     await act(async () => answer());
   });
 
@@ -1769,6 +1842,47 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
           throw new TypeError('Failed to fetch');
         }
         return json(course, 201);
+      }
+      if (path === '/api/courses/NEW')
+        return json(method === 'PUT' ? (course = { ...course, ...body(), version: 2 }) : course);
+      return real(input, init);
+    });
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/new'));
+    await user.type(await screen.findByLabelText(new RegExp(t('editor.name'))), 'Hlava');
+    await press(user, 'editor.create');
+    await screen.findByRole('alert');
+    await user.type(name(), ' a krk');
+    await press(user, 'editor.create');
+    await waitFor(() => expect(currentLocation()).toBe('/courses/NEW/edit'));
+    await waitFor(() => expect(calls('PUT', '/api/courses/NEW')).toHaveLength(1));
+    expect(sent('POST', '/api/courses', 1)).toEqual(sent('POST', '/api/courses', 0));
+    expect(sent('PUT', '/api/courses/NEW')).toEqual({
+      name: 'Hlava a krk',
+      description: null,
+      chapterIds: [],
+      state: 'draft',
+      version: 1,
+    });
+    expect(name().value).toBe('Hlava a krk');
+  });
+
+  it('a repeat answered REQUEST_ALREADY_DONE: the made course is read, the change is its edit (#737)', async () => {
+    let lose = true;
+    let course: Record<string, unknown> = {};
+    fetchSpy.mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'https://app').pathname;
+      const method = init?.method ?? 'GET';
+      const body = () => JSON.parse(String(init?.body)) as Record<string, unknown>;
+      // The same key answers with what was stored first.
+      if (method === 'POST' && path === '/api/courses') {
+        course.id ??= (course = { ...baseCourse(), id: 'NEW', version: 1, state: 'draft', ...body() }).id;
+        if (lose) {
+          lose = false;
+          throw new TypeError('Failed to fetch');
+        }
+        const done = { type: 'x', title: 'x', status: 409, code: 'REQUEST_ALREADY_DONE', params: { id: 'NEW' } };
+        return json(done, 409);
       }
       if (path === '/api/courses/NEW')
         return json(method === 'PUT' ? (course = { ...course, ...body(), version: 2 }) : course);

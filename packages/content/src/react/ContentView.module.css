@@ -82,6 +82,10 @@
   overflow-x: auto;
 }
 
+.scroll {
+  container-type: inline-size;
+}
+
 .code {
   margin: 0;
   padding: var(--mish-space-3);
@@ -94,10 +98,21 @@
 
 .table {
   border-collapse: collapse;
+  overflow-wrap: break-word;
 }
 
 .table caption {
   text-align: start;
+  overflow-wrap: anywhere;
+}
+
+/* A cell's text breaks only a word longer than the box of the table: ordinary words stay whole, and a table with more
+   columns than fit scrolls in the box (#727). */
+.cell {
+  /* inline-block, not block: a copied row keeps its columns apart by tabs. */
+  display: inline-block;
+  vertical-align: top;
+  max-inline-size: calc(100cqi - 2 * var(--mish-space-3) - 2 * var(--mish-border-width));
 }
 
 .table th,
@@ -138,4 +153,34 @@
   margin-inline-end: var(--mish-space-1);
   border: var(--mish-border-width) solid var(--mish-color-border-strong);
   vertical-align: baseline;
+
+  /* The colour is the information (it is matched with the model): forced colours must not take it. */
+  forced-color-adjust: none;
+}
+
+/* Paper cannot scroll (#727): there a wide table fits the page even if words break. */
+@media print {
+  /* The whole width of the paper, so a table of many columns breaks its words only when it has to. */
+  .content {
+    max-inline-size: none;
+  }
+
+  .table th,
+  .table td {
+    padding-inline: var(--mish-space-1);
+  }
+
+  .scroll {
+    overflow: visible;
+  }
+
+  .table {
+    inline-size: 100%;
+    font-size: var(--mish-text-small-size);
+    overflow-wrap: anywhere;
+  }
+
+  .cell {
+    max-inline-size: none;
+  }
 }

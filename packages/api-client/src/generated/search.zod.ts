@@ -107,7 +107,9 @@ export const ReindexSearchResponse = zod
           .string()
           .regex(reindexSearchResponseProgressStepRegExp)
           .optional()
-          .describe('Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.'),
+          .describe(
+            'Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`. `VIRUS_SCAN_DELAYED` = antivirus\nneodpověděl a kontrola se opakuje nejméně jednou za minutu; trvá déle než obvykle.\n',
+          ),
         params: zod.record(zod.string(), zod.unknown()).optional(),
       })
       .nullish()
@@ -275,6 +277,7 @@ export const ReindexSearchResponse = zod
                 'JOIN_CODE_INVALID',
                 'TOO_MANY_ATTEMPTS',
                 'IDEMPOTENCY_KEY_MISMATCH',
+                'REQUEST_ALREADY_DONE',
                 'OPERATION_FINISHED',
                 'MALWARE_DETECTED',
                 'FILE_TOO_LARGE',
@@ -304,7 +307,7 @@ export const ReindexSearchResponse = zod
               .record(zod.string(), zod.unknown())
               .optional()
               .describe(
-                'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`. Hodnoty jsou data,\nne hotové věty.\n',
+                'Parametry pro text z katalogu (ICU MessageFormat), např. `{ "roles": ["teacher"] }`\nu `ROLE_REQUIRED`, `{ "currentVersion": 7 }` u `VERSION_CONFLICT`,\n`{ "chapters": [...], "quizzes": [...] }` u `MODEL_IN_USE`, `{ "id": "..." }`\nu `REQUEST_ALREADY_DONE`. Hodnoty jsou data,\nne hotové věty.\n',
               ),
             detail: zod
               .string()

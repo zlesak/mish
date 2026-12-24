@@ -37,6 +37,89 @@ function Page({ dirty }: { dirty: boolean }) {
 
 const somethingUnsaved = () => !window.dispatchEvent(new Event(LEAVE_GUARD_CHECK_EVENT, { cancelable: true }));
 
+describe('useLeaveGuard: a save on its way (#715)', () => {
+  let own: ReturnType<typeof useLeaveGuard>;
+  function Saving({ dirty = false, sending = false, covered = false }) {
+    const g = useLeaveGuard(dirty, navigate, sending, covered);
+    useEffect(() => {
+      own = g;
+    });
+    return (
+      <>
+        <a href="/chapters">Kapitoly</a>
+        <a href="/models">Modely</a>
+        <span data-testid="pending">{String(g.pending)}</span>
+      </>
+    );
+  }
+  const reloadAsks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+  const pending = () => screen.getByTestId('pending').textContent;
+  const ask = () => fireEvent.click(screen.getByText('Kapitoly'));
+
+  it('a reload and a link ask, not once it is stored', () => {
+    navigate.mockReset();
+    const { rerender } = render(<Saving sending />);
+    expect(reloadAsks()).toBe(true);
+    expect(somethingUnsaved()).toBe(true);
+    ask();
+    expect(pending()).toBe('/chapters');
+    act(() => own.stay());
+    rerender(<Saving />);
+    expect(reloadAsks()).toBe(false);
+  });
+
+  it('the save ends well while the question is open: the question goes and the author gets there', () => {
+    navigate.mockReset();
+    const { rerender } = render(<Saving sending />);
+    ask();
+    act(() => own.saved());
+    expect(navigate).not.toHaveBeenCalled();
+    rerender(<Saving />);
+    expect(pending()).toBe('null');
+    expect(navigate).toHaveBeenCalledWith('/chapters');
+  });
+
+  it('gives way to a dialog the form opens', () => {
+    const { rerender } = render(<Saving dirty sending />);
+    ask();
+    rerender(<Saving dirty covered />);
+    expect(pending()).toBe('null');
+  });
+
+  it('a later question wins over the one "save and leave" was pressed for', async () => {
+    navigate.mockReset();
+    const { rerender } = render(<Saving dirty />);
+    ask();
+    let finish!: () => void;
+    void act(() => void own.saveThenLeave(() => new Promise<void>((resolve) => (finish = resolve))));
+    rerender(<Saving dirty sending />);
+    fireEvent.click(screen.getByText('Modely'));
+    act(() => own.release('/done'));
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/models', { state: { savedAt: expect.any(Number) } });
+    await act(async () => finish());
+  });
+
+  it('release() takes the author where the open question was about', () => {
+    navigate.mockReset();
+    render(<Saving dirty sending />);
+    ask();
+    act(() => own.release('/chapters/c1'));
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/chapters', { state: { savedAt: expect.any(Number) } });
+    expect(pending()).toBe('null');
+  });
+
+  it('a failed save leaves the question open while something is unsaved, and closes it when nothing is', () => {
+    navigate.mockReset();
+    const { rerender } = render(<Saving dirty sending />);
+    ask();
+    rerender(<Saving dirty />);
+    expect(pending()).toBe('/chapters');
+    rerender(<Saving />);
+    expect(pending()).toBe('null');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+});
+
 describe('useLeaveGuard', () => {
   it('#456: answers the check of a navigation without a link (the guided tour): only while it has unsaved changes', () => {
     navigate.mockReset();
@@ -92,14 +175,17 @@ describe('useLeaveGuard', () => {
     fireEvent.click(screen.getByText('Kapitoly'));
     fireEvent.click(await screen.findByRole('button', { name: 'Uložit jako koncept' }));
     await act(async () => {});
-    expect(navigate).toHaveBeenCalledWith('/chapters', {});
+    expect(navigate).toHaveBeenCalledWith('/chapters', { state: { savedAt: expect.any(Number) } });
   });
 
   it('release after a save with something left to do goes to its own page, with state', () => {
     navigate.mockReset();
     render(<Page dirty />);
     act(() => guard.release('/e', { publishFailed: true }, true));
-    expect(navigate).toHaveBeenCalledWith('/e', { state: { publishFailed: true }, replace: true });
+    expect(navigate).toHaveBeenCalledWith('/e', {
+      state: { publishFailed: true, savedAt: expect.any(Number) },
+      replace: true,
+    });
   });
 
   it('#574: a save that ends after the editor was left does not navigate', () => {
@@ -121,7 +207,8 @@ describe('useLeaveGuard', () => {
       </StrictMode>,
     );
     act(() => guard.release('/d'));
-    expect(navigate).toHaveBeenCalledWith('/d', {});
+    // #716: the state says the page is reached by a save, also for the one who has to say the page did not load.
+    expect(navigate).toHaveBeenCalledWith('/d', { state: { savedAt: expect.any(Number) } });
   });
 
   it('go asks when dirty and navigates when clean', () => {

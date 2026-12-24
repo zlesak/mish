@@ -48,15 +48,35 @@ describe('reader layout', () => {
     expect(reader).not.toMatch(/\.nextPrev\s*\{[^}]*flex-wrap/);
   });
 
+  it('#720: a phone shows the short "Předchozí / Další", never cut; the long label stays for screen readers', () => {
+    const at = reader.indexOf('@media (width < 40rem)');
+    const [wide, phone] = [reader.slice(0, at), reader.slice(at)];
+    expect(declarations(wide, '.navShort')['display']).toBe('none');
+    expect(declarations(phone, '.navShort')['display']).toBe('inline');
+    expect(declarations(phone, '.navLong')['clip-path']).toBe('inset(50%)');
+    expect(phone).not.toMatch(/\.navLong \{[^}]*display: none/);
+    expect(declarations(phone, '.nextPrev b')['text-overflow']).toBe('ellipsis');
+    expect(phone).not.toMatch(/\.nextPrev small/);
+  });
+
   it('#247: two columns (text at reading width, model sticky) from the width useFloatingNav calls wide', () => {
     const media = WIDE_QUERY.slice(1, -1);
     const at = reader.indexOf(`@media (${media})`);
     expect(at, WIDE_QUERY).toBeGreaterThan(0);
     const wide = reader.slice(at);
     expect(declarations(wide, '.body')['grid-template-columns']).toBe(
-      'minmax(0, var(--mish-size-measure)) minmax(0, 1fr)',
+      'minmax(0, var(--mish-size-measure)) minmax(min(18rem, 40%), 1fr)',
     );
     expect(declarations(wide, '.model')['position']).toBe('sticky');
+  });
+
+  it('#727: on paper the text takes the whole width, for a table of many columns', () => {
+    expect(reader).toMatch(/@media print \{\s*\.article \{\s*max-inline-size: none;/);
+  });
+
+  it('#727: the name of the current subchapter wraps when it is one long word', () => {
+    expect(declarations(reader, '.current')['overflow-wrap']).toBe('break-word');
+    expect(declarations(reader, '.position')['overflow-wrap']).toBeUndefined();
   });
 
   it('#392: nothing is reordered by CSS (order): the bar comes after the model in the DOM, not only on screen', () => {

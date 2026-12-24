@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { failureOutcome, isApiError, MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import { changeChapterOwner, getChapter, listChapterCollaborators, type Chapter } from '@mish/api-client/chapters';
-import { useListUsers } from '@mish/api-client/users';
-import { useTranslation } from '@mish/i18n';
+import { useFurtherPages } from '@mish/api-client/further-pages';
+import { getListUsersQueryOptions, useListUsers } from '@mish/api-client/users';
+import { usePartialNote, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { Checkbox } from '@mish/ui/checkbox';
 import { showToast } from '@mish/ui/toast';
@@ -13,6 +14,9 @@ import { useProblemText } from '../common/problem';
 const SelectDialog = lazyRetry(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
 
 type Step = null | 'pick' | 'confirm';
+
+/** Pages of 100 teachers the picker reads at most (#724). */
+const TEACHER_PAGES = 5;
 
 /** The 422 of `keepPreviousOwnerAs` (O5): the previous owner is no known teacher, or the list is full. */
 const keepRefusal = (error: unknown): string | null => {
@@ -40,6 +44,7 @@ export function ChangeOwner({
   onChanged: () => void;
 }) {
   const { t } = useTranslation('chapters');
+  const partialNote = usePartialNote();
   const problemText = useProblemText();
   const [step, setStep] = useState<Step>(null);
   const [picked, setPicked] = useState<{ id: string; name: string } | null>(null);
@@ -79,14 +84,20 @@ export function ChangeOwner({
     const timer = setTimeout(() => setDebounced(shortenQuery(search, MAX_USER_QUERY).text), 250);
     return () => clearTimeout(timer);
   }, [search]);
-  const users = useListUsers(
-    { role: 'teacher', size: 50, ...(debounced ? { q: debounced } : {}) },
-    { query: { enabled: isAdmin && step === 'pick' } },
+  const teacherParams = { role: 'teacher', size: 100, ...(debounced ? { q: debounced } : {}) } as const;
+  const users = useListUsers(teacherParams, { query: { enabled: isAdmin && step === 'pick' } });
+  // #724: the further pages too, so a teacher far down the list (the present owner) is there.
+  const { elements: teachers, read: teachersRead } = useFurtherPages(
+    users.data,
+    (page) => getListUsersQueryOptions({ ...teacherParams, page }),
+    { maxPages: TEACHER_PAGES, enabled: step === 'pick' },
   );
+  /** Names of the teachers listed before the last search: a choice made among them stays chosen. */
+  const namesRef = useRef(new Map<string, string>());
   if (!isAdmin) return null;
 
   const name = chapter.name ?? t('common.unnamed');
-  const items = (users.data?.elements ?? []).map((user) => ({ id: user.id, label: user.name }));
+  const items = teachers.map((user) => ({ id: user.id, label: user.name }));
   const close = () => {
     setStep(null);
     setPicked(null);
@@ -219,17 +230,24 @@ export function ChangeOwner({
             onSelect={(id) => {
               // A new pick (also after "Zpět") starts with the option off (O5: off by default).
               setKeep(false);
-              const user = users.data?.elements.find((u) => u.id === id);
-              setPicked({ id, name: user?.name ?? id });
+              const name = teachers.find((u) => u.id === id)?.name ?? namesRef.current.get(id);
+              // Only the present owner, chosen for the dialog, can be without a name (their page is not there): nothing
+              // changes then, and no confirmation names an id (#724).
+              if (name === undefined) return;
+              setPicked({ id, name });
               setUnsure('');
               setError(null);
               setStep('confirm');
             }}
-            onSearchChange={setSearch}
+            onSearchChange={(value) => {
+              for (const user of teachers) namesRef.current.set(user.id, user.name);
+              setSearch(value);
+            }}
             cancelLabel={t('owner.cancel')}
             confirmLabel={t('owner.pick')}
             listLabel={t('owner.list')}
             resultCount={(count) => t('owner.count', { count })}
+            note={partialNote('teachers', teachersRead)}
             empty={{
               title: users.isError ? t('owner.error') : t('owner.empty.title'),
               description: users.isError ? problemText(users.error) : t('owner.empty.text'),

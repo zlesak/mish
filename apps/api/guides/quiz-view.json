@@ -109,7 +109,7 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Spustit kvíz</b>. U kvízu s časovým limitem se v tu chvíli začne odpočítávat čas; než ho spustíte, nic neběží. Kvíz, který jste nedopsali, nabídne <b>Pokračovat v kvízu</b> se stejnými odpověďmi a se zbývajícím časem.",
+            "content": "Zvolte <b>Spustit kvíz</b>. U kvízu s časovým limitem se v tu chvíli začne odpočítávat čas; než ho spustíte, nic neběží. Pokus začne jen po tomto tlačítku (nebo po <b>Zkusit znovu</b> u výsledku): když stránku vyplňování otevřete jinak (tlačítkem Zpět, obnovením stránky, ze záložky) a žádný pokus neběží, ukáže časový limit a pokusy a na spuštění se nejdřív zeptá. Kvíz, který jste nedopsali, nabídne <b>Pokračovat v kvízu</b> se stejnými odpověďmi a se zbývajícím časem.",
             "meta": {},
             "items": []
           },
@@ -168,7 +168,7 @@
             "items": []
           },
           {
-            "content": "<b>Označení na modelu</b>: kliknutím do 3D modelu vyberte oblast, kterou otázka myslí. Bez myši vyberte písmeno v části <b>Nebo vyberte oblast podle písmene</b>; oblast s tímto písmenem se v modelu zvýrazní. Písmena jsou jen značky a o správnosti nic neříkají.",
+            "content": "<b>Označení na modelu</b>: kliknutím do 3D modelu vyberte oblast, kterou otázka myslí. Bez myši vyberte písmeno v části <b>Nebo vyberte oblast podle písmene</b>; oblast s tímto písmenem se v modelu zvýrazní. Písmena jsou jen značky a o správnosti nic neříkají. Když prohlížeč neumí zobrazit 3D model (WebGL 2), na tuto otázku v něm odpovědět nejde; otevřete kvíz v jiném prohlížeči nebo na jiném zařízení.",
             "meta": {},
             "items": []
           }
@@ -239,6 +239,36 @@
       "type": "paragraph",
       "data": {
         "text": "Čas běží dál podle serveru. Odpověď, která na server nedorazí do konce limitu a 15 sekund tolerance, se nezapočítá; kvíz vám po návratu sítě řekne, které otázky to jsou. Odpovědi čekající v prohlížeči se smažou po odeslání kvízu, po jeho uzavření a při odhlášení; na sdíleném počítači se proto vždy odhlaste."
+      }
+    },
+    {
+      "id": "h17a",
+      "type": "header",
+      "data": {
+        "text": "Vypršené přihlášení",
+        "level": 2
+      }
+    },
+    {
+      "id": "p17b",
+      "type": "paragraph",
+      "data": {
+        "text": "Když během kvízu vyprší přihlášení, objeví se dialog <i>Přihlášení vypršelo</i>. Zvolte <b>Přihlásit se znovu</b>. Odpovědi zůstanou na stránce a po přihlášení se odešlou, stránku proto nezavírejte. Čas kvízu s limitem běží dál; odpovědi, které server nedostane do konce limitu a 15 sekund tolerance, se nezapočítají."
+      }
+    },
+    {
+      "id": "h17c",
+      "type": "header",
+      "data": {
+        "text": "Kvíz otevřený ve dvou oknech",
+        "level": 2
+      }
+    },
+    {
+      "id": "p17d",
+      "type": "paragraph",
+      "data": {
+        "text": "Na kvíz odpovídejte jen v jednom okně. Když na něj odpovíte i v jiném okně nebo na jiném zařízení, stránka po návratu napíše <i>Kvíz je otevřený i jinde</i> a ukáže odpovědi uložené odtamtud; mohou nahradit vaši neodeslanou změnu. Když na to přijde až při odesílání, kvíz se neodevzdá: zkontrolujte odpovědi a odevzdejte ho znovu."
       }
     },
     {

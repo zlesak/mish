@@ -2,18 +2,19 @@
 // alice (lib/quiz-player-fixture.ts) and fills it in the real UI as the student; texts by "<namespace>:<key>" of the cs
 // catalogs (lib/texts.ts). Waits on what the page and the server report (saved state, headings), never fixed sleeps.
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 import { createBdd } from 'playwright-bdd';
 import { apiAs } from '../lib/api';
 import type { TestUser } from '../lib/keycloak';
-import { attemptPath, createQuizViaApi, questionCard, type QuizFixture } from '../lib/quiz-player-fixture';
+import { attemptPath, createQuizViaApi, pressStart, questionCard, type QuizFixture } from '../lib/quiz-player-fixture';
+import { hasWebGL2 } from '../lib/scene';
 import { useSession } from '../lib/session';
 import { catalogText, texts } from '../lib/texts';
 import { test as base } from './prihlaseni.steps';
 
-const test = base.extend<{ quiz: { current: QuizFixture | null; user: TestUser } }>({
+const test = base.extend<{ quiz: { current: QuizFixture | null; user: TestUser; cannotAnswer: number[] } }>({
   // eslint-disable-next-line no-empty-pattern
-  quiz: async ({}, use) => use({ current: null, user: 'bart' }),
+  quiz: async ({}, use) => use({ current: null, user: 'bart', cannotAnswer: [] }),
 });
 export { test };
 
@@ -47,6 +48,7 @@ async function goToQuestion(page: Page, n: number) {
 
 async function openAttempt(page: Page, quiz: QuizFixture) {
   await page.goto(attemptPath(quiz));
+  await pressStart(page);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(quiz.name);
 }
 
@@ -181,43 +183,79 @@ When('otevře otázku {int} a bez posunu přejde na další otázku', async ({ p
   ).toBeVisible();
 });
 
-Then('shrnutí vypisuje k doplnění otázky {string}', async ({ page }, list: string) => {
-  const numbers = list.split(',').map((n) => Number(n.trim()));
+/** The summary lists exactly these questions as not answered. */
+async function expectMissing(page: Page, numbers: number[]) {
+  // "Zbývá zodpovědět 1 otázka", "… 2 otázky", "… 5 otázek".
   await expect(
     page.getByRole('heading', { level: 2, name: new RegExp(`^Zbývá zodpovědět ${numbers.length} otáz`) }),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Otázka \d+$/ })).toHaveText(numbers.map((n) => `Otázka ${n}`));
+  await expect(page.getByRole('button', { name: /^Otázka \d+$/ })).toHaveText(
+    [...numbers].sort((a, b) => a - b).map((n) => `Otázka ${n}`),
+  );
+}
+
+Then('shrnutí vypisuje k doplnění otázky {string}', async ({ page }, list: string) => {
+  await expectMissing(
+    page,
+    list.split(',').map((n) => Number(n.trim())),
+  );
 });
 
 When('zodpoví otázky 1 a 2', async ({ page }) => {
   for (const n of [1, 2]) await answer(page, n);
 });
 
-When('otázku na model zodpoví jen klávesnicí písmenem {string}', async ({ page }, letter: string) => {
-  // To the question by keyboard: focus its number, Enter; then the letters with Tab and arrows (#41).
-  await stepButton(page, 6).focus();
-  await page.keyboard.press('Enter');
-  const card = questionCard(page, QUESTION[5]);
-  await expect(card).toBeVisible();
-  const letters = card.getByRole('group', { name: p.texture.letters });
-  const first = letters.getByRole('radio').first();
-  await first.focus();
-  await page.keyboard.press('Space');
-  const names = await letters
-    .getByRole('radio')
-    .evaluateAll((radios) => radios.map((r) => r.getAttribute('aria-label')));
-  const target = names.indexOf(fill(p.texture.letter, { letter }));
-  expect(target).toBeGreaterThanOrEqual(0);
-  for (let i = 0; i < target; i += 1) await page.keyboard.press('ArrowRight');
-  await expect(letters.getByRole('radio', { name: fill(p.texture.letter, { letter }) })).toBeChecked();
-  await expect(card.getByText(fill(p.texture.selected, { letter }), { exact: true })).toBeVisible();
-  await saved(page, 6);
-});
+/**
+ * Whether the question about areas can be answered here. Without WebGL 2 it says so and offers no letters (#720). Only
+ * Firefox on the runner may lack it: elsewhere a missing WebGL 2 fails, so the branch never hides a broken viewer.
+ */
+async function areasAnswerable(page: Page, browserName: string): Promise<boolean> {
+  const webgl2 = await hasWebGL2(page);
+  if (!webgl2) expect(browserName, 'WebGL 2 is missing').toBe('firefox');
+  return webgl2;
+}
 
-Then('čísla otázek ukazují nezodpovězenou jen otázku {int}', async ({ page }, n: number) => {
+async function expectAreasUnanswerable(card: Locator) {
+  await expect(card.getByText(p.texture.noModelTitle, { exact: true })).toBeVisible();
+  await expect(card.getByRole('group', { name: p.texture.letters })).toHaveCount(0);
+  await expect(card.getByRole('radio')).toHaveCount(0);
+}
+
+When(
+  'otázku na model zodpoví jen klávesnicí písmenem {string}',
+  async ({ page, quiz, browserName }, letter: string) => {
+    // To the question by keyboard: focus its number, Enter; then the letters with Tab and arrows (#41).
+    await stepButton(page, 6).focus();
+    await page.keyboard.press('Enter');
+    const card = questionCard(page, QUESTION[5]);
+    await expect(card).toBeVisible();
+    if (!(await areasAnswerable(page, browserName))) {
+      await expectAreasUnanswerable(card);
+      await expect(card.getByText(p.state.unanswered, { exact: true })).toBeVisible();
+      quiz.cannotAnswer.push(6);
+      return;
+    }
+    const letters = card.getByRole('group', { name: p.texture.letters });
+    const first = letters.getByRole('radio').first();
+    await first.focus();
+    await page.keyboard.press('Space');
+    const names = await letters
+      .getByRole('radio')
+      .evaluateAll((radios) => radios.map((r) => r.getAttribute('aria-label')));
+    const target = names.indexOf(fill(p.texture.letter, { letter }));
+    expect(target).toBeGreaterThanOrEqual(0);
+    for (let i = 0; i < target; i += 1) await page.keyboard.press('ArrowRight');
+    await expect(letters.getByRole('radio', { name: fill(p.texture.letter, { letter }) })).toBeChecked();
+    await expect(card.getByText(fill(p.texture.selected, { letter }), { exact: true })).toBeVisible();
+    await saved(page, 6);
+  },
+);
+
+Then('čísla otázek ukazují nezodpovězenou jen otázku {int}', async ({ page, quiz }, n: number) => {
+  const open = [n, ...quiz.cannotAnswer];
   const nav = page.getByRole('navigation', { name: p.nav.label });
   for (let i = 1; i <= 6; i += 1) {
-    const label = fill(i === n ? p.nav.questionUnanswered : p.nav.questionAnswered, { n: i });
+    const label = fill(open.includes(i) ? p.nav.questionUnanswered : p.nav.questionAnswered, { n: i });
     await expect(nav.getByRole('button', { name: label, exact: true })).toBeVisible();
   }
 });
@@ -230,9 +268,8 @@ When('přejde na otázku {int}', async ({ page }, n: number) => {
   await goToQuestion(page, n);
 });
 
-Then('shrnutí vypisuje k doplnění jen otázku {int}', async ({ page }, n: number) => {
-  await expect(page.getByRole('heading', { level: 2, name: 'Zbývá zodpovědět 1 otázka' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Otázka \d+$/ })).toHaveText([`Otázka ${n}`]);
+Then('shrnutí vypisuje k doplnění jen otázku {int}', async ({ page, quiz }, n: number) => {
+  await expectMissing(page, [n, ...quiz.cannotAnswer]);
 });
 
 When('kvíz opravdu odešle', async ({ page }) => {
@@ -324,8 +361,13 @@ When('otevře výsledek z dialogu', async ({ page }) => {
   await page.getByRole('alertdialog').getByRole('button', { name: p.closed.show }).click();
 });
 
-Then('model je nad volbou písmen a stránka nepřetéká do šířky', async ({ page }) => {
+Then('model je nad volbou písmen a stránka nepřetéká do šířky', async ({ page, browserName }) => {
   const card = questionCard(page, QUESTION[5]);
+  if (!(await areasAnswerable(page, browserName))) {
+    await expectAreasUnanswerable(card);
+    await noHorizontalOverflow(page);
+    return;
+  }
   const scene = card.getByRole('region', { name: p.texture.scene });
   const letters = card.getByRole('group', { name: p.texture.letters });
   await expect(scene).toBeVisible();

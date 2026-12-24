@@ -1,4 +1,7 @@
 import 'reflect-metadata';
+import type { MongoClient } from 'mongodb';
+import { KIT_MONGO } from '@mish/service-kit';
+import { loseCommitAnswer, repeatAfterLostCommit } from '../../lost-commit';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Global, Module, type INestApplication } from '@nestjs/common';
@@ -47,6 +50,14 @@ import {
   type ChapterVersionDocument,
 } from '../../../src/modules/chapters/versions/version';
 import { areaIdOf, modelAreas } from '../../shared/areas.fixture';
+import {
+  AUTHORS,
+  AUTHORS_ASCENDING,
+  EMPTY_AFTER_FOLDING,
+  HITS,
+  MISSES,
+  SEARCHED_NAME,
+} from '../../shared/name-queries';
 
 // The chapters module end to end on a Testcontainers Mongo replica set (M2-5 Done): CH and CRS rules, access by the
 // matrix (D5, D7, R35) in detail *and* list, content sanitized on every write (T-B7-01), versions (CH-023, R36), events
@@ -186,6 +197,9 @@ const alice = () => auth('alice', ['teacher']);
 const dana = () => auth('dana', ['teacher']);
 const bart = () => auth('bart', ['student']);
 const carol = () => auth('carol', ['admin']);
+const bearer = async (sub: string, roles: string[], claims: Record<string, unknown>) => ({
+  Authorization: `Bearer ${await issuer.token({ sub, roles, claims })}`,
+});
 const chapters = () => t.db.collection<ChapterDocument>(CHAPTERS_COLLECTION);
 const outbox = () => t.db.collection<OutboxDocument>(OUTBOX_COLLECTION);
 /** Events of a chapter, ordered by the chapter version they carry, then by type (the outbox itself has no order). */
@@ -348,6 +362,52 @@ describe('createChapter with Idempotency-Key (#524)', () => {
     expect(again.headers['idempotent-replay']).toBe('true');
     expect(again.body).toEqual(first.body);
     expect(await chapters().countDocuments()).toBe(1);
+  });
+
+  it('a chapter whose commit is not answered is not created a second time by the repeat (#737)', async () => {
+    const commit = loseCommitAnswer(
+      app.get<MongoClient>(KIT_MONGO),
+      async () => (await chapters().countDocuments()) > 0,
+    );
+    const send = async () =>
+      http()
+        .post('/api/chapters')
+        .set(await alice())
+        .set('Idempotency-Key', 'lost-commit-chapter')
+        .send(input());
+    try {
+      expect((await send()).status).toBe(503);
+      expect(commit.lost()).toBe(true);
+      const again = await send();
+      expect(await chapters().countDocuments()).toBe(1);
+      expect(again.status).toBe(409);
+      expect(again.body.code).toBe('REQUEST_ALREADY_DONE');
+      expect(again.body.params).toEqual({ id: (await chapters().findOne({}))!._id });
+    } finally {
+      commit.restore();
+    }
+  });
+});
+
+describe('restoreChapterVersion with Idempotency-Key (#737)', () => {
+  it('a restore whose commit is not answered is not applied a second time', async () => {
+    const id = await createId();
+    const saved = await http()
+      .put(`/api/chapters/${id}`)
+      .set(await alice())
+      .send(input({ name: 'Lebka 2', version: 1 }));
+    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+    const made = await repeatAfterLostCommit(
+      app.get<MongoClient>(KIT_MONGO),
+      async () => (await chapters().findOne({ _id: id }))?.version === 3,
+      async () =>
+        http()
+          .post(`/api/chapters/${id}/versions/1/restore?version=2`)
+          .set(await alice())
+          .set('Idempotency-Key', 'lost-commit-restore'),
+    );
+    expect(made).toBe(id);
+    expect((await chapters().findOne({ _id: id }))?.version).toBe(3);
   });
 });
 
@@ -1001,6 +1061,88 @@ describe('listChapters filters (#91)', () => {
   });
 });
 
+describe('listChapters: names are searched and sorted by the folded key (SRC-008, #733)', () => {
+  const ids = async (query: Record<string, string>) => {
+    const res = await http()
+      .get('/api/chapters')
+      .query({ sortBy: 'name', ...query })
+      .set(await alice());
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    return (res.body.elements as { id: string }[]).map((e) => e.id);
+  };
+
+  it('name, searchText and creatorName: without diacritics, any case and spacing, literally', async () => {
+    const ondrej = () => bearer('ondrej', ['teacher'], { name: SEARCHED_NAME });
+    const found = await createId({ name: SEARCHED_NAME }, ondrej);
+    const other = await createId({ name: 'Pánev' });
+    for (const param of ['name', 'searchText', 'creatorName']) {
+      for (const q of HITS) expect(await ids({ [param]: q }), `${param}=${q}`).toEqual([found]);
+      for (const q of MISSES) expect(await ids({ [param]: q }), `${param}=${q}`).toEqual([]);
+      for (const q of EMPTY_AFTER_FOLDING) expect(await ids({ [param]: q }), `${param}=${q}`).toEqual([other, found]);
+    }
+    for (const q of EMPTY_AFTER_FOLDING) expect(await ids({ modelName: q }), q).toEqual([other, found]);
+    const listed = await http()
+      .get('/api/chapters')
+      .set(await alice());
+    expect(JSON.stringify(listed.body)).not.toMatch(/nameKey|creatorNameKey/);
+  });
+
+  it('sortBy=creatorName orders the authors without regard to diacritics and case', async () => {
+    for (const [i, name] of AUTHORS.entries())
+      await createId({ name: 'Kapitola' }, () => bearer(`autor-${i}`, ['teacher'], { name }));
+    for (const sortDir of ['asc', 'desc']) {
+      const res = await http()
+        .get('/api/chapters')
+        .query({ sortBy: 'creatorName', sortDir })
+        .set(await alice());
+      const names = (res.body.elements as { creatorName: string }[]).map((e) => e.creatorName);
+      expect(sortDir === 'asc' ? names : names.reverse()).toEqual(AUTHORS_ASCENDING);
+    }
+  });
+
+  it('a query of the maximum length is accepted even when folding makes it longer', async () => {
+    expect(await ids({ name: '한'.repeat(200) })).toEqual([]);
+    const res = await http()
+      .get('/api/chapters')
+      .query({ name: 'a'.repeat(201) })
+      .set(await alice());
+    expect(res.status).toBe(400);
+  });
+
+  it('the key follows an edit and a restore of a version', async () => {
+    const id = await createId({ name: 'Srdeční' });
+    const renamed = await http()
+      .put(`/api/chapters/${id}`)
+      .set(await alice())
+      .send({ ...input({ name: 'Plíce' }), version: 1 });
+    expect(renamed.status, JSON.stringify(renamed.body)).toBe(200);
+    expect(await ids({ name: 'plice' })).toEqual([id]);
+    expect(await ids({ name: 'srdecni' })).toEqual([]);
+    const restored = await http()
+      .post(`/api/chapters/${id}/versions/1/restore?version=2`)
+      .set(await alice());
+    expect(restored.status, JSON.stringify(restored.body)).toBe(200);
+    expect(await ids({ name: 'srdecni' })).toEqual([id]);
+    expect(await ids({ name: 'plice' })).toEqual([]);
+  });
+
+  it('names that fold alike keep one order across pages; accented names sort next to their letters', async () => {
+    const same = [];
+    for (const name of ['Šrám', 'sram', 'SRAM', 'šrám']) same.push(await createId({ name }));
+    const c = await createId({ name: 'Cévy' });
+    const cc = await createId({ name: 'Čelo' });
+    const d = await createId({ name: 'Dáseň' });
+    for (const sortDir of ['asc', 'desc']) {
+      const all = await ids({ sortDir });
+      const paged: string[] = [];
+      for (let page = 0; page < 7; page++) paged.push(...(await ids({ sortDir, size: '1', page: String(page) })));
+      expect(paged).toEqual(all);
+      const asc = sortDir === 'asc' ? all : [...all].reverse();
+      expect(asc).toEqual([cc, c, d, ...[...same].sort()]);
+    }
+  });
+});
+
 describe('listChapters?searchText with the search index (R26, SRC-007, M2-9)', () => {
   const ids = async (q: string, who = alice) =>
     (
@@ -1276,6 +1418,7 @@ async function seedCase(c: CellCase, sub: string): Promise<void> {
     _id: 'ch-1',
     name: 'Lebka',
     nameKey: 'lebka',
+    creatorNameKey: '',
     description: null,
     content: basic() as never,
     mainModelId: 'm-pub',
@@ -1348,6 +1491,7 @@ async function seedReadingCase(c: CellCase, sub: string, readable: boolean): Pro
     _id: 'ch-1',
     name: 'Lebka',
     nameKey: 'lebka',
+    creatorNameKey: '',
     description: null,
     content: basic() as never,
     mainModelId: 'm-pub',
@@ -2196,6 +2340,7 @@ describe('every readable-chapter filter answers as getChapter (#374)', () => {
         _id: v.id,
         name: v.id,
         nameKey: v.id,
+        creatorNameKey: '',
         description: null,
         content: basic() as never,
         mainModelId: 'm-pub',

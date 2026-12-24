@@ -10,6 +10,7 @@ import { ObjectId, type MongoClient } from 'mongodb';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import { parse } from 'yaml';
+import { repeatAfterLostCommit } from '../../lost-commit';
 import { parseQuiz, type Quiz } from '@mish/quiz-core';
 import {
   cellCases,
@@ -41,6 +42,14 @@ import { makeItemId, QuizzesService } from '../../../src/modules/quizzes/quizzes
 import { gateAreas, settledWithin } from '../../shared/areas-gate.fixture';
 import { areaIdOf, modelAreas } from '../../shared/areas.fixture';
 import { afterNextRead } from '../../shared/write-races';
+import {
+  AUTHORS,
+  AUTHORS_ASCENDING,
+  EMPTY_AFTER_FOLDING,
+  HITS,
+  MISSES,
+  SEARCHED_NAME,
+} from '../../shared/name-queries';
 
 // The quizzes module end to end on a Testcontainers Mongo replica set (M3-4 Done): QZ rules of the service layer, the
 // key only for owner and admin (AUTH-013, S1, S2/QZ-045), read access by the matrix in detail and list (D7, R49),
@@ -295,6 +304,17 @@ const PROBLEM = 'common.yaml#/components/schemas/Problem';
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 // ------------------------------------------------------------------------------------------------- create and read
+
+describe('createQuiz with Idempotency-Key (#737)', () => {
+  it('a quiz whose commit is not answered is not created a second time', async () => {
+    const made = await repeatAfterLostCommit(
+      app.get<MongoClient>(KIT_MONGO),
+      async () => (await quizzes().countDocuments()) > 0,
+      async () => create({}, alice, { 'Idempotency-Key': 'lost-commit-quiz' }),
+    );
+    expect((await quizzes().find().toArray()).map((q) => String(q._id))).toEqual([made]);
+  });
+});
 
 describe('create and read (QZ-034, QZ-037, QZ-004, QZ-028, QZ-036)', () => {
   it('QZ-034/QZ-037: draft, server ids, key remapped, caller is author and owner, version 1, Location; QuizWithAnswers', async () => {
@@ -632,6 +652,36 @@ describe('read access: detail and list agree (D7, QZ-039, QZ-040, QZ-042, R49)',
       .set(await carol())
       .send({ ...input({ name: 'Upraveno správcem' }), version: 1 });
     expect(admin.status, JSON.stringify(admin.body)).toBe(200);
+  });
+
+  it('#733: name, searchText and creatorName without diacritics, any case and spacing, literally', async () => {
+    const named: Who = async () => ({
+      Authorization: `Bearer ${await issuer.token({ sub: 'ondrej', roles: ['teacher'], claims: { name: SEARCHED_NAME } })}`,
+    });
+    const found = (await createQuiz({ name: SEARCHED_NAME }, named)).id;
+    await createQuiz({ name: 'Pánev' });
+    const list = async (query: Record<string, string>) => {
+      const res = await get(`/api/quizzes?${new URLSearchParams(query)}`, alice);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return (res.body.elements as { id: string }[]).map((e) => e.id);
+    };
+    for (const param of ['name', 'searchText', 'creatorName']) {
+      for (const q of HITS) expect(await list({ [param]: q }), `${param}=${q}`).toEqual([found]);
+      for (const q of MISSES) expect(await list({ [param]: q }), `${param}=${q}`).toEqual([]);
+      for (const q of EMPTY_AFTER_FOLDING) expect(await list({ [param]: q }), `${param}=${q}`).toHaveLength(2);
+    }
+  });
+
+  it('sortBy=creatorName orders the authors without regard to diacritics and case', async () => {
+    for (const [i, name] of AUTHORS.entries())
+      await createQuiz({ name: 'Kvíz' }, async () => ({
+        Authorization: `Bearer ${await issuer.token({ sub: `autor-${i}`, roles: ['teacher'], claims: { name } })}`,
+      }));
+    for (const sortDir of ['asc', 'desc']) {
+      const res = await get(`/api/quizzes?sortBy=creatorName&sortDir=${sortDir}`, alice);
+      const names = (res.body.elements as { creatorName: string }[]).map((e) => e.creatorName);
+      expect(sortDir === 'asc' ? names : names.reverse()).toEqual(AUTHORS_ASCENDING);
+    }
   });
 
   it('QZ-042/SRC-009: filters by chapter, state, owner, author and name (literal, without case and diacritics); sort by author', async () => {

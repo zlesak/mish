@@ -9,7 +9,7 @@ import {
   type MongoClient,
   type Sort,
 } from 'mongodb';
-import { areaExists, checkChapter, type ChapterContent } from '@mish/content';
+import { areaExists, checkChapter, normalizeSearchText, type ChapterContent } from '@mish/content';
 import {
   decide,
   DomainEventPublisher,
@@ -24,6 +24,7 @@ import {
   type PermissionMatrix,
   type Principal,
   type Result,
+  noteIdempotentWrite,
 } from '@mish/service-kit';
 import {
   chapterFacts,
@@ -219,26 +220,27 @@ export class ChaptersService {
     if (shareable === 'mine')
       and.push({ $or: [{ ownerId: principal.sub }, { 'collaborators.userId': principal.sub }] });
     // `name` and `searchText` both given = both apply (AND), neither silently wins (DEVCR-M2-5 NIT4).
-    const name = query.name?.trim();
-    if (name) and.push({ name: { $regex: literalRegex(name), $options: 'i' } });
+    // SRC-008: every name is matched on its stored folded key, the typed text folded the same way and then escaped.
+    const name = normalizeSearchText(query.name ?? '');
+    if (name) and.push({ nameKey: { $regex: literalRegex(name) } });
     // SRC-007, R26: `searchText` = the name contains it (here, at once) OR the indexed text contains every word of it
     // (the `search` projection, after its consumer ran, AS-05). The ids come without authorization; the access filter
     // above and the other filters still apply to them.
     const searchText = query.searchText?.trim();
-    if (searchText) {
+    const searchKey = normalizeSearchText(searchText ?? '');
+    if (searchText && searchKey) {
       const ids = await this.search.matchChapterIds(searchText);
-      and.push({ $or: [{ name: { $regex: literalRegex(searchText), $options: 'i' } }, { _id: { $in: [...ids] } }] });
+      and.push({ $or: [{ nameKey: { $regex: literalRegex(searchKey) } }, { _id: { $in: [...ids] } }] });
     }
     if (query.creatorId !== undefined) and.push({ creatorId: { $in: query.creatorId } });
-    if (query.creatorName?.trim()) {
-      and.push({ creatorName: { $regex: literalRegex(query.creatorName.trim()), $options: 'i' } });
-    }
+    const creatorName = normalizeSearchText(query.creatorName ?? '');
+    if (creatorName) and.push({ creatorNameKey: { $regex: literalRegex(creatorName) } });
     if (query.ownerId !== undefined) and.push({ ownerId: query.ownerId });
     if (query.state !== undefined) and.push({ state: query.state });
     if (query.modelId !== undefined) and.push({ modelIds: { $in: query.modelId } });
     // CH-039 (PV-8): the stored projection; the caller's filter is then chapter.list-issues' alone (the controller).
     if (query.hasIssues === true) and.push({ issueCount: { $gt: 0 } });
-    if (query.modelName?.trim()) {
+    if (query.modelName !== undefined && normalizeSearchText(query.modelName)) {
       const ids = await this.models.findModelIdsByName(query.modelName.trim());
       if (ids.length === 0) return empty;
       and.push({ modelIds: { $in: [...ids] } });
@@ -255,7 +257,8 @@ export class ChaptersService {
     }
     const where: Filter<ChapterDocument> = and.length === 1 ? and[0]! : { $and: and };
     const dir = query.sortDir === 'asc' ? 1 : -1;
-    const field = query.sortBy === 'name' ? 'nameKey' : query.sortBy;
+    const field =
+      query.sortBy === 'name' ? 'nameKey' : query.sortBy === 'creatorName' ? 'creatorNameKey' : query.sortBy;
     const sort: Sort = { [field]: dir, _id: dir };
     const [docs, total] = await Promise.all([
       this.collection
@@ -305,6 +308,7 @@ export class ChaptersService {
     const images = await this.images.resolveContent(prepared.value.content, actor, id);
     if (!images.ok) return images;
     const now = new Date();
+    const creatorName = await this.users.displayName(ownerId);
     const doc: ChapterDocument = {
       _id: id,
       ...stored({ ...prepared.value, content: images.value.content }),
@@ -314,7 +318,8 @@ export class ChaptersService {
       // R32: the creator's display name from the known users. The users interceptor records the caller before this
       // handler runs, so a verified request is known; if that write failed the name stays null (never a guess).
       // Existing documents are not backfilled (pre-release data).
-      creatorName: await this.users.displayName(ownerId),
+      creatorName,
+      creatorNameKey: normalizeSearchText(creatorName ?? ''),
       created: now,
       updated: now,
       version: 1,
@@ -331,6 +336,7 @@ export class ChaptersService {
       await this.transaction(async (session) => {
         if (worker) await worker.fence(session);
         await collection.insertOne(doc, { session });
+        await noteIdempotentWrite(session, { id: id });
         await storeChapterIssues(worker?.db ?? this.mongo.db(), this.models, session, doc); // CH-039 (PV-8)
         // FILE-027: the images this chapter uses, in the same transaction.
         const unlinked = await this.images.link(worker?.db ?? this.mongo.db(), session, id, images.value.imageIds);
@@ -1023,6 +1029,7 @@ export class ChaptersService {
           { $push: { accessGrants: grant } },
           { session },
         );
+        if (res.matchedCount === 1) await noteIdempotentWrite(session, { id: grant.id });
         return res.matchedCount;
       });
     } catch (e) {
@@ -1155,6 +1162,7 @@ export class ChaptersService {
           }
           if (options.history) await recordVersion(store.db, session, before);
           const after = await change(session, before);
+          await noteIdempotentWrite(session, { id: id });
           await options.worker?.succeed(session);
           return after;
         }, store.client),
@@ -1301,7 +1309,7 @@ function stored(p: PreparedChapter): {
 } {
   return {
     name: p.name,
-    nameKey: p.name.toLocaleLowerCase('cs'),
+    nameKey: normalizeSearchText(p.name),
     description: p.description,
     content: p.content,
     mainModelId: p.mainModelId,

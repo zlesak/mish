@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MAX_USER_QUERY, shortenQuery } from '@mish/api-client';
 import { useSearchTeachers } from '@mish/api-client/users';
-import { useTranslation } from '@mish/i18n';
+import { useFullSearchNote, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { isSearchable } from '@mish/access';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
@@ -35,6 +35,7 @@ export function OwnersSection({
   onNamed: (id: string, name: string) => void;
 }) {
   const { t } = useTranslation('courses');
+  const fullNote = useFullSearchNote();
   const problemText = useProblemText();
   const [picking, setPicking] = useState(false);
   const [query, setQuery] = useState('');
@@ -70,7 +71,9 @@ export function OwnersSection({
       <ul className={styles.ownerList} aria-label={t('owners.list')}>
         {ownerIds.map((id) => (
           <li key={id} className={styles.ownerRow}>
-            <span>{id === viewerId ? t('owners.you', { name: ownerName(id) }) : ownerName(id)}</span>
+            <span className={styles.ownerName}>
+              {id === viewerId ? t('owners.you', { name: ownerName(id) }) : ownerName(id)}
+            </span>
             <Button
               id={removeId(id)}
               variant="quiet"
@@ -122,6 +125,7 @@ export function OwnersSection({
             confirmLabel={t('owners.picker.pick')}
             listLabel={t('owners.picker.list')}
             resultCount={(count) => t('owners.picker.count', { count })}
+            note={fullNote(found.data)}
             empty={
               !isSearchable(query)
                 ? { title: t('owners.picker.short.title'), description: t('owners.picker.short.text') }

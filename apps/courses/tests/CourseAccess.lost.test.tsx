@@ -36,16 +36,26 @@ let grants: Grant[];
 let unreadable: boolean;
 /** As the server's idempotency: a key answers with the grant it made then, also after that grant was removed. */
 const answered = new Map<string, Grant>();
+/** #737: the answer of a stored key was not stored: a repeat gets only the id of the grant. */
+let answerUnstored = false;
 const keys: (string | null)[] = [];
 let made = 0;
+/** 0: one group; else so many groups, in pages of 100. */
+let manyGroups = 0;
+let furtherFail = false;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   const method = init?.method ?? 'GET';
   if (mode === 'offline') throw new TypeError('Failed to fetch');
   if (method === 'GET' && url.pathname === '/api/courses/K/access-grants')
     return unreadable ? problem(503, 'SERVICE_UNAVAILABLE') : json(grants);
-  if (method === 'GET' && url.pathname === '/api/groups')
-    return json({ total: 1, page: 0, elements: [{ id: 'g1', name: 'Kroužek' }] });
+  if (method === 'GET' && url.pathname === '/api/groups') {
+    if (!manyGroups) return json({ total: 1, page: 0, elements: [{ id: 'g1', name: 'Kroužek' }] });
+    const page = Number(url.searchParams.get('page'));
+    if (page > 0 && furtherFail) return problem(503, 'SERVICE_UNAVAILABLE');
+    const elements = Array.from({ length: 100 }, (_, i) => ({ id: `g${page * 100 + i}`, name: `S${page * 100 + i}` }));
+    return json({ total: manyGroups, page, elements });
+  }
   if (method === 'GET') return problem(404, 'NOT_FOUND');
   const key = new Headers(init?.headers).get('Idempotency-Key');
   if (method === 'POST') keys.push(key);
@@ -59,6 +69,10 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     return new Response(null, { status: 204 });
   }
   let held = key ? answered.get(key) : undefined;
+  if (held && answerUnstored) {
+    const done = { type: 'x', title: 'x', status: 409, code: 'REQUEST_ALREADY_DONE', params: { id: held.id } };
+    return json(done, 409);
+  }
   if (!held) {
     held = {
       ...grant,
@@ -81,6 +95,8 @@ beforeAll(async () => {
   vi.stubGlobal('fetch', fetchSpy);
 }, 60_000);
 afterEach(() => {
+  manyGroups = 0;
+  furtherFail = false;
   cleanup();
   vi.restoreAllMocks();
 });
@@ -102,6 +118,38 @@ const goOffline = () => {
   vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
 };
 
+describe('the names of groups in the access of a course (#724)', () => {
+  const to = (groupId: string) => ({ ...grant, id: groupId, target: { type: 'group', groupId } });
+  beforeAll(async () => {
+    await i18n.changeLanguage('cs');
+  });
+
+  it('are read from every page', async () => {
+    manyGroups = 300;
+    grants = [to('g250')];
+    panel();
+    expect(await screen.findByText(i18n.t('courses:access.target.group', { name: 'S250' }))).toBeTruthy();
+    expect(screen.queryByText(/Názvy jsou načtené/)).toBeNull();
+  });
+
+  it('say so when a further page fails', async () => {
+    manyGroups = 200;
+    furtherFail = true;
+    grants = [to('g150')];
+    panel();
+    expect(await screen.findByText(/Názvy jsou načtené u 100 z 200 skupin\./)).toBeTruthy();
+    expect(screen.getByText(c('access.target.groupHidden'))).toBeTruthy();
+  });
+
+  it('say so when a group is beyond the pages read', async () => {
+    manyGroups = 1200;
+    grants = [to('g1100')];
+    panel();
+    expect(await screen.findByText(/Názvy jsou načtené u 1\s000 z 1\s200 skupin\./)).toBeTruthy();
+    expect(screen.getByText(c('access.target.groupHidden'))).toBeTruthy();
+  });
+});
+
 describe.each(['cs', 'en'])('#679: the access of a course, %s', (language) => {
   beforeAll(async () => {
     await i18n.changeLanguage(language);
@@ -111,6 +159,7 @@ describe.each(['cs', 'en'])('#679: the access of a course, %s', (language) => {
     unreadable = false;
     grants = [];
     answered.clear();
+    answerUnstored = false;
     keys.length = 0;
     made = 0;
     vi.mocked(showToast).mockClear();
@@ -233,6 +282,28 @@ describe.each(['cs', 'en'])('#679: the access of a course, %s', (language) => {
     expect(grants).toHaveLength(1);
     expect(keys).toHaveLength(3);
     expect(keys[1]).toBe(keys[0]);
+    expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  it('adding: a repeat answered REQUEST_ALREADY_DONE ends as added, no second grant (#737)', async () => {
+    const { send } = await lostUnread();
+    unreadable = false;
+    answerUnstored = true;
+    await send();
+    await closed();
+    expect(keys).toEqual([keys[0], keys[0]]);
+    expect(grants).toHaveLength(1);
+  });
+
+  it('adding: REQUEST_ALREADY_DONE for a grant removed meanwhile: it is made anew (#737)', async () => {
+    const { send } = await lostUnread();
+    unreadable = false;
+    answerUnstored = true;
+    grants = [];
+    await send();
+    await closed();
+    expect(grants).toHaveLength(1);
+    expect(keys).toHaveLength(3);
     expect(keys[2]).not.toBe(keys[0]);
   });
 

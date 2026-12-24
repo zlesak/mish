@@ -1154,6 +1154,41 @@ describe('editing a stored quiz', () => {
     expect(unsaved()).toBe(true);
   });
 
+  it('a reload asks while the save is on its way, not once it is stored', async () => {
+    const reloadAsks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const usual = replies.update;
+    replies.update = () => gate.then(() => usual()) as unknown as Response;
+    await openStored();
+    enter(field(t('basics.name')), '!');
+    await user().click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/quizzes/q1')).toHaveLength(1));
+    expect(reloadAsks()).toBe(true);
+    await act(async () => release());
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    expect(reloadAsks()).toBe(false);
+  });
+
+  it('#715: the text is stored as the save goes out, and stays when it is left and the save fails', async () => {
+    let reject!: (error: Error) => void;
+    const gate = new Promise<Response>((_, refuse) => (reject = refuse));
+    replies.update = () => gate as unknown as Response;
+    const record = () => drafts.store!.data.get('alice-sub:quiz:q1')?.body as { name: string } | undefined;
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), '!');
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    // Well before the five seconds of the usual write.
+    await waitFor(() => expect(record()?.name).toContain('!'));
+    await u.click(screen.getByRole('button', { name: t('bar.cancel') }));
+    const dialog = await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    await u.click(within(dialog).getByRole('button', { name: i18n.t('common:save.leave.leave') }));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    await act(async () => reject(new TypeError('Failed to fetch')));
+    expect(record()?.name).toContain('!');
+  });
+
   it('unsaved changes: "Zrušit" asks "Odejít bez uložení?", staying keeps the form and leaving goes to the quiz', async () => {
     await openStored();
     const u = user();
@@ -1457,6 +1492,16 @@ describe('leaving and the local draft (#67, R57, NAV-006, NAV-007)', () => {
     await openStored();
     await user().click(await screen.findByRole('button', { name: t('localDraft.restore') }));
     await waitFor(() => expect((field(t('basics.name')) as HTMLInputElement).value).toBe('Rozepsaný kvíz'));
+  });
+
+  it('#724: a restored draft with a deleted chapter says so instead of its id, and "Kontrola" finds it', async () => {
+    await seed({ body: { ...fromQuiz(storedQuiz([single]) as never), chapterId: 'deleted-chapter' } });
+    await openStored();
+    await user().click(await screen.findByRole('button', { name: t('localDraft.restore') }));
+    const chapter = await screen.findByRole('button', { name: new RegExp(`^${t('basics.chapter')}`) });
+    await waitFor(() => expect(chapter.textContent).toBe(t('basics.chapterGone')));
+    await waitFor(() => expect(document.body.textContent).toContain(t('findings.CHAPTER_NOT_FOUND')));
+    expect(screen.queryByText('deleted-chapter')).toBeNull();
   });
 
   it('#438: "Obnovit" restarts the form and gives the focus to "Obnoveny neuložené změny", not to <body>', async () => {
@@ -2351,7 +2396,7 @@ function storingServer() {
   const usual = fetchSpy.getMockImplementation()!;
   const server = {
     gate: undefined as Promise<void> | undefined,
-    lose: undefined as 'stored' | 'not stored' | 'changed' | undefined,
+    lose: undefined as 'stored' | 'not stored' | 'changed' | 'failed' | undefined,
     publish: undefined as (() => Response) | undefined,
   };
   let n = 0;
@@ -2378,6 +2423,7 @@ function storingServer() {
     server.lose = undefined;
     if (!create && body['version'] !== stored!['version']) return problem(409, 'VERSION_CONFLICT');
     await server.gate;
+    if (lose === 'failed') return problem(500, 'INTERNAL_ERROR');
     if (lose !== 'not stored') {
       const version = create ? 1 : (body['version'] as number) + 1;
       stored = { ...(stored ?? createdQuiz('new1', {})), ...reId(body), version };
@@ -2505,7 +2551,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     expect(drafts.store!.data.get('alice-sub:quiz:q1')?.body).toMatchObject({ name: 'Kosti stehna dál' });
   });
 
-  async function loseSave(lose: 'stored' | 'not stored' | 'changed') {
+  async function loseSave(lose: 'stored' | 'not stored' | 'changed' | 'failed') {
     await openStored();
     enter(nameField(), ' moje');
     fake.server.lose = lose;
@@ -2525,6 +2571,12 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     await press('bar.saveDraft');
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
     expect(puts().map((p) => p['version'])).toEqual([3, 3]);
+  });
+
+  it('a 500 on saving says the fault is ours and that it is not known whether it was saved (#723)', async () => {
+    await loseSave('failed');
+    expect(await screen.findByText(i18n.t('common:saveServerFault'))).toBeTruthy();
+    expect(screen.queryByText(t('notSaved.text'))).toBeNull();
   });
 
   it('a save without an answer over which the quiz holds something else is a conflict', async () => {
@@ -2875,6 +2927,17 @@ describe('a create without an answer: the next save finds out what happened (#64
       expect(puts()).toEqual([expect.objectContaining({ name: 'Nový dál', version: 1 })]);
     },
   );
+
+  it('a repeat answered REQUEST_ALREADY_DONE: the made quiz is read and the change is its edit (#737)', async () => {
+    await fillAndSave();
+    enter(nameField(), ' dál');
+    replies.create = () =>
+      json({ type: 'x', title: 'x', status: 409, code: 'REQUEST_ALREADY_DONE', params: { id: 'new1' } }, 409);
+    await save();
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/new1'));
+    expect(posts()).toHaveLength(2);
+    expect(puts()).toEqual([expect.objectContaining({ name: 'Nový dál', version: 1 })]);
+  });
 
   it('says it cannot be found out and creates nothing, as often as the author saves', async () => {
     lose = ['stored', 'not stored', 'not stored'];

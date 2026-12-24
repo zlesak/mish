@@ -10,9 +10,11 @@ export interface UseAuth {
   hasRole(role: Role): boolean;
   /** Full-page sign-in, back to `returnTo` (default: the current page). */
   signIn(returnTo?: string): Promise<void>;
+  /** `signIn` back to the current page for a button: a failure goes to `/sign-in`, which says so. */
+  signInFromPage(): Promise<void>;
   signOut: AuthClient['signOut'];
   /** Re-login in a popup without leaving the page (call from a click). */
-  reauthenticate(): Promise<boolean>;
+  reauthenticate: AuthClient['reauthenticate'];
   dismissReauthentication(): void;
 }
 
@@ -25,16 +27,18 @@ export function useAuth(): UseAuth {
   const user = state.status === 'signed-in' || state.status === 'expired' ? state.user : undefined;
   const hasRole = useCallback((role: Role) => user?.roles.includes(role) ?? false, [user]);
   const signIn = useCallback((returnTo?: string) => client.signIn(returnTo ?? here()), [client]);
+  const signInFromPage = useCallback(() => client.signInFromPage(here()), [client]);
   return useMemo(
     () => ({
       state,
       user,
       hasRole,
       signIn,
+      signInFromPage,
       signOut: client.signOut,
       reauthenticate: client.reauthenticate,
       dismissReauthentication: client.dismissReauthentication,
     }),
-    [state, user, hasRole, signIn, client],
+    [state, user, hasRole, signIn, signInFromPage, client],
   );
 }

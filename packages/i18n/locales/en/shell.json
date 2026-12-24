@@ -41,7 +41,9 @@
   "remote": {
     "loading": "Loading…",
     "failedTitle": "Part of the application is unavailable",
-    "failed": "This part of the application could not be loaded. Try reloading the page."
+    "failed": "This part of the application could not be loaded. Try reloading the page.",
+    "slow": "Loading is taking longer than usual. Check your connection, or try again.",
+    "failedSaved": "Your changes are saved, but this part of the application could not be loaded. Try reloading the page."
   },
   "notFound": {
     "title": "We could not find this page",
@@ -52,6 +54,7 @@
   "signIn": {
     "redirecting": "Redirecting to sign-in…",
     "unavailableHint": "General information about the application works without signing in.",
+    "unavailableNote": "Signing in doesn't work right now.",
     "retry": "Try again",
     "info": "About the application",
     "title": "Sign-in is not working right now"
@@ -103,11 +106,14 @@
     "expiredTitle": "Your session has expired",
     "expiredText": "Your unsaved work stays on the page. Sign in again in a new window, then continue.",
     "signInAgain": "Sign in again",
+    "signingIn": "Signing in…",
     "later": "Close",
     "close": "Close dialog",
     "failed": "Sign-in could not be completed. Allow pop-up windows for this page and try again.",
+    "unavailable": "Signing in doesn't work right now. Please try again in a while.",
     "dismissedText": "Your unsaved work is still on the page. You can save it after signing in again.",
     "reload": "Someone else signed in. Load the page again",
+    "signedOutReload": "You have signed out. Reload the page",
     "finishSignOut": "Finish signing out"
   },
   "header": {

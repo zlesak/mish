@@ -3,6 +3,8 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { GridFSBucket, ObjectId, type ClientSession, type Db, type MongoClient } from 'mongodb';
 import { MAX_SVG_BYTES, sanitizeSvg } from '@mish/content/schema';
+import { jpegBroken, PngInspector } from '@mish/model-files';
+import { isCommitUnknown } from '@mish/service-kit';
 import {
   CHAPTER_IMAGE_UPLOADERS_COLLECTION,
   CHAPTER_IMAGES_BUCKET,
@@ -38,6 +40,12 @@ export interface PreparedImage {
   readonly height: number | null;
   /** The bytes to store: metadata removed (FILE-025), SVG in the whitelist's canonical form. */
   readonly data: Buffer;
+}
+
+function pngLacksData(bytes: Buffer): boolean {
+  const inspector = new PngInspector();
+  inspector.feed(bytes);
+  return inspector.result() === 'broken';
 }
 
 /**
@@ -76,6 +84,9 @@ export function prepareImage(
           : { code: 'IMAGE_INVALID', reason: sniffed.reason },
     };
   }
+  // #721: the chunks or segments must reach picture data and the end. Nothing is unpacked in the request.
+  if ((sniffed.type === 'image/png' && pngLacksData(bytes)) || (sniffed.type === 'image/jpeg' && jpegBroken([bytes])))
+    return { ok: false, problem: { code: 'IMAGE_INVALID', reason: 'structure' } };
   let data: Buffer;
   try {
     data = stripMetadata(sniffed.type, bytes);
@@ -191,7 +202,8 @@ async function store(
   try {
     inserted = await insert(doc);
   } catch (e) {
-    await deleteImageFile(db, id.toHexString());
+    // #737: after an unknown result the record may be there. The bytes stay; the cleanup removes a file without a record.
+    if (!isCommitUnknown(e)) await deleteImageFile(db, id.toHexString());
     throw e;
   }
   if (!inserted) {

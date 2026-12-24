@@ -72,6 +72,8 @@ export async function importMoodleArchive(
   let subchapters = 0;
   /** UTF-8 JSON bytes of the blocks so far (headings counted roughly by their text). */
   let documentBytes = 0;
+  /** Pages already reported as PAGE_ENCODING: several items may use one. */
+  const unsurePages = new Set<string>();
   /** Data URLs already built in this import, by archive entry (an image used twice is read once). */
   const built = new Map<string, string>();
   /** Images refused after reading, by archive entry: a repeat is the same skip without another read (F4). */
@@ -143,7 +145,15 @@ export async function importMoodleArchive(
       skipped.push({ code: 'CONTENT_LIMIT', source: sub.htmlPath, params: { reason: 'blocks' } });
       break;
     }
-    const body = await readSubchapterHtml(archive, sub, { signal, limits });
+    const body = await readSubchapterHtml(archive, sub, {
+      signal,
+      limits,
+      onUnsureEncoding: () => {
+        if (unsurePages.has(sub.htmlPath)) return;
+        unsurePages.add(sub.htmlPath);
+        skipped.push({ code: 'PAGE_ENCODING', source: sub.htmlPath });
+      },
+    });
     if (body === null) {
       skipped.push({ code: 'HTML_TOO_LARGE', source: sub.htmlPath, params: { maxMegabytes: limits.htmlBytes / MB } });
       continue;

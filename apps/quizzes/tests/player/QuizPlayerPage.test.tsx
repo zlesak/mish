@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sameContent } from '@mish/api-client';
 import type { I18n } from '@mish/i18n';
 import { SIGN_OUT_CHECK_EVENT, type SignOutCheck } from '@mish/ui/leave-guard';
 import { showToast, type ToastContent } from '@mish/ui/toast';
@@ -15,7 +16,8 @@ import type {
   StudentAnswer,
 } from '@mish/api-client/assessment';
 import { fakeAuth, tokensFor } from '../auth';
-import { currentLocation, goTo, loadI18n, remote, warmUp } from '../render';
+import { START_STATE } from '../../src/routes';
+import { currentLocation, goTo, loadI18n, remote, started, warmUp } from '../render';
 import { playerClock } from '../../src/player/countdown';
 import { attempt, fakeApi, json, problem, questions, result, timing, type FakeCall } from './fakeApi';
 import { memoryStore, queueBackend, queueKey, type QueueRecord } from '../../src/player/localQueue';
@@ -95,7 +97,7 @@ function saving(remaining: number | null = 900) {
     const questionId = call.path.split('/').pop()!;
     const body = call.body as AnswerSave;
     if (body.clientSeq > (saved.get(questionId) ?? 0)) saved.set(questionId, body.clientSeq);
-    return json({ ...timing(remaining), questionId, savedSeq: saved.get(questionId) });
+    return json({ ...timing(remaining), questionId, savedSeq: saved.get(questionId), stored: true });
   };
 }
 
@@ -138,6 +140,8 @@ beforeAll(async () => {
 // Every saver a page set up is stopped after its test: retries cancelled, late responses ignored.
 const savers = new Set<AnswerSaver>();
 beforeEach(() => {
+  // A browser with WebGL 2 (jsdom has none): a question about areas offers its letters (#720).
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ getExtension: () => null } as never);
   toasts.clear();
   Submission.dropAll();
   viewerProps.last = null;
@@ -159,7 +163,7 @@ describe('starting and resuming (R44, R48)', () => {
   it('ASM-004: without a running attempt it starts one and shows the first question under the quiz name', async () => {
     const fake = api();
     vi.stubGlobal('fetch', fake.api);
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     expect(await screen.findByRole('heading', { level: 1, name: 'Kosti stehna' })).toBeTruthy();
     expect(await question('Která kost je nejdelší?')).toBeTruthy();
     expect(fake.callsTo('POST', '/api/attempts')[0]?.body).toEqual({ quizId: 'quiz1' });
@@ -193,7 +197,7 @@ describe('starting and resuming (R44, R48)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     expect(await screen.findByRole('heading', { level: 2, name: t('player.resume.title') })).toBeTruthy();
     expect(screen.getByText(t('player.resume.text', { answered: 4, total: 8 }))).toBeTruthy();
     expect(screen.getByText(t('player.resume.time', { time: '5:00' }))).toBeTruthy();
@@ -232,7 +236,7 @@ describe('starting and resuming (R44, R48)', () => {
     const fake = resumable(() => new Promise<Response>((resolve) => (release = resolve)) as unknown as Response);
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await user.click(await screen.findByRole('button', { name: t('player.resume.continue') }));
     await waitFor(() => expect(fake.callsTo('GET', '/api/attempts/a1')).toHaveLength(1));
     await act(async () => void (await goTo('/quizzes/results')));
@@ -246,7 +250,7 @@ describe('starting and resuming (R44, R48)', () => {
   it('#385 D: "Pokračovat v kvízu" by keyboard moves the focus to the first question\'s legend (#quiz-step), not to <body>', async () => {
     vi.stubGlobal('fetch', resumable(() => json(attempt())).api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const button = await screen.findByRole('button', { name: t('player.resume.continue') });
     button.focus();
     await user.keyboard('{Enter}');
@@ -257,7 +261,7 @@ describe('starting and resuming (R44, R48)', () => {
 
   it('#385 D: an attempt started without the resume question leaves the focus where the navigation put it', async () => {
     vi.stubGlobal('fetch', api().api);
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     expect(document.activeElement?.id).not.toBe('quiz-step');
   });
@@ -265,7 +269,7 @@ describe('starting and resuming (R44, R48)', () => {
   it('#385 D, #384: "Pokračovat v kvízu" on an attempt closed meanwhile puts the focus into the end dialog', async () => {
     vi.stubGlobal('fetch', resumable(() => json(attempt({ ...timing(0), state: 'closed', resultId: 'r7' }))).api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const button = await screen.findByRole('button', { name: t('player.resume.continue') });
     button.focus();
     await user.keyboard('{Enter}');
@@ -275,7 +279,7 @@ describe('starting and resuming (R44, R48)', () => {
 
   it('a closed attempt (closed by the server on this read) goes straight to its result', async () => {
     vi.stubGlobal('fetch', api({ 'POST /api/attempts': () => json(attempt({ state: 'closed', resultId: 'r9' })) }).api);
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r9'));
   });
 
@@ -284,7 +288,7 @@ describe('starting and resuming (R44, R48)', () => {
       'fetch',
       api({ 'POST /api/attempts': () => problem(422, 'ATTEMPT_LIMIT_REACHED', { params: { maxAttempts: 2 } }) }).api,
     );
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     expect(await screen.findByRole('heading', { level: 1, name: i18n.t('quizzes:attempt.title') })).toBeTruthy();
     expect(await screen.findByText(t('player.loadFailed'))).toBeTruthy();
     expect(screen.getByText(/2 pokusy/)).toBeTruthy();
@@ -301,7 +305,7 @@ describe('time (R44)', () => {
       'fetch',
       api({ 'POST /api/attempts': () => json(attempt({ ...timing(300), timeLimit: 20 }), 201) }).api,
     );
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const timer = await screen.findByRole('timer');
     expect(timerShows()).toBe(timerText('5:00'));
     expect(timer.getAttribute('aria-live')).toBe('off'); // never announced by itself, only via the warning (#89 risks)
@@ -312,14 +316,14 @@ describe('time (R44)', () => {
       'fetch',
       api({ 'POST /api/attempts': () => json(attempt({ ...timing(null), timeLimit: 0 }), 201) }).api,
     );
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     expect(screen.queryByRole('timer')).toBeNull();
   });
 
   it('ASM-011: a minute before the end the student is warned once', async () => {
     vi.stubGlobal('fetch', api({ 'POST /api/attempts': () => json(attempt(timing(50)), 201) }).api);
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     expect(await screen.findByText(t('player.timer.warningTitle'))).toBeTruthy();
     expect(screen.getAllByText(t('player.timer.warningTitle'))).toHaveLength(1);
     expect(timerShows()).toMatch(/^Zbývá 0:(50|49)$/);
@@ -379,7 +383,7 @@ describe('time (R44)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 3 }) }));
     const field = within(await question('Jak se jmenuje stehenní kost?')).getByRole('textbox');
@@ -412,7 +416,7 @@ describe('time and ordering (#250)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 5 }) }));
     await question('Seřaďte od hlavy.');
@@ -437,7 +441,7 @@ describe('ordering and a submission on its way (#250, DEVCR-quiz-empty NIT-1, NI
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 5 }) }));
     await question('Seřaďte od hlavy.');
@@ -463,7 +467,7 @@ describe('ordering and a submission on its way (#250, DEVCR-quiz-empty NIT-1, NI
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 5 }) }));
     await question('Seřaďte od hlavy.');
@@ -484,7 +488,7 @@ describe('ordering and a submission on its way (#250, DEVCR-quiz-empty NIT-1, NI
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
     await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
@@ -511,7 +515,7 @@ describe('signing out during an attempt', () => {
   it('a running attempt is reported, with its time limit; saved answers are not "unsent"', async () => {
     vi.stubGlobal('fetch', api({ 'PUT /api/attempts/a1/answers/q1': saving() }).api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const first = await question('Která kost je nejdelší?');
     // The question is on screen a moment before the player listens.
     await waitFor(() => expect(asked()).toEqual({ unsent: false, timed: true }));
@@ -522,7 +526,7 @@ describe('signing out during an attempt', () => {
 
   it('without a time limit: not timed', async () => {
     vi.stubGlobal('fetch', api({ 'POST /api/attempts': () => json(attempt(timing(null)), 201) }).api);
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await waitFor(() => expect(asked()).toEqual({ unsent: false, timed: false }));
   });
@@ -537,7 +541,7 @@ describe('signing out during an attempt', () => {
       }).api,
     );
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const first = await question('Která kost je nejdelší?');
     await user.click(within(first).getAllByRole('radio')[0]!);
     expect(asked()).toEqual({ unsent: true, timed: true });
@@ -563,11 +567,11 @@ describe('signing out during an attempt', () => {
       }).api,
     );
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await user.click(within(await question('Která kost je nejdelší?')).getAllByRole('radio')[0]!);
     await act(async () => void (await goTo('/quizzes/quiz9')));
     online = true;
-    await act(async () => void (await goTo(PATH)));
+    await act(async () => void (await goTo(PATH, { state: START_STATE })));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
     await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
@@ -587,12 +591,12 @@ describe('signing out during an attempt', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await user.click(within(await question('Která kost je nejdelší?')).getAllByRole('radio')[0]!);
     await act(async () => void (await goTo('/quizzes/quiz9')));
     online = true;
     const before = fake.callsTo('PUT', '/api/attempts/a1/answers/q1').length;
-    await act(async () => void (await goTo(PATH)));
+    await act(async () => void (await goTo(PATH, { state: START_STATE })));
     await question('Která kost je nejdelší?');
     await waitFor(() => expect(asked()).toEqual({ unsent: false, timed: true }));
     expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1').length).toBeGreaterThan(before);
@@ -604,7 +608,7 @@ describe('signing out during an attempt', () => {
       api({ 'PUT /api/attempts/a1/answers/q1': () => Promise.reject(new TypeError('offline')) }).api,
     );
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await user.click(within(await question('Která kost je nejdelší?')).getAllByRole('radio')[0]!);
     await act(async () => void (await goTo('/quizzes/quiz9')));
     expect(asked()).toEqual({ unsent: true, timed: true });
@@ -618,7 +622,7 @@ describe('signing out during an attempt', () => {
 
   it('left with everything saved, or submitted: nothing to report', async () => {
     vi.stubGlobal('fetch', api().api);
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await act(async () => void (await goTo('/quizzes/results')));
     expect(asked()).toBeUndefined();
@@ -626,7 +630,7 @@ describe('signing out during an attempt', () => {
 
     vi.stubGlobal('fetch', api({ 'POST /api/attempts/a1/submit': () => json(result(), 201) }).api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
     await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
@@ -652,7 +656,7 @@ describe('a record of an attempt that is not the running one', () => {
     ]);
     vi.spyOn(queueBackend, 'open').mockReturnValue(store);
     vi.stubGlobal('fetch', api({ 'GET /api/attempts/old': () => problem(500, 'INTERNAL_ERROR') }).api);
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await waitFor(() => expect(store.records.get(queueKey('bart-sub', 'old', 'tab-0'))?.closed).toBe(true));
   });
@@ -666,7 +670,7 @@ describe('#584: a submission that ends after the student left', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
     await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
@@ -701,6 +705,8 @@ describe('#616: a submission that ends after the student left', () => {
   const settle = () => sleep(50);
   const leave = () => act(async () => void (await goTo('/quizzes/quiz9')));
   const back = () => act(async () => void (await goTo(PATH)));
+  /** "Spustit kvíz" pressed again, from elsewhere. */
+  const startAgain = () => act(async () => void (await goTo(PATH, { state: START_STATE })));
   const press = () => act(async () => onScreen()[0]!.action!.onPress());
   const gate = () => {
     let open!: () => void;
@@ -736,7 +742,7 @@ describe('#616: a submission that ends after the student left', () => {
   }
   const open = async () => {
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     return user;
   };
@@ -830,7 +836,7 @@ describe('#616: a submission that ends after the student left', () => {
     const { fake } = await submitLeaveAndAnswer(() => problem(422, 'ANSWER_INVALID'), {
       'GET /api/attempts': () => attempts(null),
     });
-    await act(async () => void (await goTo('/quizzes/quiz2/attempt')));
+    await act(async () => void (await goTo('/quizzes/quiz2/attempt', { state: START_STATE })));
     await question('Která kost je nejdelší?');
     const starts = fake.callsTo('POST', '/api/attempts').length;
     await press();
@@ -1079,7 +1085,7 @@ describe('#616: a submission that ends after the student left', () => {
       'GET /api/attempts/a1': () => json(attempt(stored ? { state: 'submitted', resultId: 'r1' } : {})),
       'POST /api/attempts': () => json(attempt(), 201),
     });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: t('player.resume.continue') }));
     await question('Která kost je nejdelší?');
@@ -1251,12 +1257,12 @@ describe('#616: a submission that ends after the student left', () => {
     held.open();
     await settle();
     expect(titles()).toEqual([t('player.lost.title')]);
-    await back();
+    await startAgain();
     await screen.findByText(t('player.loadFailed'));
     expect(titles()).toEqual([t('player.lost.title')]);
     await leave();
     start = () => json(attempt({ attemptId: 'a2' }), 201);
-    await back();
+    await startAgain();
     await question('Která kost je nejdelší?');
     expect(titles()).toEqual([]);
   });
@@ -1311,7 +1317,7 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
     await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
@@ -1333,7 +1339,7 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
         failures-- > 0 ? Promise.reject(new TypeError('Failed to fetch')) : json(result(), 201),
     });
     vi.stubGlobal('fetch', fake.api);
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     now += 900_000;
     expect(await screen.findByText(t('player.submit.retrying'), {}, { timeout: 4000 })).toBeTruthy();
@@ -1356,7 +1362,7 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
       }, ms)) as typeof window.setInterval);
     const fake = api({ 'POST /api/attempts/a1/submit': () => problem(422, 'ANSWER_INVALID') });
     vi.stubGlobal('fetch', fake.api);
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     now += 900_000;
     expect(await screen.findByText(t('player.submit.failedTitle'), {}, { timeout: 4000 })).toBeTruthy();
@@ -1379,16 +1385,18 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
     await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
     await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+    // The read before the press hands in (#716).
+    expect(fake.callsTo('GET', '/api/attempts/a1')).toHaveLength(1);
     act(() => {
       window.dispatchEvent(new Event('focus'));
     });
     await act(async () => undefined);
-    expect(fake.callsTo('GET', '/api/attempts/a1')).toHaveLength(0);
+    expect(fake.callsTo('GET', '/api/attempts/a1')).toHaveLength(1);
     expect(screen.queryByRole('alertdialog')).toBeNull();
     release(json(result(), 201));
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r1'));
@@ -1410,7 +1418,7 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 3 }) }));
     const field = within(await question('Jak se jmenuje stehenní kost?')).getByRole('textbox');
@@ -1442,7 +1450,7 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 3 }) }));
     const field = within(await question('Jak se jmenuje stehenní kost?')).getByRole('textbox');
@@ -1467,7 +1475,7 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const q1 = await question('Která kost je nejdelší?');
     await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
     await waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')).toHaveLength(1));
@@ -1492,7 +1500,7 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
     const fake = api({ 'GET /api/attempts/a1': () => json(attempt(timing(120))) });
     const reads = () => fake.callsTo('GET', '/api/attempts/a1');
     vi.stubGlobal('fetch', fake.api);
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     expect(timerShows()).toBe(timerText('15:00'));
     // Focus until the page asks: its listener comes with an effect after the first paint. The 5 s spacing keeps the
@@ -1527,7 +1535,7 @@ describe('answering and saving (R48)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const q1 = await question('Která kost je nejdelší?');
     await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
     expect(await within(q1).findByText(t('player.save.saved'))).toBeTruthy();
@@ -1542,7 +1550,7 @@ describe('answering and saving (R48)', () => {
   it('ASM-023: the number of an answered question says so; progress counts it', async () => {
     vi.stubGlobal('fetch', api({ 'PUT /api/attempts/a1/answers/q2': saving() }).api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.next') }));
     const q2 = await question('Které kosti jsou v noze?');
@@ -1556,7 +1564,7 @@ describe('answering and saving (R48)', () => {
     const fake = api({ 'PUT /api/attempts/a1/answers/q2': saving() });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.next') }));
     const q2 = await question('Které kosti jsou v noze?');
@@ -1584,7 +1592,7 @@ describe('answering and saving (R48)', () => {
       api({ 'PUT /api/attempts/a1/answers/q3': saving(), 'PUT /api/attempts/a1/answers/q4': saving() }).api,
     );
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 3 }) }));
     const field = within(await question('Jak se jmenuje stehenní kost?')).getByRole('textbox');
@@ -1610,7 +1618,7 @@ describe('answering and saving (R48)', () => {
       api({ 'PUT /api/attempts/a1/answers/q1': saving(), 'PUT /api/attempts/a1/answers/q2': saving() }).api,
     );
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const q1 = await question('Která kost je nejdelší?');
     const radio = within(q1).getByRole('radio', { name: 'Tibia' });
     const radioCard = radio.closest('label')!;
@@ -1641,7 +1649,7 @@ describe('answering and saving (R48)', () => {
     const fake = api({ 'PUT /api/attempts/a1/answers/q1': () => problem(422, 'ANSWER_INVALID') });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const q1 = await question('Která kost je nejdelší?');
     await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
     expect(await within(q1).findByText(t('player.state.refused'))).toBeTruthy();
@@ -1655,7 +1663,7 @@ describe('answering and saving (R48)', () => {
     const fake = api({ 'PUT /api/attempts/a1/answers/q4': saving(), 'PUT /api/attempts/a1/answers/q5': saving() });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 4 }) }));
     const q4 = await question('Přiřaďte.');
@@ -1692,7 +1700,7 @@ describe('answering and saving (R48)', () => {
     const fake = api({ 'PUT /api/attempts/a1/answers/q5': saving() });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     expect(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 5 }) })).toBeTruthy();
     await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 5 }) }));
@@ -1730,7 +1738,7 @@ describe('answering and saving (R48)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.questionAnswered', { n: 5 }) }));
     const q5 = await question('Seřaďte od hlavy.');
@@ -1752,7 +1760,7 @@ describe('answering and saving (R48)', () => {
     const fake = api({ 'PUT /api/attempts/a1/answers/q5': saving() });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
     expect(await screen.findByRole('button', { name: t('player.summary.goTo', { n: 5 }) })).toBeTruthy();
@@ -1769,7 +1777,7 @@ describe('answering and saving (R48)', () => {
     const fake = api({ 'PUT /api/attempts/a1/answers/q3': saving() });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 3 }) }));
     await user.type(within(await question('Jak se jmenuje stehenní kost?')).getByRole('textbox'), 'femur');
@@ -1786,7 +1794,7 @@ describe('answering and saving (R48)', () => {
   it('#39: after moving to another question the focus is on its legend', async () => {
     vi.stubGlobal('fetch', api().api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.next') }));
     await question('Které kosti jsou v noze?');
@@ -1798,7 +1806,7 @@ describe('answering and saving (R48)', () => {
     const fake = api({ 'PUT /api/attempts/a1/answers/q6': saving() });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 6 }) }));
     const q6 = await question('Označte oblast.');
@@ -1827,7 +1835,7 @@ describe('answering and saving (R48)', () => {
     const fake = api({ 'PUT /api/attempts/a1/answers/q6': saving() });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 6 }) }));
     const q6 = await question('Označte oblast.');
@@ -1844,7 +1852,7 @@ describe('answering and saving (R48)', () => {
     const fake = api({ 'PUT /api/attempts/a1/answers/q6': saving() });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 6 }) }));
     const q6 = await question('Označte oblast.');
@@ -1866,7 +1874,7 @@ describe('answering and saving (R48)', () => {
     const fake = api({ 'PUT /api/attempts/a1/answers/q1': () => Promise.reject(new TypeError('Failed to fetch')) });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const q1 = await question('Která kost je nejdelší?');
     await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
     expect(await screen.findByText(t('player.offline.title'))).toBeTruthy();
@@ -1879,7 +1887,7 @@ describe('answering and saving (R48)', () => {
 
   it("M12: the open answer takes at most 1000 characters (R42), the server's limit", async () => {
     vi.stubGlobal('fetch', api().api);
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     fireEvent.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 3 }) }));
     const field = within(await question('Jak se jmenuje stehenní kost?')).getByRole('textbox');
@@ -1893,7 +1901,7 @@ describe('answering and saving (R48)', () => {
         .api,
     );
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const q1 = await question('Která kost je nejdelší?');
     await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
     expect(await screen.findByRole('alertdialog')).toBeTruthy();
@@ -1924,7 +1932,7 @@ describe('answering and saving (R48)', () => {
           ),
       }).api,
     );
-    const { container } = render(remote(i18n, PATH));
+    const { container } = render(started(i18n, PATH));
     expect(await screen.findByText(hostile)).toBeTruthy();
     expect(screen.getByText('<b>tučně</b>')).toBeTruthy();
     expect(container.querySelector('img, b')).toBeNull();
@@ -1939,7 +1947,7 @@ describe('summary and submission (ASM-024, ASM-025, ASM-022)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const q1 = await question('Která kost je nejdelší?');
     await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
     await user.click(screen.getByRole('button', { name: t('player.submit.button') }));
@@ -1983,7 +1991,7 @@ describe('summary and submission (ASM-024, ASM-025, ASM-022)', () => {
     }));
     vi.stubGlobal('fetch', api({ 'POST /api/attempts': () => json(attempt({ savedAnswers: all }), 201) }).api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
     expect(
@@ -2005,7 +2013,7 @@ describe('summary and submission (ASM-024, ASM-025, ASM-022)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
     await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
@@ -2021,7 +2029,7 @@ describe('summary and submission (ASM-024, ASM-025, ASM-022)', () => {
 describe('the attempt never shows a key', () => {
   it('S1: nothing of the key reaches the page during the attempt (no correct answer, no area name)', async () => {
     vi.stubGlobal('fetch', api().api);
-    const { container } = render(remote(i18n, PATH));
+    const { container } = render(started(i18n, PATH));
     await question('Která kost je nejdelší?');
     fireEvent.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 6 }) }));
     await question('Označte oblast.');
@@ -2083,7 +2091,9 @@ describe('offline queue (R65, #137)', () => {
         const body = call.body as AnswerSave;
         if (body.clientSeq > (saved.get(questionId)?.savedSeq ?? 0))
           saved.set(questionId, { questionId, savedSeq: body.clientSeq, answer: body.answer });
-        return json({ ...timing(remaining), questionId, savedSeq: saved.get(questionId)!.savedSeq });
+        const kept = saved.get(questionId)!;
+        const stored = sameContent(kept.answer, body.answer);
+        return json({ ...timing(remaining), questionId, savedSeq: kept.savedSeq, stored });
       },
     };
   };
@@ -2101,7 +2111,7 @@ describe('offline queue (R65, #137)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const q1 = await question('Která kost je nejdelší?');
     await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
     expect(await screen.findByText(t('player.offline.title'))).toBeTruthy();
@@ -2133,7 +2143,7 @@ describe('offline queue (R65, #137)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     // #384: the resume screen sends it already; "Pokračovat" then has nothing left to send.
     await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1));
     expect(puts(fake, 'q1')[0]!.body).toEqual({ clientSeq: 4, answer: femur });
@@ -2158,7 +2168,7 @@ describe('offline queue (R65, #137)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1)); // tried on the resume screen, no connection
     online = true;
     await continueAttempt(user);
@@ -2191,7 +2201,7 @@ describe('offline queue (R65, #137)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     // #384: sent from the resume screen already, merged the same way.
     await waitFor(() => expect(puts(fake, 'q2')).toHaveLength(1));
     await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1));
@@ -2216,7 +2226,7 @@ describe('offline queue (R65, #137)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const button = await screen.findByRole('button', { name: t('player.resume.continue') });
     await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1)); // #384: sent from the resume screen
     // The other tab (still open) records one more offline answer while this page shows the resume question.
@@ -2255,7 +2265,7 @@ describe('offline queue (R65, #137)', () => {
       'PUT /api/attempts/a1/answers/q2': srv.save,
     });
     vi.stubGlobal('fetch', fake.api);
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     expect(await screen.findByRole('heading', { level: 2, name: t('player.resume.title') })).toBeTruthy();
     expect(await screen.findByText(t('player.resume.waiting', { count: 2 }))).toBeTruthy();
     expect(screen.getByText(t('player.resume.text', { answered: 1, total: 6 }))).toBeTruthy();
@@ -2283,7 +2293,7 @@ describe('offline queue (R65, #137)', () => {
       'PUT /api/attempts/a1/answers/q1': (call) => (online ? srv.save(call) : offline()),
     });
     vi.stubGlobal('fetch', fake.api);
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     expect(await screen.findByText(t('player.resume.waiting', { count: 1 }))).toBeTruthy();
     expect(puts(fake, 'q1')).toHaveLength(0);
     online = true;
@@ -2305,7 +2315,7 @@ describe('offline queue (R65, #137)', () => {
       'PUT /api/attempts/a1/answers/q1': srv.save,
     });
     vi.stubGlobal('fetch', fake.api);
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     expect(await screen.findByText(t('player.resume.sent', { count: 1 }))).toBeTruthy();
     expect(srv.saved.get('q1')?.savedSeq).toBe(4);
     up = false;
@@ -2337,7 +2347,7 @@ describe('offline queue (R65, #137)', () => {
       },
     });
     vi.stubGlobal('fetch', fake.api);
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1));
     await goOnline();
     await goOnline();
@@ -2363,10 +2373,10 @@ describe('offline queue (R65, #137)', () => {
       'GET /api/attempts': () => json(running(600)),
       'GET /api/attempts/a1': () => json(attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 3, answer: tibia }] })),
       // another tab saved seq 6 meanwhile: this replay changes nothing
-      'PUT /api/attempts/a1/answers/q1': () => json({ ...timing(600), questionId: 'q1', savedSeq: 6 }),
+      'PUT /api/attempts/a1/answers/q1': () => json({ ...timing(600), questionId: 'q1', savedSeq: 6, stored: false }),
     });
     vi.stubGlobal('fetch', fake.api);
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1));
     // The delivery pass ends with the server's state read again.
     await waitFor(() => expect(fake.callsTo('GET', '/api/attempts').length).toBe(2));
@@ -2393,7 +2403,7 @@ describe('offline queue (R65, #137)', () => {
       },
     });
     vi.stubGlobal('fetch', fake.api);
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     expect(await screen.findByRole('heading', { level: 2, name: t('player.lost.title') })).toBeTruthy();
     expect(screen.getByText(t('player.lost.list', { count: 1, numbers: '1' }))).toBeTruthy();
     expect(screen.getByRole('link', { name: t('player.lost.show') }).getAttribute('href')).toBe('/quizzes/results/r5');
@@ -2414,7 +2424,7 @@ describe('offline queue (R65, #137)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const button = await screen.findByRole('button', { name: t('player.resume.continue') });
     await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1));
     closed = true;
@@ -2433,7 +2443,7 @@ describe('offline queue (R65, #137)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const button = await screen.findByRole('button', { name: t('player.resume.continue') });
     failing = true;
     button.focus();
@@ -2466,7 +2476,7 @@ describe('offline queue (R65, #137)', () => {
     const { fake, close } = closesOnline();
     const outside = document.body.appendChild(document.createElement('button'));
     try {
-      render(remote(i18n, PATH));
+      render(started(i18n, PATH));
       await screen.findByRole('button', { name: t('player.resume.continue') });
       await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1));
       outside.focus();
@@ -2481,7 +2491,7 @@ describe('offline queue (R65, #137)', () => {
 
   it('#385 (DEVCR MINOR-7): the resume screen closing by itself with the focus gone with it moves the focus to the lost card', async () => {
     const { fake, close } = closesOnline();
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await screen.findByRole('button', { name: t('player.resume.continue') });
     await waitFor(() => expect(puts(fake, 'q1')).toHaveLength(1));
     // The focus is on the resume screen (its link back), which the lost card replaces.
@@ -2503,7 +2513,7 @@ describe('offline queue (R65, #137)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     expect(await screen.findByText(t('player.resume.time', { time: '2:10' }))).toBeTruthy();
     now += 70_000;
     expect(await screen.findByText(t('player.resume.time', { time: '1:00' }), {}, { timeout: 3000 })).toBeTruthy();
@@ -2527,7 +2537,7 @@ describe('offline queue (R65, #137)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await continueAttempt(user);
     const q1 = await question('Která kost je nejdelší?');
     expect((within(q1).getByRole('radio', { name: 'Tibia' }) as HTMLInputElement).checked).toBe(true);
@@ -2554,7 +2564,7 @@ describe('offline queue (R65, #137)', () => {
         ),
     });
     vi.stubGlobal('fetch', fake.api);
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     expect(await screen.findByRole('heading', { level: 2, name: t('player.lost.title') })).toBeTruthy();
     expect(screen.getByText(t('player.lost.list', { count: 1, numbers: '1' }))).toBeTruthy();
     expect(screen.getByRole('link', { name: t('player.lost.show') }).getAttribute('href')).toBe('/quizzes/results/r5');
@@ -2565,6 +2575,24 @@ describe('offline queue (R65, #137)', () => {
     expect(screen.getByRole('heading', { level: 2, name: t('player.lost.title') }).hasAttribute('tabindex')).toBe(
       false,
     );
+  });
+
+  it('#714: the result opened from the lost card takes the place of the attempt page: Back does not return to it', async () => {
+    vi.spyOn(queueBackend, 'open').mockReturnValue(memoryStore([stored({ q1: { answer: femur, seq: 2 } })]));
+    vi.stubGlobal(
+      'fetch',
+      api({
+        'GET /api/attempts': () => json(notRunning),
+        'GET /api/attempts/a1': () => json(attempt({ ...timing(0), state: 'closed', resultId: 'r5' })),
+      }).api,
+    );
+    const user = userEvent.setup({ delay: null });
+    render(remote(i18n, '/quizzes/results'));
+    await act(async () => void (await goTo(PATH, { state: START_STATE })));
+    await user.click(await screen.findByRole('link', { name: t('player.lost.show') }));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r5'));
+    await act(async () => void (await goTo(-1)));
+    expect(currentLocation()).toBe('/quizzes/results');
   });
 
   it('ASM-063: the time ran out offline; back online the late submission says which answers were not counted', async () => {
@@ -2592,7 +2620,7 @@ describe('offline queue (R65, #137)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await continueAttempt(user);
     await waitFor(() => expect(submitCalls(fake).length).toBeGreaterThan(0));
     expect((submitCalls(fake)[0]!.body as AttemptSubmit).answers).toEqual([{ questionId: 'q1', answer: femur }]);
@@ -2631,7 +2659,7 @@ describe('offline queue (R65, #137)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await continueAttempt(user);
     expect(await screen.findByText(t('player.left.submitUnknown'))).toBeTruthy();
     online = true;
@@ -2656,7 +2684,7 @@ describe('offline queue (R65, #137)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await continueAttempt(user);
     const dialog = await screen.findByRole('alertdialog');
     expect(within(dialog).getByText(t('player.expired.text'))).toBeTruthy();
@@ -2675,7 +2703,7 @@ describe('offline queue (R65, #137)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const q1 = await question('Která kost je nejdelší?');
     await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
     await waitFor(() => expect(store.records.has(KEY)).toBe(true));
@@ -2695,7 +2723,7 @@ describe('offline queue (R65, #137)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const q1 = await question('Která kost je nejdelší?');
     await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
     const dialog = await screen.findByRole('alertdialog');
@@ -2736,7 +2764,7 @@ describe('offline queue (R65, #137)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await answerOffline(user);
     closed = true;
     await goOnline();
@@ -2766,7 +2794,7 @@ describe('offline queue (R65, #137)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const q1 = await question('Která kost je nejdelší?');
     await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
     const dialog = await screen.findByRole('alertdialog', { name: t('player.closed.title') });
@@ -2795,7 +2823,7 @@ describe('offline queue (R65, #137)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     await answerOffline(user);
     submittedElsewhere = true;
     await act(async () => void window.dispatchEvent(new Event('focus')));
@@ -2819,7 +2847,7 @@ describe('offline queue (R65, #137)', () => {
     });
     vi.stubGlobal('fetch', fake.api);
     const user = userEvent.setup({ delay: null });
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const q1 = await question('Která kost je nejdelší?');
     await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
     const dialog = await screen.findByRole('alertdialog', { name: t('player.closed.title') });
@@ -2834,14 +2862,14 @@ describe('offline queue (R65, #137)', () => {
     vi.spyOn(queueBackend, 'open').mockReturnValue(null);
     vi.stubGlobal('fetch', api({ 'PUT /api/attempts/a1/answers/q1': offline }).api);
     const user = userEvent.setup({ delay: null });
-    const first = render(remote(i18n, PATH));
+    const first = render(started(i18n, PATH));
     const q1 = await question('Která kost je nejdelší?');
     await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
     expect(await screen.findByText(new RegExp(t('player.offline.text')))).toBeTruthy();
     expect(screen.queryByText(new RegExp(t('player.offline.kept')))).toBeNull();
     first.unmount();
     vi.spyOn(queueBackend, 'open').mockReturnValue(memoryStore());
-    render(remote(i18n, PATH));
+    render(started(i18n, PATH));
     const again = await question('Která kost je nejdelší?');
     await user.click(within(again).getByRole('radio', { name: 'Tibia' }));
     expect(await screen.findByText(new RegExp(t('player.offline.kept')))).toBeTruthy();
@@ -2861,7 +2889,7 @@ describe('offline queue (R65, #137)', () => {
       });
       vi.stubGlobal('fetch', fake.api);
       const user = userEvent.setup({ delay: null });
-      const view = render(remote(i18n, PATH));
+      const view = render(started(i18n, PATH));
       const q1 = await question('Která kost je nejdelší?');
       await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
       expect(await screen.findByText(t('player.offline.title'))).toBeTruthy();
@@ -2897,5 +2925,495 @@ describe('offline queue (R65, #137)', () => {
       </I18nextProvider>,
     );
     expect(atFirstLayout).toBeGreaterThan(0);
+  });
+});
+
+describe('one attempt in two windows (#716)', () => {
+  const PUT = 'PUT /api/attempts/a1/answers/q1';
+  const answerOfA2 = { type: 'SINGLE_CHOICE', itemId: 'a2' } as const;
+  const elsewhere = (savedSeq: number) =>
+    json(attempt({ savedAnswers: [{ questionId: 'q1', savedSeq, answer: answerOfA2 }] }));
+  /** This window answers "Femur"; then another one stores "Tibia" under `savedSeq`. */
+  async function answeredThenElsewhere(savedSeq: number, over: Parameters<typeof api>[0] = {}) {
+    let other = false;
+    const fake = api({
+      [PUT]: saving(),
+      'GET /api/attempts/a1': () => (other ? elsewhere(savedSeq) : json(attempt())),
+      'POST /api/attempts/a1/submit': () => json(result(), 201),
+      ...over,
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(started(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    await within(q1).findByText(t('player.save.saved'));
+    other = true;
+    return { fake, user };
+  }
+  const chosen = () => screen.getByRole('radio', { name: 'Tibia' }) as HTMLInputElement;
+
+  it('back in this window: the stored answer replaces the old one, and it is said', async () => {
+    vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
+    await answeredThenElsewhere(2);
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(chosen().checked).toBe(true));
+    expect(screen.getByText(t('player.stale.text'))).toBeTruthy();
+  });
+
+  it('#724: a change not sent gives way on coming back: that is said, and no weaker notice replaces it', async () => {
+    const clock = vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
+    let stored = attempt();
+    const fake = api({
+      [PUT]: () => Promise.reject(new TypeError('Failed to fetch')),
+      'GET /api/attempts/a1': () => json(stored),
+      'POST /api/attempts/a1/submit': () => json(result(), 201),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(started(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    await waitFor(() => expect(fake.callsTo('PUT', '/api/attempts/a1/answers/q1')).not.toHaveLength(0));
+    stored = attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 2, answer: answerOfA2 }] });
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(chosen().checked).toBe(true));
+    expect(screen.getByText(t('player.stale.gaveWay'))).toBeTruthy();
+    expect(screen.queryByText(t('player.stale.text'))).toBeNull();
+
+    // A later reading with nothing lost does not take the notice back; a press then says it is not handed in.
+    stored = attempt({
+      savedAnswers: [{ questionId: 'q1', savedSeq: 3, answer: { type: 'SINGLE_CHOICE', itemId: 'a1' } }],
+    });
+    clock.mockReturnValue(1_100_000);
+    await act(async () => void window.dispatchEvent(new Event('blur')));
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(chosen().checked).toBe(false));
+    expect(screen.getByText(t('player.stale.gaveWay'))).toBeTruthy();
+    stored = attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 4, answer: answerOfA2 }] });
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    // The press lost nothing: the older "gave way" does not make it say so again.
+    expect(await screen.findByText(t('player.stale.held'))).toBeTruthy();
+    expect(submitCalls(fake)).toHaveLength(0);
+  });
+
+  it.each([
+    ['on the notice: it goes to the new one', true],
+    ['elsewhere: the new one is read out', false],
+  ])('#724: "held" turns into "replaced" without a press, the focus %s', async (_, onNotice) => {
+    const clock = vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
+    let stored = attempt();
+    const fake = api({
+      [PUT]: () => Promise.reject(new TypeError('Failed to fetch')),
+      'GET /api/attempts/a1': () => json(stored),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(started(i18n, PATH));
+    await question('Která kost je nejdelší?');
+    stored = attempt({ savedAnswers: [{ questionId: 'q2', savedSeq: 2, answer: { type: 'OPEN_TEXT', text: 'x' } }] });
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    await screen.findByText(t('player.stale.held'));
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 1 }) }));
+    await user.click(screen.getByRole('radio', { name: 'Femur' }));
+    if (onNotice) document.getElementById('quiz-stale')!.focus();
+    stored = attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 3, answer: answerOfA2 }] });
+    clock.mockReturnValue(1_100_000);
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    const notice = () => document.getElementById('quiz-stale')!;
+    await waitFor(() => expect(notice().textContent).toContain(t('player.stale.replaced')));
+    const readOut = () => screen.queryAllByRole('status').filter((n) => n.textContent === t('player.stale.replaced'));
+    if (onNotice) {
+      await waitFor(() => expect(document.activeElement).toBe(notice()));
+      expect(readOut()).toHaveLength(0);
+    } else {
+      expect(notice().contains(document.activeElement)).toBe(false);
+      expect(readOut()).toHaveLength(1);
+      // A later read that drops nothing: nothing is left to be read out.
+      clock.mockReturnValue(1_200_000);
+      await act(async () => void window.dispatchEvent(new Event('focus')));
+      await waitFor(() => expect(readOut()).toHaveLength(0));
+    }
+  });
+
+  it('#724: a reload of the answers that drops a change says so', async () => {
+    let reads = 0;
+    const fake = api({
+      // The server holds a newer answer than this window sent: the page reloads the attempt.
+      [PUT]: () => json({ ...timing(900), questionId: 'q1', savedSeq: 5, stored: false }),
+      'GET /api/attempts/a1': () => ((reads += 1), elsewhere(5)),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(started(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    expect(await screen.findByText(t('player.stale.gaveWay'))).toBeTruthy();
+    expect(reads).toBe(1);
+  });
+
+  it('both wrote the same number: the server kept the other answer, which is shown', async () => {
+    vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
+    await answeredThenElsewhere(1);
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(chosen().checked).toBe(true));
+  });
+
+  it('left and back within the spacing of time checks: the answers are read again', async () => {
+    vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
+    const { fake } = await answeredThenElsewhere(2);
+    const before = fake.callsTo('GET', '/api/attempts/a1').length;
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await act(async () => void window.dispatchEvent(new Event('blur')));
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    expect(fake.callsTo('GET', '/api/attempts/a1')).toHaveLength(before + 2);
+  });
+
+  it('handing in first shows the stored answers; the next press hands in', async () => {
+    const { fake, user } = await answeredThenElsewhere(2);
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    const said = await screen.findByText(t('player.stale.held'));
+    // Read once: the focus is on it, so it is no live region.
+    expect(said.closest('[aria-live]')?.getAttribute('aria-live')).toBe('off');
+    expect(submitCalls(fake)).toHaveLength(0);
+    expect(document.activeElement?.contains(said)).toBe(true);
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionAnswered', { n: 1 }) }));
+    expect(chosen().checked).toBe(true);
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+  });
+
+  it('left while the server is asked before handing in: the newer answers hold it back, and that is said', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let reads = 0;
+    const { fake, user } = await answeredThenElsewhere(2, {
+      'GET /api/attempts/a1': () => ((reads += 1), held.then(() => elsewhere(2))),
+    });
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    await waitFor(() => expect(reads).toBe(1));
+    await act(async () => void (await goTo('/quizzes/results')));
+    await act(async () => release());
+    await waitFor(() => expect(titles()).toContain(t('player.left.notSubmitted')));
+    expect(submitCalls(fake)).toHaveLength(0);
+  });
+
+  it('a hand-in that fails leaves the keyboard on the button to try again', async () => {
+    const { user } = await answeredThenElsewhere(2, {
+      'GET /api/attempts/a1': () => Promise.reject(new TypeError('Failed to fetch')),
+      // The pressed button is disabled meanwhile: a browser then drops the focus.
+      'POST /api/attempts/a1/submit': () => {
+        (document.activeElement as HTMLElement | null)?.blur();
+        return Promise.reject(new TypeError('Failed to fetch'));
+      },
+    });
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    const submit = await screen.findByRole('button', { name: t('player.submit.confirm') });
+    await user.click(submit);
+    await screen.findByText(t('player.left.submitUnknown'));
+    await waitFor(() => expect((document.activeElement as HTMLElement).id).toBe('quiz-submit'));
+  });
+
+  /** Presses "Odevzdat" with a read before it that answers only when released, with another window's answer. */
+  async function handingInOverSlowRead() {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let reads = 0;
+    const { fake, user } = await answeredThenElsewhere(2, {
+      'GET /api/attempts/a1': () => ((reads += 1), held.then(() => elsewhere(2))),
+    });
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    await waitFor(() => expect(reads).toBe(1));
+    expect(submitCalls(fake)).toHaveLength(0);
+    return { fake, release: () => act(async () => release()) };
+  }
+
+  it('a read that does not answer is given up after a few seconds and the quiz is handed in', async () => {
+    const { fake, release } = await handingInOverSlowRead();
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1), { timeout: 4000 });
+    // Its late answer changes nothing.
+    await release();
+    expect(screen.queryByText(t('player.stale.text'))).toBeNull();
+    expect(submitCalls(fake)).toHaveLength(1);
+  }, 10_000);
+
+  it('the time ends while the server is asked: handed in once, at once', async () => {
+    const clock = vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
+    const { fake, release } = await handingInOverSlowRead();
+    clock.mockReturnValue(1_000_000 + 901_000);
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+    await release();
+    expect(submitCalls(fake)).toHaveLength(1);
+    expect(screen.queryByText(t('player.stale.text'))).toBeNull();
+  });
+
+  it('asked about signing out while the server is asked: handed in without waiting', async () => {
+    const { fake } = await handingInOverSlowRead();
+    const detail: SignOutCheck = {};
+    await act(async () => void window.dispatchEvent(new CustomEvent(SIGN_OUT_CHECK_EVENT, { detail })));
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1), { timeout: 500 });
+  });
+
+  it('a check on coming back does not take the answers from under a press that waits for its own', async () => {
+    vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
+    const { fake, release } = await handingInOverSlowRead();
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await release();
+    await screen.findByText(t('player.stale.held'));
+    expect(submitCalls(fake)).toHaveLength(0);
+  });
+
+  it('a reload that changes the answers under a press holds it back too', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let reads = 0;
+    const fake = api({
+      // The server holds a newer answer than this window sent: the page reloads the attempt.
+      [PUT]: () => json({ ...timing(900), questionId: 'q1', savedSeq: 5, stored: false }),
+      'GET /api/attempts/a1': () => ((reads += 1) === 1 ? held.then(() => elsewhere(5)) : json(attempt())),
+      'POST /api/attempts/a1/submit': () => json(result(), 201),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(started(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    await waitFor(() => expect(reads).toBe(1));
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    const confirm = await screen.findByRole('button', { name: t('player.submit.confirm') });
+    // The reload answers while the press waits for its own read, which brings nothing new.
+    fake.api.mockImplementationOnce(async () => {
+      await act(async () => release());
+      return json(attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 5, answer: answerOfA2 }] }));
+    });
+    await user.click(confirm);
+    // The change sent from here gave way with that reload (#724).
+    await screen.findByText(t('player.stale.replaced'));
+    expect(submitCalls(fake)).toHaveLength(0);
+  });
+
+  describe('the attempt opened again while a press waits for its read', () => {
+    /** Presses over a read that hangs, leaves, and (with `back`) continues the attempt again. */
+    let unhold: () => void = () => undefined;
+    async function pressedAndLeft(over: Parameters<typeof api>[0] = {}, { saved = true } = {}) {
+      let release: () => void = () => undefined;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      let reads = 0;
+      let answeredElsewhere: string | null = null;
+      const running = { attemptId: 'a1', answeredCount: 1, questionCount: 6, ...timing(900) };
+      let left = false;
+      const fake = api({
+        [PUT]: saving(),
+        'GET /api/attempts': () =>
+          json({ quizId: 'quiz1', attemptsUsed: 1, maxAttempts: null, running: left ? running : null }),
+        'GET /api/attempts/a1': async () => {
+          // What the server held when it was asked.
+          const saved = answeredElsewhere
+            ? [{ questionId: 'q1', savedSeq: 2, answer: answerOfA2 }]
+            : [{ questionId: 'q1', savedSeq: 1, answer: { type: 'SINGLE_CHOICE' as const, itemId: 'a1' } }];
+          if ((reads += 1) === 1) await held;
+          return json(attempt({ savedAnswers: saved }));
+        },
+        'POST /api/attempts/a1/submit': () => json(result(), 201),
+        ...over,
+      });
+      vi.stubGlobal('fetch', fake.api);
+      const user = userEvent.setup({ delay: null });
+      render(started(i18n, PATH));
+      const q1 = await question('Která kost je nejdelší?');
+      await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+      if (saved) await within(q1).findByText(t('player.save.saved'));
+      await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+      await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+      if (!over['GET /api/attempts/a1']) await waitFor(() => expect(reads).toBe(1));
+      left = true;
+      await act(async () => void (await goTo('/quizzes/results')));
+      const back = async () => {
+        answeredElsewhere = 'a2';
+        await act(async () => void (await goTo(PATH)));
+        await user.click(await screen.findByRole('button', { name: t('player.resume.continue') }));
+        await question('Která kost je nejdelší?');
+      };
+      return { fake, user, back, release: () => act(async () => release()) };
+    }
+
+    it('nothing is handed in under it; the newer answer stays and a new press sends one submission', async () => {
+      const { fake, user, back, release } = await pressedAndLeft();
+      await back();
+      await release();
+      expect(chosen().checked).toBe(true);
+      expect(submitCalls(fake)).toHaveLength(0);
+      await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+      await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+      await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+      expect((submitCalls(fake)[0]!.body as AttemptSubmit).answers).toEqual([]);
+    });
+
+    it('an answer the left page could not send never goes over the one given after coming back', async () => {
+      let online = false;
+      const save = saving();
+      const { fake, user, back, release } = await pressedAndLeft(
+        {
+          [PUT]: (call) => (online ? save(call) : Promise.reject(new TypeError('Failed to fetch'))),
+          'GET /api/attempts/a1': (() => {
+            let reads = 0;
+            let free: () => void = () => undefined;
+            const held = new Promise<void>((resolve) => (free = resolve));
+            unhold = free;
+            return async () => {
+              if ((reads += 1) === 1) await held;
+              return json(attempt());
+            };
+          })(),
+        },
+        { saved: false },
+      );
+      online = true;
+      await back();
+      await user.click(screen.getByRole('radio', { name: 'Tibia' }));
+      await within(await question('Která kost je nejdelší?')).findByText(t('player.save.saved'));
+      await act(async () => unhold());
+      await release();
+      expect(submitCalls(fake)).toHaveLength(0);
+      const sent = fake.callsTo('PUT', '/api/attempts/a1/answers/q1').map((c) => c.body as AnswerSave);
+      const newest = sent.reduce((a, b) => (b.clientSeq > a.clientSeq ? b : a));
+      expect(newest.answer).toEqual(answerOfA2);
+      expect(sent.filter((c) => c.clientSeq >= newest.clientSeq)).toEqual([newest]);
+    });
+
+    it('not come back to: handed in once', async () => {
+      const { fake, release } = await pressedAndLeft();
+      await release();
+      await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+      await waitFor(() => expect(titles()).toContain(t('player.submit.done')));
+      expect(submitCalls(fake)).toHaveLength(1);
+    });
+
+    it('the time ends during it: the page that is open hands in, once', async () => {
+      const clock = vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
+      const { fake, back, release } = await pressedAndLeft();
+      await back();
+      clock.mockReturnValue(1_000_000 + 901_000);
+      await waitFor(() => expect(submitCalls(fake)).toHaveLength(1), { timeout: 3000 });
+      await release();
+      expect(submitCalls(fake)).toHaveLength(1);
+    });
+
+    it('another quiz opened meanwhile does not touch it', async () => {
+      const { fake, release } = await pressedAndLeft();
+      await act(async () => void (await goTo('/quizzes/quiz2/attempt')));
+      await release();
+      await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+    });
+  });
+});
+
+describe('a reload of the answers keeps what only this window has (#724)', () => {
+  it('a waiting save and a typed answer stay in the form', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const stale = (call: FakeCall) =>
+      held.then(() => json({ ...timing(900), questionId: call.path.split('/').pop()!, savedSeq: 9, stored: false }));
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q1': () => Promise.reject(new TypeError('Failed to fetch')),
+      'PUT /api/attempts/a1/answers/q2': stale,
+      'GET /api/attempts/a1': () => json(attempt()),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(started(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 2 }) }));
+    await user.click(within(await question('Které kosti jsou v noze?')).getByRole('checkbox', { name: 'Fibula' }));
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionUnanswered', { n: 3 }) }));
+    const field = within(await question('Jak se jmenuje stehenní kost?')).getByRole('textbox');
+    await user.type(field, 'femur');
+    await act(async () => release());
+    await screen.findByText(t('player.stale.title'));
+    expect((field as HTMLInputElement).value).toBe('femur');
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionAnswered', { n: 1 }) }));
+    const again = await question('Která kost je nejdelší?');
+    expect((within(again).getByRole('radio', { name: 'Femur' }) as HTMLInputElement).checked).toBe(true);
+  });
+});
+
+describe('another window took the same number (#743)', () => {
+  it('its answer is shown, and it is said that the change gave way', async () => {
+    let refused = false;
+    const theirs = { questionId: 'q1', savedSeq: 1, answer: { type: 'SINGLE_CHOICE' as const, itemId: 'a2' } };
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q1': () => {
+        refused = true;
+        return json({ ...timing(900), questionId: 'q1', savedSeq: 1, stored: false });
+      },
+      'GET /api/attempts/a1': () => json(attempt(refused ? { savedAnswers: [theirs] } : {})),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(started(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    await screen.findByText(t('player.stale.gaveWay'));
+    expect((within(q1).getByRole('radio', { name: 'Tibia' }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('the response carries its answer: shown with the notice even when the attempt cannot be read', async () => {
+    let refused = false;
+    const storedAnswer = { type: 'SINGLE_CHOICE' as const, itemId: 'a2' };
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q1': () => {
+        refused = true;
+        return json({ ...timing(900), questionId: 'q1', savedSeq: 1, stored: false, storedAnswer });
+      },
+      'GET /api/attempts/a1': () => (refused ? Promise.reject(new TypeError('offline')) : json(attempt())),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(started(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    await screen.findByText(t('player.stale.gaveWay'));
+    expect((within(q1).getByRole('radio', { name: 'Tibia' }) as HTMLInputElement).checked).toBe(true);
+    expect(within(q1).getByText(t('player.save.saved'))).toBeTruthy();
+  });
+});
+
+describe('a save’s response brings another answer while a press waits (#743)', () => {
+  it('nothing is handed in under it, and it is said that the change gave way', async () => {
+    let answerSave: () => void = () => undefined;
+    let answerRead: () => void = () => undefined;
+    const save = new Promise<void>((resolve) => (answerSave = resolve));
+    const read = new Promise<void>((resolve) => (answerRead = resolve));
+    const storedAnswer = { type: 'SINGLE_CHOICE' as const, itemId: 'a2' };
+    let reads = 0;
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q1': () =>
+        save.then(() => json({ ...timing(900), questionId: 'q1', savedSeq: 1, stored: false, storedAnswer })),
+      // The read before the hand-in answers when released, the reading after the save never does.
+      'GET /api/attempts/a1': () =>
+        (reads += 1) === 1
+          ? read.then(() => json(attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 1, answer: storedAnswer }] })))
+          : new Promise<Response>(() => undefined),
+      'POST /api/attempts/a1/submit': () => json(result(), 201),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(started(i18n, PATH));
+    await user.click(within(await question('Která kost je nejdelší?')).getByRole('radio', { name: 'Femur' }));
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    await waitFor(() => expect(reads).toBe(1));
+    await act(async () => answerSave());
+    await waitFor(() => expect(reads).toBe(2));
+    await act(async () => answerRead());
+    expect(await screen.findByText(t('player.stale.replaced'), { selector: '#quiz-stale *' })).toBeTruthy();
+    expect(submitCalls(fake)).toHaveLength(0);
   });
 });

@@ -1,0 +1,39 @@
+/* The re-login without the design system's dialog and notification, whose files did not arrive. */
+.dialog,
+.notice {
+  max-width: var(--mish-size-dialog-max);
+  padding: var(--mish-space-6);
+  border: var(--mish-border-width) solid var(--mish-color-border-strong);
+  border-radius: var(--mish-radius-lg);
+  background: var(--mish-color-surface);
+  color: var(--mish-color-ink);
+}
+
+/* A modal <dialog> is centred by its own margin. */
+.dialog {
+  margin: auto;
+  box-shadow: var(--mish-shadow-raised);
+}
+
+.dialog::backdrop {
+  background: var(--mish-color-scrim);
+}
+
+.notice {
+  margin: var(--mish-space-3) auto;
+}
+
+.dialog > * + *,
+.notice > * + * {
+  margin-block-start: var(--mish-space-4);
+}
+
+/* For screen readers only; not display: none, so it is read. */
+.status {
+  position: absolute;
+  inline-size: var(--mish-border-width);
+  block-size: var(--mish-border-width);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

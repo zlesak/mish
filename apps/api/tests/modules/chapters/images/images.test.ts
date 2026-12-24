@@ -1,4 +1,7 @@
 import 'reflect-metadata';
+import type { MongoClient } from 'mongodb';
+import { KIT_MONGO } from '@mish/service-kit';
+import { loseCommitAnswer } from '../../../lost-commit';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Global, Module, type INestApplication } from '@nestjs/common';
@@ -20,6 +23,7 @@ import {
 } from '@mish/service-kit';
 import { captureLogger, ciMs, createTestIssuer, testConfig, type TestIssuer } from '@mish/service-kit/testing';
 import { testDatabase, withDatabase, type TestDatabase } from '@mish/service-kit/testing/mongo';
+import { loseDatabaseOnInsert } from '../../../shared/database-down';
 import { configureApp, createExpress } from '../../../../src/configure-app';
 import { runMigrations } from '../../../../src/migrations/run-migrations';
 import { FlagsModule } from '../../../../src/modules/flags';
@@ -81,10 +85,17 @@ const fakeModels: ModelsPublicApi = {
 };
 
 /** A scanner whose verdict the test sets; infected whenever the bytes contain the EICAR string. */
-const scanner = { mode: 'clean' as 'clean' | 'down', scans: 0 };
+const scanner = { mode: 'clean' as 'clean' | 'down' | 'hanging', scans: 0 };
 const fakeScanner: VirusScanner = {
-  async scan(content) {
+  async scan(content, signal) {
     scanner.scans++;
+    // Like ClamdScanner with a clamd that takes the bytes and never answers: it ends only when told to.
+    if (scanner.mode === 'hanging')
+      return new Promise<ScanVerdict>((resolve) =>
+        signal?.addEventListener('abort', () =>
+          resolve({ verdict: 'error', reason: 'unavailable', detail: 'timeout' }),
+        ),
+      );
     if (scanner.mode === 'down') return { verdict: 'error', reason: 'unavailable', detail: 'test' } as ScanVerdict;
     const bytes = Buffer.isBuffer(content) ? content : Buffer.alloc(0);
     return bytes.includes(EICAR) ? { verdict: 'infected', signature: 'Eicar-Test-Signature' } : { verdict: 'clean' };
@@ -354,6 +365,35 @@ describe('uploadChapterImage', () => {
     expect(down.headers['retry-after']).toBe('30');
     expect(await images().countDocuments()).toBe(0);
     expect(await gridFiles().countDocuments()).toBe(0);
+  });
+
+  it('the database fails while the picture is stored: 503 to send again (#723)', async () => {
+    const down = loseDatabaseOnInsert(`${CHAPTER_IMAGES_BUCKET}.chunks`);
+    try {
+      const res = await upload(makePng());
+      expect(res.status).toBe(503);
+      expect(res.body.code).toBe('SERVICE_UNAVAILABLE');
+      expect(res.headers['retry-after']).toBe('5');
+    } finally {
+      down.mockRestore();
+    }
+    expect(await images().countDocuments()).toBe(0);
+  });
+
+  it('antivirus that does not answer: 503 of our own before the gateway gives up after 60 s (#723)', async () => {
+    const service = app.get(ImagesService);
+    expect(service.requestScanTimeoutMs).toBeLessThan(60_000);
+    const before = service.requestScanTimeoutMs;
+    service.requestScanTimeoutMs = 200;
+    scanner.mode = 'hanging';
+    try {
+      const res = await upload(makePng());
+      expect(res.status).toBe(503);
+      expect(res.headers['retry-after']).toBe('30');
+    } finally {
+      service.requestScanTimeoutMs = before;
+    }
+    expect(await images().countDocuments()).toBe(0);
   });
 
   it('Idempotency-Key: a repeat returns the same image (Idempotent-Replay), another content → 422 mismatch', async () => {
@@ -900,6 +940,23 @@ describe('chapter images: every matrix cell over HTTP (generated)', () => {
       for (const [role, cell] of Object.entries(matrix.actions.get(action)!.cells)) {
         if (cell.effect !== 'undecided') expect(covered.has(`${action}/${role}`), `${action}/${role}`).toBe(true);
       }
+    }
+  });
+});
+
+describe('a picture whose commit is not answered keeps its bytes (#737)', () => {
+  it('the record points to a stored file, and the repeat returns the same picture', async () => {
+    const commit = loseCommitAnswer(app.get<MongoClient>(KIT_MONGO), async () => (await images().countDocuments()) > 0);
+    try {
+      const lost = await upload(makePng(), alice, { key: 'lost-commit-image' });
+      expect(commit.lost()).toBe(true);
+      expect(lost.status).toBe(503);
+      expect(await gridFiles().countDocuments()).toBe(1);
+      const again = await upload(makePng(), alice, { key: 'lost-commit-image' });
+      expect([again.status, again.headers['idempotent-replay']]).toEqual([201, 'true']);
+      expect((await download(again.body.imageId)).status).toBe(200);
+    } finally {
+      commit.restore();
     }
   });
 });

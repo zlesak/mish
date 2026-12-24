@@ -19,6 +19,7 @@ import { Notification, usePageRetryFocus, LazySection, lazyRetry } from '@mish/u
 import { Pagination } from '@mish/ui/pagination';
 import { Skeleton } from '@mish/ui/skeleton';
 import { StatusBadge } from '@mish/ui/status-badge';
+import { useChapterNames, useQuizNames } from '../common/useChapterNames';
 import { useViewer, type Viewer } from '../common/viewer';
 import { hrefs } from '../routes';
 import { gradeOf, gradeTone, type Grade } from '../common/grade';
@@ -106,6 +107,11 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
     setSeen({ from: query.data, students, quizzes, chapters });
   }
 
+  const otherQuizName = useQuizNames(query.data ? values.quiz.filter((id) => !seen.quizzes.has(id)) : []);
+  const quizName = (id: string) => seen.quizzes.get(id) ?? otherQuizName(id);
+  const otherChapterName = useChapterNames(query.data ? values.chapter.filter((id) => !seen.chapters.has(id)) : []);
+  const chapterName = (id: string) => seen.chapters.get(id) ?? otherChapterName(id);
+
   const update = (patch: Partial<ResultFilters>, typing = false) => filters.update({ ...patch, page: '' }, { typing });
 
   // PV-5 (R87): Skupina / Kurz. Their names for the chips come from the same lists the panel offers (one request
@@ -135,8 +141,8 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
       chip(`${key}:${id}`, label(id), () => update({ [key]: values[key].filter((v) => v !== id) }));
   };
   if (values.q) chip('q', t('results.filters.chip.search', { text: values.q }));
-  valueChips('quiz', (id) => t('results.filters.chip.quiz', { name: seen.quizzes.get(id) ?? id }));
-  valueChips('chapter', (id) => t('results.filters.chip.chapter', { name: seen.chapters.get(id) ?? id }));
+  valueChips('quiz', (id) => t('results.filters.chip.quiz', { name: quizName(id) ?? id }));
+  valueChips('chapter', (id) => t('results.filters.chip.chapter', { name: chapterName(id) ?? id }));
   if (teacher) valueChips('student', (id) => t('results.filters.chip.student', { name: seen.students.get(id) ?? id }));
   if (teacher && values.group)
     chip('group', t('results.filters.chip.group', { name: nameIn(scopeNames.groups, values.group) }));
@@ -287,6 +293,8 @@ function Listing({ basePath, teacher, viewer }: { basePath: string; teacher: boo
                 teacher={teacher}
                 admin={viewer.isAdmin}
                 students={[...seen.students].map(([id, label]) => ({ id, label }))}
+                quizName={quizName}
+                chapterName={chapterName}
                 onChange={(patch) => update(patch)}
               />
             </LazySection>

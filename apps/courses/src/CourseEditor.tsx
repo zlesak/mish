@@ -10,10 +10,12 @@ import {
   nextVersion,
   sameContent,
   sendCreate,
+  isServerFault,
   sendSave,
   shortenQuery,
   type LostSave,
   type OpenCreate,
+  useTakesLong,
 } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import {
@@ -26,11 +28,11 @@ import {
   type Course,
   type CourseInput,
 } from '@mish/api-client/courses';
-import { useTranslation } from '@mish/i18n';
+import { usePartialNote, useTranslation } from '@mish/i18n';
 import { LeaveGuardDialog, useIsOpen, useLeaveGuard } from '@mish/ui/leave-guard';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
-import { usePageRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
+import { Notification, usePageRetryFocus, LazySection, lazyRetry, LazyDialog } from '@mish/ui/notification';
 import { Select } from '@mish/ui/select';
 import { Skeleton } from '@mish/ui/skeleton';
 import { SAME_PAGE_STATE } from '@mish/ui/page';
@@ -106,7 +108,7 @@ function EditorLoader(props: RemoteAppProps) {
   if (courseId !== undefined && (!query.data || !canManage(query.data))) {
     const missing = query.isError ? isCourseMissing(query.error) : false;
     return (
-      <Page title={t('page.errorTitle')}>
+      <Page title={query.isError && !missing ? t('page.failedTitle') : t('page.errorTitle')}>
         <div className={styles.page}>
           <p>{query.isError ? (missing ? t('page.missing') : problemText(query.error)) : t('editor.notAllowed')}</p>
           <div className={styles.actions}>
@@ -194,7 +196,8 @@ function useSaveErrors() {
   ): string[] => {
     if (!isApiError(error)) return [problemText(error)];
     if (error.code === 'NOT_SAVED') return [t('editor.notSaved.text')];
-    if (error.code === 'SAVE_UNKNOWN') return [t('editor.saveUnknown.text')];
+    if (error.code === 'SAVE_UNKNOWN')
+      return [isServerFault(error) ? t('common:saveServerFault') : t('editor.saveUnknown.text')];
     if (error.code === 'CREATE_UNKNOWN') return [t('editor.createUnknown.text')];
     if (error.code === 'CREATE_STALE') return [t('editor.createStale.text')];
     const indexAt = (pointer: string | undefined, prefix: string) => {
@@ -258,6 +261,8 @@ function EditorForm({
   const [nameError, setNameError] = useState('');
   const [failures, setFailures] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  /** #715: a save is on its way until the server has answered; `busy` also covers the reading after it. */
+  const [sending, setSending] = useState(false);
   // What the running create or save has sent.
   const [sent, setSent] = useState<Values | null>(null);
   const [picking, setPicking] = useState(false);
@@ -284,7 +289,8 @@ function EditorForm({
   // While a create or a save runs, only what was typed since it was sent would be lost. A delete loses nothing more.
   const unsaved = busy ? !deleting && sent !== null && differs(sent) : differs(valuesOf(stored));
   // Not before the redirect after a delete either.
-  const guard = useLeaveGuard(unsaved, navigate);
+  const guard = useLeaveGuard(unsaved, navigate, sending, conflict);
+  const takesLong = useTakesLong(sending);
 
   const reload = async () => {
     if (!course?.id) return;
@@ -335,6 +341,7 @@ function EditorForm({
       chapterIds: chapters.map((c) => c.chapterId),
     };
     setBusy(true);
+    setSending(true);
     // Whatever the save ends with (stored, a conflict, no answer), the other pages' copies are old.
     dropCopies();
     setSent({ name: trimmed, description: description.trim(), state, chapterIds: input.chapterIds, ownerIds });
@@ -348,6 +355,7 @@ function EditorForm({
           (body, key) => createCourse(body, { headers: { 'Idempotency-Key': key } }),
           input,
           createRef,
+          getCourse,
         );
         const id = first.created.id ?? '';
         const current = first.repeated ? await createdItem(createRef, () => getCourse(id)) : first.created;
@@ -355,7 +363,11 @@ function EditorForm({
         // Over the version the create made: a later change by someone else is a conflict.
         const made = { ...current, version: first.created.version ?? 1 };
         const same = sameContent(first.body, input);
-        if (same) done(t('editor.created'), trimmed);
+        if (same) {
+          done(t('editor.created'), trimmed);
+          setSending(false);
+          guard.saved();
+        }
         await queryClient.invalidateQueries({ queryKey: ['/api/courses'] });
         if (isOpen()) {
           if (same) take(current, 1, true);
@@ -396,6 +408,8 @@ function EditorForm({
       );
       // The fields take the server's state (e.g. which chapters the new owners own) in place: the focus stays put.
       take(saved, over + 1, true);
+      setSending(false);
+      guard.saved();
       // The heading takes the answer: it must not show the old name while the course is read again.
       queryClient.setQueryData<Course>(editorQueryKey(getGetCourseQueryKey(id)), (old) =>
         old ? { ...old, name: saved.name } : old,
@@ -425,6 +439,7 @@ function EditorForm({
         void queryClient.invalidateQueries({ queryKey: getGetCourseQueryKey(target.id) });
       } else setFailures(saveErrors(error, chapters, ownerIds, ownerName));
     } finally {
+      setSending(false);
       setBusy(false);
     }
   };
@@ -522,6 +537,11 @@ function EditorForm({
             />
           ) : null}
 
+          {takesLong ? (
+            <Notification tone="warning" title={t('common:save.slow.title')}>
+              <p>{t('common:save.slow.text')}</p>
+            </Notification>
+          ) : null}
           {failures.length > 0 ? (
             <div role="alert" className={styles.error}>
               {failures.map((failure) => (
@@ -639,6 +659,13 @@ function EditorForm({
         leaveLabel={t('editor.leave.leave')}
         onStay={guard.stay}
         onLeave={guard.leave}
+        {...(sending
+          ? {
+              title: t('common:save.leave.title'),
+              text: t('common:save.leave.text'),
+              leaveLabel: t('common:save.leave.leave'),
+            }
+          : {})}
       />
     </Page>
   );
@@ -664,6 +691,7 @@ function ChapterPicker({
 }) {
   const { t } = useTranslation('courses');
   const problemText = useProblemText();
+  const partialNote = usePartialNote();
   const [query, setQuery] = useState('');
   // #409: listChapters `name` is queryText(200) on the server; cut at a whole word, silently (a picker's search).
   const search = useDebounced(shortenQuery(query, MAX_SEARCH_TEXT).text);
@@ -687,6 +715,9 @@ function ChapterPicker({
     label: c.name?.trim() || t('common.unnamed'),
     ...(describe(c) ? { secondary: describe(c) } : {}),
   }));
+  const note = partialNote('chapters', found.data, candidates.length);
+  // Every chapter found is in the course already: that is said instead of "0 of N" (#719), or of "none matches" (#724).
+  const allTaken = candidates.length === 0 && (found.data?.elements.length ?? 0) > 0;
   return (
     <LazySection onClose={onClose} fallback={null}>
       <SelectDialog
@@ -711,14 +742,20 @@ function ChapterPicker({
         cancelLabel={t('picker.cancel')}
         confirmLabel={t('picker.pick')}
         listLabel={t('picker.list')}
-        resultCount={(count) => t('picker.count', { count })}
+        resultCount={(count) => (allTaken ? t('picker.allTaken.title') : t('picker.count', { count }))}
+        note={allTaken ? undefined : note}
         empty={
           found.isError
             ? { title: t('picker.error'), description: problemText(found.error) }
-            : {
-                title: t('picker.empty.title'),
-                description: reachesAll ? t('picker.empty.text') : t('picker.empty.textShared'),
-              }
+            : allTaken
+              ? {
+                  title: t('picker.allTaken.title'),
+                  description: note ? t('picker.allTaken.text') : t('picker.allTaken.textWhole'),
+                }
+              : {
+                  title: t('picker.empty.title'),
+                  description: reachesAll ? t('picker.empty.text') : t('picker.empty.textShared'),
+                }
         }
         hint={t('picker.hint')}
       />

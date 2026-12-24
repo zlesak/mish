@@ -475,7 +475,12 @@ function Reading({
           data-nav="prev"
           to={`${hrefs.detail(basePath, chapter.id ?? '', steps[current - 1]!.id)}#${stepTarget(steps[current - 1]!)}`}
         >
-          <small>{t('reader.nav.previous')}</small>
+          <small>
+            <span className={styles.navLong}>{t('reader.nav.previous')}</span>
+            <span className={styles.navShort} aria-hidden="true">
+              {t('reader.nav.previousShort')}
+            </span>
+          </small>
           <b>{steps[current - 1]!.title}</b>
         </Link>
       ) : (
@@ -487,7 +492,12 @@ function Reading({
           data-nav="next"
           to={`${hrefs.detail(basePath, chapter.id ?? '', steps[current + 1]!.id)}#${stepTarget(steps[current + 1]!)}`}
         >
-          <small>{t('reader.nav.next')}</small>
+          <small>
+            <span className={styles.navLong}>{t('reader.nav.next')}</span>
+            <span className={styles.navShort} aria-hidden="true">
+              {t('reader.nav.nextShort')}
+            </span>
+          </small>
           <b>{steps[current + 1]!.title}</b>
         </Link>
       ) : null}
@@ -548,7 +558,7 @@ function Reading({
             {tocOpen ? t('reader.toc.close') : t('reader.toc.open')}
           </Button>
           <p className={styles.position}>
-            <span>{step.title}</span>
+            <span className={styles.current}>{step.title}</span>
             <span>{t('reader.progress.position', { current: current + 1, total: steps.length })}</span>
             {reading.total > 0 ? (
               <span>{t('reader.progress.count', { read: reading.readCount, total: reading.total })}</span>

@@ -12,14 +12,14 @@ import { useSignInRedirect } from './useSignInRedirect';
  * in without the role → 403 page; an expired session keeps the page (and anything typed into it) under the re-login
  * dialog. Hiding is not protection: the API checks every request (AUTH-012).
  */
-export function RequireRole({ role, children }: { role: Role; children: ReactNode }) {
+export function RequireRole({ role, children }: { role?: Role | undefined; children: ReactNode }) {
   const { t } = useTranslation('shell');
   const { state, hasRole } = useAuth();
   const anonymous = state.status === 'anonymous';
   const unavailable = useSignInRedirect(anonymous);
   if (state.status === 'restoring') return <AuthPending text={t('auth.checking')} />;
   if (anonymous) return unavailable ? <SignInUnavailable /> : <AuthPending text={t('signIn.redirecting')} />;
-  if (!hasRole(role)) return <ForbiddenPage />;
+  if (role && !hasRole(role)) return <ForbiddenPage />;
   // Same tree shape with and without the notice: the page (and the form state in it) must not remount.
   return (
     <>

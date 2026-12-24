@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
-import { isApiError, nextVersion, sendSave, type LostSave } from '@mish/api-client';
+import { isApiError, nextVersion, sendSave, type LostSave, useTakesLong } from '@mish/api-client';
 import {
   deleteGroup,
   getGetGroupQueryKey,
@@ -27,6 +27,7 @@ import { JoinCodeSection } from './JoinCodeSection';
 import { MembersSection } from './MembersSection';
 import links from '../common/links.module.css';
 import styles from './groups.module.css';
+import { isServerFault } from '@mish/api-client';
 
 /** A group that is not there for this teacher: unknown, deleted, or another teacher's (404, CRS-019), or malformed. */
 const isMissing = (error: unknown) => isApiError(error) && [400, 403, 404].includes(error.status);
@@ -134,6 +135,8 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
   const [nameError, setNameError] = useState('');
   const [failure, setFailure] = useState('');
   const [busy, setBusy] = useState(false);
+  /** #715: a save is on its way until the server has answered; `busy` also covers the reading after it. */
+  const [sending, setSending] = useState(false);
   // What the running save has sent.
   const [sent, setSent] = useState<Pick<Fields, 'name' | 'description'> | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -172,7 +175,8 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
   const from = busy ? (deleting ? null : sent) : base;
   const changed = from !== null && (name.trim() !== from.name.trim() || description.trim() !== from.description.trim());
   // Not before the redirect after a delete either.
-  const guard = useLeaveGuard(manual && changed, navigate);
+  const guard = useLeaveGuard(manual && changed, navigate, sending, conflict);
+  const takesLong = useTakesLong(sending);
 
   const reload = () => queryClient.invalidateQueries({ queryKey: getGetGroupQueryKey(groupId) });
 
@@ -182,6 +186,7 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
     setFailure('');
     if (!trimmed) return setNameError(t('detail.edit.required'));
     setBusy(true);
+    setSending(true);
     setSent({ name: trimmed, description: description.trim() });
     // The newer version also goes with what was typed to match it after it had arrived.
     const covered =
@@ -214,6 +219,8 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
       setBase(saved);
       setName((now) => (now === name ? saved.name : now));
       setDescription((now) => (now === description ? saved.description : now));
+      setSending(false);
+      guard.saved();
       showToast({ tone: 'success', title: t('detail.edit.done'), ...(isOpen() ? null : { description: trimmed }) });
       await reload();
     } catch (error) {
@@ -235,11 +242,14 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
           code === 'NOT_SAVED'
             ? t('detail.edit.notSaved.text')
             : code === 'SAVE_UNKNOWN'
-              ? t('detail.edit.saveUnknown.text')
+              ? isServerFault(error)
+                ? t('common:saveServerFault')
+                : t('detail.edit.saveUnknown.text')
               : problemText(error),
         );
       }
     } finally {
+      setSending(false);
       setBusy(false);
     }
   };
@@ -323,6 +333,11 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
                   {t('detail.delete.button')}
                 </Button>
               </div>
+              {takesLong ? (
+                <Notification tone="warning" title={t('common:save.slow.title')}>
+                  <p>{t('common:save.slow.text')}</p>
+                </Notification>
+              ) : null}
             </form>
           </section>
         ) : null}
@@ -390,6 +405,13 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
         leaveLabel={t('detail.leave.leave')}
         onStay={guard.stay}
         onLeave={guard.leave}
+        {...(sending
+          ? {
+              title: t('common:save.leave.title'),
+              text: t('common:save.leave.text'),
+              leaveLabel: t('common:save.leave.leave'),
+            }
+          : {})}
       />
     </Page>
   );

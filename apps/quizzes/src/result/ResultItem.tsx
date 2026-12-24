@@ -4,10 +4,12 @@
 // from `correctAnswer.letter`). Plain text only (R42, S12).
 import { useId } from 'react';
 import { useTranslation } from '@mish/i18n';
+import { isEmptyAnswer } from '@mish/quiz-core';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
 import { ScrollRegion } from '@mish/ui/scroll-region';
 import type { CorrectAnswer, QuizItem, QuizResultItem, StudentAnswer } from '@mish/api-client/assessment';
 import { useTypeLabel } from '../player/labels';
+import { canDrawModels } from '../player/webgl';
 import styles from '../player/Player.module.css';
 
 // The model only for a texture item on screen (R51): the same lazy chunk as in the player.
@@ -32,7 +34,7 @@ function useAnswerText() {
       case 'OPEN_TEXT':
         if ('acceptableAnswers' in answer)
           return t('result.acceptable', { answers: answer.acceptableAnswers.join(' / ') });
-        return answer.text.trim() === '' ? t('result.emptyAnswer') : answer.text;
+        return isEmptyAnswer(answer) ? t('result.emptyAnswer') : answer.text;
       case 'ORDERING':
         if (q.type !== 'ORDERING') return '';
         return answer.order.length === 0
@@ -139,7 +141,10 @@ export function ResultItem({ item, number, total }: { item: QuizResultItem; numb
               />
             </LazySection>
           </section>
-          <p className={styles.hint}>{answeredArea ? t('result.sceneHint') : t('result.sceneHintUnanswered')}</p>
+          {/* #724: without WebGL 2 the slot says the model cannot be shown: nothing about what is in it. */}
+          {canDrawModels() ? (
+            <p className={styles.hint}>{answeredArea ? t('result.sceneHint') : t('result.sceneHintUnanswered')}</p>
+          ) : null}
         </>
       ) : null}
     </article>

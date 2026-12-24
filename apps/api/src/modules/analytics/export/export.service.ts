@@ -1,7 +1,15 @@
 import { Readable } from 'node:stream';
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import { ObjectId, type MongoClient } from 'mongodb';
-import { AuditLog, KIT_AUDIT, KIT_CONFIG, KIT_MONGO, type AppConfig, type LearningStatement } from '@mish/service-kit';
+import {
+  AuditLog,
+  KIT_AUDIT,
+  KIT_CONFIG,
+  KIT_MONGO,
+  type AppConfig,
+  type LearningStatement,
+  noteIdempotentWrite,
+} from '@mish/service-kit';
 import { pipeToUpload } from '../../../shared/gridfs-upload';
 import { OperationsService, type OperationContext, type OperationView } from '../../operations';
 import { objectors } from '../exclusions';
@@ -73,9 +81,11 @@ export class LearningExportService implements OnModuleInit {
     const session = this.mongo.startSession();
     let view: OperationView;
     try {
-      view = await session.withTransaction(() =>
-        this.operations.start(session, { kind: EXPORT_KIND, initiatorId, input: scope }),
-      );
+      view = await session.withTransaction(async () => {
+        const started = await this.operations.start(session, { kind: EXPORT_KIND, initiatorId, input: scope });
+        await noteIdempotentWrite(session, { id: started.id });
+        return started;
+      });
     } finally {
       await session.endSession();
     }

@@ -5,22 +5,24 @@ import { Checkbox } from '@mish/ui/checkbox';
 import { Notification } from '@mish/ui/notification';
 import { TextField } from '@mish/ui/text-field';
 import type { Draft } from './draft';
-import { Field, NativeSelect, NUMBER_INPUT_MAX, TextArea } from './fields';
+import { ChapterField, type ChapterChoice } from './ChapterField';
+import { Field, NUMBER_INPUT_MAX, TextArea } from './fields';
 import styles from './Editor.module.css';
-
-const NO_CHAPTER = '__none__';
 
 export interface BasicsPanelProps {
   draft: Draft;
   onChange: (patch: Partial<Draft>) => void;
   /** Finding sentences by pointer (shown after a refused save). */
   messages: ReadonlyMap<string, string>;
-  chapters: { id: string; name: string }[];
+  /** The linked chapter with its name; null = none. */
+  chapter: ChapterChoice | null;
+  onChapter: (chapter: ChapterChoice | null) => void;
   chaptersFailed: boolean;
 }
 
 /** "Základní údaje" (board KvizEditor): name, description, time limit, attempts, chapter and the answers setting (R47). */
-export function BasicsPanel({ draft, onChange, messages, chapters, chaptersFailed }: BasicsPanelProps) {
+export function BasicsPanel(props: BasicsPanelProps) {
+  const { draft, onChange, messages, chapter, onChapter, chaptersFailed } = props;
   const { t } = useTranslation('quiz-editor');
   const id = useId();
   const error = (pointer: string) => {
@@ -79,18 +81,7 @@ export function BasicsPanel({ draft, onChange, messages, chapters, chaptersFaile
           />
         </Field>
       </div>
-      <NativeSelect
-        pointer="/chapterId"
-        label={t('basics.chapter')}
-        description={t('basics.chapterHint')}
-        options={[
-          { id: NO_CHAPTER, label: t('basics.chapterNone') },
-          ...chapters.map((c) => ({ id: c.id, label: c.name })),
-        ]}
-        value={draft.chapterId ?? NO_CHAPTER}
-        onChange={(id) => onChange({ chapterId: id === NO_CHAPTER ? null : id })}
-        errorMessage={messages.get('/chapterId')}
-      />
+      <ChapterField chapter={chapter} errorMessage={messages.get('/chapterId')} onChange={onChapter} />
       {chaptersFailed ? <Notification tone="warning" title={t('basics.chapterFailed')} /> : null}
       <fieldset className={styles.fieldset}>
         <legend className={styles.legend}>{t('basics.show.legend')}</legend>

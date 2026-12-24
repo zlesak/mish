@@ -455,6 +455,40 @@ describe('creating a chapter (#25, #50)', () => {
     ]);
   }, 30_000);
 
+  it('a repeat answered REQUEST_ALREADY_DONE after a reload: the made chapter gets the text, the draft ends (#737)', async () => {
+    lostCreates = 1;
+    const usual = fetchSpy.getMockImplementation()!;
+    onTestFinished(() => void fetchSpy.mockImplementation(usual));
+    let posted = 0;
+    fetchSpy.mockImplementation(async (input, init) => {
+      const path = new URL(String(input), 'https://app').pathname;
+      const repeat = path === '/api/chapters' && init?.method === 'POST' && ++posted > 1;
+      const response = await usual(input, init);
+      if (!repeat) return response;
+      return json({ type: 'x', title: 'x', status: 409, code: 'REQUEST_ALREADY_DONE', params: { id: 'new1' } }, 409);
+    });
+    const name = () => screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }) as HTMLInputElement;
+    const save = () => user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await openNew();
+    await user().type(name(), 'Femur');
+    await type(threeSubchapters());
+    await pickModel(t('editor.models.chooseOf', { row: t('editor.models.main') }), 'Stehenní kost');
+    await save();
+    await screen.findByRole('alert');
+    await user().type(name(), ' dál');
+    cleanup();
+    await openNew();
+    await user().click(await screen.findByRole('button', { name: t('editor.localDraft.restore') }));
+    await waitFor(() => expect(name().value).toBe('Femur dál'));
+    await save();
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/new1'));
+    expect(sent('POST', '/api/chapters')).toHaveLength(2);
+    expect(sent('PUT', '/api/chapters/new1').map((c) => c.body)).toEqual([
+      expect.objectContaining({ name: 'Femur dál', version: 1 }),
+    ]);
+    await waitFor(() => expect([...drafts.store!.data.keys()]).toEqual([]));
+  }, 30_000);
+
   it('a create without an answer, changed by someone else since: a conflict over version 1, the text stays (#646)', async () => {
     lostCreates = 1;
     const usual = fetchSpy.getMockImplementation()!;
@@ -788,6 +822,78 @@ describe('editing a chapter', () => {
     screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }).focus();
     await user().keyboard(' II');
     expect(unsaved()).toBe(true);
+  });
+
+  it('a reload asks while the save is on its way, not once it is stored', async () => {
+    const reloadAsks = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    await openStored();
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' II');
+    let release!: () => void;
+    writeGate = new Promise<void>((resolve) => (release = resolve));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    expect(reloadAsks()).toBe(true);
+    await act(async () => release());
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(reloadAsks()).toBe(false);
+  });
+
+  it('#715: leaving during a save asks without offering another save; stored, the author gets there', async () => {
+    await openStored();
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' II');
+    let release!: () => void;
+    writeGate = new Promise<void>((resolve) => (release = resolve));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.cancel') }));
+    const dialog = await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    expect(within(dialog).queryByRole('button', { name: t('editor.leave.saveDraft') })).toBeNull();
+    expect(currentLocation()).toBe('/chapters/c1/edit');
+    // The text is in the browser although the five seconds have not passed.
+    await waitFor(async () =>
+      expect(((await drafts.store!.get('alice-sub:chapter:c1'))?.body as { name: string }).name).toContain(' II'),
+    );
+    await act(async () => release());
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  /** A save held on its way, and "Zrušit" asked about; `fail` / `conflict` end it. */
+  async function leaveWhileSaving() {
+    await openStored();
+    await user().type(screen.getByRole('textbox', { name: new RegExp(t('editor.basics.name')) }), ' II');
+    let release!: () => void;
+    let reject!: (error: Error) => void;
+    writeGate = new Promise<void>((resolve, refuse) => ((release = resolve), (reject = refuse)));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
+    await waitFor(() => expect(sent('PUT', '/api/chapters/c1')).toHaveLength(1));
+    await user().click(screen.getByRole('button', { name: t('editor.actions.cancel') }));
+    const dialog = await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    return {
+      dialog,
+      fail: () => act(async () => reject(new TypeError('Failed to fetch'))),
+      conflict: () => {
+        updateStatus = 409;
+        return act(async () => release());
+      },
+    };
+  }
+
+  it('#715: left during a save that then fails, the draft is kept', async () => {
+    const { dialog, fail } = await leaveWhileSaving();
+    await user().click(within(dialog).getByRole('button', { name: i18n.t('common:save.leave.leave') }));
+    await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
+    await fail();
+    const record = await drafts.store!.get('alice-sub:chapter:c1');
+    expect((record?.body as { name: string } | undefined)?.name).toContain(' II');
+  });
+
+  it('#715: a conflict takes the place of the leave question, never over it', async () => {
+    const { conflict } = await leaveWhileSaving();
+    await conflict();
+    expect(await screen.findByRole('alertdialog', { name: t('editor.conflict.title') })).toBeTruthy();
+    // `hidden`: a dialog under another one is out of reach for a role query otherwise.
+    expect(screen.getAllByRole('alertdialog', { hidden: true })).toHaveLength(1);
   });
 
   it('leaving with unsaved changes asks "Odejít ze stránky?"', async () => {
@@ -1484,12 +1590,12 @@ describe('ADR 0010 R106, O1, O3 (#394): the co-author in the editor', () => {
     expect(editor.current).toEqual(typed);
   });
 
-  it('the sentence is only for a refused save of a stored chapter: a 500 on that save gets the generic text', async () => {
+  it('the sentence is only for a refused save of a stored chapter: a 500 on that save says it is ours', async () => {
     await openStored({ ownerId: 'dana-sub', myRight: 'edit' });
     updateStatus = 500;
     await type(threeSubchapters());
     await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
-    expect(await screen.findByText(t('editor.saveFailed'))).toBeTruthy();
+    expect(await screen.findByText(i18n.t('common:saveServerFault'))).toBeTruthy();
     expect(screen.queryByText(t('editor.saveForbidden'))).toBeNull();
   });
 
@@ -2583,7 +2689,7 @@ describe('a delete or restore that fails after the author left the editor (#616)
 describe('text typed while a save runs, and a save without an answer (#590, #583, #631)', () => {
   const usual = fetchSpy.getMockImplementation()!;
   let gate: Promise<void> | undefined;
-  let lose: 'stored' | 'not stored' | 'changed' | undefined;
+  let lose: 'stored' | 'not stored' | 'changed' | 'failed' | undefined;
   let publish: (() => Response) | undefined;
 
   /** A server that stores what it is sent, one version on; a gate holds its answer, `lose` drops it. */
@@ -2606,6 +2712,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
       lose = undefined;
       if (!create && body['version'] !== stored!['version']) return problem(409, 'VERSION_CONFLICT');
       await gate;
+      if (lost === 'failed') return problem(500, 'INTERNAL_ERROR');
       if (lost !== 'not stored') {
         const version = create ? 1 : (body['version'] as number) + 1;
         const base = stored ?? { id: 'new1', state: 'draft', ownerId: 'alice-sub' };
@@ -2745,6 +2852,12 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
     await press('editor.actions.saveDraft');
     await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
     expect(puts().map((body) => body['version'])).toEqual([3, 3]);
+  });
+
+  it('a 500 on saving says the fault is ours and that it is not known whether it was saved (#723)', async () => {
+    await loseSave('failed');
+    expect(await screen.findByText(i18n.t('common:saveServerFault'))).toBeTruthy();
+    expect(screen.queryByText(t('editor.notSaved.text'))).toBeNull();
   });
 
   it('a save without an answer over which the chapter holds something else is a conflict', async () => {

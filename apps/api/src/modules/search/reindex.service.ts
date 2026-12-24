@@ -1,6 +1,6 @@
 import { Inject, Injectable, type OnModuleInit } from '@nestjs/common';
 import type { MongoClient } from 'mongodb';
-import { KIT_LOGGER, KIT_MONGO, type Logger, type Principal } from '@mish/service-kit';
+import { KIT_LOGGER, KIT_MONGO, type Logger, type Principal, noteIdempotentWrite } from '@mish/service-kit';
 import { ChaptersPublicApi } from '../chapters';
 import { OperationsService, toView, type OperationContext, type OperationView } from '../operations';
 import { applyEntry, entries, liveEntry, SEARCH_STATE_COLLECTION } from './search-entry';
@@ -55,6 +55,7 @@ export class ReindexService implements OnModuleInit {
           resource: RESOURCE,
         });
         await state.updateOne({ _id: 'reindex' }, { $set: { operationId: view.id } }, { session, upsert: true });
+        await noteIdempotentWrite(session, { id: view.id });
         return view;
       });
     } finally {

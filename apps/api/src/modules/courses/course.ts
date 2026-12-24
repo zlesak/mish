@@ -61,6 +61,8 @@ export interface CourseDocument {
   accessGrants: CourseGrantDocument[];
   creatorId: string;
   creatorName: string | null;
+  /** `courseNameKey(creatorName)`, '' without a name: the order by author (SRC-008). */
+  creatorNameKey: string;
   created: Date;
   updated: Date;
   /** Optimistic lock of updateCourse (name, description, state, chapters, owners). Grants do not change it. */

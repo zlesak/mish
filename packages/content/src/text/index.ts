@@ -4,15 +4,18 @@
 import { plainText } from '../sanitize/inline.js';
 import { normalizeWithMap } from './normalize.js';
 
-export { normalizeWithMap, originalRange, type NormalizedText, type OffsetMap } from './normalize.js';
+export { foldSearchChar, normalizeWithMap, originalRange, type NormalizedText, type OffsetMap } from './normalize.js';
 
 /**
- * Lower case, without diacritics (NFD minus combining marks), whitespace collapsed to single spaces, trimmed. Folded
- * per code point (PV-11, normalize.ts), so a Greek "Σ" is always "σ".
+ * Lower case, without diacritics (NFD minus combining marks) and invisible characters, whitespace collapsed to single
+ * spaces, trimmed. Folded per code point (PV-11, normalize.ts), so a Greek "Σ" is always "σ".
  */
 export function normalizeSearchText(text: string): string {
   return normalizeWithMap(text).text;
 }
+
+/** `\s` without U+FEFF: a byte order mark inside a word is dropped by the search fold, never turned into a space. */
+const WHITE_RUNS = /[^\S\uFEFF]+/gu;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -107,7 +110,7 @@ export function chapterParts(document: unknown): ChapterPart[] {
     parts[parts.length - 1]!.texts.push(...blockTexts(block));
   }
   return parts
-    .map(({ subchapterId, texts }) => ({ subchapterId, original: texts.join(' ').replace(/\s+/gu, ' ').trim() }))
+    .map(({ subchapterId, texts }) => ({ subchapterId, original: texts.join(' ').replace(WHITE_RUNS, ' ').trim() }))
     .filter((part) => part.original !== '');
 }
 

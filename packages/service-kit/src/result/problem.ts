@@ -26,6 +26,7 @@ export const PROBLEM_CODES = [
   'JOIN_CODE_INVALID',
   'TOO_MANY_ATTEMPTS',
   'IDEMPOTENCY_KEY_MISMATCH',
+  'REQUEST_ALREADY_DONE',
   'OPERATION_FINISHED',
   'MALWARE_DETECTED',
   'FILE_TOO_LARGE',
@@ -120,6 +121,7 @@ const KINDS: Readonly<Record<ProblemCode, ProblemKind>> = {
     type: '/problems/idempotency-key-mismatch',
     title: 'Idempotency key mismatch',
   },
+  REQUEST_ALREADY_DONE: { status: 409, type: '/problems/request-already-done', title: 'Request already done' },
   OPERATION_FINISHED: { status: 409, type: '/problems/operation-finished', title: 'Operation finished' },
   // M2 (ADR 0005, docs/api/README.md "Chyby"): uploads and their checks (R30, R31), content of a chapter (R33).
   MALWARE_DETECTED: { status: 422, type: '/problems/malware-detected', title: 'Malware detected' },

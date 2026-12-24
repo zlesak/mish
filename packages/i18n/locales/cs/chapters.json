@@ -134,7 +134,9 @@
     "nav": {
       "label": "Podkapitoly kapitoly",
       "previous": "← Předchozí podkapitola",
-      "next": "Další podkapitola →"
+      "next": "Další podkapitola →",
+      "previousShort": "← Předchozí",
+      "nextShort": "Další →"
     },
     "course": {
       "label": "Kurz {name}",
@@ -154,7 +156,8 @@
       "score": "{percentage}, {score, number} z {max, number} bodů",
       "noResult": "Zatím jste kvíz nevyplnili.",
       "empty": "Ke kapitole zatím nejsou žádné kvízy.",
-      "error": "Kvízy ke kapitole se nepodařilo načíst. {reason}"
+      "error": "Kvízy ke kapitole se nepodařilo načíst. {reason}",
+      "all": "Zobrazit {count, plural, one {# kvíz} few {všechny # kvízy} other {všech # kvízů}} kapitoly"
     },
     "imageFailed": "Obrázek se nepodařilo načíst.",
     "gone": {
@@ -305,7 +308,9 @@
       "hint": "Koncepty modelů se nenabízejí.",
       "cancel": "Zrušit",
       "confirm": "Vybrat",
-      "close": "Zavřít"
+      "close": "Zavřít",
+      "loading": "Načítám modely…",
+      "error": "Modely se nepodařilo načíst"
     },
     "area": {
       "title": "Propojit text s oblastí modelu",
@@ -671,6 +676,7 @@
       "announce": "Import: {percent} %",
       "upload": "Nahráváme soubor {name}…",
       "VIRUS_SCAN": "Kontrolujeme soubor antivirem…",
+      "VIRUS_SCAN_DELAYED": "Kontrola antivirem trvá déle než obvykle. Zkoušíme to znovu…",
       "ARCHIVE": "Převádíme kapitoly knihy…",
       "CHAPTER": "Ukládáme koncept kapitoly…",
       "waiting": "Čekáme na zpracování…"
@@ -709,6 +715,7 @@
     },
     "skipped": {
       "MISSING_HTML": "Kapitola knihy bez stránky",
+      "PAGE_ENCODING": "Stránka není v UTF-8 a své kódování neuvádí správně; některá písmena mohou být špatně",
       "HTML_TOO_LARGE": "Stránka nad {maxMegabytes, number} MB",
       "HTML_TOO_COMPLEX": "Stránka je na převod příliš složitá",
       "UNSUPPORTED_ELEMENT": "{element, select, video {Video} audio {Zvuk} iframe {Vložená stránka} h5p {Interaktivní H5P cvičení} svg {Vložená kresba SVG} math {Vzorec} form {Formulář} other {Vložený obsah}}{hasSrc, select, yes { ({src})} other {}}",
@@ -749,6 +756,13 @@
       "unknown": "Od serveru nepřišla odpověď o výsledku, takže se obsah do kapitoly mohl zapsat. Zkuste to znovu: tlačítko Zkusit znovu obsah podruhé nezapíše. Pokud okno zavřete, před dalším importem načtěte kapitolu znovu a zkontrolujte její obsah.",
       "sentText": "Soubor už byl celý odeslaný, takže ho server mohl převzít. Než ho nahrajete znovu, načtěte kapitolu a zkontrolujte její obsah.",
       "lostArea": "{place, select, intro {Hlavní oblast úvodu kapitoly} untitled {Hlavní oblast podkapitoly bez názvu} other {Hlavní oblast podkapitoly „{title}“}} už {hasModel, select, yes {v modelu „{model}“} other {v modelu}} není, proto se nic nenaimportovalo. V editoru pro ni nejdřív vyberte jinou oblast, nebo ji zrušte, a import zopakujte."
+    },
+    "leave": {
+      "title": "Odejít během importu?",
+      "text": "Import ještě neskončil. Pokud se soubor teprve nahrává, odchodem se přeruší. Když už ho server zpracovává, bude pokračovat a výsledek najdete v seznamu kapitol.",
+      "stay": "Zůstat",
+      "leave": "Odejít",
+      "close": "Zavřít"
     }
   }
 }
