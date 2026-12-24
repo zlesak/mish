@@ -162,8 +162,8 @@ test(
 const m3Routes = routeList.filter((r) => r.template.startsWith(remotes.quizzes.basePath));
 
 /**
- * A quiz without a limit (no expiry during the samples) and one finished attempt of bart: the attempt route then opens
- * bart's own second attempt ("Pokračovat" after the first sample), the result route his result.
+ * A quiz without a limit (no expiry during the samples), one finished attempt of bart and a second one left running:
+ * the attempt route then shows its resume question ("Pokračovat"), the result route his result.
  */
 async function attemptAndResult(): Promise<{ attempt: string; result: string }> {
   const alice = await apiAs('alice');
@@ -180,6 +180,9 @@ async function attemptAndResult(): Promise<{ attempt: string; result: string }> 
     });
     if (!submitted.ok()) throw new Error(`submit: ${submitted.status()} ${await submitted.text()}`);
     const { id } = (await submitted.json()) as { id: string };
+    // The attempt page starts nothing by being opened: the second attempt is started here.
+    const second = await bart.post('/api/attempts', { data: { quizId: quiz.id } });
+    if (!second.ok()) throw new Error(`second start: ${second.status()} ${await second.text()}`);
     const base = remotes.quizzes.basePath;
     return { attempt: quizHrefs.attempt(base, quiz.id), result: quizHrefs.result(base, id) };
   } finally {
@@ -209,7 +212,7 @@ test(
         listed(() => true),
         'alice',
       )),
-      // bart: the listing, the detail, "Moje výsledky", the start of an attempt and a result.
+      // bart: the listing, the detail, "Moje výsledky", a running attempt and a result.
       ...(await measureRoutes(browser, baseURL!, [...listed((r) => !r.role), own.attempt, own.result], 'bart')),
     ];
     expect(problems).toEqual([]);

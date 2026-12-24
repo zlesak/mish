@@ -7,6 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { apiAs } from '../lib/api';
 import {
   attemptPath,
+  pressStart,
   createQuizViaApi,
   questionCard,
   showCorrectAnswersViaApi,
@@ -65,6 +66,7 @@ test(
     await useSession(context, 'bart');
     const files = fileRequests(page, quiz.modelId!);
     await page.goto(attemptPath(quiz));
+    await pressStart(page);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(quiz.name);
 
     // Attempt: the model with the areas texture; choosing a letter draws the selection on it.

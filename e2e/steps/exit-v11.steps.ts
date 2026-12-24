@@ -26,6 +26,7 @@ import {
 import {
   AREA_COLORS,
   attemptPath,
+  pressStart,
   CORRECT_AREA,
   createQuizViaApi,
   localQueue,
@@ -299,6 +300,7 @@ When(
   async ({ browser, exit }, user: TestUser) => {
     exit.deviceA = await deviceOf(browser, exit, user);
     await exit.deviceA.goto(attemptPath(exit.noLimit!));
+    await pressStart(exit.deviceA);
     await expect(h1(exit.deviceA)).toHaveText(exit.noLimit!.name);
     await answer(exit.deviceA, 1);
     await savedIn(exit.deviceA, 1);
@@ -405,6 +407,7 @@ When('na prvním zařízení přečte dvě ze tří podkapitol exit kapitoly', a
 When('spustí kvíz s časovým limitem a zodpoví v něm otázku 1', async ({ exit }) => {
   const page = exit.deviceA!;
   await page.goto(attemptPath(exit.timed!));
+  await pressStart(page);
   await expect(h1(page)).toHaveText(exit.timed!.name);
   await answer(page, 1);
   await savedIn(page, 1);
