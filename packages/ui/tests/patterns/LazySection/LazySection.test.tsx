@@ -57,6 +57,27 @@ afterEach(() => {
 const quiet = () => vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
 describe('LazySection', () => {
+  it('#667: parts that have a name say which one is missing', async () => {
+    quiet();
+    const first = part();
+    const second = part();
+    view(
+      <>
+        <LazySection name="Kvízy">
+          <first.Lazy />
+        </LazySection>
+        <LazySection name="Přístup">
+          <second.Lazy />
+        </LazySection>
+      </>,
+    );
+    for (const name of ['Kvízy', 'Přístup']) {
+      const title = i18n.t('common:lazyFailed.partTitle', { part: name });
+      expect(title).toContain(name);
+      expect(await screen.findByText(title)).toBeDefined();
+    }
+  });
+
   it('shows the message in place of the part, keeps the input and reports the error class only', async () => {
     quiet();
     const { Lazy } = part();

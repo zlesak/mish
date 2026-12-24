@@ -5,7 +5,9 @@
 .floating {
   position: fixed;
   inset-inline: var(--mish-space-4);
-  inset-block-end: var(--mish-space-2);
+
+  /* Above the shell's cookie bar (#661). */
+  inset-block-end: calc(var(--mish-space-2) + var(--mish-cookie-bar-height, 0rem));
   margin-block-end: var(--mish-space-2);
   anchor-name: --mish-floating;
   z-index: var(--mish-z-toast);
@@ -21,7 +23,10 @@
  */
 @supports (anchor-name: --a) {
   .floating {
-    inset-block-end: min(anchor(--mish-floating start, var(--mish-space-2)), max(var(--mish-space-2), 100% - 14rem));
+    inset-block-end: max(
+      calc(var(--mish-space-2) + var(--mish-cookie-bar-height, 0rem)),
+      min(anchor(--mish-floating start, var(--mish-space-2)), max(var(--mish-space-2), 100% - 14rem))
+    );
   }
 }
 

@@ -36,11 +36,12 @@
 .bubble[data-placement='docked-top'] {
   inset-inline: var(--mish-space-2);
   margin-inline: auto;
-  max-block-size: 60vh;
+  max-block-size: min(60vh, 100vh - var(--mish-cookie-bar-height, 0rem) - 2 * var(--mish-space-2));
 }
 
+/* Above the shell's cookie bar (#661), whose height holds the safe area. */
 .bubble[data-placement='docked'] {
-  inset-block-end: calc(var(--mish-space-2) + env(safe-area-inset-bottom, 0rem));
+  inset-block-end: calc(var(--mish-space-2) + var(--mish-cookie-bar-height, env(safe-area-inset-bottom, 0rem)));
 }
 
 /* Narrow screens only: the bottom would cover the start of a target the page cannot scroll higher (a list at the end

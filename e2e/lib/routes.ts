@@ -97,7 +97,7 @@ export function routeOfLink(href: string, origin: string): string | null {
 /**
  * Content that is not there yet (#483): placeholders that stand in for a page and have a real h1 – the shell's
  * `PageLoading` (a lazy page or remote) and `AuthPending` (the session restore) – and @mish/ui's Skeleton (a page's or
- * a section's data). They render `data-loading`. Deliberately not `[aria-busy="true"]`: the 3D viewer is busy while
+ * a section's data, and what `PageLoading` shows). They render `data-loading`. Deliberately not `[aria-busy="true"]`: the 3D viewer is busy while
  * its model loads (tests wait for `data-viewer-state` with their own timeout), a tour step while its target appears, a
  * list while it refetches over the rows it shows – none of them stands in for the page.
  */

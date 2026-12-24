@@ -186,6 +186,7 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
 
       {model.model?.id ? (
         <LazySection
+          name={t('detail.parts.scene')}
           fallback={
             <div className={styles.slot} data-scene-slot>
               <p role="status">{t('detail.sceneLoading')}</p>
@@ -247,10 +248,10 @@ function Detail({ Page, NotFound, basePath, events }: RemoteAppProps) {
       ) : null}
       {manage ? (
         <>
-          <LazySection>
+          <LazySection name={t('detail.parts.problemAreas')}>
             <ProblemAreas modelId={modelId} />
           </LazySection>
-          <LazySection>
+          <LazySection name={t('detail.parts.heatmap')}>
             <SelectionHeatmap model={model} />
           </LazySection>
         </>

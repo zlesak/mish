@@ -156,7 +156,12 @@
     },
     "originalLook": "Původní vzhled",
     "checkState": "Server neodpověděl. Obnovte stránku a zkontrolujte, jestli se akce provedla.",
-    "processingTextReader": "Zpracováváme soubory modelu (oblasti a textury)."
+    "processingTextReader": "Zpracováváme soubory modelu (oblasti a textury).",
+    "parts": {
+      "scene": "3D model",
+      "problemAreas": "Problémové oblasti",
+      "heatmap": "Výběry studentů na textuře"
+    }
   },
   "conflict": {
     "title": "Model se mezitím změnil",

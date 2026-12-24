@@ -51,6 +51,11 @@
 
 /* A screen with a scene (#659): from edge to edge; what the template draws itself keeps the side spacing. */
 .main.scene {
+  /* The one height every scene takes (#661): the window under the header, less the shell's cookie bar while it is
+     shown, so a scene ends above it and stretches when it is closed. Below 64rem the scene stands above the text. */
+  --mish-scene-height: calc(100svh - var(--mish-size-header) - var(--mish-cookie-bar-height, 0rem));
+  --mish-scene-height-narrow: calc(var(--mish-size-stage-narrow) - 0.44 * var(--mish-cookie-bar-height, 0rem));
+
   gap: 0;
   max-inline-size: none;
   padding: 0;

@@ -124,6 +124,12 @@ const withIndex = (set: ReadonlySet<number>, at: number, present: boolean): Read
   return next;
 };
 
+/** The window above the shell's cookie bar (#661): what stands there covers neither the bar nor hides under it. */
+function freeHeight(): number {
+  const bar = parseFloat(document.documentElement.style.getPropertyValue('--mish-cookie-bar-height'));
+  return window.innerHeight - (bar || 0);
+}
+
 /** The page is scrolled to its bottom, so a target cannot come any higher (#474: only then may it dock at the top). */
 function scrolledToEnd(): boolean {
   // The window's scroll only: a target in a scroll container of its own (the 3D stage) never docks at the top.
@@ -149,7 +155,7 @@ function useFollow(bubbleRef: React.RefObject<HTMLDivElement | null>, target: HT
       const position = placeBubble({
         target: target?.getBoundingClientRect() ?? null,
         bubble: { width: box.width, height: box.height },
-        viewport: { width: window.innerWidth, height: window.innerHeight },
+        viewport: { width: window.innerWidth, height: freeHeight() },
         scrolledToEnd: scrolledToEnd(),
         ...(dockBelow === undefined ? {} : { dockBelow }),
       });
@@ -166,7 +172,11 @@ function useFollow(bubbleRef: React.RefObject<HTMLDivElement | null>, target: HT
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(schedule);
     observer?.observe(bubble);
     if (target) observer?.observe(target);
+    // The cookie strip says its height in the root's style: closing it moves nothing that the listeners above see.
+    const strip = new MutationObserver(schedule);
+    strip.observe(document.documentElement, { attributeFilter: ['style'] });
     return () => {
+      strip.disconnect();
       if (frame) cancelAnimationFrame(frame);
       window.removeEventListener('scroll', schedule, { capture: true });
       window.removeEventListener('resize', schedule);
@@ -290,7 +300,7 @@ export function Tour({
     const block = scrollAlignment({
       target: target.getBoundingClientRect(),
       bubble: { height: bubble?.height ?? 0 },
-      viewport: { height: window.innerHeight },
+      viewport: { height: freeHeight() },
     });
     target.scrollIntoView?.({
       block,

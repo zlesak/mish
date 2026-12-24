@@ -16,7 +16,7 @@ function FailedSection({ title }: { title: string }) {
   return (
     <section className={styles.panel} aria-labelledby={id}>
       <h2 id={id}>{title}</h2>
-      <PartFailed />
+      <PartFailed name={title} />
     </section>
   );
 }

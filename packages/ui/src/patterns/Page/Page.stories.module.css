@@ -41,7 +41,7 @@
 
 .scene {
   display: grid;
-  min-block-size: var(--mish-size-stage-narrow);
+  min-block-size: var(--mish-scene-height-narrow);
   place-content: center;
   padding: var(--mish-space-4);
   background: var(--mish-color-stage);

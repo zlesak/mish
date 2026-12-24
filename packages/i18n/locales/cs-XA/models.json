@@ -156,7 +156,12 @@
     },
     "originalLook": "⟦Půůvóďňíí vžhlěď⟧",
     "checkState": "⟦Šěěřvěř ňěěóďpóóvěďěěl. Óbňóóvťě šťřááňků áá žkóňťřóólůjťěě, jěšťlíí šě áákčě přóóvěďláá.⟧",
-    "processingTextReader": "⟦Žpřááčóvááváměě šóůůbóřýý móďěělů (óóblášťíí á ťěěxťůřýý).⟧"
+    "processingTextReader": "⟦Žpřááčóvááváměě šóůůbóřýý móďěělů (óóblášťíí á ťěěxťůřýý).⟧",
+    "parts": {
+      "scene": "⟦3Ď móóďěl⟧",
+      "problemAreas": "⟦Přóóblémóóvé óóblášťíí⟧",
+      "heatmap": "⟦Výýběřýý šťůďěěňťů ňáá ťěxťůůřě⟧"
+    }
   },
   "conflict": {
     "title": "⟦Móóďěl šěě měžííťím žměěňíl⟧",

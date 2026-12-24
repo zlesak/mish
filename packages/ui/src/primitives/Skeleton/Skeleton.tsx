@@ -3,8 +3,11 @@ import { VisuallyHidden } from 'react-aria-components';
 import styles from './Skeleton.module.css';
 
 export interface SkeletonProps {
-  /** Announced loading text, e.g. "Načítání modelů" (visually hidden, role="status"). */
-  label: string;
+  /**
+   * Announced loading text, e.g. "Načítání modelů" (visually hidden, role="status"). Without it the shapes stand alone,
+   * not `aria-busy`: the caller has its own live region, which stays mounted while its text changes.
+   */
+  label?: string | undefined;
   /** Number of placeholder rows. */
   rows?: number;
   /** `row` = list row (title + metadata), `text` = paragraph lines. */
@@ -28,8 +31,8 @@ export function Skeleton({ label, rows = 3, variant = 'row' }: SkeletonProps) {
     ),
   );
   return (
-    <div aria-busy="true" data-loading="" className={styles.skeleton}>
-      <VisuallyHidden role="status">{label}</VisuallyHidden>
+    <div aria-busy={label === undefined ? undefined : true} data-loading="" className={styles.skeleton}>
+      {label === undefined ? null : <VisuallyHidden role="status">{label}</VisuallyHidden>}
       <div aria-hidden="true" className={styles.shapes}>
         {shapes}
       </div>

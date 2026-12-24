@@ -156,7 +156,12 @@
     },
     "originalLook": "Original look",
     "checkState": "The server did not answer. Reload the page and check whether the action was done.",
-    "processingTextReader": "We are processing the model files (areas and textures)."
+    "processingTextReader": "We are processing the model files (areas and textures).",
+    "parts": {
+      "scene": "3D model",
+      "problemAreas": "Problem areas",
+      "heatmap": "Student selections on the texture"
+    }
   },
   "conflict": {
     "title": "The model has changed meanwhile",

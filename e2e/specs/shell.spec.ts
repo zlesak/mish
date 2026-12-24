@@ -51,6 +51,8 @@ test(
     await page.goto('/chapters');
     await expect(page.getByRole('alert')).toHaveText(texts.shell.remote.failed, { timeout: 30_000 });
     await expect(h1(page)).toHaveText(texts.shell.remote.failedTitle);
+    // #667: the error's heading has the keyboard.
+    await expect(h1(page)).toBeFocused();
     await page
       .getByRole('navigation', { name: texts.shell.nav.label })
       .getByRole('link', { name: texts.shell.nav.models })

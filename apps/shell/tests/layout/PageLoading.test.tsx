@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { freshAuth } from '../auth';
 
@@ -9,7 +9,10 @@ let i18n: I18n;
 beforeAll(async () => {
   i18n = await createI18n({ namespaces: ['shell'] });
 });
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
 
 describe('PageLoading (#483)', () => {
   it('is marked data-loading, so e2e settle() waits past it, and its status is not under aria-busy', async () => {
@@ -25,13 +28,36 @@ describe('PageLoading (#483)', () => {
     await act(() => setup.client.restore());
     const loading = i18n.t('remote.loading', { ns: 'shell' });
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(loading);
+    // #667: the header stays and the content is a skeleton; the heading is there for assistive technology only.
+    expect(screen.getByRole('heading', { level: 1 }).className).toContain('visuallyHidden');
     const status = screen.getByRole('status');
     expect(status.textContent).toBe(loading);
-    expect(status.hasAttribute('data-loading')).toBe(true);
+    expect(status.closest('[aria-busy="true"]')).toBeNull();
     expect(container.querySelectorAll('[data-loading]')).toHaveLength(1);
     expect(screen.getByRole('main').contains(status)).toBe(true);
-    expect(status.closest('[aria-busy="true"]')).toBeNull();
+    expect(screen.getByRole('banner')).toBeDefined();
   });
+
+  it.each(['page', 'part'])(
+    'says that a %s takes long by changing the text of the region it already had',
+    async (kind) => {
+      const { LoadingStatus, PageLoading } = await import('../../src/layout/PageLoading');
+      vi.useFakeTimers();
+      const loading = i18n.t('remote.loading', { ns: 'shell' });
+      render(
+        <I18nextProvider i18n={i18n}>
+          <MemoryRouter initialEntries={['/help']}>
+            {kind === 'page' ? <PageLoading offerRetry /> : <LoadingStatus text={loading} />}
+          </MemoryRouter>
+        </I18nextProvider>,
+      );
+      const status = screen.getAllByRole('status').find((node) => node.textContent === loading)!;
+      await act(() => vi.advanceTimersByTimeAsync(10_000));
+      expect(status.isConnected).toBe(true);
+      expect(status.textContent).toBe(i18n.t('remote.slow', { ns: 'shell' }));
+      expect(status.closest('[aria-busy="true"]')).toBeNull();
+    },
+  );
 
   it('AuthPending, the stand-in while the session is restored, is marked data-loading too', async () => {
     const setup = await freshAuth(null);
