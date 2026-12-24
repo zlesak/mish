@@ -768,7 +768,7 @@ export const guides = {
       {
         name: 'code',
         steps: [{ click: { role: 'button', name: '^Vygenerovat nový kód$' } }, { waitForText: '^Nový kód pro zápis$' }],
-        region: { selector: 'section:has(h2:text-is("Kód pro zápis"))' },
+        region: { selector: '[role="alertdialog"]:has(h2:text-is("Nový kód pro zápis"))' },
       },
     ],
   },

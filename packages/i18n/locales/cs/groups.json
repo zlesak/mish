@@ -7,7 +7,9 @@
     "error": "Skupiny se nepodařilo načíst",
     "retry": "Zkusit znovu",
     "listLabel": "Skupiny",
-    "members": "{count, plural, =0 {Bez členů} one {# člen} few {# členové} other {# členů}}",
+    "meta": {
+      "members": "Členové"
+    },
     "source": {
       "manual": "Ruční",
       "moodle": "Z Moodlu"
@@ -106,6 +108,7 @@
       "count": "{count, plural, =0 {Skupina nemá žádné členy} one {# člen} few {# členové} other {# členů}}",
       "list": "Členové skupiny",
       "empty": "Skupina zatím nemá žádné členy. Přidejte je hledáním, nebo jim dejte kód pro zápis.",
+      "emptySynced": "Členové přicházejí z Moodlu, zatím tu žádný není.",
       "unnamed": "Smazaný uživatel",
       "login": "login {login}",
       "remove": "Odebrat",
@@ -157,7 +160,8 @@
       "disableDone": "Kód je vypnutý.",
       "issuedTitle": "Nový kód pro zápis",
       "issuedText": "Zapište si ho nebo ho zkopírujte teď, podruhé se neukáže.",
-      "issuedLabel": "Vygenerovaný kód",
+      "done": "Zavřít",
+      "closeLabel": "Zavřít okno s kódem",
       "copy": "Zkopírovat kód",
       "copied": "Kód je zkopírovaný.",
       "copyFailed": "Kód se nepodařilo zkopírovat, opište ho ručně.",
@@ -165,7 +169,15 @@
       "generateUnknown": "Server neodpověděl, takže není jisté, jestli vznikl nový kód. Dřívější kód už nemusí platit a nový se nezobrazil. Vygenerujte kód znovu.",
       "firstUnknown": "Server neodpověděl, takže není jisté, jestli kód vznikl. Pokud ano, nezobrazil se. Vygenerujte kód znovu.",
       "offline": "Jste offline, takže se nic neodeslalo a nový kód nevznikl. Zkuste to po připojení.",
-      "firstMade": "Server neodpověděl, ale kód vznikl. Nezobrazil se, proto vygenerujte nový."
+      "notLoaded": "Zobrazení kódu se nepodařilo načíst, takže se nic neodeslalo a nový kód nevznikl. Zkuste to znovu, případně obnovte stránku.",
+      "firstMade": "Server neodpověděl, ale kód vznikl. Nezobrazil se, proto vygenerujte nový.",
+      "leave": {
+        "title": "Odejít od kódu?",
+        "text": "Kód se podruhé neukáže.",
+        "stay": "Zpět ke kódu",
+        "leave": "Odejít",
+        "close": "Zavřít dotaz"
+      }
     },
     "leave": {
       "title": "Odejít bez uložení?",

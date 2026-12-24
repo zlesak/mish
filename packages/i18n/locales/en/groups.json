@@ -7,7 +7,9 @@
     "error": "The groups could not be loaded",
     "retry": "Try again",
     "listLabel": "Groups",
-    "members": "{count, plural, =0 {No members} one {# member} other {# members}}",
+    "meta": {
+      "members": "Members"
+    },
     "source": {
       "manual": "Manual",
       "moodle": "From Moodle"
@@ -106,6 +108,7 @@
       "count": "{count, plural, =0 {The group has no members} one {# member} other {# members}}",
       "list": "Group members",
       "empty": "The group has no members yet. Add them by search, or give them a join code.",
+      "emptySynced": "Members come from Moodle; there are none yet.",
       "unnamed": "Deleted user",
       "login": "login {login}",
       "remove": "Remove",
@@ -157,7 +160,8 @@
       "disableDone": "The code is turned off.",
       "issuedTitle": "New join code",
       "issuedText": "Write it down or copy it now, it will not be shown again.",
-      "issuedLabel": "Generated code",
+      "done": "Close",
+      "closeLabel": "Close the code window",
       "copy": "Copy the code",
       "copied": "The code is copied.",
       "copyFailed": "The code could not be copied, write it down by hand.",
@@ -165,7 +169,15 @@
       "generateUnknown": "The server did not answer, so it is not certain whether a new code was created. The earlier code may no longer work and the new one was not shown. Generate a code again.",
       "firstUnknown": "The server did not answer, so it is not certain whether the code was created. If it was, it was not shown. Generate a code again.",
       "offline": "You are offline, so nothing was sent and no new code was created. Try again once you are connected.",
-      "firstMade": "The server did not answer, but the code was created. It was not shown, so generate a new one."
+      "notLoaded": "The part that shows the code could not be loaded, so nothing was sent and no new code was created. Try again, or reload the page.",
+      "firstMade": "The server did not answer, but the code was created. It was not shown, so generate a new one.",
+      "leave": {
+        "title": "Leave the code?",
+        "text": "The code will not be shown again.",
+        "stay": "Back to the code",
+        "leave": "Leave",
+        "close": "Close the question"
+      }
     },
     "leave": {
       "title": "Leave without saving?",
