@@ -48,7 +48,11 @@ export function ChapterField({ chapter, errorMessage, onChange }: ChapterFieldPr
           aria-labelledby={`${id}-label ${id}`}
           aria-describedby={describedBy}
           data-invalid={errorMessage ? true : undefined}
-          onClick={() => setOpen(true)}
+          // WebKit does not focus a clicked button: the dialog would give the focus back to the page (#724).
+          onClick={(event) => {
+            event.currentTarget.focus();
+            setOpen(true);
+          }}
         >
           {chapter?.name ?? t('basics.chapterNone')}
         </button>

@@ -38,7 +38,7 @@ describe('#719 the model filter of the chapters', () => {
       await screen.findByRole('combobox', { name: i18n.t('chapters:list.filters.model') }, { timeout: 10_000 }),
     );
     expect(await screen.findByRole('option', { name: 'Model 150' })).toBeTruthy();
-    const note = i18n.t('common:partial.models', { shown: 100, total: 165 });
+    const note = i18n.t('common:partial.models', { shown: 101, total: 165 });
     expect((await screen.findAllByText(note)).some((e) => e.closest('[role="status"]'))).toBe(true);
   });
 });

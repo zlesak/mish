@@ -96,6 +96,7 @@
     "maxAttemptsHint": "Empty = unlimited, otherwise 1 to 20",
     "chapter": "Related chapter",
     "chapterNone": "No chapter",
+    "chapterGone": "The chapter no longer exists",
     "chapterHint": "The quiz appears with the chapter. A quiz without a chapter is visible to everyone signed in.",
     "chapterFailed": "The chapters could not be loaded. You can save the quiz with the chapter it already has.",
     "show": {

@@ -34,7 +34,12 @@ const group = () => ({
 const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), 'https://app');
   if (mode === 'offline') throw new TypeError('Failed to fetch');
-  if (url.pathname === '/api/users/students') return json([erik]);
+  if (url.pathname === '/api/users/students')
+    return json(
+      url.searchParams.get('q') === 'mnoho'
+        ? Array.from({ length: 20 }, (_, i) => ({ id: `s${i}`, name: `Mnoho ${i}`, login: `m${i}` }))
+        : [erik],
+    );
   if ((init?.method ?? 'GET') === 'GET') return unreadable ? problem(503, 'SERVICE_UNAVAILABLE') : json(group());
   if (mode === 'refused') return problem(403, 'NOT_PERMITTED');
   if (mode === 'outage') return problem(503, 'SERVICE_UNAVAILABLE');
@@ -55,6 +60,24 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`groups:${key}`, options);
+
+describe('the search of students for a group (#724)', () => {
+  it('says that there may be more only when it came back full', async () => {
+    await i18n.changeLanguage('cs');
+    mode = 'ok';
+    members = [];
+    unreadable = false;
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/groups/g1'));
+    const box = await screen.findByRole('searchbox');
+    await user.type(box, 'eri');
+    await screen.findByRole('button', { name: t('detail.add.addLabel', { name: erik.name }) });
+    expect(screen.queryByText(/Hledání vrací nejvýš 20 jmen/)).toBeNull();
+    await user.clear(box);
+    await user.type(box, 'mnoho');
+    expect(await screen.findByText(/Hledání vrací nejvýš 20 jmen/)).toBeTruthy();
+  });
+});
 
 describe.each(['cs', 'en'])('#679: adding a member, %s', (language) => {
   beforeAll(async () => {

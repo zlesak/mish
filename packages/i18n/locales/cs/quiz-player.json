@@ -72,7 +72,8 @@
       "title": "Kvíz je otevřený i jinde",
       "text": "Načetli jsme odpovědi uložené z jiného okna nebo zařízení.",
       "held": "Načetli jsme odpovědi z jiného okna nebo zařízení. Kvíz zatím není odevzdaný: zkontrolujte je a odevzdejte ho znovu.",
-      "replaced": "Místo vaší neodeslané změny se ukazuje odpověď z jiného okna nebo zařízení. Kvíz zatím není odevzdaný: zkontrolujte odpovědi a odevzdejte ho znovu."
+      "replaced": "Místo vaší neodeslané změny se ukazuje odpověď z jiného okna nebo zařízení. Kvíz zatím není odevzdaný: zkontrolujte odpovědi a odevzdejte ho znovu.",
+      "gaveWay": "Místo vaší neodeslané změny se ukazuje odpověď z jiného okna nebo zařízení."
     },
     "writeLimit": "Další změny odpovědí už se průběžně neukládají. Odešlou se spolu s kvízem.",
     "refused": "Odpověď na otázku {n} server nepřijal, a proto se s kvízem neodešle. Změňte ji, nová odpověď se uloží.",

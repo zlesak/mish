@@ -44,6 +44,17 @@ afterEach(() => {
 });
 
 describe('quizzes listing for a student', () => {
+  it('#724: asks the last results of the quizzes of the page, so no row is left out', async () => {
+    render(remote(i18n, '/quizzes'));
+    await screen.findByText(/Naposledy 86\s?%/);
+    const asked = fetchSpy.mock.calls
+      .map(([url]) => new URL(String(url), 'https://app'))
+      .filter((u) => u.pathname === '/api/results');
+    expect(asked.map((u) => [u.searchParams.getAll('quizId'), u.searchParams.get('latestPerQuiz')])).toEqual([
+      [['q1'], 'true'],
+    ]);
+  });
+
   it('has no scope switch, no create button, no state badge, and shows the last result', async () => {
     render(remote(i18n, '/quizzes?scope=mine&state=draft'));
     const link = await screen.findByRole('link', { name: 'Kosti stehna' });

@@ -91,23 +91,22 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   if (method === 'DELETE' && url.pathname.startsWith('/api/courses/K/access-grants/'))
     return deleteGrantAnswer(url.pathname.split('/').pop()!);
   switch (key) {
-    case 'GET /api/chapters':
-      return json({
-        total: chaptersTotal,
-        page: 0,
-        elements: [
-          { id: 'c1', name: 'Mozeček', state: 'published', ownerId: 'alice-sub', myRight: 'owner' },
-          {
-            id: 'c9',
-            name: 'Hypotalamus',
-            state: 'published',
-            ownerId: 'dana-sub',
-            creatorId: 'dana-sub',
-            creatorName: 'Dana Učitelová',
-            myRight: 'share',
-          },
-        ],
-      });
+    case 'GET /api/chapters': {
+      const name = url.searchParams.get('name') ?? '';
+      const elements = [
+        { id: 'c1', name: 'Mozeček', state: 'published', ownerId: 'alice-sub', myRight: 'owner' },
+        {
+          id: 'c9',
+          name: 'Hypotalamus',
+          state: 'published',
+          ownerId: 'dana-sub',
+          creatorId: 'dana-sub',
+          creatorName: 'Dana Učitelová',
+          myRight: 'share',
+        },
+      ].filter((c) => c.name.includes(name));
+      return json({ total: name ? elements.length : chaptersTotal, page: 0, elements });
+    }
     case 'GET /api/users/teachers':
       if (teachersFail) return problem(503, 'SERVICE_UNAVAILABLE');
       // users.yaml `q` maxLength 100 (apps/api queryText(100)): a longer one is refused.
@@ -222,6 +221,23 @@ describe('founding a course', () => {
     expect(await dialog.findByRole('heading', { name: t('picker.allTaken.title') })).toBeTruthy();
     expect(dialog.getByRole('status').textContent).toBe(t('picker.allTaken.title'));
     expect(dialog.queryByText(i18n.t('common:partial.chapters', { shown: 0, total: 304 }))).toBeNull();
+  });
+
+  it('#724: a search that finds only chapters already in the course says that, not that none matches', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/new'));
+    const openPicker = async () => {
+      await user.click(await screen.findByRole('button', { name: t('editor.chapters.add') }));
+      return within(await screen.findByRole('dialog', { name: t('picker.title') }));
+    };
+    let dialog = await openPicker();
+    await user.click(await dialog.findByRole('button', { name: /Mozeček/ }));
+    await user.click(dialog.getByRole('button', { name: t('picker.pick') }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    dialog = await openPicker();
+    await user.type(dialog.getByRole('searchbox'), 'Mozeček');
+    expect(await dialog.findByRole('heading', { name: t('picker.allTaken.title') })).toBeTruthy();
+    expect(dialog.getByText(t('picker.allTaken.textWhole'))).toBeTruthy();
   });
 
   it('needs a name, adds her own and a shared chapter from the picker and creates a draft in that order', async () => {

@@ -24,6 +24,10 @@
     "quizzes": "⟦Žóóbřážěěňó {shown, number} ž {total,plural,one{# kvíížů} few{# kvíížů} other{# kvíížů}}, žpřěěšňěťěě hlěďááňí.⟧",
     "teachers": "⟦Žóóbřážěěňó {shown, number} ž {total,plural,one{# ůůčíťěělě} few{# ůůčíťěělů} other{# ůůčíťěělů}}, žpřěěšňěťěě hlěďááňí.⟧",
     "groups": "⟦Žóóbřážěěňó {shown, number} ž {total,plural,one{# škůůpíňýý} few{# škůůpíň} other{# škůůpíň}}, žpřěěšňěťěě hlěďááňí.⟧",
-    "quizzesOnly": "⟦Žóóbřážěěňó {shown, number} ž {total,plural,one{# kvíížů} few{# kvíížů} other{# kvíížů}}.⟧"
+    "quizzesOnly": "⟦Žóóbřážěěňó {shown, number} ž {total,plural,one{# kvíížů} few{# kvíížů} other{# kvíížů}}.⟧",
+    "groupsOnly": "⟦Žóóbřážěěňó {shown, number} ž {total,plural,one{# škůůpíňýý} few{# škůůpíň} other{# škůůpíň}}.⟧",
+    "coursesOnly": "⟦Žóóbřážěěňó {shown, number} ž {total,plural,one{# kůůřžů} few{# kůůřžů} other{# kůůřžů}}.⟧",
+    "groupNames": "⟦Ňáážvý jšóóů ňááčťěňéé ů {shown, number} ž {total,plural,one{# škůůpíňýý} few{# škůůpíň} other{# škůůpíň}}.⟧",
+    "people": "⟦Hlěěďáňíí vřáčíí ňějvýýš {max, number} jměěň. Pókůůď hlěďááňéhóó ňěvííďíťěě, žpřěšňěěťě hóó.⟧"
   }
 }

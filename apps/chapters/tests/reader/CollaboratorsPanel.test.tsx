@@ -40,6 +40,8 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     collaborators = collaborators.filter((c) => c.userId !== del[1]);
     return new Response(null, { status: 204 });
   }
+  if (key === 'GET /api/users/teachers' && url.searchParams.get('q') === 'mnoho')
+    return json(Array.from({ length: 20 }, (_, i) => ({ id: `t${i}`, name: `Mnoho ${i}`, login: `m${i}` })));
   if (key === 'GET /api/users/teachers')
     return json([
       { id: 'alice-sub', name: 'Alice Učitelová', login: 'alice' },
@@ -153,6 +155,20 @@ describe('the collaborators of a chapter (CRS-034)', () => {
 
   // #465: the add starts with one row; after the 50th add (the button off, the keyboard on the new row) is in
   // CollaboratorsPanel.limit.test.tsx, where the 50 rows are cheap to render.
+  it('#724: a search that came back full says there may be more', async () => {
+    const user = userEvent.setup();
+    panel();
+    await screen.findByRole('list', { name: t('collaborators.list') });
+    await user.click(screen.getByRole('button', { name: t('collaborators.add') }));
+    const dialog = await screen.findByRole('dialog', { name: t('collaborators.picker.title') });
+    await user.type(within(dialog).getByRole('searchbox'), 'uči');
+    await within(dialog).findByRole('button', { name: /Eva Třetí/ });
+    expect(within(dialog).queryByText(/Hledání vrací nejvýš 20 jmen/)).toBeNull();
+    await user.clear(within(dialog).getByRole('searchbox'));
+    await user.type(within(dialog).getByRole('searchbox'), 'mnoho');
+    expect(await within(dialog).findByText(/Hledání vrací nejvýš 20 jmen/)).toBeTruthy();
+  });
+
   it('after an add the keyboard is on "Přidat spolupracovníka"', async () => {
     const user = userEvent.setup({ delay: null });
     panel();
