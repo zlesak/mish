@@ -169,6 +169,9 @@ Doby jobů z posledních úspěšných běhů na GitHubu (29. 11. 2026, `gh api 
 | Backup and restore | 170–190 s |
 | MF checks, Spectral, matice | ~40–60 s |
 
+Nejdelší testy (13. 12. 2026) čekají na čas serveru: ASM-048 a 4. scénář `kvizy-offline.feature` ~78 s; sweep po
+personách má 72 a 60 s.
+
 Wall time PR: do #336 ~25 min (image ~4,5 min + `E2E (chromium)` ~20 min). Od #336 odhad ~13,5 min: image ~4,5 min +
 nejdelší část ~7,9 min (`E2E (chromium 3/3)`) + souhrn ~1 min; cíl ≤ 13 min. Perf v jednom jobu by trval ~9 min
 (5,7 min testů sériově + warm-up + stack + k6) a čekání by určoval on (~14,5 min), proto je rozdělený na dvě

@@ -117,6 +117,6 @@ Sdílené knihovny monorepa.
 - **Závislosti:** přesné verze (bez `^`), `workspace:*` mezi balíčky. Balíček nesmí importovat z `apps/`
   (FE-01, hlídá `eslint-plugin-boundaries` v kořenovém `eslint.config.js`).
 - **Sdílené singletony MF** (MF-01: `react`, router, TanStack Query, `@mish/ui`, `@mish/i18n`, `@mish/auth`,
-  `@mish/3d-viewer`, `three`): když balíček přibude mezi singletony, zapíše se do `tools/mf-config/index.js` a do
+  `@mish/3d-viewer`, `three`, `@mish/content`, `@mish/flags/web`): když balíček přibude mezi singletony, zapíše se do `tools/mf-config/index.js` a do
   `dependencies` shellu i každého remotu ve stejné verzi (kontroluje `tools/guards`).
 - **Texty** jen z katalogu `@mish/i18n` (FE-06), **CSS** jen z tokenů (FE-02); hlídá ESLint a stylelint.
