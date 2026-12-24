@@ -478,6 +478,11 @@ fieldset.card {
   color: var(--mish-color-navy);
 }
 
+/* The place of an action that may still come: as large as the action, and nothing to see, read or press. */
+.reserved {
+  visibility: hidden;
+}
+
 .visuallyHidden {
   position: absolute;
   inline-size: var(--mish-border-width);

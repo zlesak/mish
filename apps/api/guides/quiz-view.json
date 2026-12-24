@@ -359,7 +359,7 @@
         "file": {
           "url": "/api/docs/images/quiz-view-result.webp"
         },
-        "alt": "Výsledek kvízu se skóre 81 %, 9 z 11 bodů a 5 z 6 otázek správně, druhým pokusem, otázkou 5 k procvičení a tlačítky Zkusit znovu a Zpět na kvíz",
+        "alt": "Výsledek kvízu se skóre 81 %, 9 z 11 bodů a 5 z 6 otázek správně, druhým pokusem, otázkou 5 k procvičení a tlačítky Zpět na kvíz a Zkusit znovu",
         "caption": "Výsledek s rozpisem po otázkách",
         "withBorder": true
       }

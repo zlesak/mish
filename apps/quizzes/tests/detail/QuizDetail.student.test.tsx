@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
@@ -27,13 +27,14 @@ const json = (body: unknown, status = 200) =>
 const problem = { type: 'about:blank', title: 'x', status: 404, code: 'NOT_FOUND' };
 let attempts: unknown = { quizId: 'q1', attemptsUsed: 1, maxAttempts: 3, running: null };
 let results: unknown = { total: 0, page: 0, elements: [] };
-const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
+const serveQuiz = async (input: RequestInfo | URL) => {
   const { pathname } = new URL(String(input), 'https://app');
   if (pathname === '/api/quizzes/q1/summary') return json(quiz);
   if (pathname === '/api/attempts') return json(attempts);
   if (pathname === '/api/results') return json(results);
   return json(problem, 404);
-});
+};
+const fetchSpy = vi.fn(serveQuiz);
 const paths = () => fetchSpy.mock.calls.map(([u]) => new URL(String(u), 'https://app').pathname);
 
 beforeAll(async () => {
@@ -44,6 +45,7 @@ beforeAll(async () => {
 });
 afterEach(() => {
   cleanup();
+  fetchSpy.mockImplementation(serveQuiz);
   fetchSpy.mockClear();
 });
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`quizzes:${key}`, options);
@@ -75,6 +77,23 @@ describe('quiz detail for a student (#40)', () => {
     const follows = (a: Node, b: Node) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING;
     expect(follows(screen.getByText('<i>Popis</i> kvízu'), start)).toBeTruthy();
     expect(follows(start, screen.getByText(t('detail.params.timeLimit')))).toBeTruthy();
+  });
+
+  it('while the attempts are read, the place of the button and its note is held (#670)', async () => {
+    fetchSpy.mockImplementation(async (input: RequestInfo | URL) => {
+      const { pathname } = new URL(String(input), 'https://app');
+      if (pathname === '/api/attempts') return new Promise<Response>(() => undefined);
+      return serveQuiz(input);
+    });
+    render(remote(i18n, '/quizzes/q1'));
+    const held = await screen.findByText(t('detail.start.hint', { minutes: 20 }));
+    // The same shape as what usually comes, hidden from everybody, with the loading said over it.
+    expect(held.closest('[aria-hidden="true"]')!.textContent).toBe(
+      t('detail.start.button') + t('detail.start.hint', { minutes: 20 }),
+    );
+    expect(screen.queryByRole('link', { name: t('detail.start.button') })).toBeNull();
+    const box = held.closest<HTMLElement>('[aria-hidden="true"]')!.parentElement!;
+    expect(within(box).getByRole('status').textContent).toBe(t('common.loading'));
   });
 
   it('a running attempt offers Pokračovat with its progress', async () => {

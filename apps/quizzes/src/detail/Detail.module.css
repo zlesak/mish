@@ -70,6 +70,21 @@
   align-items: center;
 }
 
+/* The start button while the attempts are read: its own shape, unseen, and the loading over it in the same cell. */
+.starting {
+  display: grid;
+  align-items: start;
+}
+
+.starting > * {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+}
+
+.reserved {
+  visibility: hidden;
+}
+
 .hint,
 .muted {
   margin: 0;

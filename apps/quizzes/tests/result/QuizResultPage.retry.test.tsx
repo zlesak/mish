@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // What a result offers to whom (#670, ASM-069, ASM-070): "Zkusit znovu" only to a student at their own result and only
 // while the API says a new attempt can be started; the name of another person's result; the same texts for both.
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { focusManager } from '@tanstack/react-query';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import type { QuizResult } from '@mish/api-client/assessment';
@@ -142,6 +143,105 @@ describe('"Zkusit znovu" (ASM-069)', () => {
     render(remote(i18n, PATH, client));
     await waitFor(() => expect(fake.callsTo('GET', '/api/attempts')).toHaveLength(2));
     await settled();
+    expect(retry()).toBeNull();
+  });
+});
+
+describe('nothing already shown moves when "Zkusit znovu" arrives (ASM-069)', () => {
+  const row = () => screen.getByRole('link', { name: t('common.backToQuiz') }).parentElement!;
+  const cells = () => [...row().children].map((c) => `${c.tagName}:${c.textContent}`);
+  const back = 'A:Zpět na kvíz';
+
+  it('"Zpět na kvíz" stays first; the place of the retry is held before the answer and after a refusal', async () => {
+    signIn(['student']);
+    const fake = serve();
+    let answer!: (r: Response) => void;
+    fake.routes['GET /api/attempts'] = () => new Promise<Response>((resolve) => (answer = resolve));
+    render(remote(i18n, PATH));
+    const link = await screen.findByRole('link', { name: t('common.backToQuiz') });
+    // Held by an element that looks the same and says nothing to anybody.
+    expect(cells()).toEqual([back, 'SPAN:Zkusit znovu']);
+    expect(row().children[1]!.getAttribute('aria-hidden')).toBe('true');
+    await waitFor(() => expect(fake.callsTo('GET', '/api/attempts')).toHaveLength(1));
+    answer(json(stateOf()));
+    await screen.findByRole('link', { name: t('result.tryAgain') });
+    expect(cells()).toEqual([back, 'A:Zkusit znovu']);
+    expect(row().children[0]).toBe(link);
+  });
+
+  it('after a negative answer the place stays held', async () => {
+    signIn(['student']);
+    serve({ attempts: stateOf({ attemptsUsed: 3 }) });
+    render(remote(i18n, PATH));
+    await settled();
+    expect(cells()).toEqual([back, 'SPAN:Zkusit znovu']);
+  });
+
+  it('a reader who is never offered it gets no held place', async () => {
+    signIn(['student', 'teacher']);
+    serve();
+    render(remote(i18n, PATH));
+    await settled();
+    expect(cells()).toEqual([back]);
+  });
+});
+
+describe('only on an answer of this visit (ASM-069)', () => {
+  /** Opens the result, sees the retry, leaves; the client keeps both answers. */
+  async function visited() {
+    signIn(['student']);
+    const fake = serve();
+    const client = testQueryClient();
+    const first = render(remote(i18n, PATH, client));
+    await screen.findByRole('link', { name: t('result.tryAgain') });
+    first.unmount();
+    return { fake, client };
+  }
+
+  it.each([
+    ['the attempts are not answered yet', 'GET /api/attempts', () => new Promise<Response>(() => undefined)],
+    ['the quiz is gone by now', 'GET /api/quizzes/quiz1/summary', () => problem(404, 'NOT_FOUND')],
+    ['the attempts cannot be read now', 'GET /api/attempts', () => problem(503, 'SERVICE_UNAVAILABLE')],
+    ['the quiz cannot be read now', 'GET /api/quizzes/quiz1/summary', () => problem(503, 'SERVICE_UNAVAILABLE')],
+  ] as const)('reopened with a positive answer kept: no link when %s', async (_, route, handler) => {
+    const { fake, client } = await visited();
+    fake.routes[route] = handler;
+    render(remote(i18n, PATH, client));
+    await settled();
+    expect(retry()).toBeNull();
+  });
+
+  /** The window left and focused again: both are asked anew. */
+  async function refocus(fake: ReturnType<typeof serve>) {
+    const before = fake.callsTo('GET', '/api/attempts').length;
+    act(() => {
+      focusManager.setFocused(false);
+      focusManager.setFocused(true);
+    });
+    await waitFor(() => expect(fake.callsTo('GET', '/api/attempts')).toHaveLength(before + 1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    focusManager.setFocused(undefined);
+  }
+
+  it('a passing outage keeps the link of this visit, and the keyboard on it', async () => {
+    signIn(['student']);
+    const fake = serve();
+    render(remote(i18n, PATH));
+    const link = await screen.findByRole('link', { name: t('result.tryAgain') });
+    link.focus();
+    fake.routes['GET /api/attempts'] = () => problem(503, 'SERVICE_UNAVAILABLE');
+    await refocus(fake);
+    expect(retry()).toBe(link);
+    expect(document.activeElement).toBe(link);
+  });
+
+  it.each([403, 404])('takes the link away when the API says %i', async (status) => {
+    signIn(['student']);
+    const fake = serve();
+    render(remote(i18n, PATH));
+    await screen.findByRole('link', { name: t('result.tryAgain') });
+    fake.routes['GET /api/quizzes/quiz1/summary'] = () => problem(status, 'NOT_FOUND');
+    await refocus(fake);
     expect(retry()).toBeNull();
   });
 });

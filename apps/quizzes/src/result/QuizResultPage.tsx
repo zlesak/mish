@@ -20,19 +20,37 @@ import { pressOnce, START_STATE } from '../routes';
 import { ResultItem } from './ResultItem';
 import styles from '../player/Player.module.css';
 
+const isGone = (error: unknown) => isApiError(error) && [403, 404].includes(error.status);
+
 /**
- * "Zkusit znovu" (ASM-069): only a student at their own result, and only while the API says now that a new attempt can
- * be started: the quiz is there for them and published, none is running and one is left (ASM-049). Both are asked again
- * whenever the result is opened; until both have answered, and when either fails, nothing is offered.
+ * What the API answered for `id` during this visit of the page. Data kept from an earlier visit never counts; a later
+ * read that fails in passing keeps the last answer (the link must not go from under the keyboard); 403 and 404 drop it.
+ */
+function useVisitAnswer<Q extends { data: unknown; error: unknown; isError: boolean; isFetchedAfterMount: boolean }>(
+  id: string,
+  query: Q,
+): Q['data'] | undefined {
+  const [kept, setKept] = useState<{ id: string; data: Q['data'] }>();
+  let next = kept?.id === id ? kept : undefined;
+  if (query.isError && isGone(query.error)) next = undefined;
+  else if (query.isFetchedAfterMount && !query.isError && query.data !== undefined && query.data !== next?.data)
+    next = { id, data: query.data };
+  if (next !== kept) setKept(next);
+  return next?.data;
+}
+
+/**
+ * "Zkusit znovu" (ASM-069): only a student at their own result, and only while the API says that a new attempt can be
+ * started: the quiz is there for them and published, none is running and one is left (ASM-049). Both are asked again
+ * whenever the result is opened; until both have answered, nothing is offered.
  */
 function useCanRetry(quizId: string, ownByStudent: boolean): boolean {
   const options = { query: { enabled: ownByStudent, retry: false, refetchOnMount: 'always' as const } };
-  const quiz = useGetQuizSummary(quizId, options);
-  const mine = useGetQuizAttemptState({ quizId }, options);
-  if (!ownByStudent || !quiz.isFetchedAfterMount || !mine.isFetchedAfterMount) return false;
-  if (quiz.isError || mine.isError || !quiz.data || !mine.data) return false;
-  const max = quiz.data.maxAttempts ?? null;
-  return quiz.data.state === 'published' && !mine.data.running && (max === null || mine.data.attemptsUsed < max);
+  const quiz = useVisitAnswer(quizId, useGetQuizSummary(quizId, options));
+  const mine = useVisitAnswer(quizId, useGetQuizAttemptState({ quizId }, options));
+  if (!ownByStudent || !quiz || !mine) return false;
+  const max = quiz.maxAttempts ?? null;
+  return quiz.state === 'published' && !mine.running && (max === null || mine.attemptsUsed < max);
 }
 
 export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> }) {
@@ -206,7 +224,12 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
               </ul>
             </>
           ) : null}
+          {/* "Zpět na kvíz" first and the retry after it, in a place held from the start: the answer arrives later,
+              and nothing already shown may move under a finger (a press on "back" must not start an attempt). */}
           <div className={styles.actionsRow}>
+            <Link className={styles.linkButtonSecondary} to={quizPath} relative="path">
+              {t('common.backToQuiz')}
+            </Link>
             {canRetry ? (
               <Link
                 className={styles.linkButton}
@@ -217,10 +240,11 @@ export function QuizResultPage({ Page }: { Page: ComponentType<RemotePageProps> 
               >
                 {t('result.tryAgain')}
               </Link>
+            ) : ownByStudent ? (
+              <span className={`${styles.linkButton} ${styles.reserved}`} aria-hidden="true">
+                {t('result.tryAgain')}
+              </span>
             ) : null}
-            <Link className={styles.linkButtonSecondary} to={quizPath} relative="path">
-              {t('common.backToQuiz')}
-            </Link>
           </div>
         </section>
       ) : (

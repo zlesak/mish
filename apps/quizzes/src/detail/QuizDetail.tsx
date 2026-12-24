@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { isApiError, useDropGone } from '@mish/api-client';
 import { useGetQuizAttemptState, useListQuizResults } from '@mish/api-client/assessment';
@@ -319,7 +319,22 @@ function Start({ quiz, basePath, needsRepair }: { quiz: QuickQuiz; basePath: str
   const { t } = useTranslation('quizzes');
   const state = useAttemptState(quiz);
   const id = quiz.id ?? '';
-  if (state.isPending) return <Skeleton label={t('common.loading')} rows={1} variant="text" />;
+  // The usual answer is the button (with its note on a timed quiz): its place is held, so that the parameters below do
+  // not jump when the attempts arrive. A quiz to repair usually offers nothing, so nothing is held for it.
+  // Also under "all attempts used", which is shorter than the button.
+  const held = (content: ReactNode) => (
+    <div className={styles.starting}>
+      <div className={`${styles.start} ${styles.reserved}`} aria-hidden="true">
+        <span className={links.accentLink}>{t('detail.start.button')}</span>
+        {quiz.timeLimit > 0 ? (
+          <span className={styles.hint}>{t('detail.start.hint', { minutes: quiz.timeLimit })}</span>
+        ) : null}
+      </div>
+      {content}
+    </div>
+  );
+  if (state.isPending)
+    return needsRepair ? null : held(<Skeleton label={t('common.loading')} rows={1} variant="text" />);
   if (state.isError) return <Notification tone="warning" title={t('detail.attemptsState.error')} />;
   const running = state.data.running;
   if (running)
@@ -335,7 +350,7 @@ function Start({ quiz, basePath, needsRepair }: { quiz: QuickQuiz; basePath: str
     );
   const max = quiz.maxAttempts ?? null;
   if (max !== null && state.data.attemptsUsed >= max)
-    return <p className={styles.hint}>{t('detail.start.limitReached')}</p>;
+    return held(<p className={styles.hint}>{t('detail.start.limitReached')}</p>);
   if (needsRepair) return null;
   return (
     <div className={styles.start}>
