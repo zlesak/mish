@@ -12,3 +12,11 @@ describe('the course editor on a phone', () => {
     expect(css).not.toMatch(/\.card \{[^}]*overflow-wrap/);
   });
 });
+
+describe('the chapters of a course on a phone (#663)', () => {
+  it('a long name of a chapter wraps beside its marker', () => {
+    const css = fs.readFileSync(path.join(__dirname, '../src/ChapterTimeline.module.css'), 'utf8');
+    expect(css).toMatch(/\.step \{[^}]*grid-template-columns: 2\.5rem minmax\(0, 1fr\)/);
+    expect(css).toMatch(/\.name \{[^}]*overflow-wrap: anywhere/);
+  });
+});

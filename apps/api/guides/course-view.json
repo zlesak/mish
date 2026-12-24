@@ -21,7 +21,7 @@
         },
         "items": [
           {
-            "content": "V hlavní navigaci vyberte <b>Kurzy</b>. Stránka <b>Moje kurzy</b> vypíše kurzy s kapitolami, které můžete číst; hledat jde podle názvu a pořadí zvolíte v poli <b>Řadit</b>. Odkaz <b>Zapsat se kódem</b> vás zapíše do skupiny vyučujícího.",
+            "content": "V hlavní navigaci vyberte <b>Kurzy</b>. Stránka <b>Moje kurzy</b> vypíše kurzy s kapitolami, které můžete číst, s popisem nejvýš na dva řádky; hledat jde podle názvu a pořadí zvolíte v poli <b>Řadit</b>. Odkaz <b>Zapsat se kódem</b> vás zapíše do skupiny vyučujícího; když zatím žádný kurz nemáte, najdete ho i přímo v prázdném výpisu.",
             "meta": {},
             "items": []
           }
@@ -51,7 +51,7 @@
         },
         "items": [
           {
-            "content": "Otevřete kurz kliknutím na jeho název. Stránka kurzu ukáže popis, počet kapitol, kolik jste jich přečetli, a seznam <b>Kapitoly kurzu</b> v pořadí, ve kterém je vyučující doporučuje číst. U každé kapitoly je stav: <i>Přečteno</i>, <i>Rozečteno X z Y</i> (podkapitol), nebo <i>Nezačato</i>.",
+            "content": "Otevřete kurz kliknutím na jeho název. Stránka kurzu ukáže popis, počet kapitol, kolik jste jich přečetli, a osu <b>Kapitoly kurzu</b> v pořadí, ve kterém je vyučující doporučuje číst (na široké obrazovce vedle popisu, na telefonu pod ním). U každé kapitoly je ikona a stav: <i>Přečteno</i>, <i>Rozečteno X z Y</i> (podkapitol), nebo <i>Nezačato</i>. Přečtená kapitola má místo čísla fajfku a kapitola, kterou otevře <b>Pokračovat</b> nebo <b>Začít</b>, je zvýrazněná. Když se postup čtení nepodaří načíst, osa stavy neukazuje.",
             "meta": {},
             "items": []
           }
@@ -65,7 +65,7 @@
         "file": {
           "url": "/api/docs/images/course-view-page.webp"
         },
-        "alt": "Stránka kurzu Kosti dolní končetiny: stehenní kost s textem Přečteno 1 z 2, tlačítkem Pokračovat a seznamem kapitol se stavem Přečteno a Rozečteno 1 z 3",
+        "alt": "Stránka kurzu Kosti dolní končetiny: stehenní kost s textem Přečteno 1 z 2, tlačítkem Pokračovat a osou kapitol se stavem Přečteno a Rozečteno 1 z 3",
         "caption": "Stránka kurzu",
         "withBorder": true
       }
@@ -81,7 +81,7 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Pokračovat</b>: otevře se první kapitola kurzu, kterou jste ještě nedočetli, na místě, kde jste skončili. Kapitolu otevřete i kliknutím na její název v seznamu.",
+            "content": "Zvolte <b>Pokračovat</b>: otevře se první kapitola kurzu, kterou jste ještě nedočetli, na místě, kde jste skončili. Kapitolu otevřete i kliknutím na její název na ose.",
             "meta": {},
             "items": []
           },

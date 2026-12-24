@@ -7,6 +7,7 @@ import { useTranslation } from '@mish/i18n';
 import type { RemoteAppProps } from '@mish/mf-config/contract';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
+import { EntityList, EntityRow } from '@mish/ui/entity-row';
 import {
   FilterBar,
   SearchNotice,
@@ -193,45 +194,55 @@ function Listing({ Page, basePath }: RemoteAppProps) {
       <EmptyState
         title={manager ? t('list.empty.teacherTitle') : t('list.empty.studentTitle')}
         description={manager ? t('list.empty.teacherText') : t('list.empty.studentText')}
-        {...(create ? { action: create } : {})}
+        // Joining by a code is the one step a student can take (#663).
+        action={
+          manager ? (
+            create
+          ) : (
+            <Link className={links.primaryLink} to={hrefs.join(basePath)}>
+              {t('list.joinByCode')}
+            </Link>
+          )
+        }
       />
     );
   } else {
     body = (
       <>
-        <ul className={styles.rows} aria-label={title} aria-busy={courses.isFetching}>
+        <EntityList aria-label={title} busy={courses.isFetching}>
           {elements.map((course) => (
-            <li key={course.id} className={styles.row}>
-              <div className={styles.main}>
-                <h2 className={styles.title}>
-                  <Link to={hrefs.detail(basePath, course.id ?? '')}>{course.name || t('common.unnamed')}</Link>
-                </h2>
-                {course.description ? <p className={styles.description}>{course.description}</p> : null}
-                <p className={styles.meta}>
-                  <span>{t('list.chapters', { count: course.chapterIds.length })}</span>
-                  {manager ? (
-                    <StatusBadge
-                      tone={course.state === 'published' ? 'success' : 'neutral'}
-                      label={course.state === 'published' ? t('state.published') : t('state.draft')}
-                    />
-                  ) : null}
-                  {manager && viewer.user && course.ownerIds.includes(viewer.user.id) ? (
-                    <span>{t('list.own')}</span>
-                  ) : null}
-                </p>
-              </div>
-              {canManage(course) && course.id ? (
-                <Link
-                  className={links.quietLink}
-                  to={hrefs.edit(basePath, course.id)}
-                  aria-label={t('list.editLabel', { name: course.name ?? '' })}
-                >
-                  {t('list.edit')}
-                </Link>
-              ) : null}
-            </li>
+            <EntityRow
+              key={course.id}
+              title={<Link to={hrefs.detail(basePath, course.id ?? '')}>{course.name || t('common.unnamed')}</Link>}
+              badges={[
+                manager ? (
+                  <StatusBadge
+                    key="state"
+                    tone={course.state === 'published' ? 'success' : 'neutral'}
+                    label={course.state === 'published' ? t('state.published') : t('state.draft')}
+                  />
+                ) : null,
+              ]}
+              description={course.description}
+              clampDescription
+              meta={[
+                { value: t('list.chapters', { count: course.chapterIds.length }) },
+                manager && viewer.user && course.ownerIds.includes(viewer.user.id) ? { value: t('list.own') } : null,
+              ]}
+              action={
+                canManage(course) && course.id ? (
+                  <Link
+                    className={links.quietLink}
+                    to={hrefs.edit(basePath, course.id)}
+                    aria-label={t('list.editLabel', { name: course.name ?? '' })}
+                  >
+                    {t('list.edit')}
+                  </Link>
+                ) : null
+              }
+            />
           ))}
-        </ul>
+        </EntityList>
         <div className={styles.pager}>
           <p className={styles.range}>{t('list.range', { from, to, total })}</p>
           {pageCount > 1 ? (
