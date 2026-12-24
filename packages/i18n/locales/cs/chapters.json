@@ -156,7 +156,8 @@
       "score": "{percentage}, {score, number} z {max, number} bodů",
       "noResult": "Zatím jste kvíz nevyplnili.",
       "empty": "Ke kapitole zatím nejsou žádné kvízy.",
-      "error": "Kvízy ke kapitole se nepodařilo načíst. {reason}"
+      "error": "Kvízy ke kapitole se nepodařilo načíst. {reason}",
+      "all": "Zobrazit {count, plural, one {# kvíz} few {všechny # kvízy} other {všech # kvízů}} kapitoly"
     },
     "imageFailed": "Obrázek se nepodařilo načíst.",
     "gone": {
@@ -307,7 +308,9 @@
       "hint": "Koncepty modelů se nenabízejí.",
       "cancel": "Zrušit",
       "confirm": "Vybrat",
-      "close": "Zavřít"
+      "close": "Zavřít",
+      "loading": "Načítám modely…",
+      "error": "Modely se nepodařilo načíst"
     },
     "area": {
       "title": "Propojit text s oblastí modelu",

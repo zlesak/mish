@@ -225,7 +225,9 @@
       "title": "No published model",
       "text": "Upload and publish a model first.",
       "upload": "Upload a model"
-    }
+    },
+    "loading": "Loading models…",
+    "error": "The models could not be loaded"
   },
   "findings": {
     "UNKNOWN": "The quiz breaks a rule the editor does not know. Check the marked place.",
@@ -332,5 +334,20 @@
   },
   "createStale": {
     "text": "The earlier quiz can no longer be traced. Check the list; saving again creates a new one."
+  },
+  "chapterPicker": {
+    "title": "Choose a chapter",
+    "close": "Close",
+    "search": "Chapter name",
+    "list": "Chapters",
+    "cancel": "Cancel",
+    "confirm": "Choose",
+    "count": "{count, plural, =0 {No chapter} one {# chapter} other {# chapters}}",
+    "loading": "Loading chapters…",
+    "error": "The chapters could not be loaded",
+    "empty": {
+      "title": "No chapter matches",
+      "text": "Try another name."
+    }
   }
 }

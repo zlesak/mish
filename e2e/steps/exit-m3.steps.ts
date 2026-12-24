@@ -16,6 +16,7 @@ import {
   fill,
   nameField,
   openQuizEditor,
+  pickChapter,
   pickModel,
   startsWith,
   t,
@@ -169,7 +170,7 @@ When(
     await nameField(page).fill(exit.name);
     await descriptionField(page).fill('Kvíz, který napsal exit M3 v editoru.');
     await page.getByRole('textbox', { name: startsWith(t.basics.timeLimit) }).fill('20');
-    await choose(page, startsWith(t.basics.chapter), SEED_CHAPTER);
+    await pickChapter(page, SEED_CHAPTER);
 
     const one = card(page, 1);
     await one.getByRole('textbox', { name: t.card.text }).fill(QUESTION[0]);

@@ -156,7 +156,8 @@
       "score": "{percentage}, {score, number} of {max, number} points",
       "noResult": "You have not taken this quiz yet.",
       "empty": "This chapter has no quizzes yet.",
-      "error": "The quizzes of this chapter could not be loaded. {reason}"
+      "error": "The quizzes of this chapter could not be loaded. {reason}",
+      "all": "Show all {count, plural, one {# quiz} other {# quizzes}} of the chapter"
     },
     "imageFailed": "The image could not be loaded.",
     "gone": {
@@ -307,7 +308,9 @@
       "hint": "Draft models are not offered.",
       "cancel": "Cancel",
       "confirm": "Choose",
-      "close": "Close"
+      "close": "Close",
+      "loading": "Loading models…",
+      "error": "The models could not be loaded"
     },
     "area": {
       "title": "Link text to an area of a model",

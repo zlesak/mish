@@ -405,6 +405,16 @@ describe('SelectDialog', () => {
     expect(onSearchChange.mock.calls.map((call) => call[0])).toEqual(['x', 'xy', '']);
   });
 
+  it('#719: a part of a longer list: the note is shown and said instead of the number of items', () => {
+    const { rerender } = render(<SelectDialog {...props} onSelect={() => {}} />);
+    const status = () => screen.getByRole('status');
+    expect(status().textContent).toBe('3 modelů');
+    const region = status();
+    rerender(<SelectDialog {...props} note="Zobrazeno 3 z 65" onSelect={() => {}} />);
+    expect(status()).toBe(region);
+    expect(status().textContent).toBe('Zobrazeno 3 z 65');
+  });
+
   it('normalizes case and diacritics', () => {
     expect(normalizeForSearch('Stehenní KOST')).toBe('stehenni kost');
   });

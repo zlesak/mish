@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { keepPreviousData } from '@tanstack/react-query';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
-import { useListModels } from '@mish/api-client/models';
-import { useTranslation } from '@mish/i18n';
+import { useListModels, useListModelsByIds } from '@mish/api-client/models';
+import { usePartialNote, useTranslation } from '@mish/i18n';
 import { LazySection, lazyRetry } from '@mish/ui/notification';
 import links from './links.module.css';
 
@@ -40,6 +40,7 @@ export function ModelPicker({ target, onSelect, onClose }: ModelPickerProps) {
 }
 
 function PickerDialog({ target, onSelect, onClose }: ModelPickerProps & { target: PickerTarget }) {
+  const partialNote = usePartialNote();
   const { t } = useTranslation('chapters');
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
@@ -52,9 +53,17 @@ function PickerDialog({ target, onSelect, onClose }: ModelPickerProps & { target
     { state: 'published', sortBy: 'name', sortDir: 'asc', size: 50, ...(search ? { name: search } : {}) },
     { query: { placeholderData: keepPreviousData } },
   );
-  const items = (models.data?.elements ?? []).flatMap((m) =>
+  const listed = models.data?.elements ?? [];
+  // The chosen model outside the part shown stays in the list while nothing is searched, so it is seen as chosen.
+  const chosenId = target.selectedId;
+  const outside = chosenId && !search && models.data && !listed.some((m) => m.id === chosenId) ? [chosenId] : [];
+  const chosen = useListModelsByIds({ ids: outside }, { query: { enabled: outside.length > 0 } });
+  const items = [...(outside.length > 0 ? (chosen.data ?? []) : []), ...listed].flatMap((m) =>
     m.id ? [{ id: m.id, label: m.name?.trim() || t('common.unnamed') }] : [],
   );
+  // The name of a picked model that a later search no longer lists.
+  const [names] = useState(() => new Map<string, string>());
+  for (const item of items) names.set(item.id, item.label);
   return (
     <SelectDialog
       isOpen
@@ -68,20 +77,33 @@ function PickerDialog({ target, onSelect, onClose }: ModelPickerProps & { target
       searchLabel={t('editor.picker.search')}
       items={items}
       {...(target.selectedId ? { selectedId: target.selectedId } : {})}
-      onSelect={(id) => onSelect({ id, name: items.find((item) => item.id === id)?.label ?? '' })}
+      onSelect={(id) => onSelect({ id, name: names.get(id) ?? '' })}
       cancelLabel={t('editor.picker.cancel')}
       confirmLabel={t('editor.picker.confirm')}
       listLabel={t('editor.picker.list')}
-      resultCount={(count) => t('editor.picker.count', { count })}
-      empty={{
-        title: t('editor.picker.empty.title'),
-        description: t('editor.picker.empty.text'),
-        action: (
-          <a className={links.quietLink} href={MODEL_UPLOAD_HREF}>
-            {t('editor.picker.empty.upload')}
-          </a>
-        ),
-      }}
+      resultCount={(count) =>
+        models.isError
+          ? t('editor.picker.error')
+          : models.isPending
+            ? t('editor.picker.loading')
+            : t('editor.picker.count', { count })
+      }
+      note={partialNote('models', models.data, items.length)}
+      empty={
+        models.isError
+          ? { title: t('editor.picker.error') }
+          : models.isPending
+            ? { title: t('editor.picker.loading') }
+            : {
+                title: t('editor.picker.empty.title'),
+                description: t('editor.picker.empty.text'),
+                action: (
+                  <a className={links.quietLink} href={MODEL_UPLOAD_HREF}>
+                    {t('editor.picker.empty.upload')}
+                  </a>
+                ),
+              }
+      }
       hint={t('editor.picker.hint')}
       onSearchChange={setQuery}
     />

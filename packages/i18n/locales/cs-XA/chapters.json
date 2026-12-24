@@ -156,7 +156,8 @@
       "score": "⟦{percentage}, {score, number} ž {max, number} bóóďů⟧",
       "noResult": "⟦Žááťím jšťěě kvíž ňěěvýplňíílí.⟧",
       "empty": "⟦Kěě kápííťólěě žáťíím ňějšóóů žááďňé kvíížý.⟧",
-      "error": "⟦Kvíížý kěě kápííťólěě šě ňěěpóďáářílóó ňáčííšť. {reason}⟧"
+      "error": "⟦Kvíížý kěě kápííťólěě šě ňěěpóďáářílóó ňáčííšť. {reason}⟧",
+      "all": "⟦Žóóbřážííť {count,plural,one{# kvííž} few{všěěčhňý # kvíížý} other{všěěčh # kvíížů}} káápíťóólý⟧"
     },
     "imageFailed": "⟦ÓÓbřážěěk šě ňěěpóďáářílóó ňáčííšť.⟧",
     "gone": {
@@ -307,7 +308,9 @@
       "hint": "⟦Kóóňčěpťýý móďěělů šěě ňěňáábížěějí.⟧",
       "cancel": "⟦Žřůůšíť⟧",
       "confirm": "⟦Výýbřáť⟧",
-      "close": "⟦Žáávříť⟧"
+      "close": "⟦Žáávříť⟧",
+      "loading": "⟦Ňááčíťáám móďěělý…⟧",
+      "error": "⟦Móóďělýý šě ňěěpóďáářílóó ňáčííšť⟧"
     },
     "area": {
       "title": "⟦Přóópójííť ťěxť š óóblášťíí móďěělů⟧",
