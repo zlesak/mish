@@ -94,6 +94,26 @@ export const Loading: Story = { args: { state: 'loading' } };
 export const Empty: Story = { args: { state: 'empty' } };
 export const LoadError: Story = { args: { state: 'error' } };
 
+/**
+ * A screen with a scene (#659): the content runs from edge to edge; from 64rem the header stays at the top. The block
+ * stands in for the scene.
+ */
+export const Scene: Story = {
+  render: ({ texts: t }) => (
+    <Page
+      title={t.title}
+      siteName={t.siteName}
+      header={<AppHeader {...t.header} />}
+      footer={<AppFooter {...t.footer} />}
+      scene
+    >
+      <div className={styles.scene}>
+        <p className={styles.sceneText}>{t.emptyDescription}</p>
+      </div>
+    </Page>
+  ),
+};
+
 /** Pseudo-locale (FE-06, #109): every text from props is accented and ~40 % longer; nothing may stay Czech. */
 export const PseudoLocale: Story = { args: { texts: pseudoProps(texts) }, globals: { locale: 'pseudo' } };
 

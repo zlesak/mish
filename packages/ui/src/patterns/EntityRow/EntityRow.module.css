@@ -1,0 +1,110 @@
+/* The rows of the listings (boards MVypis, KVypis, KvizyVypis; #659). */
+.rows {
+  display: grid;
+
+  /* A column no wider than the screen, whatever the longest word in a row (#727). */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--mish-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-3);
+  align-items: center;
+  padding: var(--mish-space-4);
+  border: var(--mish-border-width) solid var(--mish-color-border);
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-surface);
+}
+
+/* Beside the text; where the row is too narrow for both, above it. */
+.picture {
+  display: flex;
+  flex: none;
+  inline-size: 8rem;
+  max-inline-size: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--mish-radius-md);
+  background: var(--mish-color-model-image-bg);
+}
+
+.picture img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+.main {
+  display: grid;
+  flex: 1 1 20rem;
+  gap: var(--mish-space-1);
+  min-inline-size: 0;
+}
+
+.picture + .main {
+  flex-basis: 14rem;
+}
+
+/* The title and its badges on one line: the title at the start, the badges at the end of the row. */
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--mish-text-h3-family);
+  font-size: var(--mish-text-h3-size);
+  font-weight: var(--mish-text-h3-weight);
+  line-height: var(--mish-text-h3-line-height);
+  overflow-wrap: anywhere;
+}
+
+.title a {
+  color: var(--mish-color-navy);
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-2);
+  margin-inline-start: auto;
+}
+
+.description {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  min-inline-size: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1) var(--mish-space-4);
+  margin: 0;
+  color: var(--mish-color-ink-muted);
+  font-size: var(--mish-text-small-size);
+  line-height: var(--mish-text-small-line-height);
+}
+
+/* Label and value stack when there is no room; a long name wraps (#727). */
+.meta div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1);
+  min-inline-size: 0;
+}
+
+.meta dd {
+  margin: 0;
+  min-inline-size: 0;
+  overflow-wrap: break-word;
+}

@@ -75,7 +75,7 @@
     },
     "navy": {
       "$value": "#003657",
-      "$description": "Primary colour of the LFHK identity: primary button, app header, links, active navigation.",
+      "$description": "Primary colour of the LFHK identity: primary button, links, active navigation.",
       "$extensions": {
         "mish": {
           "dark": "#8ec3e6"
@@ -93,7 +93,7 @@
     },
     "on-navy": {
       "$value": "#ffffff",
-      "$description": "Text and icons on navy (button, header).",
+      "$description": "Text and icons on navy (button).",
       "$extensions": {
         "mish": {
           "dark": "#062033"
@@ -102,7 +102,7 @@
     },
     "stage": {
       "$value": "#003657",
-      "$description": "Landing page stage (#295): dark navy in both modes (a showcase panel, not a theme surface); the model's picture and the labels sit on it."
+      "$description": "The stage (#295): the landing page's showcase, the app header and screens with a scene; dark navy in both modes (not a theme surface), models and labels sit on it."
     },
     "stage-strong": {
       "$value": "#002235",
@@ -110,11 +110,23 @@
     },
     "on-stage": {
       "$value": "#ffffff",
-      "$description": "Text, lines and the grid of plus signs on the stage and on its label chips."
+      "$description": "Text, lines, focus rings and the grid of plus signs on the stage, the app header included."
     },
     "stage-accent": {
       "$value": "#d22d40",
       "$description": "The red point of a stage label, ringed in on-stage; the same in both modes."
+    },
+    "stage-muted": {
+      "$value": "#c4d6e2",
+      "$description": "Secondary text on the stage and on its chips; the same in both modes."
+    },
+    "stage-accent-strong": {
+      "$value": "#a81f31",
+      "$description": "Hover of the red call to action on the stage; the same in both modes."
+    },
+    "model-image-bg": {
+      "$value": "{color.surface-sunken}",
+      "$description": "Behind the picture of a model outside the stage (a list row): follows the mode."
     },
     "steel": {
       "$value": "#43718b",
@@ -158,7 +170,7 @@
     },
     "focus-on-navy": {
       "$value": "{color.on-navy}",
-      "$description": "Focus ring on navy surfaces (app header): red has only about 2.5:1 there."
+      "$description": "Focus ring on navy surfaces: red has only about 2.5:1 there."
     },
     "success": {
       "$value": "#1e7a46",

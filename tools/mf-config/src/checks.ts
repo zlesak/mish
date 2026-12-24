@@ -305,6 +305,8 @@ export const listingFirstLoadUiEntries: readonly string[] = Object.freeze([
   'notification',
   'skeleton',
   'status-badge',
+  // The rows of the three listings (#659).
+  'entity-row',
   'empty-state',
   'pagination',
   'filter-bar',

@@ -15,6 +15,11 @@ export interface RemotePageProps {
   actions?: ReactNode;
   /** Content; headings inside start at h2. */
   children: ReactNode;
+  /**
+   * A screen with a scene: the content runs from edge to edge (no width limit, no side spacing) and the header stays at
+   * the top from 64rem. The h1 keeps the page's spacing.
+   */
+  scene?: boolean;
 }
 
 /**

@@ -62,6 +62,26 @@
       },
       "$description": "Home page only."
     },
+    "title-stage": {
+      "family": { "$type": "fontFamily", "$value": "{font.family.display}" },
+      "size": {
+        "$type": "dimension",
+        "$value": "clamp(1.75rem, 1.2rem + 1.3vw, 2.375rem)",
+        "$description": "28 to 38 px."
+      },
+      "line-height": { "$type": "number", "$value": 1.12 },
+      "weight": { "$type": "fontWeight", "$value": "{font.weight.bold}" },
+      "letter-spacing": { "$type": "dimension", "$value": "-0.02em" },
+      "$description": "h1 of a screen with a scene (chapter, model)."
+    },
+    "display-hero": {
+      "family": { "$type": "fontFamily", "$value": "{font.family.display}" },
+      "size": { "$type": "dimension", "$value": "clamp(2.6rem, 1.4rem + 4.4vw, 5rem)", "$description": "42 to 80 px." },
+      "line-height": { "$type": "number", "$value": 1.02 },
+      "weight": { "$type": "fontWeight", "$value": "{font.weight.bold}" },
+      "letter-spacing": { "$type": "dimension", "$value": "-0.035em" },
+      "$description": "Title of the home page."
+    },
     "h1": {
       "family": {
         "$type": "fontFamily",

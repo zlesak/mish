@@ -33,6 +33,11 @@
       "$value": "44px",
       "$description": "Minimal height of buttons and click targets (WCAG 2.5.8 needs 24 px; 44 px for tablets)."
     },
+    "header": {
+      "$value": "60px",
+      "$description": "Height of the one-row header: target-min and space-2 above and below."
+    },
+    "stage-narrow": { "$value": "40svh", "$description": "Height of the scene below 1024 px, above the text." },
     "icon": { "$value": "20px", "$description": "Icon inside text and buttons." },
     "measure": { "$value": "70ch", "$description": "Maximal width of study text." },
     "content-max": { "$value": "1200px", "$description": "Maximal width of listings and forms (--content-max)." },

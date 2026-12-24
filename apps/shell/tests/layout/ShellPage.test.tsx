@@ -13,13 +13,13 @@ beforeAll(async () => {
 });
 afterEach(() => cleanup());
 
-async function renderPage(user: ReturnType<typeof tokensFor> | null, at: string) {
+async function renderPage(user: ReturnType<typeof tokensFor> | null, at: string, scene?: boolean) {
   const setup = await freshAuth(user);
   const { ShellPage } = await import('../../src/layout/ShellPage');
   render(
     <I18nextProvider i18n={i18n}>
       <MemoryRouter initialEntries={[at]}>
-        <ShellPage title="Stránka">
+        <ShellPage title="Stránka" {...(scene === undefined ? {} : { scene })}>
           <p>obsah</p>
         </ShellPage>
       </MemoryRouter>
@@ -112,5 +112,20 @@ describe('header menu button on a phone (#655)', () => {
     const banner = screen.getByRole('banner');
     expect(within(banner).queryByRole('button', { name: menuName() })).toBeNull();
     expect(banner.querySelector('[aria-haspopup="dialog"]')).toBeNull();
+  });
+});
+
+// #659: `scene` of RemotePageProps reaches the page template, whose mark makes the header stay at the top.
+describe('a screen with a scene (#659)', () => {
+  const mark = () => screen.getByRole('main').parentElement!.getAttribute('data-page');
+
+  it('is marked when a page asks for it', async () => {
+    await renderPage(null, '/info', true);
+    expect(mark()).toBe('scene');
+  });
+
+  it('is not by default', async () => {
+    await renderPage(null, '/info');
+    expect(mark()).toBeNull();
   });
 });

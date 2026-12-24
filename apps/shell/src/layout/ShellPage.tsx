@@ -116,6 +116,7 @@ export function ShellPage({
   placeholder = false,
   atMountPoint = false,
   centered = false,
+  scene = false,
   saysSignInOutage = false,
 }: RemotePageProps & {
   /** The page is about signing in not working itself. */
@@ -158,6 +159,7 @@ export function ShellPage({
         )
       }
       centered={centered}
+      scene={scene}
     >
       {children}
       <ScrollToTop />

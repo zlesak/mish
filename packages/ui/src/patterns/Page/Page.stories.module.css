@@ -38,3 +38,17 @@
   font-weight: var(--mish-text-small-weight);
   line-height: var(--mish-text-small-line-height);
 }
+
+.scene {
+  display: grid;
+  min-block-size: var(--mish-size-stage-narrow);
+  place-content: center;
+  padding: var(--mish-space-4);
+  background: var(--mish-color-stage);
+  color: var(--mish-color-stage-muted);
+  text-align: center;
+}
+
+.sceneText {
+  margin: 0;
+}

@@ -44,7 +44,33 @@
   .main {
     /* A desktop window shows the header and the body only: the body is at least as tall as what is left of the window
        under the one-row header (a target and its padding), so the footer is there after scrolling. */
-    min-block-size: calc(100dvh - var(--mish-size-target-min) - 2 * var(--mish-space-2));
+    min-block-size: calc(100dvh - var(--mish-size-header));
     padding-inline: var(--mish-space-6);
+  }
+}
+
+/* A screen with a scene (#659): from edge to edge; what the template draws itself keeps the side spacing. */
+.main.scene {
+  gap: 0;
+  max-inline-size: none;
+  padding: 0;
+}
+
+.scene > .heading {
+  padding: var(--mish-space-4);
+}
+
+/* The notice is whatever stands before the heading. */
+.scene > :has(~ .heading) {
+  margin: var(--mish-space-4) var(--mish-space-4) 0;
+}
+
+@media (width >= 48rem) {
+  .scene > .heading {
+    padding-inline: var(--mish-space-6);
+  }
+
+  .scene > :has(~ .heading) {
+    margin-inline: var(--mish-space-6);
   }
 }

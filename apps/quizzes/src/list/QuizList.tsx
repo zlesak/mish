@@ -8,6 +8,7 @@ import { useListQuizResults } from '@mish/api-client/assessment';
 import { useFormat, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { EmptyState } from '@mish/ui/empty-state';
+import { EntityList, EntityRow } from '@mish/ui/entity-row';
 import {
   FilterBar,
   SearchNotice,
@@ -242,7 +243,7 @@ function Listing({ Page, basePath }: PageProps) {
   } else {
     body = (
       <>
-        <ul className={styles.rows} aria-busy={query.isFetching} data-tour="quizzes-list">
+        <EntityList busy={query.isFetching} data-tour="quizzes-list">
           {elements.map((quiz) => (
             <QuizRow
               key={quiz.id}
@@ -252,7 +253,7 @@ function Listing({ Page, basePath }: PageProps) {
               lastPercent={quiz.id ? lastPercent.get(quiz.id) : undefined}
             />
           ))}
-        </ul>
+        </EntityList>
         <div className={styles.pager}>
           <p className={styles.range}>{t('list.range', { from, to, total })}</p>
           {pageCount > 1 ? (
@@ -350,65 +351,43 @@ function QuizRow({
   const name = quiz.name?.trim() || t('common.unnamed');
   const id = quiz.id ?? '';
   return (
-    <li className={styles.row}>
-      <div className={styles.main}>
-        <h2 className={styles.heading}>
-          <span className={styles.title}>
-            <Link to={hrefs.detail(basePath, id)}>{name}</Link>
-          </span>
-          <span className={styles.badges}>
-            {staff ? (
-              <StatusBadge
-                tone={quiz.state === 'published' ? 'success' : 'neutral'}
-                label={quiz.state === 'published' ? t('list.state.published') : t('list.state.draft')}
-              />
-            ) : null}
-            {quiz.timeLimit > 0 ? (
-              <StatusBadge tone="info" label={t('list.timed', { minutes: quiz.timeLimit })} />
-            ) : null}
-            {!staff && lastPercent !== undefined ? (
-              <StatusBadge
-                tone="success"
-                label={t('list.lastResult', { percent: format.percentage(lastPercent, { wholeDown: true }) })}
-              />
-            ) : null}
-          </span>
-        </h2>
-        <dl className={styles.meta}>
-          <div>
-            <dt>{t('list.meta.chapter')}</dt>
-            <dd>
-              {quiz.chapterId ? (
-                <Link to={chapterHref(quiz.chapterId)}>{quiz.chapterName ?? quiz.chapterId}</Link>
-              ) : (
-                t('list.meta.noChapter')
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>{t('list.meta.questions')}</dt>
-            <dd>{format.number(quiz.questionCount)}</dd>
-          </div>
-          <div>
-            <dt>{t('list.meta.points')}</dt>
-            <dd>{format.number(quiz.maxScore)}</dd>
-          </div>
-          {/* The author for everyone, as in chapters: the Autor filter offers these names, so a student sees whom they
-              filter by (DEVCR-M3-7b NIT 2). */}
-          {quiz.creatorName ? (
-            <div>
-              <dt>{t('list.meta.author')}</dt>
-              <dd>{quiz.creatorName}</dd>
-            </div>
-          ) : null}
-          {quiz.updated ? (
-            <div>
-              <dt>{t('list.meta.updated')}</dt>
-              <dd>{format.date(quiz.updated)}</dd>
-            </div>
-          ) : null}
-        </dl>
-      </div>
-    </li>
+    <EntityRow
+      title={<Link to={hrefs.detail(basePath, id)}>{name}</Link>}
+      badges={[
+        staff ? (
+          <StatusBadge
+            key="state"
+            tone={quiz.state === 'published' ? 'success' : 'neutral'}
+            label={quiz.state === 'published' ? t('list.state.published') : t('list.state.draft')}
+          />
+        ) : null,
+        quiz.timeLimit > 0 ? (
+          <StatusBadge key="time" tone="info" label={t('list.timed', { minutes: quiz.timeLimit })} />
+        ) : null,
+        !staff && lastPercent !== undefined ? (
+          <StatusBadge
+            key="result"
+            tone="success"
+            label={t('list.lastResult', { percent: format.percentage(lastPercent, { wholeDown: true }) })}
+          />
+        ) : null,
+      ]}
+      meta={[
+        {
+          label: t('list.meta.chapter'),
+          value: quiz.chapterId ? (
+            <Link to={chapterHref(quiz.chapterId)}>{quiz.chapterName ?? quiz.chapterId}</Link>
+          ) : (
+            t('list.meta.noChapter')
+          ),
+        },
+        { label: t('list.meta.questions'), value: format.number(quiz.questionCount) },
+        { label: t('list.meta.points'), value: format.number(quiz.maxScore) },
+        // The author for everyone, as in chapters: the Autor filter offers these names, so a student sees whom they
+        // filter by (DEVCR-M3-7b NIT 2).
+        quiz.creatorName ? { label: t('list.meta.author'), value: quiz.creatorName } : null,
+        quiz.updated ? { label: t('list.meta.updated'), value: format.date(quiz.updated) } : null,
+      ]}
+    />
   );
 }
