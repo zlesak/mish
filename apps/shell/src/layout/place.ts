@@ -121,7 +121,8 @@ function notePlace(): void {
     const places = placesLeft().filter(([at]) => at !== entry());
     if (window.scrollY) places.push([entry(), window.scrollY]);
     window.sessionStorage.setItem(KEY, JSON.stringify(places.slice(-KEPT)));
-    if (window.scrollY) restoreByBrowser('manual');
+    // At the top too: WebKit would put an earlier position of the entry back on the loading page.
+    restoreByBrowser('manual');
   } catch (error) {
     // No storage (private mode, blocked site data): the browser does what it can.
     console.warn('the place on the page was not saved', error);

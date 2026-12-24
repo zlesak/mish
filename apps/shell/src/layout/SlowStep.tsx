@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Route, Routes, useLocation } from 'react-router';
 import { HISTORY_STEP_EVENT } from '@mish/ui/page';
 import { PageLoading } from './PageLoading';
@@ -100,7 +100,14 @@ export function SlowStep({ children }: { children: ReactNode }) {
 export function SteppedRoutes({ children }: { children: ReactNode }) {
   return (
     <SlowStep>
-      <Routes>{children}</Routes>
+      {/*
+       * The boundary of a page that has none of its own (the information page). It is already there when a link leads
+       * to such a page, so the transition keeps the old page until the part has come; one that came with the page would
+       * show its loading page at once, and React would keep it there for 300 ms (NAV-017).
+       */}
+      <Suspense fallback={<PageLoading />}>
+        <Routes>{children}</Routes>
+      </Suspense>
     </SlowStep>
   );
 }

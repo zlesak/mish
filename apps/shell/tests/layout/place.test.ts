@@ -151,6 +151,8 @@ describe('the place on the page over a reload', () => {
     grow(3000);
     vi.stubGlobal('scrollY', 0);
     window.dispatchEvent(new Event('pagehide'));
+    // WebKit would otherwise put an earlier position of the entry back.
+    expect(window.history.scrollRestoration).toBe('manual');
     // That document is gone.
     stop.splice(0).forEach((run) => run());
     scrollTo.mockClear();
@@ -195,6 +197,19 @@ describe('the place on the page over a reload', () => {
     grow(4000);
     expect(window.scrollY).toBe(0);
     expect(window.history.scrollRestoration).toBe('auto');
+  });
+
+  // The application moved on in the frame before the following began: it is not to begin, nor to come back with Back.
+  it('does not follow an entry left before the first frame', () => {
+    height = 3000;
+    stop.push(reopen(500));
+    stop.push(holdPlaceOverReload());
+    window.history.pushState({ idx: 4 }, '', '/');
+    vi.advanceTimersByTime(50);
+    window.history.replaceState({ idx: 3 }, '', '/info');
+    grow(3200);
+    expect(scrollTo).not.toHaveBeenCalled();
+    expect(resized).toEqual([]);
   });
 
   it('has the browser restore again in a document that was kept and is shown again', () => {

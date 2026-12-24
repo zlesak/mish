@@ -37,6 +37,7 @@ const docs = (
 );
 
 // And the information page with its contents: no other page needs them (bootstrap.tsx starts it early on `/info`).
+// It has no boundary of its own: the one above the routes (SlowStep.tsx) keeps the page before it until it is there.
 const InfoPage = lazyOr<object>(() => import('./info/InfoPage').then((m) => ({ default: m.InfoPage })), PageFailed);
 
 /** Routes of the shell: its own pages and every remote under its base path (routing through the URL, DS-02). */
@@ -59,14 +60,7 @@ export function App() {
             element={<RemoteRoute name={name} remote={lazyRemotes[name]} events={events} />}
           />
         ))}
-        <Route
-          path={paths.info}
-          element={
-            <Suspense fallback={<PageLoading />}>
-              <InfoPage />
-            </Suspense>
-          }
-        />
+        <Route path={paths.info} element={<InfoPage />} />
         <Route path={paths.signIn} element={<SignInPage />} />
         <Route
           path={paths.profile}
