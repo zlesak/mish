@@ -191,6 +191,11 @@ describe('chapterParts (PV-11, SRC-022): the text of a chapter per subchapter', 
     );
   });
 
+  it('a byte order mark inside a word does not split it: the part matches as the indexed text does (#733)', () => {
+    const marked = doc(p('p', 'Srde\uFEFFční komora'));
+    expect(normalizeSearchText(chapterParts(marked)[0]!.original)).toBe('srdecni komora');
+  });
+
   it('a part without text is left out; malformed documents give no parts and never throw', () => {
     expect(chapterParts(doc(h('a', 1, 'Jen nadpis'), h('b', 1, '   ')))).toEqual([
       { subchapterId: 'a', original: 'Jen nadpis' },

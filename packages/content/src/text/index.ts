@@ -14,6 +14,9 @@ export function normalizeSearchText(text: string): string {
   return normalizeWithMap(text).text;
 }
 
+/** `\s` without U+FEFF: a byte order mark inside a word is dropped by the search fold, never turned into a space. */
+const WHITE_RUNS = /[^\S\uFEFF]+/gu;
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const str = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -107,7 +110,7 @@ export function chapterParts(document: unknown): ChapterPart[] {
     parts[parts.length - 1]!.texts.push(...blockTexts(block));
   }
   return parts
-    .map(({ subchapterId, texts }) => ({ subchapterId, original: texts.join(' ').replace(/\s+/gu, ' ').trim() }))
+    .map(({ subchapterId, texts }) => ({ subchapterId, original: texts.join(' ').replace(WHITE_RUNS, ' ').trim() }))
     .filter((part) => part.original !== '');
 }
 
