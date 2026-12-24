@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // #720: a lost graphics context is said, with a way to draw the model again. Only the WebGL renderer is replaced; the
 // real context loss is checked in the browser (story LostContext).
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderWithI18n } from '../i18n';
@@ -137,14 +137,83 @@ describe('a lost graphics context (#720)', () => {
     expect(restore.mock.calls[0]![0]).toHaveProperty('position');
   });
 
-  it('where no context can be made again, the message about WebGL stays', async () => {
+  it('a retry that gets no context stays in the lost state and says so; a later one draws', async () => {
     let webgl = true;
     await lose({ detectWebGL2: () => webgl });
     webgl = false;
     await userEvent.click(button('Zkusit znovu'));
-    expect(screen.getByText('3D scénu nelze zobrazit')).toBeTruthy();
-    expect(document.querySelector('canvas')).toBeNull();
+    expect(screen.getByText(TITLE)).toBeTruthy();
+    expect(screen.getByText('Zatím to nejde. Zkuste to za chvíli znovu.')).toBeTruthy();
+    expect(screen.queryByText('3D scénu nelze zobrazit')).toBeNull();
+    expect(document.activeElement).toBe(button('Zkusit znovu'));
+    webgl = true;
+    await userEvent.click(button('Zkusit znovu'));
+    await rendered();
     expect(screen.queryByText(TITLE)).toBeNull();
+  });
+
+  it('"Zkusit znovu" keeps the transparency and the background', async () => {
+    const background = vi.spyOn(ViewerController.prototype, 'setBackground');
+    await renderWithI18n(viewer());
+    await rendered();
+    await userEvent.click(button('Zobrazit vzhled'));
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '90' } });
+    fireEvent.change(screen.getByLabelText('Pozadí'), { target: { value: 'color' } });
+    fireEvent.change(screen.getByLabelText('Barva pozadí'), { target: { value: '#ff0000' } });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fire('webglcontextlost');
+    await wait(1_100);
+    background.mockClear();
+    await userEvent.click(button('Zkusit znovu'));
+    await rendered();
+    // The panel stays as it was, open; the new scene gets what it says.
+    expect(background).toHaveBeenCalledWith({ type: 'color', value: '#ff0000' });
+    expect(button('Skrýt vzhled')).toBeTruthy();
+    expect(screen.getByRole<HTMLInputElement>('slider').value).toBe('90');
+    expect(screen.getByLabelText<HTMLInputElement>('Barva pozadí').value).toBe('#ff0000');
+  });
+
+  it('"Zkusit znovu" in full screen stays in it', async () => {
+    await renderWithI18n(viewer());
+    await rendered();
+    await userEvent.click(button('Celá obrazovka'));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fire('webglcontextlost');
+    await wait(1_100);
+    await userEvent.click(button('Zkusit znovu'));
+    await rendered();
+    expect(document.querySelector('[data-fullscreen-root]')!.getAttribute('data-fullscreen')).toBe('fallback');
+  });
+
+  it('a model that cannot be shown has its own notice, not the one of the lost context', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 404 })),
+    );
+    await renderWithI18n(viewer());
+    await waitFor(() => expect(document.querySelector('[data-viewer-state="unavailable"]')).not.toBeNull());
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    fire('webglcontextlost');
+    await wait(1_100);
+    expect(screen.queryByText(TITLE)).toBeNull();
+  });
+
+  it('without WebGL 2 a host with its own list is promised none', async () => {
+    await renderWithI18n(viewer({ detectWebGL2: () => false, areaList: 'hidden' }));
+    expect(screen.getByText('3D scénu nelze zobrazit')).toBeTruthy();
+    expect(screen.queryByText(/vybírat v seznamu/)).toBeNull();
+  });
+
+  it('leaving while the wait runs leaves no timer behind', async () => {
+    const { unmount } = await renderWithI18n(viewer());
+    await rendered();
+    const cleared = vi.spyOn(window, 'clearTimeout');
+    const scheduled = vi.spyOn(window, 'setTimeout');
+    fire('webglcontextlost');
+    const at = scheduled.mock.calls.findIndex(([, ms]) => ms === 1_000);
+    const timer = scheduled.mock.results[at]!.value as number;
+    unmount();
+    expect(cleared).toHaveBeenCalledWith(timer);
   });
 
   it('leaving shows and schedules nothing', async () => {
@@ -156,11 +225,5 @@ describe('a lost graphics context (#720)', () => {
     expect(added.mock.calls.filter(([, ms]) => ms === 1_000)).toEqual([]);
     left.dispatchEvent(new Event('webglcontextlost'));
     expect(screen.queryByText(TITLE)).toBeNull();
-  });
-
-  it('a host without WebGL 2 is told', async () => {
-    const told = vi.fn();
-    await renderWithI18n(viewer({ detectWebGL2: () => false, onWebGLUnavailable: told }));
-    expect(told).toHaveBeenCalled();
   });
 });

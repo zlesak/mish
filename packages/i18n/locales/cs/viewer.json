@@ -110,7 +110,8 @@
   },
   "contextLost": {
     "title": "3D model se přestal zobrazovat",
-    "body": "Prohlížeč přišel o grafický kontext, například po uspání počítače. Zkuste to znovu. Ostatní obsah stránky funguje dál."
+    "body": "Prohlížeč přišel o grafický kontext, například po uspání počítače. Zkuste to znovu. Ostatní obsah stránky funguje dál.",
+    "still": "Zatím to nejde. Zkuste to za chvíli znovu."
   },
   "unavailable": {
     "title": "Model teď není dostupný",
@@ -118,7 +119,8 @@
   },
   "fallback": {
     "title": "3D scénu nelze zobrazit",
-    "body": "Váš prohlížeč nepodporuje WebGL 2, které 3D scéna potřebuje. Použijte aktuální Chrome, Edge, Firefox nebo Safari. Oblasti modelu můžete vybírat v seznamu."
+    "body": "Váš prohlížeč nepodporuje WebGL 2, které 3D scéna potřebuje. Použijte aktuální Chrome, Edge, Firefox nebo Safari. Oblasti modelu můžete vybírat v seznamu.",
+    "bodyNoList": "Váš prohlížeč nepodporuje WebGL 2, které 3D scéna potřebuje. Použijte aktuální Chrome, Edge, Firefox nebo Safari."
   },
   "textures": {
     "label": "Textura modelu",

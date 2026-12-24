@@ -416,7 +416,7 @@
   }
 
   .nextPrev a {
-    padding: var(--mish-space-2);
+    padding: var(--mish-space-2) var(--mish-space-1);
   }
 
   .nextPrev b {

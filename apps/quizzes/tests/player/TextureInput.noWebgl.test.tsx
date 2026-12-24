@@ -1,23 +1,19 @@
 // @vitest-environment jsdom
 // #720: a question about areas where the model cannot be drawn (no WebGL 2). The viewer is a stand-in that says so.
 import { cleanup, render, screen } from '@testing-library/react';
-import { useEffect } from 'react';
 import { MemoryRouter } from 'react-router';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider } from '@mish/i18n';
 import { AppLocaleProvider } from '@mish/ui/locale';
 
 vi.mock('@mish/learning', () => ({ useLearningCollector: () => null }));
-vi.mock('@mish/3d-viewer', () => ({
-  fromQuizModel: () => null,
-  ModelViewer: ({ onWebGLUnavailable }: { onWebGLUnavailable?: () => void }) => {
-    useEffect(() => onWebGLUnavailable?.(), [onWebGLUnavailable]);
-    return null;
-  },
-}));
+const viewer = vi.hoisted(() => ({ loaded: false }));
+vi.mock('@mish/3d-viewer', () => {
+  viewer.loaded = true;
+  return { fromQuizModel: () => null, ModelViewer: () => null };
+});
 
 const { QuestionInput } = await import('../../src/player/questions');
-await import('../../src/player/TextureScene');
 
 const question = {
   questionId: 'q',
@@ -42,10 +38,16 @@ async function show(answer?: { type: 'TEXTURE_CLICK'; letter: string }) {
       </AppLocaleProvider>
     </I18nextProvider>,
   );
-  await screen.findByText('Na tuto otázku v tomto prohlížeči nejde odpovědět');
+  // At once: no letter can be pressed while the viewer's chunk is still on its way.
+  expect(screen.queryAllByRole('radio')).toEqual([]);
+  expect(screen.getByText('Na tuto otázku v tomto prohlížeči nejde odpovědět')).toBeTruthy();
+  expect(viewer.loaded).toBe(false);
   return onChange;
 }
 
+beforeEach(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+});
 afterEach(cleanup);
 
 describe('a question about areas without WebGL 2 (#720)', () => {

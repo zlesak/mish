@@ -3,7 +3,7 @@
 // the keyboard alone (#39). Texts of the quiz are plain text and rendered as text, never as HTML (R42, S12). An answer is
 // reported on every change (`onChange`, saved at once) or, for the open answer while typing, as a draft that is saved
 // after a pause and when the field is left (ASM-014).
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useParams } from 'react-router';
 import { useTranslation } from '@mish/i18n';
 import type {
@@ -27,6 +27,19 @@ const TextureScene = lazyRetry(() => import('./TextureScene'));
 export const OPEN_ANSWER_MAX = 1000;
 /** Pause in typing after which the open answer is saved (ASM-014). */
 export const TYPING_PAUSE_MS = 800;
+
+let drawsModels = false;
+/**
+ * Asked before any letter is offered (#720), so without the viewer's chunk: the viewer's own probe
+ * (`isWebGL2Available`) would bring it. A yes is kept: a browser that lost a context may refuse one for a while.
+ */
+function canDrawModels(): boolean {
+  if (drawsModels) return true;
+  const gl = document.createElement('canvas').getContext('webgl2');
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  drawsModels = !!gl;
+  return drawsModels;
+}
 
 export interface QuestionInputProps<Q extends AttemptQuestion> {
   question: Q;
@@ -253,9 +266,8 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
   const chosen = answer?.type === 'TEXTURE_CLICK' ? answer.letter : undefined;
   const pick = (letter: string) => onChange({ type: 'TEXTURE_CLICK', letter });
   // #720: without the model the letters mean nothing, so none are offered; an answer given elsewhere stays.
-  const [noModel, setNoModel] = useState(false);
-  const onWebGLUnavailable = useCallback(() => setNoModel(true), []);
-  if (noModel) {
+  const [canDraw] = useState(canDrawModels);
+  if (!canDraw) {
     return (
       <>
         <Notification tone="warning" live="polite" title={t('player.texture.noModelTitle')}>
@@ -276,7 +288,6 @@ export function TextureInput({ question, answer, onChange }: QuestionInputProps<
             letters={question.letters}
             selectedLetter={chosen ?? null}
             onSelectLetter={pick}
-            onWebGLUnavailable={onWebGLUnavailable}
             {...(quizId ? { quizId } : {})}
           />
         </LazySection>

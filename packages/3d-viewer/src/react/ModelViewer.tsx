@@ -97,8 +97,6 @@ export interface ModelViewerProps {
   poster?: { src: string; alt: string };
   onModelRendered?: (modelId: string) => void;
   onError?: (error: unknown) => void;
-  /** The scene cannot run here (no WebGL 2): the viewer shows the fallback, the host may say what that means for it. */
-  onWebGLUnavailable?: () => void;
   /** WebGL 2 probe; replaceable in tests and stories. */
   detectWebGL2?: () => boolean;
   /**
@@ -232,30 +230,22 @@ export function ModelViewer(props: ModelViewerProps) {
 
 function Viewer(props: ModelViewerProps) {
   const { detectWebGL2 = isWebGL2Available } = props;
-  const [webgl2, setWebgl2] = useState(() => detectWebGL2());
+  const [webgl2] = useState(() => detectWebGL2());
   const [attempt, setAttempt] = useState(0);
   /** The viewer's own selection at a retry: the new scene highlights the area chosen meanwhile. */
   const [kept, setKept] = useState<ViewerArea | null>(null);
-  /** Where the camera was when the context was lost (#720): the new scene looks from there. */
-  const [keptView, setKeptView] = useState<ViewPose | null>(null);
-  const retry = (area: ViewerArea | null = null, view: ViewPose | null = null) => {
+  const retry = useCallback((area: ViewerArea | null = null) => {
     setKept(area);
-    setKeptView(view);
     setAttempt((n) => n + 1);
-    // #720: a browser that lost the context may not give another one: the message about WebGL then.
-    setWebgl2(detectWebGL2());
-  };
+  }, []);
   const noWebglReportedRef = useRef(false);
-  const { onWebGLUnavailable } = props;
   useEffect(() => {
-    if (webgl2) return;
-    onWebGLUnavailable?.();
-    if (noWebglReportedRef.current) return;
+    if (webgl2 || noWebglReportedRef.current) return;
     noWebglReportedRef.current = true;
     reportViewerFailure('webgl-unavailable');
-  }, [webgl2, onWebGLUnavailable]);
+  }, [webgl2]);
 
-  if (!webgl2) return <ViewerFallback {...props} initialSelected={kept} />;
+  if (!webgl2) return <ViewerFallback {...props} />;
   return (
     <ViewerErrorBoundary
       onError={props.onError}
@@ -273,8 +263,8 @@ function Viewer(props: ModelViewerProps) {
         key={attempt}
         {...props}
         initialSelected={kept}
-        initialView={keptView}
         onRetry={retry}
+        detectWebGL2={detectWebGL2}
         focusOnStart={attempt > 0}
       />
     </ViewerErrorBoundary>
@@ -334,11 +324,10 @@ function ViewerFallback({
   textures = [],
   onTextureChange,
   models,
-  initialSelected,
   ref,
-}: ModelViewerProps & { initialSelected: ViewerArea | null }) {
+}: ModelViewerProps) {
   const { t } = useTranslation('viewer');
-  const [selected, setSelected] = useState(initialSelected);
+  const [selected, setSelected] = useState<ViewerArea | null>(null);
   // #476: another model drops the selection of the previous model's areas, as in the scene.
   const [shownModel, setShownModel] = useState(activeModelId);
   if (shownModel !== activeModelId) {
@@ -374,7 +363,7 @@ function ViewerFallback({
   return (
     <div className={styles.viewer} data-viewer-state="fallback">
       <Notification tone="warning" live="polite" title={t('fallback.title')}>
-        {t('fallback.body')}
+        {areaList === 'hidden' ? t('fallback.bodyNoList') : t('fallback.body')}
       </Notification>
       {poster ? <img className={styles.poster} src={poster.src} alt={poster.alt} /> : null}
       {onTextureChange ? (
@@ -460,8 +449,8 @@ const partsKey = (modelId: string, textureId: string, palette: readonly string[]
 function ViewerScene(
   props: ModelViewerProps & {
     initialSelected: ViewerArea | null;
-    initialView: ViewPose | null;
-    onRetry: (selected: ViewerArea | null, view?: ViewPose | null) => void;
+    onRetry: (selected: ViewerArea | null) => void;
+    detectWebGL2: () => boolean;
     focusOnStart: boolean;
   },
 ) {
@@ -480,8 +469,8 @@ function ViewerScene(
     textures = [],
     onTextureChange,
     initialSelected,
-    initialView,
     onRetry,
+    detectWebGL2,
     ref,
   } = props;
   const { t } = useTranslation('viewer');
@@ -507,7 +496,14 @@ function ViewerScene(
   const [status, setStatus] = useState<Status>('starting');
   /** #720: the WebGL context is gone and has not come back. */
   const [contextLost, setContextLost] = useState(false);
-  const viewRef = useRef(initialView);
+  /** A retry that got no context: the lost state stays. */
+  const [stillLost, setStillLost] = useState(false);
+  /**
+   * A retry after a lost context makes only the canvas and its scene again: full screen, "Vzhled" and the choice stay.
+   */
+  const [run, setRun] = useState(0);
+  /** Where the camera was when the context was lost: the new scene looks from there. */
+  const viewRef = useRef<ViewPose | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [renderedModelId, setRenderedModelId] = useState<string | null>(null);
   /** The file (`entryKey`) of the model drawn last: a failed texture leaves it on screen (#614). */
@@ -515,6 +511,12 @@ function ViewerScene(
   const [selected, setSelected] = useState(initialSelected);
   const [unmatchedPick, setUnmatchedPick] = useState(false);
   const [maskOpacity, setMaskOpacity] = useState(0.5);
+  /** The chosen background, for the scene of a retry. */
+  const backgroundRef = useRef<BackgroundSpec | null>(null);
+  const opacityRef = useRef(maskOpacity);
+  useEffect(() => {
+    opacityRef.current = maskOpacity;
+  });
   /** #455: how areas textures are shown (MOD-035), remembered in the browser. */
   const [partsMode, setPartsMode] = useState<PartsTextureMode>(readPartsTexturePreference);
   /** Over the main texture could not be shown at all this time (a shader error, code not loaded): until chosen again. */
@@ -594,7 +596,7 @@ function ViewerScene(
     canvas.tabIndex = 0;
     host.append(canvas);
     canvasRef.current = canvas;
-    if (latestRef.current.focusOnStart) canvas.focus();
+    if (latestRef.current.focusOnStart || run > 0) canvas.focus();
     const unwatchContext = watchContextLoss(canvas);
     // #720: three keeps the context restorable and draws again when it is back; here only what the user is told.
     let waiting: ReturnType<typeof setTimeout> | undefined;
@@ -604,6 +606,7 @@ function ViewerScene(
     const onRestored = () => {
       clearTimeout(waiting);
       setContextLost(false);
+      setStillLost(false);
     };
     canvas.addEventListener('webglcontextlost', onLost);
     canvas.addEventListener('webglcontextrestored', onRestored);
@@ -716,12 +719,18 @@ function ViewerScene(
       },
     });
     retryRef.current = (area) => instance.retryHighlight(area.textureId, area.color);
-    instance.init(canvas).then(
+    instance.maskOpacity = opacityRef.current;
+    const ready = instance.init(canvas);
+    // After `init`, which makes the scene; it is applied when that one starts.
+    if (backgroundRef.current) void instance.setBackground(backgroundRef.current);
+    ready.then(
       () => {
+        if (disposed) return;
         setActions(instance.getCameraActions());
         setController(instance);
       },
       (error: unknown) => {
+        if (disposed) return;
         setStatus('error');
         latestRef.current.onError?.(error);
       },
@@ -737,7 +746,7 @@ function ViewerScene(
       canvas.remove();
       if (canvasRef.current === canvas) canvasRef.current = null;
     };
-  }, [selectArea, hintId]);
+  }, [selectArea, hintId, run]);
 
   const activeEntry = models.find((m) => m.id === activeModelId);
   const failure = activeModelId ? failures.get(activeModelId) : undefined;
@@ -984,6 +993,7 @@ function ViewerScene(
   };
 
   const changeBackground = (spec: BackgroundSpec | null) => {
+    backgroundRef.current = spec;
     void (spec ? controller?.setBackground(spec) : controller?.restoreDefaultBackground());
   };
 
@@ -1090,6 +1100,29 @@ function ViewerScene(
       </>
     ) : null;
 
+  // #720 "Zkusit znovu": what was learnt from the old scene is forgotten with it. A browser that lost the context may
+  // give none for a while: the lost state and its button stay then.
+  const redraw = () => {
+    if (!detectWebGL2()) return setStillLost(true);
+    viewRef.current = controller?.getView() ?? null;
+    setController(null);
+    setActions(null);
+    setStatus('starting');
+    setProgress(null);
+    setRenderedModelId(null);
+    setDrawn(undefined);
+    setFailures(new Map());
+    setLostTextures(new Set());
+    setTextureSet(new Set());
+    setFailedHighlight(null);
+    setUnmatchedPick(false);
+    setCut([]);
+    setPartsFailed(false);
+    setPartsUnavailable(new Set());
+    partsSentRef.current = false;
+    setRun((n) => n + 1);
+  };
+
   // The viewer's own notices: above the stage (#614), inside the fullscreen element, where nothing outside it is shown
   // (native) or reachable (the fallback's inert page). Shell toasts stay outside: a known limitation (README).
   const notices = (
@@ -1099,12 +1132,12 @@ function ViewerScene(
           tone="danger"
           title={t('contextLost.title')}
           action={
-            <Button variant="secondary" onPress={() => onRetry(selected, controller?.getView())}>
+            <Button variant="secondary" onPress={redraw}>
               {t('error.retry')}
             </Button>
           }
         >
-          {t('contextLost.body')}
+          {stillLost ? t('contextLost.still') : t('contextLost.body')}
         </Notification>
       ) : null}
       {cancelled && !lost ? (

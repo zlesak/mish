@@ -19,8 +19,6 @@ export interface TextureSceneProps {
   correctLetter?: string | null;
   /** The quiz of the running attempt: a click on the model goes to T2 as an `area-select` in it (AN-7, R81). */
   quizId?: string;
-  /** The model cannot be drawn in this browser (#720). */
-  onWebGLUnavailable?: () => void;
 }
 
 export default function TextureScene({
@@ -31,7 +29,6 @@ export default function TextureScene({
   onSelectLetter,
   correctLetter,
   quizId,
-  onWebGLUnavailable,
 }: TextureSceneProps) {
   const learning = useLearningCollector();
   const input = fromQuizModel(model, { textureId, letters });
@@ -69,7 +66,6 @@ export default function TextureScene({
       }}
       {...(correct ? { correctArea: { textureId: correct.textureId, color: correct.color } } : {})}
       getToken={getAccessToken}
-      {...(onWebGLUnavailable ? { onWebGLUnavailable } : {})}
     />
   );
 }

@@ -110,7 +110,8 @@
   },
   "contextLost": {
     "title": "The 3D model is no longer drawn",
-    "body": "The browser lost its graphics context, for example after the computer slept. Try again. The rest of the page keeps working."
+    "body": "The browser lost its graphics context, for example after the computer slept. Try again. The rest of the page keeps working.",
+    "still": "It does not work yet. Try again in a moment."
   },
   "unavailable": {
     "title": "The model is not available now",
@@ -118,7 +119,8 @@
   },
   "fallback": {
     "title": "The 3D scene cannot be displayed",
-    "body": "Your browser does not support WebGL 2, which the 3D scene needs. Use a current Chrome, Edge, Firefox or Safari. You can still select the model's areas in the list."
+    "body": "Your browser does not support WebGL 2, which the 3D scene needs. Use a current Chrome, Edge, Firefox or Safari. You can still select the model's areas in the list.",
+    "bodyNoList": "Your browser does not support WebGL 2, which the 3D scene needs. Use a current Chrome, Edge, Firefox or Safari."
   },
   "textures": {
     "label": "Model texture",
