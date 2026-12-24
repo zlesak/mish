@@ -112,7 +112,8 @@ const LONG_NAME =
 
 /**
  * #727: a table on a phone (jsdom has no layout, so the check runs here, in test-storybook's browser). An ordinary word
- * never breaks, the table scrolls in its box instead; a word longer than the box is wide wraps inside the box.
+ * never breaks, the table scrolls in its box instead and the page does not; a word longer than the box is wide wraps
+ * inside the box; a copied row keeps its columns apart.
  */
 export const TableOnAPhone: Story = {
   args: {
@@ -135,6 +136,13 @@ export const TableOnAPhone: Story = {
   ],
   play: ({ canvasElement }) => {
     const box = canvasElement.querySelector('table')!.parentElement!;
+    if (box.scrollWidth <= box.clientWidth) throw new Error('the table does not scroll in its box');
+    if (canvasElement.scrollWidth > canvasElement.clientWidth) throw new Error('the page is wider than the screen');
+    const selection = getSelection()!;
+    selection.selectAllChildren(box.querySelector('tr')!);
+    const copied = selection.toString().trim();
+    selection.removeAllRanges();
+    if (copied !== 'Vrstva\tTloušťka\tPoznámka\tFunkce') throw new Error(`a copied row lost its columns: ${copied}`);
     const lines = (text: Node, start: number, end: number) => {
       const range = document.createRange();
       range.setStart(text, start);

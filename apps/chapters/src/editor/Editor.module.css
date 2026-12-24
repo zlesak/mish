@@ -150,11 +150,15 @@
 
 .areaForm {
   display: grid;
+
+  /* A native select is as wide as its longest option: the column keeps it inside the dialog (#727). */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--mish-space-3);
 }
 
 .selectField {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--mish-space-1);
   font-family: var(--mish-text-label-family);
   font-weight: var(--mish-text-label-weight);

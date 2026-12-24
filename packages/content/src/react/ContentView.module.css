@@ -109,7 +109,9 @@
 /* A cell's text breaks only a word longer than the box of the table: ordinary words stay whole, and a table with more
    columns than fit scrolls in the box (#727). */
 .cell {
-  display: block;
+  /* inline-block, not block: a copied row keeps its columns apart by tabs. */
+  display: inline-block;
+  vertical-align: top;
   max-inline-size: calc(100cqi - 2 * var(--mish-space-3) - 2 * var(--mish-border-width));
 }
 
@@ -154,4 +156,19 @@
 
   /* The colour is the information (it is matched with the model): forced colours must not take it. */
   forced-color-adjust: none;
+}
+
+/* Paper cannot scroll (#727): there a wide table fits the page even if words break. */
+@media print {
+  .scroll {
+    overflow: visible;
+  }
+
+  .table {
+    overflow-wrap: anywhere;
+  }
+
+  .cell {
+    max-inline-size: none;
+  }
 }

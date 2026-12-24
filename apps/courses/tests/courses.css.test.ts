@@ -7,6 +7,7 @@ describe('the course editor on a phone', () => {
   it('#727: a long name of an owner or a chapter wraps, the card itself breaks no word', () => {
     const css = fs.readFileSync(path.join(__dirname, '../src/courses.module.css'), 'utf8');
     expect(css).toMatch(/\.ownerName \{[^}]*overflow-wrap: break-word/);
+    expect(css).toMatch(/\.orderMain \{[^}]*flex: 1 1 12rem/);
     expect(css).toMatch(/\.resume a \{[^}]*overflow-wrap: anywhere/);
     expect(css).not.toMatch(/\.card \{[^}]*overflow-wrap/);
   });

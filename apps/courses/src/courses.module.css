@@ -242,7 +242,9 @@
 
 .orderMain {
   display: grid;
-  flex: 1;
+
+  /* The buttons go under the name before its column gets too narrow for a word (#727). */
+  flex: 1 1 12rem;
   gap: var(--mish-space-1);
   min-inline-size: 0;
 }

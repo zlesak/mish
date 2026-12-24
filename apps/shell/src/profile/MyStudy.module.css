@@ -109,7 +109,7 @@
 .table tbody th {
   font-weight: 600;
   overflow-wrap: anywhere;
-  min-inline-size: 9rem;
+  min-inline-size: 7rem;
 }
 
 .caption {
@@ -122,6 +122,11 @@
 .table .number {
   text-align: end;
   white-space: nowrap;
+}
+
+/* Their headings wrap, so the student's own result is in view at 320 px (#727). */
+.table thead th.number {
+  white-space: normal;
 }
 
 /* The one line of the compact block on the overview. */

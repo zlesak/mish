@@ -25,7 +25,7 @@ describe('the table of problem areas on a phone', () => {
   });
 
   it('gives the name of an area a width to read it in and leaves out the bar, which repeats the number', () => {
-    expect(css).toMatch(/@media \(width <= 40rem\)[^@]*\.table tbody th \{\s*min-inline-size: /);
+    expect(rule('.table tbody th')).toContain('min-inline-size: 8rem');
     expect(css).toMatch(/@media \(width <= 40rem\)[^@]*\.table \.bar \{\s*display: none/);
     // The column's heading goes with its cells.
     expect(source('ProblemAreas.tsx')).toMatch(/<th scope="col" className=\{styles\.bar\}>/);

@@ -148,6 +148,21 @@ export function currentArea(attrs: Record<string, unknown>): AreaRef | null {
     : null;
 }
 
+/**
+ * A table in a box of its own, so a wide one scrolls without the text around it (#727). Only in the editor's view: the
+ * HTML the content is read from stays a plain table.
+ */
+export const ScrollingTable = Table.extend({
+  addNodeView() {
+    return () => {
+      const dom = document.createElement('div');
+      dom.className = 'tableWrapper';
+      const contentDOM = dom.appendChild(document.createElement('table')).appendChild(document.createElement('tbody'));
+      return { dom, contentDOM };
+    };
+  },
+});
+
 export interface CaptionOptions {
   /** Visible label of a caption by kind (from the text catalogue), shown before it. */
   labels: { table: string; quote: string };
@@ -316,7 +331,7 @@ export function chapterExtensions({
       },
     }),
     ChapterHeading,
-    Table.configure({ resizable: false }),
+    ScrollingTable.configure({ resizable: false }),
     TableRow,
     TableHeader,
     TableCell,

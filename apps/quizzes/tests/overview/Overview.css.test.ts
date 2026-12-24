@@ -17,7 +17,7 @@ describe('the results tables at 320 px (#681)', () => {
   it('gives the first column a width for whole words, and a long unbroken answer does not widen the table', () => {
     // Without the width `anywhere` lets the column shrink to single letters; `break-word` would let the answer widen it.
     expect(rule('.table tbody th')).toContain('overflow-wrap: anywhere');
-    expect(css).toMatch(/@container \(width < 40rem\)[^@]*min-inline-size: 9rem/);
+    expect(css).toMatch(/@container \(width < 48rem\)[^@]*min-inline-size: 9rem/);
   });
 
   it('wraps a caption to the box that is seen, not to the table that scrolls in it', () => {
