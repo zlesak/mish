@@ -9,6 +9,7 @@ import { SlowStep } from '../../src/layout/SlowStep';
 import { Page, watchHistorySteps } from '@mish/ui/page';
 import { NavigationFocusRequest } from '../../src/layout/navigationFocus';
 import { watchPlace } from '../../src/layout/place';
+import { useRenderedLocation } from '../../src/layout/renderedLocation';
 
 /** Renders of the loading page: one that is shown and taken away at once counts too. */
 const loading = vi.hoisted(() => ({ renders: 0 }));
@@ -62,6 +63,12 @@ function RouterFirst() {
 // As the shell does before its router mounts.
 watchHistorySteps();
 
+/** As the shell's App does: says which location is on the screen. */
+function Committed() {
+  useRenderedLocation();
+  return null;
+}
+
 function app() {
   const Next = lazy(
     () =>
@@ -79,6 +86,7 @@ function app() {
   return render(
     <BrowserRouter>
       <RouterFirst />
+      <Committed />
       <NavigationFocusRequest />
       <SlowStep>
         <Suspense fallback={<p>boundary</p>}>

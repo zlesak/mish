@@ -6,7 +6,7 @@ import { apiAs, createChapterViaApi, deleteChapterViaApi } from '../lib/api';
 import { settle } from '../lib/routes';
 import { readSeed } from '../lib/seed';
 import { useSession } from '../lib/session';
-import { texts } from '../lib/texts';
+import { catalogText, texts } from '../lib/texts';
 
 /** Low enough for every page here to be longer than the window by more than the place. */
 const PLACE = 700;
@@ -131,6 +131,99 @@ async function holdScripts(page: Page) {
   });
   return release;
 }
+
+/** Holds back the part of the information page alone, the one that carries its texts' keys. */
+async function holdInfoPage(page: Page) {
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/\/static\/js\/async\//, async (route) => {
+    const response = await route.fetch();
+    if ((await response.text()).includes('info.accessibilityText')) await held;
+    await route.fulfill({ response });
+  });
+  return release;
+}
+/** A link followed while its page is not there yet: nothing to settle on. */
+async function followHeld(page: Page, path: string) {
+  await page
+    .locator(`a[href="${path}"]`)
+    .first()
+    .evaluate((link: HTMLElement) => link.click());
+  await expect(page).toHaveURL(path);
+}
+/** Back or Forward to `path`, without waiting for a page that may not be there. */
+async function step(page: Page, direction: 'back' | 'forward', path: string) {
+  await page.evaluate((to) => window.history[to](), direction);
+  await expect(page).toHaveURL(path);
+}
+
+// What is scrolled while a page is on its way is the page before it, or the loading page: neither is noted for it.
+test.describe('#791: a page that is not on the screen yet', () => {
+  const tag = ['@shell', '@cross-browser'];
+
+  for (const [name, second] of [
+    ['Back and Forward during the wait', undefined],
+    ['a second link during the wait', '/help'],
+  ] as const) {
+    test(`opens at its top after ${name}`, { tag }, async ({ page }) => {
+      await page.goto('/');
+      await settle(page);
+      await scrollToPlace(page);
+      const release = await holdInfoPage(page);
+      await followHeld(page, '/info');
+      if (second) {
+        await followHeld(page, second);
+        await settle(page);
+        release();
+        await step(page, 'back', '/info');
+      } else {
+        await step(page, 'back', '/');
+        release();
+        await settle(page);
+        await step(page, 'forward', '/info');
+      }
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(catalogText('shell:info.title'));
+      await settle(page);
+      await painted(page);
+      expect(await scrollY(page)).toBe(0);
+    });
+  }
+
+  test('keeps its place over a key pressed before a step away from a reload', { tag }, async ({ page }) => {
+    await page.goto('/');
+    await settle(page);
+    await follow(page, '/info');
+    await scrollToPlace(page);
+    const release = await holdInfoPage(page);
+    await page.reload({ waitUntil: 'commit' });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.remote.loading);
+    await page.keyboard.press('Alt');
+    await step(page, 'back', '/');
+    release();
+    await settle(page);
+    await step(page, 'forward', '/info');
+    await settle(page);
+    await expect.poll(() => scrollY(page)).toBe(PLACE);
+  });
+
+  test('keeps its place over a key pressed before a step away from its loading page', { tag }, async ({ page }) => {
+    await page.goto('/info');
+    await settle(page);
+    await scrollToPlace(page);
+    await follow(page, '/');
+    await page.reload();
+    await settle(page);
+    const release = await holdInfoPage(page);
+    await step(page, 'back', '/info');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(texts.shell.remote.loading);
+    await page.keyboard.press('Alt');
+    await step(page, 'forward', '/');
+    await step(page, 'back', '/info');
+    release();
+    await settle(page);
+    await expect.poll(() => scrollY(page)).toBe(PLACE);
+  });
+});
 
 // The information page is a part of its own: after a reload elsewhere it is not there yet when a step leads back to it.
 test.describe('#791: the place on the page over Back and Forward', () => {

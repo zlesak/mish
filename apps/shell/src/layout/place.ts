@@ -115,12 +115,27 @@ let early: AbortController | undefined;
 
 /** Notes the place of the entry on screen, as it is left. */
 function note(): boolean {
-  // An address with a fragment has its own place, which the browser and the page find. An entry left at the top before
-  // it was back at its place (reloaded twice in a row, Back at once) keeps what is noted.
-  if (here.includes('#') || (!window.scrollY && pending !== undefined)) return false;
+  // An address with a fragment has its own place, which the browser and the page find.
+  if (here.includes('#')) return false;
+  // The page of the entry is on the screen: the application has rendered it, no loading page stands for it, and it is
+  // not the page before it that is still shown (the address is ahead of the page). A scroll of another page says
+  // nothing about this entry.
+  const shown = document.documentElement.getAttribute(RENDERED_LOCATION_ATTRIBUTE);
+  const seen = !loading && here.endsWith(`${window.location.origin}${shown}`);
   try {
-    const places = placesLeft().filter(([at]) => at !== here);
-    if (window.scrollY) places.push([here, window.scrollY]);
+    const all = placesLeft();
+    const noted = all.find(([at]) => at === here)?.[1];
+    if (seen) {
+      // Left at the top before it was back at its place (reloaded twice in a row, Back at once), or on a page still too
+      // short to show it (its content on the way): it keeps what is noted.
+      if (!window.scrollY && (pending !== undefined || noted! > height() - window.innerHeight)) return false;
+    } else if (shown === null || noted !== undefined) return false;
+    // A page left before it was ever seen is opened at its top: the browser would give it the scroll of what was shown
+    // in its stead.
+    const places = all.filter(([at]) => at !== here);
+    if (!seen || window.scrollY) places.push([here, seen ? window.scrollY : 0]);
+    // Taken away first: where the storage is full, no old place is left to put over what the browser restores.
+    window.sessionStorage.removeItem(KEY);
     window.sessionStorage.setItem(KEY, JSON.stringify(places.slice(-KEPT)));
     return true;
   } catch (error) {

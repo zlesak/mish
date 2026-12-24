@@ -6,6 +6,8 @@ import { holdPlaceOverReload, startAtTop, watchPlace } from '../../src/layout/pl
 
 let height = 600;
 let resized: (() => void)[] = [];
+/** The location the application has committed; `null` before it has rendered. */
+let rendered: string | null | undefined;
 const scrollTo = vi.fn(({ top }: ScrollToOptions) => vi.stubGlobal('scrollY', top));
 const grow = (to: number) => {
   height = to;
@@ -38,6 +40,16 @@ describe('the place on the page over a reload', () => {
     stop = [];
     sessionStorage.clear();
     scrollTo.mockClear();
+    // The page of the address is the one on screen, unless a test says otherwise (`rendered`).
+    rendered = undefined;
+    const attribute = document.documentElement.getAttribute.bind(document.documentElement);
+    vi.spyOn(document.documentElement, 'getAttribute').mockImplementation((name) =>
+      name === 'data-rendered-location'
+        ? rendered === undefined
+          ? window.location.pathname + window.location.search
+          : rendered
+        : attribute(name),
+    );
     vi.stubGlobal('scrollTo', scrollTo);
     vi.stubGlobal('innerHeight', 600);
     vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockImplementation(() => height);
@@ -93,8 +105,12 @@ describe('the place on the page over a reload', () => {
     const push = (idx: number, url: string) => window.history.pushState({ idx }, '', url);
     /** Back or Forward: the browser has changed the address and says so. */
     const step = (idx: number, url: string) => {
+      // The page of the entry before is still on the screen when the application hears of the step.
+      const said = rendered;
+      rendered ??= window.location.pathname + window.location.search;
       History.prototype.replaceState.call(window.history, { idx }, '', url);
       window.dispatchEvent(new PopStateEvent('popstate'));
+      rendered = said;
     };
     const open = () => {
       stop.push(watchPlace());
@@ -180,6 +196,86 @@ describe('the place on the page over a reload', () => {
       vi.advanceTimersByTime(50);
       grow(3200);
       expect(scrollTo).not.toHaveBeenCalled();
+    });
+
+    const places = () => JSON.parse(sessionStorage.getItem('mish.place') ?? '[]') as [string, number][];
+
+    it.each([
+      ['before the application has rendered', () => (rendered = null)],
+      ['while the page before is still shown', () => (rendered = '/chapters')],
+      ['while a loading page is up', () => void stop.push(startAtTop())],
+    ])('keeps what is noted for an entry left %s', (_, away) => {
+      window.history.replaceState({ idx: 0 }, '', '/chapters');
+      open();
+      vi.stubGlobal('scrollY', 300);
+      push(1, '/courses');
+      vi.stubGlobal('scrollY', 400);
+      step(0, '/chapters');
+      step(1, '/courses');
+      const before = places();
+      away();
+      vi.stubGlobal('scrollY', 900);
+      push(2, '/quizzes');
+      expect(places()).toEqual(before);
+    });
+
+    // The pre-rendered markup, scrolled and left: the browser restores that itself.
+    it('notes nothing before the application has rendered', () => {
+      rendered = null;
+      stop.push(watchPlace());
+      vi.stubGlobal('scrollY', 900);
+      window.dispatchEvent(new Event('pagehide'));
+      expect(places()).toEqual([]);
+      expect(window.history.scrollRestoration).toBe('auto');
+    });
+
+    // The browser would give it the scroll of what was shown in its stead.
+    it('opens an entry left before its page was seen at the top', () => {
+      window.history.replaceState({ idx: 0 }, '', '/chapters');
+      open();
+      vi.stubGlobal('scrollY', 300);
+      push(1, '/courses');
+      rendered = '/chapters';
+      step(0, '/chapters');
+      rendered = undefined;
+      vi.advanceTimersByTime(50);
+      step(1, '/courses');
+      vi.stubGlobal('scrollY', 900);
+      vi.advanceTimersByTime(50);
+      expect(window.scrollY).toBe(0);
+    });
+
+    it('keeps the place of an entry left at the top of a page too short to show it', () => {
+      start(400);
+      // Its content is on the way, and a key has said the reader is there.
+      window.dispatchEvent(new Event('keydown'));
+      height = 800;
+      vi.stubGlobal('scrollY', 0);
+      step(0, '/chapters');
+      expect(places()).toEqual([[`3 ${window.location.origin}/info`, 400]]);
+    });
+
+    it('forgets the place of an entry left at the top of a page long enough to show it', () => {
+      start(400);
+      grow(3000);
+      vi.stubGlobal('scrollY', 0);
+      step(0, '/chapters');
+      expect(places()).toEqual([]);
+    });
+
+    it('keeps no old place where the storage takes no more', () => {
+      window.history.replaceState({ idx: 0 }, '', '/chapters');
+      open();
+      vi.stubGlobal('scrollY', 300);
+      push(1, '/courses');
+      step(0, '/chapters');
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('full', 'QuotaExceededError');
+      });
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      vi.stubGlobal('scrollY', 900);
+      push(1, '/courses');
+      expect(places()).toEqual([]);
     });
 
     it('leaves a new entry where it is', () => {
