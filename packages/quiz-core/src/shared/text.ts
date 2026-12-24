@@ -11,8 +11,8 @@ export function codePointsOver(s: string, max: number): boolean {
  * `s` without the characters a reader cannot see that come along with text pasted from Word or a web page: soft hyphen,
  * zero-width space, non-joiner and joiner, direction marks, embeddings and isolates, word joiner and invisible operators,
  * combining grapheme joiner, byte order mark (#739). For comparing only: what somebody wrote is stored and shown as
- * written (joiners shape emoji and some scripts). The searches drop the same ones: packages/content
- * src/text/normalize.ts and packages/ui src/internal/normalize.ts; tools/guards keeps the lists equal.
+ * written (joiners shape emoji and some scripts). The searches drop the same ones;
+ * tools/guards/tests/invisible-characters.test.ts names them and keeps the lists equal.
  */
 export const withoutInvisible = (s: string): string => s.replace(INVISIBLE, '');
 // Alternatives, not one class: the joiners would combine with their neighbours inside it.

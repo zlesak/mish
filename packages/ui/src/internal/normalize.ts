@@ -2,8 +2,8 @@
  * Lower case, without diacritics and invisible characters, whitespace collapsed: the rule of `normalizeSearchText` of `@mish/content`, except
  * that this one lower-cases the whole string, so a word-final "Σ" becomes "ς" here and "σ" there (PV-11 folds per
  * character). Harmless: the combo box normalizes both its options and the typed text here, never against the API.
- * The invisible characters are also listed in packages/content src/text/normalize.ts and packages/quiz-core
- * src/shared/text.ts; tools/guards keeps them equal.
+ * The invisible characters are listed in other places too; tools/guards/tests/invisible-characters.test.ts
+ * names and keeps them equal.
  */
 export function normalizeText(text: string): string {
   return text

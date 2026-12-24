@@ -1,6 +1,6 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode, useEffect } from 'react';
+import { StrictMode, useLayoutEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PAGE_TITLE_ID } from '../../src/patterns/Page/ids';
 import { LocalDraftOffer } from '../../src/local-draft/LocalDraftOffer';
@@ -38,7 +38,8 @@ function Harness(p: Props) {
     debounceMs: 5000,
     now: p.now ?? (() => NOW),
   });
-  useEffect(() => {
+  // A layout effect: `api` is set in the commit that shows the DOM, so what a test finds there is what `api` acts on.
+  useLayoutEffect(() => {
     api = own;
   });
   return own.offer ? (
