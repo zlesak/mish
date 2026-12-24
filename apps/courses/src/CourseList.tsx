@@ -49,6 +49,12 @@ const FilterFields = lazyRetry(() => import('./FilterFields'));
 const storage = () => (typeof window === 'undefined' ? undefined : window.localStorage);
 
 /**
+ * A description in the list: its line breaks are kept, its empty lines left out, which would otherwise take the two
+ * lines the list shows.
+ */
+const shortened = (description: string) => description.replace(/\s*\n\s*/g, '\n');
+
+/**
  * `/courses` (PV-4, #228; #449 the shared filter bar as the other listings). A student: "Moje kurzy" – published courses
  * with a chapter they may read (`visible=true`, CRS-030), search and sort only. A teacher: their own courses or all of
  * them (Zobrazit, Q10 A), Stav, with "Nový kurz". An admin: all courses and Stav (no creating, D2).
@@ -223,7 +229,9 @@ function Listing({ Page, basePath }: RemoteAppProps) {
                   />
                 ) : null,
               ]}
-              description={course.description}
+              description={
+                course.description ? <span className={styles.lines}>{shortened(course.description)}</span> : null
+              }
               clampDescription
               meta={[
                 { value: t('list.chapters', { count: course.chapterIds.length }) },

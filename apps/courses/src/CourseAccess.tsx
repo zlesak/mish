@@ -192,6 +192,10 @@ export function CourseAccess({
       </h2>
       {/* CRS-035: the grant an admin makes spreads to every chapter of the course; a teacher's to her own and shared. */}
       <p className={styles.muted}>{isAdmin ? t('access.introAdmin') : t('access.intro')}</p>
+      {/* It stands below the save bar, and nothing in it waits for "Uložit kurz". */}
+      <p className={styles.atOnce}>
+        {t('access.savedAtOnce')} {t('access.delay')}
+      </p>
       {grants.isPending ? (
         <Skeleton label={t('access.loading')} rows={2} />
       ) : grants.isError ? (
@@ -279,7 +283,6 @@ export function CourseAccess({
           />
         </LazySection>
       ) : null}
-      <p className={styles.muted}>{t('access.delay')}</p>
 
       <LazyDialog
         isOpen={removing !== null}

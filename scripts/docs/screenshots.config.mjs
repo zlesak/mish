@@ -550,8 +550,15 @@ export const guides = {
   'quiz-create': {
     user: 'horakova',
     themes: ['light'],
+    // Tall enough for the basics, "Spjatá kapitola" too, above the sticky save bar.
+    viewport: { width: 1280, height: 1300 },
     shots: [
-      { name: 'list', steps: [{ goto: '/quizzes' }, { waitForText: 'Vytvořit kvíz' }, { waitForText: QUIZ }] },
+      // The page without the empty rest of the tall window.
+      {
+        name: 'list',
+        steps: [{ goto: '/quizzes' }, { waitForText: 'Vytvořit kvíz' }, { waitForText: QUIZ }],
+        region: { selector: 'main', until: 'main > :last-child' },
+      },
       {
         name: 'basics',
         steps: [
@@ -853,8 +860,15 @@ export const guides = {
   'course-manage': {
     user: 'horakova',
     themes: ['light'],
+    // Tall enough for the whole form of the course, its three chapters too, above the sticky save bar.
+    viewport: { width: 1280, height: 1400 },
     shots: [
-      { name: 'list', steps: [{ goto: '/courses' }, { waitForText: COURSE }, { wait: 500 }] },
+      // The page without the empty rest of the tall window.
+      {
+        name: 'list',
+        steps: [{ goto: '/courses' }, { waitForText: COURSE }, { wait: 500 }],
+        region: { selector: 'main', until: 'main > :last-child' },
+      },
       {
         name: 'editor',
         steps: [
@@ -866,10 +880,10 @@ export const guides = {
       {
         name: 'owners',
         steps: [
-          { scrollTo: { selector: section('Vlastníci', 3), top: 80 } },
+          { scrollTo: { selector: section('Vlastníci'), top: 80 } },
           { wait: 300 },
         ],
-        region: { selector: section('Vlastníci', 3), padding: 16 },
+        region: { selector: section('Vlastníci'), padding: 16 },
       },
       {
         name: 'access',
