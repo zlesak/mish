@@ -111,7 +111,7 @@
   "contextLost": {
     "title": "3D model se přestal zobrazovat",
     "body": "Prohlížeč přišel o grafický kontext, například po uspání počítače. Zkuste to znovu. Ostatní obsah stránky funguje dál.",
-    "still": "Zatím to nejde. Zkuste to za chvíli znovu."
+    "still": "Zatím to nejde (pokus {count, number}). Zkuste to za chvíli znovu."
   },
   "unavailable": {
     "title": "Model teď není dostupný",

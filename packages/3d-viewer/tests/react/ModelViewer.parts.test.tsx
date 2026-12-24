@@ -47,6 +47,12 @@ vi.mock('../../src/scene/ViewerController', () => ({
       return Promise.resolve();
     }
     cancelLoading() {}
+    getView() {
+      return null;
+    }
+    restoreView() {
+      return Promise.resolve();
+    }
     dispose() {}
   },
 }));
@@ -342,5 +348,21 @@ describe('#455 without WebGL 2', () => {
     expect(screen.queryByRole('button', { name: 'Zobrazit vzhled' })).toBeNull();
     expect(choice()).toBeNull();
     expect(sc.modes).toEqual([]);
+  });
+
+  it('a retry after a lost context shows the stored choice again (#720)', async () => {
+    localStorage.setItem(PARTS_TEXTURE_STORAGE_KEY, 'over-main');
+    await viewer();
+    act(() => sc.callbacks!.onPartsAsIs!());
+    expect(choice()!.value).toBe('as-is');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    act(() => void document.querySelector('canvas')!.dispatchEvent(new Event('webglcontextlost')));
+    await act(() => vi.advanceTimersByTimeAsync(1_100));
+    sc.modes.length = 0;
+    await userEvent.click(screen.getByRole('button', { name: 'Zkusit znovu' }));
+    await act(() => vi.advanceTimersByTimeAsync(20));
+    expect(sc.modes).toEqual(['over-main']);
+    expect(choice()!.value).toBe('over-main');
+    vi.useRealTimers();
   });
 });

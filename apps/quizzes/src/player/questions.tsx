@@ -35,9 +35,13 @@ let drawsModels = false;
  */
 function canDrawModels(): boolean {
   if (drawsModels) return true;
-  const gl = document.createElement('canvas').getContext('webgl2');
-  gl?.getExtension('WEBGL_lose_context')?.loseContext();
-  drawsModels = !!gl;
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+    drawsModels = !!gl;
+  } catch (error) {
+    console.warn('quizzes: WebGL 2 probe failed', error);
+  }
   return drawsModels;
 }
 

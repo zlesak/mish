@@ -65,4 +65,12 @@ describe('a question about areas without WebGL 2 (#720)', () => {
     expect(screen.getByText('Vaše dřívější odpověď: oblast B. Zůstává uložená.')).toBeTruthy();
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it('a probe that throws is a browser that cannot draw', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => {
+      throw new Error('blocked');
+    });
+    await show();
+  });
 });

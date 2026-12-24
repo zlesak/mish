@@ -211,6 +211,16 @@ function canvasShortcuts(callouts: boolean): string {
   return Object.values(callouts ? { ...rest, callouts: calloutsKey } : rest).join(' ');
 }
 
+/** No callback of a disposed scene reaches the component, which a retry keeps (#720). */
+function whileLive<T extends object>(live: () => boolean, callbacks: T): T {
+  return Object.fromEntries(
+    Object.entries(callbacks).map(([name, call]) => [
+      name,
+      (...args: unknown[]) => (live() ? (call as (...a: unknown[]) => unknown)(...args) : undefined),
+    ]),
+  ) as T;
+}
+
 /** How long a lost WebGL context may take to come back by itself before the viewer says so (#720). */
 const CONTEXT_WAIT_MS = 1_000;
 
@@ -496,14 +506,16 @@ function ViewerScene(
   const [status, setStatus] = useState<Status>('starting');
   /** #720: the WebGL context is gone and has not come back. */
   const [contextLost, setContextLost] = useState(false);
-  /** A retry that got no context: the lost state stays. */
-  const [stillLost, setStillLost] = useState(false);
+  /** Retries that got no context: the lost state stays, and each one is said. */
+  const [refused, setRefused] = useState(0);
   /**
    * A retry after a lost context makes only the canvas and its scene again: full screen, "Vzhled" and the choice stay.
    */
   const [run, setRun] = useState(0);
-  /** Where the camera was when the context was lost: the new scene looks from there. */
-  const viewRef = useRef<ViewPose | null>(null);
+  /** Where the camera was on the model drawn last: the scene of a retry looks from there, once. */
+  const viewRef = useRef<{ modelId: string; view: ViewPose } | null>(null);
+  const restoredRef = useRef<ViewerController | null>(null);
+  const focusRetriedRef = useRef(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [renderedModelId, setRenderedModelId] = useState<string | null>(null);
   /** The file (`entryKey`) of the model drawn last: a failed texture leaves it on screen (#614). */
@@ -596,7 +608,8 @@ function ViewerScene(
     canvas.tabIndex = 0;
     host.append(canvas);
     canvasRef.current = canvas;
-    if (latestRef.current.focusOnStart || run > 0) canvas.focus();
+    if (latestRef.current.focusOnStart || focusRetriedRef.current) canvas.focus();
+    focusRetriedRef.current = false;
     const unwatchContext = watchContextLoss(canvas);
     // #720: three keeps the context restorable and draws again when it is back; here only what the user is told.
     let waiting: ReturnType<typeof setTimeout> | undefined;
@@ -606,7 +619,7 @@ function ViewerScene(
     const onRestored = () => {
       clearTimeout(waiting);
       setContextLost(false);
-      setStillLost(false);
+      setRefused(0);
     };
     canvas.addEventListener('webglcontextlost', onLost);
     canvas.addEventListener('webglcontextrestored', onRestored);
@@ -620,7 +633,7 @@ function ViewerScene(
       if (!stale) reported.add(entry);
       reportLoadFailure(error);
     };
-    const instance = new ViewerController({
+    const callbacks: ConstructorParameters<typeof ViewerController>[0] = {
       getToken: () => latestRef.current.getToken?.() ?? null,
       onProgress: (percent, phase) => {
         if (phase === 'done' || phase === 'error') setProgress(null);
@@ -717,7 +730,8 @@ function ViewerScene(
         const kind = unavailable ? 'unavailable' : 'error';
         setFailures((previous) => new Map(previous).set(modelId, { kind, entry }));
       },
-    });
+    };
+    const instance = new ViewerController(whileLive(() => !disposed, callbacks));
     retryRef.current = (area) => instance.retryHighlight(area.textureId, area.color);
     instance.maskOpacity = opacityRef.current;
     const ready = instance.init(canvas);
@@ -940,9 +954,10 @@ function ViewerScene(
       ...(highlightOn === 'shown' ? { highlightOn } : {}),
     });
     // #720: queued behind the model, its textures and the area.
-    if (controller && viewRef.current) {
-      void controller.restoreView(viewRef.current);
-      viewRef.current = null;
+    const kept = viewRef.current;
+    if (controller && restoredRef.current !== controller && kept?.modelId === activeModelId) {
+      restoredRef.current = controller;
+      void controller.restoreView(kept.view);
     }
   }, [
     controller,
@@ -1103,8 +1118,11 @@ function ViewerScene(
   // #720 "Zkusit znovu": what was learnt from the old scene is forgotten with it. A browser that lost the context may
   // give none for a while: the lost state and its button stay then.
   const redraw = () => {
-    if (!detectWebGL2()) return setStillLost(true);
-    viewRef.current = controller?.getView() ?? null;
+    if (!detectWebGL2()) return setRefused((n) => n + 1);
+    // Only a camera that framed the model is worth keeping; before that the one kept earlier stays.
+    const view = renderedModelId === activeModelId ? controller?.getView() : null;
+    if (view && activeModelId) viewRef.current = { modelId: activeModelId, view };
+    focusRetriedRef.current = true;
     setController(null);
     setActions(null);
     setStatus('starting');
@@ -1118,6 +1136,7 @@ function ViewerScene(
     setUnmatchedPick(false);
     setCut([]);
     setPartsFailed(false);
+    setPartsMode(readPartsTexturePreference());
     setPartsUnavailable(new Set());
     partsSentRef.current = false;
     setRun((n) => n + 1);
@@ -1137,7 +1156,7 @@ function ViewerScene(
             </Button>
           }
         >
-          {stillLost ? t('contextLost.still') : t('contextLost.body')}
+          {refused ? t('contextLost.still', { count: refused }) : t('contextLost.body')}
         </Notification>
       ) : null}
       {cancelled && !lost ? (

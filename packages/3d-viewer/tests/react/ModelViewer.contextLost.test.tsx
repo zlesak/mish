@@ -137,15 +137,84 @@ describe('a lost graphics context (#720)', () => {
     expect(restore.mock.calls[0]![0]).toHaveProperty('position');
   });
 
+  /** Model downloads wait until the returned function lets them go. */
+  function holdDownloads() {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        await gate;
+        return new Response(OBJ, { status: 200 });
+      }),
+    );
+    return release;
+  }
+
+  async function loseAndRetry() {
+    fire('webglcontextlost');
+    await wait(1_100);
+    await userEvent.click(button('Zkusit znovu'));
+  }
+
+  it('a retry before the model was drawn keeps no view: the model is framed as usual', async () => {
+    const restore = vi.spyOn(ViewerController.prototype, 'restoreView');
+    const release = holdDownloads();
+    await renderWithI18n(viewer());
+    await screen.findByRole('application');
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await loseAndRetry();
+    release();
+    await rendered();
+    expect(restore).not.toHaveBeenCalled();
+  });
+
+  it('a second loss while the model is loading again keeps the view from before the first', async () => {
+    const restore = vi.spyOn(ViewerController.prototype, 'restoreView');
+    await renderWithI18n(viewer());
+    await rendered();
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const release = holdDownloads();
+    await loseAndRetry();
+    await waitFor(() => expect(restore).toHaveBeenCalledTimes(1));
+    await loseAndRetry();
+    release();
+    await rendered();
+    await waitFor(() => expect(restore).toHaveBeenCalledTimes(2));
+    expect(restore.mock.calls[1]![0]).toBe(restore.mock.calls[0]![0]);
+  });
+
+  it('what the old scene still says after a retry changes nothing', async () => {
+    const init = vi.spyOn(ViewerController.prototype, 'init');
+    await renderWithI18n(viewer());
+    await rendered();
+    const old = (init.mock.contexts[0] as unknown as { callbacks: Record<string, (...args: unknown[]) => void> })
+      .callbacks;
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    holdDownloads();
+    await loseAndRetry();
+    await waitFor(() => expect(button('Zrušit načítání')).toBeTruthy());
+    act(() => {
+      old.onBusyChange!(null);
+      old.onProgress!(100, 'done');
+      old.onError!(new Error('late'), { modelId: 'femur' });
+    });
+    expect(button('Zrušit načítání')).toBeTruthy();
+    expect(screen.queryByText('Model se nepodařilo zobrazit')).toBeNull();
+  });
+
   it('a retry that gets no context stays in the lost state and says so; a later one draws', async () => {
     let webgl = true;
     await lose({ detectWebGL2: () => webgl });
     webgl = false;
     await userEvent.click(button('Zkusit znovu'));
     expect(screen.getByText(TITLE)).toBeTruthy();
-    expect(screen.getByText('Zatím to nejde. Zkuste to za chvíli znovu.')).toBeTruthy();
+    expect(screen.getByText('Zatím to nejde (pokus 1). Zkuste to za chvíli znovu.')).toBeTruthy();
     expect(screen.queryByText('3D scénu nelze zobrazit')).toBeNull();
     expect(document.activeElement).toBe(button('Zkusit znovu'));
+    // A second press changes the text, so it is announced and seen.
+    await userEvent.click(button('Zkusit znovu'));
+    expect(screen.getByText('Zatím to nejde (pokus 2). Zkuste to za chvíli znovu.')).toBeTruthy();
     webgl = true;
     await userEvent.click(button('Zkusit znovu'));
     await rendered();
