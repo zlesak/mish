@@ -69,6 +69,7 @@ describe('SignInPage (/sign-in?return=)', () => {
     expect((await screen.findByTestId('where')).textContent).toBe('/chapters/c1?subchapter=x');
   });
 
+  // Replacing /sign-in: Back from Keycloak goes to the page the person came from.
   it('R54: an anonymous visitor who came from the landing page is sent to Keycloak with the overview as the way back', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const setup = await freshAuth(null);
@@ -83,7 +84,8 @@ describe('SignInPage (/sign-in?return=)', () => {
       </I18nextProvider>,
     );
     await act(() => setup.client.restore());
-    await vi.waitFor(() => expect(setup.environment.navigate).toHaveBeenCalled());
+    await vi.waitFor(() => expect(setup.environment.replace).toHaveBeenCalledWith('https://kc/auth?mode=redirect'));
+    expect(setup.environment.navigate).not.toHaveBeenCalled();
     expect(setup.port.signinUrl).toHaveBeenLastCalledWith({ returnTo: '/dashboard', mode: 'redirect' });
   });
 });
