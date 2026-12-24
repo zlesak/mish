@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { useTranslation } from '@mish/i18n';
-import { MAIN_CONTENT_ID } from '@mish/ui/page';
+import { focusContent } from '../layout/navigationFocus';
 import actions from '../layout/actions.module.css';
 import { infoHref } from '../paths';
 import { COOKIES_KEY, createStore, readPref, writePref } from '../prefs/storage';
@@ -68,7 +68,7 @@ export function CookieNotice() {
           writePref(COOKIES_KEY, '1');
           seen.set(true);
           // #661: the button goes with the bar; the keyboard goes on in the content, which stays where it is.
-          document.getElementById(MAIN_CONTENT_ID)?.focus({ preventScroll: true });
+          focusContent();
         }}
       >
         {t('cookies.ok')}

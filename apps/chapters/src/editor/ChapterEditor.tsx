@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
 import { useNavigate } from 'react-router';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import {
@@ -521,6 +522,13 @@ function ChapterEditorForm(props: FormProps) {
     onRestore,
   });
 
+  /** #756: what was typed just before is the page's first, so that it is stored beside the restored text. */
+  const restoreLocalDraft = () => {
+    // eslint-disable-next-line @eslint-react/dom-no-flush-sync -- restore() reads what the page holds: the text goes first
+    flushSync(() => editorRef.current?.flush());
+    localDraft.restore();
+  };
+
   const onContentChange = useCallback(
     (content: ChapterContent) => {
       setRaw(content);
@@ -537,6 +545,7 @@ function ChapterEditorForm(props: FormProps) {
     },
     [initialContent],
   );
+  const onContentPending = useCallback(() => setContentChanged(true), []);
   const onAreaLinkRequest = useCallback((current: AreaRef | null) => setAreaRequest({ current }), []);
   const onEditorError = useCallback(() => setEditorFailed(true), []);
 
@@ -1198,7 +1207,7 @@ function ChapterEditorForm(props: FormProps) {
             }
             restoreLabel={t('editor.localDraft.restore')}
             discardLabel={t('editor.localDraft.discard')}
-            onRestore={localDraft.restore}
+            onRestore={restoreLocalDraft}
             onDiscard={discardLocalDraft}
           />
         ) : null}
@@ -1338,6 +1347,7 @@ function ChapterEditorForm(props: FormProps) {
                     imageUrls={initialImages.urls}
                     label={t('editor.content.label')}
                     onChange={onContentChange}
+                    onPending={onContentPending}
                     onAreaLinkRequest={onAreaLinkRequest}
                     onError={onEditorError}
                   />

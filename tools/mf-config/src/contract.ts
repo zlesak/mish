@@ -79,6 +79,11 @@ export interface RemoteAppProps {
   RequireRole: ComponentType<RequireRoleProps>;
   /** Event bus between remotes. */
   events: ShellEventBus;
+  /**
+   * The content of a page of the remote whose code is on its way, inside `Page` (#756): a skeleton, and once it takes
+   * long a said reason and a reload. `label` says what is loading. Without it the remote shows a plain skeleton.
+   */
+  Waiting?: ComponentType<{ label: string }>;
 }
 
 /** Module shape of a remote's single expose `./App`. */

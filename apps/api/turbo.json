@@ -10,7 +10,8 @@
         "$TURBO_ROOT$/docs/api/**",
         "$TURBO_ROOT$/e2e/scripts/stack.sh",
         "$TURBO_ROOT$/infra/staging.env.example",
-        "$TURBO_ROOT$/packages/3d-viewer/fixtures/**"
+        "$TURBO_ROOT$/packages/3d-viewer/fixtures/**",
+        "$TURBO_ROOT$/packages/access/src/student-query.ts"
       ]
     }
   }

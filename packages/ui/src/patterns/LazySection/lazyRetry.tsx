@@ -36,6 +36,9 @@ export function noteFailedLoad(cause: unknown): boolean {
   return true;
 }
 
+/** Whether `error` is itself a failed load, whatever failed before. */
+export const isFailedLoad = (error: unknown): boolean => error instanceof LoadFailure || isLoadError(error);
+
 /** A script or a stylesheet did not arrive: the bundler's errors and the Module Federation runtime's. */
 function isLoadError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;

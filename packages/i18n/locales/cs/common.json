@@ -10,6 +10,7 @@
     "shortened": "Dotaz je příliš dlouhý (nejvýš {max, number} znaků). Hledá se jen podle jeho začátku."
   },
   "lazyLoading": "Načítám…",
+  "lazySlow": "Načítání trvá déle než obvykle. Zkontrolujte připojení, nebo to zkuste znovu.",
   "lazyFailed": {
     "title": "Tuto část se nepodařilo načíst",
     "partTitle": "Část „{part}“ se nepodařilo načíst",

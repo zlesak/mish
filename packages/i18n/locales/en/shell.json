@@ -43,7 +43,6 @@
     "loading": "Loading…",
     "failedTitle": "Part of the application is unavailable",
     "failed": "This part of the application could not be loaded.",
-    "slow": "Loading is taking longer than usual. Check your connection, or try again.",
     "failedSaved": "Your changes are saved, but this part of the application could not be loaded.",
     "partFailed": "“{part}” could not be loaded."
   },
@@ -91,6 +90,7 @@
   "error": {
     "title": "Something went wrong on our side",
     "text": "It is not your fault. Please try again in a moment.",
+    "textSaved": "Your changes are saved. The page could not be shown, and it is not your fault. Please try again in a moment.",
     "code": "Error code for the administrator:",
     "retry": "Try again",
     "home": "To the home page"
