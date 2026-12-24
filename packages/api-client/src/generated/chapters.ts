@@ -1316,6 +1316,12 @@ export type ListChapterReadingProgressParams = {
    * @maximum 20
    */
   size?: number;
+  /**
+   * Jen tyto z rozečtených kapitol přihlášeného (#669), nejvýš 20 opakovaným parametrem
+   * (`chapterId=a&chapterId=b`). `total` pak počítá jen je. Stránkování platí dál: `size` je i s `chapterId`
+   * výchozí 10, takže k 20 id patří `size=20`.
+   */
+  chapterId?: IdFilter;
 };
 
 export type UploadChapterImageBody = {
@@ -1808,6 +1814,15 @@ export const getListChapterReadingProgressUrl = (params?: ListChapterReadingProg
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
+    const explodeParameters = ['chapterId'];
+
+    if (Array.isArray(value) && explodeParameters.includes(key)) {
+      value.forEach((v) => {
+        normalizedParams.append(key, v === null ? 'null' : String(v));
+      });
+      return;
+    }
+
     if (value !== undefined) {
       normalizedParams.append(key, value === null ? 'null' : String(value));
     }
@@ -1825,7 +1840,8 @@ export const getListChapterReadingProgressUrl = (params?: ListChapterReadingProg
  * přihlášený rozečetl, s jeho postupem, seřazené podle `lastVisited` sestupně. Vrací jen vlastní postup (jiná
  * operace postup nečte, CH-032) a jen kapitoly, které přihlášený **teď** smí číst: postup kapitoly smazané,
  * vrácené do konceptu nebo bez platného zpřístupnění se vynechá i z `total` (stejný filtr jako `listChapters`,
- * S12). `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
+ * S12). S `chapterId` jen postup vyjmenovaných kapitol (výpis kapitol si bere postup svých řádků, #669);
+ * nezačatá a nečitelná kapitola ve výsledku chybí. `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
  * které v obsahu ještě jsou (zaniklé se ignorují, CH-032).
  * @summary Rozečtené kapitoly přihlášeného
  */
@@ -1875,7 +1891,8 @@ export type ListChapterReadingProgressQueryError = Problem;
  * přihlášený rozečetl, s jeho postupem, seřazené podle `lastVisited` sestupně. Vrací jen vlastní postup (jiná
  * operace postup nečte, CH-032) a jen kapitoly, které přihlášený **teď** smí číst: postup kapitoly smazané,
  * vrácené do konceptu nebo bez platného zpřístupnění se vynechá i z `total` (stejný filtr jako `listChapters`,
- * S12). `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
+ * S12). S `chapterId` jen postup vyjmenovaných kapitol (výpis kapitol si bere postup svých řádků, #669);
+ * nezačatá a nečitelná kapitola ve výsledku chybí. `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
  * které v obsahu ještě jsou (zaniklé se ignorují, CH-032).
  * @summary Rozečtené kapitoly přihlášeného
  */
@@ -1903,7 +1920,8 @@ export function useListChapterReadingProgress<
  * přihlášený rozečetl, s jeho postupem, seřazené podle `lastVisited` sestupně. Vrací jen vlastní postup (jiná
  * operace postup nečte, CH-032) a jen kapitoly, které přihlášený **teď** smí číst: postup kapitoly smazané,
  * vrácené do konceptu nebo bez platného zpřístupnění se vynechá i z `total` (stejný filtr jako `listChapters`,
- * S12). `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
+ * S12). S `chapterId` jen postup vyjmenovaných kapitol (výpis kapitol si bere postup svých řádků, #669);
+ * nezačatá a nečitelná kapitola ve výsledku chybí. `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
  * které v obsahu ještě jsou (zaniklé se ignorují, CH-032).
  * @summary Rozečtené kapitoly přihlášeného
  */
@@ -1931,7 +1949,8 @@ export function useListChapterReadingProgress<
  * přihlášený rozečetl, s jeho postupem, seřazené podle `lastVisited` sestupně. Vrací jen vlastní postup (jiná
  * operace postup nečte, CH-032) a jen kapitoly, které přihlášený **teď** smí číst: postup kapitoly smazané,
  * vrácené do konceptu nebo bez platného zpřístupnění se vynechá i z `total` (stejný filtr jako `listChapters`,
- * S12). `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
+ * S12). S `chapterId` jen postup vyjmenovaných kapitol (výpis kapitol si bere postup svých řádků, #669);
+ * nezačatá a nečitelná kapitola ve výsledku chybí. `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
  * které v obsahu ještě jsou (zaniklé se ignorují, CH-032).
  * @summary Rozečtené kapitoly přihlášeného
  */
@@ -1951,7 +1970,8 @@ export function useListChapterReadingProgress<
  * přihlášený rozečetl, s jeho postupem, seřazené podle `lastVisited` sestupně. Vrací jen vlastní postup (jiná
  * operace postup nečte, CH-032) a jen kapitoly, které přihlášený **teď** smí číst: postup kapitoly smazané,
  * vrácené do konceptu nebo bez platného zpřístupnění se vynechá i z `total` (stejný filtr jako `listChapters`,
- * S12). `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
+ * S12). S `chapterId` jen postup vyjmenovaných kapitol (výpis kapitol si bere postup svých řádků, #669);
+ * nezačatá a nečitelná kapitola ve výsledku chybí. `subchapterCount` je počet podkapitol aktuálního obsahu; `readSubchapterIds` obsahuje jen podkapitoly,
  * které v obsahu ještě jsou (zaniklé se ignorují, CH-032).
  * @summary Rozečtené kapitoly přihlášeného
  */

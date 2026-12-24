@@ -2,19 +2,28 @@
   "name": "@mish/course-context",
   "version": "0.0.0",
   "private": true,
-  "description": "What the chapter reader (remote chapters) and the course pages (remote courses) share, #381: the course a chapter is read in (`?course=`, remembered for the tab), the query key prefix of a course's reading progress, and the links between the two remotes. Pure TypeScript, bundled into both remotes (never an MF shared module).",
+  "description": "What the chapter reader (remote chapters) and the course pages (remote courses) share, #381: the course a chapter is read in (`?course=`, remembered for the tab), the query key prefix of a course's reading progress, the links between the two remotes and, in ./reading, how a reader's own progress in a chapter is told (#669). TypeScript, bundled into both remotes (never an MF shared module).",
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./reading": "./src/reading.tsx"
   },
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
+  "dependencies": {
+    "@mish/i18n": "workspace:*"
+  },
+  "peerDependencies": {
+    "react": "19.3.1"
+  },
   "devDependencies": {
+    "@types/react": "19.3.3",
     "jsdom": "31.0.1",
+    "react": "19.3.1",
     "typescript": "6.0.3"
   }
 }

@@ -120,9 +120,9 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
       'Koncový mozek',
       'Mozkové plené',
     ]);
-    expect(await within(rows[0]!).findByText(t('page.read'))).toBeTruthy();
-    expect(within(rows[1]!).getByText(t('page.reading', { read: 1, total: 3 }))).toBeTruthy();
-    expect(within(rows[2]!).getByText(t('page.notStarted'))).toBeTruthy();
+    expect(await within(rows[0]!).findByText(i18n.t('common:reading.read'))).toBeTruthy();
+    expect(within(rows[1]!).getByText(i18n.t('common:reading.reading', { read: 1, total: 3 }))).toBeTruthy();
+    expect(within(rows[2]!).getByText(i18n.t('common:reading.notStarted'))).toBeTruthy();
     expect(screen.getByText(t('page.progress', { read: 1, total: 3 }))).toBeTruthy();
     const resume = screen.getByRole('link', { name: t('page.continue', { name: 'Koncový mozek' }) });
     expect(resume.getAttribute('href')).toBe('/chapters/c3?course=K');
@@ -138,12 +138,14 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
   it('#663: each state has its own icon beside its text; the chapter the main action leads to is the current step', async () => {
     render(remote(i18n, '/courses/K'));
     const list = await screen.findByRole('list', { name: t('page.chapters') });
-    expect(await within(list).findByText(t('page.read'))).toBeTruthy();
+    expect(await within(list).findByText(i18n.t('common:reading.read'))).toBeTruthy();
     const rows = within(list).getAllByRole('listitem');
     expect(rows.map((r) => r.getAttribute('data-state'))).toEqual(['read', 'reading', 'not-started']);
-    const icons = [t('page.read'), t('page.reading', { read: 1, total: 3 }), t('page.notStarted')].map(
-      (text) => within(list).getByText(text).querySelector('svg[aria-hidden="true"]')!.innerHTML,
-    );
+    const icons = [
+      i18n.t('common:reading.read'),
+      i18n.t('common:reading.reading', { read: 1, total: 3 }),
+      i18n.t('common:reading.notStarted'),
+    ].map((text) => within(list).getByText(text).querySelector('svg[aria-hidden="true"]')!.innerHTML);
     expect(new Set(icons).size).toBe(3);
     expect(rows.map((r) => r.getAttribute('aria-current'))).toEqual([null, 'step', null]);
   });
@@ -156,7 +158,7 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
     const rows = within(list).getAllByRole('listitem');
     expect(rows.map((r) => r.getAttribute('data-state'))).toEqual([null, null, null]);
     expect(rows.map((r) => r.getAttribute('aria-current'))).toEqual([null, null, null]);
-    expect(within(list).queryByText(t('page.notStarted'))).toBeNull();
+    expect(within(list).queryByText(i18n.t('common:reading.notStarted'))).toBeNull();
     expect(screen.getByRole('link', { name: t('page.start', { name: 'Mozeček' }) })).toBeTruthy();
   });
 
@@ -175,7 +177,7 @@ describe('the course page for a student (CRS-004, CRS-006)', () => {
     progress = [reading('c9', 1, 2)];
     render(remote(i18n, '/courses/K'));
     const list = await screen.findByRole('list', { name: t('page.chapters') });
-    expect(await within(list).findAllByText(t('page.notStarted'))).toHaveLength(3);
+    expect(await within(list).findAllByText(i18n.t('common:reading.notStarted'))).toHaveLength(3);
     const start = screen.getByRole('link', { name: t('page.start', { name: 'Mozeček' }) });
     expect(start.getAttribute('href')).toBe('/chapters/c1?course=K');
     expect(screen.queryByRole('link', { name: new RegExp(`^${t('page.continue', { name: '' })}`) })).toBeNull();
