@@ -3,6 +3,7 @@ import {
   Input,
   Label,
   Text,
+  TextArea,
   TextField as AriaTextField,
   type TextFieldProps as AriaTextFieldProps,
 } from 'react-aria-components';
@@ -19,12 +20,25 @@ export interface TextFieldProps extends Omit<AriaTextFieldProps, 'className' | '
   errorMessage?: string;
   placeholder?: string;
   className?: string;
+  /** A field of several lines: Enter starts a new one, and the reader may make the field taller. */
+  multiline?: boolean;
+  /** Lines shown by a multiline field before it scrolls. */
+  rows?: number;
   /** What a touch keyboard capitalises; React Aria passes it on to the input, its props do not name it. */
   autoCapitalize?: 'off' | 'none' | 'on' | 'sentences' | 'words' | 'characters';
 }
 
 /** Text input with a linked label, hint and error over React Aria `TextField`. */
-export function TextField({ label, description, errorMessage, placeholder, className, ...props }: TextFieldProps) {
+export function TextField({
+  label,
+  description,
+  errorMessage,
+  placeholder,
+  className,
+  multiline,
+  rows = 3,
+  ...props
+}: TextFieldProps) {
   return (
     <AriaTextField {...props} validationBehavior="aria" className={cx(styles.field, className)}>
       <Label className={styles.label}>
@@ -35,7 +49,11 @@ export function TextField({ label, description, errorMessage, placeholder, class
           </span>
         ) : null}
       </Label>
-      <Input className={styles.control} placeholder={placeholder} />
+      {multiline ? (
+        <TextArea className={cx(styles.control, styles.lines)} placeholder={placeholder} rows={rows} />
+      ) : (
+        <Input className={styles.control} placeholder={placeholder} />
+      )}
       {description ? (
         <Text slot="description" className={styles.description}>
           {description}

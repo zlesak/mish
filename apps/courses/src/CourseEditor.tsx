@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { keepPreviousData, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import {
@@ -52,6 +52,9 @@ import { isCourseMissing, useCourseManager, useDebounced } from './manage';
 import { MAX_COURSE_CHAPTERS, type EditorChapter } from './order';
 import { OwnersSection } from './OwnersSection';
 import styles from './courses.module.css';
+
+/** The name field, as the reason in the save bar points at it. */
+const NAME_ID = 'course-name';
 
 // The search dialog (React Aria overlay) loads when the teacher first opens it, never with the page.
 const SelectDialog = lazyRetry(() => import('@mish/ui/select-dialog').then((m) => ({ default: m.SelectDialog })));
@@ -260,6 +263,13 @@ function EditorForm({
     return known;
   });
   const [nameError, setNameError] = useState('');
+  // Counts the saves refused for the name: each takes the keyboard to the reason in the bar.
+  const [refused, setRefused] = useState(0);
+  const reasonRef = useRef<HTMLDivElement>(null);
+  const nameRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (refused > 0) reasonRef.current?.focus();
+  }, [refused]);
   const [failures, setFailures] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   /** #715: a save is on its way until the server has answered; `busy` also covers the reading after it. */
@@ -333,7 +343,10 @@ function EditorForm({
     const trimmed = name.trim();
     setNameError('');
     setFailures([]);
-    if (!trimmed) return setNameError(t('editor.nameRequired'));
+    if (!trimmed) {
+      setNameError(t('editor.nameRequired'));
+      return setRefused((count) => count + 1);
+    }
     // #635: a save without a change does nothing.
     if (course && !lostRef.current && !differs(valuesOf(stored))) return;
     const input: CourseInput = {
@@ -512,19 +525,26 @@ function EditorForm({
               {t('editor.basics')}
             </h2>
             <div className={styles.form}>
-              <TextField
-                label={t('editor.name')}
-                value={name}
-                onChange={setName}
-                isRequired
-                maxLength={200}
-                {...(nameError ? { errorMessage: nameError, isInvalid: true } : {})}
-              />
+              <div id={NAME_ID} ref={nameRef}>
+                <TextField
+                  label={t('editor.name')}
+                  value={name}
+                  onChange={(value) => {
+                    setName(value);
+                    setNameError('');
+                  }}
+                  isRequired
+                  maxLength={200}
+                  {...(nameError ? { errorMessage: nameError, isInvalid: true } : {})}
+                />
+              </div>
               <TextField
                 label={t('editor.description')}
                 value={description}
                 onChange={setDescription}
                 maxLength={2000}
+                multiline
+                rows={4}
               />
               {editing ? (
                 <Select
@@ -542,45 +562,57 @@ function EditorForm({
                 <p className={styles.muted}>{t('editor.draftNote')}</p>
               )}
             </div>
-
-            <section className={styles.section} aria-labelledby="course-chapters-title">
-              <h3 id="course-chapters-title" className={styles.sectionTitle}>
-                {t('editor.chapters.title', { count: chapters.length })}
-              </h3>
-              <p className={styles.muted}>{viewer.isAdmin ? t('foreign.helpAdmin') : t('foreign.help')}</p>
-              <ChapterOrder
-                items={chapters}
-                viewerId={viewer.user?.id}
-                reachesAll={reachesAll}
-                onChange={setChapters}
-              />
-              <div className={styles.actions}>
-                <Button id={ADD_CHAPTER_ID} variant="secondary" isDisabled={full} onPress={() => setPicking(true)}>
-                  {t('editor.chapters.add')}
-                </Button>
-                {full ? (
-                  <p className={styles.muted}>{t('editor.chapters.full', { max: MAX_COURSE_CHAPTERS })}</p>
-                ) : null}
-              </div>
-            </section>
-
-            {editing ? (
-              <OwnersSection
-                ownerIds={ownerIds}
-                ownerName={ownerName}
-                viewerId={viewer.user?.id ?? ''}
-                onChange={setOwnerIds}
-                onNamed={(id, label) => setNames((current) => new Map(current).set(id, label))}
-              />
-            ) : null}
           </div>
+
+          <section className={styles.card} aria-labelledby="course-chapters-title">
+            <h2 id="course-chapters-title" className={styles.cardTitle}>
+              {t('editor.chapters.title', { count: chapters.length })}
+            </h2>
+            <p className={styles.muted}>{viewer.isAdmin ? t('foreign.helpAdmin') : t('foreign.help')}</p>
+            <ChapterOrder items={chapters} viewerId={viewer.user?.id} reachesAll={reachesAll} onChange={setChapters} />
+            <div className={styles.actions}>
+              <Button id={ADD_CHAPTER_ID} variant="secondary" isDisabled={full} onPress={() => setPicking(true)}>
+                {t('editor.chapters.add')}
+              </Button>
+              {full ? <p className={styles.muted}>{t('editor.chapters.full', { max: MAX_COURSE_CHAPTERS })}</p> : null}
+            </div>
+          </section>
+
+          {editing ? (
+            <OwnersSection
+              ownerIds={ownerIds}
+              ownerName={ownerName}
+              viewerId={viewer.user?.id ?? ''}
+              onChange={setOwnerIds}
+              onNamed={(id, label) => setNames((current) => new Map(current).set(id, label))}
+            />
+          ) : null}
 
           {/* After everything it saves; the access below is stored at once and the delete is no save. */}
           <SaveBar
             label={t('editor.bar')}
             notices={
-              takesLong || failures.length > 0 ? (
+              takesLong || nameError || failures.length > 0 ? (
                 <>
+                  {nameError ? (
+                    <div ref={reasonRef} tabIndex={-1}>
+                      <Notification tone="danger" title={editing ? t('left.notSaved') : t('left.notCreated')}>
+                        {/* A link for where it leads: to the field, without an address of its own. */}
+                        <a
+                          className={styles.reason}
+                          href={`#${NAME_ID}`}
+                          onClick={(event) => {
+                            event.preventDefault();
+                            const field = nameRef.current?.querySelector('input');
+                            field?.focus();
+                            field?.scrollIntoView?.({ block: 'center' });
+                          }}
+                        >
+                          {nameError}
+                        </a>
+                      </Notification>
+                    </div>
+                  ) : null}
                   {takesLong ? (
                     <Notification tone="warning" title={t('common:save.slow.title')}>
                       <p>{t('common:save.slow.text')}</p>
@@ -614,7 +646,7 @@ function EditorForm({
         ) : null}
 
         {course?.id ? (
-          <div className={styles.actions}>
+          <div className={`${styles.actions} ${styles.apart}`}>
             <Button
               variant="secondary"
               onPress={() => {

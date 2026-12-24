@@ -59,7 +59,7 @@
         },
         "items": [
           {
-            "content": "Zvolte <b>Nový kurz</b>, vyplňte <b>Název</b> a <b>Popis</b> a zvolte <b>Založit kurz</b>. Nový kurz je koncept; publikovat ho můžete po uložení. Existující kurz otevřete odkazem <b>Upravit</b> v jeho řádku.",
+            "content": "Zvolte <b>Nový kurz</b>, vyplňte <b>Název</b> a <b>Popis</b> a zvolte <b>Založit kurz</b>. Popis může mít víc řádků: stránka kurzu i výpis zalomení zachovají (výpis vynechá prázdné řádky a ukáže nejvýš dva). Bez názvu se kurz neuloží; lišta to řekne a odkaz v ní vede do pole <b>Název</b>. Nový kurz je koncept; publikovat ho můžete po uložení. Existující kurz otevřete odkazem <b>Upravit</b> v jeho řádku.",
             "meta": {},
             "items": []
           }
@@ -90,7 +90,7 @@
             "items": []
           },
           {
-            "content": "Pořadí kapitol změníte přetažením, tlačítky <b>Nahoru</b> a <b>Dolů</b>, nebo klávesami Alt+šipka nahoru a Alt+šipka dolů. <b>Odebrat</b> kapitolu z kurzu jen vyjme, nesmaže ji. Koncept kapitoly je označený a studenti ho v kurzu neuvidí.",
+            "content": "Kapitoly stojí pod sebou na očíslované ose, stejně jako na stránce kurzu. Jejich pořadí změníte přetažením, tlačítky <b>Nahoru</b> a <b>Dolů</b>, nebo klávesami Alt+šipka nahoru a Alt+šipka dolů. <b>Odebrat</b> kapitolu z kurzu jen vyjme, nesmaže ji. Koncept kapitoly je označený a studenti ho v kurzu neuvidí.",
             "meta": {},
             "items": []
           },
@@ -109,7 +109,7 @@
         "file": {
           "url": "/api/docs/images/course-manage-editor.webp"
         },
-        "alt": "Editor kurzu Kosti dolní končetiny: stehenní kost s poli Název, Popis a Stav a seznamem tří kapitol kurzu s tlačítky Nahoru, Dolů a Odebrat",
+        "alt": "Editor kurzu Kosti dolní končetiny: stehenní kost s poli Název, Popis na několik řádků a Stav a očíslovanou osou tří kapitol kurzu s tlačítky Nahoru, Dolů a Odebrat",
         "caption": "Editor kurzu",
         "withBorder": true
       }
@@ -171,7 +171,7 @@
         },
         "items": [
           {
-            "content": "V části <b>Zpřístupnění kurzu</b> zvolte <b>Přidat zpřístupnění</b> a vyberte, komu: skupině, jednomu studentovi, nebo všem přihlášeným, volitelně jen na období <b>Od</b> a <b>Do</b>. Odeberete ho tlačítkem <b>Odebrat</b>.",
+            "content": "Část <b>Zpřístupnění kurzu</b> stojí pod lištou uložení: co v ní změníte, se ukládá hned, bez tlačítka <b>Uložit kurz</b>. Zvolte v ní <b>Přidat zpřístupnění</b> a vyberte, komu: skupině, jednomu studentovi, nebo všem přihlášeným, volitelně jen na období <b>Od</b> a <b>Do</b>. Odeberete ho tlačítkem <b>Odebrat</b>.",
             "meta": {},
             "items": []
           }
@@ -201,7 +201,7 @@
       "id": "p16",
       "type": "paragraph",
       "data": {
-        "text": "Kurz smažete tlačítkem <b>Smazat kurz</b> na konci stránky editoru. Kurz se smaže i se svými zpřístupněními; kapitoly zůstanou."
+        "text": "Kurz smažete tlačítkem <b>Smazat kurz</b> na konci stránky editoru, pod zpřístupněním. Kurz se smaže i se svými zpřístupněními; kapitoly zůstanou."
       }
     }
   ]

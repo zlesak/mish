@@ -167,7 +167,7 @@ const orderList = () => screen.findByRole('list', { name: t('editor.chapters.lis
 const names = async () =>
   within(await orderList())
     .getAllByRole('listitem')
-    .map((row) => row.querySelector('span:nth-of-type(3) > span')?.textContent);
+    .map((row) => row.querySelector('p')?.textContent);
 
 describe('the listing (CRS-030 for a teacher)', () => {
   it('shows the teacher their own courses (mine=true) and switches to all courses (Q10 A)', async () => {
@@ -244,7 +244,7 @@ describe('founding a course', () => {
     const user = userEvent.setup();
     render(remote(i18n, '/courses/new'));
     await user.click(await screen.findByRole('button', { name: t('editor.create') }));
-    expect(await screen.findByText(t('editor.nameRequired'))).toBeTruthy();
+    expect(await screen.findByRole('link', { name: t('editor.nameRequired') })).toBeTruthy();
     expect(calls('POST', '/api/courses')).toHaveLength(0);
     await user.type(screen.getByLabelText(new RegExp(t('editor.name'))), '  Hlava  ');
     for (const name of ['Hypotalamus', 'Mozeček']) {
@@ -2116,5 +2116,102 @@ describe('#638: a delete or a removal without an answer is not called a failure'
     await user.click(within(dialog).getByRole('button', { name: t('access.remove.confirm') }));
     const said = await within(dialog).findByRole('alert');
     expect(said.textContent).toBe(`${t('access.remove.unknown')}. ${t('left.checkState')}`);
+  });
+});
+
+describe('#664 the description of a course has several lines', () => {
+  const description = () => screen.getByLabelText<HTMLTextAreaElement>(t('editor.description'));
+
+  it('is a field of several lines within 2,000 characters, and its line breaks are sent', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    await orderList();
+    expect(description().tagName).toBe('TEXTAREA');
+    expect(description().rows).toBe(4);
+    expect(description().maxLength).toBe(2000);
+    await user.type(description(), 'První{Enter}{Enter}Druhá');
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await waitFor(() => expect(calls('PUT', '/api/courses/K')).toHaveLength(1));
+    expect(sent('PUT', '/api/courses/K')['description']).toBe('První\n\nDruhá');
+  });
+
+  it('the course page shows the text with its breaks', async () => {
+    serverCourse = { ...baseCourse(), description: 'První\n\nDruhá' };
+    render(remote(i18n, '/courses/K'));
+    const text = await screen.findByText((_, node) => node?.tagName === 'P' && node.textContent === 'První\n\nDruhá');
+    expect(text.className).toContain('lines');
+  });
+
+  it('the list keeps the breaks and leaves out the empty lines, which would take its two lines', async () => {
+    listed = [{ ...baseCourse(), chapters: undefined, description: 'První\n \n\nDruhá\nTřetí' }];
+    render(remote(i18n, '/courses'));
+    const list = await screen.findByRole('list', { name: t('list.title') });
+    const text = within(list).getByText(
+      (_, node) => node?.tagName === 'SPAN' && node.textContent === 'První\nDruhá\nTřetí',
+    );
+    expect(text.className).toContain('lines');
+  });
+});
+
+describe('#664 an empty name is a reason in the save bar', () => {
+  const nameField = () => screen.getByLabelText<HTMLInputElement>(new RegExp(t('editor.name')));
+  const bar = () => screen.getByRole('region', { name: t('editor.bar') });
+
+  it('says it in the bar, takes the keyboard there, and its link leads to the field', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/K/edit'));
+    await orderList();
+    await user.clear(nameField());
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    const alert = await within(bar()).findByRole('alert');
+    expect(alert.textContent).toContain(t('left.notSaved'));
+    expect(calls('PUT', '/api/courses/K')).toHaveLength(0);
+    await waitFor(() => expect(document.activeElement?.contains(alert)).toBe(true));
+    const link = within(alert).getByRole('link', { name: t('editor.nameRequired') });
+    expect(link.getAttribute('href')).toBe('#course-name');
+    await user.click(link);
+    expect(document.activeElement).toBe(nameField());
+    expect(currentLocation()).toBe('/courses/K/edit');
+    // A second press says it again.
+    await user.click(screen.getByRole('button', { name: t('editor.save') }));
+    await waitFor(() => expect(document.activeElement?.contains(within(bar()).getByRole('alert'))).toBe(true));
+    await user.type(nameField(), 'Mozek');
+    expect(within(bar()).queryByRole('alert')).toBeNull();
+    expect(nameField().getAttribute('aria-invalid')).toBeNull();
+  });
+
+  it('a new course says it was not created', async () => {
+    const user = userEvent.setup();
+    render(remote(i18n, '/courses/new'));
+    await user.click(await screen.findByRole('button', { name: t('editor.create') }));
+    expect((await within(bar()).findByRole('alert')).textContent).toContain(t('left.notCreated'));
+  });
+});
+
+describe('#664 what stands around the save bar', () => {
+  const follows = (a: Element, b: Element) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it('the access comes below the bar and says it is saved at once; deleting is last', async () => {
+    render(remote(i18n, '/courses/K/edit'));
+    await orderList();
+    const access = await screen.findByRole('region', { name: t('access.title') });
+    const bar = screen.getByRole('region', { name: t('editor.bar') });
+    const remove = screen.getByRole('button', { name: t('editor.delete.button') });
+    expect(follows(bar, access)).toBe(true);
+    expect(follows(access, remove)).toBe(true);
+    expect(access.textContent).toContain(t('access.savedAtOnce'));
+    expect(access.textContent).toContain(t('access.delay'));
+    // The owners are saved with the course: they are in the form, above the bar.
+    const owners = screen.getByRole('region', { name: t('owners.title') });
+    expect(owners.closest('form')).not.toBeNull();
+    expect(follows(owners, bar)).toBe(true);
+    expect(screen.getByRole('heading', { level: 2, name: t('editor.chapters.title', { count: 3 }) })).toBeTruthy();
+  });
+
+  it('the chapters stand on the line of the course page, numbered', async () => {
+    render(remote(i18n, '/courses/K/edit'));
+    const rows = within(await orderList()).getAllByRole('listitem');
+    expect(rows.map((row) => row.querySelector('[aria-hidden="true"]')?.textContent)).toEqual(['1', '2', '3']);
+    expect(rows.every((row) => row.getAttribute('draggable') === 'true')).toBe(true);
   });
 });

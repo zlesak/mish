@@ -190,7 +190,7 @@ function Overview({ Page, basePath, course }: RemoteAppProps & { course: Course 
         {/* Wide: what the course is and where to go on beside its chapters; narrow: one after the other. */}
         <div className={styles.overview}>
           <div className={styles.summary}>
-            {course.description ? <p className={styles.intro}>{course.description}</p> : null}
+            {course.description ? <p className={`${styles.intro} ${styles.lines}`}>{course.description}</p> : null}
             <p className={styles.meta}>
               {course.state === 'draft' ? <StatusBadge tone="neutral" label={t('state.draft')} /> : null}
               <span>{t('page.count', { count: chapters.length })}</span>

@@ -244,6 +244,7 @@
     "title": "Zpřístupnění kurzu",
     "intro": "Zpřístupnění kurzu se propíše do kapitol, které vlastníte nebo které vám vlastník nasdílel, i do těch přidaných později. Ostatní kapitoly zpřístupňuje jejich vlastník.",
     "introAdmin": "Zpřístupnění kurzu, které založíte jako správce, se propíše do všech kapitol kurzu, i těch přidaných později. Zpřístupnění od vlastníků kurzu platí jen pro kapitoly, které vlastní nebo které jim vlastník nasdílel.",
+    "savedAtOnce": "Ukládá se hned, bez tlačítka „Uložit kurz“.",
     "loading": "Načítám zpřístupnění",
     "error": "Zpřístupnění se nepodařilo načíst",
     "list": "Zpřístupnění kurzu",

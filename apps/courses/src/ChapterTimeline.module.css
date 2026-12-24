@@ -86,6 +86,47 @@
   line-height: var(--mish-text-h3-line-height);
 }
 
+p.name {
+  color: var(--mish-color-ink);
+}
+
+/* A step with controls (the course editor): they stand beside the name, under it before its column gets too narrow for
+   a word (#727). */
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1) var(--mish-space-3);
+  align-items: flex-start;
+  min-inline-size: 0;
+}
+
+.row > .text {
+  flex: 1 1 12rem;
+}
+
+/* The quiet buttons' own padding: their words start where the name does. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mish-space-1);
+  margin-inline-start: calc(-1 * var(--mish-space-3));
+}
+
+.step[draggable='true'] {
+  cursor: grab;
+}
+
+.step[data-dragging] {
+  opacity: 0.6;
+}
+
+/* Where the dragged step would go: an outline, so it is seen in forced colours too. */
+.step[data-over] {
+  border-radius: var(--mish-radius-md);
+  outline: var(--mish-border-width-strong) dashed var(--mish-color-navy);
+  outline-offset: var(--mish-space-1);
+}
+
 /* A badge of a chapter wraps where the column is narrower than its text (large text on a phone). */
 .text > span {
   max-inline-size: 100%;
