@@ -52,6 +52,31 @@ describe('a lazy part of the shell that does not load', () => {
     expect(reload).toHaveBeenCalledOnce();
   });
 
+  it('a page reached by a save says that the changes are saved (#716)', async () => {
+    reloads();
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={[{ pathname: '/help', state: { savedAt: Date.now() - 130_000 } }]}>
+          <App />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    expect((await screen.findByRole('alert')).textContent).toBe(t('remote.failedSaved'));
+    expect(t('remote.failedSaved')).not.toBe('remote.failedSaved');
+  });
+
+  it('the same entry opened much later says nothing about a save (#716)', async () => {
+    reloads();
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={[{ pathname: '/help', state: { savedAt: Date.now() - 3_600_000 } }]}>
+          <App />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    expect((await screen.findByRole('alert')).textContent).toBe(t('remote.failed'));
+  });
+
   it('a part of a page: the message stands where it would be', async () => {
     const reload = reloads();
     const Part = lazyOr<object>(() => Promise.reject(new Error('chunk')), PartFailed);

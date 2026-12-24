@@ -175,14 +175,17 @@ describe('useLeaveGuard', () => {
     fireEvent.click(screen.getByText('Kapitoly'));
     fireEvent.click(await screen.findByRole('button', { name: 'Uložit jako koncept' }));
     await act(async () => {});
-    expect(navigate).toHaveBeenCalledWith('/chapters', {});
+    expect(navigate).toHaveBeenCalledWith('/chapters', { state: { savedAt: expect.any(Number) } });
   });
 
   it('release after a save with something left to do goes to its own page, with state', () => {
     navigate.mockReset();
     render(<Page dirty />);
     act(() => guard.release('/e', { publishFailed: true }, true));
-    expect(navigate).toHaveBeenCalledWith('/e', { state: { publishFailed: true }, replace: true });
+    expect(navigate).toHaveBeenCalledWith('/e', {
+      state: { publishFailed: true, savedAt: expect.any(Number) },
+      replace: true,
+    });
   });
 
   it('#574: a save that ends after the editor was left does not navigate', () => {
@@ -204,7 +207,8 @@ describe('useLeaveGuard', () => {
       </StrictMode>,
     );
     act(() => guard.release('/d'));
-    expect(navigate).toHaveBeenCalledWith('/d', {});
+    // #716: the state says the page is reached by a save, also for the one who has to say the page did not load.
+    expect(navigate).toHaveBeenCalledWith('/d', { state: { savedAt: expect.any(Number) } });
   });
 
   it('go asks when dirty and navigates when clean', () => {

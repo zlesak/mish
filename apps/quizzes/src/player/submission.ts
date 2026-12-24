@@ -39,6 +39,12 @@ export interface SubmissionPage {
  */
 export const leftPages = new Map<string, { saver: AnswerSaver; retire: () => void }>();
 
+/**
+ * Presses of "Odevzdat" still waiting for their read before there is a submission (AttemptView), by quiz. The attempt's
+ * page opened again drops the press: nothing is handed in under it (#716).
+ */
+export const pendingPresses = new Map<string, AbortController>();
+
 const running = new Map<string, Submission>();
 /** The end of the last submission of an attempt, also once it has come. */
 const ends = new Map<string, Promise<void>>();

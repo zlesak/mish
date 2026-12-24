@@ -26,7 +26,7 @@ const DashboardPage = lazyOr(() => import('./dashboard/DashboardPage'), PageFail
 // Public like the "?" in the header: a guide without roles is for everyone, also before sign-in (DOC-002); the guides
 // for a role are listed only to users who have it (DOC-003).
 const docs = (
-  <Suspense fallback={<PageLoading />}>
+  <Suspense fallback={<PageLoading offerRetry />}>
     <DocsRoutes />
   </Suspense>
 );

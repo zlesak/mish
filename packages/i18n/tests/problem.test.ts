@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createI18n } from '../src/i18n';
-import { problemCodes, problemMessage, problemValues } from '../src/problem';
+import { failureMessage, problemCodes, problemMessage, problemValues } from '../src/problem';
 
 describe('problem texts from the catalog (KD-02)', () => {
   it('every ProblemCode has a cs text, never the key', async () => {
@@ -89,4 +89,23 @@ describe('problem texts from the catalog (KD-02)', () => {
       }
     },
   );
+});
+
+describe('failureMessage (#716)', () => {
+  it('a request without an answer is the connection; a problem keeps its own text, a bug the generic one', async () => {
+    const instance = await createI18n({ language: 'cs' });
+    const generic = problemMessage(instance, { code: 'INTERNAL_ERROR' });
+    for (const lost of ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.'])
+      // Marked where `fetch` throws (@mish/auth).
+      expect(failureMessage(instance, Object.assign(new TypeError(lost), { network: true }))).toBe(
+        'Nepodařilo se spojit se serverem. Zkontrolujte připojení a zkuste to znovu.',
+      );
+    // The same class from a bug of the code is no lost connection.
+    expect(failureMessage(instance, new TypeError('x is undefined'))).toBe(generic);
+    expect(failureMessage(instance, { code: 'VERSION_CONFLICT' })).toBe(
+      problemMessage(instance, { code: 'VERSION_CONFLICT' }),
+    );
+    expect(failureMessage(instance, new Error('a bug'))).toBe(generic);
+    expect(failureMessage(instance, undefined)).toBe(generic);
+  });
 });
