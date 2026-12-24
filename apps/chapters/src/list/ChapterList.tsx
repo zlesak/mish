@@ -357,7 +357,9 @@ function useRowProgress(chapters: readonly QuickChapter[], enabled: boolean): (i
     { query: { enabled: enabled && ids.length > 0, retry: false, placeholderData: keepPreviousData } },
   );
   if (!enabled) return () => null;
-  const entries = new Map<string | undefined, ReadingChapter>(query.data?.elements.map((e) => [e.chapter.id, e]));
+  // An answer without a list (e.g. a page of a proxy with 200) says as little as a failed one.
+  const started: readonly ReadingChapter[] | undefined = query.data?.elements;
+  const entries = new Map<string | undefined, ReadingChapter>(started?.map((e) => [e.chapter.id, e]));
   return (id) => {
     const entry = entries.get(id);
     if (entry)
@@ -366,7 +368,7 @@ function useRowProgress(chapters: readonly QuickChapter[], enabled: boolean): (i
         count: { read: entry.progress.readSubchapterIds.length, total: entry.subchapterCount },
       };
     // An answer about other chapters (the previous page's, kept meanwhile) does not say this one is not started.
-    return query.data && !query.isPlaceholderData ? { known: true, count: undefined } : { known: false };
+    return started && !query.isPlaceholderData ? { known: true, count: undefined } : { known: false };
   };
 }
 

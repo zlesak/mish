@@ -37,6 +37,8 @@ let chapters: ReturnType<typeof chapter>[];
 let total: number;
 let secondPage: ReturnType<typeof chapter>[];
 let progressStatus: number;
+/** A 200 that is not the API's answer (a proxy, a captive portal). */
+let strangeAnswer: (() => Response) | undefined;
 /** While set, progress answers wait for it. */
 let hold: Promise<void> | undefined;
 const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
@@ -45,6 +47,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
     await hold;
     if (progressStatus !== 200)
       return json({ type: 'x', title: 'x', status: progressStatus, code: 'X' }, progressStatus);
+    if (strangeAnswer) return strangeAnswer();
     const asked = url.searchParams.getAll('chapterId');
     const elements = started.filter((e) => asked.includes(e.chapter.id));
     return json({ total: elements.length, page: 0, elements });
@@ -82,6 +85,7 @@ beforeEach(() => {
   total = 4;
   secondPage = [chapter('c21'), chapter('c22')];
   progressStatus = 200;
+  strangeAnswer = undefined;
   hold = undefined;
 });
 afterEach(() => {
@@ -133,6 +137,19 @@ describe('reading progress in the list of chapters, for a student (#669, CH-054)
     for (const id of ['c1', 'c2', 'c3', 'c4']) expect(said(id)).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByText(t('common:reading.notStarted'), { ignore: '[aria-hidden="true"] *' })).toBeNull();
+  });
+
+  it.each([
+    ['an object without the list', () => json({})],
+    ['a page', () => new Response('<h1>Přihlášení k síti</h1>', { headers: { 'content-type': 'text/html' } })],
+    ['nothing', () => new Response('')],
+  ])('CH-054: a 200 with %s leaves the list working and claims nothing', async (_, answer) => {
+    strangeAnswer = answer;
+    render(remote(i18n, '/chapters'));
+    await screen.findByRole('link', { name: 'Kapitola c1' });
+    await waitFor(() => expect(asked()).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    for (const id of ['c1', 'c2', 'c3', 'c4']) expect(said(id)).toBeNull();
   });
 
   it('CH-054: another page asks for its own chapters, and says nothing of them before their answer', async () => {
