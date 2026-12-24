@@ -324,33 +324,31 @@ export class CameraRig {
 
   /** Flies so `model` fills the view with `margin`. */
   fit(model: THREE.Object3D, margin = 1.2): void {
-    if (!this.attached) return;
-    const { camera, controls } = this.attached;
-    const box = new THREE.Box3().setFromObject(model);
     // The direction is kept: the one a running flight is heading to (#615), else a point on its way would stay.
     const flight = this.flight;
     const heading = flight.active ? flight.targetPos!.clone().sub(flight.controlsTargetTarget!) : undefined;
-    const { center, targetPos, radius } = SceneSetup.fitCameraToBox(
-      camera,
-      controls,
-      box,
-      margin,
-      ...(heading ? [heading] : []),
-    );
-    this.applyCameraFitConstraints(center, radius, targetPos.distanceTo(center));
-    this.flyTo(targetPos, center);
-    this.deps.start();
+    this.flyToFit(model, margin, heading);
   }
 
   /** A preset view (#268): the whole current model seen from `direction`, flown to like the default view. */
   private viewFrom(direction: THREE.Vector3, margin = 1.2): void {
     const loader = this.deps.model();
-    if (!this.attached || !loader) return;
+    if (loader) this.flyToFit(loader, margin, direction, 'orbit');
+  }
+
+  /** Flies to where `model` fills the view, seen from `direction` (without one: from where the camera is). */
+  private flyToFit(
+    model: THREE.Object3D,
+    margin: number,
+    direction: THREE.Vector3 | undefined,
+    path?: 'line' | 'orbit',
+  ): void {
+    if (!this.attached) return;
     const { camera, controls } = this.attached;
-    const box = new THREE.Box3().setFromObject(loader);
+    const box = new THREE.Box3().setFromObject(model);
     const { center, targetPos, radius } = SceneSetup.fitCameraToBox(camera, controls, box, margin, direction);
     this.applyCameraFitConstraints(center, radius, targetPos.distanceTo(center));
-    this.flyTo(targetPos, center, undefined, 'orbit');
+    this.flyTo(targetPos, center, undefined, path);
     this.deps.start();
   }
 
@@ -377,11 +375,9 @@ export class CameraRig {
   private updateDynamicCameraClipping(): void {
     if (!this.attached) return;
     const { camera, controls } = this.attached;
-    const loader = this.deps.model();
-    if (!loader) return;
-    const box = new THREE.Box3().setFromObject(loader);
-    if (box.isEmpty()) return;
-    const radius = Math.max(box.getBoundingSphere(new THREE.Sphere()).radius, 0.0001);
+    const size = this.modelRadius();
+    if (size === null) return;
+    const radius = Math.max(size, 0.0001);
     const distance = Math.max(camera.position.distanceTo(controls.target), 0.0001);
     const near = Math.max(0.00005, Math.min(radius * 0.05, distance / 80));
     const far = Math.max(near + 10, distance + radius * 30);

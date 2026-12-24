@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { AreaAnchor } from './areaAnchors';
-import { focusDistance, type AreaFocus, type FocusView } from './areaFocus';
+import { AreaFocusCoordinator, type LastFocus } from './AreaFocusCoordinator';
 import { CalloutController } from './CalloutController';
 import type { CalloutFrame } from './CalloutTracker';
 import type { CameraActions } from './CameraActions';
@@ -14,7 +14,6 @@ import { SceneSetup } from './SceneSetup';
 import { createStageControl, type StageControl } from './StageControl';
 import { createMaskWorker, TextureManager } from './TextureManager';
 import type {
-  AreaFocusInfo,
   AuthHeaders,
   BackgroundSpec,
   HighlightBase,
@@ -24,6 +23,7 @@ import type {
   SceneCallbacks,
 } from './types';
 
+export { AREA_FOCUSED_MARK, type LastFocus } from './AreaFocusCoordinator';
 export { prefersReducedMotion, type ViewPose } from './CameraRig';
 
 /** Performance mark set when a model's first frame is drawn (#20; read by perf tests and RUM). */
@@ -34,20 +34,6 @@ export const MODEL_RENDERED_MARK = 'mish:model-rendered';
  * real-model validation), the highlight itself only shows here and on the canvas.
  */
 export const AREA_HIGHLIGHTED_MARK = 'mish:area-highlighted';
-/**
- * performance mark when the camera has arrived at a highlighted area (#268; detail: model, texture, colour, whether it
- * is occluded and how much). Not set when the user interrupts the flight.
- */
-export const AREA_FOCUSED_MARK = 'mish:area-focused';
-
-/** The last computed area focus, with the highlight it belongs to. */
-export interface LastFocus {
-  modelId: string;
-  textureId: string;
-  color: string;
-  focus: AreaFocus;
-}
-
 /**
  * One Three.js scene (ported from the old `ThreeJSScene.ts`, the orchestrator of the managers). Vaadin is gone: the
  * host passes {@link SceneCallbacks} instead of `$server`, the camera panel is a React component driving
@@ -69,6 +55,8 @@ export class ThreeJSScene {
   private disposalManager = new DisposalManager();
   /** The area callouts (./CalloutController.ts). */
   private readonly callouts: CalloutController;
+  /** The flights to highlighted areas (./AreaFocusCoordinator.ts). */
+  private readonly areaFocus: AreaFocusCoordinator;
 
   /** #455: how an areas texture is shown; `over-main` blends it over the main texture in the shader. */
   private partsMode: PartsTextureMode = 'as-is';
@@ -83,10 +71,6 @@ export class ThreeJSScene {
   private actionQueue: string[] = [];
   private resizeObserver: ResizeObserver | null = null;
   private windowResizeHandler: (() => void) | null = null;
-  private lastFocus: LastFocus | null = null;
-  /** Bumped by every highlight and texture switch: a focus computed for an older one never flies (DEVCR-268 m1). */
-  private focusGeneration = 0;
-  private pendingAreaFocus: Promise<void> = Promise.resolve();
   private abort = new AbortController();
   private disposed = false;
   private stage: ReturnType<typeof createStageControl> | null = null;
@@ -111,6 +95,14 @@ export class ThreeJSScene {
       withSignal: (signal, operation) => this.withSignal(signal, operation),
       start: () => this.startAnimation(),
       load: () => import('./calloutRuntime'),
+    });
+    this.areaFocus = new AreaFocusCoordinator({
+      rig: this.rig,
+      host: callbacks,
+      model: () => this.modelManager.getCurrentModel(),
+      cancel: () => this.textureManager.cancelPendingFocus(),
+      start: () => this.startAnimation(),
+      signal: this.abort.signal,
     });
   }
 
@@ -269,30 +261,6 @@ export class ThreeJSScene {
   }
 
   /**
-   * Flies the camera to a highlighted area (#268): to `focus.position`, looking at `focus.target` on the area's surface
-   * (computed in the mask worker). Remembered for {@link focusArea}; the host hears what hides the area, if anything.
-   */
-  private animateCameraToMask(focus: AreaFocus, key: Omit<LastFocus, 'focus'>, position?: THREE.Vector3): void {
-    if (this.disposed || !this.rig.camera) return;
-    this.lastFocus = { ...key, focus };
-    const target = new THREE.Vector3(...focus.target);
-    const destination = position ?? new THREE.Vector3(...focus.position);
-    const info: AreaFocusInfo = {
-      ...key,
-      occluded: focus.occluded,
-      occlusion: focus.occlusion,
-      occluders: [...focus.occluders],
-    };
-    this.rig.flyTo(destination, target, () => {
-      if (this.disposed) return;
-      performance.mark(AREA_FOCUSED_MARK, {
-        detail: { ...key, occluded: focus.occluded, occlusion: focus.occlusion, occluders: focus.occluders.length },
-      });
-    });
-    this.callbacks.onAreaFocus?.(info);
-  }
-
-  /**
    * A highlight or "Zaměřit oblast" is asked for now, and may run only later (behind the model's download, or an area
    * focus still being computed): camera input from here on wins over its flight (#615).
    *
@@ -302,17 +270,12 @@ export class ThreeJSScene {
     return this.rig.holdView();
   }
 
-  /** The camera the area focus is computed for; `null` also when the host wants no area focus. */
-  private focusView(): FocusView | null {
-    return this.callbacks.noAreaFocus ? null : this.rig.focusView();
-  }
-
   /**
    * The default view asked for by the app, not by the user (#615): a subchapter without an area after one with it. An
    * area focus still being computed is dropped; a highlight asked for meanwhile still flies.
    */
   showDefaultView(): void {
-    this.dropPendingAreaFocus();
+    this.areaFocus.drop();
     this.rig.showDefaultView();
   }
 
@@ -329,7 +292,7 @@ export class ThreeJSScene {
    */
   async removeModel(modelId: string): Promise<void> {
     await this.runWithAction('remove-model', async () => {
-      this.dropPendingAreaFocus();
+      this.areaFocus.drop();
       await this.modelManager.removeModel(modelId, (obj) => this.disposalManager.disposeObject(obj));
       this.modelManager.forgetModel(modelId);
       this.partsBlend?.sync();
@@ -347,7 +310,7 @@ export class ThreeJSScene {
 
   /** Another model is chosen: the one on screen leaves the stage at once, before anything of the new one arrives. */
   leaveStage(): void {
-    this.dropPendingAreaFocus();
+    this.areaFocus.drop();
     this.modelManager.detachCurrent();
     this.partsBlend?.sync();
     this.render();
@@ -363,7 +326,7 @@ export class ThreeJSScene {
     signal?: AbortSignal,
     textures?: Promise<unknown>,
   ): Promise<ModelSwitchResult<Model | null>> {
-    this.dropPendingAreaFocus();
+    this.areaFocus.drop();
     const currentModel = this.modelManager.getCurrentModel();
     const attached = !!(currentModel?.modelLoader && this.scene?.children.includes(currentModel.modelLoader));
 
@@ -388,8 +351,7 @@ export class ThreeJSScene {
         ),
       );
       this.callbacks.onProgress?.(100, 'done');
-      this.lastSelectedTextureId = result.lastSelectedTextureId;
-      this.partsBlend?.sync();
+      this.showTexture(result.lastSelectedTextureId);
       this.render();
 
       const shown = result.model;
@@ -417,6 +379,15 @@ export class ThreeJSScene {
       }
       this.doneUnlessBusy();
     });
+  }
+
+  /**
+   * The texture shown now (`null`: the main one or the file's materials); the blend of the areas texture over the main
+   * one follows it. Removing a texture only forgets the id: what is on screen stays as it is until the next switch.
+   */
+  private showTexture(textureId: string | null): void {
+    this.lastSelectedTextureId = textureId;
+    this.partsBlend?.sync();
   }
 
   async removeMainTexture(modelId: string): Promise<void> {
@@ -454,13 +425,10 @@ export class ThreeJSScene {
   async switchOtherTexture(modelId: string, textureId: string): Promise<void> {
     if (!this.holds(modelId)) return;
     await this.runWithAction('switch-other-texture', async () => {
-      this.dropPendingAreaFocus();
+      this.areaFocus.drop();
       const model = this.modelManager.getCurrentModel();
       if (model) {
-        this.lastSelectedTextureId = (
-          await this.textureManager.switchOtherTexture(textureId, model)
-        ).lastSelectedTextureId;
-        this.partsBlend?.sync();
+        this.showTexture((await this.textureManager.switchOtherTexture(textureId, model)).lastSelectedTextureId);
       }
       this.render();
     });
@@ -469,12 +437,11 @@ export class ThreeJSScene {
   async switchToMainTexture(modelId: string): Promise<void> {
     if (!this.holds(modelId)) return;
     await this.runWithAction('switch-main-texture', async () => {
-      this.dropPendingAreaFocus();
+      this.areaFocus.drop();
       const model = this.modelManager.getCurrentModel();
       // Without a main texture: the look of the model's file again.
       if (model) {
-        this.lastSelectedTextureId = (await this.textureManager.switchToMainTexture(model)).lastSelectedTextureId;
-        this.partsBlend?.sync();
+        this.showTexture((await this.textureManager.switchToMainTexture(model)).lastSelectedTextureId);
       }
       this.render();
     });
@@ -503,8 +470,7 @@ export class ThreeJSScene {
     }
 
     await this.runWithAction('apply-mask', async () => {
-      const generation = ++this.focusGeneration;
-      const untouched = this.rig.sinceRequest();
+      const focusOn = this.areaFocus.highlight();
       const model = this.modelManager.getCurrentModel();
       if (!model) return;
       const result = await this.textureManager.applyMaskToMainTexture(
@@ -515,39 +481,17 @@ export class ThreeJSScene {
         opacity,
         correct,
         base,
-        selected || correct ? this.focusView() : null,
+        selected || correct ? this.areaFocus.view() : null,
         this.abort.signal,
       );
       if (!result) return;
-      this.lastSelectedTextureId = result.lastSelectedTextureId;
-      this.partsBlend?.sync();
+      this.showTexture(result.lastSelectedTextureId);
       if (!this.disposed) performance.mark(AREA_HIGHLIGHTED_MARK, { detail: { modelId, textureId, color: maskColor } });
-      if (!result.focus) return;
-      const key = selected ? { modelId, textureId, color: maskColor } : null;
-      // The camera flies to the selected area – in the models detail, a chapter's area link and a quiz texture question
-      // alike (#268). A result opens with its correct area in view instead (also without an answer), and keeps the
-      // selected area's focus – without an answer the correct one's – for "Zaměřit oblast" ({@link focusArea}). The
-      // focus settles after this operation, so the
-      // next highlight never waits for it; one that settles after a newer highlight, a texture switch or dispose is
-      // dropped.
-      this.pendingAreaFocus = Promise.all([result.focus, result.correctFocus]).then(
-        ([focus, correctFocus]) => {
-          if (this.disposed || generation !== this.focusGeneration) return;
-          // An area drawn again (`keepView`) keeps the view, and so does any camera input meanwhile (a preset, the
-          // default view, a turn, a drag – the user took over after choosing the area).
-          const free = !keepView && untouched();
-          if (free && correct && correctFocus)
-            this.animateCameraToMask(correctFocus, { modelId, textureId: correct.textureId, color: correct.color });
-          if (!key) {
-            if (correct && correctFocus)
-              this.lastFocus = { modelId, textureId: correct.textureId, color: correct.color, focus: correctFocus };
-            return;
-          }
-          if (!focus) return;
-          if (free && !correct) this.animateCameraToMask(focus, key);
-          else this.lastFocus = { ...key, focus };
-        },
-        () => undefined,
+      focusOn(
+        result,
+        selected ? { modelId, textureId, color: maskColor } : null,
+        correct && { modelId, textureId: correct.textureId, color: correct.color },
+        keepView,
       );
     });
   }
@@ -598,45 +542,19 @@ export class ThreeJSScene {
     );
   }
 
-  /**
-   * Flies the camera back to a highlighted area ("Zaměřit oblast", #268) from the focus computed with its highlight;
-   * the distance is recomputed for the current view (the canvas may have been resized). `false` when that area has
-   * no focus (not highlighted on this model, or no triangle shows it).
-   */
+  /** "Zaměřit oblast" (#268, {@link AreaFocusCoordinator.focusArea}). */
   focusArea(modelId: string, textureId: string, color: string): boolean {
-    if (this.disposed) return false;
-    const last = this.lastFocus;
-    const current = this.modelManager.getCurrentModel();
-    if (!last || !current || current.id !== modelId || last.modelId !== modelId) return false;
-    if (last.textureId !== textureId || last.color.toLowerCase() !== color.toLowerCase()) return false;
-    const view = this.focusView();
-    const { focus } = last;
-    const distance = view ? focusDistance(focus.radius, view) : focus.distance;
-    const position = new THREE.Vector3(...focus.direction)
-      .multiplyScalar(distance)
-      .add(new THREE.Vector3(...focus.target));
-    this.animateCameraToMask(focus, { modelId, textureId, color: last.color }, position);
-    this.startAnimation();
-    return true;
-  }
-
-  /**
-   * The scene leaves the last highlighted area (another model, a texture, removed or cleared): a focus still being
-   * computed for it must not fly the camera (#268, DEVCR-268 R2-M1), and its worker is stopped.
-   */
-  private dropPendingAreaFocus(): void {
-    this.focusGeneration++;
-    this.textureManager.cancelPendingFocus();
+    return this.areaFocus.focusArea(modelId, textureId, color);
   }
 
   /** Settles when the focus of the last highlight has been applied or dropped (#268). */
   areaFocusSettled(): Promise<void> {
-    return this.pendingAreaFocus;
+    return this.areaFocus.settled();
   }
 
   /** The focus of the last highlighted area (#268), e.g. what hides it; `null` before any. */
   getLastAreaFocus(): LastFocus | null {
-    return this.lastFocus ? { ...this.lastFocus, focus: { ...this.lastFocus.focus } } : null;
+    return this.areaFocus.last();
   }
 
   /** JPEG data URL of the model at `width` × `height`, with the main texture (for the model's thumbnail). */
@@ -665,8 +583,7 @@ export class ThreeJSScene {
     try {
       if (model.loadedMainTexture) {
         await this.textureManager.switchToMainTexture(model);
-        this.lastSelectedTextureId = null;
-        this.partsBlend?.sync();
+        this.showTexture(null);
       }
       this.renderer.setSize(width, height, false);
       camera.aspect = width / height;
@@ -679,16 +596,13 @@ export class ThreeJSScene {
       this.renderer.setSize(originalSize.x, originalSize.y, false);
       camera.aspect = originalAspect;
       camera.updateProjectionMatrix();
-      if (originalSelectedTextureId && model.getOtherTexture(originalSelectedTextureId)) {
-        const restored = await this.textureManager.switchOtherTexture(originalSelectedTextureId, model);
-        this.lastSelectedTextureId = restored.lastSelectedTextureId;
-      } else {
-        this.lastSelectedTextureId = originalSelectedTextureId;
-        if (originalSelectedTextureId === null && model.loadedMainTexture) {
-          await this.textureManager.switchToMainTexture(model);
-        }
+      let shown = originalSelectedTextureId;
+      if (shown && model.getOtherTexture(shown)) {
+        shown = (await this.textureManager.switchOtherTexture(shown, model)).lastSelectedTextureId;
+      } else if (shown === null && model.loadedMainTexture) {
+        await this.textureManager.switchToMainTexture(model);
       }
-      this.partsBlend?.sync();
+      this.showTexture(shown);
       this.render();
     }
   }
@@ -696,7 +610,7 @@ export class ThreeJSScene {
   /** Removes everything from the scene except the light. */
   async clear(): Promise<void> {
     await this.runWithAction('clear', async () => {
-      this.dropPendingAreaFocus();
+      this.areaFocus.drop();
       if (this.scene && this.ambientLight) {
         this.disposalManager.clearScene(this.scene, this.ambientLight, this.modelManager.getCurrentModel());
       }

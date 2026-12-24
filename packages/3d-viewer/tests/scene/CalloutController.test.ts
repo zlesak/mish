@@ -66,6 +66,29 @@ function fakeClock() {
   return clock;
 }
 
+function fixtureResult(): AreaIdResult {
+  // The fixture image (tests/areaIdFixture.ts) for a canvas of its size: of A–E only B is not a sliver.
+  const fixtureCamera = new THREE.PerspectiveCamera(50, 40 / 25, 1, 11);
+  fixtureCamera.position.set(0, 0, 6);
+  fixtureCamera.updateMatrixWorld();
+  const { rgba, width, height } = fixtureRgba(AREA_ID_FIXTURE, () => 0.5);
+  const image = decodeAreaIdImage(rgba, width, height);
+  return {
+    width,
+    height,
+    cssWidth: width,
+    cssHeight: height,
+    camera: {
+      projectionInverse: fixtureCamera.projectionMatrixInverse.elements,
+      matrixWorld: fixtureCamera.matrixWorld.elements,
+      near: 1,
+      far: 11,
+    },
+    layers: [{ keys: ['a', 'b', 'c', 'd', 'e'], image, regions: visibleRegions(image) }],
+    timings: { draw: 0, read: 0, analyse: 0 },
+  };
+}
+
 describe('#286 the tracking of the callouts', () => {
   it('reports the visible dots of the anchors for the model on screen, when the camera changed', async () => {
     const { callouts, deps, camera } = createController();
@@ -217,6 +240,45 @@ describe('#453 the area-ID pass of the callouts', () => {
     expect(dispose).toHaveBeenCalledTimes(3);
   });
 
+  it.each([
+    ['dispose', (c: CalloutController) => Promise.resolve(c.dispose())],
+    ['a new tracking', (c: CalloutController) => c.track('model-1', [anchor('a')], vi.fn())],
+  ])('a pass still running at %s answers to nobody: no frame goes out', async (_name, end) => {
+    const clock = fakeClock();
+    const { callouts } = createController();
+    let answer: (result: AreaIdResult) => void = () => undefined;
+    const run = vi
+      .spyOn(AreaIdPass.prototype, 'run')
+      .mockReturnValue(new Promise<AreaIdResult>((resolve) => (answer = resolve)));
+    const onFrame = vi.fn();
+    await callouts.track('model-1', [anchor('b', [0, 0, 0.5], 'mask')], onFrame);
+    await rest(callouts, clock);
+    expect(run).toHaveBeenCalledTimes(1);
+    await end(callouts);
+    const frames = onFrame.mock.calls.length;
+    answer(fixtureResult());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onFrame.mock.calls.length).toBe(frames);
+  });
+
+  it('one pass serves every rest of a tracking', async () => {
+    const clock = fakeClock();
+    const { callouts, camera } = createController();
+    const run = vi.spyOn(AreaIdPass.prototype, 'run').mockResolvedValue(null);
+    const setLayers = vi.spyOn(AreaIdPass.prototype, 'setLayers');
+    const dispose = vi.spyOn(AreaIdPass.prototype, 'dispose');
+    await callouts.track('model-1', [anchor('a', [0, 0, 0.5], 'mask')], vi.fn());
+    await rest(callouts, clock);
+    camera.position.set(1, 0, 5);
+    camera.lookAt(0, 0, 0);
+    await rest(callouts, clock);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(run.mock.contexts[1]).toBe(run.mock.contexts[0]);
+    expect(setLayers).toHaveBeenCalledTimes(1);
+    callouts.clear();
+    expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
   it('is not made for anchors without an area-index image (none built yet)', async () => {
     const clock = fakeClock();
     const { callouts, textures } = createController();
@@ -230,27 +292,7 @@ describe('#453 the area-ID pass of the callouts', () => {
   it('the selected area keeps its label when it shows only as a sliver; other slivers lose theirs', async () => {
     const clock = fakeClock();
     const { callouts } = createController();
-    // The fixture image (tests/areaIdFixture.ts) for a canvas of its size: of A–E only B is not a sliver.
-    const fixtureCamera = new THREE.PerspectiveCamera(50, 40 / 25, 1, 11);
-    fixtureCamera.position.set(0, 0, 6);
-    fixtureCamera.updateMatrixWorld();
-    const { rgba, width, height } = fixtureRgba(AREA_ID_FIXTURE, () => 0.5);
-    const image = decodeAreaIdImage(rgba, width, height);
-    const result: AreaIdResult = {
-      width,
-      height,
-      cssWidth: width,
-      cssHeight: height,
-      camera: {
-        projectionInverse: fixtureCamera.projectionMatrixInverse.elements,
-        matrixWorld: fixtureCamera.matrixWorld.elements,
-        near: 1,
-        far: 11,
-      },
-      layers: [{ keys: ['a', 'b', 'c', 'd', 'e'], image, regions: visibleRegions(image) }],
-      timings: { draw: 0, read: 0, analyse: 0 },
-    };
-    vi.spyOn(AreaIdPass.prototype, 'run').mockResolvedValue(result);
+    vi.spyOn(AreaIdPass.prototype, 'run').mockResolvedValue(fixtureResult());
     const onFrame = vi.fn();
     callouts.select('d');
     await callouts.track(
