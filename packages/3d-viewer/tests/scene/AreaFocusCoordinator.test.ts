@@ -29,14 +29,19 @@ function focusAt(target: [number, number, number], extra: Partial<AreaFocus> = {
 /** A coordinator on a rig that records its flights; `land` arrives the last one. */
 function createCoordinator() {
   const flights: { position: THREE.Vector3; target: THREE.Vector3; onArrive: () => void }[] = [];
-  const input = { since: false };
+  /** Camera inputs so far. */
+  const input = { count: 0 };
   const rig = {
     camera: new THREE.PerspectiveCamera() as THREE.PerspectiveCamera | null,
     flyTo: vi.fn((position: THREE.Vector3, target: THREE.Vector3, onArrive?: () => void) => {
       flights.push({ position, target, onArrive: onArrive! });
     }),
     focusView: vi.fn((): FocusView | null => VIEW),
-    sinceRequest: vi.fn(() => () => !input.since),
+    // Like the rig's: what counts is the input since it was taken.
+    sinceRequest: vi.fn(() => {
+      const taken = input.count;
+      return () => input.count === taken;
+    }),
   };
   const host = { onAreaFocus: vi.fn<NonNullable<AreaFocusDeps['host']['onAreaFocus']>>() };
   const model = vi.fn((): Model | null => new Model('model-1', '/model.glb'));
@@ -105,10 +110,12 @@ describe('#268 the flight to a highlighted area', () => {
 
   it('camera input since the highlight was asked for keeps the view; the focus is kept', async () => {
     const { coordinator, rig, input, flights } = createCoordinator();
-    const answer = pending(coordinator);
+    // Asked for, the highlight not drawn yet.
+    const drawn = coordinator.highlight();
     expect(rig.sinceRequest).toHaveBeenCalledTimes(1);
-    input.since = true;
-    await answer();
+    input.count++;
+    drawn({ focus: Promise.resolve(focusAt([1, 1, 1])) }, RED, null, false);
+    await coordinator.settled();
     expect(flights).toHaveLength(0);
     expect(coordinator.last()).toMatchObject(RED);
   });

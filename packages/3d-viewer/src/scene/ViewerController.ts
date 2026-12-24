@@ -597,12 +597,19 @@ export class ViewerController {
       // A new one takes the old one's place when it arrives, so the model keeps its picture until then.
       if (model.mainTextureUrl) this.wantTexture(model.id, '', model.mainTextureUrl, active);
       else void this.removeMainTexture(model.id);
-      if (this.shown.activeModelId === model.id) void this.switchToMainTexture(model.id);
+      if (this.shown.activeModelId === model.id) {
+        void this.switchToMainTexture(model.id);
+        this.shown = { ...this.shown, textureId: null };
+      }
     }
     if (sameTextures(previous.textures, model.textures)) return;
     const nextIds = new Map((model.textures ?? []).map((t) => [t.id, t]));
     for (const t of previous.textures ?? []) {
-      if (nextIds.get(t.id)?.url !== t.url) void this.removeOtherTexture(model.id, t.id);
+      if (nextIds.get(t.id)?.url === t.url) continue;
+      void this.removeOtherTexture(model.id, t.id);
+      // Gone from the screen with it: a new file under the same id is shown again once it has arrived (#787).
+      if (nextIds.has(t.id) && this.shown.activeModelId === model.id && this.shown.textureId === t.id)
+        this.shown = { ...this.shown, textureId: null };
     }
     const prevIds = new Map((previous.textures ?? []).map((t) => [t.id, t]));
     for (const t of model.textures ?? []) {

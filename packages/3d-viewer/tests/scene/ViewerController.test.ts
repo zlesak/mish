@@ -939,3 +939,30 @@ describe('#455 the areas texture mode', () => {
     expect(() => controller.setPartsTextureMode('as-is')).not.toThrow();
   });
 });
+
+it('#787 a new file of a texture not shown, or of another model, switches no texture (a highlight stays)', async () => {
+  const { controller, instances } = controllerWithMocks();
+  await controller.init(document.createElement('canvas'));
+  const scene = instances[0]!;
+  const models = (other: string, second: string) => [
+    {
+      id: 'm1',
+      url: '/m1',
+      textures: [
+        { id: 't1', url: '/t1' },
+        { id: 't2', url: other },
+      ],
+    },
+    { id: 'm2', url: '/m2', textures: [{ id: 't1', url: second }] },
+  ];
+  const selection = { activeModelId: 'm1', textureId: 't1' };
+  controller.sync(models('/t2', '/s1'), selection);
+  await controller.idle();
+  scene.switchOtherTexture.mockClear();
+
+  controller.sync(models('/t2b', '/s1b'), selection);
+  await controller.idle();
+
+  expect(scene.removeOtherTexture).toHaveBeenCalledTimes(2);
+  expect(scene.switchOtherTexture).not.toHaveBeenCalled();
+});

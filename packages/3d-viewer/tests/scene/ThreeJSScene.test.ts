@@ -1160,6 +1160,15 @@ describe('#268 camera to the area', () => {
     const { host, subject, currentModel, textureManager } = createSubject();
     const onAreaFocus = vi.fn();
     Object.assign(host, { onAreaFocus });
+    // A focus kept from before: without it "Zaměřit oblast" would have nothing to fly to anyway.
+    textureManager.applyMaskToMainTexture.mockResolvedValueOnce({
+      model: currentModel,
+      lastSelectedTextureId: 'mask-1',
+      focus: Promise.resolve(focusAt([1, 1, 1])),
+    });
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
+    await subject.areaFocusSettled();
+    onAreaFocus.mockClear();
     let resolve: (focus: AreaFocus) => void = () => undefined;
     textureManager.applyMaskToMainTexture.mockResolvedValueOnce({
       model: currentModel,
