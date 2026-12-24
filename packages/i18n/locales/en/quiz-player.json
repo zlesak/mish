@@ -221,6 +221,8 @@
     "acceptable": "Accepted answers: {answers}",
     "exactMatch": "Letter case must match too.",
     "area": "Area {letter}",
+    "areaNamed": "Area {letter}: {name}",
+    "areaUnnamed": "Area {letter}: the name is not available",
     "scene": "3D model with the answer",
     "sceneHint": "The marking on the model shows the answer. The correct area is outlined only when the teacher allowed showing correct answers.",
     "sceneUnanswered": "3D model of the question",

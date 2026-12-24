@@ -340,7 +340,7 @@
         },
         "items": [
           {
-            "content": "Výsledek ukáže skóre s hodnocením (od 90 % <i>Výborně</i>, od 75 % <i>Dobrá práce</i>, od 60 % <i>Splněno</i>, pod tím <i>Nesplněno</i>), počet správných odpovědí a u každé otázky vaši odpověď a jestli byla správně, špatně, nebo nezodpovězena. Správné odpovědi uvidíte jen tehdy, když to autor kvízu povolil; jinak výsledek říká, že je vyučující nezveřejnil.",
+            "content": "Výsledek ukáže skóre s hodnocením (od 90 % <i>Výborně</i>, od 75 % <i>Dobrá práce</i>, od 60 % <i>Splněno</i>, pod tím <i>Nesplněno</i>), počet správných odpovědí a u každé otázky vaši odpověď a jestli byla správně, špatně, nebo nezodpovězena. Správné odpovědi uvidíte jen tehdy, když to autor kvízu povolil; jinak výsledek říká, že je vyučující nezveřejnil. U otázky na model pak správná odpověď uvádí písmeno i název oblasti, například <i>Oblast J: caput femoris</i>.",
             "meta": {},
             "items": []
           },

@@ -1060,7 +1060,11 @@ describe('the answer key never reaches a student before R47 allows it (S1, ASM-0
       expect(body.items.find((i: { questionId: string }) => i.questionId === 'q6').correctAnswer).toEqual({
         type: 'TEXTURE_CLICK',
         letter: letterFor(started.body),
+        areaName: 'Lalok',
       });
+      // ASM-071: the name is a part of the revealed key, so it is nowhere outside it; the id is nowhere at all
+      expect(JSON.stringify(stripped)).not.toMatch(/Lalok|areaName/);
+      expect(JSON.stringify(body)).not.toMatch(/area-|Krk|Nos"/);
     }
     const summary = (
       await h

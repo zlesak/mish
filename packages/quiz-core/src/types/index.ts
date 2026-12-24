@@ -140,11 +140,14 @@ export type Answer =
   | { readonly type: 'ORDERING'; readonly order: readonly string[] }
   | { readonly type: 'TEXTURE_CLICK'; readonly letter: string };
 
-/** The key in the student's terms (same shapes as the answer; the texture key as the attempt's letter), R47. */
+/**
+ * The key in the student's terms (same shapes as the answer; the texture key as the attempt's letter, in a result with
+ * the area's name), R47.
+ */
 export type CorrectAnswer =
   | { readonly type: 'SINGLE_CHOICE'; readonly itemId: string }
   | { readonly type: 'MULTIPLE_CHOICE'; readonly itemIds: readonly string[] }
   | { readonly type: 'OPEN_TEXT'; readonly acceptableAnswers: readonly string[]; readonly exactMatch: boolean }
   | { readonly type: 'MATCHING'; readonly matches: Readonly<Record<string, string>> }
   | { readonly type: 'ORDERING'; readonly order: readonly string[] }
-  | { readonly type: 'TEXTURE_CLICK'; readonly letter: string };
+  | { readonly type: 'TEXTURE_CLICK'; readonly letter: string; readonly areaName?: string };
