@@ -753,7 +753,7 @@ describe('useLocalDraft: offers, late saves and other tabs (#732)', () => {
       b.rerender(<Harness {...props} current={{ text }} dirty />);
       await act(() => vi.advanceTimersByTimeAsync(5000));
     };
-    return { store, saveEnds, type, b };
+    return { store, saveEnds, type, b, left };
   }
 
   it('a late save does not put its text over what was typed since', async () => {
@@ -763,6 +763,38 @@ describe('useLocalDraft: offers, late saves and other tabs (#732)', () => {
     b.unmount();
     await act(async () => {});
     expect(texts(store)).toEqual(['typed in B', 'typed on, ids']);
+  });
+
+  it.each([
+    ['keeps the text typed on', 'keep'],
+    ['has nothing typed on to keep', 'clear'],
+  ] as const)('a late save that %s marks what was typed since, so it is offered later', async (_, end) => {
+    const { store, saveEnds, type, left } = await leftDuringSave();
+    await type('typed in B');
+    const before = store.data.get('u1:chapter:c1')!;
+    if (end === 'keep') await saveEnds();
+    else await act(async () => left.clear());
+    // The server is newer than this record now, and at another version.
+    expect(store.data.get('u1:chapter:c1')).toEqual({ ...before, kept: true });
+  });
+
+  it('a late save leaves a newer record of the same text as it is', async () => {
+    const { store, type, left } = await leftDuringSave();
+    await type('sent, typed on');
+    await act(async () => left.clear());
+    expect(store.data.get('u1:chapter:c1')).not.toHaveProperty('kept');
+  });
+
+  it('"Obnovit" sets aside what another tab wrote meanwhile', async () => {
+    const store = createMemoryStore();
+    await store.put('u1:chapter:new', record('older'));
+    render(<Harness store={store} current={START} dirty={false} now={clock()} />);
+    await screen.findByRole('button', { name: 'Obnovit' });
+    await store.put('u1:chapter:new', record('other tab', NOW + 100));
+    await press('Obnovit');
+    await act(async () => {});
+    expect(texts(store)).toEqual(['older', 'other tab']);
+    expect(store.data.get(`u1:chapter:new~${NOW + 100}`)).toMatchObject({ kept: true });
   });
 
   it('a late save before anything is typed keeps the offer, now of the text as saved', async () => {
@@ -974,4 +1006,21 @@ it('keep(saved) of a save sent before the new item got its id keeps the text of 
   await act(async () => {});
   await act(async () => expect(await sending.keep({ id: 'c9', version: 1 })).toBe(true));
   expect(store.data.get('u1:chapter:c9')).toEqual({ baseVersion: 1, savedAt: NOW, body: { text: 'ab' }, kept: true });
+});
+
+it('a write made for a saved version leaves no earlier timer to write after the editor was left', async () => {
+  const store = createMemoryStore();
+  const put = vi.spyOn(store, 'put');
+  const server = (version: number) => ({ version, updated: null });
+  const view = render(<Harness store={store} id="c1" current={{ text: 'a' }} dirty server={server(1)} />);
+  await act(async () => {});
+  // The save ends before the due write.
+  view.rerender(<Harness store={store} id="c1" current={{ text: 'a' }} dirty server={server(2)} />);
+  await act(async () => {});
+  view.rerender(<Harness store={store} id="c1" current={{ text: 'ab' }} dirty server={server(2)} />);
+  view.unmount();
+  await act(async () => {});
+  put.mockClear();
+  await act(() => vi.advanceTimersByTimeAsync(10_000));
+  expect(put).not.toHaveBeenCalled();
 });

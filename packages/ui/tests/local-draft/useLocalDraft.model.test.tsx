@@ -1,12 +1,12 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createMemoryStore } from '../../src/local-draft/store';
+import { createMemoryStore, shouldOffer } from '../../src/local-draft/store';
 import { useLocalDraft, type LocalDraft } from '../../src/local-draft/useLocalDraft';
 
-// Random steps of two editors of one chapter over one store: the one that was left, whose save may end late, and the
-// one open now. Whatever the order, a typed text is in the open form or in the store, unless the author saved it or
-// discarded it.
+// Random steps of two editors of one chapter over one store: the one that was left, whose save may end late and
+// succeed, and the one open now. Whatever the order, a typed text is the server's, in the open form, or offered after a
+// reload, unless the author saved it (and typed on in that form) or discarded it.
 
 type Body = { text: string };
 type Store = ReturnType<typeof createMemoryStore>;
@@ -38,24 +38,32 @@ interface Open {
   api: LocalDraft;
   type: (body: Body) => void;
   unmount: () => void;
+  /** The form's own save ended and it stays: what the server has now. */
+  saved: (server: Server) => void;
+}
+interface Server {
+  version: number;
+  updated: number;
+  text: string;
 }
 
 function Editor(p: {
   store: Store;
   restored: Body | undefined;
-  server: { version: number; text: string };
+  server: Server;
   now: () => number;
   onRestore: (body: Body) => void;
   out: Open;
 }) {
   const [start] = useState<Body>(() => ({ text: p.server.text }));
+  const [server, setServer] = useState(p.server);
   const [body, setBody] = useState<Body>(p.restored ?? start);
   const dirty = body.text !== start.text;
   const api = useLocalDraft<Body>({
     sub: 'u1',
     kind: 'chapter',
     id: 'c1',
-    server: { version: p.server.version, updated: null },
+    server: { version: server.version, updated: server.updated },
     start,
     current: body,
     dirty,
@@ -65,7 +73,7 @@ function Editor(p: {
     now: p.now,
   });
   useEffect(() => {
-    Object.assign(p.out, { api, form: { body, start, dirty }, type: setBody });
+    Object.assign(p.out, { api, form: { body, start, dirty }, type: setBody, saved: setServer });
   }, [p.out, api, body, start, dirty]);
   return api.offer ? (
     <>
@@ -82,7 +90,7 @@ async function run(seed: number) {
   const store = createMemoryStore();
   let time = 1_000;
   const now = () => ++time;
-  const server = { version: 1, text: '' };
+  const server: Server = { version: 1, updated: 0, text: '' };
   /** Texts the author still counts on. */
   const alive = new Set<string>();
   const steps: string[] = [];
@@ -160,17 +168,24 @@ async function run(seed: number) {
       const last = from.form.body.text;
       server.version++;
       server.text = sent;
+      server.updated = now();
       alive.delete(sent);
       await act(async () => {
         if (last === sent) from.api.clear();
         else if (left && !(await from.api.keep({ id: 'c1', version: server.version }))) from.api.clear();
       });
-      // An editor whose save ended with nothing typed since goes to the detail page.
+      // An editor whose save ended with nothing typed since goes to the detail page; one typed on stays.
       if (!left && last === sent) await leave();
+      else if (!left) await act(async () => from.saved({ ...server }));
       await settle();
     }
-    const stored = new Set([...store.data.values()].map((r) => (r.body as Body).text));
-    const lost = [...alive].filter((t) => !stored.has(t) && open?.form.body.text !== t);
+    // What a page opened anew would offer.
+    const offered = new Set(
+      [...store.data]
+        .filter(([at, record]) => at !== 'u1:chapter:c1' || shouldOffer({ record, server, sameAsStart: false }))
+        .map(([, r]) => (r.body as Body).text),
+    );
+    const lost = [...alive].filter((t) => t !== server.text && !offered.has(t) && open?.form.body.text !== t);
     if (lost.length > 0) return `seed ${seed}: lost ${lost.join()} after ${steps.join(' ')}`;
   }
   await leave();
@@ -181,7 +196,7 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('useLocalDraft: random steps of two editors (#732)', () => {
-  it('no typed text disappears without a save or a discard', async () => {
+  it('no typed text is out of reach without a save or a discard', async () => {
     const failures: string[] = [];
     for (let seed = 1; seed <= RUNS && failures.length < 3; seed++) {
       const failure = await run(seed);

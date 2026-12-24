@@ -2015,6 +2015,26 @@ describe('a save that fails after the author left the editor (#584)', () => {
     throw new TypeError('Failed to fetch');
   };
 
+  it('a save that succeeds late: what was typed in the editor opened meanwhile is still offered', async () => {
+    let answer!: () => Promise<Response>;
+    const open = await leaveBeforeTheAnswer(
+      'PUT',
+      '/api/chapters/c1',
+      () => answer() as unknown as Response,
+      async () => {
+        await save();
+        answer = () => fake(new URL('/api/chapters/c1', 'https://app'), { method: 'PUT', body: '{}' });
+      },
+    );
+    await act(async () => void (await goTo('/chapters/c1/edit')));
+    await screen.findByRole('button', { name: t('editor.localDraft.restore') });
+    await user().type(nameField(), ' jinak');
+    await act(async () => void window.dispatchEvent(new Event('pagehide')));
+    expect(record()?.name).toBe('Stehenní kost jinak');
+    await open();
+    await waitFor(() => expect(drafts.store!.data.get('alice-sub:chapter:c1')).toMatchObject({ kept: true }));
+  });
+
   it.each([
     { what: 'refused', reply: () => problem(422, 'X'), title: 'editor.left.notSaved' },
     {

@@ -102,6 +102,12 @@ interface Offered {
 const changed = new Set<(key: string, record?: DraftRecord) => void>();
 
 /**
+ * A newer text that a late save leaves in place: offered although the server has changed since it was written, which
+ * nothing else would do, as its editor has nothing new to write.
+ */
+const keptAt = (key: string, record: DraftRecord): DraftWrite => [key, { ...record, kept: true }];
+
+/**
  * The editors' local draft (R57, NAV-007): purges old records at start, offers a newer stored version, and writes the
  * current body at most every five seconds while there are unsaved changes, also while an offer is open. An offered
  * record stays until the person answers, over a reload too; several are offered one after another, the newest first.
@@ -141,6 +147,8 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
 
   const write = useCallback(
     async (kept?: true) => {
+      // This write stands for the due one, which must not come later: the editor may be gone by then.
+      clearTimeout(timerRef.current);
       timerRef.current = undefined;
       if (!store || !key || closedRef.current || waitingRef.current) return false;
       const { server, openCreate } = latestRef.current;
@@ -248,9 +256,16 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
     async (at: string, notAfter?: number) => {
       if (!store) return;
       try {
-        if (notAfter !== undefined && ((await store.get(at))?.savedAt ?? 0) > notAfter) return;
-        await store.delete(at);
-        for (const told of changed) told(at);
+        let newer = false;
+        if (notAfter === undefined) await store.delete(at);
+        else {
+          await store.change([at], ([record]) => {
+            newer = (record?.savedAt ?? 0) > notAfter;
+            if (!newer) return [[at, undefined]];
+            return same(record!.body, bodyRef.current) ? [] : [keptAt(at, record!)];
+          });
+        }
+        if (!newer) for (const told of changed) told(at);
       } catch (error) {
         logDraftFailure('delete', error);
       }
@@ -411,12 +426,19 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
       timerRef.current = undefined;
       // In one transaction: the offered text replaces the typed one only once that one is stored beside it.
       void store
-        .change([key], ([held]) => [
-          [at, undefined],
-          ...(overHeld && held ? [[parkedKey(key, held.savedAt), { ...held, kept: true }] satisfies DraftWrite] : []),
-          ...(next ? [[next.at, next.record] satisfies DraftWrite] : []),
-          [key, { ...record, savedAt: time }],
-        ])
+        .change([key], ([held]) => {
+          // A record that could not be set aside, or a text another tab has written meanwhile: not written over.
+          const other =
+            held &&
+            (overHeld ||
+              (isForeign(held) && ![record.body as T, takenRef.current].some((b) => equals(held.body as T, b))));
+          return [
+            [at, undefined],
+            ...(other ? [keptAt(parkedKey(key, held.savedAt), held)] : []),
+            ...(next ? [[next.at, next.record] satisfies DraftWrite] : []),
+            [key, { ...record, savedAt: time }],
+          ];
+        })
         .then(
           () => {
             writtenRef.current.add(time);
@@ -496,7 +518,13 @@ export function useLocalDraft<T>(options: UseLocalDraftOptions<T>): LocalDraft {
                 ? parkedKey(to, savedAt)
                 : to;
           stored = { from: mine?.at ?? at, at, record };
-          return [[at, record], ...(mine && mine.at !== at ? [[mine.at, undefined] satisfies DraftWrite] : [])];
+          // Another editor's text stays under the entity's key.
+          const other = at !== to && there && !same(there.body, record.body) && !same(there.body, bodyRef.current);
+          return [
+            [at, record],
+            ...(mine && mine.at !== at ? [[mine.at, undefined] satisfies DraftWrite] : []),
+            ...(other ? [keptAt(to, there)] : []),
+          ];
         });
         if (!stored) return false;
         // A "new" editor opened meanwhile offers the old text: saving it there would create it twice.

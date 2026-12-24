@@ -1189,6 +1189,29 @@ describe('editing a stored quiz', () => {
     expect(record()?.name).toContain('!');
   });
 
+  it('a save that succeeds late: what was typed in the editor opened meanwhile is still offered', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const usual = replies.update;
+    replies.update = () => gate.then(() => usual()) as unknown as Response;
+    const record = () => drafts.store!.data.get('alice-sub:quiz:q1');
+    await openStored();
+    const u = user();
+    enter(field(t('basics.name')), '!');
+    await u.click(screen.getByRole('button', { name: t('bar.saveDraft') }));
+    await u.click(screen.getByRole('button', { name: t('bar.cancel') }));
+    const dialog = await screen.findByRole('alertdialog', { name: i18n.t('common:save.leave.title') });
+    await u.click(within(dialog).getByRole('button', { name: i18n.t('common:save.leave.leave') }));
+    await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
+    await act(async () => void (await goTo('/quizzes/q1/edit')));
+    await screen.findByRole('button', { name: t('localDraft.restore') });
+    enter(field(t('basics.name')), ' jinak');
+    await act(async () => void window.dispatchEvent(new Event('pagehide')));
+    expect((record()?.body as { name: string }).name).toContain(' jinak');
+    await act(async () => release());
+    await waitFor(() => expect(record()).toMatchObject({ kept: true }));
+  });
+
   it('a save that fails under the question about leaving: after "Zůstat" the keyboard is on the save button', async () => {
     let reject!: (error: Error) => void;
     const gate = new Promise<Response>((_, refuse) => (reject = refuse));
