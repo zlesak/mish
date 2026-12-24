@@ -9,7 +9,14 @@
 // The input has passed the contract's shape check, but nothing here throws on garbage: validateQuiz reports it.
 import { isValidId } from '../limits/index.js';
 import { isRecord, isString, withoutInvisible } from '../shared/text.js';
-import type { Question, Quiz, QuizInput } from '../types/index.js';
+import {
+  isQuestionType,
+  type NormalizedQuiz,
+  type Question,
+  type QuestionType,
+  type Quiz,
+  type QuizInput,
+} from '../types/index.js';
 
 export interface NormalizeOptions {
   /**
@@ -73,28 +80,60 @@ function fresh(makeId: () => string, used: Set<string>): string {
   throw new Error('makeId keeps returning ids already taken; it must be random');
 }
 
-const ITEM_FIELDS = {
+/** The item lists of each type. */
+const ITEM_FIELDS: Readonly<Record<QuestionType, readonly string[]>> = {
   SINGLE_CHOICE: ['options'],
   MULTIPLE_CHOICE: ['options'],
-  ORDERING: ['items'],
+  OPEN_TEXT: [],
   MATCHING: ['leftItems', 'rightItems'],
-} as const satisfies Record<string, readonly string[]>;
+  ORDERING: ['items'],
+  TEXTURE_CLICK: [],
+};
+
+/** The key of a known type as a whitelist copy, its item ids remapped. */
+function normalizeKey(type: QuestionType, key: Rec, map: (field: string, v: unknown) => unknown): Rec {
+  const mapAll = (field: string, v: unknown): unknown => (Array.isArray(v) ? v.map((x) => map(field, x)) : v);
+  switch (type) {
+    case 'SINGLE_CHOICE':
+      return { correctItemId: map('options', key['correctItemId']) };
+    case 'MULTIPLE_CHOICE':
+      return { correctItemIds: mapAll('options', key['correctItemIds']) };
+    case 'ORDERING':
+      return { correctOrder: mapAll('items', key['correctOrder']) };
+    case 'MATCHING': {
+      const m = key['correctMatches'];
+      return {
+        correctMatches: isRecord(m)
+          ? Object.fromEntries(Object.entries(m).map(([l, r]) => [map('leftItems', l), map('rightItems', r)]))
+          : m,
+      };
+    }
+    case 'OPEN_TEXT':
+      return {
+        acceptableAnswers: tidyAcceptableAnswers(key['acceptableAnswers'], key['exactMatch']),
+        exactMatch: key['exactMatch'],
+      };
+    case 'TEXTURE_CLICK': {
+      const a = key['areaId'];
+      return { areaId: isString(a) ? a.trim() : a };
+    }
+  }
+}
 
 function normalizeQuestion(q: Rec, questionId: string, opts: NormalizeOptions, prevQ: Question | undefined): Rec {
   const type = q['type'];
   const out: Rec = { questionId, type, questionText: trimmed(q['questionText']), points: q['points'] };
   const keep = new Set<string>();
   if (prevQ)
-    for (const f of ['options', 'items', 'leftItems', 'rightItems']) {
+    for (const f of Object.values(ITEM_FIELDS).flat()) {
       const list = (prevQ as unknown as Rec)[f];
       if (Array.isArray(list)) for (const it of list as { itemId: string }[]) keep.add(it.itemId);
     }
   const used = new Set<string>();
   // One remap per column: a temporary id means the item of that column with it (first occurrence wins).
   const remaps: Record<string, Map<string, string>> = {};
-  // Own properties only: a type such as `constructor` must not reach Object.prototype (DEVCR MAJOR-1).
-  const fields: readonly string[] =
-    isString(type) && Object.hasOwn(ITEM_FIELDS, type) ? (ITEM_FIELDS as Record<string, readonly string[]>)[type]! : [];
+  // Known types only: a type such as `constructor` must not reach Object.prototype (DEVCR MAJOR-1).
+  const fields = isQuestionType(type) ? ITEM_FIELDS[type] : [];
   for (const field of fields) {
     const list = q[field];
     const remap = new Map<string, string>();
@@ -116,34 +155,8 @@ function normalizeQuestion(q: Rec, questionId: string, opts: NormalizeOptions, p
     });
   }
   const map = (field: string, v: unknown): unknown => (isString(v) ? (remaps[field]?.get(v) ?? v) : v);
-  const mapAll = (field: string, v: unknown): unknown => (Array.isArray(v) ? v.map((x) => map(field, x)) : v);
   const key = q['key'];
-  if (!isRecord(key)) {
-    out['key'] = key;
-  } else if (type === 'SINGLE_CHOICE') {
-    out['key'] = { correctItemId: map('options', key['correctItemId']) };
-  } else if (type === 'MULTIPLE_CHOICE') {
-    out['key'] = { correctItemIds: mapAll('options', key['correctItemIds']) };
-  } else if (type === 'ORDERING') {
-    out['key'] = { correctOrder: mapAll('items', key['correctOrder']) };
-  } else if (type === 'MATCHING') {
-    const m = key['correctMatches'];
-    out['key'] = {
-      correctMatches: isRecord(m)
-        ? Object.fromEntries(Object.entries(m).map(([l, r]) => [map('leftItems', l), map('rightItems', r)]))
-        : m,
-    };
-  } else if (type === 'OPEN_TEXT') {
-    out['key'] = {
-      acceptableAnswers: tidyAcceptableAnswers(key['acceptableAnswers'], key['exactMatch']),
-      exactMatch: key['exactMatch'],
-    };
-  } else if (type === 'TEXTURE_CLICK') {
-    const a = key['areaId'];
-    out['key'] = { areaId: isString(a) ? a.trim() : a };
-  } else {
-    out['key'] = key;
-  }
+  out['key'] = isRecord(key) && isQuestionType(type) ? normalizeKey(type, key, map) : key;
   if (type === 'TEXTURE_CLICK') {
     out['modelId'] = q['modelId'];
     out['textureId'] = q['textureId'];
@@ -155,15 +168,15 @@ function normalizeQuestion(q: Rec, questionId: string, opts: NormalizeOptions, p
  * Normalized copy of `input` (never mutates it). The result is still unvalidated: pass it to validateQuiz (or use
  * parseQuiz, which does both). Unknown fields are dropped.
  */
-export function normalizeQuiz(input: QuizInput, opts: NormalizeOptions): QuizInput {
+export function normalizeQuiz(input: QuizInput, opts: NormalizeOptions): NormalizedQuiz {
   // A body that is not an object stays as it is: validateQuiz reports QUIZ_INVALID (DEVCR MAJOR-1).
-  if (!isRecord(input)) return input;
+  if (!isRecord(input)) return input as NormalizedQuiz;
   const i = input as unknown as Rec;
   const questions = i['questions'];
   const usedQ = new Set<string>();
   // One lookup per question (a hostile body may hold many questions; validation reports the count later).
   const previous = new Map((opts.previous?.questions ?? []).map((p) => [p.questionId, p]));
-  const out: Rec = {
+  const out: NormalizedQuiz = {
     name: trimmed(i['name']),
     description: trimmed(i['description'] ?? ''),
     chapterId: i['chapterId'] ?? null,
@@ -183,5 +196,5 @@ export function normalizeQuiz(input: QuizInput, opts: NormalizeOptions): QuizInp
         })
       : questions,
   };
-  return out as unknown as QuizInput;
+  return out;
 }
