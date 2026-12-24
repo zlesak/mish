@@ -3,6 +3,7 @@ import type { ComponentType } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router';
+import { onlineManager } from '@tanstack/react-query';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n, I18nextProvider, type I18n } from '@mish/i18n';
 import { freshAuth, tokensFor } from '../auth';
@@ -60,8 +61,7 @@ afterEach(() => {
   api.spy.mockClear();
 });
 
-function renderDashboard() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+function renderDashboard(queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   return render(
     <I18nextProvider i18n={i18n}>
       <QueryClientProvider client={queryClient}>
@@ -77,6 +77,25 @@ const actionsGroup = () => screen.getByRole('group', { name: t('actions.title') 
 const settled = async () => {
   await waitFor(() => expect(screen.queryAllByText(/Načítám blok/)).toHaveLength(0));
 };
+/** "Vyžaduje pozornost" once it has answered: its element is the one in the place the answer chose. */
+const answeredAttention = async () => {
+  await settled();
+  return block('attention.title');
+};
+const order = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+const titles = (...keys: string[]) => keys.map((key) => t(`${key}.title`));
+const oneFinding = (u: URL) =>
+  isIssues(u) ? json(page([quiz('q7', 'Kosti pánve', { issueCount: 1 })])) : json(page([]));
+/** An answer held back until the test lets it go. */
+function held(answer: Handler) {
+  let open: () => void = () => undefined;
+  const wait = new Promise<void>((resolve) => (open = resolve));
+  const handler: Handler = async (u) => {
+    await wait;
+    return answer(u);
+  };
+  return { handler, open: () => open() };
+}
 
 describe('teacher overview: blocks (NAV-005)', () => {
   it('greets the teacher and shows the actions in the header and the three blocks, not the student’s', async () => {
@@ -159,19 +178,29 @@ describe('teacher overview: blocks (NAV-005)', () => {
         : json(overview('q1'));
     renderDashboard();
     const submitted = block('submitted.title');
-    await within(submitted).findByText(/Průměr 72\s?%/);
+    await within(submitted).findByText(/^72\s?%$/);
     const items = within(submitted).getAllByRole('listitem');
     expect(items).toHaveLength(2);
-    expect(items[0]!.textContent).toContain(t('submitted.count', { name: 'Kosti stehna', count: 14 }));
-    expect(items[0]!.textContent).toMatch(/72\s?%/);
-    expect(items[0]!.textContent).toMatch(/nejhorší otázka 2 \(38\s?%\)/);
+    // #662: the numbers stand in named columns, not in the name or in a sentence.
+    const numbers = (item: HTMLElement) =>
+      within(item)
+        .queryAllByRole('term')
+        .map((term) => [term.textContent, term.nextElementSibling!.textContent!.replace(/\s/g, ' ')]);
+    expect(numbers(items[0]!)).toEqual([
+      [t('submitted.stats.count'), '14'],
+      [t('submitted.stats.average'), expect.stringMatching(/^72 ?%$/)],
+      [t('submitted.stats.worst'), expect.stringMatching(/^2\. \(38 ?%\)$/)],
+    ]);
+    expect(within(items[0]!).getByText('Kosti stehna')).toBeTruthy();
     expect(
       within(items[0]!)
         .getByRole('link', { name: t('linkLabel', { action: t('submitted.results'), name: 'Kosti stehna' }) })
         .getAttribute('href'),
     ).toBe('/quizzes/q1/results');
-    expect(items[1]!.textContent).toContain(t('submitted.count', { name: 'Kosti pánve', count: 3 }));
-    expect(items[1]!.textContent).not.toContain('nejhorší');
+    expect(numbers(items[1]!)).toEqual([
+      [t('submitted.stats.count'), '3'],
+      [t('submitted.stats.average'), expect.stringMatching(/^81 ?%$/)],
+    ]);
     expect(within(submitted).queryByText(/Můj vlastní pokus/)).toBeNull();
   });
 
@@ -188,7 +217,7 @@ describe('teacher overview: blocks (NAV-005)', () => {
       json(page(u.searchParams.get('learnersOnly') === 'true' ? all.filter((r) => !staff.has(r.userId)) : all));
     const view = renderDashboard();
     const submitted = block('submitted.title');
-    await within(submitted).findByText(/Průměr 72\s?%/);
+    await within(submitted).findByText(/^72\s?%$/);
     expect(within(submitted).getAllByRole('listitem')).toHaveLength(1);
     expect(within(submitted).queryByText(/Jen zkouška/)).toBeNull();
     expect(api.requests('/api/results').map((u) => u.searchParams.get('learnersOnly'))).toEqual(['true']);
@@ -216,7 +245,7 @@ describe('teacher overview: blocks (NAV-005)', () => {
         ? json(page([chapter('c7', 'Svaly zad', { issueCount: 3, updated: '2026-11-25T10:00:00Z' })]))
         : json(page([]));
     renderDashboard();
-    const attention = block('attention.title');
+    const attention = await answeredAttention();
     const links = await within(attention).findAllByRole('link', { name: new RegExp(`^${t('attention.fix')}`) });
     expect(links.map((l) => l.getAttribute('href'))).toEqual(['/chapters/c7/edit', '/quizzes/q7/edit']);
     expect(within(attention).getByText(t('attention.item', { name: 'Kosti pánve', count: 2 }))).toBeTruthy();
@@ -247,7 +276,7 @@ describe('teacher overview: blocks (NAV-005)', () => {
         : json(page([]));
     chapters = (u) => (isIssues(u) ? json(page([chapter('c1', 'Kapitola', { issueCount: 1 })], 1)) : json(page([])));
     renderDashboard();
-    const attention = block('attention.title');
+    const attention = await answeredAttention();
     const all = await within(attention).findByRole('link', { name: t('attention.allQuizzes', { count: 12 }) });
     expect(all.getAttribute('href')).toBe('/quizzes?issues=1');
     expect(
@@ -263,10 +292,183 @@ describe('teacher overview: blocks (NAV-005)', () => {
   it('NAV-010: a list without problems gets no link; the empty state only when both are empty', async () => {
     chapters = (u) => (isIssues(u) ? json(page([chapter('c1', 'Kapitola', { issueCount: 1 })])) : json(page([])));
     renderDashboard();
-    const attention = block('attention.title');
+    const attention = await answeredAttention();
     expect(await within(attention).findByRole('link', { name: t('attention.allChapters', { count: 1 }) })).toBeTruthy();
     expect(within(attention).queryByRole('link', { name: /kvízy/i })).toBeNull();
     expect(within(attention).queryByText(t('attention.empty'))).toBeNull();
+  });
+});
+
+describe('teacher overview: where "Vyžaduje pozornost" stands (#662, NAV-016)', () => {
+  it('reports something: first of all blocks', async () => {
+    quizzes = oneFinding;
+    renderDashboard();
+    await within(await answeredAttention()).findByRole('link', { name: new RegExp(`^${t('attention.fix')}`) });
+    expect(order()).toEqual(titles('attention', 'drafts', 'submitted', 'courses'));
+  });
+
+  it('nothing to report: after the drafts and the submitted quizzes', async () => {
+    renderDashboard();
+    await settled();
+    expect(order()).toEqual(titles('drafts', 'submitted', 'attention', 'courses'));
+  });
+
+  it('until it answers, the blocks wait unseen under one loading message, whatever else has arrived', async () => {
+    const gate = held(oneFinding);
+    quizzes = gate.handler;
+    renderDashboard();
+    expect(await screen.findByText(t('loadingAll'))).toBeTruthy();
+    await within(block('courses.title')).findByText(t('courses.emptyTeacher'));
+    expect(screen.getByText(t('loadingAll'))).toBeTruthy();
+    gate.open();
+    await within(await answeredAttention()).findByRole('link', { name: new RegExp(`^${t('attention.fix')}`) });
+    expect(screen.queryByText(t('loadingAll'))).toBeNull();
+    expect(order()).toEqual(titles('attention', 'drafts', 'submitted', 'courses'));
+  });
+
+  it('a slow answer: the others are shown after a while and the block does not move when it comes late', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const gate = held(oneFinding);
+      quizzes = gate.handler;
+      renderDashboard();
+      await screen.findByText(t('loadingAll'));
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(screen.queryByText(t('loadingAll'))).toBeNull();
+      const attention = block('attention.title');
+      expect(within(attention).getByText(t('loading', { title: t('attention.title') }))).toBeTruthy();
+      // The drafts' quizzes come from the same held path.
+      gate.open();
+      await within(attention).findByRole('link', { name: new RegExp(`^${t('attention.fix')}`) });
+      expect(order()).toEqual(titles('drafts', 'submitted', 'attention', 'courses'));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a failure stays in place; a retry that brings findings moves the block first and the keyboard with it', async () => {
+    quizzes = (u) => (isIssues(u) ? problem(500) : json(page([])));
+    renderDashboard();
+    const retry = await within(await answeredAttention()).findByRole('button', { name: t('error.retry') });
+    expect(order()).toEqual(titles('drafts', 'submitted', 'attention', 'courses'));
+    quizzes = oneFinding;
+    retry.focus();
+    fireEvent.click(retry);
+    await waitFor(() => expect(order()[0]).toBe(t('attention.title')));
+    await within(block('attention.title')).findByRole('link', { name: new RegExp(`^${t('attention.fix')}`) });
+    expect(order()).toEqual(titles('attention', 'drafts', 'submitted', 'courses'));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: t('attention.title') })),
+    );
+  });
+});
+
+describe('teacher overview: after a retry and on return (#662, NAV-016)', () => {
+  it('a retry that brings nothing to report is over: a later refetch moves neither the block nor the keyboard', async () => {
+    quizzes = (u) => (isIssues(u) ? problem(500) : json(page([])));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderDashboard(client);
+    const retry = await within(await answeredAttention()).findByRole('button', { name: t('error.retry') });
+    quizzes = empty;
+    retry.focus();
+    fireEvent.click(retry);
+    await within(block('attention.title')).findByText(t('attention.empty'));
+    (document.activeElement as HTMLElement).blur();
+    quizzes = oneFinding;
+    await act(() => client.invalidateQueries());
+    await within(block('attention.title')).findByRole('link', { name: new RegExp(`^${t('attention.fix')}`) });
+    expect(order()).toEqual(titles('drafts', 'submitted', 'attention', 'courses'));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('a retry by pointer in WebKit (focus on <main>) that brings findings takes the keyboard and the view along', async () => {
+    quizzes = (u) => (isIssues(u) ? problem(500) : json(page([])));
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      renderDashboard();
+      const retry = await within(await answeredAttention()).findByRole('button', { name: t('error.retry') });
+      const gate = held(oneFinding);
+      quizzes = gate.handler;
+      fireEvent.click(retry);
+      // The press landed on <main>, as where a click gives a button no focus.
+      screen.getByRole('main').focus();
+      gate.open();
+      await waitFor(() => expect(order()[0]).toBe(t('attention.title')));
+      const heading = screen.getByRole('heading', { name: t('attention.title') });
+      await waitFor(() => expect(document.activeElement).toBe(heading));
+      expect(scrolled.mock.contexts).toContain(heading);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
+  it('on return the cached answer decides the place; "all in order" first keeps the panel of that place', async () => {
+    quizzes = oneFinding;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = renderDashboard(client);
+    await within(await answeredAttention()).findByRole('link', { name: new RegExp(`^${t('attention.fix')}`) });
+    view.unmount();
+    quizzes = empty;
+    renderDashboard(client);
+    expect(screen.queryByText(t('loadingAll'))).toBeNull();
+    await within(block('attention.title')).findByText(t('attention.empty'));
+    expect(order()).toEqual(titles('attention', 'drafts', 'submitted', 'courses'));
+    expect(block('attention.title').className).not.toMatch(/line/);
+  });
+
+  it('a refetch of a quiz’s numbers that fails leaves the loaded ones alone, with no date over them', async () => {
+    results = () => json(page([result('r1', 'q1', 'Kosti stehna', { userId: 'bart-sub' })]));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderDashboard(client);
+    await settled();
+    const row = () => within(block('submitted.title')).getByRole('listitem');
+    await waitFor(() => expect(within(row()).getAllByRole('term')).toHaveLength(3));
+    overviews = () => problem(500);
+    await act(() => client.invalidateQueries());
+    await waitFor(() =>
+      expect(
+        client
+          .getQueryCache()
+          .getAll()
+          .filter((q) => q.state.status === 'error'),
+      ).toHaveLength(1),
+    );
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(within(row()).getAllByRole('term')).toHaveLength(3);
+    expect(row().textContent).not.toContain(t('submitted.last', { when: '' }).trim());
+  });
+
+  it('all in order in its later place is one line', async () => {
+    renderDashboard();
+    expect((await answeredAttention()).className).toMatch(/line/);
+  });
+
+  it('offline, the note counts every block, "Moje kurzy" too', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = renderDashboard(client);
+    await settled();
+    view.unmount();
+    client.removeQueries({ predicate: (q) => String(q.queryKey[0]).includes('courses') });
+    onlineManager.setOnline(false);
+    try {
+      renderDashboard(client);
+      expect(await screen.findByText(t('offline.title'))).toBeTruthy();
+    } finally {
+      act(() => onlineManager.setOnline(true));
+    }
+  });
+
+  it('on return a block that failed and is asked again does not hold the overview back', async () => {
+    results = () => problem(500);
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const view = renderDashboard(client);
+    await within(block('submitted.title')).findByRole('alert');
+    view.unmount();
+    results = () => new Promise<Response>(() => undefined);
+    renderDashboard(client);
+    expect(screen.queryByText(t('loadingAll'))).toBeNull();
+    expect(within(block('submitted.title')).getByText(t('loading', { title: t('submitted.title') }))).toBeTruthy();
   });
 });
 
@@ -319,7 +521,7 @@ describe('teacher overview: empty states, errors, calls (NAV-005, R55)', () => {
     overviews = () => problem(500);
     chapters = (u) => (isDraft(u) ? json(page([chapter('c1', 'Svaly stehna', { state: 'draft' })])) : json(page([])));
     renderDashboard();
-    const attention = block('attention.title');
+    const attention = await answeredAttention();
     expect((await within(attention).findByRole('alert')).textContent).toContain(
       t('error.title', { title: t('attention.title') }),
     );
@@ -327,11 +529,18 @@ describe('teacher overview: empty states, errors, calls (NAV-005, R55)', () => {
     const submitted = block('submitted.title');
     expect(await within(submitted).findByRole('link', { name: new RegExp(`^${t('submitted.results')}`) })).toBeTruthy();
     expect(within(submitted).getByText(/Kosti stehna/)).toBeTruthy();
-    expect(within(submitted).queryByText(/Průměr/)).toBeNull();
+    // No numbers: the date stands instead, in the room the unseen stand-ins keep, so the row does not shrink.
+    const row = within(submitted).getByRole('listitem');
+    await waitFor(() => expect(row.textContent).toContain(t('submitted.last', { when: '' }).trim()));
+    expect(within(row).queryAllByRole('term')).toHaveLength(0);
+    expect(row.querySelector('dl[aria-hidden="true"]')).not.toBeNull();
     // Retry of the failed block.
     quizzes = (u) => (isIssues(u) ? json(page([quiz('q7', 'Kosti pánve', { issueCount: 1 })])) : json(page([])));
     fireEvent.click(within(attention).getByRole('button', { name: t('error.retry') }));
-    expect(await within(attention).findByRole('link', { name: new RegExp(`^${t('attention.fix')}`) })).toBeTruthy();
+    await waitFor(() => expect(order()[0]).toBe(t('attention.title')));
+    expect(
+      within(block('attention.title')).getByRole('link', { name: new RegExp(`^${t('attention.fix')}`) }),
+    ).toBeTruthy();
   });
 
   it('R55: at most 2 overviews and 8 calls in all (two for "Vyžaduje pozornost"), whatever the results contain; no student-only calls', async () => {
@@ -349,7 +558,7 @@ describe('teacher overview: empty states, errors, calls (NAV-005, R55)', () => {
         : json(page([quiz('q8', 'Koncept', { state: 'draft' })]));
     chapters = () => json(page([chapter('c1', 'Koncept kapitoly', { state: 'draft' })]));
     renderDashboard();
-    await within(block('submitted.title')).findAllByText(/Průměr/);
+    await within(block('submitted.title')).findAllByText(t('submitted.stats.average'));
     await settled();
     expect(api.requests('/api/results/overview')).toHaveLength(2);
     expect(api.requests('/api/chapters').filter(isIssues)).toHaveLength(1);
