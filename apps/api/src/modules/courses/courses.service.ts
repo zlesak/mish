@@ -117,7 +117,7 @@ export class CoursesService {
     // `name` and `searchText` (#449, the listing's search box) both match the name; both given = both apply (AND), as
     // listChapters. Literal (escaped) text against the normalized key: no regex of the caller's, no ReDoS (SRC-002).
     for (const text of [query.name, query.searchText]) {
-      const key = text === undefined ? '' : courseNameKey(text.trim());
+      const key = text === undefined ? '' : courseNameKey(text);
       if (key) base.push({ nameKey: { $regex: literalRegex(key) } });
     }
     // #449: Stav narrows only. It is ANDed with the access filter below, so a student's `draft` is an empty page.
@@ -142,7 +142,8 @@ export class CoursesService {
     const and: Filter<CourseDocument>[] = [access, ...base];
     if (query.visible) and.push({ state: 'published' }, visible!);
     const where: Filter<CourseDocument> = { $and: and };
-    const field = query.sortBy === 'name' ? 'nameKey' : query.sortBy;
+    const field =
+      query.sortBy === 'name' ? 'nameKey' : query.sortBy === 'creatorName' ? 'creatorNameKey' : query.sortBy;
     const dir = query.sortDir === 'asc' ? 1 : -1;
     const sort: Sort = { [field]: dir, _id: dir };
     const [docs, total] = await Promise.all([
@@ -227,6 +228,7 @@ export class CoursesService {
     const chapterIds = await this.checkChapters(principal, input.chapterIds, []);
     if (!chapterIds.ok) return chapterIds;
     const now = new Date();
+    const creatorName = await this.users.displayName(principal.sub);
     const doc: CourseDocument = {
       _id: new ObjectId().toHexString(),
       ...fields.value,
@@ -235,7 +237,8 @@ export class CoursesService {
       chapterIds: chapterIds.value,
       accessGrants: [],
       creatorId: principal.sub,
-      creatorName: await this.users.displayName(principal.sub),
+      creatorName,
+      creatorNameKey: courseNameKey(creatorName ?? ''),
       created: now,
       updated: now,
       version: 1,

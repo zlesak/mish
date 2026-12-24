@@ -31,6 +31,7 @@ import {
   type RelinkReport,
   type TextureDrafts,
 } from '@mish/model-files';
+import { normalizeSearchText } from '@mish/content';
 import { UsersPublicApi } from '../users';
 import { OperationFailedError, OperationsService, type OperationContext, type OperationView } from '../operations';
 import { deleteFiles, readAll } from './file-store';
@@ -42,7 +43,6 @@ import {
   MODELS_COLLECTION,
   NOT_IN_USE,
   modelLocation,
-  nameKey,
   previousFileIds,
   toObjectId,
   UPLOADS_COLLECTION,
@@ -172,15 +172,16 @@ export class ModelsService implements OnModuleInit {
     const access = this.accessFilter(filter);
     if (access === null) return { total: 0, page: query.page, elements: [] as ModelDocument[] };
     const where: Filter<ModelDocument>[] = [access];
-    const text = [query.name, query.searchText].filter((t): t is string => t !== undefined && t.trim() !== '');
-    for (const t of text) where.push({ nameKey: { $regex: literalRegex(nameKey(t.trim())) } });
+    for (const text of [query.name, query.searchText]) {
+      const key = normalizeSearchText(text ?? '');
+      if (key) where.push({ nameKey: { $regex: literalRegex(key) } });
+    }
     if (query.state !== undefined) where.push({ state: query.state });
     if (query.creatorId !== undefined) where.push({ creatorId: { $in: query.creatorId } });
     // model.yaml: a case- and accent-insensitive part of the author's name (`creatorNameKey`), literal like the
     // chapters filter (DEVCR-M2-9 MINOR-3).
-    if (query.creatorName?.trim()) {
-      where.push({ creatorNameKey: { $regex: literalRegex(nameKey(query.creatorName.trim())) } });
-    }
+    const creatorName = normalizeSearchText(query.creatorName ?? '');
+    if (creatorName) where.push({ creatorNameKey: { $regex: literalRegex(creatorName) } });
     if (query.ownerId !== undefined) where.push({ ownerId: query.ownerId });
     const range = (from?: string, to?: string) => ({
       ...(from === undefined ? {} : { $gte: new Date(from) }),
@@ -346,7 +347,7 @@ export class ModelsService implements OnModuleInit {
         const doc: ModelDocument = {
           _id: id,
           name,
-          nameKey: nameKey(name),
+          nameKey: normalizeSearchText(name),
           description: input.description ?? null,
           studentDescription: input.studentDescription ?? null,
           state: 'draft',
@@ -354,7 +355,7 @@ export class ModelsService implements OnModuleInit {
           processingOperationId: operation.id,
           creatorId: principal.sub,
           creatorName,
-          creatorNameKey: nameKey(creatorName ?? ''),
+          creatorNameKey: normalizeSearchText(creatorName ?? ''),
           ownerId: principal.sub,
           created: now,
           updated: now,
@@ -413,7 +414,7 @@ export class ModelsService implements OnModuleInit {
         if (input.files !== undefined && current.pending !== null) throw new Abort({ code: 'MODEL_PROCESSING' });
         const set: Partial<ModelDocument> = {
           name,
-          nameKey: nameKey(name),
+          nameKey: normalizeSearchText(name),
           description: input.description ?? null,
           studentDescription: input.studentDescription ?? null,
           // MOD-034: absent = unchanged, null = deleted.
@@ -996,7 +997,7 @@ export class ModelsService implements OnModuleInit {
   }
 
   async findIdsByName(q: string, limit: number): Promise<string[]> {
-    const key = nameKey(q.trim());
+    const key = normalizeSearchText(q);
     if (key === '') return [];
     const docs = await this.models()
       .find({ nameKey: { $regex: literalRegex(key) } }, { projection: { _id: 1 } })

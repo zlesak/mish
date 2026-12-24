@@ -7,7 +7,11 @@ import { createCheckFollower } from '../../src/form/checkFollower';
 import { useUploads, type UploadDeps } from '../../src/form/useUploads';
 
 const obj = 'v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nf 1/1 2/1 3/1\n';
-const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xd9]);
+// A frame, a scan and the end marker: a whole picture by its structure.
+const jpeg = new Uint8Array([
+  0xff, 0xd8, 0xff, 0xc0, 0x00, 0x0b, 0x08, 0, 64, 0, 64, 0x01, 0x01, 0x11, 0x00,
+  0xff, 0xda, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3f, 0x00, 0x12, 0xff, 0xd9,
+]); // prettier-ignore
 const files = () => [
   new File([obj], 'koule.obj'),
   ...Array.from({ length: 7 }, (_, i) => new File([jpeg], `textura-${i}.jpg`)),

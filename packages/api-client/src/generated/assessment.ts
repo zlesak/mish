@@ -432,6 +432,18 @@ export type AnswerSaved = AttemptTiming & {
    * @minimum 0
    */
   savedSeq: number;
+  /**
+   * `true`, když je uložená odpověď stejná jako poslaná (i když ji uložil dřívější stejný požadavek; na
+   * pořadí klíčů objektu nezáleží). `false` se `savedSeq` rovným poslanému `clientSeq` znamená, že pod
+   * tímto číslem už je jiná odpověď (druhá karta): platí ta, klient ji převezme ze `storedAnswer`
+   * (ASM-054).
+   */
+  stored: boolean;
+  /**
+   * Uložená odpověď studenta na tuto otázku, stejně jako v `savedAnswers`; jen když `stored` je `false`.
+   * Klient ji zobrazí hned, bez dalšího čtení.
+   */
+  storedAnswer?: StudentAnswer;
 };
 
 export type AttemptSubmitAnswersItem = {
@@ -568,7 +580,9 @@ export interface OpenTextAnswerKey {
   type: OpenTextAnswerKeyType;
   /**
    * Server je ořízne a vynechá prázdné; duplicity sloučí podle `exactMatch` (QZ-022): bez přesné shody
-   * i ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné.
+   * i ty, které se liší jen velikostí písmen, s přesnou shodou jen stejné. Neviditelné znaky (U+00AD,
+   * U+034F, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) se při tom ani při hodnocení
+   * nepočítají a každá mezera Unicode (`Zs`, i nezlomitelná) platí za obyčejnou; text se ukládá, jak přišel.
    * @minItems 1
    * @maxItems 20
    * @items.minLength 1
@@ -1778,11 +1792,18 @@ export type ListQuizResultsParams = {
    * @maximum 100
    */
   size?: number;
-  /** Pole pro řazení (#91 řazení podle skóre). */
+  /**
+   * Pole pro řazení (#91 řazení podle skóre). `name` a `userName` (jméno studenta uložené při vzniku výsledku) se řadí bez ohledu na
+   * diakritiku a velikost písmen (SRC-008);
+   * stejné hodnoty rozhodne id, takže pořadí drží i mezi stránkami.
+   */
   sortBy?: ListQuizResultsSortBy;
   /** Směr řazení. */
   sortDir?: ListQuizResultsSortDir;
-  /** Část názvu, bez ohledu na velikost písmen (doslovně, ne jako regex). Nejvýš 200 znaků (#414). */
+  /**
+   * Část názvu, bez ohledu na velikost písmen, diakritiku a počet či druh mezer (SRC-008; doslovně, ne jako regex).
+   * Jen mezery a diakritická znaménka nefiltrují. Nejvýš 200 znaků (#414).
+   */
   name?: QueryText;
   /**
    * Spodní mez okamžiku vytvoření (včetně), okamžik v UTC. UI posílá UTC hranice lokálního dne uživatele
@@ -2471,7 +2492,7 @@ export const getSaveAttemptAnswerUrl = (attemptId: string, questionId: QuestionI
  * (přeházené požadavky nepřepíšou novější odpověď, ASM-054). Klient čísluje od `savedSeq` otázky, které mu
  * server vrátil (`savedAnswers` ve startu a v `getQuizAttempt`, odpověď na zápis): další zápis = `savedSeq + 1`,
  * u otázky bez uložené odpovědi od 1; po obnovení stránky tedy nezačíná od nuly. Vrácené `savedSeq` vyšší než
- * poslané znamená, že klient zastaral (druhá karta), a načte pokus znovu. Idempotentní podle přirozeného klíče
+ * poslané nebo `stored: false` znamená, že klient zastaral (druhá karta), a načte pokus znovu. Idempotentní podle přirozeného klíče
  * (pokus, otázka, `clientSeq`). Odpověď se ověří proti snímku pokusu (typ, `itemId` z otázky, písmeno
  * z pokusu, text nejvýš 1000 znaků): neznámá otázka nebo neplatná odpověď → `422 ANSWER_INVALID`
  * s `pointer` nebo `parameter`, nikdy tiché zahození (ASM-057). Přijímá se do `deadline` + 15 s včetně;
@@ -2543,7 +2564,7 @@ export type SaveAttemptAnswerMutationVariables = { attemptId: string; questionId
  * (přeházené požadavky nepřepíšou novější odpověď, ASM-054). Klient čísluje od `savedSeq` otázky, které mu
  * server vrátil (`savedAnswers` ve startu a v `getQuizAttempt`, odpověď na zápis): další zápis = `savedSeq + 1`,
  * u otázky bez uložené odpovědi od 1; po obnovení stránky tedy nezačíná od nuly. Vrácené `savedSeq` vyšší než
- * poslané znamená, že klient zastaral (druhá karta), a načte pokus znovu. Idempotentní podle přirozeného klíče
+ * poslané nebo `stored: false` znamená, že klient zastaral (druhá karta), a načte pokus znovu. Idempotentní podle přirozeného klíče
  * (pokus, otázka, `clientSeq`). Odpověď se ověří proti snímku pokusu (typ, `itemId` z otázky, písmeno
  * z pokusu, text nejvýš 1000 znaků): neznámá otázka nebo neplatná odpověď → `422 ANSWER_INVALID`
  * s `pointer` nebo `parameter`, nikdy tiché zahození (ASM-057). Přijímá se do `deadline` + 15 s včetně;

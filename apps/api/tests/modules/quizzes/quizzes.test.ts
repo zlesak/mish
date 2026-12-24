@@ -42,6 +42,14 @@ import { makeItemId, QuizzesService } from '../../../src/modules/quizzes/quizzes
 import { gateAreas, settledWithin } from '../../shared/areas-gate.fixture';
 import { areaIdOf, modelAreas } from '../../shared/areas.fixture';
 import { afterNextRead } from '../../shared/write-races';
+import {
+  AUTHORS,
+  AUTHORS_ASCENDING,
+  EMPTY_AFTER_FOLDING,
+  HITS,
+  MISSES,
+  SEARCHED_NAME,
+} from '../../shared/name-queries';
 
 // The quizzes module end to end on a Testcontainers Mongo replica set (M3-4 Done): QZ rules of the service layer, the
 // key only for owner and admin (AUTH-013, S1, S2/QZ-045), read access by the matrix in detail and list (D7, R49),
@@ -644,6 +652,36 @@ describe('read access: detail and list agree (D7, QZ-039, QZ-040, QZ-042, R49)',
       .set(await carol())
       .send({ ...input({ name: 'Upraveno správcem' }), version: 1 });
     expect(admin.status, JSON.stringify(admin.body)).toBe(200);
+  });
+
+  it('#733: name, searchText and creatorName without diacritics, any case and spacing, literally', async () => {
+    const named: Who = async () => ({
+      Authorization: `Bearer ${await issuer.token({ sub: 'ondrej', roles: ['teacher'], claims: { name: SEARCHED_NAME } })}`,
+    });
+    const found = (await createQuiz({ name: SEARCHED_NAME }, named)).id;
+    await createQuiz({ name: 'Pánev' });
+    const list = async (query: Record<string, string>) => {
+      const res = await get(`/api/quizzes?${new URLSearchParams(query)}`, alice);
+      expect(res.status, JSON.stringify(res.body)).toBe(200);
+      return (res.body.elements as { id: string }[]).map((e) => e.id);
+    };
+    for (const param of ['name', 'searchText', 'creatorName']) {
+      for (const q of HITS) expect(await list({ [param]: q }), `${param}=${q}`).toEqual([found]);
+      for (const q of MISSES) expect(await list({ [param]: q }), `${param}=${q}`).toEqual([]);
+      for (const q of EMPTY_AFTER_FOLDING) expect(await list({ [param]: q }), `${param}=${q}`).toHaveLength(2);
+    }
+  });
+
+  it('sortBy=creatorName orders the authors without regard to diacritics and case', async () => {
+    for (const [i, name] of AUTHORS.entries())
+      await createQuiz({ name: 'Kvíz' }, async () => ({
+        Authorization: `Bearer ${await issuer.token({ sub: `autor-${i}`, roles: ['teacher'], claims: { name } })}`,
+      }));
+    for (const sortDir of ['asc', 'desc']) {
+      const res = await get(`/api/quizzes?sortBy=creatorName&sortDir=${sortDir}`, alice);
+      const names = (res.body.elements as { creatorName: string }[]).map((e) => e.creatorName);
+      expect(sortDir === 'asc' ? names : names.reverse()).toEqual(AUTHORS_ASCENDING);
+    }
   });
 
   it('QZ-042/SRC-009: filters by chapter, state, owner, author and name (literal, without case and diacritics); sort by author', async () => {

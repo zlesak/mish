@@ -55,6 +55,7 @@ import {
 } from '../../../src/modules/courses/join-code';
 import { GroupsService } from '../../../src/modules/courses/groups.service';
 import { COURSES_CLOCK } from '../../../src/modules/courses/join-limit';
+import { EMPTY_AFTER_FOLDING, HITS, MISSES, SEARCHED_NAME } from '../../shared/name-queries';
 
 // The `courses` module (V11-7, ADR 0007 R60–R62) in the app's composition on a Testcontainers Mongo replica set: groups
 // (CRS-014, CRS-015, CRS-019), the join code and its limit (CRS-017, CRS-018) on a fake clock, chapter access through a
@@ -485,6 +486,17 @@ describe('CRS-019: another teacher’s group does not exist for a teacher (Q14 B
     ]);
     const named = await call('get', '/api/groups?name=DANINA', carol);
     expect(named.body.elements.map((g: { id: string }) => g.id)).toEqual([danas]);
+  });
+
+  it('#733: groups are found by name without diacritics, any case and spacing, literally', async () => {
+    const found = await createGroup(SEARCHED_NAME);
+    const list = async (name: string) =>
+      (await call('get', `/api/groups?name=${encodeURIComponent(name)}`, alice)).body.elements.map(
+        (g: { id: string }) => g.id,
+      ) as string[];
+    for (const q of HITS) expect(await list(q), q).toEqual([found]);
+    for (const q of MISSES) expect(await list(q), q).toEqual([]);
+    for (const q of EMPTY_AFTER_FOLDING) expect(await list(q), q).toEqual(await list(''));
   });
 
   it('CRS-019: carol (admin) reads and manages dana’s group; students get 403 ROLE_REQUIRED on every group route', async () => {

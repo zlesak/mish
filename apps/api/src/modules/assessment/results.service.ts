@@ -12,6 +12,7 @@ import {
   type Principal,
   type ResourceFacts,
 } from '@mish/service-kit';
+import { normalizeSearchText } from '@mish/content';
 import { UsersPublicApi } from '../users';
 import { literalRegex, queryText } from '../../shared/query-text';
 import { resultFacts, resultReadFilter } from './access';
@@ -183,8 +184,8 @@ export class ResultsService {
     // #395: the stored mark of the attempt (`learner`, #383), the same as overview(); it never leaves the server. No
     // index of its own: it rides on the access / quiz / user index scans, and staff trials are the rare case.
     if (query.learnersOnly) and.push({ learner: true });
-    const name = query.name?.trim();
-    if (name) and.push({ name: { $regex: literalRegex(name), $options: 'i' } });
+    const name = normalizeSearchText(query.name ?? '');
+    if (name) and.push({ nameKey: { $regex: literalRegex(name) } });
     if (query.createdFrom !== undefined || query.createdTo !== undefined) {
       and.push({
         created: {
@@ -195,7 +196,9 @@ export class ResultsService {
     }
     const where: Filter<ResultDocument> = and.length === 1 ? and[0]! : { $and: and };
     const dir = query.sortDir === 'asc' ? 1 : -1;
-    const sort: Sort & Record<string, 1 | -1> = { [query.sortBy]: dir, _id: dir };
+    // SRC-008: the two names are ordered by their folded keys.
+    const field = query.sortBy === 'name' ? 'nameKey' : query.sortBy === 'userName' ? 'userNameKey' : query.sortBy;
+    const sort: Sort & Record<string, 1 | -1> = { [field]: dir, _id: dir };
 
     let docs: ResultDocument[];
     let total: number;
