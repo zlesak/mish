@@ -5,6 +5,16 @@ import actions from '../layout/actions.module.css';
 import styles from './PlainSessionExpired.module.css';
 import type { Failure } from './useReauthentication';
 
+/** Says that signing in is under way: there from the start, so that a screen reader is told when it fills. */
+export function SigningInStatus({ busy }: { busy: boolean }) {
+  const { t } = useTranslation('shell');
+  return (
+    <span role="status" className={styles.status}>
+      {busy ? t('session.signingIn') : ''}
+    </span>
+  );
+}
+
 interface DialogProps {
   busy: boolean;
   failed: Failure;
@@ -57,6 +67,7 @@ export function PlainSessionDialog({ busy, failed, onSignIn, onClose }: DialogPr
       <h2 id={titleId}>{t('session.expiredTitle')}</h2>
       <p id={textId}>{t('session.expiredText')}</p>
       {failed ? <p role="alert">{failed === 'unavailable' ? t('session.unavailable') : t('session.failed')}</p> : null}
+      <SigningInStatus busy={busy} />
       <div className={actions.row}>
         <button type="button" className={`${actions.button} ${actions.secondary}`} onClick={onClose}>
           {t('session.later')}
@@ -74,19 +85,23 @@ export function PlainSessionDialog({ busy, failed, onSignIn, onClose }: DialogPr
 /** The same for the notice on a protected page. */
 export function PlainSessionNotice({ busy, failed, onSignIn }: Omit<DialogProps, 'onClose'>) {
   const { t } = useTranslation('shell');
+  // The status is beside the alert, and the button's new name is kept out of it: told once.
   return (
-    <div className={styles.notice} role="alert">
-      <h2>{t('session.expiredTitle')}</h2>
-      <p>
-        {failed === 'unavailable'
-          ? t('session.unavailable')
-          : failed
-            ? t('session.failed')
-            : t('session.dismissedText')}
-      </p>
-      <button type="button" className={`${actions.button} ${actions.primary}`} onClick={onSignIn}>
-        {busy ? t('session.signingIn') : t('session.signInAgain')}
-      </button>
-    </div>
+    <>
+      <SigningInStatus busy={busy} />
+      <div className={styles.notice} role="alert">
+        <h2>{t('session.expiredTitle')}</h2>
+        <p>
+          {failed === 'unavailable'
+            ? t('session.unavailable')
+            : failed
+              ? t('session.failed')
+              : t('session.dismissedText')}
+        </p>
+        <button type="button" aria-live="off" className={`${actions.button} ${actions.primary}`} onClick={onSignIn}>
+          {busy ? t('session.signingIn') : t('session.signInAgain')}
+        </button>
+      </div>
+    </>
   );
 }

@@ -1,6 +1,6 @@
 import { useTranslation } from '@mish/i18n';
 import { ErrorBoundary } from '../ErrorBoundary';
-import { PlainSessionNotice } from './PlainSessionExpired';
+import { PlainSessionNotice, SigningInStatus } from './PlainSessionExpired';
 import { useReauthentication, type Failure } from './useReauthentication';
 import { useSessionParts } from './useSessionParts';
 
@@ -42,13 +42,25 @@ function Notice({
   const { t } = useTranslation('shell');
   const { Notification } = parts.notification;
   const { Button } = parts.button;
+  // The status is beside the alert, and the button's new name is kept out of it: told once.
   return (
-    <Notification
-      tone="warning"
-      title={t('session.expiredTitle')}
-      action={<Button onPress={onSignIn}>{busy ? t('session.signingIn') : t('session.signInAgain')}</Button>}
-    >
-      {failed === 'unavailable' ? t('session.unavailable') : failed ? t('session.failed') : t('session.dismissedText')}
-    </Notification>
+    <>
+      <SigningInStatus busy={busy} />
+      <Notification
+        tone="warning"
+        title={t('session.expiredTitle')}
+        action={
+          <span aria-live="off">
+            <Button onPress={onSignIn}>{busy ? t('session.signingIn') : t('session.signInAgain')}</Button>
+          </span>
+        }
+      >
+        {failed === 'unavailable'
+          ? t('session.unavailable')
+          : failed
+            ? t('session.failed')
+            : t('session.dismissedText')}
+      </Notification>
+    </>
   );
 }

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // The sign-in service does not answer: the pages and the re-login say so.
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -145,6 +145,26 @@ describe('signing in again while signing in does not work', () => {
     popup.closed = true;
     expect(await screen.findByText(shell('session.failed'), {}, { timeout: 3000 })).toBeTruthy();
     expect(screen.getByRole('button', { name: shell('session.signInAgain') })).toBeTruthy();
+  });
+
+  it('a screen reader is told once that signing in is under way, in the dialog and in the notice', async () => {
+    const setup = await expired(true);
+    setup.port.signinUrl.mockResolvedValue('https://kc/auth?mode=popup');
+    setup.environment.popupSignin.mockImplementation(() => new Promise<string>(() => undefined));
+    const told = () => screen.getAllByRole('status').filter((el) => el.textContent === shell('session.signingIn'));
+    const dialog = await screen.findByRole('alertdialog');
+    // There, and empty, before there is anything to say.
+    expect(within(dialog).getByRole('status').textContent).toBe('');
+    fireEvent.click(within(dialog).getByRole('button', { name: shell('session.signInAgain') }));
+    expect(within(dialog).getByRole('status').textContent).toBe(shell('session.signingIn'));
+
+    await act(async () => setup.client.dismissReauthentication());
+    const button = await screen.findByRole('button', { name: shell('session.signingIn') });
+    expect(told()).toHaveLength(1);
+    // The notice is an alert: its button's new name is not announced by it a second time.
+    const alert = button.closest('[role="alert"]')!;
+    expect(button.closest('[aria-live="off"]')).not.toBeNull();
+    expect(alert.contains(told()[0]!)).toBe(false);
   });
 
   it('the notice too, on a page any signed-in user opens', async () => {

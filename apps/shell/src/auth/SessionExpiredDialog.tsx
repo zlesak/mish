@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useAuth } from '@mish/auth';
 import { useTranslation } from '@mish/i18n';
 import { ErrorBoundary } from '../ErrorBoundary';
-import { PlainSessionDialog } from './PlainSessionExpired';
+import { PlainSessionDialog, SigningInStatus } from './PlainSessionExpired';
 import { useReauthentication, type Failure } from './useReauthentication';
 import { useSessionParts } from './useSessionParts';
 
@@ -76,6 +76,7 @@ function ExpiredDialog({
       )}
     >
       <p>{t('session.expiredText')}</p>
+      <SigningInStatus busy={busy} />
       {failed ? <p role="alert">{failed === 'unavailable' ? t('session.unavailable') : t('session.failed')}</p> : null}
     </Dialog>
   );
