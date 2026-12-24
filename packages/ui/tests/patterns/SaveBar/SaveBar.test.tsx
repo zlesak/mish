@@ -194,6 +194,20 @@ describe('the page behind a link of a message (#660)', () => {
     for (let i = 0; i < 2; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(scrollTo).toHaveBeenCalledWith(window.scrollX, 200);
   });
+
+  it('follows the link when it is pressed: a click moves the focus on to the field at once', async () => {
+    const scrollTo = vi.fn();
+    vi.stubGlobal('scrollTo', scrollTo);
+    vi.stubGlobal('scrollY', 900);
+    view({ notices: <a href="#name">Vyplňte název.</a> });
+    screen.getByRole('link', { name: 'Vyplňte název.' }).focus();
+    const field = document.body.appendChild(document.createElement('input'));
+    field.focus();
+    vi.stubGlobal('scrollY', 100);
+    for (let i = 0; i < 2; i += 1) await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(scrollTo).not.toHaveBeenCalled();
+    field.remove();
+  });
 });
 
 describe('revealNotice', () => {

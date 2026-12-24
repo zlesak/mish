@@ -167,6 +167,8 @@ function showInBox(event: ReactFocusEvent<HTMLDivElement>): void {
   const around = box.getBoundingClientRect();
   const page = around.top >= 0 && around.bottom <= window.innerHeight ? window.scrollY : undefined;
   const show = () => {
+    // A click goes on to the field at once: the page is where it should be.
+    if (document.activeElement !== target) return;
     if (page !== undefined && window.scrollY !== page) window.scrollTo(window.scrollX, page);
     const seen = box.getBoundingClientRect();
     const item = target.getBoundingClientRect();
