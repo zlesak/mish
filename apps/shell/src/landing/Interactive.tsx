@@ -15,6 +15,9 @@ import { useHydrated, useLow, useReducedMotion, useStepScroll, useWide } from '.
 import styles from './Interactive.module.css';
 import './snap.css';
 
+/** How long the choices wait for the live model before the names are offered instead, ms. */
+const LOADING_LIMIT = 20_000;
+
 const RIGHT_MARK = ' ✓';
 const WRONG_MARK = ' ✕';
 
@@ -58,19 +61,33 @@ export function Interactive({
   const [live, setLive] = useState(false);
   const low = useLow();
   // The choices are laid out as buttons from the start, so nothing moves when the model is drawn; until then they are
-  // disabled: there is nothing to see yet, and before the script runs a button would do nothing.
-  const onModel = source.scan && !unavailable && !low;
+  // disabled: there is nothing to see yet, and before the script runs a button would do nothing. A model that takes too
+  // long is not waited for: the choices become text and names until it comes.
+  const [timedOut, setTimedOut] = useState(false);
+  useEffect(() => {
+    if (!source.scan) return;
+    const limit = window.setTimeout(() => setTimedOut(true), LOADING_LIMIT);
+    return () => window.clearTimeout(limit);
+  }, [source.scan]);
+  const late = timedOut && !live;
+  const onModel = source.scan && !unavailable && !low && !late;
   const ready = onModel && live;
+  // A reader who has begun answering with names goes on with them when the model comes.
+  const [byName, setByName] = useState(false);
+  const quizOnModel = onModel && !byName;
   const state = { scene, chapterArea, modelArea, paint, quiz };
 
-  const answer = (option: number) => dispatch({ type: 'answer', option });
+  const answer = (option: number) => {
+    if (late) setByName(true);
+    dispatch({ type: 'answer', option });
+  };
   /** A click on the model means what the step is about: a choice in the chapter and the list, an answer in the quiz. */
   const pick = (area: string | null) => {
     if (!area) return;
     if (scene === 'model') setModelArea(area);
     else if (scene === 'chapter' && CHAPTER_TERMS.some((terms) => Object.values<string>(terms).includes(area)))
       setChapterArea(area);
-    else if (scene === 'quiz') {
+    else if (scene === 'quiz' && quizOnModel) {
       const option = QUIZ[quiz.index]?.options.indexOf(area) ?? -1;
       if (option >= 0) answer(option);
     }
@@ -90,8 +107,11 @@ export function Interactive({
     [t],
   );
   const shot = source.scan ? scanShot(state, layout, source.views ?? NEUTRAL_VIEWS) : standInShot(state, layout);
+  // Without letters to answer with, the question is about a name: the model shows none of its own.
   const labels: readonly StageLabelSpec[] = source.scan
-    ? labelsFor(state, layout)
+    ? scene === 'quiz' && !quizOnModel
+      ? []
+      : labelsFor(state, layout)
     : scene === 'intro'
       ? standInLabels
       : [];
@@ -120,6 +140,7 @@ export function Interactive({
           onPick={pick}
           onUnavailable={() => setUnavailable(true)}
           onLive={() => setLive(true)}
+          loading={onModel && !live}
         />
       </div>
 
@@ -213,7 +234,7 @@ export function Interactive({
             <p className={actions.muted}>
               {onModel ? t('landing.structures.intro') : t('landing.structures.introStill')}
             </p>
-            {source.scan && source.areas && !unavailable && !low ? (
+            {onModel && source.areas ? (
               <label className={styles.check}>
                 <input
                   type="checkbox"
@@ -269,11 +290,14 @@ export function Interactive({
             <h2 id={titles.quiz}>{t('landing.quiz.title')}</h2>
             <Quiz
               quiz={quiz}
-              onModel={onModel}
-              ready={ready}
+              onModel={quizOnModel}
+              ready={quizOnModel && live}
               onAnswer={answer}
               onNext={() => dispatch({ type: 'next' })}
-              onRestart={() => dispatch({ type: 'restart' })}
+              onRestart={() => {
+                setByName(false);
+                dispatch({ type: 'restart' });
+              }}
             />
           </div>
         </div>

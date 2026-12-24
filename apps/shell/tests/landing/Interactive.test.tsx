@@ -78,6 +78,46 @@ describe('the interactive part', () => {
     expect(choices()).toEqual([false, false, false, false]);
   });
 
+  it('says the model is loading while the choices wait for it', () => {
+    show(false);
+    expect(stage.loading).toBe(true);
+    act(() => stage.onLive());
+    expect(stage.loading).toBe(false);
+  });
+
+  const nameButton = () =>
+    [...document.querySelectorAll('#quiz button')].find((button) => button.textContent === 'trochanter major');
+
+  it('after 20 s without a model offers the names, and the letters when the model still comes', () => {
+    vi.useFakeTimers();
+    show(false);
+    act(() => vi.advanceTimersByTime(19_000));
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'A' }).disabled).toBe(true);
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.queryByRole('button', { name: 'A' })).toBeNull();
+    expect(document.querySelector('#quiz button')!.hasAttribute('disabled')).toBe(false);
+    expect(document.querySelector('#model button')).toBeNull();
+    expect(stage.loading).toBe(false);
+    expect(stage.labels).toEqual([]);
+    act(() => stage.onLive());
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'A' }).disabled).toBe(false);
+    expect(nameButton()).toBeUndefined();
+    vi.useRealTimers();
+  });
+
+  it('keeps the names once the reader has answered with one, also when the model comes', () => {
+    vi.useFakeTimers();
+    show(false);
+    act(() => vi.advanceTimersByTime(20_000));
+    fireEvent.click(document.querySelector('#quiz button')!);
+    act(() => stage.onLive());
+    expect(screen.queryByRole('button', { name: 'A' })).toBeNull();
+    // A click on the bone would give the name asked for away.
+    act(() => stage.onPick('trochanter minor'));
+    expect(screen.getByRole('button', { name: t('landing.quiz.next') })).toBeDefined();
+    vi.useRealTimers();
+  });
+
   it('is text in a low narrow window, where the stage is out of sight of the steps', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query === '(width < 64rem) and (height < 30rem)',

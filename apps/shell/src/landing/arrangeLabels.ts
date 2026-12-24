@@ -20,14 +20,14 @@ const AROUND = [
 ] as const;
 const NUDGES = [[0, 0] as const, ...AROUND, ...AROUND.map(([x, y]) => [2 * x, 2 * y] as const)];
 /** Half the side of the dot of a point, which another letter must not cover. */
-const DOT = 6;
+const DOT = 7;
 const MARGIN = 4;
 
 interface Alternatives {
   readonly boxes: Box[];
   readonly apply: (index: number) => void;
-  /** The dot of a quiz letter. */
-  readonly point: Box | null;
+  /** The dot of the label's point. */
+  readonly point: Box;
 }
 
 /** Where a callout may be: the positions its attributes can give it, as boxes in the window. */
@@ -55,12 +55,19 @@ function alternatives(callout: HTMLElement): Alternatives | null {
     };
   }
   const sides = callout.dataset['side'] === 'left' ? ['left', 'right'] : ['right', 'left'];
-  const top = y + chip.offsetTop;
+  // A name stands above its point; with no room there, as far below it.
+  const lift = chip.offsetTop < 0 ? -chip.offsetTop - height : chip.offsetTop;
+  const places = [y - lift - height, y + lift].flatMap((top, below) =>
+    sides.map((side) => ({ side, below: below === 1, box: box(side === 'right' ? x : x - width, top) })),
+  );
   return {
-    boxes: sides.map((side) => box(side === 'right' ? x : x - width, top)),
-    point: null,
+    boxes: places.map((place) => place.box),
+    // A name keeps off the points of the other labels, so it does not seem to name them.
+    point: { left: x - DOT, top: y - DOT, right: x + DOT, bottom: y + DOT },
     apply: (index) => {
-      callout.dataset['at'] = sides[index]!;
+      const { side, below } = places[index]!;
+      callout.dataset['at'] = side;
+      callout.toggleAttribute('data-below', below);
     },
   };
 }

@@ -6,7 +6,7 @@ import { reportBoundaryError } from '../observability/rum';
 import { arrangeLabels, COVERS_STAGE } from './arrangeLabels';
 import type { Poster, StageSource, Vec3 } from './stage';
 import { watchStage } from './stageGate';
-import { WIDE } from './useStory';
+import { useHydrated, WIDE } from './useStory';
 import styles from './StageView.module.css';
 
 // The viewer and `three` come in only here, after the gate (stageGate.ts): this import() is the one place of the shell
@@ -53,9 +53,14 @@ interface StageViewProps {
   onUnavailable: () => void;
   /** The live model is drawn and can be clicked. */
   onLive: () => void;
+  /** Choices are waiting for the live model: the stage says that it is loading. */
+  loading?: boolean;
 }
 
-/** Labels of one layout's poster, at percentages as SVG attributes: no inline style in the pre-rendered markup (CSP). */
+/**
+ * Labels of one layout's poster, at percentages as SVG attributes: no inline style in the pre-rendered markup (CSP).
+ * Shown once the page has placed them (arrangeLabels.ts): unplaced, a name may run over the edge or over a point.
+ */
 function PosterLabels({
   className,
   picture,
@@ -71,7 +76,14 @@ function PosterLabels({
         const spec = specs.find((label) => label.id === id);
         return spec ? (
           <foreignObject key={id} x={`${x}%`} y={`${y}%`} width="1" height="1" overflow="visible">
-            <StageCallout data-callout data-side={spec.side} side={spec.side} lift="up" text={spec.text} visible />
+            <StageCallout
+              data-callout
+              data-side={spec.side}
+              side={spec.side}
+              lift="up"
+              text={spec.text}
+              visible={false}
+            />
           </foreignObject>
         ) : null;
       })}
@@ -96,8 +108,11 @@ export function StageView({
   onPick,
   onUnavailable,
   onLive,
+  loading = false,
 }: StageViewProps) {
   const { t } = useTranslation('shell');
+  const hydrated = useHydrated();
+  const waiting = loading && hydrated;
   const rootRef = useRef<HTMLDivElement>(null);
   const posterRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLDivElement>(null);
@@ -223,6 +238,10 @@ export function StageView({
           ))}
         </div>
       ) : null}
+      {/* Always there, so that a screen reader says the text when it comes; over the stage, so nothing moves. */}
+      <p role="status" className={styles.loading} {...(waiting ? { [COVERS_STAGE]: true } : {})}>
+        {waiting ? t('landing.stage.loading') : null}
+      </p>
       {live ? (
         // Only what can be done: without a live model there is nothing to turn.
         <p className={styles.hint} aria-hidden="true" {...{ [COVERS_STAGE]: true }}>

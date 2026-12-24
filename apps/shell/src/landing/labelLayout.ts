@@ -10,8 +10,8 @@ const overlaps = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.t
 
 /**
  * For each label, in the order of its importance, the first of its boxes that lies inside `within` and over nothing that
- * is `blocked` or already placed; `null` = it is not shown. A label with a point of its own in `points` (a quiz letter)
- * also keeps off the points of the others.
+ * is `blocked` or already placed; `null` = it is not shown. A label with a point of its own in `points` also keeps off
+ * the points of the others.
  */
 export function placeLabels(
   labels: readonly (readonly Box[])[],

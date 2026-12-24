@@ -10,6 +10,9 @@
   position: relative;
   background: var(--mish-color-stage);
 
+  /* A large default font on a phone: a long word breaks, and its column stays as narrow as the window. */
+  overflow-wrap: anywhere;
+
   /* The layers below stay inside the story: the header and its menu are above all of it. */
   isolation: isolate;
 }
@@ -167,7 +170,8 @@
 .chip,
 .item {
   display: flex;
-  flex: none;
+  flex: 0 1 auto;
+  max-inline-size: 100%;
   gap: var(--mish-space-2);
   align-items: center;
   min-block-size: var(--mish-size-target-min);
@@ -239,7 +243,7 @@
 }
 
 .names {
-  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
 }
 
 .option {
@@ -309,7 +313,10 @@
     pointer-events: none;
   }
 
+  /* The texts and calls can be selected and clicked; the room between them lets the pointer through to the model. */
+  .copy > *,
   .copy a,
+  .plate,
   .card {
     pointer-events: auto;
   }
@@ -368,5 +375,21 @@
     background: Highlight;
     color: HighlightText;
     /* stylelint-enable scale-unlimited/declaration-strict-value */
+  }
+}
+
+/* Paper has no dark stage (printed without backgrounds it is white): the text over it is dark there. */
+@media print {
+  .story,
+  .stageHolder {
+    background: transparent;
+  }
+
+  .intro,
+  .plate,
+  .outline,
+  .outline:hover {
+    border-color: var(--mish-color-stage);
+    color: var(--mish-color-stage);
   }
 }

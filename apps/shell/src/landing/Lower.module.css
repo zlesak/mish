@@ -2,6 +2,9 @@
 .rest {
   scroll-snap-align: start;
   background: var(--mish-color-bg);
+
+  /* As in the story (Interactive.module.css): a long word breaks rather than widen the page. */
+  overflow-wrap: anywhere;
 }
 
 .wrap {
@@ -38,7 +41,7 @@
 
 .facts ul {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
   gap: var(--mish-space-8);
   list-style: none;
 }
@@ -151,7 +154,7 @@
 
 .faculties {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
   gap: var(--mish-space-12);
   inline-size: 100%;
 }
@@ -164,6 +167,10 @@
   padding-block-start: var(--mish-space-6);
   border-block-start: var(--mish-border-width-strong) solid var(--mish-color-navy);
   font-size: var(--mish-text-h3-size);
+}
+
+.faculty img {
+  max-inline-size: 100%;
 }
 
 /* One logo per column here: not the chain link between two logos (@mish/ui LandingArt). */
@@ -188,5 +195,13 @@
   .teach {
     grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
     gap: var(--mish-space-16);
+  }
+}
+
+/* Paper has no dark section (printed without backgrounds it is white): its text is dark there. */
+@media print {
+  .end {
+    background: transparent;
+    color: var(--mish-color-stage);
   }
 }

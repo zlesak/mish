@@ -579,3 +579,83 @@ test("stage fallback: a texture that cannot be downloaded adds nothing to the co
       .sort(),
   ).toEqual([...baseline].sort());
 });
+
+for (const width of [320, 390, 768, 1024]) {
+  test(`layout at ${width} px with a 32 px default font: no horizontal scrolling`, async ({ page }) => {
+    const session = await page.context().newCDPSession(page);
+    await session.send('Page.enable');
+    await session.send('Page.setFontSizes', { fontSizes: { standard: 32, fixed: 26 } });
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/');
+    await expect(intro(page).getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize)).toBe('32px');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  });
+}
+
+test('print without background graphics: the text of the dark parts is dark', async ({ page }) => {
+  await page.goto('/');
+  await page.emulateMedia({ media: 'print' });
+  const light = await page.evaluate(() =>
+    [...document.querySelectorAll('#main-content :is(h1, h2, p, li)')]
+      .filter((element) => element.getClientRects().length > 0)
+      .filter((element) => {
+        const [r = 0, g = 0, b = 0] = getComputedStyle(element)
+          .color.match(/[\d.]+/g)!
+          .map(Number);
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b > 140;
+      })
+      .map((element) => element.textContent),
+  );
+  expect(light).toEqual([]);
+});
+
+test('wide window: the headline and the lead can be selected, the wheel scrolls over them', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  for (const text of [intro(page).getByRole('heading', { level: 1 }), intro(page).getByText(landing.lead)]) {
+    await text.selectText();
+    const box = (await text.boundingBox())!;
+    const hit = await text.evaluate((element, { x, y }) => element.contains(document.elementFromPoint(x, y)), {
+      x: box.x + 20,
+      y: box.y + box.height / 2,
+    });
+    expect(hit).toBe(true);
+  }
+  const lead = (await intro(page).getByText(landing.lead).boundingBox())!;
+  await page.mouse.move(lead.x + 20, lead.y + 10);
+  await page.mouse.wheel(0, 100);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
+});
+
+test('touch with the outage notice: the top is the top of the page, no drag moves back past it', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await page.route('**/realms/**', (route) => route.abort());
+  await page.goto('/');
+  await expect(page.getByText(shell.signIn.unavailableNote)).toBeVisible();
+  const session = await context.newCDPSession(page);
+  const drag = async (distance: number) => {
+    await session.send('Input.synthesizeScrollGesture', {
+      x: 8,
+      y: distance > 0 ? 700 : 300,
+      yDistance: -distance,
+      speed: 800,
+      preventFling: true,
+      gestureSourceType: 'touch',
+    });
+    await page.waitForTimeout(700);
+    return page.evaluate(() => Math.round(scrollY));
+  };
+  const down = [0];
+  for (let i = 0; i < 4; i++) down.push(await drag(100));
+  expect(down, 'never back while dragging on').toEqual([...down].sort((a, b) => a - b));
+  await page.evaluate(() => scrollTo({ top: 200, behavior: 'instant' }));
+  await page.waitForTimeout(500);
+  let at = 200;
+  for (let i = 0; i < 4 && at > 0; i++) at = await drag(-150);
+  expect(at).toBe(0);
+  await context.close();
+});

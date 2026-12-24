@@ -137,7 +137,8 @@
       "outer": "Outer rim",
       "top": "Top surface",
       "inner": "Inner rim",
-      "hint": "Drag to turn"
+      "hint": "Drag to turn",
+      "loading": "The model is loading…"
     },
     "chapter": {
       "title": "As you read, the bone turns with you",

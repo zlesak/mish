@@ -8,9 +8,10 @@
     scroll-snap-type: y mandatory;
   }
 
-  /* The top of the page is a stop too, so what stands above the opening (a notice) can be brought back. */
-  :root:has(#main-content [data-story]) #main-content {
-    scroll-snap-align: start;
+  /* The opening's stop is the top of the page, whatever stands above it (a notice): the margin lifts its area past the
+     top. A stop of its own below the notice would pull a drag from the top back to it. */
+  :root:has(#main-content [data-story]) [data-scene='intro'] {
+    scroll-margin-block-start: 100svh;
   }
 }
 

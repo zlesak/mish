@@ -137,7 +137,8 @@
       "outer": "Vnější okraj",
       "top": "Horní plocha",
       "inner": "Vnitřní okraj",
-      "hint": "Táhněte a otáčejte"
+      "hint": "Táhněte a otáčejte",
+      "loading": "Model se načítá…"
     },
     "chapter": {
       "title": "Čtete a kost se natáčí s vámi",
