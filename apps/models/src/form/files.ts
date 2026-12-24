@@ -62,6 +62,8 @@ export interface FileEntry {
    * when it is sent (withReplacements, afterSave): the form stays after some saves.
    */
   readonly standsFor?: readonly string[];
+  /** The keys of the entries this one stands in place of: a choice made of one of them is this one's. */
+  readonly tookPlaceOf?: readonly string[];
   /** Of a new model file in a stored one's place: the answer about the GLB's own textures that comes back with it. */
   readonly replacedMode?: GlbTextureMode;
 }
@@ -207,9 +209,15 @@ export function afterSave(entries: readonly FileEntry[], sent: readonly FileEntr
 export const isBackground = (entry: Pick<FileEntry, 'stored'>) => entry.stored?.role === 'BACKGROUND_IMAGE';
 const isTexture = (entry: FileEntry) => usable(entry) && isImage(entry) && !isBackground(entry);
 
-/** The main texture before the teacher chooses: the stored main texture, else the first usable image (FILE-012). */
+const storedMain = (entry: FileEntry) => entry.stored?.role === 'MAIN_TEXTURE';
+
+/**
+ * The main texture before the teacher chooses: the stored main texture or the picture replacing it, else the first
+ * usable image (FILE-012).
+ */
 export const defaultMainKey = (entries: readonly FileEntry[]): string | null =>
-  (entries.find((e) => e.stored?.role === 'MAIN_TEXTURE') ?? entries.find(isTexture))?.key ?? null;
+  (entries.find((e) => storedMain(e) || (e.replaced && storedMain(e.replaced))) ?? entries.find(isTexture))?.key ??
+  null;
 
 /**
  * The main texture the tree uses: none while a GLB keeps its own texture (`additional`, every image is an other
@@ -217,7 +225,9 @@ export const defaultMainKey = (entries: readonly FileEntry[]): string | null =>
  */
 export function mainKeyFor(entries: readonly FileEntry[], choice: string | null, mode: GlbTextureMode): string | null {
   if (mode === 'additional') return null;
-  const chosen = entries.find((e) => e.key === choice && isTexture(e));
+  const chosen = entries.find(
+    (e) => (e.key === choice || (choice !== null && e.tookPlaceOf?.includes(choice))) && isTexture(e),
+  );
   return chosen ? chosen.key : defaultMainKey(entries);
 }
 
