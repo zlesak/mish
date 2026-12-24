@@ -22,6 +22,7 @@ export {
   Float32BufferAttribute,
   FrontSide,
   Group,
+  HemisphereLight,
   ImageBitmapLoader,
   InstancedBufferAttribute,
   InstancedMesh,

@@ -198,13 +198,6 @@ test(
   },
   async ({ page }) => {
     const requested = recordJs(page);
-    await page.route('**/api/summary', (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ models: 1, chapters: 1, quizzes: 1 }),
-      }),
-    );
     await page.addInitScript(() => {
       (window as unknown as { lcp: number }).lcp = 0;
       new PerformanceObserver((list) => {
@@ -277,9 +270,6 @@ test(
       await new Promise((resolve) => setTimeout(resolve, 2000));
       await route.continue();
     });
-    await page.route('**/api/summary', (route) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }),
-    );
     await page.goto('/');
     test.skip(
       !(await page.evaluate(() => {

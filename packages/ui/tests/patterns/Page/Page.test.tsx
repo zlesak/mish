@@ -78,6 +78,28 @@ describe('Page template (#39)', () => {
     expect(screen.getByRole('link', { name: 'Modely' }).getAttribute('aria-current')).toBe('page');
   });
 
+  it('a scene whose content places the h1 keeps one h1, the notice before it and the full width', () => {
+    render(
+      <Page
+        title="Úvod"
+        siteName="MISH"
+        header={null}
+        footer={null}
+        notice={<p>Nabídka</p>}
+        sceneContent={(heading) => <section aria-label="hero">{heading}</section>}
+      />,
+    );
+    const h1 = screen.getByRole('heading', { level: 1 });
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole('region', { name: 'hero' }).contains(h1)).toBe(true);
+    expect(h1.id).toBe(PAGE_TITLE_ID);
+    const main = screen.getByRole('main');
+    expect(main.firstElementChild?.textContent).toBe('Nabídka');
+    // The shell's story does not snap while a notice stands above it (#611).
+    expect(main.firstElementChild?.hasAttribute('data-scene-notice')).toBe(true);
+    expect(main.parentElement?.getAttribute('data-page')).toBe('scene');
+  });
+
   it('refuses an empty title', () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(() => renderPage('  ')).toThrow(/title must not be empty/);

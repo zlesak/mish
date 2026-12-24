@@ -1,0 +1,43 @@
+/* Scrolling in steps (#611). The native snap is for a device that is only touched: with a mouse or a trackpad it
+   returns a short movement, so there the page finishes a wheel movement itself (wheelSteps.ts) and everything else
+   scrolls as the browser does. The part after the quiz is one area larger than the window, so it scrolls freely; a step
+   taller than the window is read freely inside. Not in a low window (also 400 % zoom), and not for a reader who asked
+   for no movement: a snap is a movement of its own. */
+@media (height >= 36rem) and (prefers-reduced-motion: no-preference) and (pointer: coarse) and (not (any-pointer: fine)) {
+  /* No snapping while a notice stands above the story: the opening's stop would then lie below the top of the page, and
+     a short drag back could rest there, under the notice. Nor after it has left, until the reader drags
+     (`data-snap-held`, snapHold.ts): snapping that came back by itself would move the page. */
+  :root:not([data-snap-held]):has(#main-content [data-story]):not(:has([data-scene-notice])) {
+    scroll-snap-type: y mandatory;
+  }
+}
+
+/* A link to a step travels there, unless the reader asked for no movement. `data-travel` comes once the page has opened
+   on the step of its address (useStory.ts). */
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-travel]:has(#main-content [data-story]) {
+    scroll-behavior: smooth;
+  }
+}
+
+:root:has(#main-content [data-story]) footer {
+  scroll-snap-align: end;
+}
+
+/* A step starts below what stays at the top: the header, and on a narrow screen the band of the stage. It ends above
+   the cookie strip: the steps are that much lower, so the padding is the strip's height and no more, or a step would be
+   taller than the free part of the window and the page could rest between two. */
+:root:has(#main-content [data-story]) {
+  scroll-padding-block: var(--mish-header-offset, 0) var(--mish-cookie-bar-height, 0);
+}
+
+@media (width < 64rem) and (height >= 30rem) {
+  :root:has(#main-content [data-story]) {
+    scroll-padding-block-start: calc(var(--mish-header-offset, 0rem) + var(--mish-size-stage-narrow));
+  }
+
+  /* What is in the band is in sight where it is: focusing it must not scroll the page. */
+  :root:has(#main-content [data-story]) [data-stage] * {
+    scroll-margin-block-start: calc(-1 * var(--mish-size-stage-narrow));
+  }
+}

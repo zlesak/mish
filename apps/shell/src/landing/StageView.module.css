@@ -1,0 +1,218 @@
+/* The stage of the landing page (#295, #611): the navy panel behind the interactive part. The poster, the live canvas
+   and the labels share its box, so nothing moves when the viewer takes the poster's place. */
+.stage {
+  --stage-grid: 3.5rem;
+  --plus: color-mix(in srgb, var(--mish-color-on-stage) 17%, transparent);
+
+  position: relative;
+  block-size: 100%;
+  overflow: hidden;
+  background: var(--mish-color-stage);
+  color: var(--mish-color-on-stage);
+  container-type: inline-size;
+}
+
+/* The grid of plus signs: crossing hairlines of a tile, shown only within a small circle around the tile's centre. */
+.stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(
+      to right,
+      transparent calc(50% - 0.04rem),
+      var(--plus) calc(50% - 0.04rem),
+      var(--plus) calc(50% + 0.04rem),
+      transparent calc(50% + 0.04rem)
+    ),
+    linear-gradient(
+      to bottom,
+      transparent calc(50% - 0.04rem),
+      var(--plus) calc(50% - 0.04rem),
+      var(--plus) calc(50% + 0.04rem),
+      transparent calc(50% + 0.04rem)
+    );
+  background-size: var(--stage-grid) var(--stage-grid);
+  background-position: center;
+  mask-image: radial-gradient(circle at center, currentcolor 0.3rem, transparent 0.31rem);
+  mask-size: var(--stage-grid) var(--stage-grid);
+  mask-position: center;
+}
+
+.poster {
+  position: absolute;
+  inset: 0;
+  transition: opacity var(--mish-motion-duration-slow) ease;
+}
+
+.stage[data-stage='live'] .poster {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--mish-motion-duration-slow) ease,
+    visibility 0s var(--mish-motion-duration-slow);
+}
+
+/* A picture as high as the stage whose point at `left` stays at that share of the stage: the model lands where the
+   viewer draws it (the shot's centre, story.ts), whatever the stage's width. Proportions: POSTER_SIZES (stage.ts). */
+.frame {
+  position: absolute;
+  inset-block: 0;
+  block-size: 100%;
+  aspect-ratio: 390 / 360;
+  inset-inline-start: 60%;
+  translate: -60% 0;
+}
+
+.posterImage,
+.labelsNarrow,
+.labelsWide {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  max-inline-size: none;
+  block-size: 100%;
+}
+
+.labelsNarrow,
+.labelsWide {
+  pointer-events: none;
+}
+
+.labelsWide {
+  display: none;
+}
+
+@media (width >= 64rem) {
+  .frame {
+    aspect-ratio: 1440 / 836;
+    inset-inline-start: 76%;
+    translate: -76% 0;
+  }
+
+  .labelsNarrow {
+    display: none;
+  }
+
+  .labelsWide {
+    display: block;
+  }
+}
+
+/* Over the canvas; they take no pointer events, so dragging reaches the model. */
+.labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* A quiz letter: a round chip on its point. */
+.letter > span:first-child {
+  display: none;
+}
+
+.letter > span:last-child {
+  inset: -1.25rem auto auto -1.25rem;
+  translate: var(--nudge-x, 0) var(--nudge-y, 0);
+  display: grid;
+  place-items: center;
+  inline-size: auto;
+  min-inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-width: var(--mish-border-width-strong);
+  font-weight: 700;
+}
+
+.letter.open > span:last-child {
+  background: var(--mish-color-stage-strong);
+}
+
+.letter.right > span:last-child {
+  background: var(--mish-color-success-bg);
+  color: var(--mish-color-success);
+}
+
+.letter.wrong > span:last-child {
+  background: var(--mish-color-danger-bg);
+  color: var(--mish-color-danger);
+}
+
+/* A letter moved beside its point shows the point it belongs to, joined to it by a line. */
+.letter[data-nudged] > span:first-child {
+  display: block;
+}
+
+.letter[data-nudged]::before {
+  content: '';
+  position: absolute;
+  inset-block-start: calc(-0.5 * var(--mish-border-width-strong));
+  inset-inline-start: 0;
+  inline-size: var(--lead-length);
+  block-size: var(--mish-border-width-strong);
+  background: var(--mish-color-on-stage);
+  transform-origin: 0 50%;
+  rotate: var(--lead-angle);
+}
+
+/* Forced colours drop a background: the line stays in the colour of the text. */
+@media (forced-colors: active) {
+  .letter[data-nudged]::before {
+    forced-color-adjust: none;
+    /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- system colour of the forced palette */
+    background: CanvasText;
+  }
+}
+
+/* Every chip lies over every line, so a line never crosses another label's text. */
+.stage [data-callout] > span:last-child {
+  /* stylelint-disable-next-line scale-unlimited/declaration-strict-value -- one step above its neighbours in the stage */
+  z-index: 1;
+}
+
+/* The side of its point a label goes to where there is room (arrangeLabels.ts). */
+.stage [data-callout][data-at='right'] > span:last-child {
+  inset-inline: 0 auto;
+}
+
+.stage [data-callout][data-at='left'] > span:last-child {
+  inset-inline: auto 0;
+}
+
+/* Under its point where there is no room above: the chip and the line that leads to it. */
+.stage [data-callout][data-below] > span:last-child {
+  inset-block: var(--callout) auto;
+}
+
+.stage [data-callout][data-below] > span:nth-child(2) {
+  inset-block: 0 auto;
+}
+
+.loading {
+  position: absolute;
+  inset-block-start: var(--mish-space-2);
+  inset-inline-end: var(--mish-space-3);
+  max-inline-size: calc(100% - 2 * var(--mish-space-3));
+  text-align: end;
+  margin: 0;
+  color: var(--mish-color-stage-muted);
+  font-size: var(--mish-text-small-size);
+  pointer-events: none;
+}
+
+.hint {
+  position: absolute;
+  inset-block-end: var(--mish-space-2);
+  inset-inline-end: var(--mish-space-3);
+  margin: 0;
+  color: var(--mish-color-stage-muted);
+  font-size: var(--mish-text-small-size);
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .poster,
+  .stage[data-stage='live'] .poster {
+    transition: none;
+  }
+}
