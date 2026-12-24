@@ -3384,3 +3384,36 @@ describe('another window took the same number (#743)', () => {
     expect(within(q1).getByText(t('player.save.saved'))).toBeTruthy();
   });
 });
+
+describe('a save’s response brings another answer while a press waits (#743)', () => {
+  it('nothing is handed in under it, and it is said that the change gave way', async () => {
+    let answerSave: () => void = () => undefined;
+    let answerRead: () => void = () => undefined;
+    const save = new Promise<void>((resolve) => (answerSave = resolve));
+    const read = new Promise<void>((resolve) => (answerRead = resolve));
+    const storedAnswer = { type: 'SINGLE_CHOICE' as const, itemId: 'a2' };
+    let reads = 0;
+    const fake = api({
+      'PUT /api/attempts/a1/answers/q1': () =>
+        save.then(() => json({ ...timing(900), questionId: 'q1', savedSeq: 1, stored: false, storedAnswer })),
+      // The read before the hand-in answers when released, the reading after the save never does.
+      'GET /api/attempts/a1': () =>
+        (reads += 1) === 1
+          ? read.then(() => json(attempt({ savedAnswers: [{ questionId: 'q1', savedSeq: 1, answer: storedAnswer }] })))
+          : new Promise<Response>(() => undefined),
+      'POST /api/attempts/a1/submit': () => json(result(), 201),
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(started(i18n, PATH));
+    await user.click(within(await question('Která kost je nejdelší?')).getByRole('radio', { name: 'Femur' }));
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    await waitFor(() => expect(reads).toBe(1));
+    await act(async () => answerSave());
+    await waitFor(() => expect(reads).toBe(2));
+    await act(async () => answerRead());
+    expect(await screen.findByText(t('player.stale.replaced'), { selector: '#quiz-stale *' })).toBeTruthy();
+    expect(submitCalls(fake)).toHaveLength(0);
+  });
+});
