@@ -6,7 +6,7 @@ Ruční kontrolní seznam v oddílu 3 automatizuje `e2e/features/exit-m2.feature
 **Cíl exitu (PLAN-M2, #22):** učitel nahraje model (antivirus, kontrola, převod), vytvoří a publikuje kapitolu
 s modely podkapitol a odkazy na oblasti, importuje kapitolu z Moodlu; student ji najde (výpis i fulltext), přečte
 a proklikne oblasti. Vše na lokálním **staging-like** stacku (`infra/deploy/deploy.sh`, [deploy.md](../runbooks/deploy.md)) a
-v `e2e.yml` (dnes lokální gate, [e2e.md](../runbooks/e2e.md#doba-běhu-lokální-gate-místo-githubu)).
+v `e2e.yml` (dnes lokální gate, [e2e.md](../runbooks/e2e.md#historie-lokální-brána)).
 
 ## 1. Předpoklady
 

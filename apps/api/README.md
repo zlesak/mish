@@ -11,10 +11,10 @@ Složky v `src/modules/<modul>`; slovník pojmů a vlastnictví kolekcí viz [AR
 |---|---|
 | `models` | 3D modely, jejich soubory, texturové oblasti, použití modelu |
 | `chapters` | kapitoly a jejich obsah; podsložky `reading` (postup čtení), `images` (obrázky kapitol), `import` |
-| `courses` | skupiny studentů se zpřístupněním a kódem (ve v1.1, [ADR 0003](../../docs/adr/0003-kurzy-a-pristup.md), [0007](../../docs/adr/0007-rozsireni-v11.md)) |
+| `courses` | kurzy (seřazené kapitoly a jejich zpřístupnění) a skupiny studentů s kódem pro zápis ([ADR 0003](../../docs/adr/0003-kurzy-a-pristup.md), [0007](../../docs/adr/0007-rozsireni-v11.md)) |
 | `quizzes`, `assessment` | kvízy a jejich hodnocení: pokusy, výsledky |
 | `search` | hledání jako projekce z událostí ostatních modulů |
-| `docs` | návody (dokumentace v aplikaci) |
+| `docs` | návody (dokumentace v aplikaci) pro přihlášené z `guides/`, jen česky; veřejné jsou v `apps/shell/public/docs` |
 | `analytics` | analytika učení: příjem událostí z prohlížeče, přehledy pro učitele a studenta, export pro výzkum |
 | `summary` | veřejné počty publikovaného obsahu pro úvodní stránku, `GET /api/summary` |
 | `users` | známí uživatelé (hledání při přidávání do skupiny) |
@@ -48,5 +48,8 @@ v Mongu ([katalog událostí](../../docs/events.md)). Každý modul vlastní kol
 pnpm --filter @mish/api build && pnpm --filter @mish/api start   # http://localhost:3100/api/health
 pnpm --filter @mish/api test
 ```
+
+Spuštění potřebuje proměnné `MONGO_URL` a `OIDC_ISSUER` (bez výchozích hodnot,
+[`config.ts`](../../packages/service-kit/src/config/config.ts)) a běžící MongoDB (replica set) a Keycloak.
 
 Další: [`docs/README.md`](../../docs/README.md), [`docs/domain-rules.md`](../../docs/domain-rules.md).

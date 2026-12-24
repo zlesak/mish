@@ -314,7 +314,7 @@ zopakovat. První nasazení po této změně kontejner `clamd` znovu vytvoří (
 
 Když Mongo neodpovídá nebo se k němu nedá připojit, API odpovídá `503 SERVICE_UNAVAILABLE` s `Retry-After: 5` (v logu
 `database unavailable`); u požadavku, který na odmlčený server čeká, přijde asi po 20 s plus
-`MONGO_SERVER_SELECTION_TIMEOUT_MS` (prázdné = `OUTBOUND_TIMEOUT_MS`, 2 s). Nad 20 s tu proměnnou v provozu
+`MONGO_SERVER_SELECTION_TIMEOUT_MS` (nenastavená = `OUTBOUND_TIMEOUT_MS`, 2 s). Nad 20 s tu proměnnou v provozu
 nenastavovat, jinak může brána (60 s) odpovědět `504` dřív. `infra/compose.staging.yaml` ji do kontejneru aplikace
 nepředává, na stagingu tedy platí výchozí hodnota; změna vyžaduje doplnit ji do `environment` služby `app`. 503 neříká, že se nic nezapsalo: odpověď se mohla ztratit až po
 zápisu, a klient proto výsledek zápisu ověřuje čtením. `/api/health/ready` a přihlášení viz
