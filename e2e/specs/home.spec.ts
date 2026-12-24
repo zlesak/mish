@@ -95,6 +95,8 @@ test('steps: an anchor opens its step; with a mouse there is no native snap, on 
   const phoneSnap = () =>
     phone.evaluate(() => {
       document.querySelector<HTMLElement>('[data-scene-notice]')?.removeAttribute('data-scene-notice');
+      // Nor does it wait for a drag of the reader, as it does after a notice.
+      document.documentElement.removeAttribute('data-snap-held');
       return getComputedStyle(document.documentElement).scrollSnapType;
     });
   await expect.poll(phoneSnap).toBe('y mandatory');
@@ -606,7 +608,7 @@ test('print without background graphics: the text of the dark parts is dark', as
   await page.locator('main #chapter').scrollIntoViewIfNeeded();
   await page.emulateMedia({ media: 'print' });
   const light = await page.evaluate(() =>
-    [...document.querySelectorAll('header :is(a, button, span), #main-content :is(h1, h2, p, li, a, button)')]
+    [...document.querySelectorAll('#main-content :is(h1, h2, p, li, a, button)')]
       .filter((element) => element.getClientRects().length > 0)
       .filter((element) => {
         const [r = 0, g = 0, b = 0] = getComputedStyle(element)
@@ -689,5 +691,17 @@ test('touch with the outage notice: no snapping, every drag stays where the fing
     expect(up[1]!, `drag of ${length} up: ${up.join(' ')}`).toBeLessThan(up[0]!);
     expect(up.at(-1), `drag of ${length} up: ${up.join(' ')}`).toBe(0);
   }
+  // The notice leaves while the page rests between two steps: nothing moves it, and snapping is back with the reader's
+  // next drag.
+  await page.evaluate(() => scrollTo({ top: 250, behavior: 'instant' }));
+  await rest();
+  // Where the text stands in the window: the browser may scroll by the notice's height to keep it there.
+  const inWindow = () => page.locator('#chapter h2').evaluate((el) => Math.round(el.getBoundingClientRect().top));
+  const before = await inWindow();
+  await page.evaluate(() => document.querySelector('[data-scene-notice]')!.remove());
+  await rest();
+  expect(await inWindow(), 'the text stays where it was').toBe(before);
+  await drag(150);
+  expect(await snapType(page)).toBe('y mandatory');
   await context.close();
 });

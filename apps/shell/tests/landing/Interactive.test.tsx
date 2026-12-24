@@ -152,6 +152,25 @@ describe('the interactive part', () => {
     vi.useRealTimers();
   });
 
+  it('gives scroll anchoring back when the page is left before a change it was switched off for', () => {
+    const frames: FrameRequestCallback[] = [];
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => frames.push(callback));
+    const anchoring = () => document.documentElement.style.getPropertyValue('overflow-anchor');
+    const { unmount } = show(false);
+    const report = () => {
+      act(() => stage.onUnavailable());
+      frames.splice(0).forEach((frame) => frame(0));
+    };
+    report();
+    // The same report again changes nothing, so no render follows the capture.
+    report();
+    report();
+    expect(anchoring()).toBe('none');
+    unmount();
+    frames.splice(0).forEach((frame) => frame(0));
+    expect(anchoring()).toBe('');
+  });
+
   it('keeps the names once the reader has answered with one, also when the model comes', () => {
     vi.useFakeTimers();
     show(false);

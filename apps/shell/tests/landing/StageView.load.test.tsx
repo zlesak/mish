@@ -8,6 +8,8 @@ import { createI18n, I18nextProvider } from '@mish/i18n';
 import { standIn } from '../../src/landing/stage';
 import { StageView } from '../../src/landing/StageView';
 
+const { arrangeLabels } = vi.hoisted(() => ({ arrangeLabels: vi.fn() }));
+vi.mock('../../src/landing/arrangeLabels', async (original) => ({ ...(await original()), arrangeLabels }));
 const { reportBoundaryError } = vi.hoisted(() => ({ reportBoundaryError: vi.fn() }));
 vi.mock('../../src/observability/rum', () => ({ reportBoundaryError }));
 vi.mock('@mish/3d-viewer', () => {
@@ -111,4 +113,34 @@ it('puts the labels of the poster at their places once the page runs', async () 
     ['60.5%', '20%'],
     ['60.5%', '20%'],
   ]);
+});
+
+it('arranges the labels again when the message over the stage comes, changes or goes', async () => {
+  const i18n = await createI18n({ namespaces: ['shell'] });
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+  vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => (callback(0), 1));
+  const poster = { src: '/poster.webp', width: 390, height: 360, labels: [] };
+  const stage = (status: string | null) => (
+    <I18nextProvider i18n={i18n}>
+      <StageView
+        source={{ ...standIn, posters: { wide: poster, narrow: poster } }}
+        shot={{ size: 1 }}
+        highlight={null}
+        paintAll={false}
+        labels={[]}
+        posterLabels={{ wide: [], narrow: [] }}
+        label="model"
+        onPick={() => undefined}
+        onUnavailable={() => undefined}
+        onLive={() => undefined}
+        status={status}
+      />
+    </I18nextProvider>
+  );
+  const { rerender } = render(stage(null));
+  for (const status of ['loading', 'late', null]) {
+    arrangeLabels.mockClear();
+    rerender(stage(status));
+    expect(arrangeLabels, String(status)).toHaveBeenCalled();
+  }
 });

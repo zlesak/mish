@@ -162,7 +162,8 @@ export function StageView({
     if (rootRef.current && labelsRef.current) arrangeLabels(rootRef.current, labelsRef.current);
   }, []);
 
-  // The labels of the poster are arranged by the page: again when the stage changes and when the text moves over it.
+  // The labels of the poster are arranged by the page: again when the stage changes, when the text moves over it and
+  // when the message over the stage comes or changes.
   useEffect(() => {
     const root = rootRef.current;
     const poster = posterRef.current;
@@ -177,7 +178,7 @@ export function StageView({
       window.removeEventListener('scroll', arrange);
       window.removeEventListener('resize', arrange);
     };
-  }, [live]);
+  }, [live, message]);
 
   const showViewer = armed && !failed;
   return (

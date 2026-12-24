@@ -70,6 +70,8 @@ export function Interactive({
   const [slow, setSlow] = useState(false);
   // Where the reader was before a change of the choices (holdPlace.ts).
   const placeRef = useRef<((changed: boolean) => void) | null>(null);
+  // Left before the change was rendered: anchoring comes back all the same.
+  useEffect(() => () => placeRef.current?.(false), []);
   useEffect(() => {
     if (!source.scan) return;
     const notice = window.setTimeout(() => setSlow(true), LOADING_NOTICE);

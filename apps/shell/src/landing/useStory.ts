@@ -2,6 +2,7 @@
 import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react';
 import type { NavigationType } from 'react-router';
 import type { Scene } from './story';
+import { watchSnapHold } from './snapHold';
 import { watchWheelSteps } from './wheelSteps';
 
 /** The same width as in the stylesheets of the story. */
@@ -119,8 +120,10 @@ export function useStepScroll(rootRef: RefObject<HTMLElement | null>, navigation
     window.addEventListener('scroll', follow, { passive: true });
     window.addEventListener('resize', update);
     const unwatch = watchWheelSteps(root);
+    const unhold = watchSnapHold(root);
     return () => {
       unwatch();
+      unhold();
       cancelAnimationFrame(travel);
       cancelAnimationFrame(back);
       cancelAnimationFrame(settle);

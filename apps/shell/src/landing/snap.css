@@ -5,8 +5,9 @@
    for no movement: a snap is a movement of its own. */
 @media (height >= 36rem) and (prefers-reduced-motion: no-preference) and (pointer: coarse) and (not (any-pointer: fine)) {
   /* No snapping while a notice stands above the story: the opening's stop would then lie below the top of the page, and
-     a short drag back could rest there, under the notice. */
-  :root:has(#main-content [data-story]):not(:has([data-scene-notice])) {
+     a short drag back could rest there, under the notice. Nor after it has left, until the reader drags
+     (`data-snap-held`, snapHold.ts): snapping that came back by itself would move the page. */
+  :root:not([data-snap-held]):has(#main-content [data-story]):not(:has([data-scene-notice])) {
     scroll-snap-type: y mandatory;
   }
 }
@@ -38,14 +39,5 @@
   /* What is in the band is in sight where it is: focusing it must not scroll the page. */
   :root:has(#main-content [data-story]) [data-stage] * {
     scroll-margin-block-start: calc(-1 * var(--mish-size-stage-narrow));
-  }
-}
-
-/* The header's words are light on the stage colour, which paper leaves out (Interactive.module.css does the story). */
-@media print {
-  :root:has(#main-content [data-story]) header :is(a, button, span) {
-    border-color: var(--mish-color-stage);
-    background: transparent;
-    color: var(--mish-color-stage);
   }
 }
