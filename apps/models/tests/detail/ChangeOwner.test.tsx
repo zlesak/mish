@@ -4,7 +4,7 @@
 // as a reason to keep editing (the API decides; the UI only asks).
 import { cleanup, configure, getConfig, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { onlineManager } from '@tanstack/react-query';
+import { onlineManager, QueryClient } from '@tanstack/react-query';
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { I18n } from '@mish/i18n';
 import { fakeAuth, tokensFor } from '../auth';
@@ -205,8 +205,8 @@ describe('#789 the picker before a teacher can be chosen', () => {
   afterEach(() => {
     usersAnswer = () => teachers;
   });
-  const open = async (user: ReturnType<typeof userEvent.setup>) => {
-    render(remote(i18n, '/models/m1'));
+  const open = async (user: ReturnType<typeof userEvent.setup>, client?: QueryClient) => {
+    render(remote(i18n, '/models/m1', client));
     await user.click(await screen.findByRole('button', { name: t('owner.button') }));
     return screen.findByRole('dialog', { name: t('owner.title', { name: 'Koule' }) });
   };
@@ -245,5 +245,18 @@ describe('#789 the picker before a teacher can be chosen', () => {
     expect(within(picker).getByText(t('owner.error'))).toBeTruthy();
     expect(within(picker).queryByText(t('owner.loading'))).toBeNull();
     expect(within(picker).queryByText(t('owner.empty.title'))).toBeNull();
+    expect(within(picker).getByRole('status').textContent).toBe(
+      `${t('owner.error')}. ${i18n.t('common:noConnection')}`,
+    );
+  });
+
+  it('a list that cannot be loaded is said as that, not as no teachers', async () => {
+    usersAnswer = () => json({ type: 'about:blank', title: 'x', status: 403, code: 'NOT_PERMITTED' }, 403);
+    const picker = await open(userEvent.setup(), new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    await within(picker).findByRole('heading', { name: t('owner.error') });
+    expect(within(picker).getByText(i18n.t('errors:NOT_PERMITTED'))).toBeTruthy();
+    expect(within(picker).getByRole('status').textContent).toBe(
+      `${t('owner.error')}. ${i18n.t('errors:NOT_PERMITTED')}`,
+    );
   });
 });

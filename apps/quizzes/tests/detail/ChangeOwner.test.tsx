@@ -30,7 +30,7 @@ const t = (key: string) => i18n.t(`quizzes:detail.owner.${key}`, { name: 'Stehen
 async function open(user = userEvent.setup()) {
   render(
     <I18nextProvider i18n={i18n}>
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
         <ChangeOwner
           quiz={{ id: 'x1', name: 'Stehenní kost', version: 5, ownerId: 'alice-sub' } as never}
           isAdmin
@@ -73,5 +73,15 @@ describe('the picker before a teacher can be chosen', () => {
     expect(within(picker).getByText(t('error'))).toBeTruthy();
     expect(within(picker).queryByText(t('loading'))).toBeNull();
     expect(within(picker).queryByText(t('empty.title'))).toBeNull();
+    expect(within(picker).getByRole('status').textContent).toBe(`${t('error')}. ${i18n.t('common:noConnection')}`);
+  });
+
+  it('a list that cannot be loaded is said as that, not as no teachers', async () => {
+    const refused = { type: 'about:blank', title: 'x', status: 403, code: 'NOT_PERMITTED' };
+    usersAnswer = () => Promise.resolve(new Response(JSON.stringify(refused), { status: 403 }));
+    const picker = await open();
+    await within(picker).findByRole('heading', { name: t('error') });
+    expect(within(picker).getByText(i18n.t('errors:NOT_PERMITTED'))).toBeTruthy();
+    expect(within(picker).getByRole('status').textContent).toBe(`${t('error')}. ${i18n.t('errors:NOT_PERMITTED')}`);
   });
 });
