@@ -7,7 +7,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { disposeReading, readingFixture, type ReadingFixture } from '../lib/chapters';
 import { createResultsFixture } from '../lib/quiz-results';
 import { AREAS } from '../lib/models';
-import { expectTexturedModel, sceneCanvas } from '../lib/scene';
+import { expectTexturedModel, sceneCanvas, openAreaList, selectionRow } from '../lib/scene';
 import { SEED_AREA, SEED_AREA_LINK_TEXT } from '../lib/seed-chapter';
 import { checkRouteBudget } from '@mish/mf-config/checks';
 import { measure, recordJs } from '../lib/release';
@@ -42,7 +42,7 @@ async function read(page: Page, subchapter?: number) {
 /**
  * Presses Tab (or Shift+Tab with `backward`) until `target` has the focus (a keyboard user's path, not a programmatic
  * focus). Go backward to a control above the focus: headless Firefox does not wrap from the page's end to its start
- * but back to the last text box the page focused (the area combobox), so a forward search never comes round.
+ * but back to the last text box the page focused, so a forward search never comes round.
  */
 async function tabTo(page: Page, target: Locator, { max = 60, backward = false } = {}) {
   for (let i = 0; i < max; i++) {
@@ -119,10 +119,7 @@ test(
     const link = shownText(page).getByRole('button', { name: SEED_AREA_LINK_TEXT });
     await tabTo(page, link);
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('status').filter({ hasText: AREA_NAME })).toHaveText(
-      text('viewer:areas.selected').replace('{name}', AREA_NAME),
-    );
-    await expect(page.getByRole('combobox', { name: text('viewer:areas.label') })).toHaveValue(AREA_NAME);
+    await expect(selectionRow(page)).toContainText(text('viewer:areas.selected').replace('{name}', AREA_NAME));
   },
 );
 
@@ -135,19 +132,17 @@ test(
     await read(page);
     const viewer = page.locator('[data-viewer-state]');
     await expect(viewer).toHaveAttribute('data-viewer-state', /idle|fallback/, { timeout: 30_000 });
-    const box = page.getByRole('combobox', { name: text('viewer:areas.label') });
+    const row = selectionRow(page);
     const selectedLine = text('viewer:areas.selected').replace('{name}', AREA_NAME);
-    await expect(box).toHaveValue(AREA_NAME);
-    await expect(page.getByRole('status').filter({ hasText: selectedLine })).toHaveCount(1);
+    await expect(row).toContainText(selectedLine);
     await progress(page)
       .getByRole('button', { name: `2. ${reading.subchapters[1]}` })
       .click();
-    await expect(box).toHaveValue('');
-    await expect(page.getByRole('status').filter({ hasText: selectedLine })).toHaveCount(0);
+    await expect(row).toHaveText('');
     await progress(page)
       .getByRole('button', { name: new RegExp(`^1\\. ${reading.subchapters[0]}`) })
       .click();
-    await expect(box).toHaveValue(AREA_NAME);
+    await expect(row).toContainText(selectedLine);
   },
 );
 
@@ -167,10 +162,10 @@ test(
     const webgl2 = await page.evaluate(() => !!document.createElement('canvas').getContext('webgl2'));
     test.skip(!webgl2, 'no WebGL 2 here: the fallback has no model to click');
     await expectTexturedModel(page);
-    const box = page.getByRole('combobox', { name: text('viewer:areas.label') });
-    await expect(box).toHaveValue(AREA_NAME);
+    const row = selectionRow(page);
+    await expect(row).toContainText(AREA_NAME);
     await page.getByRole('button', { name: text('viewer:areas.clear') }).click();
-    await expect(box).toHaveValue('');
+    await expect(row).toHaveText('');
     await sceneCanvas(page).press('r');
     const area = AREAS[1];
     const selectedLine = text('viewer:areas.selected').replace('{name}', area);
@@ -185,15 +180,12 @@ test(
     };
 
     await clickMiddle();
-    await expect(box).toHaveValue(area);
-    await expect(page.getByRole('status').filter({ hasText: selectedLine })).toHaveCount(1);
+    await expect(row).toContainText(selectedLine);
 
     await page.getByRole('button', { name: text('viewer:areas.clear') }).click();
-    await expect(box).toHaveValue('');
-    await expect(page.getByRole('status').filter({ hasText: selectedLine })).toHaveCount(0);
+    await expect(row).toHaveText('');
     await clickMiddle();
-    await expect(box).toHaveValue(area);
-    await expect(page.getByRole('status').filter({ hasText: selectedLine })).toHaveCount(1);
+    await expect(row).toContainText(selectedLine);
   },
 );
 
@@ -214,10 +206,8 @@ test(
     await expect(viewer).toHaveAttribute('data-viewer-state', /idle|fallback/, { timeout: 30_000 });
     const firstModel = await viewer.getAttribute('data-rendered-model');
     await shownText(page).getByRole('button', { name: SEED_AREA_LINK_TEXT }).click();
-    const box = page.getByRole('combobox', { name: text('viewer:areas.label') });
-    await expect(box).toHaveValue(AREA_NAME);
-    const selectedLine = text('viewer:areas.selected').replace('{name}', AREA_NAME);
-    await expect(page.getByRole('status').filter({ hasText: selectedLine })).toHaveCount(1);
+    const row = selectionRow(page);
+    await expect(row).toContainText(text('viewer:areas.selected').replace('{name}', AREA_NAME));
 
     await progress(page)
       .getByRole('button', { name: `3. ${reading.subchapters[2]}` })
@@ -228,10 +218,9 @@ test(
       await expect(viewer).not.toHaveAttribute('data-rendered-model', firstModel ?? '', { timeout: 30_000 });
       await expect(viewer).toHaveAttribute('data-viewer-state', 'idle', { timeout: 30_000 });
     }
-    // Nothing selected: the combobox offers the new model's areas with none chosen, no line names a selected area.
-    await expect(box).toHaveValue('');
+    // Nothing selected: the list offers the new model's areas with none chosen, no row names a selected area.
+    await expect(row).toHaveText('');
     await expect(page.getByRole('button', { name: text('viewer:areas.clear') })).toHaveCount(0);
-    await expect(page.getByRole('status').filter({ hasText: selectedLine })).toHaveCount(0);
     expect(problems).toEqual([]);
   },
 );
@@ -268,15 +257,13 @@ test(
 );
 
 test(
-  'on a 375 px phone the area combobox opens and offers the areas; no horizontal scrolling',
+  'on a 375 px phone the list of areas opens below the model and offers the areas; no horizontal scrolling',
   { tag: ['@chapters', '@stack', '@cross-browser'] },
   async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 812 });
     await read(page);
-    // #243: one line instead of a folded list of buttons; a chapter has no texture switch, so every area is offered.
-    const box = page.getByRole('combobox', { name: text('viewer:areas.label') });
-    await expect(box).toBeVisible({ timeout: 30_000 });
-    await box.click();
+    // #668: one button until opened; a chapter has no texture switch, so every area is offered.
+    await openAreaList(page, text('viewer:areas.label'));
     await expect(page.getByRole('option', { name: AREA_NAME, exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(
       0,

@@ -613,6 +613,8 @@ async function partsOverMain(page: Page, storyId: string): Promise<string[]> {
    * wait ends after 3 s, so a picture that stays wrong fails the checks below, not the test's timeout).
    */
   const shot = async (name: string, unlike?: Buffer) => {
+    // The row of the selection lies at the bottom of the stage (#668): reaching its button may have scrolled the page.
+    await page.evaluate(() => window.scrollTo(0, 0));
     await hide.evaluateAll((els) => els.forEach((el) => ((el as HTMLElement).style.opacity = '0')));
     let previous: Buffer | null = null;
     let png = await page.screenshot({ clip });

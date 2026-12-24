@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
   type Ref,
 } from 'react';
 import { useTranslation } from '@mish/i18n';
@@ -26,7 +27,6 @@ import type { ViewPose } from '../scene/ThreeJSScene';
 import type { AreaPick, BackgroundSpec, HighlightBase, LoadPhase, PartsTextureMode } from '../scene/types';
 import { AppearancePanel } from './AppearancePanel';
 import { AreaCallouts, calloutsAllowed, readCalloutsPreference, writeCalloutsPreference } from './AreaCallouts';
-import { AreaList } from './AreaList';
 import { partsTextureAllowed, readPartsTexturePreference, writePartsTexturePreference } from './partsTexture';
 import { focusSelectedArea } from './focusArea';
 import { useFullscreen } from './fullscreen';
@@ -41,7 +41,12 @@ import {
   type AreaLabels,
   type ViewerArea,
 } from './areas';
-import { TextureList, type TextureChoice } from './TextureList';
+import type { TextureChoice } from './TextureList';
+import { SelectionRow } from './SelectionRow';
+import { AreasContent, TextureContent } from './SpecimenContent';
+import { SpecimenPanel, type SpecimenPanelHandle } from './SpecimenPanel';
+import { selectionTexture, specimen } from './specimen';
+import { NARROW, useMediaQuery } from './useMediaQuery';
 import type { ViewOrientation } from './cubeGeometry';
 import { ViewCube, type ViewCubeHandle } from './ViewCube';
 import { ViewerControls } from './ViewerControls';
@@ -66,8 +71,8 @@ export interface ModelViewerProps {
   activeTextureId?: string | null;
   /**
    * Textures the user can switch between (VUI): the main one (`id: null`) and other textures, with their names. With
-   * more than one, the viewer shows the texture combobox above the area combobox (in the scene, so also in
-   * fullscreen); a choice calls `onTextureChange` and the host passes the new `activeTextureId`. Hosts without a
+   * more than one, the panel of the scene has the texture combobox above the list of areas (in the scene, so also in
+   * fullscreen), each name followed by the number of its areas; a choice calls `onTextureChange` and the host passes the new `activeTextureId`. Hosts without a
    * texture switch (a chapter, a quiz) pass nothing. With the main texture and an areas texture among them, "Vzhled"
    * offers "Textura oblastí" (#455, MOD-035): an areas texture as it is, or over the main texture (never in a quiz).
    */
@@ -108,11 +113,11 @@ export interface ModelViewerProps {
    */
   onUnavailable?: (modelId: string) => void;
   /**
-   * The area combobox in the scene's top left corner (#243, VUI; above the model on a phone): shown (default).
-   * `collapsible` (M2-8, a chapter on a phone) is kept for hosts and means the same – the combobox is one line, so it
-   * no longer needs folding. `hidden`: no combobox, for a
-   * host with its own control of the same selection (the quiz player's letter radios, M3-9) – the selection, its
-   * announcement and the correct-area note stay.
+   * The list of areas in the panel "Textura a oblasti" (#243, #668): on a wide screen beside the model, on a phone
+   * below it behind its button. `shown` (default): the panel is open from the start on a wide screen (the page of a
+   * model). `collapsible`: closed from the start (a chapter, where the text comes first). `hidden`: no list, for a
+   * host with its own control of the same selection (the quiz player's letter radios, M3-9) – the row of the
+   * selection, without "Zrušit výběr oblasti", and the correct-area note stay.
    */
   areaList?: 'shown' | 'collapsible' | 'hidden';
   /**
@@ -219,6 +224,11 @@ function whileLive<T extends object>(live: () => boolean, callbacks: T): T {
       (...args: unknown[]) => (live() ? (call as (...a: unknown[]) => unknown)(...args) : undefined),
     ]),
   ) as T;
+}
+
+/** The overlays of the stage in the order they are read and reached: what lies below the model on a phone last. */
+function arrange(narrow: boolean, parts: { rail: ReactNode; cube: ReactNode; row: ReactNode }): ReactNode[] {
+  return narrow ? [parts.cube, parts.row, parts.rail] : [parts.rail, parts.cube, parts.row];
 }
 
 /** How long a lost WebGL context may take to come back by itself before the viewer says so (#720). */
@@ -350,7 +360,21 @@ function ViewerFallback({
   );
   useDropForGood(activeModelId, textureShown, setSelected);
   const current = highlightedArea !== undefined ? highlightedArea : selected;
-  const offered = offeredAreas(areas, textureShown);
+  const { offered, choices, noNamedAreas } = specimen({
+    areas,
+    areaLabels,
+    listHidden: areaList === 'hidden',
+    offeredTexture: textureShown,
+    textures,
+    switching: !!onTextureChange,
+  });
+  const shownText = selectionTexture(current, areas, areaLabels, textureShown);
+  const root = useRef<HTMLDivElement>(null);
+  const focusList = () => root.current?.querySelector<HTMLInputElement>('[data-area-search]')?.focus();
+  const choose = (area: ViewerArea | null) => {
+    setSelected(area);
+    onAreaSelect?.(area);
+  };
   useImperativeHandle(
     ref,
     () => ({
@@ -371,28 +395,41 @@ function ViewerFallback({
     [activeModelId, areas, areaLabels, onAreaSelect],
   );
   return (
-    <div className={styles.viewer} data-viewer-state="fallback">
+    <div ref={root} className={styles.viewer} data-viewer-state="fallback">
       <Notification tone="warning" live="polite" title={t('fallback.title')}>
         {areaList === 'hidden' ? t('fallback.bodyNoList') : t('fallback.body')}
       </Notification>
       {poster ? <img className={styles.poster} src={poster.src} alt={poster.alt} /> : null}
-      {onTextureChange ? (
-        <TextureList textures={textures} activeTextureId={activeTextureId ?? null} onSelect={onTextureChange} />
-      ) : null}
-      {areaList === 'hidden' ? null : (
-        <AreaList
-          areas={offered}
-          areaLabels={areaLabels}
-          selected={current}
-          onSelect={(area) => {
-            setSelected(area);
-            onAreaSelect?.(area);
+      {choices && onTextureChange ? (
+        <TextureContent
+          texture={{
+            choices,
+            activeId: activeTextureId ?? null,
+            onSelect: onTextureChange,
+            selectionReturnsTo: null,
           }}
         />
-      )}
-      <p className={styles.announcement} role="status">
-        {selectedText(current, offered, areaLabels, t)}
-      </p>
+      ) : null}
+      <AreasContent
+        areas={
+          offered.length > 0 ? { areas: offered, areaLabels, selected: current ?? null, onSelect: choose } : undefined
+        }
+        noNamedAreas={noNamedAreas}
+      />
+      <SelectionRow
+        text={selectedText(current, shownText ? [] : offeredAreas(areas, textureShown), areaLabels, t)}
+        color={current?.color}
+        textureName={shownText}
+        {...(areaList === 'hidden'
+          ? {}
+          : {
+              onClear: () => {
+                focusList();
+                choose(null);
+              },
+            })}
+        onFocusLost={focusList}
+      />
       <CorrectAreaNote areas={areas} correctArea={correctArea} areaLabels={areaLabels} onModel={false} />
     </div>
   );
@@ -537,8 +574,11 @@ function ViewerScene(
   const [partsUnavailable, setPartsUnavailable] = useState<ReadonlySet<string>>(() => new Set());
   /** The view cube follows the camera (VUI): the scene's turns go straight to the cube, which writes its transform. */
   const cubeRef = useRef<ViewCubeHandle>(null);
+  const panelRef = useRef<SpecimenPanelHandle>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const narrow = useMediaQuery(NARROW);
   const railRef = useRef<HTMLDivElement>(null);
-  useRailRoom(railRef);
+  useRailRoom(railRef, narrow);
   /** A highlight requested from outside for a model that is not active yet (#48). */
   const pendingHighlightRef = useRef<{ modelId: string; textureId: string; color: string } | null>(null);
   const activeMissing = !!activeModelId && !models.some((m) => m.id === activeModelId);
@@ -1072,9 +1112,12 @@ function ViewerScene(
     [activeEntry?.mainTextureUrl, activeEntry?.textures?.find((t) => t.id === highlight.textureId)?.url].some(
       (url) => !!url && (lostTextures.has(url) || (cancelled && !textureSet.has(url))),
     );
-  const selection =
-    selectedText(highlight, offeredAreas(areas, offeredTexture), areaLabels, t) ??
-    (unmatchedPick ? t('areas.picked') : null);
+  const rowTexture = selectionTexture(highlight, areas, areaLabels, offeredTexture);
+  const selection = selectedText(highlight, rowTexture ? [] : offeredAreas(areas, offeredTexture), areaLabels, t);
+  // A click that hit no area is said beside what stays selected (#668), and so is why that one is not drawn.
+  const notDrawn = notHighlighted ? t('areas.notHighlighted') : highlightFailed ? t('areas.highlightFailed') : null;
+  const rowText = selection && notDrawn ? `${selection} ${notDrawn}` : selection;
+  const rowNote = unmatchedPick ? t('areas.picked') : null;
   // What goes while it has the focus (a tool, a notice) passes it to "Zkusit znovu", or to the scene without a retry.
   useEffect(() => {
     noModelRef.current = noModel;
@@ -1091,28 +1134,49 @@ function ViewerScene(
   // The keyboard help (#268; L only where callouts are offered, #286): the canvas description and the "?" panel (#452).
   const helpText = `${t('scene.hint')}${calloutsAvailable ? ` ${t('scene.hintCallouts')}` : ''}`;
 
-  // The comboboxes of the scene (VUI): the texture switch of a host that has one, then the areas of the shown texture.
-  const textureList = onTextureChange ? (
-    <TextureList textures={textures} activeTextureId={activeTextureId} onSelect={onTextureChange} />
-  ) : null;
-  const areaCombobox =
-    props.areaList === 'hidden' ? null : (
-      <AreaList
-        areas={offeredAreas(areas, offeredTexture)}
-        areaLabels={areaLabels}
-        selected={highlight ?? null}
-        onSelect={(area) => selectArea(area)}
+  // The panel "Textura a oblasti" (#668): the texture switch of a host that has one and the areas of the shown texture.
+  const { offered, choices, noNamedAreas } = specimen({
+    areas,
+    areaLabels,
+    listHidden: props.areaList === 'hidden',
+    offeredTexture,
+    textures,
+    switching: !!onTextureChange,
+  });
+  const chooseFromList = (area: ViewerArea) => {
+    selectArea(area);
+    // On a phone the panel closes, so the model shows; the row says what was chosen and takes the focus.
+    if (panelRef.current?.closeOnPhone()) rowRef.current?.focus();
+  };
+  /** Where the focus goes when a button of the row goes away: the list of areas, else the scene. */
+  const focusAfterRow = useCallback(() => {
+    if (!panelRef.current?.focusAreas()) canvasRef.current?.focus();
+  }, []);
+  // Drawn on the main texture while another one is chosen: the panel says so (#668).
+  const selectionReturnsTo =
+    selection && highlightOn === 'main' && activeTextureId !== null && activeEntry?.mainTextureUrl
+      ? textures.find((texture) => texture.id === activeTextureId)?.label
+      : undefined;
+  const panel =
+    choices || offered.length > 0 || noNamedAreas ? (
+      <SpecimenPanel
+        ref={panelRef}
+        openOnWide={props.areaList !== 'collapsible'}
+        {...(choices && onTextureChange
+          ? {
+              texture: {
+                choices,
+                activeId: activeTextureId,
+                onSelect: onTextureChange,
+                selectionReturnsTo: selectionReturnsTo ?? null,
+              },
+            }
+          : {})}
+        {...(offered.length > 0
+          ? { areas: { areas: offered, areaLabels, selected: highlight ?? null, onSelect: chooseFromList } }
+          : {})}
+        noNamedAreas={noNamedAreas}
       />
-    );
-  const hasTextureList = !!onTextureChange && textures.length > 1;
-  const hasAreaList =
-    props.areaList !== 'hidden' && visibleAreas(offeredAreas(areas, offeredTexture), areaLabels).length > 0;
-  const pickers =
-    hasTextureList || hasAreaList ? (
-      <>
-        {textureList}
-        {areaCombobox}
-      </>
     ) : null;
 
   // #720 "Zkusit znovu": what was learnt from the old scene is forgotten with it. A browser that lost the context may
@@ -1258,26 +1322,48 @@ function ViewerScene(
               </Button>
             </div>
           ) : null}
-          {/* Over the model (VUI), after the canvas in the DOM: the left rail (texture and area comboboxes, then the
-            appearance panel; one column, so they never overlap), the view cube top right, the camera panel bottom
-            right. On a phone the comboboxes sit above the model instead (CSS). */}
-          <div ref={railRef} className={styles.rail} data-scene-overlay="" inert={toolsOff}>
-            {pickers ? (
-              <div className={styles.pickers} data-testid="scene-pickers" data-callout-obstacle="">
-                {pickers}
+          {/* Over the model (VUI), after the canvas in the DOM: the left rail (the panel of textures and areas, then
+            "Vzhled"; one column, so they never overlap), the view cube top right, the row of the selection at the
+            bottom, the camera panel bottom right. On a phone the row and the rail lie below the model (CSS), and come
+            after the cube here too: Tab follows what is seen (#668). Keys move them without making them anew. */}
+          {arrange(narrow, {
+            rail: (
+              <div key="rail" ref={railRef} className={styles.rail} data-scene-overlay="" inert={toolsOff}>
+                {panel}
+                <AppearancePanel
+                  maskOpacity={maskOpacity}
+                  onMaskOpacityChange={changeOpacity}
+                  onBackgroundChange={changeBackground}
+                  onOpen={() => panelRef.current?.closeOnPhone()}
+                  {...(calloutsAvailable ? { callouts: { pressed: calloutsOn, onToggle: toggleCallouts } } : {})}
+                  {...(partsAllowed && !unavailable && !failed
+                    ? { partsTexture: { mode: shownPartsMode, onChange: changePartsMode, note: partsNote } }
+                    : {})}
+                />
               </div>
-            ) : null}
-            <AppearancePanel
-              maskOpacity={maskOpacity}
-              onMaskOpacityChange={changeOpacity}
-              onBackgroundChange={changeBackground}
-              {...(calloutsAvailable ? { callouts: { pressed: calloutsOn, onToggle: toggleCallouts } } : {})}
-              {...(partsAllowed && !unavailable && !failed
-                ? { partsTexture: { mode: shownPartsMode, onChange: changePartsMode, note: partsNote } }
-                : {})}
-            />
-          </div>
-          <ViewCube ref={cubeRef} actions={actions} orientation={orientation} inert={toolsOff} />
+            ),
+            cube: <ViewCube key="cube" ref={cubeRef} actions={actions} orientation={orientation} inert={toolsOff} />,
+            row: (
+              <SelectionRow
+                key="row"
+                ref={rowRef}
+                text={rowText}
+                color={highlight?.color}
+                textureName={rowTexture}
+                note={rowNote}
+                onFocusArea={canFocusArea && highlight && !toolsOff ? () => void focusArea() : undefined}
+                onClear={
+                  props.areaList !== 'hidden' && !toolsOff
+                    ? () => {
+                        focusAfterRow();
+                        selectArea(null);
+                      }
+                    : undefined
+                }
+                onFocusLost={focusAfterRow}
+              />
+            ),
+          })}
           <ViewerControls
             actions={actions}
             onFocusArea={focusArea}
@@ -1296,11 +1382,6 @@ function ViewerScene(
           <p className={styles.visuallyHidden} role="status" data-testid="availability-status">
             {unavailable ? t('unavailable.title') : ''}
           </p>
-          {/* In the fallback the selection line below is inert: a pick on the canvas is told from here. Native
-            fullscreen leaves the page in the accessibility tree, so the line below speaks and this one stays empty. */}
-          <p className={styles.visuallyHidden} role="status">
-            {fullscreen.mode === 'fallback' ? (selection ?? '') : ''}
-          </p>
         </div>
         {/* #452: the control help is no paragraph under the scene any more but the panel of the "?" button in the camera
           panel's bar. The text stays here, visually hidden, as the canvas's description (and the button's). */}
@@ -1309,11 +1390,6 @@ function ViewerScene(
         </p>
       </div>
 
-      <p className={styles.announcement} role="status">
-        {selection && (notHighlighted || highlightFailed)
-          ? `${selection} ${notHighlighted ? t('areas.notHighlighted') : t('areas.highlightFailed')}`
-          : selection}
-      </p>
       <SelectionLegend shown={highlightOn === 'shown' && onScreen} selected={!!highlight} />
       <CorrectAreaNote
         areas={areas}

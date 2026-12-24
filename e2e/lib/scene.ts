@@ -118,15 +118,29 @@ export async function showTexture(page: Page, name: RegExp, label: string): Prom
   await expect(box).toHaveValue(name);
 }
 
-/** The area combobox of the viewer (#243), by its label from the viewer catalog. */
+/** The search box of the viewer's list of areas (#243, #668), by its label from the viewer catalog. */
 export const areaCombobox = (page: Page, label: string) => page.getByRole('combobox', { name: label });
 
-/** Chooses an area in the viewer's combobox by search and keyboard, the way a keyboard user does. */
+/** Opens the list of areas where it is closed: in a chapter, on a phone and below 64 rem (#668). */
+export async function openAreaList(page: Page, label: string): Promise<void> {
+  // The search box is there once the scene is; the panel's button appears with it.
+  const toggle = page.locator('[data-panel-toggle="panel"], [data-panel-toggle="areas"]');
+  await expect(toggle).toBeVisible({ timeout: 30_000 });
+  if (!(await areaCombobox(page, label).isVisible())) await toggle.click();
+}
+
+/** The row of the selection in the scene (#668): empty with nothing selected, also in full screen. */
+export const selectionRow = (page: Page) => page.locator('[data-selection-row] [role="status"]');
+
+/** Chooses an area in the viewer's list by search and keyboard, the way a keyboard user does. */
 export async function chooseArea(page: Page, label: string, area: string): Promise<void> {
+  await openAreaList(page, label);
   const box = areaCombobox(page, label);
   await box.fill(area);
   await expect(page.getByRole('option', { name: area, exact: true })).toBeVisible();
   await box.press('ArrowDown');
   await box.press('Enter');
-  await expect(box).toHaveValue(area);
+  await expect(selectionRow(page)).toContainText(area);
+  // On a phone the panel closes after the choice; elsewhere the whole list comes back.
+  if (await box.isVisible()) await box.fill('');
 }

@@ -14,6 +14,7 @@ import {
   modelRendered,
   sceneCanvas,
   showTexture,
+  selectionRow,
 } from '../lib/scene';
 import { AREAS } from '../lib/models';
 import { expectScrollTopClear } from '../lib/scroll-top';
@@ -22,7 +23,8 @@ import { SEED_CHAPTER_NAME } from '../lib/seed-chapter';
 import { useSession } from '../lib/session';
 
 /** The other texture of the seeded model, the one its areas CSV belongs to (named in lib/api.ts createModelViaApi). */
-const AREAS_TEXTURE = /^Oblasti$/;
+// The texture's name, with the number of its areas in the field and the list (#668).
+const AREAS_TEXTURE = /^Oblasti( \(\d+\))?$/;
 
 /** The seeded model's detail path; the warm-up must have seeded it (it runs before every @stack project). */
 function seededPath(): string {
@@ -361,15 +363,13 @@ test(
     await page.goto(seededPath());
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(SEED_MODEL_NAME);
     await expectTexturedModel(page);
-    const box = areaCombobox(page, texts.viewer.areas.label);
-    await expect(box).toHaveCount(0);
+    await expect(areaCombobox(page, texts.viewer.areas.label)).toHaveCount(0);
 
     await showTexture(page, AREAS_TEXTURE, texts.viewer.textures.label);
-    await box.click();
-    await expect(page.getByRole('option')).toHaveText([...AREAS]);
-    await box.press('Escape');
+    const list = page.getByRole('listbox', { name: texts.viewer.areas.label });
+    await expect(list.getByRole('option')).toHaveText([...AREAS]);
     await chooseArea(page, texts.viewer.areas.label, AREAS[1]);
-    const selected = page.getByRole('status').filter({ hasText: AREAS[1] });
+    const selected = selectionRow(page);
     await expect(selected).toHaveText(catalogText('viewer:areas.selected').replace('{name}', AREAS[1]));
 
     // Rotate: press on the model, move well beyond the click threshold, release. The browser still fires `click`.
@@ -381,13 +381,12 @@ test(
     await page.mouse.down();
     await page.mouse.move(cx + 60, cy + 20, { steps: 8 });
     await page.mouse.up();
-    await expect(box).toHaveValue(AREAS[1]);
-    await expect(selected).toBeVisible();
+    await expect(selected).toContainText(AREAS[1]);
 
-    // A click outside the model (the stage's bottom left corner; the top corners hold the comboboxes and the view cube,
-    // VUI) keeps it too.
+    // A click outside the model (the stage's bottom left corner; the panel and the view cube hold the top ones) keeps it
+    // too.
     await page.mouse.click(canvas.x + 4, canvas.y + canvas.height - 4);
-    await expect(box).toHaveValue(AREAS[1]);
+    await expect(selected).toContainText(AREAS[1]);
   },
 );
 
@@ -423,7 +422,7 @@ test(
     expect((await areaFocusArrivals(page))[0]).toMatchObject({ occluded: false, occlusion: 0, occluders: 0 });
 
     await page.getByRole('button', { name: catalogText('viewer:areas.clear') }).click();
-    await expect(areaCombobox(page, texts.viewer.areas.label)).toHaveValue('');
+    await expect(selectionRow(page)).toHaveText('');
     await expect
       .poll(() => centreShareOf(page, BLUE), { message: 'the middle of the view is not the area', timeout: 10_000 })
       .toBeGreaterThan(0.9);
@@ -454,16 +453,16 @@ for (const [width, colorScheme] of [
       expect(canvas.height).toBeGreaterThanOrEqual(canvas.width - 1);
       expect(controls.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1); // below, not over the model
       // #287: the view cube starts folded to its orientation icon (about 2.5rem) over the model's top right corner –
-      // below the comboboxes, so it covers neither them nor the model – and a tap opens it.
+      // and a tap opens it. #668: the buttons of the panel are below the model.
       const cube = page.getByRole('group', { name: texts.viewer.controls.viewCube });
       const cubeToggle = cube.getByRole('button', { name: texts.viewer.controls.cubeShow });
       await expect(cubeToggle).toHaveAttribute('aria-expanded', 'false');
       const front = cube.getByRole('button', { name: texts.viewer.controls.viewFrom.replace('{axis}', '+Z') });
       await expect(front).toBeHidden();
       const icon = (await cube.boundingBox())!;
-      const pickers = (await page.getByTestId('scene-pickers').boundingBox())!;
+      const textureButton = (await page.locator('[data-panel-toggle="texture"]').boundingBox())!;
+      expect(textureButton.y).toBeGreaterThanOrEqual(canvas.y + canvas.height - 1);
       expect(Math.max(icon.width, icon.height)).toBeLessThanOrEqual(41);
-      expect(icon.y).toBeGreaterThanOrEqual(pickers.y + pickers.height - 1);
       expect(icon.y).toBeGreaterThanOrEqual(canvas.y - 1);
       expect(icon.x + icon.width).toBeLessThanOrEqual(canvas.x + canvas.width + 1);
       await cubeToggle.click();
@@ -485,9 +484,6 @@ for (const [width, colorScheme] of [
       await page.getByRole('button', { name: texts.viewer.controls.panMode }).click();
       await expect(page.getByRole('button', { name: texts.viewer.controls.panUp })).toBeVisible();
       await expect(page.getByRole('button', { name: texts.viewer.controls.rotateUp })).toHaveCount(0);
-      // VUI: the comboboxes sit above the model, not over it.
-      const texture = (await page.getByRole('combobox', { name: texts.viewer.textures.label }).boundingBox())!;
-      expect(texture.y + texture.height).toBeLessThanOrEqual(canvas.y + 1);
       // #268: opened, the whole panel (pads) still covers at most a minor part of the model (both
       // measured now: opening may have scrolled the page).
       const open = (await page.getByRole('group', { name: texts.viewer.controls.group }).boundingBox())!;
@@ -509,12 +505,12 @@ for (const [width, colorScheme] of [
 
 /** A PNG of the scene canvas, to tell whether a keyboard command moved the camera. */
 /**
- * The scene's own picture. The overlays over the canvas (comboboxes, "Vzhled", view cube; `data-scene-overlay`) are
+ * The scene's own picture. The overlays over the canvas (panel, "Vzhled", view cube; `data-scene-overlay`) are
  * hidden for the shot: on the stack 2 px of the palette icon came out different in every element shot, which kept
  * `settledShot` from ever settling (VUI R4), and a turned cube must not stand in for a moved camera.
  */
 const canvasShot = async (page: Page) => {
-  const overlays = page.locator('[data-scene-overlay]');
+  const overlays = page.locator('[data-scene-overlay], [data-selection-row]');
   const show = (visibility: string) =>
     overlays.evaluateAll((els, v) => els.forEach((el) => ((el as HTMLElement).style.visibility = v)), visibility);
   await show('hidden');
@@ -545,7 +541,7 @@ const settledShot = async (page: Page) => {
   return last;
 };
 
-// #268 keyboard only on the seeded model: from the area combobox Tab walks the rest of the stage (appearance, the view
+// #268 keyboard only on the seeded model: from the search of the areas Tab walks the rest of the stage (appearance, the view
 // cube's 26 views, reset and toggle, the panel – closed by default since #280, opened here from the keyboard) and leaves it, Shift+Tab comes back to the canvas (no trap either way), the canvas keys pan
 // and pick preset views (VUI: Shift + B too), O and the panel's "Zaměřit oblast" fly to the selected area (the viewer's
 // mark counts the arrivals), F enters and leaves fullscreen.
@@ -575,7 +571,11 @@ test(
     const panelToggle = page.getByRole('button', { name: texts.viewer.controls.show });
     await expect(panelToggle).toHaveAttribute('aria-expanded', 'false');
     await expect(page.getByRole('button', { name: texts.viewer.controls.fullscreen })).toBeVisible();
-    await expect(page.getByRole('button', { name: texts.viewer.controls.focusArea })).toBeHidden();
+    // The camera panel's button; the row of the selection has one of the same name (#668).
+    const panelButton = page
+      .getByRole('group', { name: texts.viewer.controls.group })
+      .getByRole('button', { name: texts.viewer.controls.focusArea });
+    await expect(panelButton).toBeHidden();
     await panelToggle.focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('button', { name: texts.viewer.controls.hide })).toHaveAttribute(
@@ -640,7 +640,7 @@ test(
     await page.keyboard.press('o');
     await expect.poll(async () => (await areaFocusArrivals(page)).length, { timeout: 15_000 }).toBe(2);
     // The same from the panel button, reached with Tab and pressed with Enter.
-    const focusButton = page.getByRole('button', { name: texts.viewer.controls.focusArea });
+    const focusButton = panelButton;
     await expect(focusButton).toBeEnabled();
     for (let i = 0; i < 40 && !(await focusButton.evaluate((el) => el === document.activeElement)); i++) {
       await page.keyboard.press('Tab');

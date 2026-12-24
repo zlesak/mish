@@ -1,7 +1,7 @@
 # @mish/3d-viewer
 
 3D scéna MISH (#20) jako React komponenta: Three.js prohlížeč s ovládáním z klávesnice, výběrem oblastí (i z
-comboboxu s hledáním jako klávesová alternativa kliknutí), stahováním s hlavičkou `Authorization` (R16) a náhradním zobrazením bez
+seznamu oblastí s hledáním jako klávesová alternativa kliknutí), stahováním s hlavičkou `Authorization` (R16) a náhradním zobrazením bez
 WebGL 2. Singleton MF spolu s `three` (MF-01). Texty v jmenném prostoru `viewer` z `@mish/i18n`.
 
 ## Použití nad API modelů (M2-6)
@@ -22,7 +22,7 @@ const viewer = useRef<ModelViewerHandle>(null);
   onAreaSelect={(area) => …}
 />;
 
-// odkaz na oblast v textu kapitoly (#48): stejné zvýraznění jako výběr v comboboxu oblastí
+// odkaz na oblast v textu kapitoly (#48): stejné zvýraznění jako výběr v seznamu oblastí
 viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
 ```
 
@@ -47,7 +47,7 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
 - **Model bez hlavní textury** (GLB s texturou uvnitř): `activeTextureId={null}` je původní vzhled souboru, seznam
   oblastí v něm nabízí oblasti všech textur a vybraná se kreslí na své textuře oblastí s ostatními plochami ztlumenými
   (MOD-036). Hostitel s přepínačem textur ho uvádí jako první volbu `{ id: null, … }`.
-- **Zvolená oblast** přežije „Zkusit znovu“ / „Načíst znovu“; chybí-li textura, kterou potřebuje, řádek pod scénou řekne,
+- **Zvolená oblast** přežije „Zkusit znovu“ / „Načíst znovu“; chybí-li textura, kterou potřebuje, řádek výběru řekne,
   že zvýrazněná není.
 - **Vyměněná hlavní textura** (stejný model, jiná `mainTextureUrl`): původní obraz zůstává, dokud nová nedorazí – i po
   zrušení nebo chybě. **Otázka kvízu** (`highlightOn="shown"`) s jinou zobrazenou texturou je naopak nová scéna:
@@ -64,23 +64,37 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   souboru, model se vykreslí a oznámení o zrušení zmizí. U vykresleného modelu ho ukončí i nové stahování, o které si
   řekne hostitel (vyměněná textura), s vlastním průběhem a „Zrušit načítání“.
 - **`highlightArea(modelId, textureId, color)`** (ref): barva se přiřadí oblasti se stejnou tolerancí jako klik na
-  model a použije se barva oblasti, takže zvýraznění je pixel po pixelu stejné jako výběr v comboboxu; výběr se ohlásí
+  model a použije se barva oblasti, takže zvýraznění je pixel po pixelu stejné jako výběr v seznamu; výběr se ohlásí
   a zavolá `onAreaSelect`; vrací `true`. Když `modelId` ještě není aktivní, požadavek počká, až ho hostitel zobrazí
   (vrací `false`, další požadavek ho nahradí). Textura nebo barva, která neodpovídá žádné oblasti v `areas`, nic
   nezvýrazní a ve vývoji zaloguje varování (`false`).
 - **Oblasti podle textury (#243):** oblasti patří textuře, k níž je CSV. Hostitel s přepínačem textur (detail modelu,
-  kvíz) předá `activeTextureId` (`null` = hlavní textura) a combobox nabídne jen oblasti zobrazené textury – hlavní
-  textura bez oblastí žádné, takže se combobox neukáže; přepnutí textury zruší výběr oblasti jiné textury
+  kvíz) předá `activeTextureId` (`null` = hlavní textura) a seznam nabídne jen oblasti zobrazené textury – hlavní
+  textura bez oblastí žádné, a panel to napíše (MOD-039); přepnutí textury zruší výběr oblasti jiné textury
   (`onAreaSelect(null)`). Hostitel bez přepínače (kapitola) `activeTextureId` vynechá: nabídnou se všechny oblasti a
   vybraná se zvýrazní na hlavní textuře. `highlightArea` hledá ve všech oblastech.
 - **Výběr vs. tažení (#242):** klik vybírá oblast jen bez tažení – posun ukazatele mezi stiskem a klikem nejvýš
   `CLICK_DRAG_THRESHOLD_PX` (5 px). Otáčení modelu tažením výběr nikdy nemění; klik mimo model nebo na barvu, která
   není oblastí zobrazené textury, výběr ponechá (a `onAreaSelect` nevolá). Zrušit výběr jde jen tlačítkem „Zrušit
-  výběr oblasti“ v comboboxu (nebo přepnutím textury).
-- **Combobox oblastí** (ARIA 1.2, seznam s automatickým doplňováním) je na nativních prvcích, bez nového singletonu
-  `@mish/ui` na routě se scénou: psaní filtruje bez ohledu na velikost písmen a diakritiku a ohlásí počet, ↓/↑ mění
-  aktivní volbu (`aria-activedescendant`, fokus zůstává v textovém poli), Enter vybere, Escape zavře a vrátí text
-  výběru. V režimu písmen (`areaLabels="letters"`) se volby jmenují jen „Oblast C“ a hledá se jen v tom.
+  výběr oblasti“ v řádku výběru (nebo přepnutím textury).
+- **Seznam oblastí** (`AreaList`: ARIA 1.2 combobox nad stále otevřeným listboxem) je na nativních prvcích, bez nového
+  singletonu `@mish/ui` na routě se scénou: psaní filtruje bez ohledu na velikost písmen a diakritiku a ohlásí počet,
+  ↓/↑ mění aktivní volbu (`aria-activedescendant`, fokus zůstává v textovém poli), Enter vybere, Escape smaže hledání.
+  Oblasti z víc textur mají nadpisy podle textur. V režimu písmen (`areaLabels="letters"`) se volby jmenují jen
+  „Oblast C“, hledá se jen v tom a nadpisy ani počty nejsou (MOD-040).
+
+## Panel „Textura a oblasti“ a řádek výběru (#668)
+
+- **Panel** (`SpecimenPanel`, vlevo nahoře): pole textury (`TextureList`, jen hostitel s `textures` +
+  `onTextureChange`), v názvu textury počet jejích oblastí, a pod ním seznam oblastí. `areaList="shown"` (výchozí): od
+  64 rem šířky okna otevřený; `"collapsible"` (kapitola): zavřený; `"hidden"` (kvíz): oblasti v něm nejsou.
+- **Řádek výběru** (`SelectionRow`, ve scéně dole, i na celé obrazovce): barva, název, „Zaměřit oblast“ a „Zrušit výběr
+  oblasti“; bez přepínače textur i název textury. Je jediným `role="status"` o výběru. Ve scéně si místo vedle panelu
+  ovládání kamery hlídá `useRailRoom` (`--row-end`, `--row-bottom`).
+- **Telefon (pod 40 rem):** pod modelem stojí tlačítka „Textura modelu: …“ a „Oblasti modelu · N“, „Vzhled“ a ovládání.
+  Po výběru se oddíl zavře a fokus přejde na řádek. Pořadí v DOM odpovídá obrazovce; plátno se při změně rozložení
+  nevytváří znovu. V celé obrazovce vyjíždí otevřený oddíl i „Vzhled“ zdola přes nejvýš polovinu modelu.
+- **Escape** zavře otevřený panel (fokus na jeho tlačítko), teprve další ukončí náhradní celou obrazovku.
 
 ## Ovládací panel (#268)
 
@@ -114,8 +128,8 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   (skrytý popis plátna i panel „?“, #452) a oznámení prohlížeče; kde API chybí nebo je odmítnuto (iPhone Safari, iframe), prvek překryje okno
   (`data-fullscreen="fallback"`): zbytek stránky je `inert` a neroluje, Escape ji opustí (ne ten, který už spotřeboval
   tooltip nebo vnitřní prvek). Nezdařené opuštění nativního režimu jen zaloguje varování. Stavové oblasti
-  (`role="status"`: průběh načítání, dostupnost) jsou uvnitř scény; vybranou oblast ohlásí ve scéně jen náhradní režim
-  (v nativním zůstává stránka v accessibility tree a mluví řádek pod scénou, takže nic nezazní dvakrát). Oznámení
+  (`role="status"`: průběh načítání, dostupnost, řádek výběru) jsou uvnitř scény, takže zazní jednou v obou režimech.
+  Oznámení
   (chyba, zrušení, nedostupnost, se „Zkusit znovu“) stojí nad scénou, i v celé obrazovce (#614, tam nejvýš přes
   polovinu výšky), takže jsou vidět bez rolování a nic nezakrývají; v DOM jsou před scénou. Není-li aktivní model
   vykreslený, jsou výběry, „Vzhled“ a kostka pohledů skryté (`inert`), ovládání kamery vypnuté a fokus z nich přejde
@@ -129,13 +143,10 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
 Uživatel chtěl ovládání přímo v 3D scéně, aby bylo i na celé obrazovce, a pohledy podle os místo slov „zepředu,
 shora“ (co je „nahoře“, záleží na tom, jak model leží v XYZ).
 
-- **Comboboxy vlevo nahoře:** textura (jen hostitel s přepínačem textur: `textures` + `onTextureChange`, a jen
-  s víc než jednou texturou; kapitola ani kvíz nic nepředávají) a pod ní oblasti. Obě jsou tentýž `SearchCombobox`
-  (hledání, klávesnice jako u oblastí #243), textura bez tlačítka pro zrušení. Otevřený seznam je nejvýš tak vysoký,
-  kolik místa zbývá pod polem ve scéně (scéna ořezává, `--combo-room`). Kvíz (`areaList="hidden"`) nemá žádný.
-  Bez WebGL 2 jsou obě pole obyčejné prvky pod hlášením. Na telefonu jsou pole nad modelem (překryla by třetinu
-  čtverce).
-- **Vzhled** (průhlednost zvýraznění, u hostitele s přepínačem textur „Textura oblastí“ – #455, a pozadí: výchozí, nebo barva) má vlastní sbalený panel pod comboboxy (`AppearancePanel`, tlačítko
+- **Vlevo nahoře** je panel „Textura a oblasti“ (výše). Pole textury je `SearchCombobox`; jeho otevřený seznam leží
+  v horní vrstvě (`popover`), takže ho scéna neořízne. Bez WebGL 2 jsou pole, seznam a řádek obyčejné prvky pod
+  hlášením.
+- **Vzhled** (průhlednost zvýraznění, u hostitele s přepínačem textur „Textura oblastí“ – #455, a pozadí: výchozí, nebo barva) má vlastní sbalený panel pod panelem textur a oblastí (`AppearancePanel`, tlačítko
   s paletou, `aria-expanded`/`aria-controls`). Je s nimi v jednom sloupci, takže je nikdy nepřekryje. Kde se levý
   sloupec a otevřený panel ovládání nevejdou vedle sebe (úzká scéna v širokém okně; od #280 je panel užší, na 640 px
   už se vejdou), sloupec končí nad

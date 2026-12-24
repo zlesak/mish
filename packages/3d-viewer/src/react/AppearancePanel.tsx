@@ -15,6 +15,8 @@ export interface AppearancePanelProps {
    * quiz). `aria-pressed`, key L.
    */
   callouts?: { pressed: boolean; onToggle: () => void };
+  /** The panel is being opened: what shares its place on a phone steps aside (#668). */
+  onOpen?: () => void;
   /**
    * "Textura oblastí" (#455): an areas texture as it is, or with the main texture showing between its areas; absent =
    * not offered (no texture switch, any quiz, no WebGL 2).
@@ -41,6 +43,7 @@ type BackgroundKind = 'default' | 'color';
 export function AppearancePanel({
   maskOpacity,
   onMaskOpacityChange,
+  onOpen,
   onBackgroundChange,
   callouts,
   partsTexture,
@@ -78,7 +81,10 @@ export function AppearancePanel({
           aria-expanded={open}
           aria-controls={ids.panel}
           dismissOnPress
-          onPress={() => setOpen((v) => !v)}
+          onPress={() => {
+            if (!open) onOpen?.();
+            setOpen(!open);
+          }}
         >
           <PadIcon name="appearance" />
         </IconButton>

@@ -538,7 +538,8 @@ describe('#286 the callouts', () => {
       expect(screen.getByRole('group', { name: 'Pohledy z os X, Y a Z' }).hasAttribute('data-callout-obstacle')).toBe(
         true,
       );
-      expect(screen.getByTestId('scene-pickers').hasAttribute('data-callout-obstacle')).toBe(true);
+      // The panel's button and its open content; the wrapper around them takes no room of its own.
+      expect(screen.getByTestId('specimen-panel').querySelectorAll('[data-callout-obstacle]')).toHaveLength(2);
       expect(document.querySelectorAll('[data-callout-obstacle]').length).toBeGreaterThanOrEqual(5);
       const at = (x: number, y: number) =>
         inject({ width: 600, height: 450, items: [{ key: 'mask|#ff0000', x, y, facing: 1 }] });

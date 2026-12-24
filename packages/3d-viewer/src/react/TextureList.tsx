@@ -17,10 +17,7 @@ export interface TextureListProps {
 const textureKey = (texture: TextureChoice) => (texture.id === null ? 'main' : `texture:${texture.id}`);
 const textureName = (texture: TextureChoice) => texture.label;
 
-/**
- * The texture switch of the viewer (VUI): the same combobox as the areas (#243), without the clear button – a texture
- * is always shown. Only with more than one texture to choose from.
- */
+/** The texture switch of the viewer (VUI): a combobox with search. Only with more than one texture to choose from. */
 export function TextureList({ textures, activeTextureId, onSelect }: TextureListProps) {
   const { t } = useTranslation('viewer');
   if (textures.length < 2) return null;
@@ -33,9 +30,7 @@ export function TextureList({ textures, activeTextureId, onSelect }: TextureList
       optionKey={textureKey}
       optionName={textureName}
       selected={selected}
-      onSelect={(texture) => {
-        if (texture) onSelect(texture.id);
-      }}
+      onSelect={(texture) => onSelect(texture.id)}
       openLabel={t('textures.open')}
       resultsText={(count) => t('textures.results', { count })}
       noneText={t('textures.none')}
