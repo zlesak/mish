@@ -24,6 +24,8 @@ describe('useProblemText', () => {
     const { result } = renderHook(() => useProblemText(), { wrapper });
     const apiError = new ApiError({ type: 'x', title: 'x', status: 409, code: 'VERSION_CONFLICT' });
     expect(result.current(apiError)).toBe(i18n.t('errors:VERSION_CONFLICT', { hasParams: 'no' }));
-    expect(result.current(new TypeError('Failed to fetch'))).toBe(i18n.t('errors:INTERNAL_ERROR', { hasParams: 'no' }));
+    // #716: a request without an answer is the connection, not a fault of the server.
+    expect(result.current(new TypeError('Failed to fetch'))).toBe(i18n.t('common:noConnection'));
+    expect(result.current(new Error('a bug'))).toBe(i18n.t('errors:INTERNAL_ERROR', { hasParams: 'no' }));
   });
 });

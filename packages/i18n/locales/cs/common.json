@@ -16,5 +16,6 @@
     "retry": "Zkusit znovu",
     "close": "Zavřít"
   },
+  "noConnection": "Nepodařilo se spojit se serverem. Zkontrolujte připojení a zkuste to znovu.",
   "serverBusy": "Server je teď vytížený. Zkuste to prosím za chvíli znovu."
 }

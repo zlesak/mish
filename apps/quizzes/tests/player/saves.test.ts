@@ -443,3 +443,47 @@ describe('offline queue (R65, ASM-062)', () => {
     expect(persist).not.toHaveBeenCalled();
   });
 });
+
+describe('answers read from the server are not taken for another window (#716)', () => {
+  // The server's check stores a copy of the known fields with every value as sent (quiz-core `checkAnswer`: the order of
+  // the ids and the text are untouched); the database may give the keys of an object in another order.
+  const cases: [string, StudentAnswer, StudentAnswer?][] = [
+    ['single choice', { type: 'SINGLE_CHOICE', itemId: 'b' }],
+    ['multiple choice, in another order than the options', { type: 'MULTIPLE_CHOICE', itemIds: ['c', 'a'] }],
+    ['nothing ticked', { type: 'MULTIPLE_CHOICE', itemIds: [] }],
+    ['ordering', { type: 'ORDERING', order: ['c', 'a', 'b'] }],
+    [
+      'matching',
+      { type: 'MATCHING', matches: { l2: 'r1', l1: 'r2' } },
+      { type: 'MATCHING', matches: { l1: 'r2', l2: 'r1' } },
+    ],
+    ['no pair', { type: 'MATCHING', matches: {} }],
+    ['open text as typed', { type: 'OPEN_TEXT', text: '  Stehenni\u0301  kost  ' }],
+    ['cleared text', { type: 'OPEN_TEXT', text: '' }],
+    ['texture click', { type: 'TEXTURE_CLICK', letter: 'A' }],
+  ];
+
+  it.each(cases)('%s', async (_name, answer, stored = answer) => {
+    const server = fakeServer();
+    const { saver } = saverWith(server.send);
+    saver.set('q', answer);
+    await settle();
+    const read = JSON.parse(JSON.stringify(stored)) as StudentAnswer;
+    expect(saver.adopt([{ questionId: 'q', savedSeq: 1, answer: read }])).toBe(false);
+  });
+
+  it('a save on its way while the read answers, and an answer sent and changed again', async () => {
+    const server = fakeServer();
+    const { saver } = saverWith(server.send);
+    saver.set('q', single('a'));
+    await settle();
+    server.holdNext();
+    saver.set('q', single('b'));
+    // The read answers before the save is stored, then after it.
+    expect(saver.adopt([{ questionId: 'q', savedSeq: 1, answer: single('a') }])).toBe(false);
+    expect(saver.adopt([{ questionId: 'q', savedSeq: 2, answer: single('b') }])).toBe(false);
+    saver.set('q', single('c'));
+    expect(saver.adopt([{ questionId: 'q', savedSeq: 2, answer: single('b') }])).toBe(false);
+    expect(saver.answer('q')).toEqual(single('c'));
+  });
+});

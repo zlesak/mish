@@ -41,7 +41,9 @@
   "remote": {
     "loading": "Loading…",
     "failedTitle": "Part of the application is unavailable",
-    "failed": "This part of the application could not be loaded. Try reloading the page."
+    "failed": "This part of the application could not be loaded. Try reloading the page.",
+    "slow": "Loading is taking longer than usual. Check your connection, or try again.",
+    "failedSaved": "Your changes are saved, but this part of the application could not be loaded. Try reloading the page."
   },
   "notFound": {
     "title": "We could not find this page",

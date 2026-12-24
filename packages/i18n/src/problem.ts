@@ -45,3 +45,17 @@ export function problemMessage(instance: Pick<i18n, 't'>, problem: ProblemLike):
   const text = instance.t(problemKey(code), problemValues(problem.params));
   return /[{}]/.test(text) ? instance.t(problemKey(code), problemValues()) : text;
 }
+
+const isProblemLike = (error: unknown): error is ProblemLike =>
+  typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string';
+
+/**
+ * The user's text of any failure (#716): an API problem as {@link problemMessage} says it; a request without an answer
+ * (fetch threw a TypeError: offline, a dropped connection) is the connection, not a fault of the server; anything else
+ * gets the INTERNAL_ERROR text. It says nothing about whether a write arrived.
+ */
+export function failureMessage(instance: Pick<i18n, 't'>, error: unknown): string {
+  if (isProblemLike(error)) return problemMessage(instance, error);
+  if (error instanceof TypeError) return instance.t('common:noConnection');
+  return problemMessage(instance, { code: 'INTERNAL_ERROR' });
+}

@@ -1387,11 +1387,13 @@ describe('time, round 2 (DEVCR NIT-1, NIT-3, M1)', () => {
     await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
     await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
     await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+    // The read before the press hands in (#716).
+    expect(fake.callsTo('GET', '/api/attempts/a1')).toHaveLength(1);
     act(() => {
       window.dispatchEvent(new Event('focus'));
     });
     await act(async () => undefined);
-    expect(fake.callsTo('GET', '/api/attempts/a1')).toHaveLength(0);
+    expect(fake.callsTo('GET', '/api/attempts/a1')).toHaveLength(1);
     expect(screen.queryByRole('alertdialog')).toBeNull();
     release(json(result(), 201));
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/results/r1'));
@@ -2918,5 +2920,152 @@ describe('offline queue (R65, #137)', () => {
       </I18nextProvider>,
     );
     expect(atFirstLayout).toBeGreaterThan(0);
+  });
+});
+
+describe('one attempt in two windows (#716)', () => {
+  const PUT = 'PUT /api/attempts/a1/answers/q1';
+  const answerOfA2 = { type: 'SINGLE_CHOICE', itemId: 'a2' } as const;
+  const elsewhere = (savedSeq: number) =>
+    json(attempt({ savedAnswers: [{ questionId: 'q1', savedSeq, answer: answerOfA2 }] }));
+  /** This window answers "Femur"; then another one stores "Tibia" under `savedSeq`. */
+  async function answeredThenElsewhere(savedSeq: number, over: Parameters<typeof api>[0] = {}) {
+    let other = false;
+    const fake = api({
+      [PUT]: saving(),
+      'GET /api/attempts/a1': () => (other ? elsewhere(savedSeq) : json(attempt())),
+      'POST /api/attempts/a1/submit': () => json(result(), 201),
+      ...over,
+    });
+    vi.stubGlobal('fetch', fake.api);
+    const user = userEvent.setup({ delay: null });
+    render(started(i18n, PATH));
+    const q1 = await question('Která kost je nejdelší?');
+    await user.click(within(q1).getByRole('radio', { name: 'Femur' }));
+    await within(q1).findByText(t('player.save.saved'));
+    other = true;
+    return { fake, user };
+  }
+  const chosen = () => screen.getByRole('radio', { name: 'Tibia' }) as HTMLInputElement;
+
+  it('back in this window: the stored answer replaces the old one, and it is said', async () => {
+    vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
+    await answeredThenElsewhere(2);
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(chosen().checked).toBe(true));
+    expect(screen.getByText(t('player.stale.text'))).toBeTruthy();
+  });
+
+  it('both wrote the same number: the server kept the other answer, which is shown', async () => {
+    vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
+    await answeredThenElsewhere(1);
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(chosen().checked).toBe(true));
+  });
+
+  it('left and back within the spacing of time checks: the answers are read again', async () => {
+    vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
+    const { fake } = await answeredThenElsewhere(2);
+    const before = fake.callsTo('GET', '/api/attempts/a1').length;
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await act(async () => void window.dispatchEvent(new Event('blur')));
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    expect(fake.callsTo('GET', '/api/attempts/a1')).toHaveLength(before + 2);
+  });
+
+  it('handing in first shows the stored answers; the next press hands in', async () => {
+    const { fake, user } = await answeredThenElsewhere(2);
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    const said = await screen.findByText(t('player.stale.text'));
+    expect(submitCalls(fake)).toHaveLength(0);
+    expect(document.activeElement?.contains(said)).toBe(true);
+    await user.click(screen.getByRole('button', { name: t('player.nav.questionAnswered', { n: 1 }) }));
+    expect(chosen().checked).toBe(true);
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+  });
+
+  it('left while the server is asked before handing in: the newer answers hold it back, and that is said', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let reads = 0;
+    const { fake, user } = await answeredThenElsewhere(2, {
+      'GET /api/attempts/a1': () => ((reads += 1), held.then(() => elsewhere(2))),
+    });
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    await waitFor(() => expect(reads).toBe(1));
+    await act(async () => void (await goTo('/quizzes/results')));
+    await act(async () => release());
+    await waitFor(() => expect(titles()).toContain(t('player.left.notSubmitted')));
+    expect(submitCalls(fake)).toHaveLength(0);
+  });
+
+  it('a hand-in that fails leaves the keyboard on the button to try again', async () => {
+    const { user } = await answeredThenElsewhere(2, {
+      'GET /api/attempts/a1': () => Promise.reject(new TypeError('Failed to fetch')),
+      // The pressed button is disabled meanwhile: a browser then drops the focus.
+      'POST /api/attempts/a1/submit': () => {
+        (document.activeElement as HTMLElement | null)?.blur();
+        return Promise.reject(new TypeError('Failed to fetch'));
+      },
+    });
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    const submit = await screen.findByRole('button', { name: t('player.submit.confirm') });
+    await user.click(submit);
+    await screen.findByText(t('player.left.submitUnknown'));
+    await waitFor(() => expect((document.activeElement as HTMLElement).id).toBe('quiz-submit'));
+  });
+
+  /** Presses "Odevzdat" with a read before it that answers only when released, with another window's answer. */
+  async function handingInOverSlowRead() {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let reads = 0;
+    const { fake, user } = await answeredThenElsewhere(2, {
+      'GET /api/attempts/a1': () => ((reads += 1), held.then(() => elsewhere(2))),
+    });
+    await user.click(screen.getByRole('button', { name: t('player.nav.summary') }));
+    await user.click(await screen.findByRole('button', { name: t('player.submit.confirm') }));
+    await waitFor(() => expect(reads).toBe(1));
+    expect(submitCalls(fake)).toHaveLength(0);
+    return { fake, release: () => act(async () => release()) };
+  }
+
+  it('a read that does not answer is given up after a few seconds and the quiz is handed in', async () => {
+    const { fake, release } = await handingInOverSlowRead();
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1), { timeout: 4000 });
+    // Its late answer changes nothing.
+    await release();
+    expect(screen.queryByText(t('player.stale.text'))).toBeNull();
+    expect(submitCalls(fake)).toHaveLength(1);
+  }, 10_000);
+
+  it('the time ends while the server is asked: handed in once, at once', async () => {
+    const clock = vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
+    const { fake, release } = await handingInOverSlowRead();
+    clock.mockReturnValue(1_000_000 + 901_000);
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1));
+    await release();
+    expect(submitCalls(fake)).toHaveLength(1);
+    expect(screen.queryByText(t('player.stale.text'))).toBeNull();
+  });
+
+  it('asked about signing out while the server is asked: handed in without waiting', async () => {
+    const { fake } = await handingInOverSlowRead();
+    const detail: SignOutCheck = {};
+    await act(async () => void window.dispatchEvent(new CustomEvent(SIGN_OUT_CHECK_EVENT, { detail })));
+    await waitFor(() => expect(submitCalls(fake)).toHaveLength(1), { timeout: 500 });
+  });
+
+  it('a check on coming back does not take the answers from under a press that waits for its own', async () => {
+    vi.spyOn(playerClock, 'now').mockReturnValue(1_000_000);
+    const { fake, release } = await handingInOverSlowRead();
+    await act(async () => void window.dispatchEvent(new Event('focus')));
+    await release();
+    await screen.findByText(t('player.stale.text'));
+    expect(submitCalls(fake)).toHaveLength(0);
   });
 });
