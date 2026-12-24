@@ -41,10 +41,23 @@ export interface LostSave<T> {
 export const isStored = <T extends Versioned>(found: T, sent: LostSave<T>) =>
   found.version === sent.version + 1 && found.state === sent.state && sent.holds(found);
 
+/** The server's own failure on the write (500): not an outage, and not a word on whether the save was stored. */
+export const isServerFault = (error: unknown) =>
+  isApiError(error) &&
+  (error.params?.['serverFault'] === true || (error.status === 500 && error.code === 'INTERNAL_ERROR'));
+const faultySave = () =>
+  new ApiError({
+    type: 'about:blank',
+    title: 'SAVE_UNKNOWN',
+    status: 500,
+    code: 'SAVE_UNKNOWN',
+    params: { serverFault: true },
+  });
+
 /**
  * Sends a save. Without an answer the object is read: the save is done only when it holds what was sent, one version
- * on and in the same state. Else it fails as `NOT_SAVED` (unchanged), `SAVE_UNKNOWN` (it could not be read) or a
- * version conflict. `lost` keeps what was sent, so that the next write can see a save that was stored later.
+ * on and in the same state. Else it fails as `NOT_SAVED` (unchanged), `SAVE_UNKNOWN` (it could not be read, or the
+ * server failed: `isServerFault`, #723) or a version conflict. `lost` keeps what was sent, so that the next write can see a save that was stored later.
  */
 export async function sendSave<T extends Versioned, W = T>(
   write: () => Promise<W>,
@@ -63,6 +76,7 @@ export async function sendSave<T extends Versioned, W = T>(
       if (failureOutcome(failure) === null) throw failure;
       return undefined;
     });
+    if (isServerFault(error) && (!found || found.version === sent.version)) throw faultySave();
     if (!found) throw problem(500, 'SAVE_UNKNOWN');
     if (found.version === sent.version) throw problem(400, 'NOT_SAVED');
     if (!isStored(found, sent)) throw conflict();

@@ -1741,6 +1741,14 @@ describe('the course editor: a lost answer, a repeated create and the focus (#63
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
+  it('a 500 on saving says the fault is ours and that it is not known whether it was saved (#723)', async () => {
+    putAnswer = () => problem(500, 'INTERNAL_ERROR');
+    const user = await openEditor();
+    await user.type(name(), ' 2');
+    await press(user, 'editor.save');
+    expect((await screen.findByRole('alert')).textContent).toBe(i18n.t('common:saveServerFault'));
+  });
+
   it('when the course cannot be read either, the next save looks first and goes over the stored version', async () => {
     loseSave(false);
     const user = await openEditor();

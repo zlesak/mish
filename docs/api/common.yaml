@@ -242,7 +242,9 @@ components:
             step:
               type: string
               pattern: '^[A-Z][A-Z0-9_]*$'
-              description: Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.
+              description: |
+                Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`. `VIRUS_SCAN_DELAYED` = antivirus
+                neodpověděl a kontrola se opakuje nejméně jednou za minutu; trvá déle než obvykle.
             params:
               type: object
               additionalProperties: true

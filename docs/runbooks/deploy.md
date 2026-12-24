@@ -301,10 +301,21 @@ proto vlastní vstupní bod `infra/clamd/supervise.sh`: spustí původní `/init
 zůstává zombie, proto čte stav z `/proc`). Jakmile `clamd` skončí, skript ukončí kontejner kódem 1 a
 `restart: unless-stopped` ho nastartuje znovu. Změřeno na `clamav/clamav-debian:1.5.5`: `kill -9 clamd` → nový
 kontejner `healthy` za ~10 s (podpisy jsou v image; studený start se stahováním může trvat minuty). Rozepsané
-`file-check` to přečkají: backoff je 5, 10, 20, 40, 80, 160, 320, 600, 600 s, tedy sedmý pokus až ~315 s po prvním
-selhání (pokusy po 5, 15, 35, 75, 155, 315 s) a všech 10 pokusů ~30 min. Kdyby obnova trvala déle, operace skončí `INTERNAL_ERROR` a nahrání se musí
+`file-check` to přečkají: dokud antivirus neodpovídá, pauzy mezi pokusy jsou 5, 10, 20, 40 a pak vždy 60 s, takže
+kontrola pokračuje nejpozději minutu po jeho návratu. Zkouší se asi půl hodiny od prvního selhání výpadku (nejvýše
+33 pokusů; antivirus, který spojení přijme a neodpoví, jich stihne méně), totéž platí pro import z Moodle. Tyto pokusy
+se nepočítají do 10 pokusů pro ostatní chyby. Formulář mezitím říká, že kontrola trvá déle než obvykle. Kdyby obnova trvala déle, operace skončí `INTERNAL_ERROR` a nahrání se musí
 zopakovat. První nasazení po této změně kontejner `clamd` znovu vytvoří (nový vstupní bod): krátký výpadek
 `file-check`, který opakování pokryjí. Ruční zásah `docker restart` už není potřeba; `verify.sh` navíc selže, když `clamd` zůstane `unhealthy`.
+
+## Výpadek databáze
+
+Když Mongo neodpovídá nebo se k němu nedá připojit, API odpovídá `503 SERVICE_UNAVAILABLE` s `Retry-After: 5` (v logu
+`database unavailable`); u požadavku, který na odmlčený server čeká, přijde asi po 20 s plus
+`MONGO_SERVER_SELECTION_TIMEOUT_MS` (prázdné = `OUTBOUND_TIMEOUT_MS`, 2 s). Nad 20 s tu proměnnou v provozu
+nenastavovat, jinak může brána (60 s) odpovědět `504` dřív. 503 neříká, že se nic nezapsalo: odpověď se mohla ztratit až po
+zápisu, a klient proto výsledek zápisu ověřuje čtením. `/api/health/ready` a přihlášení viz
+[local-stack.md](local-stack.md).
 
 ## nginx: co se týká nasazení
 

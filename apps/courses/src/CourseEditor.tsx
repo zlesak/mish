@@ -10,6 +10,7 @@ import {
   nextVersion,
   sameContent,
   sendCreate,
+  isServerFault,
   sendSave,
   shortenQuery,
   type LostSave,
@@ -194,7 +195,8 @@ function useSaveErrors() {
   ): string[] => {
     if (!isApiError(error)) return [problemText(error)];
     if (error.code === 'NOT_SAVED') return [t('editor.notSaved.text')];
-    if (error.code === 'SAVE_UNKNOWN') return [t('editor.saveUnknown.text')];
+    if (error.code === 'SAVE_UNKNOWN')
+      return [isServerFault(error) ? t('common:saveServerFault') : t('editor.saveUnknown.text')];
     if (error.code === 'CREATE_UNKNOWN') return [t('editor.createUnknown.text')];
     if (error.code === 'CREATE_STALE') return [t('editor.createStale.text')];
     const indexAt = (pointer: string | undefined, prefix: string) => {

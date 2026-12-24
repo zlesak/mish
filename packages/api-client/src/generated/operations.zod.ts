@@ -138,7 +138,9 @@ export const ListOperationsResponse = zod
                   .string()
                   .regex(listOperationsResponseTwoElementsItemProgressStepRegExp)
                   .optional()
-                  .describe('Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.'),
+                  .describe(
+                    'Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`. `VIRUS_SCAN_DELAYED` = antivirus\nneodpověděl a kontrola se opakuje nejméně jednou za minutu; trvá déle než obvykle.\n',
+                  ),
                 params: zod.record(zod.string(), zod.unknown()).optional(),
               })
               .nullish()
@@ -498,7 +500,9 @@ export const GetOperationResponse = zod
           .string()
           .regex(getOperationResponseProgressStepRegExp)
           .optional()
-          .describe('Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.'),
+          .describe(
+            'Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`. `VIRUS_SCAN_DELAYED` = antivirus\nneodpověděl a kontrola se opakuje nejméně jednou za minutu; trvá déle než obvykle.\n',
+          ),
         params: zod.record(zod.string(), zod.unknown()).optional(),
       })
       .nullish()
@@ -880,7 +884,9 @@ export const CancelOperationResponse = zod
           .string()
           .regex(cancelOperationResponseProgressStepRegExp)
           .optional()
-          .describe('Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.'),
+          .describe(
+            'Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`. `VIRUS_SCAN_DELAYED` = antivirus\nneodpověděl a kontrola se opakuje nejméně jednou za minutu; trvá déle než obvykle.\n',
+          ),
         params: zod.record(zod.string(), zod.unknown()).optional(),
       })
       .nullish()
@@ -1235,7 +1241,9 @@ export const RequestPersonalDataErasureResponse = zod
           .string()
           .regex(requestPersonalDataErasureResponseProgressStepRegExp)
           .optional()
-          .describe('Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.'),
+          .describe(
+            'Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`. `VIRUS_SCAN_DELAYED` = antivirus\nneodpověděl a kontrola se opakuje nejméně jednou za minutu; trvá déle než obvykle.\n',
+          ),
         params: zod.record(zod.string(), zod.unknown()).optional(),
       })
       .nullish()

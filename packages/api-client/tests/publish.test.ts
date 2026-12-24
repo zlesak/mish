@@ -8,6 +8,7 @@ import {
   sameContent,
   sendCreate,
   sendSave,
+  isServerFault,
   type LostSave,
   type OpenCreate,
 } from '../src';
@@ -138,6 +139,28 @@ describe('sendSave (#583)', () => {
     const { result, current } = save(fail(lost), found);
     await expect(result).rejects.toMatchObject({ code });
     expect(current.current).toBe(sent);
+  });
+
+  it.each([
+    { what: 'unchanged', found: held(3, 'old') },
+    { what: 'unreadable', found: undefined },
+  ])('a 500 of the server itself, found $what: unknown and said to be our fault (#723)', async ({ found }) => {
+    const { result, current } = save(fail(refused(500, 'INTERNAL_ERROR')), found);
+    const error = await result.catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: 'SAVE_UNKNOWN' });
+    expect(isServerFault(error)).toBe(true);
+    expect(current.current).toBe(sent);
+  });
+
+  it('a 500 after which what was sent is there is a done save', async () => {
+    await expect(save(fail(refused(500, 'INTERNAL_ERROR')), held(4)).result).resolves.toEqual(held(4));
+  });
+
+  it.each([503, 504])('%i is an outage, not a fault of the server', async (status) => {
+    const { result } = save(fail(refused(status, 'SERVICE_UNAVAILABLE')), held(3, 'old'));
+    const error = await result.catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: 'NOT_SAVED' });
+    expect(isServerFault(error)).toBe(false);
   });
 
   it('the next write reads first: a save stored later is written over, else the version is left to the server', async () => {

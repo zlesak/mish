@@ -1484,12 +1484,12 @@ describe('ADR 0010 R106, O1, O3 (#394): the co-author in the editor', () => {
     expect(editor.current).toEqual(typed);
   });
 
-  it('the sentence is only for a refused save of a stored chapter: a 500 on that save gets the generic text', async () => {
+  it('the sentence is only for a refused save of a stored chapter: a 500 on that save says it is ours', async () => {
     await openStored({ ownerId: 'dana-sub', myRight: 'edit' });
     updateStatus = 500;
     await type(threeSubchapters());
     await user().click(screen.getByRole('button', { name: t('editor.actions.saveDraft') }));
-    expect(await screen.findByText(t('editor.saveFailed'))).toBeTruthy();
+    expect(await screen.findByText(i18n.t('common:saveServerFault'))).toBeTruthy();
     expect(screen.queryByText(t('editor.saveForbidden'))).toBeNull();
   });
 
@@ -2583,7 +2583,7 @@ describe('a delete or restore that fails after the author left the editor (#616)
 describe('text typed while a save runs, and a save without an answer (#590, #583, #631)', () => {
   const usual = fetchSpy.getMockImplementation()!;
   let gate: Promise<void> | undefined;
-  let lose: 'stored' | 'not stored' | 'changed' | undefined;
+  let lose: 'stored' | 'not stored' | 'changed' | 'failed' | undefined;
   let publish: (() => Response) | undefined;
 
   /** A server that stores what it is sent, one version on; a gate holds its answer, `lose` drops it. */
@@ -2606,6 +2606,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
       lose = undefined;
       if (!create && body['version'] !== stored!['version']) return problem(409, 'VERSION_CONFLICT');
       await gate;
+      if (lost === 'failed') return problem(500, 'INTERNAL_ERROR');
       if (lost !== 'not stored') {
         const version = create ? 1 : (body['version'] as number) + 1;
         const base = stored ?? { id: 'new1', state: 'draft', ownerId: 'alice-sub' };
@@ -2745,6 +2746,12 @@ describe('text typed while a save runs, and a save without an answer (#590, #583
     await press('editor.actions.saveDraft');
     await waitFor(() => expect(currentLocation()).toBe('/chapters/c1'));
     expect(puts().map((body) => body['version'])).toEqual([3, 3]);
+  });
+
+  it('a 500 on saving says the fault is ours and that it is not known whether it was saved (#723)', async () => {
+    await loseSave('failed');
+    expect(await screen.findByText(i18n.t('common:saveServerFault'))).toBeTruthy();
+    expect(screen.queryByText(t('editor.notSaved.text'))).toBeNull();
   });
 
   it('a save without an answer over which the chapter holds something else is a conflict', async () => {

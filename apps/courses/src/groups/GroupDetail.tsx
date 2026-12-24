@@ -27,6 +27,7 @@ import { JoinCodeSection } from './JoinCodeSection';
 import { MembersSection } from './MembersSection';
 import links from '../common/links.module.css';
 import styles from './groups.module.css';
+import { isServerFault } from '@mish/api-client';
 
 /** A group that is not there for this teacher: unknown, deleted, or another teacher's (404, CRS-019), or malformed. */
 const isMissing = (error: unknown) => isApiError(error) && [400, 403, 404].includes(error.status);
@@ -235,7 +236,9 @@ function Detail({ Page, basePath, group, stale }: RemoteAppProps & { group: Grou
           code === 'NOT_SAVED'
             ? t('detail.edit.notSaved.text')
             : code === 'SAVE_UNKNOWN'
-              ? t('detail.edit.saveUnknown.text')
+              ? isServerFault(error)
+                ? t('common:saveServerFault')
+                : t('detail.edit.saveUnknown.text')
               : problemText(error),
         );
       }

@@ -916,7 +916,8 @@ export type OperationProgress = {
    */
   percent?: number | null;
   /**
-   * Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.
+   * Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`. `VIRUS_SCAN_DELAYED` = antivirus
+   * neodpověděl a kontrola se opakuje nejméně jednou za minutu; trvá déle než obvykle.
    * @pattern ^[A-Z][A-Z0-9_]*$
    */
   step?: string;
