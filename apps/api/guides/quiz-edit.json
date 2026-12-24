@@ -55,7 +55,7 @@
         "file": {
           "url": "/api/docs/images/quiz-edit-editor.webp"
         },
-        "alt": "Editor kvízu s hlavičkou Upravujete kvíz, základními údaji a kartami otázek",
+        "alt": "Editor kvízu s nadpisem Úprava kvízu, základními údaji a kartami otázek",
         "caption": "Editor kvízu",
         "withBorder": true
       }
