@@ -205,6 +205,26 @@ describe('a page loaded at the address of a section (#666)', () => {
     expect(jumped()).toEqual(['two', 'two']);
   });
 
+  // A section whose data were not there when the page was first drawn.
+  it('goes to a section that appears later', async () => {
+    const page = (ids: readonly string[]) => (
+      <MemoryRouter initialEntries={['/info#two']}>
+        <WithContents label="Contents" items={items}>
+          {ids.map((id) => (
+            <section key={id} id={id} tabIndex={-1} />
+          ))}
+        </WithContents>
+      </MemoryRouter>
+    );
+    const view = render(page(['one']));
+    await paint();
+    expect(jumped()).toEqual([]);
+    view.rerender(page(['one', 'two']));
+    await grow();
+    expect(jumped()).toEqual(['two']);
+    expect(document.activeElement?.id).toBe('two');
+  });
+
   // A reload brings back a position before the parts have arrived, cut to the height there is by then.
   it('goes to the section even where the browser brought the page part of the way', async () => {
     vi.stubGlobal('scrollY', 177);

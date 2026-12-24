@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { render as renderDom, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -110,9 +111,18 @@ describe('route templates (RUM, FE-07)', () => {
     expect(isRouteTemplate(path)).toBe(true);
   });
 
-  it('the info sections are anchors of the info page', () => {
-    const html = render(paths.info);
-    for (const section of infoSections) expect(html).toContain(`id="${section}"`);
+  it('the info sections are anchors of the info page', async () => {
+    // A part of its own (App.tsx): it is there once it has loaded.
+    const { container, unmount } = renderDom(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter initialEntries={[paths.info]}>
+          <App />
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    await waitFor(() => expect(container.querySelector(`#${infoSections[0]}`)).not.toBeNull(), { timeout: 5000 });
+    for (const section of infoSections) expect(container.querySelector(`#${section}`)).not.toBeNull();
+    unmount();
   });
 
   it.each([

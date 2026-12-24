@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Route, Routes, useLocation } from 'react-router';
 import { HISTORY_STEP_EVENT } from '@mish/ui/page';
 import { PageLoading } from './PageLoading';
-import { focusContent } from './navigationFocus';
+import { currentPlace, goToPlace, type Place } from './place';
 import styles from './SlowStep.module.css';
 
 /** A step that has not shown its page by then is slow; a quicker one shows no loading page. */
@@ -45,8 +45,8 @@ export function SlowStep({ children }: { children: ReactNode }) {
   const shownRef = useRef(pathname);
   /** The page still shown when its step became slow, and the address on its way (with its query and fragment). */
   const [step, setStep] = useState<{ from: string; to: string }>();
-  /** The title and the place in the page still shown, kept while its loading page stands in for it. */
-  const leftRef = useRef<{ title: string; x: number; y: number }>(undefined);
+  /** The place in the page still shown, kept while its loading page stands in for it. */
+  const leftRef = useRef<Place>(undefined);
   useLayoutEffect(() => {
     shownRef.current = pathname;
     // The next page came: nothing of the old one is to be brought back by a later change of this address.
@@ -61,23 +61,16 @@ export function SlowStep({ children }: { children: ReactNode }) {
       // Left behind for good once another page was shown: a return to it starts with it in sight.
       setStep((was) => (was?.from === shownRef.current ? { from: was.from, to } : undefined));
       if (path === shownRef.current) {
-        // The page still mounted, after its loading page: it does not set its title again, and no new page comes to
-        // take the focus. A step of the history (not a link to it) also returns to the place in it.
+        // The page still mounted, after its loading page. A step of the history (not a link to it) also returns to the
+        // place in it, once the page is laid out again; its title and the focus follow by themselves (#775).
         const left = leftRef.current;
         leftRef.current = undefined;
-        if (left) {
-          document.title = left.title;
-          // Once the page is laid out again.
-          timer = setTimeout(() => {
-            focusContent();
-            if (back) window.scrollTo({ top: left.y, left: left.x, behavior: 'instant' });
-          });
-        }
+        if (left && back) timer = setTimeout(() => goToPlace(left));
         return setStep(undefined);
       }
       timer = setTimeout(() => {
         if (window.location.pathname === shownRef.current) return;
-        leftRef.current ??= { title: document.title, x: window.scrollX, y: window.scrollY };
+        leftRef.current ??= currentPlace();
         setStep({ from: shownRef.current, to });
       }, SLOW_STEP_MS);
     });
@@ -87,10 +80,6 @@ export function SlowStep({ children }: { children: ReactNode }) {
     };
   }, []);
   const slow = step?.from === pathname;
-  // The loading page starts at the top, not at what is left of the old scroll: its message and its reload are there.
-  useLayoutEffect(() => {
-    if (slow) window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [slow]);
   return (
     <>
       {/* First, so that its <main> is the one an id finds. */}
@@ -111,7 +100,14 @@ export function SlowStep({ children }: { children: ReactNode }) {
 export function SteppedRoutes({ children }: { children: ReactNode }) {
   return (
     <SlowStep>
-      <Routes>{children}</Routes>
+      {/*
+       * The boundary of a page that has none of its own (the information page). It is already there when a link leads
+       * to such a page, so the transition keeps the old page until the part has come; one that came with the page would
+       * show its loading page at once, and React would keep it there for 300 ms (NAV-017).
+       */}
+      <Suspense fallback={<PageLoading />}>
+        <Routes>{children}</Routes>
+      </Suspense>
     </SlowStep>
   );
 }
