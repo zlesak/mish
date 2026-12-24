@@ -64,7 +64,7 @@ export class CameraRig {
   private cameraActions: CameraActions | null = null;
   private keyboardUnbind: (() => void) | null = null;
   private interruptUnbind: (() => void) | null = null;
-  /** Bumped by any user camera input and by a preset or the default view: a focus computed before it is kept but no
+  /** Bumped by any user camera input, a preset or the default view included: a focus computed before it is kept but no
    * longer flies (#268). */
   private viewGeneration = 0;
   /** {@link viewGeneration} when the last highlight or focus was asked for ({@link holdView}). */
@@ -97,7 +97,10 @@ export class CameraRig {
     return this.attached?.controls ?? null;
   }
 
-  /** The camera operations (the panel buttons and the keyboard drive the same ones); `null` outside an attachment. */
+  /**
+   * The camera operations (the panel buttons and the keyboard drive the same ones); `null` before {@link attach} and
+   * after {@link unbind}.
+   */
   get actions(): CameraActions | null {
     return this.cameraActions;
   }
@@ -118,10 +121,7 @@ export class CameraRig {
         controls,
         camera,
         () => this.deps.render(),
-        () => {
-          const model = this.deps.model();
-          if (model) this.fit(model);
-        },
+        () => undefined, // the default view without `viewFrom`, which is always given here
         { getModelRadius: () => this.modelRadius(), viewFrom: (direction) => this.viewFrom(direction) },
       ),
       () => this.userTakesCamera(),
@@ -343,13 +343,11 @@ export class CameraRig {
   }
 
   /** A preset view (#268): the whole current model seen from `direction`, flown to like the default view. */
-  private viewFrom(direction: THREE.Vector3, margin = 1.2, byUser = true): void {
+  private viewFrom(direction: THREE.Vector3, margin = 1.2): void {
     const loader = this.deps.model();
     if (!this.attached || !loader) return;
     const { camera, controls } = this.attached;
     const box = new THREE.Box3().setFromObject(loader);
-    // The view asked for now wins over an area focus still being computed (it is kept for "Zaměřit oblast").
-    if (byUser) this.viewGeneration++;
     const { center, targetPos, radius } = SceneSetup.fitCameraToBox(camera, controls, box, margin, direction);
     this.applyCameraFitConstraints(center, radius, targetPos.distanceTo(center));
     this.flyTo(targetPos, center, undefined, 'orbit');
@@ -358,7 +356,7 @@ export class CameraRig {
 
   /** The default view asked for by the app, not by the user (#615): it does not count as camera input. */
   showDefaultView(): void {
-    this.viewFrom(new THREE.Vector3(...DEFAULT_VIEW_DIRECTION), 1.2, false);
+    this.viewFrom(new THREE.Vector3(...DEFAULT_VIEW_DIRECTION));
   }
 
   /** Keeps clipping planes and orbit limits proportional to the model size (tiny and huge models alike). */

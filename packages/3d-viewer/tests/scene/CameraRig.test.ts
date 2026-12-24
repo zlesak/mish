@@ -105,19 +105,21 @@ describe('flights', () => {
   });
 
   it('#268 a preset flight orbits around the model (front → back passes beside it, not through it)', () => {
-    const { rig, camera } = createRig();
-    camera.position.set(0, 0, 5);
+    const { rig, model, camera, controls } = createRig();
+    // The distance the preset fits the model from: the flight starts at it too, on the opposite side.
+    const box = new THREE.Box3().setFromObject(model);
+    const fit = SceneSetup.fitCameraToBox(camera, controls, box, 1.2, new THREE.Vector3(0, 0, -1));
+    const radius = fit.targetPos.length();
+    camera.position.set(0, 0, radius);
     const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
     rig.actions!.view('-z');
 
     now.mockReturnValue(1_000 + 750); // half-way (the eased progress is 0.5 there too)
     rig.step();
-    expect(camera.position.length()).toBeGreaterThan(3);
-    expect(Math.abs(camera.position.x)).toBeGreaterThan(3);
+    expect(camera.position.length()).toBeCloseTo(radius, 6);
     now.mockReturnValue(1_000 + 1_500);
     rig.step();
-    expect(camera.position.z).toBeLessThan(0);
-    expect(camera.position.x).toBeCloseTo(0, 9);
+    expect(camera.position.distanceTo(new THREE.Vector3(0, 0, -radius))).toBeLessThan(1e-9);
   });
 
   it('#268 other flights (model load, area) keep the straight line', () => {
@@ -189,6 +191,29 @@ describe('flights', () => {
     expect(camera.position.toArray()).toEqual([1, 2, 3]);
     expect(rig.getView()!.position.toArray()).toEqual([1, 2, 3]);
     expect(still()).toBe(true);
+  });
+
+  it('#720 the view handed out is a copy: changing it moves nothing', () => {
+    const { rig, camera, controls } = createRig();
+    const before = [camera.position.toArray(), controls.target.toArray()];
+    const view = rig.getView()!;
+    view.position.set(9, 9, 9);
+    view.target.set(9, 9, 9);
+    expect([camera.position.toArray(), controls.target.toArray()]).toEqual(before);
+  });
+
+  it('a reduced-motion jump ends the running flight, which neither moves on nor arrives', () => {
+    const { rig, camera } = createRig();
+    const arrived = vi.fn();
+    rig.flyTo(new THREE.Vector3(1, 1, 1), new THREE.Vector3(), arrived);
+
+    reducedMotion(true);
+    rig.flyTo(new THREE.Vector3(0, 0, 5), new THREE.Vector3());
+
+    expect(rig.flying).toBe(false);
+    land(rig);
+    expect(camera.position.toArray()).toEqual([0, 0, 5]);
+    expect(arrived).not.toHaveBeenCalled();
   });
 
   it('#615 the default view asked for by the app is not camera input', () => {
@@ -305,6 +330,17 @@ describe('the user takes the camera', () => {
     expect(controls.update).toHaveBeenCalledTimes(1);
   });
 
+  it('attached again, the interrupts of the first attachment are gone: unbound, nothing stops a flight', () => {
+    const { rig, canvas, controls, bind } = createRig();
+    bind();
+    rig.unbind();
+    fly(rig, vi.fn());
+    canvas.dispatchEvent(new Event('pointerdown'));
+    canvas.dispatchEvent(new Event('wheel'));
+    controls.dispatchEvent({ type: 'start' });
+    expect(rig.flying).toBe(true);
+  });
+
   it('#268 presets and R orbit to their direction, after stopping a running flight', () => {
     const { rig, camera, controls } = createRig();
     const arrived = vi.fn();
@@ -367,7 +403,11 @@ describe('the frame', () => {
   it('keeps the clipping planes proportional to the distance while the user zooms close', () => {
     const { rig, camera } = createRig();
     camera.position.set(0, 0, 0.5);
+    const projection = vi.spyOn(camera, 'updateProjectionMatrix');
     rig.follow();
+    expect(projection).toHaveBeenCalledTimes(1);
+    rig.follow(); // the planes are where they belong
+    expect(projection).toHaveBeenCalledTimes(1);
     expect(camera.near).toBeCloseTo(0.5 / 80, 9);
     expect(camera.far).toBeCloseTo(camera.near + (Math.sqrt(3) / 2) * 30 + 0.5 - camera.near, 9);
   });

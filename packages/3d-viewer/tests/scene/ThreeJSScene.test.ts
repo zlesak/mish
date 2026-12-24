@@ -611,6 +611,54 @@ describe('ThreeJSScene', () => {
   });
 });
 
+// #544: the camera is a class of its own (CameraRig.test.ts); here the scene's render loop drives it.
+describe('the render loop and the camera', () => {
+  function looping() {
+    const made = createSubject();
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(globalThis, 'requestAnimationFrame').mockImplementation((cb) => frames.push(cb));
+    vi.spyOn(globalThis, 'cancelAnimationFrame').mockImplementation(() => undefined);
+    vi.mocked(SceneSetup.fitCameraToBox).mockReturnValue({
+      radius: 1,
+      center: new THREE.Vector3(0, 0.5, 0),
+      targetPos: new THREE.Vector3(0, 0.5, 5),
+    });
+    const frame = () => frames.splice(0).forEach((cb) => cb(0));
+    return { ...made, frames, frame };
+  }
+
+  it('a flight starts the stopped loop, and a frame brings the camera to the destination', async () => {
+    const { subject, frames, frame } = looping();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
+
+    await subject.fitCameraToModel('model-1');
+
+    expect(frames).toHaveLength(1);
+    now.mockReturnValue(1_000 + 1_500);
+    frame();
+    expect(subject.getView()!.position.toArray()).toEqual([0, 0.5, 5]);
+    expect(subject.getView()!.target.toArray()).toEqual([0, 0.5, 0]);
+  });
+
+  it('#295 the first frame after a pause has no delta', async () => {
+    const { subject, frame } = looping();
+    const update = vi.fn();
+    Object.assign(rig(subject).controls!, { update });
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(1_000);
+    await subject.fitCameraToModel('model-1');
+    clock.mockReturnValue(1_050);
+    frame();
+    expect(update.mock.calls.at(-1)![0]).toBeCloseTo(0.05, 6);
+
+    const stage = subject.getStage()!;
+    stage.setPaused(true);
+    clock.mockReturnValue(9_000);
+    stage.setPaused(false);
+
+    expect(update.mock.calls.at(-1)![0]).toBeUndefined();
+  });
+});
+
 // #268: the camera flies to the focus the worker computed (target on the surface, distance by the area's size),
 // jumps with reduced motion, stops when the user takes over, and "Zaměřit oblast" flies back to it.
 describe('#268 camera to the area', () => {
@@ -1143,6 +1191,13 @@ describe('#268 camera to the area', () => {
     expect(onAreaFocus).not.toHaveBeenCalled();
     expect(renderer.render).not.toHaveBeenCalled();
     expect(camera.position.toArray()).toEqual(before);
+  });
+
+  it('a host without area focus: the worker gets no view to compute it for', async () => {
+    const { subject, host, textureManager } = createSubject();
+    Object.assign(host, { noAreaFocus: true });
+    await subject.applyMaskToMainTexture('model-1', 'mask-1', '#ff0000');
+    expect(textureManager.applyMaskToMainTexture.mock.calls[0]![7]).toBeNull();
   });
 
   it('no focus (no triangle shows the area): the camera stays', async () => {

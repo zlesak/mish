@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Model } from '../../src/scene/Model';
 import { ModelManager } from '../../src/scene/ModelManager';
+import { SceneSetup } from '../../src/scene/SceneSetup';
 import type { ViewPose } from '../../src/scene/ThreeJSScene';
 import { TextureManager } from '../../src/scene/TextureManager';
 import { ViewerController, type ViewerModel } from '../../src/scene/ViewerController';
@@ -71,6 +72,7 @@ function files(...hanging: string[]) {
 type Internals = {
   scene: {
     scene: THREE.Scene;
+    rig: { camera: THREE.PerspectiveCamera };
     getView(): ViewPose;
     setView(view: ViewPose): void;
     holds(id: string): boolean;
@@ -213,6 +215,11 @@ describe('the stage while another model is opened', () => {
     const { position, target } = scene().getView();
     const direction = position.clone().sub(target).normalize();
     expect(direction.distanceTo(new THREE.Vector3(0, 1, 1).normalize())).toBeLessThan(1e-6);
+    // Landed: as far as the fit of the model puts the camera, not the 2√2 it was turned to.
+    const drawn = scene().scene.children.find((child) => !(child as THREE.Light).isLight)!;
+    const box = new THREE.Box3().setFromObject(drawn);
+    const fit = SceneSetup.fitCameraToBox(scene().rig.camera, { target }, box, 1.2, direction);
+    expect(position.distanceTo(fit.targetPos)).toBeLessThan(1e-6);
   });
 });
 

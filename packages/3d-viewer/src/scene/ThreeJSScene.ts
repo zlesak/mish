@@ -147,6 +147,8 @@ export class ThreeJSScene {
       this.ambientLight = SceneSetup.createAmbientLight();
       this.scene.add(this.ambientLight);
       const controls = SceneSetup.createControls(camera, this.renderer.domElement);
+      // At once: from here on `dispose` reaches the controls through the rig, also if something below throws.
+      this.rig.attach(camera, controls, canvas);
       this.modelManager.setScene(this.scene);
 
       this.eventManager = new EventManager(camera, this.scene, this.renderer, canvas, this.callbacks.onAreaPicked);
@@ -155,8 +157,6 @@ export class ThreeJSScene {
       this.windowResizeHandler = resizeHandler;
       window.addEventListener('resize', resizeHandler);
       this.resizeObserver = this.eventManager.registerResizeObserver(resizeHandler);
-
-      this.rig.attach(camera, controls, canvas);
 
       // Not awaited (#528): a pause here would let a dispose in; only a host callback can, and that is checked.
       if (this.pendingBackgroundSpec) void this.setBackground(this.pendingBackgroundSpec);
