@@ -432,6 +432,18 @@ export type AnswerSaved = AttemptTiming & {
    * @minimum 0
    */
   savedSeq: number;
+  /**
+   * `true`, když je uložená odpověď stejná jako poslaná (i když ji uložil dřívější stejný požadavek; na
+   * pořadí klíčů objektu nezáleží). `false` se `savedSeq` rovným poslanému `clientSeq` znamená, že pod
+   * tímto číslem už je jiná odpověď (druhá karta): platí ta, klient ji převezme ze `storedAnswer`
+   * (ASM-054).
+   */
+  stored: boolean;
+  /**
+   * Uložená odpověď studenta na tuto otázku, stejně jako v `savedAnswers`; jen když `stored` je `false`.
+   * Klient ji zobrazí hned, bez dalšího čtení.
+   */
+  storedAnswer?: StudentAnswer;
 };
 
 export type AttemptSubmitAnswersItem = {
@@ -2477,7 +2489,7 @@ export const getSaveAttemptAnswerUrl = (attemptId: string, questionId: QuestionI
  * (přeházené požadavky nepřepíšou novější odpověď, ASM-054). Klient čísluje od `savedSeq` otázky, které mu
  * server vrátil (`savedAnswers` ve startu a v `getQuizAttempt`, odpověď na zápis): další zápis = `savedSeq + 1`,
  * u otázky bez uložené odpovědi od 1; po obnovení stránky tedy nezačíná od nuly. Vrácené `savedSeq` vyšší než
- * poslané znamená, že klient zastaral (druhá karta), a načte pokus znovu. Idempotentní podle přirozeného klíče
+ * poslané nebo `stored: false` znamená, že klient zastaral (druhá karta), a načte pokus znovu. Idempotentní podle přirozeného klíče
  * (pokus, otázka, `clientSeq`). Odpověď se ověří proti snímku pokusu (typ, `itemId` z otázky, písmeno
  * z pokusu, text nejvýš 1000 znaků): neznámá otázka nebo neplatná odpověď → `422 ANSWER_INVALID`
  * s `pointer` nebo `parameter`, nikdy tiché zahození (ASM-057). Přijímá se do `deadline` + 15 s včetně;
@@ -2549,7 +2561,7 @@ export type SaveAttemptAnswerMutationVariables = { attemptId: string; questionId
  * (přeházené požadavky nepřepíšou novější odpověď, ASM-054). Klient čísluje od `savedSeq` otázky, které mu
  * server vrátil (`savedAnswers` ve startu a v `getQuizAttempt`, odpověď na zápis): další zápis = `savedSeq + 1`,
  * u otázky bez uložené odpovědi od 1; po obnovení stránky tedy nezačíná od nuly. Vrácené `savedSeq` vyšší než
- * poslané znamená, že klient zastaral (druhá karta), a načte pokus znovu. Idempotentní podle přirozeného klíče
+ * poslané nebo `stored: false` znamená, že klient zastaral (druhá karta), a načte pokus znovu. Idempotentní podle přirozeného klíče
  * (pokus, otázka, `clientSeq`). Odpověď se ověří proti snímku pokusu (typ, `itemId` z otázky, písmeno
  * z pokusu, text nejvýš 1000 znaků): neznámá otázka nebo neplatná odpověď → `422 ANSWER_INVALID`
  * s `pointer` nebo `parameter`, nikdy tiché zahození (ASM-057). Přijímá se do `deadline` + 15 s včetně;
