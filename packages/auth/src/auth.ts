@@ -47,15 +47,12 @@ export function configureAuth(settings: AuthSettings, environment: Partial<AuthE
   const port =
     environment.port ?? createOidcPort({ ...settings, origin, callbackPath: CALLBACK_PATH, framePath: FRAME_PATH });
   const navigate = environment.navigate ?? ((url: string) => window.location.assign(url));
+  const replace = environment.replace ?? ((url: string) => window.location.replace(url));
   client = createAuthClient({
     loadPort: async () => port,
     navigate,
-    endPage: pageEnd(
-      environment.replace ?? ((url) => window.location.replace(url)),
-      START_PATH,
-      settings.reloadText ?? (() => 'MISH'),
-      settings.signOutText,
-    ),
+    replace,
+    endPage: pageEnd(replace, START_PATH, settings.reloadText ?? (() => 'MISH'), settings.signOutText),
     popupSignin: environment.popupSignin ?? popupSignin,
     silentSignin: environment.silentSignin ?? ((url) => frameSignin(url)),
     clearLocalData: environment.clearLocalData ?? (() => clearLocalData()),
@@ -99,7 +96,8 @@ function askAgainWhenBack(auth: AuthClient) {
 /**
  * Start-up: finishes a full-page sign-in (and drops code and state from the address bar), otherwise restores the
  * session from Keycloak's SSO session in a hidden frame. A failed callback (stale or replayed state) still tries the
- * restore: Keycloak may have a session. Never navigates away; anonymous when there is no session.
+ * restore: Keycloak may have a session — unless the service did not answer: then the page shows that at once.
+ * Never navigates away; anonymous when there is no session.
  */
 export async function startAuth(): Promise<void> {
   const auth = getAuthClient();
@@ -118,7 +116,8 @@ export async function startAuth(): Promise<void> {
   if (!isSigninCallback(url)) return auth.restore();
   const returnTo = await auth.completeSignIn(url.href);
   window.history.replaceState(null, '', safeReturnTo(returnTo, window.location.origin));
-  if (auth.getState().status === 'anonymous') await auth.restore();
+  const state = auth.getState();
+  if (state.status === 'anonymous' && !state.unavailable) await auth.restore();
 }
 
 export const getAccessToken = (): Promise<string | null> => getAuthClient().getAccessToken();

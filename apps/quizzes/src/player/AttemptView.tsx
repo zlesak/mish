@@ -791,7 +791,10 @@ export function AttemptView({
               ? signedIn
                 ? t('player.submit.signedInAgainText')
                 : t('player.submit.signedOutText')
-              : `${unsure ? t('player.submit.unknownText') : t('player.submit.failedText')} ${problemText(submitError)}`}
+              : `${unsure ? t('player.submit.unknownText') : t('player.submit.failedText')}${
+                  // Signed in again, the session did not end any more.
+                  signedIn && isSignedOut(submitError) ? '' : ` ${problemText(submitError)}`
+                }`}
         </Notification>
       ) : null}
 

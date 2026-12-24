@@ -20,7 +20,8 @@ export function SignInPage() {
   const navigate = useNavigate();
   const requested = safeReturnTo(params.get(RETURN_PARAM), window.location.origin);
   const returnTo = requested === paths.landing ? paths.dashboard : requested;
-  const unavailable = useSignInRedirect(state.status === 'anonymous', returnTo);
+  // Replacing: this page only starts the sign-in, and Back from Keycloak goes to the page the person came from.
+  const unavailable = useSignInRedirect(state.status === 'anonymous', returnTo, true);
   useEffect(() => {
     if (state.status === 'signed-in') void navigate(returnTo, { replace: true });
   }, [state.status, returnTo, navigate]);

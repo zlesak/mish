@@ -97,6 +97,29 @@ describe('the page on the way to the sign-in', () => {
   });
 });
 
+describe('a protected page when the service has just not answered', () => {
+  it('says so at once and does not leave for the sign-in again', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const setup = await freshAuth(null);
+    setup.port.completeSignin.mockRejectedValue(new setup.auth.SignInServiceError());
+    const { RequireRole } = await import('../../src/auth/RequireRole');
+    await setup.client.restore();
+    setup.port.signinUrl.mockClear();
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MemoryRouter>
+          <RequireRole>
+            <p>kvíz</p>
+          </RequireRole>
+        </MemoryRouter>
+      </I18nextProvider>,
+    );
+    expect(screen.getByRole('button', { name: shell('signIn.retry') })).toBeTruthy();
+    expect(setup.port.signinUrl).not.toHaveBeenCalled();
+    expect(setup.environment.navigate).not.toHaveBeenCalled();
+  });
+});
+
 describe('signing in again while signing in does not work', () => {
   async function expired(protectedPage: boolean) {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
