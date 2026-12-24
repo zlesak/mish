@@ -641,25 +641,42 @@ test('touch with the outage notice: the top is the top of the page, no drag move
   await page.goto('/');
   await expect(page.getByText(shell.signIn.unavailableNote)).toBeVisible();
   const session = await context.newCDPSession(page);
+  // Where the page rests: at the same place for a number of frames, however slow they are.
+  const rest = () =>
+    page.evaluate(
+      () =>
+        new Promise<number>((done) => {
+          let last = scrollY;
+          let same = 0;
+          const frame = () => {
+            same = scrollY === last ? same + 1 : 0;
+            last = scrollY;
+            if (same < 30) requestAnimationFrame(frame);
+            else done(Math.round(last));
+          };
+          requestAnimationFrame(frame);
+        }),
+    );
+  // A finger that moves and stops before it lifts (no fling), sent as touch events like swipeUpOver: they scroll the
+  // page on the CI runner too. Upwards it starts on the model, as a reader's finger would.
   const drag = async (distance: number) => {
-    await session.send('Input.synthesizeScrollGesture', {
-      x: 8,
-      y: distance > 0 ? 700 : 300,
-      yDistance: -distance,
-      speed: 800,
-      preventFling: true,
-      gestureSourceType: 'touch',
-    });
-    await page.waitForTimeout(700);
-    return page.evaluate(() => Math.round(scrollY));
+    const from = distance > 0 ? 700 : 300;
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', y?: number) =>
+      session.send('Input.dispatchTouchEvent', { type, touchPoints: y === undefined ? [] : [{ x: 8, y }] });
+    await touch('touchStart', from);
+    for (let step = 1; step <= 10; step++) await touch('touchMove', from - (distance * step) / 10);
+    await page.waitForTimeout(150);
+    await touch('touchMove', from - distance);
+    await touch('touchEnd');
+    return rest();
   };
-  const down = [0];
+  const down = [await rest()];
   for (let i = 0; i < 4; i++) down.push(await drag(100));
+  expect(down.at(-1), `the drags scroll the page: ${down.join(' ')}`).toBeGreaterThan(0);
   expect(down, 'never back while dragging on').toEqual([...down].sort((a, b) => a - b));
   await page.evaluate(() => scrollTo({ top: 200, behavior: 'instant' }));
-  await page.waitForTimeout(500);
-  let at = 200;
-  for (let i = 0; i < 4 && at > 0; i++) at = await drag(-150);
-  expect(at).toBe(0);
+  const up = [await rest()];
+  for (let i = 0; i < 4 && up.at(-1)! > 0; i++) up.push(await drag(-150));
+  expect(up.at(-1), `dragging back reaches the top: ${up.join(' ')}`).toBe(0);
   await context.close();
 });
