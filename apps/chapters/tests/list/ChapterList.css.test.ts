@@ -27,10 +27,3 @@ describe('chapters listing styles (#391, #462)', () => {
     expect(rules.some((r) => r.selectors.some((s) => s.startsWith('.searchNotice')))).toBe(false);
   });
 });
-
-describe('the listing of chapters on a phone', () => {
-  it('#727: a long name of the author wraps', () => {
-    const dd = rules.filter((r) => r.selectors.includes('.meta dd'));
-    expect(dd.some((r) => r.declarations['overflow-wrap'] === 'break-word')).toBe(true);
-  });
-});

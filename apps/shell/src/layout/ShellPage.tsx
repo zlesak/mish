@@ -116,11 +116,8 @@ export function ShellPage({
   placeholder = false,
   atMountPoint = false,
   centered = false,
-<<<<<<< be10e5a6
   scene = false,
-=======
   saysSignInOutage = false,
->>>>>>> origin/main
 }: RemotePageProps & {
   /** The page is about signing in not working itself. */
   saysSignInOutage?: boolean;

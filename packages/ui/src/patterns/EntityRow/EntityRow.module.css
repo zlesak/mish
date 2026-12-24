@@ -1,6 +1,9 @@
 /* The rows of the listings (boards MVypis, KVypis, KvizyVypis; #659). */
 .rows {
   display: grid;
+
+  /* A column no wider than the screen, whatever the longest word in a row (#727). */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--mish-space-3);
   margin: 0;
   padding: 0;
@@ -82,6 +85,7 @@
 }
 
 .meta {
+  min-inline-size: 0;
   display: flex;
   flex-wrap: wrap;
   gap: var(--mish-space-1) var(--mish-space-4);
@@ -91,12 +95,16 @@
   line-height: var(--mish-text-small-line-height);
 }
 
+/* Label and value stack when there is no room; a long name wraps (#727). */
 .meta div {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--mish-space-1);
+  min-inline-size: 0;
 }
 
 .meta dd {
   margin: 0;
-  overflow-wrap: anywhere;
+  min-inline-size: 0;
+  overflow-wrap: break-word;
 }
