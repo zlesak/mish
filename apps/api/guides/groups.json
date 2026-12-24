@@ -26,7 +26,7 @@
             "items": []
           },
           {
-            "content": "Zvolte <b>Nová skupina</b>, vyplňte <b>Název skupiny</b> (a případně popis) a potvrďte <b>Založit skupinu</b>. Otevře se detail nové skupiny.",
+            "content": "Zvolte <b>Nová skupina</b>, vyplňte <b>Název skupiny</b> (a případně popis) a potvrďte <b>Založit skupinu</b>. Otevře se detail nové skupiny. Když chcete odejít dřív, než server potvrdí uložení (tady i v detailu skupiny), stránka se zeptá <i>Odejít během ukládání?</i>; když zůstanete, uvidíte, jak uložení dopadlo.",
             "meta": {},
             "items": []
           }
