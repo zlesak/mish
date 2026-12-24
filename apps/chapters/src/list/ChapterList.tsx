@@ -298,6 +298,7 @@ function Listing({ Page, basePath }: RemoteAppProps) {
                 values={values}
                 teacher={teacher}
                 authors={[...authors.map].map(([id, label]) => ({ id, label }))}
+                modelName={(id) => chosenModels.data?.find((m) => m.id === id)?.name ?? undefined}
                 onChange={(patch) => update(patch)}
               />
             </LazySection>

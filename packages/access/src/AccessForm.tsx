@@ -4,7 +4,7 @@ import { failureOutcome, isApiError } from '@mish/api-client';
 import { createIdempotencyKey, type IdempotencyKey } from '@mish/api-client/idempotency';
 import { createChapterAccessGrant, listChapterAccessGrants, type AccessGrantInput } from '@mish/api-client/chapters';
 import { useListGroups } from '@mish/api-client/courses';
-import { problemMessage, useTranslation } from '@mish/i18n';
+import { problemMessage, usePartialNote, useTranslation } from '@mish/i18n';
 import { Button } from '@mish/ui/button';
 import { DateField } from '@mish/ui/date-field';
 import { Notification, useRetryFocus } from '@mish/ui/notification';
@@ -94,6 +94,7 @@ export default function AccessForm({
   onAdded: (userId?: string, name?: string) => void;
 }) {
   const { t, i18n } = useTranslation('access');
+  const partialNote = usePartialNote();
   // The user's text of any failure: an API problem by its code from the catalogue (KD-02), anything else the generic
   // INTERNAL_ERROR text; `detail` is never shown.
   const problemText = (error: unknown) => problemMessage(i18n, isApiError(error) ? error : { code: 'INTERNAL_ERROR' });
@@ -317,6 +318,7 @@ export default function AccessForm({
                   confirmLabel={t('picker.pick')}
                   listLabel={t('groupPicker.list')}
                   resultCount={(count) => t('groupPicker.count', { count })}
+                  note={partialNote('groups', groupSearch.data)}
                   empty={
                     groupSearch.isError
                       ? { title: t('groupPicker.error'), description: problemText(groupSearch.error) }

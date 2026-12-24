@@ -36,6 +36,8 @@ const result = {
 };
 
 let quizzes: unknown[] = [];
+/** How many the chapter has, when the answer holds only a part. */
+let quizzesTotal: number | null = null;
 let quizzesStatus = 200;
 /** When set, the results request waits for this promise (results still loading). */
 let resultsGate: Promise<void> | null = null;
@@ -48,7 +50,7 @@ const fetchSpy = vi.fn(async (input: RequestInfo | URL) => {
   if (url.pathname === '/api/models/batch') return json([]);
   if (url.pathname === '/api/quizzes')
     return quizzesStatus === 200
-      ? json({ elements: quizzes, total: quizzes.length, page: 0, size: 20 })
+      ? json({ elements: quizzes, total: quizzesTotal ?? quizzes.length, page: 0, size: 20 })
       : json({ type: 'about:blank', title: 'Down', status: quizzesStatus, code: 'SERVICE_UNAVAILABLE' }, quizzesStatus);
   if (url.pathname === '/api/results') {
     if (resultsGate) await resultsGate;
@@ -84,6 +86,7 @@ afterEach(() => {
   fetchSpy.mockClear();
   quizzes = [];
   quizzesStatus = 200;
+  quizzesTotal = null;
   resultsGate = null;
   resultPercentage = 60;
 });
@@ -111,6 +114,17 @@ describe('Ověřte si znalosti', () => {
     expect(results).toHaveLength(1);
     expect(results[0]!.searchParams.get('latestPerQuiz')).toBe('true');
     expect(results[0]!.searchParams.get('chapterId')).toBe('c1');
+  });
+
+  it('#719: more quizzes than the section holds: it says so and links to all of them', async () => {
+    quizzes = Array.from({ length: 20 }, (_, i) => quiz(`q${i + 1}`, `Kvíz ${i + 1}`));
+    quizzesTotal = 26;
+    render(remote(i18n, '/chapters/c1'));
+    expect(await screen.findByText(i18n.t('common:partial.quizzesOnly', { shown: 20, total: 26 }))).toBeTruthy();
+    const all = screen.getByRole('link', { name: t('reader.quizzes.all', { count: 26 }) });
+    expect(all.getAttribute('href')).toBe('/quizzes?chapter=c1&scope=all&state=published');
+    // A latest result of any of them may be newer than those of the twenty shown.
+    await vi.waitFor(() => expect(requests('/api/results')[0]!.searchParams.get('size')).toBe('100'));
   });
 
   it('while the results load, each quiz keeps the place of its result line (no layout shift, DEVCR-M3-10 NIT-2)', async () => {

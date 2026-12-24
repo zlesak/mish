@@ -39,6 +39,7 @@ import { SAME_PAGE_STATE } from '@mish/ui/page';
 import { showToast } from '@mish/ui/toast';
 import { hrefs } from '../routes';
 import { BasicsPanel } from './BasicsPanel';
+import type { ChapterChoice } from './ChapterField';
 import { blocking, checkDraft, focusCandidates, questionOf, serverFindings, type EditorFinding } from './check';
 import {
   createQuestion,
@@ -58,6 +59,7 @@ import { Field, focusField, NativeSelect } from './fields';
 import { findingText, typeLabel } from './findingText';
 import { ModelDialog } from './ModelDialog';
 import { useProblemText } from '../common/problem';
+import { useChapterNames } from '../common/useChapterNames';
 import { useViewer } from '../common/viewer';
 import { FIELD_POINTER, QuestionCard } from './QuestionCard';
 import { modelStatuses, useModels } from './useModels';
@@ -224,17 +226,20 @@ function QuizEditorForm({
   );
   const models = useModels(modelIds);
   const chapterList = useListChapters({ size: 100, sortBy: 'name', sortDir: 'asc' });
-  const chapters = useMemo(() => {
-    const listed = (chapterList.data?.elements ?? []).flatMap((c) =>
-      c.id ? [{ id: c.id, name: c.name ?? c.id }] : [],
-    );
-    // The quiz's own chapter stays choosable when the list does not show it (past the first page, not readable).
-    const own = quiz?.chapterId;
-    return own && !listed.some((c) => c.id === own) ? [...listed, { id: own, name: quiz?.chapterName ?? own }] : listed;
-  }, [chapterList.data, quiz?.chapterId, quiz?.chapterName]);
+  // The chapter chosen here: the choice searches all of them, this list holds only the first.
+  const [pickedChapter, setPickedChapter] = useState<ChapterChoice | null>(null);
+  const linkedName =
+    chapterList.data?.elements.find((c) => c.id === draft.chapterId)?.name ??
+    (pickedChapter?.id === draft.chapterId ? pickedChapter?.name : undefined) ??
+    (quiz?.chapterId === draft.chapterId ? quiz?.chapterName : undefined);
+  // Neither (a restored local draft of a chapter past the list): read by its id; one that cannot be read shows by it.
+  const otherName = useChapterNames(draft.chapterId && !linkedName && !chapterList.isPending ? [draft.chapterId] : []);
   const chapterExists =
     draft.chapterId === null ||
-    chapters.some((c) => c.id === draft.chapterId) ||
+    // The quiz's own chapter and one just chosen stand, whether the list shows them or not.
+    draft.chapterId === quiz?.chapterId ||
+    draft.chapterId === pickedChapter?.id ||
+    chapterList.data?.elements.some((c) => c.id === draft.chapterId) ||
     // Not judged while the list is loading, failed, or may not show everything.
     !chapterList.isSuccess ||
     chapterList.data.total > chapterList.data.elements.length;
@@ -866,7 +871,15 @@ function QuizEditorForm({
             draft={draft}
             onChange={patch}
             messages={messages}
-            chapters={chapters}
+            chapter={
+              draft.chapterId
+                ? { id: draft.chapterId, name: linkedName ?? otherName(draft.chapterId) ?? draft.chapterId }
+                : null
+            }
+            onChapter={(chapter) => {
+              setPickedChapter(chapter);
+              patch({ chapterId: chapter?.id ?? null });
+            }}
             chaptersFailed={chapterList.isError}
           />
 

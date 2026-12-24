@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useTranslation } from '@mish/i18n';
+import { usePartialNote, useTranslation } from '@mish/i18n';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListModels } from '@mish/api-client/models';
 import { DateField } from '@mish/ui/date-field';
@@ -11,6 +11,8 @@ export interface FilterFieldsProps {
   values: ChapterFilters;
   teacher: boolean;
   authors: readonly FilterOption[];
+  /** The name of a model chosen in a shared link, when the listing already knows it. */
+  modelName: (id: string) => string | undefined;
   onChange: (patch: Partial<ChapterFilters>) => void;
 }
 
@@ -35,8 +37,9 @@ function DayField(props: {
  * chunk (React.lazy in ChapterList): `date-field` and the model query load on the first open of the panel, never with
  * the listing (nfr.md listing budget, M2-3).
  */
-export default function FilterFields({ values, teacher, authors, onChange }: FilterFieldsProps) {
+export default function FilterFields({ values, teacher, authors, modelName, onChange }: FilterFieldsProps) {
   const { t } = useTranslation('chapters');
+  const partialNote = usePartialNote();
   // #283: the model options are searched on the server as the user types (one request per pause), not loaded whole.
   // #409: within the API's limit, cut at a whole word without a notice (a picker's search, see quizzes results).
   const [modelText, setModelText] = useState('');
@@ -48,6 +51,10 @@ export default function FilterFields({ values, teacher, authors, onChange }: Fil
   const modelOptions = (models.data?.elements ?? []).flatMap((m) =>
     m.id ? [{ id: m.id, label: m.name ?? m.id }] : [],
   );
+  // A chosen model outside the part shown stays in the list (a search finds it by its name there).
+  if (!modelSearch)
+    for (const id of values.model)
+      if (!modelOptions.some((m) => m.id === id)) modelOptions.push({ id, label: modelName(id) ?? id });
   return (
     <>
       {teacher ? (
@@ -74,6 +81,7 @@ export default function FilterFields({ values, teacher, authors, onChange }: Fil
         options={modelOptions}
         onSearch={setModelText}
         isLoading={models.isFetching}
+        note={partialNote('models', models.data)}
       />
       {teacher ? (
         <>

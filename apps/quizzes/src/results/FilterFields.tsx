@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { MAX_SEARCH_TEXT, shortenQuery } from '@mish/api-client';
 import { useListChapters } from '@mish/api-client/chapters';
 import { useListQuizzes } from '@mish/api-client/quizzes';
-import { useTranslation } from '@mish/i18n';
+import { usePartialNote, useTranslation } from '@mish/i18n';
 import { DateField } from '@mish/ui/date-field';
 import { useDebouncedDraft, type FilterOption } from '@mish/ui/filter-bar';
 import { FilterComboBox, useDebouncedValue, useFilterComboTexts } from '@mish/ui/filter-combo-box';
@@ -17,10 +17,13 @@ export interface FilterFieldsProps {
   admin?: boolean;
   /** Students seen in the pages shown so far (id and name): the users directory is not the results' to ask. */
   students: readonly FilterOption[];
+  /** The names of a quiz and a chapter chosen in a shared link, when the page already knows them. */
+  quizName: (id: string) => string | undefined;
+  chapterName: (id: string) => string | undefined;
   onChange: (patch: Partial<ResultFilters>) => void;
 }
 
-/** What the lists offer: the first hundred by name (or by the typed text, #283); the API shows each user the quizzes and chapters they may read. */
+/** What the lists offer: the first hundred by name (or by the typed text, #283), with a note when there are more; the API shows each user the quizzes and chapters they may read. */
 const OPTIONS = { sortBy: 'name', sortDir: 'asc', page: 0, size: 100 } as const;
 
 /** A date criterion: shown at once, written to the URL after a pause (#253; typing a year is four changes). */
@@ -80,6 +83,14 @@ function options(items: readonly { id?: string; name?: string | null }[]): Filte
   return items.flatMap((item) => (item.id ? [{ id: item.id, label: item.name ?? item.id }] : []));
 }
 
+function keep(list: FilterOption[], chosen: readonly string[], name: (id: string) => string | undefined) {
+  // One whose name is not known is left to its chip, not offered under its id.
+  for (const id of chosen) {
+    const label = name(id);
+    if (label && !list.some((o) => o.id === id)) list.push({ id, label });
+  }
+}
+
 /**
  * Fields of the "Filtry" panel (board Filtry, #91, #253): Kvíz, Kapitola, Student, Skupina and Kurz (teachers only,
  * PV-5), Odesláno od–do;
@@ -87,8 +98,10 @@ function options(items: readonly { id?: string; name?: string | null }[]): Filte
  * attempts. Its own chunk (React.lazy in MyResultsPage): `date-field` and the two queries load on the first open of
  * the panel, never with the listing (nfr.md listing budget).
  */
-export default function FilterFields({ values, teacher, admin = false, students, onChange }: FilterFieldsProps) {
+export default function FilterFields(props: FilterFieldsProps) {
+  const { values, teacher, admin = false, students, quizName, chapterName, onChange } = props;
   const { t } = useTranslation('quiz-results');
+  const partialNote = usePartialNote();
   // #283: quizzes and chapters are searched on the server as the user types (one request per pause), not loaded whole.
   const [quizText, setQuizText] = useState('');
   const [chapterText, setChapterText] = useState('');
@@ -99,6 +112,11 @@ export default function FilterFields({ values, teacher, admin = false, students,
   const chapterSearch = useDebouncedValue(shortenQuery(chapterText, MAX_SEARCH_TEXT).text, 250);
   const quizzes = useListQuizzes({ ...OPTIONS, ...(quizSearch ? { searchText: quizSearch } : {}) });
   const chapters = useListChapters({ ...OPTIONS, ...(chapterSearch ? { name: chapterSearch } : {}) });
+  // Chosen ones outside the part shown stay in the list (a search finds them by their names there).
+  const quizOptions = options(quizzes.data?.elements ?? []);
+  if (!quizSearch) keep(quizOptions, values.quiz, quizName);
+  const chapterOptions = options(chapters.data?.elements ?? []);
+  if (!chapterSearch) keep(chapterOptions, values.chapter, chapterName);
   const quizTexts = useFilterComboTexts(t('results.filters.quiz'));
   const chapterTexts = useFilterComboTexts(t('results.filters.chapter'));
   const studentTexts = useFilterComboTexts(t('results.filters.student'));
@@ -108,17 +126,19 @@ export default function FilterFields({ values, teacher, admin = false, students,
         {...quizTexts}
         values={values.quiz}
         onChange={(quiz) => onChange({ quiz })}
-        options={options(quizzes.data?.elements ?? [])}
+        options={quizOptions}
         onSearch={setQuizText}
         isLoading={quizzes.isFetching}
+        note={partialNote('quizzes', quizzes.data)}
       />
       <FilterComboBox
         {...chapterTexts}
         values={values.chapter}
         onChange={(chapter) => onChange({ chapter })}
-        options={options(chapters.data?.elements ?? [])}
+        options={chapterOptions}
         onSearch={setChapterText}
         isLoading={chapters.isFetching}
+        note={partialNote('chapters', chapters.data)}
       />
       {teacher ? (
         <FilterComboBox

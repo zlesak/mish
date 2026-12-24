@@ -55,6 +55,11 @@ export interface FilterComboBoxProps {
   isLoading?: boolean;
   /** "Hledám…". */
   loadingLabel?: string;
+  /**
+   * `options` are a part of the server's list: how many of how many, and to narrow the search. Shown under the open
+   * list and said once it opens or changes.
+   */
+  note?: string | undefined;
   description?: string;
   className?: string;
 }
@@ -78,11 +83,13 @@ export function FilterComboBox({
   onSearch,
   isLoading = false,
   loadingLabel,
+  note,
   description,
   className,
 }: FilterComboBoxProps) {
   const id = useId();
   const [text, setText] = useState('');
+  const [open, setOpen] = useState(false);
   const stateRef = useRef<ComboState | null>(null);
   // Labels seen so far: a picked option keeps its name when the server's next answer does not contain it any more.
   const [known] = useState(() => new Map<string, string>());
@@ -138,6 +145,7 @@ export function FilterComboBox({
           stateRef.current?.close();
         }}
         menuTrigger="focus"
+        onOpenChange={setOpen}
         allowsEmptyCollection
         formValue="key"
       >
@@ -155,7 +163,7 @@ export function FilterComboBox({
             <span className={select.chevron} aria-hidden="true" />
           </Button>
         </div>
-        <Popover className={select.popover}>
+        <Popover className={note ? cx(select.popover, styles.partial) : select.popover}>
           <ListBox
             items={ordered}
             className={select.listbox}
@@ -170,11 +178,19 @@ export function FilterComboBox({
               </ListBoxItem>
             )}
           </ListBox>
+          {note ? <p className={styles.note}>{note}</p> : null}
         </Popover>
       </ComboBox>
       <span role="status" aria-live="polite" className={hidden.visuallyHidden}>
         {shown.length > 0 ? selectedCount(shown.length) : ''}
       </span>
+      {/* The open list hides the rest of the page from a screen reader, except what is marked as its top layer. Only the
+          server's options can be a part of a list. */}
+      {onSearch ? (
+        <span role="status" aria-live="polite" className={hidden.visuallyHidden} data-react-aria-top-layer="true">
+          {open ? note : ''}
+        </span>
+      ) : null}
       {description ? (
         <Text id={`${id}-hint`} className={field.description}>
           {description}
