@@ -33,6 +33,8 @@ export interface FileEntry {
   readonly status: EntryStatus;
   /** 0–100 while uploading. */
   readonly progress: number;
+  /** While checking: the antivirus has not answered yet and the server tries again (#723). */
+  readonly delayed?: boolean;
   readonly uploadId?: string;
   /** The server's refusal (ApiError / Problem) for blocked, rejected and interrupted files. */
   readonly problem?: unknown;

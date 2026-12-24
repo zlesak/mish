@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { ClientSession, Db, MongoClient } from 'mongodb';
+import { VirusScanUnavailableError } from '../antivirus/clamd';
 import { abortableSleep } from '../async/abortable-sleep';
 import { currentContext, requestContext } from '../logging/context';
 import type { Logger } from '../logging/logger';
@@ -140,6 +141,11 @@ export interface JobContext<P = unknown> {
 
 export type JobHandler<P = unknown> = (job: JobContext<P>) => Promise<void>;
 
+export interface ScanRetry {
+  readonly maxAttempts: number;
+  readonly backoffMaxMs: number;
+}
+
 export interface JobKindOptions {
   /** Jobs of this kind running at once in this process (AS-02). */
   readonly concurrency?: number;
@@ -150,6 +156,11 @@ export interface JobKindOptions {
   /** Backoff before attempt n+1: base · 2^(n-1), capped at max. */
   readonly backoffBaseMs?: number;
   readonly backoffMaxMs?: number;
+  /**
+   * The limits for an attempt that failed because the antivirus did not answer (`VirusScanUnavailableError`, #723):
+   * it is expected back, so more attempts, closer together. Every other failure keeps the limits above.
+   */
+  readonly scanRetry?: ScanRetry;
   /** Called once when a job of this kind is dead-lettered (e.g. the operation becomes failed). */
   readonly onDead?: (job: JobDocument, error: unknown) => Promise<void>;
   /**
@@ -173,6 +184,7 @@ interface Registration {
   readonly timeoutMs: number;
   readonly backoffBaseMs: number;
   readonly backoffMaxMs: number;
+  readonly scanRetry: ScanRetry | undefined;
   readonly onDead: JobKindOptions['onDead'];
   readonly stuckGraceMs: number;
   readonly returnSettles: boolean;
@@ -269,6 +281,7 @@ export class QueueWorker {
       timeoutMs: options.timeoutMs ?? DEFAULT_JOB_OPTIONS.timeoutMs,
       backoffBaseMs: options.backoffBaseMs ?? DEFAULT_JOB_OPTIONS.backoffBaseMs,
       backoffMaxMs: options.backoffMaxMs ?? DEFAULT_JOB_OPTIONS.backoffMaxMs,
+      scanRetry: options.scanRetry,
       onDead: options.onDead,
       stuckGraceMs: options.stuckGraceMs ?? 2 * (options.timeoutMs ?? DEFAULT_JOB_OPTIONS.timeoutMs),
       returnSettles: options.returnSettles ?? false,
@@ -571,14 +584,26 @@ export class QueueWorker {
   }
 
   private async failed(job: JobDocument, reg: Registration, error: unknown, maxAttempts: number): Promise<void> {
-    if (job.attempts >= maxAttempts) return this.dead(job, reg, error, maxAttempts);
+    const scan = error instanceof VirusScanUnavailableError ? reg.scanRetry : undefined;
+    const limit = scan?.maxAttempts ?? maxAttempts;
+    if (job.attempts >= limit) return this.dead(job, reg, error, limit);
     const now = new Date();
-    const retryAt = new Date(now.getTime() + backoffMs(job.attempts, reg.backoffBaseMs, reg.backoffMaxMs));
+    const retryAt = new Date(
+      now.getTime() + backoffMs(job.attempts, reg.backoffBaseMs, scan?.backoffMaxMs ?? reg.backoffMaxMs),
+    );
     const r = await this.track(
       this.db.collection<JobDocument>(JOBS_COLLECTION).updateOne(
         { _id: job._id, leaseOwner: this.owner, state: 'running', attempts: job.attempts },
         {
-          $set: { state: 'queued', runAt: retryAt, leaseUntil: null, leaseOwner: null, updatedAt: now },
+          $set: {
+            state: 'queued',
+            runAt: retryAt,
+            leaseUntil: null,
+            leaseOwner: null,
+            updatedAt: now,
+            // The claim of the next attempt goes by the job's own limit: the higher one has to be on the job.
+            ...(scan === undefined ? {} : { maxAttempts: limit }),
+          },
           $push: {
             failures: {
               $each: [{ attempt: job.attempts, at: now, error: describe(error), retryAt }],

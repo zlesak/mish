@@ -613,7 +613,9 @@ export const CreateModelResponse = zod
           .string()
           .regex(createModelResponseProgressStepRegExp)
           .optional()
-          .describe('Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.'),
+          .describe(
+            'Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`. `VIRUS_SCAN_DELAYED` = antivirus\nneodpověděl a kontrola se opakuje nejméně jednou za minutu; trvá déle než obvykle.\n',
+          ),
         params: zod.record(zod.string(), zod.unknown()).optional(),
       })
       .nullish()
@@ -982,7 +984,9 @@ export const UploadModelFileResponse = zod
           .string()
           .regex(uploadModelFileResponseProgressStepRegExp)
           .optional()
-          .describe('Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.'),
+          .describe(
+            'Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`. `VIRUS_SCAN_DELAYED` = antivirus\nneodpověděl a kontrola se opakuje nejméně jednou za minutu; trvá déle než obvykle.\n',
+          ),
         params: zod.record(zod.string(), zod.unknown()).optional(),
       })
       .nullish()
@@ -2505,7 +2509,9 @@ export const UpdateModelResponse = zod
           .string()
           .regex(updateModelResponseProgressStepRegExp)
           .optional()
-          .describe('Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`.'),
+          .describe(
+            'Kód aktuálního kroku, např. `VIRUS_SCAN`, `TEXTURES`, `INDEXING`. `VIRUS_SCAN_DELAYED` = antivirus\nneodpověděl a kontrola se opakuje nejméně jednou za minutu; trvá déle než obvykle.\n',
+          ),
         params: zod.record(zod.string(), zod.unknown()).optional(),
       })
       .nullish()

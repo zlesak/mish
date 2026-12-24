@@ -7,6 +7,7 @@ import {
   nextVersion,
   sameContent,
   sendCreate,
+  isServerFault,
   sendSave,
   type LostSave,
   type OpenCreate,
@@ -187,7 +188,9 @@ function Listing({ Page, basePath }: RemoteAppProps) {
             : code === 'NOT_SAVED'
               ? t('list.editNotSaved.text')
               : code === 'SAVE_UNKNOWN'
-                ? t('detail.edit.saveUnknown.text')
+                ? isServerFault(error)
+                  ? t('common:saveServerFault')
+                  : t('detail.edit.saveUnknown.text')
                 : !unanswered(error)
                   ? problemText(error)
                   : founded

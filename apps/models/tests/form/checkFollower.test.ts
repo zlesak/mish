@@ -39,6 +39,19 @@ describe('following file checks under the per-user stream limit (W7, MAJOR 1)', 
     expect(follow).toHaveBeenCalledTimes(8);
   });
 
+  it('every state on the way is passed on, from the stream and from polling (#723)', async () => {
+    const delayed = { ...op('op1', 'running'), progress: { percent: 5, step: 'VIRUS_SCAN_DELAYED' } };
+    const follow = vi.fn(async (_id: string, options: FollowOptions): Promise<StreamEnd> => {
+      options.onOperation(delayed);
+      return { reason: 'superseded', operation: undefined };
+    });
+    const states = [delayed, op('op1', 'succeeded')];
+    const get = vi.fn(async () => states.shift()!);
+    const onState = vi.fn();
+    await createCheckFollower({ follow, get, sleep: noSleep }).watch('op1', new AbortController().signal, onState);
+    expect(onState.mock.calls).toEqual([[delayed], [delayed]]);
+  });
+
   it('a superseded stream falls back to polling the operation until it is terminal, never "interrupted"', async () => {
     const follow = vi.fn(async (): Promise<StreamEnd> => ({ reason: 'superseded', operation: undefined }));
     const states: Operation['state'][] = ['running', 'running', 'succeeded'];

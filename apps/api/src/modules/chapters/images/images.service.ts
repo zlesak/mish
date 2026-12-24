@@ -49,6 +49,12 @@ import {
   type ImagePolicy,
 } from './image-store';
 
+/**
+ * The longest a request waits for the scan of a picture: the answer is then our own 503, not the 504 of the gateway
+ * (nginx gives up after 60 s, #723). The scan of an import runs in a job and keeps the scanner's time.
+ */
+const REQUEST_SCAN_TIMEOUT_MS = 45_000;
+
 /** clamd client of chapter images: the import's (one clamd, one client in this module); tests override this token. */
 export const IMAGE_VIRUS_SCANNER = Symbol('mish.chapters.images.virus-scanner');
 
@@ -184,6 +190,9 @@ export class ImagesService {
 
   // ------------------------------------------------------------------------------------------------------- upload
 
+  /** A field so that a test can shorten it. */
+  requestScanTimeoutMs = REQUEST_SCAN_TIMEOUT_MS;
+
   /** uploadChapterImage: one `file` part, read into memory up to 5 MB (+1 byte to tell a larger body). */
   async upload(
     request: Request,
@@ -210,6 +219,7 @@ export class ImagesService {
         origin: 'upload',
         key,
         lost: () => lost,
+        signal: AbortSignal.timeout(this.requestScanTimeoutMs),
       });
       return stored.ok ? ok({ image: toView(stored.value), replay: false }) : stored;
     } catch (e) {

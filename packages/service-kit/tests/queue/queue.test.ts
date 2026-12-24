@@ -1,6 +1,7 @@
 import { getEventListeners } from 'node:events';
 import { MongoServerSelectionError, type Db } from 'mongodb';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
+import { VirusScanUnavailableError } from '../../src/antivirus/clamd';
 import { captureLogger, ciMs } from '../../src/testing';
 import { testDatabase, type TestDatabase } from '../../src/testing/mongo';
 import {
@@ -73,6 +74,24 @@ describe('JobQueue + QueueWorker (AS-02, R17)', () => {
     await w.drain();
     expect(seen).toEqual([{ all: true }]);
     expect((await jobs().findOne())?.state).toBe('succeeded');
+  });
+
+  it('an unanswered antivirus gets more attempts, closer together; other failures keep the job’s limits (#723)', async () => {
+    const options = { maxAttempts: 2, backoffBaseMs: 40, scanRetry: { maxAttempts: 5, backoffMaxMs: 50 } };
+    const w = worker();
+    w.register('file-check', async () => Promise.reject(new VirusScanUnavailableError('down')), options);
+    w.register('other', async () => Promise.reject(new Error('bug')), options);
+    await queue.enqueue({ kind: 'file-check', payload: {} });
+    await queue.enqueue({ kind: 'other', payload: {} });
+    w.start();
+    await vi.waitFor(async () => expect(await jobs().countDocuments({ state: 'dead' })).toBe(2), {
+      timeout: ciMs(5_000),
+    });
+    expect((await jobs().findOne({ kind: 'other' }))?.attempts).toBe(2);
+    const scanned = await jobs().findOne({ kind: 'file-check' });
+    expect(scanned?.attempts).toBe(5);
+    for (const failure of scanned!.failures.slice(0, -1))
+      expect(failure.retryAt!.getTime() - failure.at.getTime()).toBeLessThanOrEqual(50);
   });
 
   it('a job enqueued in a rolled-back transaction never runs', async () => {

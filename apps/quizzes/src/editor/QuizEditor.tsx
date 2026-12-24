@@ -9,6 +9,7 @@ import {
   publishSaved,
   sameContent,
   sendCreate,
+  isServerFault,
   sendSave,
   type LostSave,
   type OpenCreate,
@@ -677,7 +678,9 @@ function QuizEditorForm({
       : code === 'CREATE_STALE'
         ? t('createStale.text')
         : saveUnknown
-          ? t('saveUnknown.text')
+          ? isServerFault(saveError)
+            ? t('common:saveServerFault')
+            : t('saveUnknown.text')
           : code === 'NOT_SAVED'
             ? t('notSaved.text')
             : problemText(error);

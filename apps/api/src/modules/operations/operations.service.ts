@@ -22,6 +22,7 @@ import {
   type Principal,
   type Problem,
   type Result,
+  type ScanRetry,
 } from '@mish/service-kit';
 import {
   OPERATIONS_COLLECTION,
@@ -115,6 +116,8 @@ export interface OperationKindDefinition<P> {
   readonly maxAttempts?: number;
   readonly timeoutMs?: number;
   readonly backoffBaseMs?: number;
+  /** JobKindOptions.scanRetry: the limits while the antivirus does not answer. */
+  readonly scanRetry?: ScanRetry;
 }
 
 /** A final failure of an operation (`failed`, error = Problem with code and params). Not retried. */
@@ -210,6 +213,7 @@ export class OperationsService implements OnModuleInit, OnApplicationBootstrap {
       ...(definition.maxAttempts === undefined ? {} : { maxAttempts: definition.maxAttempts }),
       ...(definition.timeoutMs === undefined ? {} : { timeoutMs: definition.timeoutMs }),
       ...(definition.backoffBaseMs === undefined ? {} : { backoffBaseMs: definition.backoffBaseMs }),
+      ...(definition.scanRetry === undefined ? {} : { scanRetry: definition.scanRetry }),
       // runJob returns only once the operation has ended, however long that took.
       returnSettles: true,
       onDead: async (job, error) => {

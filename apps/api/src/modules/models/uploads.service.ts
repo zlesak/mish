@@ -14,6 +14,8 @@ import {
   KIT_MONGO,
   ok,
   virusScanStep,
+  isDatabaseUnavailable,
+  DATABASE_RETRY_AFTER_S,
   type AppError,
   type Logger,
   type Result,
@@ -39,6 +41,8 @@ import {
   type OperationContext,
   toView,
   type OperationView,
+  SCAN_RETRY,
+  scanStep,
 } from '../operations';
 import { onRequestLost, RequestLostError } from '../../shared/request-lost';
 import { deleteFile, FileTooLargeError, openDownload, readHead, storeStream } from './file-store';
@@ -100,10 +104,11 @@ export class UploadsService implements OnModuleInit {
   onModuleInit(): void {
     this.operations.registerKind<FileCheckPayload>('file-check', {
       cancellable: false,
-      // clamd down = retry with backoff (AS-07, R31); the file stays unused meanwhile. Ten attempts with a capped
-      // backoff cover a clamd restart with signature reload (minutes) before the operation fails INTERNAL_ERROR.
+      // clamd down = retry with backoff (AS-07, R31); the file stays unused meanwhile. SCAN_RETRY keeps trying for
+      // about half an hour before the operation fails INTERNAL_ERROR.
       maxAttempts: this.attempts,
       backoffBaseMs: 5_000,
+      scanRetry: SCAN_RETRY,
       timeoutMs: this.options.CLAMD_TIMEOUT_MS + 60_000,
       run: (ctx) => this.inspect(ctx),
       onFailed: ({ payload, db }) => this.giveUp(db, new ObjectId(payload.uploadId)),
@@ -175,7 +180,9 @@ export class UploadsService implements OnModuleInit {
             settle(
               e instanceof FileTooLargeError
                 ? err({ code: 'FILE_TOO_LARGE', params: { fileName, maxMegabytes: Math.floor(max / MB) } })
-                : err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] }),
+                : isDatabaseUnavailable(e)
+                  ? err({ code: 'SERVICE_UNAVAILABLE', retryAfterSeconds: DATABASE_RETRY_AFTER_S })
+                  : err({ code: 'REQUEST_INVALID', errors: [{ pointer: '/file', code: 'UPLOAD_INTERRUPTED' }] }),
             ),
         );
       });
@@ -301,8 +308,7 @@ export class UploadsService implements OnModuleInit {
         params: { fileName, maxMegabytes: Math.floor(this.options.MODEL_UPLOAD_MAX_BYTES / MB) },
       });
     // Antivirus first (D3): any file, whatever its type, is scanned, and malware is reported and audited as such.
-    await ctx.progress(5, 'VIRUS_SCAN');
-    const scan = await virusScanStep(this.scanner, openDownload(ctx.db, id), ctx.signal);
+    const scan = await scanStep(ctx, () => virusScanStep(this.scanner, openDownload(ctx.db, id), ctx.signal));
     if (!scan.clean) {
       const malware = scan.verdict.verdict === 'infected';
       this.audit.record({

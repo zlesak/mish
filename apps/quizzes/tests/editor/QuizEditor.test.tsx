@@ -2351,7 +2351,7 @@ function storingServer() {
   const usual = fetchSpy.getMockImplementation()!;
   const server = {
     gate: undefined as Promise<void> | undefined,
-    lose: undefined as 'stored' | 'not stored' | 'changed' | undefined,
+    lose: undefined as 'stored' | 'not stored' | 'changed' | 'failed' | undefined,
     publish: undefined as (() => Response) | undefined,
   };
   let n = 0;
@@ -2378,6 +2378,7 @@ function storingServer() {
     server.lose = undefined;
     if (!create && body['version'] !== stored!['version']) return problem(409, 'VERSION_CONFLICT');
     await server.gate;
+    if (lose === 'failed') return problem(500, 'INTERNAL_ERROR');
     if (lose !== 'not stored') {
       const version = create ? 1 : (body['version'] as number) + 1;
       stored = { ...(stored ?? createdQuiz('new1', {})), ...reId(body), version };
@@ -2505,7 +2506,7 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     expect(drafts.store!.data.get('alice-sub:quiz:q1')?.body).toMatchObject({ name: 'Kosti stehna dál' });
   });
 
-  async function loseSave(lose: 'stored' | 'not stored' | 'changed') {
+  async function loseSave(lose: 'stored' | 'not stored' | 'changed' | 'failed') {
     await openStored();
     enter(nameField(), ' moje');
     fake.server.lose = lose;
@@ -2525,6 +2526,12 @@ describe('text typed while a save runs, and a save without an answer (#590, #565
     await press('bar.saveDraft');
     await waitFor(() => expect(currentLocation()).toBe('/quizzes/q1'));
     expect(puts().map((p) => p['version'])).toEqual([3, 3]);
+  });
+
+  it('a 500 on saving says the fault is ours and that it is not known whether it was saved (#723)', async () => {
+    await loseSave('failed');
+    expect(await screen.findByText(i18n.t('common:saveServerFault'))).toBeTruthy();
+    expect(screen.queryByText(t('notSaved.text'))).toBeNull();
   });
 
   it('a save without an answer over which the quiz holds something else is a conflict', async () => {

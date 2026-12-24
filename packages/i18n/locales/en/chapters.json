@@ -676,6 +676,7 @@
       "announce": "Import: {percent} %",
       "upload": "Uploading {name}…",
       "VIRUS_SCAN": "Checking the file for viruses…",
+      "VIRUS_SCAN_DELAYED": "The virus check is taking longer than usual. Trying again…",
       "ARCHIVE": "Converting the book's chapters…",
       "CHAPTER": "Saving the draft chapter…",
       "waiting": "Waiting for processing…"
