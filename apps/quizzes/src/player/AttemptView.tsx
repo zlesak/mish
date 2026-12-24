@@ -19,7 +19,7 @@ import {
   type StudentAnswer,
 } from '@mish/api-client/assessment';
 import { AUTO_SUBMIT_AT_SECONDS, Countdown, playerClock } from './countdown';
-import { leftPages, Submission, type SubmissionPage, type SubmissionState } from './submission';
+import { pendingPresses, leftPages, Submission, type SubmissionPage, type SubmissionState } from './submission';
 import { QuizTimer } from './TimeLeft';
 import { useProblemText } from './problem';
 import { QuestionInput, shownOrder } from './questions';
@@ -35,6 +35,8 @@ const TICK_MS = 1000;
 const RESYNC_MIN_MS = 5000;
 /** The longest a press of "Odevzdat" waits for the server's stored answers before it hands in (#716). */
 const READ_BEFORE_HAND_IN_MS = 3000;
+/** A notice that takes the focus is read by that: not announced as well. */
+const FOCUSED = { live: 'off' } as const;
 /** The summary's number in the row of questions (a symbol, its accessible name comes from the catalogue). */
 const SUMMARY_MARK = '✓';
 
@@ -107,7 +109,10 @@ export function AttemptView({
     document.getElementById('quiz-step')?.focus();
   }, [step]);
   const [warning, setWarning] = useState(false);
-  const [stale, setStale] = useState(false);
+  /** Answers of another window are shown; 'held' and 'replaced': a press waits because of them (#716). */
+  const [stale, setStale] = useState<false | 'loaded' | 'held' | 'replaced'>(false);
+  /** Counts the reloads that replaced the answers (`onStale`). */
+  const swappedRef = useRef(0);
   /** #716: handing in waited for the answers of another window to be shown, or failed: where the keyboard goes. */
   const [held, setHeld] = useState(0);
   const [failures, setFailures] = useState(0);
@@ -216,9 +221,10 @@ export function AttemptView({
             return;
           }
           saver.reset(fresh.savedAnswers);
+          swappedRef.current += 1;
           countdown.sync(fresh, playerClock.now());
           setAttempt(fresh);
-          setStale(true);
+          setStale((held) => held || 'loaded');
         },
         () => undefined,
       );
@@ -375,6 +381,8 @@ export function AttemptView({
     (auto: boolean) => {
       if (finishedRef.current) return;
       leaveStep(false);
+      // Handed in now: that it was not, no longer holds.
+      setStale((shown) => shown && 'loaded');
       join(Submission.create(initial.attemptId, auto));
     },
     [initial.attemptId, join, leaveStep],
@@ -385,6 +393,8 @@ export function AttemptView({
     if (finishedRef.current || checkingRef.current) return;
     const wait = new AbortController();
     checkingRef.current = wait;
+    pendingPresses.set(initial.quizId, wait);
+    const swapped = swappedRef.current;
     setSubmitError(null);
     setSending(true);
     const limit = setTimeout(() => wait.abort(), READ_BEFORE_HAND_IN_MS);
@@ -395,11 +405,15 @@ export function AttemptView({
     ]);
     clearTimeout(limit);
     checkingRef.current = null;
+    if (pendingPresses.get(initial.quizId) === wait) pendingPresses.delete(initial.quizId);
+    // The student opened the attempt again meanwhile: that page decides.
+    if (wait.signal.reason === 'dropped') return;
     // The end of the time, or a save that found the attempt closed, came first.
     if (finishedRef.current) return;
-    if (fresh?.state === 'in-progress' && saver.adopt(fresh.savedAnswers)) {
+    const adopted = fresh?.state === 'in-progress' && saver.adopt(fresh.savedAnswers);
+    if (adopted || swappedRef.current !== swapped) {
       setSending(false);
-      setStale(true);
+      setStale(adopted === 'replaced' ? 'replaced' : 'held');
       setHeld((n) => n + 1);
       if (!onPageRef.current) onLeftRef.current({ kind: 'refused', timeUp: false });
       return;
@@ -468,7 +482,7 @@ export function AttemptView({
           }
           countdown.sync(fresh, playerClock.now());
           // #716: another window may have answered meanwhile.
-          if (!checkingRef.current && saver.adopt(fresh.savedAnswers)) setStale(true);
+          if (!checkingRef.current && saver.adopt(fresh.savedAnswers)) setStale((held) => held || 'loaded');
           rerender(); // the timer shows the server's time at once
         },
         () => undefined,
@@ -645,9 +659,14 @@ export function AttemptView({
         </Notification>
       ) : null}
       {stale ? (
-        <div id="quiz-stale" tabIndex={-1}>
-          <Notification tone="info" title={t('player.stale.title')}>
-            {t('player.stale.text')}
+        // A held press takes the focus to the notice, which is then not announced too. A key: a new one is a new notice.
+        <div key={stale} id="quiz-stale" tabIndex={-1}>
+          <Notification tone="info" title={t('player.stale.title')} {...(stale === 'loaded' ? null : FOCUSED)}>
+            {stale === 'loaded'
+              ? t('player.stale.text')
+              : stale === 'held'
+                ? t('player.stale.held')
+                : t('player.stale.replaced')}
           </Notification>
         </div>
       ) : null}

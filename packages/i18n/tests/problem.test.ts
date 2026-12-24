@@ -96,9 +96,12 @@ describe('failureMessage (#716)', () => {
     const instance = await createI18n({ language: 'cs' });
     const generic = problemMessage(instance, { code: 'INTERNAL_ERROR' });
     for (const lost of ['Failed to fetch', 'Load failed', 'NetworkError when attempting to fetch resource.'])
-      expect(failureMessage(instance, new TypeError(lost))).toBe(
+      // Marked where `fetch` throws (@mish/auth).
+      expect(failureMessage(instance, Object.assign(new TypeError(lost), { network: true }))).toBe(
         'Nepodařilo se spojit se serverem. Zkontrolujte připojení a zkuste to znovu.',
       );
+    // The same class from a bug of the code is no lost connection.
+    expect(failureMessage(instance, new TypeError('x is undefined'))).toBe(generic);
     expect(failureMessage(instance, { code: 'VERSION_CONFLICT' })).toBe(
       problemMessage(instance, { code: 'VERSION_CONFLICT' }),
     );

@@ -487,3 +487,18 @@ describe('answers read from the server are not taken for another window (#716)',
     expect(saver.answer('q')).toEqual(single('c'));
   });
 });
+
+describe('what adopting the server’s answers did (#716)', () => {
+  it('says whether a change the server did not have gave way', async () => {
+    const server = fakeServer();
+    const { saver } = saverWith(server.send);
+    saver.set('q', single('a'));
+    saver.set('r', single('a'));
+    await settle();
+    expect(saver.adopt([{ questionId: 'q', savedSeq: 2, answer: single('b') }])).toBe('shown');
+    server.holdNext();
+    saver.set('r', single('b'));
+    expect(saver.adopt([{ questionId: 'r', savedSeq: 3, answer: single('c') }])).toBe('replaced');
+    expect(saver.answer('r')).toEqual(single('c'));
+  });
+});

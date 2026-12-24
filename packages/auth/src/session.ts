@@ -344,7 +344,11 @@ export function createAuthClient(options: AuthClientOptions): AuthClient {
     const headers = new Headers(init?.headers);
     if (token !== null) headers.set('Authorization', `Bearer ${token}`);
     if (!headers.has('X-Request-Id')) headers.set('X-Request-Id', newRequestId());
-    return fetch(input, { ...init, headers });
+    // Marked here, where `fetch` throws: only this TypeError is a lost connection, not one of a bug (#716).
+    return fetch(input, { ...init, headers }).catch((error: unknown) => {
+      if (error instanceof TypeError) Object.assign(error, { network: true });
+      throw error;
+    });
   }
 
   async function authFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {

@@ -46,6 +46,21 @@ describe('a double press on a start button', () => {
     await pressTwice(i18n.t('quizzes:detail.start.button'));
   });
 
+  it('"Pokračovat v kvízu" in the detail', async () => {
+    const quiz = { id: 'quiz1', name: 'Kosti', state: 'published', timeLimit: 0, maxAttempts: null, questionCount: 1 };
+    const running = { attemptId: 'a1', answeredCount: 0, questionCount: 1 };
+    vi.stubGlobal(
+      'fetch',
+      fakeApi({
+        'GET /api/quizzes/quiz1/summary': () => json(quiz),
+        'GET /api/attempts': () => json({ quizId: 'quiz1', attemptsUsed: 1, maxAttempts: null, running }),
+        'GET /api/results': () => json({ total: 0, page: 0, elements: [] }),
+      }).api,
+    );
+    render(browserRemote(i18n, '/quizzes/quiz1'));
+    await pressTwice(i18n.t('quizzes:detail.start.resume'));
+  });
+
   it('"Zkusit znovu" in the result', async () => {
     vi.stubGlobal('fetch', fakeApi({ 'GET /api/results/r1': () => json(result({ quizId: 'quiz1' })) }).api);
     render(browserRemote(i18n, '/quizzes/results/r1'));

@@ -324,7 +324,7 @@ function Start({ quiz, basePath, needsRepair }: { quiz: QuickQuiz; basePath: str
   if (running)
     return (
       <div className={styles.start}>
-        <Link className={links.accentLink} to={hrefs.attempt(basePath, id)}>
+        <Link className={links.accentLink} to={hrefs.attempt(basePath, id)} onClick={pressOnce}>
           {t('detail.start.resume')}
         </Link>
         <span className={styles.hint}>

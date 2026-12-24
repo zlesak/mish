@@ -56,6 +56,6 @@ const isProblemLike = (error: unknown): error is ProblemLike =>
  */
 export function failureMessage(instance: Pick<i18n, 't'>, error: unknown): string {
   if (isProblemLike(error)) return problemMessage(instance, error);
-  if (error instanceof TypeError) return instance.t('common:noConnection');
+  if (error instanceof TypeError && 'network' in error) return instance.t('common:noConnection');
   return problemMessage(instance, { code: 'INTERNAL_ERROR' });
 }

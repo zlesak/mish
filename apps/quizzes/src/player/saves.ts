@@ -99,9 +99,9 @@ export class AnswerSaver {
   /**
    * Takes over what another window has stored meanwhile (#716): a higher number than this page's, or the same one with
    * another answer (both wrote it, the server kept the first). A change not sent yet gives way only to a higher number.
-   * True if a question shows another answer now.
+   * False if every question shows what it did; 'replaced' if a change the server did not have gave way.
    */
-  adopt(saved: readonly SavedAnswer[]): boolean {
+  adopt(saved: readonly SavedAnswer[]): false | 'shown' | 'replaced' {
     if (this.stopped) return false;
     const newer = saved.filter((s) => {
       const e = this.entries.get(s.questionId);
@@ -109,10 +109,14 @@ export class AnswerSaver {
       return s.savedSeq > e.seq || (!e.draft && s.savedSeq === e.seq && !sameContent(s.answer, e.answer));
     });
     if (newer.length === 0) return false;
+    const replaced = newer.some((s) => {
+      const e = this.entries.get(s.questionId);
+      return e !== undefined && (e.draft || e.confirmed < e.seq);
+    });
     for (const s of newer) this.entries.get(s.questionId)?.retry?.();
     this.addSaved(newer);
     this.changed();
-    return true;
+    return replaced ? 'replaced' : 'shown';
   }
 
   private addSaved(saved: readonly SavedAnswer[]): void {
