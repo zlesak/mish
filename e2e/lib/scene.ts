@@ -123,10 +123,11 @@ export const areaCombobox = (page: Page, label: string) => page.getByRole('combo
 
 /** Opens the list of areas where it is closed: in a chapter, on a phone and on a narrow stage (#668). */
 export async function openAreaList(page: Page, label: string): Promise<void> {
-  // The search box is there once the scene is; the panel's button appears with it.
   const toggle = page.locator('[data-panel-toggle="panel"], [data-panel-toggle="areas"]');
-  await expect(toggle).toBeVisible({ timeout: 30_000 });
-  if (!(await areaCombobox(page, label).isVisible())) await toggle.click();
+  const box = areaCombobox(page, label);
+  // Without WebGL 2 there is no panel and no button, only the plain list.
+  await expect(toggle.or(box).first()).toBeVisible({ timeout: 30_000 });
+  if (!(await box.isVisible())) await toggle.click();
 }
 
 /** The row of the selection in the scene (#668): empty with nothing selected, also in full screen. */

@@ -64,7 +64,9 @@ export function SpecimenPanel({
   const button = (part: SpecimenSection | 'panel') =>
     root.current?.querySelector<HTMLButtonElement>(`[data-panel-toggle="${part}"] button`) ?? null;
   const shownSearch = () =>
-    root.current?.querySelector<HTMLInputElement>('[data-panel-content]:not([hidden]) [data-area-search]') ?? null;
+    root.current?.querySelector<HTMLInputElement>(
+      '[data-panel-content]:not([hidden]) [data-panel-section]:not([hidden]) [data-area-search]',
+    ) ?? null;
 
   useImperativeHandle(ref, () => ({
     focusAreas() {

@@ -90,7 +90,8 @@ viewer.current?.highlightArea(link.modelId, link.textureId, link.color);
   scéně široké aspoň 50 rem od začátku otevřený; `"collapsible"` (kapitola, editor kvízu): zavřený; `"hidden"` (kvíz): oblasti v něm
   nejsou. Panel, ve kterém je fokus, změna rozložení nezavře. Seznam se posune k vybrané oblasti. V nízké scéně
   se zmenšuje jen seznam (aspoň asi dvě oblasti) a posouvá se sám; kde se nevejde ani to, posune se panel, ale pole hledání s fokusem zůstane vidět
-  (`showOption`).
+  (`showOption`). Možnost, na které je klávesnice, je vždy vidět i v okně nižším než scéna: stránka se posune jen o tolik,
+  kolik chybí (`useAreaListKeys`; příběh `AreaListLowWindow` se štítkem `area-keys` to projde skutečnými klávesami).
 - **Panel a „Vzhled“** jsou otevřené spolu jen tam, kde je levý sloupec vysoký aspoň 30 rem (`railHoldsBoth`); jinak,
   a na telefonu vždy, otevření jednoho zavře druhý.
 - **Řádek výběru** (`SelectionRow`, ve scéně dole, i na celé obrazovce): barva, název, „Zaměřit oblast“ a „Zrušit výběr

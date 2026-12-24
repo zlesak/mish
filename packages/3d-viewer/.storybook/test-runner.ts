@@ -485,6 +485,57 @@ async function calloutsOutside(page: Page, storyId: string): Promise<string[]> {
   return problems;
 }
 
+/**
+ * #668: in a window lower than the stage, the option the keyboard is on is whole in the window and in its list after
+ * every key that moves it, also when the list or the page was scrolled away meanwhile; with the option already in sight
+ * the page stays where it is. Real keys: the browser itself scrolls the page to the text box on typing and on Tab.
+ */
+async function areaKeysInSight(page: Page): Promise<string[]> {
+  const problems: string[] = [];
+  const search = page.locator('[data-area-search]');
+  const state = () =>
+    search.evaluate(async (input) => {
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const option = document.getElementById(input.getAttribute('aria-activedescendant') ?? '');
+      if (!option) return { text: 'no option', off: Infinity, y: window.scrollY };
+      const at = option.getBoundingClientRect();
+      const list = option.closest('[role="listbox"]')!.getBoundingClientRect();
+      const top = Math.max(0, list.top);
+      const bottom = Math.min(window.innerHeight, list.bottom);
+      return { text: option.textContent, off: Math.max(top - at.top, at.bottom - bottom), y: window.scrollY };
+    });
+  const check = async (step: string) => {
+    const { text, off } = await state();
+    if (off > 1) problems.push(`[area-keys] ${step}: "${text}" is ${Math.round(off)} px out of sight`);
+  };
+  const press = async (step: string, key: string) => {
+    await page.keyboard.press(key);
+    await check(step);
+  };
+  const pageTo = (top: number) => page.evaluate((y) => window.scrollTo(0, y), top);
+
+  await pageTo(0);
+  await search.focus();
+  const last = (await page.locator('[role="option"]').count()) - 1;
+  for (let i = 0; i <= last; i++) await press(`ArrowDown ${i + 1}`, 'ArrowDown');
+  await pageTo(0);
+  await press('ArrowDown on the last option, the page scrolled away', 'ArrowDown');
+  const { y } = await state();
+  await press('ArrowUp', 'ArrowUp');
+  if ((await state()).y !== y) problems.push('[area-keys] the page moved though the option was in sight');
+  await pageTo(100_000);
+  await press('ArrowUp, the page scrolled to its end', 'ArrowUp');
+  await press('typing, the list scrolled down', 'o');
+  await pageTo(0);
+  await press('typing, the page scrolled away', 'b');
+  await press('Backspace', 'Backspace');
+  for (let i = 0; i < last; i++) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Shift+Tab');
+  await pageTo(0);
+  await press('Tab back to the list', 'Tab');
+  return problems;
+}
+
 /** iPhone 16 (#255, #268): stories tagged `viewport-393` render at this size from the start (their layout is chosen on mount). */
 const PHONE = { width: 393, height: 852 };
 /** Stories tagged `viewport-640` and `viewport-320` (VUI R2): 1280 × 900 at 200 % zoom, and the smallest phone. */
@@ -523,6 +574,7 @@ const config: TestRunnerConfig = {
     if (tags.includes('dot-inside')) problems.push(...(await dotsInside(page, context.id)));
     if (tags.includes('callouts-outside')) problems.push(...(await calloutsOutside(page, context.id)));
     if (tags.includes('parts-over-main')) problems.push(...(await partsOverMain(page, context.id)));
+    if (tags.includes('area-keys')) problems.push(...(await areaKeysInSight(page)));
     if (tags.includes('settled')) {
       // Settled states only: the viewer reports "idle" only once the active model is on screen (or there is none), so
       // the first match is final – it used to report "idle" for a moment between the scene being ready and the first

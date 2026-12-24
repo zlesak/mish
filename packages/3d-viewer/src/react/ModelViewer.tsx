@@ -605,12 +605,12 @@ function ViewerScene(
       railRef.current.querySelector<HTMLElement>('[data-panel-toggle] button')?.focus({ preventScroll: true });
     }
   }, [laidOut]);
-  // Both may be open beside the model; below it, on a phone, only one of them stays.
+  // Both may be open beside the model; below it, on a phone, only one of them stays: a part of the panel is open there
+  // only with the focus in it.
   useLayoutEffect(() => {
     const appearance = appearanceRef.current;
     if (!laidOut.focus || !narrow || !appearance?.isOpen() || !panelRef.current?.shown()) return;
-    if (appearance.hasFocus()) panelRef.current.close();
-    else appearance.close();
+    appearance.close();
   }, [laidOut, narrow]);
   /** A highlight requested from outside for a model that is not active yet (#48). */
   const pendingHighlightRef = useRef<{ modelId: string; textureId: string; color: string } | null>(null);

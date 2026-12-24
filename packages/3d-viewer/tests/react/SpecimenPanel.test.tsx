@@ -226,6 +226,16 @@ describe('the row of the selection', () => {
 });
 
 describe('on a phone', () => {
+  it('clearing the selection beside the open textures never puts the focus into the hidden search', async () => {
+    screenOf(390);
+    await show(detail());
+    act(() => scene.callbacks!.onAreaPicked!({ textureId: 'parts', color: '#ff0000' } as AreaPick));
+    await press('Textura modelu: Části kosti (2)');
+    await press('Zrušit výběr oblasti');
+    expect(rowText()).toBe('');
+    expect(document.activeElement).toBe(button('Oblasti modelu · 2'));
+  });
+
   it('two buttons below the model; choosing an area closes the panel and the row takes the focus', async () => {
     screenOf(390);
     const user = userEvent.setup();
@@ -529,6 +539,33 @@ describe('Escape, the list and the row', () => {
     focusOn(screen.getByRole('application'));
     act(() => observed.forEach((report) => report()));
     expect(scrolled).toEqual([124, 0]);
+  });
+
+  it('a list that changes its height while the keyboard is on an option does not scroll to the selected one', async () => {
+    const user = userEvent.setup();
+    const observed: (() => void)[] = [];
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private readonly callback: () => void) {}
+        observe(target: Element) {
+          if (target.getAttribute('role') === 'listbox') observed.push(this.callback);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    await show(detail({ highlightedArea: areas[1]! }));
+    const list = screen.getByRole('listbox', { name: 'Oblasti modelu' });
+    await user.type(areaCombobox(), 'e');
+    const scrolled = scrolls(list);
+    layOut(list);
+    act(() => observed.forEach((report) => report()));
+    expect(scrolled).toEqual([0]);
+    // With the focus elsewhere (the panel closed and opened again) the selected one is shown.
+    focusOn(screen.getByRole('application'));
+    act(() => observed.forEach((report) => report()));
+    expect(scrolled).toEqual([124]);
   });
 
   it('an area chosen from the focused search keeps the search in sight', async () => {

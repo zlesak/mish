@@ -46,7 +46,11 @@ export function AreaList({ areas: allAreas, selected, onSelect, areaLabels = 'na
     };
     reveal();
     if (typeof ResizeObserver === 'undefined') return undefined;
-    const observer = new ResizeObserver(reveal);
+    const observer = new ResizeObserver(() => {
+      // Typing changes the list's height too: the option the keyboard is on stays in view, not the selected one.
+      const keyboard = document.activeElement?.matches('[data-area-search]') && box.querySelector('[data-active]');
+      if (!keyboard) reveal();
+    });
     observer.observe(box);
     return () => observer.disconnect();
   }, [selectedKey]);
@@ -96,6 +100,7 @@ export function AreaList({ areas: allAreas, selected, onSelect, areaLabels = 'na
         value={list.query}
         onChange={(event) => list.search(event.target.value)}
         onKeyDown={list.onKeyDown}
+        onKeyUp={list.onKeyUp}
       />
       <div
         ref={listRef}

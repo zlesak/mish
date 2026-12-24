@@ -811,6 +811,21 @@ export const TextureCombobox: Story = {
   },
 };
 
+/** #668: a long list in a window lower than the stage; the test-runner walks it with real keys (`area-keys`). */
+export const AreaListLowWindow: Story = {
+  tags: ['webgl-render', 'viewport-low', 'area-keys'],
+  args: {
+    areas: Array.from({ length: 12 }, (_, i) => ({
+      textureId: 'areas',
+      color: `#${(0x102030 + i * 0x0a0b0c).toString(16)}`,
+      label: `Oblast číslo ${i + 1}`,
+    })),
+  },
+  play: async ({ canvasElement }) => {
+    await openPanel(canvasElement, 'Oblasti modelu');
+  },
+};
+
 /** "Vzhled" opened from its own toggle on the left, below the panel of textures and areas – never over it. */
 export const AppearanceOpen: Story = {
   tags: ['webgl-render'],

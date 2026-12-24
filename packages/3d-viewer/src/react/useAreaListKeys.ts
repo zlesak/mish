@@ -1,6 +1,18 @@
-import { useId, useState, type KeyboardEvent } from 'react';
+import { useId, useLayoutEffect, useState, type KeyboardEvent } from 'react';
 import { foldSearch as fold } from './foldSearch';
 import { showOption } from './showOption';
+
+/**
+ * Shows the option the keyboard is on: in its list, then in a window lower than the stage, where the page moves only as
+ * far as the option needs (and stays clear of what the page pins to its edges, by its scroll-padding).
+ */
+function reveal(optionId: string): void {
+  const option = document.getElementById(optionId);
+  const list = option?.closest('[role="listbox"]');
+  if (!option || !list) return;
+  showOption(list, option);
+  option.scrollIntoView?.({ block: 'nearest' });
+}
 
 /**
  * Search and keyboard of the list of areas (#243, #668): one Tab stop, the text box. Typing filters without case and
@@ -25,10 +37,12 @@ export function useAreaListKeys<T>(all: readonly T[], name: (option: T) => strin
 
   const move = (index: number) => {
     setActive(index);
-    const option = document.getElementById(optionId(index));
-    const list = option?.closest('[role="listbox"]');
-    if (option && list) showOption(list, option);
+    reveal(optionId(index));
   };
+  // Typing goes to the first match, which is in the page only now.
+  useLayoutEffect(() => {
+    if (query) reveal(`${id}-option-0`);
+  }, [id, query]);
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -49,6 +63,11 @@ export function useAreaListKeys<T>(all: readonly T[], name: (option: T) => strin
     }
   };
 
+  // Back in the search by Tab: the browser shows the text box, not the option left active.
+  const onKeyUp = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Tab' && current >= 0) reveal(optionId(current));
+  };
+
   return {
     id,
     query,
@@ -56,6 +75,7 @@ export function useAreaListKeys<T>(all: readonly T[], name: (option: T) => strin
     current,
     optionId,
     onKeyDown,
+    onKeyUp,
     search: (text: string) => {
       setQuery(text);
       setActive(text ? 0 : -1);
